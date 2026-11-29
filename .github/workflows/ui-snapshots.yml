@@ -1,0 +1,59 @@
+name: ui-snapshots
+
+# Runs the desktop app on a Windows runner in screen-check mode (UiSnapshot.cs): the start page and
+# every analysis, before and after "분석 실행", at 1440x900 and 820x620. The PNGs and log.txt are
+# force-pushed to the branch ui-snapshots/<branch> so reviewers and agents can look at them with git
+# alone (Actions artifacts need a separate download host). The runner screen is 100% DPI.
+on:
+  pull_request:
+    paths: ['dotnet/Desktop2026/**', 'dotnet/Desktop/**', '.github/workflows/ui-snapshots.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ui-snapshots-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  snapshots:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: 빌드
+        run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
+
+      - name: 화면 캡처
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD 'artifacts/snapshots'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw '화면 캡처가 10분 안에 끝나지 않았습니다.' }
+          Get-ChildItem $out | Measure-Object | ForEach-Object { "캡처 파일 $($_.Count)개" }
+          Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
+
+      - name: 캡처를 ui-snapshots 브랜치로 올리기
+        shell: pwsh
+        env:
+          TOKEN: ${{ github.token }}
+          TARGET: ui-snapshots/${{ github.head_ref || github.ref_name }}
+        run: |
+          Set-Location artifacts/snapshots
+          git init -q
+          git checkout -q -b snapshots
+          git add .
+          git -c user.name='github-actions' -c user.email='github-actions@users.noreply.github.com' commit -q -m "UI 캡처 $env:GITHUB_SHA"
+          $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:TOKEN"))
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push -q -f "https://github.com/$env:GITHUB_REPOSITORY" "snapshots:refs/heads/$env:TARGET"
+          "캡처: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:TARGET" >> $env:GITHUB_STEP_SUMMARY

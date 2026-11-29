@@ -44,6 +44,7 @@ internal static class Program
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("ko-KR");
         ApplicationConfiguration.Initialize();
         ConfigureDefaultFont();
+        if (UiSnapshot.TryRun(args)) return;
         using var windows = new AnalysisWindows();
         windows.Start(args.FirstOrDefault());
         Application.Run(windows);

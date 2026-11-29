@@ -529,6 +529,12 @@ internal sealed class WorkspaceWindow : Form
         internal TabControl? Tabs { get; } = DesktopTheme.Descendants(form).OfType<TabControl>().FirstOrDefault();
     }
 
+    // Used only by UiSnapshot (CI screen check).
+    internal IEnumerable<(string Title, string Name, Action Open)> SnapshotTargets() =>
+        navigation.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>())
+            .Where(node => node.Tag is Action).Select(node => (node.Text, node.Name, (Action)node.Tag!)).ToArray();
+    internal ToolStripItem? SnapshotCommand(string text) => FindCommand(text);
+
     private static TreeNode Item<T>(string title, Action select) where T : Form =>
         new(title) { Name = typeof(T).Name, Tag = select, ToolTipText = title };
 
