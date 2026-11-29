@@ -45,7 +45,8 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             DesktopTheme.Blend(DesktopTheme.Blend(DesktopTheme.Surface, DesktopTheme.Hover, hover), DesktopTheme.AccentTint, compression);
         var border = active || item.Selected && item.Enabled ? DesktopTheme.Accent :
             item.Enabled ? DesktopTheme.InputBorder : DesktopTheme.DisabledBorder;
-        DesktopTheme.Round(graphics, bounds, DesktopTheme.Px(parent, DesktopTheme.Radius), fill, border);
+        // Pill buttons, as in the layout reference ("새 분석" and "분석 실행" filled with the accent).
+        DesktopTheme.Round(graphics, bounds, bounds.Height / 2, fill, border);
         if (item.Selected && item.Enabled && (parent.Focused || parent.ContainsFocus))
             ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(bounds, -6, -4));
     }

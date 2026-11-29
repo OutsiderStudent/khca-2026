@@ -7,8 +7,9 @@ namespace Khcm.Desktop;
 internal static class DesktopTheme
 {
     internal const int MenuHeight = 32, ToolbarHeight = 48, StatusHeight = 28;
-    // Radius and widths follow design-references/khca-2026-ui-spec.md (2026-11-29 canvas): flat 6px shapes.
-    internal const int NavigationWidth = 220, SummaryWidth = 340, Radius = 6;
+    // Shapes follow the layout reference the user pointed to (design-references/khca-2026-ui-spec.md):
+    // pill buttons, 10px fields, cards and list items. Widths from the KHCA boards.
+    internal const int NavigationWidth = 220, SummaryWidth = 340, Radius = 10;
     internal const int Stagger = 60;
     internal static readonly Color Accent = Color.FromArgb(0x6C, 0x47, 0xE8);
     internal static readonly Color AccentTint = Color.FromArgb(0xEF, 0xEA, 0xFD);
@@ -90,6 +91,39 @@ internal static class DesktopTheme
     }
 
     // Analysis headings are 18px (13.5pt) bold in the canvas; the start page title is 16px (12pt).
+    // Pill button for in-page commands (RoundedButton): white with a grey outline, lavender on hover,
+    // accent outline on hover or keyboard focus, grey when disabled.
+    internal static void PaintButton(RoundedButton button, PaintEventArgs e, bool hovered, bool pressed)
+    {
+        e.Graphics.Clear(button.Parent?.BackColor ?? Background);
+        var enabled = button.Enabled;
+        var fill = !enabled ? DisabledFill : pressed ? AccentTint : hovered ? Hover : Surface;
+        var border = !enabled ? DisabledBorder : hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
+        var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
+        if (pressed) bounds.Inflate(-(int)Math.Round(button.Width * .015), -(int)Math.Round(button.Height * .015));
+        Round(e.Graphics, bounds, bounds.Height / 2, fill, border);
+        if (button.Text.Length == 0) return;
+        var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,
+            button.Width - button.Padding.Right - bounds.Height / 4, button.Height - button.Padding.Bottom);
+        TextRenderer.DrawText(e.Graphics, button.Text, button.Font, text, enabled ? Text : DisabledText,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak |
+            (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
+    }
+
+    // Group box as a white card with a 10px border and the title inside the top edge.
+    internal static void PaintGroup(GroupBox group, Graphics graphics)
+    {
+        using (var fill = new SolidBrush(group.Parent?.BackColor ?? Background))
+            graphics.FillRectangle(fill, group.ClientRectangle);
+        var card = new Rectangle(0, 0, group.Width - 1, group.Height - 1);
+        Round(graphics, card, Px(group, Radius), Surface, Border);
+        if (group.Text.Length == 0) return;
+        var inset = Px(group, 10);
+        var title = new Rectangle(inset, Px(group, 2), Math.Max(1, group.Width - 2 * inset), group.Font.Height + 2);
+        TextRenderer.DrawText(graphics, group.Text, group.Font, title, Muted,
+            TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+
     internal static void StyleTitle(Label label, float points = 13.5f)
     {
         var font = new Font(label.Font.FontFamily, points, FontStyle.Bold);
@@ -184,7 +218,7 @@ internal static class DesktopTheme
     }
 
     // WM_QUERYUISTATE: focus rectangles are hidden until the user presses a key in the window.
-    private static bool ShowKeyboardCues(this Control control) =>
+    internal static bool ShowKeyboardCues(this Control control) =>
         control.IsHandleCreated && ((int)SendMessage(control.Handle, 0x0129, IntPtr.Zero, IntPtr.Zero) & 0x1) == 0;
 
     [DllImport("user32.dll")]

@@ -53,6 +53,11 @@ internal static class Program
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("ko-KR");
         ApplicationConfiguration.Initialize();
         ConfigureDefaultFont();
+        if (DesktopTheme.CustomColors)
+        {
+            RoundedButton.Painter = DesktopTheme.PaintButton;
+            RoundedGroupBox.Painter = DesktopTheme.PaintGroup;
+        }
         if (UiSnapshot.TryRun(args)) return;
         using var windows = new AnalysisWindows();
         windows.Start(args.FirstOrDefault());

@@ -203,16 +203,7 @@ internal static class NativeChrome
         protected override void PaintOver()
         {
             using var graphics = Graphics.FromHwnd(group.Handle);
-            var outside = group.Parent?.BackColor ?? DesktopTheme.Background;
-            using (var fill = new SolidBrush(outside))
-                graphics.FillRectangle(fill, group.ClientRectangle);
-            var card = new Rectangle(0, 0, group.Width - 1, group.Height - 1);
-            DesktopTheme.Round(graphics, card, DesktopTheme.Px(group, DesktopTheme.Radius), DesktopTheme.Surface, DesktopTheme.Border);
-            if (group.Text.Length == 0) return;
-            var inset = DesktopTheme.Px(group, 10);
-            var title = new Rectangle(inset, DesktopTheme.Px(group, 2), Math.Max(1, group.Width - 2 * inset), group.Font.Height + 2);
-            TextRenderer.DrawText(graphics, group.Text, group.Font, title, DesktopTheme.Muted,
-                TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            DesktopTheme.PaintGroup(group, graphics);
         }
     }
 

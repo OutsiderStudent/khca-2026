@@ -54,11 +54,19 @@ internal class RoundedButton : Button
         e.Graphics.Clear(Parent?.BackColor ?? SystemColors.Control);
     }
 
+    // An app can supply its own button look (KHCA 2026: pill buttons from its theme). Null keeps this one.
+    internal static Action<RoundedButton, PaintEventArgs, bool, bool>? Painter;
+
     protected override void OnPaint(PaintEventArgs e)
     {
         if (SystemInformation.HighContrast)
         {
             base.OnPaint(e);
+            return;
+        }
+        if (Painter is { } paint)
+        {
+            paint(this, e, hovered, pressed);
             return;
         }
         var fill = BackColor == SystemColors.Control ? Color.White : BackColor;
@@ -155,11 +163,19 @@ internal sealed class RoundedGroupBox : GroupBox
         }
     }
 
+    // An app can supply its own group look (KHCA 2026: white card with the title inside). Null keeps this one.
+    internal static Action<GroupBox, Graphics>? Painter;
+
     protected override void OnPaint(PaintEventArgs e)
     {
         if (SystemInformation.HighContrast)
         {
             base.OnPaint(e);
+            return;
+        }
+        if (Painter is { } paint)
+        {
+            paint(this, e.Graphics);
             return;
         }
         var outline = Rectangle.FromLTRB(0, Font.Height / 2, Width, Height);
