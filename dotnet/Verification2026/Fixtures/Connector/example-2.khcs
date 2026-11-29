@@ -1,0 +1,23 @@
+﻿2026KHCS-CONNECTOR|v2
+SectionName=예제 2 · 연속 구간 합류부
+RouteName=
+Mode=0
+Type=0
+Arrange=1
+MainLane=1
+RampLane=0
+MainSpeed=100
+RampSpeed=70
+Accel=350
+AdjDist=300
+TargetLos=0
+Terrain=0
+Grade=0
+GradeLen=0
+PHF=0.93
+MainVol=4500
+MainHv=0,13,0
+RampVol=850
+RampHv=0,6,0
+AdjVol=580
+AdjHv=0,4,0

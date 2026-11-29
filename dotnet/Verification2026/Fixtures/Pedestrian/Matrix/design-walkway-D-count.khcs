@@ -1,0 +1,9 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=2
+Variant=0
+Analyst=design-walkway-D-count
+IN.V15est=1673
+IN.TLOS=D
+OBS=-1,0,0.73,벤치
+OBS=-1,2,0.16,측정값, 오른쪽

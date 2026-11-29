@@ -1,0 +1,17 @@
+﻿2026KHCS-BIKE|v2
+Mode=2
+FacilityName=ped-green-101
+SegmentName=
+Manager=
+SurveyDate=
+TimePeriod=-1
+BikeType=-1
+InstallType=-1
+Direction=1
+S_Width=2
+S_Vol1=150
+S_Vol2=50
+S_SigType=0
+S_Cross=35
+S_Cycle=222
+S_Green=101

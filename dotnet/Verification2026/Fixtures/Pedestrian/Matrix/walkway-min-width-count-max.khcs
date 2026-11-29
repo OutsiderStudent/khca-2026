@@ -1,0 +1,8 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=walkway-min-width-count-max
+IN.Wt=0.1
+IN.V15=99999
+IN.S=200

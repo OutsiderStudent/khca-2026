@@ -1,0 +1,104 @@
+﻿[2026KHCS-SignalIntersection-v1]
+# Saved: 2026-11-29 12:23:12
+
+[Intersection]
+IntersectionName|유·좌 공용차로와 직·우 공용차로
+ApproachLabelStyle|0
+CrossRoadA|
+CrossRoadB|
+CrossRoadC|
+SurveyorName|
+SurveyDate|2026-11-27
+SurveyTimeFrom|00:00
+SurveyTimeTo|01:00
+AnalystName|
+AnalyzedAt|2026-11-27
+LegCount|4
+CycleLength|123
+StartupLostTime|2.3
+ExtensionGreenTime|2
+PedestrianGreenTime|0
+ThreeLegShape|0
+
+[Legs]
+# LegID|DirectionAngle|PlaceName|HasEntry|HasExit
+1|0|남향|1|1
+2|3|서향|1|1
+3|6|북향|1|1
+4|9|동향|1|1
+
+[Approaches]
+# ID|DirLabel|PlaceName|ApproachName|LaneCount|PHF|HasCrosswalk|HasVehicleSignal|GradePercent|HasRightBusLane|UTurnStorageM|RightTurnStorageM|InitialQueue|ArrivalRateGreen|DirectionAngle|IsCoordinated|LeftTurnRadiusM|LeftTurnAngleOver120|ProhibitRTOR|LeftAuxStorageM|IslandThruStorageM|UTurnRightType|UTurnRightUserSet|LeftTurnRightUserSet|PedestrianGreenTime|PedRtorStartSec|HasPedestrianSignal|HasRightTurnSignal|RtorGreenPhaseNo|OppositeLaneCount|OppositeThroughCount|LeftTurnRightType|RightTurnRightType|HasUTurnLane|RightAuxLaneCount|LaneWidthIsUniform|HasTrafficIsland|UTurnZoneM|VehicleSignalType|GreenIndicationType|RightTurnSignalGreenTime|VehicleSignalTypeUserSet|RightTurnRightUserSet|LeftEquivUseRadius|ArrivalRateGreenUserSet|LegID|OpposingApproachID|CircleGreenExitID
+1|남향|남향|남향|1|1|0|1|0|0|0|0|0|0|0|0|0|0|0|0|0|0|0|0|0|-1|0|0|0|2|0|0|0|0|0|0|0|0|1|0|0|0|0|0|0|1|0|0
+2|서향|서향|서향|1|1|0|1|0|0|0|0|0|0|3|0|0|0|0|0|0|0|0|0|0|-1|0|0|0|2|0|0|0|0|0|0|0|0|1|0|0|0|0|0|0|2|0|0
+3|북향|북향|북향|1|1|0|1|0|0|0|0|0|0|6|0|0|0|0|0|0|0|0|0|0|-1|0|0|0|2|0|2|0|0|0|0|0|0|1|1|0|0|0|0|0|3|0|0
+4|동향|동향|동향|4|1|0|1|0|0|0|0|0|0|9|0|0|0|1|0|0|0|0|0|0|-1|0|0|0|2|0|2|1|0|0|0|0|0|0|0|0|0|1|0|0|4|0|0
+
+[PhaseSegments]
+# PhaseIdx|SegIdx|Kind|Seconds|Indications(apID:val;…)|GreenCrosswalks(,)|IsAllRed
+0|0|0|17|1:1;2:1;3:1;4:8||0
+0|1|1|3|1:1;2:1;3:1;4:2||0
+1|0|0|42|1:1;2:4;3:1;4:4||0
+1|1|1|3|1:1;2:2;3:1;4:2||0
+2|0|0|32|1:1;2:1;3:8;4:1||0
+2|1|1|3|1:1;2:1;3:2;4:1||0
+3|0|0|20|1:4;2:1;3:1;4:1||0
+3|1|1|3|1:2;2:1;3:1;4:1||0
+
+[SegmentMovements]
+# PhaseIdx|SegIdx|FromAp|ToAp|Class|LeftKind   (첫 줄 *|1 = 형식 표지)
+*|1
+0|0|4|1|L|Protected
+1|0|2|4|T|
+1|0|4|2|T|
+2|0|3|4|L|Protected
+3|0|1|3|T|
+
+[Lanes]
+# ApID|LaneID|LaneType|LaneWidth|IsAuxiliary|HasUTurn|HasLeft|HasThrough|HasRight|InitialQueue|HasThroughLeft|HasThroughRight|LaneLength
+1|1|4|3|0|0|0|1|0|0|0|0|0
+2|1|4|3|0|0|0|1|0|0|0|0|0
+3|1|2|3|0|0|1|0|0|0|0|0|0
+4|1|2|3|0|0|1|0|0|0|0|0|0
+4|2|4|3|0|0|0|1|0|0|0|0|0
+4|3|5|3|0|0|0|1|1|0|0|0|0
+4|4|6|3|0|0|0|0|1|0|0|0|0
+
+[Volumes]
+# ApID|UCar|UTruck|UBus|LCar|LTruck|LBus|TCar|TTruck|TBus|RCar|RTruck|RBus
+1|0|0|0|0|0|0|80|0|0|0|0|0
+2|0|0|0|0|0|0|200|10|0|0|0|0
+3|0|0|0|90|5|0|0|0|0|0|0|0
+4|0|0|0|150|25|0|20|0|0|120|0|0
+
+[Phases]
+# PhaseNo|GreenTime|YellowTime|AllRedTime|Description
+1|17|3|0|현시 1
+2|42|3|0|현시 2
+3|32|3|0|현시 3
+4|20|3|0|현시 4
+
+[PhaseMovements]
+# PhaseNo|ApID|HasUTurn|HasLeft|HasThrough|HasRight|HasThroughLeft|HasThroughRight|LeftKind
+1|4|0|1|0|0|0|0|Protected
+2|2|0|0|1|0|0|0|Protected
+2|4|0|0|1|0|0|0|Protected
+3|3|0|1|0|0|0|0|Protected
+4|1|0|0|1|0|0|0|Protected
+
+[PedSegments]
+# PhaseNo|Seconds|GreenCrosswalks(쉼표 구분 접근로ID)
+1|17|
+2|42|
+3|32|
+4|20|
+
+[Movements]
+# FromAP|ToAP|Class|IsActive|PassVol|HeavyVol|PhaseNo|LeftTurnRight|RightTurnRight
+1|3|T|1|80|0|4|Protected|RTOR
+2|4|T|1|200|10|2|Protected|RTOR
+3|4|L|1|90|5|3|Protected|RTOR
+4|1|L|1|150|25|1|Protected|RTOR
+4|2|T|1|20|0|2|Protected|RTOR
+4|3|R|1|120|0|0|Protected|RTOR
+

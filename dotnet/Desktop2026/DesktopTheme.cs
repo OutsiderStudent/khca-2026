@@ -1,0 +1,238 @@
+using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+
+namespace Khcm.Desktop;
+
+internal static class DesktopTheme
+{
+    internal const int MenuHeight = 32, ToolbarHeight = 48, StatusHeight = 28;
+    internal const int NavigationWidth = 250, SummaryWidth = 340, Radius = 10;
+    internal const int Stagger = 60;
+    internal static readonly Color Accent = Color.FromArgb(0x6C, 0x47, 0xE8);
+    internal static readonly Color AccentTint = Color.FromArgb(0xEF, 0xEA, 0xFD);
+    internal static readonly Color AccentText = Color.FromArgb(0x4B, 0x2F, 0xB8);
+    internal static readonly Color Text = Color.FromArgb(0x1B, 0x24, 0x30);
+    internal static readonly Color Muted = Color.FromArgb(0x5B, 0x66, 0x75);
+    internal static readonly Color Surface = Color.White;
+    internal static readonly Color Background = Color.FromArgb(0xF4, 0xF5, 0xF7);
+    internal static readonly Color Border = Color.FromArgb(0xD5, 0xD9, 0xE0);
+    internal static readonly Color InputBorder = Color.FromArgb(0xC5, 0xCB, 0xD4);
+    internal static readonly Color Divider = Color.FromArgb(0xE1, 0xE5, 0xEB);
+    internal static readonly Color Hover = Color.FromArgb(0xF3, 0xF0, 0xFD);
+    internal static bool CustomColors => !SystemInformation.HighContrast;
+    internal static int Px(Control control, int pixels) => control.LogicalToDeviceUnits(pixels);
+
+    internal static Color? GradeColor(string? grade) => grade switch
+    {
+        "A" => Color.FromArgb(0xDC, 0xEF, 0xE6), "B" => Color.FromArgb(0xE8, 0xF0, 0xD4),
+        "C" => Color.FromArgb(0xF6, 0xEB, 0xC2), "D" => Color.FromArgb(0xF9, 0xDD, 0xBD),
+        "E" => Color.FromArgb(0xF5, 0xC9, 0xBE), "F" => Color.FromArgb(0xE9, 0xB5, 0xBE),
+        _ => null,
+    };
+
+    internal static Color Blend(Color from, Color to, double progress)
+    {
+        progress = Math.Clamp(progress, 0, 1);
+        int Channel(int a, int b) => (int)Math.Round(a + (b - a) * progress);
+        return Color.FromArgb(Channel(from.R, to.R), Channel(from.G, to.G), Channel(from.B, to.B));
+    }
+
+    internal static void Round(Graphics graphics, Rectangle bounds, int radius, Color fill, Color border, float thickness = 1)
+    {
+        if (bounds.Width <= thickness || bounds.Height <= thickness) return;
+        var area = new RectangleF(bounds.X + thickness / 2, bounds.Y + thickness / 2,
+            bounds.Width - thickness, bounds.Height - thickness);
+        using var path = RoundedPath(area, radius);
+        var smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var brush = new SolidBrush(fill);
+        using var pen = new Pen(border, thickness);
+        graphics.FillPath(brush, path);
+        graphics.DrawPath(pen, path);
+        graphics.SmoothingMode = smoothing;
+    }
+
+    internal static void DrawShadow(Graphics graphics, Rectangle bounds, int radius, int blur,
+        int offsetY, Color color, int opacity)
+    {
+        if (!CustomColors || bounds.Width < 2 || bounds.Height < 2 || blur < 1 || opacity <= 0) return;
+
+        // Four translucent shells approximate a soft edge without allocating a bitmap on repaint.
+        var smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        bounds.Offset(0, offsetY);
+        for (var layer = 4; layer > 0; layer--)
+        {
+            var spread = blur * layer / 4f;
+            using var path = RoundedPath(RectangleF.Inflate(bounds, spread, spread), radius + spread);
+            using var brush = new SolidBrush(Color.FromArgb(Math.Max(1, opacity / (layer * (layer + 1))), color));
+            graphics.FillPath(brush, path);
+        }
+        graphics.SmoothingMode = smoothing;
+    }
+
+    private static GraphicsPath RoundedPath(RectangleF area, float radius)
+    {
+        float d = Math.Min(radius * 2, Math.Min(area.Width, area.Height));
+        var path = new GraphicsPath();
+        path.AddArc(area.Left, area.Top, d, d, 180, 90);
+        path.AddArc(area.Right - d, area.Top, d, d, 270, 90);
+        path.AddArc(area.Right - d, area.Bottom - d, d, d, 0, 90);
+        path.AddArc(area.Left, area.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    internal static void StyleTitle(Label label)
+    {
+        var font = new Font(label.Font.FontFamily, 15, FontStyle.Bold);
+        label.Font = font;
+        label.Padding = new Padding(14, 8, 8, 5);
+        if (CustomColors) label.ForeColor = Text;
+        label.Disposed += (_, _) => font.Dispose();
+    }
+
+    internal static IEnumerable<Control> Descendants(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            yield return child;
+            foreach (var descendant in Descendants(child)) yield return descendant;
+        }
+    }
+
+    internal static void Apply(Control root)
+    {
+        if (!CustomColors) return;
+        switch (root)
+        {
+            case TabControl tabs:
+                tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+                tabs.SizeMode = TabSizeMode.Normal;
+                tabs.ItemSize = new Size(0, Px(tabs, 36));
+                tabs.Padding = new Point(Px(tabs, 14), 0);
+                tabs.DrawItem += DrawTab;
+                tabs.GotFocus += Invalidate;
+                tabs.LostFocus += Invalidate;
+                break;
+            case TabPage page:
+                page.BackColor = Background;
+                page.ForeColor = Text;
+                page.UseVisualStyleBackColor = false;
+                break;
+            case DataGridView grid:
+                grid.EnableHeadersVisualStyles = false;
+                grid.BackgroundColor = Surface;
+                grid.GridColor = Divider;
+                grid.ForeColor = Text;
+                grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(0xF9, 0xFA, 0xFB);
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = Muted;
+                grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = AccentTint;
+                grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = AccentText;
+                grid.DefaultCellStyle.SelectionBackColor = AccentTint;
+                grid.DefaultCellStyle.SelectionForeColor = AccentText;
+                grid.CellFormatting += FormatGrade;
+                break;
+            case StatusStrip status:
+                status.BackColor = Surface;
+                status.ForeColor = Muted;
+                break;
+            case Form form:
+                form.BackColor = Background;
+                form.ForeColor = Text;
+                break;
+            case GroupBox group:
+                group.ForeColor = Muted;
+                break;
+        }
+
+        foreach (Control child in root.Controls) Apply(child);
+        // Result tables and field collections can be rebuilt when an analysis runs.
+        root.ControlAdded += (_, e) => { if (e.Control is { } child) Apply(child); };
+    }
+
+    private static void Invalidate(object? sender, EventArgs e) => ((Control)sender!).Invalidate();
+
+    private static void DrawTab(object? sender, DrawItemEventArgs e)
+    {
+        var tabs = (TabControl)sender!;
+        var selected = tabs.SelectedIndex == e.Index;
+        var bounds = tabs.GetTabRect(e.Index);
+        using var background = new SolidBrush(selected ? Surface : Background);
+        e.Graphics.FillRectangle(background, bounds);
+        var label = tabs.TabPages[e.Index].Text;
+        TextRenderer.DrawText(e.Graphics, label, tabs.Font, bounds, selected ? AccentText : Text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        if (selected)
+        {
+            using var indicator = new SolidBrush(Accent);
+            e.Graphics.FillRectangle(indicator, bounds.X, bounds.Bottom - Px(tabs, 3), bounds.Width, Px(tabs, 3));
+        }
+        if (selected && tabs.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -4, -5));
+    }
+
+    private static void FormatGrade(object? sender, DataGridViewCellFormattingEventArgs e)
+    {
+        var grid = (DataGridView)sender!;
+        if (!grid.ReadOnly || e.ColumnIndex < 0 || e.CellStyle is null || e.Value is not string value) return;
+        var header = grid.Columns[e.ColumnIndex].HeaderText;
+        if ((!header.Contains("서비스수준") && !header.Contains("LOS", StringComparison.OrdinalIgnoreCase)) ||
+            GradeColor(value) is not { } color) return;
+        e.CellStyle.BackColor = color;
+        e.CellStyle.ForeColor = Text;
+    }
+}
+
+internal sealed class MotionClock : IDisposable
+{
+    internal static readonly Curve Spring = new(.34, 1.56, .64, 1);
+    internal static readonly Curve Sheet = new(.32, .72, 0, 1);
+    internal static readonly Curve Out = new(.22, 1, .36, 1);
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
+    private readonly Stopwatch time = new();
+
+    internal MotionClock(Action repaint) => timer.Tick += (_, _) =>
+    {
+        if (!Enabled || time.ElapsedMilliseconds >= Duration) timer.Stop();
+        repaint();
+    };
+
+    internal static bool Enabled => DesktopTheme.CustomColors && SystemInformation.IsMenuAnimationEnabled &&
+        (!SystemParametersInfo(0x1042, 0, out var animate, 0) || animate);
+    private int Duration { get; set; }
+    internal void Start(int duration)
+    {
+        Duration = duration;
+        time.Restart();
+        if (Enabled) timer.Start();
+    }
+
+    internal double At(int duration, int delay, Curve curve) => timer.Enabled
+        ? curve.At((time.Elapsed.TotalMilliseconds - delay) / duration) : 1;
+
+    public void Dispose() => timer.Dispose();
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(uint action, uint parameter, [MarshalAs(UnmanagedType.Bool)] out bool value, uint flags);
+
+    internal readonly record struct Curve(double X1, double Y1, double X2, double Y2)
+    {
+        internal double At(double progress)
+        {
+            if (progress <= 0 || progress >= 1) return Math.Clamp(progress, 0, 1);
+            double low = 0, high = 1;
+            for (var i = 0; i < 13; i++)
+            {
+                var t = (low + high) / 2;
+                if (Bezier(t, X1, X2) < progress) low = t;
+                else high = t;
+            }
+            return Bezier((low + high) / 2, Y1, Y2);
+        }
+
+        private static double Bezier(double t, double p1, double p2) =>
+            3 * (1 - t) * (1 - t) * t * p1 + 3 * (1 - t) * t * t * p2 + t * t * t;
+    }
+}

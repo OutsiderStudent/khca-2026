@@ -1,0 +1,9 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=KHCA Windows beta check
+IN.Wt=4.3
+IN.V15=1827
+IN.S=0
+OBS=-1,99,0.7,실측

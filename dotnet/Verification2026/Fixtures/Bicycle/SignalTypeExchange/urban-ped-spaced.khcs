@@ -1,0 +1,20 @@
+﻿2026KHCS-BIKE|v2
+Mode=3
+FacilityName=mixed
+SegmentName=
+Manager=
+SurveyDate=
+TimePeriod=-1
+BikeType=-1
+InstallType=-1
+Direction=1
+U_Width=1.5
+U_Vol1=250
+U_Vol2=70
+ISX0=차량 직진신호|30|100|0|||
+ISX1=  횡단보도신호 이용  |38|80|27|2.25|180|100
+ISX2=차량 직진신호|50|100|0|1|0|190
+SGK0=0.25|14
+SGK1=0.2|12
+SGK2=0.25|17
+SGK3=0.3|16

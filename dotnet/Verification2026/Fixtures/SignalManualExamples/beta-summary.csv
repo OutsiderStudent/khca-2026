@@ -1,0 +1,5 @@
+file,cycle,delay,los,demand
+example-1.khcs,100,84.1319700317119,E,3156
+example-2.khcs,100,30.398352770593643,C,4320
+existing.khcs,100,44.9493328670046,C,4832.8
+improved.khcs,100,32.633248056989892,C,4832.8

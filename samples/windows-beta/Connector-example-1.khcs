@@ -1,0 +1,23 @@
+﻿2026KHCS-CONNECTOR|v2
+SectionName=KHCA Windows beta check
+RouteName=
+Mode=0
+Type=1
+Arrange=1
+MainLane=1
+RampLane=0
+MainSpeed=100
+RampSpeed=60
+Accel=220
+AdjDist=360
+TargetLos=0
+Terrain=0
+Grade=0
+GradeLen=0
+PHF=0.90
+MainVol=3900
+MainHv=0,12,0
+RampVol=900
+RampHv=0,8,0
+AdjVol=1250
+AdjHv=0,3,0

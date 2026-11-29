@@ -1,0 +1,20 @@
+﻿2026KHCS-BIKE|v2
+Mode=3
+FacilityName=제14장 예제 6
+SegmentName=서측 구간
+Manager=조사 담당
+SurveyDate=2026-11-26
+TimePeriod=1
+BikeType=1
+InstallType=1
+Direction=1
+U_Width=1.8
+U_Vol1=140
+U_Vol2=30
+ISX0=횡단보도신호 이용|28|92|27|2.1|120|0
+ISX1=차량 직진신호|37|102|0|||
+ISX2=차량 직진신호|44|95|0|1.4||
+SGK0=0.25|14
+SGK1=0.2|14
+SGK2=0.25|14
+SGK3=0.3|14

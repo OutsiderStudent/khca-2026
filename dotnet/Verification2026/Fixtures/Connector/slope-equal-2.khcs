@@ -1,0 +1,23 @@
+﻿2026KHCS-CONNECTOR|v2
+SectionName=slope-equal-2
+RouteName=검증 노선
+Mode=1
+Type=0
+Arrange=0
+MainLane=1
+RampLane=0
+MainSpeed=100
+RampSpeed=60
+Accel=200
+AdjDist=300
+TargetLos=0
+Terrain=1
+Grade=2
+GradeLen=500
+PHF=1
+MainVol=2700
+MainHv=5,10,20
+RampVol=500
+RampHv=0,0,0
+AdjVol=600
+AdjHv=0,0,0

@@ -1,0 +1,7 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=2
+Mode=1
+Variant=1
+Analyst=stair-operation-direct-max-width
+IN.WeDirect=20
+IN.V15=4500

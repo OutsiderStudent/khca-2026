@@ -1,0 +1,5 @@
+project,recorded_od,intersection_delay_s_per_veh,los
+five-unserved-entry-closed.khcs,False,33.29161294238375,C
+five-unserved-exit-closed-recorded.khcs,True,32.403036903895838,C
+five-unserved-exit-closed.khcs,True,32.403036903895838,C
+five-unserved-zero-open.khcs,False,32.6246810945874,C

@@ -1,0 +1,9 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=2
+Variant=1
+Analyst=design-walkway-A-rate
+IN.VDirect=103.4
+IN.TLOS=A
+OBS=-1,0,0.73,벤치
+OBS=-1,2,0.16,측정값, 오른쪽

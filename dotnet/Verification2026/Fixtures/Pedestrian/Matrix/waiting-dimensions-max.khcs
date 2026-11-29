@@ -1,0 +1,8 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=3
+Mode=1
+Variant=0
+Analyst=waiting-dimensions-max
+IN.Wx=100
+IN.Wy=100
+IN.N=99999

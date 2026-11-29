@@ -1,0 +1,17 @@
+﻿2026KHCS
+다차로도로
+Name=demand-4500
+Mode=1
+DesignSpeed=80
+LaneWidthIdx=2
+SideWidthIdx=3
+PHF=1
+Heavy=0
+FullGrade=0
+LaneNoI=4
+Volume=0
+SignalDensity=0
+InOutDensity=1.125
+DDHV=4500
+TargetLOSIdx=0
+CriticalGC=0.70

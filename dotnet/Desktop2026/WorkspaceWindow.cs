@@ -1,0 +1,491 @@
+namespace Khcm.Desktop;
+
+internal sealed class WorkspaceWindow : Form
+{
+    private readonly TreeView navigation = new NavigationTree()
+    {
+        Dock = DockStyle.Fill,
+        BorderStyle = BorderStyle.None,
+        HideSelection = false,
+        HotTracking = true,
+        FullRowSelect = true,
+        ShowLines = false,
+        ShowRootLines = false,
+        AccessibleName = "분석 목록",
+    };
+    private sealed class NavigationTree : TreeView
+    {
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var style = base.CreateParams;
+                style.Style |= 0x8000; // TVS_NOHSCROLL. Compact rows have full names in tooltips and accessibility.
+                return style;
+            }
+        }
+    }
+
+    private readonly Panel content = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
+    private readonly Panel emptyPage = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
+    private readonly Dictionary<Type, Form> analyses = new();
+    private readonly Dictionary<Form, AnalysisChrome> chrome = new();
+    private readonly Panel toolsHost = new() { Dock = DockStyle.Fill };
+    private readonly Panel statusHost = new() { Dock = DockStyle.Fill };
+    private readonly Panel summaryHost = new() { Dock = DockStyle.Right };
+    private readonly ToolStrip idleTools = new() { GripStyle = ToolStripGripStyle.Hidden };
+    private readonly StatusStrip idleStatus = new() { Dock = DockStyle.Fill };
+    private readonly ToolStripMenuItem fileMenu = new("파일"), analysisMenu = new("분석"), resultMenu = new("결과");
+    private readonly MotionClock navigationMotion;
+    private readonly SplitContainer layout;
+    private readonly ResultSidebar sidebar;
+    private TreeNode? hovered;
+    private Font? navigationBold;
+    private bool switching, compactNavigation;
+    private int expandedNavigationWidth = DesktopTheme.NavigationWidth;
+
+    internal Form? ActiveAnalysis { get; private set; }
+
+    internal WorkspaceWindow(AnalysisWindows windows)
+    {
+        Text = Program.ProductName;
+        var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
+        ClientSize = new Size(Math.Min(1440, workArea.Width - 24), Math.Min(900, workArea.Height - 54));
+        MinimumSize = new Size(800, 600);
+        StartPosition = FormStartPosition.CenterScreen;
+        AutoScaleMode = AutoScaleMode.Dpi;
+
+        layout = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Size = ClientSize,
+            FixedPanel = FixedPanel.Panel1,
+            SplitterDistance = DesktopTheme.NavigationWidth,
+            Panel1MinSize = 150,
+            Panel2MinSize = 550,
+            SplitterWidth = 5,
+        };
+        navigationMotion = new MotionClock(navigation.Invalidate);
+        sidebar = new ResultSidebar { Dock = DockStyle.Fill };
+        sidebar.ExportRequested += (_, _) => FindExport()?.PerformClick();
+        summaryHost.Controls.Add(sidebar);
+        summaryHost.Visible = false;
+        layout.Panel1.Padding = new Padding(10, 12, 9, 8);
+        navigation.ShowNodeToolTips = true;
+        navigation.ItemHeight = Math.Max(DesktopTheme.Px(navigation, 32), Font.Height + 6);
+        if (DesktopTheme.CustomColors)
+        {
+            BackColor = layout.BackColor = content.BackColor = emptyPage.BackColor = DesktopTheme.Background;
+            layout.Panel1.BackColor = navigation.BackColor = toolsHost.BackColor = statusHost.BackColor = DesktopTheme.Surface;
+            navigation.DrawMode = TreeViewDrawMode.OwnerDrawAll;
+            navigation.DrawNode += DrawNavigationItem;
+            navigation.MouseMove += (_, e) =>
+            {
+                var node = navigation.GetNodeAt(18, e.Y);
+                if (hovered == node) return;
+                hovered = node;
+                navigation.Invalidate();
+            };
+            navigation.MouseLeave += (_, _) => { hovered = null; navigation.Invalidate(); };
+            navigationBold = new Font(navigation.Font, FontStyle.Bold);
+        }
+
+        var header = new Label
+        {
+            Text = "분석 도구", Dock = DockStyle.Top, Height = 38,
+            TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0),
+            Font = new Font(Font, FontStyle.Bold),
+        };
+        void Open()
+        {
+            using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
+            if (dialog.ShowDialog(this) == DialogResult.OK) windows.Start(dialog.FileName);
+        }
+        var open = new ToolStripButton("파일 열기");
+        open.Click += (_, _) => Open();
+        var start = new ToolStripButton("새 분석");
+        start.Click += (_, _) => navigation.Focus();
+        idleTools.Font = idleStatus.Font = Font;
+        idleTools.Items.AddRange([start, open]);
+        if (DesktopTheme.CustomColors) idleTools.Renderer = new AnalysisToolbarRenderer(start);
+        AnalysisToolbarRenderer.Prepare(idleTools);
+        idleStatus.SizingGrip = false;
+        idleStatus.Items.AddRange([new ToolStripStatusLabel("준비됨"), new ToolStripStatusLabel("2026 도로용량편람")]);
+        if (DesktopTheme.CustomColors) idleStatus.BackColor = DesktopTheme.Surface;
+
+        var menu = new MenuStrip { Dock = DockStyle.Fill, AutoSize = false, AccessibleName = "주 메뉴", Font = Font };
+        if (DesktopTheme.CustomColors) menu.BackColor = DesktopTheme.Surface;
+        menu.Items.AddRange([new ToolStripLabel(Program.ProductName) { Margin = new Padding(12, 0, 10, 0), Font = header.Font },
+            fileMenu, analysisMenu, resultMenu]);
+        fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
+            item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || (item.Text ?? "").Contains("KHCS") && (item.Text ?? "").Contains("내보내기"));
+        analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
+            (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
+        resultMenu.DropDownOpening += (_, _) => FillMenu(resultMenu, item => (item.Text ?? "").Contains("CSV"));
+        MainMenuStrip = menu;
+
+        AddGroup("교차로",
+            Item<SignalWindow>("신호교차로", () => windows.ShowSignal()),
+            Item<UnsignalizedWindow>("비신호교차로", () => windows.ShowUnsignalized()),
+            Item<RoundaboutWindow>("회전교차로", () => windows.ShowRoundabout()));
+        AddGroup("고속도로",
+            Item<HighwayWindow>("고속도로 기본구간", () => windows.ShowHighway()),
+            Item<ConnectorWindow>("연결로 접속부", () => windows.ShowConnector()),
+            Item<WeavingWindow>("엇갈림구간", () => windows.ShowWeaving()),
+            Item<CorridorWindow>("고속도로 종합분석", () => windows.ShowCorridor()));
+        AddGroup("일반도로",
+            Item<MultilaneWindow>("다차로도로", () => windows.ShowMultilane()),
+            Item<TwoLaneWindow>("2차로도로", () => windows.ShowTwoLane()),
+            Item<ArterialWindow>("도시부 간선도로", () => windows.ShowArterial()),
+            Item<DiamondWindow>("연결로–일반도로 결합부", () => windows.ShowDiamond()));
+        AddGroup("기타시설",
+            Item<TransitWindow>("대중교통", () => windows.ShowTransit()),
+            Item<PedestrianWindow>("보행자시설", () => windows.ShowPedestrian()),
+            Item<BicycleWindow>("자전거도로", () => windows.ShowBicycle()));
+
+        navigation.AfterSelect += (_, e) =>
+        {
+            // Initial focus and programmatic selections must not open an analysis.
+            if (e.Action is TreeViewAction.ByMouse or TreeViewAction.ByKeyboard && e.Node?.Tag is Action select)
+                select();
+        };
+        layout.Panel1.Controls.Add(navigation);
+        layout.Panel1.Controls.Add(header);
+        layout.Panel2.Controls.Add(content);
+        layout.Panel2.Controls.Add(summaryHost);
+        var emptyHint = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+        emptyHint.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        emptyHint.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        emptyHint.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        emptyHint.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        emptyHint.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        var startTitle = new Label { Text = "분석을 시작하세요", AutoSize = true, Anchor = AnchorStyles.None };
+        DesktopTheme.StyleTitle(startTitle);
+        emptyHint.Controls.Add(startTitle, 0, 1);
+        emptyHint.Controls.Add(new Label
+        {
+            Text = "왼쪽 목록에서 분석 유형을 선택하거나 분석 파일을 여세요.", AutoSize = true, Anchor = AnchorStyles.None,
+            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
+        }, 0, 2);
+        emptyPage.Controls.Add(emptyHint);
+        content.Controls.Add(emptyPage);
+        toolsHost.Controls.Add(idleTools);
+        statusHost.Controls.Add(idleStatus);
+        var frame = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
+        frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.MenuHeight));
+        frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.ToolbarHeight));
+        frame.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.StatusHeight));
+        foreach (var control in new Control[] { menu, toolsHost, layout, statusHost })
+        {
+            control.Margin = Padding.Empty;
+            frame.Controls.Add(control);
+        }
+        Controls.Add(frame);
+        SizeChanged += (_, _) => ResizeNavigation();
+        content.ClientSizeChanged += (_, _) => SizeAnalysis();
+        layout.Panel2.SizeChanged += (_, _) => UpdateSidebar();
+        Shown += (_, _) => navigationMotion.Start(500);
+        UpdateSidebar();
+    }
+
+    private ToolStripItem? FindExport() => ActiveAnalysis is { } active && chrome[active].Toolbar is { } toolbar
+        ? FindCsv(toolbar) : null;
+
+    private void ResizeNavigation()
+    {
+        var compact = DesktopTheme.CustomColors && ClientSize.Width < DesktopTheme.Px(this, 950);
+        if (compact == compactNavigation) return;
+        compactNavigation = compact;
+        if (compact)
+        {
+            expandedNavigationWidth = layout.SplitterDistance;
+            layout.Panel1MinSize = DesktopTheme.Px(this, 58);
+            layout.SplitterDistance = layout.Panel1MinSize;
+        }
+        else
+        {
+            layout.Panel1MinSize = DesktopTheme.Px(this, 150);
+            layout.SplitterDistance = Math.Clamp(expandedNavigationWidth,
+                layout.Panel1MinSize, layout.Width - layout.SplitterWidth - layout.Panel2MinSize);
+        }
+        layout.IsSplitterFixed = compact;
+        navigation.Invalidate();
+    }
+
+    private void FillMenu(ToolStripMenuItem menu, Predicate<ToolStripItem> include)
+    {
+        foreach (var old in menu.DropDownItems.Cast<ToolStripItem>().ToArray()) old.Dispose();
+        var source = ActiveAnalysis is { } active ? chrome[active].Toolbar : idleTools;
+        if (source is null) return;
+        foreach (ToolStripItem item in source.Items)
+            if (item.Available && include(item)) menu.DropDownItems.Add(MenuItem(item));
+    }
+
+    private static ToolStripMenuItem MenuItem(ToolStripItem source)
+    {
+        var item = new ToolStripMenuItem(source.Text) { Enabled = source.Enabled, Font = source.Font };
+        if (source is ToolStripDropDownItem { HasDropDownItems: true } dropDown)
+        {
+            foreach (ToolStripItem child in dropDown.DropDownItems)
+                if (child is ToolStripSeparator) item.DropDownItems.Add(new ToolStripSeparator());
+                else if (child.Available) item.DropDownItems.Add(MenuItem(child));
+        }
+        else
+            item.Click += (_, _) => source.PerformClick();
+        return item;
+    }
+
+    private void UpdateSidebar()
+    {
+        if (switching) return;
+        var view = ActiveAnalysis is { } active ? chrome[active] : null;
+        var state = ActiveAnalysis is { } form ? AnalysisPresentation.Get(form) : null;
+        // At narrow widths the full results stay in the central, scrollable tab.
+        summaryHost.Width = DesktopTheme.Px(this, DesktopTheme.SummaryWidth);
+        summaryHost.Visible = state is not null &&
+            layout.Panel2.ClientSize.Width >= DesktopTheme.Px(this, DesktopTheme.SummaryWidth + 715);
+        SizeAnalysis();
+        analysisMenu.Enabled = view?.Toolbar is not null;
+        resultMenu.Enabled = FindExport()?.Enabled == true;
+        if (state is null) return;
+        sidebar.Update(state, view?.Tabs?.SelectedTab?.Text.Contains("결과") == true, resultMenu.Enabled);
+        if (summaryHost.Visible) sidebar.Present();
+    }
+
+    private void SizeAnalysis()
+    {
+        if (ActiveAnalysis is { } analysis && analysis.Bounds != content.ClientRectangle)
+            analysis.Bounds = content.ClientRectangle;
+    }
+
+    private static void Detach(Control control)
+    {
+        if (control.Parent is TableLayoutPanel table)
+        {
+            for (var index = 0; index < table.Controls.Count; index++)
+            {
+                var sibling = table.Controls[index];
+                if (table.GetRow(sibling) < 0) table.SetRow(sibling, index);
+            }
+        }
+        control.Parent?.Controls.Remove(control);
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (ActiveAnalysis is UnsignalizedWindow { ContainsFocus: false } junction && junction.HandleShortcut(keyData))
+            return true;
+        if (keyData == Keys.F5 && ActiveAnalysis is { ContainsFocus: false } analysis &&
+            chrome[analysis].Toolbar?.Items.Cast<ToolStripItem>().FirstOrDefault(item =>
+                item.Text == "분석 실행" && item.Enabled && item.ToolTipText == "F5") is { } command)
+        {
+            command.PerformClick();
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void Mount(Form? analysis)
+    {
+        idleTools.Visible = idleStatus.Visible = analysis is null;
+        if (analysis is null) return;
+        var entry = chrome[analysis];
+        if (entry.Toolbar is { } toolbar) toolsHost.Controls.Add(toolbar);
+        if (entry.Status is { } status) statusHost.Controls.Add(status);
+    }
+
+    private sealed class AnalysisChrome(Form form)
+    {
+        internal ToolStrip? Toolbar { get; } = DesktopTheme.Descendants(form).OfType<ToolStrip>().FirstOrDefault(strip => strip is not StatusStrip);
+        internal StatusStrip? Status { get; } = DesktopTheme.Descendants(form).OfType<StatusStrip>().FirstOrDefault();
+        internal TabControl? Tabs { get; } = DesktopTheme.Descendants(form).OfType<TabControl>().FirstOrDefault();
+    }
+
+    private static TreeNode Item<T>(string title, Action select) where T : Form =>
+        new(title) { Name = typeof(T).Name, Tag = select, ToolTipText = title };
+
+    private void AddGroup(string title, params TreeNode[] items)
+    {
+        var group = new TreeNode(title, items) { ToolTipText = title };
+        navigation.Nodes.Add(group);
+        group.Expand();
+    }
+
+    private void DrawNavigationItem(object? sender, DrawTreeNodeEventArgs e)
+    {
+        if (e.Node is not { } node || e.Bounds.Height <= 0) return;
+        var group = node.Parent is null;
+        var selected = !group && node.Name == ActiveAnalysis?.GetType().Name;
+        var offset = (int)Math.Round(-DesktopTheme.Px(navigation, 24) *
+            (1 - navigationMotion.At(500, 0, MotionClock.Sheet)));
+        var bounds = new Rectangle(1 + offset, e.Bounds.Y + 1,
+            Math.Max(1, navigation.ClientSize.Width - 4), e.Bounds.Height - 2);
+        var radius = DesktopTheme.Px(navigation, DesktopTheme.Radius);
+        if (group)
+        {
+            var heading = Rectangle.Inflate(bounds, 0, -DesktopTheme.Px(navigation, 3));
+            var fill = node == hovered ? DesktopTheme.Hover : DesktopTheme.Background;
+            DesktopTheme.Round(e.Graphics, heading, radius, fill, DesktopTheme.Divider);
+        }
+        else
+        {
+            var railWidth = DesktopTheme.Px(navigation, selected ? 3 : 1);
+            var railX = bounds.Left + DesktopTheme.Px(navigation, compactNavigation ? 3 : 12);
+            var rail = new Rectangle(railX, bounds.Top + DesktopTheme.Px(navigation, 5),
+                railWidth, Math.Max(1, bounds.Height - DesktopTheme.Px(navigation, 10)));
+            if (selected || node == hovered)
+            {
+                var fill = selected ? DesktopTheme.AccentTint : DesktopTheme.Hover;
+                DesktopTheme.Round(e.Graphics, bounds, radius, fill, fill);
+            }
+            if (selected || !compactNavigation)
+            {
+                using var brush = new SolidBrush(selected ? DesktopTheme.Accent : DesktopTheme.Divider);
+                e.Graphics.FillRectangle(brush, rail);
+            }
+        }
+
+        var textBounds = bounds;
+        textBounds.X += DesktopTheme.Px(navigation, compactNavigation ? 2 : group ? 10 : 25);
+        textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
+        var text = compactNavigation ? ShortName(node) : node.Text;
+        TextRenderer.DrawText(e.Graphics, text, (group || selected ? navigationBold : null) ?? navigation.Font,
+            textBounds, selected ? DesktopTheme.AccentText : DesktopTheme.Text,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
+            (compactNavigation ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left));
+        if (navigation.Focused && node == navigation.SelectedNode)
+            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -3, -2));
+    }
+
+    private static string ShortName(TreeNode node) => node.Name switch
+    {
+        nameof(HighwayWindow) => "기본", nameof(CorridorWindow) => "종합",
+        nameof(ConnectorWindow) => "접속", nameof(DiamondWindow) => "결합",
+        _ => node.Text.Length > 2 ? node.Text[..2] : node.Text,
+    };
+
+    internal T GetAnalysis<T>(Func<T> create) where T : Form
+    {
+        if (analyses.TryGetValue(typeof(T), out var existing)) return (T)existing;
+
+        var analysis = create();
+        analysis.TopLevel = false;
+        analysis.FormBorderStyle = FormBorderStyle.None;
+        analysis.MinimumSize = Size.Empty;
+        analysis.Dock = DockStyle.None;
+        analysis.Bounds = content.ClientRectangle;
+        foreach (var root in analysis.Controls.OfType<TableLayoutPanel>().Where(table => table.ColumnCount == 1))
+        {
+            root.AutoSize = false;
+            root.ColumnStyles.Clear();
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            if (root.Controls.OfType<Label>().FirstOrDefault() is { } heading) DesktopTheme.StyleTitle(heading);
+        }
+        DesktopTheme.Apply(analysis);
+        var entry = new AnalysisChrome(analysis);
+        chrome.Add(analysis, entry);
+        if (entry.Toolbar is { } toolbar)
+        {
+            Detach(toolbar);
+            toolbar.Font = Font;
+            AnalysisToolbarRenderer.Prepare(toolbar);
+            if (FindCsv(toolbar) is { } csv) csv.EnabledChanged += UpdateActiveSidebar;
+        }
+        if (entry.Status is { } status)
+        {
+            Detach(status);
+            status.Font = Font;
+            status.Dock = DockStyle.Fill;
+            status.AutoSize = false;
+            status.SizingGrip = false;
+            status.AccessibleName = "분석 상태";
+            status.Items.Add(new ToolStripStatusLabel("2026 도로용량편람") { Alignment = ToolStripItemAlignment.Right });
+        }
+        if (entry.Tabs is { } tabs) tabs.SelectedIndexChanged += UpdateActiveSidebar;
+        AnalysisPresentation.Ensure(analysis);
+        analysis.Disposed += (_, _) =>
+        {
+            entry.Toolbar?.Dispose();
+            entry.Status?.Dispose();
+        };
+        analysis.TextChanged += (_, _) =>
+        {
+            if (ActiveAnalysis == analysis) Text = analysis.Text;
+        };
+        analysis.FormClosed += (_, _) =>
+        {
+            analyses.Remove(typeof(T));
+            chrome.Remove(analysis);
+            if (ActiveAnalysis != analysis) return;
+            ActiveAnalysis = null;
+            navigation.SelectedNode = null;
+            navigation.Invalidate();
+            emptyPage.Show();
+            Mount(null);
+            UpdateSidebar();
+            Text = Program.ProductName;
+        };
+        analyses.Add(typeof(T), analysis);
+        content.Controls.Add(analysis);
+        return analysis;
+    }
+
+    internal void ShowAnalysis(Form analysis)
+    {
+        if (ActiveAnalysis == analysis) return;
+        switching = true;
+        if (ActiveAnalysis is { } previous)
+        {
+            var entry = chrome[previous];
+            if (entry.Toolbar is { } toolbar) toolsHost.Controls.Remove(toolbar);
+            if (entry.Status is { } status) statusHost.Controls.Remove(status);
+            previous.Hide();
+        }
+        emptyPage.Hide();
+        ActiveAnalysis = analysis;
+        Mount(analysis);
+        analysis.Show();
+        switching = false;
+        UpdateSidebar();
+        Text = analysis.Text;
+        navigation.SelectedNode = navigation.Nodes.Find(analysis.GetType().Name, searchAllChildren: true)[0];
+        navigation.Invalidate();
+    }
+
+    private static ToolStripItem? FindCsv(ToolStrip toolbar) =>
+        toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => (item.Text ?? "").Contains("CSV"));
+
+    private void UpdateActiveSidebar(object? sender, EventArgs e) => UpdateSidebar();
+
+    internal void PresentationChanged(Form analysis)
+    {
+        if (analysis == ActiveAnalysis) UpdateSidebar();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            navigationMotion.Dispose();
+            navigationBold?.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (e.Cancel) return;
+
+        foreach (var analysis in analyses.Values.ToArray())
+        {
+            analysis.Close();
+            if (analysis.IsDisposed) continue;
+            ShowAnalysis(analysis);
+            e.Cancel = true;
+            break;
+        }
+    }
+}

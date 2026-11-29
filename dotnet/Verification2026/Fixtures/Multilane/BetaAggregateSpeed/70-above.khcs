@@ -1,0 +1,19 @@
+﻿2026KHCS
+다차로도로
+Name=70-above
+Mode=0
+DesignSpeed=70
+LaneWidthIdx=0
+SideWidthIdx=0
+PHF=1
+Heavy=0
+FullGrade=0
+LaneNoI=0
+Volume=0
+SignalDensity=0.1
+InOutDensity=0
+DDHV=0
+TargetLOSIdx=3
+CriticalGC=0.70
+SEG=Segment 1|11.8|4|1000|0|0|50|1|100|0.8
+SEG=Segment 2|24.81|4|1000|0|11|30|1|100|0.8

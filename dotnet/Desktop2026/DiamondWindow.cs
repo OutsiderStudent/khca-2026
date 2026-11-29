@@ -1,0 +1,467 @@
+using System.Globalization;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal sealed class DiamondWindow : Form
+{
+    private readonly AnalysisWindows windows;
+    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly TextBox name = new() { Width = 260 };
+    private readonly Dictionary<string, TextBox> fields = new();
+    private readonly ToolStripStatusLabel status = new();
+    private readonly DataGridView geometry = Grid("접근로", "사용", "좌회전 차로", "직진 차로", "우회전 차로", "차로폭 (m)", "경사 (%)",
+        "상류링크 길이 (m)", "순행속도 (km/h)");
+    private readonly DataGridView traffic = Grid("접근로", "좌회전", "직진", "우회전", "유턴", "좌 FU", "직 FU", "우 FU", "유 FU",
+        "El", "Ep", "Eu", "ER", "적색 우회전 보정");
+    private readonly CheckBox useOriginDestination = new() { Text = "기종점 교통량으로 분석", AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(6) };
+    private readonly DataGridView originDestination = Grid("기종점", "경로", "교통량 (대/시)");
+    private readonly DataGridView convertedTraffic = Grid("접근로", "좌회전", "직진", "우회전", "유턴");
+    private readonly DataGridView details = Grid("접근로", "정류장 거리 (m)", "좌회전 반경 (m)", "진입 교통량", "진출 교통량", "버스정류장 수",
+        "노상주차", "주차 조작량", "보행교통량", "보행 녹색 (초)");
+    private readonly DataGridView timings = Grid("차로군", "녹색 (초)", "내부링크 역할", "링크 대기 (대)", "하류 녹색 (초)", "초기 대기 (대)");
+    private readonly DataGridView output = Grid("차로군", "보정교통량", "포화교통류율", "녹색 손실 (초)", "유효 녹색 (초)",
+        "용량", "포화도", "균일 지체", "증분 지체", "추가 지체", "평균제어지체");
+    private readonly DataGridView routes = Grid("기종점", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "경로");
+    private readonly DataGridView independentResults = Grid("교차로", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "주기 (초)", "상태");
+    private readonly TabPage timingPage = new("차로군 신호조건"), resultPage = new("분석 결과");
+    private readonly TabPage independentPage = new("독립 신호교차로");
+    private readonly Label resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
+    private readonly Label independentSources = new() { AutoSize = true, Padding = new Padding(6) };
+    private string? path;
+    private bool editingBetaTimings;
+    private IReadOnlyList<DiamondSignal> inactiveTimings = [];
+    private SignalInput? westSignal;
+    private SignalInput? eastSignal;
+
+    public DiamondWindow(AnalysisWindows windows, string? requested = null)
+    {
+        this.windows = windows;
+        Text = $"연결로–일반도로 결합부 · {Program.ProductName}";
+        ClientSize = new(1100, 675);
+        MinimumSize = new(820, 500);
+        StartPosition = FormStartPosition.CenterScreen;
+        var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
+        var calculate = new ToolStripButton("분석 실행");
+        calculate.Click += (_, _) => Guard(() => Run());
+        if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
+        void Command(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
+        Command("새 분석", () => LoadInput(DiamondExamples.Blank()));
+        Command("파일 열기", () => Open());
+        Command("저장", Save);
+        Command("KHCS 파일 내보내기", ExportKhcs);
+        Command("차로군 갱신", () => { editingBetaTimings = false; RefreshTimings(); });
+        toolbar.Items.Add(calculate);
+        var compare = new ToolStripSplitButton("KHCS 베타 비교");
+        compare.ButtonClick += (_, _) => Guard(() => Run(betaComparison: true));
+        compare.DropDownItems.Add("베타 차로군 갱신", null, (_, _) => Guard(() =>
+        {
+            editingBetaTimings = true;
+            RefreshTimings();
+            tabs.SelectedTab = timingPage;
+            status.Text = "KHCS 베타의 차로군 신호조건입니다.";
+        }));
+        toolbar.Items.Add(compare);
+        Command("예제 1", () => LoadInput(DiamondExamples.Load(1)));
+        Command("예제 2", () => LoadInput(DiamondExamples.Load(2)));
+        Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());
+
+        geometry.Columns.RemoveAt(1);
+        geometry.Columns.Insert(1, new DataGridViewCheckBoxColumn { HeaderText = "사용" });
+        details.Columns.RemoveAt(6);
+        details.Columns.Insert(6, new DataGridViewCheckBoxColumn { HeaderText = "노상주차" });
+        var roleColumn = new DataGridViewComboBoxColumn { HeaderText = "내부링크 역할" };
+        roleColumn.Items.AddRange("해당 없음", "상류", "하류");
+        timings.Columns.RemoveAt(2);
+        timings.Columns.Insert(2, roleColumn);
+        foreach (var table in new[] { geometry, traffic, details, timings }) table.Columns[0].ReadOnly = true;
+        originDestination.Columns[0].ReadOnly = originDestination.Columns[1].ReadOnly = true;
+        originDestination.Columns[0].FillWeight = 33;
+        originDestination.Columns[1].FillWeight = 175;
+        convertedTraffic.ReadOnly = true;
+        output.ReadOnly = routes.ReadOnly = independentResults.ReadOnly = true;
+        foreach (DataGridViewColumn col in traffic.Columns) col.MinimumWidth = col.Index == 0 ? 112 : 68;
+        foreach (DataGridViewColumn col in output.Columns) col.MinimumWidth = col.Index == 0 ? 125 : 68;
+        routes.Columns[^1].FillWeight = 210;
+        independentResults.Columns[^1].FillWeight = 210;
+
+        var basic = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10) };
+        void Field(string label, string key)
+        {
+            var box = new TextBox { Width = 130, AccessibleName = label };
+            fields.Add(key, box);
+            basic.Controls.Add(new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false,
+                AutoSize = true, Margin = new Padding(6), Controls = { new Label { Text = label, AutoSize = true }, box } });
+        }
+        basic.Controls.Add(new Label { Text = "결합부 명칭", AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
+        basic.Controls.Add(name);
+        basic.SetFlowBreak(name, true);
+        Field("조사시간", "surveyTime");
+        Field("조사자", "surveyor");
+        Field("교차로1 명칭", "westName");
+        Field("교차로2 명칭", "eastName");
+        Field("교차로 사이 거리 (m)", "length");
+        Field("첨두시간계수 (PHF)", "phf");
+        Field("중차량 비율 (%)", "heavy");
+        Field("기본포화교통류율 (pcphgpl)", "saturation");
+        Field("진행연장시간 (초)", "extension");
+        Field("출발손실시간 (초)", "startup");
+        Field("교차로1 주기 (초)", "west");
+        Field("교차로2 주기 (초)", "east");
+        Field("분석기간 (시간)", "period");
+        Field("차량 간 평균거리 (m)", "spacing");
+        Field("포화차두시간 (초/대)", "headway");
+        Field("상류 순행속도 (m/초)", "upSpeed");
+        Field("하류 순행속도 (m/초)", "downSpeed");
+        Field("상류 포화교통류율 (대/초)", "upFlow");
+        Field("하류 포화교통류율 (대/초)", "downFlow");
+        basic.Controls.Add(new Label { Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다.", AutoSize = true, Margin = new Padding(6) });
+
+        timingPage.Controls.Add(timings);
+        resultPage.Controls.Add(output);
+        resultPage.Controls.Add(resultSummary);
+        var independentActions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
+        for (var number = 1; number <= 2; number++)
+        {
+            var side = number;
+            var connect = new RoundedButton { Text = $"교차로{side} 파일 연결", AutoSize = true };
+            connect.Click += (_, _) => Guard(() => ConnectSignal(side));
+            var remove = new RoundedButton { Text = $"교차로{side} 연결 해제", AutoSize = true };
+            remove.Click += (_, _) => SetSignal(side, null);
+            independentActions.Controls.AddRange([connect, remove]);
+        }
+        var independentInputs = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true };
+        independentInputs.Controls.Add(new Label { Text = "내부링크 200m 이상에서는 제8장 신호교차로 파일을 연결해 교차로별로 분석합니다.",
+            AutoSize = true, Padding = new Padding(6) });
+        independentInputs.Controls.Add(independentActions);
+        independentInputs.Controls.Add(independentSources);
+        independentPage.Controls.Add(independentResults);
+        independentPage.Controls.Add(independentInputs);
+        var originDestinationLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
+        originDestinationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+        originDestinationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        originDestinationLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        originDestinationLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        originDestinationLayout.Controls.Add(new Label { Text = "기종점별 조사 교통량 (대/시)", AutoSize = true, Padding = new Padding(6) }, 0, 0);
+        originDestinationLayout.Controls.Add(new Label { Text = "변환된 회전교통량 (대/시)", AutoSize = true, Padding = new Padding(6) }, 1, 0);
+        originDestinationLayout.Controls.Add(originDestination, 0, 1);
+        originDestinationLayout.Controls.Add(convertedTraffic, 1, 1);
+        useOriginDestination.CheckedChanged += (_, _) =>
+        {
+            for (var i = 1; i <= 4; i++) traffic.Columns[i].Visible = !useOriginDestination.Checked;
+            originDestination.Columns[2].ReadOnly = !useOriginDestination.Checked;
+            Guard(UpdateConvertedTraffic);
+        };
+        originDestination.CellEndEdit += (_, _) => Guard(UpdateConvertedTraffic);
+        tabs.TabPages.AddRange([
+            new("기본 조건") { Controls = { basic } },
+            new("차로 및 기하구조") { Controls = { geometry } },
+            new("교통량 및 보정계수") { Controls = { traffic } },
+            new("기종점 교통량 입력") { Controls = { originDestinationLayout, useOriginDestination } },
+            new("접근로 조사 자료") { Controls = { details, new Label { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6),
+                Text = "KHCS와 교환하는 원자료입니다. 계산에 적용할 El·Ep·Eu·ER 등은 교통량 및 보정계수 탭에 입력하세요." } } },
+            timingPage, resultPage,
+            new("기종점 이동류") { Controls = { routes } },
+            independentPage,
+        ]);
+        tabs.Selecting += (_, e) =>
+        {
+            if (e.TabPage != timingPage) return;
+            Guard(RefreshTimings);
+        };
+        var strip = new StatusStrip();
+        strip.Items.Add(status);
+        Controls.Add(tabs);
+        Controls.Add(toolbar);
+        Controls.Add(strip);
+        LoadInput(DiamondExamples.Blank());
+        if (requested is not null) Open(requested);
+    }
+
+    private static DataGridView Grid(params string[] headers)
+    {
+        var grid = new DataGridView { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True },
+            ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
+            BackgroundColor = SystemColors.Window };
+        foreach (var header in headers)
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = header, SortMode = DataGridViewColumnSortMode.NotSortable });
+        return grid;
+    }
+
+    private void LoadInput(DiamondInput input, string? source = null)
+    {
+        _ = DiamondAnalysis.LaneGroups(input);
+        path = source;
+        name.Text = input.Name;
+        fields["surveyTime"].Text = input.SurveyTime;
+        fields["surveyor"].Text = input.Surveyor;
+        fields["westName"].Text = input.WestName;
+        fields["eastName"].Text = input.EastName;
+        westSignal = input.WestSignal;
+        eastSignal = input.EastSignal;
+        UpdateSignalSources();
+        foreach (var (key, value) in new (string, double?)[]
+        {
+            ("length", input.LinkLength), ("phf", input.PeakHourFactor), ("heavy", 100 * input.HeavyShare),
+            ("saturation", input.BasicSaturationFlow), ("extension", input.GreenExtension), ("startup", input.StartupLoss),
+            ("west", input.WestCycle), ("east", input.EastCycle), ("period", input.Period),
+            ("spacing", input.QueueSpacing), ("headway", input.SaturationHeadway), ("upSpeed", input.UpstreamSpeed),
+            ("downSpeed", input.DownstreamSpeed), ("upFlow", input.UpstreamFlow), ("downFlow", input.DownstreamFlow),
+        }) fields[key].Text = value?.ToString(CultureInfo.CurrentCulture) ?? "";
+        geometry.Rows.Clear();
+        traffic.Rows.Clear();
+        details.Rows.Clear();
+        timings.Rows.Clear();
+        foreach (var a in input.Approaches.OrderBy(a => a.Leg))
+        {
+            var label = DiamondAnalysis.LegName(a.Leg);
+            geometry.Rows.Add(label, a.Enabled, a.LeftLanes, a.ThroughLanes, a.RightLanes, a.Width, a.Grade,
+                a.UpstreamLinkLength, a.CruiseSpeed);
+            var detail = a.KhcsDetails ?? new();
+            details.Rows.Add(label, detail.BusStopDistance, detail.LeftRadius, detail.EnteringVolume, detail.ExitingVolume,
+                detail.BusStops, detail.HasParking, detail.ParkingActivity, detail.Pedestrians, detail.PedestrianGreen);
+            traffic.Rows.Add(label, a.Left, a.Through, a.Right, a.UTurn, a.LeftUse, a.ThroughUse, a.RightUse, a.UTurnUse,
+                a.LeftGeometry, a.LeftPedestrians, a.LeftUTurns, a.RightEquivalent, a.RedRightFactor);
+        }
+        originDestination.Rows.Clear();
+        string[] paths = [
+            "교차로2 NB 좌회전 → 교차로1 WB 직진", "교차로2 NB 우회전", "교차로1 SB 우회전",
+            "교차로1 SB 좌회전 → 교차로2 EB 직진", "교차로1 EB 직진 → 교차로2 EB 좌회전", "교차로1 EB 우회전",
+            "교차로2 WB 우회전", "교차로2 WB 직진 → 교차로1 WB 좌회전", "EB 두 교차로 직진",
+            "WB 두 교차로 직진", "교차로2 NB 직진", "교차로1 SB 직진", "교차로2 NB 유턴", "교차로1 SB 유턴",
+        ];
+        for (var i = 0; i < paths.Length; i++)
+            originDestination.Rows.Add(DiamondAnalysis.OriginDestinationCodes[i].ToString(), paths[i], input.OriginDestinationDemand?[i] ?? 0);
+        useOriginDestination.Checked = input.OriginDestinationDemand is not null;
+        originDestination.Columns[2].ReadOnly = !useOriginDestination.Checked;
+        UpdateConvertedTraffic();
+        editingBetaTimings = false;
+        FillTimings(input);
+        output.Rows.Clear();
+        routes.Rows.Clear();
+        resultSummary.Text = "";
+        tabs.SelectedIndex = 0;
+        status.Text = source is null ? "기본 조건과 접근로 교통량을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
+    }
+
+    private static double Parse(string? text, string label) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) && double.IsFinite(value)
+            ? value : throw new InvalidDataException($"{label}에 숫자를 입력하세요.");
+
+    private double FieldValue(string key) => Parse(fields[key].Text, fields[key].AccessibleName!);
+
+    private double[]? ReadOriginDestination()
+    {
+        if (!useOriginDestination.Checked) return null;
+        return originDestination.Rows.Cast<DataGridViewRow>().Select(row =>
+        {
+            var value = Convert.ToString(row.Cells[2].Value);
+            return string.IsNullOrWhiteSpace(value) ? 0 : Parse(value, $"기종점 {row.Cells[0].Value} 교통량");
+        }).ToArray();
+    }
+
+    private void UpdateConvertedTraffic()
+    {
+        var volumes = ReadOriginDestination();
+        convertedTraffic.Rows.Clear();
+        if (volumes is null) return;
+        var converted = DiamondAnalysis.ResolveOriginDestination(DiamondExamples.Blank() with { OriginDestinationDemand = volumes });
+        foreach (var approach in converted.Approaches)
+            convertedTraffic.Rows.Add(DiamondAnalysis.LegName(approach.Leg), approach.Left, approach.Through, approach.Right, approach.UTurn);
+    }
+
+    private DiamondInput ReadInput()
+    {
+        double? Flow(string key) => string.IsNullOrWhiteSpace(fields[key].Text) ? null : FieldValue(key);
+        if (!geometry.EndEdit() || !traffic.EndEdit() || !details.EndEdit() || !timings.EndEdit() || !originDestination.EndEdit())
+            throw new InvalidDataException("편집 중인 입력을 확인하세요.");
+        static double Cell(DataGridViewRow row, int index, double fallback = 0)
+        {
+            var text = Convert.ToString(row.Cells[index].Value);
+            return string.IsNullOrWhiteSpace(text) ? fallback :
+                Parse(text, $"{row.Cells[0].Value} {row.DataGridView!.Columns[index].HeaderText}");
+        }
+        static int Lanes(DataGridViewRow row, int index)
+        {
+            var value = Cell(row, index);
+            return value >= 0 && value <= int.MaxValue && double.Truncate(value) == value ? (int)value :
+                throw new InvalidDataException("차로수에 0 이상의 정수를 입력하세요.");
+        }
+        var approaches = Enum.GetValues<DiamondLeg>().Select((leg, i) =>
+        {
+            var g = geometry.Rows[i];
+            var t = traffic.Rows[i];
+            var d = details.Rows[i];
+            var enabled = g.Cells[1].Value is true;
+            var detail = new DiamondKhcsApproachDetails(Cell(d, 1), Cell(d, 2), Cell(d, 3), Cell(d, 4), Cell(d, 5),
+                d.Cells[6].Value is true, Cell(d, 7), Cell(d, 8), Cell(d, 9));
+            return new DiamondApproach(leg, Lanes(g, 2), Lanes(g, 3), Lanes(g, 4),
+                Cell(t, 1), Cell(t, 2), Cell(t, 3), Cell(t, 4), Cell(g, 5, 3.5), Cell(g, 6),
+                Cell(t, 5, 1), Cell(t, 6, 1), Cell(t, 7, 1), Cell(t, 8, 1), Cell(t, 9, 1), Cell(t, 10, 1), Cell(t, 11, 1),
+                Cell(t, 12, 1.16), Cell(t, 13, 1), enabled)
+            {
+                UpstreamLinkLength = Cell(g, 7), CruiseSpeed = Cell(g, 8, 60),
+                KhcsDetails = detail == new DiamondKhcsApproachDetails() ? null : detail,
+            };
+        }).ToArray();
+        var signals = timings.Rows.Cast<DataGridViewRow>().Select(row =>
+        {
+            var (leg, group) = ((DiamondLeg, string))row.Tag!;
+            var role = (row.Cells[2].Value as string) switch
+            {
+                "상류" => DiamondLinkRole.Upstream, "하류" => DiamondLinkRole.Downstream, _ => DiamondLinkRole.Unrelated,
+            };
+            return new DiamondSignal(leg, group, Cell(row, 1), role, Cell(row, 3), Cell(row, 4), Cell(row, 5));
+        }).Concat(inactiveTimings).ToArray();
+        return new DiamondInput
+        {
+            Name = name.Text, LinkLength = FieldValue("length"), PeakHourFactor = FieldValue("phf"), HeavyShare = FieldValue("heavy") / 100,
+            SurveyTime = fields["surveyTime"].Text, Surveyor = fields["surveyor"].Text,
+            WestName = fields["westName"].Text, EastName = fields["eastName"].Text,
+            BasicSaturationFlow = FieldValue("saturation"), GreenExtension = FieldValue("extension"), StartupLoss = FieldValue("startup"),
+            WestCycle = FieldValue("west"), EastCycle = FieldValue("east"), Period = FieldValue("period"), QueueSpacing = FieldValue("spacing"),
+            SaturationHeadway = FieldValue("headway"), UpstreamSpeed = FieldValue("upSpeed"), DownstreamSpeed = FieldValue("downSpeed"),
+            UpstreamFlow = Flow("upFlow"), DownstreamFlow = Flow("downFlow"), Approaches = approaches, Signals = signals,
+            WestSignal = westSignal, EastSignal = eastSignal, OriginDestinationDemand = ReadOriginDestination(),
+        };
+    }
+
+    private void FillTimings(DiamondInput input)
+    {
+        var groups = editingBetaTimings ? DiamondAnalysis.BetaComparisonLaneGroups(input) : DiamondAnalysis.LaneGroups(input);
+        var saved = input.Signals.ToDictionary(row => (row.Leg, row.Group));
+        timings.Rows.Clear();
+        foreach (var group in groups)
+        {
+            saved.Remove((group.Leg, group.Code), out var signal);
+            var role = signal?.Role switch { DiamondLinkRole.Upstream => "상류", DiamondLinkRole.Downstream => "하류", _ => "해당 없음" };
+            var row = timings.Rows.Add($"{DiamondAnalysis.LegName(group.Leg)}-{group.Code}",
+                signal?.Green ?? 0, role, signal?.LinkQueue ?? 0, signal?.OverlapGreen ?? 0, signal?.InitialQueue ?? 0);
+            timings.Rows[row].Tag = (group.Leg, group.Code);
+        }
+        inactiveTimings = saved.Values.ToArray();
+    }
+
+    private void RefreshTimings() => FillTimings(ReadInput());
+
+    private void Run(bool betaComparison = false)
+    {
+        var linkLength = FieldValue("length");
+        static string Show(double? value) => value is double number ? (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1") : "—";
+        if (!betaComparison && DiamondAnalysis.RequiresIndependentAnalysis(linkLength))
+        {
+            var independent = DiamondAnalysis.CalculateIndependent(new()
+            {
+                LinkLength = linkLength, WestName = fields["westName"].Text, EastName = fields["eastName"].Text,
+                WestSignal = westSignal, EastSignal = eastSignal,
+            });
+            output.Rows.Clear();
+            routes.Rows.Clear();
+            resultSummary.Text = "";
+            independentResults.Rows.Clear();
+            foreach (var row in independent)
+                independentResults.Rows.Add($"{row.Number} · {row.Name}", row.Result?.Volume.ToString("#,0.#") ?? "—",
+                    Show(row.Result?.Delay), row.Result?.Los ?? "—", Show(row.Result?.Cycle), row.Issue ?? "분석 완료");
+            tabs.SelectedTab = independentPage;
+            status.Text = independent.All(row => row.Result is not null) ? "두 교차로 독립 분석 완료" : "개별 교차로의 분석 상태를 확인하세요.";
+            return;
+        }
+        var input = ReadInput();
+        var result = betaComparison ? DiamondAnalysis.CalculateBetaComparison(input) : DiamondAnalysis.Calculate(input);
+        independentResults.Rows.Clear();
+        var basis = betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람";
+        resultSummary.Text = $"{basis}  ·  기종점 보정교통량 {Show(result.Demand)}대/시    평균제어지체 {Show(result.Delay)}초/대    서비스수준 {result.Los}    최대 포화도 {result.MaximumSaturation:N2}";
+        output.Rows.Clear();
+        foreach (var row in result.Groups)
+            output.Rows.Add($"{DiamondAnalysis.LegName(row.Group.Leg)}-{row.Group.Code}", Show(row.Group.Demand),
+                Show(row.Group.SaturationFlow), Show(row.GreenLoss), Show(row.EffectiveGreen), Show(row.Capacity),
+                row.Saturation.ToString("N2"), Show(row.UniformDelay), Show(row.IncrementalDelay), Show(row.QueueDelay), Show(row.Delay));
+        routes.Rows.Clear();
+        foreach (var route in result.Routes)
+            routes.Rows.Add(route.Code, Show(route.Demand), Show(route.Delay), route.Los ?? "—",
+                string.Join(" → ", route.Path.Select(group => $"{DiamondAnalysis.LegName(group.Leg)}-{group.Code}")));
+        tabs.SelectedTab = resultPage;
+        status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
+    }
+
+    private void ConnectSignal(int number, string? requested = null)
+    {
+        using var dialog = new OpenFileDialog { Filter = "2026 신호교차로 파일|*.khcm26;*.khcs" };
+        if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
+        var file = requested ?? dialog.FileName;
+        SetSignal(number, SignalFiles.Read(file));
+    }
+
+    private void SetSignal(int number, SignalInput? signal)
+    {
+        if (number == 1) westSignal = signal;
+        else eastSignal = signal;
+        UpdateSignalSources();
+        status.Text = signal is null ? $"교차로{number} 연결 해제" : $"교차로{number} 입력 연결 완료";
+    }
+
+    private void UpdateSignalSources()
+    {
+        static string Show(SignalInput? signal) => signal is null ? "연결 안 됨" :
+            string.IsNullOrWhiteSpace(signal.Name) ? "파일 연결됨" : signal.Name;
+        independentSources.Text = $"교차로1  {Show(westSignal)}    교차로2  {Show(eastSignal)}";
+        independentResults.Rows.Clear();
+    }
+
+    internal void Open(string? requested = null) => Guard(() =>
+    {
+        using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
+        if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
+        var file = requested ?? dialog.FileName;
+        if (DiamondFiles.ReadSinglePointSignalDraft(file) is not null)
+        {
+            windows.ShowSignal(file);
+            return;
+        }
+        LoadInput(DiamondFiles.Read(file), file);
+    });
+
+    private void Save()
+    {
+        var destination = path;
+        if (destination is null || !HighwayFiles.IsProjectPath(destination))
+        {
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            destination = dialog.FileName;
+        }
+        DiamondFiles.Write(destination, ReadInput());
+        path = destination;
+        status.Text = "결합부 프로젝트 저장 완료";
+    }
+
+    private void ExportKhcs()
+    {
+        var input = ReadInput();
+        var changes = DiamondFiles.KhcsPrecisionChanges(input);
+        var useBetaPrecision = changes.Count > 0;
+        if (useBetaPrecision && MessageBox.Show(this,
+                $"KHCS 베타에 맞춰 다음 항목의 소수 자릿수를 줄여 내보낼까요?\n{string.Join(", ", changes)}\n원래 입력은 .khcm26 프로젝트로 저장할 수 있습니다.",
+                "KHCS 파일 내보내기", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+            return;
+        if (Program.ExportKhcs(this, path, destination => DiamondFiles.WriteOfficial(destination, input, useBetaPrecision)))
+        {
+            var message = useBetaPrecision ? "베타 입력 정밀도로 KHCS 파일 내보내기 완료" : "KHCS 파일 내보내기 완료";
+            if (input.OriginDestinationDemand is not null)
+                message += " · 기종점 교통량을 회전교통량으로 변환했습니다.";
+            status.Text = DiamondFiles.KhcsTrimsMetadata(input)
+                ? message + " · 베타에서 재저장하면 결합부 명칭·조사 정보의 앞뒤 공백이 제거됩니다." : message;
+        }
+    }
+
+    private void Guard(Action action)
+    {
+        try { action(); }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+}

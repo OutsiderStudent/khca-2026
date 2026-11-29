@@ -1,0 +1,13 @@
+case,stage,metric,value
+capacity-0-3,open,LOSText,A
+capacity-0-3,reopen,LOSText,A
+capacity-0-3,open,DensityAvailable,False
+capacity-0-3,reopen,DensityAvailable,False
+capacity-0-3,open,V,0
+capacity-0-3,reopen,V,0
+capacity-1-3,open,LOSText,A
+capacity-1-3,reopen,LOSText,A
+capacity-1-3,open,DensityAvailable,True
+capacity-1-3,reopen,DensityAvailable,True
+capacity-1-3,open,V,0
+capacity-1-3,reopen,V,0

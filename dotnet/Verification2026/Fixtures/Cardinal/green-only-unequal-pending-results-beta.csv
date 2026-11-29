@@ -1,0 +1,5 @@
+case,cycle_s,beta_intersection_delay_s,beta_los,demand_pcph,comparison_intersection_delay_s,comparison_los,difference_scope
+no-rtor-unequal-xxx-arrival,152.5,50.665489000147737,D,2528.2734170026151,95.55051359384932,E,lane_allocation
+no-rtor-unequal-xxx-bay-arrival,134.5,44.244041242879568,C,2698.2732371280072,80.42717769016625,E,lane_allocation
+no-rtor-unequal-xxx-bay-random,134.5,52.520298197773094,D,2698.2732371280072,90.31685814548183,E,lane_allocation
+no-rtor-unequal-xxx-random,152.5,62.1150524242384,D,2528.2734170026151,111.15067198607782,F,lane_allocation

@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOS 분석 프로그램 · 레이아웃 레퍼런스 (Codex 전달용)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<!--
+[CODEX 전달용 디자인 레퍼런스] 도로용량편람(2026) 준용 LOS 분석 프로그램 · 데스크톱 UI
+
+이 파일은 화면 구조·스타일·모션의 기준입니다. 그대로 복사하지 말고 현재 프로그램의 기술 스택(프레임워크, 컴포넌트, 스타일 방식)에 맞춰 이식하세요.
+
+1. 먼저 현재 프로젝트의 화면 구조와 스타일 체계를 파악하세요.
+2. 아래 두 화면(분석 작업 / 결과·보고서)을 기존 화면에 대응시켜 레이아웃을 적용하세요. 기존 기능, 데이터 흐름, 계산 로직은 바꾸지 마세요.
+3. 스타일 값은 id="design-spec" JSON 토큰을 기준으로 하고, 프로젝트의 테마 또는 변수 파일로 옮기세요.
+4. 모션은 이징과 지연 토큰을 그대로 쓰고, prefers-reduced-motion 에서는 반드시 끄세요.
+5. 화면의 숫자(교통량, 밀도, v/c, LOS)와 [프로그램명]은 예시입니다. 실제 값으로 바꾸고, LOS 판정 기준은 기존 편람 구현부를 그대로 쓰세요(이 파일에는 기준값이 없습니다).
+6. 상단 미리보기 탭 바와 내보내기 시트 데모 JS는 미리보기용입니다. 앱에는 넣지 말고 시트 모션 패턴만 참고하세요.
+7. 이식 후 확인: 화면 구성 동일 여부, 모션이 토큰대로인지, 키보드 포커스와 접근성 유지 여부.
+-->
+<script type="application/json" id="design-spec">
+{
+ "app": "도로용량편람(2026) 준용 교통시설 서비스수준(LOS) 분석 프로그램 · 데스크톱",
+ "designSize": "1440x900, 창 크기에 따라 가로 유동",
+ "layout": "메뉴바 32px / 툴바 48px / 본문(좌 탐색기 250px, 중앙 유동, 우 결과 패널 340px) / 상태바 28px",
+ "screens": {
+  "main": "분석 작업 화면: 프로젝트 탐색기 + 제원·교통 입력 + LOS 결과 패널",
+  "result": "결과·보고서 화면: KPI 카드 3개 + 구간별 결과표 + v/c 막대 그래프 + 보고서 구성 패널"
+ },
+ "color": {
+  "accent": "#6C47E8",
+  "accentTint": "#EFEAFD",
+  "accentTintText": "#4B2FB8",
+  "text": "#1B2430",
+  "muted": "#5B6675",
+  "surface": "#FFFFFF",
+  "background": "#F4F5F7",
+  "border": "#D5D9E0",
+  "inputBorder": "#C5CBD4",
+  "divider": "#E1E5EB",
+  "hover": "#F3F0FD",
+  "los": {
+   "A": "#DCEFE6",
+   "B": "#E8F0D4",
+   "C": "#F6EBC2",
+   "D": "#F9DDBD",
+   "E": "#F5C9BE",
+   "F": "#E9B5BE"
+  },
+  "losRule": "LOS는 색만으로 구분하지 말고 항상 글자(A~F)를 함께 표시"
+ },
+ "typography": {
+  "family": "'Noto Sans KR','Malgun Gothic',sans-serif",
+  "base": "13px",
+  "title": "20px/700",
+  "label": "12px muted",
+  "sectionTitle": "12px/700 muted",
+  "losBadge": "52px/700"
+ },
+ "shape": {
+  "button": "pill(999px), 높이 32px",
+  "input": "반경 10px, 높이 34px, 오른쪽 단위 칸",
+  "card": "반경 10px",
+  "navItem": "반경 10px, 높이 32px",
+  "primaryButton": "배경 accent, 흰 글자, 그림자 0 2px 8px rgba(108,71,232,.35)"
+ },
+ "motion": {
+  "source": "iOS 스타일 애니메이션 레이아웃 레퍼런스(업로드 파일)의 모션 토큰",
+  "easing": {
+   "spring": "cubic-bezier(.34,1.56,.64,1) 진입·팝업·LOS 배지",
+   "sheet": "cubic-bezier(.32,.72,0,1) 패널·시트·화면 전환",
+   "out": "cubic-bezier(.22,1,.36,1) 호버·포커스·막대 그래프·페이드",
+   "inOut": "cubic-bezier(.42,0,.58,1) 상태 변화·이동"
+  },
+  "stagger": "항목당 60ms 지연",
+  "entrance": {
+   "formFields": "pop 600ms spring, 60ms 스태거",
+   "sidebar": "왼쪽에서 슬라이드 500ms sheet",
+   "resultPanel": "오른쪽에서 슬라이드 500ms sheet, 150ms 지연",
+   "losBadge": "pop 700ms spring, 300ms 지연",
+   "kpiCards": "pop 600ms spring, 60ms 스태거",
+   "vcBars": "scaleX 0→1 800ms out, 400ms부터 60ms 스태거"
+  },
+  "press": "버튼 :active scale(.97), 120ms",
+  "hover": "배경 #F3F0FD, 200ms ease-out",
+  "focus": "입력창 테두리 accent + 3px 링, 200ms ease-out",
+  "sheet": "보고서 내보내기 대화상자: 배경 dim rgba(0,0,0,.4) 페이드 300ms, 패널 translateY(48px)→0 500ms sheet. 닫을 때는 역방향 300ms in-out",
+  "rule": "진입 애니메이션은 화면 로드 시 1회만(무한 반복 금지). 업로드 레퍼런스의 반복 재생은 시연용",
+  "reducedMotion": "prefers-reduced-motion: reduce 이면 모든 animation/transition 제거"
+ },
+ "doNotChange": [
+  "계산 로직",
+  "데이터 흐름",
+  "편람 기준값",
+  "기존 단축키와 접근성 속성"
+ ],
+ "previewOnly": [
+  "상단 미리보기 탭 바",
+  "내보내기 시트의 열기·닫기 JS",
+  "모든 수치와 [프로그램명]"
+ ]
+}
+</script>
+<style>
+:root{--accent:#6C47E8}
+body{margin:0}
+button{font:inherit;color:#1B2430;cursor:pointer}
+.mb{border:0;background:none;padding:0 12px;height:32px}
+.tb{height:32px;padding:0 14px;border:1px solid #C5CBD4;background:#fff;border-radius:999px}
+.f{display:flex;flex-direction:column;gap:4px}
+.l{font-size:12px;color:#5B6675}
+.g{display:flex;align-items:center;height:34px;border:1px solid #C5CBD4;border-radius:10px;background:#fff}
+.g input{flex:1;min-width:0;height:32px;border:0;background:none;font:inherit;padding:0 10px;text-align:right}
+.g b{font-weight:400;font-size:12px;color:#5B6675;padding:0 10px;border-left:1px solid #E1E5EB;line-height:32px}
+.s{font-size:12px;font-weight:700;color:#5B6675;margin:0 0 12px}
+.gr{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.n{display:block;width:100%;text-align:left;border:0;background:none;height:32px;padding:0 10px 0 28px;border-radius:10px}
+.z{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #E1E5EB}
+:root{--ease-spring:cubic-bezier(.34,1.56,.64,1);--ease-sheet:cubic-bezier(.32,.72,0,1);--ease-out:cubic-bezier(.22,1,.36,1);--ease-inout:cubic-bezier(.42,0,.58,1);--stagger:60ms}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes slideR{from{opacity:0;transform:translateX(32px)}to{opacity:1;transform:none}}
+@keyframes slideL{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+nav{animation:slideL .5s var(--ease-sheet) both}
+aside{animation:slideR .5s var(--ease-sheet) .15s both}
+.gr>.f{animation:pop .6s var(--ease-spring) both;animation-delay:calc(var(--i,0)*var(--stagger))}
+.gr>:nth-child(2){--i:1}.gr>:nth-child(3){--i:2}.gr>:nth-child(4){--i:3}.gr>:nth-child(5){--i:4}.gr>:nth-child(6){--i:5}
+.bd{animation:pop .7s var(--ease-spring) .3s both}
+.tb,.n,.mb{transition:transform .12s var(--ease-out),background-color .2s var(--ease-out)}
+.tb:active,.n:active{transform:scale(.97)}
+.tb:hover,.mb:hover,.n:hover{background-color:#F3F0FD}
+.g{transition:border-color .2s var(--ease-out),box-shadow .2s var(--ease-out)}
+.g:focus-within{border-color:#6C47E8;box-shadow:0 0 0 3px rgba(108,71,232,.18)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.k{flex:1;background:#fff;border:1px solid #D5D9E0;border-radius:10px;padding:14px 16px}
+.k span{font-size:12px;color:#5B6675}
+.k b{display:block;font-size:24px;margin-top:4px}
+.c{padding:10px 12px;border-bottom:1px solid #E1E5EB;text-align:right;font-weight:400}
+.c:first-child{text-align:left}
+th.c{font-size:12px;color:#5B6675;background:#F9FAFB}
+.z{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #E1E5EB}
+.bar{display:flex;align-items:center;gap:12px;margin:10px 0}
+.bar>span{width:48px}
+.bar>div{flex:1;height:14px;background:#E1E5EB;border-radius:2px}
+.bar>b{width:40px;text-align:right}
+@keyframes grow{from{transform:scaleX(0)}to{transform:none}}
+.k{animation:pop .6s var(--ease-spring) both}
+.k:nth-child(2){animation-delay:.06s}.k:nth-child(3){animation-delay:.12s}
+.bar>div>div{transform-origin:left;animation:grow .8s var(--ease-out) .4s both}
+.bar:nth-child(3)>div>div{animation-delay:.46s}.bar:nth-child(4)>div>div{animation-delay:.52s}.bar:nth-child(5)>div>div{animation-delay:.58s}.bar:nth-child(6)>div>div{animation-delay:.64s}
+.tb,.mb{transition:transform .12s var(--ease-out),background-color .2s var(--ease-out)}
+.tb:active{transform:scale(.97)}
+
+.pv{display:flex;gap:8px;align-items:center;padding:10px 16px;background:#2A2540;color:#fff;font:12px 'Noto Sans KR',sans-serif}
+.pv button{border:0;border-radius:999px;padding:6px 14px;background:#4A4468;color:#fff;font:inherit;cursor:pointer}
+.pv button[aria-pressed="true"]{background:#6C47E8}
+.pv span{margin-left:auto;opacity:.8}
+[hidden]{display:none!important}
+.pri{background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important;font-weight:700;box-shadow:0 2px 8px rgba(108,71,232,.35)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes sheetIn{from{opacity:0;transform:translateY(48px)}to{opacity:1;transform:none}}
+#dim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;animation:fade .3s var(--ease-out) both}
+#sheet{position:fixed;left:50%;top:50%;width:420px;max-width:90vw;margin:-130px 0 0 -210px;box-sizing:border-box;padding:24px;background:#fff;border-radius:20px;box-shadow:0 8px 32px rgba(0,0,0,.2);z-index:51;font-family:'Noto Sans KR','Malgun Gothic',sans-serif;animation:sheetIn .5s var(--ease-sheet) both}
+#sheet h2{margin:0 0 4px;font-size:20px}#sheet p{margin:0 0 16px;color:#5B6675}
+#sheet .r{display:flex;gap:8px}#sheet .r+.r{margin-top:16px;justify-content:flex-end}
+
+</style>
+</head>
+<body style="margin:0;background:#E9E7F0">
+<div class="pv" data-preview-only><button type="button" aria-pressed="true" data-go="s1">분석 작업 화면</button><button type="button" aria-pressed="false" data-go="s2">결과·보고서 화면</button><span>미리보기 전용 · 앱에 이식하지 않음</span></div>
+<div id="s1">
+<div style="display:flex;flex-direction:column;height:900px;font-family:'Noto Sans KR','Malgun Gothic',sans-serif;font-size:13px;color:#1B2430;background:#F4F5F7">
+<div style="display:flex;align-items:center;height:32px;padding:0 8px;background:#fff;border-bottom:1px solid #D5D9E0">
+<strong style="padding:0 12px 0 8px">[프로그램명]</strong>
+<button type="button" class="mb">파일</button>
+<button type="button" class="mb">편집</button>
+<button type="button" class="mb">분석</button>
+<button type="button" class="mb">보고서</button>
+<button type="button" class="mb">도구</button>
+<button type="button" class="mb">도움말</button>
+</div>
+<div style="display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;background:#fff;border-bottom:1px solid #D5D9E0">
+<button type="button" class="tb">새 프로젝트</button>
+<button type="button" class="tb">열기</button>
+<button type="button" class="tb">저장</button>
+<span style="flex:1"></span>
+<button type="button" class="tb" style="background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;box-shadow:0 2px 8px rgba(108,71,232,.35)">분석 실행</button>
+<button type="button" class="tb">보고서 내보내기</button>
+</div>
+<div style="display:flex;flex:1;min-height:0">
+<nav aria-label="프로젝트 탐색기" style="width:250px;flex:none;background:#fff;border-right:1px solid #D5D9E0;padding:14px 8px;box-sizing:border-box">
+<p class="s" style="padding:0 10px">프로젝트 탐색기</p>
+<div style="padding:4px 10px 8px;font-weight:700">예시 프로젝트</div>
+<button type="button" class="n" style="font-weight:700">고속도로 기본구간</button>
+<button type="button" class="n" style="padding-left:44px;background:#EFEAFD;font-weight:700;color:#4B2FB8">A-01</button>
+<button type="button" class="n" style="padding-left:44px">A-02</button>
+<button type="button" class="n" style="padding-left:44px">A-03</button>
+<button type="button" class="n">신호교차로</button>
+<button type="button" class="n">무신호교차로</button>
+<button type="button" class="n">회전교차로</button>
+<button type="button" class="n">엇갈림 구간</button>
+<button type="button" class="n">보고서</button>
+</nav>
+<main style="flex:1;min-width:0;padding:20px 24px;overflow:auto">
+<h1 style="margin:0;font-size:20px">고속도로 기본구간 분석</h1>
+<p style="margin:4px 0 16px;color:#5B6675">구간 A-01 · 2026 도로용량편람 적용</p>
+<div role="tablist" style="display:flex;gap:4px;border-bottom:1px solid #D5D9E0">
+<button type="button" role="tab" aria-selected="true" class="mb" style="font-weight:700;border-bottom:3px solid var(--accent)">제원·교통 입력</button>
+<button type="button" role="tab" aria-selected="false" class="mb">보정계수</button>
+<button type="button" role="tab" aria-selected="false" class="mb">분석 옵션</button>
+</div>
+<div style="background:#fff;border:1px solid #D5D9E0;border-top:0;padding:20px 24px">
+<h2 class="s">구간 제원</h2>
+<div class="gr">
+<label class="f"><span class="l">차로 수 (편도)</span><span class="g"><input value="3"><b>차로</b></span></label>
+<label class="f"><span class="l">설계속도</span><span class="g"><input value="100"><b>km/h</b></span></label>
+<label class="f"><span class="l">차로폭</span><span class="g"><input value="3.60"><b>m</b></span></label>
+<label class="f"><span class="l">측방여유폭</span><span class="g"><input value="1.50"><b>m</b></span></label>
+<label class="f"><span class="l">종단경사</span><span class="g"><input value="0.0"><b>%</b></span></label>
+<label class="f"><span class="l">구간 길이</span><span class="g"><input value="3.2"><b>km</b></span></label>
+</div>
+<h2 class="s" style="margin-top:24px">교통 조건</h2>
+<div class="gr">
+<label class="f"><span class="l">시간당 교통량</span><span class="g"><input value="4,200"><b>대/시</b></span></label>
+<label class="f"><span class="l">중차량 구성비</span><span class="g"><input value="12"><b>%</b></span></label>
+<label class="f"><span class="l">첨두시간계수 (PHF)</span><span class="g"><input value="0.92"><b>-</b></span></label>
+</div>
+</div>
+</main>
+<aside aria-label="분석 결과" style="width:340px;flex:none;background:#fff;border-left:1px solid #D5D9E0;padding:20px;box-sizing:border-box">
+<h2 class="s">분석 결과 (예시)</h2>
+<div style="display:flex;align-items:center;gap:16px;margin-bottom:20px">
+<div class="bd" style="width:88px;height:88px;display:flex;align-items:center;justify-content:center;border:3px solid #1B2430;border-radius:8px;background:#F6EBC2;font-size:52px;font-weight:700">C</div>
+<div><div style="font-size:12px;color:#5B6675">서비스수준 (LOS)</div><div style="font-size:16px;font-weight:700">구간 A-01 판정</div></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:2px;margin-bottom:20px;text-align:center">
+<span style="padding:6px 0;background:#DCEFE6">A</span>
+<span style="padding:6px 0;background:#E8F0D4">B</span>
+<span style="padding:6px 0;background:#F6EBC2;font-weight:700;outline:2px solid #1B2430">C</span>
+<span style="padding:6px 0;background:#F9DDBD">D</span>
+<span style="padding:6px 0;background:#F5C9BE">E</span>
+<span style="padding:6px 0;background:#E9B5BE">F</span>
+</div>
+<div class="z"><span>밀도</span><b>24.6 pc/km/ln</b></div>
+<div class="z"><span>평균 통행속도</span><b>88.4 km/h</b></div>
+<div class="z"><span>교통량/용량비 (v/c)</span><b>0.71</b></div>
+<div class="z"><span>적용 기준</span><b>2026 도로용량편람</b></div>
+<p style="margin:16px 0 0;padding:10px 12px;background:#F4F5F7;border-radius:4px;color:#5B6675">입력 검증: 오류 0 · 경고 0</p>
+</aside>
+</div>
+<footer style="display:flex;gap:24px;height:28px;align-items:center;padding:0 16px;background:#fff;border-top:1px solid #D5D9E0;font-size:12px;color:#5B6675"><span>준비됨</span><span>적용 기준: 2026 도로용량편람</span><span style="margin-left:auto">화면의 수치는 예시 데이터입니다</span></footer>
+</div>
+</div>
+<div id="s2" hidden>
+<div style="display:flex;flex-direction:column;height:900px;font-family:'Noto Sans KR','Malgun Gothic',sans-serif;font-size:13px;color:#1B2430;background:#F4F5F7">
+<div style="display:flex;align-items:center;height:32px;padding:0 8px;background:#fff;border-bottom:1px solid #D5D9E0">
+<strong style="padding:0 12px 0 8px">[프로그램명]</strong>
+<button type="button" class="mb">파일</button>
+<button type="button" class="mb">편집</button>
+<button type="button" class="mb">분석</button>
+<button type="button" class="mb">보고서</button>
+<button type="button" class="mb">도구</button>
+<button type="button" class="mb">도움말</button>
+</div>
+<div style="display:flex;align-items:center;gap:8px;padding:16px 24px;background:#fff;border-bottom:1px solid #D5D9E0">
+<div style="flex:1"><h1 style="margin:0;font-size:20px">분석 결과 및 보고서</h1><p style="margin:4px 0 0;color:#5B6675">예시 프로젝트 · 고속도로 기본구간 5개 구간</p></div>
+<button type="button" class="tb">보고서 미리보기</button>
+<button type="button" class="tb" style="background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;box-shadow:0 2px 8px rgba(108,71,232,.35)">보고서 내보내기</button>
+</div>
+<div style="display:flex;flex:1;min-height:0">
+<main style="flex:1;min-width:0;padding:20px 24px;overflow:auto">
+<div style="display:flex;gap:16px;margin-bottom:20px">
+<div class="k"><span>분석 구간 수</span><b>5</b></div>
+<div class="k"><span>최저 서비스수준</span><b>E (A-03)</b></div>
+<div class="k"><span>평균 v/c</span><b>0.65</b></div>
+</div>
+<div style="background:#fff;border:1px solid #D5D9E0;border-radius:6px;margin-bottom:20px">
+<table style="width:100%;border-collapse:collapse">
+<tr><th class="c">구간</th><th class="c">차로 수</th><th class="c">교통량 (대/시)</th><th class="c">밀도 (pc/km/ln)</th><th class="c">v/c</th><th class="c">LOS</th></tr>
+<tr><td class="c">A-01</td><td class="c">3</td><td class="c">4,200</td><td class="c">24.6</td><td class="c">0.71</td><td class="c"><b style="padding:2px 12px;background:#F6EBC2">C</b></td></tr>
+<tr><td class="c">A-02</td><td class="c">3</td><td class="c">5,100</td><td class="c">31.8</td><td class="c">0.86</td><td class="c"><b style="padding:2px 12px;background:#F9DDBD">D</b></td></tr>
+<tr><td class="c">A-03</td><td class="c">2</td><td class="c">3,800</td><td class="c">40.1</td><td class="c">0.97</td><td class="c"><b style="padding:2px 12px;background:#F5C9BE">E</b></td></tr>
+<tr><td class="c">A-04</td><td class="c">4</td><td class="c">3,100</td><td class="c">14.2</td><td class="c">0.38</td><td class="c"><b style="padding:2px 12px;background:#E8F0D4">B</b></td></tr>
+<tr><td class="c">A-05</td><td class="c">3</td><td class="c">2,400</td><td class="c">9.8</td><td class="c">0.31</td><td class="c"><b style="padding:2px 12px;background:#DCEFE6">A</b></td></tr>
+</table>
+</div>
+<div style="background:#fff;border:1px solid #D5D9E0;border-radius:6px;padding:16px 20px">
+<h2 class="s">구간별 v/c</h2>
+<div class="bar"><span>A-01</span><div><div style="width:71%;height:14px;background:var(--accent);border-radius:2px"></div></div><b>0.71</b></div>
+<div class="bar"><span>A-02</span><div><div style="width:86%;height:14px;background:var(--accent);border-radius:2px"></div></div><b>0.86</b></div>
+<div class="bar"><span>A-03</span><div><div style="width:97%;height:14px;background:var(--accent);border-radius:2px"></div></div><b>0.97</b></div>
+<div class="bar"><span>A-04</span><div><div style="width:38%;height:14px;background:var(--accent);border-radius:2px"></div></div><b>0.38</b></div>
+<div class="bar"><span>A-05</span><div><div style="width:31%;height:14px;background:var(--accent);border-radius:2px"></div></div><b>0.31</b></div>
+</div>
+</main>
+<aside aria-label="보고서 구성" style="width:340px;flex:none;background:#fff;border-left:1px solid #D5D9E0;padding:20px;box-sizing:border-box">
+<h2 class="s">보고서 구성</h2>
+<label class="z"><span>입력 조건 요약</span><input type="checkbox" checked="checked"></label>
+<label class="z"><span>산정 과정</span><input type="checkbox" checked="checked"></label>
+<label class="z"><span>결과표</span><input type="checkbox" checked="checked"></label>
+<label class="z"><span>그래프</span><input type="checkbox" checked="checked"></label>
+<label class="z"><span>적용 편람 및 가정</span><input type="checkbox"></label>
+<h2 class="s" style="margin-top:24px">내보내기 형식</h2>
+<div style="display:flex;gap:8px">
+<button type="button" class="tb" style="flex:1">PDF</button>
+<button type="button" class="tb" style="flex:1">엑셀 (.xlsx)</button>
+</div>
+</aside>
+</div>
+<footer style="display:flex;gap:24px;height:28px;align-items:center;padding:0 16px;background:#fff;border-top:1px solid #D5D9E0;font-size:12px;color:#5B6675"><span>분석 완료</span><span>적용 기준: 2026 도로용량편람</span><span style="margin-left:auto">화면의 수치는 예시 데이터입니다</span></footer>
+</div>
+</div>
+<div id="dim" hidden data-preview-only></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t" hidden data-preview-only>
+<h2 id="sh-t">보고서 내보내기</h2><p>내보낼 형식을 선택하세요.</p>
+<div class="r"><button type="button" class="tb">PDF</button><button type="button" class="tb">엑셀 (.xlsx)</button></div>
+<div class="r"><button type="button" class="tb" data-close>취소</button><button type="button" class="tb pri" data-close>내보내기</button></div>
+</div>
+<script data-preview-only>
+(function(){
+var tabs=document.querySelectorAll('[data-go]'),d=document.getElementById('dim'),s=document.getElementById('sheet');
+tabs.forEach(function(b){b.addEventListener('click',function(){
+tabs.forEach(function(t){t.setAttribute('aria-pressed',t===b);document.getElementById(t.dataset.go).hidden=t!==b});})});
+function show(v){d.hidden=s.hidden=!v;if(v)s.querySelector('button').focus()}
+document.querySelectorAll('button.tb').forEach(function(b){if(b.textContent.trim()==='보고서 내보내기')b.addEventListener('click',function(){show(true)})});
+s.querySelectorAll('[data-close]').forEach(function(b){b.addEventListener('click',function(){show(false)})});
+d.addEventListener('click',function(){show(false)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')show(false)});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=3
+Mode=1
+Variant=1
+Analyst=waiting-area-max
+IN.AreaDirect=10000
+IN.N=99999

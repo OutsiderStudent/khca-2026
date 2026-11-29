@@ -1,0 +1,116 @@
+using System.Runtime.CompilerServices;
+
+namespace Khcm.Desktop;
+
+internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) : ToolStripSystemRenderer
+{
+    private readonly ConditionalWeakTable<ToolStripItem, ButtonMotion> motion = new();
+
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+    {
+        base.OnRenderToolStripBackground(e);
+        if (primary is not { Enabled: true, Placement: ToolStripItemPlacement.Main } ||
+            primary.GetCurrentParent() != e.ToolStrip) return;
+
+        var bounds = primary.Bounds;
+        bounds.Height -= 2;
+        DesktopTheme.DrawShadow(e.Graphics, bounds, bounds.Height / 2, DesktopTheme.Px(e.ToolStrip, 8),
+            DesktopTheme.Px(e.ToolStrip, 2), DesktopTheme.Accent, 89);
+    }
+
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+    {
+        using var pen = new Pen(DesktopTheme.Border);
+        e.Graphics.DrawLine(pen, 0, e.ToolStrip.Height - 1, e.ToolStrip.Width, e.ToolStrip.Height - 1);
+    }
+
+    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e) => DrawButton(e.Graphics, e.Item);
+    protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e) => DrawButton(e.Graphics, e.Item);
+    protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        DrawButton(e.Graphics, e.Item);
+        var button = (ToolStripSplitButton)e.Item;
+        DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, button, button.DropDownButtonBounds, Ink(button), ArrowDirection.Down));
+    }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+    {
+        if (e.Item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton) e.TextColor = Ink(e.Item);
+        base.OnRenderItemText(e);
+    }
+
+    private Color Ink(ToolStripItem item) => item.Enabled && item == primary ? Color.White : DesktopTheme.Text;
+
+    private void DrawButton(Graphics graphics, ToolStripItem item)
+    {
+        var parent = item.GetCurrentParent();
+        if (parent is null || parent is ToolStripDropDown) return;
+        var bounds = new Rectangle(Point.Empty, item.Size);
+        var interaction = motion.TryGetValue(item, out var value) ? value : null;
+        var compression = interaction?.Pressed ?? (item.Pressed ? 1 : 0);
+        var hover = interaction?.Hovered ?? (item.Selected ? 1 : 0);
+        bounds.Inflate(-(int)Math.Round(bounds.Width * .015 * compression), -(int)Math.Round(bounds.Height * .015 * compression));
+        var active = item.Enabled && item == primary;
+        var fill = active ? DesktopTheme.Accent : !item.Enabled ? DesktopTheme.Background :
+            DesktopTheme.Blend(DesktopTheme.Blend(DesktopTheme.Surface, DesktopTheme.Hover, hover), DesktopTheme.AccentTint, compression);
+        bounds.Height -= 2;
+        DesktopTheme.Round(graphics, bounds, bounds.Height / 2, fill,
+            active || item.Selected && item.Enabled ? DesktopTheme.Accent : DesktopTheme.InputBorder);
+        if (item.Selected && item.Enabled && (parent.Focused || parent.ContainsFocus))
+            ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(bounds, -6, -4));
+    }
+
+    internal static void Prepare(ToolStrip strip)
+    {
+        strip.AccessibleName = "분석 명령";
+        strip.CanOverflow = true;
+        strip.AutoSize = false;
+        strip.Stretch = true;
+        strip.Dock = DockStyle.Fill;
+        strip.Padding = new Padding(DesktopTheme.Px(strip, 12), 0, DesktopTheme.Px(strip, 10), 0);
+        if (!DesktopTheme.CustomColors) return;
+        strip.BackColor = DesktopTheme.Surface;
+        foreach (ToolStripItem item in strip.Items)
+        {
+            if (item is ToolStripSeparator) continue;
+            item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
+            item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
+            if (strip.Renderer is AnalysisToolbarRenderer renderer) renderer.motion.Add(item, new ButtonMotion(item));
+        }
+        // A horizontal ToolStrip stretches item height to its available display area.
+        strip.Padding = new Padding(strip.Padding.Left, DesktopTheme.Px(strip, 8), strip.Padding.Right, DesktopTheme.Px(strip, 8));
+    }
+
+    private sealed class ButtonMotion
+    {
+        private readonly MotionClock hover, press;
+        private double hoverFrom, hoverTo, pressFrom, pressTo;
+
+        internal ButtonMotion(ToolStripItem item)
+        {
+            hover = new MotionClock(item.Invalidate);
+            press = new MotionClock(item.Invalidate);
+            item.MouseEnter += (_, _) => SetHover(1);
+            item.MouseLeave += (_, _) => { SetHover(0); SetPress(0); };
+            item.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) SetPress(1); };
+            item.MouseUp += (_, _) => SetPress(0);
+            item.Disposed += (_, _) => { hover.Dispose(); press.Dispose(); };
+        }
+
+        internal double Hovered => hoverFrom + (hoverTo - hoverFrom) * hover.At(200, 0, MotionClock.Out);
+        internal double Pressed => pressFrom + (pressTo - pressFrom) * press.At(120, 0, MotionClock.Out);
+
+        private void SetHover(double target)
+        {
+            hoverFrom = Hovered;
+            hoverTo = target;
+            hover.Start(200);
+        }
+
+        private void SetPress(double target)
+        {
+            pressFrom = Pressed;
+            pressTo = target;
+            press.Start(120);
+        }
+    }
+}

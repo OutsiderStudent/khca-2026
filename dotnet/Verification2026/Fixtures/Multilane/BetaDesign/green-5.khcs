@@ -1,0 +1,17 @@
+﻿2026KHCS
+다차로도로
+Name=green-5
+Mode=1
+DesignSpeed=80
+LaneWidthIdx=1
+SideWidthIdx=2
+PHF=1
+Heavy=18
+FullGrade=0
+LaneNoI=4
+Volume=0
+SignalDensity=0.25
+InOutDensity=1.125
+DDHV=2000
+TargetLOSIdx=3
+CriticalGC=0.8

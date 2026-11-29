@@ -1,0 +1,8 @@
+KHCS_PEDESTRIAN_V2
+Facility=3
+Mode=1
+Analyst=waiting-dimensions-a
+Variant=0
+IN.Wx=1.4
+IN.Wy=6
+IN.N=7

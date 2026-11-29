@@ -1,0 +1,8 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=2
+Mode=2
+Variant=1
+Analyst=design-stairs-D-rate
+IN.VDirect=109.9
+IN.TLOS=D
+IN.Handrail=0.29

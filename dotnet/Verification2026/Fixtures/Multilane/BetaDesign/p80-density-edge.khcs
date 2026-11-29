@@ -1,0 +1,17 @@
+﻿2026KHCS
+다차로도로
+Name=p80-density-edge
+Mode=1
+DesignSpeed=80
+LaneWidthIdx=0
+SideWidthIdx=0
+PHF=1
+Heavy=0
+FullGrade=0
+LaneNoI=4
+Volume=0
+SignalDensity=0.3349
+InOutDensity=1.125
+DDHV=200
+TargetLOSIdx=3
+CriticalGC=0.70

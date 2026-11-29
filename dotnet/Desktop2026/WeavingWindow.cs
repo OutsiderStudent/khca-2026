@@ -1,0 +1,604 @@
+using System.Globalization;
+using System.Text;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal sealed class WeavingWindow : Form
+{
+    private readonly AnalysisWindows windows;
+    private readonly TextBox name = new() { MaxLength = 300 };
+    private readonly ComboBox facility = Select("본선–연결로", "연결로–연결로"), mode = Select("운영분석", "길이 설계");
+    private readonly ComboBox speed = Select("80", "100", "120"), target = Select("A", "B", "C", "D", "E");
+    private readonly ComboBox mainUp = Select("2", "3", "4", "5"), mainDown = Select("2", "3", "4", "5");
+    private readonly ComboBox rampUp = Select("1", "2"), rampDown = Select("1", "2");
+    private readonly ComboBox rampOneLanes = Select("1", "2"), rampTwoLanes = Select("1", "2");
+    private readonly CheckBox observed = new() { Text = "관측값 사용", AutoSize = true };
+    private readonly CheckBox mainKhcsUse = new() { Text = "사용으로 기록", AutoSize = true };
+    private readonly TextBox mainKhcsSpeed = new() { Width = 100 };
+    private readonly CheckBox explicitPassenger = new() { Text = "직접 입력", AutoSize = true };
+    private readonly NumericUpDown length = Num(0, 5000);
+    private readonly NumericUpDown minimum = DesignLength(), maximum = DesignLength(), step = DesignLength();
+    private readonly NumericUpDown grade = PrecisionNumber(100), gradeLength = Num(0, 100000),
+        phf = PrecisionNumber(decimal.MaxValue, .01m);
+    private readonly NumericUpDown width = Num(2.75m, 10), shoulder = Num(0, 100);
+    private readonly NumericUpDown passenger = PrecisionNumber(100), light = PrecisionNumber(100),
+        middle = PrecisionNumber(100), heavy = PrecisionNumber(100);
+    private readonly NumericUpDown through = Num(0, 1000000), entry = Num(0, 1000000), exit = Num(0, 1000000),
+        rampThrough = Num(0, 1000000), rampOne = Num(0, 1000000), rampTwo = Num(0, 1000000);
+    private readonly TextBox observedSpeed = new() { Width = 100 };
+    private readonly NumericUpDown weavingSpeed = Num(0, 150), nonweavingSpeed = Num(0, 150);
+    private readonly Label geometry = new() { AutoSize = true, Padding = new Padding(8, 0, 0, 5) };
+    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top };
+    private readonly DataGridView trials = ResultTable(), detail = ResultTable();
+    private readonly Label notice = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(5) };
+    private readonly ToolStripStatusLabel status = new();
+    private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
+    private readonly WeavingSketch sketch;
+    private WeavingResult? result;
+    private string? path;
+    private bool loading, dirty;
+
+    public WeavingWindow(AnalysisWindows windows, string? startupPath)
+    {
+        this.windows = windows;
+        ClientSize = new Size(1070, 740);
+        MinimumSize = new Size(870, 650);
+        StartPosition = FormStartPosition.CenterScreen;
+        KeyPreview = true;
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
+        AllowDrop = true;
+        DragEnter += (_, e) =>
+        {
+            if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+        };
+        DragDrop += (_, e) =>
+        {
+            if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
+        };
+
+        var run = Button("분석 실행", Run);
+        run.ToolTipText = "F5";
+        var samples = new ToolStripDropDownButton("편람 예제");
+        foreach (var n in Enumerable.Range(1, 3))
+        {
+            var sample = WeavingExamples.Load(n);
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+        }
+        var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
+        if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
+        toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
+            Button("파일 열기", () => Open()), Button("저장", () => Save()), Button("다른 이름으로 저장", () => Save(true)),
+            Button("KHCS 내보내기", () => Guard(() =>
+            {
+                var input = ReadValidatedInput();
+                if (Program.ExportKhcs(this, path, file => WeavingFiles.WriteOfficial(file, input)))
+                    SetStatus("KHCS 파일 내보내기 완료");
+            })),
+            new ToolStripSeparator(), samples, run, export]);
+        export.Click += (_, _) => Export();
+
+        sketch = new WeavingSketch(ReadInput) { Dock = DockStyle.Fill, Height = 155 };
+        tabs.TabPages.Add(new TabPage("입력") { Controls = { Scrolling(BuildInput()) } });
+        tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { Scrolling(BuildOutput()) } });
+        var bar = new StatusStrip { Dock = DockStyle.Fill };
+        bar.Items.Add(status);
+        var layout = Stack();
+        layout.Dock = DockStyle.Fill;
+        layout.RowCount = 4;
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(new Label { Text = "고속도로 엇갈림구간  ·  2026 도로용량편람 제4장",
+            AutoSize = true, Font = new Font(Font, FontStyle.Bold), Padding = new Padding(8) });
+        layout.Controls.Add(toolbar);
+        layout.Controls.Add(tabs);
+        layout.Controls.Add(bar);
+        Controls.Add(layout);
+
+        foreach (var value in new[] { length, minimum, maximum, step, grade, gradeLength, phf, width, shoulder, passenger, light, middle, heavy,
+            through, entry, exit, rampThrough, rampOne, rampTwo, weavingSpeed, nonweavingSpeed })
+            value.ValueChanged += (_, _) => Changed();
+        foreach (var combo in new[] { facility, mode, speed, target, mainUp, mainDown, rampUp, rampDown, rampOneLanes, rampTwoLanes })
+            combo.SelectedIndexChanged += (_, _) => Changed();
+        observed.CheckedChanged += (_, _) => Changed();
+        observedSpeed.TextChanged += (_, _) => Changed();
+        mainKhcsUse.CheckedChanged += (_, _) => Changed();
+        mainKhcsSpeed.TextChanged += (_, _) => Changed();
+        explicitPassenger.CheckedChanged += (_, _) => Changed();
+        name.TextChanged += (_, _) => Changed();
+
+        LoadInput(new(), null);
+        if (startupPath is not null) Shown += (_, _) => Open(startupPath);
+    }
+
+    private Control BuildInput()
+    {
+        var content = Stack();
+        var fields = Columns(3);
+        fields.Controls.Add(Fields("구간 및 분석 조건", ("구간명", name), ("시설 유형", facility), ("분석 유형", mode),
+            ("설계속도 (km/h)", speed), ("엇갈림 길이 (m)", length), ("최소 검토 길이 (m)", minimum),
+            ("최대 검토 길이 (m)", maximum), ("검토 간격 (m)", step), ("목표 서비스수준", target)));
+        fields.Controls.Add(Fields("차로 및 교통 조건", ("본선 상류 차로", mainUp), ("본선 하류 차로", mainDown),
+            ("합류 연결로 차로", rampUp), ("분류 연결로 차로", rampDown),
+            ("연결로 1 차로 수", rampOneLanes), ("연결로 2 차로 수", rampTwoLanes),
+            ("차로폭 (m)", width), ("길어깨측 여유 (m)", shoulder),
+            ("오르막 종단경사 (%)", grade), ("경사구간 길이 (m)", gradeLength), ("첨두시간계수 PHF", phf),
+            ("승용차 구성비 지정", explicitPassenger), ("승용차 (%)", passenger),
+            ("소형 중차량 (%)", light), ("중형 중차량 (%)", middle), ("대형 중차량 (%)", heavy)));
+        fields.Controls.Add(Fields("방향별 교통량·속도", ("본선 통과 MT (대/시)", through),
+            ("연결로 → 본선 MI (대/시)", entry), ("본선 → 연결로 MO (대/시)", exit),
+            ("연결로 통과 RT (대/시)", rampThrough), ("연결로 1 R1 (대/시)", rampOne), ("연결로 2 R2 (대/시)", rampTwo),
+            ("현장 관측속도", observed), ("공간평균속도 (km/h)", observedSpeed), ("엇갈림 속도 (km/h, 0이면 미입력)", weavingSpeed),
+            ("비엇갈림 속도 (km/h, 0이면 미입력)", nonweavingSpeed),
+            ("KHCS 단일 속도 (km/h, 교환용)", mainKhcsSpeed), ("KHCS 속도 사용 여부", mainKhcsUse)));
+        content.Controls.Add(fields);
+        content.Controls.Add(geometry);
+        content.Controls.Add(sketch);
+        return content;
+    }
+
+    private Control BuildOutput()
+    {
+        var content = Stack();
+        foreach (var label in new[] { "검토 길이 (m)", "밀도 (승용차/km/차로)", "LOS", "용량 (승용차/시)", "V/c", "목표 판정" })
+            trials.Columns.Add($"c{trials.Columns.Count}", label);
+        foreach (var label in new[] { "산정 항목", "값", "단위·근거" })
+            detail.Columns.Add($"c{detail.Columns.Count}", label);
+        detail.Columns[0].FillWeight = 145;
+        content.Controls.Add(cards);
+        content.Controls.Add(notice);
+        content.Controls.Add(trials);
+        content.Controls.Add(detail);
+        return content;
+    }
+
+    private bool IsRamp => facility.SelectedIndex == 1;
+    private bool IsDesign => !IsRamp && mode.SelectedIndex == 1;
+    private WeavingInput ReadInput() => new()
+    {
+        Name = name.Text.Trim(), Facility = (WeavingFacility)facility.SelectedIndex, Mode = (WeavingMode)mode.SelectedIndex,
+        MainUp = mainUp.SelectedIndex + 2, MainDown = mainDown.SelectedIndex + 2,
+        RampUp = rampUp.SelectedIndex + 1, RampDown = rampDown.SelectedIndex + 1,
+        RampOneLanes = rampOneLanes.SelectedIndex + 1, RampTwoLanes = rampTwoLanes.SelectedIndex + 1,
+        DesignSpeed = 80 + 20 * speed.SelectedIndex, Length = length.Value, Minimum = minimum.Value, Maximum = maximum.Value,
+        Step = step.Value, Target = (HighwayServiceLevel)target.SelectedIndex, LaneWidth = width.Value, Shoulder = shoulder.Value,
+        Grade = grade.Value, GradeLength = gradeLength.Value, Phf = phf.Value, Light = light.Value, Middle = middle.Value, Heavy = heavy.Value,
+        PassengerPercent = explicitPassenger.Checked ? passenger.Value : null,
+        MainThrough = through.Value, Entry = entry.Value, Exit = exit.Value, RampThrough = rampThrough.Value,
+        RampOne = rampOne.Value, RampTwo = rampTwo.Value,
+        ObservedSpeed = observed.Checked && IsRamp ? ReadRampSpeed() ?? 55 : null,
+        InactiveRampSpeed = IsRamp && !observed.Checked && ReadRampSpeed() is decimal saved && saved != 55 ? saved : null,
+        RampSpeedBlank = IsRamp && string.IsNullOrWhiteSpace(observedSpeed.Text),
+        ObservedWeaving = observed.Checked && !IsRamp && !IsDesign && weavingSpeed.Value > 0 ? weavingSpeed.Value : null,
+        ObservedNonweaving = observed.Checked && !IsRamp && !IsDesign && nonweavingSpeed.Value > 0 ? nonweavingSpeed.Value : null,
+        MainKhcsSpeed = ReadMainKhcsSpeed(),
+    };
+
+    private bool TryReadMainKhcsSpeed(out decimal value) => decimal.TryParse(mainKhcsSpeed.Text.Trim(),
+        NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out value);
+
+    private decimal? ReadRampSpeed() => decimal.TryParse(observedSpeed.Text.Trim(), NumberStyles.AllowDecimalPoint,
+        CultureInfo.CurrentCulture, out var value) ? value : null;
+
+    private WeavingKhcsSpeed? ReadMainKhcsSpeed()
+    {
+        if (IsRamp) return null;
+        decimal? value = TryReadMainKhcsSpeed(out var speed) ? speed : null;
+        return mainKhcsUse.Checked || value != 55 ? new(mainKhcsUse.Checked, value) : null;
+    }
+
+    private WeavingInput ReadValidatedInput()
+    {
+        if (IsRamp && !string.IsNullOrWhiteSpace(observedSpeed.Text) &&
+            (ReadRampSpeed() is null or < 0 or > 150))
+            throw new InvalidDataException("공간평균속도는 0~150km/h 또는 공란으로 입력하세요.");
+        if (!IsRamp && !string.IsNullOrWhiteSpace(mainKhcsSpeed.Text) && !TryReadMainKhcsSpeed(out _))
+            throw new InvalidDataException("KHCS 단일 속도는 0 이상의 숫자 또는 공란으로 입력하세요.");
+        return ReadInput();
+    }
+
+    private void LoadInput(WeavingInput input, string? destination)
+    {
+        loading = true;
+        try
+        {
+            name.Text = input.Name; facility.SelectedIndex = (int)input.Facility; mode.SelectedIndex = (int)input.Mode;
+            mainUp.SelectedIndex = input.MainUp - 2; mainDown.SelectedIndex = input.MainDown - 2;
+            rampUp.SelectedIndex = input.RampUp - 1; rampDown.SelectedIndex = input.RampDown - 1;
+            rampOneLanes.SelectedIndex = input.RampOneLanes - 1; rampTwoLanes.SelectedIndex = input.RampTwoLanes - 1;
+            speed.SelectedIndex = (input.DesignSpeed - 80) / 20; target.SelectedIndex = (int)input.Target;
+            length.Value = input.Length; minimum.Value = input.Minimum; maximum.Value = input.Maximum; step.Value = input.Step;
+            width.Value = input.LaneWidth; shoulder.Value = input.Shoulder; grade.Value = input.Grade; gradeLength.Value = input.GradeLength;
+            phf.Value = input.Phf; light.Value = input.Light; middle.Value = input.Middle; heavy.Value = input.Heavy;
+            passenger.Value = input.PassengerPercent ?? 100 - input.Light - input.Middle - input.Heavy;
+            explicitPassenger.Checked = input.PassengerPercent.HasValue;
+            through.Value = input.MainThrough; entry.Value = input.Entry; exit.Value = input.Exit; rampThrough.Value = input.RampThrough;
+            rampOne.Value = input.RampOne; rampTwo.Value = input.RampTwo;
+            var archive = input.MainKhcsSpeed ?? new WeavingKhcsSpeed(false, 55);
+            mainKhcsUse.Checked = archive.Enabled;
+            mainKhcsSpeed.Text = archive.Value?.ToString(CultureInfo.CurrentCulture) ?? "";
+            observed.Checked = input.IsRampRamp ? input.ObservedSpeed.HasValue : input.ObservedWeaving.HasValue || input.ObservedNonweaving.HasValue;
+            observedSpeed.Text = input.RampSpeedBlank ? "" :
+                (input.ObservedSpeed ?? input.InactiveRampSpeed ?? 55).ToString(CultureInfo.CurrentCulture);
+            weavingSpeed.Value = input.ObservedWeaving ?? 0;
+            nonweavingSpeed.Value = input.ObservedNonweaving ?? 0;
+        }
+        finally { loading = false; }
+        path = destination;
+        dirty = false;
+        ClearResults();
+        tabs.SelectedIndex = 0;
+        RefreshInputs();
+        SetStatus(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
+    }
+
+    private void Changed()
+    {
+        if (loading) return;
+        dirty = true;
+        ClearResults();
+        RefreshInputs();
+        SetStatus("입력 변경 · F5로 분석");
+    }
+
+    private void RefreshInputs()
+    {
+        foreach (var field in new Control[] { mode, speed, mainUp, mainDown, rampUp, rampDown, through, entry, exit, rampThrough })
+            ShowField(field, !IsRamp);
+        foreach (var field in new Control[] { minimum, maximum, step, target, width, shoulder })
+            ShowField(field, IsDesign);
+        ShowField(rampOne, IsRamp);
+        ShowField(rampTwo, IsRamp);
+        ShowField(rampOneLanes, IsRamp);
+        ShowField(rampTwoLanes, IsRamp);
+        ShowField(passenger, explicitPassenger.Checked);
+        ShowField(length, !IsDesign);
+        ShowField(gradeLength, grade.Value >= 2);
+        ShowField(observed, !IsDesign);
+        ShowField(observedSpeed, IsRamp && observed.Checked);
+        ShowField(weavingSpeed, !IsRamp && !IsDesign && observed.Checked);
+        ShowField(nonweavingSpeed, !IsRamp && !IsDesign && observed.Checked);
+        ShowField(mainKhcsSpeed, !IsRamp);
+        ShowField(mainKhcsUse, !IsRamp);
+        var model = ReadInput();
+        geometry.Text = model.IsRampRamp || model.HasStandardGeometry ? $"분석 유형 {model.TypeLabel} · 총 {model.Lanes}차로" :
+            "본선 상·하류와 합류·분류 차로 수를 확인하세요.";
+        if (model.IsRampRamp && !model.HasManualRampGeometry)
+            geometry.Text = $"입력 {model.RampOneLanes}+{model.RampTwoLanes}차로 · KHCS 베타 비교는 2차로를 적용합니다.";
+        if (!model.IsRampRamp)
+            geometry.Text += "\nKHCS 단일 속도는 파일 교환용입니다. 본선 밀도 산정에는 엇갈림·비엇갈림 속도를 적용합니다.";
+        if (model.IsDesign)
+            geometry.Text += "\n설계 검토 범위는 150~750m, 검토 간격은 5~100m입니다. 보정된 범위는 분석 결과에 표시합니다.";
+        if (model.InactiveRampSpeed is decimal savedRamp)
+            geometry.Text += $"\n관측속도 {savedRamp:G} km/h 보관 중 · 미사용 상태에서는 교통량으로 판정합니다.";
+        if (model.IsRampRamp && observed.Checked)
+            geometry.Text += "\n공란 또는 0은 편람의 교통량 기준을 적용합니다. KHCS 베타는 공란에 55km/h를 적용합니다.";
+        sketch.Invalidate();
+    }
+
+    private void ClearResults()
+    {
+        if (result is not null)
+        {
+            ClearCards();
+            trials.Rows.Clear();
+            detail.Rows.Clear();
+        }
+        result = null;
+        export.Enabled = trials.Visible = detail.Visible = notice.Visible = false;
+        if (cards.Controls.Count == 0)
+            cards.Controls.Add(new Label { AutoSize = true, Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다." });
+    }
+
+    private void ClearCards()
+    {
+        foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
+    }
+
+    private void Run() => Guard(() =>
+    {
+        if (observed.Checked && !IsRamp && !IsDesign && weavingSpeed.Value == 0 && nonweavingSpeed.Value == 0)
+            throw new InvalidDataException("교통량이 있는 엇갈림·비엇갈림 교통류의 관측속도를 입력하세요.");
+        var input = ReadValidatedInput();
+        var calculated = !input.HasManualPhf ? WeavingAnalysis.CalculateOutsideManualPhf(input) :
+            input.IsRampRamp && !input.HasManualRampGeometry
+            ? WeavingAnalysis.CalculateRampBeta(input) : WeavingAnalysis.Calculate(input);
+        result = calculated;
+        ClearCards();
+        foreach (var (label, value, unit) in Summary(calculated))
+            cards.Controls.Add(new GroupBox { Text = unit.Length == 0 ? label : $"{label} ({unit})",
+                Width = 190, Height = 59, Margin = new Padding(0, 0, 8, 8),
+                Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
+                    Font = new Font(Font.FontFamily, 14, FontStyle.Bold) } } });
+        trials.Rows.Clear();
+        foreach (var row in TrialRows(calculated)) trials.Rows.Add(row);
+        detail.Rows.Clear();
+        foreach (var row in DetailRows(calculated)) detail.Rows.Add(row);
+        var notes = new List<string>(calculated.Warnings);
+        if (calculated.RampCapacityOk == true && calculated.Selected.Speed is null)
+            notes.Add("관측속도 미입력 · 표 4-7의 환산 교통량 기준으로 판정했습니다.");
+        notice.Text = string.Join(Environment.NewLine, notes);
+        notice.Visible = notes.Count > 0;
+        tabs.SelectedIndex = 1;
+        if (calculated.Input.IsDesign && !calculated.MainlineBetaOnly) Fit(trials);
+        else trials.Visible = false;
+        Fit(detail);
+        export.Enabled = true;
+        SetStatus(calculated.IsBetaOnly ? "KHCS 베타 비교 완료" : calculated.Input.IsDesign ? "길이 설계 완료" : "운영분석 완료");
+    });
+
+    private static IEnumerable<(string Label, string Value, string Unit)> Summary(WeavingResult value)
+    {
+        yield return ("구간 교통량", Number(value.ObservedVolume), "대/시");
+        var prefix = value.IsBetaOnly ? "KHCS 베타 " : "";
+        yield return (prefix + "밀도", Number(value.Selected.Density), "승용차/km/차로");
+        yield return (prefix + "서비스수준", value.Selected.Los, "");
+        if (value.Input.IsDesign)
+        {
+            if (!value.MainlineBetaOnly) yield return ("편람 기준 권장 길이", LengthOrUnmet(value.RecommendedLength), "m");
+            if (value.BetaDesign is { } beta)
+                yield return ("KHCS 베타 선정 길이", LengthOrUnmet(beta.MinimumLength), "m");
+        }
+        else if (value.Selected.Speed is not null)
+            yield return (prefix + "공간평균속도", Number(value.Selected.Speed), "km/h");
+    }
+
+    private static string LengthOrUnmet(double? value) => value.HasValue ? Number(value) : "미충족";
+
+    private static IEnumerable<string[]> TrialRows(WeavingResult value)
+    {
+        foreach (var trial in value.Trials)
+        {
+            var meetsDensity = trial.Los[0] - 'A' <= (int)value.Input.Target;
+            var meetsCapacity = trial.Capacity >= value.PeakVolume;
+            var label = trial.Length == value.RecommendedLength ? "권장" : meetsDensity && meetsCapacity ? "밀도·용량 충족" :
+                meetsDensity ? "밀도만 충족" : meetsCapacity ? "밀도 미달" : "밀도·용량 미달";
+            yield return [Number(trial.Length), Number(trial.Density), trial.Los, Number(trial.Capacity),
+                Factor(value.PeakVolume / trial.Capacity), label];
+        }
+    }
+
+    private static IEnumerable<string[]> DetailRows(WeavingResult value)
+    {
+        yield return ["분석 유형", value.Input.TypeLabel, $"{value.Input.Lanes}차로"];
+        var prefix = value.IsBetaOnly ? "KHCS 베타 " : "";
+        yield return [prefix + "첨두승용차환산교통류율", Number(value.PeakVolume), value.IsBetaOnly ? "승용차/시" : "승용차/시 · 식 4-7"];
+        yield return [prefix + "중차량 보정계수", Factor(value.HeavyVehicleFactor), "식 2-3"];
+        if (value.Input.IsRampRamp)
+        {
+            yield return ["입력 차로 수", $"{value.Input.RampOneLanes} + {value.Input.RampTwoLanes}", "연결로 1 + 연결로 2"];
+            yield return ["연결로–연결로 용량", "3,000.0", "승용차/시 · 표 4-7"];
+            yield return ["교통량 대 용량비 (V/c)", Factor(value.PeakVolume / 3000), "표 4-7"];
+            if (!value.RampBetaOnly)
+                yield return ["편람 서비스수준", value.Selected.Los, RampLosBasis(value.Selected, value.RampCapacityOk == true)];
+            if (value.RampBeta is { } beta)
+            {
+                yield return ["KHCS 베타 첨두 교통량", Number(beta.PeakVolume), "승용차/시 · 전체 2차로 적용"];
+                yield return ["KHCS 베타 연결로 1 / 2 보정교통량", $"{Number(beta.RampOneFlow)} / {Number(beta.RampTwoFlow)}", "승용차/시"];
+                yield return ["KHCS 베타 밀도 / LOS", $"{Number(beta.Evaluated.Density)} / {beta.Evaluated.Los}",
+                    RampLosBasis(beta.Evaluated, beta.CapacityOk)];
+            }
+            yield break;
+        }
+        if (value.DemandLimits is { } limits)
+        {
+            var ratioLimit = value.Input.Lanes > 5
+                ? $"{Factor(value.RatioLimit)} · 5차로 기준 준용" : Factor(value.RatioLimit);
+            yield return ["엇갈림 교통량", Number(value.WeavingVolume), $"한계 2,800승용차/시 · {LimitStatus(limits.VolumeOk)}"];
+            yield return ["엇갈림 교통량비 (VR)", Factor(value.Ratio), $"한계 {ratioLimit} · {LimitStatus(limits.RatioOk)}"];
+            yield return ["차로당 교통량", Number(value.PerLane), $"한계 2,000승용차/시/차로 · {LimitStatus(limits.PerLaneOk)}"];
+        }
+        yield return [prefix + "엇갈림 / 비엇갈림 속도", $"{Number(value.Selected.WeavingSpeed)} / {Number(value.Selected.NonweavingSpeed)}", "km/h"];
+        if (value.BetaDemand is { } demand)
+        {
+            yield return ["KHCS 베타 엇갈림 교통량", Number(demand.WeavingVolume), $"승용차/시 · {LimitStatus(demand.Limits.VolumeOk)}"];
+            yield return ["KHCS 베타 엇갈림 교통량비 (VR)", Factor(demand.Ratio), LimitStatus(demand.Limits.RatioOk)];
+            yield return ["KHCS 베타 차로당 교통량", Number(demand.PeakVolume / value.Input.Lanes),
+                $"승용차/시/차로 · {LimitStatus(demand.Limits.PerLaneOk)}"];
+        }
+        if (value.BetaOperation is { } operation)
+            yield return ["KHCS 베타 밀도 / LOS", $"{Number(operation.Density)} / {operation.Los}", "승용차/km/차로"];
+        if (value.Input.IsDesign)
+        {
+            if (value.DesignRange is { } range)
+                yield return ["적용한 검토 범위·간격", $"{range.Minimum:G}~{range.Maximum:G} / {range.Step:G}", "m"];
+            if (!value.MainlineBetaOnly)
+            {
+                yield return ["편람 목표 LOS 최소 길이", LengthOrUnmet(value.DensityOnlyLength), $"m · 표 4-5·4-6 · LOS {value.Input.Target}"];
+                yield return ["편람 결과의 평가 길이", Number(value.Selected.Length), "m"];
+                yield return ["편람 결과의 평가 길이 용량", Number(value.Selected.Capacity), "승용차/시 · 표 4-1~4"];
+            }
+            if (value.BetaDesign is { } beta)
+            {
+                var candidate = beta.EvaluatedAt;
+                yield return ["KHCS 베타 평가 길이", Number(candidate.Length),
+                    beta.MinimumLength.HasValue ? "m · 목표 밀도 충족" : "m · 목표 미달 시 검토 상한"];
+                yield return ["KHCS 베타 밀도 / LOS", $"{Number(candidate.Density)} / {candidate.Los}", "승용차/km/차로"];
+                yield return ["KHCS 베타 첨두 수요 / 용량",
+                    $"{Number(beta.PeakVolume)} / {Number(candidate.Capacity)}", "승용차/시"];
+                yield return ["KHCS 베타 교통량 대 용량비 (V/c)", Factor(beta.PeakVolume / candidate.Capacity),
+                    beta.PeakVolume > candidate.Capacity ? "용량 초과" : ""];
+            }
+            else
+                yield return ["KHCS 베타 비교", "동일 입력 비교 불가", "베타의 입력 범위 또는 표준 기하조건 확인"];
+        }
+    }
+
+    private static string RampLosBasis(WeavingTrial trial, bool capacityOk) =>
+        !capacityOk ? "용량 초과" : trial.Density.HasValue ? "밀도 기준 (승용차/km/차로)" : "교통량 기준";
+
+    private static string LimitStatus(bool met) => met ? "한계 이내" : "한계 초과";
+
+    internal void Open(string? requested = null)
+    {
+        using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
+        if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
+        var file = requested ?? dialog.FileName;
+        Guard(() =>
+        {
+            if (!WeavingFiles.IsWeaving(file))
+            {
+                windows.Start(file);
+                return;
+            }
+            if (!ConfirmLeave()) return;
+            var imported = !HighwayFiles.IsProjectPath(file);
+            LoadInput(WeavingFiles.Read(file), imported ? null : file);
+            if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khcm26으로 저장할 수 있습니다.");
+        });
+    }
+    private bool Save(bool saveAs = false)
+    {
+        var destination = path;
+        if (destination is null || saveAs)
+        {
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            destination = dialog.FileName;
+        }
+        return Guard(() => { WeavingFiles.Write(destination, ReadValidatedInput()); path = destination; dirty = false; SetStatus("저장 완료"); });
+    }
+
+    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+    {
+        DialogResult.Yes => Save(),
+        DialogResult.No => true,
+        _ => false,
+    };
+
+    private void Export()
+    {
+        if (result is not { } value) return;
+        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        Guard(() =>
+        {
+            using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));
+            static string Csv(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
+            void Write(params string[] items) => writer.WriteLine(string.Join(',', items.Select(Csv)));
+            Write("분석", $"고속도로 엇갈림구간 · {value.Input.TypeLabel}");
+            foreach (var (label, text, unit) in Summary(value)) Write(label, text, unit);
+            if (value.Input.IsDesign && !value.MainlineBetaOnly)
+            {
+                writer.WriteLine();
+                Write(trials.Columns.Cast<DataGridViewColumn>().Select(column => column.HeaderText).ToArray());
+                foreach (var row in TrialRows(value)) Write(row);
+            }
+            writer.WriteLine();
+            Write("산정 항목", "값", "단위·근거");
+            foreach (var row in DetailRows(value)) Write(row);
+            foreach (var warning in value.Warnings) Write("검토 사항", warning);
+            SetStatus("결과 CSV 저장 완료");
+        });
+    }
+
+    private bool Guard(Action action)
+    {
+        try { action(); return true; }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            ArgumentException or System.Text.Json.JsonException)
+        {
+            status.Text = error.Message;
+            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+    }
+
+    private void SetStatus(string message)
+    {
+        var title = path is null ? name.Text : Path.GetFileName(path);
+        Text = $"엇갈림구간 · {Program.ProductName}{(title.Length == 0 ? "" : $" · {title}")}{(dirty ? " *" : "")}";
+        status.Text = message;
+    }
+
+    private static Control Scrolling(Control content) => new Panel
+    {
+        Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10), Controls = { content },
+    };
+
+    private static TableLayoutPanel Stack() => new() { ColumnCount = 1, Dock = DockStyle.Top, AutoSize = true };
+    private static TableLayoutPanel Columns(int count)
+    {
+        var panel = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = count };
+        for (var index = 0; index < count; index++) panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / count));
+        return panel;
+    }
+
+    private static GroupBox Fields(string title, params (string Label, Control Control)[] fields)
+    {
+        var table = Columns(2);
+        table.Padding = new Padding(5);
+        table.ColumnStyles[0].Width = 52;
+        table.ColumnStyles[1].Width = 48;
+        for (var row = 0; row < fields.Length; row++)
+        {
+            var (label, control) = fields[row];
+            table.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+            control.AccessibleName = label;
+            control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            table.Controls.Add(control, 1, row);
+        }
+        return new GroupBox { Text = title, Dock = DockStyle.Top, AutoSize = true, Controls = { table } };
+    }
+
+    private static void ShowField(Control control, bool show, string? text = null)
+    {
+        var parent = (TableLayoutPanel)control.Parent!;
+        var label = parent.Controls.OfType<Label>().Single(item => parent.GetRow(item) == parent.GetRow(control));
+        if (text is not null) label.Text = control.AccessibleName = text;
+        label.Visible = control.Visible = show;
+    }
+
+    private static void Fit(DataGridView grid)
+    {
+        grid.Visible = true;
+        grid.Height = grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 4;
+        grid.ClearSelection();
+    }
+
+    private static DataGridView ResultTable() => new()
+    {
+        Dock = DockStyle.Top, Margin = new Padding(0, 4, 0, 6), ReadOnly = true,
+        AllowUserToAddRows = false, AllowUserToResizeRows = false, RowHeadersVisible = false,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window, ScrollBars = ScrollBars.None,
+    };
+
+    private static string Number(double? value) => value is { } number
+        ? (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture) : "—";
+    private static string Factor(double? value) => value?.ToString("0.000", CultureInfo.CurrentCulture) ?? "—";
+    private static NumericUpDown DesignLength() => Num(decimal.MinValue, decimal.MaxValue, 6);
+    private static NumericUpDown PrecisionNumber(decimal maximum, decimal increment = 1)
+    {
+        var control = Num(0, maximum);
+        control.Increment = increment;
+        control.ThousandsSeparator = false;
+        control.ValueChanged += (_, _) =>
+        {
+            var fraction = (control.Value % 1).ToString("0.############################", CultureInfo.InvariantCulture);
+            control.DecimalPlaces = Math.Max(2, fraction.Length - 2);
+        };
+        return control;
+    }
+
+    private static NumericUpDown Num(decimal min, decimal max, int digits = 2) =>
+        new() { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
+            Increment = max <= 1 ? .01m : 1 };
+    private static ComboBox Select(params string[] labels)
+    {
+        var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 175 };
+        combo.Items.AddRange(labels);
+        return combo;
+    }
+    private static ToolStripButton Button(string text, Action action)
+    {
+        var button = new ToolStripButton(text) { Padding = new Padding(7, 3, 7, 3), Margin = new Padding(2) };
+        button.Click += (_, _) => action();
+        return button;
+    }
+}

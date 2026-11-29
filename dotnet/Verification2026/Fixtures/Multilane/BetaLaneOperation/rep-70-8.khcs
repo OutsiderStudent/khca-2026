@@ -1,0 +1,17 @@
+﻿2026KHCS
+다차로도로
+Name=rep-70-8
+Mode=0
+DesignSpeed=70
+LaneWidthIdx=1
+SideWidthIdx=2
+PHF=0.91
+Heavy=18
+FullGrade=0
+LaneNoI=8
+Volume=9200
+SignalDensity=0
+InOutDensity=0
+DDHV=0
+TargetLOSIdx=3
+CriticalGC=0.70

@@ -1,0 +1,17 @@
+﻿2026KHCS
+다차로도로
+Name=override-80-1-plan
+Mode=1
+DesignSpeed=80
+LaneWidthIdx=0
+SideWidthIdx=0
+PHF=1
+Heavy=0
+FullGrade=1
+LaneNoI=4
+Volume=1500
+SignalDensity=.35
+InOutDensity=1.125
+DDHV=1300
+TargetLOSIdx=3
+CriticalGC=0.70

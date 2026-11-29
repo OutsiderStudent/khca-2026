@@ -1,0 +1,23 @@
+﻿2026KHCS-CONNECTOR|v2
+SectionName=예제 3 · 본선 2차로 독립 합류부
+RouteName=
+Mode=0
+Type=0
+Arrange=0
+MainLane=0
+RampLane=0
+MainSpeed=100
+RampSpeed=70
+Accel=225
+AdjDist=300
+TargetLos=0
+Terrain=0
+Grade=0
+GradeLen=0
+PHF=0.90
+MainVol=2900
+MainHv=0,10,0
+RampVol=550
+RampHv=0,4,0
+AdjVol=0
+AdjHv=0,0,0

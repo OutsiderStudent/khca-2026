@@ -1,0 +1,9 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=walkway-measured-catalog-grade
+IN.Wt=3.7
+IN.V15=1567
+IN.S=65
+OBS=-1,0,0.73,실측 벤치

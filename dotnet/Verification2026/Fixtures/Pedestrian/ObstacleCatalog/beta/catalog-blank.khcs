@@ -1,0 +1,11 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=제13장 예제 1
+IN.Wt=4.3
+IN.Wo=1.30
+IN.We=3.0
+IN.V15=1827
+IN.S=56
+OBS=0,1,1.30,가로수 보호대

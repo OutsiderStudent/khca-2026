@@ -1,0 +1,17 @@
+﻿2026KHCS-BIKE|v2
+Mode=2
+FacilityName=width-0.005
+SegmentName=
+Manager=
+SurveyDate=
+TimePeriod=-1
+BikeType=-1
+InstallType=-1
+Direction=1
+S_Width=0.005
+S_Vol1=150
+S_Vol2=80
+S_SigType=0
+S_Cross=25
+S_Cycle=100
+S_Green=40

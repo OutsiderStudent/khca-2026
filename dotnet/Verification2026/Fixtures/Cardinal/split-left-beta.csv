@@ -1,0 +1,3 @@
+case,cycle_s,beta_left_demand_pcph,beta_left_capacity_pcph,beta_left_delay_s,beta_intersection_delay_s,beta_los,own_left_uniform_delay_s,own_left_delay_s,own_intersection_delay_s,own_los,beta_result_preserved_on_reopen
+split-left-3,122.5,203.15789473684214,577.02191987906269,36.54817633662406,40.826903921951242,C,17.690560937060045,19.32330838415976,38.81411188325619,C,true
+split-left-4,155.5,203.15789473684214,454.56710730022627,54.970239193130681,81.440826254995059,E,27.443526713039454,30.361441194868142,79.12683272352216,E,true

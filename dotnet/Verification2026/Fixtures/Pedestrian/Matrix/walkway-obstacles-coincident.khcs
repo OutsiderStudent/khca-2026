@@ -1,0 +1,11 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=walkway-obstacles-coincident
+IN.Wt=3.1
+IN.V15=980
+IN.S=65.5
+OBS=-1,0,0.41,측정 1
+OBS=-1,0,0.25,측정 2
+OBS=-1,1,0.33,측정 3

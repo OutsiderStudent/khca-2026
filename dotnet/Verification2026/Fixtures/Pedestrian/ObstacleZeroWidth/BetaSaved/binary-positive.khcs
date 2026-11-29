@@ -1,0 +1,12 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=binary-positive
+IN.Wt=0.14
+IN.Wo=0.14
+IN.We=0.0
+IN.V15=75
+IN.S=65
+OBS=-1,99,0.02,실측
+OBS=-1,99,0.12,실측

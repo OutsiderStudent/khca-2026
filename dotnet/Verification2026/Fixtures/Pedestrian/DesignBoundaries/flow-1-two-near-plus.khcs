@@ -1,0 +1,7 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=2
+Variant=1
+Analyst=flow-1-two-near-plus
+IN.TLOS=C
+IN.VDirect=70.000000175

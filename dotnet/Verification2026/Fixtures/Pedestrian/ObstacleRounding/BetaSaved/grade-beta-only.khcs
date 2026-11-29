@@ -1,0 +1,11 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=grade-beta-only
+IN.Wt=1.2
+IN.Wo=1.10
+IN.We=0.1
+IN.V15=75
+IN.S=65
+OBS=-1,99,1.10,실측

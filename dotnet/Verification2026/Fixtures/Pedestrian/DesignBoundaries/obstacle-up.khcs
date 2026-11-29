@@ -1,0 +1,10 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=2
+Variant=1
+Analyst=obstacle-up
+IN.TLOS=C
+IN.VDirect=70
+OBS=-1,99,0.096,실측 1
+OBS=-1,99,0.096,실측 2
+OBS=-1,99,0.107,실측 3

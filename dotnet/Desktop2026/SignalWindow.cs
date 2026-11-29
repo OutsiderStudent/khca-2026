@@ -1,0 +1,2283 @@
+using System.Globalization;
+using System.Text;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal sealed partial class SignalWindow : Form
+{
+    private static readonly SignalDirection[] Directions =
+        [SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound];
+    private static readonly string[] TurnChoices = Enumerable.Range(0, 9).Select(x => SignalAnalysis.TurnName((SignalTurn)x)).ToArray();
+    private static readonly SignalTurn[] LaneMarkings =
+        [SignalTurn.None, SignalTurn.Left, SignalTurn.Through, SignalTurn.Left | SignalTurn.Through,
+            SignalTurn.Right, SignalTurn.Through | SignalTurn.Right, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right,
+            SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn];
+    private static readonly string[] LaneChoices = LaneMarkings.Select(SignalAnalysis.TurnName).ToArray();
+    private const int ThroughQueueColumn = 5;
+    private const int LeftModeColumn = 12;
+    private const int LeftBusColumn = 13, ThroughBusColumn = 14;
+    private const string ProtectedLeft = "보호";
+    private const string PermissiveLeft = "비보호";
+    private const string CombinedLeft = "보호·비보호 겸용";
+    private const int RightModeColumn = 6;
+    private const int RightBusColumn = 7;
+    private const int RightIslandColumn = 8;
+    private const int KhcsRightGreenColumn = 9;
+    private const int RightAuxiliaryQueueColumn = 10;
+    private const int RightAuxiliaryWidthColumn = 11;
+    private const string RedRight = "적색 우회전";
+    private const string NoRedRight = "적색 우회전 금지";
+    private const string DedicatedRight = "전용신호";
+    private const int UTurnModeColumn = 3;
+    private const int UTurnZoneColumn = 6;
+    private const int UTurnAuxColumn = 7;
+    private const int UTurnBusColumn = 8;
+    private const string UTurnLeftGreen = "좌회전 허용 시";
+    private const string UTurnPedestrianGreen = "보행녹색";
+    private const string UTurnBothGreens = "보행녹색 + 좌회전 허용 시";
+    private const string UTurnDedicated = "유턴 전용신호";
+    private const SignalTurn UTurnThrough = SignalTurn.UTurn | SignalTurn.Through;
+    private readonly AnalysisWindows windows;
+    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly TabPage inputPage = new("기본 정보"), lanePage = new("접근로·차로"), trafficPage = new("교통량·기타"),
+        phasePage = new("현시 시간·이동"), resultPage = new("분석 결과");
+    private readonly TabPage importedPage = new("다갈래 교차로 입력");
+    private readonly ToolStripDropDownButton optimizeButton = new("신호 최적화");
+    private readonly ToolStripMenuItem optimizeDelay = new("지체 최소화");
+    private readonly ToolStripMenuItem optimizeRecordedTiming = new("KHCS 기종점 반영 고정 주기");
+    private readonly ToolStripButton exportKhcs = new("KHCS 파일 내보내기");
+    private SignalInput? fiveLegTemplate;
+    private HashSet<SignalDirection> legacyBusApproaches = [];
+    private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new();
+    private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
+    private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{(h + 1) % 24:00}:00").ToArray());
+    private readonly CheckBox separateSurvey = new() { Text = "별도 기록", AutoSize = true };
+    private readonly TextBox surveyStart = new() { Width = 86, AccessibleName = "조사 시작시간", Enabled = false };
+    private readonly TextBox surveyEnd = new() { Width = 86, AccessibleName = "조사 종료시간", Enabled = false };
+    private readonly Label singlePointSurveyNote = new() { AutoSize = true, MaximumSize = new Size(650, 0), Padding = new Padding(6, 7, 6, 7) };
+    private readonly Label queueImportNote = Note("");
+    private Label? fiveQueueImportNote;
+    private Dictionary<SignalDirection, double> unassignedQueues = [];
+    private Dictionary<SignalDirection, SignalRightGeometry> rightGeometries = [];
+    private string? singlePointSurveyTime;
+    private readonly ComboBox addDirection = Choose(Directions.Select(SignalAnalysis.DirectionName).ToArray());
+    private readonly FlowLayoutPanel laneStrip = new()
+    {
+        Dock = DockStyle.Top, Height = 86, WrapContents = false, AutoScroll = true,
+        AccessibleName = "선택 접근로 차로 구성", AccessibleRole = AccessibleRole.Grouping,
+    };
+    private readonly DataGridView lanes = Grid(), traffic = Grid(), phases = Grid(), rightTraffic = Grid(), uTurnTraffic = Grid();
+    private readonly GroupBox uTurnGroup = new() { Text = "유턴 교통량·신호 운영", Dock = DockStyle.Top, Height = 172 };
+    private readonly GroupBox rightGroup = new() { Text = "우회전 교통량·신호 운영", Dock = DockStyle.Fill };
+    private readonly Label cycle = new() { AutoSize = true };
+    private readonly TableLayoutPanel resultLayout = Stack();
+    private readonly ToolStripStatusLabel status = new();
+    private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
+    private readonly ToolStripButton betaRecordedBranches = new("KHCS 기종점 반영 비교");
+    private readonly SignalPlanSketch sketch, phaseSketch;
+    private readonly Panel timelineView = new() { AutoScroll = true, Dock = DockStyle.Fill, Margin = new Padding(0, 7, 0, 0) };
+    private readonly SignalTimeline timeline = new() { Dock = DockStyle.Top };
+    private string? path;
+    private bool loading, dirty;
+    private List<string[]>? csv;
+
+    public SignalWindow(AnalysisWindows windows, string? startupPath)
+    {
+        this.windows = windows;
+        ClientSize = new Size(1160, 730);
+        MinimumSize = new Size(930, 620);
+        StartPosition = FormStartPosition.CenterScreen;
+        KeyPreview = true;
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
+        var run = Command("분석 실행", Run);
+        run.ToolTipText = "F5";
+        var examples = new ToolStripDropDownButton("검증 예제");
+        foreach (var sample in new[] { SignalExamples.ManualApproach(false), SignalExamples.ManualApproach(true), SignalExamples.Coordinated(), SignalExamples.ExclusiveRight(), SignalExamples.DedicatedRight(), SignalExamples.PermissiveLeft(), SignalExamples.ManualCombinedLeft(true), SignalExamples.LaggingCombinedLeft(), SignalExamples.SharedUTurn(), SignalExamples.ExclusiveUTurn(), SignalExamples.PedestrianUTurn(), SignalExamples.SharedPedestrianUTurn(), SignalExamples.AuxiliaryUTurnLane(), SignalExamples.DedicatedUTurn(), SignalExamples.DedicatedUTurnWithThrough(), SignalExamples.SharedRight(), SignalExamples.SharedRightStorage(), SignalExamples.LaneAllocation(), SignalExamples.LaneAllocation(70), SignalExamples.ManualMixedLanes(), SignalExamples.ManualMixedLanes(false), SignalExamples.ManualIntersection(), SignalExamples.Protected() })
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+        var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
+        if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
+        optimizeDelay.Click += (_, _) => Optimize();
+        optimizeButton.DropDownItems.Add(optimizeDelay);
+        optimizeButton.DropDownItems.Add("KHCS 베타 고정 주기", null, (_, _) => CompareKhcsTiming());
+        optimizeRecordedTiming.Click += (_, _) => CompareKhcsTiming(useRecordedBranches: true);
+        optimizeButton.DropDownItems.Add(optimizeRecordedTiming);
+        betaRecordedBranches.Click += (_, _) => Guard(() =>
+        {
+            var input = ReadInput();
+            ShowResult(input, SignalAnalysis.CalculateKhcsRecordedBranchComparison(input), khcsBetaComparison: true, recordedBranches: true);
+        });
+        exportKhcs.Click += (_, _) => Guard(() =>
+        {
+            var input = ReadInput();
+            var hasGuidePaths = input.FiveLegGeometry?.GuidePaths is { Count: > 0 };
+            var hasThroughQueues = input.Approaches.Any(approach => approach.Lanes.Any(lane => lane.ThroughQueue.HasValue));
+            var omitted = new List<string>();
+            if (hasGuidePaths) omitted.Add("차로별 유도선");
+            if (hasThroughQueues) omitted.Add("공용차로의 직진 초기대기 관측값");
+            if (omitted.Count > 0 && MessageBox.Show(this,
+                $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
+                "KHCS 파일 내보내기", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
+                != DialogResult.Yes) return;
+            var exchangeInput = hasGuidePaths
+                ? input with { FiveLegGeometry = input.FiveLegGeometry! with { GuidePaths = null } } : input;
+            if (hasThroughQueues)
+                exchangeInput = exchangeInput with
+                {
+                    Approaches = input.Approaches.Select(approach => approach with
+                    {
+                        Lanes = approach.Lanes.Select(lane => lane with { ThroughQueue = null }).ToArray(),
+                    }).ToArray(),
+                };
+            if (Program.ExportKhcs(this, path, destination => SignalFiles.WriteOfficial(destination, exchangeInput)))
+            {
+                var messages = new List<string> { "KHCS 내보내기 완료" };
+                if (omitted.Count > 0) messages.Add($"KHCS 사본에서 {string.Join(", ", omitted)}을 제외했습니다.");
+                if (SignalFiles.KhcsRoundsTrafficVolume(input))
+                    messages.Add("베타에서 재저장하면 교통량이 소수 둘째 자리로 반올림됩니다.");
+                if (SignalFiles.KhcsRoundsInitialQueue(input))
+                    messages.Add("베타에서 재저장하면 초기대기가 소수 둘째 자리로 반올림됩니다.");
+                if (SignalFiles.KhcsApproachPrecisionNotice(input) is { } precisionNotice)
+                    messages.Add(precisionNotice);
+                if (SignalFiles.KhcsTimingPrecisionNotice(input) is { } timingNotice)
+                    messages.Add(timingNotice);
+                if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
+                    messages.Add("미배정 초기대기는 접근로 합계로 기록했습니다.");
+                if (input.SurveyWindow is not null)
+                    messages.Add("조사 시작·종료를 기록했습니다. 분석시간대는 .khcm26에 별도로 저장할 수 있습니다.");
+                if (input.Approaches.Any(approach => approach.BranchDemand is not null))
+                    messages.Add("분기 교통량을 기종점에 저장했습니다. 베타는 기종점 반영 후 분기 교통량을 사용하며 자체판과 차로 배분이 다를 수 있습니다.");
+                else if (input.FiveLegGeometry?.HasRecordedDemand(input.Approaches) == true)
+                    messages.Add("KHCS 베타에서 기종점 반영 전후의 계산 결과가 달라질 수 있습니다.");
+                if (CalculationLimit(input) is { } limit)
+                    messages.Insert(1, limit);
+                else if (SignalAnalysis.HasSplitProtectedGreen(input))
+                    messages.Insert(1, "분리 보호녹색을 보존했습니다. 베타의 용량·지체는 자체판과 다를 수 있습니다.");
+                SetStatus(string.Join(" · ", messages));
+            }
+        });
+        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.Protected(false), null); }),
+            Command("새 5지 분석", () => { if (ConfirmLeave()) LoadInput(SignalFiveLegGeometry.NewSingleApproachPlan(), null); }),
+            Command("새 6지 분석", () => { if (ConfirmLeave()) LoadInput(SignalFiveLegGeometry.NewSingleApproachPlan(6), null); }),
+            Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
+            new ToolStripSeparator(), examples, run, Command("KHCS 베타 비교", RunKhcsBetaComparison), betaRecordedBranches,
+            optimizeButton, exportKhcs, export]);
+        export.Click += (_, _) => Export();
+
+        inputPage.AutoScroll = true;
+        inputPage.Controls.Add(BuildBasic());
+        sketch = new SignalPlanSketch(Geometry, storage: StorageForSketch, uTurnAuxiliary: UTurnAuxiliaryForSketch) { Dock = DockStyle.Top, Height = 225 };
+        DataGridViewRow? FindLane(SignalDirection direction, int index) =>
+            lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ElementAtOrDefault(index);
+        sketch.SelectedLane = (direction, index) => lanes.CurrentRow is { } current && current == FindLane(direction, index);
+        sketch.LaneSelected += (direction, index) =>
+        {
+            if (FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
+            lanes.CurrentCell = row.Cells[2];
+            lanes.Focus();
+        };
+        lanes.CurrentCellChanged += (_, _) =>
+        {
+            sketch.Invalidate();
+            if (!loading) RefreshLaneStrip();
+        };
+        phaseSketch = new SignalPlanSketch(Geometry, StagePreview, StorageForSketch, UsesDedicatedRight, PreviewPermissiveLeft, UTurnAuxiliaryForSketch)
+            { Dock = DockStyle.Top, Height = 190 };
+        lanePage.Controls.Add(BuildLanes());
+        trafficPage.Controls.Add(BuildTraffic());
+        phasePage.Controls.Add(BuildPhases());
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Controls = { resultLayout } };
+        resultPage.Controls.Add(scroll);
+        tabs.TabPages.AddRange([inputPage, lanePage, trafficPage, phasePage, resultPage]);
+        var bar = new StatusStrip { Dock = DockStyle.Fill };
+        bar.Items.Add(status);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1 };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var title = Note("신호교차로 · 2026 도로용량편람 제8장 · 운영분석");
+        title.Font = new Font(Font, FontStyle.Bold);
+        layout.Controls.Add(title);
+        layout.Controls.Add(tools);
+        layout.Controls.Add(tabs);
+        layout.Controls.Add(bar);
+        Controls.Add(layout);
+
+        foreach (var control in new[] { name, surveyor, analyst, loss, extension, surveyStart, surveyEnd })
+            control.TextChanged += (_, _) => Changed();
+        separateSurvey.CheckedChanged += (_, _) =>
+        {
+            surveyStart.Enabled = surveyEnd.Enabled = separateSurvey.Checked;
+            Changed();
+        };
+        surveyDate.ValueChanged += (_, _) => Changed();
+        analysisDate.ValueChanged += (_, _) => Changed();
+        hour.SelectedIndexChanged += (_, _) => Changed();
+        foreach (var grid in new[] { lanes, traffic, phases, rightTraffic, uTurnTraffic })
+        {
+            grid.CellValueChanged += (_, _) => Changed();
+            grid.CurrentCellDirtyStateChanged += (_, _) =>
+            {
+                if (grid.CurrentCell is DataGridViewComboBoxCell && grid.IsCurrentCellDirty)
+                    grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            };
+        }
+        phases.CurrentCellChanged += (_, _) =>
+        {
+            phaseSketch.Invalidate();
+            timeline.SelectPhase(phases.CurrentRow?.Index ?? -1);
+        };
+        timeline.PhaseSelected += index =>
+        {
+            if (phases.CurrentRow?.Index != index && phases.EndEdit())
+                phases.CurrentCell = phases[1, index];
+        };
+        LoadInput(SignalExamples.Protected(false), null);
+        if (startupPath is not null) Shown += (_, _) => Open(startupPath);
+    }
+
+    private Control BuildBasic()
+    {
+        var panel = Stack();
+        panel.Padding = new Padding(12);
+        var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(10, 7, 0, 0) };
+        for (var col = 0; col < fields.ColumnCount; col++)
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / fields.ColumnCount));
+        var surveyTimes = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        surveyTimes.Controls.AddRange([separateSurvey, new Label { Text = "시작", AutoSize = true, Margin = new Padding(6, 5, 0, 0) },
+            surveyStart, new Label { Text = "종료", AutoSize = true, Margin = new Padding(6, 5, 0, 0) }, surveyEnd]);
+        (string Label, Control Editor)[] inputs = [
+            ("교차로명", name), ("조사자명", surveyor), ("조사일자", surveyDate),
+            ("분석자명", analyst), ("분석일자", analysisDate), ("분석시간대", hour),
+            ("출발손실시간 (초)", loss), ("진입신호 연장시간 (초)", extension)];
+        for (var i = 0; i < inputs.Length; i++)
+            fields.Controls.Add(new ReferenceField(inputs[i].Label, inputs[i].Editor, i), i % 3, i / 3);
+        var survey = new ReferenceField("조사시간", surveyTimes, inputs.Length);
+        fields.Controls.Add(survey, 0, 3);
+        fields.SetColumnSpan(survey, 3);
+        panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
+        panel.Controls.Add(singlePointSurveyNote);
+        panel.Controls.Add(Note("보호 좌회전, 비보호 좌회전, 직진, 좌·직 공용차로 및 보행신호가 있는 우회전 전용·직·우 공용차로를 분석합니다."));
+        panel.Controls.Add(Note("좌·직과 직·우 공용차로의 차로별 수요를 배분하고, 실제 이용 방향에 따라 차로군을 분류합니다. 분리된 우회전 전용차로는 전용신호를 지정할 수 있습니다."));
+        panel.Controls.Add(Note("좌·직·우 공용 한 차로는 좌·직 동시신호로 지정하세요. 적색 우회전이 허용되면 보행녹색 시작과 지속시간을 입력하세요."));
+        panel.Controls.Add(Note("맨 왼쪽 차로를 ‘유’ 또는 ‘유·좌’로 지정하면 교통량·기타 탭에서 유턴 교통량과 허용 신호를 입력할 수 있습니다."));
+        return panel;
+    }
+
+    private Control BuildLanes()
+    {
+        Column(lanes, "진행 방향", true);
+        Column(lanes, "차로", true);
+        ComboColumn(lanes, "노면 방향", LaneChoices);
+        Column(lanes, "폭 (m)");
+        Column(lanes, "초기 대기차량 (승용차 환산 대수)");
+        Column(lanes, "직진 초기대기 (선택)");
+        lanes.Columns[ThroughQueueColumn].HeaderCell.ToolTipText =
+            "직·우 공용차로의 초기대기 합계에 포함된 직진 승용차환산 대수입니다. 미조사는 공란, 조사값이 0이면 0을 입력하세요.";
+        addDirection.SelectedIndex = 0;
+        var actions = Bar();
+        actions.Controls.Add(addDirection);
+        Button(actions, "차로 추가", AddLane);
+        Button(actions, "선택 차로 삭제", RemoveLane);
+        var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        view.RowStyles.Insert(1, new RowStyle(SizeType.AutoSize));
+        view.Controls.Add(sketch);
+        view.Controls.Add(laneStrip);
+        view.Controls.Add(actions);
+        view.Controls.Add(queueImportNote);
+        view.Controls.Add(lanes);
+        view.Controls.Add(Note("차로 번호는 진행방향의 왼쪽부터 셉니다. 추가한 차로의 노면 방향을 선택하세요."));
+        return view;
+    }
+
+    private void RefreshLaneStrip()
+    {
+        var direction = lanes.CurrentRow?.Tag as SignalDirection? ??
+            lanes.Rows.Cast<DataGridViewRow>().Select(row => row.Tag).OfType<SignalDirection>().Select(value => (SignalDirection?)value).FirstOrDefault();
+        var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => direction.HasValue && Equals(row.Tag, direction.Value)).ToArray();
+        laneStrip.SuspendLayout();
+        foreach (Control item in laneStrip.Controls.Cast<Control>().ToArray()) item.Dispose();
+        if (direction.HasValue && rows.Length > 0)
+        {
+            laneStrip.AccessibleName = $"{SignalAnalysis.DirectionName(direction.Value)} 접근로 · 차로 {rows.Length}개";
+            var width = DesktopTheme.Px(laneStrip, 92);
+            foreach (var row in rows)
+            {
+                var marking = Cell(row, 2);
+                var rank = Array.IndexOf(LaneChoices, marking);
+                var movement = rank >= 0 ? LaneMarkings[rank] : SignalTurn.None;
+                var arrows = (movement.HasFlag(SignalTurn.UTurn) ? "↶" : "") + (movement.HasFlag(SignalTurn.Left) ? "←" : "") +
+                    (movement.HasFlag(SignalTurn.Through) ? "↑" : "") + (movement.HasFlag(SignalTurn.Right) ? "→" : "");
+                var lane = Cell(row, 1);
+                var button = new RoundedButton
+                {
+                    Width = width, Height = DesktopTheme.Px(laneStrip, 64), Text = $"{lane}차로  {arrows}\n{marking}",
+                    AccessibleName = $"{lane}차로 · {marking} · 폭 {Cell(row, 3)} m",
+                    AccessibleDescription = "선택한 차로의 입력 칸으로 이동",
+                };
+                if (DesktopTheme.CustomColors && row == lanes.CurrentRow)
+                {
+                    button.BackColor = DesktopTheme.AccentTint;
+                    button.ForeColor = DesktopTheme.AccentText;
+                }
+                button.Click += (_, _) =>
+                {
+                    if (row.DataGridView != lanes || !lanes.EndEdit()) return;
+                    lanes.CurrentCell = row.Cells[2];
+                    lanes.Focus();
+                };
+                laneStrip.Controls.Add(button);
+            }
+        }
+        laneStrip.Height = rows.Length == 0 ? 0 : DesktopTheme.Px(laneStrip, 86);
+        laneStrip.ResumeLayout();
+    }
+
+    private Control BuildTraffic()
+    {
+        Column(traffic, "접근로", true);
+        foreach (var title in new[] { "접근로 이름", "좌 승용차", "좌 화물차", "직 승용차", "직 화물차",
+            "PHF", "경사 (%)", "좌회전 반경 (m)", "좌회전 수용 차로 수", "상류 포화도", "녹색신호 도착률" }) Column(traffic, title);
+        ComboColumn(traffic, "좌회전 운영", [ProtectedLeft, PermissiveLeft, CombinedLeft]);
+        traffic.Columns[LeftModeColumn].DisplayIndex = 2;
+        Column(traffic, "좌 버스");
+        Column(traffic, "직 버스");
+        traffic.Columns[LeftBusColumn].DisplayIndex = traffic.Columns[3].DisplayIndex + 1;
+        traffic.Columns[ThroughBusColumn].DisplayIndex = traffic.Columns[5].DisplayIndex + 1;
+        foreach (var direction in Directions)
+        {
+            var index = traffic.Rows.Add(SignalAnalysis.DirectionName(direction));
+            traffic[LeftModeColumn, index].Value = ProtectedLeft;
+            traffic.Rows[index].Tag = direction;
+        }
+        Column(rightTraffic, "접근로", true);
+        foreach (var title in new[] { "우회전 승용차", "우회전 화물차", "보행녹색 시작 (초)", "보행녹색 지속시간 (초)", "우회전 부가차로 (m)" }) Column(rightTraffic, title);
+        ComboColumn(rightTraffic, "우회전 운영", [RedRight, NoRedRight, DedicatedRight]);
+        rightTraffic.Columns[RightModeColumn].DisplayIndex = 1;
+        Column(rightTraffic, "우회전 버스");
+        rightTraffic.Columns[RightBusColumn].DisplayIndex = rightTraffic.Columns[2].DisplayIndex + 1;
+        Column(rightTraffic, "교통섬 대기공간 (m)");
+        Column(rightTraffic, "KHCS 우회전 녹색 (초)");
+        rightTraffic.Columns[KhcsRightGreenColumn].HeaderCell.ToolTipText =
+            "KHCS 베타 비교에 적용합니다. 공란이면 현시의 우회전 녹색을 사용합니다.";
+        Column(rightTraffic, "부가차로 초기대기 (대)");
+        rightTraffic.Columns[RightAuxiliaryQueueColumn].DisplayIndex = rightTraffic.Columns[5].DisplayIndex + 1;
+        Column(rightTraffic, "부가차로 폭 (m)");
+        rightTraffic.Columns[RightAuxiliaryWidthColumn].DisplayIndex = rightTraffic.Columns[5].DisplayIndex + 1;
+        rightTraffic.Columns[RightAuxiliaryWidthColumn].HeaderCell.ToolTipText = "공란이면 바로 왼쪽 차로와 같은 폭을 적용합니다.";
+        foreach (var direction in Directions) rightTraffic.Rows.Add(SignalAnalysis.DirectionName(direction), 0, 0, "", "", "", RedRight, 0, "", "", "", "");
+        Column(uTurnTraffic, "접근로", true);
+        Column(uTurnTraffic, "유턴 승용차 (대/시)");
+        Column(uTurnTraffic, "유턴 화물차 (대/시)");
+        ComboColumn(uTurnTraffic, "유턴 허용 신호", [UTurnLeftGreen, UTurnPedestrianGreen, UTurnBothGreens, UTurnDedicated]);
+        uTurnTraffic.Columns[UTurnModeColumn].DisplayIndex = 1;
+        Column(uTurnTraffic, "보행녹색 시작 (초)");
+        Column(uTurnTraffic, "보행녹색 지속시간 (초)");
+        Column(uTurnTraffic, "유턴 허용구간 (m)");
+        uTurnTraffic.Columns[UTurnZoneColumn].ToolTipText = "정지선에서 중앙선 점선 구간 끝까지의 거리";
+        Column(uTurnTraffic, "유턴 부가차로 (m)");
+        uTurnTraffic.Columns[UTurnAuxColumn].ToolTipText = "공용차로 왼쪽에 연결된 유턴 부가차로의 길이. 없으면 공란 또는 0";
+        Column(uTurnTraffic, "유턴 버스 (대/시)");
+        uTurnTraffic.Columns[UTurnBusColumn].DisplayIndex = uTurnTraffic.Columns[2].DisplayIndex + 1;
+        foreach (var direction in Directions)
+            uTurnTraffic.Rows.Add(SignalAnalysis.DirectionName(direction), 0, 0, UTurnLeftGreen, "", "", "", "", 0);
+        uTurnGroup.Controls.Add(uTurnTraffic);
+        uTurnGroup.Controls.Add(new Label { Dock = DockStyle.Bottom, Height = 25, Padding = new(4, 3, 4, 0),
+            Text = "보행녹색 시작은 1현시 시작부터의 경과 시간입니다. 유턴 전용신호 현시는 ‘유’ 또는 ‘유·직’으로 지정하세요." });
+        var rightLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1 };
+        rightLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        rightLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        rightLayout.Controls.Add(rightTraffic);
+        rightLayout.Controls.Add(Note("전용신호를 선택한 뒤 ‘현시 시간·이동’에서 우회전 녹색에 ‘우’를 지정하세요. 적색 우회전의 보행녹색 시작은 주기 시작부터의 경과 초입니다."));
+        rightGroup.Controls.Add(rightLayout);
+        var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        traffic.Dock = DockStyle.Top;
+        traffic.Height = 154;
+        view.Controls.Add(traffic);
+        view.Controls.Add(Note("교통량 단위는 대/시입니다. 반경 0은 도착 차로 수를 적용합니다. 상류 포화도는 공란이면 접근로 포화도로 대체합니다."));
+        view.Controls.Add(Note("비보호 좌회전은 좌회전 전용차로에 적용합니다. 직진 녹색 도착률(0~1)은 공란이면 균일도착으로 계산합니다."));
+        view.Controls.Add(uTurnGroup);
+        view.Controls.Add(rightGroup);
+        return view;
+    }
+
+    private Control BuildPhases()
+    {
+        Column(phases, "현시", true);
+        Column(phases, "녹색 (초)");
+        Column(phases, "황색 (초)");
+        Column(phases, "전적색 (초)");
+        Column(phases, "최소 녹색 (초)");
+        foreach (var direction in Directions)
+            ComboColumn(phases, SignalAnalysis.DirectionName(direction), TurnChoices[..4]);
+        var actions = Bar();
+        Button(actions, "현시 추가", () =>
+        {
+            if (phases.Rows.Count >= 12) return;
+            var row = AddStage(new());
+            phases.CurrentCell = phases[1, row];
+            Changed();
+        });
+        Button(actions, "선택 현시 삭제", () =>
+        {
+            if (phases.CurrentRow is not { } row || phases.Rows.Count <= 1) return;
+            phases.Rows.Remove(row);
+            Changed();
+        });
+        cycle.Margin = new Padding(17, 8, 3, 3);
+        actions.Controls.Add(cycle);
+        var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 196));
+        view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 423));
+        phaseSketch.Dock = DockStyle.Fill;
+        editor.Controls.Add(phases, 0, 0);
+        editor.Controls.Add(phaseSketch, 1, 0);
+        view.Controls.Add(actions);
+        view.Controls.Add(editor);
+        timelineView.Controls.Add(timeline);
+        timelineView.SizeChanged += (_, _) => FitTimeline();
+        view.Controls.Add(timelineView);
+        view.Controls.Add(Note("시간표를 클릭하거나 방향키로 현시를 선택하세요. 색이 없는 구간은 차량 이동을 허용하지 않는 구간입니다."));
+        return view;
+    }
+
+    private void AddLane()
+    {
+        var direction = (SignalDirection)addDirection.SelectedIndex;
+        if (lanes.Rows.Cast<DataGridViewRow>().Count(r => Equals(r.Tag, direction)) >= 8) return;
+        loading = true;
+        int index;
+        try { index = AddLane(direction, new()); }
+        finally { loading = false; }
+        lanes.CurrentCell = lanes[2, index];
+        Changed();
+    }
+
+    private int AddLane(SignalDirection direction, SignalLane lane)
+    {
+        var index = lanes.Rows.Add(SignalAnalysis.DirectionName(direction), "", SignalAnalysis.TurnName(lane.Turns), F(lane.Width), lane.Queue,
+            lane.ThroughQueue is double throughQueue ? F(throughQueue) : "");
+        lanes.Rows[index].Tag = direction;
+        return index;
+    }
+
+    private void RemoveLane()
+    {
+        if (lanes.CurrentRow is not { } row) return;
+        lanes.Rows.Remove(row);
+        Changed();
+    }
+
+    private int AddStage(SignalStage stage)
+    {
+        var cells = new List<object> { "", F(stage.Green), F(stage.Yellow), F(stage.AllRed), F(stage.MinimumGreen) };
+        cells.AddRange(Directions.Select(dir => SignalAnalysis.TurnName(stage.For(dir) & (SignalTurn.Left | SignalTurn.Through))));
+        var index = phases.Rows.Add(cells.ToArray());
+        var geometry = Geometry();
+        foreach (var direction in Directions)
+        {
+            var turns = stage.For(direction);
+            var cell = (DataGridViewComboBoxCell)phases[5 + (int)direction, index];
+            SetPhaseChoices(cell, UsesDedicatedRight(direction) || turns.HasFlag(SignalTurn.Right),
+                UsesDedicatedUTurn(direction), geometry.GetValueOrDefault(direction)?.Any(t => t.HasFlag(SignalTurn.Through)) == true,
+                LeftMode(direction), turns);
+        }
+        return index;
+    }
+
+    private Dictionary<SignalDirection, SignalTurn[]> Geometry() => lanes.Rows.Cast<DataGridViewRow>()
+        .Where(r => r.Tag is SignalDirection).GroupBy(r => (SignalDirection)r.Tag!)
+        .ToDictionary(g => g.Key, g => g.Select(r => Turn(r, 2)).ToArray());
+
+    private string LeftMode(SignalDirection direction) => Cell(traffic.Rows[(int)direction], LeftModeColumn);
+    private bool PreviewPermissiveLeft(SignalDirection direction) =>
+        LeftMode(direction) == PermissiveLeft ||
+        LeftMode(direction) == CombinedLeft && StagePreview(direction).HasFlag(SignalTurn.Through);
+
+    private bool UsesDedicatedRight(SignalDirection direction) =>
+        Cell(rightTraffic.Rows[(int)direction], RightModeColumn) == DedicatedRight;
+
+    private bool UsesDedicatedUTurn(SignalDirection direction) =>
+        Cell(uTurnTraffic.Rows[(int)direction], UTurnModeColumn) == UTurnDedicated;
+
+    private double StorageForSketch(SignalDirection direction)
+    {
+        if (UsesDedicatedRight(direction)) return 0;
+        var row = rightTraffic.Rows[(int)direction];
+        double DrawLength(int column) => double.TryParse(Cell(row, column), NumberStyles.Float | NumberStyles.AllowThousands,
+            CultureInfo.CurrentCulture, out var length) && double.IsFinite(length) ? length : 0;
+        return Math.Max(DrawLength(5), DrawLength(RightIslandColumn));
+    }
+
+    private double UTurnAuxiliaryForSketch(SignalDirection direction)
+    {
+        var row = uTurnTraffic.Rows[(int)direction];
+        return Cell(row, UTurnModeColumn) == UTurnBothGreens &&
+            double.TryParse(Cell(row, UTurnAuxColumn), out var length) && double.IsFinite(length) ? length : 0;
+    }
+
+    private SignalTurn StagePreview(SignalDirection direction)
+    {
+        if (phases.CurrentRow is not { } row) return SignalTurn.None;
+        var turns = PhaseTurn(row, 5 + (int)direction);
+        if (!Geometry().TryGetValue(direction, out var markings) || !markings.Any(marking => marking.HasFlag(SignalTurn.UTurn))) return turns;
+        var uTurn = uTurnTraffic.Rows[(int)direction];
+        var mode = Cell(uTurn, UTurnModeColumn);
+        if (mode == UTurnDedicated) return turns;
+        if (mode != UTurnPedestrianGreen && turns.HasFlag(SignalTurn.Left)) return turns | SignalTurn.UTurn;
+        if (mode is not (UTurnPedestrianGreen or UTurnBothGreens) ||
+            !double.TryParse(Cell(uTurn, 4), out var start) || !double.TryParse(Cell(uTurn, 5), out var duration) ||
+            !double.IsFinite(start) || !double.IsFinite(duration) || start < 0 || duration <= 0) return turns;
+
+        var elapsed = 0d;
+        var selectedStart = 0d;
+        var selectedEnd = 0d;
+        foreach (DataGridViewRow phase in phases.Rows)
+        {
+            if (!double.TryParse(Cell(phase, 1), out var green) || !double.TryParse(Cell(phase, 2), out var yellow) ||
+                !double.TryParse(Cell(phase, 3), out var allRed) || !double.IsFinite(green + yellow + allRed)) return turns;
+            if (phase == row) { selectedStart = elapsed; selectedEnd = elapsed + green + yellow + allRed; }
+            elapsed += green + yellow + allRed;
+        }
+        if (start < elapsed && duration < elapsed && (start < selectedEnd && start + duration > selectedStart ||
+            start - elapsed < selectedEnd && start + duration - elapsed > selectedStart))
+            turns |= SignalTurn.UTurn;
+        return turns;
+    }
+
+    private static void SetPhaseChoices(DataGridViewComboBoxCell cell, bool includeRight, bool includeUTurn,
+        bool hasThroughLane, string leftMode, SignalTurn turns)
+    {
+        var count = includeRight ? 8 : 4;
+        var permissive = leftMode == PermissiveLeft;
+        string Format(SignalTurn value) => permissive || leftMode == CombinedLeft && value.HasFlag(SignalTurn.Through)
+            ? SignalAnalysis.TurnName(value).Replace("좌", "좌(비보호)") : SignalAnalysis.TurnName(value);
+        var options = Enumerable.Range(0, count).Select(i => (SignalTurn)i);
+        if (includeUTurn)
+        {
+            options = options.Append(SignalTurn.UTurn);
+            if (hasThroughLane) options = options.Append(UTurnThrough);
+            else if (turns == UTurnThrough) turns = SignalTurn.UTurn;
+        }
+        else turns &= ~SignalTurn.UTurn;
+        var choices = options.Where(t => !permissive ||
+                t == turns || !t.HasFlag(SignalTurn.Left) || t.HasFlag(SignalTurn.Through))
+            .Select(Format).ToArray();
+        if (!cell.Items.Cast<string>().SequenceEqual(choices))
+        {
+            cell.Items.Clear();
+            cell.Items.AddRange(choices);
+        }
+        var value = Format(turns);
+        if (!Equals(cell.Value, value)) cell.Value = value;
+    }
+
+    private void RefreshViews()
+    {
+        var geometry = Geometry();
+        var numbers = new int[4];
+        var sharedThroughRight = SignalTurn.Through | SignalTurn.Right;
+        foreach (DataGridViewRow row in lanes.Rows)
+        {
+            var direction = (SignalDirection)row.Tag!;
+            row.Cells[1].Value = ++numbers[(int)direction];
+            var throughQueue = row.Cells[ThroughQueueColumn];
+            throughQueue.ReadOnly = Turn(row, 2) != sharedThroughRight;
+            throughQueue.Style.BackColor = throughQueue.ReadOnly ? SystemColors.Control : SystemColors.Window;
+            if (throughQueue.ReadOnly && Cell(row, ThroughQueueColumn).Length > 0)
+                throughQueue.Value = "";
+        }
+        lanes.Columns[ThroughQueueColumn].Visible = geometry.Values.Any(markings => markings.Contains(sharedThroughRight));
+        if (traffic.CurrentCell is { } cell && !geometry.ContainsKey((SignalDirection)traffic.Rows[cell.RowIndex].Tag!))
+            traffic.CurrentCell = null;
+        if (phases.CurrentCell is { ColumnIndex: >= 5 } phaseCell && !geometry.ContainsKey((SignalDirection)(phaseCell.ColumnIndex - 5)))
+            phases.CurrentCell = null;
+        var rightDirections = geometry.Where(g => g.Value.Any(turn => turn.HasFlag(SignalTurn.Right))).Select(g => g.Key).ToHashSet();
+        if (rightTraffic.CurrentCell is { } rightCell && !rightDirections.Contains((SignalDirection)rightCell.RowIndex))
+            rightTraffic.CurrentCell = null;
+        var uTurnDirections = geometry.Where(g => g.Value.Any(t => t.HasFlag(SignalTurn.UTurn))).Select(g => g.Key).ToHashSet();
+        if (uTurnTraffic.CurrentCell is { } uTurnCell && !uTurnDirections.Contains((SignalDirection)uTurnCell.RowIndex))
+            uTurnTraffic.CurrentCell = null;
+        uTurnGroup.Visible = uTurnDirections.Count > 0;
+        rightGroup.Visible = rightDirections.Count > 0;
+        for (var i = 0; i < 4; i++)
+        {
+            rightTraffic.Rows[i].Visible = rightDirections.Contains((SignalDirection)i);
+            uTurnTraffic.Rows[i].Visible = uTurnDirections.Contains((SignalDirection)i);
+            var shared = geometry.TryGetValue((SignalDirection)i, out var markings) && markings.Contains(SignalTurn.Through | SignalTurn.Right);
+            var dedicated = UsesDedicatedRight((SignalDirection)i);
+            foreach (var column in new[] { 3, 4, 5, RightIslandColumn })
+            {
+                var timingCell = rightTraffic[column, i];
+                timingCell.ReadOnly = dedicated || (column is 5 or RightIslandColumn) && !shared;
+                timingCell.Style.BackColor = timingCell.ReadOnly ? SystemColors.Control : SystemColors.Window;
+            }
+            var khcsGreen = rightTraffic[KhcsRightGreenColumn, i];
+            khcsGreen.ReadOnly = !dedicated;
+            khcsGreen.Style.BackColor = dedicated ? SystemColors.Window : SystemColors.Control;
+            var hasBay = TryTime(rightTraffic.Rows[i], 5, out var auxiliary) && auxiliary > 0 ||
+                Cell(rightTraffic.Rows[i], 5).Length == 0 &&
+                rightGeometries.GetValueOrDefault((SignalDirection)i) is { AuxiliaryMetres: 0, AuxiliaryLaneMetres: not null };
+            foreach (var column in new[] { RightAuxiliaryWidthColumn, RightAuxiliaryQueueColumn })
+            {
+                var auxiliaryCell = rightTraffic[column, i];
+                auxiliaryCell.ReadOnly = dedicated || !shared || !hasBay;
+                auxiliaryCell.Style.BackColor = auxiliaryCell.ReadOnly ? SystemColors.Control : SystemColors.Window;
+            }
+            var enabled = geometry.ContainsKey((SignalDirection)i);
+            var exclusiveU = markings?.Contains(SignalTurn.UTurn) == true;
+            var sharedU = markings?.Contains(SignalTurn.UTurn | SignalTurn.Left) == true;
+            var uTurnMode = (DataGridViewComboBoxCell)uTurnTraffic[UTurnModeColumn, i];
+            if (!(exclusiveU || sharedU) || (!exclusiveU && uTurnMode.Value is UTurnPedestrianGreen or UTurnDedicated))
+                uTurnMode.Value = UTurnLeftGreen;
+            if (exclusiveU && !uTurnMode.Items.Contains(UTurnPedestrianGreen))
+                uTurnMode.Items.Insert(1, UTurnPedestrianGreen);
+            if (!exclusiveU) uTurnMode.Items.Remove(UTurnPedestrianGreen);
+            if (exclusiveU && !uTurnMode.Items.Contains(UTurnDedicated)) uTurnMode.Items.Add(UTurnDedicated);
+            if (!exclusiveU) uTurnMode.Items.Remove(UTurnDedicated);
+            uTurnMode.ReadOnly = !(exclusiveU || sharedU);
+            var pedestrianU = uTurnMode.Value is UTurnPedestrianGreen or UTurnBothGreens;
+            for (var column = 4; column <= UTurnAuxColumn; column++)
+            {
+                var timingCell = uTurnTraffic[column, i];
+                timingCell.ReadOnly = !pedestrianU || column >= UTurnZoneColumn && !sharedU;
+                timingCell.Style.BackColor = timingCell.ReadOnly ? SystemColors.Control : SystemColors.Window;
+            }
+            traffic.Rows[i].Visible = enabled;
+            traffic[LeftModeColumn, i].ReadOnly = markings?.Any(m => m.HasFlag(SignalTurn.Left)) != true;
+            phases.Columns[5 + i].Visible = enabled;
+            foreach (DataGridViewRow row in phases.Rows)
+            {
+                var phaseCellForApproach = (DataGridViewComboBoxCell)row.Cells[5 + i];
+                var turns = PhaseTurn(row, 5 + i);
+                SetPhaseChoices(phaseCellForApproach, dedicated || turns.HasFlag(SignalTurn.Right),
+                    exclusiveU && UsesDedicatedUTurn((SignalDirection)i), markings?.Any(t => t.HasFlag(SignalTurn.Through)) == true,
+                    LeftMode((SignalDirection)i), turns);
+            }
+        }
+        var showUTurnZone = geometry.Any(kv => kv.Value.Contains(SignalTurn.UTurn | SignalTurn.Left) &&
+            Equals(uTurnTraffic[UTurnModeColumn, (int)kv.Key].Value, UTurnBothGreens));
+        if (!showUTurnZone && uTurnTraffic.CurrentCell?.ColumnIndex is UTurnZoneColumn or UTurnAuxColumn)
+            uTurnTraffic.CurrentCell = null;
+        uTurnTraffic.Columns[UTurnZoneColumn].Visible = showUTurnZone;
+        uTurnTraffic.Columns[UTurnAuxColumn].Visible = showUTurnZone;
+        var valid = true;
+        var draftStages = new List<SignalStage>(phases.Rows.Count);
+        foreach (DataGridViewRow row in phases.Rows)
+        {
+            row.Cells[0].Value = $"{row.Index + 1}현시";
+            valid &= TryTime(row, 1, out var green) && green is >= .1 and <= 600;
+            valid &= TryTime(row, 2, out var yellow) && yellow is >= 0 and <= 20;
+            valid &= TryTime(row, 3, out var allRed) && allRed is >= 0 and <= 30;
+            draftStages.Add(new()
+            {
+                Green = green, Yellow = yellow, AllRed = allRed,
+                Permissions = geometry.Keys.Select(d => new SignalPermission(d, PhaseTurn(row, 5 + (int)d))).ToArray(),
+            });
+        }
+        var total = draftStages.Sum(s => s.Green + s.Yellow + s.AllRed);
+        valid &= double.IsFinite(total);
+        cycle.Text = valid ? $"신호 주기 {F(total)}초" : "신호시간 입력 확인";
+        timeline.SetPlan(draftStages, geometry.Select(kv =>
+        {
+            var direction = kv.Key;
+            var uTurn = uTurnTraffic.Rows[(int)direction];
+            var right = rightTraffic.Rows[(int)direction];
+            var uMode = Cell(uTurn, UTurnModeColumn);
+            TryTime(uTurn, 4, out var uStart);
+            TryTime(uTurn, 5, out var uDuration);
+            var rightWindow = TryTime(right, 3, out var rightStart) && TryTime(right, 4, out var rightDuration)
+                ? new SignalRightTiming(rightStart, rightDuration) : null;
+            return new TimelineApproach(direction, kv.Value.Aggregate(SignalTurn.None, (mask, turn) => mask | turn),
+                LeftMode(direction) == PermissiveLeft, LeftMode(direction) == CombinedLeft,
+                UsesDedicatedRight(direction), UsesDedicatedUTurn(direction),
+                uMode is UTurnPedestrianGreen or UTurnBothGreens ? new(uStart, uDuration, uMode == UTurnBothGreens) : null, rightWindow);
+        }).ToArray(), valid);
+        FitTimeline();
+        timeline.SelectPhase(phases.CurrentRow?.Index ?? -1);
+        sketch.Invalidate();
+        phaseSketch.Invalidate();
+        RefreshLaneStrip();
+    }
+
+    private void FitTimeline() => timeline.Height = Math.Max(timelineView.ClientSize.Height, timeline.ContentHeight);
+
+    private void Changed()
+    {
+        if (loading) return;
+        loading = true;
+        try
+        {
+            if (fiveLegTemplate is null) RefreshViews();
+            else RefreshFiveLegViews();
+        }
+        finally { loading = false; }
+        dirty = true;
+        ClearResult();
+        SetStatus("입력 변경 · 분석 실행(F5)");
+    }
+
+    private SignalInput ReadInput()
+    {
+        if (fiveLegTemplate is not null) return ReadFiveLegInput();
+        foreach (var grid in new[] { lanes, traffic, phases, rightTraffic, uTurnTraffic }) grid.EndEdit();
+        var approaches = new List<SignalApproach>();
+        foreach (DataGridViewRow row in traffic.Rows)
+        {
+            var direction = (SignalDirection)row.Tag!;
+            var approachLanes = lanes.Rows.Cast<DataGridViewRow>().Where(r => Equals(r.Tag, direction))
+                .Select(r => new SignalLane(Turn(r, 2), Value(r, 3), Value(r, 4))
+                {
+                    ThroughQueue = Cell(r, ThroughQueueColumn).Length == 0 ? null : Value(r, ThroughQueueColumn),
+                }).ToArray();
+            if (approachLanes.Length == 0) continue;
+            var usesRight = approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.Right));
+            var rightRow = rightTraffic.Rows[(int)direction];
+            var uTurnRow = uTurnTraffic.Rows[(int)direction];
+            var uTurnMode = Cell(uTurnRow, UTurnModeColumn);
+            var sharedU = approachLanes.Any(l => l.Turns == (SignalTurn.UTurn | SignalTurn.Left));
+            var right = usesRight ? new SignalVolume(Value(rightRow, 1), Value(rightRow, 2), Value(rightRow, RightBusColumn)) : new SignalVolume();
+            SignalRightTiming? timing = null;
+            var dedicated = usesRight && UsesDedicatedRight(direction);
+            var prohibitRightOnRed = usesRight && Cell(rightRow, RightModeColumn) == NoRedRight;
+            var hasCrosswalk = Cell(rightRow, 3).Length > 0 || Cell(rightRow, 4).Length > 0;
+            if (usesRight && !dedicated && (hasCrosswalk || prohibitRightOnRed))
+            {
+                SignalRightGeometry? geometry = null;
+                if (approachLanes.Any(l => l.Turns == (SignalTurn.Through | SignalTurn.Right)))
+                {
+                    var auxiliary = Cell(rightRow, 5).Length == 0 ? 0 : Value(rightRow, 5);
+                    var island = Cell(rightRow, RightIslandColumn).Length == 0 ? 0 : Value(rightRow, RightIslandColumn);
+                    var original = rightGeometries.GetValueOrDefault(direction);
+                    if (auxiliary != 0 || island != 0)
+                    {
+                        var laneLength = original is not null && auxiliary == original.AuxiliaryMetres
+                            ? original.AuxiliaryLaneMetres : auxiliary > 0 ? auxiliary : null;
+                        var throughMarking = (laneLength.HasValue || island > 0) &&
+                            (original?.ThroughMarking ?? laneLength.HasValue);
+                        var auxiliaryQueue = laneLength.HasValue && Cell(rightRow, RightAuxiliaryQueueColumn).Length > 0
+                            ? Value(rightRow, RightAuxiliaryQueueColumn) : 0;
+                        double? auxiliaryWidth = laneLength.HasValue && Cell(rightRow, RightAuxiliaryWidthColumn).Length > 0
+                            ? Value(rightRow, RightAuxiliaryWidthColumn) : null;
+                        if (auxiliaryWidth is double width && Math.Abs(width - approachLanes[^1].Width) <= 1e-8)
+                            auxiliaryWidth = null;
+                        geometry = new(auxiliary, island, laneLength, throughMarking, auxiliaryQueue, auxiliaryWidth);
+                    }
+                }
+                if (hasCrosswalk || geometry is not null)
+                    timing = new(hasCrosswalk ? Value(rightRow, 3) : 0, hasCrosswalk ? Value(rightRow, 4) : 0,
+                        geometry?.StorageMetres ?? 0, geometry);
+            }
+            approaches.Add(new()
+            {
+                Direction = direction, Name = Cell(row, 1), Lanes = approachLanes, Right = right, RightTiming = timing, DedicatedRightSignal = dedicated,
+                ProhibitRightOnRed = prohibitRightOnRed,
+                KhcsRightSignalGreen = dedicated && Cell(rightRow, KhcsRightGreenColumn).Length > 0 ? Value(rightRow, KhcsRightGreenColumn) : null,
+                UnassignedInitialQueue = RemainingQueue(direction, approachLanes, timing?.Geometry?.AuxiliaryInitialQueue ?? 0),
+                LegacyRightBusLane = legacyBusApproaches.Contains(direction),
+                PermissiveLeft = LeftMode(direction) == PermissiveLeft && approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.Left)),
+                CombinedLeft = LeftMode(direction) == CombinedLeft && approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.Left)),
+                UTurn = approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.UTurn))
+                    ? new(Value(uTurnRow, 1), Value(uTurnRow, 2), Value(uTurnRow, UTurnBusColumn)) : new(),
+                DedicatedUTurnSignal = approachLanes.Any(l => l.Turns == SignalTurn.UTurn) && uTurnMode == UTurnDedicated,
+                UTurnTiming = approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.UTurn)) && uTurnMode is UTurnPedestrianGreen or UTurnBothGreens
+                    ? new(Value(uTurnRow, 4), Value(uTurnRow, 5), uTurnMode == UTurnBothGreens,
+                        sharedU ? Value(uTurnRow, UTurnZoneColumn) : 0,
+                        sharedU && Cell(uTurnRow, UTurnAuxColumn).Length > 0 ? Value(uTurnRow, UTurnAuxColumn) : 0)
+                    : null,
+                Left = new(Value(row, 2), Value(row, 3), Value(row, LeftBusColumn)),
+                Through = new(Value(row, 4), Value(row, 5), Value(row, ThroughBusColumn)),
+                Phf = Value(row, 6), Grade = Value(row, 7), LeftRadius = Value(row, 8), OpposingLanes = Whole(row, 9),
+                UpstreamSaturation = Cell(row, 10).Length == 0 ? null : Value(row, 10),
+                GreenArrival = Cell(row, 11).Length == 0 ? null : Value(row, 11),
+            });
+        }
+        var stages = phases.Rows.Cast<DataGridViewRow>().Select(row => new SignalStage
+        {
+            Green = Value(row, 1), Yellow = Value(row, 2), AllRed = Value(row, 3), MinimumGreen = Value(row, 4),
+            Permissions = approaches.Select(a => new SignalPermission(a.Direction, PhaseTurn(row, 5 + (int)a.Direction)))
+                .Where(p => p.Turns != SignalTurn.None).ToArray(),
+        }).ToArray();
+        return ReadBasic() with { Approaches = approaches, Stages = stages };
+    }
+
+    private SignalInput ReadBasic() => new()
+    {
+        Name = name.Text, Surveyor = surveyor.Text, Analyst = analyst.Text, Hour = hour.SelectedIndex,
+        SurveyWindow = separateSurvey.Checked ? new(surveyStart.Text, surveyEnd.Text) : null,
+        SinglePointSurveyTime = singlePointSurveyTime,
+        SurveyDate = DateOnly.FromDateTime(surveyDate.Value), AnalysisDate = DateOnly.FromDateTime(analysisDate.Value),
+        StartupLoss = Parse(loss.Text, loss.AccessibleName!), Extension = Parse(extension.Text, extension.AccessibleName!),
+    };
+
+    private double? RemainingQueue(SignalDirection direction, IReadOnlyList<SignalLane> approachLanes, double auxiliaryQueue = 0) =>
+        unassignedQueues.TryGetValue(direction, out var imported) &&
+        Math.Abs(approachLanes.Sum(lane => lane.Queue) + auxiliaryQueue - imported) > 1e-9 ? imported : null;
+
+    private static string QueueImportMessage(SignalInput input)
+    {
+        var totals = input.Approaches.Where(a => a.UnassignedInitialQueue.HasValue).Select(a =>
+            $"{(string.IsNullOrWhiteSpace(a.Name) ? SignalAnalysis.DirectionName(a.Direction) : a.Name)} {a.UnassignedInitialQueue:G}");
+        var message = string.Join(" · ", totals);
+        var comparisonNote = input.FiveLegGeometry is null ? "" : "\nKHCS 베타 비교에서는 차로별 입력이 비어 있으면 이 합계를 직진 차로군에 적용합니다.";
+        return message.Length == 0 ? "" :
+            $"가져온 초기대기 합계 (승용차 환산 대수) · {message}\n편람 기준 분석은 차로별 초기대기의 합을 맞춰 주세요.{comparisonNote}";
+    }
+
+    private void LoadBasic(SignalInput input)
+    {
+        name.Text = input.Name;
+        analyst.Text = input.Analyst;
+        surveyor.Text = input.Surveyor;
+        loss.Text = F(input.StartupLoss);
+        extension.Text = F(input.Extension);
+        hour.SelectedIndex = input.Hour;
+        surveyStart.Text = input.SurveyWindow?.Start ?? "";
+        surveyEnd.Text = input.SurveyWindow?.End ?? "";
+        separateSurvey.Checked = input.SurveyWindow is not null;
+        singlePointSurveyTime = input.SinglePointSurveyTime;
+        singlePointSurveyNote.Visible = !string.IsNullOrWhiteSpace(singlePointSurveyTime);
+        singlePointSurveyNote.Text = singlePointSurveyNote.Visible
+            ? $"결합부 원본 조사시간 · {singlePointSurveyTime}"
+            : "";
+        SetDate(surveyDate, input.SurveyDate);
+        SetDate(analysisDate, input.AnalysisDate);
+    }
+
+    private void LoadInput(SignalInput input, string? file)
+    {
+        loading = true;
+        try
+        {
+            fiveLegTemplate = input.FiveLegGeometry is null ? null : input;
+            optimizeDelay.Enabled = fiveLegTemplate is null;
+            betaRecordedBranches.Visible = input.FiveLegGeometry?.HasRecordedDemand(input.Approaches) == true;
+            optimizeRecordedTiming.Visible = betaRecordedBranches.Visible;
+            unassignedQueues = input.Approaches.Where(a => a.UnassignedInitialQueue.HasValue)
+                .ToDictionary(a => a.Direction, a => a.UnassignedInitialQueue!.Value);
+            rightGeometries = input.Approaches.Where(a => a.RightTiming?.Geometry is not null)
+                .ToDictionary(a => a.Direction, a => a.RightTiming!.Geometry!);
+            queueImportNote.Text = QueueImportMessage(input);
+            queueImportNote.Visible = queueImportNote.Text.Length > 0;
+            LoadBasic(input);
+            if (fiveLegTemplate is not null)
+            {
+                ShowFiveLegInput(input);
+                path = file;
+                dirty = false;
+                ClearResult();
+                tabs.SelectedTab = importedPage;
+                SetStatus("접근로별 단독현시의 차로·교통량·신호시간을 입력하세요.");
+                return;
+            }
+            if (tabs.TabPages.Contains(importedPage))
+            {
+                tabs.TabPages.Remove(importedPage);
+                foreach (var page in new[] { lanePage, trafficPage, phasePage }) tabs.TabPages.Insert(tabs.TabPages.Count - 1, page);
+            }
+            legacyBusApproaches = input.Approaches.Where(a => a.LegacyRightBusLane).Select(a => a.Direction).ToHashSet();
+            lanes.Rows.Clear();
+            phases.Rows.Clear();
+            foreach (var direction in Directions)
+            {
+                var approach = input.Approaches.SingleOrDefault(a => a.Direction == direction) ?? new SignalApproach { Direction = direction };
+                foreach (var lane in approach.Lanes) AddLane(direction, lane);
+                var row = traffic.Rows[(int)direction];
+                object?[] values = [approach.Name, approach.Left.Cars, approach.Left.Heavy, approach.Through.Cars, approach.Through.Heavy,
+                    approach.Phf.ToString("0.00###############"), F(approach.Grade), F(approach.LeftRadius),
+                    approach.OpposingLanes, approach.UpstreamSaturation is double v ? F(v) : "",
+                    approach.GreenArrival is double arrival ? F(arrival) : ""];
+                for (var i = 0; i < values.Length; i++) row.Cells[i + 1].Value = values[i];
+                row.Cells[LeftModeColumn].Value = approach.CombinedLeft ? CombinedLeft : approach.PermissiveLeft ? PermissiveLeft : ProtectedLeft;
+                row.Cells[LeftBusColumn].Value = approach.Left.Buses;
+                row.Cells[ThroughBusColumn].Value = approach.Through.Buses;
+                uTurnTraffic[1, (int)direction].Value = approach.UTurn.Cars;
+                uTurnTraffic[2, (int)direction].Value = approach.UTurn.Heavy;
+                uTurnTraffic[UTurnBusColumn, (int)direction].Value = approach.UTurn.Buses;
+                var uTurnMode = (DataGridViewComboBoxCell)uTurnTraffic[UTurnModeColumn, (int)direction];
+                if (approach.UTurnTiming is { IncludesProtectedLeft: false } && !uTurnMode.Items.Contains(UTurnPedestrianGreen))
+                    uTurnMode.Items.Insert(1, UTurnPedestrianGreen);
+                if (approach.DedicatedUTurnSignal && !uTurnMode.Items.Contains(UTurnDedicated)) uTurnMode.Items.Add(UTurnDedicated);
+                uTurnMode.Value = approach.DedicatedUTurnSignal ? UTurnDedicated : approach.UTurnTiming switch
+                    { null => UTurnLeftGreen, { IncludesProtectedLeft: true } => UTurnBothGreens, _ => UTurnPedestrianGreen };
+                uTurnTraffic[4, (int)direction].Value = approach.UTurnTiming is { } uTurnTiming ? F(uTurnTiming.PedestrianGreenStart) : "";
+                uTurnTraffic[5, (int)direction].Value = approach.UTurnTiming is { } uTurnPlan ? F(uTurnPlan.PedestrianGreenDuration) : "";
+                uTurnTraffic[UTurnZoneColumn, (int)direction].Value = approach.UTurnTiming is { } zone ? F(zone.ZoneMetres) : "";
+                uTurnTraffic[UTurnAuxColumn, (int)direction].Value = approach.UTurnTiming is { AuxiliaryMetres: > 0 } aux ? F(aux.AuxiliaryMetres) : "";
+                var rightRow = rightTraffic.Rows[(int)direction];
+                rightRow.Cells[1].Value = approach.Right.Cars;
+                rightRow.Cells[2].Value = approach.Right.Heavy;
+                rightRow.Cells[RightBusColumn].Value = approach.Right.Buses;
+                rightRow.Cells[3].Value = approach.RightTiming is { PedestrianGreenDuration: > 0 } timing ? F(timing.PedestrianGreenStart) : "";
+                rightRow.Cells[4].Value = approach.RightTiming is { PedestrianGreenDuration: > 0 } plan ? F(plan.PedestrianGreenDuration) : "";
+                var auxiliary = approach.RightTiming?.Geometry?.AuxiliaryMetres ?? approach.RightTiming?.StorageMetres ?? 0;
+                var island = approach.RightTiming?.Geometry?.IslandMetres ?? 0;
+                rightRow.Cells[5].Value = auxiliary != 0 ? F(auxiliary) : "";
+                rightRow.Cells[RightAuxiliaryQueueColumn].Value = approach.RightTiming?.Geometry is { AuxiliaryInitialQueue: > 0 } bay
+                    ? F(bay.AuxiliaryInitialQueue) : "";
+                rightRow.Cells[RightAuxiliaryWidthColumn].Value = approach.RightTiming?.Geometry?.AuxiliaryLaneWidth is double bayWidth
+                    ? F(bayWidth) : "";
+                rightRow.Cells[RightIslandColumn].Value = island != 0 ? F(island) : "";
+                rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
+                    approach.ProhibitRightOnRed ? NoRedRight : RedRight;
+                rightRow.Cells[KhcsRightGreenColumn].Value = approach.KhcsRightSignalGreen is double green ? F(green) : "";
+            }
+            foreach (var stage in input.Stages) AddStage(stage);
+            RefreshViews();
+            path = file;
+            dirty = false;
+            ClearResult();
+            tabs.SelectedTab = inputPage;
+            var opened = file is null ? "편람 예제 발췌 또는 교차로 조건을 입력하세요." : $"{Path.GetFileName(file)} 열기 완료 · 입력값을 확인하세요.";
+            if (CalculationLimit(input) is { } limit)
+                opened += " · " + limit;
+            SetStatus(opened);
+        }
+        finally { loading = false; }
+    }
+
+    private void ClearResult()
+    {
+        if (csv is null && resultLayout.Controls.Count != 0) return;
+        csv = null;
+        AnalysisPresentation.Set(this, null, null);
+        export.Enabled = false;
+        EmptyResults();
+        resultLayout.Controls.Add(Note("차로·교통량·현시를 확인하고 분석 실행(F5)을 누르세요."));
+    }
+    private void EmptyResults()
+    {
+        while (resultLayout.Controls.Count > 0) resultLayout.Controls[0].Dispose();
+    }
+
+    private void Run() => Guard(() =>
+    {
+        var input = ReadInput();
+        ShowResult(input, SignalAnalysis.Calculate(input));
+    });
+
+    private void RunKhcsBetaComparison() => Guard(() =>
+    {
+        var input = ReadInput();
+        ShowResult(input, SignalAnalysis.CalculateKhcsBetaComparison(input), khcsBetaComparison: true);
+    });
+
+    private void ShowResult(SignalInput input, SignalResult result, bool khcsBetaComparison = false, bool recordedBranches = false,
+        bool khcsTimingSummary = false)
+    {
+        EmptyResults();
+        csv = [[input.Name]];
+        (string Label, string Value)[] metrics = [
+            ("교통량 (대/시)", Display(result.Volume)), ("평균접근지체 (초/대)", Display(result.Delay)),
+            ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", Display(result.Cycle))];
+        resultLayout.Controls.Add(AnalysisPresentation.Cards(metrics.Take(3).ToArray()));
+        AnalysisPresentation.Set(this, result.Los, recordedBranches ? "KHCS 기종점 반영 비교" :
+            khcsBetaComparison ? "KHCS 베타 비교" : "2026 도로용량편람", metrics);
+        if (khcsBetaComparison)
+        {
+            var mode = khcsTimingSummary ? recordedBranches ? "KHCS 기종점 반영 고정 주기 최적화" : "KHCS 고정 주기 최적화" :
+                recordedBranches ? "KHCS 기종점 반영 비교" : "KHCS 베타 비교";
+            csv.Add(["산정 기준", mode]);
+            resultLayout.Controls.Add(Note(khcsTimingSummary ? $"{mode} · 방향별 접근지체 요약"
+                : recordedBranches ? "KHCS 기종점 반영 비교 · 현재 기종점 기록으로 계산"
+                : input.Approaches.Any(approach => approach.CombinedLeft) ? "KHCS 베타 비교 · 보호·비보호 겸용 좌회전"
+                : input.Approaches.Any(approach => approach.PermissiveLeft) ? "KHCS 베타 비교 · 비보호 좌회전"
+                : input.FiveLegGeometry is null ? "KHCS 베타 비교 · 3·4지 교차로"
+                    : "KHCS 베타 비교 · 5·6지 단독현시 · 파일을 열었을 때의 집계 교통량"));
+            if (input.Approaches.Any(approach => approach.GreenArrival == 0))
+                resultLayout.Controls.Add(Note("녹색신호 도착률을 0으로 입력한 접근로에는 KHCS 베타의 균일도착을 적용했습니다."));
+            foreach (var approach in result.Approaches)
+            {
+                var entered = input.Approaches.Single(a => a.Direction == approach.Direction).Right.Total;
+                var rightMovements = approach.Groups.SelectMany(g => g.RightTurn?.Movements ?? [])
+                    .Where(m => m.Turn == SignalTurn.Right && m.KhcsDisplayedCapacity > 0).ToArray();
+                if (entered > 0 && rightMovements.Length > 0 && rightMovements.All(m => m.Demand == 0))
+                    resultLayout.Controls.Add(Note($"{ApproachName(approach)} 우회전 입력 {Display(entered)}대/시 · KHCS 베타 배분 0.0pcph"));
+            }
+        }
+        else
+        {
+            const string mode = "2026 도로용량편람";
+            csv.Add(["산정 기준", mode]);
+            resultLayout.Controls.Add(Note(mode));
+        }
+        AddResult("교차로 요약", ["교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "신호 주기 (초)"],
+            [[Display(result.Volume), Display(result.Delay), result.Los ?? "—", Display(result.Cycle)]]);
+        AddResult("접근로별 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "승용차환산 용량 (pcph)"],
+            result.Approaches.Select(a => new[] { ApproachName(a), Display(a.Volume), Display(a.Delay), a.Los ?? "—", Display(a.Capacity) }).ToArray());
+        if (!khcsBetaComparison && SignalAnalysis.HasSplitProtectedGreen(input))
+            resultLayout.Controls.Add(Note("분리 보호녹색은 구간마다 출발손실과 진입연장을 적용하고 각 적색의 대기를 반영합니다. KHCS 베타와 용량·지체가 다를 수 있습니다."));
+        if (!khcsBetaComparison && SignalAnalysis.HasSplitSharedArrival(input))
+            resultLayout.Controls.Add(Note("분리된 공통 녹색에서 좌회전과 직진에 같은 도착률을 적용하고, 표시 녹색과 그 밖의 시간에 각각 일정한 간격으로 도착하는 것으로 계산합니다."));
+        else if (!khcsBetaComparison && SignalAnalysis.HasSplitThroughArrival(input))
+            resultLayout.Controls.Add(Note("직진 도착률은 표시 녹색과 그 밖의 시간에 각각 일정한 도착 간격을 적용합니다."));
+        const SignalTurn leftThrough = SignalTurn.Left | SignalTurn.Through;
+        const SignalTurn throughRight = SignalTurn.Through | SignalTurn.Right;
+        if (!khcsBetaComparison && input.Approaches.Any(approach =>
+            approach.Lanes.Count(lane => lane.Turns == leftThrough) > 1 &&
+            approach.Lanes.All(lane => lane.Turns is SignalTurn.Left or SignalTurn.Through or leftThrough or SignalTurn.Right or throughRight) &&
+            result.Approaches.Any(output => output.Direction == approach.Direction && output.LaneAllocation is not null)))
+            resultLayout.Controls.Add(Note("복수 좌·직 공용차로의 평형 해가 여러 개이면 차로마다 좌회전 환산부하의 비율을 같게 배분합니다."));
+        if (input.FiveLegGeometry is { } geometry && result.ImportedMovementResults is { } movements)
+        {
+            if (khcsBetaComparison && !recordedBranches && geometry.Legs.Any(leg => !leg.HasExit))
+                resultLayout.Controls.Add(Note(geometry.Legs.Any(leg => leg.KhcsFilteredExitTurns != SignalTurn.None)
+                    ? "KHCS 베타가 저장하며 제외한 이동류를 반영했습니다."
+                    : "진출을 금지해도 KHCS 베타는 파일을 열 때 저장된 집계 교통량으로 계산합니다. 베타에서 다시 저장하면 교통량과 결과가 달라질 수 있습니다."));
+            if (!recordedBranches && geometry.HasRecordedDemand(input.Approaches)) resultLayout.Controls.Add(Note(BranchDemandNote));
+            if (!khcsBetaComparison && geometry.Phases.Any(phase => phase.BranchOnly != SignalThroughRoutes.None &&
+                input.Approaches.Single(approach => approach.Direction == geometry.Legs.Single(leg => leg.Id == phase.From).Direction)
+                    .BranchDemand is null))
+                resultLayout.Controls.Add(Note("분기 전용 현시를 편람 기준 용량에 반영하려면 해당 접근로에서 분기별 분석과 분기 수요를 지정하세요. 가져온 조건의 결과는 ‘KHCS 베타 비교’에서 확인할 수 있습니다."));
+            var upstreamValues = input.Approaches.Where(approach => approach.UpstreamSaturation.HasValue &&
+                result.Approaches.Any(row => row.Direction == approach.Direction)).Select(approach =>
+            {
+                var name = ApproachName(result.Approaches.Single(row => row.Direction == approach.Direction));
+                var entered = approach.UpstreamSaturation!.Value;
+                return new[] { name, F(entered), F(Math.Min(1, entered)) };
+            }).ToArray();
+            if (upstreamValues.Length > 0)
+                AddResult("상류 포화도 직접 입력", ["접근로", "입력값", "증분지체 산정 적용값"], upstreamValues);
+            if (!khcsBetaComparison && geometry.Phases.Zip(input.Stages).Any(pair =>
+                (pair.Second.ThroughLeftWindow is not null || pair.Second.ThroughRightWindow is not null ||
+                    pair.Second.AdditionalThroughLeftWindows is { Count: > 0 } || pair.Second.AdditionalThroughRightWindows is { Count: > 0 }) &&
+                geometry.Branches.Any(mark => mark.From == pair.First.From) &&
+                input.Approaches.Single(approach => approach.Direction == geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction)
+                    .BranchDemand is null))
+                resultLayout.Controls.Add(Note("직진 통합 계산에서 분기 차로 표시와 별도 녹색을 함께 쓴 경우의 베타 결과는 ‘KHCS 베타 비교’에서 확인하세요."));
+            if (input.Approaches.Any(a => a.Lanes.Any(lane => lane.Turns == SignalTurn.Right && lane.Queue > 0)))
+                resultLayout.Controls.Add(Note("우회전 초기대기 지체에는 편람 표 8-45를 적용했습니다. KHCS 베타와 지체가 다를 수 있습니다."));
+            if (result.Approaches.SelectMany(a => a.Groups).Any(g => g.ThroughRoutes is not
+                (SignalThroughRoutes.None or SignalThroughRoutes.Main or SignalThroughRoutes.Left or SignalThroughRoutes.Right)))
+                resultLayout.Controls.Add(Note("공용차로의 이동류별 용량은 보정교통량 비율로 배분합니다. 공용차로 수요가 0이면 균등하게 표시합니다."));
+            var names = geometry.Legs.Where(leg => leg.HasEntry).ToDictionary(leg => leg.Id,
+                leg => ApproachName(result.Approaches.Single(a => a.Direction == leg.Direction)));
+            AddResult("이동류별 결과", ["접근로", "이동류", "보정교통량 (pcph)", "용량 (pcph)", "평균접근지체 (초/대)"],
+                movements.Select(move => new[] { names[move.ApproachId], move.Code switch
+                {
+                    "LTOG" => "보호 좌회전", "THOG" => "직진", "THLOG" => "좌측 분기 직진", "THROG" => "우측 분기 직진",
+                    "RTOG" => "녹색 우회전", _ => "적색 우회전",
+                }, Display(move.Demand), Display(move.Capacity), Display(move.Delay) }).ToArray());
+        }
+        static string LaneNames(SignalApproachResult approach, SignalLaneGroup group) =>
+            string.Join(", ", group.Lanes.Select(lane => approach.LaneAllocation?.Any(a => a.Lane == lane && a.Auxiliary) == true
+                ? "우회전 부가차로" : lane.ToString()));
+        static string LaneDirection(SignalApproachResult approach, SignalLaneGroup group)
+        {
+            if (group.ThroughRoutes != SignalThroughRoutes.None)
+                return string.Join("·", new[] { (SignalThroughRoutes.Main, "직진"), (SignalThroughRoutes.Left, "직진(좌)"),
+                    (SignalThroughRoutes.Right, "직진(우)") }.Where(item => group.ThroughRoutes.HasFlag(item.Item1)).Select(item => item.Item2));
+            if (group.Turns == SignalTurn.Left && approach.PermissiveLeft is { } left)
+                return left.Combined is null ? "좌(비보호)" : "좌(겸용)";
+            return SignalAnalysis.TurnName(group.Turns);
+        }
+        AddResult("차로군별 결과", ["접근로", "차로·방향", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "용량 (pcph)",
+            "포화도", "균일지체", "증분지체", "대기행렬지체"],
+            result.Approaches.SelectMany(a => a.Groups.Select(g => new[] { ApproachName(a),
+                $"{LaneNames(a, g)} · {LaneDirection(a, g)}", Display(g.Volume), Display(g.Delay), g.Los ?? "—",
+                Display(g.Capacity), double.IsPositiveInfinity(g.Saturation) ? "—" : g.Saturation.ToString("0.00"), Display(g.UniformDelay), Display(g.IncrementalDelay), Display(g.QueueDelay) })).ToArray());
+        var allocations = result.Approaches.SelectMany(a => (a.LaneAllocation ?? []).Select(lane => new[]
+        {
+            ApproachName(a), lane.Auxiliary ? "우회전 부가차로" : $"{lane.Lane}차로", SignalAnalysis.TurnName(lane.Turns),
+            Display(lane.Left), Display(lane.Through), Display(lane.Right), Display(lane.SharedGreenRight),
+        })).ToArray();
+        if (allocations.Length > 0)
+            AddResult("차로별 수요 배분", ["접근로", "차로", "분석상 이용 방향",
+                "좌회전 (pcph)", "직진 (pcph)", "우회전 합계 (pcph)", "공용 녹색 우회전 (pcph)"], allocations);
+        var directions = result.Approaches.SelectMany(a => (a.Directions ?? []).Select(d => new[]
+        {
+            ApproachName(a), d.Turn switch { SignalTurn.Left => "좌회전", SignalTurn.Through => "직진", SignalTurn.UTurn => "유턴", _ => "우회전" },
+            Display(d.Demand), Display(d.Delay), d.Delay is double delay ? SignalAnalysis.Los(delay) : "—", Display(d.Capacity),
+        })).ToArray();
+        if (directions.Length > 0)
+            AddResult("접근로 방향별 결과", ["접근로", "이동 방향", "보정교통량 (pcph)",
+                "평균접근지체 (초/대)", "서비스수준", "용량 (pcph)"], directions);
+        var permitted = result.Approaches.Where(a => a.PermissiveLeft is not null).Select(a =>
+        {
+            var p = a.PermissiveLeft!;
+            return new[] { ApproachName(a), Display(p.OpposingDemand), p.OpposingLanes.ToString(), Display(p.CriticalGap),
+                double.IsPositiveInfinity(p.QueueClearance) ? "미해소" : Display(p.QueueClearance), Display(p.EffectiveGreen), Display(p.Capacity) };
+        }).ToArray();
+        if (permitted.Length > 0)
+            AddResult("비보호 좌회전 결과", ["접근로", "대향 직진 (pcph)", "대향 직진 차로 수", "임계간격 (초)",
+                "대향 대기행렬 해소 (초)", "유효녹색 (초)", "좌회전 용량 (pcph)"], permitted);
+        var combined = result.Approaches.Where(a => a.PermissiveLeft?.Combined is not null).SelectMany(a =>
+        {
+            var left = a.PermissiveLeft!.Combined!;
+            var movements = left.ProtectedLeads ? new[] { left.Protected, left.Permissive } : [left.Permissive, left.Protected];
+            return movements.Select(m => new[]
+            {
+                ApproachName(a), m.Name, Display(m.Demand), Display(m.AnalysisCycle), Display(m.EffectiveGreen),
+                Display(m.Capacity), m.Demand > 0 || m.ControlDelay.HasValue ? Display(m.UniformDelay) : "—",
+                m.ControlDelay is double delay ? Display(delay) : "—", left.ProtectedLeads ? "보호 선행" : "보호 후행",
+            });
+        }).ToArray();
+        if (combined.Length > 0)
+            AddResult("보호·비보호 좌회전 이동류", ["접근로", "이동류", "보정교통량 (pcph)", "분석주기 (초)",
+                "유효녹색 (초)", "용량 (pcph)", "균일지체 (초/대)", "제어지체 (초/대)", "현시 순서"], combined);
+        var uTurnResults = result.Approaches.SelectMany(a =>
+        {
+            var source = input.Approaches.Single(p => p.Direction == a.Direction);
+            return a.Groups.Where(g => g.SharedUTurn is not null || g.Turns == (SignalTurn.UTurn | SignalTurn.Left)).SelectMany(g =>
+                new[] { (Name: "유턴", Volume: source.UTurn), (Name: "좌회전", Volume: source.Left) }.Select(m =>
+                {
+                    var direction = m.Name == "유턴" ? g.SharedUTurn?.UTurn : g.SharedUTurn?.Left;
+                    var demand = direction?.Demand ?? m.Volume.Equivalent(source.Phf);
+                    var green = direction?.Turn == SignalTurn.UTurn ? null : (double?)g.Green;
+                    return new[] { ApproachName(a), m.Name, Display(m.Volume.Total), Display(demand), Display(green),
+                        g.Demand > 0 ? Display(direction?.Capacity ?? g.Capacity * demand / g.Demand) : "—",
+                        Display(direction?.Delay ?? (demand > 0 ? g.Delay : null)) };
+                }));
+        }).ToArray();
+        if (uTurnResults.Length > 0)
+            AddResult("유·좌 공용차로 이동류", ["접근로", "이동류", "교통량 (대/시)", "보정교통량 (pcph)",
+                "유효녹색 (초)", "배정 용량 (pcph)", "평균접근지체 (초/대)"], uTurnResults);
+        var exclusiveUTurns = result.Approaches.SelectMany(a => a.Groups.Where(g => g.Turns == SignalTurn.UTurn)
+            .Select(g => new[] { ApproachName(a), Display(g.Volume), g.Demand > 0 ? Display(g.Delay) : "—", g.Los ?? "—",
+                Display(g.Demand), Display(g.Green), Display(g.Capacity) })).ToArray();
+        if (exclusiveUTurns.Length > 0)
+            AddResult("유턴 전용차로 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준",
+                "보정교통량 (pcph)", "유효녹색 (초)", "용량 (pcph)"], exclusiveUTurns);
+        var uTurnWindows = result.Approaches.SelectMany(a => a.Groups.SelectMany(g => g.UTurnMovements ?? [])
+            .Concat(a.UngroupedUTurnMovements ?? []).Select(m => (Approach: ApproachName(a), Movement: m))).ToArray();
+        if (uTurnWindows.Length > 0)
+        {
+            var showControlDelay = uTurnWindows.Any(row => row.Movement.ControlDelay.HasValue);
+            string[] columns = ["접근로", "허용 신호", "보정교통량 (pcph)", "유효녹색 (초)",
+                "적용 분석주기 (초)", "용량 (pcph)", "균일지체 (초/대)"];
+            AddResult("유턴 허용 신호별 결과", showControlDelay ? [.. columns, "제어지체 (초/대)"] : columns,
+                uTurnWindows.Select(row =>
+                {
+                    var movement = row.Movement;
+                    string[] values = [row.Approach, movement.Name, Display(movement.Demand), Display(movement.EffectiveGreen),
+                        Display(movement.AnalysisCycle), Display(movement.Capacity),
+                        movement.Demand > 0 ? Display(movement.UniformDelay) : "—"];
+                    return showControlDelay ? [.. values, movement.ControlDelay is double delay ? Display(delay) : "—"] : values;
+                }).ToArray());
+        }
+        var uTurnLimits = result.Approaches.SelectMany(a => a.Groups.Where(g => g.SharedUTurn is not null)
+            .Select(g => new[] { ApproachName(a), Display(g.SharedUTurn!.LeftStorage), g.SharedUTurn.LimitingFactor })).ToArray();
+        if (uTurnLimits.Length > 0)
+            AddResult("유·좌 공용차로 보행녹색 제약", ["접근로", "유턴을 막지 않는 좌회전 대기공간 (승용차)", "유턴 수요 제한 요인"], uTurnLimits);
+        var arrivalRates = input.Approaches.Where(a => a.GreenArrival.HasValue).ToDictionary(a => a.Direction, a => a.GreenArrival!.Value);
+        if (arrivalRates.Count > 0)
+        {
+            var progressionRows = result.Approaches.Where(a => arrivalRates.ContainsKey(a.Direction)).SelectMany(a =>
+            {
+                string[] Row(string direction, double? factor) =>
+                    [ApproachName(a), direction, F(arrivalRates[a.Direction]), factor?.ToString("0.000") ?? "—"];
+                if (a.Directions?.Any(direction => direction.ProgressionFactor.HasValue) == true)
+                    return a.Directions.Select(direction => Row(SignalAnalysis.TurnName(direction.Turn), direction.ProgressionFactor));
+                return a.Groups.Where(g => g.Turns != SignalTurn.UTurn &&
+                    (g.RightTurn is null or { Dedicated: true } || g.Turns.HasFlag(SignalTurn.Through))).Select(g =>
+                    Row($"{LaneNames(a, g)} · {LaneDirection(a, g)}", g.Demand > 0 ? g.ProgressionFactor : null));
+            }).ToArray();
+            AddResult("녹색신호 도착률과 연동 보정", ["접근로", "차로·방향", "직진 녹색신호 도착률", "연동보정계수"], progressionRows);
+        }
+        foreach (var (title, shared, dedicated) in new[]
+        {
+            ("우회전 전용신호 결과", false, true),
+            ("우회전 전용차로 세부 결과", false, false),
+            ("직·우 공용차로 이동류 결과", true, false),
+        })
+        {
+            var rightGroups = result.Approaches.SelectMany(approach => approach.Groups
+                .Where(group => group.RightTurn?.Dedicated == dedicated && group.Turns.HasFlag(SignalTurn.Through) == shared)
+                .Select(group => (Approach: approach, Right: group.RightTurn!))).ToArray();
+            var showKhcsCapacity = khcsBetaComparison && rightGroups.Any(group => group.Right.Movements.Any(m => m.KhcsDisplayedCapacity.HasValue));
+            var rightMovements = rightGroups.SelectMany(group => group.Right.Movements
+                .Select(m => new[] { ApproachName(group.Approach), m.Name, Display(m.EffectiveGreen),
+                    Display(m.Demand), Display(m.Capacity), khcsBetaComparison || m.Demand > 0 ? Display(m.UniformDelay) : "—",
+                    khcsBetaComparison || m.Demand > 0 ? Display(m.AccessDelay) : "—", group.Right.ConditionLabel }
+                    .Concat(showKhcsCapacity ? [Display(m.KhcsDisplayedCapacity ?? m.Capacity)] : []).ToArray())).ToArray();
+            if (rightMovements.Length > 0)
+            {
+                AddResult(title,
+                    ["접근로", "이동류", "유효 진입시간 (초)", "보정교통량 (pcph)", "용량 (pcph)", "균일지체 (초/대)",
+                        "접근지체 (초/대)", "산정 조건", ..(showKhcsCapacity ? new[] { "KHCS 표시 용량 (pcph)" } : [])], rightMovements);
+                if (dedicated && !khcsBetaComparison)
+                    resultLayout.Controls.Add(Note("편람 식 8-5에 따라 우회전 적색 대기를 반영합니다. KHCS 베타와 지체가 다를 수 있습니다."));
+                if (showKhcsCapacity)
+                    resultLayout.Controls.Add(Note("차로군 지체 산정에 쓰는 용량과 KHCS 베타의 표시 용량입니다."));
+                else if (shared)
+                    resultLayout.Controls.Add(Note("직·우 공용차로의 적색 우회전 용량은 편람 표 8-47·8-51·8-55~8-59에 따라 앞선 직진차량에 막히기 전 적색에 통과하는 교통량을 적용합니다. KHCS 베타에 표시되는 적색 우회전 용량과 다를 수 있습니다."));
+            }
+        }
+        if (khcsBetaComparison)
+        {
+            var rightDelayComponents = result.Approaches.SelectMany(approach => approach.Groups.SelectMany(group =>
+                new[]
+                {
+                    (Name: "녹색 우회전", Components: group.RightTurn?.KhcsGreenDelay),
+                    (Name: "적색 우회전", Components: group.RightTurn?.KhcsRedDelay),
+                }.Where(row => row.Components is not null).Select(row =>
+                {
+                    var components = row.Components!;
+                    return new[] { ApproachName(approach), row.Name, Display(components.EffectiveGreen),
+                        Display(components.UniformDelay), Display(components.IncrementalDelay), Display(components.QueueDelay) };
+                }))).ToArray();
+            if (rightDelayComponents.Length > 0)
+                AddResult("KHCS 베타 우회전 지체 성분", ["접근로", "이동류", "유효 진입시간 (초)",
+                    "균일지체 (초/대)", "증분지체 (초/대)", "초기대기 지체 (초/대)"], rightDelayComponents);
+        }
+        var directionRows = result.Approaches.Where(a => a.Directions is null).SelectMany(a => a.Groups.Where(g => g.SharedDelay is not null).SelectMany(g =>
+            new[] { (Turn: SignalTurn.Through, Label: "직진", Delay: g.SharedDelay!.Through),
+                (Turn: SignalTurn.Right, Label: "우회전", Delay: g.SharedDelay!.Right) }.Select(d =>
+            {
+                var flows = g.RightTurn!.Movements.Where(m => m.Turn == d.Turn).ToArray();
+                return new[] { ApproachName(a), d.Label, Display(flows.Sum(m => m.Demand)), Display(flows.Sum(m => m.Capacity)),
+                    Display(d.Delay), d.Delay is double delay ? SignalAnalysis.Los(delay) : "—" };
+            }))).ToArray();
+        if (directionRows.Length > 0)
+            AddResult("직·우 공용차로 방향별 접근지체", ["접근로", "이동 방향", "보정교통량 (pcph)", "용량 (pcph)", "평균접근지체 (초/대)", "서비스수준"], directionRows);
+        export.Enabled = true;
+        tabs.SelectedTab = resultPage;
+        SetStatus(recordedBranches ? "분석 완료 · KHCS 기종점 반영 비교" :
+            khcsBetaComparison ? "분석 완료 · KHCS 베타 비교" : "분석 완료 · 신호교차로 운영분석");
+    }
+
+    private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
+        ? SignalAnalysis.DirectionName(approach.Direction) : approach.Name;
+
+    private void AddResult(string title, string[] headers, string[][] rows)
+    {
+        csv!.Add([title]);
+        csv.Add(headers);
+        csv.AddRange(rows);
+        resultLayout.Controls.Add(ResultTable(title, headers, rows));
+    }
+
+    private void Optimize() => Guard(() =>
+    {
+        var input = ReadInput();
+        using var dialog = BuildTimingComparison(input, SignalAnalysis.Optimize(input), phases.CurrentRow?.Index ?? 0);
+        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Tag is not SignalTimingResult timing) return;
+        ApplySignalTiming(timing.Input, timing.Candidate);
+    });
+
+    private void ApplySignalTiming(SignalInput input, SignalResult result, bool khcsTimingSummary = false, bool recordedBranches = false)
+    {
+        if (input.FiveLegGeometry is not null)
+        {
+            LoadInput(input, path);
+            Changed();
+            ShowResult(input, result, khcsBetaComparison: khcsTimingSummary, recordedBranches: recordedBranches,
+                khcsTimingSummary: khcsTimingSummary);
+            SetStatus("신호 현시 적용 완료 · 저장할 수 있습니다.");
+            return;
+        }
+        loading = true;
+        try
+        {
+            for (var i = 0; i < input.Stages.Count; i++)
+                phases[1, i].Value = F(input.Stages[i].Green);
+            foreach (var approach in input.Approaches.Where(approach => approach.DedicatedRightSignal))
+                rightTraffic[KhcsRightGreenColumn, (int)approach.Direction].Value =
+                    approach.KhcsRightSignalGreen is double green ? F(green) : "";
+            foreach (var approach in input.Approaches.Where(approach => approach.RightTiming is not null))
+            {
+                var timing = approach.RightTiming!;
+                rightTraffic[3, (int)approach.Direction].Value = F(timing.PedestrianGreenStart);
+                rightTraffic[4, (int)approach.Direction].Value = F(timing.PedestrianGreenDuration);
+            }
+            foreach (var approach in input.Approaches.Where(approach => approach.UTurnTiming is not null))
+            {
+                var timing = approach.UTurnTiming!;
+                uTurnTraffic[4, (int)approach.Direction].Value = F(timing.PedestrianGreenStart);
+                uTurnTraffic[5, (int)approach.Direction].Value = F(timing.PedestrianGreenDuration);
+            }
+        }
+        finally { loading = false; }
+        Changed();
+        ShowResult(input, result, khcsBetaComparison: khcsTimingSummary, khcsTimingSummary: khcsTimingSummary);
+        SetStatus("신호 현시 적용 완료 · 저장할 수 있습니다.");
+    }
+
+    private static Form BuildTimingComparison(SignalInput input, SignalTimingResult timing, int selectedPhase)
+    {
+        var dialog = new Form { Text = "신호 최적화 · 현시 비교", ClientSize = new Size(870, 630),
+            MinimumSize = new Size(740, 535), StartPosition = FormStartPosition.CenterParent, MinimizeBox = false };
+        var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        content.RowStyles.Add(new(SizeType.AutoSize));
+        content.RowStyles.Add(new(SizeType.AutoSize));
+        content.RowStyles.Add(new(SizeType.Percent, 100));
+        content.RowStyles.Add(new(SizeType.AutoSize));
+        var searchOptions = Stack();
+        content.Controls.Add(searchOptions);
+        var cycleBar = Bar();
+        var changeCycle = new CheckBox { Name = "changeCycle", Text = "검토 주기 지정", AutoSize = true,
+            Margin = new Padding(6, 8, 4, 4) };
+        var requestedCycle = new NumericUpDown { Name = "requestedCycle", AccessibleName = "검토 주기 (초)", DecimalPlaces = 1,
+            Increment = 1, Minimum = 0, Maximum = decimal.MaxValue, Value = (decimal)input.Cycle, Width = 82,
+            TextAlign = HorizontalAlignment.Right, Enabled = false, Margin = new Padding(3, 5, 3, 3) };
+        cycleBar.Controls.Add(changeCycle);
+        cycleBar.Controls.Add(requestedCycle);
+        cycleBar.Controls.Add(Note("초"));
+        searchOptions.Controls.Add(cycleBar);
+        var limitBar = Bar();
+        var restrict = new CheckBox { Name = "limitApproachDelay", Text = "접근로별 지체 증가 제한", AutoSize = true,
+            Margin = new Padding(6, 8, 4, 4) };
+        var maximum = new NumericUpDown { Name = "maxApproachDelayIncrease", AccessibleName = "공통 지체 증가 한도 (초/대)",
+            DecimalPlaces = 1, Increment = 1, Minimum = 0, Maximum = decimal.MaxValue, Value = 5m, Width = 82,
+            TextAlign = HorizontalAlignment.Right, Enabled = false, Margin = new Padding(3, 5, 3, 3) };
+        limitBar.Controls.Add(restrict);
+        limitBar.Controls.Add(Note("공통 한도"));
+        limitBar.Controls.Add(maximum);
+        limitBar.Controls.Add(Note("초/대"));
+        searchOptions.Controls.Add(limitBar);
+        var summary = ResultTable("교차로 비교", ["평균접근지체 (초/대)", "증감 (초/대)", "서비스수준", "신호 주기 (초)"],
+            [["", "", "", ""]]);
+        content.Controls.Add(summary);
+        var summaryValues = summary.Controls.OfType<DataGridView>().Single().Rows[0];
+
+        var comparison = new TabControl { Dock = DockStyle.Fill };
+        var phaseComparison = new TabPage("현시별 비교");
+        var approachComparison = new TabPage("접근로별 비교");
+        comparison.TabPages.AddRange([phaseComparison, approachComparison]);
+        content.Controls.Add(comparison);
+
+        var approachDetail = ResultTable("접근로별 평균접근지체", ["접근로", "교통량 (대/시)", "현재 (초/대)", "최적화안 (초/대)",
+            "증감 (초/대)", "서비스수준", "개별 한도 (초/대)"], timing.Original.Approaches.Select(before =>
+                new[] { ApproachName(before), Display(before.Volume), Display(before.Delay), "", "", "", "" }).ToArray());
+        var approachGrid = approachDetail.Controls.OfType<DataGridView>().Single();
+        approachGrid.ReadOnly = false;
+        approachGrid.EditMode = DataGridViewEditMode.EditOnEnter;
+        foreach (DataGridViewColumn column in approachGrid.Columns) column.ReadOnly = true;
+        var individualColumn = approachGrid.Columns[^1];
+        individualColumn.Name = "approachDelayLimit";
+        individualColumn.ReadOnly = false;
+        individualColumn.Visible = false;
+        individualColumn.ToolTipText = "공란이면 공통 한도가 적용됩니다. 0은 지체 증가를 허용하지 않는 한도입니다.";
+        if (!SystemInformation.HighContrast) individualColumn.DefaultCellStyle.BackColor = Color.FromArgb(230, 244, 245);
+        var individualNote = Note("개별 한도를 비워 두면 상단의 공통 한도를 적용합니다.");
+        individualNote.Visible = false;
+        var approachPane = Stack();
+        approachPane.Controls.Add(individualNote);
+        approachPane.Controls.Add(approachDetail);
+        approachComparison.Controls.Add(new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), AutoScroll = true,
+            Controls = { approachPane } });
+        var editIndividuals = new LinkLabel { Name = "editApproachLimits", Text = "개별 한도 입력", AutoSize = true,
+            Visible = false, Margin = new Padding(6, 9, 3, 3) };
+        editIndividuals.LinkClicked += (_, _) =>
+        {
+            comparison.SelectedTab = approachComparison;
+            approachGrid.CurrentCell = approachGrid[individualColumn.Index, 0];
+            approachGrid.Focus();
+        };
+        limitBar.Controls.Add(editIndividuals);
+
+        var changes = ResultGrid(["현시", "현재 녹색 (초)", "최적화 녹색 (초)", "증감 (초)", "최소 녹색 (초)"],
+            input.Stages.Select((stage, i) =>
+                new[] { $"{i + 1}현시", F(stage.Green), "", "", F(stage.MinimumGreen) }).ToArray());
+        changes.Name = "phaseChanges";
+        changes.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        var planChoice = Choose(["현재안 시간표", "최적화안 시간표"]);
+        planChoice.Name = "timingPlanChoice";
+        planChoice.AccessibleName = "비교할 신호시간표";
+        planChoice.Width = 180;
+        var phaseBar = Bar();
+        phaseBar.Controls.Add(planChoice);
+        var chart = new SignalTimeline { Name = "comparisonTimeline", Dock = DockStyle.Top };
+        var chartView = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        chartView.Controls.Add(chart);
+        var phaseLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(6) };
+        phaseLayout.RowStyles.Add(new(SizeType.Absolute, 100));
+        phaseLayout.RowStyles.Add(new(SizeType.AutoSize));
+        phaseLayout.RowStyles.Add(new(SizeType.Percent, 100));
+        phaseLayout.Controls.Add(changes);
+        phaseLayout.Controls.Add(phaseBar);
+        phaseLayout.Controls.Add(chartView);
+        phaseComparison.Controls.Add(phaseLayout);
+
+        var roads = input.Approaches.Select(a => new TimelineApproach(a.Direction,
+            a.Lanes.Aggregate(SignalTurn.None, (mask, lane) => mask | lane.Turns),
+            a.PermissiveLeft, a.CombinedLeft, a.DedicatedRightSignal, a.DedicatedUTurnSignal, a.UTurnTiming, a.RightTiming)).ToArray();
+        void FitChart() => chart.Height = Math.Max(chartView.ClientSize.Height, chart.ContentHeight);
+        void FitChanges()
+        {
+            var needed = changes.ColumnHeadersHeight + changes.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + changes.Margin.Vertical + 3;
+            var height = Math.Min(needed, Math.Max(80, phaseLayout.ClientSize.Height * 42 / 100));
+            if (phaseLayout.RowStyles[0].Height != height) phaseLayout.RowStyles[0].Height = height;
+        }
+        void LoadChart()
+        {
+            chart.SetPlan(planChoice.SelectedIndex == 1 ? timing.Input.Stages : input.Stages, roads, true,
+                Math.Max(input.Cycle, timing.Input.Cycle));
+            chart.SelectPhase(changes.CurrentRow?.Index ?? selectedPhase);
+            FitChart();
+        }
+        changes.CurrentCell = changes[0, selectedPhase];
+        changes.CurrentCellChanged += (_, _) => chart.SelectPhase(changes.CurrentRow?.Index ?? -1);
+        chart.PhaseSelected += index => changes.CurrentCell = changes[0, index];
+        planChoice.SelectedIndexChanged += (_, _) => LoadChart();
+        chartView.SizeChanged += (_, _) => FitChart();
+        phaseLayout.SizeChanged += (_, _) => FitChanges();
+        changes.ColumnHeadersHeightChanged += (_, _) => FitChanges();
+        FitChanges();
+
+        double? comparedLimit = null;
+        double? comparedCycle = null;
+        string? searchError = null;
+        Dictionary<SignalDirection, double> comparedIndividuals = new();
+        string? ReadSettings(out double? cycle, out double? limit, out Dictionary<SignalDirection, double> individuals, bool readCycle = true)
+        {
+            cycle = null;
+            limit = null;
+            individuals = new();
+            if (readCycle && changeCycle.Checked)
+            {
+                if (!decimal.TryParse(requestedCycle.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var seconds) || seconds <= 0)
+                    return "검토 주기에 0보다 큰 값을 입력하세요.";
+                cycle = (double)seconds;
+            }
+            if (!restrict.Checked) return null;
+            if (!decimal.TryParse(maximum.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var entered) || entered < 0)
+                return "공통 한도에 0 이상의 값을 입력하세요.";
+            limit = (double)entered;
+            for (var i = 0; i < timing.Original.Approaches.Count; i++)
+            {
+                var approach = timing.Original.Approaches[i];
+                var cell = approachGrid[individualColumn.Index, i];
+                var text = approachGrid.IsCurrentCellInEditMode && approachGrid.CurrentCell == cell &&
+                    approachGrid.EditingControl is TextBoxBase editor
+                    ? editor.Text : cell.Value?.ToString();
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                if (!double.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out var value) ||
+                    !double.IsFinite(value) || value < 0) return $"{ApproachName(approach)} 개별 한도에 0 이상의 값을 입력하세요.";
+                individuals.Add(approach.Direction, value);
+            }
+            return null;
+        }
+        bool HasNewSettings(double? cycle, double? limit, Dictionary<SignalDirection, double> individuals) =>
+            cycle != comparedCycle || limit != comparedLimit || individuals.Count != comparedIndividuals.Count ||
+            individuals.Any(entry => !comparedIndividuals.TryGetValue(entry.Key, out var previous) || previous != entry.Value);
+        var buttons = Bar();
+        var apply = Button(buttons, "신호 현시 적용", () =>
+        {
+            if (!approachGrid.EndEdit() || ReadSettings(out var cycle, out var entered, out var individuals) is not null ||
+                HasNewSettings(cycle, entered, individuals) || ReferenceEquals(input, timing.Input)) return;
+            dialog.Tag = timing;
+            dialog.DialogResult = DialogResult.OK;
+        });
+        dialog.CancelButton = Button(buttons, "닫기", () => dialog.DialogResult = DialogResult.Cancel);
+        var comparisonStatus = Note("");
+        comparisonStatus.Name = "timingComparisonStatus";
+        comparisonStatus.MaximumSize = new Size(680, 0);
+        var footer = Stack();
+        footer.Controls.Add(comparisonStatus);
+        footer.Controls.Add(buttons);
+        content.Controls.Add(footer);
+        dialog.Controls.Add(content);
+
+        var recalculate = new RoundedButton { Text = "다시 계산", AutoSize = true };
+        cycleBar.Controls.Add(recalculate);
+        var rangeSearch = new RoundedButton { Text = "주기 범위 검색", AutoSize = true };
+        cycleBar.Controls.Add(rangeSearch);
+        rangeSearch.Click += (_, _) =>
+        {
+            if (!approachGrid.EndEdit() || ReadSettings(out _, out var limit, out var individuals, readCycle: false) is not null) return;
+            using var rangeDialog = BuildCycleSearch(input, limit, individuals);
+            if (rangeDialog.ShowDialog(dialog) != DialogResult.OK || rangeDialog.Tag is not SignalCycleTrial trial) return;
+
+            changeCycle.Checked = true;
+            requestedCycle.Value = trial.Cycle;
+            requestedCycle.Text = trial.Cycle.ToString("0.0", CultureInfo.CurrentCulture);
+            timing = trial.Timing;
+            comparedCycle = (double)trial.Cycle;
+            comparedLimit = limit;
+            comparedIndividuals = individuals;
+            searchError = null;
+            RefreshComparison();
+        };
+        recalculate.Click += (_, _) =>
+        {
+            if (!approachGrid.EndEdit() || ReadSettings(out var cycle, out var requestedLimit, out var individuals) is not null) return;
+            dialog.UseWaitCursor = true;
+            try
+            {
+                timing = SignalAnalysis.Optimize(input, requestedLimit, individuals, cycle);
+                comparedCycle = cycle;
+                comparedLimit = requestedLimit;
+                comparedIndividuals = individuals;
+                searchError = null;
+                RefreshComparison();
+            }
+            catch (InvalidDataException error)
+            {
+                searchError = error.Message;
+                RefreshButtons();
+            }
+            finally { dialog.UseWaitCursor = false; }
+        };
+        void RefreshButtons()
+        {
+            var error = ReadSettings(out var cycle, out var entered, out var individuals);
+            var pending = HasNewSettings(cycle, entered, individuals);
+            var changed = !ReferenceEquals(input, timing.Input);
+            recalculate.Enabled = error is null && pending;
+            rangeSearch.Enabled = ReadSettings(out _, out _, out _, readCycle: false) is null;
+            apply.Enabled = error is null && !pending && changed;
+            comparisonStatus.Text = error ?? searchError ??
+                (pending ? "새 조건으로 다시 계산하세요." :
+                !timing.RequestedCycleFound ? timing.UnavailableReason ??
+                    $"검토 주기 {F(comparedCycle!.Value)}초에서 지체 한도를 만족하는 안을 찾지 못했습니다." :
+                !changed ? "입력한 조건에서 지체가 더 낮은 안을 찾지 못했습니다." :
+                comparedCycle is double appliedCycle ? $"검토 주기 {F(appliedCycle)}초" :
+                comparedIndividuals.Count > 0 ? $"공통 한도 {F(comparedLimit!.Value)}초/대 · 개별 한도 {comparedIndividuals.Count}곳 적용" :
+                comparedLimit is double appliedLimit ? $"접근로당 지체 증가 한도 {F(appliedLimit)}초/대 적용" : "");
+            comparisonStatus.Visible = comparisonStatus.Text.Length > 0;
+        }
+        void RefreshComparison()
+        {
+            bool changed = !ReferenceEquals(input, timing.Input);
+            var available = timing.RequestedCycleFound;
+            var candidateDelay = available ? timing.Candidate.Delay : null;
+            var candidateCycle = available ? timing.Candidate.Cycle : comparedCycle;
+            var cycleText = Math.Abs(candidateCycle.GetValueOrDefault() - timing.Original.Cycle) < 1e-8 ? Display(timing.Original.Cycle) :
+                $"{Display(timing.Original.Cycle)} → {Display(candidateCycle)}";
+            summaryValues.SetValues($"{Display(timing.Original.Delay)} → {Display(candidateDelay)}",
+                DisplayDifference(timing.Original.Delay, candidateDelay),
+                CompareLos(timing.Original.Los, available ? timing.Candidate.Los : null), cycleText);
+            for (var i = 0; i < timing.Original.Approaches.Count; i++)
+            {
+                var before = timing.Original.Approaches[i];
+                var after = timing.Candidate.Approaches.Single(a => a.Direction == before.Direction);
+                var delay = available ? after.Delay : null;
+                approachGrid[3, i].Value = Display(delay);
+                approachGrid[4, i].Value = DisplayDifference(before.Delay, delay);
+                approachGrid[5, i].Value = CompareLos(before.Los, available ? after.Los : null);
+            }
+            for (var i = 0; i < input.Stages.Count; i++)
+            {
+                var candidate = timing.Input.Stages[i].Green;
+                changes[2, i].Value = available ? F(candidate) : "—";
+                changes[3, i].Value = DisplayDifference(input.Stages[i].Green, available ? candidate : null);
+            }
+            planChoice.Enabled = changed;
+            planChoice.SelectedIndex = changed ? 1 : 0;
+            LoadChart();
+            RefreshButtons();
+        }
+        void SettingsEdited()
+        {
+            searchError = null;
+            RefreshButtons();
+        }
+        changeCycle.CheckedChanged += (_, _) => { requestedCycle.Enabled = changeCycle.Checked; SettingsEdited(); };
+        requestedCycle.TextChanged += (_, _) => SettingsEdited();
+        restrict.CheckedChanged += (_, _) =>
+        {
+            if (!restrict.Checked && approachGrid.CurrentCell is { } current && current.ColumnIndex == individualColumn.Index)
+            {
+                approachGrid.CancelEdit();
+                approachGrid.CurrentCell = approachGrid[0, current.RowIndex];
+            }
+            maximum.Enabled = restrict.Checked;
+            individualColumn.Visible = restrict.Checked;
+            individualNote.Visible = restrict.Checked;
+            editIndividuals.Visible = restrict.Checked;
+            SettingsEdited();
+        };
+        maximum.TextChanged += (_, _) => SettingsEdited();
+        void IndividualTextChanged(object? _, EventArgs __) => SettingsEdited();
+        approachGrid.EditingControlShowing += (_, e) =>
+        {
+            e.Control.TextChanged -= IndividualTextChanged;
+            e.Control.TextChanged += IndividualTextChanged;
+        };
+        approachGrid.CellValueChanged += (_, e) => { if (e.ColumnIndex == individualColumn.Index) SettingsEdited(); };
+        approachGrid.CellEndEdit += (_, _) => SettingsEdited();
+        RefreshComparison();
+        dialog.ClientSize = new Size(870, Math.Clamp(changes.Rows.Count * 23 + chart.ContentHeight + 290, 530, 670));
+        return dialog;
+    }
+
+    private static Form BuildCycleSearch(SignalInput input, double? limit, IReadOnlyDictionary<SignalDirection, double> individuals)
+    {
+        var dialog = new Form { Text = "신호 최적화 · 주기 범위 검색", ClientSize = new Size(820, 565),
+            MinimumSize = new Size(710, 475), StartPosition = FormStartPosition.CenterParent, MinimizeBox = false };
+        var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        content.RowStyles.Add(new(SizeType.AutoSize));
+        content.RowStyles.Add(new(SizeType.AutoSize));
+        content.RowStyles.Add(new(SizeType.Percent, 100));
+        var detailRow = new RowStyle(SizeType.Absolute, 0);
+        content.RowStyles.Add(detailRow);
+        content.RowStyles.Add(new(SizeType.AutoSize));
+        content.RowStyles.Add(new(SizeType.AutoSize));
+        dialog.Controls.Add(content);
+
+        var settings = Bar();
+        content.Controls.Add(settings);
+        NumericUpDown Seconds(string name, string label, decimal value)
+        {
+            settings.Controls.Add(Note(label));
+            var box = new NumericUpDown { Name = name, AccessibleName = label, DecimalPlaces = 1, Increment = 1,
+                Minimum = 0, Maximum = decimal.MaxValue, Value = value, Width = 75, TextAlign = HorizontalAlignment.Right,
+                Margin = new Padding(3, 5, 3, 3) };
+            settings.Controls.Add(box);
+            return box;
+        }
+        var (minimum, maximum) = SignalAnalysis.OptimizationCycleBounds(input);
+        var first = Seconds("firstCycle", "시작 (초)", (decimal)Math.Ceiling(Math.Max(minimum, input.Cycle - 15) * 10) / 10);
+        var last = Seconds("lastCycle", "끝 (초)", (decimal)Math.Floor(Math.Min(maximum, input.Cycle + 15) * 10) / 10);
+        var interval = Seconds("cycleInterval", "간격 (초)", 5m);
+        var search = new RoundedButton { Text = "검색", AutoSize = true };
+        settings.Controls.Add(search);
+        CancellationTokenSource? running = null;
+        var stop = Button(settings, "중지", () => running?.Cancel());
+        stop.Enabled = false;
+
+        var limitText = limit is double cap ? $"공통 한도 {F(cap)}초/대 · 개별 한도 {individuals.Count}곳" : "지체 증가 한도 미설정";
+        var boundText = $"{minimum:0.######}~{maximum:0.######}초";
+        content.Controls.Add(Note($"현재 {F(input.Cycle)}초 · 입력 가능 범위 {boundText} · {limitText}"));
+
+        var grid = ResultGrid(["주기 (초)", "평균접근지체 (초/대)", "현재 대비 (초/대)", "서비스수준", "검토 결과",
+            "고정 대비 (초/대)"], []);
+        grid.Name = "cycleTrials";
+        grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        grid.Columns[4].FillWeight = 145;
+        var referenceColumn = grid.Columns[^1];
+        referenceColumn.Visible = false;
+        referenceColumn.ToolTipText = "각 후보의 평균접근지체에서 고정 후보의 평균접근지체를 뺀 값입니다.";
+        content.Controls.Add(grid);
+        var approachTable = ResultTable("선택 주기의 접근로별 지체 (초/대)",
+            ["접근로", "현재", "후보", "증감", "적용 한도", "한도 여유", "고정 후보", "고정 대비"],
+            input.Approaches.Select(_ => new[] { "", "", "", "", "", "", "", "" }).ToArray());
+        var approachGrid = approachTable.Controls.OfType<DataGridView>().Single();
+        approachGrid.Name = "cycleApproaches";
+        approachGrid.Columns[0].FillWeight = 115;
+        approachGrid.Columns[5].ToolTipText = "적용 한도에서 현재안 대비 지체 증감을 뺀 값입니다.";
+        approachGrid.Columns[6].Visible = approachGrid.Columns[7].Visible = false;
+        approachGrid.Columns[7].ToolTipText = "선택 후보 지체에서 고정 후보 지체를 뺀 값입니다.";
+        var phaseGrid = ResultGrid(["현시", "현재안", "고정 후보", "선택 후보", "증감", "최소 녹색", "황색", "전적색"], []);
+        phaseGrid.Name = "cyclePhases";
+        phaseGrid.Columns[0].FillWeight = 120;
+        phaseGrid.Columns[2].Visible = false;
+        phaseGrid.Rows.Add("전체 주기");
+        phaseGrid.Rows[0].Frozen = true;
+        for (var i = 1; i <= input.Stages.Count; i++) phaseGrid.Rows.Add($"{i}현시 녹색");
+        var approachTab = new TabPage("접근로별 지체") { Controls = { approachTable } };
+        var phaseTab = new TabPage("현시 시간 (초)") { Controls = { phaseGrid } };
+        var referenceChart = new SignalTimeline { Name = "cycleReferenceTimeline", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 3) };
+        var selectedChart = new SignalTimeline { Name = "cycleSelectedTimeline", Dock = DockStyle.Fill };
+        var unavailableChart = Note("선택한 주기의 시간표를 표시할 수 없습니다.");
+        var charts = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        charts.RowStyles.Add(new(SizeType.Percent, 50));
+        charts.RowStyles.Add(new(SizeType.Percent, 50));
+        charts.Controls.Add(referenceChart, 0, 0);
+        var candidateChartPanel = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
+        candidateChartPanel.Controls.Add(selectedChart);
+        candidateChartPanel.Controls.Add(unavailableChart);
+        charts.Controls.Add(candidateChartPanel, 0, 1);
+        var chartTab = new TabPage("시간축 비교 (초)") { Controls = { charts } };
+        var details = new TabControl { Name = "cycleDetails", Dock = DockStyle.Fill, Visible = false };
+        details.TabPages.AddRange([approachTab, phaseTab, chartTab]);
+        content.Controls.Add(details);
+        void FitDetails()
+        {
+            var needed = details.SelectedTab == phaseTab
+                ? phaseGrid.ColumnHeadersHeight + phaseGrid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 40
+                : approachGrid.ColumnHeadersHeight + approachGrid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 54;
+            if (details.SelectedTab == chartTab) needed = referenceChart.ContentHeight + selectedChart.ContentHeight + 40;
+            var height = details.Visible ? Math.Clamp(needed, 165, Math.Max(165, content.ClientSize.Height * 9 / 20)) : 0;
+            if (detailRow.Height != height) detailRow.Height = height;
+        }
+        content.SizeChanged += (_, _) => FitDetails();
+        details.SelectedIndexChanged += (_, _) => FitDetails();
+        void SyncChartPhase()
+        {
+            var index = (phaseGrid.CurrentRow?.Index ?? 0) - 1;
+            referenceChart.SelectPhase(index);
+            selectedChart.SelectPhase(index);
+        }
+        phaseGrid.CurrentCellChanged += (_, _) => SyncChartPhase();
+        void SelectChartPhase(int index) => phaseGrid.CurrentCell = phaseGrid[0, index + 1];
+        referenceChart.PhaseSelected += SelectChartPhase;
+        selectedChart.PhaseSelected += SelectChartPhase;
+        const string instructions = "끝 주기를 포함해 최대 120개를 검색합니다.";
+        var status = Note(instructions);
+        content.Controls.Add(status);
+        var buttons = Bar();
+        content.Controls.Add(buttons);
+
+        (IReadOnlyList<SignalCycleTrial> Trials, SignalCycleTrial? Best, decimal Interval)? completed = null;
+        SignalCycleTrial? reference = null;
+        SignalCycleTrial? Selected() => grid.CurrentRow?.Tag as SignalCycleTrial;
+        var compare = Button(buttons, "선택 주기 비교", () =>
+        {
+            var trial = Selected();
+            if (running is not null || !CanCompareCycle(trial)) return;
+            dialog.Tag = trial;
+            dialog.DialogResult = DialogResult.OK;
+        });
+        compare.Enabled = false;
+        var pin = new RoundedButton { Text = "기준 후보 고정", AutoSize = true, Enabled = false };
+        var unpin = new RoundedButton { Text = "고정 해제", AutoSize = true, Enabled = false };
+        buttons.Controls.Add(pin);
+        buttons.Controls.Add(unpin);
+        void SaveRangeCsv(string fileName, IEnumerable<string[]> rows, string confirmation)
+        {
+            using var file = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv", FileName = fileName };
+            if (file.ShowDialog(dialog) != DialogResult.OK) return;
+            try
+            {
+                WriteCsv(file.FileName, rows);
+                status.Text = confirmation;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                MessageBox.Show(dialog, error.Message, "CSV 저장 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+        var save = Button(buttons, "결과 CSV 저장", () =>
+        {
+            if (completed is not { } result) return;
+            SaveRangeCsv("신호주기_검색결과.csv", CycleCsvRows(input, limit, individuals, result.Trials, result.Best, result.Interval),
+                "주기별 검색 결과 CSV를 저장했습니다.");
+        });
+        save.Enabled = false;
+        var saveComparison = Button(buttons, "비교 CSV 저장", () =>
+        {
+            var trial = Selected();
+            if (completed is null || trial is null || !CanCompareCycle(trial) || ReferenceEquals(trial, reference)) return;
+            SaveRangeCsv("신호주기_두안비교.csv", CycleComparisonCsvRows(input, reference, trial),
+                "기준안과 선택 후보의 비교 CSV를 저장했습니다.");
+        });
+        saveComparison.Enabled = false;
+        dialog.CancelButton = Button(buttons, "닫기", () => dialog.DialogResult = DialogResult.Cancel);
+
+        void SetReference(SignalCycleTrial? trial)
+        {
+            reference = trial;
+            referenceColumn.Visible = approachGrid.Columns[6].Visible = approachGrid.Columns[7].Visible = trial is not null;
+            referenceColumn.HeaderText = trial is null ? "고정 대비 (초/대)" : $"{trial.Cycle:0.#}초 대비 (초/대)";
+            approachGrid.Columns[6].HeaderText = trial is null ? "고정 후보" : $"고정 {trial.Cycle:0.#}초";
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                if (row.Tag is not SignalCycleTrial item) continue;
+                var delay = CanCompareCycle(item) ? item.Timing.Candidate.Delay : null;
+                row.Cells[0].Value = ReferenceEquals(item, reference) ? $"{item.Cycle:0.#} (고정)" : item.Cycle.ToString("0.#");
+                row.Cells[referenceColumn.Index].Value = DisplayDifference(reference?.Timing.Candidate.Delay, delay);
+            }
+            RefreshSelectedCycle();
+        }
+
+        void RefreshSelectedCycle()
+        {
+            var trial = Selected();
+            var comparable = CanCompareCycle(trial);
+            compare.Enabled = running is null && comparable;
+            saveComparison.Enabled = completed.HasValue && compare.Enabled && !ReferenceEquals(trial, reference);
+            pin.Enabled = compare.Enabled && !ReferenceEquals(trial, reference);
+            unpin.Enabled = reference is not null;
+            details.Visible = running is null && trial is not null;
+            FitDetails();
+            if (!details.Visible || trial is null)
+            {
+                details.SelectedTab = approachTab;
+                return;
+            }
+
+            var candidate = comparable ? trial.Timing.Candidate : null;
+            var selectedPlan = comparable ? trial.Timing.Input : null;
+            var pinnedPlan = reference?.Timing.Input;
+            var referencePlan = pinnedPlan ?? input;
+            var axis = Math.Max(referencePlan.Cycle, selectedPlan?.Cycle ?? 0);
+            referenceChart.AxisCaption = pinnedPlan is null ? "현재안" : "고정안";
+            referenceChart.AccessibleName = $"{referenceChart.AxisCaption} 신호시간표, {referencePlan.Cycle:0.###}초";
+            selectedChart.AxisCaption = "선택 후보";
+            selectedChart.AccessibleName = $"선택 후보 신호시간표, {trial.Cycle:0.#}초";
+            referenceChart.SetPlan(referencePlan.Stages, [], true, axis);
+            selectedChart.Visible = selectedPlan is not null;
+            unavailableChart.Visible = selectedPlan is null;
+            if (selectedPlan is not null) selectedChart.SetPlan(selectedPlan.Stages, [], true, axis);
+            SyncChartPhase();
+            phaseGrid.Columns[2].Visible = pinnedPlan is not null;
+            phaseGrid.Columns[2].HeaderText = reference is null ? "고정 후보" : $"고정 {reference.Cycle:0.#}초";
+            phaseGrid.Columns[3].HeaderText = $"선택 {trial.Cycle:0.#}초";
+            phaseGrid.Columns[4].HeaderText = reference is null ? "현재안 대비" : "고정안 대비";
+            phaseGrid.Rows[0].SetValues("전체 주기", Display(input.Cycle), Display(pinnedPlan?.Cycle), Display(selectedPlan?.Cycle),
+                DisplayDifference(pinnedPlan?.Cycle ?? input.Cycle, selectedPlan?.Cycle), "", "", "");
+            for (var i = 0; i < input.Stages.Count; i++)
+            {
+                var originalStage = input.Stages[i];
+                var pinnedGreen = pinnedPlan?.Stages[i].Green;
+                var selectedGreen = selectedPlan?.Stages[i].Green;
+                phaseGrid.Rows[i + 1].SetValues($"{i + 1}현시 녹색", Display(originalStage.Green), Display(pinnedGreen),
+                    Display(selectedGreen), DisplayDifference(pinnedGreen ?? originalStage.Green, selectedGreen),
+                    Display(originalStage.MinimumGreen), Display(originalStage.Yellow), Display(originalStage.AllRed));
+            }
+            phaseGrid.ClearSelection();
+            SignalApproachResult? mostAffected = null;
+            var largestIncrease = 0d;
+            for (var i = 0; i < trial.Timing.Original.Approaches.Count; i++)
+            {
+                var before = trial.Timing.Original.Approaches[i];
+                var after = candidate?.Approaches.Single(a => a.Direction == before.Direction);
+                var referenceDelay = reference?.Timing.Candidate.Approaches.Single(a => a.Direction == before.Direction).Delay;
+                var cap = CycleApproachLimit(before.Direction, limit, individuals);
+                var difference = FiniteDelayChange(before.Delay, after?.Delay);
+                if (difference is double increase && increase > largestIncrease && ResultTenths(increase) > 0)
+                {
+                    largestIncrease = increase;
+                    mostAffected = before;
+                }
+                double? headroom = cap is double applied && difference is double change ? Math.Max(0, applied - change) : null;
+                approachGrid.Rows[i].SetValues(ApproachName(before), Display(before.Delay), Display(after?.Delay),
+                    DisplayDifference(before.Delay, after?.Delay), cap is double allowed ? F(allowed) : "미설정", Display(headroom),
+                    Display(referenceDelay), DisplayDifference(referenceDelay, after?.Delay));
+                approachGrid[4, i].ToolTipText = individuals.ContainsKey(before.Direction) ? "접근로 개별 한도" :
+                    cap.HasValue ? "공통 한도" : "";
+            }
+            var heading = $"{trial.Cycle:0.#}초 접근로별 지체 (초/대)";
+            approachTable.Text = mostAffected is null ? heading :
+                $"{heading} · 지체 증가 최대 {SignalAnalysis.DirectionName(mostAffected.Direction)} +{Display(largestIncrease)}";
+            for (var i = 0; i < approachGrid.Rows.Count; i++)
+                approachGrid.Rows[i].DefaultCellStyle.BackColor = !SystemInformation.HighContrast &&
+                    trial.Timing.Original.Approaches[i] == mostAffected ? Color.FromArgb(252, 239, 212) : Color.Empty;
+            approachGrid.ClearSelection();
+        }
+
+        pin.Click += (_, _) => SetReference(Selected());
+        unpin.Click += (_, _) => SetReference(null);
+        grid.CurrentCellChanged += (_, _) => RefreshSelectedCycle();
+        dialog.Shown += (_, _) => RefreshSelectedCycle();
+        dialog.FormClosed += (_, _) => running?.Cancel();
+
+        static bool ReadSeconds(NumericUpDown box, out decimal value) =>
+            decimal.TryParse(box.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out value) && decimal.Round(value, 1) == value;
+        var fields = new[] { first, last, interval };
+        foreach (var field in fields)
+            field.TextChanged += (_, _) =>
+            {
+                if (running is not null) return;
+                completed = null;
+                grid.Rows.Clear();
+                SetReference(null);
+                compare.Enabled = save.Enabled = false;
+                status.Text = instructions;
+            };
+        search.Click += async (_, _) =>
+        {
+            if (!ReadSeconds(first, out var start) || !ReadSeconds(last, out var end) || !ReadSeconds(interval, out var step))
+            {
+                status.Text = "시작, 끝, 간격은 소수점 첫째 자리까지 입력하세요.";
+                return;
+            }
+            completed = null;
+            grid.Rows.Clear();
+            SetReference(null);
+            compare.Enabled = search.Enabled = save.Enabled = false;
+            foreach (var field in fields) field.Enabled = false;
+            stop.Enabled = true;
+            status.Text = "주기별 녹색시간과 지체를 계산하고 있습니다.";
+
+            using var cancellation = new CancellationTokenSource();
+            running = cancellation;
+            try
+            {
+                var trials = await Task.Run(() => SignalAnalysis.OptimizeRange(input, start, end, step, limit, individuals, cancellation.Token));
+                if (dialog.IsDisposed || dialog.DialogResult != DialogResult.None) return;
+                cancellation.Token.ThrowIfCancellationRequested();
+                var best = trials.Where(CanCompareCycle).MinBy(trial => trial.Timing.Candidate.Delay);
+                foreach (var trial in trials)
+                {
+                    var comparable = CanCompareCycle(trial);
+                    var after = trial.Timing.Candidate;
+                    var index = grid.Rows.Add(trial.Cycle.ToString("0.#"), Display(comparable ? after.Delay : null),
+                        DisplayDifference(trial.Timing.Original.Delay, comparable ? after.Delay : null),
+                        comparable ? after.Los : "—", CycleTrialStatus(trial, best));
+                    grid.Rows[index].Tag = trial;
+                    if (ReferenceEquals(best, trial)) grid.CurrentCell = grid[0, index];
+                }
+                completed = (trials, best, step);
+                var comparableCount = trials.Count(CanCompareCycle);
+                status.Text = best is null ? $"검색한 {trials.Count}개 주기에서 비교 가능한 안을 찾지 못했습니다." :
+                    $"{trials.Count}개 검색 · {comparableCount}개 비교 가능. 선택한 주기의 현시와 접근로를 비교할 수 있습니다.";
+            }
+            catch (OperationCanceledException) { if (!dialog.IsDisposed) status.Text = "검색을 중지했습니다."; }
+            catch (InvalidDataException error) { if (!dialog.IsDisposed) status.Text = error.Message; }
+            finally
+            {
+                running = null;
+                if (!dialog.IsDisposed && dialog.DialogResult == DialogResult.None)
+                {
+                    foreach (var field in fields) field.Enabled = true;
+                    search.Enabled = true;
+                    stop.Enabled = false;
+                    RefreshSelectedCycle();
+                    save.Enabled = completed.HasValue;
+                }
+            }
+        };
+        return dialog;
+    }
+
+    private static double? CycleApproachLimit(SignalDirection direction, double? common,
+        IReadOnlyDictionary<SignalDirection, double> individuals) =>
+        individuals.TryGetValue(direction, out var individual) ? individual : common;
+
+    private static double? FiniteDelayChange(double? before, double? after) =>
+        before is double from && after is double to && double.IsFinite(from) && double.IsFinite(to) ? to - from : null;
+
+    private static bool CanCompareCycle(SignalCycleTrial? trial) =>
+        trial?.Timing is { RequestedCycleFound: true, Candidate.Delay: double delay } && double.IsFinite(delay);
+
+    private static string CycleTrialStatus(SignalCycleTrial trial, SignalCycleTrial? best)
+    {
+        if (ReferenceEquals(trial, best)) return "최저 지체";
+        if (trial.Timing.UnavailableReason is not null) return "현시 조건 미충족";
+        if (!trial.Timing.RequestedCycleFound) return "지체 한도 미충족";
+        return CanCompareCycle(trial) ? "비교 가능" : "지체 산정 불가";
+    }
+
+    private static IEnumerable<string[]> CycleComparisonCsvRows(SignalInput input, SignalCycleTrial? reference, SignalCycleTrial selected)
+    {
+        var beforePlan = reference?.Timing.Input ?? input;
+        var beforeResult = reference?.Timing.Candidate ?? selected.Timing.Original;
+        var afterPlan = selected.Timing.Input;
+        var afterResult = selected.Timing.Candidate;
+        var name = CsvSheetText(input.Name);
+        var baseline = reference is null ? "현재안" : "고정안";
+        var beforeCycle = Time(beforePlan.Cycle);
+        var afterCycle = Time(afterPlan.Cycle);
+        static string Time(double value) => Math.Round(value, 6) == 0 ? "0" : value.ToString("0.######", CultureInfo.InvariantCulture);
+        string[] Row(string group, string target, string metric, string unit, string from, string to, string change = "") =>
+            [name, baseline, beforeCycle, afterCycle, group, target, metric, unit, from, to, change];
+        string[] SignalTime(string target, string metric, double from, double to) =>
+            Row("현시 시간", target, metric, "초", Time(from), Time(to), Time(to - from));
+
+        yield return ["교차로명", "비교 기준", "기준 주기 (초)", "선택 주기 (초)", "구분", "대상", "지표", "단위", "기준값", "선택값", "증감"];
+        yield return Row("교차로", "전체", "교통량", "대/시", beforeResult.Volume.ToString(CultureInfo.InvariantCulture),
+            afterResult.Volume.ToString(CultureInfo.InvariantCulture));
+        yield return Row("교차로", "전체", "평균접근지체", "초/대", CsvDelay(beforeResult.Delay), CsvDelay(afterResult.Delay),
+            CsvDelayChange(beforeResult.Delay, afterResult.Delay));
+        yield return Row("교차로", "전체", "서비스수준", "", beforeResult.Los ?? "", afterResult.Los ?? "");
+        foreach (var before in beforeResult.Approaches)
+        {
+            var after = afterResult.Approaches.Single(a => a.Direction == before.Direction);
+            var direction = SignalAnalysis.DirectionName(before.Direction);
+            yield return Row("접근로", direction, "평균접근지체", "초/대", CsvDelay(before.Delay), CsvDelay(after.Delay),
+                CsvDelayChange(before.Delay, after.Delay));
+            yield return Row("접근로", direction, "서비스수준", "", before.Los ?? "", after.Los ?? "");
+        }
+
+        yield return SignalTime("전체", "전체 주기", beforePlan.Cycle, afterPlan.Cycle);
+        double beforeStart = 0, afterStart = 0;
+        for (var i = 0; i < afterPlan.Stages.Count; i++)
+        {
+            var original = beforePlan.Stages[i];
+            var candidate = afterPlan.Stages[i];
+            var phase = $"{i + 1}현시";
+            var beforeEnd = beforeStart + original.Green;
+            var afterEnd = afterStart + candidate.Green;
+            yield return SignalTime(phase, "녹색 시작", beforeStart, afterStart);
+            yield return SignalTime(phase, "녹색 종료", beforeEnd, afterEnd);
+            yield return SignalTime(phase, "녹색시간", original.Green, candidate.Green);
+            yield return SignalTime(phase, "최소 녹색", original.MinimumGreen, candidate.MinimumGreen);
+            yield return SignalTime(phase, "황색", original.Yellow, candidate.Yellow);
+            yield return SignalTime(phase, "전적색", original.AllRed, candidate.AllRed);
+            beforeStart = beforeEnd + original.Yellow + original.AllRed;
+            afterStart = afterEnd + candidate.Yellow + candidate.AllRed;
+        }
+    }
+
+    private static string CsvSheetText(string value)
+    {
+        // Spreadsheet applications can interpret formula-like names even inside quoted CSV fields.
+        var text = value.TrimStart();
+        return text.Length > 0 && "=+-@".Contains(text[0]) ? "'" + value : value;
+    }
+
+    private static string CsvDelay(double? value) => value is double n && double.IsFinite(n)
+        ? ResultTenths(n).ToString("0.0", CultureInfo.InvariantCulture) : "";
+
+    private static string CsvDelayChange(double? before, double? after)
+    {
+        if (FiniteDelayChange(before, after) is not double delta) return "";
+        var magnitude = ResultTenths(Math.Abs(delta));
+        return (delta < 0 && magnitude > 0 ? -magnitude : magnitude).ToString("0.0", CultureInfo.InvariantCulture);
+    }
+
+    private static IEnumerable<string[]> CycleCsvRows(SignalInput input, double? limit,
+        IReadOnlyDictionary<SignalDirection, double> individuals, IReadOnlyList<SignalCycleTrial> trials,
+        SignalCycleTrial? best, decimal interval)
+    {
+        static string Number(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? "";
+        static string Seconds(decimal value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+        var original = trials[0].Timing.Original;
+        var headers = new List<string> { "교차로명", "시작 주기 (초)", "끝 주기 (초)", "검색 간격 (초)", "현재 주기 (초)",
+            "검토 주기 (초)", "교통량 (대/시)", "현재 평균접근지체 (초/대)", "후보 평균접근지체 (초/대)", "지체 증감 (초/대)",
+            "현재 서비스수준", "후보 서비스수준", "검토 결과", "공통 지체 증가 한도 (초/대)" };
+        foreach (var approach in original.Approaches)
+        {
+            var label = SignalAnalysis.DirectionName(approach.Direction);
+            headers.AddRange([$"{label} 교통량 (대/시)", $"{label} 현재 지체 (초/대)", $"{label} 후보 지체 (초/대)",
+                $"{label} 지체 증감 (초/대)", $"{label} 후보 서비스수준", $"{label} 적용 한도 (초/대)", $"{label} 한도 유형"]);
+        }
+        for (var i = 1; i <= input.Stages.Count; i++)
+            headers.AddRange([$"{i}현시 현재 녹색 (초)", $"{i}현시 후보 녹색 (초)", $"{i}현시 최소 녹색 (초)",
+                $"{i}현시 황색 (초)", $"{i}현시 전적색 (초)"]);
+        yield return headers.ToArray();
+
+        var nameField = CsvSheetText(input.Name);
+        foreach (var trial in trials)
+        {
+            var comparable = CanCompareCycle(trial);
+            var candidate = comparable ? trial.Timing.Candidate : null;
+            var row = new List<string> { nameField, Seconds(trials[0].Cycle), Seconds(trials[^1].Cycle), Seconds(interval),
+                Number(original.Cycle), Seconds(trial.Cycle), Number(original.Volume), CsvDelay(original.Delay), CsvDelay(candidate?.Delay),
+                CsvDelayChange(original.Delay, candidate?.Delay), original.Los ?? "", candidate?.Los ?? "", CycleTrialStatus(trial, best), Number(limit) };
+            foreach (var before in original.Approaches)
+            {
+                var after = candidate?.Approaches.Single(a => a.Direction == before.Direction);
+                var individual = individuals.ContainsKey(before.Direction);
+                row.AddRange([Number(before.Volume), CsvDelay(before.Delay), CsvDelay(after?.Delay), CsvDelayChange(before.Delay, after?.Delay),
+                    after?.Los ?? "", Number(CycleApproachLimit(before.Direction, limit, individuals)),
+                    individual ? "개별" : limit.HasValue ? "공통" : "미설정"]);
+            }
+            for (var i = 0; i < input.Stages.Count; i++)
+            {
+                var stage = input.Stages[i];
+                row.AddRange([Number(stage.Green), Number(comparable ? trial.Timing.Input.Stages[i].Green : null),
+                    Number(stage.MinimumGreen), Number(stage.Yellow), Number(stage.AllRed)]);
+            }
+            yield return row.ToArray();
+        }
+    }
+
+    private static string CompareLos(string? before, string? after) =>
+        before == after ? before ?? "—" : $"{before ?? "—"} → {after ?? "—"}";
+
+    private static string DisplayDifference(double? before, double? after)
+    {
+        if (before is not double from || after is not double to) return "—";
+        if (from == to) return double.IsFinite(from) ? Display(0) : "—";
+        if (double.IsPositiveInfinity(from)) return "감소";
+        if (double.IsPositiveInfinity(to)) return "증가";
+        var magnitude = Display(Math.Abs(to - from));
+        return magnitude == Display(0) ? magnitude : (to > from ? "+" : "−") + magnitude;
+    }
+
+    internal void Open(string? requested = null)
+    {
+        using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
+        if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
+        var file = requested ?? dialog.FileName;
+        Guard(() =>
+        {
+            if (DiamondFiles.ReadSinglePointSignalDraft(file) is { } draft)
+            {
+                if (!ConfirmLeave()) return;
+                LoadInput(draft, null);
+                SetStatus($"{Path.GetFileName(file)} · 1점 교차형 기본정보 가져오기 완료. 접근로·교통량·현시를 입력하세요.");
+                return;
+            }
+            if (!SignalFiles.IsSignal(file)) { windows.Start(file); return; }
+            var input = SignalFiles.Read(file);
+            if (!ConfirmLeave()) return;
+            var imported = !HighwayFiles.IsProjectPath(file);
+            LoadInput(input, imported ? null : file);
+            if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
+                SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
+            else if (imported)
+                SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khcm26으로 저장할 수 있습니다."}");
+        });
+    }
+    private bool Save(bool saveAs = false)
+    {
+        var location = path;
+        if (location is null || saveAs)
+        {
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            location = dialog.FileName;
+        }
+        return Guard(() =>
+        {
+            var input = ReadInput();
+            SignalFiles.Write(location, input);
+            if (fiveLegTemplate is null)
+            {
+                foreach (var approach in input.Approaches.Where(a => a.UnassignedInitialQueue is null))
+                    unassignedQueues.Remove(approach.Direction);
+            }
+            else
+            {
+                foreach (var (leg, approach) in fiveLegTemplate.FiveLegGeometry!.Legs.Zip(input.Approaches)
+                    .Where(pair => pair.Second.UnassignedInitialQueue is null))
+                    unassignedQueues.Remove(leg.Direction);
+            }
+            var queueNote = fiveLegTemplate is null ? queueImportNote : fiveQueueImportNote;
+            if (queueNote is not null)
+            {
+                queueNote.Text = QueueImportMessage(input);
+                queueNote.Visible = queueNote.Text.Length > 0;
+            }
+            path = location;
+            dirty = false;
+            SetStatus("저장 완료");
+        });
+    }
+    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+    {
+        DialogResult.Yes => Save(),
+        DialogResult.No => true,
+        _ => false,
+    };
+
+    private void Export()
+    {
+        if (csv is not { } rows) return;
+        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        Guard(() =>
+        {
+            WriteCsv(dialog.FileName, rows);
+            SetStatus("결과 CSV 저장 완료");
+        });
+    }
+
+    private static void WriteCsv(string fileName, IEnumerable<string[]> rows) =>
+        File.WriteAllLines(fileName, rows.Select(row => string.Join(',', row.Select(
+            field => "\"" + field.Replace("\"", "\"\"") + "\""))), new UTF8Encoding(true));
+
+    private bool Guard(Action action)
+    {
+        try { action(); return true; }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            ArgumentException or System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+    }
+    private void SetStatus(string message)
+    {
+        var label = path is null ? name.Text : Path.GetFileName(path);
+        Text = $"신호교차로 · {Program.ProductName}{(label.Length > 0 ? $" · {label}" : "")}{(dirty ? " *" : "")}";
+        status.Text = message;
+    }
+
+    private static string? CalculationLimit(SignalInput input)
+    {
+        if (SignalAnalysis.HasRightOnRedWithSeparateThroughGreens(input))
+            return "적색 우회전이 있고 직진 녹색이 서로 떨어져 있습니다. KHCS 베타 비교를 사용하세요.";
+        if (SignalAnalysis.HasUnequalLeftThroughGreen(input))
+            return "좌·직 공용차로의 이동별 녹색이 달라 편람 표 8-37의 적용 범위를 벗어납니다. KHCS 베타 비교를 사용하세요.";
+        return null;
+    }
+
+    private static string Cell(DataGridViewRow row, int column) => row.Cells[column].Value?.ToString()?.Trim() ?? "";
+    private static bool TryTime(DataGridViewRow row, int column, out double value)
+    {
+        if (double.TryParse(Cell(row, column), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value) &&
+            double.IsFinite(value)) return true;
+        value = 0;
+        return false;
+    }
+    private static SignalTurn Turn(DataGridViewRow row, int column) => LaneMarkings[Math.Max(0, Array.IndexOf(LaneChoices, Cell(row, column)))];
+    private static SignalTurn PhaseTurn(DataGridViewRow row, int column)
+    {
+        var value = Cell(row, column).Replace("(비보호)", "");
+        return value == SignalAnalysis.TurnName(UTurnThrough) ? UTurnThrough :
+            (SignalTurn)Math.Max(0, Array.IndexOf(TurnChoices, value));
+    }
+    private static double Value(DataGridViewRow row, int column) => Parse(Cell(row, column), row.DataGridView!.Columns[column].HeaderText);
+    private static int Whole(DataGridViewRow row, int column)
+    {
+        var value = Value(row, column);
+        if (value != Math.Truncate(value) || value < int.MinValue || value > int.MaxValue)
+            throw new InvalidDataException($"'{row.DataGridView!.Columns[column].HeaderText}' 항목은 정수를 입력하세요.");
+        return (int)value;
+    }
+    private static double Parse(string value, string field) => double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var parsed) && double.IsFinite(parsed)
+        ? parsed : throw new InvalidDataException($"'{field}' 항목을 숫자로 입력하세요.");
+    private static string F(double n) => n.ToString("G", CultureInfo.CurrentCulture);
+    private static double ResultTenths(double value) => Math.Floor(Math.Round(value * 10, 9)) / 10;
+    private static string Display(double? value) => value == double.PositiveInfinity ? "처리 불가" : value is double n ? ResultTenths(n).ToString("N1") : "—";
+
+    private static DateTimePicker Calendar() => new() { Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd", Value = DateTime.Today };
+    private static void SetDate(DateTimePicker box, DateOnly date)
+    {
+        var value = date.ToDateTime(TimeOnly.MinValue);
+        box.Value = value >= box.MinDate && value <= box.MaxDate ? value : DateTime.Today;
+    }
+    private static ComboBox Choose(string[] items)
+    {
+        var select = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        select.Items.AddRange(items);
+        return select;
+    }
+    private static TableLayoutPanel Stack() => new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
+    private static Label Note(string value) => new() { AutoSize = true, Text = value, Padding = new Padding(6, 7, 6, 7) };
+    private static FlowLayoutPanel Bar() => new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(3), WrapContents = false };
+    private static RoundedButton Button(FlowLayoutPanel parent, string name, Action action)
+    {
+        var button = new RoundedButton { Text = name, AutoSize = true };
+        button.Click += (_, _) => action();
+        parent.Controls.Add(button);
+        return button;
+    }
+    private static ToolStripButton Command(string text, Action action)
+    {
+        var button = new ToolStripButton(text) { Margin = new Padding(2), Padding = new Padding(7, 3, 7, 3) };
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private static DataGridView Grid() => new()
+    {
+        Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
+        RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
+        ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
+        ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True }, BackgroundColor = SystemColors.Window,
+    };
+    private static void Column(DataGridView table, string title, bool readOnly = false) =>
+        table.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = title, ReadOnly = readOnly, SortMode = DataGridViewColumnSortMode.NotSortable });
+    private static void ComboColumn(DataGridView table, string title, string[] values)
+    {
+        var column = new DataGridViewComboBoxColumn { HeaderText = title, FlatStyle = FlatStyle.Flat, SortMode = DataGridViewColumnSortMode.NotSortable };
+        column.Items.AddRange(values);
+        table.Columns.Add(column);
+    }
+    private static DataGridView ResultGrid(string[] headers, string[][] rows)
+    {
+        var grid = Grid();
+        grid.ReadOnly = true;
+        foreach (var text in headers) Column(grid, text);
+        foreach (var row in rows) grid.Rows.Add(row);
+        return grid;
+    }
+
+    private static GroupBox ResultTable(string title, string[] headers, string[][] rows)
+    {
+        var grid = ResultGrid(headers, rows);
+        grid.Dock = DockStyle.Top;
+        grid.ScrollBars = ScrollBars.None;
+        grid.BorderStyle = BorderStyle.None;
+        void Fit() => grid.Height = grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
+        grid.ColumnHeadersHeightChanged += (_, _) => Fit();
+        Fit();
+        return new RoundedGroupBox { Text = title, AutoSize = true, Dock = DockStyle.Top, Controls = { grid } };
+    }
+}

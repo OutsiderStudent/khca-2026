@@ -1,0 +1,17 @@
+2026KHCS
+다차로도로
+Name=example-1
+Mode=0
+DesignSpeed=80
+LaneWidthIdx=2
+SideWidthIdx=2
+PHF=0.95
+Heavy=10
+FullGrade=1
+LaneNoI=6
+Volume=2500
+SignalDensity=0.33
+InOutDensity=0
+DDHV=0
+TargetLOSIdx=3
+CriticalGC=0.70

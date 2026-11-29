@@ -1,0 +1,23 @@
+﻿2026KHCS-CONNECTOR|v2
+SectionName=예제 4 · 본선 4차로 독립 분류부
+RouteName=
+Mode=0
+Type=1
+Arrange=0
+MainLane=2
+RampLane=0
+MainSpeed=100
+RampSpeed=60
+Accel=190
+AdjDist=300
+TargetLos=0
+Terrain=0
+Grade=0
+GradeLen=0
+PHF=0.91
+MainVol=6900
+MainHv=0,9,0
+RampVol=800
+RampHv=0,5,0
+AdjVol=0
+AdjHv=0,0,0

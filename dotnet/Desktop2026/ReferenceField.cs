@@ -1,0 +1,140 @@
+namespace Khcm.Desktop;
+
+internal sealed class ReferenceField : TableLayoutPanel
+{
+    private static readonly HashSet<string> Units = new(StringComparer.Ordinal)
+        { "m", "km", "km/h", "%", "초", "대/시", "면", "인", "분", "㎡", "차로" };
+
+    private readonly Label caption = new() { Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
+    private readonly FieldFrame frame;
+    private readonly Control editor;
+
+    internal ReferenceField(string label, Control editor, int index)
+    {
+        this.editor = editor;
+        Dock = DockStyle.Fill;
+        AutoSize = true;
+        ColumnCount = 1;
+        RowCount = 2;
+        Margin = new Padding(0, 0, 12, 12);
+        RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        caption.Margin = new Padding(1, 0, 0, 4);
+        if (DesktopTheme.CustomColors) caption.ForeColor = DesktopTheme.Muted;
+        frame = new FieldFrame(editor, index * DesktopTheme.Stagger) { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        Controls.Add(caption, 0, 0);
+        Controls.Add(frame, 0, 1);
+        SetLabel(label);
+    }
+
+    internal void SetLabel(string label)
+    {
+        var start = label.LastIndexOf(" (", StringComparison.Ordinal);
+        var unit = start >= 0 && label.EndsWith(')') ? label[(start + 2)..^1] : "";
+        if (!Units.Contains(unit)) unit = "";
+        caption.Text = unit.Length == 0 ? label : label[..start];
+        editor.AccessibleName = editor is CheckBox ? editor.Text : label;
+        frame.Unit = unit;
+    }
+
+    internal static ReferenceField Of(Control editor) => (ReferenceField)editor.Parent!.Parent!;
+
+    private sealed class FieldFrame : Panel
+    {
+        private readonly Control editor;
+        private readonly Label unit = new() { AutoSize = true, UseMnemonic = false };
+        private readonly MotionClock entrance, focus;
+        private readonly int delay;
+        private bool shown, focused;
+
+        internal FieldFrame(Control editor, int delay)
+        {
+            this.editor = editor;
+            this.delay = delay;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            entrance = new MotionClock(Invalidate);
+            focus = new MotionClock(Invalidate);
+            if (DesktopTheme.CustomColors)
+            {
+                if (editor is TextBox box)
+                {
+                    box.BorderStyle = BorderStyle.None;
+                }
+                if (editor is UpDownBase numeric) numeric.BorderStyle = BorderStyle.None;
+                unit.ForeColor = DesktopTheme.Muted;
+            }
+            editor.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            editor.Dock = DockStyle.None;
+            Controls.Add(editor);
+            Controls.Add(unit);
+            Enter += (_, _) => SetFocus(true);
+            Leave += (_, _) => SetFocus(false);
+        }
+
+        internal string Unit
+        {
+            set { unit.Text = value; unit.Visible = value.Length > 0; PerformLayout(); }
+        }
+
+        private void SetFocus(bool value)
+        {
+            focused = value;
+            focus.Start(200);
+            Invalidate();
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            if (editor is null || unit is null) return;
+            var inset = DesktopTheme.Px(this, 8);
+            var unitSize = unit.Text.Length == 0 ? Size.Empty : unit.GetPreferredSize(Size.Empty);
+            unit.Location = new Point(Width - inset - unitSize.Width, (Height - unitSize.Height) / 2);
+            var width = Math.Max(1, Width - 2 * inset - (unitSize.IsEmpty ? 0 : unitSize.Width + inset));
+            var height = Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
+            editor.SetBounds(inset, (Height - height) / 2, width, Math.Max(1, height));
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (!Visible || shown || FindForm()?.Visible != true) return;
+            shown = true;
+            entrance.Start(600 + delay);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (!DesktopTheme.CustomColors)
+            {
+                if (ContainsFocus) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -1, -1));
+                return;
+            }
+            var progress = entrance.At(600, delay, MotionClock.Spring);
+            var ring = focus.At(200, 0, MotionClock.Out);
+            if (!focused) ring = 1 - ring;
+            var bounds = Rectangle.Inflate(ClientRectangle, -DesktopTheme.Px(this, 3), -DesktopTheme.Px(this, 3));
+            if (ring > 0)
+            {
+                var halo = DesktopTheme.Blend(DesktopTheme.Background, DesktopTheme.AccentTint, ring);
+                DesktopTheme.Round(e.Graphics, ClientRectangle, DesktopTheme.Px(this, DesktopTheme.Radius + 3), halo, halo);
+            }
+            var border = DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, ring);
+            var enterBorder = DesktopTheme.Blend(DesktopTheme.Background, border, progress);
+            DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius), DesktopTheme.Surface, enterBorder);
+            if (unit.Text.Length > 0)
+            {
+                using var line = new Pen(DesktopTheme.Divider);
+                e.Graphics.DrawLine(line, unit.Left - DesktopTheme.Px(this, 4), bounds.Top + 2,
+                    unit.Left - DesktopTheme.Px(this, 4), bounds.Bottom - 2);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { entrance.Dispose(); focus.Dispose(); }
+            base.Dispose(disposing);
+        }
+    }
+}

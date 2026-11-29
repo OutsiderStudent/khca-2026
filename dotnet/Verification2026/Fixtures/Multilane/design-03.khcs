@@ -1,0 +1,17 @@
+2026KHCS
+다차로도로
+Name=design-03
+Mode=1
+DesignSpeed=80
+LaneWidthIdx=0
+SideWidthIdx=0
+PHF=0.95
+Heavy=5
+FullGrade=0
+LaneNoI=4
+Volume=0
+SignalDensity=0
+InOutDensity=0
+DDHV=2100
+TargetLOSIdx=4
+CriticalGC=0.7

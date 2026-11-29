@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>KHCA-2026</AssemblyName>
+    <AssemblyTitle>KHCA 2026</AssemblyTitle>
+    <Product>KHCA 2026</Product>
+    <Description>Korea Highway Capacity Analyzer</Description>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Edition2026/Edition2026.csproj" />
+    <Compile Include="../Desktop/RoundedChrome.cs" Link="RoundedChrome.cs" />
+  </ItemGroup>
+</Project>

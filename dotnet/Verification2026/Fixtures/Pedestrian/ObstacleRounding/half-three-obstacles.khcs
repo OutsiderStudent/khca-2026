@@ -1,0 +1,11 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=half-three-obstacles
+IN.Wt=3.1
+IN.V15=975
+IN.S=65
+OBS=-1,99,0.095,실측
+OBS=-1,99,0.105,실측
+OBS=-1,99,0.115,실측

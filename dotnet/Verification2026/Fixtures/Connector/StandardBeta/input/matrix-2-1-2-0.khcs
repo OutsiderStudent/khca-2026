@@ -1,0 +1,23 @@
+﻿2026KHCS-CONNECTOR|v2
+SectionName=matrix-2-1-2-0
+RouteName=검증 노선
+Mode=2
+Type=1
+Arrange=0
+MainLane=0
+RampLane=0
+MainSpeed=100
+RampSpeed=60
+Accel=200
+AdjDist=490
+TargetLos=0
+Terrain=0
+Grade=0
+GradeLen=0
+PHF=1
+MainVol=2700
+MainHv=0,0,0
+RampVol=500
+RampHv=0,0,0
+AdjVol=600
+AdjHv=0,0,0

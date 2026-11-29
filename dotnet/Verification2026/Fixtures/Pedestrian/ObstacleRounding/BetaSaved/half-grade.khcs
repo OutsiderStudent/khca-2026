@@ -1,0 +1,11 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=half-grade
+IN.Wt=1.235
+IN.Wo=0.24
+IN.We=1.0
+IN.V15=750
+IN.S=65
+OBS=-1,99,0.24,실측

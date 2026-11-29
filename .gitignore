@@ -1,0 +1,9 @@
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+artifacts/
+.vs/
+__pycache__/
+*.pyc
+*.user
+*.suo

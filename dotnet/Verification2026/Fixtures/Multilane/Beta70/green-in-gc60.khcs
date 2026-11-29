@@ -1,0 +1,19 @@
+﻿2026KHCS
+다차로도로
+Name=다차로 시험
+Mode=0
+DesignSpeed=70
+LaneWidthIdx=0
+SideWidthIdx=0
+PHF=1
+Heavy=0
+FullGrade=0
+LaneNoI=4
+Volume=2500
+SignalDensity=0.25
+InOutDensity=0
+DDHV=0
+TargetLOSIdx=3
+CriticalGC=0.70
+SEG=구간1|4|6|1500|0|0|0|0|0|0.60
+SEG=구간2|4|4|2500|1|6|2|1|100|0.75

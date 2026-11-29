@@ -1,0 +1,8 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=2
+Mode=1
+Variant=0
+Analyst=stair-operation-measured-max
+IN.Wt=30
+IN.V15=4350
+IN.Handrail=1

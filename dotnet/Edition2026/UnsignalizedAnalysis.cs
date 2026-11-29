@@ -1,0 +1,286 @@
+namespace Khcm.Edition2026;
+
+public sealed record Movement(
+    Approach Source, Turn Turn, Traffic Demand, double? Conflict = null, double? Critical = null,
+    double? FollowUp = null, double? Potential = null, double? Impedance = null, double? Capacity = null,
+    double? Delay = null, string? Grade = null);
+
+public sealed record LaneGroup(Approach Source, Turn[] Turns, double Demand, double Capacity, double Delay, string Grade);
+
+public sealed record UnsignalizedResult(
+    long Observed, double Adjusted, string? Grade, MajorAxis Major, double? MajorShare,
+    double? Conflicts, string? ConflictGrade, double? WorstDelay, double? WeightedDelay,
+    Movement[] Movements, LaneGroup[] LaneGroups, string[] Notices)
+{
+    public double? ConflictCoefficient { get; init; }
+}
+
+public static class UnsignalizedAnalysis
+{
+    private static readonly Approach[] Approaches = Enum.GetValues<Approach>();
+    private static readonly Turn[] Turns = Enum.GetValues<Turn>();
+    private static readonly double[] DelayLimits = [10, 15, 25, 35, 50];
+    private static readonly double[] ConflictLimits = [60, 120, 180, 240, 300];
+    private static readonly double[][] VolumeLimits =
+        [[320, 640, 960, 1280, 1600], [360, 720, 1080, 1440, 1800], [400, 800, 1200, 1600, 2000]];
+    // Figure 10-9, page 588. Samples at V/cp = 0, 0.05, …, 1, read to two decimal places.
+    private static readonly double[] Resistance =
+        [1, .97, .94, .90, .86, .82, .77, .72, .67, .63, .58, .53, .48, .43, .37, .31, .25, .20, .14, .07, 0];
+
+    public static UnsignalizedResult Calculate(UnsignalizedInput input) => Calculate(input, betaComparison: false);
+
+    public static UnsignalizedResult CalculateBetaComparison(UnsignalizedInput input) => Calculate(input, betaComparison: true);
+
+    private static UnsignalizedResult Calculate(UnsignalizedInput input, bool betaComparison)
+    {
+        input.Validate();
+        var movements = (from approach in Approaches
+                         from turn in Turns
+                         where input.Exists(approach, turn)
+                         select new Movement(approach, turn, input.Approaches[(int)approach].For(turn))).ToArray();
+        var adjustedTenths = movements.Sum(m => m.Demand.AdjustedTenths);
+        var result = new UnsignalizedResult(movements.Sum(m => m.Demand.Observed), adjustedTenths / 10d,
+            null, input.Major, null, null, null, null, null, movements, [], []);
+        if (input.Control == ControlType.Uncontrolled) return AnalyzeUncontrolled(result, adjustedTenths, betaComparison);
+        if (!betaComparison && result.Observed == 0)
+            return result with { Notices = ["사용하는 이동류에 관측교통량을 입력하면 서비스수준을 판정할 수 있습니다."] };
+        return AnalyzeTwoWayStop(input, result, betaComparison);
+    }
+
+    private static UnsignalizedResult AnalyzeUncontrolled(UnsignalizedResult result, long adjustedTenths, bool betaComparison)
+    {
+        var notices = new List<string>();
+        if (betaComparison) notices.Add("KHCS 베타 비교 · 접근로별 교통량 합산과 주도로 비율의 경계 판정에 베타의 소수 계산 순서를 적용했습니다.");
+        if (adjustedTenths == 0)
+        {
+            notices.Add("사용하는 이동류에 관측교통량을 입력하면 서비스수준을 판정할 수 있습니다.");
+            return result with { Major = betaComparison ? MajorAxis.NorthSouth : result.Major, Notices = notices.ToArray() };
+        }
+
+        var northSouth = result.Movements.Where(m => IsMajor(m.Source, MajorAxis.NorthSouth)).Sum(m => m.Demand.AdjustedTenths);
+        var eastWest = adjustedTenths - northSouth;
+        var major = Math.Max(northSouth, eastWest);
+        var axis = northSouth >= eastWest ? MajorAxis.NorthSouth : MajorAxis.EastWest;
+        var adjusted = result.Adjusted;
+        var share = (double)major / adjustedTenths;
+        // Tables 10-3 and 10-4 use strict boundaries at 60% and 70%.
+        var band = major * 10 < adjustedTenths * 6 ? 0 : major * 10 < adjustedTenths * 7 ? 1 : 2;
+        if (betaComparison)
+        {
+            // The beta sums each arm's turning movements first, then the arms in file order.
+            var arms = new double[Approaches.Length];
+            foreach (var movement in result.Movements)
+                arms[(int)movement.Source] += movement.Demand.Light + 1.8 * movement.Demand.Heavy;
+            adjusted = arms[0] + arms[1] + arms[2] + arms[3];
+            var northSouthFlow = arms[0] + arms[2];
+            var eastWestFlow = arms[1] + arms[3];
+            axis = northSouthFlow >= eastWestFlow ? MajorAxis.NorthSouth : MajorAxis.EastWest;
+            share = Math.Max(northSouthFlow, eastWestFlow) / adjusted;
+            band = share < .60 ? 0 : share < .70 ? 1 : 2;
+        }
+        var slope = band switch { 0 => 0.1508, 1 => 0.1487, _ => 0.1326 };
+        var conflicts = slope * adjusted;
+        var byVolume = Grade(adjusted, VolumeLimits[band]);
+        var byConflict = Grade(conflicts, ConflictLimits);
+        if (byVolume != byConflict) notices.Add("교통량과 상충횟수 판정이 달라 표 10-4의 교통량 기준을 적용했습니다.");
+        return result with
+        {
+            Major = axis, Adjusted = adjusted, MajorShare = share, Conflicts = conflicts, ConflictCoefficient = slope,
+            ConflictGrade = byConflict, Grade = byVolume, Notices = notices.ToArray(),
+        };
+    }
+
+    private static UnsignalizedResult AnalyzeTwoWayStop(UnsignalizedInput input, UnsignalizedResult result, bool betaComparison)
+    {
+        var notices = new List<string>();
+        if (betaComparison)
+        {
+            notices.Add("KHCS 베타 비교 · 베타의 우회전 상충 처리, 저항계수와 운영지체 계산 순서를 적용했습니다.");
+            if (Approaches.Any(source => input.UsesRightmostThrough(source) && input.Approaches[(int)source].RightmostThrough is not null))
+                notices.Add("KHCS 형식에서는 오른쪽 차로 직진을 별도로 입력할 수 없어 전체 직진 교통량의 절반을 적용했습니다.");
+        }
+        var estimatedLanes = new List<string>();
+        if (input.Hours == 0) notices.Add("분석시간이 공란 또는 0이어서 운영지체 계산에 1시간을 적용했습니다.");
+        var hours = input.EffectiveHours;
+        double Delay(double capacity, double volume) => betaComparison
+            ? OperatingDelayBeta(capacity, volume, hours)
+            : OperatingDelay(capacity, volume, hours);
+        var demand = result.Movements.ToDictionary(m => (m.Source, m.Turn), m => m.Demand.AdjustedTenths);
+        long VolumeTenths(Approach source, Turn turn) => demand.GetValueOrDefault((source, turn));
+        var analyzed = new Dictionary<(Approach, Turn), Movement>();
+
+        foreach (var movement in result.Movements)
+        {
+            var (source, turn) = (movement.Source, movement.Turn);
+            var major = IsMajor(source, input.Major);
+            if (major && turn != Turn.Left) continue;
+
+            // Use twentieths of a passenger car to retain exact sums of full and half flows.
+            long conflictTwentieths;
+            (double Critical, double FollowUp) gap;
+            if (major)
+            {
+                var opposite = UnsignalizedInput.Exit(source, Turn.Through);
+                // Figure 10-5 marks the wide/yield exemption. The beta uses the major-road lane switch.
+                var excludeRight = betaComparison ? input.MajorRightTurnLane : input.MinorExemptRightTurn;
+                conflictTwentieths = 2 * (VolumeTenths(opposite, Turn.Through) +
+                    (excludeRight ? 0 : VolumeTenths(opposite, Turn.Right)));
+                gap = (input.TwoLaneMajor ? 4.9 : 4.2, 2.5);
+            }
+            else
+            {
+                var near = UnsignalizedInput.Exit(source, Turn.Left);
+                var far = UnsignalizedInput.Exit(near, Turn.Through);
+                var opposite = UnsignalizedInput.Exit(source, Turn.Through);
+                var halfNearRight = input.MajorRightTurnLane ? 0 : VolumeTenths(near, Turn.Right);
+                var farRight = betaComparison && input.MajorRightTurnLane ? 0 : 2 * VolumeTenths(far, Turn.Right);
+                var majorThroughAndLeft = 2 * (VolumeTenths(near, Turn.Through) + VolumeTenths(near, Turn.Left) +
+                    VolumeTenths(far, Turn.Through) + VolumeTenths(far, Turn.Left));
+                // Figure 10-5 applies the far-side removal to type 4, not type 3.
+                var minorLeftRightConflicts = halfNearRight + farRight;
+                if (!betaComparison)
+                    minorLeftRightConflicts = input.MinorExemptRightTurn ? 0 : halfNearRight + (input.TwoLaneMajor ? 0 : farRight);
+                var rightmostThrough = 2 * VolumeTenths(near, Turn.Through);
+                if (turn == Turn.Right && input.UsesRightmostThrough(near))
+                {
+                    var observed = betaComparison ? null : input.Approaches[(int)near].RightmostThrough;
+                    rightmostThrough = observed is null ? VolumeTenths(near, Turn.Through) : 2 * observed.AdjustedTenths;
+                    if (!betaComparison && observed is null && rightmostThrough > 0 && movement.Demand.Observed > 0)
+                        estimatedLanes.Add(ApproachName(near) + "측");
+                }
+                conflictTwentieths = turn switch
+                {
+                    Turn.Right => halfNearRight + rightmostThrough,
+                    Turn.Through => majorThroughAndLeft + halfNearRight + farRight,
+                    _ => majorThroughAndLeft + minorLeftRightConflicts +
+                        2 * (VolumeTenths(opposite, Turn.Through) +
+                            (betaComparison && input.MinorExemptRightTurn ? 0 : VolumeTenths(opposite, Turn.Right))),
+                };
+                gap = turn switch
+                {
+                    Turn.Left => (input.TwoLaneMajor ? 5.2 : 4.6, 3),
+                    Turn.Through => (input.TwoLaneMajor ? 5.4 : 4.5, 2.7),
+                    _ => (input.TwoLaneMajor ? 4.4 : 3.7, 2.8),
+                };
+            }
+
+            // Chapter 10, equation 10-1. At zero conflicting volume use its limit.
+            var conflict = conflictTwentieths / 20d;
+            var potential = conflict == 0 ? 3600 / gap.FollowUp :
+                conflict * Math.Exp(-conflict * gap.Critical / 3600) / (1 - Math.Exp(-conflict * gap.FollowUp / 3600));
+            analyzed.Add((source, turn), movement with
+            {
+                Conflict = conflict, Critical = gap.Critical, FollowUp = gap.FollowUp, Potential = potential,
+                Impedance = betaComparison ? EquationPassageResistance(movement.Demand.Adjusted, potential) :
+                    PassageResistance(movement.Demand.Adjusted, potential),
+            });
+        }
+        if (estimatedLanes.Count > 0)
+            notices.Add($"{string.Join("·", estimatedLanes)} 주도로 오른쪽 차로의 직진 관측값이 비어 있어 전체 직진 교통량의 절반을 적용했습니다.");
+
+        double Impedance(Approach source, Turn turn) => analyzed.GetValueOrDefault((source, turn))?.Impedance ?? 1;
+        var majorResistance = Approaches.Where(source => IsMajor(source, input.Major))
+            .Aggregate(1d, (value, source) => value * Impedance(source, Turn.Left));
+        var final = result.Movements.Select(original =>
+        {
+            if (!analyzed.TryGetValue((original.Source, original.Turn), out var movement)) return original;
+            var opposing = UnsignalizedInput.Exit(movement.Source, Turn.Through);
+            var adjustment = IsMajor(movement.Source, input.Major) || movement.Turn == Turn.Right ? 1 : majorResistance;
+            if (!IsMajor(movement.Source, input.Major) && movement.Turn == Turn.Left)
+                adjustment *= Impedance(opposing, Turn.Through) * Impedance(opposing, Turn.Right);
+            var capacity = movement.Potential!.Value * adjustment;
+            if (betaComparison ? capacity <= 0 : movement.Demand.Observed == 0) return movement with { Capacity = capacity };
+            var delay = Delay(capacity, movement.Demand.Adjusted);
+            return movement with { Capacity = capacity, Delay = delay, Grade = Grade(delay, DelayLimits, allowRoundoff: !betaComparison) };
+        }).ToArray();
+
+        var groups = new List<LaneGroup>();
+        foreach (var source in Approaches.Where(approach => approach != input.Missing))
+        {
+            foreach (var turns in LaneGroups(input.Approaches[(int)source].Lanes))
+            {
+                var eligible = final.Where(m => m.Source == source && turns.Contains(m.Turn) &&
+                    (betaComparison ? m.Capacity > 0 : m.Capacity.HasValue)).ToArray();
+                var used = eligible.Where(m => m.Demand.Observed > 0).ToArray();
+                var volume = used.Sum(m => m.Demand.Adjusted);
+                if (volume == 0) continue;
+                // A blocked movement with positive demand also blocks its shared lane under equation 10-4.
+                var capacity = used.Any(m => m.Capacity == 0) ? 0 :
+                    volume / used.Sum(m => m.Demand.Adjusted / m.Capacity!.Value);
+                var delay = Delay(capacity, volume);
+                if (capacity == 0)
+                    notices.Add($"{ApproachName(source)}측 {string.Join("·", turns.Select(TurnName))} 차로군의 실제용량이 0입니다. 지체를 유한값으로 산정할 수 없어 서비스수준 F로 판정했습니다.");
+                groups.Add(new LaneGroup(source, eligible.Select(m => m.Turn).ToArray(), volume, capacity, delay,
+                    Grade(delay, DelayLimits, allowRoundoff: !betaComparison)));
+            }
+        }
+        var worst = groups.MaxBy(group => group.Delay);
+        return result with
+        {
+            Movements = final, LaneGroups = groups.ToArray(), WorstDelay = worst?.Delay, Grade = worst?.Grade,
+            WeightedDelay = worst is null ? null : groups.Sum(group => group.Delay * group.Demand) / groups.Sum(group => group.Demand),
+            Notices = notices.ToArray(),
+        };
+    }
+
+    private static double PassageResistance(double volume, double potential)
+    {
+        if (volume == 0) return 1;
+        if (volume >= potential) return 0;
+        var position = volume / potential * (Resistance.Length - 1);
+        var index = Math.Min((int)position, Resistance.Length - 2);
+        return Resistance[index] + (Resistance[index + 1] - Resistance[index]) * (position - index);
+    }
+
+    private static double EquationPassageResistance(double volume, double potential)
+    {
+        if (potential <= 0) return 1;
+        var ratio = Math.Min(1, volume / potential);
+        return 1 - .64 * ratio - .04 * ratio * ratio;
+    }
+
+    public static double OperatingDelay(double capacity, double volume, double hours)
+    {
+        if (capacity == 0) return double.PositiveInfinity;
+        // Scale the root by capacity and duration in equation 10-5 to keep it finite near zero.
+        var term = 8 * volume * hours;
+        var delta = (volume - capacity) * hours;
+        var root = Math.Sqrt(delta * delta + term);
+        var queue = delta < 0 ? term / (root - delta) : root + delta;
+        return (3600 + 900 * queue) / capacity + 5;
+    }
+
+    private static double OperatingDelayBeta(double capacity, double volume, double hours)
+    {
+        var saturation = volume / capacity;
+        var headway = 3600 / capacity;
+        var excess = saturation - 1;
+        var radicand = excess * excess + headway * saturation / (450 * hours);
+        return headway + 900 * hours * (excess + Math.Sqrt(radicand)) + 5;
+    }
+
+    private static string Grade(double value, double[] limits, bool allowRoundoff = false)
+    {
+        var index = Array.FindIndex(limits, limit => value <= limit +
+            (allowRoundoff ? 4 * (Math.BitIncrement(limit) - limit) : 0));
+        return index < 0 ? "F" : ((char)('A' + index)).ToString();
+    }
+
+    internal static Turn[][] LaneGroups(LanePlan plan) => plan switch
+    {
+        LanePlan.LeftExclusive => [[Turn.Left], [Turn.Through, Turn.Right]],
+        LanePlan.RightExclusive => [[Turn.Left, Turn.Through], [Turn.Right]],
+        LanePlan.AllExclusive => [[Turn.Left], [Turn.Through], [Turn.Right]],
+        _ => [[Turn.Left, Turn.Through, Turn.Right]],
+    };
+
+    public static bool IsMajor(Approach approach, MajorAxis axis) =>
+        ((int)approach % 2 == 0) == (axis == MajorAxis.NorthSouth);
+
+    public static string ApproachName(Approach approach) => approach switch
+    {
+        Approach.North => "북", Approach.East => "동", Approach.South => "남", _ => "서",
+    };
+
+    public static string TurnName(Turn turn) => turn switch { Turn.Left => "좌회전", Turn.Through => "직진", _ => "우회전" };
+}

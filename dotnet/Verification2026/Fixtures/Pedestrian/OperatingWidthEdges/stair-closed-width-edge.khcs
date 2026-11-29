@@ -1,0 +1,8 @@
+KHCS_PEDESTRIAN_V2
+Facility=2
+Mode=1
+Variant=0
+Analyst=stair-closed-width-edge
+IN.Wt=1.2
+IN.V15=45
+IN.Handrail=1.1

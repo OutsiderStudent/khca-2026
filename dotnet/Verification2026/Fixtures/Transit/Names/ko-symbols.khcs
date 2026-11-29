@@ -1,0 +1,41 @@
+﻿2026KHCS
+대중교통시설
+FMT=2
+BusType=U
+FlowType=I
+Region=M
+DwellMode=S
+PeakStanding=A
+UseTableClearance=1
+HasBusBay=0
+UseLengthForBerth=0
+RouteName=서울역 → 시청역 (도심=순환)
+VehArea=26.37
+StandArea=7.5
+SeatCount=7
+DoorSec=3
+AlightSec=1.5
+FareCard=70
+FareNoChange=20
+FareChange=10
+Onboard=12
+Headway=10
+RouteCount=2
+FirstBus=
+LastBus=
+OperHours=20.5
+PeakBoard=0
+PeakAlight=0
+Dwell=37.25
+Clearance=16
+GreenRatio=0.63
+Queue=12.5
+StopLength=0
+BerthLength=12
+Berth=2
+Passengers=58
+STOPCOUNT=3
+TARGETSTOP=2
+STOP1=서울역·시청 (중앙),10,0
+STOP2=승차 미조사,,4
+STOP3=마지막,3,2

@@ -1,0 +1,7 @@
+KHCS_PEDESTRIAN_V2
+Facility=3
+Mode=1
+Analyst=waiting-area-d
+Variant=1
+IN.AreaDirect=7.2
+IN.N=15

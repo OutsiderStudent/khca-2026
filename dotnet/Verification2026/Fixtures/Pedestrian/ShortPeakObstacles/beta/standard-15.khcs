@@ -1,0 +1,11 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=standard-15
+IN.Wt=0.3
+IN.Wo=0.20
+IN.We=0.1
+IN.V15=75
+IN.S=70
+OBS=2,0,0.20,볼라드

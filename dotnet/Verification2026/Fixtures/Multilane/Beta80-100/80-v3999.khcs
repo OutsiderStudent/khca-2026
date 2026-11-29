@@ -1,0 +1,17 @@
+﻿2026KHCS
+다차로도로
+Name=i-80-900
+Mode=0
+DesignSpeed=80
+LaneWidthIdx=0
+SideWidthIdx=0
+PHF=1
+Heavy=0
+FullGrade=1
+LaneNoI=4
+Volume=3999
+SignalDensity=0.33
+InOutDensity=0
+DDHV=0
+TargetLOSIdx=3
+CriticalGC=0.70

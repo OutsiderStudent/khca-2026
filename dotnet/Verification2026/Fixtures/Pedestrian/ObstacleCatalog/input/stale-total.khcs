@@ -1,0 +1,12 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=제13장 예제 1
+IN.Wt=4.3
+IN.V15=1827
+IN.S=56
+OBS=-1,99,0.7,custom
+OBS=-1,99,0.2,custom
+IN.Wo=3
+IN.We=1.3

@@ -1,0 +1,10 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=both-10
+IN.Wt=1.2
+IN.V15=75
+IN.S=70
+OBS=2,0,0.2,현장 볼라드
+OBS=-1,2,0.899,임시 펜스

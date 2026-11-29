@@ -1,0 +1,9 @@
+﻿KHCS_PEDESTRIAN_V2
+Facility=1
+Mode=1
+Variant=0
+Analyst=stays-closed
+IN.Wt=1.199
+IN.V15=75
+IN.S=65
+OBS=-1,99,1.204,실측

@@ -1,0 +1,716 @@
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal sealed partial class SignalWindow
+{
+    private static readonly string[] ClockChoices = Enumerable.Range(0, 12).Select(ClockLabel).ToArray();
+    private static readonly string[] FiveLaneChoices = ["—", "좌", "직", "우", "직·우"];
+    private static readonly (SignalThroughRoutes Routes, string Text)[] FivePhaseModes =
+        [(SignalThroughRoutes.None, "본 현시"), (SignalThroughRoutes.Left, "직진(좌) 전용"),
+            (SignalThroughRoutes.Right, "직진(우) 전용"), (SignalThroughRoutes.Left | SignalThroughRoutes.Right, "직진(좌·우) 전용")];
+    private const string NoConcurrentBranch = "없음";
+    private const string FiveRightOnlyMode = "우회전 전용 현시";
+    private const string FiveMainWithRightMode = "보호 좌·직 및 전용 우회전";
+    private const int FiveLaneQueueColumn = 7;
+    private const int FiveBranchQueueColumn = 8;
+    private const string BranchDemandNote = "KHCS 베타는 파일을 열 때 집계 교통량을 사용합니다. ‘기종점 기록’을 적용하려면 ‘KHCS 기종점 반영 비교’를 실행하세요.";
+    private DataGridView fiveRoads = null!, fiveLanes = null!, fiveVolumes = null!, fivePhases = null!;
+    private DataGridView fiveOd = null!;
+    private SignalPlanSketch fiveSketch = null!, fivePhaseSketch = null!;
+    private Label fiveCycle = null!;
+    private IReadOnlyList<SignalGuidePath>? fiveGuidePaths;
+
+    private static string ClockLabel(int clock) => $"{(clock == 0 ? 12 : clock)}시";
+    private static string LegLabel(int id) => $"접근로 {id}";
+    private static int LegId(DataGridViewRow row) => (int)row.Tag!;
+
+    private void ShowFiveLegInput(SignalInput input)
+    {
+        if (!tabs.TabPages.Contains(importedPage))
+        {
+            foreach (var page in new[] { lanePage, trafficPage, phasePage }) tabs.TabPages.Remove(page);
+            tabs.TabPages.Insert(1, importedPage);
+        }
+        while (importedPage.Controls.Count > 0) importedPage.Controls[0].Dispose();
+        var geometry = input.FiveLegGeometry!;
+        fiveGuidePaths = geometry.GuidePaths;
+        importedPage.Text = $"{geometry.Legs.Count}지교차로 입력";
+        var approachChoices = geometry.Legs.Select(leg => LegLabel(leg.Id)).ToArray();
+        var approachByDirection = input.Approaches.ToDictionary(a => a.Direction);
+
+        DataGridView InputGrid(params string[] headings)
+        {
+            var grid = Grid();
+            foreach (var heading in headings) Column(grid, heading, readOnly: grid.Columns.Count == 0);
+            grid.CellValueChanged += (_, _) => Changed();
+            grid.CurrentCellDirtyStateChanged += (_, _) =>
+            {
+                if (grid.IsCurrentCellDirty && grid.CurrentCell is DataGridViewComboBoxCell or DataGridViewCheckBoxCell)
+                    grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            };
+            return grid;
+        }
+
+        fiveRoads = InputGrid("접근로", "접근로명");
+        ComboColumn(fiveRoads, "갈래 방위", ClockChoices);
+        Column(fiveRoads, "PHF");
+        Column(fiveRoads, "경사 (%)");
+        Column(fiveRoads, "좌회전 회전반경 (m)");
+        Column(fiveRoads, "대향 차로수");
+        Column(fiveRoads, "우회전 보행녹색 시작 (초)");
+        Column(fiveRoads, "우회전 보행녹색 기간 (초)");
+        Column(fiveRoads, "녹색신호 도착률 (0~1)");
+        fiveRoads.Columns[9].HeaderCell.ToolTipText = "공란은 균일도착입니다. KHCS 베타 비교에서는 0도 균일도착으로 처리합니다.";
+        Column(fiveRoads, "상류 포화도");
+        fiveRoads.Columns[10].HeaderCell.ToolTipText = "공란이면 접근로 포화도를 사용합니다. 직접 입력값은 편람 기준 분석과 .khcm26 프로젝트에 적용됩니다.";
+        ComboColumn(fiveRoads, "우회전 통행 방법", ["적색 우회전 허용", "적색 우회전 금지", "우회전 전용신호"]);
+        Column(fiveRoads, "KHCS 우회전 녹색 (초)");
+        fiveRoads.Columns[^1].HeaderCell.ToolTipText = "전용신호에 저장된 KHCS 녹색시간입니다. 공란이면 해당 접근로의 현시 녹색을 사용합니다.";
+        Column(fiveRoads, "우회전 대기공간 (m)");
+        Column(fiveRoads, "교통섬 대기공간 (m)");
+        fiveRoads.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "교통섬" });
+        Column(fiveRoads, "우회전 부가차로 길이 (m)");
+        Column(fiveRoads, "우회전 부가차로 폭 (m)");
+        Column(fiveRoads, "우회전 부가차로 초기대기 (대)");
+        fiveRoads.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "진입 허용" });
+        fiveRoads.Columns[^1].DisplayIndex = 3;
+        fiveRoads.Columns[^1].HeaderCell.ToolTipText = "진입을 끄면 갈래는 진출로로 남고 이 접근로의 교통량은 분석에서 제외됩니다.";
+        fiveRoads.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "진출 허용" });
+        fiveRoads.Columns[^1].DisplayIndex = 4;
+        fiveRoads.Columns[^1].HeaderCell.ToolTipText = "진출을 끈 경우 KHCS 베타 비교에서 원본의 집계 교통량을 확인할 수 있습니다.";
+        fiveVolumes = InputGrid("접근로", "좌회전 승용차 (대/시)", "좌회전 화물차 (대/시)", "직진 승용차 (대/시)",
+            "직진 화물차 (대/시)", "우회전 승용차 (대/시)", "우회전 화물차 (대/시)");
+        fiveVolumes.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "분기별 분석" });
+        foreach (var heading in new[] { "직진(좌) 승용차", "직진(좌) 화물차", "직진(우) 승용차", "직진(우) 화물차" })
+            Column(fiveVolumes, heading + " (대/시)");
+        foreach (var (heading, trucks) in new[] { ("좌회전", 2), ("직진", 4), ("우회전", 6), ("직진(좌)", 9), ("직진(우)", 11) })
+        {
+            Column(fiveVolumes, heading + " 버스 (대/시)");
+            fiveVolumes.Columns[^1].DisplayIndex = fiveVolumes.Columns[trucks].DisplayIndex + 1;
+        }
+        fiveLanes = InputGrid("접근로", "차로");
+        fiveLanes.Columns[1].ReadOnly = true;
+        ComboColumn(fiveLanes, "노면 방향", FiveLaneChoices);
+        Column(fiveLanes, "폭 (m)");
+        fiveLanes.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "직진(좌)" });
+        fiveLanes.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "직진(우)" });
+        fiveLanes.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "분기 차로에서 주 직진 허용" });
+        Column(fiveLanes, "초기 대기차량 (승용차 환산 대수)");
+        fiveLanes.Columns[FiveLaneQueueColumn].DisplayIndex = 4;
+        Column(fiveLanes, "방향별 초기대기");
+        fiveLanes.Columns[FiveBranchQueueColumn].ReadOnly = true;
+        fivePhases = InputGrid("현시");
+        ComboColumn(fivePhases, "현시 접근로", approachChoices);
+        foreach (var heading in new[] { "녹색 (초)", "황색 (초)", "전적색 (초)" }) Column(fivePhases, heading);
+        foreach (var heading in new[] { "직진(좌) 시작 (초)", "직진(좌) 녹색 (초)", "직진(우) 시작 (초)", "직진(우) 녹색 (초)" })
+            Column(fivePhases, heading);
+        for (var column = 5; column <= 8; column++)
+            fivePhases.Columns[column].HeaderCell.ToolTipText = "여러 구간은 두 칸 모두 /로 구분하세요. 예: 시작 0 / 15, 녹색 5.5 / 3.5";
+        ComboColumn(fivePhases, "허용 이동", [.. FivePhaseModes.Select(mode => mode.Text), FiveRightOnlyMode, FiveMainWithRightMode]);
+        ComboColumn(fivePhases, "동시 분기 접근로", [NoConcurrentBranch, .. approachChoices]);
+        ComboColumn(fivePhases, "동시 분기 허용 이동", [NoConcurrentBranch, .. FivePhaseModes.Skip(1).Select(mode => mode.Text)]);
+        foreach (var heading in new[] { "동시 직진(좌) 시작 (초)", "동시 직진(좌) 녹색 (초)", "동시 직진(우) 시작 (초)", "동시 직진(우) 녹색 (초)" })
+        {
+            Column(fivePhases, heading);
+            fivePhases.Columns[^1].HeaderCell.ToolTipText = "공란은 본 현시 녹색 전체입니다. 일부만 허용할 때는 시작과 지속시간을 입력하세요. 여러 구간은 /로 구분합니다.";
+        }
+        for (var slot = 2; slot < geometry.Legs.Count; slot++)
+        {
+            ComboColumn(fivePhases, $"동시 분기 {slot} 접근로", [NoConcurrentBranch, .. approachChoices]);
+            ComboColumn(fivePhases, $"동시 분기 {slot} 허용 이동", [NoConcurrentBranch, .. FivePhaseModes.Skip(1).Select(mode => mode.Text)]);
+            foreach (var heading in new[] { "직진(좌) 시작", "직진(좌) 녹색", "직진(우) 시작", "직진(우) 녹색" })
+            {
+                Column(fivePhases, $"동시 분기 {slot} {heading} (초)");
+                fivePhases.Columns[^1].HeaderCell.ToolTipText = "공란이면 현시 녹색 전체를 사용합니다. 여러 구간은 /로 구분하세요.";
+            }
+        }
+
+        foreach (var leg in geometry.Legs)
+        {
+            var a = approachByDirection[leg.Direction];
+            var rightGeometry = a.RightTiming?.Geometry;
+            fiveRoads.Rows[fiveRoads.Rows.Add(LegLabel(leg.Id), a.Name, ClockLabel(leg.Clock), a.Phf.ToString("0.00###############"),
+                F(a.Grade), F(a.LeftRadius), a.OpposingLanes, a.RightTiming is { } crossing ? F(crossing.PedestrianGreenStart) : "",
+                a.RightTiming is { } pedestrian ? F(pedestrian.PedestrianGreenDuration) : "", a.GreenArrival is double arrival ? F(arrival) : "",
+                a.UpstreamSaturation is double upstream ? F(upstream) : "",
+                a.DedicatedRightSignal ? "우회전 전용신호" : a.ProhibitRightOnRed ? "적색 우회전 금지" : "적색 우회전 허용",
+                a.KhcsRightSignalGreen is double rightGreen ? F(rightGreen) : "",
+                rightGeometry?.AuxiliaryMetres ?? a.KhcsExclusiveRightStorage?.AuxiliaryMetres ?? 0,
+                rightGeometry?.IslandMetres ?? a.KhcsExclusiveRightStorage?.IslandMetres ?? 0,
+                rightGeometry is { IslandMetres: > 0 } || a.KhcsExclusiveRightStorage is { HasIsland: true },
+                rightGeometry?.AuxiliaryLaneMetres, rightGeometry?.AuxiliaryLaneWidth,
+                rightGeometry?.AuxiliaryLaneMetres is null ? null : rightGeometry.AuxiliaryInitialQueue, leg.HasEntry, leg.HasExit)].Tag = leg.Id;
+            fiveVolumes.Rows[fiveVolumes.Rows.Add(LegLabel(leg.Id), a.Left.Cars, a.Left.Heavy, a.Through.Cars, a.Through.Heavy,
+                a.Right.Cars, a.Right.Heavy, a.BranchDemand is not null,
+                a.BranchDemand?.Left.Cars ?? 0, a.BranchDemand?.Left.Heavy ?? 0,
+                a.BranchDemand?.Right.Cars ?? 0, a.BranchDemand?.Right.Heavy ?? 0, a.Left.Buses, a.Through.Buses,
+                a.Right.Buses, a.BranchDemand?.Left.Buses ?? 0, a.BranchDemand?.Right.Buses ?? 0)].Tag = leg.Id;
+            for (var i = 0; i < a.Lanes.Count; i++)
+            {
+                var branch = geometry.Branches.FirstOrDefault(b => b.From == leg.Id && b.Lane == i + 1);
+                var lane = a.Lanes[i];
+                var marking = i == a.Lanes.Count - 1 && rightGeometry is { ThroughMarking: true } ? SignalTurn.Through : lane.Turns;
+                var row = fiveLanes.Rows[fiveLanes.Rows.Add(LegLabel(leg.Id), i + 1, SignalAnalysis.TurnName(marking), F(lane.Width),
+                    branch?.Left ?? false, branch?.Right ?? false, branch?.Main ?? false, lane.Queue)];
+                row.Tag = leg.Id;
+                ShowFiveBranchQueue(row, lane.BranchQueue);
+            }
+        }
+        foreach (var (phase, stage) in geometry.Phases.Zip(input.Stages))
+        {
+            var cells = new List<object> { fivePhases.Rows.Count + 1, LegLabel(phase.From), F(stage.Green), F(stage.Yellow), F(stage.AllRed),
+                FormatWindowTimes(stage.ThroughLeftWindow, stage.AdditionalThroughLeftWindows, window => window.Start),
+                FormatWindowTimes(stage.ThroughLeftWindow, stage.AdditionalThroughLeftWindows, window => window.Green),
+                FormatWindowTimes(stage.ThroughRightWindow, stage.AdditionalThroughRightWindows, window => window.Start),
+                FormatWindowTimes(stage.ThroughRightWindow, stage.AdditionalThroughRightWindows, window => window.Green),
+                phase.RightOnly ? FiveRightOnlyMode : stage.For(geometry.Legs.Single(leg => leg.Id == phase.From).Direction).HasFlag(SignalTurn.Right)
+                    ? FiveMainWithRightMode : FivePhaseModes.Single(mode => mode.Routes == phase.BranchOnly).Text,
+                phase.ConcurrentBranch is { } extra ? LegLabel(extra.From) : NoConcurrentBranch,
+                phase.ConcurrentBranch is { } concurrent ? FivePhaseModes.Single(mode => mode.Routes == concurrent.Routes).Text : NoConcurrentBranch,
+                FormatWindowTimes(null, stage.ConcurrentLeftWindows, window => window.Start),
+                FormatWindowTimes(null, stage.ConcurrentLeftWindows, window => window.Green),
+                FormatWindowTimes(null, stage.ConcurrentRightWindows, window => window.Start),
+                FormatWindowTimes(null, stage.ConcurrentRightWindows, window => window.Green) };
+            for (var slot = 0; slot < geometry.Legs.Count - 2; slot++)
+            {
+                var branch = phase.AdditionalConcurrentBranches?.ElementAtOrDefault(slot);
+                cells.Add(branch is null ? NoConcurrentBranch : LegLabel(branch.From));
+                cells.Add(branch is null ? NoConcurrentBranch : FivePhaseModes.Single(mode => mode.Routes == branch.Routes).Text);
+                cells.Add(FormatWindowTimes(null, branch?.LeftWindows, window => window.Start));
+                cells.Add(FormatWindowTimes(null, branch?.LeftWindows, window => window.Green));
+                cells.Add(FormatWindowTimes(null, branch?.RightWindows, window => window.Start));
+                cells.Add(FormatWindowTimes(null, branch?.RightWindows, window => window.Green));
+            }
+            fivePhases.Rows[fivePhases.Rows.Add(cells.ToArray())].Tag = (phase.Number, stage);
+        }
+
+        var lanesBar = Bar();
+        var laneApproach = Choose(approachChoices);
+        laneApproach.AccessibleName = "차로를 추가할 접근로";
+        laneApproach.SelectedIndex = 0;
+        lanesBar.Controls.Add(laneApproach);
+        Button(lanesBar, "차로 추가", () => Guard(() =>
+        {
+            var id = geometry.Legs[laneApproach.SelectedIndex].Id;
+            var existing = fiveLanes.Rows.Cast<DataGridViewRow>().Where(row => LegId(row) == id).ToArray();
+            if (existing.Length == 8) throw new InvalidDataException("접근로당 최대 8차로까지 입력하세요.");
+            var index = existing.Length > 0 ? existing[^1].Index + 1 : fiveLanes.Rows.Count;
+            fiveLanes.Rows.Insert(index, LegLabel(id), existing.Length + 1, FiveLaneChoices[0], "3", false, false, false, 0);
+            fiveLanes.Rows[index].Tag = id;
+            fiveLanes.CurrentCell = fiveLanes[2, index];
+            Changed();
+        }));
+        Button(lanesBar, "선택 차로 삭제", () => Guard(() =>
+        {
+            if (fiveLanes.CurrentRow is not { } row) return;
+            var id = LegId(row);
+            var remaining = fiveLanes.Rows.Cast<DataGridViewRow>().Where(r => LegId(r) == id && r != row).ToArray();
+            if (remaining.Length == 0) throw new InvalidDataException("접근로에 차로를 한 개 이상 유지하세요.");
+            fiveLanes.Rows.Remove(row);
+            for (var index = 0; index < remaining.Length; index++) remaining[index].Cells[1].Value = index + 1;
+            Changed();
+        }));
+        Button(lanesBar, "방향별 초기대기 편집", () => Guard(EditFiveBranchQueue));
+
+        var phasesBar = Bar();
+        void RenumberPhases()
+        {
+            foreach (DataGridViewRow phaseRow in fivePhases.Rows) phaseRow.Cells[0].Value = phaseRow.Index + 1;
+            Changed();
+        }
+        Button(phasesBar, "별도 현시 추가", () => Guard(() =>
+        {
+            if (fivePhases.Rows.Count >= 12) throw new InvalidDataException("현시는 최대 12개까지 입력하세요.");
+            var row = fivePhases.CurrentRow;
+            var index = row?.Index + 1 ?? fivePhases.Rows.Count;
+            var from = row is null ? approachChoices[0] : Cell(row, 1);
+            var used = fivePhases.Rows.Cast<DataGridViewRow>().Select(r => ((int Number, SignalStage Stage))r.Tag!).Select(r => r.Number).ToHashSet();
+            var number = Enumerable.Range(0, 12).First(candidate => !used.Contains(candidate));
+            fivePhases.Rows.Insert(index, index + 1, from, "15", "3", "0", "", "", "", "", FivePhaseModes[1].Text,
+                NoConcurrentBranch, NoConcurrentBranch);
+            fivePhases.Rows[index].Tag = (number, new SignalStage());
+            fivePhases.CurrentCell = fivePhases[9, index];
+            RenumberPhases();
+        }));
+        Button(phasesBar, "별도 현시 삭제", () => Guard(() =>
+        {
+            if (fivePhases.CurrentRow is not { } row ||
+                FiveBranchOnly(row) == SignalThroughRoutes.None && Cell(row, 9) != FiveRightOnlyMode) return;
+            fivePhases.Rows.Remove(row);
+            RenumberPhases();
+        }));
+
+        fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 260 };
+        fivePhaseSketch = new SignalPlanSketch(FiveSketchGeometry, FivePreview, legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
+            { Dock = DockStyle.Top, Height = 260 };
+        fiveCycle = Note("");
+        fiveCycle.Dock = DockStyle.Top;
+        fivePhases.CurrentCellChanged += (_, _) => RefreshFiveLegViews();
+        var sections = new TabControl { Dock = DockStyle.Fill };
+        sections.TabPages.Add(new TabPage("접근로") { Controls = { fiveRoads, fiveSketch } });
+        var multiLanePage = new TabPage("차로 구성") { Controls = { fiveLanes, lanesBar } };
+        var queueMessage = QueueImportMessage(input);
+        fiveQueueImportNote = Note(queueMessage);
+        fiveQueueImportNote.Dock = DockStyle.Top;
+        fiveQueueImportNote.Visible = queueMessage.Length > 0;
+        multiLanePage.Controls.Add(fiveQueueImportNote);
+        sections.TabPages.Add(multiLanePage);
+        DataGridViewRow? FindLane(SignalDirection direction, int index)
+        {
+            var road = fiveRoads.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
+                SignalFiveLegGeometry.DirectionAt(FiveClock(row)) == direction);
+            return road is null ? null : fiveLanes.Rows.Cast<DataGridViewRow>()
+                .Where(row => Equals(row.Tag, road.Tag)).ElementAtOrDefault(index);
+        }
+        fiveSketch.SelectedLane = (direction, index) => fiveLanes.CurrentRow is { } current && current == FindLane(direction, index);
+        fiveSketch.LaneSelected += (direction, index) =>
+        {
+            if (FindLane(direction, index) is not { } row || !fiveLanes.EndEdit()) return;
+            sections.SelectedTab = multiLanePage;
+            fiveLanes.CurrentCell = row.Cells[2];
+            fiveLanes.Focus();
+        };
+        fiveLanes.CurrentCellChanged += (_, _) => fiveSketch.Invalidate();
+        var guidePage = new TabPage("차로별 유도선");
+        var guideSummary = Note("");
+        guideSummary.Dock = DockStyle.Top;
+        var guideBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+        void RefreshGuideSummary() => guideSummary.Text = $"저장된 차로 연결 {fiveGuidePaths?.Count ?? 0}건 · 교차하거나 같은 차로로 합류하는 경로를 도면에서 확인하세요.";
+        Button(guideBar, "도면에서 유도선 편집", () => Guard(() =>
+        {
+            using var editor = new SignalGuidePathDialog(ReadFiveLegInput());
+            if (editor.ShowDialog(this) != DialogResult.OK) return;
+            fiveGuidePaths = editor.Paths.Count == 0 ? null : editor.Paths;
+            RefreshGuideSummary();
+            Changed();
+        }));
+        RefreshGuideSummary();
+        guidePage.Controls.Add(guideSummary);
+        guidePage.Controls.Add(guideBar);
+        sections.TabPages.Add(guidePage);
+        var traffic = new TabPage("분석 교통량") { Controls = { fiveVolumes } };
+        var branchHelp = Note("분기별 분석을 선택하고 ‘차로 구성’에서 차로마다 허용 방향을 지정하세요. 직진 칸에는 주 직진 수요를 입력하세요.");
+        branchHelp.Dock = DockStyle.Top;
+        traffic.Controls.Add(branchHelp);
+        if (geometry.HasRecordedDemand(input.Approaches))
+        {
+            var branchNote = Note(BranchDemandNote);
+            branchNote.Dock = DockStyle.Top;
+            traffic.Controls.Add(branchNote);
+        }
+        sections.TabPages.Add(traffic);
+        sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { fivePhases, phasesBar, fivePhaseSketch, fiveCycle } });
+        fiveOd = InputGrid("출발 접근로", "진출 갈래", "이동류", "승용차 (대/시)", "중차량 (대/시)");
+        fiveOd.Columns[1].ReadOnly = true;
+        fiveOd.Columns[2].ReadOnly = true;
+        fiveOd.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "사용", ReadOnly = true });
+        var createOd = new Button { Text = "기종점 행 추가", AutoSize = true };
+        createOd.Click += (_, _) => Guard(() =>
+        {
+            var current = ReadFiveLegInput();
+            var extended = SignalFiles.AddMissingFiveLegMovements(current).FiveLegGeometry!;
+            var added = extended.Movements.Skip(current.FiveLegGeometry!.Movements.Count).ToArray();
+            if (added.Length == 0) return;
+            AddMovementRows(extended, added);
+            RefreshRecordedBranchButton();
+            Changed();
+            SetStatus($"기종점 {added.Length}개 추가");
+        });
+        AddMovementRows(geometry, geometry.Movements);
+        fiveOd.CellValueChanged += (_, _) => RefreshRecordedBranchButton();
+        fiveVolumes.CellValueChanged += (_, _) => RefreshRecordedBranchButton();
+        RefreshRecordedBranchButton();
+        var odBar = Bar();
+        odBar.Controls.Add(createOd);
+        var odNote = Note("기종점 행을 추가하면 현재 집계 교통량이 새 행에 입력됩니다. 이후 두 교통량을 각각 수정할 수 있습니다.");
+        odNote.Dock = DockStyle.Top;
+        sections.TabPages.Add(new TabPage("기종점 기록") { Controls = { fiveOd, odBar, odNote } });
+        fiveRoads.CellValueChanged += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex != 2) return;
+            var road = fiveRoads.Rows[e.RowIndex];
+            foreach (DataGridViewRow row in fiveOd.Rows)
+                if (row.Tag is SignalFileMovement move && move.To == LegId(road))
+                    row.Cells[1].Value = $"갈래 {move.To} · {Cell(road, 2)}";
+        };
+        importedPage.Controls.Add(sections);
+        RefreshFiveLegViews();
+    }
+
+    private void AddMovementRows(SignalFiveLegGeometry geometry, IEnumerable<SignalFileMovement> movements)
+    {
+        var byId = geometry.Legs.ToDictionary(leg => leg.Id);
+        foreach (var move in movements)
+        {
+            var kind = move.Kind switch
+            {
+                "L" => "좌회전", "T" => "주 직진", "R" => "우회전", "TL" => "직진(좌)", "TR" => "직진(우)", _ => move.Kind,
+            };
+            var row = fiveOd.Rows[fiveOd.Rows.Add(LegLabel(move.From), $"갈래 {move.To} · {ClockLabel(byId[move.To].Clock)}",
+                kind, F(move.Cars), F(move.Heavy), move.Active)];
+            row.Tag = move;
+            if (!move.Active || move.Kind is not ("L" or "T" or "R" or "TL" or "TR")) row.ReadOnly = true;
+        }
+    }
+
+    private void RefreshRecordedBranchButton()
+    {
+        static bool Positive(string value) => double.TryParse(value, out var number) && number > 0;
+        var directRows = fiveVolumes.Rows.Cast<DataGridViewRow>().Where(row => row.Cells[7].Value is true).ToArray();
+        var directLegs = directRows.Select(LegId).ToHashSet();
+        var recorded = fiveOd.Rows.Cast<DataGridViewRow>().Any(row =>
+            row.Tag is SignalFileMovement { Active: true, Kind: "TL" or "TR" } movement && !directLegs.Contains(movement.From) &&
+            (Positive(Cell(row, 3)) || Positive(Cell(row, 4))));
+        var direct = directRows.Any(row =>
+            new[] { 8, 9, 10, 11, 15, 16 }.Any(column => Positive(Cell(row, column))));
+        var ordinary = fiveOd.Rows.Cast<DataGridViewRow>().Any(row =>
+        {
+            if (row.Tag is not SignalFileMovement { Kind: "L" or "T" or "R" } movement ||
+                !double.TryParse(Cell(row, 3), out var cars) || !double.TryParse(Cell(row, 4), out var heavy))
+                return false;
+            var aggregate = fiveVolumes.Rows.Cast<DataGridViewRow>().First(item => LegId(item) == movement.From);
+            var column = movement.Kind == "L" ? 1 : movement.Kind == "T" ? 3 : 5;
+            return double.TryParse(Cell(aggregate, column), out var aggregateCars) &&
+                double.TryParse(Cell(aggregate, column + 1), out var aggregateHeavy) &&
+                ((movement.Active ? cars : 0) != aggregateCars || (movement.Active ? heavy : 0) != aggregateHeavy);
+        });
+        betaRecordedBranches.Visible = recorded || direct || ordinary;
+        optimizeRecordedTiming.Visible = betaRecordedBranches.Visible;
+    }
+
+    private static SignalTurn FiveLaneTurn(DataGridViewRow row) => Cell(row, 2) switch
+    {
+        "좌" => SignalTurn.Left, "직" => SignalTurn.Through, "우" => SignalTurn.Right,
+        "직·우" => SignalTurn.Through | SignalTurn.Right, _ => SignalTurn.None,
+    };
+
+    private static int FiveClock(DataGridViewRow row) => Array.IndexOf(ClockChoices, Cell(row, 2));
+
+    private int FiveSketchClock(SignalDirection direction) => fiveRoads.Rows.Cast<DataGridViewRow>()
+        .Select(FiveClock).First(clock => clock >= 0 && SignalFiveLegGeometry.DirectionAt(clock) == direction);
+
+    private Dictionary<SignalDirection, SignalTurn[]> FiveSketchGeometry()
+    {
+        var result = new Dictionary<SignalDirection, SignalTurn[]>();
+        foreach (DataGridViewRow row in fiveRoads.Rows)
+        {
+            var clock = FiveClock(row);
+            if (clock < 0) continue;
+            var markings = fiveLanes.Rows.Cast<DataGridViewRow>().Where(lane => lane.Tag is int id && id == LegId(row))
+                .Select(FiveLaneTurn).ToArray();
+            if (markings.Length > 0) result.TryAdd(SignalFiveLegGeometry.DirectionAt(clock), markings);
+        }
+        return result;
+    }
+
+    private SignalTurn FivePreview(SignalDirection direction)
+    {
+        if (fivePhases.CurrentRow is not { } phase || FiveBranchOnly(phase) != SignalThroughRoutes.None) return SignalTurn.None;
+        var from = Cell(phase, 1);
+        var clock = FiveSketchClock(direction);
+        return fiveRoads.Rows.Cast<DataGridViewRow>().Any(row => Cell(row, 0) == from && FiveClock(row) == clock)
+            ? Cell(phase, 9) switch
+            {
+                FiveRightOnlyMode => SignalTurn.Right,
+                FiveMainWithRightMode => SignalTurn.Left | SignalTurn.Through | SignalTurn.Right,
+                _ => SignalTurn.Left | SignalTurn.Through,
+            } : SignalTurn.None;
+    }
+
+    private static void ShowFiveBranchQueue(DataGridViewRow row, SignalBranchQueue? queue)
+    {
+        var cell = row.Cells[FiveBranchQueueColumn];
+        cell.Tag = queue;
+        cell.Value = queue is null ? "" : $"주 {F(queue.Main)} · 좌 {F(queue.Left)} · 우 {F(queue.Right)}";
+    }
+
+    private void EditFiveBranchQueue()
+    {
+        if (fiveLanes.CurrentRow is not { } lane || !fiveLanes.EndEdit()) return;
+        var saved = lane.Cells[FiveBranchQueueColumn].Tag as SignalBranchQueue;
+        var through = FiveLaneTurn(lane) == SignalTurn.Through;
+        var left = through && lane.Cells[4].Value is true;
+        var right = through && lane.Cells[5].Value is true;
+        var main = through && lane.Cells[6].Value is true && (left || right);
+        if (!left && !right && saved is null)
+            throw new InvalidDataException("차로 구성에서 직진(좌) 또는 직진(우)을 허용한 차로를 선택하세요.");
+
+        using var dialog = new Form
+        {
+            Text = $"{Cell(lane, 0)} {Cell(lane, 1)}차로 · 방향별 초기대기",
+            StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog,
+            ClientSize = new System.Drawing.Size(535, 195), MinimizeBox = false, MaximizeBox = false,
+        };
+        var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8) };
+        TextBox Add(string label, double amount, bool enabled)
+        {
+            var box = new TextBox { Text = F(amount), AccessibleName = label, Enabled = enabled, Width = 115 };
+            fields.Controls.Add(Note(label));
+            fields.Controls.Add(box);
+            return box;
+        }
+        var mainBox = Add("주 직진 (승용차 환산 대수)", saved?.Main ?? 0, main);
+        var leftBox = Add("직진(좌) (승용차 환산 대수)", saved?.Left ?? 0, left);
+        var rightBox = Add("직진(우) (승용차 환산 대수)", saved?.Right ?? 0, right);
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(7) };
+        dialog.AcceptButton = Button(actions, "적용", () => Guard(() =>
+        {
+            static double Read(TextBox box) => box.Enabled ? Parse(box.Text, box.AccessibleName!) : 0;
+            var queue = new SignalBranchQueue(Read(mainBox), Read(leftBox), Read(rightBox));
+            var total = queue.Main + queue.Left + queue.Right;
+            if (queue.Main < 0 || queue.Left < 0 || queue.Right < 0 || total > 1000)
+                throw new InvalidDataException("방향별 초기대기를 0 이상으로 입력하고 합계가 1,000 이하인지 확인하세요.");
+            ShowFiveBranchQueue(lane, queue);
+            lane.Cells[FiveLaneQueueColumn].Value = total;
+            dialog.DialogResult = DialogResult.OK;
+        }));
+        ((Control)dialog.AcceptButton).Enabled = left || right;
+        Button(actions, "방향별 입력 해제", () =>
+        {
+            ShowFiveBranchQueue(lane, null);
+            dialog.DialogResult = DialogResult.OK;
+        }).Enabled = saved is not null;
+        dialog.CancelButton = Button(actions, "취소", () => dialog.DialogResult = DialogResult.Cancel);
+        var help = Note("방향별 값을 적용하면 차로 전체 대기량을 합계로 갱신합니다.");
+        help.Dock = DockStyle.Top;
+        dialog.Controls.Add(fields);
+        dialog.Controls.Add(help);
+        dialog.Controls.Add(actions);
+        if (dialog.ShowDialog(this) == DialogResult.OK) Changed();
+    }
+
+    private bool FiveBranchPreview(SignalDirection direction, int laneIndex)
+    {
+        if (fivePhases.CurrentRow is not { } phase) return false;
+        var clock = FiveSketchClock(direction);
+        var road = fiveRoads.Rows.Cast<DataGridViewRow>().FirstOrDefault(row => FiveClock(row) == clock);
+        if (road is null) return false;
+        var routes = SignalThroughRoutes.None;
+        if (Cell(road, 0) == Cell(phase, 1)) routes = FiveBranchOnly(phase);
+        else if (Cell(road, 0) == Cell(phase, 10))
+            routes = FivePhaseModes.FirstOrDefault(mode => mode.Text == Cell(phase, 11)).Routes;
+        if (routes == SignalThroughRoutes.None) return false;
+        var lane = fiveLanes.Rows.Cast<DataGridViewRow>().Where(row => row.Tag is int id && id == LegId(road)).ElementAtOrDefault(laneIndex);
+        return lane is not null && FiveLaneTurn(lane) == SignalTurn.Through &&
+            (routes.HasFlag(SignalThroughRoutes.Left) && lane.Cells[4].Value is true ||
+                routes.HasFlag(SignalThroughRoutes.Right) && lane.Cells[5].Value is true);
+    }
+
+    private void RefreshFiveLegViews()
+    {
+        var seconds = 0d;
+        foreach (DataGridViewRow row in fivePhases.Rows)
+            for (var column = 2; column <= 4; column++)
+                if (TryTime(row, column, out var time) && time >= 0) seconds += time;
+        fiveCycle.Text = $"접근로별 단독현시 · 전체 주기 {F(seconds)}초\n분기 시작은 본 현시의 녹색 시작을 기준으로 입력하세요. 구간이 여러 개면 시작과 녹색시간을 각각 /로 구분하세요.\n분기 전용 현시가 있으면 본 현시의 분기 녹색은 입력한 경우에만 사용합니다. 현시 변경 후 보행녹색을 확인하세요.";
+        if (fivePhases.CurrentRow is { } selectedPhase && FiveBranchOnly(selectedPhase) != SignalThroughRoutes.None)
+        {
+            fiveCycle.Text += $"\n선택한 분기 전용 현시 · {Cell(selectedPhase, 1)} · {Cell(selectedPhase, 9)}. 기준 접근로가 녹색 일부를 사용할 때는 해당 방향의 시작과 녹색시간을 입력하세요.";
+            if (Cell(selectedPhase, 10) is { Length: > 0 } concurrent && concurrent != NoConcurrentBranch)
+                fiveCycle.Text += $"\n동시 분기 · {concurrent} · {Cell(selectedPhase, 11)}. 동시 분기 시간은 현시 녹색이 시작되는 시점부터 입력합니다. 공란이면 전체 녹색을 사용합니다.";
+        }
+        else if (fivePhases.CurrentRow is { } mixedPhase && Cell(mixedPhase, 10) is { Length: > 0 } extra && extra != NoConcurrentBranch)
+        {
+            fiveCycle.Text += $"\n본 현시와 동시 분기 · {extra} · {Cell(mixedPhase, 11)}. 시간 칸이 공란이면 녹색 전체를 사용합니다. KHCS 베타 비교에서 계산할 수 있습니다.";
+        }
+        else if (fivePhases.CurrentRow is { } mainPhase &&
+            Enumerable.Range(5, 4).Any(column => !string.IsNullOrWhiteSpace(Cell(mainPhase, column))) &&
+            fiveVolumes.Rows.Cast<DataGridViewRow>().Any(row => Cell(row, 0) == Cell(mainPhase, 1) && row.Cells[7].Value is not true))
+        {
+            fiveCycle.Text += "\n이 접근로는 직진 통합 계산을 사용합니다. 분기 녹색시간은 신호 계획에 저장됩니다.";
+        }
+        fiveSketch.Invalidate();
+        fivePhaseSketch.Invalidate();
+    }
+
+    private static string FormatWindowTimes(SignalBranchWindow? first, IReadOnlyList<SignalBranchWindow>? additional,
+        Func<SignalBranchWindow, double> selector) =>
+        string.Join(" / ", (first is null ? [] : new[] { first }).Concat(additional ?? []).Select(window => F(selector(window))));
+
+    private static SignalThroughRoutes FiveBranchOnly(DataGridViewRow row) =>
+        FivePhaseModes.FirstOrDefault(mode => mode.Text == Cell(row, 9)).Routes;
+
+    private static SignalBranchWindow[] ReadBranchWindows(DataGridViewRow row, int column)
+    {
+        var start = Cell(row, column);
+        var green = Cell(row, column + 1);
+        if (string.IsNullOrWhiteSpace(start) && string.IsNullOrWhiteSpace(green)) return [];
+        var starts = start.Split('/', StringSplitOptions.TrimEntries);
+        var greens = green.Split('/', StringSplitOptions.TrimEntries);
+        if (starts.Length != greens.Length || starts.Contains("") || greens.Contains(""))
+            throw new InvalidDataException($"{row.Index + 1}현시의 분기 시작과 녹색시간을 구간마다 하나씩 입력하세요.");
+        return starts.Zip(greens, (s, g) => new SignalBranchWindow(Parse(s, "분기 시작"), Parse(g, "분기 녹색시간"))).ToArray();
+    }
+
+    private SignalInput ReadFiveLegInput()
+    {
+        var template = fiveLegTemplate!;
+        var geometry = template.FiveLegGeometry!;
+        foreach (var grid in new[] { fiveRoads, fiveVolumes, fiveLanes, fivePhases })
+            if (!grid.EndEdit()) throw new InvalidDataException("편집 중인 교차로 입력값을 확인하세요.");
+        if (!fiveOd.EndEdit())
+            throw new InvalidDataException("편집 중인 기종점 교통량을 확인하세요.");
+        var movements = fiveOd.Rows.Cast<DataGridViewRow>().Select(row =>
+        {
+            var movement = (SignalFileMovement)row.Tag!;
+            return movement is { Active: true, Kind: "L" or "T" or "R" or "TL" or "TR" }
+                ? movement with { Cars = Value(row, 3), Heavy = Value(row, 4) }
+                : movement;
+        }).ToArray();
+        var roadRows = fiveRoads.Rows.Cast<DataGridViewRow>().ToDictionary(LegId);
+        var legs = geometry.Legs.Select(leg =>
+        {
+            var clock = FiveClock(roadRows[leg.Id]);
+            return leg with
+            {
+                Clock = clock, Direction = SignalFiveLegGeometry.DirectionAt(clock),
+                HasEntry = roadRows[leg.Id].Cells[19].Value is true,
+                HasExit = roadRows[leg.Id].Cells[20].Value is true,
+            };
+        }).ToArray();
+        if (legs.Select(leg => leg.Clock).Distinct().Count() != legs.Length)
+            throw new InvalidDataException("접근로의 갈래 방위를 서로 다르게 지정하세요.");
+        var volumes = fiveVolumes.Rows.Cast<DataGridViewRow>().ToDictionary(LegId);
+        var lanes = fiveLanes.Rows.Cast<DataGridViewRow>().ToLookup(LegId);
+        var branches = new List<SignalFileBranch>();
+        var approaches = geometry.Legs.Zip(legs, (original, leg) =>
+        {
+            var row = roadRows[leg.Id];
+            var flow = volumes[leg.Id];
+            var laneInput = lanes[leg.Id].Select((lane, index) =>
+            {
+                var left = lane.Cells[4].Value is true;
+                var right = lane.Cells[5].Value is true;
+                var main = lane.Cells[6].Value is true;
+                var marking = FiveLaneTurn(lane);
+                if (marking == SignalTurn.None) throw new InvalidDataException($"{LegLabel(leg.Id)}의 {index + 1}차로 노면 방향을 선택하세요.");
+                if ((left || right || main) && marking != SignalTurn.Through)
+                    throw new InvalidDataException($"{LegLabel(leg.Id)}의 분기 표기는 직진 차로에 지정하세요.");
+                if (main && !left && !right)
+                    throw new InvalidDataException($"{LegLabel(leg.Id)}의 {index + 1}차로에서 주 직진과 함께 사용할 분기를 선택하세요.");
+                if (left || right) branches.Add(new(leg.Id, index + 1, left, right, main));
+                return new SignalLane(marking, Value(lane, 3), Value(lane, FiveLaneQueueColumn))
+                {
+                    BranchQueue = lane.Cells[FiveBranchQueueColumn].Tag as SignalBranchQueue,
+                };
+            }).ToArray();
+            SignalVolume Demand(int column, int busColumn) => new(Value(flow, column), Value(flow, column + 1), Value(flow, busColumn));
+            var branchLeft = Demand(8, 15);
+            var branchRight = Demand(10, 16);
+            var analyzeBranches = flow.Cells[7].Value is true;
+            if (!analyzeBranches && (!branchLeft.IsEmpty() || !branchRight.IsEmpty()))
+                throw new InvalidDataException($"{LegLabel(leg.Id)}에서 분기별 분석을 선택하세요.");
+            var rightMode = Cell(row, 11);
+            var dedicatedRight = rightMode == "우회전 전용신호";
+            var rightStorage = Cell(row, 13).Length == 0 ? 0 : Value(row, 13);
+            var islandStorage = Cell(row, 14).Length == 0 ? 0 : Value(row, 14);
+            var hasIsland = row.Cells[15].Value is true;
+            if (laneInput.Length == 0) throw new InvalidDataException($"{LegLabel(leg.Id)}의 차로를 입력하세요.");
+            var tail = laneInput[^1].Turns;
+            var shared = SignalTurn.Through | SignalTurn.Right;
+            double? auxiliaryLength = Cell(row, 16).Length == 0 ? null : Value(row, 16);
+            double? auxiliaryWidth = Cell(row, 17).Length == 0 ? null : Value(row, 17);
+            var auxiliaryQueue = Cell(row, 18).Length == 0 ? 0 : Value(row, 18);
+            SignalRightGeometry? rightGeometry = null;
+            if (auxiliaryLength.HasValue || hasIsland && tail.HasFlag(SignalTurn.Through))
+            {
+                if ((tail != SignalTurn.Through && tail != shared) ||
+                    branches.Any(mark => mark.From == leg.Id && mark.Lane == laneInput.Length))
+                    throw new InvalidDataException($"{LegLabel(leg.Id)} 우회전 부가차로·교통섬에 인접한 직진 또는 직·우 차로를 확인하세요.");
+                rightGeometry = new(rightStorage, islandStorage, auxiliaryLength, tail == SignalTurn.Through, auxiliaryQueue, auxiliaryWidth);
+                laneInput[^1] = laneInput[^1] with { Turns = shared };
+            }
+            else if (auxiliaryWidth.HasValue || auxiliaryQueue != 0)
+                throw new InvalidDataException($"{LegLabel(leg.Id)} 우회전 부가차로 길이를 입력하세요.");
+            return template.Approaches.Single(a => a.Direction == original.Direction) with
+            {
+                Direction = leg.Direction, Name = Cell(row, 1), Phf = Value(row, 3),
+                Grade = Value(row, 4), LeftRadius = Value(row, 5), OpposingLanes = Whole(row, 6),
+                RightTiming = rightGeometry is null && Cell(row, 7).Length == 0 && Cell(row, 8).Length == 0 ? null :
+                    new(Value(row, 7), Value(row, 8), rightGeometry?.StorageMetres ?? 0, rightGeometry),
+                ProhibitRightOnRed = rightMode == "적색 우회전 금지",
+                DedicatedRightSignal = dedicatedRight,
+                KhcsRightSignalGreen = dedicatedRight && Cell(row, 12).Length > 0 ? Value(row, 12) : null,
+                KhcsExclusiveRightStorage = rightGeometry is null && (rightStorage != 0 || islandStorage != 0 || hasIsland)
+                    ? new(rightStorage, islandStorage, hasIsland) : null,
+                GreenArrival = Cell(row, 9).Length == 0 ? null : Value(row, 9),
+                UpstreamSaturation = Cell(row, 10).Length == 0 ? null : Value(row, 10),
+                UnassignedInitialQueue = RemainingQueue(original.Direction, laneInput),
+                Lanes = laneInput, Left = Demand(1, 12), Through = Demand(3, 13), Right = Demand(5, 14),
+                BranchDemand = analyzeBranches ? new(branchLeft, branchRight) : null,
+            };
+        }).ToArray();
+        var assigned = fivePhases.Rows.Cast<DataGridViewRow>().Select(row => legs.SingleOrDefault(leg => LegLabel(leg.Id) == Cell(row, 1))
+            ?? throw new InvalidDataException("현시의 접근로를 선택하세요.")).ToArray();
+        var mainPhases = geometry.Phases.Where(phase => phase.BranchOnly == SignalThroughRoutes.None && !phase.RightOnly).ToDictionary(phase => phase.From);
+        var phases = fivePhases.Rows.Cast<DataGridViewRow>().Select((row, index) =>
+        {
+            var owner = assigned[index].Id;
+            var branchOnly = FiveBranchOnly(row);
+            var rightOnly = Cell(row, 9) == FiveRightOnlyMode;
+            var number = ((int Number, SignalStage Stage))row.Tag!;
+            var concurrent = ReadConcurrent(10);
+            var additional = new List<SignalBranchPhasePermission>();
+            for (var slot = 0; slot < legs.Length - 2; slot++)
+            {
+                var column = 16 + 6 * slot;
+                var branch = ReadConcurrent(column);
+                var left = ReadBranchWindows(row, column + 2);
+                var right = ReadBranchWindows(row, column + 4);
+                if (branch is not null)
+                    additional.Add(branch with { LeftWindows = left.Length == 0 ? null : left, RightWindows = right.Length == 0 ? null : right });
+                else if (left.Length + right.Length > 0)
+                    throw new InvalidDataException($"{index + 1}현시의 추가 분기 시간에 해당하는 접근로를 지정하세요.");
+            }
+            var phase = branchOnly == SignalThroughRoutes.None && !rightOnly
+                ? mainPhases[owner] with { Number = number.Number, ConcurrentBranch = concurrent }
+                : new SignalFilePhase(number.Number, owner, false, false, branchOnly, concurrent) { RightOnly = rightOnly };
+            return phase with { AdditionalConcurrentBranches = additional.Count == 0 ? null : additional.ToArray() };
+
+            SignalBranchPhasePermission? ReadConcurrent(int column)
+            {
+                var extraApproach = Cell(row, column);
+                var extraMode = Cell(row, column + 1);
+                if (extraApproach is "" or NoConcurrentBranch && extraMode is "" or NoConcurrentBranch) return null;
+                var extraLeg = legs.SingleOrDefault(leg => LegLabel(leg.Id) == extraApproach);
+                var routes = FivePhaseModes.FirstOrDefault(mode => mode.Text == extraMode).Routes;
+                if (extraLeg is null || routes == SignalThroughRoutes.None)
+                    throw new InvalidDataException($"{index + 1}현시의 동시 분기 접근로와 허용 이동을 함께 지정하세요.");
+                return new(extraLeg.Id, routes);
+            }
+        }).ToArray();
+        var mainOwners = phases.Where(phase => phase.BranchOnly == SignalThroughRoutes.None && !phase.RightOnly).Select(phase => phase.From).ToArray();
+        if (mainOwners.Length != legs.Length || mainOwners.Distinct().Count() != legs.Length)
+            throw new InvalidDataException("접근로별 본 현시를 한 번씩 지정하세요.");
+        var stages = fivePhases.Rows.Cast<DataGridViewRow>().Select((row, index) =>
+        {
+            var left = ReadBranchWindows(row, 5);
+            var right = ReadBranchWindows(row, 7);
+            var unserved = phases[index].KhcsUnservedMainBranches;
+            if (left.Length > 0) unserved &= ~SignalThroughRoutes.Left;
+            if (right.Length > 0) unserved &= ~SignalThroughRoutes.Right;
+            if (unserved != phases[index].KhcsUnservedMainBranches)
+                phases[index] = phases[index] with { KhcsUnservedMainBranches = unserved };
+            var concurrentLeft = ReadBranchWindows(row, 12);
+            var concurrentRight = ReadBranchWindows(row, 14);
+            var direction = assigned[index].Direction;
+            var mainRight = Cell(row, 9) == FiveMainWithRightMode ||
+                approaches.Single(a => a.Direction == direction).DedicatedRightSignal &&
+                !phases.Any(phase => phase.RightOnly && phase.From == assigned[index].Id);
+            return ((ValueTuple<int, SignalStage>)row.Tag!).Item2 with
+            {
+                Green = Value(row, 2), Yellow = Value(row, 3), AllRed = Value(row, 4),
+                ThroughLeftWindow = left.FirstOrDefault(), ThroughRightWindow = right.FirstOrDefault(),
+                AdditionalThroughLeftWindows = left.Length > 1 ? left[1..] : null,
+                AdditionalThroughRightWindows = right.Length > 1 ? right[1..] : null,
+                ConcurrentLeftWindows = concurrentLeft.Length > 0 ? concurrentLeft : null,
+                ConcurrentRightWindows = concurrentRight.Length > 0 ? concurrentRight : null,
+                Permissions = phases[index].RightOnly ? [new(direction, SignalTurn.Right)] : phases[index].BranchOnly == SignalThroughRoutes.None
+                    ? [new(direction, SignalTurn.Left | SignalTurn.Through | (mainRight ? SignalTurn.Right : SignalTurn.None))] : [],
+            };
+        }).ToArray();
+        return ReadBasic() with { Approaches = approaches, Stages = stages, FiveLegGeometry = geometry with
+            { Legs = legs, Branches = branches, Phases = phases, Movements = movements, GuidePaths = fiveGuidePaths } };
+    }
+}

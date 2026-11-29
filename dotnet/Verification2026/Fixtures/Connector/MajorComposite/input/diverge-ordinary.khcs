@@ -1,0 +1,23 @@
+﻿2026KHCS-CONNECTOR|v2
+SectionName=diverge
+RouteName=검증 노선
+Mode=0
+Type=1
+Arrange=0
+MainLane=2
+RampLane=0
+MainSpeed=120
+RampSpeed=80
+Accel=200
+AdjDist=501
+TargetLos=0
+Terrain=0
+Grade=0
+GradeLen=0
+PHF=0.9
+MainVol=6000
+MainHv=0,7,0
+RampVol=1440
+RampHv=0,50,0
+AdjVol=600
+AdjHv=0,0,0

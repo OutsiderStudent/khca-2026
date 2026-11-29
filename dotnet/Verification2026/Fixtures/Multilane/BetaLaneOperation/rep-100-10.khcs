@@ -1,0 +1,17 @@
+﻿2026KHCS
+다차로도로
+Name=rep-100-10
+Mode=0
+DesignSpeed=100
+LaneWidthIdx=1
+SideWidthIdx=2
+PHF=0.91
+Heavy=18
+FullGrade=0
+LaneNoI=10
+Volume=11500
+SignalDensity=0
+InOutDensity=0
+DDHV=0
+TargetLOSIdx=3
+CriticalGC=0.70
