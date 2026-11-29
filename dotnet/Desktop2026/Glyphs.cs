@@ -26,7 +26,7 @@ internal static class Glyphs
         ["refresh"] = p => { p.StartFigure(); p.AddArc(4, 4, 16, 16, 300, 270); Poly(p, false, 20, 4, 20, 9, 15, 9); },
         // Analyses
         ["signal"] = p => { Poly(p, true, 8, 2, 16, 2, 16, 22, 8, 22); Dot(p, 12, 7, 2); Dot(p, 12, 12, 2); Dot(p, 12, 17, 2); },
-        ["stop"] = p => Poly(p, true, 8, 3, 16, 3, 21, 8, 21, 16, 16, 21, 8, 21, 3, 16, 3, 8),
+        ["stop"] = p => { Poly(p, true, 8, 3, 16, 3, 21, 8, 21, 16, 16, 21, 8, 21, 3, 16, 3, 8); Line(p, 8, 12, 16, 12); },
         ["roundabout"] = p => { Dot(p, 12, 12, 8.5f); Dot(p, 12, 12, 3.5f); },
         ["highway"] = p => { Line(p, 7, 21, 10.5f, 3); Line(p, 17, 21, 13.5f, 3); Line(p, 12, 6, 12, 8.5f); Line(p, 12, 12, 12, 15); Line(p, 12, 18.5f, 12, 21); },
         ["ramp"] = p => { Line(p, 9, 21, 9, 3); p.StartFigure(); p.AddBezier(19, 21, 19, 14, 9, 14, 9, 8); },
@@ -86,12 +86,14 @@ internal static class Glyphs
     {
         if (string.IsNullOrEmpty(label)) return null;
         foreach (var (word, glyph) in QuantityWords)
-            if (label.Contains(word, StringComparison.Ordinal)) return glyph;
+            if (label.Contains(word, StringComparison.Ordinal)) return glyph.Length == 0 ? null : glyph;
         return null;
     }
 
     private static readonly (string Word, string Glyph)[] QuantityWords =
     [
+        // Factors are dimensionless even when their name contains a quantity ("첨두시간계수").
+        ("계수", ""), ("PHF", ""),
         ("서비스수준", "level"), ("교통량", "car"), ("보행", "walk"), ("자전거", "bike"), ("버스", "bus"), ("정류장", "bus"),
         ("정차", "bus"), ("탑승", "bus"), ("지체", "delay"), ("속도", "speed"), ("주기", "signal"), ("녹색", "signal"),
         ("황색", "signal"), ("현시", "signal"), ("신호", "signal"), ("일자", "calendar"), ("시간", "clock"), ("경사", "slope"),
@@ -111,7 +113,7 @@ internal static class Glyphs
         path.Transform(matrix);
         var smoothing = graphics.SmoothingMode;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var pen = new Pen(color, Math.Max(1f, 2f * scale)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var pen = new Pen(color, Math.Max(1.5f, 2f * scale)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         if (name == "run" && fillRun)
         {
             using var brush = new SolidBrush(color);
