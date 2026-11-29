@@ -1,0 +1,105 @@
+name: release
+
+# Builds the Windows x64 package for a version tag (v0.1.0, v0.1.0-beta.1, ...) and publishes it as a
+# release of the public distribution repository, which the program's update check reads.
+# Steps and the one-time token setup: docs/RELEASING.md.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '버전 (예: 0.1.0-beta.2). 수동 실행은 빌드와 아티팩트만 만들고 릴리스는 올리지 않습니다.'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  RELEASE_REPO: OutsiderStudent/khca-2026-releases
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: 버전 결정
+        id: version
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME.Substring(1) }
+          elseif ($env:INPUT_VERSION) { $v = $env:INPUT_VERSION.Trim() }
+          else { $v = "0.0.0-manual.$env:GITHUB_RUN_NUMBER" }
+          if ($v -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "버전 형식이 올바르지 않습니다: $v" }
+          "value=$v" >> $env:GITHUB_OUTPUT
+          "package=KHCA-2026-$v-win-x64.zip" >> $env:GITHUB_OUTPUT
+
+      - name: 수치·파일 왕복 검증
+        run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
+
+      - name: 배포용 빌드 (자체 포함, win-x64)
+        run: >-
+          dotnet publish dotnet/Desktop2026/Desktop2026.csproj -c Release -r win-x64 --self-contained true
+          -p:Version=${{ steps.version.outputs.value }} -p:DebugType=none -o artifacts/publish
+
+      - name: ZIP과 SHA-256
+        shell: pwsh
+        env:
+          PACKAGE: ${{ steps.version.outputs.package }}
+        run: |
+          if (-not (Test-Path artifacts/publish/KHCA-2026.exe)) { throw 'KHCA-2026.exe가 빌드 결과에 없습니다.' }
+          Compress-Archive -Path artifacts/publish/* -DestinationPath "artifacts/$env:PACKAGE"
+          $hash = (Get-FileHash "artifacts/$env:PACKAGE" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $env:PACKAGE" | Out-File -FilePath artifacts/SHA256SUMS.txt -Encoding ascii
+          Get-Content artifacts/SHA256SUMS.txt
+          "SHA-256: $hash" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KHCA-2026-${{ steps.version.outputs.value }}-win-x64
+          path: |
+            artifacts/${{ steps.version.outputs.package }}
+            artifacts/SHA256SUMS.txt
+          retention-days: 30
+          compression-level: 0
+
+      - name: 배포 저장소에 릴리스 올리기
+        if: github.ref_type == 'tag' && env.RELEASES_TOKEN != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          VERSION: ${{ steps.version.outputs.value }}
+          PACKAGE: ${{ steps.version.outputs.package }}
+        run: |
+          $notes = "docs/release-notes/$env:VERSION.md"
+          if (-not (Test-Path $notes)) {
+            $notes = 'artifacts/release-notes.md'
+            "KHCA 2026 $env:VERSION`n`n빌드 커밋: $env:GITHUB_SHA" | Out-File -FilePath $notes -Encoding utf8
+          }
+          $flags = @()
+          if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
+          gh release create "v$env:VERSION" "artifacts/$env:PACKAGE" artifacts/SHA256SUMS.txt `
+            --repo $env:RELEASE_REPO --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
+
+      - name: 릴리스를 올리지 않은 이유
+        if: github.ref_type == 'tag' && env.RELEASES_TOKEN == ''
+        shell: pwsh
+        run: |
+          "RELEASES_TOKEN 비밀값이 없어 배포 저장소에 올리지 않았습니다. 이 실행의 아티팩트를 직접 올리세요 (docs/RELEASING.md)." >> $env:GITHUB_STEP_SUMMARY
+          Write-Output '::warning::RELEASES_TOKEN 비밀값이 없어 배포 저장소에 릴리스를 올리지 않았습니다.'
