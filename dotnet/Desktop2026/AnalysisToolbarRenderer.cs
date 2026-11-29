@@ -8,6 +8,18 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
 
     internal ToolStripButton? Primary => primary;
 
+    // Soft accent shadow under the main command (reference: 0 2px 8px rgba(108,71,232,.35)).
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+    {
+        base.OnRenderToolStripBackground(e);
+        if (primary is not { Enabled: true, Placement: ToolStripItemPlacement.Main } ||
+            primary.GetCurrentParent() != e.ToolStrip) return;
+        var bounds = primary.Bounds;
+        bounds.Height -= 2;
+        DesktopTheme.DrawShadow(e.Graphics, bounds, bounds.Height / 2, DesktopTheme.Px(e.ToolStrip, 8),
+            DesktopTheme.Px(e.ToolStrip, 2), DesktopTheme.Accent, 89);
+    }
+
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
     {
         using var pen = new Pen(DesktopTheme.Border);

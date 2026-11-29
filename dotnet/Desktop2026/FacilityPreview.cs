@@ -22,7 +22,7 @@ internal sealed class FacilityPreview : UserControl
         Height = 264;
         BackColor = SystemColors.Window;
         Padding = new Padding(10, 6, 10, 6);
-        if (Program.KoreanFontFamily is { } family && Font.Name != family)
+        if (Program.UiFontFamily is { } family && Font.Name != family.Name)
         {
             koreanFont = new Font(family, Font.Size);
             Font = koreanFont;

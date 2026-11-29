@@ -1,4 +1,6 @@
+using System.Drawing.Text;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -8,7 +10,11 @@ internal static class Program
     internal const string ProductName = "KHCA 2026";
     internal const string OpenProjectFilter = ProductName + " 및 KHCS 분석 파일|*.khcm26;*.khcs";
     internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khcm26";
-    internal static string? KoreanFontFamily { get; } = FindKoreanFont();
+    // Program font (user decision 2026-11-29): NAVER NanumSquare, bundled as "KHCA Square" (Fonts/README.md).
+    // If it cannot be loaded, an installed Korean font is used as before.
+    private static readonly PrivateFontCollection BundledFonts = new();
+    internal static FontFamily? UiFontFamily { get; } = LoadBundledFont() ?? FindKoreanFont();
+    internal static string? KoreanFontFamily => UiFontFamily?.Name;
 
     // Program icon (design-references/icon). Null if the resource is missing, so windows keep the default icon.
     internal static Icon? AppIcon { get; } = LoadIcon();
@@ -19,19 +25,49 @@ internal static class Program
         return stream is null ? null : new Icon(stream);
     }
 
-    private static string? FindKoreanFont()
+    private static FontFamily? FindKoreanFont()
     {
         foreach (var name in new[] { "Malgun Gothic", "Noto Sans CJK KR" })
         {
             using var font = new Font(name, 9);
-            if (font.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return font.Name;
+            if (font.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return new FontFamily(name);
         }
         return null;
     }
 
+    // GDI+ (Font objects) reads the font from PrivateFontCollection; GDI (TextRenderer, native controls)
+    // from AddFontMemResourceEx. Both keep pointing at the memory, so it is never freed.
+    private static FontFamily? LoadBundledFont()
+    {
+        try
+        {
+            foreach (var name in new[] { "KHCASquare-Regular.ttf", "KHCASquare-Bold.ttf" })
+            {
+                using var stream = typeof(Program).Assembly.GetManifestResourceStream(name);
+                if (stream is null) return null;
+                var data = new byte[stream.Length];
+                stream.ReadExactly(data);
+                var memory = Marshal.AllocCoTaskMem(data.Length);
+                Marshal.Copy(data, 0, memory, data.Length);
+                BundledFonts.AddMemoryFont(memory, data.Length);
+                uint installed = 0;
+                AddFontMemResourceEx(memory, (uint)data.Length, IntPtr.Zero, ref installed);
+            }
+            return BundledFonts.Families.FirstOrDefault(family =>
+                family.Name == "KHCA Square" && family.IsStyleAvailable(FontStyle.Regular) && family.IsStyleAvailable(FontStyle.Bold));
+        }
+        catch (Exception error) when (error is ArgumentException or ExternalException or IOException or OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr AddFontMemResourceEx(IntPtr font, uint length, IntPtr reserved, ref uint fonts);
+
     internal static void ConfigureDefaultFont()
     {
-        if (KoreanFontFamily is { } family)
+        if (UiFontFamily is { } family)
             Application.SetDefaultFont(new Font(family, SystemFonts.MessageBoxFont!.SizeInPoints));
     }
 

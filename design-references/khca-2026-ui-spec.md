@@ -19,10 +19,11 @@
 | 색상 | 강조 `#6C47E8`, 강조 배경 `#EFEAFD`, 강조 글자 `#4B2FB8`, 글자 `#1B2430`, 보조 글자 `#5B6675`, 바탕 `#F4F5F7`, 카드·입력 `#FFFFFF`, 테두리 `#D5D9E0`, 입력 테두리 `#C5CBD4`, 구분선 `#E1E5EB`, 호버 `#F3F0FD`, 표 머리글 `#F9FAFB` | `DesktopTheme` |
 | 비활성 버튼 | 배경 `#EEF0F3`, 테두리 `#E1E5EB`, 글자 `#6F7885` | `DisabledFill`, `DisabledBorder`, `DisabledText` |
 | 모서리 | 버튼은 알약 모양(높이의 절반), 입력칸·드롭다운·카드·그룹 상자·목록 항목은 10px. 사용자가 2026-11-29에 캔버스 첫 줄 "분석 작업 화면"·"결과·보고서 화면"의 모양(보라색 알약 버튼)을 기준으로 지정해, 처음 적용했던 KHCA 시안의 6px에서 바꿨습니다. | `DesktopTheme.Radius`, `AnalysisToolbarRenderer`, `DesktopTheme.PaintButton` |
-| 그림자 | 없음. 카드는 1px 테두리만, 주 버튼은 강조색 채움만 씁니다. | |
+| 그림자 | 옅게(사용자 지정 2026-11-29). 주 버튼은 강조색 그림자(0 2px 8px, 35%), 결과 카드·핵심 수치 카드·그룹 카드는 회색 그림자(투명도 약 10% 내외). | `DesktopTheme.DrawShadow` |
 | 주 버튼 | 강조색 채움, 흰색 굵은 글자. 화면마다 하나(시작 화면은 "새 분석", 분석 화면은 "분석 실행"). | `AnalysisToolbarRenderer` |
 | 크기 | 도구 모음 48px, 버튼과 입력칸 32px, 목록 항목 32px, 탭 36px에 아래 3px 강조선, 카드 안쪽 여백 14×16px, 표 칸 여백 7×10px | |
 | 왼쪽 목록 | 폭 220px, 좁은 창에서는 56px. 그룹 제목은 11px 보조색 일반 굵기이고 상자 없이 글자만 씁니다. 선택 항목은 `#EFEAFD` 배경에 강조 글자·굵게, 왼쪽 막대는 없습니다. | `NavigationWidth`, `WorkspaceWindow.DrawNavigationItem` |
+| 글꼴 | 나눔스퀘어(실행파일 내장, 가족 이름 `KHCA Square`). 캔버스의 Noto Sans KR·맑은 고딕 대신 사용자가 지정(2026-11-29). | `Program.LoadBundledFont`, `Fonts/` |
 | 글자 | 본문 13px, 화면 제목 18px 굵게, 시작 화면 제목 16px 굵게, 라벨 12px 보조색 | `DesktopTheme.StyleTitle` |
 | 서비스수준 표시 | 표 안에서는 6px 모서리, 굵은 글자, 등급 색 배경 | `DesktopTheme.GradeColor` |
 

@@ -14,3 +14,4 @@
 *.csv       -text
 
 *.png       binary
+*.ttf binary

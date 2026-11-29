@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 // its grade colour.
 internal sealed class KeyFigures : Control
 {
-    private const int CardHeight = 82, RowHeight = 46, RowGap = 8, Arrow = 24, WideMinimum = 520;
+    private const int CardHeight = 86, RowHeight = 46, RowGap = 8, Arrow = 24, WideMinimum = 520;
     private readonly (string Label, string Unit, string Value)[] figures;
     private readonly MotionClock motion;
     private readonly Font valueFont, rowValueFont, unitFont;
@@ -90,11 +90,16 @@ internal sealed class KeyFigures : Control
         {
             var (label, unit, value) = figures[i];
             var progress = motion.At(600, i * DesktopTheme.Stagger, MotionClock.Spring);
+            // Leave a few pixels around each card for its light shadow.
+            var shade = DesktopTheme.Px(this, 4);
             var bounds = wide
-                ? new Rectangle(i * (cardWidth + arrow), 0, cardWidth, Height - 1)
-                : new Rectangle(0, i * (rowHeight + gap), Width - 1, rowHeight);
+                ? new Rectangle(i * (cardWidth + arrow) + 1, 1, cardWidth - 2, Height - shade - 1)
+                : new Rectangle(1, i * (rowHeight + gap), Width - 3, rowHeight - 2);
             bounds.Offset(0, (int)(DesktopTheme.Px(this, 12) * (1 - progress)));
             var fade = (Color c) => DesktopTheme.Blend(background, c, progress);
+            if (custom)
+                DesktopTheme.DrawShadow(e.Graphics, bounds, radius, DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 1),
+                    DesktopTheme.Text, (int)(26 * Math.Clamp(progress, 0, 1)));
             DesktopTheme.Round(e.Graphics, bounds, radius, fade(surface), fade(border));
 
             var grade = DesktopTheme.GradeColor(value);

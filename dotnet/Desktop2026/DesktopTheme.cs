@@ -115,7 +115,9 @@ internal static class DesktopTheme
     {
         using (var fill = new SolidBrush(group.Parent?.BackColor ?? Background))
             graphics.FillRectangle(fill, group.ClientRectangle);
-        var card = new Rectangle(0, 0, group.Width - 1, group.Height - 1);
+        // The card stays inside the group box, so its light shadow takes the bottom few pixels.
+        var card = new Rectangle(1, 0, group.Width - 3, group.Height - 1 - Px(group, 3));
+        DrawShadow(graphics, card, Px(group, Radius), Px(group, 3), Px(group, 1), Text, 22);
         Round(graphics, card, Px(group, Radius), Surface, Border);
         if (group.Text.Length == 0) return;
         var inset = Px(group, 10);
