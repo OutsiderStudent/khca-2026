@@ -35,7 +35,8 @@ internal sealed class WorkspaceWindow : Form
     private readonly Panel summaryHost = new() { Dock = DockStyle.Right };
     private readonly ToolStrip idleTools = new() { GripStyle = ToolStripGripStyle.Hidden };
     private readonly StatusStrip idleStatus = new() { Dock = DockStyle.Fill };
-    private readonly ToolStripMenuItem fileMenu = new("파일"), analysisMenu = new("분석"), resultMenu = new("결과");
+    private readonly ToolStripMenuItem fileMenu = new("파일"), analysisMenu = new("분석"), resultMenu = new("결과"),
+        helpMenu = new("도움말");
     private readonly MotionClock navigationMotion;
     private readonly SplitContainer layout;
     private readonly ResultSidebar sidebar;
@@ -136,7 +137,8 @@ internal sealed class WorkspaceWindow : Form
         var menu = new MenuStrip { Dock = DockStyle.Fill, AutoSize = false, AccessibleName = "주 메뉴", Font = Font };
         if (DesktopTheme.CustomColors) menu.BackColor = DesktopTheme.Surface;
         menu.Items.AddRange([new ToolStripLabel(Program.ProductName) { Margin = new Padding(12, 0, 10, 0), Font = header.Font },
-            fileMenu, analysisMenu, resultMenu]);
+            fileMenu, analysisMenu, resultMenu, helpMenu]);
+        BuildHelpMenu();
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
             item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || (item.Text ?? "").Contains("KHCS") && (item.Text ?? "").Contains("내보내기"));
         fileMenu.DropDownOpening += (_, _) => AddRecentMenu();
@@ -220,7 +222,11 @@ internal sealed class WorkspaceWindow : Form
         SizeChanged += (_, _) => ResizeNavigation();
         content.ClientSizeChanged += (_, _) => SizeAnalysis();
         layout.Panel2.SizeChanged += (_, _) => UpdateSidebar();
-        Shown += (_, _) => navigationMotion.Start(500);
+        Shown += (_, _) =>
+        {
+            navigationMotion.Start(500);
+            UpdateFlow.CheckOnStartup(this);
+        };
         UpdateSidebar();
     }
 
@@ -306,6 +312,54 @@ internal sealed class WorkspaceWindow : Form
             return;
         }
         owner.Start(file);
+    }
+
+    private void BuildHelpMenu()
+    {
+        var check = new ToolStripMenuItem("업데이트 확인");
+        check.Click += async (_, _) =>
+        {
+            check.Enabled = false;
+            try { await UpdateFlow.CheckNow(this); }
+            finally { if (!IsDisposed) check.Enabled = true; }
+        };
+        var automatic = new ToolStripMenuItem("시작할 때 업데이트 확인")
+        {
+            CheckOnClick = true, Checked = AppSettings.CheckUpdatesOnStart,
+        };
+        automatic.CheckedChanged += (_, _) => AppSettings.CheckUpdatesOnStart = automatic.Checked;
+        var releases = new ToolStripMenuItem("배포 페이지 열기");
+        releases.Click += (_, _) => UpdateFlow.OpenPage(UpdateService.ReleasesPage);
+        var about = new ToolStripMenuItem("버전 정보");
+        about.Click += (_, _) => MessageBox.Show(this,
+            $"{Program.ProductName} {UpdateService.Current}\n2026 도로용량편람 준용\n.NET {Environment.Version}\n\n업데이트: {UpdateService.ReleasesPage}",
+            Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        helpMenu.DropDownItems.AddRange([check, automatic, releases, new ToolStripSeparator(), about]);
+    }
+
+    // Closing asks about unsaved input in every analysis. Only when the window really closes does the
+    // installer start; it waits for this process to exit before copying files.
+    internal void InstallUpdateAndClose(PreparedUpdate update)
+    {
+        FormClosedEventHandler? launch = null;
+        launch = (_, _) =>
+        {
+            FormClosed -= launch!;
+            try
+            {
+                UpdateService.LaunchInstaller(update);
+            }
+            catch (UpdateException error)
+            {
+                MessageBox.Show(error.Message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
+        FormClosed += launch;
+        Close();
+        if (IsDisposed) return;
+        FormClosed -= launch;
+        MessageBox.Show(this, "창을 닫지 않아 업데이트를 설치하지 않았습니다. 도움말 > 업데이트 확인으로 다시 설치할 수 있습니다.",
+            Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private ToolStripItem? FindExport() => ActiveAnalysis is { } active && chrome[active].Toolbar is { } toolbar

@@ -6,6 +6,8 @@
     <AssemblyTitle>KHCA 2026</AssemblyTitle>
     <Product>KHCA 2026</Product>
     <Description>Korea Highway Capacity Analyzer</Description>
+    <!-- Local builds are "-dev" and never check for updates. Release builds get -p:Version from the tag (docs/RELEASING.md). -->
+    <Version>0.1.0-dev</Version>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
