@@ -285,6 +285,8 @@ internal static class DesktopTheme
         if (column is DataGridViewComboBoxColumn combo)
         {
             combo.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
+            // Keep the value clear of the chevron drawn at the right of the cell.
+            combo.DefaultCellStyle.Padding = new Padding(0, 0, Px(grid, 18), 0);
             combo.FlatStyle = FlatStyle.Flat;
         }
         FitHeaderHeight(grid);
