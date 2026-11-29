@@ -110,6 +110,7 @@ internal sealed class WorkspaceWindow : Form
         sidebar = new ResultSidebar { Dock = DockStyle.Fill };
         sidebar.ExportRequested += (_, _) => FindExport()?.PerformClick();
         summaryHost.Controls.Add(sidebar);
+        AutoHideScroll.Attach(sidebar);
         summaryHost.Visible = false;
         layout.Panel1.Padding = new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
         navigation.ShowNodeToolTips = true;
@@ -204,6 +205,7 @@ internal sealed class WorkspaceWindow : Form
         };
         layout.Panel1.Controls.Add(navigation);
         layout.Panel1.Controls.Add(header);
+        AutoHideScroll.Attach(navigation);
         layout.Panel2.Controls.Add(content);
         layout.Panel2.Controls.Add(summaryHost);
         var emptyHint = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
@@ -643,6 +645,7 @@ internal sealed class WorkspaceWindow : Form
         }
         DesktopTheme.Apply(analysis);
         DesktopTheme.StretchFieldGrids(analysis);
+        AutoHideScroll.Wrap(analysis);
         var entry = new AnalysisChrome(analysis);
         chrome.Add(analysis, entry);
         if (entry.Toolbar is { } toolbar)
