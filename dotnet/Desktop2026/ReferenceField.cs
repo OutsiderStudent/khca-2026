@@ -8,6 +8,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     private readonly Label caption = new() { Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
     private readonly FieldFrame frame;
     private readonly Control editor;
+    private string? glyph;
 
     internal ReferenceField(string label, Control editor, int index)
     {
@@ -18,8 +19,14 @@ internal sealed class ReferenceField : TableLayoutPanel
         RowCount = 2;
         Margin = new Padding(0, 0, 12, 12);
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, 34)));
         caption.Margin = new Padding(1, 0, 0, 4);
+        caption.Paint += (_, e) =>
+        {
+            if (glyph is null || !DesktopTheme.CustomColors) return;
+            var size = DesktopTheme.Px(caption, 14);
+            Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.Accent);
+        };
         if (DesktopTheme.CustomColors) caption.ForeColor = DesktopTheme.Muted;
         frame = new FieldFrame(editor, index * DesktopTheme.Stagger) { Dock = DockStyle.Fill, Margin = Padding.Empty };
         Controls.Add(caption, 0, 0);
@@ -33,6 +40,10 @@ internal sealed class ReferenceField : TableLayoutPanel
         var unit = start >= 0 && label.EndsWith(')') ? label[(start + 2)..^1] : "";
         if (!Units.Contains(unit)) unit = "";
         caption.Text = unit.Length == 0 ? label : label[..start];
+        // Key quantities (traffic volume, speed, width, time...) get a small pictogram before the caption.
+        glyph = DesktopTheme.CustomColors && editor is not CheckBox ? Glyphs.ForQuantity(label) : null;
+        caption.Padding = new Padding(glyph is null ? 0 : DesktopTheme.Px(caption, 19), 0, 0, 0);
+        caption.Invalidate();
         editor.AccessibleName = editor is CheckBox ? editor.Text : label;
         frame.Unit = unit;
     }

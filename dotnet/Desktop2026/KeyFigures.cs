@@ -101,7 +101,8 @@ internal sealed class KeyFigures : Control
             if (wide)
             {
                 var top = new Rectangle(bounds.X + inset, bounds.Y + DesktopTheme.Px(this, 12), bounds.Width - inset * 2, Font.Height + 2);
-                TextRenderer.DrawText(e.Graphics, label, Font, top, fade(muted), Flags);
+                var labelBox = WithGlyph(e.Graphics, label, top, fade(DesktopTheme.Accent));
+                TextRenderer.DrawText(e.Graphics, label, Font, labelBox, fade(muted), Flags);
                 var line = new Rectangle(top.X, top.Bottom + DesktopTheme.Px(this, 4), top.Width, bounds.Bottom - top.Bottom - DesktopTheme.Px(this, 12));
                 DrawValue(e.Graphics, value, unit, grade, valueFont, line, false, fade, ink, muted, radius);
                 if (i < figures.Length - 1)
@@ -114,10 +115,21 @@ internal sealed class KeyFigures : Control
             else
             {
                 var text = new Rectangle(bounds.X + inset, bounds.Y, bounds.Width - inset * 2, bounds.Height);
-                TextRenderer.DrawText(e.Graphics, $"{i + 1}. {label}", Font, text, fade(muted), Flags | TextFormatFlags.VerticalCenter);
+                var labelBox = WithGlyph(e.Graphics, label, text, fade(DesktopTheme.Accent));
+                TextRenderer.DrawText(e.Graphics, $"{i + 1}. {label}", Font, labelBox, fade(muted), Flags | TextFormatFlags.VerticalCenter);
                 DrawValue(e.Graphics, value, unit, grade, rowValueFont, text, true, fade, ink, muted, radius);
             }
         }
+    }
+
+    // Pictogram for the quantity (volume, delay, density, LOS) before its label; returns the space left for text.
+    private Rectangle WithGlyph(Graphics graphics, string label, Rectangle box, Color ink)
+    {
+        if (!DesktopTheme.CustomColors || Glyphs.ForQuantity(label) is not { } glyph) return box;
+        var size = DesktopTheme.Px(this, 15);
+        Glyphs.Draw(graphics, glyph, new RectangleF(box.X, box.Y + (box.Height - size) / 2f, size, size), ink);
+        var shift = size + DesktopTheme.Px(this, 6);
+        return new Rectangle(box.X + shift, box.Y, Math.Max(1, box.Width - shift), box.Height);
     }
 
     private const TextFormatFlags Flags = TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;

@@ -65,6 +65,16 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             if (item is ToolStripSeparator) continue;
             item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
             item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
+            var primaryItem = strip.Renderer is AnalysisToolbarRenderer { Primary: { } main } && item == main;
+            if (Glyphs.ForCommand(item.Text) is { } glyph && item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton)
+            {
+                var size = DesktopTheme.Px(strip, 16);
+                strip.ImageScalingSize = new Size(size, size);
+                item.Image = Glyphs.Bitmap(glyph, size, primaryItem ? Color.White : DesktopTheme.Muted);
+                item.ImageScaling = ToolStripItemImageScaling.None;
+                item.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+                item.TextImageRelation = TextImageRelation.ImageBeforeText;
+            }
             if (strip.Renderer is not AnalysisToolbarRenderer renderer) continue;
             renderer.motion.Add(item, new ButtonMotion(item));
             // The main command is bold in the canvas. Set the font before layout so the button is measured with it.

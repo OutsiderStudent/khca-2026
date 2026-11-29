@@ -427,6 +427,8 @@ internal sealed class WorkspaceWindow : Form
     {
         var item = new ToolStripMenuItem(source.Text) { Enabled = source.Enabled, Font = source.Owner?.Font ?? source.Font,
             ShortcutKeyDisplayString = ShortcutHint(source.Text) };
+        if (DesktopTheme.CustomColors && Glyphs.ForCommand(source.Text) is { } glyph)
+            item.Image = Glyphs.Bitmap(glyph, (source.Owner?.DeviceDpi ?? 96) * 16 / 96, DesktopTheme.Muted);
         if (source is ToolStripDropDownItem { HasDropDownItems: true } dropDown)
         {
             foreach (ToolStripItem child in dropDown.DropDownItems)
@@ -603,6 +605,23 @@ internal sealed class WorkspaceWindow : Form
         textBounds.X += DesktopTheme.Px(navigation, compactNavigation ? 2 : group ? 10 : 20);
         textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
         var text = compactNavigation ? ShortName(node) : node.Text;
+        if (!group && Glyphs.ForAnalysis(node.Name) is { } glyph)
+        {
+            var size = DesktopTheme.Px(navigation, compactNavigation ? 20 : 17);
+            var ink = selected ? DesktopTheme.Accent : DesktopTheme.Muted;
+            if (compactNavigation)
+            {
+                // The narrow list shows the pictogram alone; the name is in the tooltip and accessible name.
+                Glyphs.Draw(e.Graphics, glyph, new RectangleF(bounds.X + (bounds.Width - size) / 2f, bounds.Y + (bounds.Height - size) / 2f, size, size), ink);
+                text = "";
+            }
+            else
+            {
+                Glyphs.Draw(e.Graphics, glyph, new RectangleF(textBounds.X, bounds.Y + (bounds.Height - size) / 2f, size, size), ink);
+                textBounds.X += size + DesktopTheme.Px(navigation, 9);
+                textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
+            }
+        }
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
             (compactNavigation ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
         if (group)
