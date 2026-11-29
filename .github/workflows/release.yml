@@ -1,8 +1,7 @@
 name: release
 
 # Builds the Windows x64 package for a version tag (v0.1.0, v0.1.0-beta.1, ...) and publishes it as a
-# release of the public distribution repository, which the program's update check reads.
-# Steps and the one-time token setup: docs/RELEASING.md.
+# release of this repository, which the program's update check reads. Steps: docs/RELEASING.md.
 on:
   push:
     tags: ['v*']
@@ -22,14 +21,13 @@ concurrency:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  RELEASE_REPO: OutsiderStudent/khca-2026-releases
 
 jobs:
   package:
     runs-on: windows-latest
     timeout-minutes: 40
-    env:
-      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -79,11 +77,11 @@ jobs:
           retention-days: 30
           compression-level: 0
 
-      - name: 배포 저장소에 릴리스 올리기
-        if: github.ref_type == 'tag' && env.RELEASES_TOKEN != ''
+      - name: 릴리스 올리기
+        if: github.ref_type == 'tag'
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.value }}
           PACKAGE: ${{ steps.version.outputs.package }}
         run: |
@@ -95,11 +93,5 @@ jobs:
           $flags = @()
           if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
           gh release create "v$env:VERSION" "artifacts/$env:PACKAGE" artifacts/SHA256SUMS.txt `
-            --repo $env:RELEASE_REPO --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
+            --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
 
-      - name: 릴리스를 올리지 않은 이유
-        if: github.ref_type == 'tag' && env.RELEASES_TOKEN == ''
-        shell: pwsh
-        run: |
-          "RELEASES_TOKEN 비밀값이 없어 배포 저장소에 올리지 않았습니다. 이 실행의 아티팩트를 직접 올리세요 (docs/RELEASING.md)." >> $env:GITHUB_STEP_SUMMARY
-          Write-Output '::warning::RELEASES_TOKEN 비밀값이 없어 배포 저장소에 릴리스를 올리지 않았습니다.'

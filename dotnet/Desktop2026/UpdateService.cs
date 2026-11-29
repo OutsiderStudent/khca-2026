@@ -10,14 +10,14 @@ using System.Text.RegularExpressions;
 
 namespace Khcm.Desktop;
 
-// Finds, downloads and installs new versions published as GitHub releases of the public
-// distribution repository (docs/RELEASING.md). A release must carry the program as
+// Finds, downloads and installs new versions published as GitHub releases of this (public)
+// repository (docs/RELEASING.md). A release must carry the program as
 // "KHCA-2026-<version>-win-x64.zip" (the publish folder at the root of the ZIP) and a
 // "SHA256SUMS.txt" listing that ZIP. The checksum guards against a broken download; it does not
 // prove who built the file, because both come from the same release.
 internal static class UpdateService
 {
-    internal const string Owner = "OutsiderStudent", Repository = "khca-2026-releases";
+    internal const string Owner = "OutsiderStudent", Repository = "khca-2026";
     internal const string ExecutableName = "KHCA-2026.exe";
     private const string ChecksumName = "SHA256SUMS.txt";
 

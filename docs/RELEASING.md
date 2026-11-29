@@ -1,8 +1,8 @@
 # 배포 절차
 
-KHCA 2026 실행파일은 소스 저장소에 커밋하지 않습니다. 공개 배포 전용 저장소 [`OutsiderStudent/khca-2026-releases`](https://github.com/OutsiderStudent/khca-2026-releases)의 GitHub 릴리스로 올리고, 프로그램은 그 릴리스를 읽어 업데이트합니다.
+KHCA 2026 실행파일은 저장소에 커밋하지 않습니다. 이 저장소 [`OutsiderStudent/khca-2026`](https://github.com/OutsiderStudent/khca-2026/releases)의 GitHub 릴리스로 올리고, 프로그램은 그 릴리스를 읽어 업데이트합니다.
 
-실행파일에는 편람 기준값이 들어 있습니다. 편람 재사용 권리 확인이 끝나지 않은 상태에서 공개 배포하기로 한 사용자 결정(2026-11-29)은 [현재 상태](PROJECT-STATUS.md)에 있습니다. 소스 저장소는 비공개로 유지합니다.
+저장소는 공개입니다. 소스와 실행파일에 편람 기준값이 들어 있고, 편람 재사용 권리 확인이 끝나지 않은 상태에서 공개하기로 한 사용자 결정(2026-11-29)은 [현재 상태](PROJECT-STATUS.md)에 있습니다.
 
 ## 릴리스 만들기
 
@@ -15,8 +15,7 @@ KHCA 2026 실행파일은 소스 저장소에 커밋하지 않습니다. 공개 
    git push origin v0.1.0-beta.2
    ```
 
-4. `release` 워크플로가 실행됩니다. 수치·파일 왕복 검증, 자체 포함 게시(win-x64), ZIP과 `SHA256SUMS.txt` 생성, 아티팩트 업로드를 하고, `RELEASES_TOKEN` 비밀값이 있으면 배포 저장소에 릴리스를 만듭니다.
-5. 비밀값이 없으면 워크플로 요약에 경고가 남습니다. 이때는 실행 화면의 아티팩트에서 ZIP과 `SHA256SUMS.txt`를 내려받아 배포 저장소에 같은 태그 이름으로 릴리스를 만들고 두 파일을 올립니다.
+4. `release` 워크플로가 실행됩니다. 수치·파일 왕복 검증, 자체 포함 게시(win-x64), ZIP과 `SHA256SUMS.txt` 생성, 아티팩트 업로드를 하고, 워크플로의 기본 토큰으로 이 저장소에 릴리스를 만듭니다. 별도 비밀값은 필요 없습니다.
 
 수동 실행(`workflow_dispatch`)은 빌드와 아티팩트만 만들고 릴리스는 올리지 않습니다. 시험용 빌드를 받을 때 씁니다.
 
@@ -36,21 +35,11 @@ KHCA 2026 실행파일은 소스 저장소에 커밋하지 않습니다. 공개 
 
 둘 중 하나라도 없거나 이름이 다르면 프로그램은 그 릴리스를 업데이트로 제안하지 않습니다.
 
-## 비밀값 `RELEASES_TOKEN` 설정 (한 번만)
-
-소스 저장소의 워크플로가 다른 저장소에 릴리스를 만들려면 토큰이 필요합니다.
-
-1. GitHub `Settings > Developer settings > Personal access tokens > Fine-grained tokens`에서 새 토큰을 만듭니다.
-2. `Repository access`는 `Only select repositories`로 `khca-2026-releases`만 고릅니다.
-3. `Permissions > Repository permissions > Contents`를 `Read and write`로 둡니다. 다른 권한은 필요 없습니다.
-4. 소스 저장소 `khca-2026`의 `Settings > Secrets and variables > Actions`에서 `RELEASES_TOKEN` 이름으로 저장합니다.
-5. 토큰에는 만료일이 있습니다. 만료되면 4번을 다시 합니다.
-
 ## 프로그램 쪽 동작
 
 | 단계 | 동작 |
 | --- | --- |
-| 확인 | 시작하고 2.5초 뒤 GitHub API(`/repos/OutsiderStudent/khca-2026-releases/releases`)를 읽어 지금보다 높은 버전을 찾습니다. 실패해도 알리지 않습니다. 도움말 > 업데이트 확인은 결과와 오류를 알립니다. 도움말 > 시작할 때 업데이트 확인으로 끌 수 있습니다(`%AppData%\KHCA 2026\settings.ini`의 `update.check`). |
+| 확인 | 시작하고 2.5초 뒤 GitHub API(`/repos/OutsiderStudent/khca-2026/releases`)를 읽어 지금보다 높은 버전을 찾습니다. 실패해도 알리지 않습니다. 도움말 > 업데이트 확인은 결과와 오류를 알립니다. 도움말 > 시작할 때 업데이트 확인으로 끌 수 있습니다(`%AppData%\KHCA 2026\settings.ini`의 `update.check`). |
 | 알림 | 새 버전과 변경 내용을 보여 주고 지금 업데이트할지 묻습니다. 프로그램 폴더에 쓸 수 없으면 배포 페이지를 열지 묻습니다. |
 | 내려받기 | `%LocalAppData%\KHCA 2026\update\<버전>\`에 받아 SHA-256을 확인하고 풉니다. 취소할 수 있습니다. |
 | 설치 | 창을 닫으며 저장하지 않은 입력을 묻습니다. 창이 닫히면 `apply-update.cmd`가 프로그램이 끝나기를 최대 60초 기다린 뒤 `robocopy`로 새 파일을 덮어쓰고 프로그램을 다시 실행합니다. 기록은 `%LocalAppData%\KHCA 2026\update.log`에 남습니다. 예전 버전에만 있던 파일은 지우지 않습니다. |
@@ -58,5 +47,5 @@ KHCA 2026 실행파일은 소스 저장소에 커밋하지 않습니다. 공개 
 ## 제한
 
 - 코드 서명이 없습니다. 브라우저로 처음 받은 ZIP은 SmartScreen 경고가 날 수 있습니다. 프로그램이 직접 받은 업데이트에는 인터넷 영역 표시가 붙지 않습니다.
-- SHA-256은 같은 릴리스에서 받으므로 내려받기 손상만 막습니다. 배포 저장소에 쓸 수 있는 사람이 올린 파일은 그대로 설치됩니다.
+- SHA-256은 같은 릴리스에서 받으므로 내려받기 손상만 막습니다. 저장소에 쓸 수 있는 사람이 올린 파일은 그대로 설치됩니다.
 - 회사 방화벽이 `api.github.com`이나 `objects.githubusercontent.com`을 막으면 확인과 내려받기가 실패합니다. 프록시는 Windows 설정과 로그인 정보를 씁니다.
