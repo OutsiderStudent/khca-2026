@@ -152,6 +152,7 @@ internal sealed class UpdateProgressForm : Form
     internal UpdateProgressForm(ReleaseVersion version)
     {
         Text = $"{Program.ProductName} 업데이트";
+        if (Program.AppIcon is { } icon) Icon = icon;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         ControlBox = false;
         ShowInTaskbar = false;

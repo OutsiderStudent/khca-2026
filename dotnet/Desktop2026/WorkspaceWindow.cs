@@ -77,6 +77,7 @@ internal sealed class WorkspaceWindow : Form
     internal WorkspaceWindow(AnalysisWindows windows)
     {
         owner = windows;
+        if (Program.AppIcon is { } icon) Icon = icon;
         expandedNavigationWidth = DesktopTheme.Px(this, DesktopTheme.NavigationWidth);
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
