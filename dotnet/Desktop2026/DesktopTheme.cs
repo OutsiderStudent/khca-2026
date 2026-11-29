@@ -143,6 +143,11 @@ internal static class DesktopTheme
                 break;
             case DataGridView grid:
                 grid.EnableHeadersVisualStyles = false;
+                // The 3D frame reads as a thick black box on the light page; the white table edge is enough.
+                grid.BorderStyle = BorderStyle.None;
+                // Result tables use row rules only, like the canvas; input tables keep their cell grid for editing.
+                if (grid.ReadOnly) grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+                grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
                 grid.BackgroundColor = Surface;
                 grid.GridColor = Divider;
                 grid.ForeColor = Text;
