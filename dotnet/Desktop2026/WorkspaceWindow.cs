@@ -39,6 +39,7 @@ internal sealed class WorkspaceWindow : Form
     private readonly MotionClock navigationMotion;
     private readonly SplitContainer layout;
     private readonly ResultSidebar sidebar;
+    private readonly AnalysisWindows owner;
     private TreeNode? hovered;
     private Font? navigationBold;
     private bool switching, compactNavigation;
@@ -48,12 +49,23 @@ internal sealed class WorkspaceWindow : Form
 
     internal WorkspaceWindow(AnalysisWindows windows)
     {
+        owner = windows;
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
         ClientSize = new Size(Math.Min(1440, workArea.Width - 24), Math.Min(900, workArea.Height - 54));
         MinimumSize = new Size(800, 600);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
+
+        // Analysis windows that accept dropped files keep their own handlers. Everywhere else
+        // (start page, navigation, windows without drop support) the workspace opens the file
+        // in the analysis that matches its type.
+        AllowDrop = true;
+        DragEnter += (_, e) => e.Effect = DroppedProject(e.Data) is null ? DragDropEffects.None : DragDropEffects.Copy;
+        DragDrop += (_, e) =>
+        {
+            if (DroppedProject(e.Data) is { } file) owner.Start(file);
+        };
 
         layout = new SplitContainer
         {
@@ -109,6 +121,7 @@ internal sealed class WorkspaceWindow : Form
         idleTools.Items.AddRange([start, open]);
         if (DesktopTheme.CustomColors) idleTools.Renderer = new AnalysisToolbarRenderer(start);
         AnalysisToolbarRenderer.Prepare(idleTools);
+        AddShortcutHints(idleTools);
         idleStatus.SizingGrip = false;
         idleStatus.Items.AddRange([new ToolStripStatusLabel("준비됨"), new ToolStripStatusLabel("2026 도로용량편람")]);
         if (DesktopTheme.CustomColors) idleStatus.BackColor = DesktopTheme.Surface;
@@ -164,7 +177,8 @@ internal sealed class WorkspaceWindow : Form
         emptyHint.Controls.Add(startTitle, 0, 1);
         emptyHint.Controls.Add(new Label
         {
-            Text = "왼쪽 목록에서 분석 유형을 선택하거나 분석 파일을 여세요.", AutoSize = true, Anchor = AnchorStyles.None,
+            Text = "왼쪽 목록에서 분석 유형을 선택하거나 분석 파일을 여세요 (Ctrl+O).\n파일을 이 창에 끌어놓아도 됩니다.",
+            AutoSize = true, Anchor = AnchorStyles.None, TextAlign = ContentAlignment.TopCenter,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
         }, 0, 2);
         emptyPage.Controls.Add(emptyHint);
@@ -225,7 +239,8 @@ internal sealed class WorkspaceWindow : Form
 
     private static ToolStripMenuItem MenuItem(ToolStripItem source)
     {
-        var item = new ToolStripMenuItem(source.Text) { Enabled = source.Enabled, Font = source.Font };
+        var item = new ToolStripMenuItem(source.Text) { Enabled = source.Enabled, Font = source.Font,
+            ShortcutKeyDisplayString = ShortcutHint(source.Text) };
         if (source is ToolStripDropDownItem { HasDropDownItems: true } dropDown)
         {
             foreach (ToolStripItem child in dropDown.DropDownItems)
@@ -284,8 +299,61 @@ internal sealed class WorkspaceWindow : Form
             command.PerformClick();
             return true;
         }
+        // Open and save work the same way in every analysis. The unsignalized intersection
+        // window already handles its own shortcuts above, so it is excluded here.
+        if (ShortcutCommand(keyData) is { } name && ActiveAnalysis is not UnsignalizedWindow &&
+            FindCommand(name) is { Enabled: true } item)
+        {
+            item.PerformClick();
+            return true;
+        }
         return base.ProcessCmdKey(ref msg, keyData);
     }
+
+    private static string? ShortcutCommand(Keys keyData) => keyData switch
+    {
+        Keys.Control | Keys.O => "파일 열기",
+        Keys.Control | Keys.S => "저장",
+        Keys.Control | Keys.Shift | Keys.S => "다른 이름으로 저장",
+        _ => null,
+    };
+
+    private static string? ShortcutHint(string? text) => text switch
+    {
+        "파일 열기" => "Ctrl+O",
+        "저장" => "Ctrl+S",
+        "다른 이름으로 저장" => "Ctrl+Shift+S",
+        _ => null,
+    };
+
+    // Shows the shortcut in the tooltip unless the window already wrote its own tooltip.
+    private static void AddShortcutHints(ToolStrip toolbar)
+    {
+        foreach (ToolStripItem item in toolbar.Items)
+            if (ShortcutHint(item.Text) is { } hint && item.ToolTipText == item.Text)
+                item.ToolTipText = $"{item.Text} ({hint})";
+    }
+
+    private ToolStripItem? FindCommand(string text)
+    {
+        var toolbar = ActiveAnalysis is { } active ? chrome[active].Toolbar : idleTools;
+        return toolbar is null ? null : Find(toolbar.Items, text);
+
+        static ToolStripItem? Find(ToolStripItemCollection items, string target)
+        {
+            foreach (ToolStripItem candidate in items)
+            {
+                if (candidate.Available && candidate.Text == target) return candidate;
+                if (candidate is ToolStripDropDownItem { HasDropDownItems: true } menu &&
+                    Find(menu.DropDownItems, target) is { } nested) return nested;
+            }
+            return null;
+        }
+    }
+
+    private static string? DroppedProject(IDataObject? data) =>
+        data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
+        Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs" ? files[0] : null;
 
     private void Mount(Form? analysis)
     {
@@ -391,6 +459,7 @@ internal sealed class WorkspaceWindow : Form
             Detach(toolbar);
             toolbar.Font = Font;
             AnalysisToolbarRenderer.Prepare(toolbar);
+            AddShortcutHints(toolbar);
             if (FindCsv(toolbar) is { } csv) csv.EnabledChanged += UpdateActiveSidebar;
         }
         if (entry.Status is { } status)
