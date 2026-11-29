@@ -177,30 +177,56 @@ internal static class DesktopTheme
 
         }
 
+        NativeChrome.Attach(root);
         foreach (Control child in root.Controls) Apply(child);
         // Result tables and field collections can be rebuilt when an analysis runs.
         root.ControlAdded += (_, e) => { if (e.Control is { } child) Apply(child); };
     }
+
+    // WM_QUERYUISTATE: focus rectangles are hidden until the user presses a key in the window.
+    private static bool ShowKeyboardCues(this Control control) =>
+        control.IsHandleCreated && ((int)SendMessage(control.Handle, 0x0129, IntPtr.Zero, IntPtr.Zero) & 0x1) == 0;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     private static void Invalidate(object? sender, EventArgs e) => ((Control)sender!).Invalidate();
 
     private static void DrawTab(object? sender, DrawItemEventArgs e)
     {
         var tabs = (TabControl)sender!;
-        var selected = tabs.SelectedIndex == e.Index;
-        var bounds = tabs.GetTabRect(e.Index);
-        using var background = new SolidBrush(selected ? Surface : Background);
-        e.Graphics.FillRectangle(background, bounds);
-        var label = tabs.TabPages[e.Index].Text;
-        TextRenderer.DrawText(e.Graphics, label, tabs.Font, bounds, selected ? AccentText : Text,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        PaintTab(e.Graphics, tabs, e.Index, tabs.Parent?.BackColor ?? Background);
+    }
+
+    // Flat tab: page-coloured when idle, accent text and a 3px accent bar when selected (canvas "탭").
+    internal static void PaintTab(Graphics graphics, TabControl tabs, int index, Color background)
+    {
+        if (index < 0 || index >= tabs.TabCount) return;
+        var selected = tabs.SelectedIndex == index;
+        var bounds = tabs.GetTabRect(index);
+        using (var fill = new SolidBrush(background))
+            graphics.FillRectangle(fill, bounds);
+        var label = tabs.TabPages[index].Text;
+        TextRenderer.DrawText(graphics, label, selected ? Bold(tabs) : tabs.Font, bounds, selected ? AccentText : Text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+            TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         if (selected)
         {
             using var indicator = new SolidBrush(Accent);
-            e.Graphics.FillRectangle(indicator, bounds.X, bounds.Bottom - Px(tabs, 3), bounds.Width, Px(tabs, 3));
+            graphics.FillRectangle(indicator, bounds.X, bounds.Bottom - Px(tabs, 3), bounds.Width, Px(tabs, 3));
         }
-        if (selected && tabs.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -4, -5));
+        if (selected && tabs.Focused && tabs.ShowKeyboardCues())
+            Round(graphics, Rectangle.Inflate(bounds, -3, -4), Px(tabs, Radius), Color.Transparent, Accent, Px(tabs, 2));
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Font> BoldFonts = new();
+
+    private static Font Bold(Control control) => BoldFonts.GetValue(control, owner =>
+    {
+        var font = new Font(owner.Font, FontStyle.Bold);
+        owner.Disposed += (_, _) => font.Dispose();
+        return font;
+    });
 
     private static void FormatGrade(object? sender, DataGridViewCellFormattingEventArgs e)
     {
