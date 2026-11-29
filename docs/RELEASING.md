@@ -15,6 +15,8 @@ KHCA 2026 실행파일은 저장소에 커밋하지 않습니다. 이 저장소 
    git push origin v0.1.0-beta.2
    ```
 
+   Git이 없으면 GitHub 웹에서 `Releases > Draft a new release`를 열고, `Choose a tag`에 새 태그 이름(`v0.1.0-beta.2`)을 입력해 만든 뒤 `Target`에 배포할 브랜치를 고르고 `Publish release`를 눌러도 됩니다. 태그가 생기면서 같은 워크플로가 실행되고, 이미 있는 릴리스에 ZIP과 `SHA256SUMS.txt`를 올리고 제목과 내용을 채웁니다.
+
 4. `release` 워크플로가 실행됩니다. 수치·파일 왕복 검증, 자체 포함 게시(win-x64), ZIP과 `SHA256SUMS.txt` 생성, 아티팩트 업로드를 하고, 워크플로의 기본 토큰으로 이 저장소에 릴리스를 만듭니다. 별도 비밀값은 필요 없습니다.
 
 수동 실행(`workflow_dispatch`)은 빌드와 아티팩트만 만들고 릴리스는 올리지 않습니다. 시험용 빌드를 받을 때 씁니다.
