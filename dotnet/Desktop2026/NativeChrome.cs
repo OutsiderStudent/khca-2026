@@ -68,6 +68,14 @@ internal static class NativeChrome
     // Drop-down list rows: taller, inset text, accent tint for the highlighted row instead of system blue.
     private static void StyleList(ComboBox combo)
     {
+        // Short choices were cut to "1차…" in narrow free-standing combos: widen them to the longest choice,
+        // and let every open list be as wide as its longest row.
+        var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
+            .DefaultIfEmpty(0).Max();
+        combo.DropDownWidth = Math.Max(combo.DropDownWidth, widest + DesktopTheme.Px(combo, 28));
+        var stretched = combo.Dock != DockStyle.None || (combo.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
+        if (combo.DropDownStyle == ComboBoxStyle.DropDownList && !stretched && combo.Parent?.Parent is not ReferenceField)
+            combo.Width = Math.Max(combo.Width, widest + DesktopTheme.Px(combo, 40));
         if (combo.DrawMode != DrawMode.Normal) return;
         combo.DrawMode = DrawMode.OwnerDrawVariable;
         combo.MeasureItem += (_, e) => { if (e.Index >= 0) e.ItemHeight = DesktopTheme.Px(combo, 26); };

@@ -198,6 +198,15 @@ internal static class DesktopTheme
                 grid.DefaultCellStyle.SelectionBackColor = AccentTint;
                 grid.DefaultCellStyle.SelectionForeColor = AccentText;
                 grid.CellFormatting += FormatGrade;
+                // Table look (user request 2026-11-29): taller rows, centred values, headers that break before
+                // their unit, flat row numbers, drop-down cells without the boxed Windows button.
+                grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, Px(grid, 30));
+                foreach (DataGridViewRow row in grid.Rows) if (row.Height < Px(grid, 30)) row.Height = Px(grid, 30);
+                foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
+                grid.ColumnAdded += (_, e) => StyleColumn(grid, e.Column);
+                grid.CellPainting += PaintGridCell;
+                grid.CurrentCellChanged += (_, _) => grid.InvalidateColumn(-1);
+                FitHeaderHeight(grid);
                 break;
             case StatusStrip status:
                 status.BackColor = Surface;
@@ -263,6 +272,80 @@ internal static class DesktopTheme
         owner.Disposed += (_, _) => font.Dispose();
         return font;
     });
+
+    private static void StyleColumn(DataGridView grid, DataGridViewColumn column)
+    {
+        // Names in the first column read left to right; numbers, choices and marks are centred.
+        if (column.DisplayIndex > 0 && column.DefaultCellStyle.Alignment == DataGridViewContentAlignment.NotSet)
+            column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        if (column is DataGridViewComboBoxColumn combo)
+        {
+            combo.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
+            combo.FlatStyle = FlatStyle.Flat;
+        }
+        FitHeaderHeight(grid);
+    }
+
+    private static void FitHeaderHeight(DataGridView grid)
+    {
+        if (grid.ColumnHeadersHeightSizeMode == DataGridViewColumnHeadersHeightSizeMode.AutoSize) return;
+        var lines = grid.Columns.Cast<DataGridViewColumn>().Any(column => SplitHeader(grid, column.HeaderText, column.Width).Contains('\n')) ? 2 : 1;
+        var height = grid.Font.Height * lines + Px(grid, 14);
+        if (grid.ColumnHeadersHeight < height) grid.ColumnHeadersHeight = height;
+    }
+
+    // "횡단보행자 (인/시)" breaks before the unit when it does not fit, instead of inside the brackets.
+    private static string SplitHeader(DataGridView grid, string text, int width)
+    {
+        var open = text.LastIndexOf(" (", StringComparison.Ordinal);
+        if (open <= 0 || TextRenderer.MeasureText(text, grid.Font).Width <= width - Px(grid, 12)) return text;
+        return text[..open] + "\n" + text[(open + 1)..];
+    }
+
+    private static void PaintGridCell(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        var grid = (DataGridView)sender!;
+        if (e.Graphics is null) return;
+        var bounds = e.CellBounds;
+        if (e.RowIndex == -1 || e.ColumnIndex == -1 && e.RowIndex >= 0)
+        {
+            var header = e.RowIndex == -1;
+            var current = !header && grid.CurrentCell?.RowIndex == e.RowIndex;
+            using (var fill = new SolidBrush(current ? AccentTint : HeaderFill))
+                e.Graphics.FillRectangle(fill, bounds);
+            using (var rule = new Pen(header ? Border : Divider))
+                e.Graphics.DrawLine(rule, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
+            using (var divider = new Pen(Divider))
+                e.Graphics.DrawLine(divider, bounds.Right - 1, bounds.Top + (header ? Px(grid, 6) : 0), bounds.Right - 1, bounds.Bottom - (header ? Px(grid, 6) : 1));
+            if (current)
+            {
+                using var bar = new SolidBrush(Accent);
+                e.Graphics.FillRectangle(bar, bounds.Left, bounds.Top, Px(grid, 3), bounds.Height);
+            }
+            var text = header
+                ? e.ColumnIndex >= 0 ? SplitHeader(grid, grid.Columns[e.ColumnIndex].HeaderText, bounds.Width) : ""
+                : e.FormattedValue?.ToString() ?? grid.Rows[e.RowIndex].HeaderCell.Value?.ToString() ?? "";
+            var box = Rectangle.Inflate(bounds, -Px(grid, 4), 0);
+            TextRenderer.DrawText(e.Graphics, text, grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font, box,
+                current ? AccentText : Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            e.Handled = true;
+            return;
+        }
+        if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex] is DataGridViewComboBoxColumn)
+        {
+            // Value as text with a thin chevron at the right; the list opens when the cell is edited.
+            e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+            var half = Px(grid, 4);
+            var center = new Point(bounds.Right - Px(grid, 12), bounds.Top + bounds.Height / 2);
+            using var pen = new Pen(grid.Columns[e.ColumnIndex].ReadOnly ? DisabledText : Muted, Math.Max(1.2f, Px(grid, 1) * 1.4f));
+            var smoothing = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.DrawLines(pen, new Point[] { new(center.X - half, center.Y - half / 2), new(center.X, center.Y + half / 2), new(center.X + half, center.Y - half / 2) });
+            e.Graphics.SmoothingMode = smoothing;
+            e.Handled = true;
+        }
+    }
 
     private static void FormatGrade(object? sender, DataGridViewCellFormattingEventArgs e)
     {
