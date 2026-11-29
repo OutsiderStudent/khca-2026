@@ -30,9 +30,15 @@ internal static class NativeChrome
                 break;
             case UpDownBase spin:
                 HideSpinButtons(spin);
+                if (spin.BorderStyle != BorderStyle.None) _ = new SpinBorderPainter(spin);
+                break;
+            // Grid cells keep the grid's own editing box.
+            case TextBox box when box.BorderStyle != BorderStyle.None && box is not DataGridViewTextBoxEditingControl:
+                _ = new FrameBorderPainter(box);
                 break;
             case DateTimePicker picker when !picker.ShowUpDown:
                 _ = new DatePainter(picker);
+                _ = new FrameBorderPainter(picker);
                 break;
             // Grid cells keep the grid's own editing combo.
             case ComboBox combo when combo.DropDownStyle != ComboBoxStyle.Simple && combo is not DataGridViewComboBoxEditingControl:
@@ -129,6 +135,74 @@ internal static class NativeChrome
             if (button.Width > 0) DrawChevron(graphics, combo, button, combo.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText);
         }
     }
+
+    // Replaces the black sunken border (non-client area) of text boxes and date pickers with a light grey
+    // line, accent while focused. Inside a ReferenceField the field frame already draws the border, so the
+    // native one is painted in the field colour and disappears.
+    private sealed class FrameBorderPainter : NativeWindow
+    {
+        private const int WM_NCPAINT = 0x0085, WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008, WM_MOUSEMOVE = 0x0200, WM_MOUSELEAVE = 0x02A3;
+        private readonly Control control;
+
+        internal FrameBorderPainter(Control control)
+        {
+            this.control = control;
+            control.HandleCreated += (_, _) => { if (Handle == IntPtr.Zero) AssignHandle(control.Handle); };
+            control.HandleDestroyed += (_, _) => { if (Handle != IntPtr.Zero) ReleaseHandle(); };
+            control.EnabledChanged += (_, _) => Paint();
+            if (control.IsHandleCreated) AssignHandle(control.Handle);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg is WM_NCPAINT or WM_PAINT or WM_SETFOCUS or WM_KILLFOCUS or WM_MOUSEMOVE or WM_MOUSELEAVE) Paint();
+        }
+
+        private void Paint()
+        {
+            if (!control.IsHandleCreated || !GetWindowRect(control.Handle, out var window)) return;
+            var width = window.Right - window.Left;
+            var height = window.Bottom - window.Top;
+            var edge = Math.Max(0, (width - control.ClientSize.Width) / 2);
+            if (edge == 0 || width < 4 || height < 4) return;
+            var framed = control.Parent?.Parent is ReferenceField;
+            var inside = control.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
+            var line = framed ? inside : !control.Enabled ? DesktopTheme.DisabledBorder : control.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            var dc = GetWindowDC(control.Handle);
+            if (dc == IntPtr.Zero) return;
+            try
+            {
+                using var graphics = Graphics.FromHdc(dc);
+                using var outer = new Pen(line);
+                using var inner = new Pen(inside);
+                graphics.DrawRectangle(outer, 0, 0, width - 1, height - 1);
+                for (var i = 1; i < edge; i++) graphics.DrawRectangle(inner, i, i, width - 1 - 2 * i, height - 1 - 2 * i);
+            }
+            finally
+            {
+                ReleaseDC(control.Handle, dc);
+            }
+        }
+    }
+
+    // Numeric boxes outside a field frame draw their own border in the client area; repaint it light grey.
+    private sealed class SpinBorderPainter(UpDownBase spin) : Painter(spin)
+    {
+        protected override void PaintOver()
+        {
+            using var graphics = Graphics.FromHwnd(spin.Handle);
+            var line = !spin.Enabled ? DesktopTheme.DisabledBorder : spin.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            using var outer = new Pen(line);
+            using var inner = new Pen(spin.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill);
+            graphics.DrawRectangle(outer, 0, 0, spin.Width - 1, spin.Height - 1);
+            if (spin.BorderStyle == BorderStyle.Fixed3D) graphics.DrawRectangle(inner, 1, 1, spin.Width - 3, spin.Height - 3);
+        }
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetWindowDC(IntPtr window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out RECT rect);
 
     private static void DrawChevron(Graphics graphics, Control owner, Rectangle area, Color ink)
     {

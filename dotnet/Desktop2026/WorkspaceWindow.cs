@@ -25,6 +25,16 @@ internal sealed class WorkspaceWindow : Form
             }
         }
 
+        // Native double buffering for the owner-drawn rows (TVS_EX_DOUBLEBUFFER), so hover changes do not flicker.
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            SendMessage(Handle, 0x112C, (IntPtr)0x0004, (IntPtr)0x0004);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
         // True once the user has used the keyboard in this window (Windows hides focus cues for mouse use).
         internal bool KeyboardCues => ShowFocusCues;
 
@@ -125,10 +135,12 @@ internal sealed class WorkspaceWindow : Form
             {
                 var node = navigation.GetNodeAt(18, e.Y);
                 if (hovered == node) return;
+                // Repaint only the two rows that change; repainting the whole list made it flicker.
+                InvalidateNode(hovered);
                 hovered = node;
-                navigation.Invalidate();
+                InvalidateNode(hovered);
             };
-            navigation.MouseLeave += (_, _) => { hovered = null; navigation.Invalidate(); };
+            navigation.MouseLeave += (_, _) => { var old = hovered; hovered = null; InvalidateNode(old); };
             navigationBold = new Font(navigation.Font, FontStyle.Bold);
             navigationGroup = new Font(navigation.Font.FontFamily, Math.Max(8f, navigation.Font.SizeInPoints - 1));
         }
@@ -158,7 +170,11 @@ internal sealed class WorkspaceWindow : Form
         if (DesktopTheme.CustomColors) idleStatus.BackColor = DesktopTheme.Surface;
 
         var menu = new MenuStrip { Dock = DockStyle.Fill, AutoSize = false, AccessibleName = "주 메뉴", Font = Font };
-        if (DesktopTheme.CustomColors) menu.BackColor = DesktopTheme.Surface;
+        if (DesktopTheme.CustomColors)
+        {
+            menu.BackColor = DesktopTheme.Surface;
+            menu.Renderer = new MenuRenderer();
+        }
         menu.Items.AddRange([new ToolStripLabel(Program.ProductName) { Margin = new Padding(12, 0, 10, 0), Font = header.Font },
             fileMenu, analysisMenu, resultMenu, helpMenu]);
         BuildHelpMenu();
@@ -557,6 +573,13 @@ internal sealed class WorkspaceWindow : Form
         internal ToolStrip? Toolbar { get; } = DesktopTheme.Descendants(form).OfType<ToolStrip>().FirstOrDefault(strip => strip is not StatusStrip);
         internal StatusStrip? Status { get; } = DesktopTheme.Descendants(form).OfType<StatusStrip>().FirstOrDefault();
         internal TabControl? Tabs { get; } = DesktopTheme.Descendants(form).OfType<TabControl>().FirstOrDefault();
+    }
+
+    private void InvalidateNode(TreeNode? node)
+    {
+        if (node is null || !navigation.IsHandleCreated) return;
+        var bounds = node.Bounds;
+        navigation.Invalidate(new Rectangle(0, bounds.Top, navigation.ClientSize.Width, bounds.Height));
     }
 
     // Used only by UiSnapshot (CI screen check).

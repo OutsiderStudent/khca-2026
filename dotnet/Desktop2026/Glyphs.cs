@@ -25,7 +25,7 @@ internal static class Glyphs
         ["tune"] = p => { Line(p, 4, 6, 20, 6); Line(p, 4, 12, 20, 12); Line(p, 4, 18, 20, 18); Dot(p, 9, 6, 2); Dot(p, 15, 12, 2); Dot(p, 7, 18, 2); },
         ["refresh"] = p => { p.StartFigure(); p.AddArc(4, 4, 16, 16, 300, 270); Poly(p, false, 20, 4, 20, 9, 15, 9); },
         // Analyses
-        ["signal"] = p => { Poly(p, true, 8, 2, 16, 2, 16, 22, 8, 22); Dot(p, 12, 7, 2); Dot(p, 12, 12, 2); Dot(p, 12, 17, 2); },
+        ["signal"] = p => { p.StartFigure(); p.AddArc(7.5f, 2, 9, 9, 180, 180); p.AddLine(16.5f, 6.5f, 16.5f, 17.5f); p.AddArc(7.5f, 13, 9, 9, 0, 180); p.CloseFigure(); },
         ["stop"] = p => { Poly(p, true, 8, 3, 16, 3, 21, 8, 21, 16, 16, 21, 8, 21, 3, 16, 3, 8); Line(p, 8, 12, 16, 12); },
         ["roundabout"] = p => { Dot(p, 12, 12, 8.5f); Dot(p, 12, 12, 3.5f); },
         ["highway"] = p => { Line(p, 7, 21, 10.5f, 3); Line(p, 17, 21, 13.5f, 3); Line(p, 12, 6, 12, 8.5f); Line(p, 12, 12, 12, 15); Line(p, 12, 18.5f, 12, 21); },
@@ -37,7 +37,9 @@ internal static class Glyphs
         ["arterial"] = p => { Poly(p, false, 3, 21, 3, 9, 9, 9, 9, 21); Poly(p, false, 9, 21, 9, 4, 16, 4, 16, 21); Poly(p, false, 16, 21, 16, 12, 21, 12, 21, 21); Line(p, 2, 21, 22, 21); },
         ["diamond"] = p => { Poly(p, true, 12, 4, 20, 12, 12, 20, 4, 12); Line(p, 12, 2, 12, 22); },
         ["bus"] = p => { Poly(p, true, 5, 3, 19, 3, 19, 18, 5, 18); Line(p, 5, 10, 19, 10); Dot(p, 8.5f, 20, 1.5f); Dot(p, 15.5f, 20, 1.5f); },
-        ["walk"] = p => { Dot(p, 12, 4, 2); Line(p, 12, 7, 12, 14); Line(p, 12, 14, 8, 21); Line(p, 12, 14, 16, 21); Line(p, 7, 10, 17, 10); },
+        // A person walking to the right: head, leaning body, swinging arms, one leg forward and one back.
+        ["walk"] = p => { Dot(p, 13.5f, 4, 2); Line(p, 12.8f, 7.5f, 11, 13.5f); Poly(p, false, 12.3f, 9, 15.5f, 12); Poly(p, false, 12.3f, 9, 8.8f, 11.5f);
+            Poly(p, false, 11, 13.5f, 14, 17, 15.5f, 21); Poly(p, false, 11, 13.5f, 9.5f, 17.5f, 7, 21); },
         ["bike"] = p => { Dot(p, 6, 16, 4); Dot(p, 18, 16, 4); Poly(p, false, 6, 16, 10, 8, 16, 8, 18, 16); Line(p, 10, 8, 12, 16); Line(p, 9, 6, 12, 6); },
         // Inputs and results
         ["car"] = p => { Poly(p, true, 3, 13, 6, 7, 18, 7, 21, 13, 21, 17, 3, 17); Line(p, 3, 13, 21, 13); Dot(p, 7.5f, 17, 2); Dot(p, 16.5f, 17, 2); },
@@ -114,6 +116,21 @@ internal static class Glyphs
         var smoothing = graphics.SmoothingMode;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var pen = new Pen(color, Math.Max(1.5f, 2f * scale)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        if (name == "signal")
+        {
+            // Three-colour signal head: the housing in the given colour, red, amber and green lamps.
+            graphics.DrawPath(pen, path);
+            foreach (var (y, lamp) in new[] { (7f, Color.FromArgb(0xE5, 0x48, 0x4D)), (12f, Color.FromArgb(0xF2, 0xB4, 0x16)), (17f, Color.FromArgb(0x2F, 0xA3, 0x6B)) })
+            {
+                using var brush = new SolidBrush(lamp);
+                var r = 2.3f * scale;
+                var cx = bounds.X + (bounds.Width - 24 * scale) / 2 + 12 * scale;
+                var cy = bounds.Y + (bounds.Height - 24 * scale) / 2 + y * scale;
+                graphics.FillEllipse(brush, cx - r, cy - r, 2 * r, 2 * r);
+            }
+            graphics.SmoothingMode = smoothing;
+            return;
+        }
         if (name == "run" && fillRun)
         {
             using var brush = new SolidBrush(color);
