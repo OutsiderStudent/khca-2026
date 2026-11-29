@@ -1,6 +1,6 @@
 # KHCA 2026 Claude 인계
 
-기존 프로젝트 루트는 `/workspace/khcm`입니다. 인계 ZIP을 푼 뒤에는 `dotnet/Desktop2026`이 보이는 폴더를 루트로 엽니다. 기존 경로에서 `git rev-parse --show-toplevel`과 `git log -1 --oneline`은 저장소를 찾지 못했습니다. 확인 가능한 브랜치와 마지막 커밋은 없습니다.
+기존 프로젝트 루트는 `/workspace/khcm`입니다. 인계 ZIP을 푼 뒤에는 `dotnet/Desktop2026`이 보이는 폴더를 루트로 엽니다. 당시 원본 경로는 Git 저장소로 인식되지 않았습니다. 인계 ZIP을 기준으로 만든 이 저장소의 첫 커밋은 `f5698ed`입니다. 공동 작업 규칙은 [AGENTS.md](AGENTS.md), 최신 검증 상태는 [현재 상태](docs/PROJECT-STATUS.md)를 확인합니다.
 
 ## 구성
 
