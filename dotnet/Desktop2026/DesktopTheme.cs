@@ -7,7 +7,8 @@ namespace Khcm.Desktop;
 internal static class DesktopTheme
 {
     internal const int MenuHeight = 32, ToolbarHeight = 48, StatusHeight = 28;
-    internal const int NavigationWidth = 250, SummaryWidth = 340, Radius = 10;
+    // Radius and widths follow design-references/khca-2026-ui-spec.md (2026-11-29 canvas): flat 6px shapes.
+    internal const int NavigationWidth = 220, SummaryWidth = 340, Radius = 6;
     internal const int Stagger = 60;
     internal static readonly Color Accent = Color.FromArgb(0x6C, 0x47, 0xE8);
     internal static readonly Color AccentTint = Color.FromArgb(0xEF, 0xEA, 0xFD);
@@ -20,6 +21,10 @@ internal static class DesktopTheme
     internal static readonly Color InputBorder = Color.FromArgb(0xC5, 0xCB, 0xD4);
     internal static readonly Color Divider = Color.FromArgb(0xE1, 0xE5, 0xEB);
     internal static readonly Color Hover = Color.FromArgb(0xF3, 0xF0, 0xFD);
+    internal static readonly Color HeaderFill = Color.FromArgb(0xF9, 0xFA, 0xFB);
+    internal static readonly Color DisabledFill = Color.FromArgb(0xEE, 0xF0, 0xF3);
+    internal static readonly Color DisabledBorder = Divider;
+    internal static readonly Color DisabledText = Color.FromArgb(0x6F, 0x78, 0x85);
     internal static bool CustomColors => !SystemInformation.HighContrast;
     internal static int Px(Control control, int pixels) => control.LogicalToDeviceUnits(pixels);
 
@@ -84,9 +89,10 @@ internal static class DesktopTheme
         return path;
     }
 
-    internal static void StyleTitle(Label label)
+    // Analysis headings are 18px (13.5pt) bold in the canvas; the start page title is 16px (12pt).
+    internal static void StyleTitle(Label label, float points = 13.5f)
     {
-        var font = new Font(label.Font.FontFamily, 15, FontStyle.Bold);
+        var font = new Font(label.Font.FontFamily, points, FontStyle.Bold);
         label.Font = font;
         label.Padding = new Padding(14, 8, 8, 5);
         if (CustomColors) label.ForeColor = Text;
@@ -126,7 +132,7 @@ internal static class DesktopTheme
                 grid.BackgroundColor = Surface;
                 grid.GridColor = Divider;
                 grid.ForeColor = Text;
-                grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(0xF9, 0xFA, 0xFB);
+                grid.ColumnHeadersDefaultCellStyle.BackColor = HeaderFill;
                 grid.ColumnHeadersDefaultCellStyle.ForeColor = Muted;
                 grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = AccentTint;
                 grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = AccentText;

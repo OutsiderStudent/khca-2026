@@ -41,7 +41,7 @@ internal sealed class WorkspaceWindow : Form
     private readonly ResultSidebar sidebar;
     private readonly AnalysisWindows owner;
     private TreeNode? hovered;
-    private Font? navigationBold;
+    private Font? navigationBold, navigationGroup;
     private bool switching, compactNavigation;
     private int expandedNavigationWidth = DesktopTheme.NavigationWidth;
 
@@ -100,6 +100,7 @@ internal sealed class WorkspaceWindow : Form
             };
             navigation.MouseLeave += (_, _) => { hovered = null; navigation.Invalidate(); };
             navigationBold = new Font(navigation.Font, FontStyle.Bold);
+            navigationGroup = new Font(navigation.Font.FontFamily, Math.Max(8f, navigation.Font.SizeInPoints - 1));
         }
 
         var header = new Label
@@ -181,7 +182,7 @@ internal sealed class WorkspaceWindow : Form
         emptyHint.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         emptyHint.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         var startTitle = new Label { Text = "분석을 시작하세요", AutoSize = true, Anchor = AnchorStyles.None };
-        DesktopTheme.StyleTitle(startTitle);
+        DesktopTheme.StyleTitle(startTitle, 12);
         emptyHint.Controls.Add(startTitle, 0, 1);
         emptyHint.Controls.Add(new Label
         {
@@ -247,7 +248,7 @@ internal sealed class WorkspaceWindow : Form
 
     private static ToolStripMenuItem MenuItem(ToolStripItem source)
     {
-        var item = new ToolStripMenuItem(source.Text) { Enabled = source.Enabled, Font = source.Font,
+        var item = new ToolStripMenuItem(source.Text) { Enabled = source.Enabled, Font = source.Owner?.Font ?? source.Font,
             ShortcutKeyDisplayString = ShortcutHint(source.Text) };
         if (source is ToolStripDropDownItem { HasDropDownItems: true } dropDown)
         {
@@ -398,39 +399,37 @@ internal sealed class WorkspaceWindow : Form
             (1 - navigationMotion.At(500, 0, MotionClock.Sheet)));
         var bounds = new Rectangle(1 + offset, e.Bounds.Y + 1,
             Math.Max(1, navigation.ClientSize.Width - 4), e.Bounds.Height - 2);
-        var radius = DesktopTheme.Px(navigation, DesktopTheme.Radius);
-        if (group)
+        if (group && compactNavigation)
         {
-            var heading = Rectangle.Inflate(bounds, 0, -DesktopTheme.Px(navigation, 3));
-            var fill = node == hovered ? DesktopTheme.Hover : DesktopTheme.Background;
-            DesktopTheme.Round(e.Graphics, heading, radius, fill, DesktopTheme.Divider);
+            // The narrow list drops group headings and keeps a short divider between groups.
+            using var divider = new Pen(DesktopTheme.Divider);
+            var middle = bounds.Top + bounds.Height / 2;
+            var inset = DesktopTheme.Px(navigation, 14);
+            e.Graphics.DrawLine(divider, bounds.Left + inset, middle, bounds.Right - inset, middle);
+            return;
         }
-        else
+
+        if (!group && (selected || node == hovered))
         {
-            var railWidth = DesktopTheme.Px(navigation, selected ? 3 : 1);
-            var railX = bounds.Left + DesktopTheme.Px(navigation, compactNavigation ? 3 : 12);
-            var rail = new Rectangle(railX, bounds.Top + DesktopTheme.Px(navigation, 5),
-                railWidth, Math.Max(1, bounds.Height - DesktopTheme.Px(navigation, 10)));
-            if (selected || node == hovered)
-            {
-                var fill = selected ? DesktopTheme.AccentTint : DesktopTheme.Hover;
-                DesktopTheme.Round(e.Graphics, bounds, radius, fill, fill);
-            }
-            if (selected || !compactNavigation)
-            {
-                using var brush = new SolidBrush(selected ? DesktopTheme.Accent : DesktopTheme.Divider);
-                e.Graphics.FillRectangle(brush, rail);
-            }
+            var fill = selected ? DesktopTheme.AccentTint : DesktopTheme.Hover;
+            DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(navigation, DesktopTheme.Radius), fill, fill);
         }
 
         var textBounds = bounds;
-        textBounds.X += DesktopTheme.Px(navigation, compactNavigation ? 2 : group ? 10 : 25);
+        textBounds.X += DesktopTheme.Px(navigation, compactNavigation ? 2 : group ? 10 : 20);
         textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
         var text = compactNavigation ? ShortName(node) : node.Text;
-        TextRenderer.DrawText(e.Graphics, text, (group || selected ? navigationBold : null) ?? navigation.Font,
-            textBounds, selected ? DesktopTheme.AccentText : DesktopTheme.Text,
-            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
-            (compactNavigation ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left));
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
+            (compactNavigation ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
+        if (group)
+        {
+            // Group headings are small muted labels that sit just above their items.
+            textBounds.Height = Math.Max(1, textBounds.Height - DesktopTheme.Px(navigation, 4));
+            flags = (flags & ~TextFormatFlags.VerticalCenter) | TextFormatFlags.Bottom;
+        }
+        var font = group ? navigationGroup : selected ? navigationBold : null;
+        TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
+            group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text, flags);
         if (navigation.Focused && node == navigation.SelectedNode)
             ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -3, -2));
     }
@@ -547,6 +546,7 @@ internal sealed class WorkspaceWindow : Form
         {
             navigationMotion.Dispose();
             navigationBold?.Dispose();
+            navigationGroup?.Dispose();
         }
         base.Dispose(disposing);
     }

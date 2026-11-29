@@ -85,8 +85,7 @@ internal sealed class AnalysisPresentation
             bounds.Inflate(-(int)(Width * .03 * (1 - progress)), -(int)(Height * .03 * (1 - progress)));
             bounds.Offset(0, (int)(DesktopTheme.Px(this, 16) * (1 - progress)));
             var radius = DesktopTheme.Px(this, DesktopTheme.Radius);
-            DesktopTheme.DrawShadow(e.Graphics, bounds, radius, DesktopTheme.Px(this, 5), DesktopTheme.Px(this, 2),
-                DesktopTheme.Text, (int)(38 * Math.Clamp(progress, 0, 1)));
+            // Cards are flat in the 2026-11-29 canvas: a 1px border and no shadow.
             DesktopTheme.Round(e.Graphics, bounds, radius,
                 DesktopTheme.Blend(background, surface, progress), DesktopTheme.Blend(background, border, progress));
             var inset = DesktopTheme.Px(this, 12);
