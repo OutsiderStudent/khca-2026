@@ -156,11 +156,19 @@ internal sealed class WorkspaceWindow : Form
             Item<PedestrianWindow>("보행자시설", () => windows.ShowPedestrian()),
             Item<BicycleWindow>("자전거도로", () => windows.ShowBicycle()));
 
-        navigation.AfterSelect += (_, e) =>
+        // Arrow keys only move through the list, so passing over a large analysis does not build its window.
+        // A click opens the item, and Enter or Space opens the focused item from the keyboard.
+        // Initial focus and programmatic selections must not open an analysis either.
+        navigation.AccessibleDescription = "위아래 방향키로 이동하고 Enter 키로 분석을 엽니다.";
+        navigation.NodeMouseClick += (_, e) =>
         {
-            // Initial focus and programmatic selections must not open an analysis.
-            if (e.Action is TreeViewAction.ByMouse or TreeViewAction.ByKeyboard && e.Node?.Tag is Action select)
-                select();
+            if (e.Button == MouseButtons.Left && e.Node?.Tag is Action select) select();
+        };
+        navigation.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode is not (Keys.Enter or Keys.Space) || navigation.SelectedNode?.Tag is not Action select) return;
+            e.Handled = e.SuppressKeyPress = true;
+            select();
         };
         layout.Panel1.Controls.Add(navigation);
         layout.Panel1.Controls.Add(header);
