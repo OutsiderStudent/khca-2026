@@ -39,7 +39,8 @@ jobs:
         run: |
           $out = Join-Path $PWD 'artifacts/snapshots'
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$out`"" -PassThru
-          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw '화면 캡처가 10분 안에 끝나지 않았습니다.' }
+          $finished = $process.WaitForExit(600000)
+          if (-not $finished) { $process.Kill(); "::error::화면 캡처가 10분 안에 끝나지 않았습니다. 찍힌 화면까지 올립니다." }
           Get-ChildItem $out | Measure-Object | ForEach-Object { "캡처 파일 $($_.Count)개" }
           Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
 

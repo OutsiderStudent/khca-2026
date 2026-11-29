@@ -205,7 +205,11 @@ internal static class DesktopTheme
                 foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
                 grid.ColumnAdded += (_, e) => StyleColumn(grid, e.Column);
                 grid.CellPainting += PaintGridCell;
-                grid.CurrentCellChanged += (_, _) => grid.InvalidateColumn(-1);
+                grid.CurrentCellChanged += (_, _) =>
+                {
+                    // Repaint the row numbers so the current-row mark follows the selection.
+                    if (grid.RowHeadersVisible) grid.Invalidate(new Rectangle(0, 0, grid.RowHeadersWidth, grid.Height));
+                };
                 FitHeaderHeight(grid);
                 break;
             case StatusStrip status:

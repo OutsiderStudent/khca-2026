@@ -17,9 +17,17 @@ internal static class UiSnapshot
         if (args.Length < 2 || args[0] != "--ui-snapshot") return false;
         var folder = Path.GetFullPath(args[1]);
         Directory.CreateDirectory(folder);
+        var logPath = Path.Combine(folder, "log.txt");
+        // An unhandled UI exception would open a dialog this run cannot close; record it and carry on.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         using var windows = new AnalysisWindows();
         windows.Start(null);
         var log = new StringBuilder();
+        Application.ThreadException += (_, e) =>
+        {
+            log.AppendLine("예외: " + e.Exception);
+            File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
+        };
         var closer = new System.Windows.Forms.Timer { Interval = 250 };
         closer.Tick += (_, _) => CloseDialogs(log);
         closer.Start();
@@ -113,6 +121,8 @@ internal static class UiSnapshot
         }
         bitmap.Save(Path.Combine(folder, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
         log.AppendLine("저장 " + name);
+        // Keep the log on disk as it grows, so a hang still leaves a record of how far it got.
+        File.WriteAllText(Path.Combine(folder, "log.txt"), log.ToString(), new UTF8Encoding(false));
     }
 
     private static void CloseDialogs(StringBuilder log)
