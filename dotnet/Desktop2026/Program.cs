@@ -10,6 +10,15 @@ internal static class Program
     internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khcm26";
     internal static string? KoreanFontFamily { get; } = FindKoreanFont();
 
+    // Program icon (design-references/icon). Null if the resource is missing, so windows keep the default icon.
+    internal static Icon? AppIcon { get; } = LoadIcon();
+
+    private static Icon? LoadIcon()
+    {
+        using var stream = typeof(Program).Assembly.GetManifestResourceStream("khca-2026.ico");
+        return stream is null ? null : new Icon(stream);
+    }
+
     private static string? FindKoreanFont()
     {
         foreach (var name in new[] { "Malgun Gothic", "Noto Sans CJK KR" })

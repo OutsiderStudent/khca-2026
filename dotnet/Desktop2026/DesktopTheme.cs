@@ -108,6 +108,20 @@ internal static class DesktopTheme
         }
     }
 
+    // Field grids without column widths size each column to its widest editor and overflow narrow windows.
+    // Equal percentage columns let the editors shrink and grow with the window instead. Layout, so it also
+    // runs in high contrast.
+    internal static void StretchFieldGrids(Control root)
+    {
+        if (root is TableLayoutPanel table && table.ColumnCount > 1 && table.ColumnStyles.Count == 0 &&
+            table.Controls.OfType<ReferenceField>().Any())
+        {
+            for (var column = 0; column < table.ColumnCount; column++)
+                table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / table.ColumnCount));
+        }
+        foreach (Control child in root.Controls) StretchFieldGrids(child);
+    }
+
     internal static void Apply(Control root)
     {
         if (!CustomColors) return;
@@ -151,6 +165,7 @@ internal static class DesktopTheme
             case GroupBox group:
                 group.ForeColor = Muted;
                 break;
+
         }
 
         foreach (Control child in root.Controls) Apply(child);

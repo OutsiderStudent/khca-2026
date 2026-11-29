@@ -8,6 +8,7 @@
     <Description>Korea Highway Capacity Analyzer</Description>
     <!-- Local builds are "-dev" and never check for updates. Release builds get -p:Version from the tag (docs/RELEASING.md). -->
     <Version>0.1.0-dev</Version>
+    <ApplicationIcon>khca-2026.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -16,5 +17,6 @@
   <ItemGroup>
     <ProjectReference Include="../Edition2026/Edition2026.csproj" />
     <Compile Include="../Desktop/RoundedChrome.cs" Link="RoundedChrome.cs" />
+    <EmbeddedResource Include="khca-2026.ico" LogicalName="khca-2026.ico" />
   </ItemGroup>
 </Project>

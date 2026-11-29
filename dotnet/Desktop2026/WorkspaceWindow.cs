@@ -2,7 +2,7 @@ namespace Khcm.Desktop;
 
 internal sealed class WorkspaceWindow : Form
 {
-    private readonly TreeView navigation = new NavigationTree()
+    private readonly NavigationTree navigation = new()
     {
         Dock = DockStyle.Fill,
         BorderStyle = BorderStyle.None,
@@ -24,6 +24,25 @@ internal sealed class WorkspaceWindow : Form
                 return style;
             }
         }
+
+        // True once the user has used the keyboard in this window (Windows hides focus cues for mouse use).
+        internal bool KeyboardCues => ShowFocusCues;
+
+        // Group headings are labels, not stops: arrow keys skip over them to the next analysis.
+        protected override void OnAfterSelect(TreeViewEventArgs e)
+        {
+            if (e.Node is { Parent: null } group && e.Action == TreeViewAction.ByKeyboard)
+            {
+                var previous = lastItem;
+                var forward = previous is null || previous.Parent is null || previous.Parent.Index < group.Index;
+                var target = forward ? group.FirstNode : group.PrevNode?.LastNode ?? group.FirstNode;
+                if (target is not null) { SelectedNode = target; return; }
+            }
+            if (e.Node is { Parent: not null } item) lastItem = item;
+            base.OnAfterSelect(e);
+        }
+
+        private TreeNode? lastItem;
     }
 
     private readonly Panel content = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
@@ -49,14 +68,16 @@ internal sealed class WorkspaceWindow : Form
     private readonly ToolTip recentTips = new();
     private TreeNode? hovered;
     private Font? navigationBold, navigationGroup;
+    private Label? navigationHeader;
     private bool switching, compactNavigation;
-    private int expandedNavigationWidth = DesktopTheme.NavigationWidth;
+    private int expandedNavigationWidth;
 
     internal Form? ActiveAnalysis { get; private set; }
 
     internal WorkspaceWindow(AnalysisWindows windows)
     {
         owner = windows;
+        expandedNavigationWidth = DesktopTheme.Px(this, DesktopTheme.NavigationWidth);
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
         ClientSize = new Size(Math.Min(1440, workArea.Width - 24), Math.Min(900, workArea.Height - 54));
@@ -79,9 +100,9 @@ internal sealed class WorkspaceWindow : Form
             Dock = DockStyle.Fill,
             Size = ClientSize,
             FixedPanel = FixedPanel.Panel1,
-            SplitterDistance = DesktopTheme.NavigationWidth,
-            Panel1MinSize = 150,
-            Panel2MinSize = 550,
+            SplitterDistance = DesktopTheme.Px(this, DesktopTheme.NavigationWidth),
+            Panel1MinSize = DesktopTheme.Px(this, 150),
+            Panel2MinSize = DesktopTheme.Px(this, 550),
             SplitterWidth = 5,
         };
         navigationMotion = new MotionClock(navigation.Invalidate);
@@ -89,7 +110,7 @@ internal sealed class WorkspaceWindow : Form
         sidebar.ExportRequested += (_, _) => FindExport()?.PerformClick();
         summaryHost.Controls.Add(sidebar);
         summaryHost.Visible = false;
-        layout.Panel1.Padding = new Padding(10, 12, 9, 8);
+        layout.Panel1.Padding = new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
         navigation.ShowNodeToolTips = true;
         navigation.ItemHeight = Math.Max(DesktopTheme.Px(navigation, 32), Font.Height + 6);
         if (DesktopTheme.CustomColors)
@@ -110,9 +131,9 @@ internal sealed class WorkspaceWindow : Form
             navigationGroup = new Font(navigation.Font.FontFamily, Math.Max(8f, navigation.Font.SizeInPoints - 1));
         }
 
-        var header = new Label
+        var header = navigationHeader = new Label
         {
-            Text = "분석 도구", Dock = DockStyle.Top, Height = 38,
+            Text = "분석 도구", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 38),
             TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0),
             Font = new Font(Font, FontStyle.Bold),
         };
@@ -209,10 +230,10 @@ internal sealed class WorkspaceWindow : Form
         statusHost.Controls.Add(idleStatus);
         var frame = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
         frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.MenuHeight));
-        frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.ToolbarHeight));
+        frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, DesktopTheme.MenuHeight)));
+        frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, DesktopTheme.ToolbarHeight)));
         frame.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.StatusHeight));
+        frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, DesktopTheme.StatusHeight)));
         foreach (var control in new Control[] { menu, toolsHost, layout, statusHost })
         {
             control.Margin = Padding.Empty;
@@ -373,7 +394,7 @@ internal sealed class WorkspaceWindow : Form
         if (compact)
         {
             expandedNavigationWidth = layout.SplitterDistance;
-            layout.Panel1MinSize = DesktopTheme.Px(this, 58);
+            layout.Panel1MinSize = DesktopTheme.Px(this, 72);
             layout.SplitterDistance = layout.Panel1MinSize;
         }
         else
@@ -383,6 +404,10 @@ internal sealed class WorkspaceWindow : Form
                 layout.Panel1MinSize, layout.Width - layout.SplitterWidth - layout.Panel2MinSize);
         }
         layout.IsSplitterFixed = compact;
+        // "분석 도구" does not fit the narrow list and would wrap one syllable per line.
+        if (navigationHeader is not null) navigationHeader.Visible = !compact;
+        layout.Panel1.Padding = compact ? new Padding(DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 2), DesktopTheme.Px(this, 8))
+            : new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
         navigation.Invalidate();
     }
 
@@ -534,6 +559,7 @@ internal sealed class WorkspaceWindow : Form
         navigation.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>())
             .Where(node => node.Tag is Action).Select(node => (node.Text, node.Name, (Action)node.Tag!)).ToArray();
     internal ToolStripItem? SnapshotCommand(string text) => FindCommand(text);
+    internal ToolStrip? SnapshotToolbar() => ActiveAnalysis is { } active ? chrome[active].Toolbar : idleTools;
 
     private static TreeNode Item<T>(string title, Action select) where T : Form =>
         new(title) { Name = typeof(T).Name, Tag = select, ToolTipText = title };
@@ -585,8 +611,9 @@ internal sealed class WorkspaceWindow : Form
         var font = group ? navigationGroup : selected ? navigationBold : null;
         TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
             group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text, flags);
-        if (navigation.Focused && node == navigation.SelectedNode)
-            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -3, -2));
+        if (!group && navigation.Focused && navigation.KeyboardCues && node == navigation.SelectedNode)
+            DesktopTheme.Round(e.Graphics, Rectangle.Inflate(bounds, -1, -1), DesktopTheme.Px(navigation, DesktopTheme.Radius),
+                Color.Transparent, DesktopTheme.Accent, DesktopTheme.Px(navigation, 2));
     }
 
     private static string ShortName(TreeNode node) => node.Name switch
@@ -614,6 +641,7 @@ internal sealed class WorkspaceWindow : Form
             if (root.Controls.OfType<Label>().FirstOrDefault() is { } heading) DesktopTheme.StyleTitle(heading);
         }
         DesktopTheme.Apply(analysis);
+        DesktopTheme.StretchFieldGrids(analysis);
         var entry = new AnalysisChrome(analysis);
         chrome.Add(analysis, entry);
         if (entry.Toolbar is { } toolbar)

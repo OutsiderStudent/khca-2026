@@ -9,7 +9,8 @@ namespace Khcm.Desktop;
 // answered with Cancel/No/OK and their text is written to log.txt. Not used in normal runs.
 internal static class UiSnapshot
 {
-    private static readonly Size[] Sizes = [new(1440, 900), new(820, 620)];
+    // The CI screen is 1024x768, so the wide size is what fits on it.
+    private static readonly Size[] Sizes = [new(1024, 740), new(800, 600)];
 
     internal static bool TryRun(string[] args)
     {
@@ -57,6 +58,17 @@ internal static class UiSnapshot
                 open();
                 await Task.Delay(1100);
                 Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-input", log);
+                // Load the first handbook or verification example so the result tab has content.
+                if (workspace.SnapshotToolbar()?.Items.Cast<ToolStripItem>().FirstOrDefault(item =>
+                        item.Available && item.Enabled && (item.Text ?? "").Contains("예제")) is { } example)
+                {
+                    var first = example is ToolStripDropDownItem { HasDropDownItems: true } menu
+                        ? menu.DropDownItems.Cast<ToolStripItem>().FirstOrDefault(item => item is not ToolStripSeparator && item.Enabled)
+                        : example;
+                    log.AppendLine($"{title}: {first?.Text} 불러오기");
+                    first?.PerformClick();
+                    await Task.Delay(900);
+                }
                 if (workspace.SnapshotCommand("분석 실행") is { Enabled: true } run)
                 {
                     log.AppendLine($"{title}: 분석 실행");
