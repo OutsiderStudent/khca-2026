@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Khcm.Desktop;
 
 // Restyles Windows common controls that WinForms cannot owner-draw completely, without replacing them
-// in each analysis window: tab strips, group boxes, numeric spin boxes and date pickers. Each painter
+// in each analysis window: tab strips, group boxes, numeric spin boxes, date pickers and combo boxes. Each painter
 // subclasses the control's existing window (NativeWindow) and paints over the native chrome after
 // Windows has drawn it, so input, keyboard handling and accessibility stay native. Only used when
 // custom colours are on (not in high contrast). Look: design-references/khca-2026-ui-spec.md.
@@ -34,6 +34,11 @@ internal static class NativeChrome
             case DateTimePicker picker when !picker.ShowUpDown:
                 _ = new DatePainter(picker);
                 break;
+            // Grid cells keep the grid's own editing combo.
+            case ComboBox combo when combo.DropDownStyle != ComboBoxStyle.Simple && combo is not DataGridViewComboBoxEditingControl:
+                StyleList(combo);
+                _ = new ComboPainter(combo);
+                break;
         }
     }
 
@@ -52,6 +57,92 @@ internal static class NativeChrome
         spin.Layout += (sender, _) => Fit(sender, EventArgs.Empty);
         spin.HandleCreated += Fit;
         Fit(spin, EventArgs.Empty);
+    }
+
+    // Drop-down list rows: taller, inset text, accent tint for the highlighted row instead of system blue.
+    private static void StyleList(ComboBox combo)
+    {
+        if (combo.DrawMode != DrawMode.Normal) return;
+        combo.DrawMode = DrawMode.OwnerDrawVariable;
+        combo.MeasureItem += (_, e) => { if (e.Index >= 0) e.ItemHeight = DesktopTheme.Px(combo, 26); };
+        combo.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0) return;
+            var editing = (e.State & DrawItemState.ComboBoxEdit) != 0;
+            var highlighted = !editing && (e.State & DrawItemState.Selected) != 0;
+            var fill = highlighted ? DesktopTheme.AccentTint : combo.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+            using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, e.Bounds);
+            var text = combo.GetItemText(combo.Items[e.Index]);
+            var bounds = Rectangle.FromLTRB(e.Bounds.Left + DesktopTheme.Px(combo, editing ? 2 : 8), e.Bounds.Top, e.Bounds.Right - 2, e.Bounds.Bottom);
+            TextRenderer.DrawText(e.Graphics, text, combo.Font, bounds,
+                !combo.Enabled ? DesktopTheme.DisabledText : highlighted ? DesktopTheme.AccentText : DesktopTheme.Text,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        };
+    }
+
+    // Closed combo box: a flat 6px field with a thin chevron, like the other inputs. A list-only combo is
+    // painted completely; an editable one keeps its native text box and gets only the flat button.
+    private sealed class ComboPainter : Painter
+    {
+        private readonly ComboBox combo;
+
+        internal ComboPainter(ComboBox combo) : base(combo)
+        {
+            this.combo = combo;
+            combo.GotFocus += (_, _) => combo.Invalidate();
+            combo.LostFocus += (_, _) => combo.Invalidate();
+            combo.EnabledChanged += (_, _) => combo.Invalidate();
+            combo.SelectedIndexChanged += (_, _) => combo.Invalidate();
+            combo.DropDownClosed += (_, _) => combo.Invalidate();
+            combo.MouseLeave += (_, _) => combo.Invalidate();
+        }
+
+        protected override void PaintOver()
+        {
+            var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf<COMBOBOXINFO>() };
+            if (!GetComboBoxInfo(combo.Handle, ref info)) return;
+            var button = Rectangle.FromLTRB(info.rcButton.Left, info.rcButton.Top, info.rcButton.Right, info.rcButton.Bottom);
+            using var graphics = Graphics.FromHwnd(combo.Handle);
+            var fill = combo.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+            var ink = combo.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
+            // Inside a ReferenceField the field frame already draws the border and focus ring.
+            var framed = combo.Parent?.Parent is ReferenceField;
+            if (combo.DropDownStyle == ComboBoxStyle.DropDownList)
+            {
+                using (var outside = new SolidBrush(combo.Parent?.BackColor ?? DesktopTheme.Background))
+                    graphics.FillRectangle(outside, combo.ClientRectangle);
+                var field = new Rectangle(0, 0, combo.Width - 1, combo.Height - 1);
+                var border = framed ? fill : combo.Focused || combo.DroppedDown ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+                DesktopTheme.Round(graphics, field, DesktopTheme.Px(combo, DesktopTheme.Radius), fill, border);
+                var inset = DesktopTheme.Px(combo, framed ? 2 : 8);
+                var textRight = button.Width > 0 ? button.Left : combo.Width - DesktopTheme.Px(combo, 20);
+                var text = Rectangle.FromLTRB(inset, 0, Math.Max(inset + 1, textRight - 2), combo.Height);
+                TextRenderer.DrawText(graphics, combo.Text, combo.Font, text, ink,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                if (button.Width <= 0) button = Rectangle.FromLTRB(textRight, 0, combo.Width, combo.Height);
+            }
+            else if (button.Width > 0)
+            {
+                using var brush = new SolidBrush(fill);
+                graphics.FillRectangle(brush, button);
+            }
+            if (button.Width > 0) DrawChevron(graphics, combo, button, combo.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText);
+        }
+    }
+
+    private static void DrawChevron(Graphics graphics, Control owner, Rectangle area, Color ink)
+    {
+        var half = DesktopTheme.Px(owner, 4);
+        var center = new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
+        using var pen = new Pen(ink, Math.Max(1.2f, DesktopTheme.Px(owner, 1) * 1.4f))
+        {
+            StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round,
+        };
+        var smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        graphics.DrawLines(pen, [new Point(center.X - half, center.Y - half / 2), new Point(center.X, center.Y + half / 2),
+            new Point(center.X + half, center.Y - half / 2)]);
+        graphics.SmoothingMode = smoothing;
     }
 
     private abstract class Painter : NativeWindow
@@ -167,4 +258,16 @@ internal static class NativeChrome
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, ref DATETIMEPICKERINFO info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct COMBOBOXINFO
+    {
+        public int cbSize;
+        public RECT rcItem, rcButton;
+        public int stateButton;
+        public IntPtr hwndCombo, hwndItem, hwndList;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetComboBoxInfo(IntPtr combo, ref COMBOBOXINFO info);
 }

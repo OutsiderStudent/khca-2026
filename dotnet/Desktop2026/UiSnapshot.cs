@@ -58,6 +58,17 @@ internal static class UiSnapshot
                 open();
                 await Task.Delay(1100);
                 Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-input", log);
+                // One open drop-down list per analysis at the wide size, to check the list rows.
+                if (size == Sizes[0] && workspace.ActiveAnalysis is { } active &&
+                    DesktopTheme.Descendants(active).OfType<ComboBox>().FirstOrDefault(box => box.Visible && box.Enabled && box.Items.Count > 1) is { } combo)
+                {
+                    combo.Focus();
+                    combo.DroppedDown = true;
+                    await Task.Delay(500);
+                    Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-dropdown", log, includePopups: true);
+                    combo.DroppedDown = false;
+                    await Task.Delay(200);
+                }
                 // Load the first handbook or verification example so the result tab has content.
                 if (workspace.SnapshotToolbar()?.Items.Cast<ToolStripItem>().FirstOrDefault(item =>
                         item.Available && item.Enabled && (item.Text ?? "").Contains("예제")) is { } example)
@@ -81,9 +92,9 @@ internal static class UiSnapshot
         }
     }
 
-    private static void Save(Form form, string folder, string name, StringBuilder log)
+    private static void Save(Form form, string folder, string name, StringBuilder log, bool includePopups = false)
     {
-        form.Activate();
+        if (!includePopups) form.Activate();
         form.Refresh();
         Application.DoEvents();
         var bounds = form.Bounds;
