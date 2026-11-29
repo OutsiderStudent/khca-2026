@@ -330,7 +330,14 @@ internal sealed class HighwayWindow : Form
         result = calculated;
         var summary = Summary(calculated).Select(metric =>
             (metric.Unit.Length == 0 ? metric.Label : $"{metric.Label} ({metric.Unit})", metric.Value)).ToArray();
-        metrics.Controls.Add(AnalysisPresentation.Cards(summary));
+        // Basic analysis: volume → density → LOS as key figures, the rest as cards. Design and planning keep the cards.
+        if (calculated.Design is null && calculated.Planning is null && summary.Length > 3)
+        {
+            var rest = AnalysisPresentation.Cards(summary[3..]);
+            metrics.Controls.Add(rest);
+            metrics.Controls.Add(new KeyFigures(summary[..3]));
+        }
+        else metrics.Controls.Add(AnalysisPresentation.Cards(summary));
         AnalysisPresentation.Set(this, calculated.Design is null ? calculated.Grade : null,
             betaComparison ? "KHCS 베타 경계 비교" : "2026 도로용량편람",
             calculated.Design is null ? [.. summary, ("교통량 대 용량비 (v/c)", Factor(calculated.VolumeCapacityRatio))] : summary);

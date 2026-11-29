@@ -987,7 +987,7 @@ internal sealed partial class SignalWindow : Form
         (string Label, string Value)[] metrics = [
             ("교통량 (대/시)", Display(result.Volume)), ("평균접근지체 (초/대)", Display(result.Delay)),
             ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", Display(result.Cycle))];
-        resultLayout.Controls.Add(AnalysisPresentation.Cards(metrics.Take(3).ToArray()));
+        resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()));
         AnalysisPresentation.Set(this, result.Los, recordedBranches ? "KHCS 기종점 반영 비교" :
             khcsBetaComparison ? "KHCS 베타 비교" : "2026 도로용량편람", metrics);
         if (khcsBetaComparison)
