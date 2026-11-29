@@ -6,7 +6,7 @@ Codex와 Claude는 이 문서와 [현재 상태](docs/PROJECT-STATUS.md)를 공�
 
 1. 원격 `main`을 가져오고 최신 커밋과 진행 중인 PR을 확인합니다. 다른 에이전트가 작업 중인 변경을 이어갈 때는 해당 PR 브랜치를 사용합니다. 새 작업은 최신 `main`에서 별도 브랜치를 만듭니다.
 2. 기존 변경과 이전 PR의 검증 결과를 읽고 작업 범위를 확인합니다. 완료 조건이 정해지지 않은 검증이나 결함은 이슈에 남깁니다.
-3. UI 변경은 `dotnet/Desktop2026/`의 WinForms 구성과 공통 테마를 사용합니다. `design-references/los-program-layout-reference.html` 상단 주석과 `design-spec`을 확인합니다.
+3. UI 변경은 `dotnet/Desktop2026/`의 WinForms 구성과 공통 테마를 사용합니다. `design-references/los-program-layout-reference.html` 상단 주석과 `design-spec`을 확인합니다. 값이 다르면 최신 시안을 정리한 [UI 시안 이식 기준](design-references/khca-2026-ui-spec.md)이 우선합니다.
 
 ## 변경과 인계
 
