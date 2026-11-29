@@ -113,11 +113,15 @@ internal static class DesktopTheme
     // runs in high contrast.
     internal static void StretchFieldGrids(Control root)
     {
-        if (root is TableLayoutPanel table && table.ColumnCount > 1 && table.ColumnStyles.Count == 0 &&
-            table.Controls.OfType<ReferenceField>().Any())
+        if (root is TableLayoutPanel table && table.ColumnStyles.Count == 0)
         {
-            for (var column = 0; column < table.ColumnCount; column++)
-                table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / table.ColumnCount));
+            // A single auto-sized column takes the widest child's preferred width, so a stack of group boxes
+            // grew past the tab page and cut off its right-hand fields. A full-width column fits the page.
+            if (table.ColumnCount == 1 && table.Dock is DockStyle.Top or DockStyle.Fill)
+                table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            else if (table.ColumnCount > 1 && table.Controls.OfType<ReferenceField>().Any())
+                for (var column = 0; column < table.ColumnCount; column++)
+                    table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / table.ColumnCount));
         }
         foreach (Control child in root.Controls) StretchFieldGrids(child);
     }
