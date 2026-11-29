@@ -140,8 +140,8 @@ internal static class NativeChrome
         };
         var smoothing = graphics.SmoothingMode;
         graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        graphics.DrawLines(pen, [new Point(center.X - half, center.Y - half / 2), new Point(center.X, center.Y + half / 2),
-            new Point(center.X + half, center.Y - half / 2)]);
+        graphics.DrawLines(pen, new Point[] { new Point(center.X - half, center.Y - half / 2), new Point(center.X, center.Y + half / 2),
+            new Point(center.X + half, center.Y - half / 2) });
         graphics.SmoothingMode = smoothing;
     }
 
