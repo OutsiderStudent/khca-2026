@@ -118,7 +118,9 @@ internal static class AutoHideScroll
                 return;
             }
             var now = Environment.TickCount64;
-            if (position != lastPosition) { lastPosition = position; lastChange = now; }
+            // The first reading is where the view starts, not a scroll: stay hidden.
+            if (lastPosition < 0) lastPosition = position;
+            else if (position != lastPosition) { lastPosition = position; lastChange = now; }
             var pointer = host.PointToClient(Cursor.Position);
             var near = host.ClientRectangle.Contains(pointer) && pointer.X >= host.ClientSize.Width - DesktopTheme.Px(host, 24);
             if (near || thumb.Dragging) lastChange = now;
