@@ -420,6 +420,7 @@ internal sealed class BicycleWindow : Form
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(BicycleFiles.Read(file), file);
+        RecentFiles.Add(file);
     });
 
     private void Save()
@@ -433,6 +434,7 @@ internal sealed class BicycleWindow : Form
         }
         BicycleFiles.Write(destination, ReadInput());
         path = destination;
+        RecentFiles.Add(destination);
         status.Text = "자전거도로 프로젝트 저장 완료";
     }
 

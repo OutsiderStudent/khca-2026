@@ -456,6 +456,7 @@ internal sealed class HighwayWindow : Form
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(HighwayFiles.Read(file), imported ? null : file);
+            RecentFiles.Add(file);
             if (imported) UpdateTitle($"{Path.GetFileName(file)} 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다.");
         });
     }
@@ -472,7 +473,7 @@ internal sealed class HighwayWindow : Form
         return Guard(() =>
         {
             HighwayFiles.Write(destination, ReadInput());
-            path = destination; dirty = false;
+            path = destination; RecentFiles.Add(destination); dirty = false;
             UpdateTitle("저장 완료");
         });
     }

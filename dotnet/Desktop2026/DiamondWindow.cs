@@ -421,6 +421,7 @@ internal sealed class DiamondWindow : Form
             return;
         }
         LoadInput(DiamondFiles.Read(file), file);
+        RecentFiles.Add(file);
     });
 
     private void Save()
@@ -434,6 +435,7 @@ internal sealed class DiamondWindow : Form
         }
         DiamondFiles.Write(destination, ReadInput());
         path = destination;
+        RecentFiles.Add(destination);
         status.Text = "결합부 프로젝트 저장 완료";
     }
 

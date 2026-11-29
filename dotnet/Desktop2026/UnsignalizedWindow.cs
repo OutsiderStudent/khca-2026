@@ -482,6 +482,7 @@ internal sealed class UnsignalizedWindow : Form
             if (!ConfirmLeave()) return;
             var imported = string.Equals(Path.GetExtension(file), ".khcs", StringComparison.OrdinalIgnoreCase);
             LoadInput(UnsignalizedFiles.Read(file), imported ? null : file, imported);
+            RecentFiles.Add(file);
             if (imported) status.Text = $"{Path.GetFileName(file)} 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다.";
         });
     }
@@ -499,6 +500,7 @@ internal sealed class UnsignalizedWindow : Form
         {
             UnsignalizedFiles.Write(destination, ReadInput());
             path = destination;
+            RecentFiles.Add(destination);
             dirty = false;
             UpdateTitle("저장 완료");
         });

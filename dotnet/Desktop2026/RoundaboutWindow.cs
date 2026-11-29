@@ -304,6 +304,7 @@ internal sealed class RoundaboutWindow : Form
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(RoundaboutFiles.Read(file), file);
+        RecentFiles.Add(file);
     });
 
     private void Save()
@@ -317,6 +318,7 @@ internal sealed class RoundaboutWindow : Form
         }
         RoundaboutFiles.Write(destination, ReadInput());
         path = destination;
+        RecentFiles.Add(destination);
         status.Text = "회전교차로 프로젝트 저장 완료";
     }
 

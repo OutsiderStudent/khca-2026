@@ -547,6 +547,7 @@ internal sealed class ConnectorWindow : Form
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(ConnectorFiles.Read(file), imported ? null : file);
+            RecentFiles.Add(file);
             if (imported) SetStatus(secondLengthMissing ? "KHCS 파일 가져오기 완료 · 분석에 필요한 추가 길이 L2를 입력하세요."
                 : $"{Path.GetFileName(file)} 가져오기 완료 · .khcm26으로 저장할 수 있습니다.");
         });
@@ -561,7 +562,7 @@ internal sealed class ConnectorWindow : Form
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { ConnectorFiles.Write(destination, ReadInput()); path = destination; dirty = false; SetStatus("저장 완료"); });
+        return Guard(() => { ConnectorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
     }
 
     private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,

@@ -2096,6 +2096,7 @@ internal sealed partial class SignalWindow : Form
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(input, imported ? null : file);
+            RecentFiles.Add(file);
             if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
                 SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
             else if (imported)
@@ -2133,6 +2134,7 @@ internal sealed partial class SignalWindow : Form
                 queueNote.Visible = queueNote.Text.Length > 0;
             }
             path = location;
+            RecentFiles.Add(location);
             dirty = false;
             SetStatus("저장 완료");
         });

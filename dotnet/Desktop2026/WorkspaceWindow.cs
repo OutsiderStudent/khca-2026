@@ -40,6 +40,12 @@ internal sealed class WorkspaceWindow : Form
     private readonly SplitContainer layout;
     private readonly ResultSidebar sidebar;
     private readonly AnalysisWindows owner;
+    private readonly FlowLayoutPanel recentPanel = new()
+    {
+        FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
+        Anchor = AnchorStyles.None, Margin = new Padding(0, 18, 0, 0), Visible = false,
+    };
+    private readonly ToolTip recentTips = new();
     private TreeNode? hovered;
     private Font? navigationBold, navigationGroup;
     private bool switching, compactNavigation;
@@ -133,6 +139,7 @@ internal sealed class WorkspaceWindow : Form
             fileMenu, analysisMenu, resultMenu]);
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
             item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || (item.Text ?? "").Contains("KHCS") && (item.Text ?? "").Contains("내보내기"));
+        fileMenu.DropDownOpening += (_, _) => AddRecentMenu();
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
         resultMenu.DropDownOpening += (_, _) => FillMenu(resultMenu, item => (item.Text ?? "").Contains("CSV"));
@@ -175,9 +182,10 @@ internal sealed class WorkspaceWindow : Form
         layout.Panel1.Controls.Add(header);
         layout.Panel2.Controls.Add(content);
         layout.Panel2.Controls.Add(summaryHost);
-        var emptyHint = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+        var emptyHint = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
         emptyHint.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         emptyHint.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        emptyHint.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         emptyHint.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         emptyHint.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         emptyHint.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
@@ -190,6 +198,9 @@ internal sealed class WorkspaceWindow : Form
             AutoSize = true, Anchor = AnchorStyles.None, TextAlign = ContentAlignment.TopCenter,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
         }, 0, 2);
+        emptyHint.Controls.Add(recentPanel, 0, 3);
+        RecentFiles.Changed += OnRecentChanged;
+        RefreshRecent();
         emptyPage.Controls.Add(emptyHint);
         content.Controls.Add(emptyPage);
         toolsHost.Controls.Add(idleTools);
@@ -211,6 +222,90 @@ internal sealed class WorkspaceWindow : Form
         layout.Panel2.SizeChanged += (_, _) => UpdateSidebar();
         Shown += (_, _) => navigationMotion.Start(500);
         UpdateSidebar();
+    }
+
+    // A list button can be the one being clicked when its own file is opened, so rebuild after the click returns.
+    private void OnRecentChanged(object? sender, EventArgs e)
+    {
+        if (IsDisposed) return;
+        if (IsHandleCreated) BeginInvoke(RefreshRecent);
+        else RefreshRecent();
+    }
+
+    // The start page shows the five newest files; the File menu lists all of them.
+    private void RefreshRecent()
+    {
+        foreach (var old in recentPanel.Controls.Cast<Control>().ToArray())
+        {
+            recentPanel.Controls.Remove(old);
+            old.Dispose();
+        }
+        var files = RecentFiles.Items.Take(5).ToArray();
+        recentPanel.Visible = files.Length > 0;
+        if (files.Length == 0) return;
+
+        recentPanel.Controls.Add(new Label
+        {
+            Text = "최근 파일", AutoSize = true, Margin = new Padding(2, 0, 0, 4),
+            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
+        });
+        foreach (var file in files)
+        {
+            var folder = Path.GetFileName(Path.GetDirectoryName(file));
+            var button = new Button
+            {
+                Text = string.IsNullOrEmpty(folder) ? Path.GetFileName(file) : $"{Path.GetFileName(file)}  ·  {folder}",
+                AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
+                Size = new Size(DesktopTheme.Px(this, 420), DesktopTheme.Px(this, 32)),
+                Margin = new Padding(0, 0, 0, 2), AccessibleName = $"최근 파일 {Path.GetFileName(file)}",
+            };
+            if (DesktopTheme.CustomColors)
+            {
+                button.FlatStyle = FlatStyle.Flat;
+                button.FlatAppearance.BorderSize = 0;
+                button.FlatAppearance.MouseOverBackColor = DesktopTheme.Hover;
+                button.FlatAppearance.MouseDownBackColor = DesktopTheme.AccentTint;
+                button.BackColor = DesktopTheme.Background;
+                button.ForeColor = DesktopTheme.Text;
+                button.Padding = new Padding(DesktopTheme.Px(this, 8), 0, DesktopTheme.Px(this, 8), 0);
+            }
+            recentTips.SetToolTip(button, file);
+            button.Click += (_, _) => OpenRecent(file);
+            recentPanel.Controls.Add(button);
+        }
+    }
+
+    private void AddRecentMenu()
+    {
+        var files = RecentFiles.Items;
+        if (files.Count == 0) return;
+        if (fileMenu.DropDownItems.Count > 0) fileMenu.DropDownItems.Add(new ToolStripSeparator());
+        var recent = new ToolStripMenuItem("최근 파일");
+        for (var i = 0; i < files.Count; i++)
+        {
+            var file = files[i];
+            // "&" would turn the next letter of a file name into a menu access key.
+            var item = new ToolStripMenuItem($"{i + 1}  {Path.GetFileName(file).Replace("&", "&&")}") { ToolTipText = file };
+            item.Click += (_, _) => OpenRecent(file);
+            recent.DropDownItems.Add(item);
+        }
+        recent.DropDownItems.Add(new ToolStripSeparator());
+        var clear = new ToolStripMenuItem("목록 지우기");
+        clear.Click += (_, _) => RecentFiles.Clear();
+        recent.DropDownItems.Add(clear);
+        fileMenu.DropDownItems.Add(recent);
+    }
+
+    private void OpenRecent(string file)
+    {
+        if (!File.Exists(file))
+        {
+            MessageBox.Show(this, $"파일을 찾을 수 없어 목록에서 지웁니다.\n{file}", Program.ProductName,
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            RecentFiles.Remove(file);
+            return;
+        }
+        owner.Start(file);
     }
 
     private ToolStripItem? FindExport() => ActiveAnalysis is { } active && chrome[active].Toolbar is { } toolbar
@@ -547,6 +642,8 @@ internal sealed class WorkspaceWindow : Form
             navigationMotion.Dispose();
             navigationBold?.Dispose();
             navigationGroup?.Dispose();
+            RecentFiles.Changed -= OnRecentChanged;
+            recentTips.Dispose();
         }
         base.Dispose(disposing);
     }
