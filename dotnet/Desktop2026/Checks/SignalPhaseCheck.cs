@@ -111,6 +111,19 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("importedPage");
             Pump();
             Save(window, folder, "phase-0-diagonal-seb-1280");
+            // "+ SWB" on the 5-leg plan makes it 6-leg; no diagonal is offered beyond 6 legs.
+            AppMessage.Automatic = (_, _) => DialogResult.OK;
+            var fivePlan = Field<SignalPlanSketch>("fiveSketch");
+            ((Delegate?)typeof(SignalPlanSketch).GetField("DiagonalAddRequested", Private)!.GetValue(fivePlan))?.DynamicInvoke(2);
+            Pump();
+            AppMessage.Automatic = previousAnswer;
+            var sixLegs = (SignalInput)Call("ReadInput")!;
+            Check(sixLegs.FiveLegGeometry?.Legs.Count == 6 && sixLegs.FiveLegGeometry.Legs.Any(leg => leg.Clock == 2) &&
+                    sixLegs.Approaches.Single(a => a.Direction == SignalDirection.Eastbound).Lanes.Count == 3,
+                $"+ SWB → {sixLegs.FiveLegGeometry?.Legs.Count}지 (시계 {string.Join("/", sixLegs.FiveLegGeometry?.Legs.Select(leg => leg.Clock) ?? [])})");
+            var sixPlan = Field<SignalPlanSketch>("fiveSketch");
+            Check(typeof(SignalPlanSketch).GetField("DiagonalAddRequested", Private)!.GetValue(sixPlan) is null, "6지 평면도에는 대각선 추가 없음");
+            Save(window, folder, "phase-0-six-leg-1280");
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
             Pump();

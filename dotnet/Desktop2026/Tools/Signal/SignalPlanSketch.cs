@@ -285,11 +285,13 @@ internal sealed class SignalPlanSketch : Control
 
     private IEnumerable<(int Clock, RectangleF Bounds)> DiagonalApproaches()
     {
-        if (DiagonalAddRequested is null || legClock is not null || planReach <= 0 || legs.Length != 4) yield break;
+        // A four-leg plan becomes 5-leg, a 5-leg plan 6-leg (at most 6 legs, user decision 2026-12-01).
+        if (DiagonalAddRequested is null || planReach <= 0 || legs.Length != (legClock is null ? 4 : 5)) yield break;
         // In the corners of the plan, far from the "+"/"−" of the four legs (user request 2026-11-30).
         var margin = DesktopTheme.Px(this, 8);
         foreach (var clock in new[] { 10, 2, 4, 8 })
         {
+            if (legClock is not null && legs.Any(leg => leg.Clock == clock)) continue;
             var text = $"+ {DiagonalLabel(clock)}";
             var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
             var height = Font.Height + DesktopTheme.Px(this, 10);

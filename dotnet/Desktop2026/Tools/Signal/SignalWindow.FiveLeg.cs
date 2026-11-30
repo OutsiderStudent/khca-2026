@@ -110,6 +110,9 @@ internal sealed partial class SignalWindow
         Column(fiveLanes, "방향별 초기대기");
         fiveLanes.Columns[FiveBranchQueueColumn].ReadOnly = true;
         fivePhases = InputGrid("현시");
+        // Many columns (branch and concurrent green windows): readable widths and a horizontal scroll bar.
+        fivePhases.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+        fivePhases.ColumnAdded += (_, e) => e.Column.Width = DesktopTheme.Px(fivePhases, e.Column.Index == 0 ? 48 : 96);
         ComboColumn(fivePhases, "현시 접근로", approachChoices);
         foreach (var heading in new[] { "녹색 (초)", "황색 (초)", "전적색 (초)" }) Column(fivePhases, heading);
         foreach (var heading in new[] { "직진(좌) 시작 (초)", "직진(좌) 녹색 (초)", "직진(우) 시작 (초)", "직진(우) 녹색 (초)" })
@@ -254,8 +257,9 @@ internal sealed partial class SignalWindow
         }));
 
         fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 300 };
+        if (geometry.Legs.Count == 5) fiveSketch.DiagonalAddRequested += clock => Guard(() => AddFiveLegDiagonal(clock));
         fivePhaseSketch = new SignalPlanSketch(FiveSketchGeometry, FivePreview, legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
-            { Dock = DockStyle.Top, Height = 260 };
+            { Dock = DockStyle.Top, Height = 260, ShowGuidePaths = true };
         fiveCycle = Note("");
         fiveCycle.Dock = DockStyle.Top;
         fivePhases.CurrentCellChanged += (_, _) => RefreshFiveLegViews();
@@ -327,6 +331,8 @@ internal sealed partial class SignalWindow
         // partial green columns stay in the table.
         var fivePicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 96, AccessibleName = "편집할 현시", Margin = new Padding(0, 4, 12, 3) };
         var pickerCaption = new Label { Text = "편집할 현시", AutoSize = true, Margin = new Padding(3, 8, 4, 3) };
+        // The cards select the phase (as for 3·4 legs); the drop-down stays hidden as a mirror of the selection.
+        pickerCaption.Visible = fivePicker.Visible = false;
         phasesBar.Controls.Add(pickerCaption);
         phasesBar.Controls.Add(fivePicker);
         phasesBar.Controls.SetChildIndex(pickerCaption, 0);
@@ -405,6 +411,29 @@ internal sealed partial class SignalWindow
         };
         ArrangeFiveLegPages(sections, geometry, lanesBar);
         RefreshFiveLegViews();
+    }
+
+    // "+ 대각선" on a 5-leg plan: a sixth leg (user decision 2026-12-01: up to 6 legs on the eight bearings). The
+    // legs keep their lanes, volumes and right-turn data; the phases start again as one phase per approach.
+    private void AddFiveLegDiagonal(int clock)
+    {
+        var current = ReadFiveLegInput();
+        if (current.FiveLegGeometry is not { Legs.Count: 5 } geometry || geometry.Legs.Any(leg => leg.Clock == clock)) return;
+        var label = SignalPlanSketch.DiagonalLabel(clock);
+        if (AppMessage.Show(this, $"{label} 접근로를 더해 6지 교차로로 바꿉니다.\n다섯 접근로의 차로와 교통량은 유지하고, 현시는 접근로별 단독현시로 다시 만듭니다. 차로별 유도선과 분기 설정은 다시 지정하세요.",
+                "6지 교차로로 바꾸기", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        var plan = SignalFiveLegGeometry.NewSingleApproachPlan(geometry.Legs.Select(leg => leg.Clock).Append(clock).Order().ToArray());
+        var approaches = plan.Approaches.Select(approach =>
+            current.Approaches.FirstOrDefault(old => old.Direction == approach.Direction) is { } old
+                ? old with
+                {
+                    BranchDemand = null,
+                    RightTiming = old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : approach.RightTiming,
+                }
+                : approach with { Name = label }).ToArray();
+        LoadInput(current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry }, null);
+        Changed();
+        SetStatus($"{label} 접근로를 더해 6지 교차로로 바꿨습니다. 현시와 우회전 신호를 확인하세요.");
     }
 
     private void AddMovementRows(SignalFiveLegGeometry geometry, IEnumerable<SignalFileMovement> movements)

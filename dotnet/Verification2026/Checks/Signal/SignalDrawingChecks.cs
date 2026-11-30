@@ -20,7 +20,13 @@ internal static class SignalDrawingChecks
             if (!File.ReadAllBytes(plain).AsSpan().SequenceEqual(File.ReadAllBytes(again)))
                 throw new InvalidOperationException("평면도 정보가 없는 파일의 저장·재열기 결과가 달라짐");
 
-            var drawings = new[] { new SignalApproachDrawing(true, 0), new SignalApproachDrawing(false, 60), new SignalApproachDrawing(true, 45.5) };
+            var drawings = new[] { new SignalApproachDrawing(true, 0), new SignalApproachDrawing(false, 60), new SignalApproachDrawing(true, 45.5),
+                new SignalApproachDrawing(false, 0, 40) };
+            // A drawing without a deceleration lane writes no decelerationMetres (files saved before keep their bytes).
+            var withoutDeceleration = Path.Combine(folder.FullName, "acceleration-only.khcm26");
+            SignalFiles.Write(withoutDeceleration, input with { Approaches = input.Approaches.Select(a => a with { Drawing = new(false, 60) }).ToArray() });
+            if (File.ReadAllText(withoutDeceleration).Contains("decelerationMetres", StringComparison.Ordinal))
+                throw new InvalidOperationException("감속차로가 없는 평면도 정보에 decelerationMetres 항목이 생김");
             var drawn = input with
             {
                 Approaches = input.Approaches.Select((approach, i) => approach with { Drawing = drawings[i % drawings.Length] }).ToArray(),

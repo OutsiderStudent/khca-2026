@@ -75,7 +75,11 @@ public sealed record SignalApproach
     };
 }
 // Right-turn channelisation (slip lane with island) and the exit acceleration lane of this leg, for the plan.
-public sealed record SignalApproachDrawing(bool Channelized = false, double AccelerationMetres = 0);
+// DecelerationMetres: deceleration (right-turn) lane drawn on the plan for an exclusive right-turn lane, where the
+// 우회전 부가차로 of the analysis does not apply (user request 2026-11-30). Not written when 0, so files saved
+// before keep their bytes.
+public sealed record SignalApproachDrawing(bool Channelized = false, double AccelerationMetres = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double DecelerationMetres = 0);
 public sealed record SignalPermission(SignalDirection Direction, SignalTurn Turns);
 public sealed record SignalBranchWindow(double Start, double Green);
 public sealed record SignalStage

@@ -70,6 +70,7 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true);
         Bind(geometryFields, "진출 가속차로 길이 (m)", d => rightTraffic[ExitAccelerationColumn, (int)d], lanePage: true);
+        Bind(geometryFields, "감속차로 길이 (m)", d => rightTraffic[DecelerationDrawingColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
