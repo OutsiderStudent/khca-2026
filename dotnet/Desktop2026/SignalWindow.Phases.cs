@@ -74,7 +74,7 @@ internal sealed partial class SignalWindow
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.Controls.Add(new Label
         {
-            Text = "진입 → 진출 · 칸을 눌러 허용(녹색)/정지(회색). 좌회전 칸 오른쪽 클릭으로 비보호(주황) 설정", AutoSize = true, MaximumSize = new Size(304, 0),
+            Text = "선택 현시의 이동 · 행은 진입, 열은 진출 접근로(SB>NB 직진). 눌러서 허용(녹색)/정지, 좌회전 오른쪽 클릭으로 비보호(주황)", AutoSize = true, MaximumSize = new Size(284, 0),
             Margin = new Padding(8, 0, 8, 4), ForeColor = SystemColors.GrayText,
         }, 0, 0);
         panel.Controls.Add(movementTable, 0, 1);
@@ -194,49 +194,51 @@ internal sealed partial class SignalWindow
         graphics.SmoothingMode = smoothing;
     }
 
-    // The 2013 entry → exit table for the selected phase: rows are the approaches (entry), columns the heading
-    // after the move (exit). Clicking a cell toggles that movement in the phase's permission cell.
+    // 2013 approach order of the movement table (SignalTopology: SB, WB, NB, EB) and its short names.
+    private static readonly SignalDirection[] TableOrder =
+        [SignalDirection.Southbound, SignalDirection.Westbound, SignalDirection.Northbound, SignalDirection.Eastbound];
+
+    private static string Short(SignalDirection direction) => direction switch
+    {
+        SignalDirection.Northbound => "NB", SignalDirection.Southbound => "SB", SignalDirection.Eastbound => "EB", _ => "WB",
+    };
+
+    // The 2013 "현시를 선택해주십시오" table for the selected phase: rows are the approaches the traffic enters by,
+    // columns the leg it leaves by (named after that leg's approach, as in 2013: SB>NB is straight ahead), the
+    // approach names on the diagonal. Clicking a tile toggles that movement in the phase's permission cell.
     private void RefreshMovementTable()
     {
         var geometry = Geometry();
-        var sources = Directions.Where(geometry.ContainsKey).ToArray();
+        var legs = TableOrder.Where(geometry.ContainsKey).ToArray();
         var index = SelectedPhase;
         movementTable.SuspendLayout();
         while (movementTable.Controls.Count > 0) movementTable.Controls[0].Dispose();
         movementTable.ColumnStyles.Clear();
         movementTable.RowStyles.Clear();
-        movementTable.ColumnCount = Directions.Length + 1;
-        movementTable.RowCount = sources.Length + 1;
-        movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
-        foreach (var _ in Directions) movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-        movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
-        foreach (var _ in sources) movementTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / Math.Max(1, sources.Length)));
-        movementTable.Controls.Add(Header("진입 → 진출"), 0, 0);
-        for (var column = 0; column < Directions.Length; column++)
-            movementTable.Controls.Add(Header(SignalAnalysis.DirectionName(Directions[column])), column + 1, 0);
+        var count = Math.Max(1, legs.Length);
+        movementTable.ColumnCount = count;
+        movementTable.RowCount = count;
+        for (var i = 0; i < count; i++)
+        {
+            movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / count));
+            movementTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / count));
+        }
         if (index >= 0)
         {
             var row = phases.Rows[index];
-            for (var r = 0; r < sources.Length; r++)
-            {
-                var source = sources[r];
-                movementTable.Controls.Add(Header(SignalAnalysis.DirectionName(source)), 0, r + 1);
-                for (var column = 0; column < Directions.Length; column++)
+            for (var r = 0; r < legs.Length; r++)
+                for (var c = 0; c < legs.Length; c++)
                 {
-                    var turn = MovementInto(source, Directions[column]);
-                    movementTable.Controls.Add(MovementCell(row, source, turn, geometry[source]), column + 1, r + 1);
+                    var source = legs[r];
+                    // Leaving by the leg of approach legs[c] means heading the opposite way to that approach.
+                    var turn = r == c ? SignalTurn.UTurn : MovementInto(source, Opposite(legs[c]));
+                    movementTable.Controls.Add(MovementCell(row, source, legs[c], turn, geometry[source]), c, r);
                 }
-            }
         }
         movementTable.ResumeLayout();
-
-        static Label Header(string text) => new()
-        {
-            Text = text, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = SystemColors.GrayText, Margin = Padding.Empty,
-        };
     }
 
-    private Control MovementCell(DataGridViewRow row, SignalDirection source, SignalTurn turn, SignalTurn[] lanes)
+    private Control MovementCell(DataGridViewRow row, SignalDirection source, SignalDirection exitLeg, SignalTurn turn, SignalTurn[] lanes)
     {
         var column = 5 + (int)source;
         var cell = (DataGridViewComboBoxCell)row.Cells[column];
@@ -251,9 +253,10 @@ internal sealed partial class SignalWindow
         var state = !exists ? MovementTile.State.None : allowed ? (permissive ? MovementTile.State.Permissive : MovementTile.State.Allowed)
             : withThrough ? MovementTile.State.WithThrough : MovementTile.State.Stopped;
         var name = turn switch { SignalTurn.Left => "좌", SignalTurn.Through => "직", SignalTurn.Right => "우", _ => "유턴" };
-        var tile = new MovementTile(source, turn, state, name, togglable)
+        var label = source == exitLeg ? Short(source) : $"{Short(source)}>{Short(exitLeg)}";
+        var tile = new MovementTile(source, turn, state, label, togglable, diagonal: source == exitLeg)
         {
-            AccessibleName = $"{SignalAnalysis.DirectionName(source)} {name}",
+            AccessibleName = $"{Short(source)} → {Short(exitLeg)} ({name})",
             AccessibleDescription = state switch
             {
                 MovementTile.State.None => "차로 없음", MovementTile.State.Allowed => "허용", MovementTile.State.Permissive => "비보호 허용",
@@ -379,7 +382,10 @@ internal sealed partial class SignalWindow
         }
     }
 
-    // One cell of the entry → exit table.
+    // One tile of the 2013 movement table: a light square with a dark icon of the movement and its "SB>WB"
+    // label; green when permitted, amber for a permissive left turn, pale green for a right turn that moves
+    // with the through traffic, grey when the approach has no lane for it. Diagonal tiles carry the approach name
+    // and, where there is a U-turn lane, toggle the U-turn.
     private sealed class MovementTile : Control
     {
         internal enum State { None, Stopped, Allowed, Permissive, WithThrough }
@@ -387,18 +393,20 @@ internal sealed partial class SignalWindow
         private readonly SignalDirection source;
         private readonly SignalTurn turn;
         private readonly State state;
-        private readonly string name;
+        private readonly string label;
+        private readonly bool diagonal;
         private bool hovered;
 
-        internal MovementTile(SignalDirection source, SignalTurn turn, State state, string name, bool enabled)
+        internal MovementTile(SignalDirection source, SignalTurn turn, State state, string label, bool enabled, bool diagonal)
         {
             this.source = source;
             this.turn = turn;
             this.state = state;
-            this.name = name;
+            this.label = label;
+            this.diagonal = diagonal;
             Enabled = enabled;
             Dock = DockStyle.Fill;
-            Margin = new Padding(2);
+            Margin = new Padding(3);
             TabStop = enabled;
             Cursor = enabled ? Cursors.Hand : Cursors.Default;
             AccessibleRole = AccessibleRole.CheckButton;
@@ -408,6 +416,8 @@ internal sealed partial class SignalWindow
 
         protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
@@ -419,34 +429,50 @@ internal sealed partial class SignalWindow
         {
             var graphics = e.Graphics;
             graphics.Clear(Parent?.BackColor ?? SystemColors.Control);
-            if (state == State.None)
-            {
-                TextRenderer.DrawText(graphics, "—", Font, ClientRectangle, SystemColors.GrayText,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                return;
-            }
-            var (fill, ink) = state switch
+            var contrast = SystemInformation.HighContrast;
+            var side = Math.Min(Width, Height) - 1;
+            var tile = new Rectangle((Width - side) / 2, (Height - side) / 2, side, side);
+            var (fill, icon) = state switch
             {
                 State.Allowed => (Color.FromArgb(0xE3, 0xF4, 0xEC), Color.FromArgb(0x13, 0x72, 0x56)),
                 State.Permissive => (Color.FromArgb(0xFF, 0xF4, 0xE0), Color.FromArgb(0xB4, 0x6A, 0x00)),
-                State.WithThrough => (Color.FromArgb(0xF1, 0xF8, 0xF4), Color.FromArgb(0x5B, 0x8F, 0x7A)),
-                _ => (Color.FromArgb(0xF4, 0xF5, 0xF7), Color.FromArgb(0x6F, 0x78, 0x85)),
+                State.WithThrough => (Color.FromArgb(0xF1, 0xF8, 0xF4), Color.FromArgb(0x7A, 0xA8, 0x95)),
+                State.Stopped => (Color.FromArgb(0xF7, 0xF7, 0xF7), Color.FromArgb(0x6E, 0x6E, 0x6E)),
+                _ => (Color.FromArgb(0xD0, 0xD0, 0xD0), Color.FromArgb(0xD0, 0xD0, 0xD0)),
             };
-            if (SystemInformation.HighContrast) (fill, ink) = (SystemColors.Window, SystemColors.WindowText);
-            var border = Focused ? Color.FromArgb(0x6C, 0x47, 0xE8) : hovered && Enabled ? ink : Color.FromArgb(0xD5, 0xD9, 0xE0);
-            RoundedChrome.Draw(graphics, new Rectangle(0, 0, Width - 1, Height - 1), DeviceDpi, fill, border);
-            var glyph = Math.Min(Height - 6, Width / 2f - 4);
-            if (glyph > 8)
+            if (diagonal && state is State.None) fill = Color.FromArgb(0xFB, 0xFB, 0xFB);
+            if (contrast) (fill, icon) = (SystemColors.Window, SystemColors.WindowText);
+            var edge = Focused ? Color.FromArgb(0x6C, 0x47, 0xE8) : hovered && Enabled ? icon : Color.FromArgb(0xBD, 0xBD, 0xBD);
+            using (var brush = new SolidBrush(fill)) graphics.FillRectangle(brush, tile);
+            using (var pen = new Pen(edge, Focused ? 2 : 1)) graphics.DrawRectangle(pen, tile);
+            var small = new Font(Font.FontFamily, Math.Max(6.5f, Font.Size - 1.5f));
+            try
             {
-                var box = new RectangleF(4, (Height - glyph) / 2f, glyph, glyph);
-                DrawMove(graphics, new PointF(box.X + glyph / 2, box.Y + glyph / 2), glyph / 2 - 1, source, turn, ink,
-                    dashed: state == State.Permissive);
+                if (diagonal)
+                {
+                    using var big = new Font(Font.FontFamily, Math.Max(9, side / 5f), FontStyle.Bold, GraphicsUnit.Pixel);
+                    var name = new Rectangle(tile.X, tile.Y, tile.Width, state == State.None ? tile.Height : tile.Height * 2 / 3);
+                    TextRenderer.DrawText(graphics, label, big, name, contrast ? SystemColors.GrayText : Color.FromArgb(0xC8, 0xC8, 0xC8),
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    if (state == State.None) return;
+                }
+                if (state == State.None) return;
+                var labelHeight = small.Height + 2;
+                var box = Math.Min(side * 0.5f, side - labelHeight - 10);
+                if (diagonal) box = Math.Min(box, side * 0.36f);
+                var square = new RectangleF(tile.X + (side - box) / 2, diagonal ? tile.Y + side * 0.5f : tile.Y + (side - labelHeight - box) / 2 + 2, box, box);
+                if (box > 10)
+                {
+                    using (var brush = new SolidBrush(icon)) graphics.FillRectangle(brush, square);
+                    SignalWindow.DrawMove(graphics, new PointF(square.X + box / 2, square.Y + box / 2), box * 0.36f, source, turn,
+                        Color.White, dashed: state == State.Permissive);
+                }
+                if (!diagonal)
+                    TextRenderer.DrawText(graphics, label, small, new Rectangle(tile.X, tile.Bottom - labelHeight - 2, tile.Width, labelHeight),
+                        contrast ? SystemColors.WindowText : Color.FromArgb(0x33, 0x33, 0x33),
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
-            // Short labels: the colour tells the state (green 허용, grey 정지, amber 비보호, pale green 직진과 함께).
-            var text = state switch { State.WithThrough => $"{name}·직", State.Permissive => $"{name}·비", _ => name };
-            var textLeft = glyph > 8 ? (int)glyph + 6 : 2;
-            TextRenderer.DrawText(graphics, text, Font, Rectangle.FromLTRB(textLeft, 0, Width - 2, Height), ink,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            finally { small.Dispose(); }
         }
     }
 }

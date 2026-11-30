@@ -450,7 +450,7 @@ internal sealed partial class SignalWindow : Form
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 320));
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
         editor.Controls.Add(phases, 0, 0);
         editor.Controls.Add(BuildMovementPanel(), 1, 0);
         view.Controls.Add(actions);
