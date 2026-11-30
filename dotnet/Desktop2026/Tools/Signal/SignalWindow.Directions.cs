@@ -55,6 +55,7 @@ internal sealed partial class SignalWindow
         lanes.RowStateChanged += (_, _) => FitLanes();
         lanes.RowsAdded += (_, _) => FitLanes();
         lanes.RowsRemoved += (_, _) => FitLanes();
+        laneStrip.LaneClicked += OpenStripLane;
         laneEditor.Controls.Add(laneStrip);
         laneEditor.Controls.Add(actions);
         laneEditor.Controls.Add(queueImportNote);

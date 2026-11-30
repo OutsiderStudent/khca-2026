@@ -9,12 +9,13 @@ internal sealed partial class SignalWindow : Form
     private static readonly SignalDirection[] Directions =
         [SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound];
     private static readonly string[] TurnChoices = Enumerable.Range(0, 9).Select(x => SignalAnalysis.TurnName((SignalTurn)x)).ToArray();
+    // Order of the marking choices (user request 2026-11-30): 미지정, 좌, 좌·직, 직, 직·우, 우, 좌·직·우, 좌·우, 유, 유·좌.
     private static readonly SignalTurn[] LaneMarkings =
-        [SignalTurn.None, SignalTurn.Left, SignalTurn.Through, SignalTurn.Left | SignalTurn.Through,
-            SignalTurn.Right, SignalTurn.Through | SignalTurn.Right, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right,
-            SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn,
+        [SignalTurn.None, SignalTurn.Left, SignalTurn.Left | SignalTurn.Through, SignalTurn.Through,
+            SignalTurn.Through | SignalTurn.Right, SignalTurn.Right, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right,
             // 좌·우 (별표 6 좌우회전): analysed with the 좌·직·우 procedure and no through traffic (편람 확장 적용).
-            SignalTurn.Left | SignalTurn.Right];
+            SignalTurn.Left | SignalTurn.Right,
+            SignalTurn.UTurn, SignalTurn.UTurn | SignalTurn.Left];
     private static readonly string[] LaneChoices = LaneMarkings.Select(SignalAnalysis.TurnName).ToArray();
     private const int ThroughQueueColumn = 5;
     private const int LeftModeColumn = 12;
@@ -67,11 +68,7 @@ internal sealed partial class SignalWindow : Form
     private Dictionary<SignalDirection, SignalRightGeometry> rightGeometries = [];
     private string? singlePointSurveyTime;
     private readonly ComboBox addDirection = Choose(Directions.Select(SignalDrawingMap.DirectionLabel).ToArray());
-    private readonly FlowLayoutPanel laneStrip = new()
-    {
-        Dock = DockStyle.Top, Height = 86, WrapContents = false, AutoScroll = true,
-        AccessibleName = "선택 접근로 차로 구성", AccessibleRole = AccessibleRole.Grouping,
-    };
+    private readonly LaneRoadStrip laneStrip = new() { Margin = new Padding(0, 0, 0, 6) };
     private readonly DataGridView lanes = Grid(), traffic = Grid(), phases = Grid(), rightTraffic = Grid(), uTurnTraffic = Grid();
     private readonly Label cycle = new() { AutoSize = true };
     private readonly TableLayoutPanel resultLayout = Stack();
@@ -363,46 +360,19 @@ internal sealed partial class SignalWindow : Form
         var direction = LaneTabDirection ?? lanes.CurrentRow?.Tag as SignalDirection? ??
             lanes.Rows.Cast<DataGridViewRow>().Select(row => row.Tag).OfType<SignalDirection>().Select(value => (SignalDirection?)value).FirstOrDefault();
         var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => direction.HasValue && Equals(row.Tag, direction.Value)).ToArray();
-        laneStrip.SuspendLayout();
-        foreach (Control item in laneStrip.Controls.Cast<Control>().ToArray()) item.Dispose();
-        if (direction.HasValue && rows.Length > 0)
-        {
-            laneStrip.AccessibleName = $"{SignalDrawingMap.DirectionLabel(direction.Value)} 접근로 · 차로 {rows.Length}개";
-            var width = DesktopTheme.Px(laneStrip, 92);
-            foreach (var row in rows)
-            {
-                var marking = Cell(row, 2);
-                var rank = Array.IndexOf(LaneChoices, marking);
-                var movement = rank >= 0 ? LaneMarkings[rank] : SignalTurn.None;
-                var arrows = (movement.HasFlag(SignalTurn.UTurn) ? "↶" : "") + (movement.HasFlag(SignalTurn.Left) ? "←" : "") +
-                    (movement.HasFlag(SignalTurn.Through) ? "↑" : "") + (movement.HasFlag(SignalTurn.Right) ? "→" : "");
-                var lane = Cell(row, 1);
-                if (movement == SignalTurn.None) marking = "미지정";
-                var button = new RoundedButton
-                {
-                    Width = width, Height = DesktopTheme.Px(laneStrip, 64), Text = $"{lane}차로  {arrows}\n{marking}",
-                    AccessibleName = $"{lane}차로 · {marking} · 폭 {Cell(row, 3)} m",
-                    AccessibleDescription = "눌러서 이 차로의 노면표시를 고릅니다",
-                };
-                if (DesktopTheme.CustomColors && row == lanes.CurrentRow)
-                {
-                    button.BackColor = DesktopTheme.AccentTint;
-                    button.ForeColor = DesktopTheme.AccentText;
-                }
-                var index = Array.IndexOf(rows, row);
-                button.Click += (_, _) =>
-                {
-                    if (row.DataGridView != lanes || !lanes.EndEdit()) return;
-                    FocusLane(row);
-                    // After this click: choosing a marking rebuilds this strip, button included.
-                    var approach = direction.Value;
-                    BeginInvoke(() => EditLaneMarkings(approach, index, batch: false));
-                };
-                laneStrip.Controls.Add(button);
-            }
-        }
-        laneStrip.Height = rows.Length == 0 ? 0 : DesktopTheme.Px(laneStrip, 86);
-        laneStrip.ResumeLayout();
+        laneStrip.SetLanes(rows.Select(row => Turn(row, 2)).ToArray(), Array.IndexOf(rows, lanes.CurrentRow),
+            direction.HasValue ? SignalDrawingMap.DirectionLabel(direction.Value) : "");
+        laneStrip.Visible = rows.Length > 0;
+    }
+
+    // A lane of the road strip: its marking picker (after the click, the strip is redrawn).
+    private void OpenStripLane(int index)
+    {
+        if (LaneTabDirection is not { } direction || !lanes.EndEdit()) return;
+        var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ToArray();
+        if (index >= rows.Length) return;
+        FocusLane(rows[index]);
+        BeginInvoke(() => EditLaneMarkings(direction, index, batch: false));
     }
 
     private Control BuildTraffic()
@@ -611,7 +581,29 @@ internal sealed partial class SignalWindow : Form
             FocusLane(rows[lane]);
             SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {lane + 1}차로 노면표시: {(turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns))}");
         }
-        return new LaneMarkingDialog(SignalDrawingMap.DirectionLabel(direction), count, start, batch, LaneMarkings, Current, Apply);
+        return new LaneMarkingDialog(SignalDrawingMap.DirectionLabel(direction), count, start, batch, AllowedMarkings(direction), Current, Apply);
+    }
+
+    // Markings whose movements have somewhere to go (user request 2026-11-30): on a 3-leg intersection an approach
+    // without an opposite leg has no through markings, one without a leg on its left no left-turn markings.
+    // U-turns always have a way back.
+    private SignalTurn[] AllowedMarkings(SignalDirection direction)
+    {
+        var legs = Geometry().Keys.ToHashSet();
+        // Leg of an approach = where its traffic comes from; the leg reached by each movement of `direction`.
+        var (left, through, right) = direction switch
+        {
+            SignalDirection.Northbound => (SignalDirection.Eastbound, SignalDirection.Southbound, SignalDirection.Westbound),
+            SignalDirection.Southbound => (SignalDirection.Westbound, SignalDirection.Northbound, SignalDirection.Eastbound),
+            SignalDirection.Eastbound => (SignalDirection.Southbound, SignalDirection.Westbound, SignalDirection.Northbound),
+            _ => (SignalDirection.Northbound, SignalDirection.Eastbound, SignalDirection.Southbound),
+        };
+        // With fewer than three legs nothing is filtered: the plan is still being drawn.
+        if (legs.Count < 3) return LaneMarkings;
+        return LaneMarkings.Where(turns =>
+            (!turns.HasFlag(SignalTurn.Left) || legs.Contains(left)) &&
+            (!turns.HasFlag(SignalTurn.Through) || legs.Contains(through)) &&
+            (!turns.HasFlag(SignalTurn.Right) || legs.Contains(right))).ToArray();
     }
 
     private void RemoveLane()

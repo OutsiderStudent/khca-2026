@@ -306,9 +306,8 @@ internal static class SignalDrawingRender
                 }
             }
             if (window is not SignalWindow) continue;
-            var strip = (FlowLayoutPanel)typeof(SignalWindow).GetField("laneStrip", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
-            log.WriteLine($"{stem} {size.Width}: 차로 카드 {strip.Controls.Count}개, 한 줄 {(strip.Controls.Cast<Control>().Select(c => c.Top).Distinct().Count() <= 1 ? "예" : "아니오")}, " +
-                $"가로 스크롤 {(strip.HorizontalScroll.Visible ? "표시" : "없음")}");
+            var strip = (LaneRoadStrip)typeof(SignalWindow).GetField("laneStrip", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+            log.WriteLine($"{stem} {size.Width}: 차로 띠 {strip.AccessibleDescription}");
         }
         window.Close();
     }
