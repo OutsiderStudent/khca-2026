@@ -222,9 +222,10 @@ internal sealed class RoundaboutPlan : Control
             {
                 var turns = lane < leg.Lanes.Count ? Turns(entry.Index, leg.Lanes[lane]) : SignalTurn.None;
                 var width = w * 0.87f;
-                var height = Math.Min((yieldAt - far) * 0.5f, w * 1.95f);
+                var height = Math.Min((yieldAt - far) * 0.45f, w * 1.95f);
                 var x = -half - w * (lane + 1) + (w - width) / 2;
-                var y = yieldAt - w * 0.6f - height;
+                // Clear of the yield line and the splitter island's nose.
+                var y = yieldAt - w * 1.3f - height;
                 SignalPlanSketch.DrawMarking(graphics, turns, new RectangleF(x, y, width, height));
             }
         }
