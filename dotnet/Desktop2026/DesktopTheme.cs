@@ -334,7 +334,8 @@ internal static class DesktopTheme
         else ((RadioButton)check).CheckedChanged += Repaint;
         check.Paint += (_, e) =>
         {
-            var size = Px(check, 16);
+            // Windows leaves about 17px before the text at 100%; a 14px box keeps a gap.
+            var size = Px(check, 14);
             var glyph = new Rectangle(0, (check.Height - size) / 2, size, size);
             var graphics = e.Graphics;
             graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
