@@ -3782,6 +3782,28 @@ public static class SignalExamples
         };
     }
 
+    // New analysis: an empty four-leg intersection, every approach with a left-turn, a through and a
+    // through-right lane, and one phase per approach (방향별 분리신호). Volumes are left at zero.
+    public static SignalInput FourLegBlank()
+    {
+        SignalApproach Approach(SignalDirection direction) => new()
+        {
+            Direction = direction,
+            Lanes = [new(SignalTurn.Left), new(SignalTurn.Through), new(SignalTurn.Through | SignalTurn.Right)],
+        };
+        SignalDirection[] order = [SignalDirection.Eastbound, SignalDirection.Westbound, SignalDirection.Southbound, SignalDirection.Northbound];
+        var approaches = order.Select(Approach).ToArray();
+        return new()
+        {
+            Name = "",
+            Approaches = approaches,
+            Stages = approaches.Select(approach => new SignalStage
+            {
+                MinimumGreen = 12, Permissions = [new(approach.Direction, SignalTurn.Left | SignalTurn.Through)],
+            }).ToArray(),
+        };
+    }
+
     public static SignalInput Protected(bool asExample = true)
     {
         var first = new SignalApproach { Direction = SignalDirection.Eastbound, Lanes = [new(SignalTurn.Through)],

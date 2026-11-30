@@ -158,7 +158,7 @@ internal sealed partial class SignalWindow : Form
                 SetStatus(string.Join(" · ", messages));
             }
         });
-        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.Protected(false), null); }),
+        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.FourLegBlank(), null); }),
             Command("새 5지 분석", () => { if (ConfirmLeave()) LoadInput(SignalFiveLegGeometry.NewSingleApproachPlan(), null); }),
             Command("새 6지 분석", () => { if (ConfirmLeave()) LoadInput(SignalFiveLegGeometry.NewSingleApproachPlan(6), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
@@ -247,7 +247,7 @@ internal sealed partial class SignalWindow : Form
             if (phases.CurrentRow?.Index != index && phases.EndEdit())
                 phases.CurrentCell = phases[1, index];
         };
-        LoadInput(SignalExamples.Protected(false), null);
+        LoadInput(SignalExamples.FourLegBlank(), null);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 
