@@ -204,7 +204,8 @@ internal static class DesktopTheme
                 foreach (DataGridViewRow row in grid.Rows) if (row.Height < Px(grid, 30)) row.Height = Px(grid, 30);
                 foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
                 grid.ColumnAdded += (_, e) => StyleColumn(grid, e.Column);
-                grid.ColumnWidthChanged += (_, _) => FitHeaderHeight(grid);
+                // Fill columns resize inside layout, where the header height cannot change: do it afterwards.
+                grid.ColumnWidthChanged += (_, _) => { if (grid.IsHandleCreated) grid.BeginInvoke(() => FitHeaderHeight(grid)); };
                 grid.CellPainting += PaintGridCell;
                 grid.CurrentCellChanged += (_, _) =>
                 {
@@ -308,7 +309,15 @@ internal static class DesktopTheme
                 new Size(Math.Max(1, column.Width - Px(grid, 8)), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height)
             .DefaultIfEmpty(font.Height).Max();
         var height = Math.Max(font.Height, text) + Px(grid, 14);
-        if (grid.ColumnHeadersHeight < height) grid.ColumnHeadersHeight = height;
+        if (grid.ColumnHeadersHeight >= height) return;
+        try
+        {
+            grid.ColumnHeadersHeight = height;
+        }
+        catch (InvalidOperationException)
+        {
+            // Called while the grid is laying out its fill columns; the next width change tries again.
+        }
     }
 
     // "횡단보행자 (인/시)" breaks before the unit when it does not fit, instead of inside the brackets.
