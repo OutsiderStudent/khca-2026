@@ -171,7 +171,7 @@ internal sealed partial class SignalWindow : Form
         {
             // 2013: clicking a leg opens that approach. Here it selects the approach for "차로 추가" and its first lane.
             SelectLaneDirection(direction);
-            if (FindLane(direction, 0) is { } first && lanes.EndEdit()) lanes.CurrentCell = first.Cells[2];
+            if (FindLane(direction, 0) is { } first && lanes.EndEdit()) FocusLane(first);
             sketch.Invalidate();
         };
         DataGridViewRow? FindLane(SignalDirection direction, int index) =>
@@ -181,8 +181,7 @@ internal sealed partial class SignalWindow : Form
         sketch.LaneSelected += (direction, index) =>
         {
             if (FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
-            SelectLaneDirection(direction);
-            lanes.CurrentCell = row.Cells[2];
+            FocusLane(row);
             EditLaneMarkings(direction, index, batch: false);
         };
         // Lanes are added and removed on the plan too: the same as "차로 추가" with that approach, and
@@ -198,8 +197,7 @@ internal sealed partial class SignalWindow : Form
         sketch.LaneRemoveRequested += (direction, index) =>
         {
             if (fiveLegTemplate is not null || FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
-            SelectLaneDirection(direction);
-            lanes.CurrentCell = row.Cells[2];
+            FocusLane(row);
             RemoveLane();
             SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {index + 1}차로 삭제");
         };
@@ -395,7 +393,7 @@ internal sealed partial class SignalWindow : Form
                 button.Click += (_, _) =>
                 {
                     if (row.DataGridView != lanes || !lanes.EndEdit()) return;
-                    lanes.CurrentCell = row.Cells[2];
+                    FocusLane(row);
                     // After this click: choosing a marking rebuilds this strip, button included.
                     var approach = direction.Value;
                     BeginInvoke(() => EditLaneMarkings(approach, index, batch: false));
@@ -539,8 +537,10 @@ internal sealed partial class SignalWindow : Form
         int index;
         try { index = AddLane(direction, new()); }
         finally { loading = false; }
-        lanes.CurrentCell = lanes[2, index];
+        var added = lanes.Rows[index];
+        lanes.CurrentCell = added.Cells[2];
         Changed();
+        FocusLane(added);
     }
 
     private int AddLane(SignalDirection direction, SignalLane lane)
@@ -608,7 +608,7 @@ internal sealed partial class SignalWindow : Form
             var rows = Rows();
             if (lane >= rows.Length) return;
             rows[lane].Cells[2].Value = SignalAnalysis.TurnName(turns);
-            lanes.CurrentCell = rows[lane].Cells[2];
+            FocusLane(rows[lane]);
             SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {lane + 1}차로 노면표시: {(turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns))}");
         }
         return new LaneMarkingDialog(SignalDrawingMap.DirectionLabel(direction), count, start, batch, LaneMarkings, Current, Apply);

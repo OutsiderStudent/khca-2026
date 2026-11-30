@@ -218,6 +218,15 @@ internal sealed partial class SignalWindow
             if (Equals(page.Tag, direction)) laneDirections.SelectedTab = page;
     }
 
+    // Makes a lane the current one: its approach tab first, so the row is shown.
+    private void FocusLane(DataGridViewRow row)
+    {
+        if (row.DataGridView != lanes) return;
+        if (row.Tag is SignalDirection direction) SelectLaneDirection(direction);
+        if (!row.Visible) row.Visible = true;
+        lanes.CurrentCell = row.Cells[2];
+    }
+
     private void SelectTrafficDirection(SignalDirection direction)
     {
         foreach (TabPage page in trafficDirections.TabPages)
