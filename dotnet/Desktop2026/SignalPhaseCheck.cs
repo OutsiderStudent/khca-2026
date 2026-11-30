@@ -44,6 +44,29 @@ internal static class SignalPhaseCheck
             var cards = Field<PhaseCardStrip>("phaseCards");
             var timeline = Field<SignalTimeline>("timeline");
             var cycle = Field<Label>("cycle");
+
+            // Lanes added and removed on the plan (new analysis starts as a four-leg intersection).
+            var lanesGrid = Field<DataGridView>("lanes");
+            var sketch = Field<SignalPlanSketch>("sketch");
+            int LanesOf(SignalDirection direction) => lanesGrid.Rows.Cast<DataGridViewRow>().Count(row => Equals(row.Tag, direction));
+            void Raise(string name, params object[] args) =>
+                ((Delegate?)typeof(SignalPlanSketch).GetField(name, Private)!.GetValue(sketch))?.DynamicInvoke(args);
+            Check(Enum.GetValues<SignalDirection>().All(direction => LanesOf(direction) == 3), "새 분석 4지 · 접근로마다 3차로");
+            var lanesBefore = LanesOf(SignalDirection.Eastbound);
+            Raise("LaneAddRequested", SignalDirection.Eastbound);
+            Pump();
+            Check(LanesOf(SignalDirection.Eastbound) == lanesBefore + 1, $"평면도 + → EB 차로 {lanesBefore} → {LanesOf(SignalDirection.Eastbound)}");
+            Raise("LaneRemoveRequested", SignalDirection.Eastbound, 0);
+            Pump();
+            Check(LanesOf(SignalDirection.Eastbound) == lanesBefore, $"평면도 차로 삭제 → EB 차로 {LanesOf(SignalDirection.Eastbound)}");
+            while (LanesOf(SignalDirection.Southbound) > 0) { Raise("LaneRemoveRequested", SignalDirection.Southbound, 0); Pump(); }
+            Check(LanesOf(SignalDirection.Southbound) == 0, "SB 차로 모두 삭제 (3지)");
+            tabs.SelectedTab = Field<TabPage>("lanePage");
+            Pump();
+            Save(window, folder, "phase-0-plan-lanes-1280");
+            Raise("LaneAddRequested", SignalDirection.Southbound);
+            Pump();
+            Check(LanesOf(SignalDirection.Southbound) == 1, "없는 SB 접근로에 차로 추가");
             tabs.SelectedTab = phasePage;
             Pump();
             int TimelineSelected() => (int)typeof(SignalTimeline).GetField("selected", Private)!.GetValue(timeline)!;
