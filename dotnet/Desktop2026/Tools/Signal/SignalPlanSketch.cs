@@ -35,6 +35,8 @@ internal sealed class SignalPlanSketch : Control
     internal event Action<SignalDirection, int>? LaneRemoveRequested;
     // A four-leg plan offers diagonal legs (clock 2, 4, 8, 10) that turn it into a 5-leg intersection.
     internal event Action<int>? DiagonalAddRequested;
+    // Right-click on a leg (its name or its road): remove the whole approach (user request 2026-11-30).
+    internal event Action<SignalDirection>? ApproachRemoveRequested;
     internal static string DiagonalLabel(int clock) => clock switch { 2 => "SWB", 4 => "NWB", 8 => "NEB", _ => "SEB" };
     private PointF planCenter;
     private float planReach;
@@ -197,7 +199,12 @@ internal sealed class SignalPlanSketch : Control
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null)
-            foreach (var leg in legs.Where(leg => leg.Lanes.Length < 8)) DrawAddPill(graphics, PlusBounds(leg), "+", ghost: false);
+            foreach (var leg in legs)
+            {
+                DrawAddPill(graphics, PlusBounds(leg), "+", ghost: leg.Lanes.Length >= 8);
+                // "−" beside the "+" removes the last lane; with one lane left it does nothing (user decision 2026-11-30).
+                if (LaneRemoveRequested is not null) DrawAddPill(graphics, MinusBounds(leg), "−", ghost: leg.Lanes.Length <= 1);
+            }
     }
 
     private string DirectionName(SignalDirection direction) => LegLabel?.Invoke(direction) ?? SignalDrawingMap.DirectionLabel(direction);
@@ -228,6 +235,33 @@ internal sealed class SignalPlanSketch : Control
         return At(along);
     }
 
+    // "−" next to the "+", on the side that stays inside the plan and off the road.
+    private RectangleF MinusBounds(Leg leg)
+    {
+        var plus = PlusBounds(leg);
+        var step = plus.Width + DesktopTheme.Px(this, 4);
+        var badge = BadgeBounds(leg);
+        var outward = leg.Arm.Outward;
+        // Across the leg first (beside the "+"), then outwards.
+        var across = Math.Abs(outward.X) >= Math.Abs(outward.Y) ? new PointF(0, 1) : new PointF(1, 0);
+        foreach (var offset in new[] { across, new PointF(-across.X, -across.Y), new PointF(across.Y, across.X), new PointF(-across.Y, -across.X) })
+        {
+            var box = new RectangleF(plus.X + offset.X * step, plus.Y + offset.Y * step, plus.Width, plus.Height);
+            var inside = box.Left >= 0 && box.Top >= DesktopTheme.Px(this, 22) && box.Right <= ClientSize.Width && box.Bottom <= ClientSize.Height;
+            if (inside && !box.IntersectsWith(badge) && !leg.Arm.ContainsRoad(new PointF(box.X + box.Width / 2, box.Y + box.Height / 2)))
+                return box;
+        }
+        return new RectangleF(plus.X + across.X * step, plus.Y + across.Y * step, plus.Width, plus.Height);
+    }
+
+    private SignalDirection? MinusTarget(Point point)
+    {
+        if (LaneAddRequested is null || LaneRemoveRequested is null) return null;
+        foreach (var leg in legs)
+            if (MinusBounds(leg).Contains(point)) return leg.Direction;
+        return null;
+    }
+
     // Cardinal legs without lanes, where a dashed pill adds the first lane (not for 5·6-leg clock plans).
     private IEnumerable<(SignalDirection Direction, RectangleF Bounds)> MissingApproaches()
     {
@@ -249,16 +283,16 @@ internal sealed class SignalPlanSketch : Control
     private IEnumerable<(int Clock, RectangleF Bounds)> DiagonalApproaches()
     {
         if (DiagonalAddRequested is null || legClock is not null || planReach <= 0 || legs.Length != 4) yield break;
+        // In the corners of the plan, far from the "+"/"−" of the four legs (user request 2026-11-30).
+        var margin = DesktopTheme.Px(this, 8);
         foreach (var clock in new[] { 10, 2, 4, 8 })
         {
-            var outward = SignalDrawingMap.Outward(clock);
-            var point = new PointF(planCenter.X + outward.X * planReach * 0.9f, planCenter.Y + outward.Y * planReach * 0.9f);
             var text = $"+ {DiagonalLabel(clock)}";
             var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
             var height = Font.Height + DesktopTheme.Px(this, 10);
-            var left = Math.Clamp(point.X - width / 2f, 0, Math.Max(0, ClientSize.Width - width));
-            var top = Math.Clamp(point.Y - height / 2f, DesktopTheme.Px(this, 24), Math.Max(0, ClientSize.Height - height));
-            yield return (clock, new RectangleF(left, top, width, height));
+            var left = clock is 10 or 8 ? margin : ClientSize.Width - width - margin;
+            var top = clock is 10 or 2 ? DesktopTheme.Px(this, 28) : ClientSize.Height - height - margin;
+            yield return (clock, new RectangleF(Math.Max(0, left), Math.Max(0, top), width, height));
         }
     }
 
@@ -504,8 +538,16 @@ internal sealed class SignalPlanSketch : Control
         }
     }
 
-    private string LegName(Leg leg) => LegLabel?.Invoke(leg.Direction) ??
-        (legClock is null ? SignalDrawingMap.DirectionLabel(leg.Direction) : $"{(leg.Clock == 0 ? 12 : leg.Clock)}시");
+    // 5·6-leg plans name their legs by compass direction too (user request 2026-11-30), with a number when two
+    // older clock positions share a bearing.
+    private string LegName(Leg leg)
+    {
+        if (LegLabel?.Invoke(leg.Direction) is { } label) return label;
+        if (legClock is null) return SignalDrawingMap.DirectionLabel(leg.Direction);
+        var name = SignalDrawingMap.LegDirectionLabel(leg.Clock);
+        var same = legs.Where(other => SignalDrawingMap.LegDirectionLabel(other.Clock) == name).OrderBy(other => other.Clock).ToList();
+        return same.Count > 1 ? $"{name}-{same.IndexOf(leg) + 1}" : name;
+    }
 
     private void DrawBadge(Graphics graphics, Leg leg)
     {
@@ -543,7 +585,7 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        Cursor = AddTarget(e.Location) is not null || DiagonalTarget(e.Location) is not null ||
+        Cursor = AddTarget(e.Location) is not null || MinusTarget(e.Location) is not null || DiagonalTarget(e.Location) is not null ||
             (LaneSelected is not null || ApproachSelected is not null) && HitTest(e.Location) is not null ? Cursors.Hand : Cursors.Default;
     }
 
@@ -557,7 +599,13 @@ internal sealed class SignalPlanSketch : Control
         }
         if (e.Button == MouseButtons.Left && AddTarget(e.Location) is { } adding)
         {
-            LaneAddRequested?.Invoke(adding);
+            if (legs.FirstOrDefault(leg => leg.Direction == adding)?.Lanes.Length is not >= 8) LaneAddRequested?.Invoke(adding);
+            return;
+        }
+        if (e.Button == MouseButtons.Left && MinusTarget(e.Location) is { } removing)
+        {
+            if (legs.FirstOrDefault(leg => leg.Direction == removing) is { Lanes.Length: > 1 } leg)
+                LaneRemoveRequested?.Invoke(removing, leg.Lanes.Length - 1);
             return;
         }
         if (e.Button == MouseButtons.Right && LaneAddRequested is not null)
@@ -581,6 +629,8 @@ internal sealed class SignalPlanSketch : Control
         add.Enabled = count < 8;
         if (hit?.Lane is int lane && LaneRemoveRequested is not null)
             menu.Items.Add($"이 차로 삭제 ({DirectionName(direction)} {lane + 1}차로)", null, (_, _) => LaneRemoveRequested?.Invoke(direction, lane));
+        if (count > 0 && ApproachRemoveRequested is not null)
+            menu.Items.Add($"{DirectionName(direction)} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
         DesktopTheme.Apply(menu);
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(this, location);

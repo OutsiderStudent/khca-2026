@@ -36,11 +36,22 @@ internal static class SignalDrawingMap
     };
 
     // Outward unit vector (screen coordinates, y down) of a leg at a clock position.
+    // Legs are drawn on the eight compass bearings (user request 2026-12-01): the diagonal clock positions
+    // 2, 4, 8 and 10 of the 5·6-leg geometry are drawn at 45°, 135°, 225° and 315°. Other clock positions
+    // (1, 5, 7, 11, only in older files) keep their 30° step.
     internal static PointF Outward(int clock)
     {
-        var angle = clock * MathF.PI / 6;
+        var degrees = clock switch { 2 => 45f, 4 => 135f, 8 => 225f, 10 => 315f, _ => clock * 30f };
+        var angle = degrees * MathF.PI / 180;
         return new PointF(MathF.Sin(angle), -MathF.Cos(angle));
     }
+
+    // Name of a leg by the direction its traffic travels, on the eight compass bearings: the leg at 12 o'clock
+    // carries SB traffic, the one at 2 o'clock SWB... Older clock positions take the nearest bearing.
+    internal static string LegDirectionLabel(int clock) => (((clock % 12) + 12) % 12) switch
+    {
+        0 => "SB", 1 or 2 => "SWB", 3 => "WB", 4 or 5 => "NWB", 6 => "NB", 7 or 8 => "NEB", 9 => "EB", _ => "SEB",
+    };
 
     // 2013 lane marking codes (ApproachPlan.MarkingNames) and their 2026 movements.
     //  0 미지정 → None             5 좌회전 → Left            9 좌·직·우 → Left|Through|Right

@@ -191,6 +191,7 @@ internal sealed partial class SignalWindow : Form
             SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} 차로 추가 · 차로 표에서 노면표시를 고르세요.");
         };
         sketch.DiagonalAddRequested += clock => Guard(() => AddDiagonalLeg(clock));
+        sketch.ApproachRemoveRequested += direction => Guard(() => RemoveApproach(direction));
         sketch.LaneRemoveRequested += (direction, index) =>
         {
             if (fiveLegTemplate is not null || FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
@@ -321,7 +322,7 @@ internal sealed partial class SignalWindow : Form
         Column(lanes, "차로", true);
         ComboColumn(lanes, "노면 방향", LaneChoices);
         Column(lanes, "폭 (m)");
-        Column(lanes, "초기 대기차량 (승용차 환산 대수)");
+        Column(lanes, "초기대기행렬 (승용차)");
         Column(lanes, "직진 초기대기 (선택)");
         lanes.Columns[ThroughQueueColumn].HeaderCell.ToolTipText =
             "직·우 공용차로의 초기대기 합계에 포함된 직진 승용차환산 대수입니다. 미조사는 공란, 조사값이 0이면 0을 입력하세요.";
@@ -524,6 +525,33 @@ internal sealed partial class SignalWindow : Form
     // "+ SEB" on a four-leg plan: the same intersection with a diagonal leg as a 5-leg plan. The four legs keep
     // their names, lanes (as the 5-leg lane choices: 좌, 직, 우, 직·우) and volumes; the phases become one
     // phase per approach, which is what the 5-leg analysis supports.
+    // Removes every lane of an approach (plan right-click menu). An intersection keeps at least three legs.
+    private void RemoveApproach(SignalDirection direction)
+    {
+        if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
+        var legs = Geometry();
+        if (!legs.ContainsKey(direction)) return;
+        var name = SignalDrawingMap.DirectionLabel(direction);
+        if (legs.Count <= 3)
+        {
+            AppMessage.Show(this, "교차로는 접근로가 3개 이상이어야 합니다. 다른 접근로를 먼저 추가하세요.", "접근로 삭제",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (AppMessage.Show(this, $"{name} 접근로의 차로 {legs[direction].Length}개를 모두 지웁니다. 이 접근로의 교통량과 현시 이동은 계산에서 빠집니다.",
+                "접근로 삭제", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        loading = true;
+        try
+        {
+            lanes.CurrentCell = null;
+            foreach (var row in lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ToArray())
+                lanes.Rows.Remove(row);
+        }
+        finally { loading = false; }
+        Changed();
+        SetStatus($"{name} 접근로 삭제 · {legs.Count - 1}지 교차로");
+    }
+
     private void AddDiagonalLeg(int clock)
     {
         if (fiveLegTemplate is not null || !lanes.EndEdit()) return;

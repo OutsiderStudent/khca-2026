@@ -89,6 +89,15 @@ internal static class SignalPhaseCheck
             Raise("LaneAddRequested", SignalDirection.Southbound);
             Pump();
             Check(LanesOf(SignalDirection.Southbound) == 1, "없는 SB 접근로에 차로 추가");
+            // Right-click "접근로 삭제" on the plan removes every lane of the approach (answered OK), then SB comes back.
+            var keepAnswer = AppMessage.Automatic;
+            AppMessage.Automatic = (_, _) => DialogResult.OK;
+            Raise("ApproachRemoveRequested", SignalDirection.Southbound);
+            Pump();
+            AppMessage.Automatic = keepAnswer;
+            Check(LanesOf(SignalDirection.Southbound) == 0, $"평면도 접근로 삭제 → SB 차로 {LanesOf(SignalDirection.Southbound)}");
+            Raise("LaneAddRequested", SignalDirection.Southbound);
+            Pump();
             // "+ SEB": the four-leg plan becomes a 5-leg plan with one more leg (message answered OK).
             var previousAnswer = AppMessage.Automatic;
             AppMessage.Automatic = (_, _) => DialogResult.OK;
