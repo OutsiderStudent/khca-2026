@@ -134,12 +134,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             var border = DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, ring);
             var enterBorder = DesktopTheme.Blend(DesktopTheme.Background, border, progress);
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius), DesktopTheme.Surface, enterBorder);
-            if (unit.Text.Length > 0)
-            {
-                using var line = new Pen(DesktopTheme.Divider);
-                e.Graphics.DrawLine(line, unit.Left - DesktopTheme.Px(this, 4), bounds.Top + 2,
-                    unit.Left - DesktopTheme.Px(this, 4), bounds.Bottom - 2);
-            }
+            // The unit sits in the field as muted text, without a divider line (user request 2026-11-30).
         }
 
         protected override void Dispose(bool disposing)

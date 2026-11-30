@@ -360,7 +360,8 @@ internal static class DesktopTheme
         }
         // While the cell is being edited its editing combo box covers it; paint nothing of our own there.
         var editing = grid.IsCurrentCellInEditMode && grid.CurrentCell?.RowIndex == e.RowIndex && grid.CurrentCell?.ColumnIndex == e.ColumnIndex;
-        if (!editing && e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex] is DataGridViewComboBoxColumn)
+        // Any drop-down cell, including ones placed in a text column (e.g. 대중교통 "버스 유형", "대도시 기준").
+        if (!editing && e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid[e.ColumnIndex, e.RowIndex] is DataGridViewComboBoxCell comboCell)
         {
             // Value as text with a thin chevron at the right; the list opens when the cell is edited.
             e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
@@ -374,7 +375,7 @@ internal static class DesktopTheme
                 align | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             var half = Px(grid, 4);
             var center = new Point(bounds.Right - Px(grid, 12), bounds.Top + bounds.Height / 2);
-            using var pen = new Pen(grid.Columns[e.ColumnIndex].ReadOnly ? DisabledText : Muted, Math.Max(1.2f, Px(grid, 1) * 1.4f));
+            using var pen = new Pen(comboCell.ReadOnly ? DisabledText : Muted, Math.Max(1.2f, Px(grid, 1) * 1.4f));
             var smoothing = e.Graphics.SmoothingMode;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.DrawLines(pen, new Point[] { new(center.X - half, center.Y - half / 2), new(center.X, center.Y + half / 2), new(center.X + half, center.Y - half / 2) });

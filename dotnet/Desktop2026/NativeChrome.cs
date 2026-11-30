@@ -303,8 +303,19 @@ internal static class NativeChrome
             var button = Rectangle.FromLTRB(info.rcButton.Left, info.rcButton.Top, info.rcButton.Right, info.rcButton.Bottom);
             if (button.Width <= 2 || button.Height <= 2) return;
             using var graphics = Graphics.FromHwnd(picker.Handle);
-            using (var fill = new SolidBrush(picker.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill))
-                graphics.FillRectangle(fill, button);
+            var inside = picker.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
+            // Themed pickers draw a boxed frame and a button separator inside the client area. Inside a
+            // field frame both disappear; on its own the picker keeps one light line (user request 2026-11-30).
+            var framed = picker.Parent?.Parent is ReferenceField;
+            var line = framed ? inside : !picker.Enabled ? DesktopTheme.DisabledBorder : picker.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            var client = picker.ClientRectangle;
+            using (var fill = new SolidBrush(inside))
+                graphics.FillRectangle(fill, Rectangle.FromLTRB(button.Left - DesktopTheme.Px(picker, 2), 0, client.Right, client.Bottom));
+            using (var frame = new Pen(inside))
+                for (var i = 1; i < DesktopTheme.Px(picker, 3); i++)
+                    graphics.DrawRectangle(frame, i, i, client.Width - 1 - 2 * i, client.Height - 1 - 2 * i);
+            using (var outer = new Pen(line))
+                graphics.DrawRectangle(outer, 0, 0, client.Width - 1, client.Height - 1);
             var size = Math.Min(DesktopTheme.Px(picker, 12), Math.Min(button.Width, button.Height) - 4);
             var glyph = new Rectangle(button.X + (button.Width - size) / 2, button.Y + (button.Height - size) / 2, size, size);
             var ink = picker.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText;
