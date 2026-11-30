@@ -99,7 +99,7 @@ internal sealed partial class SignalWindow
         };
         trafficEditor.Controls.Add(new RoundedGroupBox
         {
-            Text = "교통량 (대/시) · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { volumeMatrix },
+            Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { volumeMatrix },
         });
         var conditions = FieldFlow();
         Bind(conditions, "첨두시간계수 (PHF)", d => traffic[6, (int)d], lanePage: false);
@@ -145,10 +145,21 @@ internal sealed partial class SignalWindow
         return note;
     }
 
-    private static FlowLayoutPanel FieldFlow() => new()
+    // Fields wrap to the width; the height follows the wrapped rows (an auto-sized flow panel keeps one row).
+    private static FlowLayoutPanel FieldFlow()
     {
-        Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(8, 6, 0, 0),
-    };
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Top, WrapContents = true, Padding = new Padding(8, 6, 0, 0) };
+        void Fit()
+        {
+            if (flow.Width <= 0) return;
+            var height = flow.GetPreferredSize(new Size(flow.Width, 0)).Height;
+            if (flow.Height != height) flow.Height = height;
+        }
+        flow.SizeChanged += (_, _) => Fit();
+        flow.Layout += (_, _) => { if (flow.IsHandleCreated) flow.BeginInvoke(Fit); };
+        flow.HandleCreated += (_, _) => Fit();
+        return flow;
+    }
 
     private void Bind(FlowLayoutPanel parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage)
     {
