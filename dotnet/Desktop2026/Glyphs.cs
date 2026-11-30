@@ -25,7 +25,9 @@ internal static class Glyphs
         ["tune"] = p => { Line(p, 4, 6, 20, 6); Line(p, 4, 12, 20, 12); Line(p, 4, 18, 20, 18); Dot(p, 9, 6, 2); Dot(p, 15, 12, 2); Dot(p, 7, 18, 2); },
         ["refresh"] = p => { p.StartFigure(); p.AddArc(4, 4, 16, 16, 300, 270); Poly(p, false, 20, 4, 20, 9, 15, 9); },
         // Analyses
-        ["signal"] = p => { p.StartFigure(); p.AddArc(7.5f, 2, 9, 9, 180, 180); p.AddLine(16.5f, 6.5f, 16.5f, 17.5f); p.AddArc(7.5f, 13, 9, 9, 0, 180); p.CloseFigure(); },
+        // Three-lamp signal head, one colour like the other pictograms (user request 2026-11-30).
+        ["signal"] = p => { p.StartFigure(); p.AddArc(7.5f, 2, 9, 9, 180, 180); p.AddLine(16.5f, 6.5f, 16.5f, 17.5f); p.AddArc(7.5f, 13, 9, 9, 0, 180); p.CloseFigure();
+            Dot(p, 12, 7, 1.8f); Dot(p, 12, 12, 1.8f); Dot(p, 12, 17, 1.8f); },
         ["stop"] = p => { Poly(p, true, 8, 3, 16, 3, 21, 8, 21, 16, 16, 21, 8, 21, 3, 16, 3, 8); Line(p, 8, 12, 16, 12); },
         ["roundabout"] = p => { Dot(p, 12, 12, 8.5f); Dot(p, 12, 12, 3.5f); },
         ["highway"] = p => { Line(p, 7, 21, 10.5f, 3); Line(p, 17, 21, 13.5f, 3); Line(p, 12, 6, 12, 8.5f); Line(p, 12, 12, 12, 15); Line(p, 12, 18.5f, 12, 21); },
@@ -116,21 +118,6 @@ internal static class Glyphs
         var smoothing = graphics.SmoothingMode;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var pen = new Pen(color, Math.Max(1.5f, 2f * scale)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-        if (name == "signal")
-        {
-            // Three-colour signal head: the housing in the given colour, red, amber and green lamps.
-            graphics.DrawPath(pen, path);
-            foreach (var (y, lamp) in new[] { (7f, Color.FromArgb(0xE5, 0x48, 0x4D)), (12f, Color.FromArgb(0xF2, 0xB4, 0x16)), (17f, Color.FromArgb(0x2F, 0xA3, 0x6B)) })
-            {
-                using var brush = new SolidBrush(lamp);
-                var r = 2.3f * scale;
-                var cx = bounds.X + (bounds.Width - 24 * scale) / 2 + 12 * scale;
-                var cy = bounds.Y + (bounds.Height - 24 * scale) / 2 + y * scale;
-                graphics.FillEllipse(brush, cx - r, cy - r, 2 * r, 2 * r);
-            }
-            graphics.SmoothingMode = smoothing;
-            return;
-        }
         if (name == "run" && fillRun)
         {
             using var brush = new SolidBrush(color);
