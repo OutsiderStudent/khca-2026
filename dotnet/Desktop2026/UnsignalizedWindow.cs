@@ -62,7 +62,18 @@ internal sealed class UnsignalizedWindow : Form
         };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
 
-        plan = new IntersectionPlan(() => MissingArm, () => CurrentAxis, () => control.SelectedIndex == 0) { Dock = DockStyle.Fill };
+        plan = new IntersectionPlan(() => MissingArm, () => CurrentAxis, () => control.SelectedIndex == 0)
+        {
+            Dock = DockStyle.Fill, MinimumSize = new Size(0, 280),
+            // Lanes for the 2013-style plan: lane plan per approach and the major road options.
+            LanePlanOf = approach => traffic.Rows.Count <= (int)approach ? LanePlan.Shared
+                : (LanePlan)Math.Max(0, Array.IndexOf(LaneLabels, traffic.Rows[(int)approach].Cells[1].Value as string)),
+            TwoLaneMajor = () => laneFormat.SelectedIndex == 1,
+            MajorRightTurnLane = () => majorRight.Checked,
+        };
+        traffic.CellValueChanged += (_, e) => { if (e.ColumnIndex == 1) plan.Invalidate(); };
+        laneFormat.SelectedIndexChanged += (_, _) => plan.Invalidate();
+        majorRight.CheckedChanged += (_, _) => plan.Invalidate();
         plan.AccessibleName = "비신호교차로 접근로 도면. 접근로를 선택하면 교통량 입력으로 이동합니다.";
         plan.ActiveApproach = () => traffic.CurrentRow is { } current ? Approaches[current.Index] : null;
         plan.ApproachSelected += approach =>

@@ -95,6 +95,11 @@ internal static class Program
             RoundedGroupBox.Painter = DesktopTheme.PaintGroup;
         }
         if (UiSnapshot.TryRun(args)) return;
+        if (args.Length >= 2 && args[0] == "--render-signal-drawings")
+        {
+            Environment.ExitCode = SignalDrawingRender.Run(args[1], args.Skip(2));
+            return;
+        }
         using var windows = new AnalysisWindows();
         windows.Start(args.FirstOrDefault());
         Application.Run(windows);

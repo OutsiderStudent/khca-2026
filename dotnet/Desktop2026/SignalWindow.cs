@@ -26,6 +26,10 @@ internal sealed partial class SignalWindow : Form
     private const int KhcsRightGreenColumn = 9;
     private const int RightAuxiliaryQueueColumn = 10;
     private const int RightAuxiliaryWidthColumn = 11;
+    // Plan drawing only (SignalApproach.Drawing): right-turn channelisation and this leg's exit acceleration lane.
+    private const int RightChannelizedColumn = 12, ExitAccelerationColumn = 13;
+    private const string Channelized = "도류화";
+    private const string NotChannelized = "없음";
     private const string RedRight = "적색 우회전";
     private const string NoRedRight = "적색 우회전 금지";
     private const string DedicatedRight = "전용신호";
@@ -164,7 +168,17 @@ internal sealed partial class SignalWindow : Form
 
         inputPage.AutoScroll = true;
         inputPage.Controls.Add(BuildBasic());
-        sketch = new SignalPlanSketch(Geometry, storage: StorageForSketch, uTurnAuxiliary: UTurnAuxiliaryForSketch) { Dock = DockStyle.Top, Height = 225 };
+        sketch = new SignalPlanSketch(Geometry, storage: StorageForSketch, uTurnAuxiliary: UTurnAuxiliaryForSketch)
+            { Dock = DockStyle.Top, Height = DesktopTheme.Px(inputPage, 300) };
+        ConfigureSketch(sketch);
+        sketch.SelectedApproach = direction => lanes.CurrentRow?.Tag is SignalDirection current && current == direction;
+        sketch.ApproachSelected += direction =>
+        {
+            // 2013: clicking a leg opens that approach. Here it selects the approach for "차로 추가" and its first lane.
+            addDirection.SelectedIndex = (int)direction;
+            if (FindLane(direction, 0) is { } first && lanes.EndEdit()) lanes.CurrentCell = first.Cells[2];
+            sketch.Invalidate();
+        };
         DataGridViewRow? FindLane(SignalDirection direction, int index) =>
             lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ElementAtOrDefault(index);
         sketch.SelectedLane = (direction, index) => lanes.CurrentRow is { } current && current == FindLane(direction, index);
@@ -180,7 +194,8 @@ internal sealed partial class SignalWindow : Form
             if (!loading) RefreshLaneStrip();
         };
         phaseSketch = new SignalPlanSketch(Geometry, StagePreview, StorageForSketch, UsesDedicatedRight, PreviewPermissiveLeft, UTurnAuxiliaryForSketch)
-            { Dock = DockStyle.Top, Height = 190 };
+            { Dock = DockStyle.Fill };
+        ConfigureSketch(phaseSketch);
         lanePage.Controls.Add(BuildLanes());
         trafficPage.Controls.Add(BuildTraffic());
         phasePage.Controls.Add(BuildPhases());
@@ -313,6 +328,7 @@ internal sealed partial class SignalWindow : Form
                 var arrows = (movement.HasFlag(SignalTurn.UTurn) ? "↶" : "") + (movement.HasFlag(SignalTurn.Left) ? "←" : "") +
                     (movement.HasFlag(SignalTurn.Through) ? "↑" : "") + (movement.HasFlag(SignalTurn.Right) ? "→" : "");
                 var lane = Cell(row, 1);
+                if (movement == SignalTurn.None) marking = "미지정";
                 var button = new RoundedButton
                 {
                     Width = width, Height = DesktopTheme.Px(laneStrip, 64), Text = $"{lane}차로  {arrows}\n{marking}",
@@ -369,7 +385,14 @@ internal sealed partial class SignalWindow : Form
         Column(rightTraffic, "부가차로 폭 (m)");
         rightTraffic.Columns[RightAuxiliaryWidthColumn].DisplayIndex = rightTraffic.Columns[5].DisplayIndex + 1;
         rightTraffic.Columns[RightAuxiliaryWidthColumn].HeaderCell.ToolTipText = "공란이면 바로 왼쪽 차로와 같은 폭을 적용합니다.";
-        foreach (var direction in Directions) rightTraffic.Rows.Add(SignalAnalysis.DirectionName(direction), 0, 0, "", "", "", RedRight, 0, "", "", "", "");
+        ComboColumn(rightTraffic, "우회전 도류화", [NotChannelized, Channelized]);
+        rightTraffic.Columns[RightChannelizedColumn].HeaderCell.ToolTipText =
+            "평면도에만 쓰입니다. 도류화이면 우회전 전용 회전로와 교통섬을 그립니다. 계산에는 영향이 없습니다.";
+        Column(rightTraffic, "진출 가속차로 (m)");
+        rightTraffic.Columns[ExitAccelerationColumn].HeaderCell.ToolTipText =
+            "이 접근로 방향으로 나가는 차로의 가속차로 길이입니다. 평면도에만 쓰이며 계산에는 영향이 없습니다.";
+        foreach (var direction in Directions)
+            rightTraffic.Rows.Add(SignalAnalysis.DirectionName(direction), 0, 0, "", "", "", RedRight, 0, "", "", "", "", NotChannelized, "");
         Column(uTurnTraffic, "접근로", true);
         Column(uTurnTraffic, "유턴 승용차 (대/시)");
         Column(uTurnTraffic, "유턴 화물차 (대/시)");
@@ -437,12 +460,13 @@ internal sealed partial class SignalWindow : Form
         actions.Controls.Add(cycle);
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 196));
+        // Phase times and permissions next to a plan large enough to read the lanes.
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 330)));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 423));
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(editor, 360)));
         phaseSketch.Dock = DockStyle.Fill;
         editor.Controls.Add(phases, 0, 0);
         editor.Controls.Add(phaseSketch, 1, 0);
@@ -521,6 +545,35 @@ internal sealed partial class SignalWindow : Form
         double DrawLength(int column) => double.TryParse(Cell(row, column), NumberStyles.Float | NumberStyles.AllowThousands,
             CultureInfo.CurrentCulture, out var length) && double.IsFinite(length) ? length : 0;
         return Math.Max(DrawLength(5), DrawLength(RightIslandColumn));
+    }
+
+    private double RightLength(SignalDirection direction, int column) =>
+        double.TryParse(Cell(rightTraffic.Rows[(int)direction], column), NumberStyles.Float | NumberStyles.AllowThousands,
+            CultureInfo.CurrentCulture, out var length) && double.IsFinite(length) && length > 0 ? length : 0;
+
+    private bool ChannelizedForSketch(SignalDirection direction) =>
+        Cell(rightTraffic.Rows[(int)direction], RightChannelizedColumn) == Channelized;
+
+    // Entry deceleration lane: the right-turn auxiliary lane length (column 5), drawn whenever it has a length.
+    private double DecelerationForSketch(SignalDirection direction) => UsesDedicatedRight(direction) ? 0 : RightLength(direction, 5);
+
+    private double AccelerationForSketch(SignalDirection direction) => RightLength(direction, ExitAccelerationColumn);
+
+    // Saved only when it differs from what a file without it implies (no acceleration lane, channelised
+    // exactly when there is an island wait space), so existing projects save byte for byte as before.
+    private SignalApproachDrawing? DrawingFor(SignalDirection direction)
+    {
+        var channelized = ChannelizedForSketch(direction);
+        var acceleration = AccelerationForSketch(direction);
+        var implied = RightLength(direction, RightIslandColumn) > 0;
+        return channelized == implied && acceleration == 0 ? null : new SignalApproachDrawing(channelized, acceleration);
+    }
+
+    private void ConfigureSketch(SignalPlanSketch plan)
+    {
+        plan.Channelized = ChannelizedForSketch;
+        plan.Deceleration = DecelerationForSketch;
+        plan.Acceleration = AccelerationForSketch;
     }
 
     private double UTurnAuxiliaryForSketch(SignalDirection direction)
@@ -784,6 +837,7 @@ internal sealed partial class SignalWindow : Form
             }
             approaches.Add(new()
             {
+                Drawing = DrawingFor(direction),
                 Direction = direction, Name = Cell(row, 1), Lanes = approachLanes, Right = right, RightTiming = timing, DedicatedRightSignal = dedicated,
                 ProhibitRightOnRed = prohibitRightOnRed,
                 KhcsRightSignalGreen = dedicated && Cell(rightRow, KhcsRightGreenColumn).Length > 0 ? Value(rightRow, KhcsRightGreenColumn) : null,
@@ -932,6 +986,9 @@ internal sealed partial class SignalWindow : Form
                 rightRow.Cells[RightAuxiliaryWidthColumn].Value = approach.RightTiming?.Geometry?.AuxiliaryLaneWidth is double bayWidth
                     ? F(bayWidth) : "";
                 rightRow.Cells[RightIslandColumn].Value = island != 0 ? F(island) : "";
+                // Files without drawing data: a leg with an island wait space is drawn channelised.
+                rightRow.Cells[RightChannelizedColumn].Value = approach.Drawing?.Channelized ?? island > 0 ? Channelized : NotChannelized;
+                rightRow.Cells[ExitAccelerationColumn].Value = approach.Drawing is { AccelerationMetres: > 0 } drawn ? F(drawn.AccelerationMetres) : "";
                 rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
                     approach.ProhibitRightOnRed ? NoRedRight : RedRight;
                 rightRow.Cells[KhcsRightGreenColumn].Value = approach.KhcsRightSignalGreen is double green ? F(green) : "";

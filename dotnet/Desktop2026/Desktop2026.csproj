@@ -20,5 +20,9 @@
     <EmbeddedResource Include="khca-2026.ico" LogicalName="khca-2026.ico" />
     <EmbeddedResource Include="Fonts/KHCASquare-Regular.ttf" LogicalName="KHCASquare-Regular.ttf" />
     <EmbeddedResource Include="Fonts/KHCASquare-Bold.ttf" LogicalName="KHCASquare-Bold.ttf" />
+    <!-- KHCM 2013 intersection plan geometry, shared unchanged with the 2013 drawing. -->
+    <Compile Include="../Desktop/RoadPlanGeometry.cs" Link="RoadPlanGeometry.cs" />
+    <Compile Include="../Desktop/RoadLaneRules.cs" Link="RoadLaneRules.cs" />
+    <EmbeddedResource Include="../Desktop/RoadMarkings/*.png" LogicalName="RoadMarkings.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

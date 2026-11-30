@@ -241,7 +241,7 @@ internal sealed partial class SignalWindow
             RenumberPhases();
         }));
 
-        fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 260 };
+        fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 300 };
         fivePhaseSketch = new SignalPlanSketch(FiveSketchGeometry, FivePreview, legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { Dock = DockStyle.Top, Height = 260 };
         fiveCycle = Note("");
@@ -272,6 +272,15 @@ internal sealed partial class SignalWindow
             fiveLanes.Focus();
         };
         fiveLanes.CurrentCellChanged += (_, _) => fiveSketch.Invalidate();
+        fiveSketch.SelectedApproach = direction => fiveLanes.CurrentRow is { } current &&
+            Enumerable.Range(0, 8).Any(index => FindLane(direction, index) == current);
+        fiveSketch.ApproachSelected += direction =>
+        {
+            // Clicking a leg opens its lanes, as in the 2013 drawing.
+            if (FindLane(direction, 0) is not { } row || !fiveLanes.EndEdit()) return;
+            sections.SelectedTab = multiLanePage;
+            fiveLanes.CurrentCell = row.Cells[2];
+        };
         var guidePage = new TabPage("차로별 유도선");
         var guideSummary = Note("");
         guideSummary.Dock = DockStyle.Top;

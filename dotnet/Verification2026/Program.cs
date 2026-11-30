@@ -849,6 +849,7 @@ void VerifyAdjacentBeta(string file, SignalInput scenario)
 
 SignalVehicleClassChecks.Verify();
 SignalQueueChecks.Verify();
+SignalDrawingChecks.Verify();
 SignalDedicatedRightParityChecks.Verify(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Cardinal"));
 SignalPermissiveLeftBetaChecks.Verify(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Cardinal"));
 SignalArrivalParityChecks.Verify(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Cardinal"));
