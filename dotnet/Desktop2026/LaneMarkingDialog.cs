@@ -68,7 +68,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        var number = e.KeyCode is >= Keys.D1 and <= Keys.D9 ? e.KeyCode - Keys.D1 : e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 : -1;
+        var number = e.KeyCode is >= Keys.D1 and <= Keys.D9 ? e.KeyCode - Keys.D1 : e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 :
+            e.KeyCode is Keys.D0 or Keys.NumPad0 ? 9 : -1;
         if (number >= 0 && number < choices.Length)
         {
             Pick(choices[number]);
@@ -101,7 +102,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         heading.Text = $"{approach} 접근로 · {Lane + 1}차로 노면표시";
         progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
             $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {Name(current(i))}")) +
-            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다. 숫자 키 1~9로도 고를 수 있습니다." : "\n숫자 키 1~9로도 고를 수 있습니다.");
+            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다. 숫자 키 1~9, 0으로도 고를 수 있습니다." : "\n숫자 키 1~9, 0으로도 고를 수 있습니다.");
         var now = current(Lane);
         foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns == now;
         previous.Enabled = Lane > 0;
@@ -141,7 +142,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             TabStop = true;
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.PushButton;
-            AccessibleName = $"{number}. {Name(turns)}";
+            AccessibleName = $"{number % 10}. {Name(turns)}";
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         }
@@ -190,7 +191,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
                 SignalPlanSketch.DrawMarking(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8));
                 graphics.Restore(state);
             }
-            TextRenderer.DrawText(graphics, $"{number}  {Name(Turns)}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
+            TextRenderer.DrawText(graphics, $"{number % 10}  {Name(Turns)}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
                 selected ? DesktopTheme.AccentText : DesktopTheme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }

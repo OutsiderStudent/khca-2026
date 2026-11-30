@@ -159,6 +159,8 @@ public sealed record SignalFileMovementResult(int ApproachId, string Code, doubl
 public sealed record SignalResult(double Volume, double Cycle, double? Delay, string? Los, IReadOnlyList<SignalApproachResult> Approaches)
 {
     public IReadOnlyList<SignalFileMovementResult>? ImportedMovementResults { get; init; }
+    // Approaches whose 좌·우 공용차로 was analysed with the 좌·직·우 procedure (편람 확장 적용).
+    public IReadOnlyList<SignalDirection> LeftRightLanes { get; init; } = [];
 }
 public sealed record SignalTimingResult(SignalInput Input, SignalResult Original, SignalResult Candidate)
 {
@@ -186,10 +188,55 @@ public static partial class SignalAnalysis
 
     public static SignalResult Calculate(SignalInput input)
     {
+        var leftRight = LeftRightApproaches(input);
+        if (leftRight.Count > 0) input = AsThreeMovementLane(input, leftRight);
         Validate(input);
         input.FiveLegGeometry?.ValidateManualConcurrentPhases(input);
         var result = Evaluate(input);
-        return input.FiveLegGeometry is { } geometry ? result with { ImportedMovementResults = geometry.MovementResults(input, result) } : result;
+        result = input.FiveLegGeometry is { } geometry ? result with { ImportedMovementResults = geometry.MovementResults(input, result) } : result;
+        return leftRight.Count == 0 ? result : result with
+        {
+            LeftRightLanes = leftRight,
+            Approaches = result.Approaches.Select(approach => !leftRight.Contains(approach.Direction) ? approach : approach with
+            {
+                Groups = approach.Groups.Select(group => group.Turns == Lanes ? group with { Turns = SignalTurn.Left | SignalTurn.Right } : group).ToArray(),
+            }).ToArray(),
+        };
+    }
+
+    // 좌·우 공용차로 (편람 확장 적용, user decision 2026-11-30). The handbook has no procedure for it (표 8-15 lists no
+    // such lane; 표 8-74 gives the movements of an approach without through traffic), so a one-lane approach with
+    // a left-right lane is analysed with the 좌·직·우 공용차로 procedure and no through traffic: the lane becomes
+    // 좌·직·우, and every phase that opens the left turn opens the (empty) through movement with it.
+    private static IReadOnlyList<SignalDirection> LeftRightApproaches(SignalInput input) => input.Approaches
+        .Where(approach => approach.Lanes.Any(lane => lane.Turns == (SignalTurn.Left | SignalTurn.Right)))
+        .Select(approach => approach.Direction).ToArray();
+
+    private static SignalInput AsThreeMovementLane(SignalInput input, IReadOnlyList<SignalDirection> directions)
+    {
+        if (input.FiveLegGeometry is not null)
+            throw new InvalidDataException("좌·우 공용차로는 3·4지 교차로에서 분석합니다.");
+        foreach (var approach in input.Approaches.Where(approach => directions.Contains(approach.Direction)))
+        {
+            var name = DirectionName(approach.Direction);
+            if (approach.Lanes.Count != 1)
+                throw new InvalidDataException($"{name} 좌·우 공용차로는 1차로 접근로에서 분석합니다(좌·직·우 공용차로 계산식에 직진 0대 적용, 편람 확장 적용).");
+            if (approach.Through.Total > 0)
+                throw new InvalidDataException($"{name} 좌·우 공용차로 접근로에는 직진 교통량을 입력할 수 없습니다.");
+        }
+        return input with
+        {
+            Approaches = input.Approaches.Select(approach => !directions.Contains(approach.Direction) ? approach : approach with
+            {
+                Lanes = approach.Lanes.Select(lane => lane with { Turns = Lanes }).ToArray(),
+            }).ToArray(),
+            Stages = input.Stages.Select(stage => stage with
+            {
+                Permissions = stage.Permissions.Select(permission =>
+                    directions.Contains(permission.Direction) && permission.Turns.HasFlag(SignalTurn.Left)
+                        ? permission with { Turns = permission.Turns | SignalTurn.Through } : permission).ToArray(),
+            }).ToArray(),
+        };
     }
 
     public static SignalResult CalculateKhcsBetaComparison(SignalInput input) => CalculateKhcsBetaComparison(input, false);

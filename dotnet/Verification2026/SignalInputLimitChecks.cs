@@ -107,6 +107,20 @@ internal static class SignalInputLimitChecks
         Case("차로", "EB 2차로(좌·직우)", input => Edit(input, E, a => a with { Lanes = Lanes(0) }), true);
         Case("차로", "EB 1차로 좌·직·우(보호 좌·직 동시)", input => Edit(input, E, a => a with
             { Lanes = [new(SignalTurn.Left | SignalTurn.Through | SignalTurn.Right)] }), null);
+        // 좌·우 공용차로 (편람 확장 적용): 3지의 직진 없는 접근로(NB, 북측 갈래 없음) 한 차로.
+        SignalInput Stem(SignalInput input, SignalTurn turns) => Edit(Without(input, S), N, a => a with { Lanes = [new(turns)], Through = new() });
+        Case("차로", "3지 NB 1차로 좌·우(직진 없음)", input => Stem(input, SignalTurn.Left | SignalTurn.Right), true);
+        Case("차로", "NB 2차로 좌·우 + 직", input => Edit(input, N, a => a with { Lanes = [new(SignalTurn.Left | SignalTurn.Right), new(SignalTurn.Through)] }), false);
+        Case("차로", "좌·우 차로에 직진 교통량", input => Edit(Without(input, S), N, a => a with { Lanes = [new(SignalTurn.Left | SignalTurn.Right)] }), false);
+        {
+            var leftRight = SignalAnalysis.Calculate(Stem(basis, SignalTurn.Left | SignalTurn.Right));
+            var threeWay = SignalAnalysis.Calculate(Stem(basis, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right));
+            var stem = leftRight.Approaches.Single(a => a.Direction == N);
+            if (leftRight.Delay != threeWay.Delay || leftRight.LeftRightLanes.SequenceEqual([N]) is false ||
+                stem.Groups.Any(g => g.Turns == (SignalTurn.Left | SignalTurn.Through | SignalTurn.Right)))
+                failures.Add($"좌·우 공용차로 = 좌·직·우(직진 0) 결과: {leftRight.Delay} / {threeWay.Delay}");
+            rows.Add($"차로|좌·우 = 좌·직·우(직진 0)|{(leftRight.Delay == threeWay.Delay ? "통과" : "불일치")}|교차로 {leftRight.Delay:0.0} / {threeWay.Delay:0.0}초/대 · 차로군 {string.Join(",", stem.Groups.Select(g => SignalAnalysis.TurnName(g.Turns)))}");
+        }
         Case("차로", "노면표시 미지정 차로", input => Edit(input, E, a => a with
             { Lanes = [.. a.Lanes, new(SignalTurn.None)] }), false);
 

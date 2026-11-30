@@ -12,7 +12,9 @@ internal sealed partial class SignalWindow : Form
     private static readonly SignalTurn[] LaneMarkings =
         [SignalTurn.None, SignalTurn.Left, SignalTurn.Through, SignalTurn.Left | SignalTurn.Through,
             SignalTurn.Right, SignalTurn.Through | SignalTurn.Right, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right,
-            SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn];
+            SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn,
+            // 좌·우 (별표 6 좌우회전): analysed with the 좌·직·우 procedure and no through traffic (편람 확장 적용).
+            SignalTurn.Left | SignalTurn.Right];
     private static readonly string[] LaneChoices = LaneMarkings.Select(SignalAnalysis.TurnName).ToArray();
     private const int ThroughQueueColumn = 5;
     private const int LeftModeColumn = 12;
@@ -1215,6 +1217,12 @@ internal sealed partial class SignalWindow : Form
             const string mode = "2026 도로용량편람";
             csv.Add(["산정 기준", mode]);
             resultLayout.Controls.Add(Note(mode));
+            if (result.LeftRightLanes.Count > 0)
+            {
+                var extended = $"편람 확장 적용 · {string.Join("·", result.LeftRightLanes.Select(SignalDrawingMap.DirectionLabel))} 좌·우 공용차로는 편람에 산정 절차가 없어 좌·직·우 공용차로 계산식에 직진 0대를 적용했습니다.";
+                csv.Add(["편람 확장 적용", extended]);
+                resultLayout.Controls.Add(Note(extended));
+            }
         }
         AddResult("교차로 요약", ["교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "신호 주기 (초)"],
             [[Display(result.Volume), Display(result.Delay), result.Los ?? "—", Display(result.Cycle)]]);
