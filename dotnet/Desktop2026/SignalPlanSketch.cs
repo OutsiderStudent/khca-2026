@@ -36,6 +36,12 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, double>? Deceleration { get; set; }
     internal Func<SignalDirection, double>? Acceleration { get; set; }
 
+    // Other intersection analyses reuse this plan (비신호교차로): their own leg names, stop lines only where
+    // traffic stops, and their own caption.
+    internal Func<SignalDirection, string>? LegLabel { get; set; }
+    internal Func<SignalDirection, bool>? StopLine { get; set; }
+    internal string? Caption { get; set; }
+
     private sealed record Leg(SignalDirection Direction, int Clock, RoadArm Arm, SignalTurn[] Lanes);
 
     public SignalPlanSketch(Func<Dictionary<SignalDirection, SignalTurn[]>> geometry, Func<SignalDirection, SignalTurn>? preview = null, Func<SignalDirection, double>? storage = null,
@@ -119,11 +125,11 @@ internal sealed class SignalPlanSketch : Control
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         legs = Layout();
-        var caption = LaneSelected is not null ? "차로를 누르면 그 차로의 노면표시 입력으로 이동합니다." :
+        var caption = Caption ?? (LaneSelected is not null ? "차로를 누르면 그 차로의 노면표시 입력으로 이동합니다." :
             preview is null ? "접근로·차로 평면도" :
             legs.Any(leg => permissiveLeft?.Invoke(leg.Direction) == true) ? "선택 현시 · 녹색 허용 차로 / 주황색 비보호 좌회전" :
             legs.Any(leg => leg.Lanes.Any(turn => turn.HasFlag(SignalTurn.UTurn))) ? "선택 현시 · 녹색 허용 차로 (보행녹색 유턴은 허용 시간만)" :
-            "선택 현시 · 녹색 허용 차로";
+            "선택 현시 · 녹색 허용 차로");
         TextRenderer.DrawText(graphics, caption, Font, new Point(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 5)),
             SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(35, 56, 58));
         if (legs.Length == 0 || legs[0].Arm.LaneWidth < 1) return;
@@ -300,7 +306,7 @@ internal sealed class SignalPlanSketch : Control
         }
         else graphics.DrawLine(centerline, 0, far, 0, stop);
         using var stopLine = new Pen(Color.WhiteSmoke, Math.Max(1.4f, arm.LaneWidth * 0.17f));
-        graphics.DrawLine(stopLine, left, stop, 0, stop);
+        if (StopLine?.Invoke(leg.Direction) != false) graphics.DrawLine(stopLine, left, stop, 0, stop);
         using var dashed = new Pen(Color.WhiteSmoke, 1) { DashStyle = DashStyle.Dash, DashPattern = [5, 4] };
         for (var lane = 1; lane < arm.OutboundLaneCount; lane++)
             graphics.DrawLine(dashed, lane * arm.LaneWidth, far, lane * arm.LaneWidth, near);
@@ -313,12 +319,19 @@ internal sealed class SignalPlanSketch : Control
             var height = Math.Min((stop - far) * 0.58f, arm.LaneWidth * 1.95f);
             var x = laneLeft + (arm.LaneWidth - width) / 2;
             var y = stop - arm.LaneWidth * 0.4f - height;
-            if (SignalDrawingMap.MarkingCode(turns) is int code && code > 0 && Markings[code] is { } symbol)
-                graphics.DrawImage(symbol, [new PointF(x + width, y + height), new PointF(x, y + height), new PointF(x + width, y)]);
-            else if (turns != SignalTurn.None)
-                DrawVectorMarking(graphics, turns, new RectangleF(x, y, width, height));
+            DrawMarking(graphics, turns, new RectangleF(x, y, width, height));
         }
         graphics.Restore(state);
+    }
+
+    // A lane marking in a leg's local coordinates (traffic towards larger y): the 2013 image, or vector
+    // arrows for the combinations 2013 had no image for. Shared with the roundabout plan.
+    internal static void DrawMarking(Graphics graphics, SignalTurn turns, RectangleF box)
+    {
+        if (SignalDrawingMap.MarkingCode(turns) is int code && code > 0 && Markings[code] is { } symbol)
+            graphics.DrawImage(symbol, [new PointF(box.Right, box.Bottom), new PointF(box.X, box.Bottom), new PointF(box.Right, box.Y)]);
+        else if (turns != SignalTurn.None)
+            DrawVectorMarking(graphics, turns, box);
     }
 
     // Movements the 2013 images do not cover (U-turn only, right with U-turn...). Local coordinates:
@@ -342,7 +355,8 @@ internal sealed class SignalPlanSketch : Control
         }
     }
 
-    private string LegName(Leg leg) => legClock is null ? SignalAnalysis.DirectionName(leg.Direction) : $"{(leg.Clock == 0 ? 12 : leg.Clock)}시";
+    private string LegName(Leg leg) => LegLabel?.Invoke(leg.Direction) ??
+        (legClock is null ? SignalAnalysis.DirectionName(leg.Direction) : $"{(leg.Clock == 0 ? 12 : leg.Clock)}시");
 
     private void DrawBadge(Graphics graphics, Leg leg)
     {

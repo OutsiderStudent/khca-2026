@@ -77,6 +77,7 @@ internal static class SignalDrawingRender
                     plan.Size = new Size(width, height);
                     Save(plan, Path.Combine(folder, $"plan-{test.Name}-{width}.png"));
                 });
+        failures += OtherIntersections(log, folder);
         var clickErrors = 0;
         failures += Guard(log, "클릭", () => clickErrors = CheckClicks(log, cases[1]) + CheckClicks(log, cases[10]));
         failures += clickErrors;
@@ -85,6 +86,89 @@ internal static class SignalDrawingRender
             failures += Guard(log, file, () => CaptureWindow(log, folder, file));
         log.WriteLine(failures == 0 ? "완료: 오류 없음" : $"완료: 오류 {failures}건");
         return failures == 0 ? 0 : 1;
+    }
+
+    // 비신호교차로 and 회전교차로 plans: lane plans, 3 legs, two-lane major, stop control; 3–6 legs, mini,
+    // two-lane, bypass (yield and free), no splitter, entry or exit only. Clicks every lane and leg name.
+    private static int OtherIntersections(TextWriter log, string folder)
+    {
+        var errors = 0;
+        var unsignalized = new (string Name, Approach? Missing, bool Stop, bool TwoLane, bool RightLane, LanePlan[] Plans)[]
+        {
+            ("u1-4지-정지-공용", null, true, false, false, [LanePlan.Shared, LanePlan.Shared, LanePlan.Shared, LanePlan.Shared]),
+            ("u2-4지-정지-2차로-전용", null, true, true, true, [LanePlan.LeftExclusive, LanePlan.AllExclusive, LanePlan.RightExclusive, LanePlan.Shared]),
+            ("u3-3지-남측없음", Approach.South, true, false, false, [LanePlan.Shared, LanePlan.LeftExclusive, LanePlan.Shared, LanePlan.RightExclusive]),
+            ("u4-4지-무통제", null, false, false, false, [LanePlan.Shared, LanePlan.Shared, LanePlan.Shared, LanePlan.Shared]),
+        };
+        foreach (var test in unsignalized)
+            errors += Guard(log, test.Name, () =>
+            {
+                using var plan = new IntersectionPlan(() => test.Missing, () => MajorAxis.EastWest, () => test.Stop)
+                {
+                    LanePlanOf = approach => test.Plans[(int)approach], TwoLaneMajor = () => test.TwoLane,
+                    MajorRightTurnLane = () => test.RightLane, ActiveApproach = () => Approach.West, Font = new Font("맑은 고딕", 9),
+                };
+                plan.CreateControl();
+                foreach (var (width, height) in new[] { (640, 420), (380, 300) })
+                {
+                    plan.Size = new Size(width, height);
+                    plan.PerformLayout();
+                    Save(plan, Path.Combine(folder, $"plan-{test.Name}-{width}.png"));
+                }
+            });
+
+        RoundaboutPlan.Leg Leg(string name, int entry, int exit, RoundaboutBypass bypass = RoundaboutBypass.None, bool splitter = true,
+            int index = 0, int count = 4) => new(name, entry, exit, bypass, splitter, entry == 0 ? [] :
+                RoundaboutFiles.DefaultLanes(index, count, new RoundaboutApproach(name, entry, 1, 0, bypass, [])));
+        RoundaboutPlan.Leg[] Legs(int count, Func<int, RoundaboutPlan.Leg> make) => Enumerable.Range(0, count).Select(make).ToArray();
+        var roundabouts = new (string Name, RoundaboutPlan.Leg[] Legs, int Lanes, bool Mini)[]
+        {
+            ("r1-4지-1차로", Legs(4, i => Leg($"접근로 {i + 1}", 1, 1, index: i)), 1, false),
+            ("r2-3지-소형", Legs(3, i => Leg($"접근로 {i + 1}", 1, 1, index: i, count: 3)), 1, true),
+            ("r3-4지-2차로-우회로", Legs(4, i => Leg($"접근로 {i + 1}", 2, 2, i == 0 ? RoundaboutBypass.Yield : i == 2 ? RoundaboutBypass.Free : RoundaboutBypass.None, index: i)), 2, false),
+            ("r4-5지-분리섬없음-진입전용", Legs(5, i => Leg($"접근로 {i + 1}", i == 3 ? 0 : 1, i == 1 ? 0 : 1, splitter: i % 2 == 0, index: i, count: 5)), 1, false),
+            ("r5-6지-2차로", Legs(6, i => Leg($"접근로 {i + 1}", i % 2 == 0 ? 2 : 1, i % 2 == 0 ? 2 : 1, index: i, count: 6)), 2, false),
+        };
+        foreach (var test in roundabouts)
+            errors += Guard(log, test.Name, () =>
+            {
+                using var plan = new RoundaboutPlan(() => test.Legs, () => test.Lanes, () => test.Mini, () => 1) { Font = new Font("맑은 고딕", 9) };
+                plan.SelectedLane = (approach, lane) => approach == 0 && lane == 0;
+                plan.CreateControl();
+                foreach (var (width, height) in new[] { (640, 420), (380, 300) })
+                {
+                    plan.Size = new Size(width, height);
+                    Save(plan, Path.Combine(folder, $"plan-{test.Name}-{width}.png"));
+                }
+                // Clicks: middle of every entry lane and every name tag.
+                plan.Size = new Size(640, 420);
+                using (var bitmap = new Bitmap(640, 420)) plan.DrawToBitmap(bitmap, new Rectangle(0, 0, 640, 420));
+                (int, int?)? reported = null;
+                plan.ApproachSelected += approach => reported = (approach, null);
+                plan.LaneSelected += (approach, lane) => reported = (approach, lane);
+                var arms = (Array)typeof(RoundaboutPlan).GetField("arms", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(plan)!;
+                var mouseUp = typeof(RoundaboutPlan).GetMethod("OnMouseUp", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                var badge = typeof(RoundaboutPlan).GetMethod("BadgeBounds", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                for (var i = 0; i < arms.Length; i++)
+                {
+                    var entry = (RoadArm)arms.GetValue(i)!.GetType().GetField("Item1")!.GetValue(arms.GetValue(i))!;
+                    var targets = Enumerable.Range(0, entry.LaneCount)
+                        .Select(lane => ((int?)lane, Point.Round(entry.Map(-entry.LaneWidth * (lane + 0.5f), (entry.Junction * 1.25f + entry.End) / 2.25f))))
+                        .Append(((int?)null, Point.Round(Center((RectangleF)badge.Invoke(plan, [i])!))));
+                    foreach (var (lane, point) in targets)
+                    {
+                        reported = null;
+                        mouseUp.Invoke(plan, [new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0)]);
+                        var ok = reported == (i, lane);
+                        if (!ok) errors++;
+                        log.WriteLine($"클릭 {test.Name} 접근로 {i + 1} {(lane is int n ? $"{n + 1}차로" : "이름표")} → " +
+                            $"{(reported is { } r ? $"접근로 {r.Item1 + 1} {(r.Item2 is int m ? $"{m + 1}차로" : "")}" : "없음")} {(ok ? "일치" : "불일치")}");
+                    }
+                }
+            });
+        return errors;
+
+        static PointF Center(RectangleF r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
     }
 
     private static SignalPlanSketch Sketch(Case test)
@@ -140,16 +224,17 @@ internal static class SignalDrawingRender
     private static void CaptureWindow(TextWriter log, string folder, string file)
     {
         var windows = new AnalysisWindows();
-        using var window = new SignalWindow(windows, null);
+        using Form window = SignalFiles.IsSignal(file) ? new SignalWindow(windows, null)
+            : RoundaboutFiles.IsRoundabout(file) ? new RoundaboutWindow(windows, file) : new UnsignalizedWindow(file, windows);
         window.StartPosition = FormStartPosition.Manual;
         window.Location = new Point(0, 0);
         window.Show();
-        window.Open(file);
+        if (window is SignalWindow signal) signal.Open(file);
         var stem = Path.GetFileNameWithoutExtension(file);
         foreach (var size in new[] { new Size(1280, 860), new Size(820, 620) })
         {
             window.Size = size;
-            var outer = (TabControl)typeof(SignalWindow).GetField("tabs", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+            var outer = Descendants(window).OfType<TabControl>().First();
             for (var i = 0; i < outer.TabPages.Count; i++)
             {
                 outer.SelectedIndex = i;
@@ -167,6 +252,7 @@ internal static class SignalDrawingRender
                     Save(window, Path.Combine(folder, $"window-{stem}-{size.Width}-{i}-{j}.png"));
                 }
             }
+            if (window is not SignalWindow) continue;
             var strip = (FlowLayoutPanel)typeof(SignalWindow).GetField("laneStrip", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
             log.WriteLine($"{stem} {size.Width}: 차로 카드 {strip.Controls.Count}개, 한 줄 {(strip.Controls.Cast<Control>().Select(c => c.Top).Distinct().Count() <= 1 ? "예" : "아니오")}, " +
                 $"가로 스크롤 {(strip.HorizontalScroll.Visible ? "표시" : "없음")}");
