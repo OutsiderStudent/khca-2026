@@ -3,9 +3,10 @@ using System.Drawing.Drawing2D;
 namespace Khcm.Desktop;
 
 // All phases at a glance, after the KHCM 2013 phase overview (dotnet/Desktop/SignalPhaseOverview.cs): one card
-// per phase in a single row (scrolls sideways when the window is narrow) with the phase number, the permitted
-// movements as arrows and the green, yellow, all-red and minimum green times. There is no fixed number of
-// phases (2013 had 7). Clicking a card, or the arrow keys on a focused card, selects that phase.
+// per phase in a single row at the top of the phase page with the phase number, the permitted movements as
+// arrows and the green, yellow, all-red and minimum green times. As in 2013 the cards share the width of the
+// row; when they would be narrower than a card can be read, the row scrolls sideways. There is no fixed number
+// of phases (2013 had 7). Clicking a card, or the arrow keys on a focused card, selects that phase.
 internal sealed class PhaseCardStrip : FlowLayoutPanel
 {
     internal sealed record Content(string Title, string Times, string Limits, Action<Graphics, RectangleF>? Diagram, bool Valid);
@@ -23,7 +24,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         WrapContents = false;
         AutoScroll = true;
         FlowDirection = FlowDirection.LeftToRight;
-        Height = 126;
+        Height = 136;
         Padding = new Padding(0, 2, 0, 0);
         AccessibleName = "현시 카드";
         AccessibleRole = AccessibleRole.List;
@@ -39,10 +40,34 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var card = new Card(this, Controls.Count);
             Controls.Add(card);
         }
+        FitCards();
         ResumeLayout();
         foreach (Control card in Controls) card.Invalidate();
         var current = selected();
         if (current >= 0 && current < Controls.Count) ScrollControlIntoView(Controls[current]);
+    }
+
+    protected override void OnClientSizeChanged(EventArgs e)
+    {
+        base.OnClientSizeChanged(e);
+        FitCards();
+    }
+
+    // Cards share the width (2013 overview), between a readable minimum and a maximum, scaled to the screen DPI.
+    private void FitCards()
+    {
+        if (Controls.Count == 0) return;
+        var gap = LogicalToDeviceUnits(8);
+        var minimum = LogicalToDeviceUnits(128);
+        var maximum = LogicalToDeviceUnits(210);
+        var width = (ClientSize.Width - Padding.Horizontal - gap * (Controls.Count - 1)) / Controls.Count;
+        width = Math.Clamp(width, minimum, maximum);
+        var height = LogicalToDeviceUnits(118);
+        foreach (Control card in Controls)
+        {
+            card.Size = new Size(width, height);
+            card.Margin = new Padding(0, 0, card == Controls[^1] ? 0 : gap, 2);
+        }
     }
 
     private sealed class Card : Control
@@ -57,8 +82,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             this.index = index;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
-            Size = new Size(132, 116);
-            Margin = new Padding(0, 0, 8, 2);
+            Size = new Size(strip.LogicalToDeviceUnits(128), strip.LogicalToDeviceUnits(118));
             TabStop = true;
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.ListItem;

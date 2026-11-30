@@ -6,7 +6,10 @@ namespace Khcm.Desktop;
 
 // Phase input in the manner of the KHCM 2013 editor (dotnet/Desktop/SignalLayoutEditor.cs, SignalPhaseTiming.cs,
 // SignalPhaseOverview.cs, PhaseMovementPlan.cs), on top of the 2026 phase table:
-//  - "편집할 현시" drop-down, the phase cards of all phases, the count of phases in use and the cycle;
+//  - the phase cards of all phases at the top (2013 overview);
+//  - "편집할 현시" drop-down with the green, yellow, all-red and minimum green of that phase, the count of phases
+//    in use and the cycle (2013 SignalPhaseTiming); the boxes write the same cells of the phase table;
+//  - "비보호 좌회전 설정": while it is on, a click on a left turn makes it permissive or protected (2013 toggle);
 //  - an entry → exit movement table for the selected phase (2013 PhaseMovementPlan), which writes the same
 //    permission cell of the phase table; right turns and U-turns follow the choices the table already offers;
 //    "비보호 좌회전" is the approach's left-turn mode in 2026 (it applies to every phase of that approach);
@@ -22,6 +25,10 @@ internal sealed partial class SignalWindow
         Dock = DockStyle.Fill, AutoSize = false, Margin = new Padding(8, 0, 8, 0), AccessibleName = "진입 → 진출 이동 허용",
     };
     private bool syncingPhase;
+    private static readonly string[] PhaseTimeNames = ["녹색", "황색", "전적색", "최소 녹색"];
+    private readonly TextBox[] phaseTimes = new TextBox[4];
+    private readonly CheckBox permissiveMode = new() { Text = "비보호 좌회전 설정", AutoSize = true, Margin = new Padding(12, 3, 3, 3),
+        AccessibleDescription = "켜면 좌회전 칸을 눌러 비보호/보호 좌회전을 바꿉니다." };
 
     private int SelectedPhase => phases.CurrentRow?.Index ?? (phases.Rows.Count > 0 ? 0 : -1);
 
@@ -58,6 +65,30 @@ internal sealed partial class SignalWindow
         actions.Controls.SetChildIndex(caption, 0);
         actions.Controls.SetChildIndex(phasePicker, 1);
         phasePicker.Margin = new Padding(0, 4, 12, 3);
+        // Times of the selected phase (2013: one set of boxes for the phase chosen in the drop-down).
+        var at = 2;
+        for (var field = 0; field < phaseTimes.Length; field++)
+        {
+            var column = field + 1;
+            var label = new Label { Text = PhaseTimeNames[field], AutoSize = true, Margin = new Padding(field == 0 ? 0 : 8, 8, 4, 3) };
+            var box = phaseTimes[field] = new TextBox
+            {
+                Width = 56, TextAlign = HorizontalAlignment.Center, Margin = new Padding(0, 4, 0, 3),
+                AccessibleName = $"선택 현시 {PhaseTimeNames[field]} (초)",
+            };
+            box.TextChanged += (_, _) =>
+            {
+                if (syncingPhase || SelectedPhase < 0) return;
+                var cell = phases[column, SelectedPhase];
+                if (Convert.ToString(cell.Value) != box.Text) cell.Value = box.Text;
+            };
+            var unit = new Label { Text = "초", AutoSize = true, Margin = new Padding(3, 8, 0, 3), ForeColor = SystemColors.GrayText };
+            foreach (var control in new Control[] { label, box, unit })
+            {
+                actions.Controls.Add(control);
+                actions.Controls.SetChildIndex(control, at++);
+            }
+        }
         phasePicker.SelectedIndexChanged += (_, _) =>
         {
             if (!syncingPhase && phasePicker.SelectedIndex >= 0) SelectPhase(phasePicker.SelectedIndex);
@@ -67,18 +98,35 @@ internal sealed partial class SignalWindow
         return phaseCards;
     }
 
+    // 2013 PhaseMovementPlan: a hint with the legend of the tile colours and the permissive toggle above the
+    // movement table of the selected phase, which takes the free space of the page.
     private Control BuildMovementPanel()
     {
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        panel.Controls.Add(new Label
-        {
-            Text = "선택 현시의 이동 · 행은 진입 접근로, 열은 진행 방향. 눌러서 허용(녹색)/정지, 좌회전 오른쪽 클릭으로 비보호(주황)", AutoSize = true, MaximumSize = new Size(284, 0),
-            Margin = new Padding(8, 0, 8, 4), ForeColor = SystemColors.GrayText,
-        }, 0, 0);
+        var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(4, 2, 4, 4) };
+        bar.Controls.Add(new Label { Text = "선택 현시의 이동 칸을 눌러 통행/정지를 바꾸세요.", AutoSize = true, Margin = new Padding(3, 6, 8, 3) });
+        bar.Controls.Add(Legend("정지", Color.White, Color.FromArgb(0x5B, 0x66, 0x75), Color.FromArgb(0xD5, 0xD9, 0xE0)));
+        bar.Controls.Add(Legend("통행", Color.FromArgb(0x13, 0x72, 0x56), Color.White, null));
+        bar.Controls.Add(Legend("비보호 좌회전", Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00), null));
+        bar.Controls.Add(Legend("직진과 함께 우회전", Color.FromArgb(0xE8, 0xF4, 0xEE), Color.FromArgb(0x3D, 0x7D, 0x65), null));
+        bar.Controls.Add(permissiveMode);
+        permissiveMode.CheckedChanged += (_, _) => RefreshMovementTable();
+        panel.Controls.Add(bar, 0, 0);
         panel.Controls.Add(movementTable, 0, 1);
+        movementTable.Margin = new Padding(4, 0, 4, 0);
         return panel;
+
+        static Control Legend(string text, Color fill, Color ink, Color? border)
+        {
+            var chip = new Label
+            {
+                Text = text, AutoSize = true, BackColor = fill, ForeColor = ink, Padding = new Padding(8, 3, 8, 3),
+                Margin = new Padding(4, 3, 0, 3), BorderStyle = border is null ? BorderStyle.None : BorderStyle.FixedSingle,
+            };
+            return chip;
+        }
     }
 
     private void SelectPhase(int index)
@@ -103,6 +151,14 @@ internal sealed partial class SignalWindow
                 for (var i = 0; i < count; i++) phasePicker.Items.Add($"{i + 1}현시");
             }
             if (phasePicker.SelectedIndex != SelectedPhase) phasePicker.SelectedIndex = SelectedPhase;
+            for (var field = 0; field < phaseTimes.Length; field++)
+            {
+                var box = phaseTimes[field];
+                if (box is null) continue;
+                box.Enabled = SelectedPhase >= 0;
+                var text = SelectedPhase >= 0 ? Convert.ToString(phases[field + 1, SelectedPhase].Value) ?? "" : "";
+                if (box.Text != text) box.Text = text;
+            }
         }
         finally { syncingPhase = false; }
         phaseCards.RefreshCards();
@@ -213,11 +269,11 @@ internal sealed partial class SignalWindow
         movementTable.RowStyles.Clear();
         movementTable.ColumnCount = Directions.Length + 1;
         movementTable.RowCount = sources.Length + 1;
-        movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
+        movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 76)));
         foreach (var _ in Directions) movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-        movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 26)));
         foreach (var _ in sources) movementTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / Math.Max(1, sources.Length)));
-        movementTable.Controls.Add(Header("진입", small: true), 0, 0);
+        movementTable.Controls.Add(Header("진입 → 진출", small: true), 0, 0);
         for (var column = 0; column < Directions.Length; column++)
             movementTable.Controls.Add(Header($"{Short(Directions[column])}로"), column + 1, 0);
         if (index >= 0)
@@ -254,7 +310,10 @@ internal sealed partial class SignalWindow
         var exists = lanes.Any(lane => lane.HasFlag(turn));
         string? Choice(SignalTurn turns) => cell.Items.Cast<string>().FirstOrDefault(item => ParseTurn(item) == turns);
         var target = current ^ turn;
-        var togglable = exists && Choice(target) is not null;
+        var leftModeEditable = turn == SignalTurn.Left && exists && !traffic[LeftModeColumn, (int)source].ReadOnly;
+        // With "비보호 좌회전 설정" on, a left turn switches between permissive and protected and stays permitted.
+        var switchesMode = permissiveMode.Checked && leftModeEditable;
+        var togglable = switchesMode || exists && Choice(target) is not null;
         var allowed = current.HasFlag(turn);
         var withThrough = turn == SignalTurn.Right && !allowed && exists && current.HasFlag(SignalTurn.Through) && !UsesDedicatedRight(source);
         var permissive = turn == SignalTurn.Left && (LeftMode(source) == PermissiveLeft || LeftMode(source) == CombinedLeft && current.HasFlag(SignalTurn.Through));
@@ -274,15 +333,25 @@ internal sealed partial class SignalWindow
         tile.Disposed += (_, _) => tips.Dispose();
         tips.SetToolTip(tile, !exists ? "이 이동의 차로가 없습니다." :
             withThrough ? "전용신호가 아닌 우회전은 직진과 함께 이동합니다." :
-            !togglable ? "이 접근로의 허용 이동 목록에 없는 조합입니다." : "눌러서 허용/정지");
+            switchesMode ? "눌러서 비보호/보호 좌회전 (모든 현시에 적용)" :
+            !togglable ? "이 접근로의 허용 이동 목록에 없는 조합입니다." : "눌러서 허용/정지 · 오른쪽 클릭으로 좌회전 방식");
         tile.Click += (_, _) =>
         {
+            if (switchesMode)
+            {
+                if (!phases.EndEdit()) return;
+                var mode = LeftMode(source) == PermissiveLeft ? ProtectedLeft : PermissiveLeft;
+                if (!current.HasFlag(SignalTurn.Left) && Choice(current | SignalTurn.Left) is { } withLeft) cell.Value = withLeft;
+                traffic[LeftModeColumn, (int)source].Value = mode;
+                SetStatus($"{SignalDrawingMap.DirectionLabel(source)} 좌회전 방식: {mode} (모든 현시에 적용)");
+                return;
+            }
             if (!togglable || Choice(target) is not { } choice) return;
             if (!phases.EndEdit()) return;
             cell.Value = choice;
             SetStatus($"{row.Index + 1}현시 · {SignalDrawingMap.DirectionLabel(source)} {name} {(target.HasFlag(turn) ? "허용" : "정지")}");
         };
-        if (turn == SignalTurn.Left && exists && !traffic[LeftModeColumn, (int)source].ReadOnly)
+        if (leftModeEditable)
         {
             var menu = new ContextMenuStrip();
             foreach (var mode in new[] { ProtectedLeft, PermissiveLeft, CombinedLeft })

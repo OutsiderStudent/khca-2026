@@ -459,37 +459,40 @@ internal sealed partial class SignalWindow : Form
         });
         cycle.Margin = new Padding(17, 8, 3, 3);
         actions.Controls.Add(cycle);
-        // 2013-style phase input: drop-down and cards of every phase above the table, the entry → exit movement
-        // table and the plan of the selected phase beside it, the timeline below (SignalWindow.Phases.cs).
+        // Phase input in the order of the KHCM 2013 phase tab (SignalWindow.Phases.cs): the cards of every phase
+        // at the top, then the phase to edit with its times, then the entry → exit movement table of that phase
+        // with its plan, and the phase table with the timeline at the bottom.
         var cards = BuildPhaseHeader(actions);
+        actions.WrapContents = true;
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 140)));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 152)));
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 236)));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 220)));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        // The movement table of the selected phase, large as in 2013, with the plan of that phase beside it.
         var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(editor, 300)));
-        editor.Controls.Add(phases, 0, 0);
-        editor.Controls.Add(BuildMovementPanel(), 1, 0);
-        view.Controls.Add(actions);
-        view.Controls.Add(cards);
-        view.Controls.Add(editor);
-        timelineView.Controls.Add(timeline);
-        timelineView.SizeChanged += (_, _) => FitTimeline();
-        // The plan of the selected phase beside the timeline (the plan needs its 423px width).
-        var below = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        below.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        below.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(below, 423)));
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(editor, 423)));
         phaseSketch.Dock = DockStyle.Fill;
         phaseSketch.Margin = new Padding(6, 0, 0, 0);
-        below.Controls.Add(timelineView, 0, 0);
-        below.Controls.Add(phaseSketch, 1, 0);
-        view.Controls.Add(below);
-        view.Controls.Add(Note("시간표를 클릭하거나 방향키로 현시를 선택하세요. 색이 없는 구간은 차량 이동을 허용하지 않는 구간입니다."));
-        // Short windows scroll the page instead of squeezing the timeline away.
-        view.MinimumSize = new Size(0, 720);
+        editor.Controls.Add(BuildMovementPanel(), 0, 0);
+        editor.Controls.Add(phaseSketch, 1, 0);
+        view.Controls.Add(cards, 0, 0);
+        view.Controls.Add(actions, 0, 1);
+        view.Controls.Add(editor, 0, 2);
+        timelineView.Controls.Add(timeline);
+        timelineView.SizeChanged += (_, _) => FitTimeline();
+        var below = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 6, 0, 0) };
+        below.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+        below.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        phases.Margin = new Padding(0, 7, 6, 0);
+        below.Controls.Add(phases, 0, 0);
+        below.Controls.Add(timelineView, 1, 0);
+        view.Controls.Add(below, 0, 3);
+        view.Controls.Add(Note("현시 카드, 편집할 현시 목록, 표나 시간표에서 현시를 고르면 모두 같은 현시를 보여 줍니다. 색이 없는 시간표 구간은 차량 이동을 허용하지 않는 구간입니다."), 0, 4);
+        // Short windows scroll the page instead of squeezing the movement table away.
+        view.MinimumSize = new Size(0, DesktopTheme.Px(view, 860));
         phasePage.AutoScroll = true;
         return view;
     }

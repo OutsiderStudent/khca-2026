@@ -320,7 +320,8 @@ internal sealed partial class SignalWindow
         phasesBar.Controls.SetChildIndex(pickerCaption, 0);
         phasesBar.Controls.SetChildIndex(fivePicker, 1);
         fiveCards = new PhaseCardStrip(() => fivePhases.Rows.Count, FivePhaseCard, () => fivePhases.CurrentRow?.Index ?? -1)
-            { Dock = DockStyle.Top, Height = 150, Padding = new Padding(8, 4, 0, 0) };
+            { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
+        fiveCards.Height = DesktopTheme.Px(fiveCards, 140);
         void SelectFivePhase(int index)
         {
             if (index < 0 || index >= fivePhases.Rows.Count || !fivePhases.EndEdit()) return;
@@ -345,7 +346,7 @@ internal sealed partial class SignalWindow
             finally { syncingPhase = false; }
             fiveCards.RefreshCards();
         };
-        sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { fivePhases, fiveCards, phasesBar, fivePhaseSketch, fiveCycle } });
+        sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { fivePhases, fivePhaseSketch, fiveCycle, phasesBar, fiveCards } });
         fiveOd = InputGrid("출발 접근로", "진출 갈래", "이동류", "승용차 (대/시)", "중차량 (대/시)");
         fiveOd.Columns[1].ReadOnly = true;
         fiveOd.Columns[2].ReadOnly = true;
