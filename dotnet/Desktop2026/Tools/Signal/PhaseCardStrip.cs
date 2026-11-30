@@ -24,6 +24,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private readonly Func<int, int, string> readTime;
     private readonly Action<int, int, string> writeTime;
     private readonly AddCard add;
+    private readonly bool minimumGreen;
     private int dropAt = -1;
 
     internal event Action<int>? PhaseSelected;
@@ -32,8 +33,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     internal event Action<int, int>? MoveRequested;
 
     internal PhaseCardStrip(Func<int> count, Func<int, Content> content, Func<int> selected,
-        Func<int, int, string> readTime, Action<int, int, string> writeTime)
+        Func<int, int, string> readTime, Action<int, int, string> writeTime, bool minimumGreen = true)
     {
+        this.minimumGreen = minimumGreen;
         this.count = count;
         this.content = content;
         this.selected = selected;
@@ -230,6 +232,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 strip.Forward(times[field]);
             }
             strip.Forward(this);
+            // 5·6-leg phases have no minimum green of their own.
+            captions[3].Visible = times[3].Visible = strip.minimumGreen;
             var menu = new ContextMenuStrip();
             menu.Items.Add($"{index + 1}현시 삭제", null, (_, _) => strip.RemoveRequested?.Invoke(Index));
             menu.Opening += (_, e) => menu.Items[0].Enabled = strip.count() > 1;
@@ -335,7 +339,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.Clear(Parent?.BackColor ?? SystemColors.Control);
             var data = strip.content(Index);
-            var timesText = string.Join(" · ", TimeNames.Select((name, field) => $"{name} {strip.readTime(Index, field)}"));
+            var timesText = string.Join(" · ", TimeNames.Take(strip.minimumGreen ? 4 : 3).Select((name, field) => $"{name} {strip.readTime(Index, field)}"));
             AccessibleName = $"{data.Title} · {timesText}";
             var picked = strip.selected() == Index;
             var contrast = SystemInformation.HighContrast;

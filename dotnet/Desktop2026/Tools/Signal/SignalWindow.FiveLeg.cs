@@ -229,7 +229,7 @@ internal sealed partial class SignalWindow
             foreach (DataGridViewRow phaseRow in fivePhases.Rows) phaseRow.Cells[0].Value = phaseRow.Index + 1;
             Changed();
         }
-        Button(phasesBar, "별도 현시 추가", () => Guard(() =>
+        var addFivePhase = Button(phasesBar, "별도 현시 추가", () => Guard(() =>
         {
             if (fivePhases.Rows.Count >= 12) throw new InvalidDataException("현시는 최대 12개까지 입력하세요.");
             var row = fivePhases.CurrentRow;
@@ -243,7 +243,7 @@ internal sealed partial class SignalWindow
             fivePhases.CurrentCell = fivePhases[9, index];
             RenumberPhases();
         }));
-        Button(phasesBar, "별도 현시 삭제", () => Guard(() =>
+        var removeFivePhase = Button(phasesBar, "별도 현시 삭제", () => Guard(() =>
         {
             if (fivePhases.CurrentRow is not { } row ||
                 FiveBranchOnly(row) == SignalThroughRoutes.None && Cell(row, 9) != FiveRightOnlyMode) return;
@@ -327,9 +327,15 @@ internal sealed partial class SignalWindow
         phasesBar.Controls.Add(fivePicker);
         phasesBar.Controls.SetChildIndex(pickerCaption, 0);
         phasesBar.Controls.SetChildIndex(fivePicker, 1);
-        fiveCards = new PhaseCardStrip(() => fivePhases.Rows.Count, FivePhaseCard, () => fivePhases.CurrentRow?.Index ?? -1)
-            { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
-        fiveCards.Height = DesktopTheme.Px(fiveCards, 140);
+        fiveCards = new PhaseCardStrip(() => fivePhases.Rows.Count, FivePhaseCard, () => fivePhases.CurrentRow?.Index ?? -1,
+            (index, field) => index < fivePhases.Rows.Count && field < 3 ? Convert.ToString(fivePhases[field + 2, index].Value) ?? "" : "",
+            (index, field, text) =>
+            {
+                if (syncingPhase || field >= 3 || index >= fivePhases.Rows.Count) return;
+                var cell = fivePhases[field + 2, index];
+                if (Convert.ToString(cell.Value) != text) cell.Value = text;
+            }, minimumGreen: false) { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
+        fiveCards.Height = DesktopTheme.Px(fiveCards, 200);
         void SelectFivePhase(int index)
         {
             if (index < 0 || index >= fivePhases.Rows.Count || !fivePhases.EndEdit()) return;
@@ -337,6 +343,13 @@ internal sealed partial class SignalWindow
             if (fivePhases.CurrentCell?.RowIndex != index) fivePhases.CurrentCell = fivePhases[column, index];
         }
         fiveCards.PhaseSelected += SelectFivePhase;
+        // The "+" and the bin of the cards do what the two buttons do (only extra phases can be removed).
+        fiveCards.AddRequested += addFivePhase.PerformClick;
+        fiveCards.RemoveRequested += index =>
+        {
+            SelectFivePhase(index);
+            removeFivePhase.PerformClick();
+        };
         fivePicker.SelectedIndexChanged += (_, _) => { if (!syncingPhase && fivePicker.SelectedIndex >= 0) SelectFivePhase(fivePicker.SelectedIndex); };
         refreshFiveBoard = () =>
         {
@@ -559,7 +572,7 @@ internal sealed partial class SignalWindow
             TryTime(row, 4, out var red) && red >= 0;
         var mode = Cell(row, 9);
         var concurrent = Cell(row, 10) is { Length: > 0 } other && other != NoConcurrentBranch ? $"+ {other}" : "";
-        return new($"{index + 1}현시 · {Cell(row, 1)}", $"녹색 {Time(2)} · 황색 {Time(3)}", $"전적색 {Time(4)}", (graphics, box) =>
+        return new($"{index + 1}현시 · {Cell(row, 1)}", (graphics, box) =>
         {
             var text = concurrent.Length > 0 ? $"{mode}\n{concurrent}" : mode;
             TextRenderer.DrawText(graphics, text, fivePhases.Font, Rectangle.Round(new RectangleF(box.X - 20, box.Y, box.Width + 40, box.Height)),
