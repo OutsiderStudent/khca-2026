@@ -261,6 +261,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
+            // Layout runs while the constructor adds the boxes.
+            if (times.Any(box => box is null) || captions.Any(caption => caption is null)) return;
             // Two rows of two boxes under the diagram: caption on the left, box on the right.
             var pad = LogicalToDeviceUnits(8);
             var rowHeight = LogicalToDeviceUnits(26);
