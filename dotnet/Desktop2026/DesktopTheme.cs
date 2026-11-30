@@ -292,8 +292,7 @@ internal static class DesktopTheme
         if (column is DataGridViewComboBoxColumn combo)
         {
             combo.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
-            // Keep the value clear of the chevron drawn at the right of the cell.
-            combo.DefaultCellStyle.Padding = new Padding(0, 0, Px(grid, 18), 0);
+
             combo.FlatStyle = FlatStyle.Flat;
         }
         FitHeaderHeight(grid);
@@ -350,10 +349,20 @@ internal static class DesktopTheme
             e.Handled = true;
             return;
         }
-        if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex] is DataGridViewComboBoxColumn)
+        // While the cell is being edited its editing combo box covers it; paint nothing of our own there.
+        var editing = grid.IsCurrentCellInEditMode && grid.CurrentCell?.RowIndex == e.RowIndex && grid.CurrentCell?.ColumnIndex == e.ColumnIndex;
+        if (!editing && e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex] is DataGridViewComboBoxColumn)
         {
             // Value as text with a thin chevron at the right; the list opens when the cell is edited.
-            e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+            e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
+            var selected = (e.State & DataGridViewElementStates.Selected) != 0;
+            var style = e.CellStyle;
+            var textBox = Rectangle.FromLTRB(bounds.Left + Px(grid, 4), bounds.Top, bounds.Right - Px(grid, 22), bounds.Bottom - 1);
+            var align = style?.Alignment is DataGridViewContentAlignment.MiddleLeft or DataGridViewContentAlignment.TopLeft or DataGridViewContentAlignment.BottomLeft
+                ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
+            TextRenderer.DrawText(e.Graphics, e.FormattedValue?.ToString() ?? "", style?.Font ?? grid.Font, textBox,
+                selected ? style?.SelectionForeColor ?? AccentText : style?.ForeColor ?? Text,
+                align | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             var half = Px(grid, 4);
             var center = new Point(bounds.Right - Px(grid, 12), bounds.Top + bounds.Height / 2);
             using var pen = new Pen(grid.Columns[e.ColumnIndex].ReadOnly ? DisabledText : Muted, Math.Max(1.2f, Px(grid, 1) * 1.4f));

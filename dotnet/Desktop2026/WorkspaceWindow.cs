@@ -407,6 +407,20 @@ internal sealed class WorkspaceWindow : Form
     private ToolStripItem? FindExport() => ActiveAnalysis is { } active && chrome[active].Toolbar is { } toolbar
         ? FindCsv(toolbar) : null;
 
+    // SplitContainer throws when the list and the analysis area cannot both meet their minimum widths
+    // (seen at 150% scaling, where the scaled minimums exceed the window). Shrink the analysis minimum to
+    // what is left, then clamp the list width into the allowed range.
+    private void SetNavigationWidth(int minimum, int wanted)
+    {
+        var available = layout.Width - layout.SplitterWidth;
+        if (available <= minimum) return;
+        layout.Panel2MinSize = Math.Min(DesktopTheme.Px(this, 550), Math.Max(0, available - minimum));
+        if (layout.SplitterDistance < minimum) layout.SplitterDistance = minimum;
+        layout.Panel1MinSize = minimum;
+        var maximum = Math.Max(minimum, available - layout.Panel2MinSize);
+        layout.SplitterDistance = Math.Clamp(wanted, minimum, maximum);
+    }
+
     private void ResizeNavigation()
     {
         var compact = DesktopTheme.CustomColors && ClientSize.Width < DesktopTheme.Px(this, 950);
@@ -415,14 +429,11 @@ internal sealed class WorkspaceWindow : Form
         if (compact)
         {
             expandedNavigationWidth = layout.SplitterDistance;
-            layout.Panel1MinSize = DesktopTheme.Px(this, 72);
-            layout.SplitterDistance = layout.Panel1MinSize;
+            SetNavigationWidth(DesktopTheme.Px(this, 72), DesktopTheme.Px(this, 72));
         }
         else
         {
-            layout.Panel1MinSize = DesktopTheme.Px(this, 150);
-            layout.SplitterDistance = Math.Clamp(expandedNavigationWidth,
-                layout.Panel1MinSize, layout.Width - layout.SplitterWidth - layout.Panel2MinSize);
+            SetNavigationWidth(DesktopTheme.Px(this, 150), expandedNavigationWidth);
         }
         layout.IsSplitterFixed = compact;
         // "분석 도구" does not fit the narrow list and would wrap one syllable per line.

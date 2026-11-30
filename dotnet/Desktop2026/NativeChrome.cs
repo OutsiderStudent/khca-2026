@@ -40,8 +40,8 @@ internal static class NativeChrome
                 _ = new DatePainter(picker);
                 _ = new FrameBorderPainter(picker);
                 break;
-            // Grid cells keep the grid's own editing combo.
-            case ComboBox combo when combo.DropDownStyle != ComboBoxStyle.Simple && combo is not DataGridViewComboBoxEditingControl:
+            // Includes a grid's editing combo, so an edited cell looks like the other drop-downs.
+            case ComboBox combo when combo.DropDownStyle != ComboBoxStyle.Simple:
                 StyleList(combo);
                 _ = new ComboPainter(combo);
                 break;
@@ -74,7 +74,8 @@ internal static class NativeChrome
             .DefaultIfEmpty(0).Max();
         combo.DropDownWidth = Math.Max(combo.DropDownWidth, widest + DesktopTheme.Px(combo, 28));
         var stretched = combo.Dock != DockStyle.None || (combo.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
-        if (combo.DropDownStyle == ComboBoxStyle.DropDownList && !stretched && combo.Parent?.Parent is not ReferenceField)
+        if (combo.DropDownStyle == ComboBoxStyle.DropDownList && !stretched && combo.Parent?.Parent is not ReferenceField &&
+            combo is not DataGridViewComboBoxEditingControl)
             combo.Width = Math.Max(combo.Width, widest + DesktopTheme.Px(combo, 40));
         if (combo.DrawMode != DrawMode.Normal) return;
         combo.DrawMode = DrawMode.OwnerDrawVariable;
