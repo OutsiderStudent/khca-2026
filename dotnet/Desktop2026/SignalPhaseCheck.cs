@@ -51,7 +51,7 @@ internal static class SignalPhaseCheck
             int LanesOf(SignalDirection direction) => lanesGrid.Rows.Cast<DataGridViewRow>().Count(row => Equals(row.Tag, direction));
             void Raise(string name, params object[] args) =>
                 ((Delegate?)typeof(SignalPlanSketch).GetField(name, Private)!.GetValue(sketch))?.DynamicInvoke(args);
-            Check(Enum.GetValues<SignalDirection>().All(direction => LanesOf(direction) == 3), "새 분석 4지 · 접근로마다 3차로");
+            Check(new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound }.All(direction => LanesOf(direction) == 3), "새 분석 4지 · 접근로마다 3차로");
             var lanesBefore = LanesOf(SignalDirection.Eastbound);
             Raise("LaneAddRequested", SignalDirection.Eastbound);
             Pump();

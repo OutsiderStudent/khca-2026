@@ -211,7 +211,7 @@ internal sealed class SignalPlanSketch : Control
     private IEnumerable<(SignalDirection Direction, RectangleF Bounds)> MissingApproaches()
     {
         if (LaneAddRequested is null || legClock is not null || planReach <= 0) yield break;
-        foreach (var direction in Enum.GetValues<SignalDirection>())
+        foreach (var direction in new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound })
         {
             if (legs.Any(leg => leg.Direction == direction)) continue;
             var outward = SignalDrawingMap.Outward(SignalDrawingMap.CardinalClock(direction));
