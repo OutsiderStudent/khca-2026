@@ -75,7 +75,13 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         strip.BackColor = DesktopTheme.Surface;
         foreach (ToolStripItem item in strip.Items)
         {
-            if (item is ToolStripSeparator) continue;
+            // The divider line is centred in the separator: the button before it already keeps 6px on its right,
+            // so the separator keeps the same 6px before the next button (user request 2026-11-30).
+            if (item is ToolStripSeparator)
+            {
+                item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
+                continue;
+            }
             item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
             item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
             var primaryItem = strip.Renderer is AnalysisToolbarRenderer { Primary: { } main } && item == main;

@@ -291,8 +291,11 @@ internal static class AppMessage
             // The glyph is an outline path centred on its own drawn bounds (text metrics left it off-centre),
             // filled and stroked so it reads heavier than the bold font alone.
             using var path = new System.Drawing.Drawing2D.GraphicsPath();
-            using (var family = new FontFamily(mark.Font.FontFamily.Name))
-                path.AddString(glyph, family, (int)FontStyle.Bold, circle.Height * 0.62f, PointF.Empty, StringFormat.GenericTypographic);
+            // The bundled program font lives in a private collection: use the font's own family object (a new
+            // FontFamily by name cannot find it and threw, which drew the red-cross error box instead).
+            var family = mark.Font.FontFamily;
+            var style = family.IsStyleAvailable(FontStyle.Bold) ? FontStyle.Bold : FontStyle.Regular;
+            path.AddString(glyph, family, (int)style, circle.Height * 0.62f, PointF.Empty, StringFormat.GenericTypographic);
             var drawn = path.GetBounds();
             using (var move = new System.Drawing.Drawing2D.Matrix())
             {

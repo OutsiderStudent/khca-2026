@@ -104,7 +104,9 @@ internal sealed class ReferenceField : TableLayoutPanel
             var own = editor switch { ComboBox => 2, DateTimePicker => 3, _ => 1 };
             var left = Grouped ? 0 : DesktopTheme.Px(this, 14 - own);
             var unitSize = unit.Text.Length == 0 ? Size.Empty : unit.GetPreferredSize(Size.Empty);
-            unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2);
+            // The unit is lowered by the same amount as the typed text, so "초" lines up with the value (user request
+            // 2026-11-30: it sat above the middle).
+            unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2));
             var width = Math.Max(1, Width - left - inset - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             var height = Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
             // Typed text sits a little above the middle of its line box (measured 1.5–2px); lower it to look centred.

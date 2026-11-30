@@ -25,9 +25,9 @@ internal static class Glyphs
         ["tune"] = p => { Line(p, 4, 6, 20, 6); Line(p, 4, 12, 20, 12); Line(p, 4, 18, 20, 18); Dot(p, 9, 6, 2); Dot(p, 15, 12, 2); Dot(p, 7, 18, 2); },
         ["refresh"] = p => { p.StartFigure(); p.AddArc(4, 4, 16, 16, 300, 270); Poly(p, false, 20, 4, 20, 9, 15, 9); },
         // Analyses
-        // Three-lamp signal head, one colour like the other pictograms (user request 2026-11-30).
-        ["signal"] = p => { p.StartFigure(); p.AddArc(7.5f, 2, 9, 9, 180, 180); p.AddLine(16.5f, 6.5f, 16.5f, 17.5f); p.AddArc(7.5f, 13, 9, 9, 0, 180); p.CloseFigure();
-            Dot(p, 12, 7, 1.8f); Dot(p, 12, 12, 1.8f); Dot(p, 12, 17, 1.8f); },
+        // Three-lamp signal head. Its lamps are red, amber and green (Draw), the one pictogram in colour:
+        // 신호교차로 is the main analysis (user request 2026-11-30, after the one-colour request earlier that day).
+        ["signal"] = p => { p.StartFigure(); p.AddArc(7.5f, 2, 9, 9, 180, 180); p.AddLine(16.5f, 6.5f, 16.5f, 17.5f); p.AddArc(7.5f, 13, 9, 9, 0, 180); p.CloseFigure(); },
         ["stop"] = p => { Poly(p, true, 8, 3, 16, 3, 21, 8, 21, 16, 16, 21, 8, 21, 3, 16, 3, 8); Line(p, 8, 12, 16, 12); },
         ["roundabout"] = p => { Dot(p, 12, 12, 8.5f); Dot(p, 12, 12, 3.5f); },
         ["highway"] = p => { Line(p, 7, 21, 10.5f, 3); Line(p, 17, 21, 13.5f, 3); Line(p, 12, 6, 12, 8.5f); Line(p, 12, 12, 12, 15); Line(p, 12, 18.5f, 12, 21); },
@@ -124,6 +124,20 @@ internal static class Glyphs
             graphics.FillPath(brush, path);
         }
         graphics.DrawPath(pen, path);
+        if (name == "signal")
+        {
+            // Lamps: colour fills, except in high contrast where they stay outlines in the given colour.
+            (float Y, Color Lamp)[] lamps = [(7, Color.FromArgb(0xE5, 0x3E, 0x3E)), (12, Color.FromArgb(0xF2, 0xB1, 0x1F)), (17, Color.FromArgb(0x1F, 0xA0, 0x5A))];
+            var left = bounds.X + (bounds.Width - 24 * scale) / 2;
+            var top = bounds.Y + (bounds.Height - 24 * scale) / 2;
+            var radius = 2.3f * scale;
+            foreach (var (y, lamp) in lamps)
+            {
+                var box = new RectangleF(left + 12 * scale - radius, top + y * scale - radius, radius * 2, radius * 2);
+                if (SystemInformation.HighContrast) { using var outline = new Pen(color, Math.Max(1f, 1.2f * scale)); graphics.DrawEllipse(outline, box); }
+                else { using var fill = new SolidBrush(lamp); graphics.FillEllipse(fill, box); }
+            }
+        }
         graphics.SmoothingMode = smoothing;
     }
 

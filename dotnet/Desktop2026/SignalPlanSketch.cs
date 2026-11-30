@@ -202,13 +202,30 @@ internal sealed class SignalPlanSketch : Control
 
     private string DirectionName(SignalDirection direction) => LegLabel?.Invoke(direction) ?? SignalDrawingMap.DirectionLabel(direction);
 
-    // "+" just after the leg name, on the side that stays inside the plan.
+    // "+" beyond the leg name, away from the junction, so it never sits on the road; where the plan's edge is
+    // too close it goes beside the name across the leg, on the side away from the road.
     private RectangleF PlusBounds(Leg leg)
     {
         var badge = BadgeBounds(leg);
         var size = badge.Height;
-        var left = badge.Right + 4 + size <= ClientSize.Width ? badge.Right + 4 : badge.Left - 4 - size;
-        return new RectangleF(left, badge.Top, size, size);
+        var gap = DesktopTheme.Px(this, 4);
+        var outward = leg.Arm.Outward;
+        var centre = new PointF(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);
+        RectangleF At(PointF direction)
+        {
+            var reach = Math.Abs(direction.X) * badge.Width / 2 + Math.Abs(direction.Y) * badge.Height / 2 + gap + size / 2;
+            return new RectangleF(centre.X + direction.X * reach - size / 2, centre.Y + direction.Y * reach - size / 2, size, size);
+        }
+        bool Inside(RectangleF box) => box.Left >= 0 && box.Top >= DesktopTheme.Px(this, 22) && box.Right <= ClientSize.Width && box.Bottom <= ClientSize.Height;
+        // Snap to the nearer axis so the "+" lines up with the name.
+        PointF Axis(PointF v) => Math.Abs(v.X) >= Math.Abs(v.Y) ? new PointF(Math.Sign(v.X), 0) : new PointF(0, Math.Sign(v.Y));
+        var along = Axis(outward);
+        // Fallbacks beside the name, across the leg, whichever stays inside the plan and off the road.
+        var across = Axis(new PointF(-outward.Y, outward.X));
+        foreach (var candidate in new[] { At(along), At(across), At(new PointF(-across.X, -across.Y)) })
+            if (Inside(candidate) && !leg.Arm.ContainsRoad(new PointF(candidate.X + size / 2, candidate.Y + size / 2)))
+                return candidate;
+        return At(along);
     }
 
     // Cardinal legs without lanes, where a dashed pill adds the first lane (not for 5·6-leg clock plans).
