@@ -16,6 +16,7 @@
 | 삽도 | 기타시설의 2013 원본 삽도와 입력표 간 연동을 유지합니다. 비교용 원본은 `dotnet/Desktop/AnalysisSketch.cs`입니다. |
 | 신호교차로 평면도 | 2013 교차로 도면(`dotnet/Desktop/IntersectionDrawing.cs`)의 형상과 클릭 방식을 적용했습니다(PR #8). 방향·노면표시 대응은 `dotnet/Desktop2026/SignalDrawingMap.cs`에 있습니다. 도류화 여부와 진출 가속차로 길이는 `.khcm26`의 선택 항목 `drawing`에 저장하며 계산에는 쓰지 않습니다. 기본값과 같으면 저장하지 않아 기존 파일은 그대로 저장됩니다. GitHub Actions Windows 실행기의 캡처로 확인했고, 실제 Windows 확인은 미실행입니다. |
 | CI | `main`에는 아직 워크플로가 없습니다. Windows 실행기에서는 `.gitattributes`(LF 고정, 분석 파일 바이트 보존)가 없으면 `Verification2026`의 공식 파일 문자열 치환 검증이 실패합니다. |
+| 신호교차로 현시 입력 | 2013 현시 입력 방식(현시 드롭다운, 전체 현시 카드, 진입→진출 이동표)을 2026 현시 표에 연결했습니다(PR #10). 계산식과 파일 형식은 그대로입니다. GitHub Actions Windows 실행기의 확인 모드(`--check-signal-phases`)로 확인했고, 실제 Windows 확인은 미실행입니다. |
 
 빌드 명령과 판별 기준은 [HANDOFF.md](../HANDOFF.md), 2026 검증 사례와 비교 수치는 [Verification2026](../dotnet/Verification2026/)과 [동등성 검증 기록](../review-2026/동등성-검증.md)에 있습니다.
 
