@@ -71,7 +71,8 @@ internal sealed class SignalGuidePathDialog : Form
             Text = "진입 이동류와 진출 차로를 고른 뒤 도면을 클릭해 실제 주행 경로를 따라 중간점을 찍으세요. 차로는 중앙선 쪽부터 1차로입니다.\n‘유도선 추가·수정’을 누른 뒤 적용하세요. 회색 실선은 저장된 연결, 파란 점선은 편집 중인 연결입니다.\n목록에 필요한 이동류가 없으면 ‘차로 구성’에서 해당 차로의 허용 방향을 먼저 지정하세요.",
         };
         var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true,
-            FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
+            // Button edges line up with the help text (10px; each button keeps a 3px margin).
+            FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(7, 8, 7, 8) };
         CancelButton = AddButton(actions, "취소", () => DialogResult = DialogResult.Cancel);
         AcceptButton = AddButton(actions, "적용", () =>
         {

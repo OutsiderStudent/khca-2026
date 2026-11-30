@@ -97,7 +97,14 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload "v$env:VERSION" "artifacts/$env:PACKAGE" artifacts/SHA256SUMS.txt --clobber --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release edit "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
+            # Keep the notes written on the website; the update window shows them. Fill in only an empty
+            # description (or replace it with docs/release-notes/<version>.md when that file exists).
+            $body = gh release view "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --json body --jq .body
+            if ((Test-Path "docs/release-notes/$env:VERSION.md") -or [string]::IsNullOrWhiteSpace($body)) {
+              gh release edit "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
+            } else {
+              gh release edit "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" @flags
+            }
           } else {
             gh release create "v$env:VERSION" "artifacts/$env:PACKAGE" artifacts/SHA256SUMS.txt `
               --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags

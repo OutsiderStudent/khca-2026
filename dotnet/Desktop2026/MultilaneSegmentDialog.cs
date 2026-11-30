@@ -52,7 +52,8 @@ internal sealed class MultilaneSegmentDialog : Form
         if (showSignals || segment.Signals > 0)
             optional.AddRange([("신호등 수", signals), ("유효 녹색시간비 g/C", green), ("신호주기 (초, 선택)", cycle)]);
         columns.Controls.Add(Fields("선형 및 신호", optional.ToArray()));
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 37, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(5) };
+        // Button edges line up with the field columns (8px panel + 6px table inset; each button keeps a 3px margin).
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 37, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(11, 5, 11, 5) };
         var cancel = new RoundedButton { Text = "취소", AutoSize = true, DialogResult = DialogResult.Cancel };
         var apply = new RoundedButton { Text = "적용", AutoSize = true };
         apply.Click += (_, _) => Apply();

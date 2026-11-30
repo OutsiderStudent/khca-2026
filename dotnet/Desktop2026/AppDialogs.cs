@@ -19,15 +19,25 @@ internal class ThemedDialog : Form
     private readonly Label title = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
     private readonly CloseGlyph close = new() { Dock = DockStyle.Right };
 
-    // Body of the dialog and its button row (right-aligned; add the main button last so it ends up rightmost).
+    // Body of the dialog and its button row. The row has the same side insets as the body, so the outer
+    // buttons line up with the edges of the body's content (user request 2026-11-30). Buttons: right group,
+    // the first added is rightmost; LeftButtons: left group, the first added is leftmost.
+    protected const int Inset = 24;
     protected TableLayoutPanel Body { get; } = new()
     {
         Dock = DockStyle.Fill, ColumnCount = 1, AutoSize = true, GrowStyle = TableLayoutPanelGrowStyle.AddRows,
     };
     protected FlowLayoutPanel Buttons { get; } = new()
     {
-        Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
+        AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = Padding.Empty, Padding = Padding.Empty,
+        Anchor = AnchorStyles.Right | AnchorStyles.Top,
     };
+    protected FlowLayoutPanel LeftButtons { get; } = new()
+    {
+        AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = Padding.Empty, Padding = Padding.Empty,
+        Anchor = AnchorStyles.Left | AnchorStyles.Top,
+    };
+    private readonly TableLayoutPanel footer = new() { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 2, RowCount = 1 };
 
     internal bool ShowClose
     {
@@ -75,12 +85,16 @@ internal class ThemedDialog : Form
                 SendMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
             };
 
-        Body.Padding = new Padding(24, 4, 24, 8);
+        Body.Padding = new Padding(Inset, 4, Inset, 8);
         Body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        Buttons.Padding = new Padding(24, 6, 24, 18);
+        footer.Padding = new Padding(Inset, 8, Inset, 18);
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        footer.Controls.Add(LeftButtons, 0, 0);
+        footer.Controls.Add(Buttons, 1, 0);
         // Docking runs from the back: header first (top), then the buttons (bottom), then the body.
         Controls.Add(Body);
-        Controls.Add(Buttons);
+        Controls.Add(footer);
         Controls.Add(header);
     }
 
@@ -105,6 +119,11 @@ internal class ThemedDialog : Form
 
     protected override void OnLoad(EventArgs e)
     {
+        // 8px between neighbouring buttons, none at the outer edges.
+        for (var i = 0; i < Buttons.Controls.Count; i++)
+            Buttons.Controls[i].Margin = new Padding(i == Buttons.Controls.Count - 1 ? 0 : 8, 0, 0, 0);
+        for (var i = 0; i < LeftButtons.Controls.Count; i++)
+            LeftButtons.Controls[i].Margin = new Padding(0, 0, i == LeftButtons.Controls.Count - 1 ? 0 : 8, 0);
         DesktopTheme.Apply(this);
         BackColor = DesktopTheme.Surface;
         base.OnLoad(e);
@@ -132,7 +151,7 @@ internal class ThemedDialog : Form
     {
         var bodyWidth = width - Padding.Horizontal;
         var bodyHeight = Body.GetPreferredSize(new Size(bodyWidth, 0)).Height;
-        var buttonsHeight = Buttons.GetPreferredSize(new Size(bodyWidth, 0)).Height;
+        var buttonsHeight = footer.GetPreferredSize(new Size(bodyWidth, 0)).Height;
         ClientSize = new Size(width, header.Height + bodyHeight + buttonsHeight + Padding.Vertical);
     }
 
@@ -143,7 +162,8 @@ internal class ThemedDialog : Form
         button.DialogResult = result;
         button.AutoSize = false;
         button.Size = new Size(Math.Max(84, TextRenderer.MeasureText(text, Control.DefaultFont).Width + 36), 34);
-        button.Margin = new Padding(8, 0, 0, 0);
+        // Gaps go between buttons only (see Buttons/LeftButtons), so the outer buttons sit on the row's edges.
+        button.Margin = Padding.Empty;
         return button;
     }
 
@@ -215,12 +235,13 @@ internal static class AppMessage
             var row = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 4, 0, 4) };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, icon == MessageBoxIcon.None ? 0 : 48));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            var mark = new Panel { Size = new Size(36, 36), Margin = new Padding(0, 2, 12, 0) };
+            // Mark and text are centred on each other (no top/bottom anchor = vertical centre of the row).
+            var mark = new Panel { Size = new Size(36, 36), Margin = new Padding(0, 0, 12, 0), Anchor = AnchorStyles.Left };
             mark.Paint += PaintMark;
             var message = new Label
             {
                 Text = text, AutoSize = true, MaximumSize = new Size(440, 0), UseMnemonic = false,
-                Margin = new Padding(0, 8, 0, 0), ForeColor = DesktopTheme.Text,
+                Margin = Padding.Empty, Anchor = AnchorStyles.Left, ForeColor = DesktopTheme.Text,
             };
             row.Controls.Add(mark, 0, 0);
             row.Controls.Add(message, 1, 0);
@@ -267,8 +288,21 @@ internal static class AppMessage
             };
             var circle = new Rectangle(0, 0, mark.Width - 1, mark.Height - 1);
             DesktopTheme.Round(e.Graphics, circle, circle.Width / 2, fill, fill);
-            using var font = new Font(mark.Font.FontFamily, mark.Font.Size + 4, FontStyle.Bold);
-            TextRenderer.DrawText(e.Graphics, glyph, font, circle, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            // The glyph is an outline path centred on its own drawn bounds (text metrics left it off-centre),
+            // filled and stroked so it reads heavier than the bold font alone.
+            using var path = new System.Drawing.Drawing2D.GraphicsPath();
+            using (var family = new FontFamily(mark.Font.FontFamily.Name))
+                path.AddString(glyph, family, (int)FontStyle.Bold, circle.Height * 0.62f, PointF.Empty, StringFormat.GenericTypographic);
+            var drawn = path.GetBounds();
+            using (var move = new System.Drawing.Drawing2D.Matrix())
+            {
+                move.Translate(circle.X + (circle.Width - drawn.Width) / 2f - drawn.X, circle.Y + (circle.Height - drawn.Height) / 2f - drawn.Y);
+                path.Transform(move);
+            }
+            using var brush = new SolidBrush(ink);
+            using var stroke = new Pen(ink, Math.Max(1.4f, circle.Width * 0.05f)) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
+            e.Graphics.FillPath(brush, path);
+            e.Graphics.DrawPath(stroke, path);
         }
     }
 }

@@ -207,20 +207,11 @@ internal sealed class UpdateOfferForm : ThemedDialog
         var accept = DialogButton(cannotInstall is null ? "지금 업데이트" : "배포 페이지 열기", DialogResult.OK, main: true);
         var later = DialogButton("나중에", DialogResult.Cancel);
         details.Size = new Size(TextRenderer.MeasureText("업데이트 내용 닫기", Font).Width + 40, 34);
-        details.Margin = new Padding(0, 0, 0, 0);
         details.AccessibleDescription = "이번 버전의 변경 내용을 이 창에서 펼칩니다.";
+        // "업데이트 내용 보기" on the left edge and "지금 업데이트" on the right edge of the notes box.
         Buttons.Controls.Add(accept);
         Buttons.Controls.Add(later);
-        // "업데이트 내용 보기" on the left of the button row.
-        var spacer = new Panel { Width = 0, Height = 1, Margin = Padding.Empty };
-        Buttons.Controls.Add(spacer);
-        Buttons.Controls.Add(details);
-        Buttons.Layout += (_, _) =>
-        {
-            var used = accept.Width + later.Width + details.Width + accept.Margin.Horizontal + later.Margin.Horizontal + details.Margin.Horizontal;
-            var width = Math.Max(0, Buttons.ClientSize.Width - Buttons.Padding.Horizontal - used - 2);
-            if (spacer.Width != width) spacer.Width = width;
-        };
+        LeftButtons.Controls.Add(details);
         AcceptButton = accept;
         CancelButton = later;
 

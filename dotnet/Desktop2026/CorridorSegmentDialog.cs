@@ -86,7 +86,8 @@ internal sealed class CorridorSegmentDialog : Form
         var cancel = new RoundedButton { Text = "취소", DialogResult = DialogResult.Cancel, AutoSize = true };
         AcceptButton = ok;
         CancelButton = cancel;
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 39, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
+        // Button edges line up with the field groups (8px panel + 5px table inset; each button keeps a 3px margin).
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 39, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(10, 6, 10, 6) };
         buttons.Controls.AddRange([cancel, ok]);
         var body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
         body.Controls.Add(hint);
