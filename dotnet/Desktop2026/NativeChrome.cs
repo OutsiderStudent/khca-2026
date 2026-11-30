@@ -107,6 +107,14 @@ internal static class NativeChrome
             if (buttons.Visible) buttons.Visible = false;
             var width = Math.Max(1, spin.ClientSize.Width - edit.Left - DesktopTheme.Px(spin, 2));
             if (edit.Width != width) edit.Width = width;
+            // The inner box fills the spin box with its text at the top; give it its own text height and
+            // centre it, so the number sits in the middle of the field.
+            if (spin.BorderStyle == BorderStyle.None && edit is TextBox text)
+            {
+                var height = Math.Min(spin.ClientSize.Height, text.PreferredHeight);
+                var top = Math.Max(0, (spin.ClientSize.Height - height) / 2);
+                if (edit.Height != height || edit.Top != top) edit.SetBounds(edit.Left, top, edit.Width, height);
+            }
         }
         spin.Layout += (sender, _) => Fit(sender, EventArgs.Empty);
         spin.HandleCreated += Fit;
