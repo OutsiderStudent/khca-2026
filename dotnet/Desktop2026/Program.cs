@@ -44,6 +44,11 @@ internal static class Program
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("ko-KR");
         ApplicationConfiguration.Initialize();
         ConfigureDefaultFont();
+        if (args.Length >= 4 && args[0] == "--check-signal-phases")
+        {
+            Environment.ExitCode = SignalPhaseCheck.Run(args[1], args[2], args[3]);
+            return;
+        }
         using var windows = new AnalysisWindows();
         windows.Start(args.FirstOrDefault());
         Application.Run(windows);

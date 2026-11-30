@@ -19,6 +19,8 @@ internal sealed partial class SignalWindow
     private DataGridView fiveOd = null!;
     private SignalPlanSketch fiveSketch = null!, fivePhaseSketch = null!;
     private Label fiveCycle = null!;
+    private PhaseCardStrip? fiveCards;
+    private Action? refreshFiveBoard;
     private IReadOnlyList<SignalGuidePath>? fiveGuidePaths;
 
     private static string ClockLabel(int clock) => $"{(clock == 0 ? 12 : clock)}시";
@@ -300,7 +302,41 @@ internal sealed partial class SignalWindow
             traffic.Controls.Add(branchNote);
         }
         sections.TabPages.Add(traffic);
-        sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { fivePhases, phasesBar, fivePhaseSketch, fiveCycle } });
+        // Drop-down and phase cards as in the 3·4-leg editor (SignalWindow.Phases.cs); branch, concurrent and
+        // partial green columns stay in the table.
+        var fivePicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 96, AccessibleName = "편집할 현시", Margin = new Padding(0, 4, 12, 3) };
+        var pickerCaption = new Label { Text = "편집할 현시", AutoSize = true, Margin = new Padding(3, 8, 4, 3) };
+        phasesBar.Controls.Add(pickerCaption);
+        phasesBar.Controls.Add(fivePicker);
+        phasesBar.Controls.SetChildIndex(pickerCaption, 0);
+        phasesBar.Controls.SetChildIndex(fivePicker, 1);
+        fiveCards = new PhaseCardStrip(() => fivePhases.Rows.Count, FivePhaseCard, () => fivePhases.CurrentRow?.Index ?? -1)
+            { Dock = DockStyle.Top, Height = 132, Padding = new Padding(8, 4, 0, 0) };
+        void SelectFivePhase(int index)
+        {
+            if (index < 0 || index >= fivePhases.Rows.Count || !fivePhases.EndEdit()) return;
+            var column = fivePhases.CurrentCell?.ColumnIndex is int current && current >= 1 ? current : 2;
+            if (fivePhases.CurrentCell?.RowIndex != index) fivePhases.CurrentCell = fivePhases[column, index];
+        }
+        fiveCards.PhaseSelected += SelectFivePhase;
+        fivePicker.SelectedIndexChanged += (_, _) => { if (!syncingPhase && fivePicker.SelectedIndex >= 0) SelectFivePhase(fivePicker.SelectedIndex); };
+        refreshFiveBoard = () =>
+        {
+            syncingPhase = true;
+            try
+            {
+                if (fivePicker.Items.Count != fivePhases.Rows.Count)
+                {
+                    fivePicker.Items.Clear();
+                    for (var i = 0; i < fivePhases.Rows.Count; i++) fivePicker.Items.Add($"{i + 1}현시");
+                }
+                var current = fivePhases.CurrentRow?.Index ?? -1;
+                if (fivePicker.SelectedIndex != current) fivePicker.SelectedIndex = current;
+            }
+            finally { syncingPhase = false; }
+            fiveCards.RefreshCards();
+        };
+        sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { fivePhases, fiveCards, phasesBar, fivePhaseSketch, fiveCycle } });
         fiveOd = InputGrid("출발 접근로", "진출 갈래", "이동류", "승용차 (대/시)", "중차량 (대/시)");
         fiveOd.Columns[1].ReadOnly = true;
         fiveOd.Columns[2].ReadOnly = true;
@@ -503,7 +539,8 @@ internal sealed partial class SignalWindow
         foreach (DataGridViewRow row in fivePhases.Rows)
             for (var column = 2; column <= 4; column++)
                 if (TryTime(row, column, out var time) && time >= 0) seconds += time;
-        fiveCycle.Text = $"접근로별 단독현시 · 전체 주기 {F(seconds)}초\n분기 시작은 본 현시의 녹색 시작을 기준으로 입력하세요. 구간이 여러 개면 시작과 녹색시간을 각각 /로 구분하세요.\n분기 전용 현시가 있으면 본 현시의 분기 녹색은 입력한 경우에만 사용합니다. 현시 변경 후 보행녹색을 확인하세요.";
+        refreshFiveBoard?.Invoke();
+        fiveCycle.Text = $"접근로별 단독현시 · 사용 {fivePhases.Rows.Count}현시 · 전체 주기 {F(seconds)}초\n분기 시작은 본 현시의 녹색 시작을 기준으로 입력하세요. 구간이 여러 개면 시작과 녹색시간을 각각 /로 구분하세요.\n분기 전용 현시가 있으면 본 현시의 분기 녹색은 입력한 경우에만 사용합니다. 현시 변경 후 보행녹색을 확인하세요.";
         if (fivePhases.CurrentRow is { } selectedPhase && FiveBranchOnly(selectedPhase) != SignalThroughRoutes.None)
         {
             fiveCycle.Text += $"\n선택한 분기 전용 현시 · {Cell(selectedPhase, 1)} · {Cell(selectedPhase, 9)}. 기준 접근로가 녹색 일부를 사용할 때는 해당 방향의 시작과 녹색시간을 입력하세요.";
@@ -522,6 +559,22 @@ internal sealed partial class SignalWindow
         }
         fiveSketch.Invalidate();
         fivePhaseSketch.Invalidate();
+    }
+
+    private PhaseCardStrip.Content FivePhaseCard(int index)
+    {
+        var row = fivePhases.Rows[index];
+        string Time(int column) => TryTime(row, column, out var value) && value >= 0 ? F(value) : "?";
+        var valid = TryTime(row, 2, out var green) && green > 0 && TryTime(row, 3, out var yellow) && yellow >= 0 &&
+            TryTime(row, 4, out var red) && red >= 0;
+        var mode = Cell(row, 9);
+        var concurrent = Cell(row, 10) is { Length: > 0 } other && other != NoConcurrentBranch ? $"+ {other}" : "";
+        return new($"{index + 1}현시 · {Cell(row, 1)}", $"녹색 {Time(2)} · 황색 {Time(3)}", $"전적색 {Time(4)}", (graphics, box) =>
+        {
+            var text = concurrent.Length > 0 ? $"{mode}\n{concurrent}" : mode;
+            TextRenderer.DrawText(graphics, text, fivePhases.Font, Rectangle.Round(new RectangleF(box.X - 20, box.Y, box.Width + 40, box.Height)),
+                Color.FromArgb(0x13, 0x72, 0x56), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+        }, valid);
     }
 
     private static string FormatWindowTimes(SignalBranchWindow? first, IReadOnlyList<SignalBranchWindow>? additional,

@@ -228,6 +228,7 @@ internal sealed partial class SignalWindow : Form
         {
             phaseSketch.Invalidate();
             timeline.SelectPhase(phases.CurrentRow?.Index ?? -1);
+            if (!loading) RefreshPhaseBoard();
         };
         timeline.PhaseSelected += index =>
         {
@@ -438,18 +439,25 @@ internal sealed partial class SignalWindow : Form
         });
         cycle.Margin = new Padding(17, 8, 3, 3);
         actions.Controls.Add(cycle);
+        // 2013-style phase input: drop-down and cards of every phase above the table, the entry → exit movement
+        // table and the plan of the selected phase beside it, the timeline below (SignalWindow.Phases.cs).
+        var cards = BuildPhaseHeader(actions);
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 196));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 236));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 423));
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
         phaseSketch.Dock = DockStyle.Fill;
         editor.Controls.Add(phases, 0, 0);
-        editor.Controls.Add(phaseSketch, 1, 0);
+        editor.Controls.Add(BuildMovementPanel(), 1, 0);
+        editor.Controls.Add(phaseSketch, 2, 0);
         view.Controls.Add(actions);
+        view.Controls.Add(cards);
         view.Controls.Add(editor);
         timelineView.Controls.Add(timeline);
         timelineView.SizeChanged += (_, _) => FitTimeline();
@@ -694,7 +702,8 @@ internal sealed partial class SignalWindow : Form
         }
         var total = draftStages.Sum(s => s.Green + s.Yellow + s.AllRed);
         valid &= double.IsFinite(total);
-        cycle.Text = valid ? $"신호 주기 {F(total)}초" : "신호시간 입력 확인";
+        // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
+        cycle.Text = valid ? $"사용 {draftStages.Count}현시 · 전체 주기 {F(total)}초" : $"사용 {draftStages.Count}현시 · 신호시간 입력 확인";
         timeline.SetPlan(draftStages, geometry.Select(kv =>
         {
             var direction = kv.Key;
@@ -714,6 +723,7 @@ internal sealed partial class SignalWindow : Form
         timeline.SelectPhase(phases.CurrentRow?.Index ?? -1);
         sketch.Invalidate();
         phaseSketch.Invalidate();
+        RefreshPhaseBoard();
         RefreshLaneStrip();
     }
 
@@ -809,6 +819,7 @@ internal sealed partial class SignalWindow : Form
                 GreenArrival = Cell(row, 11).Length == 0 ? null : Value(row, 11),
             });
         }
+        CheckPhaseTimes(ranges: false);
         var stages = phases.Rows.Cast<DataGridViewRow>().Select(row => new SignalStage
         {
             Green = Value(row, 1), Yellow = Value(row, 2), AllRed = Value(row, 3), MinimumGreen = Value(row, 4),
@@ -970,6 +981,7 @@ internal sealed partial class SignalWindow : Form
     private void Run() => Guard(() =>
     {
         var input = ReadInput();
+        CheckPhaseTimes(ranges: true);
         ShowResult(input, SignalAnalysis.Calculate(input));
     });
 
@@ -2167,6 +2179,8 @@ internal sealed partial class SignalWindow : Form
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or System.Text.Json.JsonException)
         {
+            // An input error opens its phase and cell before the message (2013 behaviour).
+            if (error is InvalidDataException) LocatePhaseError(error.Message);
             MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
