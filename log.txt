@@ -1,0 +1,146 @@
+확인: 01-4지-부가차로없음
+확인: 02-4지-도류화-감가속
+확인: 03-4지-도류화꺼짐-감가속
+확인: 04-4지-감속차로만
+확인: 05-4지-가속차로만
+확인: 06-4지-도류화-감속만
+확인: 07-4지-도류화-가속만
+확인: 08-3지-도류화
+확인: 09-3지-도류화꺼짐
+확인: 10-6차로이상
+확인: 11-5지
+확인: 12-6지
+확인: 13-현시미리보기
+확인: 01-4지-부가차로없음
+확인: 02-4지-도류화-감가속
+확인: 03-4지-도류화꺼짐-감가속
+확인: 04-4지-감속차로만
+확인: 05-4지-가속차로만
+확인: 06-4지-도류화-감속만
+확인: 07-4지-도류화-가속만
+확인: 08-3지-도류화
+확인: 09-3지-도류화꺼짐
+확인: 10-6차로이상
+확인: 11-5지
+확인: 12-6지
+확인: 13-현시미리보기
+확인: u1-4지-정지-공용
+확인: u2-4지-정지-2차로-전용
+확인: u3-3지-남측없음
+확인: u4-4지-무통제
+클릭 r1-4지-1차로 접근로 1 1차로 → 접근로 1 1차로 일치
+클릭 r1-4지-1차로 접근로 1 이름표 → 접근로 1  일치
+클릭 r1-4지-1차로 접근로 2 1차로 → 접근로 2 1차로 일치
+클릭 r1-4지-1차로 접근로 2 이름표 → 접근로 2  일치
+클릭 r1-4지-1차로 접근로 3 1차로 → 접근로 3 1차로 일치
+클릭 r1-4지-1차로 접근로 3 이름표 → 접근로 3  일치
+클릭 r1-4지-1차로 접근로 4 1차로 → 접근로 4 1차로 일치
+클릭 r1-4지-1차로 접근로 4 이름표 → 접근로 4  일치
+확인: r1-4지-1차로
+클릭 r2-3지-소형 접근로 1 1차로 → 접근로 1 1차로 일치
+클릭 r2-3지-소형 접근로 1 이름표 → 접근로 1  일치
+클릭 r2-3지-소형 접근로 2 1차로 → 접근로 2 1차로 일치
+클릭 r2-3지-소형 접근로 2 이름표 → 접근로 2  일치
+클릭 r2-3지-소형 접근로 3 1차로 → 접근로 3 1차로 일치
+클릭 r2-3지-소형 접근로 3 이름표 → 접근로 3  일치
+확인: r2-3지-소형
+클릭 r3-4지-2차로-우회로 접근로 1 1차로 → 접근로 1 1차로 일치
+클릭 r3-4지-2차로-우회로 접근로 1 2차로 → 접근로 1 2차로 일치
+클릭 r3-4지-2차로-우회로 접근로 1 이름표 → 접근로 1  일치
+클릭 r3-4지-2차로-우회로 접근로 2 1차로 → 접근로 2 1차로 일치
+클릭 r3-4지-2차로-우회로 접근로 2 2차로 → 접근로 2 2차로 일치
+클릭 r3-4지-2차로-우회로 접근로 2 이름표 → 접근로 2  일치
+클릭 r3-4지-2차로-우회로 접근로 3 1차로 → 접근로 3 1차로 일치
+클릭 r3-4지-2차로-우회로 접근로 3 2차로 → 접근로 3 2차로 일치
+클릭 r3-4지-2차로-우회로 접근로 3 이름표 → 접근로 3  일치
+클릭 r3-4지-2차로-우회로 접근로 4 1차로 → 접근로 4 1차로 일치
+클릭 r3-4지-2차로-우회로 접근로 4 2차로 → 접근로 4 2차로 일치
+클릭 r3-4지-2차로-우회로 접근로 4 이름표 → 접근로 4  일치
+확인: r3-4지-2차로-우회로
+클릭 r4-5지-분리섬없음-진입전용 접근로 1 1차로 → 접근로 1 1차로 일치
+클릭 r4-5지-분리섬없음-진입전용 접근로 1 이름표 → 접근로 1  일치
+클릭 r4-5지-분리섬없음-진입전용 접근로 2 1차로 → 접근로 2 1차로 일치
+클릭 r4-5지-분리섬없음-진입전용 접근로 2 이름표 → 접근로 2  일치
+클릭 r4-5지-분리섬없음-진입전용 접근로 3 1차로 → 접근로 3 1차로 일치
+클릭 r4-5지-분리섬없음-진입전용 접근로 3 이름표 → 접근로 3  일치
+클릭 r4-5지-분리섬없음-진입전용 접근로 4 이름표 → 접근로 4  일치
+클릭 r4-5지-분리섬없음-진입전용 접근로 5 1차로 → 접근로 5 1차로 일치
+클릭 r4-5지-분리섬없음-진입전용 접근로 5 이름표 → 접근로 5  일치
+확인: r4-5지-분리섬없음-진입전용
+클릭 r5-6지-2차로 접근로 1 1차로 → 접근로 1 1차로 일치
+클릭 r5-6지-2차로 접근로 1 2차로 → 접근로 1 2차로 일치
+클릭 r5-6지-2차로 접근로 1 이름표 → 접근로 1  일치
+클릭 r5-6지-2차로 접근로 2 1차로 → 접근로 2 1차로 일치
+클릭 r5-6지-2차로 접근로 2 이름표 → 접근로 2  일치
+클릭 r5-6지-2차로 접근로 3 1차로 → 접근로 3 1차로 일치
+클릭 r5-6지-2차로 접근로 3 2차로 → 접근로 3 2차로 일치
+클릭 r5-6지-2차로 접근로 3 이름표 → 접근로 3  일치
+클릭 r5-6지-2차로 접근로 4 1차로 → 접근로 4 1차로 일치
+클릭 r5-6지-2차로 접근로 4 이름표 → 접근로 4  일치
+클릭 r5-6지-2차로 접근로 5 1차로 → 접근로 5 1차로 일치
+클릭 r5-6지-2차로 접근로 5 2차로 → 접근로 5 2차로 일치
+클릭 r5-6지-2차로 접근로 5 이름표 → 접근로 5  일치
+클릭 r5-6지-2차로 접근로 6 1차로 → 접근로 6 1차로 일치
+클릭 r5-6지-2차로 접근로 6 이름표 → 접근로 6  일치
+확인: r5-6지-2차로
+클릭 02-4지-도류화-감가속 Southbound 1차로 → Southbound 1차로 일치
+클릭 02-4지-도류화-감가속 Southbound 2차로 → Southbound 2차로 일치
+클릭 02-4지-도류화-감가속 Southbound 3차로 → Southbound 3차로 일치
+클릭 02-4지-도류화-감가속 Southbound 4차로 → Southbound 4차로 일치
+클릭 02-4지-도류화-감가속 Southbound 이름표 → Southbound 접근로 일치
+클릭 02-4지-도류화-감가속 Westbound 1차로 → Westbound 1차로 일치
+클릭 02-4지-도류화-감가속 Westbound 2차로 → Westbound 2차로 일치
+클릭 02-4지-도류화-감가속 Westbound 3차로 → Westbound 3차로 일치
+클릭 02-4지-도류화-감가속 Westbound 4차로 → Westbound 4차로 일치
+클릭 02-4지-도류화-감가속 Westbound 이름표 → Westbound 접근로 일치
+클릭 02-4지-도류화-감가속 Northbound 1차로 → Northbound 1차로 일치
+클릭 02-4지-도류화-감가속 Northbound 2차로 → Northbound 2차로 일치
+클릭 02-4지-도류화-감가속 Northbound 3차로 → Northbound 3차로 일치
+클릭 02-4지-도류화-감가속 Northbound 이름표 → Northbound 접근로 일치
+클릭 02-4지-도류화-감가속 Eastbound 1차로 → Eastbound 1차로 일치
+클릭 02-4지-도류화-감가속 Eastbound 2차로 → Eastbound 2차로 일치
+클릭 02-4지-도류화-감가속 Eastbound 3차로 → Eastbound 3차로 일치
+클릭 02-4지-도류화-감가속 Eastbound 이름표 → Eastbound 접근로 일치
+클릭 11-5지 Southbound 1차로 → Southbound 1차로 일치
+클릭 11-5지 Southbound 2차로 → Southbound 2차로 일치
+클릭 11-5지 Southbound 3차로 → Southbound 3차로 일치
+클릭 11-5지 Southbound 이름표 → Southbound 접근로 일치
+클릭 11-5지 ExitClock2 1차로 → ExitClock2 1차로 일치
+클릭 11-5지 ExitClock2 2차로 → ExitClock2 2차로 일치
+클릭 11-5지 ExitClock2 이름표 → ExitClock2 접근로 일치
+클릭 11-5지 Westbound 1차로 → Westbound 1차로 일치
+클릭 11-5지 Westbound 2차로 → Westbound 2차로 일치
+클릭 11-5지 Westbound 3차로 → Westbound 3차로 일치
+클릭 11-5지 Westbound 이름표 → Westbound 접근로 일치
+클릭 11-5지 ExitClock7 1차로 → ExitClock7 1차로 일치
+클릭 11-5지 ExitClock7 이름표 → ExitClock7 접근로 일치
+클릭 11-5지 Eastbound 1차로 → Eastbound 1차로 일치
+클릭 11-5지 Eastbound 2차로 → Eastbound 2차로 일치
+클릭 11-5지 Eastbound 3차로 → Eastbound 3차로 일치
+클릭 11-5지 Eastbound 4차로 → Eastbound 4차로 일치
+클릭 11-5지 Eastbound 이름표 → Eastbound 접근로 일치
+확인: 클릭
+four-separate 1280: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+four-separate 820: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\Cardinal\four-separate.khcs
+arrival-three-default 1280: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+arrival-three-default 820: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\Cardinal\arrival-three-default.khcs
+bay-shared-queue-shared-aux 1280: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+bay-shared-queue-shared-aux 820: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\Cardinal\bay-shared-queue-shared-aux.khcs
+beta-timed-five 1280: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+beta-timed-five 820: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\FiveLeg\beta-timed-five.khcs
+six 1280: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+six 820: 차로 카드 1개, 한 줄 예, 가로 스크롤 없음
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\FiveLeg\six.khcs
+대화상자 닫음: &Yes / &No / Cancel / 변경한 입력값을 저장할까요? / 
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\Unsignalized\unsignalized-export-1.khcs
+대화상자 닫음: &Yes / &No / Cancel / 변경한 입력값을 저장할까요? / 
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\Unsignalized\Uncontrolled\unsignalized-export-3.khcs
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\Roundabout\GeometryInput\two-baseline.khcs
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\Roundabout\capacity-mini-above.khcs
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\Roundabout\bypass-1429.khcs
+확인: D:\a\khca-2026\khca-2026\dotnet\Verification2026\Fixtures\Roundabout\filtered-op-5-mixed.khcs
+완료: 오류 없음
