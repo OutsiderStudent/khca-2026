@@ -79,7 +79,7 @@ internal sealed class MultilaneWindow : Form
                     SetStatus(input is { Mode: MultilaneMode.Operation, DesignSpeed: 70, SignalDensity: 0 } && input.Segments.All(part => part.Signals == 0)
                         ? "KHCS 저장 완료 · 베타는 무신호 70km/h를 밀도 기준으로 평가합니다." : "KHCS 파일 내보내기 완료");
             })),
-            new ToolStripSeparator(), examples, run, beta, export]);
+            new ToolStripSeparator(), examples, run, export]);
         export.Click += (_, _) => Export();
 
         sketch = new MultilaneSketch(ReadInput) { Dock = DockStyle.Top, Height = 125 };
@@ -393,6 +393,7 @@ internal sealed class MultilaneWindow : Form
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(MultilaneFiles.Read(file), imported ? null : file);
+            RecentFiles.Add(file);
             if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khcm26으로 저장할 수 있습니다.");
         });
     }
@@ -405,10 +406,10 @@ internal sealed class MultilaneWindow : Form
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { MultilaneFiles.Write(destination, ReadInput()); path = destination; dirty = false; SetStatus("저장 완료"); });
+        return Guard(() => { MultilaneFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
     }
 
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -441,7 +442,7 @@ internal sealed class MultilaneWindow : Form
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or System.Text.Json.JsonException)
         {
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

@@ -1,0 +1,303 @@
+using System.Media;
+using System.Runtime.InteropServices;
+
+namespace Khcm.Desktop;
+
+// Program-styled dialogs in place of the Windows ones (user request 2026-11-30: no Windows default layout or
+// design elements in the program). ThemedDialog draws its own frame: no Windows title bar, a title row with
+// the app icon and a close button, rounded corners and a shadow, white surface, pill buttons with the accent
+// button for the main action. AppMessage replaces MessageBox with the same arguments and results.
+// High contrast keeps the Windows look (DesktopTheme.CustomColors is off there).
+
+// Main action of a dialog: accent fill and white text (DesktopTheme.PaintButton).
+internal sealed class AccentButton : RoundedButton;
+
+internal class ThemedDialog : Form
+{
+    private const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
+    private readonly Panel header = new() { Dock = DockStyle.Top };
+    private readonly Label title = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
+    private readonly CloseGlyph close = new() { Dock = DockStyle.Right };
+
+    // Body of the dialog and its button row (right-aligned; add the main button last so it ends up rightmost).
+    protected TableLayoutPanel Body { get; } = new()
+    {
+        Dock = DockStyle.Fill, ColumnCount = 1, AutoSize = true, GrowStyle = TableLayoutPanelGrowStyle.AddRows,
+    };
+    protected FlowLayoutPanel Buttons { get; } = new()
+    {
+        Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
+    };
+
+    internal bool ShowClose
+    {
+        get => close.Visible;
+        set => close.Visible = value;
+    }
+
+    internal ThemedDialog(string caption)
+    {
+        Text = caption;
+        if (Program.AppIcon is { } icon) Icon = icon;
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.CenterParent;
+        ShowInTaskbar = false;
+        KeyPreview = true;
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        BackColor = DesktopTheme.Surface;
+        ForeColor = DesktopTheme.Text;
+        Padding = new Padding(1);
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+
+        header.Height = 40;
+        header.Padding = new Padding(44, 0, 6, 0);
+        header.BackColor = DesktopTheme.Surface;
+        title.Text = caption;
+        title.ForeColor = DesktopTheme.Muted;
+        close.Width = 40;
+        close.Click += (_, _) => { DialogResult = CancelButton is System.Windows.Forms.Button cancel ? cancel.DialogResult : DialogResult.Cancel; Close(); };
+        header.Controls.Add(title);
+        header.Controls.Add(close);
+        header.Paint += (_, e) =>
+        {
+            if (Icon is null) return;
+            var size = DesktopTheme.Px(this, 18);
+            e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            using var small = new Icon(Icon, size, size);
+            e.Graphics.DrawIcon(small, new Rectangle(DesktopTheme.Px(this, 16), (header.Height - size) / 2, size, size));
+        };
+        foreach (var part in new Control[] { header, title })
+            part.MouseDown += (_, e) =>
+            {
+                if (e.Button != MouseButtons.Left) return;
+                ReleaseCapture();
+                SendMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+            };
+
+        Body.Padding = new Padding(24, 4, 24, 8);
+        Body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        Buttons.Padding = new Padding(24, 6, 24, 18);
+        // Docking runs from the back: header first (top), then the buttons (bottom), then the body.
+        Controls.Add(Body);
+        Controls.Add(Buttons);
+        Controls.Add(header);
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            const int CS_DROPSHADOW = 0x20000;
+            var parameters = base.CreateParams;
+            parameters.ClassStyle |= CS_DROPSHADOW;
+            return parameters;
+        }
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // Windows 11: rounded corners for this frameless window (ignored on Windows 10).
+        var round = 2;
+        _ = DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        DesktopTheme.Apply(this);
+        BackColor = DesktopTheme.Surface;
+        base.OnLoad(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        using var line = new Pen(DesktopTheme.Border);
+        e.Graphics.DrawRectangle(line, 0, 0, Width - 1, Height - 1);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Escape && CancelButton is null && ShowClose)
+        {
+            DialogResult = DialogResult.Cancel;
+            Close();
+        }
+    }
+
+    // Fits the window to its body for the given client width.
+    protected void FitHeight(int width)
+    {
+        var bodyWidth = width - Padding.Horizontal;
+        var bodyHeight = Body.GetPreferredSize(new Size(bodyWidth, 0)).Height;
+        var buttonsHeight = Buttons.GetPreferredSize(new Size(bodyWidth, 0)).Height;
+        ClientSize = new Size(width, header.Height + bodyHeight + buttonsHeight + Padding.Vertical);
+    }
+
+    protected static RoundedButton DialogButton(string text, DialogResult result, bool main = false)
+    {
+        RoundedButton button = main ? new AccentButton() : new RoundedButton();
+        button.Text = text;
+        button.DialogResult = result;
+        button.AutoSize = false;
+        button.Size = new Size(Math.Max(84, TextRenderer.MeasureText(text, Control.DefaultFont).Width + 36), 34);
+        button.Margin = new Padding(8, 0, 0, 0);
+        return button;
+    }
+
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, int wParam, int lParam);
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    private sealed class CloseGlyph : Control
+    {
+        private bool hovered;
+
+        internal CloseGlyph()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+            Cursor = Cursors.Hand;
+            AccessibleRole = AccessibleRole.PushButton;
+            AccessibleName = "닫기";
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Parent?.BackColor ?? DesktopTheme.Surface);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var size = DesktopTheme.Px(this, 28);
+            var circle = new Rectangle((Width - size) / 2, (Height - size) / 2, size, size);
+            if (hovered) DesktopTheme.Round(e.Graphics, circle, size / 2, DesktopTheme.Hover, DesktopTheme.Hover);
+            var half = DesktopTheme.Px(this, 5);
+            var center = new Point(circle.X + size / 2, circle.Y + size / 2);
+            using var pen = new Pen(hovered ? DesktopTheme.AccentText : DesktopTheme.Muted, Math.Max(1.4f, DesktopTheme.Px(this, 1) * 1.5f));
+            e.Graphics.DrawLine(pen, center.X - half, center.Y - half, center.X + half, center.Y + half);
+            e.Graphics.DrawLine(pen, center.X + half, center.Y - half, center.X - half, center.Y + half);
+        }
+    }
+}
+
+// MessageBox replacement: same arguments and DialogResult values, program style.
+internal static class AppMessage
+{
+    internal static Func<string, MessageBoxButtons, DialogResult>? Automatic { get; set; }
+
+    internal static DialogResult Show(string text, string? caption = null, MessageBoxButtons buttons = MessageBoxButtons.OK,
+        MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1) =>
+        Show(null, text, caption, buttons, icon, defaultButton);
+
+    internal static DialogResult Show(IWin32Window? owner, string text, string? caption = null, MessageBoxButtons buttons = MessageBoxButtons.OK,
+        MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
+    {
+        // Screen-check mode answers without showing the window (as closing a Windows message box would).
+        if (Automatic is { } answer) return answer(text, buttons);
+        if (!DesktopTheme.CustomColors)
+            return owner is null ? MessageBox.Show(text, caption, buttons, icon, defaultButton) : MessageBox.Show(owner, text, caption, buttons, icon, defaultButton);
+        using var dialog = new MessageDialog(text, caption ?? Program.ProductName, buttons, icon, defaultButton);
+        if (icon is MessageBoxIcon.Warning or MessageBoxIcon.Error) SystemSounds.Exclamation.Play();
+        var parent = owner ?? Form.ActiveForm;
+        return parent is null ? dialog.ShowDialog() : dialog.ShowDialog(parent);
+    }
+
+    internal sealed class MessageDialog : ThemedDialog
+    {
+        private readonly MessageBoxIcon icon;
+
+        internal MessageDialog(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton defaultButton)
+            : base(caption)
+        {
+            this.icon = icon;
+            var row = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 4, 0, 4) };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, icon == MessageBoxIcon.None ? 0 : 48));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            var mark = new Panel { Size = new Size(36, 36), Margin = new Padding(0, 2, 12, 0) };
+            mark.Paint += PaintMark;
+            var message = new Label
+            {
+                Text = text, AutoSize = true, MaximumSize = new Size(440, 0), UseMnemonic = false,
+                Margin = new Padding(0, 8, 0, 0), ForeColor = DesktopTheme.Text,
+            };
+            row.Controls.Add(mark, 0, 0);
+            row.Controls.Add(message, 1, 0);
+            Body.Controls.Add(row);
+
+            (string Text, DialogResult Result)[] choices = buttons switch
+            {
+                MessageBoxButtons.OKCancel => [("확인", DialogResult.OK), ("취소", DialogResult.Cancel)],
+                MessageBoxButtons.YesNo => [("예", DialogResult.Yes), ("아니요", DialogResult.No)],
+                MessageBoxButtons.YesNoCancel => [("예", DialogResult.Yes), ("아니요", DialogResult.No), ("취소", DialogResult.Cancel)],
+                MessageBoxButtons.RetryCancel => [("다시 시도", DialogResult.Retry), ("취소", DialogResult.Cancel)],
+                MessageBoxButtons.AbortRetryIgnore => [("중단", DialogResult.Abort), ("다시 시도", DialogResult.Retry), ("무시", DialogResult.Ignore)],
+                _ => [("확인", DialogResult.OK)],
+            };
+            var main = defaultButton switch { MessageBoxDefaultButton.Button2 => 1, MessageBoxDefaultButton.Button3 => 2, _ => 0 };
+            main = Math.Min(main, choices.Length - 1);
+            var made = choices.Select((choice, i) => DialogButton(choice.Text, choice.Result, i == main)).ToArray();
+            // Right to left: the last choice is added first so the buttons read in Windows order.
+            foreach (var button in made.Reverse()) Buttons.Controls.Add(button);
+            AcceptButton = made[main];
+            CancelButton = made.FirstOrDefault(b => b.DialogResult == DialogResult.Cancel) ??
+                (choices.Length <= 2 ? made[^1] : null);
+            ShowClose = CancelButton is not null;
+            Shown += (_, _) => made[main].Focus();
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            FitHeight(Math.Max(DesktopTheme.Px(this, 400), Math.Min(DesktopTheme.Px(this, 560), Body.PreferredSize.Width + Padding.Horizontal)));
+        }
+
+        private void PaintMark(object? sender, PaintEventArgs e)
+        {
+            if (icon == MessageBoxIcon.None || sender is not Control mark) return;
+            e.Graphics.Clear(mark.Parent?.BackColor ?? DesktopTheme.Surface);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var (fill, ink, glyph) = icon switch
+            {
+                MessageBoxIcon.Warning => (Color.FromArgb(0xFF, 0xF4, 0xE0), Color.FromArgb(0xB4, 0x6A, 0x00), "!"),
+                MessageBoxIcon.Error => (Color.FromArgb(0xFD, 0xEB, 0xEC), Color.FromArgb(0xC2, 0x2B, 0x36), "×"),
+                MessageBoxIcon.Question => (DesktopTheme.AccentTint, DesktopTheme.AccentText, "?"),
+                _ => (DesktopTheme.AccentTint, DesktopTheme.AccentText, "i"),
+            };
+            var circle = new Rectangle(0, 0, mark.Width - 1, mark.Height - 1);
+            DesktopTheme.Round(e.Graphics, circle, circle.Width / 2, fill, fill);
+            using var font = new Font(mark.Font.FontFamily, mark.Font.Size + 4, FontStyle.Bold);
+            TextRenderer.DrawText(e.Graphics, glyph, font, circle, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+    }
+}
+
+// Thin pill progress bar in the accent colour.
+internal sealed class ProgressLine : Control
+{
+    private double value;
+
+    internal ProgressLine()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+        AccessibleRole = AccessibleRole.ProgressBar;
+    }
+
+    internal double Value
+    {
+        get => value;
+        set { this.value = Math.Clamp(value, 0, 1); AccessibleDescription = $"{this.value:P0}"; Invalidate(); }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Parent?.BackColor ?? DesktopTheme.Surface);
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var track = new Rectangle(0, 0, Width - 1, Height - 1);
+        DesktopTheme.Round(e.Graphics, track, track.Height / 2, DesktopTheme.DisabledFill, DesktopTheme.DisabledFill);
+        var filled = (int)Math.Round(track.Width * value);
+        if (filled < track.Height) return;
+        DesktopTheme.Round(e.Graphics, new Rectangle(0, 0, filled, track.Height), track.Height / 2, DesktopTheme.Accent, DesktopTheme.Accent);
+    }
+}

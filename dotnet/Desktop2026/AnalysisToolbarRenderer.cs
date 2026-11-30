@@ -6,12 +6,14 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
 {
     private readonly ConditionalWeakTable<ToolStripItem, ButtonMotion> motion = new();
 
+    internal ToolStripButton? Primary => primary;
+
+    // Soft accent shadow under the main command (reference: 0 2px 8px rgba(108,71,232,.35)).
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
         base.OnRenderToolStripBackground(e);
         if (primary is not { Enabled: true, Placement: ToolStripItemPlacement.Main } ||
             primary.GetCurrentParent() != e.ToolStrip) return;
-
         var bounds = primary.Bounds;
         bounds.Height -= 2;
         DesktopTheme.DrawShadow(e.Graphics, bounds, bounds.Height / 2, DesktopTheme.Px(e.ToolStrip, 8),
@@ -38,7 +40,8 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         base.OnRenderItemText(e);
     }
 
-    private Color Ink(ToolStripItem item) => item.Enabled && item == primary ? Color.White : DesktopTheme.Text;
+    private Color Ink(ToolStripItem item) => !item.Enabled ? DesktopTheme.DisabledText :
+        item == primary ? Color.White : DesktopTheme.Text;
 
     private void DrawButton(Graphics graphics, ToolStripItem item)
     {
@@ -50,11 +53,12 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var hover = interaction?.Hovered ?? (item.Selected ? 1 : 0);
         bounds.Inflate(-(int)Math.Round(bounds.Width * .015 * compression), -(int)Math.Round(bounds.Height * .015 * compression));
         var active = item.Enabled && item == primary;
-        var fill = active ? DesktopTheme.Accent : !item.Enabled ? DesktopTheme.Background :
+        var fill = active ? DesktopTheme.Accent : !item.Enabled ? DesktopTheme.DisabledFill :
             DesktopTheme.Blend(DesktopTheme.Blend(DesktopTheme.Surface, DesktopTheme.Hover, hover), DesktopTheme.AccentTint, compression);
-        bounds.Height -= 2;
-        DesktopTheme.Round(graphics, bounds, bounds.Height / 2, fill,
-            active || item.Selected && item.Enabled ? DesktopTheme.Accent : DesktopTheme.InputBorder);
+        var border = active || item.Selected && item.Enabled ? DesktopTheme.Accent :
+            item.Enabled ? DesktopTheme.InputBorder : DesktopTheme.DisabledBorder;
+        // Pill buttons, as in the layout reference ("새 분석" and "분석 실행" filled with the accent).
+        DesktopTheme.Round(graphics, bounds, bounds.Height / 2, fill, border);
         if (item.Selected && item.Enabled && (parent.Focused || parent.ContainsFocus))
             ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(bounds, -6, -4));
     }
@@ -74,7 +78,25 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             if (item is ToolStripSeparator) continue;
             item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
             item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
-            if (strip.Renderer is AnalysisToolbarRenderer renderer) renderer.motion.Add(item, new ButtonMotion(item));
+            var primaryItem = strip.Renderer is AnalysisToolbarRenderer { Primary: { } main } && item == main;
+            if (Glyphs.ForCommand(item.Text) is { } glyph && item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton)
+            {
+                var size = DesktopTheme.Px(strip, 16);
+                strip.ImageScalingSize = new Size(size, size);
+                item.Image = Glyphs.Bitmap(glyph, size, primaryItem ? Color.White : DesktopTheme.Muted);
+                item.ImageScaling = ToolStripItemImageScaling.None;
+                item.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+                item.TextImageRelation = TextImageRelation.ImageBeforeText;
+            }
+            if (strip.Renderer is not AnalysisToolbarRenderer renderer) continue;
+            renderer.motion.Add(item, new ButtonMotion(item));
+            // The main command is bold in the canvas. Set the font before layout so the button is measured with it.
+            if (item == renderer.Primary)
+            {
+                var bold = new Font(strip.Font, FontStyle.Bold);
+                item.Font = bold;
+                item.Disposed += (_, _) => bold.Dispose();
+            }
         }
         // A horizontal ToolStrip stretches item height to its available display area.
         strip.Padding = new Padding(strip.Padding.Left, DesktopTheme.Px(strip, 8), strip.Padding.Right, DesktopTheme.Px(strip, 8));

@@ -269,7 +269,7 @@ internal sealed class WeavingWindow : Form
         geometry.Text = model.IsRampRamp || model.HasStandardGeometry ? $"분석 유형 {model.TypeLabel} · 총 {model.Lanes}차로" :
             "본선 상·하류와 합류·분류 차로 수를 확인하세요.";
         if (model.IsRampRamp && !model.HasManualRampGeometry)
-            geometry.Text = $"입력 {model.RampOneLanes}+{model.RampTwoLanes}차로 · KHCS 베타 비교는 2차로를 적용합니다.";
+            geometry.Text = $"입력 {model.RampOneLanes}+{model.RampTwoLanes}차로";
         if (!model.IsRampRamp)
             geometry.Text += "\nKHCS 단일 속도는 파일 교환용입니다. 본선 밀도 산정에는 엇갈림·비엇갈림 속도를 적용합니다.";
         if (model.IsDesign)
@@ -363,7 +363,11 @@ internal sealed class WeavingWindow : Form
         }
     }
 
-    private static IEnumerable<string[]> DetailRows(WeavingResult value)
+    // KHCS 베타 대조 행은 표시하지 않습니다(사용자 요청 2026-11-30). 편람 결과가 없는 베타 전용 결과는 그대로 둡니다.
+    private static IEnumerable<string[]> DetailRows(WeavingResult value) =>
+        value.IsBetaOnly ? AllDetailRows(value) : AllDetailRows(value).Where(row => !row[0].StartsWith("KHCS 베타", StringComparison.Ordinal));
+
+    private static IEnumerable<string[]> AllDetailRows(WeavingResult value)
     {
         yield return ["분석 유형", value.Input.TypeLabel, $"{value.Input.Lanes}차로"];
         var prefix = value.IsBetaOnly ? "KHCS 베타 " : "";
@@ -449,6 +453,7 @@ internal sealed class WeavingWindow : Form
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(WeavingFiles.Read(file), imported ? null : file);
+            RecentFiles.Add(file);
             if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khcm26으로 저장할 수 있습니다.");
         });
     }
@@ -461,10 +466,10 @@ internal sealed class WeavingWindow : Form
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { WeavingFiles.Write(destination, ReadValidatedInput()); path = destination; dirty = false; SetStatus("저장 완료"); });
+        return Guard(() => { WeavingFiles.Write(destination, ReadValidatedInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
     }
 
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -505,7 +510,7 @@ internal sealed class WeavingWindow : Form
             ArgumentException or System.Text.Json.JsonException)
         {
             status.Text = error.Message;
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

@@ -26,6 +26,10 @@ internal sealed partial class SignalWindow : Form
     private const int KhcsRightGreenColumn = 9;
     private const int RightAuxiliaryQueueColumn = 10;
     private const int RightAuxiliaryWidthColumn = 11;
+    // Plan drawing only (SignalApproach.Drawing): right-turn channelisation and this leg's exit acceleration lane.
+    private const int RightChannelizedColumn = 12, ExitAccelerationColumn = 13;
+    private const string Channelized = "도류화";
+    private const string NotChannelized = "없음";
     private const string RedRight = "적색 우회전";
     private const string NoRedRight = "적색 우회전 금지";
     private const string DedicatedRight = "전용신호";
@@ -61,7 +65,7 @@ internal sealed partial class SignalWindow : Form
     private Dictionary<SignalDirection, double> unassignedQueues = [];
     private Dictionary<SignalDirection, SignalRightGeometry> rightGeometries = [];
     private string? singlePointSurveyTime;
-    private readonly ComboBox addDirection = Choose(Directions.Select(SignalAnalysis.DirectionName).ToArray());
+    private readonly ComboBox addDirection = Choose(Directions.Select(SignalDrawingMap.DirectionLabel).ToArray());
     private readonly FlowLayoutPanel laneStrip = new()
     {
         Dock = DockStyle.Top, Height = 86, WrapContents = false, AutoScroll = true,
@@ -100,9 +104,6 @@ internal sealed partial class SignalWindow : Form
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
         optimizeDelay.Click += (_, _) => Optimize();
         optimizeButton.DropDownItems.Add(optimizeDelay);
-        optimizeButton.DropDownItems.Add("KHCS 베타 고정 주기", null, (_, _) => CompareKhcsTiming());
-        optimizeRecordedTiming.Click += (_, _) => CompareKhcsTiming(useRecordedBranches: true);
-        optimizeButton.DropDownItems.Add(optimizeRecordedTiming);
         betaRecordedBranches.Click += (_, _) => Guard(() =>
         {
             var input = ReadInput();
@@ -116,7 +117,7 @@ internal sealed partial class SignalWindow : Form
             var omitted = new List<string>();
             if (hasGuidePaths) omitted.Add("차로별 유도선");
             if (hasThroughQueues) omitted.Add("공용차로의 직진 초기대기 관측값");
-            if (omitted.Count > 0 && MessageBox.Show(this,
+            if (omitted.Count > 0 && AppMessage.Show(this,
                 $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
                 "KHCS 파일 내보내기", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
                 != DialogResult.Yes) return;
@@ -161,13 +162,23 @@ internal sealed partial class SignalWindow : Form
             Command("새 5지 분석", () => { if (ConfirmLeave()) LoadInput(SignalFiveLegGeometry.NewSingleApproachPlan(), null); }),
             Command("새 6지 분석", () => { if (ConfirmLeave()) LoadInput(SignalFiveLegGeometry.NewSingleApproachPlan(6), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
-            new ToolStripSeparator(), examples, run, Command("KHCS 베타 비교", RunKhcsBetaComparison), betaRecordedBranches,
+            new ToolStripSeparator(), examples, run,
             optimizeButton, exportKhcs, export]);
         export.Click += (_, _) => Export();
 
         inputPage.AutoScroll = true;
         inputPage.Controls.Add(BuildBasic());
-        sketch = new SignalPlanSketch(Geometry, storage: StorageForSketch, uTurnAuxiliary: UTurnAuxiliaryForSketch) { Dock = DockStyle.Top, Height = 225 };
+        sketch = new SignalPlanSketch(Geometry, storage: StorageForSketch, uTurnAuxiliary: UTurnAuxiliaryForSketch)
+            { Dock = DockStyle.Top, Height = DesktopTheme.Px(inputPage, 300) };
+        ConfigureSketch(sketch);
+        sketch.SelectedApproach = direction => lanes.CurrentRow?.Tag is SignalDirection current && current == direction;
+        sketch.ApproachSelected += direction =>
+        {
+            // 2013: clicking a leg opens that approach. Here it selects the approach for "차로 추가" and its first lane.
+            addDirection.SelectedIndex = (int)direction;
+            if (FindLane(direction, 0) is { } first && lanes.EndEdit()) lanes.CurrentCell = first.Cells[2];
+            sketch.Invalidate();
+        };
         DataGridViewRow? FindLane(SignalDirection direction, int index) =>
             lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ElementAtOrDefault(index);
         sketch.SelectedLane = (direction, index) => lanes.CurrentRow is { } current && current == FindLane(direction, index);
@@ -183,7 +194,8 @@ internal sealed partial class SignalWindow : Form
             if (!loading) RefreshLaneStrip();
         };
         phaseSketch = new SignalPlanSketch(Geometry, StagePreview, StorageForSketch, UsesDedicatedRight, PreviewPermissiveLeft, UTurnAuxiliaryForSketch)
-            { Dock = DockStyle.Top, Height = 190 };
+            { Dock = DockStyle.Fill };
+        ConfigureSketch(phaseSketch);
         lanePage.Controls.Add(BuildLanes());
         trafficPage.Controls.Add(BuildTraffic());
         phasePage.Controls.Add(BuildPhases());
@@ -228,6 +240,7 @@ internal sealed partial class SignalWindow : Form
         {
             phaseSketch.Invalidate();
             timeline.SelectPhase(phases.CurrentRow?.Index ?? -1);
+            if (!loading) RefreshPhaseBoard();
         };
         timeline.PhaseSelected += index =>
         {
@@ -306,7 +319,7 @@ internal sealed partial class SignalWindow : Form
         foreach (Control item in laneStrip.Controls.Cast<Control>().ToArray()) item.Dispose();
         if (direction.HasValue && rows.Length > 0)
         {
-            laneStrip.AccessibleName = $"{SignalAnalysis.DirectionName(direction.Value)} 접근로 · 차로 {rows.Length}개";
+            laneStrip.AccessibleName = $"{SignalDrawingMap.DirectionLabel(direction.Value)} 접근로 · 차로 {rows.Length}개";
             var width = DesktopTheme.Px(laneStrip, 92);
             foreach (var row in rows)
             {
@@ -316,6 +329,7 @@ internal sealed partial class SignalWindow : Form
                 var arrows = (movement.HasFlag(SignalTurn.UTurn) ? "↶" : "") + (movement.HasFlag(SignalTurn.Left) ? "←" : "") +
                     (movement.HasFlag(SignalTurn.Through) ? "↑" : "") + (movement.HasFlag(SignalTurn.Right) ? "→" : "");
                 var lane = Cell(row, 1);
+                if (movement == SignalTurn.None) marking = "미지정";
                 var button = new RoundedButton
                 {
                     Width = width, Height = DesktopTheme.Px(laneStrip, 64), Text = $"{lane}차로  {arrows}\n{marking}",
@@ -353,7 +367,7 @@ internal sealed partial class SignalWindow : Form
         traffic.Columns[ThroughBusColumn].DisplayIndex = traffic.Columns[5].DisplayIndex + 1;
         foreach (var direction in Directions)
         {
-            var index = traffic.Rows.Add(SignalAnalysis.DirectionName(direction));
+            var index = traffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction));
             traffic[LeftModeColumn, index].Value = ProtectedLeft;
             traffic.Rows[index].Tag = direction;
         }
@@ -366,13 +380,20 @@ internal sealed partial class SignalWindow : Form
         Column(rightTraffic, "교통섬 대기공간 (m)");
         Column(rightTraffic, "KHCS 우회전 녹색 (초)");
         rightTraffic.Columns[KhcsRightGreenColumn].HeaderCell.ToolTipText =
-            "KHCS 베타 비교에 적용합니다. 공란이면 현시의 우회전 녹색을 사용합니다.";
+            "KHCS 파일 교환용 값입니다. 공란이면 현시의 우회전 녹색을 사용합니다.";
         Column(rightTraffic, "부가차로 초기대기 (대)");
         rightTraffic.Columns[RightAuxiliaryQueueColumn].DisplayIndex = rightTraffic.Columns[5].DisplayIndex + 1;
         Column(rightTraffic, "부가차로 폭 (m)");
         rightTraffic.Columns[RightAuxiliaryWidthColumn].DisplayIndex = rightTraffic.Columns[5].DisplayIndex + 1;
         rightTraffic.Columns[RightAuxiliaryWidthColumn].HeaderCell.ToolTipText = "공란이면 바로 왼쪽 차로와 같은 폭을 적용합니다.";
-        foreach (var direction in Directions) rightTraffic.Rows.Add(SignalAnalysis.DirectionName(direction), 0, 0, "", "", "", RedRight, 0, "", "", "", "");
+        ComboColumn(rightTraffic, "우회전 도류화", [NotChannelized, Channelized]);
+        rightTraffic.Columns[RightChannelizedColumn].HeaderCell.ToolTipText =
+            "평면도에만 쓰입니다. 도류화이면 우회전 전용 회전로와 교통섬을 그립니다. 계산에는 영향이 없습니다.";
+        Column(rightTraffic, "진출 가속차로 (m)");
+        rightTraffic.Columns[ExitAccelerationColumn].HeaderCell.ToolTipText =
+            "이 접근로 방향으로 나가는 차로의 가속차로 길이입니다. 평면도에만 쓰이며 계산에는 영향이 없습니다.";
+        foreach (var direction in Directions)
+            rightTraffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction), 0, 0, "", "", "", RedRight, 0, "", "", "", "", NotChannelized, "");
         Column(uTurnTraffic, "접근로", true);
         Column(uTurnTraffic, "유턴 승용차 (대/시)");
         Column(uTurnTraffic, "유턴 화물차 (대/시)");
@@ -387,7 +408,7 @@ internal sealed partial class SignalWindow : Form
         Column(uTurnTraffic, "유턴 버스 (대/시)");
         uTurnTraffic.Columns[UTurnBusColumn].DisplayIndex = uTurnTraffic.Columns[2].DisplayIndex + 1;
         foreach (var direction in Directions)
-            uTurnTraffic.Rows.Add(SignalAnalysis.DirectionName(direction), 0, 0, UTurnLeftGreen, "", "", "", "", 0);
+            uTurnTraffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction), 0, 0, UTurnLeftGreen, "", "", "", "", 0);
         uTurnGroup.Controls.Add(uTurnTraffic);
         uTurnGroup.Controls.Add(new Label { Dock = DockStyle.Bottom, Height = 25, Padding = new(4, 3, 4, 0),
             Text = "보행녹색 시작은 1현시 시작부터의 경과 시간입니다. 유턴 전용신호 현시는 ‘유’ 또는 ‘유·직’으로 지정하세요." });
@@ -421,7 +442,7 @@ internal sealed partial class SignalWindow : Form
         Column(phases, "전적색 (초)");
         Column(phases, "최소 녹색 (초)");
         foreach (var direction in Directions)
-            ComboColumn(phases, SignalAnalysis.DirectionName(direction), TurnChoices[..4]);
+            ComboColumn(phases, SignalDrawingMap.DirectionLabel(direction), TurnChoices[..4]);
         var actions = Bar();
         Button(actions, "현시 추가", () =>
         {
@@ -438,23 +459,38 @@ internal sealed partial class SignalWindow : Form
         });
         cycle.Margin = new Padding(17, 8, 3, 3);
         actions.Controls.Add(cycle);
+        // 2013-style phase input: drop-down and cards of every phase above the table, the entry → exit movement
+        // table and the plan of the selected phase beside it, the timeline below (SignalWindow.Phases.cs).
+        var cards = BuildPhaseHeader(actions);
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 196));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 152)));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 236)));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 423));
-        phaseSketch.Dock = DockStyle.Fill;
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(editor, 300)));
         editor.Controls.Add(phases, 0, 0);
-        editor.Controls.Add(phaseSketch, 1, 0);
+        editor.Controls.Add(BuildMovementPanel(), 1, 0);
         view.Controls.Add(actions);
+        view.Controls.Add(cards);
         view.Controls.Add(editor);
         timelineView.Controls.Add(timeline);
         timelineView.SizeChanged += (_, _) => FitTimeline();
-        view.Controls.Add(timelineView);
+        // The plan of the selected phase beside the timeline (the plan needs its 423px width).
+        var below = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        below.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        below.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(below, 423)));
+        phaseSketch.Dock = DockStyle.Fill;
+        phaseSketch.Margin = new Padding(6, 0, 0, 0);
+        below.Controls.Add(timelineView, 0, 0);
+        below.Controls.Add(phaseSketch, 1, 0);
+        view.Controls.Add(below);
         view.Controls.Add(Note("시간표를 클릭하거나 방향키로 현시를 선택하세요. 색이 없는 구간은 차량 이동을 허용하지 않는 구간입니다."));
+        // Short windows scroll the page instead of squeezing the timeline away.
+        view.MinimumSize = new Size(0, 720);
+        phasePage.AutoScroll = true;
         return view;
     }
 
@@ -472,7 +508,7 @@ internal sealed partial class SignalWindow : Form
 
     private int AddLane(SignalDirection direction, SignalLane lane)
     {
-        var index = lanes.Rows.Add(SignalAnalysis.DirectionName(direction), "", SignalAnalysis.TurnName(lane.Turns), F(lane.Width), lane.Queue,
+        var index = lanes.Rows.Add(SignalDrawingMap.DirectionLabel(direction), "", SignalAnalysis.TurnName(lane.Turns), F(lane.Width), lane.Queue,
             lane.ThroughQueue is double throughQueue ? F(throughQueue) : "");
         lanes.Rows[index].Tag = direction;
         return index;
@@ -524,6 +560,35 @@ internal sealed partial class SignalWindow : Form
         double DrawLength(int column) => double.TryParse(Cell(row, column), NumberStyles.Float | NumberStyles.AllowThousands,
             CultureInfo.CurrentCulture, out var length) && double.IsFinite(length) ? length : 0;
         return Math.Max(DrawLength(5), DrawLength(RightIslandColumn));
+    }
+
+    private double RightLength(SignalDirection direction, int column) =>
+        double.TryParse(Cell(rightTraffic.Rows[(int)direction], column), NumberStyles.Float | NumberStyles.AllowThousands,
+            CultureInfo.CurrentCulture, out var length) && double.IsFinite(length) && length > 0 ? length : 0;
+
+    private bool ChannelizedForSketch(SignalDirection direction) =>
+        Cell(rightTraffic.Rows[(int)direction], RightChannelizedColumn) == Channelized;
+
+    // Entry deceleration lane: the right-turn auxiliary lane length (column 5), drawn whenever it has a length.
+    private double DecelerationForSketch(SignalDirection direction) => UsesDedicatedRight(direction) ? 0 : RightLength(direction, 5);
+
+    private double AccelerationForSketch(SignalDirection direction) => RightLength(direction, ExitAccelerationColumn);
+
+    // Saved only when it differs from what a file without it implies (no acceleration lane, channelised
+    // exactly when there is an island wait space), so existing projects save byte for byte as before.
+    private SignalApproachDrawing? DrawingFor(SignalDirection direction)
+    {
+        var channelized = ChannelizedForSketch(direction);
+        var acceleration = AccelerationForSketch(direction);
+        var implied = RightLength(direction, RightIslandColumn) > 0;
+        return channelized == implied && acceleration == 0 ? null : new SignalApproachDrawing(channelized, acceleration);
+    }
+
+    private void ConfigureSketch(SignalPlanSketch plan)
+    {
+        plan.Channelized = ChannelizedForSketch;
+        plan.Deceleration = DecelerationForSketch;
+        plan.Acceleration = AccelerationForSketch;
     }
 
     private double UTurnAuxiliaryForSketch(SignalDirection direction)
@@ -694,7 +759,8 @@ internal sealed partial class SignalWindow : Form
         }
         var total = draftStages.Sum(s => s.Green + s.Yellow + s.AllRed);
         valid &= double.IsFinite(total);
-        cycle.Text = valid ? $"신호 주기 {F(total)}초" : "신호시간 입력 확인";
+        // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
+        cycle.Text = valid ? $"사용 {draftStages.Count}현시 · 전체 주기 {F(total)}초" : $"사용 {draftStages.Count}현시 · 신호시간 입력 확인";
         timeline.SetPlan(draftStages, geometry.Select(kv =>
         {
             var direction = kv.Key;
@@ -714,6 +780,7 @@ internal sealed partial class SignalWindow : Form
         timeline.SelectPhase(phases.CurrentRow?.Index ?? -1);
         sketch.Invalidate();
         phaseSketch.Invalidate();
+        RefreshPhaseBoard();
         RefreshLaneStrip();
     }
 
@@ -787,6 +854,7 @@ internal sealed partial class SignalWindow : Form
             }
             approaches.Add(new()
             {
+                Drawing = DrawingFor(direction),
                 Direction = direction, Name = Cell(row, 1), Lanes = approachLanes, Right = right, RightTiming = timing, DedicatedRightSignal = dedicated,
                 ProhibitRightOnRed = prohibitRightOnRed,
                 KhcsRightSignalGreen = dedicated && Cell(rightRow, KhcsRightGreenColumn).Length > 0 ? Value(rightRow, KhcsRightGreenColumn) : null,
@@ -809,6 +877,7 @@ internal sealed partial class SignalWindow : Form
                 GreenArrival = Cell(row, 11).Length == 0 ? null : Value(row, 11),
             });
         }
+        CheckPhaseTimes(ranges: false);
         var stages = phases.Rows.Cast<DataGridViewRow>().Select(row => new SignalStage
         {
             Green = Value(row, 1), Yellow = Value(row, 2), AllRed = Value(row, 3), MinimumGreen = Value(row, 4),
@@ -834,9 +903,9 @@ internal sealed partial class SignalWindow : Form
     private static string QueueImportMessage(SignalInput input)
     {
         var totals = input.Approaches.Where(a => a.UnassignedInitialQueue.HasValue).Select(a =>
-            $"{(string.IsNullOrWhiteSpace(a.Name) ? SignalAnalysis.DirectionName(a.Direction) : a.Name)} {a.UnassignedInitialQueue:G}");
+            $"{(string.IsNullOrWhiteSpace(a.Name) ? SignalDrawingMap.DirectionLabel(a.Direction) : a.Name)} {a.UnassignedInitialQueue:G}");
         var message = string.Join(" · ", totals);
-        var comparisonNote = input.FiveLegGeometry is null ? "" : "\nKHCS 베타 비교에서는 차로별 입력이 비어 있으면 이 합계를 직진 차로군에 적용합니다.";
+        var comparisonNote = "";
         return message.Length == 0 ? "" :
             $"가져온 초기대기 합계 (승용차 환산 대수) · {message}\n편람 기준 분석은 차로별 초기대기의 합을 맞춰 주세요.{comparisonNote}";
     }
@@ -935,6 +1004,9 @@ internal sealed partial class SignalWindow : Form
                 rightRow.Cells[RightAuxiliaryWidthColumn].Value = approach.RightTiming?.Geometry?.AuxiliaryLaneWidth is double bayWidth
                     ? F(bayWidth) : "";
                 rightRow.Cells[RightIslandColumn].Value = island != 0 ? F(island) : "";
+                // Files without drawing data: a leg with an island wait space is drawn channelised.
+                rightRow.Cells[RightChannelizedColumn].Value = approach.Drawing?.Channelized ?? island > 0 ? Channelized : NotChannelized;
+                rightRow.Cells[ExitAccelerationColumn].Value = approach.Drawing is { AccelerationMetres: > 0 } drawn ? F(drawn.AccelerationMetres) : "";
                 rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
                     approach.ProhibitRightOnRed ? NoRedRight : RedRight;
                 rightRow.Cells[KhcsRightGreenColumn].Value = approach.KhcsRightSignalGreen is double green ? F(green) : "";
@@ -970,6 +1042,7 @@ internal sealed partial class SignalWindow : Form
     private void Run() => Guard(() =>
     {
         var input = ReadInput();
+        CheckPhaseTimes(ranges: true);
         ShowResult(input, SignalAnalysis.Calculate(input));
     });
 
@@ -987,7 +1060,7 @@ internal sealed partial class SignalWindow : Form
         (string Label, string Value)[] metrics = [
             ("교통량 (대/시)", Display(result.Volume)), ("평균접근지체 (초/대)", Display(result.Delay)),
             ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", Display(result.Cycle))];
-        resultLayout.Controls.Add(AnalysisPresentation.Cards(metrics.Take(3).ToArray()));
+        resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()));
         AnalysisPresentation.Set(this, result.Los, recordedBranches ? "KHCS 기종점 반영 비교" :
             khcsBetaComparison ? "KHCS 베타 비교" : "2026 도로용량편람", metrics);
         if (khcsBetaComparison)
@@ -1045,7 +1118,7 @@ internal sealed partial class SignalWindow : Form
             if (!khcsBetaComparison && geometry.Phases.Any(phase => phase.BranchOnly != SignalThroughRoutes.None &&
                 input.Approaches.Single(approach => approach.Direction == geometry.Legs.Single(leg => leg.Id == phase.From).Direction)
                     .BranchDemand is null))
-                resultLayout.Controls.Add(Note("분기 전용 현시를 편람 기준 용량에 반영하려면 해당 접근로에서 분기별 분석과 분기 수요를 지정하세요. 가져온 조건의 결과는 ‘KHCS 베타 비교’에서 확인할 수 있습니다."));
+                resultLayout.Controls.Add(Note("분기 전용 현시를 편람 기준 용량에 반영하려면 해당 접근로에서 분기별 분석과 분기 수요를 지정하세요."));
             var upstreamValues = input.Approaches.Where(approach => approach.UpstreamSaturation.HasValue &&
                 result.Approaches.Any(row => row.Direction == approach.Direction)).Select(approach =>
             {
@@ -1061,9 +1134,9 @@ internal sealed partial class SignalWindow : Form
                 geometry.Branches.Any(mark => mark.From == pair.First.From) &&
                 input.Approaches.Single(approach => approach.Direction == geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction)
                     .BranchDemand is null))
-                resultLayout.Controls.Add(Note("직진 통합 계산에서 분기 차로 표시와 별도 녹색을 함께 쓴 경우의 베타 결과는 ‘KHCS 베타 비교’에서 확인하세요."));
+                resultLayout.Controls.Add(Note("직진 통합 계산에서 분기 차로 표시와 별도 녹색을 함께 썼습니다. 분기별 분석과 분기 수요를 지정하면 편람 기준으로 나누어 계산합니다."));
             if (input.Approaches.Any(a => a.Lanes.Any(lane => lane.Turns == SignalTurn.Right && lane.Queue > 0)))
-                resultLayout.Controls.Add(Note("우회전 초기대기 지체에는 편람 표 8-45를 적용했습니다. KHCS 베타와 지체가 다를 수 있습니다."));
+                resultLayout.Controls.Add(Note("우회전 초기대기 지체에는 편람 표 8-45를 적용했습니다."));
             if (result.Approaches.SelectMany(a => a.Groups).Any(g => g.ThroughRoutes is not
                 (SignalThroughRoutes.None or SignalThroughRoutes.Main or SignalThroughRoutes.Left or SignalThroughRoutes.Right)))
                 resultLayout.Controls.Add(Note("공용차로의 이동류별 용량은 보정교통량 비율로 배분합니다. 공용차로 수요가 0이면 균등하게 표시합니다."));
@@ -1254,7 +1327,7 @@ internal sealed partial class SignalWindow : Form
     }
 
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
-        ? SignalAnalysis.DirectionName(approach.Direction) : approach.Name;
+        ? SignalDrawingMap.DirectionLabel(approach.Direction) : approach.Name;
 
     private void AddResult(string title, string[] headers, string[][] rows)
     {
@@ -1268,6 +1341,7 @@ internal sealed partial class SignalWindow : Form
     {
         var input = ReadInput();
         using var dialog = BuildTimingComparison(input, SignalAnalysis.Optimize(input), phases.CurrentRow?.Index ?? 0);
+        DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Tag is not SignalTimingResult timing) return;
         ApplySignalTiming(timing.Input, timing.Candidate);
     });
@@ -1494,6 +1568,7 @@ internal sealed partial class SignalWindow : Form
         {
             if (!approachGrid.EndEdit() || ReadSettings(out _, out var limit, out var individuals, readCycle: false) is not null) return;
             using var rangeDialog = BuildCycleSearch(input, limit, individuals);
+            DesktopTheme.Apply(rangeDialog);
             if (rangeDialog.ShowDialog(dialog) != DialogResult.OK || rangeDialog.Tag is not SignalCycleTrial trial) return;
 
             changeCycle.Checked = true;
@@ -1743,7 +1818,7 @@ internal sealed partial class SignalWindow : Form
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
             {
-                MessageBox.Show(dialog, error.Message, "CSV 저장 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                AppMessage.Show(dialog, error.Message, "CSV 저장 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
         var save = Button(buttons, "결과 CSV 저장", () =>
@@ -1848,7 +1923,7 @@ internal sealed partial class SignalWindow : Form
             }
             var heading = $"{trial.Cycle:0.#}초 접근로별 지체 (초/대)";
             approachTable.Text = mostAffected is null ? heading :
-                $"{heading} · 지체 증가 최대 {SignalAnalysis.DirectionName(mostAffected.Direction)} +{Display(largestIncrease)}";
+                $"{heading} · 지체 증가 최대 {SignalDrawingMap.DirectionLabel(mostAffected.Direction)} +{Display(largestIncrease)}";
             for (var i = 0; i < approachGrid.Rows.Count; i++)
                 approachGrid.Rows[i].DefaultCellStyle.BackColor = !SystemInformation.HighContrast &&
                     trial.Timing.Original.Approaches[i] == mostAffected ? Color.FromArgb(252, 239, 212) : Color.Empty;
@@ -1973,7 +2048,7 @@ internal sealed partial class SignalWindow : Form
         foreach (var before in beforeResult.Approaches)
         {
             var after = afterResult.Approaches.Single(a => a.Direction == before.Direction);
-            var direction = SignalAnalysis.DirectionName(before.Direction);
+            var direction = SignalDrawingMap.DirectionLabel(before.Direction);
             yield return Row("접근로", direction, "평균접근지체", "초/대", CsvDelay(before.Delay), CsvDelay(after.Delay),
                 CsvDelayChange(before.Delay, after.Delay));
             yield return Row("접근로", direction, "서비스수준", "", before.Los ?? "", after.Los ?? "");
@@ -2029,7 +2104,7 @@ internal sealed partial class SignalWindow : Form
             "현재 서비스수준", "후보 서비스수준", "검토 결과", "공통 지체 증가 한도 (초/대)" };
         foreach (var approach in original.Approaches)
         {
-            var label = SignalAnalysis.DirectionName(approach.Direction);
+            var label = SignalDrawingMap.DirectionLabel(approach.Direction);
             headers.AddRange([$"{label} 교통량 (대/시)", $"{label} 현재 지체 (초/대)", $"{label} 후보 지체 (초/대)",
                 $"{label} 지체 증감 (초/대)", $"{label} 후보 서비스수준", $"{label} 적용 한도 (초/대)", $"{label} 한도 유형"]);
         }
@@ -2096,6 +2171,7 @@ internal sealed partial class SignalWindow : Form
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(input, imported ? null : file);
+            RecentFiles.Add(file);
             if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
                 SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
             else if (imported)
@@ -2133,11 +2209,12 @@ internal sealed partial class SignalWindow : Form
                 queueNote.Visible = queueNote.Text.Length > 0;
             }
             path = location;
+            RecentFiles.Add(location);
             dirty = false;
             SetStatus("저장 완료");
         });
     }
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -2167,7 +2244,9 @@ internal sealed partial class SignalWindow : Form
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or System.Text.Json.JsonException)
         {
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            // An input error opens its phase and cell before the message (2013 behaviour).
+            if (error is InvalidDataException) LocatePhaseError(error.Message);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }
@@ -2181,9 +2260,9 @@ internal sealed partial class SignalWindow : Form
     private static string? CalculationLimit(SignalInput input)
     {
         if (SignalAnalysis.HasRightOnRedWithSeparateThroughGreens(input))
-            return "적색 우회전이 있고 직진 녹색이 서로 떨어져 있습니다. KHCS 베타 비교를 사용하세요.";
+            return "적색 우회전이 있고 직진 녹색이 서로 떨어져 있어 편람 기준으로 계산할 수 없습니다. 직진 녹색을 이어지게 조정하세요.";
         if (SignalAnalysis.HasUnequalLeftThroughGreen(input))
-            return "좌·직 공용차로의 이동별 녹색이 달라 편람 표 8-37의 적용 범위를 벗어납니다. KHCS 베타 비교를 사용하세요.";
+            return "좌·직 공용차로의 이동별 녹색이 달라 편람 표 8-37의 적용 범위를 벗어납니다. 좌회전과 직진 녹색을 같게 조정하세요.";
         return null;
     }
 

@@ -97,7 +97,7 @@ internal sealed class HighwayWindow : Form
                 if (Program.ExportKhcs(this, path, file => HighwayFiles.WriteOfficial(file, ReadInput())))
                     UpdateTitle("KHCS 파일 내보내기 완료");
             })),
-            new ToolStripSeparator(), examples, calculate, betaBoundary, export]);
+            new ToolStripSeparator(), examples, calculate, export]);
         export.Click += (_, _) => Export();
         betaBoundary.Click += (_, _) => RunAnalysis(betaComparison: true);
 
@@ -330,7 +330,14 @@ internal sealed class HighwayWindow : Form
         result = calculated;
         var summary = Summary(calculated).Select(metric =>
             (metric.Unit.Length == 0 ? metric.Label : $"{metric.Label} ({metric.Unit})", metric.Value)).ToArray();
-        metrics.Controls.Add(AnalysisPresentation.Cards(summary));
+        // Basic analysis: volume → density → LOS as key figures, the rest as cards. Design and planning keep the cards.
+        if (calculated.Design is null && calculated.Planning is null && summary.Length > 3)
+        {
+            var rest = AnalysisPresentation.Cards(summary[3..]);
+            metrics.Controls.Add(rest);
+            metrics.Controls.Add(new KeyFigures(summary[..3]));
+        }
+        else metrics.Controls.Add(AnalysisPresentation.Cards(summary));
         AnalysisPresentation.Set(this, calculated.Design is null ? calculated.Grade : null,
             betaComparison ? "KHCS 베타 경계 비교" : "2026 도로용량편람",
             calculated.Design is null ? [.. summary, ("교통량 대 용량비 (v/c)", Factor(calculated.VolumeCapacityRatio))] : summary);
@@ -456,6 +463,7 @@ internal sealed class HighwayWindow : Form
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(HighwayFiles.Read(file), imported ? null : file);
+            RecentFiles.Add(file);
             if (imported) UpdateTitle($"{Path.GetFileName(file)} 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다.");
         });
     }
@@ -472,12 +480,12 @@ internal sealed class HighwayWindow : Form
         return Guard(() =>
         {
             HighwayFiles.Write(destination, ReadInput());
-            path = destination; dirty = false;
+            path = destination; RecentFiles.Add(destination); dirty = false;
             UpdateTitle("저장 완료");
         });
     }
 
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -517,7 +525,7 @@ internal sealed class HighwayWindow : Form
             ArgumentException or System.Text.Json.JsonException)
         {
             status.Text = error.Message;
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

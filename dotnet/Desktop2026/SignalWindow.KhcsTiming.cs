@@ -9,6 +9,7 @@ internal sealed partial class SignalWindow
         var input = ReadInput();
         var comparison = SignalAnalysis.CompareKhcsFixedTiming(input, useRecordedBranches: useRecordedBranches);
         using var dialog = BuildKhcsTimingComparison(input, comparison, useRecordedBranches);
+        DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) == DialogResult.OK &&
             dialog.Tag is SignalKhcsFixedTimingComparison { CandidateInput: { } candidate, Candidate: { } result })
             ApplySignalTiming(candidate, result, khcsTimingSummary: true, recordedBranches: useRecordedBranches);
@@ -91,7 +92,7 @@ internal sealed partial class SignalWindow
                 foreach (var crossing in crossings)
                 {
                     var after = selected.CandidateInput?.Approaches.Single(approach => approach.Direction == crossing.Direction);
-                    crossingGrid.Rows.Add(SignalAnalysis.DirectionName(crossing.Direction),
+                    crossingGrid.Rows.Add(SignalDrawingMap.DirectionLabel(crossing.Direction),
                         Display(crossing.RightTiming?.PedestrianGreenStart ?? crossing.UTurnTiming?.PedestrianGreenStart),
                         Display(after?.RightTiming?.PedestrianGreenStart ?? after?.UTurnTiming?.PedestrianGreenStart),
                         Display(crossing.RightTiming?.PedestrianGreenDuration ?? crossing.UTurnTiming?.PedestrianGreenDuration),

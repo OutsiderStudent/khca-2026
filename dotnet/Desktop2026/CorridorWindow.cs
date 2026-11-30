@@ -378,7 +378,7 @@ internal sealed class CorridorWindow : Form
         Guard(() =>
         {
             if (!CorridorFiles.IsCorridor(selected)) { windows.Start(selected); return; }
-            if (ConfirmLeave()) LoadInput(CorridorFiles.Read(selected), selected);
+            if (ConfirmLeave()) { LoadInput(CorridorFiles.Read(selected), selected); RecentFiles.Add(selected); }
         });
     }
 
@@ -391,10 +391,10 @@ internal sealed class CorridorWindow : Form
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { CorridorFiles.Write(destination, ReadInput()); path = destination; dirty = false; SetStatus("저장 완료"); });
+        return Guard(() => { CorridorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
     }
 
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -462,7 +462,7 @@ internal sealed class CorridorWindow : Form
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or System.Text.Json.JsonException)
         {
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

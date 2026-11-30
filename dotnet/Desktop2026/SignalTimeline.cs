@@ -192,7 +192,7 @@ internal sealed class SignalTimeline : Control
                 if (firstOfApproach)
                 {
                     if (i > 0) g.DrawLine(divider, 9, y, X(cycle), y);
-                    TextRenderer.DrawText(g, SignalAnalysis.DirectionName(row.Approach), rowHeight < Font.Height ? compact : labelFont,
+                    TextRenderer.DrawText(g, SignalDrawingMap.DirectionLabel(row.Approach), rowHeight < Font.Height ? compact : labelFont,
                         new Rectangle(10, y, left - 49, rowHeight), ink, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
                 TextRenderer.DrawText(g, SignalAnalysis.TurnName(row.Turn), rowHeight < Font.Height ? compact : labelFont,

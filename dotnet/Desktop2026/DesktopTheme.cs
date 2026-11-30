@@ -7,7 +7,9 @@ namespace Khcm.Desktop;
 internal static class DesktopTheme
 {
     internal const int MenuHeight = 32, ToolbarHeight = 48, StatusHeight = 28;
-    internal const int NavigationWidth = 250, SummaryWidth = 340, Radius = 10;
+    // Shapes follow the layout reference the user pointed to (design-references/khca-2026-ui-spec.md):
+    // pill buttons, 10px fields, cards and list items. Widths from the KHCA boards.
+    internal const int NavigationWidth = 220, SummaryWidth = 340, Radius = 10;
     internal const int Stagger = 60;
     internal static readonly Color Accent = Color.FromArgb(0x6C, 0x47, 0xE8);
     internal static readonly Color AccentTint = Color.FromArgb(0xEF, 0xEA, 0xFD);
@@ -20,6 +22,10 @@ internal static class DesktopTheme
     internal static readonly Color InputBorder = Color.FromArgb(0xC5, 0xCB, 0xD4);
     internal static readonly Color Divider = Color.FromArgb(0xE1, 0xE5, 0xEB);
     internal static readonly Color Hover = Color.FromArgb(0xF3, 0xF0, 0xFD);
+    internal static readonly Color HeaderFill = Color.FromArgb(0xF9, 0xFA, 0xFB);
+    internal static readonly Color DisabledFill = Color.FromArgb(0xEE, 0xF0, 0xF3);
+    internal static readonly Color DisabledBorder = Divider;
+    internal static readonly Color DisabledText = Color.FromArgb(0x6F, 0x78, 0x85);
     internal static bool CustomColors => !SystemInformation.HighContrast;
     internal static int Px(Control control, int pixels) => control.LogicalToDeviceUnits(pixels);
 
@@ -84,12 +90,57 @@ internal static class DesktopTheme
         return path;
     }
 
-    internal static void StyleTitle(Label label)
+    // Analysis headings are 18px (13.5pt) bold in the canvas; the start page title is 16px (12pt).
+    // Pill button for in-page commands (RoundedButton): white with a grey outline, lavender on hover,
+    // accent outline on hover or keyboard focus, grey when disabled.
+    internal static void PaintButton(RoundedButton button, PaintEventArgs e, bool hovered, bool pressed)
     {
-        var font = new Font(label.Font.FontFamily, 15, FontStyle.Bold);
+        e.Graphics.Clear(button.Parent?.BackColor ?? Background);
+        var enabled = button.Enabled;
+        var main = button is AccentButton;
+        var fill = !enabled ? DisabledFill : main ? (pressed ? AccentText : hovered ? Blend(Accent, AccentText, .45) : Accent)
+            : pressed ? AccentTint : hovered ? Hover : Surface;
+        var border = !enabled ? DisabledBorder : main ? (button.Focused && button.ShowKeyboardCues() ? AccentText : fill)
+            : hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
+        var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
+        if (pressed) bounds.Inflate(-(int)Math.Round(button.Width * .015), -(int)Math.Round(button.Height * .015));
+        Round(e.Graphics, bounds, bounds.Height / 2, fill, border);
+        if (button.Text.Length == 0) return;
+        var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,
+            button.Width - button.Padding.Right - bounds.Height / 4, button.Height - button.Padding.Bottom);
+        TextRenderer.DrawText(e.Graphics, button.Text, button.Font, text, !enabled ? DisabledText : main ? Color.White : Text,
+            // No automatic wrapping ("결과 CSV 내보내기" broke into two lines); explicit line breaks still apply.
+            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter |
+            (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
+    }
+
+    private const int GroupTopSpace = 8;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoundedButton, RoundedButton> Widened = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GroupBox, GroupBox> Spaced = new();
+
+    // Group box as a white card with a 10px border and the title inside the top edge.
+    internal static void PaintGroup(GroupBox group, Graphics graphics)
+    {
+        using (var fill = new SolidBrush(group.Parent?.BackColor ?? Background))
+            graphics.FillRectangle(fill, group.ClientRectangle);
+        // The card stays inside the group box, so its light shadow takes the bottom few pixels.
+        var card = new Rectangle(1, 0, group.Width - 3, group.Height - 1 - Px(group, 3));
+        DrawShadow(graphics, card, Px(group, Radius), Px(group, 3), Px(group, 1), Text, 22);
+        Round(graphics, card, Px(group, Radius), Surface, Border);
+        if (group.Text.Length == 0) return;
+        var inset = Px(group, 10);
+        // Room above the title inside the card (user request 2026-11-30); GroupTopSpace moves the content down as much.
+        var title = new Rectangle(inset, Px(group, 2) + Px(group, GroupTopSpace), Math.Max(1, group.Width - 2 * inset), group.Font.Height + 2);
+        TextRenderer.DrawText(graphics, group.Text, group.Font, title, AccentText,
+            TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+
+    internal static void StyleTitle(Label label, float points = 13.5f)
+    {
+        var font = new Font(label.Font.FontFamily, points, FontStyle.Bold);
         label.Font = font;
         label.Padding = new Padding(14, 8, 8, 5);
-        if (CustomColors) label.ForeColor = Text;
+        if (CustomColors) label.ForeColor = AccentText;
         label.Disposed += (_, _) => font.Dispose();
     }
 
@@ -100,6 +151,24 @@ internal static class DesktopTheme
             yield return child;
             foreach (var descendant in Descendants(child)) yield return descendant;
         }
+    }
+
+    // Field grids without column widths size each column to its widest editor and overflow narrow windows.
+    // Equal percentage columns let the editors shrink and grow with the window instead. Layout, so it also
+    // runs in high contrast.
+    internal static void StretchFieldGrids(Control root)
+    {
+        if (root is TableLayoutPanel table && table.ColumnStyles.Count == 0)
+        {
+            // A single auto-sized column takes the widest child's preferred width, so a stack of group boxes
+            // grew past the tab page and cut off its right-hand fields. A full-width column fits the page.
+            if (table.ColumnCount == 1 && table.Dock is DockStyle.Top or DockStyle.Fill)
+                table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            else if (table.ColumnCount > 1 && table.Controls.OfType<ReferenceField>().Any())
+                for (var column = 0; column < table.ColumnCount; column++)
+                    table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / table.ColumnCount));
+        }
+        foreach (Control child in root.Controls) StretchFieldGrids(child);
     }
 
     internal static void Apply(Control root)
@@ -123,16 +192,49 @@ internal static class DesktopTheme
                 break;
             case DataGridView grid:
                 grid.EnableHeadersVisualStyles = false;
+                // The 3D frame reads as a thick black box on the light page; the white table edge is enough.
+                grid.BorderStyle = BorderStyle.None;
+                // Result tables use row rules only, like the canvas; input tables keep their cell grid for editing.
+                if (grid.ReadOnly) grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+                grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
                 grid.BackgroundColor = Surface;
                 grid.GridColor = Divider;
                 grid.ForeColor = Text;
-                grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(0xF9, 0xFA, 0xFB);
+                grid.ColumnHeadersDefaultCellStyle.BackColor = HeaderFill;
                 grid.ColumnHeadersDefaultCellStyle.ForeColor = Muted;
                 grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = AccentTint;
                 grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = AccentText;
                 grid.DefaultCellStyle.SelectionBackColor = AccentTint;
                 grid.DefaultCellStyle.SelectionForeColor = AccentText;
                 grid.CellFormatting += FormatGrade;
+                // Table look (user request 2026-11-29): taller rows, centred values, headers that break before
+                // their unit, flat row numbers, drop-down cells without the boxed Windows button.
+                grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, Px(grid, 30));
+                foreach (DataGridViewRow row in grid.Rows) if (row.Height < Px(grid, 30)) row.Height = Px(grid, 30);
+                foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
+                grid.ColumnAdded += (_, e) => StyleColumn(grid, e.Column);
+                // Fill columns resize inside layout, where the header height cannot change: do it afterwards.
+                grid.ColumnWidthChanged += (_, _) => { if (grid.IsHandleCreated) grid.BeginInvoke(() => FitHeaderHeight(grid)); };
+                grid.CellPainting += PaintGridCell;
+                grid.CurrentCellChanged += (_, _) =>
+                {
+                    // Repaint the row numbers so the current-row mark follows the selection.
+                    if (grid.RowHeadersVisible) grid.Invalidate(new Rectangle(0, 0, grid.RowHeadersWidth, grid.Height));
+                };
+                FitHeaderHeight(grid);
+                break;
+            // Emphasis (bold text) uses the accent text colour (user request 2026-11-30). Labels already given
+            // a meaning colour (warnings, grades) keep it.
+            // Analysis heading under the toolbar ("신호교차로 · 2026 도로용량편람 제8장"): more room above it
+            // (user request 2026-11-30).
+            case Label heading when heading.Font.Bold && heading.Text.Contains("2026 도로용량편람", StringComparison.Ordinal):
+                heading.ForeColor = AccentText;
+                heading.Margin = new Padding(heading.Margin.Left, Math.Max(heading.Margin.Top, Px(heading, 14)), heading.Margin.Right,
+                    Math.Max(heading.Margin.Bottom, Px(heading, 6)));
+                break;
+            case Label label when label.Font.Bold && (label.ForeColor == Text || label.ForeColor == SystemColors.ControlText ||
+                label.ForeColor == Color.Black || label.ForeColor == SystemColors.WindowText):
+                label.ForeColor = AccentText;
                 break;
             case StatusStrip status:
                 status.BackColor = Surface;
@@ -141,35 +243,296 @@ internal static class DesktopTheme
             case Form form:
                 form.BackColor = Background;
                 form.ForeColor = Text;
+                TitleBar(form);
+                break;
+            // An auto-sized pill button is measured without the rounded ends; widen it so its text fits on one line.
+            case RoundedButton pill when pill.AutoSize && !Widened.TryGetValue(pill, out _):
+                Widened.Add(pill, pill);
+                pill.Padding = new Padding(pill.Padding.Left + Px(pill, 8), pill.Padding.Top, pill.Padding.Right + Px(pill, 8), pill.Padding.Bottom);
+                break;
+            // Plain Windows buttons, check boxes and option buttons get the program look (user request 2026-11-30).
+            case Button plain when plain is not RoundedButton:
+                StylePlainButton(plain);
+                break;
+            case CheckBox check when check.Appearance == Appearance.Normal:
+                StyleCheck(check, round: false);
+                break;
+            case RadioButton option when option.Appearance == Appearance.Normal:
+                StyleCheck(option, round: true);
                 break;
             case GroupBox group:
                 group.ForeColor = Muted;
+                if (CustomColors && group.Text.Length > 0 && !Spaced.TryGetValue(group, out _))
+                {
+                    Spaced.Add(group, group);
+                    var padding = group.Padding;
+                    group.Padding = new Padding(padding.Left, padding.Top + Px(group, GroupTopSpace), padding.Right, padding.Bottom);
+                }
                 break;
+
         }
 
+        NativeChrome.Attach(root);
         foreach (Control child in root.Controls) Apply(child);
         // Result tables and field collections can be rebuilt when an analysis runs.
         root.ControlAdded += (_, e) => { if (e.Control is { } child) Apply(child); };
     }
+
+    // Windows 11 draws the title bar of windows that keep one (analysis windows, editors) in the program's
+    // colours: white bar, dark text, light border. Windows 10 ignores these attributes.
+    internal static void TitleBar(Form form)
+    {
+        void Paint()
+        {
+            int Rgb(Color color) => color.R | color.G << 8 | color.B << 16;
+            var caption = Rgb(Surface);
+            var text = Rgb(Text);
+            var border = Rgb(Border);
+            _ = DwmSetWindowAttribute(form.Handle, 35, ref caption, sizeof(int));
+            _ = DwmSetWindowAttribute(form.Handle, 36, ref text, sizeof(int));
+            _ = DwmSetWindowAttribute(form.Handle, 34, ref border, sizeof(int));
+        }
+        if (form.IsHandleCreated) Paint();
+        form.HandleCreated += (_, _) => Paint();
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    private sealed class PressState { internal bool Hovered, Pressed; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, PressState> States = new();
+
+    // A Button created as a plain Windows button: painted as the pill button (accent when it is the
+    // window's accept button).
+    private static void StylePlainButton(Button button)
+    {
+        if (States.TryGetValue(button, out _)) return;
+        var state = States.GetValue(button, _ => new PressState());
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.UseVisualStyleBackColor = false;
+        button.MouseEnter += (_, _) => { state.Hovered = true; button.Invalidate(); };
+        button.MouseLeave += (_, _) => { state.Hovered = state.Pressed = false; button.Invalidate(); };
+        button.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { state.Pressed = true; button.Invalidate(); } };
+        button.MouseUp += (_, _) => { state.Pressed = false; button.Invalidate(); };
+        button.Paint += (_, e) =>
+        {
+            var graphics = e.Graphics;
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            graphics.Clear(button.Parent?.BackColor ?? Background);
+            var main = button.FindForm()?.AcceptButton == button;
+            var enabled = button.Enabled;
+            var fill = !enabled ? DisabledFill : main ? (state.Pressed ? AccentText : state.Hovered ? Blend(Accent, AccentText, .45) : Accent)
+                : state.Pressed ? AccentTint : state.Hovered ? Hover : Surface;
+            var border = !enabled ? DisabledBorder : main ? fill : state.Hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
+            var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
+            Round(graphics, bounds, bounds.Height / 2, fill, border);
+            if (main && button.Focused && button.ShowKeyboardCues())
+                Round(graphics, Rectangle.Inflate(bounds, -2, -2), bounds.Height / 2 - 2, Color.Transparent, Color.White);
+            TextRenderer.DrawText(graphics, button.Text, button.Font, bounds, !enabled ? DisabledText : main ? Color.White : Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
+        };
+        button.Invalidate();
+    }
+
+    // Check boxes and option buttons: the Windows box or circle is painted over with a rounded box (accent
+    // fill and a white tick when checked) or a ring with an accent dot.
+    private static void StyleCheck(ButtonBase check, bool round)
+    {
+        if (States.TryGetValue(check, out _)) return;
+        var state = States.GetValue(check, _ => new PressState());
+        check.FlatStyle = FlatStyle.Flat;
+        check.MouseEnter += (_, _) => { state.Hovered = true; check.Invalidate(); };
+        check.MouseLeave += (_, _) => { state.Hovered = false; check.Invalidate(); };
+        bool Checked() => check is CheckBox box ? box.CheckState != CheckState.Unchecked : ((RadioButton)check).Checked;
+        void Repaint(object? sender, EventArgs e) => check.Invalidate();
+        if (check is CheckBox boxControl) boxControl.CheckStateChanged += Repaint;
+        else ((RadioButton)check).CheckedChanged += Repaint;
+        check.Paint += (_, e) =>
+        {
+            // Windows leaves about 17px before the text at 100%; a 14px box keeps a gap.
+            var size = Px(check, 14);
+            var glyph = new Rectangle(0, (check.Height - size) / 2, size, size);
+            var graphics = e.Graphics;
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var clear = new SolidBrush(check.BackColor.A == 255 ? check.BackColor : check.Parent?.BackColor ?? Background))
+                graphics.FillRectangle(clear, Rectangle.Inflate(glyph, 1, 1));
+            var on = Checked();
+            var enabled = check.Enabled;
+            var fill = !enabled ? DisabledFill : on && !round ? Accent : Surface;
+            var border = !enabled ? DisabledBorder : on || state.Hovered || check.Focused && check.ShowKeyboardCues() ? Accent : InputBorder;
+            var box = new Rectangle(glyph.X, glyph.Y, glyph.Width - 1, glyph.Height - 1);
+            Round(graphics, box, round ? box.Width / 2 : Px(check, 4), fill, border, round && on ? 1.5f : 1);
+            if (!on) return;
+            if (round)
+            {
+                var dot = Rectangle.Inflate(box, -Px(check, 4), -Px(check, 4));
+                Round(graphics, dot, dot.Width / 2, enabled ? Accent : DisabledText, enabled ? Accent : DisabledText);
+                return;
+            }
+            using var tick = new Pen(enabled ? Color.White : DisabledText, Math.Max(1.6f, Px(check, 2)))
+            {
+                StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round,
+                LineJoin = System.Drawing.Drawing2D.LineJoin.Round,
+            };
+            if (check is CheckBox { CheckState: CheckState.Indeterminate })
+                graphics.DrawLine(tick, box.Left + size / 4, box.Top + size / 2, box.Right - size / 4, box.Top + size / 2);
+            else
+                graphics.DrawLines(tick, new PointF[] { new(box.Left + size * .26f, box.Top + size * .52f),
+                    new(box.Left + size * .43f, box.Top + size * .68f), new(box.Left + size * .74f, box.Top + size * .33f) });
+        };
+        check.Invalidate();
+    }
+
+    // WM_QUERYUISTATE: focus rectangles are hidden until the user presses a key in the window.
+    internal static bool ShowKeyboardCues(this Control control) =>
+        control.IsHandleCreated && ((int)SendMessage(control.Handle, 0x0129, IntPtr.Zero, IntPtr.Zero) & 0x1) == 0;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     private static void Invalidate(object? sender, EventArgs e) => ((Control)sender!).Invalidate();
 
     private static void DrawTab(object? sender, DrawItemEventArgs e)
     {
         var tabs = (TabControl)sender!;
-        var selected = tabs.SelectedIndex == e.Index;
-        var bounds = tabs.GetTabRect(e.Index);
-        using var background = new SolidBrush(selected ? Surface : Background);
-        e.Graphics.FillRectangle(background, bounds);
-        var label = tabs.TabPages[e.Index].Text;
-        TextRenderer.DrawText(e.Graphics, label, tabs.Font, bounds, selected ? AccentText : Text,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        PaintTab(e.Graphics, tabs, e.Index, tabs.Parent?.BackColor ?? Background);
+    }
+
+    // Flat tab: page-coloured when idle, accent text and a 3px accent bar when selected (canvas "탭").
+    internal static void PaintTab(Graphics graphics, TabControl tabs, int index, Color background)
+    {
+        if (index < 0 || index >= tabs.TabCount) return;
+        var selected = tabs.SelectedIndex == index;
+        var bounds = tabs.GetTabRect(index);
+        using (var fill = new SolidBrush(background))
+            graphics.FillRectangle(fill, bounds);
+        var label = tabs.TabPages[index].Text;
+        TextRenderer.DrawText(graphics, label, selected ? Bold(tabs) : tabs.Font, bounds, selected ? AccentText : Text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+            TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         if (selected)
         {
             using var indicator = new SolidBrush(Accent);
-            e.Graphics.FillRectangle(indicator, bounds.X, bounds.Bottom - Px(tabs, 3), bounds.Width, Px(tabs, 3));
+            graphics.FillRectangle(indicator, bounds.X, bounds.Bottom - Px(tabs, 3), bounds.Width, Px(tabs, 3));
         }
-        if (selected && tabs.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -4, -5));
+        if (selected && tabs.Focused && tabs.ShowKeyboardCues())
+            Round(graphics, Rectangle.Inflate(bounds, -3, -4), Px(tabs, Radius), Color.Transparent, Accent, Px(tabs, 2));
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Font> BoldFonts = new();
+
+    private static Font Bold(Control control) => BoldFonts.GetValue(control, owner =>
+    {
+        var font = new Font(owner.Font, FontStyle.Bold);
+        owner.Disposed += (_, _) => font.Dispose();
+        return font;
+    });
+
+    private static void StyleColumn(DataGridView grid, DataGridViewColumn column)
+    {
+        // Names in the first column read left to right; numbers, choices and marks are centred.
+        if (column.DisplayIndex > 0 && column.DefaultCellStyle.Alignment == DataGridViewContentAlignment.NotSet)
+            column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        if (column is DataGridViewComboBoxColumn combo)
+        {
+            combo.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
+
+            combo.FlatStyle = FlatStyle.Flat;
+        }
+        FitHeaderHeight(grid);
+    }
+
+    private static void FitHeaderHeight(DataGridView grid)
+    {
+        if (grid.ColumnHeadersHeightSizeMode == DataGridViewColumnHeadersHeightSizeMode.AutoSize) return;
+        // Tall enough for the longest wrapped header, so narrow columns are not cut off at the bottom.
+        var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
+        var text = grid.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).Select(column =>
+            TextRenderer.MeasureText(SplitHeader(grid, column.HeaderText, column.Width), font,
+                new Size(Math.Max(1, column.Width - Px(grid, 8)), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height)
+            .DefaultIfEmpty(font.Height).Max();
+        var height = Math.Max(font.Height, text) + Px(grid, 14);
+        if (grid.ColumnHeadersHeight >= height) return;
+        try
+        {
+            grid.ColumnHeadersHeight = height;
+        }
+        catch (InvalidOperationException)
+        {
+            // Called while the grid is laying out its fill columns; the next width change tries again.
+        }
+    }
+
+    // "횡단보행자 (인/시)" breaks before the unit when it does not fit, instead of inside the brackets.
+    private static string SplitHeader(DataGridView grid, string text, int width)
+    {
+        var open = text.LastIndexOf(" (", StringComparison.Ordinal);
+        if (open <= 0 || TextRenderer.MeasureText(text, grid.Font).Width <= width - Px(grid, 12)) return text;
+        return text[..open] + "\n" + text[(open + 1)..];
+    }
+
+    private static void PaintGridCell(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        var grid = (DataGridView)sender!;
+        if (e.Graphics is null) return;
+        var bounds = e.CellBounds;
+        if (e.RowIndex == -1 || e.ColumnIndex == -1 && e.RowIndex >= 0)
+        {
+            var header = e.RowIndex == -1;
+            var current = !header && grid.CurrentCell?.RowIndex == e.RowIndex;
+            using (var fill = new SolidBrush(current ? AccentTint : HeaderFill))
+                e.Graphics.FillRectangle(fill, bounds);
+            using (var rule = new Pen(header ? Border : Divider))
+                e.Graphics.DrawLine(rule, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
+            using (var divider = new Pen(Divider))
+                e.Graphics.DrawLine(divider, bounds.Right - 1, bounds.Top + (header ? Px(grid, 6) : 0), bounds.Right - 1, bounds.Bottom - (header ? Px(grid, 6) : 1));
+            if (current)
+            {
+                using var bar = new SolidBrush(Accent);
+                e.Graphics.FillRectangle(bar, bounds.Left, bounds.Top, Px(grid, 3), bounds.Height);
+            }
+            var text = header
+                ? e.ColumnIndex >= 0 ? SplitHeader(grid, grid.Columns[e.ColumnIndex].HeaderText, bounds.Width) : ""
+                : e.FormattedValue?.ToString() ?? grid.Rows[e.RowIndex].HeaderCell.Value?.ToString() ?? "";
+            var box = Rectangle.Inflate(bounds, -Px(grid, 4), 0);
+            TextRenderer.DrawText(e.Graphics, text, grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font, box,
+                current ? AccentText : Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            e.Handled = true;
+            return;
+        }
+        // While the cell is being edited its editing combo box covers it; paint nothing of our own there.
+        var editing = grid.IsCurrentCellInEditMode && grid.CurrentCell?.RowIndex == e.RowIndex && grid.CurrentCell?.ColumnIndex == e.ColumnIndex;
+        // Any drop-down cell, including ones placed in a text column (e.g. 대중교통 "버스 유형", "대도시 기준").
+        if (!editing && e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid[e.ColumnIndex, e.RowIndex] is DataGridViewComboBoxCell comboCell)
+        {
+            // A cell placed on its own keeps the boxed Windows button, which is part of the cell background.
+            if (comboCell.DisplayStyle != DataGridViewComboBoxDisplayStyle.Nothing)
+            {
+                comboCell.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
+                comboCell.FlatStyle = FlatStyle.Flat;
+            }
+            // Value as text with a thin chevron at the right; the list opens when the cell is edited.
+            e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
+            var selected = (e.State & DataGridViewElementStates.Selected) != 0;
+            var style = e.CellStyle;
+            var textBox = Rectangle.FromLTRB(bounds.Left + Px(grid, 4), bounds.Top, bounds.Right - Px(grid, 22), bounds.Bottom - 1);
+            var align = style?.Alignment is DataGridViewContentAlignment.MiddleLeft or DataGridViewContentAlignment.TopLeft or DataGridViewContentAlignment.BottomLeft
+                ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
+            TextRenderer.DrawText(e.Graphics, e.FormattedValue?.ToString() ?? "", style?.Font ?? grid.Font, textBox,
+                selected ? style?.SelectionForeColor ?? AccentText : style?.ForeColor ?? Text,
+                align | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            var half = Px(grid, 4);
+            var center = new Point(bounds.Right - Px(grid, 12), bounds.Top + bounds.Height / 2);
+            using var pen = new Pen(comboCell.ReadOnly ? DisabledText : Muted, Math.Max(1.2f, Px(grid, 1) * 1.4f));
+            var smoothing = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.DrawLines(pen, new Point[] { new(center.X - half, center.Y - half / 2), new(center.X, center.Y + half / 2), new(center.X + half, center.Y - half / 2) });
+            e.Graphics.SmoothingMode = smoothing;
+            e.Handled = true;
+        }
     }
 
     private static void FormatGrade(object? sender, DataGridViewCellFormattingEventArgs e)

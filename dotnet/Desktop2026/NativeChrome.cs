@@ -1,0 +1,415 @@
+using System.Runtime.InteropServices;
+
+namespace Khcm.Desktop;
+
+// Restyles Windows common controls that WinForms cannot owner-draw completely, without replacing them
+// in each analysis window: tab strips, group boxes, numeric spin boxes, date pickers and combo boxes. Each painter
+// subclasses the control's existing window (NativeWindow) and paints over the native chrome after
+// Windows has drawn it, so input, keyboard handling and accessibility stay native. Only used when
+// custom colours are on (not in high contrast). Look: design-references/khca-2026-ui-spec.md.
+internal static class NativeChrome
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Attached = new();
+
+    internal static void Attach(Control control)
+    {
+        // Apply runs again when a control is re-added; subclass each control once.
+        if (Attached.TryGetValue(control, out _)) return;
+        Attached.Add(control, control);
+        switch (control)
+        {
+            case TabControl tabs:
+                _ = new TabStripPainter(tabs);
+                break;
+            case RoundedGroupBox rounded:
+                rounded.BackColor = DesktopTheme.Surface;
+                break;
+            case GroupBox group:
+                group.BackColor = DesktopTheme.Surface;
+                _ = new GroupPainter(group);
+                break;
+            case UpDownBase spin:
+                HideSpinButtons(spin);
+                if (spin.BorderStyle != BorderStyle.None && !Pill(spin)) _ = new SpinBorderPainter(spin);
+                break;
+            // Grid cells keep the grid's own editing box. Single-line boxes outside a field frame get the same
+            // rounded field as the framed ones (user request 2026-11-30); multi-line boxes keep a light line.
+            case TextBox box when box.BorderStyle != BorderStyle.None && box is not DataGridViewTextBoxEditingControl:
+                if (box.Multiline || !Pill(box)) _ = new FrameBorderPainter(box);
+                break;
+            case DateTimePicker picker when !picker.ShowUpDown:
+                if (picker.Parent?.Parent is not ReferenceField) Pill(picker);
+                _ = new DatePainter(picker);
+                _ = new FrameBorderPainter(picker);
+                break;
+            // Includes a grid's editing combo, so an edited cell looks like the other drop-downs.
+            case ComboBox combo when combo.DropDownStyle != ComboBoxStyle.Simple:
+                StyleList(combo);
+                _ = new ComboPainter(combo);
+                break;
+        }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Pilled = new();
+
+    // A text, number or date input outside a field frame: the native border goes, and its parent paints the
+    // rounded field around it, like ReferenceField. The input keeps its parent, position and size, so layout
+    // code and lookups are unchanged; only its margins grow by the field padding.
+    private static bool Pill(Control input)
+    {
+        if (input.Parent is not { } parent || input.Parent is DataGridView) return false;
+        var before = input.Height;
+        if (input is TextBox box) box.BorderStyle = BorderStyle.None;
+        if (input is UpDownBase spin) spin.BorderStyle = BorderStyle.None;
+        if (parent is TableLayoutPanel && input.Dock == DockStyle.Fill)
+        {
+            // A borderless box filling its cell would keep the cell height with the text at the top.
+            input.Dock = DockStyle.None;
+            input.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        }
+        var shrink = Math.Max(0, before - input.Height);
+        var across = DesktopTheme.Px(input, 8);
+        // Measured on the runner: digits sat 1.5px above the middle with an even field; 2px more above fixes it.
+        var top = shrink / 2 + DesktopTheme.Px(input, 5);
+        var bottom = shrink - shrink / 2 + DesktopTheme.Px(input, 1);
+        var stretched = input.Dock != DockStyle.None ||
+            (input.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
+        if (!stretched) input.Width = Math.Max(DesktopTheme.Px(input, 24), input.Width - 2 * across);
+        var margin = input.Margin;
+        input.Margin = new Padding(margin.Left + across, margin.Top + top, margin.Right + across, margin.Bottom + bottom);
+        Pilled.Add(input, input);
+        parent.Paint += (_, e) =>
+        {
+            if (!input.Visible || input.Parent != parent) return;
+            // Text sits a little above the middle of its line box: more field above it than below.
+            var field = Rectangle.FromLTRB(input.Left - across, input.Top - top, input.Right + across - 1, input.Bottom + bottom - 1);
+            var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? SystemColors.Window : input.BackColor;
+            var line = !input.Enabled ? DesktopTheme.DisabledBorder : input.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            DesktopTheme.Round(e.Graphics, field, DesktopTheme.Px(input, DesktopTheme.Radius), fill, line);
+        };
+        void Repaint(object? sender, EventArgs e) => parent.Invalidate();
+        input.LocationChanged += Repaint;
+        input.SizeChanged += Repaint;
+        input.VisibleChanged += Repaint;
+        input.EnabledChanged += Repaint;
+        input.Enter += Repaint;
+        input.Leave += Repaint;
+        return true;
+    }
+
+    // The canvas has plain number fields. Arrow keys and the mouse wheel still step the value.
+    private static void HideSpinButtons(UpDownBase spin)
+    {
+        void Fit(object? sender, EventArgs e)
+        {
+            if (spin.Controls.Count < 2) return;
+            var buttons = spin.Controls[0];
+            var edit = spin.Controls[1];
+            if (buttons.Visible) buttons.Visible = false;
+            var width = Math.Max(1, spin.ClientSize.Width - edit.Left - DesktopTheme.Px(spin, 2));
+            if (edit.Width != width) edit.Width = width;
+            // The inner box fills the spin box with its text at the top; give it its own text height and
+            // centre it, so the number sits in the middle of the field.
+            if (spin.BorderStyle == BorderStyle.None && edit is TextBox text)
+            {
+                var height = Math.Min(spin.ClientSize.Height, text.PreferredHeight);
+                var top = Math.Max(0, (spin.ClientSize.Height - height) / 2);
+                if (edit.Height != height || edit.Top != top) edit.SetBounds(edit.Left, top, edit.Width, height);
+            }
+        }
+        spin.Layout += (sender, _) => Fit(sender, EventArgs.Empty);
+        spin.HandleCreated += Fit;
+        Fit(spin, EventArgs.Empty);
+    }
+
+    // Drop-down list rows: taller, inset text, accent tint for the highlighted row instead of system blue.
+    private static void StyleList(ComboBox combo)
+    {
+        // Short choices were cut to "1차…" in narrow free-standing combos: widen them to the longest choice,
+        // and let every open list be as wide as its longest row.
+        var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
+            .DefaultIfEmpty(0).Max();
+        combo.DropDownWidth = Math.Max(combo.DropDownWidth, widest + DesktopTheme.Px(combo, 28));
+        var stretched = combo.Dock != DockStyle.None || (combo.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
+        if (combo.DropDownStyle == ComboBoxStyle.DropDownList && !stretched && combo.Parent?.Parent is not ReferenceField &&
+            combo is not DataGridViewComboBoxEditingControl)
+            combo.Width = Math.Max(combo.Width, widest + DesktopTheme.Px(combo, 40));
+        if (combo.DrawMode != DrawMode.Normal) return;
+        combo.DrawMode = DrawMode.OwnerDrawVariable;
+        combo.MeasureItem += (_, e) => { if (e.Index >= 0) e.ItemHeight = DesktopTheme.Px(combo, 26); };
+        combo.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0) return;
+            var editing = (e.State & DrawItemState.ComboBoxEdit) != 0;
+            var highlighted = !editing && (e.State & DrawItemState.Selected) != 0;
+            var fill = highlighted ? DesktopTheme.AccentTint : combo.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+            using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, e.Bounds);
+            var text = combo.GetItemText(combo.Items[e.Index]);
+            var bounds = Rectangle.FromLTRB(e.Bounds.Left + DesktopTheme.Px(combo, editing ? 2 : 8), e.Bounds.Top, e.Bounds.Right - 2, e.Bounds.Bottom);
+            TextRenderer.DrawText(e.Graphics, text, combo.Font, bounds,
+                !combo.Enabled ? DesktopTheme.DisabledText : highlighted ? DesktopTheme.AccentText : DesktopTheme.Text,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        };
+    }
+
+    // Closed combo box: a flat 6px field with a thin chevron, like the other inputs. A list-only combo is
+    // painted completely; an editable one keeps its native text box and gets only the flat button.
+    private sealed class ComboPainter : Painter
+    {
+        private readonly ComboBox combo;
+
+        internal ComboPainter(ComboBox combo) : base(combo)
+        {
+            this.combo = combo;
+            combo.GotFocus += (_, _) => combo.Invalidate();
+            combo.LostFocus += (_, _) => combo.Invalidate();
+            combo.EnabledChanged += (_, _) => combo.Invalidate();
+            combo.SelectedIndexChanged += (_, _) => combo.Invalidate();
+            combo.DropDownClosed += (_, _) => combo.Invalidate();
+            combo.MouseLeave += (_, _) => combo.Invalidate();
+        }
+
+        protected override void PaintOver()
+        {
+            var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf<COMBOBOXINFO>() };
+            if (!GetComboBoxInfo(combo.Handle, ref info)) return;
+            var button = Rectangle.FromLTRB(info.rcButton.Left, info.rcButton.Top, info.rcButton.Right, info.rcButton.Bottom);
+            using var graphics = Graphics.FromHwnd(combo.Handle);
+            var fill = combo.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+            var ink = combo.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
+            // Inside a ReferenceField the field frame already draws the border and focus ring.
+            var framed = combo.Parent?.Parent is ReferenceField;
+            if (combo.DropDownStyle == ComboBoxStyle.DropDownList)
+            {
+                using (var outside = new SolidBrush(combo.Parent?.BackColor ?? DesktopTheme.Background))
+                    graphics.FillRectangle(outside, combo.ClientRectangle);
+                var field = new Rectangle(0, 0, combo.Width - 1, combo.Height - 1);
+                var border = framed ? fill : combo.Focused || combo.DroppedDown ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+                DesktopTheme.Round(graphics, field, DesktopTheme.Px(combo, DesktopTheme.Radius), fill, border);
+                var inset = DesktopTheme.Px(combo, framed ? 2 : 8);
+                var textRight = button.Width > 0 ? button.Left : combo.Width - DesktopTheme.Px(combo, 20);
+                var text = Rectangle.FromLTRB(inset, 0, Math.Max(inset + 1, textRight - 2), combo.Height);
+                TextRenderer.DrawText(graphics, combo.Text, combo.Font, text, ink,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                if (button.Width <= 0) button = Rectangle.FromLTRB(textRight, 0, combo.Width, combo.Height);
+            }
+            else if (button.Width > 0)
+            {
+                using var brush = new SolidBrush(fill);
+                graphics.FillRectangle(brush, button);
+            }
+            if (button.Width > 0) DrawChevron(graphics, combo, button, combo.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText);
+        }
+    }
+
+    // Replaces the black sunken border (non-client area) of text boxes and date pickers with a light grey
+    // line, accent while focused. Inside a ReferenceField the field frame already draws the border, so the
+    // native one is painted in the field colour and disappears.
+    private sealed class FrameBorderPainter : NativeWindow
+    {
+        private const int WM_NCPAINT = 0x0085, WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008, WM_MOUSEMOVE = 0x0200, WM_MOUSELEAVE = 0x02A3;
+        private readonly Control control;
+
+        internal FrameBorderPainter(Control control)
+        {
+            this.control = control;
+            control.HandleCreated += (_, _) => { if (Handle == IntPtr.Zero) AssignHandle(control.Handle); };
+            control.HandleDestroyed += (_, _) => { if (Handle != IntPtr.Zero) ReleaseHandle(); };
+            control.EnabledChanged += (_, _) => Paint();
+            if (control.IsHandleCreated) AssignHandle(control.Handle);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg is WM_NCPAINT or WM_PAINT or WM_SETFOCUS or WM_KILLFOCUS or WM_MOUSEMOVE or WM_MOUSELEAVE) Paint();
+        }
+
+        private void Paint()
+        {
+            if (!control.IsHandleCreated || !GetWindowRect(control.Handle, out var window)) return;
+            var width = window.Right - window.Left;
+            var height = window.Bottom - window.Top;
+            var edge = Math.Max(0, (width - control.ClientSize.Width) / 2);
+            if (edge == 0 || width < 4 || height < 4) return;
+            var framed = control.Parent?.Parent is ReferenceField || Pilled.TryGetValue(control, out _);
+            var inside = control.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
+            var line = framed ? inside : !control.Enabled ? DesktopTheme.DisabledBorder : control.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            var dc = GetWindowDC(control.Handle);
+            if (dc == IntPtr.Zero) return;
+            try
+            {
+                using var graphics = Graphics.FromHdc(dc);
+                using var outer = new Pen(line);
+                using var inner = new Pen(inside);
+                graphics.DrawRectangle(outer, 0, 0, width - 1, height - 1);
+                for (var i = 1; i < edge; i++) graphics.DrawRectangle(inner, i, i, width - 1 - 2 * i, height - 1 - 2 * i);
+            }
+            finally
+            {
+                ReleaseDC(control.Handle, dc);
+            }
+        }
+    }
+
+    // Numeric boxes outside a field frame draw their own border in the client area; repaint it light grey.
+    private sealed class SpinBorderPainter(UpDownBase spin) : Painter(spin)
+    {
+        protected override void PaintOver()
+        {
+            using var graphics = Graphics.FromHwnd(spin.Handle);
+            var line = !spin.Enabled ? DesktopTheme.DisabledBorder : spin.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            using var outer = new Pen(line);
+            using var inner = new Pen(spin.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill);
+            graphics.DrawRectangle(outer, 0, 0, spin.Width - 1, spin.Height - 1);
+            if (spin.BorderStyle == BorderStyle.Fixed3D) graphics.DrawRectangle(inner, 1, 1, spin.Width - 3, spin.Height - 3);
+        }
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetWindowDC(IntPtr window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out RECT rect);
+
+    private static void DrawChevron(Graphics graphics, Control owner, Rectangle area, Color ink)
+    {
+        var half = DesktopTheme.Px(owner, 4);
+        var center = new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
+        using var pen = new Pen(ink, Math.Max(1.2f, DesktopTheme.Px(owner, 1) * 1.4f))
+        {
+            StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round,
+        };
+        var smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        graphics.DrawLines(pen, new Point[] { new Point(center.X - half, center.Y - half / 2), new Point(center.X, center.Y + half / 2),
+            new Point(center.X + half, center.Y - half / 2) });
+        graphics.SmoothingMode = smoothing;
+    }
+
+    private abstract class Painter : NativeWindow
+    {
+        protected Painter(Control owner)
+        {
+            owner.HandleCreated += (_, _) => { if (Handle == IntPtr.Zero) AssignHandle(owner.Handle); };
+            owner.HandleDestroyed += (_, _) => { if (Handle != IntPtr.Zero) ReleaseHandle(); };
+            if (owner.IsHandleCreated) AssignHandle(owner.Handle);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == WM_PAINT) PaintOver();
+        }
+
+        protected abstract void PaintOver();
+    }
+
+    // Flat tab strip on the page background: no 3D frame, a 1px rule under the tabs and an accent bar
+    // under the selected tab (drawn by DesktopTheme.PaintTab, as before).
+    private sealed class TabStripPainter(TabControl tabs) : Painter(tabs)
+    {
+        private const int TCM_ADJUSTRECT = 0x1328;
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != TCM_ADJUSTRECT || m.WParam != IntPtr.Zero || tabs.Alignment != TabAlignment.Top) return;
+            // Let the pages cover the native border, so only the strip is left to paint.
+            var rect = Marshal.PtrToStructure<RECT>(m.LParam);
+            var edge = DesktopTheme.Px(tabs, 4);
+            rect.Left -= edge;
+            rect.Right += edge;
+            rect.Bottom += edge;
+            rect.Top -= DesktopTheme.Px(tabs, 2);
+            Marshal.StructureToPtr(rect, m.LParam, false);
+        }
+
+        protected override void PaintOver()
+        {
+            if (tabs.TabCount == 0 || tabs.Alignment != TabAlignment.Top) return;
+            using var graphics = Graphics.FromHwnd(tabs.Handle);
+            var strip = Math.Max(1, tabs.DisplayRectangle.Top);
+            var background = tabs.Parent?.BackColor ?? DesktopTheme.Background;
+            using (var fill = new SolidBrush(background))
+                graphics.FillRectangle(fill, 0, 0, tabs.Width, strip);
+            using (var rule = new Pen(DesktopTheme.Border))
+                graphics.DrawLine(rule, 0, strip - 1, tabs.Width, strip - 1);
+            for (var i = 0; i < tabs.TabCount; i++) DesktopTheme.PaintTab(graphics, tabs, i, background);
+        }
+    }
+
+    // Group boxes become white cards with a 6px border and the title inside the top edge.
+    private sealed class GroupPainter(GroupBox group) : Painter(group)
+    {
+        protected override void PaintOver()
+        {
+            using var graphics = Graphics.FromHwnd(group.Handle);
+            DesktopTheme.PaintGroup(group, graphics);
+        }
+    }
+
+    // Date pickers keep the native date fields (typed editing highlights them) and get a flat calendar
+    // glyph in place of the drop-down button.
+    private sealed class DatePainter(DateTimePicker picker) : Painter(picker)
+    {
+        private const int DTM_GETDATETIMEPICKERINFO = 0x100E;
+
+        protected override void PaintOver()
+        {
+            var info = new DATETIMEPICKERINFO { cbSize = Marshal.SizeOf<DATETIMEPICKERINFO>() };
+            SendMessage(picker.Handle, DTM_GETDATETIMEPICKERINFO, IntPtr.Zero, ref info);
+            var button = Rectangle.FromLTRB(info.rcButton.Left, info.rcButton.Top, info.rcButton.Right, info.rcButton.Bottom);
+            if (button.Width <= 2 || button.Height <= 2) return;
+            using var graphics = Graphics.FromHwnd(picker.Handle);
+            var inside = picker.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
+            // Themed pickers draw a boxed frame and a button separator inside the client area. Inside a
+            // field frame both disappear; on its own the picker keeps one light line (user request 2026-11-30).
+            var framed = picker.Parent?.Parent is ReferenceField || Pilled.TryGetValue(picker, out _);
+            var line = framed ? inside : !picker.Enabled ? DesktopTheme.DisabledBorder : picker.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            var client = picker.ClientRectangle;
+            using (var fill = new SolidBrush(inside))
+                graphics.FillRectangle(fill, Rectangle.FromLTRB(button.Left - DesktopTheme.Px(picker, 2), 0, client.Right, client.Bottom));
+            using (var frame = new Pen(inside))
+                for (var i = 1; i < DesktopTheme.Px(picker, 3); i++)
+                    graphics.DrawRectangle(frame, i, i, client.Width - 1 - 2 * i, client.Height - 1 - 2 * i);
+            using (var outer = new Pen(line))
+                graphics.DrawRectangle(outer, 0, 0, client.Width - 1, client.Height - 1);
+            var size = Math.Min(DesktopTheme.Px(picker, 12), Math.Min(button.Width, button.Height) - 4);
+            var glyph = new Rectangle(button.X + (button.Width - size) / 2, button.Y + (button.Height - size) / 2, size, size);
+            var ink = picker.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText;
+            using var pen = new Pen(ink, Math.Max(1, DesktopTheme.Px(picker, 1)));
+            DesktopTheme.Round(graphics, glyph, DesktopTheme.Px(picker, 2), Color.Transparent, ink, pen.Width);
+            graphics.DrawLine(pen, glyph.Left, glyph.Top + size / 3, glyph.Right, glyph.Top + size / 3);
+        }
+    }
+
+    private const int WM_PAINT = 0x000F;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DATETIMEPICKERINFO
+    {
+        public int cbSize;
+        public RECT rcCheck;
+        public int stateCheck;
+        public RECT rcButton;
+        public int stateButton;
+        public IntPtr hwndEdit, hwndUD, hwndDropDown;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, ref DATETIMEPICKERINFO info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct COMBOBOXINFO
+    {
+        public int cbSize;
+        public RECT rcItem, rcButton;
+        public int stateButton;
+        public IntPtr hwndCombo, hwndItem, hwndList;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetComboBoxInfo(IntPtr combo, ref COMBOBOXINFO info);
+}

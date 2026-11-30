@@ -81,7 +81,7 @@ internal sealed class ArterialWindow : Form
         unmatchedPage.Controls.Add(new Label
         {
             Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6),
-            Text = "기본 분석은 종점 연결이 필요합니다. KHCS 베타 비교는 가져온 파일의 지체행 순서를 사용합니다.",
+            Text = "분석에는 종점 연결이 필요합니다.",
         });
 
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
@@ -111,7 +111,6 @@ internal sealed class ArterialWindow : Form
             });
         });
         toolbar.Items.Add(run);
-        Add("KHCS 베타 비교", () => Run(compareWithBeta: true));
         Add("예제 1", () => LoadInput(ArterialExamples.Load(1)));
         Add("예제 2", () => LoadInput(ArterialExamples.Load(2)));
         Add("예제 3", () => LoadInput(ArterialExamples.Load(3)));
@@ -238,6 +237,7 @@ internal sealed class ArterialWindow : Form
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(ArterialFiles.Read(file), file);
+        RecentFiles.Add(file);
     });
 
     private void Save()
@@ -251,6 +251,7 @@ internal sealed class ArterialWindow : Form
         }
         ArterialFiles.Write(destination, ReadInput());
         path = destination;
+        RecentFiles.Add(destination);
         status.Text = "간선도로 프로젝트 저장 완료";
     }
 
@@ -258,6 +259,6 @@ internal sealed class ArterialWindow : Form
     {
         try { action(); }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        { MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        { AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 }

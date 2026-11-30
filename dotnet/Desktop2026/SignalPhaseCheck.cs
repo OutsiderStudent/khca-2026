@@ -1,0 +1,238 @@
+using System.Reflection;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+// Screen check for the phase input (KHCA-2026.exe --check-signal-phases <folder> <3·4-leg file> <5·6-leg file>):
+// new phase defaults, reopening a file keeps its phase times, the drop-down / cards / table / timeline select
+// the same phase, editing a time updates its card, more than 7 phases, the 5·6-leg branch phases, and an
+// input error moves to its phase and cell. Writes log.txt and PNGs of the phase page; exit code 1 on failures.
+internal static class SignalPhaseCheck
+{
+    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
+
+    public static int Run(string folder, string cardinalFile, string fiveLegFile)
+    {
+        Directory.CreateDirectory(folder);
+        using var log = TextWriter.Synchronized(new StreamWriter(Path.Combine(folder, "log.txt")) { AutoFlush = true });
+        var failures = 0;
+        void Check(bool ok, string what)
+        {
+            log.WriteLine($"{(ok ? "통과" : "실패")}: {what}");
+            if (!ok) failures++;
+        }
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        // Program message windows answer at once (a Windows message box is closed by AppMessageAutoClose).
+        AppMessage.Automatic = (text, buttons) =>
+        {
+            log.WriteLine("메시지 닫음");
+            return buttons == MessageBoxButtons.OK ? DialogResult.OK : buttons == MessageBoxButtons.YesNo ? DialogResult.No : DialogResult.Cancel;
+        };
+        Application.ThreadException += (_, e) => { failures++; log.WriteLine($"예외: {e.Exception}"); };
+        try
+        {
+            var windows = new AnalysisWindows();
+            using var window = new SignalWindow(windows, null) { StartPosition = FormStartPosition.Manual, Location = Point.Empty, Size = new Size(1280, 860) };
+            window.Show();
+            Pump();
+            T Field<T>(string name) => (T)typeof(SignalWindow).GetField(name, Private)!.GetValue(window)!;
+            object? Call(string name, params object[] args) => typeof(SignalWindow).GetMethod(name, Private, args.Select(a => a.GetType()).ToArray())!.Invoke(window, args);
+            var tabs = Field<TabControl>("tabs");
+            var phasePage = Field<TabPage>("phasePage");
+            var phases = Field<DataGridView>("phases");
+            var picker = Field<ComboBox>("phasePicker");
+            var cards = Field<PhaseCardStrip>("phaseCards");
+            var timeline = Field<SignalTimeline>("timeline");
+            var cycle = Field<Label>("cycle");
+            tabs.SelectedTab = phasePage;
+            Pump();
+            int TimelineSelected() => (int)typeof(SignalTimeline).GetField("selected", Private)!.GetValue(timeline)!;
+            Save(window, folder, "phase-1-example-1280");
+            var plan = Field<Control>("phaseSketch");
+            log.WriteLine($"평면도: 표시 {plan.Visible}, 위치 {plan.Bounds}, 부모 {plan.Parent?.GetType().Name} {plan.Parent?.Bounds}, " +
+                $"이동표 {Field<TableLayoutPanel>("movementTable").Parent?.Bounds}, 표 {phases.Bounds}");
+
+            // New phase defaults.
+            var add = Descendants(phasePage).OfType<Button>().Single(b => b.Text == "현시 추가");
+            var before = phases.Rows.Count;
+            add.PerformClick();
+            Pump();
+            var added = phases.Rows[^1];
+            Check(phases.Rows.Count == before + 1 && Cell(added, 2) == "3" && Cell(added, 3) == "0",
+                $"새 현시 기본값 황색 {Cell(added, 2)}초, 전적색 {Cell(added, 3)}초 (기대 3, 0)");
+            Check(picker.Items.Count == phases.Rows.Count && cards.Controls.Count == phases.Rows.Count,
+                $"드롭다운 {picker.Items.Count}개 · 카드 {cards.Controls.Count}개 · 표 {phases.Rows.Count}행");
+
+            // More than 7 phases.
+            while (phases.Rows.Count < 9) { add.PerformClick(); Pump(); }
+            Check(phases.Rows.Count == 9 && picker.Items.Count == 9 && cards.Controls.Count == 9, $"9개 현시 · 드롭다운 {picker.Items.Count} · 카드 {cards.Controls.Count}");
+            Check(cycle.Text.StartsWith("사용 9현시", StringComparison.Ordinal), $"요약 \"{cycle.Text}\"");
+            Save(window, folder, "phase-2-nine-phases-1280");
+
+            // Selection follows from each control.
+            picker.SelectedIndex = 7;
+            Pump();
+            Check(phases.CurrentRow?.Index == 7 && TimelineSelected() == 7, $"드롭다운 8현시 → 표 {phases.CurrentRow?.Index + 1} · 시간표 {TimelineSelected() + 1}");
+            cards.Controls[2].Focus();
+            typeof(Control).GetMethod("OnClick", Private)!.Invoke(cards.Controls[2], [EventArgs.Empty]);
+            Pump();
+            Check(phases.CurrentRow?.Index == 2 && picker.SelectedIndex == 2 && TimelineSelected() == 2,
+                $"카드 3현시 → 표 {phases.CurrentRow?.Index + 1} · 드롭다운 {picker.SelectedIndex + 1} · 시간표 {TimelineSelected() + 1}");
+            var raise = typeof(SignalTimeline).GetField("PhaseSelected", Private)!.GetValue(timeline) as Action<int>;
+            raise?.Invoke(5);
+            Pump();
+            Check(phases.CurrentRow?.Index == 5 && picker.SelectedIndex == 5, $"시간표 6현시 → 표 {phases.CurrentRow?.Index + 1} · 드롭다운 {picker.SelectedIndex + 1}");
+
+            // Editing a time updates the card and the cycle.
+            phases[1, 5].Value = "41";
+            Pump();
+            var card = (Control)cards.Controls[5];
+            using (var bitmap = new Bitmap(card.Width, card.Height)) card.DrawToBitmap(bitmap, new Rectangle(Point.Empty, card.Size));
+            Check(card.AccessibleName?.Contains("녹색 41", StringComparison.Ordinal) == true, $"6현시 카드 \"{card.AccessibleName}\"");
+
+            // Movement table writes the phase cell.
+            var movement = Field<TableLayoutPanel>("movementTable");
+            var tile = movement.Controls.Cast<Control>().FirstOrDefault(c => c.Enabled && c.GetType().Name == "MovementTile");
+            if (tile is not null)
+            {
+                var name = tile.AccessibleName;
+                var stateBefore = tile.AccessibleDescription;
+                typeof(Control).GetMethod("OnClick", Private)!.Invoke(tile, [EventArgs.Empty]);
+                Pump();
+                var after = movement.Controls.Cast<Control>().First(c => c.AccessibleName == name).AccessibleDescription;
+                Check(stateBefore != after, $"이동표 {name}: {stateBefore} → {after}");
+                Save(window, folder, "phase-3-movement-1280");
+            }
+            else Check(false, "이동표에 누를 수 있는 칸이 없음");
+
+            // Input error moves to its phase and cell.
+            AppMessageAutoClose(log);
+            phases[1, 4].Value = "abc";
+            Pump();
+            tabs.SelectedIndex = 0;
+            Call("Run");
+            Pump();
+            Check(tabs.SelectedTab == phasePage && phases.CurrentCell?.RowIndex == 4 && phases.CurrentCell?.ColumnIndex == 1,
+                $"입력 오류 → 탭 {tabs.SelectedTab?.Text} · {phases.CurrentCell?.RowIndex + 1}현시 {phases.CurrentCell?.ColumnIndex}열");
+            phases[1, 4].Value = "30";
+            phases[4, 2].Value = "999";
+            Pump();
+            Call("Run");
+            Pump();
+            Check(phases.CurrentCell?.RowIndex == 2 && phases.CurrentCell?.ColumnIndex == 4,
+                $"최소 녹색 범위 오류 → {phases.CurrentCell?.RowIndex + 1}현시 {phases.CurrentCell?.ColumnIndex}열");
+
+            // Reopening a file keeps its phase times.
+            var expected = SignalFiles.Read(cardinalFile);
+            typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
+            typeof(SignalWindow).GetMethod("Open", Private | BindingFlags.Public, [typeof(string)])!.Invoke(window, [cardinalFile]);
+            Pump();
+            var read = (SignalInput)Call("ReadInput")!;
+            Check(read.Stages.Count == expected.Stages.Count && read.Stages.Zip(expected.Stages).All(pair =>
+                    pair.First.Green == pair.Second.Green && pair.First.Yellow == pair.Second.Yellow &&
+                    pair.First.AllRed == pair.Second.AllRed && pair.First.MinimumGreen == pair.Second.MinimumGreen),
+                $"{Path.GetFileName(cardinalFile)} 재열기 현시 {read.Stages.Count}개 시간 보존 (황색 {string.Join("/", read.Stages.Select(s => s.Yellow))}, 전적색 {string.Join("/", read.Stages.Select(s => s.AllRed))})");
+            Check(picker.Items.Count == expected.Stages.Count && cards.Controls.Count == expected.Stages.Count, $"재열기 후 드롭다운 {picker.Items.Count} · 카드 {cards.Controls.Count}");
+            tabs.SelectedTab = phasePage;
+            Pump();
+            Save(window, folder, "phase-4-reopened-1280");
+            window.Size = new Size(820, 620);
+            Pump();
+            Save(window, folder, "phase-5-reopened-820");
+            window.Size = new Size(1280, 860);
+
+            // 5·6-leg branch phases.
+            typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
+            typeof(SignalWindow).GetMethod("Open", Private | BindingFlags.Public, [typeof(string)])!.Invoke(window, [fiveLegFile]);
+            Pump();
+            var five = SignalFiles.Read(fiveLegFile);
+            var fivePhases = Field<DataGridView>("fivePhases");
+            var fiveCards = Field<PhaseCardStrip>("fiveCards");
+            var importedPage = Field<TabPage>("importedPage");
+            tabs.SelectedTab = importedPage;
+            var sections = Descendants(importedPage).OfType<TabControl>().First();
+            sections.SelectedTab = sections.TabPages.Cast<TabPage>().First(page => page.Text == "현시 시간·이동");
+            Pump();
+            Check(fiveCards.Controls.Count == fivePhases.Rows.Count && fivePhases.Rows.Count > 0,
+                $"5·6지 현시 {fivePhases.Rows.Count}행 · 카드 {fiveCards.Controls.Count}개 (파일 현시 {five.Stages.Count})");
+            var fiveRead = (SignalInput)Call("ReadInput")!;
+            Check(fiveRead.Stages.Count == five.Stages.Count &&
+                    fiveRead.FiveLegGeometry?.Phases.Count == five.FiveLegGeometry?.Phases.Count,
+                $"5·6지 재열기 현시 {fiveRead.Stages.Count} · 분기 현시 정의 {fiveRead.FiveLegGeometry?.Phases.Count}");
+            if (fivePhases.Rows.Count > 1)
+            {
+                typeof(Control).GetMethod("OnClick", Private)!.Invoke(fiveCards.Controls[1], [EventArgs.Empty]);
+                Pump();
+                Check(fivePhases.CurrentRow?.Index == 1, $"5·6지 카드 2현시 → 표 {fivePhases.CurrentRow?.Index + 1}");
+            }
+            Save(window, folder, "phase-6-five-leg-1280");
+            window.Close();
+        }
+        catch (Exception error)
+        {
+            failures++;
+            log.WriteLine($"예외: {error}");
+        }
+        log.WriteLine(failures == 0 ? "완료: 실패 없음" : $"완료: 실패 {failures}건");
+        return failures == 0 ? 0 : 1;
+    }
+
+    // MessageBox would stop this run: close each message box as it appears (Windows dialog class #32770).
+    private static void AppMessageAutoClose(TextWriter log)
+    {
+        var timer = new System.Windows.Forms.Timer { Interval = 300 };
+        timer.Tick += (_, _) =>
+        {
+            foreach (var handle in TopDialogs())
+            {
+                log.WriteLine("메시지 닫음");
+                SendMessage(handle, 0x0010, IntPtr.Zero, IntPtr.Zero);
+            }
+        };
+        timer.Start();
+    }
+
+    private static IEnumerable<IntPtr> TopDialogs()
+    {
+        var found = new List<IntPtr>();
+        EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
+        {
+            var type = new System.Text.StringBuilder(64);
+            GetClassName(window, type, type.Capacity);
+            if (type.ToString() == "#32770" && IsWindowVisible(window)) found.Add(window);
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    private static string Cell(DataGridViewRow row, int column) => Convert.ToString(row.Cells[column].Value) ?? "";
+
+    private static IEnumerable<Control> Descendants(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            yield return child;
+            foreach (var inner in Descendants(child)) yield return inner;
+        }
+    }
+
+    private static void Pump()
+    {
+        for (var i = 0; i < 6; i++) { Application.DoEvents(); Thread.Sleep(25); }
+    }
+
+    private static void Save(Control control, string folder, string name)
+    {
+        using var bitmap = new Bitmap(control.Width, control.Height);
+        control.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+        bitmap.Save(Path.Combine(folder, name + ".png"));
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint thread, EnumWindowsProc callback, IntPtr parameter);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int capacity);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+}

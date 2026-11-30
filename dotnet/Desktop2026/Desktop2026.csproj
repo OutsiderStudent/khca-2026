@@ -6,6 +6,9 @@
     <AssemblyTitle>KHCA 2026</AssemblyTitle>
     <Product>KHCA 2026</Product>
     <Description>Korea Highway Capacity Analyzer</Description>
+    <!-- Local builds are "-dev" and never check for updates. Release builds get -p:Version from the tag (docs/RELEASING.md). -->
+    <Version>0.1.0-dev</Version>
+    <ApplicationIcon>khca-2026.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -14,5 +17,12 @@
   <ItemGroup>
     <ProjectReference Include="../Edition2026/Edition2026.csproj" />
     <Compile Include="../Desktop/RoundedChrome.cs" Link="RoundedChrome.cs" />
+    <EmbeddedResource Include="khca-2026.ico" LogicalName="khca-2026.ico" />
+    <EmbeddedResource Include="Fonts/KHCASquare-Regular.ttf" LogicalName="KHCASquare-Regular.ttf" />
+    <EmbeddedResource Include="Fonts/KHCASquare-Bold.ttf" LogicalName="KHCASquare-Bold.ttf" />
+    <!-- KHCM 2013 intersection plan geometry, shared unchanged with the 2013 drawing. -->
+    <Compile Include="../Desktop/RoadPlanGeometry.cs" Link="RoadPlanGeometry.cs" />
+    <Compile Include="../Desktop/RoadLaneRules.cs" Link="RoadLaneRules.cs" />
+    <EmbeddedResource Include="../Desktop/RoadMarkings/*.png" LogicalName="RoadMarkings.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

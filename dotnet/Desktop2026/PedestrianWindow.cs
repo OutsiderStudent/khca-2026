@@ -396,6 +396,7 @@ internal sealed class PedestrianWindow : Form
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(PedestrianFiles.Read(file), file);
+        RecentFiles.Add(file);
     });
 
     private void Save()
@@ -409,6 +410,7 @@ internal sealed class PedestrianWindow : Form
         }
         PedestrianFiles.Write(destination, ReadInput());
         path = destination;
+        RecentFiles.Add(destination);
         status.Text = "보행자시설 프로젝트 저장 완료";
     }
 
@@ -416,6 +418,6 @@ internal sealed class PedestrianWindow : Form
     {
         try { action(); }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        { MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        { AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 }

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Full-bleed tile and artwork scaled 1.24× about (128,132) so the icon reads as large as other programs' icons
+       (user request 2026-11-30). Same drawing as before: capacity gauge behind a road in perspective. -->
+  <defs><clipPath id="tile"><rect x="0" y="0" width="256" height="256" rx="56"/></clipPath></defs>
+  <rect x="0" y="0" width="256" height="256" rx="56" fill="#6C47E8"/>
+  <g clip-path="url(#tile)">
+    <path d="M33.8 132 A94.2 94.2 0 0 1 222.2 132" fill="none" stroke="#B9A6F6" stroke-width="17.4" stroke-linecap="round"/>
+    <path d="M33.8 132 A94.2 94.2 0 0 1 155.3 42.7" fill="none" stroke="#FFFFFF" stroke-width="17.4" stroke-linecap="round"/>
+    <!-- The road stops above the bottom edge, leaving a purple margin (user request 2026-11-30). -->
+    <path d="M108.2 107.2 L147.8 107.2 L218.6 232 L37.4 232 Z" fill="#FFFFFF"/>
+    <path d="M123.7 127 h8.7 l2.5 27.3 h-13.6 Z M119.9 174.2 h16.1 l3.7 37.2 h-23.6 Z" fill="#6C47E8"/>
+  </g>
+</svg>

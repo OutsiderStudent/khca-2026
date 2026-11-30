@@ -85,8 +85,9 @@ internal sealed class AnalysisPresentation
             bounds.Inflate(-(int)(Width * .03 * (1 - progress)), -(int)(Height * .03 * (1 - progress)));
             bounds.Offset(0, (int)(DesktopTheme.Px(this, 16) * (1 - progress)));
             var radius = DesktopTheme.Px(this, DesktopTheme.Radius);
+            // Light shadow under the card, as in the layout reference.
             DesktopTheme.DrawShadow(e.Graphics, bounds, radius, DesktopTheme.Px(this, 5), DesktopTheme.Px(this, 2),
-                DesktopTheme.Text, (int)(38 * Math.Clamp(progress, 0, 1)));
+                DesktopTheme.Text, (int)(30 * Math.Clamp(progress, 0, 1)));
             DesktopTheme.Round(e.Graphics, bounds, radius,
                 DesktopTheme.Blend(background, surface, progress), DesktopTheme.Blend(background, border, progress));
             var inset = DesktopTheme.Px(this, 12);
@@ -94,7 +95,9 @@ internal sealed class AnalysisPresentation
             var number = new Rectangle(heading.X, heading.Bottom - 2, heading.Width, Math.Max(1, bounds.Height / 2 - 8));
             TextRenderer.DrawText(e.Graphics, label, Font, heading, DesktopTheme.Blend(background, ink, progress),
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(e.Graphics, value, valueFont, number, DesktopTheme.Blend(background, ink, progress),
+            // Key values are emphasised in the accent; a value on a grade colour keeps the dark ink.
+            var valueInk = DesktopTheme.CustomColors && DesktopTheme.GradeColor(value) is null ? DesktopTheme.AccentText : ink;
+            TextRenderer.DrawText(e.Graphics, value, valueFont, number, DesktopTheme.Blend(background, valueInk, progress),
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 

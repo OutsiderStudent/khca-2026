@@ -88,7 +88,7 @@ internal sealed class ConnectorWindow : Form
                         ? "KHCS 파일 내보내기 완료 · 파일에 연속 분류–합류 지정을 유지했습니다."
                         : "KHCS 파일 내보내기 완료");
             })),
-            new ToolStripSeparator(), samples, run, betaRun, export]);
+            new ToolStripSeparator(), samples, run, export]);
         export.Click += (_, _) => Export();
         openProcedure.Click += (_, _) =>
         {
@@ -547,6 +547,7 @@ internal sealed class ConnectorWindow : Form
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(ConnectorFiles.Read(file), imported ? null : file);
+            RecentFiles.Add(file);
             if (imported) SetStatus(secondLengthMissing ? "KHCS 파일 가져오기 완료 · 분석에 필요한 추가 길이 L2를 입력하세요."
                 : $"{Path.GetFileName(file)} 가져오기 완료 · .khcm26으로 저장할 수 있습니다.");
         });
@@ -561,10 +562,10 @@ internal sealed class ConnectorWindow : Form
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { ConnectorFiles.Write(destination, ReadInput()); path = destination; dirty = false; SetStatus("저장 완료"); });
+        return Guard(() => { ConnectorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
     }
 
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -601,7 +602,7 @@ internal sealed class ConnectorWindow : Form
             ArgumentException or System.Text.Json.JsonException)
         {
             status.Text = error.Message;
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

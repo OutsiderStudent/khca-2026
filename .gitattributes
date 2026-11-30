@@ -1,0 +1,17 @@
+# 소스와 문서는 기기와 git 설정에 관계없이 LF로 둡니다. 줄바꿈 때문에 파일 전체가 변경으로 보이는 일을 막습니다.
+*.cs        text eol=lf
+*.csproj    text eol=lf
+*.md        text eol=lf
+*.py        text eol=lf
+*.sh        text eol=lf
+*.json      text eol=lf
+*.yml       text eol=lf
+*.txt       text eol=lf
+
+# 분석 파일과 검증 기준 파일은 바이트 그대로 보존합니다. CRLF와 LF가 섞여 있어 변환하면 검증 기준이 바뀝니다.
+*.khcs      -text
+*.khcm26    -text
+*.csv       -text
+
+*.png       binary
+*.ttf binary

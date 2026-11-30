@@ -23,6 +23,7 @@ internal sealed class CorridorSegmentDialog : Form
 
     public CorridorSegmentDialog(CorridorSegment segment, bool advanced)
     {
+        Load += (_, _) => DesktopTheme.Apply(this);
         original = Segment = segment;
         Text = "소구간 조건";
         ClientSize = new Size(955, 440);
@@ -195,7 +196,7 @@ internal sealed class CorridorSegmentDialog : Form
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
             or System.Text.Json.JsonException or FormatException or OverflowException)
         {
-            MessageBox.Show(this, error.Message, "공사구간 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "공사구간 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -281,7 +282,7 @@ internal sealed class CorridorSegmentDialog : Form
         }
         catch (InvalidDataException error)
         {
-            MessageBox.Show(this, error.Message, "입력 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }

@@ -20,6 +20,7 @@ internal sealed class MultilaneSegmentDialog : Form
 
     public MultilaneSegmentDialog(MultilaneSegment segment, bool showSignals)
     {
+        Load += (_, _) => DesktopTheme.Apply(this);
         Segment = segment;
         Text = "다차로도로 소구간";
         ClientSize = new Size(740, 398);
@@ -80,7 +81,7 @@ internal sealed class MultilaneSegmentDialog : Form
         }
         catch (InvalidDataException error)
         {
-            MessageBox.Show(this, error.Message, "입력 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 

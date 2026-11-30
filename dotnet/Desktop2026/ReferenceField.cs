@@ -8,6 +8,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     private readonly Label caption = new() { Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
     private readonly FieldFrame frame;
     private readonly Control editor;
+    private string? glyph;
 
     internal ReferenceField(string label, Control editor, int index)
     {
@@ -18,8 +19,14 @@ internal sealed class ReferenceField : TableLayoutPanel
         RowCount = 2;
         Margin = new Padding(0, 0, 12, 12);
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, 34)));
         caption.Margin = new Padding(1, 0, 0, 4);
+        caption.Paint += (_, e) =>
+        {
+            if (glyph is null || !DesktopTheme.CustomColors) return;
+            var size = DesktopTheme.Px(caption, 14);
+            Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.Accent);
+        };
         if (DesktopTheme.CustomColors) caption.ForeColor = DesktopTheme.Muted;
         frame = new FieldFrame(editor, index * DesktopTheme.Stagger) { Dock = DockStyle.Fill, Margin = Padding.Empty };
         Controls.Add(caption, 0, 0);
@@ -33,6 +40,10 @@ internal sealed class ReferenceField : TableLayoutPanel
         var unit = start >= 0 && label.EndsWith(')') ? label[(start + 2)..^1] : "";
         if (!Units.Contains(unit)) unit = "";
         caption.Text = unit.Length == 0 ? label : label[..start];
+        // Key quantities (traffic volume, speed, width, time...) get a small pictogram before the caption.
+        glyph = DesktopTheme.CustomColors && editor is not CheckBox ? Glyphs.ForQuantity(label) : null;
+        caption.Padding = new Padding(glyph is null ? 0 : DesktopTheme.Px(caption, 19), 0, 0, 0);
+        caption.Invalidate();
         editor.AccessibleName = editor is CheckBox ? editor.Text : label;
         frame.Unit = unit;
     }
@@ -88,11 +99,18 @@ internal sealed class ReferenceField : TableLayoutPanel
             base.OnLayout(levent);
             if (editor is null || unit is null) return;
             var inset = DesktopTheme.Px(this, 8);
+            // Text starts the same distance from the field edge in every editor (user request 2026-11-30):
+            // list combos draw their text 2px in, date pickers about 3px, text boxes 1px.
+            var own = editor switch { ComboBox => 2, DateTimePicker => 3, _ => 1 };
+            var left = DesktopTheme.Px(this, 14 - own);
             var unitSize = unit.Text.Length == 0 ? Size.Empty : unit.GetPreferredSize(Size.Empty);
-            unit.Location = new Point(Width - inset - unitSize.Width, (Height - unitSize.Height) / 2);
-            var width = Math.Max(1, Width - 2 * inset - (unitSize.IsEmpty ? 0 : unitSize.Width + inset));
+            unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2);
+            var width = Math.Max(1, Width - left - inset - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             var height = Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
-            editor.SetBounds(inset, (Height - height) / 2, width, Math.Max(1, height));
+            // Typed text sits a little above the middle of its line box (measured 1.5–2px); lower it to look centred.
+            var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : editor is DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
+            var top = Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
+            editor.SetBounds(left, top, width, Math.Max(1, height));
         }
 
         protected override void OnVisibleChanged(EventArgs e)
@@ -123,12 +141,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             var border = DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, ring);
             var enterBorder = DesktopTheme.Blend(DesktopTheme.Background, border, progress);
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius), DesktopTheme.Surface, enterBorder);
-            if (unit.Text.Length > 0)
-            {
-                using var line = new Pen(DesktopTheme.Divider);
-                e.Graphics.DrawLine(line, unit.Left - DesktopTheme.Px(this, 4), bounds.Top + 2,
-                    unit.Left - DesktopTheme.Px(this, 4), bounds.Bottom - 2);
-            }
+            // The unit sits in the field as muted text, without a divider line (user request 2026-11-30).
         }
 
         protected override void Dispose(bool disposing)

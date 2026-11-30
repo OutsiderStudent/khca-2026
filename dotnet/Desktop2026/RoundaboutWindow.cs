@@ -82,21 +82,33 @@ internal sealed class RoundaboutWindow : Form
         Add("PHF", phf);
         Add("중차량 환산계수", equivalent);
         Add("분석기간 (시간)", period);
-        var plan = new RoundaboutPlan(
-            () => geometry.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow)
-                .Select(row => string.IsNullOrWhiteSpace(Convert.ToString(row.Cells[0].Value))
-                    ? $"접근로 {row.Index + 1}" : Convert.ToString(row.Cells[0].Value)!).ToArray(),
+        var plan = new RoundaboutPlan(PlanLegs,
             () => circulation.SelectedIndex == 0 ? (kind.SelectedIndex == 2 ? 2 : 1) : circulation.SelectedIndex,
+            () => kind.SelectedIndex == 0,
             () => geometry.CurrentRow is { IsNewRow: false } row ? row.Index : null)
         {
-            Dock = DockStyle.Top, Height = 175, AccessibleName = "회전교차로의 회전 방향과 접근로 선택 도면",
+            Dock = DockStyle.Top, Height = 320, AccessibleName = "회전교차로 평면도. 접근로를 누르면 도로 조건, 차로를 누르면 차로별 허용 이동으로 이동합니다.",
         };
+        plan.SelectedLane = (approach, lane) => lanes.CurrentRow?.Tag is (DataGridViewRow row, int index) &&
+            row.Index == approach && index == lane;
         plan.ApproachSelected += index =>
         {
             if (!geometry.EndEdit() || index >= geometry.Rows.Count || geometry.Rows[index].IsNewRow) return;
             geometry.CurrentCell = geometry.Rows[index].Cells[1];
             geometry.Focus();
         };
+        plan.LaneSelected += (approach, lane) =>
+        {
+            // Opening the tab refills the lane rows from the current input; then select the clicked lane.
+            if (!geometry.EndEdit()) return;
+            tabs.SelectedIndex = 2;
+            var row = lanes.Rows.Cast<DataGridViewRow>().FirstOrDefault(candidate =>
+                candidate.Tag is (DataGridViewRow source, int index) && source.Index == approach && index == lane);
+            if (row is null) return;
+            lanes.CurrentCell = row.Cells[3];
+            lanes.Focus();
+        };
+        lanes.CellValueChanged += (_, _) => plan.Invalidate();
         geometry.CurrentCellChanged += (_, _) => plan.Invalidate();
         geometry.CellValueChanged += (_, _) => plan.Invalidate();
         geometry.RowsAdded += (_, _) => plan.Invalidate();
@@ -123,7 +135,6 @@ internal sealed class RoundaboutWindow : Form
         Button("저장", Save);
         Button("KHCS 파일 내보내기", ExportKhcs);
         toolbar.Items.Add(run);
-        Button("KHCS 베타 비교", () => Run(betaComparison: true));
         Button("예제 1", () => LoadInput(RoundaboutExamples.Load(1)));
         Button("예제 2", () => LoadInput(RoundaboutExamples.Load(2)));
         var strip = new StatusStrip { ShowItemToolTips = true };
@@ -240,6 +251,37 @@ internal sealed class RoundaboutWindow : Form
         };
     }
 
+    // Legs for the plan, read leniently from the grids so the drawing follows partial input. Exit lanes are
+    // not an input: 2 for a two-lane entry of a 2차로형, otherwise 1. Lane exits as in ReadInput.
+    private RoundaboutPlan.Leg[] PlanLegs()
+    {
+        var road = geometry.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow).ToArray();
+        var laneRows = lanes.Rows.Cast<DataGridViewRow>().Where(row => row.Tag is (DataGridViewRow, int))
+            .ToLookup(row => ((DataGridViewRow, int))row.Tag!);
+        return road.Select((row, i) =>
+        {
+            var name = Convert.ToString(row.Cells[0].Value);
+            var entry = int.TryParse(Convert.ToString(row.Cells[1].Value), out var count) ? Math.Clamp(count, 1, 2) : 1;
+            var bypass = (RoundaboutBypass)Math.Max(0, Array.IndexOf(BypassTypes, Convert.ToString(row.Cells[4].Value)));
+            var operation = (RoundaboutApproachOperation)Math.Max(0, Array.IndexOf(Operations, Convert.ToString(row.Cells[5].Value)));
+            IReadOnlyList<RoundaboutLane> lanesOf = [];
+            try
+            {
+                lanesOf = RoundaboutFiles.DefaultLanes(i, road.Length, new RoundaboutApproach(name ?? "", entry, 1, 0, bypass, []));
+            }
+            catch (InvalidDataException) { }
+            lanesOf = lanesOf.Select((fallback, lane) => laneRows[(row, lane)].SingleOrDefault() is { } saved
+                ? new RoundaboutLane(fallback.Width, saved.Cells[3].Value is true, Enumerable.Range(0, road.Length)
+                    .Where(destination => destination != i && 4 + destination < saved.Cells.Count && saved.Cells[4 + destination].Value is true).ToArray())
+                : fallback).ToArray();
+            var exit = kind.SelectedIndex == 2 && entry == 2 ? 2 : 1;
+            return new RoundaboutPlan.Leg(string.IsNullOrWhiteSpace(name) ? $"접근로 {i + 1}" : name!,
+                operation == RoundaboutApproachOperation.ExitOnly ? 0 : entry,
+                operation == RoundaboutApproachOperation.EntryOnly ? 0 : exit,
+                bypass, row.Cells[SplitterIslandColumn].Value is true, lanesOf);
+        }).ToArray();
+    }
+
     private void FillLaneRows(RoundaboutInput input)
     {
         lanes.Rows.Clear();
@@ -304,6 +346,7 @@ internal sealed class RoundaboutWindow : Form
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(RoundaboutFiles.Read(file), file);
+        RecentFiles.Add(file);
     });
 
     private void Save()
@@ -317,6 +360,7 @@ internal sealed class RoundaboutWindow : Form
         }
         RoundaboutFiles.Write(destination, ReadInput());
         path = destination;
+        RecentFiles.Add(destination);
         status.Text = "회전교차로 프로젝트 저장 완료";
     }
 
@@ -334,6 +378,6 @@ internal sealed class RoundaboutWindow : Form
     {
         try { action(); }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        { MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        { AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 }

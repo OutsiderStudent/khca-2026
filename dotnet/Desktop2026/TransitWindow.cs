@@ -360,6 +360,7 @@ internal sealed class TransitWindow : Form
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(TransitFiles.Read(file), file);
+        RecentFiles.Add(file);
     });
 
     private void Save()
@@ -373,6 +374,7 @@ internal sealed class TransitWindow : Form
         }
         TransitFiles.Write(file, ReadInput());
         path = file;
+        RecentFiles.Add(file);
         status.Text = "대중교통 프로젝트 저장 완료";
     }
 
@@ -386,6 +388,6 @@ internal sealed class TransitWindow : Form
     {
         try { action(); }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        { MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        { AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 }

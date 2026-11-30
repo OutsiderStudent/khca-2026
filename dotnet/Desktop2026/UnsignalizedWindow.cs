@@ -62,7 +62,18 @@ internal sealed class UnsignalizedWindow : Form
         };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
 
-        plan = new IntersectionPlan(() => MissingArm, () => CurrentAxis, () => control.SelectedIndex == 0) { Dock = DockStyle.Fill };
+        plan = new IntersectionPlan(() => MissingArm, () => CurrentAxis, () => control.SelectedIndex == 0)
+        {
+            Dock = DockStyle.Fill, MinimumSize = new Size(0, 280),
+            // Lanes for the 2013-style plan: lane plan per approach and the major road options.
+            LanePlanOf = approach => traffic.Rows.Count <= (int)approach ? LanePlan.Shared
+                : (LanePlan)Math.Max(0, Array.IndexOf(LaneLabels, traffic.Rows[(int)approach].Cells[1].Value as string)),
+            TwoLaneMajor = () => laneFormat.SelectedIndex == 1,
+            MajorRightTurnLane = () => majorRight.Checked,
+        };
+        traffic.CellValueChanged += (_, e) => { if (e.ColumnIndex == 1) plan.Invalidate(); };
+        laneFormat.SelectedIndexChanged += (_, _) => plan.Invalidate();
+        majorRight.CheckedChanged += (_, _) => plan.Invalidate();
         plan.AccessibleName = "비신호교차로 접근로 도면. 접근로를 선택하면 교통량 입력으로 이동합니다.";
         plan.ActiveApproach = () => traffic.CurrentRow is { } current ? Approaches[current.Index] : null;
         plan.ApproachSelected += approach =>
@@ -93,7 +104,7 @@ internal sealed class UnsignalizedWindow : Form
         toolbar.Items.AddRange([Command("새 분석", () => NewProject()), Command("파일 열기", () => Open()),
             Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             Command("KHCS 파일 내보내기", () => ExportKhcs()),
-            new ToolStripSeparator(), sample, calculate, betaComparison, export]);
+            new ToolStripSeparator(), sample, calculate, export]);
         foreach (ToolStripItem item in toolbar.Items)
             if (item is ToolStripButton) { item.Padding = new Padding(7, 3, 7, 3); item.Margin = new Padding(2); }
 
@@ -482,6 +493,7 @@ internal sealed class UnsignalizedWindow : Form
             if (!ConfirmLeave()) return;
             var imported = string.Equals(Path.GetExtension(file), ".khcs", StringComparison.OrdinalIgnoreCase);
             LoadInput(UnsignalizedFiles.Read(file), imported ? null : file, imported);
+            RecentFiles.Add(file);
             if (imported) status.Text = $"{Path.GetFileName(file)} 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다.";
         });
     }
@@ -499,12 +511,13 @@ internal sealed class UnsignalizedWindow : Form
         {
             UnsignalizedFiles.Write(destination, ReadInput());
             path = destination;
+            RecentFiles.Add(destination);
             dirty = false;
             UpdateTitle("저장 완료");
         });
     }
 
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -519,7 +532,7 @@ internal sealed class UnsignalizedWindow : Form
             var input = ReadInput();
             input.Validate();
             var omitObservations = input.Approaches.Any(approach => approach.RightmostThrough is not null);
-            if (omitObservations && MessageBox.Show(this,
+            if (omitObservations && AppMessage.Show(this,
                     "KHCS 파일은 오른쪽 차로 직진 관측값을 저장할 수 없습니다. 관측값을 제외하고 내보낼까요? 관측값은 .khcm26으로 저장할 수 있습니다.",
                     "KHCS 파일 내보내기", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
                 return;
@@ -570,7 +583,7 @@ internal sealed class UnsignalizedWindow : Form
         try { action(); return true; }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or DecoderFallbackException)
         {
-            MessageBox.Show(this, error.Message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

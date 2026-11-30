@@ -52,16 +52,6 @@ internal sealed class DiamondWindow : Form
         Command("KHCS 파일 내보내기", ExportKhcs);
         Command("차로군 갱신", () => { editingBetaTimings = false; RefreshTimings(); });
         toolbar.Items.Add(calculate);
-        var compare = new ToolStripSplitButton("KHCS 베타 비교");
-        compare.ButtonClick += (_, _) => Guard(() => Run(betaComparison: true));
-        compare.DropDownItems.Add("베타 차로군 갱신", null, (_, _) => Guard(() =>
-        {
-            editingBetaTimings = true;
-            RefreshTimings();
-            tabs.SelectedTab = timingPage;
-            status.Text = "KHCS 베타의 차로군 신호조건입니다.";
-        }));
-        toolbar.Items.Add(compare);
         Command("예제 1", () => LoadInput(DiamondExamples.Load(1)));
         Command("예제 2", () => LoadInput(DiamondExamples.Load(2)));
         Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());
@@ -421,6 +411,7 @@ internal sealed class DiamondWindow : Form
             return;
         }
         LoadInput(DiamondFiles.Read(file), file);
+        RecentFiles.Add(file);
     });
 
     private void Save()
@@ -434,6 +425,7 @@ internal sealed class DiamondWindow : Form
         }
         DiamondFiles.Write(destination, ReadInput());
         path = destination;
+        RecentFiles.Add(destination);
         status.Text = "결합부 프로젝트 저장 완료";
     }
 
@@ -442,7 +434,7 @@ internal sealed class DiamondWindow : Form
         var input = ReadInput();
         var changes = DiamondFiles.KhcsPrecisionChanges(input);
         var useBetaPrecision = changes.Count > 0;
-        if (useBetaPrecision && MessageBox.Show(this,
+        if (useBetaPrecision && AppMessage.Show(this,
                 $"KHCS 베타에 맞춰 다음 항목의 소수 자릿수를 줄여 내보낼까요?\n{string.Join(", ", changes)}\n원래 입력은 .khcm26 프로젝트로 저장할 수 있습니다.",
                 "KHCS 파일 내보내기", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
             return;
@@ -461,7 +453,7 @@ internal sealed class DiamondWindow : Form
         try { action(); }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
         {
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }
