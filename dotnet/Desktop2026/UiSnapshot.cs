@@ -105,6 +105,24 @@ internal static class UiSnapshot
                     run.PerformClick();
                     await Task.Delay(1500);
                     Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-result", log);
+                    // The right result panel shows only on wide screens (not this 1024px runner): log what it
+                    // holds and draw it on its own at the wide size.
+                    if (workspace.ActiveAnalysis is { } analysis && AnalysisPresentation.Get(analysis) is { } state)
+                    {
+                        log.AppendLine($"{title}: 오른쪽 결과 · {state.Basis ?? "기준 없음"} · 등급 {state.Grade ?? "없음"} · " +
+                            string.Join(", ", state.Metrics.Select(metric => $"{metric.Label} {metric.Value}")));
+                        if (size == Sizes[0])
+                        {
+                            using var panel = new ResultSidebar { Size = new Size(DesktopTheme.Px(workspace, DesktopTheme.SummaryWidth), 620) };
+                            panel.CreateControl();
+                            panel.Update(state, true, true);
+                            panel.PerformLayout();
+                            using var bitmap = new Bitmap(panel.Width, panel.Height);
+                            panel.DrawToBitmap(bitmap, new Rectangle(Point.Empty, panel.Size));
+                            bitmap.Save(Path.Combine(folder, $"sidebar-{name}.png"));
+                        }
+                    }
+                    else log.AppendLine($"{title}: 오른쪽 결과 없음");
                 }
                 else log.AppendLine($"{title}: 분석 실행 버튼 없음 또는 비활성");
             }
