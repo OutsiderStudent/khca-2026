@@ -90,14 +90,19 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
         }
     }
 
-    public static SignalInput NewSingleApproachPlan(int legCount = 5)
+    public static SignalInput NewSingleApproachPlan(int legCount = 5) => NewSingleApproachPlan(legCount switch
     {
-        int[] clocks = legCount switch
-        {
-            5 => [0, 2, 5, 7, 10],
-            6 => [0, 2, 4, 6, 8, 10],
-            _ => throw new ArgumentOutOfRangeException(nameof(legCount)),
-        };
+        5 => [0, 2, 5, 7, 10],
+        6 => [0, 2, 4, 6, 8, 10],
+        _ => throw new ArgumentOutOfRangeException(nameof(legCount)),
+    });
+
+    // A single-approach-phase plan with legs at the given clock positions (5 or 6 distinct clocks, 0–11).
+    public static SignalInput NewSingleApproachPlan(IReadOnlyList<int> clocks)
+    {
+        if (clocks.Count is not (5 or 6) || clocks.Distinct().Count() != clocks.Count || clocks.Any(clock => clock is < 0 or > 11))
+            throw new ArgumentOutOfRangeException(nameof(clocks));
+        var legCount = clocks.Count;
         var legs = clocks.Select((clock, index) => new SignalFileLeg(index + 1, clock, DirectionAt(clock))).ToArray();
         const double green = 30, yellow = 3;
         var approaches = legs.Select((leg, index) => new SignalApproach

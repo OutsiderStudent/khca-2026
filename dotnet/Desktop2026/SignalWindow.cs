@@ -197,6 +197,7 @@ internal sealed partial class SignalWindow : Form
             AddLane();
             SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} 차로 추가 · 차로 표에서 노면표시를 고르세요.");
         };
+        sketch.DiagonalAddRequested += clock => Guard(() => AddDiagonalLeg(clock));
         sketch.LaneRemoveRequested += (direction, index) =>
         {
             if (fiveLegTemplate is not null || FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
@@ -531,6 +532,38 @@ internal sealed partial class SignalWindow : Form
             lane.ThroughQueue is double throughQueue ? F(throughQueue) : "");
         lanes.Rows[index].Tag = direction;
         return index;
+    }
+
+    // "+ SEB" on a four-leg plan: the same intersection with a diagonal leg as a 5-leg plan. The four legs keep
+    // their names, lanes (as the 5-leg lane choices: 좌, 직, 우, 직·우) and volumes; the phases become one
+    // phase per approach, which is what the 5-leg analysis supports.
+    private void AddDiagonalLeg(int clock)
+    {
+        if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
+        var current = ReadInput();
+        if (current.Approaches.Count != 4) return;
+        var label = SignalPlanSketch.DiagonalLabel(clock);
+        if (AppMessage.Show(this, $"{label} 접근로를 더해 5지 교차로로 바꿉니다.\n네 접근로의 차로와 교통량은 유지하고, 현시는 접근로별 단독현시로 다시 만듭니다.",
+                "5지 교차로로 바꾸기", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        var clocks = current.Approaches.Select(approach => SignalDrawingMap.CardinalClock(approach.Direction)).Append(clock).Order().ToArray();
+        var plan = SignalFiveLegGeometry.NewSingleApproachPlan(clocks);
+        static SignalTurn FiveLegTurn(SignalTurn turns) =>
+            turns is SignalTurn.Left or SignalTurn.Through or SignalTurn.Right or (SignalTurn.Through | SignalTurn.Right) ? turns :
+            turns.HasFlag(SignalTurn.Through) ? turns.HasFlag(SignalTurn.Right) ? SignalTurn.Through | SignalTurn.Right : SignalTurn.Through :
+            turns.HasFlag(SignalTurn.Left) ? SignalTurn.Left : turns.HasFlag(SignalTurn.Right) ? SignalTurn.Right : SignalTurn.Through;
+        var approaches = plan.Approaches.Select(approach =>
+            current.Approaches.FirstOrDefault(old => old.Direction == approach.Direction) is { } old
+                ? approach with
+                {
+                    Name = string.IsNullOrWhiteSpace(old.Name) ? SignalDrawingMap.DirectionLabel(old.Direction) : old.Name,
+                    Lanes = old.Lanes.Count == 0 ? approach.Lanes : old.Lanes.Select(lane => new SignalLane(FiveLegTurn(lane.Turns), lane.Width)).ToArray(),
+                    Left = old.Left, Through = old.Through, Right = old.Right,
+                }
+                : approach with { Name = label }).ToArray();
+        var converted = current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry };
+        LoadInput(converted, null);
+        Changed();
+        SetStatus($"{label} 접근로를 더해 5지 교차로로 바꿨습니다. 현시와 우회전 신호를 확인하세요.");
     }
 
     private void RemoveLane()

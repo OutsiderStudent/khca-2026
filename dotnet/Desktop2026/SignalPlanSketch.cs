@@ -33,6 +33,9 @@ internal sealed class SignalPlanSketch : Control
     // add a lane; the right-click menu adds a lane to a leg or removes the lane under the pointer.
     internal event Action<SignalDirection>? LaneAddRequested;
     internal event Action<SignalDirection, int>? LaneRemoveRequested;
+    // A four-leg plan offers diagonal legs (clock 2, 4, 8, 10) that turn it into a 5-leg intersection.
+    internal event Action<int>? DiagonalAddRequested;
+    internal static string DiagonalLabel(int clock) => clock switch { 2 => "SWB", 4 => "NWB", 8 => "NEB", _ => "SEB" };
     private PointF planCenter;
     private float planReach;
     internal Func<SignalDirection, int, bool>? SelectedLane { get; set; }
@@ -144,6 +147,7 @@ internal sealed class SignalPlanSketch : Control
         TextRenderer.DrawText(graphics, caption, Font, new Point(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 5)),
             SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(35, 56, 58));
         foreach (var (direction, bounds) in MissingApproaches()) DrawAddPill(graphics, bounds, $"+ {DirectionName(direction)} 접근로", ghost: true);
+        foreach (var (clock, bounds) in DiagonalApproaches()) DrawAddPill(graphics, bounds, $"+ {DiagonalLabel(clock)}", ghost: true);
         if (legs.Length == 0 || legs[0].Arm.LaneWidth < 1) return;
 
         var outward = legs.Select(leg => leg.Arm.Outward).ToArray();
@@ -224,6 +228,25 @@ internal sealed class SignalPlanSketch : Control
             yield return (direction, new RectangleF(left, top, width, height));
         }
     }
+
+    private IEnumerable<(int Clock, RectangleF Bounds)> DiagonalApproaches()
+    {
+        if (DiagonalAddRequested is null || legClock is not null || planReach <= 0 || legs.Length != 4) yield break;
+        foreach (var clock in new[] { 10, 2, 4, 8 })
+        {
+            var outward = SignalDrawingMap.Outward(clock);
+            var point = new PointF(planCenter.X + outward.X * planReach * 0.9f, planCenter.Y + outward.Y * planReach * 0.9f);
+            var text = $"+ {DiagonalLabel(clock)}";
+            var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
+            var height = Font.Height + DesktopTheme.Px(this, 10);
+            var left = Math.Clamp(point.X - width / 2f, 0, Math.Max(0, ClientSize.Width - width));
+            var top = Math.Clamp(point.Y - height / 2f, DesktopTheme.Px(this, 24), Math.Max(0, ClientSize.Height - height));
+            yield return (clock, new RectangleF(left, top, width, height));
+        }
+    }
+
+    private int? DiagonalTarget(Point point) =>
+        DiagonalApproaches().Where(item => item.Bounds.Contains(point)).Select(item => (int?)item.Clock).FirstOrDefault();
 
     private void DrawAddPill(Graphics graphics, RectangleF bounds, string text, bool ghost)
     {
@@ -503,13 +526,18 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        Cursor = AddTarget(e.Location) is not null ||
+        Cursor = AddTarget(e.Location) is not null || DiagonalTarget(e.Location) is not null ||
             (LaneSelected is not null || ApproachSelected is not null) && HitTest(e.Location) is not null ? Cursors.Hand : Cursors.Default;
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (e.Button == MouseButtons.Left && DiagonalTarget(e.Location) is { } diagonal)
+        {
+            DiagonalAddRequested?.Invoke(diagonal);
+            return;
+        }
         if (e.Button == MouseButtons.Left && AddTarget(e.Location) is { } adding)
         {
             LaneAddRequested?.Invoke(adding);

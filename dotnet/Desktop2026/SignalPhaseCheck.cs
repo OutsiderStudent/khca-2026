@@ -67,6 +67,22 @@ internal static class SignalPhaseCheck
             Raise("LaneAddRequested", SignalDirection.Southbound);
             Pump();
             Check(LanesOf(SignalDirection.Southbound) == 1, "없는 SB 접근로에 차로 추가");
+            // "+ SEB": the four-leg plan becomes a 5-leg plan with one more leg (message answered OK).
+            var previousAnswer = AppMessage.Automatic;
+            AppMessage.Automatic = (_, _) => DialogResult.OK;
+            Raise("DiagonalAddRequested", 10);
+            Pump();
+            AppMessage.Automatic = previousAnswer;
+            var diagonal = (SignalInput)Call("ReadInput")!;
+            Check(diagonal.FiveLegGeometry?.Legs.Count == 5 && diagonal.FiveLegGeometry.Legs.Any(leg => leg.Clock == 10) &&
+                    diagonal.Approaches.Single(a => a.Direction == SignalDirection.Eastbound).Lanes.Count == 3,
+                $"+ SEB → {diagonal.FiveLegGeometry?.Legs.Count ?? 4}지 (시계 {string.Join("/", diagonal.FiveLegGeometry?.Legs.Select(leg => leg.Clock) ?? [])})");
+            tabs.SelectedTab = Field<TabPage>("importedPage");
+            Pump();
+            Save(window, folder, "phase-0-diagonal-seb-1280");
+            typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
+            typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
+            Pump();
             tabs.SelectedTab = phasePage;
             Pump();
             int TimelineSelected() => (int)typeof(SignalTimeline).GetField("selected", Private)!.GetValue(timeline)!;
