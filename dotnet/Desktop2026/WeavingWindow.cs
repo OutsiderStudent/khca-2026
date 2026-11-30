@@ -469,7 +469,7 @@ internal sealed class WeavingWindow : Form
         return Guard(() => { WeavingFiles.Write(destination, ReadValidatedInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
     }
 
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -510,7 +510,7 @@ internal sealed class WeavingWindow : Form
             ArgumentException or System.Text.Json.JsonException)
         {
             status.Text = error.Message;
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

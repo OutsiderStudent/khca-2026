@@ -469,7 +469,7 @@ internal sealed class TwoLaneWindow : Form
         return Guard(() => { TwoLaneFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
     }
 
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -496,7 +496,7 @@ internal sealed class TwoLaneWindow : Form
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or System.Text.Json.JsonException)
         {
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }
@@ -548,16 +548,17 @@ internal sealed class TwoLaneWindow : Form
                 if (!decimal.TryParse(Convert.ToString(row.Cells[0].Value), out var lengthM) || lengthM <= 0 ||
                     !decimal.TryParse(Convert.ToString(row.Cells[1].Value), out var slopePercent) || slopePercent is < 0 or > 100)
                 {
-                    MessageBox.Show(editor, $"{row.Index + 1}행의 길이와 상향 경사도를 확인하세요.");
+                    AppMessage.Show(editor, $"{row.Index + 1}행의 길이와 상향 경사도를 확인하세요.");
                     return;
                 }
                 segments.Add(new(lengthM, slopePercent));
             }
             try { TwoLaneGradeSegment.Equivalent(segments); }
-            catch (InvalidDataException error) { MessageBox.Show(editor, error.Message); return; }
+            catch (InvalidDataException error) { AppMessage.Show(editor, error.Message); return; }
             gradeSegments = segments.Count > 0 ? segments.ToArray() : null;
             editor.DialogResult = DialogResult.OK;
         };
+        DesktopTheme.Apply(editor);
         if (editor.ShowDialog(this) == DialogResult.OK) Changed();
     }
 
@@ -588,7 +589,7 @@ internal sealed class TwoLaneWindow : Form
                     !double.TryParse(Convert.ToString(row.Cells[1].Value), NumberStyles.Number, CultureInfo.CurrentCulture, out var speed) ||
                     distance <= (points.Count == 0 ? 0 : points[^1].Distance) || distance > 100000 || speed is < 0 or > 150)
                 {
-                    MessageBox.Show(editor, $"{row.Index + 1}행의 거리 또는 속도를 확인하세요. 거리는 0m 초과부터 오름차순으로 입력하세요.");
+                    AppMessage.Show(editor, $"{row.Index + 1}행의 거리 또는 속도를 확인하세요. 거리는 0m 초과부터 오름차순으로 입력하세요.");
                     return;
                 }
                 points.Add(new(distance, speed));
@@ -596,6 +597,7 @@ internal sealed class TwoLaneWindow : Form
             truckSpeedProfile = points.Count > 0 ? points.ToArray() : null;
             editor.DialogResult = DialogResult.OK;
         };
+        DesktopTheme.Apply(editor);
         if (editor.ShowDialog(this) == DialogResult.OK) Changed();
     }
     private static TableLayoutPanel Stack() => new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };

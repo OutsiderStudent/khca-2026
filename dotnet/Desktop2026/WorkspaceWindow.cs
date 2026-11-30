@@ -88,6 +88,7 @@ internal sealed class WorkspaceWindow : Form
     {
         owner = windows;
         if (Program.AppIcon is { } icon) Icon = icon;
+        if (DesktopTheme.CustomColors) DesktopTheme.TitleBar(this);
         expandedNavigationWidth = DesktopTheme.Px(this, DesktopTheme.NavigationWidth);
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
@@ -348,7 +349,7 @@ internal sealed class WorkspaceWindow : Form
     {
         if (!File.Exists(file))
         {
-            MessageBox.Show(this, $"파일을 찾을 수 없어 목록에서 지웁니다.\n{file}", Program.ProductName,
+            AppMessage.Show(this, $"파일을 찾을 수 없어 목록에서 지웁니다.\n{file}", Program.ProductName,
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             RecentFiles.Remove(file);
             return;
@@ -373,7 +374,7 @@ internal sealed class WorkspaceWindow : Form
         var releases = new ToolStripMenuItem("배포 페이지 열기");
         releases.Click += (_, _) => UpdateFlow.OpenPage(UpdateService.ReleasesPage);
         var about = new ToolStripMenuItem("버전 정보");
-        about.Click += (_, _) => MessageBox.Show(this,
+        about.Click += (_, _) => AppMessage.Show(this,
             $"{Program.ProductName} {UpdateService.Current}\n2026 도로용량편람 준용\n.NET {Environment.Version}\n\n업데이트: {UpdateService.ReleasesPage}",
             Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         helpMenu.DropDownItems.AddRange([check, automatic, releases, new ToolStripSeparator(), about]);
@@ -393,14 +394,14 @@ internal sealed class WorkspaceWindow : Form
             }
             catch (UpdateException error)
             {
-                MessageBox.Show(error.Message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                AppMessage.Show(error.Message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
         FormClosed += launch;
         Close();
         if (IsDisposed) return;
         FormClosed -= launch;
-        MessageBox.Show(this, "창을 닫지 않아 업데이트를 설치하지 않았습니다. 도움말 > 업데이트 확인으로 다시 설치할 수 있습니다.",
+        AppMessage.Show(this, "창을 닫지 않아 업데이트를 설치하지 않았습니다. 도움말 > 업데이트 확인으로 다시 설치할 수 있습니다.",
             Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 

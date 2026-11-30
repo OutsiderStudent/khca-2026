@@ -189,6 +189,29 @@ internal static class SignalDrawingRender
         Pump();
         Save(dialog, Path.Combine(folder, "update-2-notes.png"));
         dialog.Close();
+
+        using var progress = new UpdateProgressForm(version) { StartPosition = FormStartPosition.Manual, Location = Point.Empty };
+        progress.Show();
+        progress.Report(0.42);
+        Pump();
+        Save(progress, Path.Combine(folder, "update-3-progress.png"));
+        progress.Close();
+
+        foreach (var (name, buttons, icon) in new[]
+        {
+            ("message-1-warning", MessageBoxButtons.OK, MessageBoxIcon.Warning),
+            ("message-2-question", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question),
+        })
+        {
+            using var message = new AppMessage.MessageDialog(icon == MessageBoxIcon.Warning
+                ? "교통량 표에서 삭제된 접근로를 참조합니다. 출발 접근로 번호를 확인하세요."
+                : "변경한 입력값을 저장할까요?", Program.ProductName, buttons, icon, MessageBoxDefaultButton.Button1)
+            { StartPosition = FormStartPosition.Manual, Location = Point.Empty };
+            message.Show();
+            Pump();
+            Save(message, Path.Combine(folder, name + ".png"));
+            message.Close();
+        }
     }
 
     private static SignalPlanSketch Sketch(Case test)

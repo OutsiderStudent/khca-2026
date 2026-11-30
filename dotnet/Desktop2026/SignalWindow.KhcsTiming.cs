@@ -9,6 +9,7 @@ internal sealed partial class SignalWindow
         var input = ReadInput();
         var comparison = SignalAnalysis.CompareKhcsFixedTiming(input, useRecordedBranches: useRecordedBranches);
         using var dialog = BuildKhcsTimingComparison(input, comparison, useRecordedBranches);
+        DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) == DialogResult.OK &&
             dialog.Tag is SignalKhcsFixedTimingComparison { CandidateInput: { } candidate, Candidate: { } result })
             ApplySignalTiming(candidate, result, khcsTimingSummary: true, recordedBranches: useRecordedBranches);

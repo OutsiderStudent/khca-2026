@@ -517,7 +517,7 @@ internal sealed class UnsignalizedWindow : Form
         });
     }
 
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -532,7 +532,7 @@ internal sealed class UnsignalizedWindow : Form
             var input = ReadInput();
             input.Validate();
             var omitObservations = input.Approaches.Any(approach => approach.RightmostThrough is not null);
-            if (omitObservations && MessageBox.Show(this,
+            if (omitObservations && AppMessage.Show(this,
                     "KHCS 파일은 오른쪽 차로 직진 관측값을 저장할 수 없습니다. 관측값을 제외하고 내보낼까요? 관측값은 .khcm26으로 저장할 수 있습니다.",
                     "KHCS 파일 내보내기", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
                 return;
@@ -583,7 +583,7 @@ internal sealed class UnsignalizedWindow : Form
         try { action(); return true; }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or DecoderFallbackException)
         {
-            MessageBox.Show(this, error.Message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

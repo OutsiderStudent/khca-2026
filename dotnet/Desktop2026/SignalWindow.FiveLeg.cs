@@ -486,6 +486,7 @@ internal sealed partial class SignalWindow
         dialog.Controls.Add(fields);
         dialog.Controls.Add(help);
         dialog.Controls.Add(actions);
+        DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) == DialogResult.OK) Changed();
     }
 

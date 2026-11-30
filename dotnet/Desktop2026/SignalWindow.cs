@@ -117,7 +117,7 @@ internal sealed partial class SignalWindow : Form
             var omitted = new List<string>();
             if (hasGuidePaths) omitted.Add("차로별 유도선");
             if (hasThroughQueues) omitted.Add("공용차로의 직진 초기대기 관측값");
-            if (omitted.Count > 0 && MessageBox.Show(this,
+            if (omitted.Count > 0 && AppMessage.Show(this,
                 $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
                 "KHCS 파일 내보내기", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
                 != DialogResult.Yes) return;
@@ -1322,6 +1322,7 @@ internal sealed partial class SignalWindow : Form
     {
         var input = ReadInput();
         using var dialog = BuildTimingComparison(input, SignalAnalysis.Optimize(input), phases.CurrentRow?.Index ?? 0);
+        DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Tag is not SignalTimingResult timing) return;
         ApplySignalTiming(timing.Input, timing.Candidate);
     });
@@ -1548,6 +1549,7 @@ internal sealed partial class SignalWindow : Form
         {
             if (!approachGrid.EndEdit() || ReadSettings(out _, out var limit, out var individuals, readCycle: false) is not null) return;
             using var rangeDialog = BuildCycleSearch(input, limit, individuals);
+            DesktopTheme.Apply(rangeDialog);
             if (rangeDialog.ShowDialog(dialog) != DialogResult.OK || rangeDialog.Tag is not SignalCycleTrial trial) return;
 
             changeCycle.Checked = true;
@@ -1797,7 +1799,7 @@ internal sealed partial class SignalWindow : Form
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
             {
-                MessageBox.Show(dialog, error.Message, "CSV 저장 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                AppMessage.Show(dialog, error.Message, "CSV 저장 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
         var save = Button(buttons, "결과 CSV 저장", () =>
@@ -2193,7 +2195,7 @@ internal sealed partial class SignalWindow : Form
             SetStatus("저장 완료");
         });
     }
-    private bool ConfirmLeave() => !dirty || MessageBox.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
+    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
         MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
     {
         DialogResult.Yes => Save(),
@@ -2223,7 +2225,7 @@ internal sealed partial class SignalWindow : Form
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or System.Text.Json.JsonException)
         {
-            MessageBox.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

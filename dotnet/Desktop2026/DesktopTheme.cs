@@ -97,15 +97,18 @@ internal static class DesktopTheme
     {
         e.Graphics.Clear(button.Parent?.BackColor ?? Background);
         var enabled = button.Enabled;
-        var fill = !enabled ? DisabledFill : pressed ? AccentTint : hovered ? Hover : Surface;
-        var border = !enabled ? DisabledBorder : hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
+        var main = button is AccentButton;
+        var fill = !enabled ? DisabledFill : main ? (pressed ? AccentText : hovered ? Blend(Accent, AccentText, .45) : Accent)
+            : pressed ? AccentTint : hovered ? Hover : Surface;
+        var border = !enabled ? DisabledBorder : main ? (button.Focused && button.ShowKeyboardCues() ? AccentText : fill)
+            : hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
         var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
         if (pressed) bounds.Inflate(-(int)Math.Round(button.Width * .015), -(int)Math.Round(button.Height * .015));
         Round(e.Graphics, bounds, bounds.Height / 2, fill, border);
         if (button.Text.Length == 0) return;
         var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,
             button.Width - button.Padding.Right - bounds.Height / 4, button.Height - button.Padding.Bottom);
-        TextRenderer.DrawText(e.Graphics, button.Text, button.Font, text, enabled ? Text : DisabledText,
+        TextRenderer.DrawText(e.Graphics, button.Text, button.Font, text, !enabled ? DisabledText : main ? Color.White : Text,
             TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak |
             (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
     }
@@ -234,6 +237,17 @@ internal static class DesktopTheme
             case Form form:
                 form.BackColor = Background;
                 form.ForeColor = Text;
+                TitleBar(form);
+                break;
+            // Plain Windows buttons, check boxes and option buttons get the program look (user request 2026-11-30).
+            case Button plain when plain is not RoundedButton:
+                StylePlainButton(plain);
+                break;
+            case CheckBox check when check.Appearance == Appearance.Normal:
+                StyleCheck(check, round: false);
+                break;
+            case RadioButton option when option.Appearance == Appearance.Normal:
+                StyleCheck(option, round: true);
                 break;
             case GroupBox group:
                 group.ForeColor = Muted;
@@ -245,6 +259,112 @@ internal static class DesktopTheme
         foreach (Control child in root.Controls) Apply(child);
         // Result tables and field collections can be rebuilt when an analysis runs.
         root.ControlAdded += (_, e) => { if (e.Control is { } child) Apply(child); };
+    }
+
+    // Windows 11 draws the title bar of windows that keep one (analysis windows, editors) in the program's
+    // colours: white bar, dark text, light border. Windows 10 ignores these attributes.
+    internal static void TitleBar(Form form)
+    {
+        void Paint()
+        {
+            int Rgb(Color color) => color.R | color.G << 8 | color.B << 16;
+            var caption = Rgb(Surface);
+            var text = Rgb(Text);
+            var border = Rgb(Border);
+            _ = DwmSetWindowAttribute(form.Handle, 35, ref caption, sizeof(int));
+            _ = DwmSetWindowAttribute(form.Handle, 36, ref text, sizeof(int));
+            _ = DwmSetWindowAttribute(form.Handle, 34, ref border, sizeof(int));
+        }
+        if (form.IsHandleCreated) Paint();
+        form.HandleCreated += (_, _) => Paint();
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    private sealed class PressState { internal bool Hovered, Pressed; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, PressState> States = new();
+
+    // A Button created as a plain Windows button: painted as the pill button (accent when it is the
+    // window's accept button).
+    private static void StylePlainButton(Button button)
+    {
+        if (States.TryGetValue(button, out _)) return;
+        var state = States.GetValue(button, _ => new PressState());
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.UseVisualStyleBackColor = false;
+        button.MouseEnter += (_, _) => { state.Hovered = true; button.Invalidate(); };
+        button.MouseLeave += (_, _) => { state.Hovered = state.Pressed = false; button.Invalidate(); };
+        button.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { state.Pressed = true; button.Invalidate(); } };
+        button.MouseUp += (_, _) => { state.Pressed = false; button.Invalidate(); };
+        button.Paint += (_, e) =>
+        {
+            var graphics = e.Graphics;
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            graphics.Clear(button.Parent?.BackColor ?? Background);
+            var main = button.FindForm()?.AcceptButton == button;
+            var enabled = button.Enabled;
+            var fill = !enabled ? DisabledFill : main ? (state.Pressed ? AccentText : state.Hovered ? Blend(Accent, AccentText, .45) : Accent)
+                : state.Pressed ? AccentTint : state.Hovered ? Hover : Surface;
+            var border = !enabled ? DisabledBorder : main ? fill : state.Hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
+            var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
+            Round(graphics, bounds, bounds.Height / 2, fill, border);
+            if (main && button.Focused && button.ShowKeyboardCues())
+                Round(graphics, Rectangle.Inflate(bounds, -2, -2), bounds.Height / 2 - 2, Color.Transparent, Color.White);
+            TextRenderer.DrawText(graphics, button.Text, button.Font, bounds, !enabled ? DisabledText : main ? Color.White : Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
+        };
+        button.Invalidate();
+    }
+
+    // Check boxes and option buttons: the Windows box or circle is painted over with a rounded box (accent
+    // fill and a white tick when checked) or a ring with an accent dot.
+    private static void StyleCheck(ButtonBase check, bool round)
+    {
+        if (States.TryGetValue(check, out _)) return;
+        var state = States.GetValue(check, _ => new PressState());
+        check.FlatStyle = FlatStyle.Flat;
+        check.MouseEnter += (_, _) => { state.Hovered = true; check.Invalidate(); };
+        check.MouseLeave += (_, _) => { state.Hovered = false; check.Invalidate(); };
+        bool Checked() => check is CheckBox box ? box.CheckState != CheckState.Unchecked : ((RadioButton)check).Checked;
+        void Repaint(object? sender, EventArgs e) => check.Invalidate();
+        if (check is CheckBox boxControl) boxControl.CheckStateChanged += Repaint;
+        else ((RadioButton)check).CheckedChanged += Repaint;
+        check.Paint += (_, e) =>
+        {
+            var size = Px(check, 16);
+            var glyph = new Rectangle(0, (check.Height - size) / 2, size, size);
+            var graphics = e.Graphics;
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var clear = new SolidBrush(check.BackColor.A == 255 ? check.BackColor : check.Parent?.BackColor ?? Background))
+                graphics.FillRectangle(clear, Rectangle.Inflate(glyph, 1, 1));
+            var on = Checked();
+            var enabled = check.Enabled;
+            var fill = !enabled ? DisabledFill : on && !round ? Accent : Surface;
+            var border = !enabled ? DisabledBorder : on || state.Hovered || check.Focused && check.ShowKeyboardCues() ? Accent : InputBorder;
+            var box = new Rectangle(glyph.X, glyph.Y, glyph.Width - 1, glyph.Height - 1);
+            Round(graphics, box, round ? box.Width / 2 : Px(check, 4), fill, border, round && on ? 1.5f : 1);
+            if (!on) return;
+            if (round)
+            {
+                var dot = Rectangle.Inflate(box, -Px(check, 4), -Px(check, 4));
+                Round(graphics, dot, dot.Width / 2, enabled ? Accent : DisabledText, enabled ? Accent : DisabledText);
+                return;
+            }
+            using var tick = new Pen(enabled ? Color.White : DisabledText, Math.Max(1.6f, Px(check, 2)))
+            {
+                StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round,
+                LineJoin = System.Drawing.Drawing2D.LineJoin.Round,
+            };
+            if (check is CheckBox { CheckState: CheckState.Indeterminate })
+                graphics.DrawLine(tick, box.Left + size / 4, box.Top + size / 2, box.Right - size / 4, box.Top + size / 2);
+            else
+                graphics.DrawLines(tick, new PointF[] { new(box.Left + size * .26f, box.Top + size * .52f),
+                    new(box.Left + size * .43f, box.Top + size * .68f), new(box.Left + size * .74f, box.Top + size * .33f) });
+        };
+        check.Invalidate();
     }
 
     // WM_QUERYUISTATE: focus rectangles are hidden until the user presses a key in the window.

@@ -18,6 +18,7 @@ internal sealed class SignalGuidePathDialog : Form
 
     public SignalGuidePathDialog(SignalInput input)
     {
+        Load += (_, _) => DesktopTheme.Apply(this);
         var geometry = input.FiveLegGeometry!;
         paths = geometry.GuidePaths?.ToList() ?? [];
         var choices = geometry.GuideMovements(input);
@@ -115,7 +116,7 @@ internal sealed class SignalGuidePathDialog : Form
         canvas.Invalidate();
     }
 
-    private void Notice(string message) => MessageBox.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+    private void Notice(string message) => AppMessage.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
     private static Label Caption(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(4, 7, 3, 0) };
     private static Button AddButton(FlowLayoutPanel panel, string text, Action action)
     {

@@ -53,7 +53,7 @@ internal static class UpdateFlow
             if (owner.IsDisposed) return;
             if (offer is null)
             {
-                MessageBox.Show(owner, $"사용 중인 {Program.ProductName} {UpdateService.Current}이 최신 버전입니다.",
+                AppMessage.Show(owner, $"사용 중인 {Program.ProductName} {UpdateService.Current}이 최신 버전입니다.",
                     Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -145,120 +145,141 @@ internal static class UpdateFlow
     }
 
     private static void Warn(IWin32Window owner, string message) =>
-        MessageBox.Show(owner, message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        AppMessage.Show(owner, message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
 }
 
-// New-version dialog: version line, "업데이트 내용 보기" (opens the full release notes below), then
-// "지금 업데이트" (or "배포 페이지 열기" when this copy cannot update itself) and "나중에".
-internal sealed class UpdateOfferForm : Form
+// New-version dialog in the program style (ThemedDialog): headline, current → new version, "업데이트 내용 보기"
+// (opens the full release notes inside the window), then "나중에" and the accent "지금 업데이트"
+// ("배포 페이지 열기" when this copy cannot update itself).
+internal sealed class UpdateOfferForm : ThemedDialog
 {
     private readonly TextBox notes = new()
     {
-        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Visible = false,
-        BorderStyle = BorderStyle.FixedSingle, AccessibleName = "업데이트 내용",
+        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
+        BorderStyle = BorderStyle.None, AccessibleName = "업데이트 내용", TabStop = true,
     };
-    private readonly Button details = new() { Text = "업데이트 내용 보기", AutoSize = true };
-    private readonly Size closed, opened;
+    private readonly Panel notesCard = new() { Dock = DockStyle.Fill, Visible = false, Margin = new Padding(0, 6, 0, 2) };
+    private readonly RoundedButton details = new() { Text = "업데이트 내용 보기", AutoSize = false };
 
-    internal UpdateOfferForm(UpdateOffer offer, string? cannotInstall)
+    internal UpdateOfferForm(UpdateOffer offer, string? cannotInstall) : base($"{Program.ProductName} 업데이트")
     {
-        Text = $"{Program.ProductName} 업데이트";
-        if (Program.AppIcon is { } icon) Icon = icon;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = MinimizeBox = false;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleDimensions = new SizeF(96, 96);
-        AutoScaleMode = AutoScaleMode.Dpi;
-        closed = new Size(500, 170);
-        opened = new Size(560, 470);
-        ClientSize = closed;
-
-        var title = new Label
+        var headline = new Label
         {
-            AutoSize = true, Dock = DockStyle.Fill, Font = new Font(Font.FontFamily, Font.Size + 2, FontStyle.Bold),
-            Text = $"새 버전 {offer.Version}이 있습니다.",
+            AutoSize = true, Text = $"새 버전 {offer.Version}이 있습니다.", ForeColor = DesktopTheme.AccentText,
+            Font = new Font(Font.FontFamily, Font.SizeInPoints + 4, FontStyle.Bold), Margin = new Padding(0, 0, 0, 8),
+        };
+        var versions = new Label
+        {
+            AutoSize = true, Text = $"사용 중 {UpdateService.Current}   →   새 버전 {offer.Version}", ForeColor = DesktopTheme.Muted,
+            Margin = new Padding(0, 0, 0, 6),
         };
         var message = new Label
         {
-            AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 6),
-            Text = $"사용 중인 버전: {UpdateService.Current}\n" + (cannotInstall is null
+            AutoSize = true, MaximumSize = new Size(500, 0), Margin = new Padding(0, 0, 0, 4), ForeColor = DesktopTheme.Text,
+            Text = cannotInstall is null
                 ? "지금 업데이트하면 내려받은 뒤 프로그램을 다시 시작합니다. 저장하지 않은 입력이 있으면 먼저 저장할지 묻습니다."
-                : $"자동으로 설치할 수 없습니다. {cannotInstall} 배포 페이지에서 직접 내려받으세요."),
+                : $"자동으로 설치할 수 없습니다. {cannotInstall} 배포 페이지에서 직접 내려받으세요.",
         };
         var text = UpdateFlow.PlainNotes(offer.Notes);
         notes.Text = text.Length > 0 ? text : "이 버전에는 업데이트 내용이 기록되어 있지 않습니다.";
-        notes.Margin = new Padding(0, 4, 0, 8);
+        notes.BackColor = DesktopTheme.HeaderFill;
+        notes.ForeColor = DesktopTheme.Text;
+        // Notes sit on a light rounded card.
+        notesCard.Padding = new Padding(14, 12, 6, 12);
+        notesCard.BackColor = DesktopTheme.Surface;
+        notesCard.Controls.Add(notes);
+        notesCard.Paint += (_, e) =>
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var card = new Rectangle(0, 0, notesCard.Width - 1, notesCard.Height - 1);
+            DesktopTheme.Round(e.Graphics, card, DesktopTheme.Px(notesCard, DesktopTheme.Radius), DesktopTheme.HeaderFill, DesktopTheme.Border);
+        };
+        Body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Body.Controls.Add(headline, 0, 0);
+        Body.Controls.Add(versions, 0, 1);
+        Body.Controls.Add(message, 0, 2);
+        Body.Controls.Add(notesCard, 0, 3);
 
-        var accept = new Button { Text = cannotInstall is null ? "지금 업데이트" : "배포 페이지 열기", AutoSize = true, DialogResult = DialogResult.OK };
-        var later = new Button { Text = "나중에", AutoSize = true, DialogResult = DialogResult.Cancel };
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-        buttons.Controls.Add(later);
-        buttons.Controls.Add(accept);
-        buttons.Controls.Add(details);
-        details.Margin = new Padding(0, 3, 12, 3);
-
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(18, 14, 18, 12) };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(title, 0, 0);
-        layout.Controls.Add(message, 0, 1);
-        layout.Controls.Add(notes, 0, 2);
-        layout.Controls.Add(buttons, 0, 3);
-        Controls.Add(layout);
+        var accept = DialogButton(cannotInstall is null ? "지금 업데이트" : "배포 페이지 열기", DialogResult.OK, main: true);
+        var later = DialogButton("나중에", DialogResult.Cancel);
+        details.Size = new Size(TextRenderer.MeasureText("업데이트 내용 닫기", Font).Width + 40, 34);
+        details.Margin = new Padding(0, 0, 0, 0);
+        details.AccessibleDescription = "이번 버전의 변경 내용을 이 창에서 펼칩니다.";
+        Buttons.Controls.Add(accept);
+        Buttons.Controls.Add(later);
+        // "업데이트 내용 보기" on the left of the button row.
+        var spacer = new Panel { Width = 0, Height = 1, Margin = Padding.Empty };
+        Buttons.Controls.Add(spacer);
+        Buttons.Controls.Add(details);
+        Buttons.Layout += (_, _) =>
+        {
+            var used = accept.Width + later.Width + details.Width + accept.Margin.Horizontal + later.Margin.Horizontal + details.Margin.Horizontal;
+            var width = Math.Max(0, Buttons.ClientSize.Width - Buttons.Padding.Horizontal - used - 2);
+            if (spacer.Width != width) spacer.Width = width;
+        };
         AcceptButton = accept;
         CancelButton = later;
 
         details.Click += (_, _) =>
         {
-            notes.Visible = !notes.Visible;
-            details.Text = notes.Visible ? "업데이트 내용 닫기" : "업데이트 내용 보기";
-            ClientSize = LogicalToDeviceUnits(notes.Visible ? opened : closed);
-            if (notes.Visible)
+            notesCard.Visible = !notesCard.Visible;
+            details.Text = notesCard.Visible ? "업데이트 내용 닫기" : "업데이트 내용 보기";
+            SizeFor(notesCard.Visible);
+            if (notesCard.Visible)
             {
                 notes.SelectionStart = 0;
                 notes.SelectionLength = 0;
                 notes.Focus();
             }
         };
-        Load += (_, _) => accept.Focus();
+        Shown += (_, _) => accept.Focus();
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        SizeFor(false);
+    }
+
+    private void SizeFor(bool open)
+    {
+        var width = DesktopTheme.Px(this, open ? 600 : 540);
+        if (!open)
+        {
+            FitHeight(width);
+        }
+        else
+        {
+            ClientSize = new Size(width, DesktopTheme.Px(this, 520));
+        }
+        if (Owner is { } owner)
+            Location = new Point(owner.Left + (owner.Width - Width) / 2, owner.Top + (owner.Height - Height) / 2);
     }
 }
 
-internal sealed class UpdateProgressForm : Form
+// Download progress in the program style: message, accent progress line and "취소".
+internal sealed class UpdateProgressForm : ThemedDialog
 {
-    private readonly ProgressBar bar = new() { Minimum = 0, Maximum = 1000, Dock = DockStyle.Fill };
-    private readonly Label message = new() { AutoSize = true, Dock = DockStyle.Fill };
-    private readonly Button cancel = new() { Text = "취소", AutoSize = true, Anchor = AnchorStyles.Right };
+    private readonly ProgressLine bar = new() { Dock = DockStyle.Top, Height = 8, Margin = new Padding(0, 14, 0, 6) };
+    private readonly Label message = new() { AutoSize = true, ForeColor = DesktopTheme.Text };
+    private readonly Label percent = new() { AutoSize = true, ForeColor = DesktopTheme.Muted };
 
     internal CancellationTokenSource Canceler { get; } = new();
 
-    internal UpdateProgressForm(ReleaseVersion version)
+    internal UpdateProgressForm(ReleaseVersion version) : base($"{Program.ProductName} 업데이트")
     {
-        Text = $"{Program.ProductName} 업데이트";
-        if (Program.AppIcon is { } icon) Icon = icon;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        ControlBox = false;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(440, 132);
+        ShowClose = false;
         message.Text = $"새 버전 {version}을 내려받는 중입니다.";
         bar.AccessibleName = "내려받기 진행률";
-
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(16) };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        bar.Margin = new Padding(0, 10, 0, 10);
-        layout.Controls.Add(message, 0, 0);
-        layout.Controls.Add(bar, 0, 1);
-        layout.Controls.Add(cancel, 0, 2);
-        Controls.Add(layout);
+        percent.Text = "0%";
+        Body.Controls.Add(message);
+        Body.Controls.Add(bar);
+        Body.Controls.Add(percent);
+        var cancel = DialogButton("취소", DialogResult.None);
+        Buttons.Controls.Add(cancel);
         CancelButton = cancel;
         cancel.Click += (_, _) =>
         {
@@ -268,11 +289,17 @@ internal sealed class UpdateProgressForm : Form
         };
     }
 
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        FitHeight(DesktopTheme.Px(this, 460));
+    }
+
     internal void Report(double fraction)
     {
         if (IsDisposed) return;
-        bar.Value = (int)Math.Round(Math.Clamp(fraction, 0, 1) * bar.Maximum);
-        bar.AccessibleDescription = $"{fraction:P0}";
+        bar.Value = fraction;
+        percent.Text = $"{Math.Clamp(fraction, 0, 1):P0}";
     }
 
     protected override void Dispose(bool disposing)
