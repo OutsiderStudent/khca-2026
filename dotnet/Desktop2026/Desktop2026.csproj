@@ -13,16 +13,18 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Only the Korean resources of the .NET runtime are shipped (the app is Korean only). -->
+    <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Edition2026/Edition2026.csproj" />
-    <Compile Include="../Desktop/RoundedChrome.cs" Link="RoundedChrome.cs" />
     <EmbeddedResource Include="khca-2026.ico" LogicalName="khca-2026.ico" />
     <EmbeddedResource Include="Fonts/KHCASquare-Regular.ttf" LogicalName="KHCASquare-Regular.ttf" />
     <EmbeddedResource Include="Fonts/KHCASquare-Bold.ttf" LogicalName="KHCASquare-Bold.ttf" />
-    <!-- KHCM 2013 intersection plan geometry, shared unchanged with the 2013 drawing. -->
-    <Compile Include="../Desktop/RoadPlanGeometry.cs" Link="RoadPlanGeometry.cs" />
-    <Compile Include="../Desktop/RoadLaneRules.cs" Link="RoadLaneRules.cs" />
-    <EmbeddedResource Include="../Desktop/RoadMarkings/*.png" LogicalName="RoadMarkings.%(Filename)%(Extension)" />
+    <!-- Lane markings drawn by tools/road-markings/draw_markings.py (도로교통법 시행규칙 별표 6 shapes). -->
+    <EmbeddedResource Include="Tools/Signal/RoadMarkings/*.png" LogicalName="RoadMarkings.%(Filename)%(Extension)" />
+    <!-- Licence texts shipped beside KHCA-2026.exe. -->
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Fonts/OFL.txt" Link="licenses/OFL-KHCA-Square.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

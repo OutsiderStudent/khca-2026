@@ -61,7 +61,7 @@ jobs:
         env:
           PACKAGE: ${{ steps.version.outputs.package }}
         run: |
-          if (-not (Test-Path artifacts/publish/KHCA-2026.exe)) { throw 'KHCA-2026.exe가 빌드 결과에 없습니다.' }
+          foreach ($name in 'KHCA-2026.exe', 'THIRD-PARTY-NOTICES.txt', 'licenses/OFL-KHCA-Square.txt') { if (-not (Test-Path (Join-Path artifacts/publish $name))) { throw "$name 이(가) 빌드 결과에 없습니다." } }
           Compress-Archive -Path artifacts/publish/* -DestinationPath "artifacts/$env:PACKAGE"
           $hash = (Get-FileHash "artifacts/$env:PACKAGE" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $env:PACKAGE" | Out-File -FilePath artifacts/SHA256SUMS.txt -Encoding ascii

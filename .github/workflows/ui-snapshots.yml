@@ -6,7 +6,7 @@ name: ui-snapshots
 # alone (Actions artifacts need a separate download host). The runner screen is 100% DPI.
 on:
   pull_request:
-    paths: ['dotnet/Desktop2026/**', 'dotnet/Desktop/**', '.github/workflows/ui-snapshots.yml']
+    paths: ['dotnet/Desktop2026/**', '.github/workflows/ui-snapshots.yml']
   workflow_dispatch:
 
 permissions:

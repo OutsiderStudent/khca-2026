@@ -7,7 +7,7 @@ name: signal-drawings
 # 결과는 ui-snapshots/<브랜치>로 강제 푸시되어 git만으로 볼 수 있습니다. 실행기 화면은 100% DPI입니다.
 on:
   pull_request:
-    paths: ['dotnet/Desktop2026/**', 'dotnet/Desktop/**', 'dotnet/Edition2026/**', '.github/workflows/signal-drawings.yml']
+    paths: ['dotnet/Desktop2026/**', 'dotnet/Edition2026/**', '.github/workflows/signal-drawings.yml']
   workflow_dispatch:
 
 permissions:

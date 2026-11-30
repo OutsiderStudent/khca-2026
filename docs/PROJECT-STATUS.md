@@ -13,10 +13,12 @@
 | 자동 빌드·검증 | GitHub Actions(`windows-latest`, .NET SDK 8.0.428)가 PR과 `main` 푸시마다 `Desktop2026` Release 빌드와 `Verification2026`을 실행합니다(`.github/workflows/build.yml`). 첫 실행(PR #1)에서 `Desktop2026` 빌드는 경고·오류 0건이었고, `Verification2026`은 기존 nullable 경고 2건과 함께 정상 종료했습니다. 컴파일과 수치·파일 왕복만 확인하며 화면 동작은 확인하지 않습니다. |
 | 배포와 업데이트 | 배포본은 저장소에 커밋하지 않고 이 저장소의 GitHub 릴리스로 올립니다. 버전 태그(`v*`)를 푸시하면 `.github/workflows/release.yml`이 검증, 자체 포함 게시, ZIP·SHA-256 생성을 하고 릴리스를 올립니다. 프로그램은 시작할 때와 도움말 메뉴에서 새 버전을 확인합니다. 절차는 [배포 절차](RELEASING.md)에 있습니다. 실제 Windows에서 업데이트 설치를 확인하지 않았습니다. |
 | KHCS 비교 범위 | 일부 신호교차로 분리녹색·초기대기·적색 우회전 조합에서 편람 기준 기본 분석과 KHCS 베타의 지체 또는 LOS 차이가 기록돼 있습니다. ARM64는 동등성 검증 범위에서 제외했습니다. |
-| 삽도 | 기타시설의 2013 원본 삽도와 입력표 간 연동을 유지합니다. 비교용 원본은 `dotnet/Desktop/AnalysisSketch.cs`입니다. |
-| 신호교차로 평면도 | 2013 교차로 도면(`dotnet/Desktop/IntersectionDrawing.cs`)의 형상과 클릭 방식을 적용했습니다(PR #8). 방향·노면표시 대응은 `dotnet/Desktop2026/SignalDrawingMap.cs`에 있습니다. 도류화 여부와 진출 가속차로 길이는 `.khcm26`의 선택 항목 `drawing`에 저장하며 계산에는 쓰지 않습니다. 기본값과 같으면 저장하지 않아 기존 파일은 그대로 저장됩니다. GitHub Actions Windows 실행기의 캡처로 확인했고, 실제 Windows 확인은 미실행입니다. |
+| 삽도 | 기타시설 삽도(`Desktop2026/Shared/FacilityDiagram.cs`)와 입력표 간 연동을 유지합니다. 2013판 재현 앱(`dotnet/Desktop`)은 저작권 점검에 따라 삭제했습니다. |
+| 신호교차로 평면도 | 8방위 교차로 도면 형상(`Desktop2026/Shared/Drawing/RoadPlanGeometry.cs`)과 클릭 방식을 씁니다(PR #8). 방향·노면표시 대응은 `Desktop2026/Tools/Signal/SignalDrawingMap.cs`에 있습니다. 노면표시 그림은 도로교통법 시행규칙 별표 6 모양으로 직접 작도했습니다(`tools/road-markings`). 도류화 여부와 진출 가속차로 길이는 `.khcm26`의 선택 항목 `drawing`에 저장하며 계산에는 쓰지 않습니다. 기본값과 같으면 저장하지 않아 기존 파일은 그대로 저장됩니다. GitHub Actions Windows 실행기의 캡처로 확인했고, 실제 Windows 확인은 미실행입니다. |
 | 최신 배포 | `v0.1.0-beta.9`(2026-11-30). PR #12 브랜치 `claude/dialog-button-edges`에서 만들었습니다(beta.8도 같은 브랜치). `main`에는 beta.7까지 병합되어 있습니다. Windows 실행기에서는 `.gitattributes`(LF 고정, 분석 파일 바이트 보존)가 있어야 `Verification2026`의 공식 파일 문자열 치환 검증이 통과합니다. |
 | 신호교차로 현시 입력 | 2013 현시 입력 방식(현시 드롭다운, 전체 현시 카드, 진입→진출 이동표)을 2026 현시 표에 연결했습니다(PR #10). 계산식과 파일 형식은 그대로입니다. GitHub Actions Windows 실행기의 확인 모드(`--check-signal-phases`)로 확인했고, 실제 Windows 확인은 미실행입니다. |
+| 저작권 점검 | 2026-11-30 점검. 디컴파일 흔적이 있는 2013 계산 코드와 이를 쓰던 앱·검증·Python 도구, KHCS 베타 내부 호출 코드를 삭제했고, 노면표시 그림을 직접 작도한 그림으로 바꿨습니다. 배포 폴더에 제3자 고지와 글꼴 라이선스를 넣습니다. 공개 저장소의 과거 기록 정리와 KHCS 베타 비교 계산 분리는 사용자 결정 대기입니다. [저작권 점검](COPYRIGHT-REVIEW.md) |
+| 배포 폴더 | .NET 런타임 위성 리소스를 한국어만 넣어(`SatelliteResourceLanguages=ko`) beta.9 기준 464개 파일 중 약 200개(15 MB)를 줄입니다. `signal-phases` CI가 배포와 같은 설정으로 게시한 폴더에서 앱을 실행해 확인합니다. |
 
 빌드 명령과 판별 기준은 [HANDOFF.md](../HANDOFF.md), 2026 검증 사례와 비교 수치는 [Verification2026](../dotnet/Verification2026/)과 [동등성 검증 기록](../review-2026/동등성-검증.md)에 있습니다.
 
