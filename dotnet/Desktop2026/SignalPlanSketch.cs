@@ -94,10 +94,10 @@ internal sealed class SignalPlanSketch : Control
             var next = (i + 1) % roads.Length;
             var gap = ((roads[next].Clock - roads[i].Clock + 12) % 12) * MathF.PI / 6;
             if (gap <= 0 || gap >= MathF.PI * 0.75f) continue;
-            var outward = receiving[i] + (Accel(roads[i].Key) > 0 ? 1 : 0) + 0.6f;
+            var leaving = receiving[i] + (Accel(roads[i].Key) > 0 ? 1 : 0) + 0.6f;
             var inward = roads[next].Lanes.Length + (Decel(roads[next].Key) > 0 ? 1 : 0) + 0.6f;
-            needed = Math.Max(needed, Math.Max((inward + outward * MathF.Cos(gap)) / MathF.Sin(gap),
-                (outward + inward * MathF.Cos(gap)) / MathF.Sin(gap)));
+            needed = Math.Max(needed, Math.Max((inward + leaving * MathF.Cos(gap)) / MathF.Sin(gap),
+                (leaving + inward * MathF.Cos(gap)) / MathF.Sin(gap)));
         }
         // Keep at least a third of each leg outside the junction; narrower lanes when the junction is large.
         width = Math.Min(width, reach * 0.66f / needed);
