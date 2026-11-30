@@ -78,6 +78,7 @@ internal static class SignalDrawingRender
                     Save(plan, Path.Combine(folder, $"plan-{test.Name}-{width}.png"));
                 });
         failures += OtherIntersections(log, folder);
+        failures += Guard(log, "업데이트 창", () => CaptureUpdateDialog(folder));
         var clickErrors = 0;
         failures += Guard(log, "클릭", () => clickErrors = CheckClicks(log, cases[1]) + CheckClicks(log, cases[10]));
         failures += clickErrors;
@@ -169,6 +170,25 @@ internal static class SignalDrawingRender
         return errors;
 
         static PointF Center(RectangleF r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
+    }
+
+    // The new-version dialog, closed and with "업데이트 내용 보기" pressed.
+    private static void CaptureUpdateDialog(string folder)
+    {
+        ReleaseVersion.TryParse("0.1.0-beta.9", out var version);
+        var offer = new UpdateOffer(version, "## 주요 변경\n- **신호교차로** 평면도를 2013 도면 방식으로 교체\n- 입력칸 모양 통일\n\n## 알려진 문제\n- 실제 Windows 150% 확인 미실행",
+            "https://example.invalid", "", "", "");
+        using var dialog = new UpdateOfferForm(offer, null);
+        dialog.StartPosition = FormStartPosition.Manual;
+        dialog.Location = new Point(0, 0);
+        dialog.Show();
+        Pump();
+        Save(dialog, Path.Combine(folder, "update-1-closed.png"));
+        var button = Descendants(dialog).OfType<Button>().Single(b => b.Text == "업데이트 내용 보기");
+        button.PerformClick();
+        Pump();
+        Save(dialog, Path.Combine(folder, "update-2-notes.png"));
+        dialog.Close();
     }
 
     private static SignalPlanSketch Sketch(Case test)

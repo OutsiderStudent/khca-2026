@@ -75,18 +75,17 @@ internal static class UpdateFlow
 
     private static async Task Offer(WorkspaceWindow owner, UpdateOffer offer)
     {
-        var notes = Excerpt(offer.Notes);
-        var header = $"새 버전 {offer.Version}이 있습니다. (사용 중: {UpdateService.Current})" +
-            (notes.Length > 0 ? "\n\n" + notes : "");
-        if (!UpdateService.CanInstallHere(out var reason))
+        // The release notes open with "업데이트 내용 보기" in the same window (user request 2026-11-30).
+        var installable = UpdateService.CanInstallHere(out var reason);
+        using (var choice = new UpdateOfferForm(offer, installable ? null : reason))
         {
-            if (MessageBox.Show(owner, $"{header}\n\n자동으로 설치할 수 없습니다. {reason}\n배포 페이지를 열어 직접 내려받을까요?",
-                    Program.ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-                OpenPage(offer.PageUrl);
+            if (choice.ShowDialog(owner) != DialogResult.OK) return;
+        }
+        if (!installable)
+        {
+            OpenPage(offer.PageUrl);
             return;
         }
-        if (MessageBox.Show(owner, $"{header}\n\n지금 내려받아 업데이트하고 다시 시작할까요?\n저장하지 않은 입력이 있으면 먼저 저장할지 묻습니다.",
-                Program.ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
 
         PreparedUpdate? prepared = null;
         string? failure = null;
@@ -117,12 +116,20 @@ internal static class UpdateFlow
         else if (prepared is not null) owner.InstallUpdateAndClose(prepared);
     }
 
-    private static string Excerpt(string notes)
+    // Release notes are Markdown; show them as plain lines (headings, bold and code marks removed).
+    internal static string PlainNotes(string notes)
     {
-        var text = notes.Replace("\r\n", "\n").Trim();
-        if (text.Length <= 600) return text;
-        var cut = text.LastIndexOf('\n', 600);
-        return text[..(cut > 200 ? cut : 600)].TrimEnd() + "\n…";
+        var lines = notes.Replace("\r\n", "\n").Trim().Split('\n').Select(line =>
+        {
+            var text = line.TrimEnd();
+            var heading = text.TrimStart('#');
+            if (heading.Length < text.Length && heading.StartsWith(' ')) text = heading.Trim();
+            text = text.Replace("**", "").Replace("`", "");
+            var indent = text.Length - text.TrimStart().Length;
+            if (text.TrimStart() is ['-' or '*', ' ', ..] item) text = new string(' ', indent) + "• " + item[2..];
+            return text;
+        });
+        return string.Join(Environment.NewLine, lines);
     }
 
     internal static void OpenPage(string url)
@@ -139,6 +146,86 @@ internal static class UpdateFlow
 
     private static void Warn(IWin32Window owner, string message) =>
         MessageBox.Show(owner, message, Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+}
+
+// New-version dialog: version line, "업데이트 내용 보기" (opens the full release notes below), then
+// "지금 업데이트" (or "배포 페이지 열기" when this copy cannot update itself) and "나중에".
+internal sealed class UpdateOfferForm : Form
+{
+    private readonly TextBox notes = new()
+    {
+        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Visible = false,
+        BorderStyle = BorderStyle.FixedSingle, AccessibleName = "업데이트 내용",
+    };
+    private readonly Button details = new() { Text = "업데이트 내용 보기", AutoSize = true };
+    private readonly Size closed, opened;
+
+    internal UpdateOfferForm(UpdateOffer offer, string? cannotInstall)
+    {
+        Text = $"{Program.ProductName} 업데이트";
+        if (Program.AppIcon is { } icon) Icon = icon;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = MinimizeBox = false;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.CenterParent;
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        closed = new Size(500, 170);
+        opened = new Size(560, 470);
+        ClientSize = closed;
+
+        var title = new Label
+        {
+            AutoSize = true, Dock = DockStyle.Fill, Font = new Font(Font.FontFamily, Font.Size + 2, FontStyle.Bold),
+            Text = $"새 버전 {offer.Version}이 있습니다.",
+        };
+        var message = new Label
+        {
+            AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 6),
+            Text = $"사용 중인 버전: {UpdateService.Current}\n" + (cannotInstall is null
+                ? "지금 업데이트하면 내려받은 뒤 프로그램을 다시 시작합니다. 저장하지 않은 입력이 있으면 먼저 저장할지 묻습니다."
+                : $"자동으로 설치할 수 없습니다. {cannotInstall} 배포 페이지에서 직접 내려받으세요."),
+        };
+        var text = UpdateFlow.PlainNotes(offer.Notes);
+        notes.Text = text.Length > 0 ? text : "이 버전에는 업데이트 내용이 기록되어 있지 않습니다.";
+        notes.Margin = new Padding(0, 4, 0, 8);
+
+        var accept = new Button { Text = cannotInstall is null ? "지금 업데이트" : "배포 페이지 열기", AutoSize = true, DialogResult = DialogResult.OK };
+        var later = new Button { Text = "나중에", AutoSize = true, DialogResult = DialogResult.Cancel };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        buttons.Controls.Add(later);
+        buttons.Controls.Add(accept);
+        buttons.Controls.Add(details);
+        details.Margin = new Padding(0, 3, 12, 3);
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(18, 14, 18, 12) };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(title, 0, 0);
+        layout.Controls.Add(message, 0, 1);
+        layout.Controls.Add(notes, 0, 2);
+        layout.Controls.Add(buttons, 0, 3);
+        Controls.Add(layout);
+        AcceptButton = accept;
+        CancelButton = later;
+
+        details.Click += (_, _) =>
+        {
+            notes.Visible = !notes.Visible;
+            details.Text = notes.Visible ? "업데이트 내용 닫기" : "업데이트 내용 보기";
+            ClientSize = LogicalToDeviceUnits(notes.Visible ? opened : closed);
+            if (notes.Visible)
+            {
+                notes.SelectionStart = 0;
+                notes.SelectionLength = 0;
+                notes.Focus();
+            }
+        };
+        Load += (_, _) => accept.Focus();
+    }
 }
 
 internal sealed class UpdateProgressForm : Form
