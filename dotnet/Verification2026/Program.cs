@@ -9123,6 +9123,7 @@ try
         Check(calculated.Volume == 4212 && calculated.Los == "C", "예제 3 예제 2 신호조건과 교통량을 결합한 전체 교차로");
         Near(northResult.Delay, improved ? 38.1 : 71.1, .05, "예제 3 전체 파일의 북향 지체");
         Near(calculated.Delay, improved ? 32.63324804131465 : 44.94933286700457, 1e-8, "예제 3 전체 교차로 지체");
+        Near(SignalAnalysis.Calculate(SignalExamples.ManualExample3(improved)).Delay, calculated.Delay, 1e-12, "화면 편람 예제 3 목록과 같은 입력");
         examples.Add((improved ? "improved.khcs" : "existing.khcs", scenario, calculated));
     }
 

@@ -3851,6 +3851,21 @@ public static class SignalExamples
         };
     }
 
+    // 편람 예제 3 as a whole intersection: Example 2 with the northbound approach of the 장래 수요, existing or
+    // with the 35 m right-turn bay. The northbound pedestrian green keeps the start of Example 2.
+    public static SignalInput ManualExample3(bool improved)
+    {
+        var example2 = ManualCombinedLeft(true);
+        var north = ManualMixedLanes(improved).Approaches.Single();
+        return example2 with
+        {
+            Name = improved ? "편람 예제 3 · 개선안 (북향 우회전 부가차로 35m)" : "편람 예제 3 · 기존안 (북향 수요 증가)",
+            Approaches = example2.Approaches.Select(approach => approach.Direction == north.Direction
+                ? north with { RightTiming = north.RightTiming! with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } }
+                : approach).ToArray(),
+        };
+    }
+
     public static SignalInput ManualIntersection()
     {
         var eastWest = ExclusiveRight();

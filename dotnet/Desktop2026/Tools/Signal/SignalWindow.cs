@@ -95,8 +95,11 @@ internal sealed partial class SignalWindow : Form
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         var run = Command("분석 실행", Run);
         run.ToolTipText = "F5";
-        var examples = new ToolStripDropDownButton("검증 예제");
-        foreach (var sample in new[] { SignalExamples.ManualApproach(false), SignalExamples.ManualApproach(true), SignalExamples.Coordinated(), SignalExamples.ExclusiveRight(), SignalExamples.DedicatedRight(), SignalExamples.PermissiveLeft(), SignalExamples.ManualCombinedLeft(true), SignalExamples.LaggingCombinedLeft(), SignalExamples.SharedUTurn(), SignalExamples.ExclusiveUTurn(), SignalExamples.PedestrianUTurn(), SignalExamples.SharedPedestrianUTurn(), SignalExamples.AuxiliaryUTurnLane(), SignalExamples.DedicatedUTurn(), SignalExamples.DedicatedUTurnWithThrough(), SignalExamples.SharedRight(), SignalExamples.SharedRightStorage(), SignalExamples.LaneAllocation(), SignalExamples.LaneAllocation(70), SignalExamples.ManualMixedLanes(), SignalExamples.ManualMixedLanes(false), SignalExamples.ManualIntersection(), SignalExamples.Protected() })
+        var examples = new ToolStripDropDownButton("편람 예제");
+        // Only the examples of the handbook (제8장 4. 예제, 표 8-87; user request 2026-12-01). The other cases stay
+        // in Verification2026.
+        foreach (var sample in new[] { SignalExamples.ManualIntersection(), SignalExamples.ManualCombinedLeft(true),
+            SignalExamples.ManualExample3(false), SignalExamples.ManualExample3(true) })
             examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
