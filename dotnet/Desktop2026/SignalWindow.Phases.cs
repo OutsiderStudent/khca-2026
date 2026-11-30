@@ -217,7 +217,7 @@ internal sealed partial class SignalWindow
         foreach (var _ in Directions) movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
         movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
         foreach (var _ in sources) movementTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / Math.Max(1, sources.Length)));
-        movementTable.Controls.Add(Header("진입＼진행", small: true), 0, 0);
+        movementTable.Controls.Add(Header("진입", small: true), 0, 0);
         for (var column = 0; column < Directions.Length; column++)
             movementTable.Controls.Add(Header($"{Short(Directions[column])}로"), column + 1, 0);
         if (index >= 0)
@@ -457,7 +457,7 @@ internal sealed partial class SignalWindow
             var textHeight = Font.Height;
             var art = Math.Min(Width - 8, Height - textHeight - 8);
             if (art > 10)
-                SignalWindow.DrawMove(graphics, new PointF(Width / 2f, 4 + art / 2f), art / 2f - 1, source, turn, ink,
+                SignalWindow.DrawMove(graphics, new PointF(Width / 2f, 4 + art / 2f), art * 0.75f, source, turn, ink,
                     dashed: state == State.Permissive);
             TextRenderer.DrawText(graphics, name, Font, new Rectangle(2, Height - textHeight - 3, Width - 4, textHeight), ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
