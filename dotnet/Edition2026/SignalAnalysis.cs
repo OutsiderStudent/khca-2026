@@ -64,12 +64,18 @@ public sealed record SignalApproach
     public bool CombinedLeft { get; init; }
     public bool LegacyRightBusLane { get; init; }
     public IReadOnlyList<SignalLane> Lanes { get; init; } = [];
+    // Plan drawing only; not used by any calculation. Absent in files that never set it, so existing
+    // projects read and save unchanged.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SignalApproachDrawing? Drawing { get; init; }
     public SignalVolume Volume(SignalTurn movement) => movement switch
     {
         SignalTurn.Left => Left, SignalTurn.Through => Through, SignalTurn.Right => Right, SignalTurn.UTurn => UTurn,
         _ => throw new ArgumentOutOfRangeException(nameof(movement)),
     };
 }
+// Right-turn channelisation (slip lane with island) and the exit acceleration lane of this leg, for the plan.
+public sealed record SignalApproachDrawing(bool Channelized = false, double AccelerationMetres = 0);
 public sealed record SignalPermission(SignalDirection Direction, SignalTurn Turns);
 public sealed record SignalBranchWindow(double Start, double Green);
 public sealed record SignalStage

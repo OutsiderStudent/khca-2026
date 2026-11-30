@@ -14,5 +14,9 @@
   <ItemGroup>
     <ProjectReference Include="../Edition2026/Edition2026.csproj" />
     <Compile Include="../Desktop/RoundedChrome.cs" Link="RoundedChrome.cs" />
+    <!-- KHCM 2013 intersection plan geometry, shared unchanged with the 2013 drawing. -->
+    <Compile Include="../Desktop/RoadPlanGeometry.cs" Link="RoadPlanGeometry.cs" />
+    <Compile Include="../Desktop/RoadLaneRules.cs" Link="RoadLaneRules.cs" />
+    <EmbeddedResource Include="../Desktop/RoadMarkings/*.png" LogicalName="RoadMarkings.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

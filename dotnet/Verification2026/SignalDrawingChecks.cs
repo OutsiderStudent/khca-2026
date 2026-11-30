@@ -1,0 +1,43 @@
+using Khcm.Edition2026;
+
+// Plan-drawing data (SignalApproach.Drawing): absent from files that never set it, kept through a native
+// save and reopen, and without any effect on the calculation.
+internal static class SignalDrawingChecks
+{
+    public static void Verify()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Cardinal", "four-separate.khcs");
+        var folder = Directory.CreateTempSubdirectory("khcm26-signal-drawing-");
+        try
+        {
+            var input = SignalFiles.Read(fixture);
+            var plain = Path.Combine(folder.FullName, "plain.khcm26");
+            SignalFiles.Write(plain, input);
+            if (File.ReadAllText(plain).Contains("\"drawing\"", StringComparison.Ordinal))
+                throw new InvalidOperationException("평면도 정보가 없는 파일에 drawing 항목이 생김");
+            var again = Path.Combine(folder.FullName, "again.khcm26");
+            SignalFiles.Write(again, SignalFiles.Read(plain));
+            if (!File.ReadAllBytes(plain).AsSpan().SequenceEqual(File.ReadAllBytes(again)))
+                throw new InvalidOperationException("평면도 정보가 없는 파일의 저장·재열기 결과가 달라짐");
+
+            var drawings = new[] { new SignalApproachDrawing(true, 0), new SignalApproachDrawing(false, 60), new SignalApproachDrawing(true, 45.5) };
+            var drawn = input with
+            {
+                Approaches = input.Approaches.Select((approach, i) => approach with { Drawing = drawings[i % drawings.Length] }).ToArray(),
+            };
+            var withDrawing = Path.Combine(folder.FullName, "drawing.khcm26");
+            SignalFiles.Write(withDrawing, drawn);
+            var reopened = SignalFiles.Read(withDrawing);
+            for (var i = 0; i < drawn.Approaches.Count; i++)
+                if (reopened.Approaches[i].Drawing != drawn.Approaches[i].Drawing)
+                    throw new InvalidOperationException($"평면도 정보 저장·재열기 {drawn.Approaches[i].Direction}");
+            var before = SignalAnalysis.Calculate(input);
+            var after = SignalAnalysis.Calculate(reopened);
+            if (before.Delay != after.Delay || before.Approaches.Count != after.Approaches.Count ||
+                before.Approaches.Zip(after.Approaches).Any(pair => pair.First.Delay != pair.Second.Delay))
+                throw new InvalidOperationException("평면도 정보가 계산 결과를 바꿈");
+            Console.WriteLine($"신호교차로 평면도 정보 저장·재열기와 계산 불변 확인 (지체 {after.Delay:F3}초/대)");
+        }
+        finally { folder.Delete(true); }
+    }
+}
