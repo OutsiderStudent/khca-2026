@@ -51,8 +51,28 @@ internal static class SignalInputLimitChecks
             input with { Approaches = input.Approaches.Select(a => a.Direction == direction ? change(a) : a).ToArray() };
         SignalInput All(SignalInput input, Func<SignalApproach, SignalApproach> change) =>
             input with { Approaches = input.Approaches.Select(change).ToArray() };
+        // Changing phase times moves the phases: the pedestrian greens follow (next phase start), as a user would
+        // re-enter them; the program does not move them by itself.
         SignalInput Stages(SignalInput input, Func<SignalStage, SignalStage> change) =>
-            input with { Stages = input.Stages.Select(change).ToArray() };
+            Retime(input with { Stages = input.Stages.Select(change).ToArray() });
+        SignalInput Retime(SignalInput input)
+        {
+            var stages = input.Stages;
+            var starts = new Dictionary<SignalDirection, double>();
+            double time = 0;
+            for (var i = 0; i < stages.Count; i++)
+            {
+                time += stages[i].Green + stages[i].Yellow + stages[i].AllRed;
+                foreach (var permission in stages[i].Permissions) starts[permission.Direction] = time % input.Cycle;
+            }
+            return input with
+            {
+                Approaches = input.Approaches.Select(a => a with
+                {
+                    RightTiming = a.RightTiming is { } timing && starts.TryGetValue(a.Direction, out var start) ? timing with { PedestrianGreenStart = start } : a.RightTiming,
+                }).ToArray(),
+            };
+        }
         // Removes an approach and its phase; the pedestrian greens move with the shorter cycle (next phase start).
         SignalInput Without(SignalInput input, SignalDirection direction)
         {
@@ -125,7 +145,7 @@ internal static class SignalInputLimitChecks
         Case("신호", "최소 녹색 > 녹색", input => Stages(input, s => s with { MinimumGreen = s.Green + 1 }), false);
         foreach (var (value, ok) in new[] { (0.0, true), (10.0, true), (10.1, false) })
             Case("신호", $"출발손실시간 {value}초", input => input with { StartupLoss = value }, ok);
-        foreach (var (value, ok) in new[] { (0.0, true), (10.0, true), (10.1, false) })
+        foreach (var (value, ok) in new[] { (0.0, (bool?)true), (10.0, null), (10.1, false) })
             Case("신호", $"진입신호 연장시간 {value}초", input => input with { Extension = value }, ok);
         Case("신호", "현시 13개", input => input with { Stages = Enumerable.Range(0, 13).Select(i => input.Stages[i % 4]).ToArray() }, false);
         Case("신호", "같은 현시에 교차 방향 직진(EB·SB)", input => input with
