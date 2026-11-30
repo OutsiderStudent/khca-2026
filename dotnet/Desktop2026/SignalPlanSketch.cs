@@ -139,7 +139,7 @@ internal sealed class SignalPlanSketch : Control
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         legs = Layout();
         var caption = Caption ?? (LaneSelected is not null ? LaneAddRequested is not null
-            ? "차로를 누르면 노면표시 입력으로 · + 차로 추가 · 오른쪽 클릭 차로 삭제" : "차로를 누르면 그 차로의 노면표시 입력으로 이동합니다." :
+            ? "차로를 누르면 노면표시 선택 · + 차로 추가 · 오른쪽 클릭 차로 삭제" : "차로를 누르면 그 차로의 노면표시 입력으로 이동합니다." :
             preview is null ? "접근로·차로 평면도" :
             legs.Any(leg => permissiveLeft?.Invoke(leg.Direction) == true) ? "선택 현시 · 녹색 허용 차로 / 주황색 비보호 좌회전" :
             legs.Any(leg => leg.Lanes.Any(turn => turn.HasFlag(SignalTurn.UTurn))) ? "선택 현시 · 녹색 허용 차로 (보행녹색 유턴은 허용 시간만)" :

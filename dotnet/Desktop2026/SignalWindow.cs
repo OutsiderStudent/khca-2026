@@ -329,7 +329,7 @@ internal sealed partial class SignalWindow : Form
         view.Controls.Add(actions);
         view.Controls.Add(queueImportNote);
         view.Controls.Add(lanes);
-        view.Controls.Add(Note("차로 번호는 진행방향의 왼쪽부터 셉니다. 추가한 차로의 노면 방향을 선택하세요."));
+        view.Controls.Add(Note("차로 번호는 진행방향의 왼쪽부터 셉니다. 차로 단추나 평면도의 차로를 누르면 노면표시를 고를 수 있고, 「노면표시 일괄 수정」은 1차로부터 차례로 고릅니다."));
         return view;
     }
 
