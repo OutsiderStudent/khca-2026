@@ -73,8 +73,6 @@ internal sealed partial class SignalWindow : Form
         AccessibleName = "선택 접근로 차로 구성", AccessibleRole = AccessibleRole.Grouping,
     };
     private readonly DataGridView lanes = Grid(), traffic = Grid(), phases = Grid(), rightTraffic = Grid(), uTurnTraffic = Grid();
-    private readonly GroupBox uTurnGroup = new() { Text = "유턴 교통량·신호 운영", Dock = DockStyle.Top, Height = 172 };
-    private readonly GroupBox rightGroup = new() { Text = "우회전 교통량·신호 운영", Dock = DockStyle.Fill };
     private readonly Label cycle = new() { AutoSize = true };
     private readonly TableLayoutPanel resultLayout = Stack();
     private readonly ToolStripStatusLabel status = new();
@@ -155,8 +153,6 @@ internal sealed partial class SignalWindow : Form
             }
         });
         tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.FourLegBlank(), null); }),
-            Command("새 5지 분석", () => { if (ConfirmLeave()) LoadInput(SignalFiveLegGeometry.NewSingleApproachPlan(), null); }),
-            Command("새 6지 분석", () => { if (ConfirmLeave()) LoadInput(SignalFiveLegGeometry.NewSingleApproachPlan(6), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             new ToolStripSeparator(), examples, run,
             optimizeButton, exportKhcs, export]);
@@ -165,13 +161,13 @@ internal sealed partial class SignalWindow : Form
         inputPage.AutoScroll = true;
         inputPage.Controls.Add(BuildBasic());
         sketch = new SignalPlanSketch(Geometry, storage: StorageForSketch, uTurnAuxiliary: UTurnAuxiliaryForSketch)
-            { Dock = DockStyle.Top, Height = DesktopTheme.Px(inputPage, 300) };
+            { Dock = DockStyle.Fill };
         ConfigureSketch(sketch);
         sketch.SelectedApproach = direction => lanes.CurrentRow?.Tag is SignalDirection current && current == direction;
         sketch.ApproachSelected += direction =>
         {
             // 2013: clicking a leg opens that approach. Here it selects the approach for "차로 추가" and its first lane.
-            addDirection.SelectedIndex = (int)direction;
+            SelectLaneDirection(direction);
             if (FindLane(direction, 0) is { } first && lanes.EndEdit()) lanes.CurrentCell = first.Cells[2];
             sketch.Invalidate();
         };
@@ -182,6 +178,7 @@ internal sealed partial class SignalWindow : Form
         sketch.LaneSelected += (direction, index) =>
         {
             if (FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
+            SelectLaneDirection(direction);
             lanes.CurrentCell = row.Cells[2];
             EditLaneMarkings(direction, index, batch: false);
         };
@@ -198,6 +195,7 @@ internal sealed partial class SignalWindow : Form
         sketch.LaneRemoveRequested += (direction, index) =>
         {
             if (fiveLegTemplate is not null || FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
+            SelectLaneDirection(direction);
             lanes.CurrentCell = row.Cells[2];
             RemoveLane();
             SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {index + 1}차로 삭제");
@@ -210,12 +208,13 @@ internal sealed partial class SignalWindow : Form
         phaseSketch = new SignalPlanSketch(Geometry, StagePreview, StorageForSketch, UsesDedicatedRight, PreviewPermissiveLeft, UTurnAuxiliaryForSketch)
             { Dock = DockStyle.Fill };
         ConfigureSketch(phaseSketch);
-        lanePage.Controls.Add(BuildLanes());
+        // Traffic first: its tables hold the approach fields the lane tabs bind to.
         trafficPage.Controls.Add(BuildTraffic());
+        lanePage.Controls.Add(BuildLanes());
         phasePage.Controls.Add(BuildPhases());
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Controls = { resultLayout } };
         resultPage.Controls.Add(scroll);
-        tabs.TabPages.AddRange([inputPage, lanePage, trafficPage, phasePage, resultPage]);
+        tabs.TabPages.AddRange([inputPage, lanePage, phasePage, trafficPage, resultPage]);
         var bar = new StatusStrip { Dock = DockStyle.Fill };
         bar.Items.Add(status);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1 };
@@ -313,25 +312,29 @@ internal sealed partial class SignalWindow : Form
             if ((lanes.CurrentRow?.Tag as SignalDirection? ?? (SignalDirection)addDirection.SelectedIndex) is var direction)
                 EditLaneMarkings(direction, 0, batch: true);
         });
-        var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
-        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Insert(1, new RowStyle(SizeType.AutoSize));
-        view.Controls.Add(sketch);
-        view.Controls.Add(laneStrip);
-        view.Controls.Add(actions);
-        view.Controls.Add(queueImportNote);
-        view.Controls.Add(lanes);
-        view.Controls.Add(Note("차로 번호는 진행방향의 왼쪽부터 셉니다. 차로 단추나 평면도의 차로를 누르면 노면표시를 고를 수 있고, 「노면표시 일괄 수정」은 1차로부터 차례로 고릅니다."));
+        addDirection.Visible = false;
+        // Plan on the left, the approach tabs on the right (user request 2026-11-30); one above the other in a
+        // narrow window.
+        var view = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Padding = new Padding(10) };
+        view.Panel1.Controls.Add(sketch);
+        view.Panel2.Controls.Add(BuildLaneDirections(actions));
+        void Arrange()
+        {
+            var narrow = view.Width < DesktopTheme.Px(view, 900);
+            var orientation = narrow ? Orientation.Horizontal : Orientation.Vertical;
+            if (view.Orientation != orientation) view.Orientation = orientation;
+            var length = narrow ? view.Height : view.Width;
+            var distance = (int)(length * (narrow ? .42 : .46));
+            if (distance > view.Panel1MinSize && length - distance > view.Panel2MinSize && view.SplitterDistance != distance)
+                view.SplitterDistance = distance;
+        }
+        view.SizeChanged += (_, _) => Arrange();
         return view;
     }
 
     private void RefreshLaneStrip()
     {
-        var direction = lanes.CurrentRow?.Tag as SignalDirection? ??
+        var direction = LaneTabDirection ?? lanes.CurrentRow?.Tag as SignalDirection? ??
             lanes.Rows.Cast<DataGridViewRow>().Select(row => row.Tag).OfType<SignalDirection>().Select(value => (SignalDirection?)value).FirstOrDefault();
         var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => direction.HasValue && Equals(row.Tag, direction.Value)).ToArray();
         laneStrip.SuspendLayout();
@@ -431,28 +434,9 @@ internal sealed partial class SignalWindow : Form
         uTurnTraffic.Columns[UTurnBusColumn].DisplayIndex = uTurnTraffic.Columns[2].DisplayIndex + 1;
         foreach (var direction in Directions)
             uTurnTraffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction), 0, 0, UTurnLeftGreen, "", "", "", "", 0);
-        uTurnGroup.Controls.Add(uTurnTraffic);
-        uTurnGroup.Controls.Add(new Label { Dock = DockStyle.Bottom, Height = 25, Padding = new(4, 3, 4, 0),
-            Text = "보행녹색 시작은 1현시 시작부터의 경과 시간입니다. 유턴 전용신호 현시는 ‘유’ 또는 ‘유·직’으로 지정하세요." });
-        var rightLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1 };
-        rightLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        rightLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        rightLayout.Controls.Add(rightTraffic);
-        rightLayout.Controls.Add(Note("전용신호를 선택한 뒤 ‘현시 시간·이동’에서 우회전 녹색에 ‘우’를 지정하세요. 적색 우회전의 보행녹색 시작은 주기 시작부터의 경과 초입니다."));
-        rightGroup.Controls.Add(rightLayout);
-        var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
-        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        traffic.Dock = DockStyle.Top;
-        traffic.Height = 154;
-        view.Controls.Add(traffic);
-        view.Controls.Add(Note("교통량 단위는 대/시입니다. 반경 0은 도착 차로 수를 적용합니다. 상류 포화도(0~1, 식 8-7)는 공란이면 접근로 포화도로 대체합니다."));
-        view.Controls.Add(Note("비보호 좌회전은 좌회전 전용차로에 적용합니다. 직진 녹색 도착률(0~1)은 공란이면 균일도착으로 계산합니다."));
-        view.Controls.Add(uTurnGroup);
-        view.Controls.Add(rightGroup);
+        // The three tables hold the values; the direction tabs edit one approach at a time (SignalWindow.Directions.cs).
+        var view = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
+        view.Controls.Add(BuildTrafficDirections());
         return view;
     }
 
@@ -768,8 +752,6 @@ internal sealed partial class SignalWindow : Form
         var uTurnDirections = geometry.Where(g => g.Value.Any(t => t.HasFlag(SignalTurn.UTurn))).Select(g => g.Key).ToHashSet();
         if (uTurnTraffic.CurrentCell is { } uTurnCell && !uTurnDirections.Contains((SignalDirection)uTurnCell.RowIndex))
             uTurnTraffic.CurrentCell = null;
-        uTurnGroup.Visible = uTurnDirections.Count > 0;
-        rightGroup.Visible = rightDirections.Count > 0;
         for (var i = 0; i < 4; i++)
         {
             rightTraffic.Rows[i].Visible = rightDirections.Contains((SignalDirection)i);
@@ -870,7 +852,7 @@ internal sealed partial class SignalWindow : Form
         sketch.Invalidate();
         phaseSketch.Invalidate();
         RefreshPhaseBoard();
-        RefreshLaneStrip();
+        RefreshDirectionTabs();
     }
 
     // Phases of the last refresh, to move the right-turn pedestrian greens with the phases (user request
@@ -1077,7 +1059,7 @@ internal sealed partial class SignalWindow : Form
             if (tabs.TabPages.Contains(importedPage))
             {
                 tabs.TabPages.Remove(importedPage);
-                foreach (var page in new[] { lanePage, trafficPage, phasePage }) tabs.TabPages.Insert(tabs.TabPages.Count - 1, page);
+                foreach (var page in new[] { lanePage, phasePage, trafficPage }) tabs.TabPages.Insert(tabs.TabPages.Count - 1, page);
             }
             legacyBusApproaches = input.Approaches.Where(a => a.LegacyRightBusLane).Select(a => a.Direction).ToHashSet();
             lanes.Rows.Clear();

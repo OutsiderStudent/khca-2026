@@ -1,0 +1,272 @@
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+// Direction tabs of the 접근로·차로 and 교통량·기타 pages (user request 2026-11-30): one tab per approach, from the
+// north leg clockwise (SB, WB, NB, EB). The tables lanes, traffic, rightTraffic and uTurnTraffic stay the data the
+// window reads and writes (ReadInput, LoadInput, RefreshViews); the tabs show the rows of one approach and bind
+// their fields to the cells of that approach. The editors are shared and move to the selected tab.
+internal sealed partial class SignalWindow
+{
+    private static readonly SignalDirection[] TabOrder =
+        [SignalDirection.Southbound, SignalDirection.Westbound, SignalDirection.Northbound, SignalDirection.Eastbound];
+    private static readonly string[] VehicleRows = ["승용차", "버스", "화물차"];
+    private static readonly string[] MovementColumns = ["유턴", "좌회전", "직진", "우회전"];
+
+    private readonly TabControl laneDirections = new() { Dock = DockStyle.Fill };
+    private readonly TabControl trafficDirections = new() { Dock = DockStyle.Fill };
+    private readonly TableLayoutPanel laneEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1 };
+    private readonly TableLayoutPanel trafficEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
+    private readonly DataGridView volumeMatrix = Grid();
+    private readonly List<BoundField> boundFields = [];
+    private bool syncingDirections;
+
+    // A field of one approach, stored in a cell of one of the tables.
+    private sealed record BoundField(Control Editor, ReferenceField Host, Func<SignalDirection, DataGridViewCell> Cell, bool LanePage);
+
+    private SignalDirection? LaneTabDirection => laneDirections.SelectedTab?.Tag as SignalDirection?;
+    private SignalDirection? TrafficTabDirection => trafficDirections.SelectedTab?.Tag as SignalDirection?;
+
+    // Storage cell of a vehicle class (승용차, 버스, 화물차) and a movement (유턴, 좌, 직, 우).
+    private DataGridViewCell VolumeCell(SignalDirection direction, int vehicle, int movement)
+    {
+        var i = (int)direction;
+        return movement switch
+        {
+            0 => uTurnTraffic[vehicle switch { 0 => 1, 1 => UTurnBusColumn, _ => 2 }, i],
+            1 => traffic[vehicle switch { 0 => 2, 1 => LeftBusColumn, _ => 3 }, i],
+            2 => traffic[vehicle switch { 0 => 4, 1 => ThroughBusColumn, _ => 5 }, i],
+            _ => rightTraffic[vehicle switch { 0 => 1, 1 => RightBusColumn, _ => 2 }, i],
+        };
+    }
+
+    private Control BuildLaneDirections(Control actions)
+    {
+        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        laneEditor.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        lanes.Columns[0].Visible = false;
+        laneEditor.Controls.Add(laneStrip);
+        laneEditor.Controls.Add(actions);
+        laneEditor.Controls.Add(queueImportNote);
+        laneEditor.Controls.Add(lanes);
+        var geometryFields = FieldFlow();
+        Bind(geometryFields, "접근로 이름", d => traffic[1, (int)d], lanePage: true);
+        Bind(geometryFields, "접근 경사 (%)", d => traffic[7, (int)d], lanePage: true);
+        Bind(geometryFields, "대향진출로 곡선반경 (m)", d => traffic[8, (int)d], lanePage: true);
+        Bind(geometryFields, "대향진출로 차로 수 (차로)", d => traffic[9, (int)d], lanePage: true);
+        Bind(geometryFields, "우회전 부가차로 길이 (m)", d => rightTraffic[5, (int)d], lanePage: true);
+        Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
+        Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
+        Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true);
+        Bind(geometryFields, "진출 가속차로 길이 (m)", d => rightTraffic[ExitAccelerationColumn, (int)d], lanePage: true);
+        Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
+        Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
+        laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
+        laneEditor.Controls.Add(Note("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다."));
+        laneDirections.SelectedIndexChanged += (_, _) => ShowLaneDirection();
+        return laneDirections;
+    }
+
+    private Control BuildTrafficDirections()
+    {
+        trafficEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        trafficEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        trafficEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        trafficEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        volumeMatrix.Dock = DockStyle.Top;
+        volumeMatrix.RowHeadersVisible = true;
+        volumeMatrix.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.AutoSizeToAllHeaders;
+        volumeMatrix.ScrollBars = ScrollBars.None;
+        volumeMatrix.AccessibleName = "차종별 이동류 교통량 (대/시)";
+        foreach (var movement in MovementColumns) Column(volumeMatrix, movement + "\n(대/시)");
+        foreach (var vehicle in VehicleRows) volumeMatrix.Rows[volumeMatrix.Rows.Add()].HeaderCell.Value = vehicle;
+        void FitMatrix() => volumeMatrix.Height = volumeMatrix.ColumnHeadersHeight + volumeMatrix.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
+        volumeMatrix.ColumnHeadersHeightChanged += (_, _) => FitMatrix();
+        FitMatrix();
+        volumeMatrix.CellValueChanged += (_, e) =>
+        {
+            if (syncingDirections || e.RowIndex < 0 || TrafficTabDirection is not { } direction) return;
+            VolumeCell(direction, e.RowIndex, e.ColumnIndex).Value = volumeMatrix[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
+        };
+        trafficEditor.Controls.Add(new RoundedGroupBox
+        {
+            Text = "교통량 (대/시) · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { volumeMatrix },
+        });
+        var conditions = FieldFlow();
+        Bind(conditions, "첨두시간계수 (PHF)", d => traffic[6, (int)d], lanePage: false);
+        Bind(conditions, "녹색신호 도착률", d => traffic[11, (int)d], lanePage: false);
+        Bind(conditions, "상류 포화도", d => traffic[10, (int)d], lanePage: false);
+        trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
+        var operation = FieldFlow();
+        Bind(operation, "좌회전 운영", d => traffic[LeftModeColumn, (int)d], lanePage: false);
+        Bind(operation, "우회전 운영", d => rightTraffic[RightModeColumn, (int)d], lanePage: false);
+        Bind(operation, "우회전 보행녹색 시작 (초)", d => rightTraffic[3, (int)d], lanePage: false);
+        Bind(operation, "우회전 보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: false);
+        Bind(operation, "우회전 부가차로 초기대기 (대)", d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: false);
+        Bind(operation, "KHCS 우회전 녹색 (초)", d => rightTraffic[KhcsRightGreenColumn, (int)d], lanePage: false);
+        Bind(operation, "유턴 허용 신호", d => uTurnTraffic[UTurnModeColumn, (int)d], lanePage: false);
+        Bind(operation, "유턴 보행녹색 시작 (초)", d => uTurnTraffic[4, (int)d], lanePage: false);
+        Bind(operation, "유턴 보행녹색 지속시간 (초)", d => uTurnTraffic[5, (int)d], lanePage: false);
+        trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
+        trafficEditor.Controls.Add(Note("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
+            "보행녹색 시작은 1현시 시작부터의 경과 초입니다. 우회전 전용신호는 ‘현시 시간·이동’에서 우회전 녹색에 ‘우’를 지정하세요."));
+        trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
+        return trafficDirections;
+    }
+
+    private static FlowLayoutPanel FieldFlow() => new()
+    {
+        Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(8, 6, 0, 0),
+    };
+
+    private void Bind(FlowLayoutPanel parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage)
+    {
+        var sample = cell(SignalDirection.Northbound);
+        Control editor = sample is DataGridViewComboBoxCell
+            ? new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }
+            : new TextBox();
+        var host = new ReferenceField(label, editor, boundFields.Count)
+        {
+            Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(parent, 196), 0), Margin = new Padding(0, 0, 12, 8),
+        };
+        if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
+        var field = new BoundField(editor, host, cell, lanePage);
+        void Store()
+        {
+            var direction = lanePage ? LaneTabDirection : TrafficTabDirection;
+            if (syncingDirections || direction is not { } current) return;
+            var target = cell(current);
+            if (target.ReadOnly) return;
+            var value = editor is ComboBox combo ? combo.SelectedItem?.ToString() ?? "" : editor.Text.Trim();
+            if ((target.Value?.ToString() ?? "") != value) target.Value = value;
+        }
+        if (editor is ComboBox choice) choice.SelectedIndexChanged += (_, _) => Store();
+        else editor.TextChanged += (_, _) => Store();
+        boundFields.Add(field);
+        parent.Controls.Add(host);
+    }
+
+    // Tabs for the approaches that have lanes, from the north leg clockwise. Called after every refresh.
+    private void RefreshDirectionTabs()
+    {
+        var present = Geometry().Keys.ToHashSet();
+        var order = TabOrder.Where(present.Contains).ToArray();
+        SyncTabs(laneDirections, order);
+        SyncTabs(trafficDirections, order);
+        ShowLaneDirection();
+        ShowTrafficDirection();
+    }
+
+    private static void SyncTabs(TabControl tabs, SignalDirection[] order)
+    {
+        var current = tabs.TabPages.Cast<TabPage>().Select(page => (SignalDirection)page.Tag!).ToArray();
+        if (current.SequenceEqual(order)) return;
+        var selected = tabs.SelectedTab?.Tag as SignalDirection?;
+        tabs.SuspendLayout();
+        // The shared editor sits in one of the pages: keep it alive while the pages are replaced.
+        foreach (TabPage page in tabs.TabPages.Cast<TabPage>().ToArray())
+        {
+            page.Controls.Clear();
+            tabs.TabPages.Remove(page);
+            page.Dispose();
+        }
+        foreach (var direction in order)
+            tabs.TabPages.Add(new TabPage(SignalDrawingMap.DirectionLabel(direction)) { Tag = direction, Padding = new Padding(6) });
+        if (selected is { } keep && Array.IndexOf(order, keep) is var index and >= 0) tabs.SelectedIndex = index;
+        tabs.ResumeLayout();
+    }
+
+    private void SelectLaneDirection(SignalDirection direction)
+    {
+        foreach (TabPage page in laneDirections.TabPages)
+            if (Equals(page.Tag, direction)) laneDirections.SelectedTab = page;
+    }
+
+    private void SelectTrafficDirection(SignalDirection direction)
+    {
+        foreach (TabPage page in trafficDirections.TabPages)
+            if (Equals(page.Tag, direction)) trafficDirections.SelectedTab = page;
+    }
+
+    private void ShowLaneDirection()
+    {
+        if (laneDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
+        if (laneEditor.Parent != page) page.Controls.Add(laneEditor);
+        addDirection.SelectedIndex = (int)direction;
+        var rows = lanes.Rows.Cast<DataGridViewRow>().ToArray();
+        // Show this approach first: the current cell may only move to a visible row, and the current row may
+        // not be hidden.
+        foreach (var row in rows.Where(row => Equals(row.Tag, direction) && !row.Visible)) row.Visible = true;
+        if (lanes.CurrentRow is { } current && !Equals(current.Tag, direction))
+        {
+            lanes.EndEdit();
+            lanes.CurrentCell = rows.FirstOrDefault(row => Equals(row.Tag, direction))?.Cells[2];
+        }
+        foreach (var row in rows.Where(row => !Equals(row.Tag, direction) && row.Visible && row != lanes.CurrentRow))
+            row.Visible = false;
+        RefreshBoundFields(direction, lanePage: true);
+        RefreshLaneStrip();
+    }
+
+    private void ShowTrafficDirection()
+    {
+        if (trafficDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
+        if (trafficEditor.Parent != page) page.Controls.Add(trafficEditor);
+        syncingDirections = true;
+        try
+        {
+            for (var vehicle = 0; vehicle < VehicleRows.Length; vehicle++)
+                for (var movement = 0; movement < MovementColumns.Length; movement++)
+                {
+                    var source = VolumeCell(direction, vehicle, movement);
+                    var target = volumeMatrix[movement, vehicle];
+                    var available = source.OwningRow?.Visible != false && !source.ReadOnly;
+                    var text = available ? source.Value?.ToString() ?? "" : "";
+                    if ((target.Value?.ToString() ?? "") != text) target.Value = text;
+                    target.ReadOnly = !available;
+                    target.Style.BackColor = available ? SystemColors.Window : SystemColors.Control;
+                }
+            // Columns of movements this approach does not have stay out of the way.
+            var markings = Geometry().GetValueOrDefault(direction) ?? [];
+            volumeMatrix.Columns[0].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.UTurn));
+            volumeMatrix.Columns[1].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.Left));
+            volumeMatrix.Columns[2].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.Through));
+            volumeMatrix.Columns[3].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.Right));
+        }
+        finally { syncingDirections = false; }
+        RefreshBoundFields(direction, lanePage: false);
+    }
+
+    private void RefreshBoundFields(SignalDirection direction, bool lanePage)
+    {
+        syncingDirections = true;
+        try
+        {
+            foreach (var field in boundFields.Where(field => field.LanePage == lanePage))
+            {
+                var cell = field.Cell(direction);
+                var shown = cell.OwningColumn?.Visible != false && cell.OwningRow?.Visible != false;
+                field.Host.Visible = shown;
+                field.Editor.Enabled = !cell.ReadOnly;
+                var value = cell.Value?.ToString() ?? "";
+                if (field.Editor is ComboBox combo && cell is DataGridViewComboBoxCell choices)
+                {
+                    var items = choices.Items.Cast<object>().Select(item => item.ToString() ?? "").ToArray();
+                    if (!combo.Items.Cast<object>().Select(item => item.ToString() ?? "").SequenceEqual(items))
+                    {
+                        combo.Items.Clear();
+                        combo.Items.AddRange(items);
+                    }
+                    var index = Array.IndexOf(items, value);
+                    if (combo.SelectedIndex != index) combo.SelectedIndex = index;
+                }
+                else if (field.Editor.Text != value) field.Editor.Text = value;
+            }
+        }
+        finally { syncingDirections = false; }
+    }
+}
