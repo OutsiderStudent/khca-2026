@@ -567,7 +567,10 @@ internal static class SignalDedicatedRightParityChecks
 
                 var basic = SignalAnalysis.Calculate(input);
                 if (basic.Los != fields[7] || Math.Abs(basic.Delay.GetValueOrDefault() - betaDelay) > 1e-9)
+                {
                     Console.WriteLine($"제8장 {sample} 기본 분석 동등성 미충족 · 교차로 지체 {basic.Delay:F6} / {betaDelay:F6}초/대 · LOS {basic.Los} / {fields[7]}");
+                    ExplainDifference(basic, comparison);
+                }
                 if (expected.AuxiliaryLaneMetres is null && reference[(3, "RTOG")] is { Demand: 0, Capacity: 0 })
                 {
                     var east = comparison.Approaches.Single(a => a.Direction == SignalDirection.Eastbound);
@@ -715,10 +718,35 @@ internal static class SignalDedicatedRightParityChecks
             {
                 manualMismatchCount++;
                 Console.WriteLine($"제8장 {sample} 기본 분석 동등성 미충족 · 교차로 지체 {manual.Delay:F6} / {betaDelay:F6}초/대 · LOS {manual.Los} / {fields[3]}");
+                ExplainDifference(manual, comparison);
             }
         }
         Console.WriteLine($"제8장 {scope} · 베타 비교 일치 {comparisonCount}건 · 이동류 {referenceMovements.Sum(rows => rows.Count())}건 · 기본 분석 불일치 {manualMismatchCount}건·보류 {manualBlockedCount}건");
         Console.WriteLine($"  최대 절대 차이 · 교차로 지체 {maximumDelayError:G9}초/대 · 이동류 수요 {maximumMovementDemandError:G9}pcph · 용량 {maximumMovementCapacityError:G9}pcph · 지체 {maximumMovementDelayError:G9}초/대");
+    }
+
+    // Where the handbook analysis and the KHCS beta part ways (2026-11-30 KHCS 동등성 검토): lane groups that differ
+    // in saturation flow, green, capacity or delay terms, basic / beta.
+    private static void ExplainDifference(SignalResult manual, SignalResult beta)
+    {
+        static string N(double? value) => value is double v ? v.ToString("0.###", CultureInfo.InvariantCulture) : "-";
+        foreach (var approach in manual.Approaches)
+        {
+            var other = beta.Approaches.FirstOrDefault(a => a.Direction == approach.Direction);
+            if (other is null) { Console.WriteLine($"    차이 {approach.Direction}: 베타에 접근로 없음"); continue; }
+            var groups = approach.Groups.Select(g => g.Turns).Union(other.Groups.Select(g => g.Turns));
+            foreach (var turns in groups)
+            {
+                var m = approach.Groups.Where(g => g.Turns == turns).ToArray();
+                var b = other.Groups.Where(g => g.Turns == turns).ToArray();
+                string Row(SignalLaneGroup[] list) => list.Length == 0 ? "없음" : string.Join(" + ", list.Select(g =>
+                    $"차로[{string.Join(",", g.Lanes)}] s {N(g.SaturationFlow)} g {N(g.Green)} v {N(g.Demand)} c {N(g.Capacity)} X {N(g.Saturation)} dU {N(g.UniformDelay)} dI {N(g.IncrementalDelay)} dQ {N(g.QueueDelay)} PF {N(g.ProgressionFactor)} d {N(g.Delay)}"));
+                var mine = Row(m);
+                var theirs = Row(b);
+                if (mine != theirs)
+                    Console.WriteLine($"    차이 {approach.Direction} {SignalAnalysis.TurnName(turns)} · 편람 {mine} | 베타 {theirs}");
+            }
+        }
     }
 
     private static IEnumerable<Movement> ReadMovements(SignalInput input, SignalResult result)
