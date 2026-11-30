@@ -204,6 +204,7 @@ internal static class DesktopTheme
                 foreach (DataGridViewRow row in grid.Rows) if (row.Height < Px(grid, 30)) row.Height = Px(grid, 30);
                 foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
                 grid.ColumnAdded += (_, e) => StyleColumn(grid, e.Column);
+                grid.ColumnWidthChanged += (_, _) => FitHeaderHeight(grid);
                 grid.CellPainting += PaintGridCell;
                 grid.CurrentCellChanged += (_, _) =>
                 {
@@ -301,8 +302,13 @@ internal static class DesktopTheme
     private static void FitHeaderHeight(DataGridView grid)
     {
         if (grid.ColumnHeadersHeightSizeMode == DataGridViewColumnHeadersHeightSizeMode.AutoSize) return;
-        var lines = grid.Columns.Cast<DataGridViewColumn>().Any(column => SplitHeader(grid, column.HeaderText, column.Width).Contains('\n')) ? 2 : 1;
-        var height = grid.Font.Height * lines + Px(grid, 14);
+        // Tall enough for the longest wrapped header, so narrow columns are not cut off at the bottom.
+        var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
+        var text = grid.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).Select(column =>
+            TextRenderer.MeasureText(SplitHeader(grid, column.HeaderText, column.Width), font,
+                new Size(Math.Max(1, column.Width - Px(grid, 8)), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height)
+            .DefaultIfEmpty(font.Height).Max();
+        var height = Math.Max(font.Height, text) + Px(grid, 14);
         if (grid.ColumnHeadersHeight < height) grid.ColumnHeadersHeight = height;
     }
 
