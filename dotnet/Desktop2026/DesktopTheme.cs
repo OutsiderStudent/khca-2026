@@ -122,7 +122,7 @@ internal static class DesktopTheme
         if (group.Text.Length == 0) return;
         var inset = Px(group, 10);
         var title = new Rectangle(inset, Px(group, 2), Math.Max(1, group.Width - 2 * inset), group.Font.Height + 2);
-        TextRenderer.DrawText(graphics, group.Text, group.Font, title, Muted,
+        TextRenderer.DrawText(graphics, group.Text, group.Font, title, AccentText,
             TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
@@ -131,7 +131,7 @@ internal static class DesktopTheme
         var font = new Font(label.Font.FontFamily, points, FontStyle.Bold);
         label.Font = font;
         label.Padding = new Padding(14, 8, 8, 5);
-        if (CustomColors) label.ForeColor = Text;
+        if (CustomColors) label.ForeColor = AccentText;
         label.Disposed += (_, _) => font.Dispose();
     }
 
@@ -211,6 +211,12 @@ internal static class DesktopTheme
                     if (grid.RowHeadersVisible) grid.Invalidate(new Rectangle(0, 0, grid.RowHeadersWidth, grid.Height));
                 };
                 FitHeaderHeight(grid);
+                break;
+            // Emphasis (bold text) uses the accent text colour (user request 2026-11-30). Labels already given
+            // a meaning colour (warnings, grades) keep it.
+            case Label label when label.Font.Bold && (label.ForeColor == Text || label.ForeColor == SystemColors.ControlText ||
+                label.ForeColor == Color.Black || label.ForeColor == SystemColors.WindowText):
+                label.ForeColor = AccentText;
                 break;
             case StatusStrip status:
                 status.BackColor = Surface;

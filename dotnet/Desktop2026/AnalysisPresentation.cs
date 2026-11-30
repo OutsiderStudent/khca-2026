@@ -95,7 +95,9 @@ internal sealed class AnalysisPresentation
             var number = new Rectangle(heading.X, heading.Bottom - 2, heading.Width, Math.Max(1, bounds.Height / 2 - 8));
             TextRenderer.DrawText(e.Graphics, label, Font, heading, DesktopTheme.Blend(background, ink, progress),
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(e.Graphics, value, valueFont, number, DesktopTheme.Blend(background, ink, progress),
+            // Key values are emphasised in the accent; a value on a grade colour keeps the dark ink.
+            var valueInk = DesktopTheme.CustomColors && DesktopTheme.GradeColor(value) is null ? DesktopTheme.AccentText : ink;
+            TextRenderer.DrawText(e.Graphics, value, valueFont, number, DesktopTheme.Blend(background, valueInk, progress),
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 

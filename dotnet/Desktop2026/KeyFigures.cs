@@ -156,7 +156,9 @@ internal sealed class KeyFigures : Control
             var pill = new Rectangle(x, y - DesktopTheme.Px(this, 2), valueSize.Width + pad * 2, valueSize.Height + DesktopTheme.Px(this, 4));
             DesktopTheme.Round(graphics, pill, radius, fade(fill), fade(fill));
         }
-        TextRenderer.DrawText(graphics, value, font, new Point(x + pad, y), fade(ink), plain);
+        // Emphasised values use the accent; a grade on its colour keeps the dark ink.
+        var valueInk = grade is null && DesktopTheme.CustomColors ? DesktopTheme.AccentText : ink;
+        TextRenderer.DrawText(graphics, value, font, new Point(x + pad, y), fade(valueInk), plain);
         if (unit.Length > 0)
             TextRenderer.DrawText(graphics, unit, unitFont,
                 new Point(x + pad * 2 + valueSize.Width + spacing, y + valueSize.Height - unitSize.Height - DesktopTheme.Px(this, 2)),

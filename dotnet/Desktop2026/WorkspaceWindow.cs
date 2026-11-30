@@ -150,6 +150,7 @@ internal sealed class WorkspaceWindow : Form
             Text = "분석 도구", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 38),
             TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0),
             Font = new Font(Font, FontStyle.Bold),
+            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText,
         };
         void Open()
         {
@@ -175,7 +176,8 @@ internal sealed class WorkspaceWindow : Form
             menu.BackColor = DesktopTheme.Surface;
             menu.Renderer = new MenuRenderer();
         }
-        menu.Items.AddRange([new ToolStripLabel(Program.ProductName) { Margin = new Padding(12, 0, 10, 0), Font = header.Font },
+        menu.Items.AddRange([new ToolStripLabel(Program.ProductName) { Margin = new Padding(12, 0, 10, 0), Font = header.Font,
+            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText },
             fileMenu, analysisMenu, resultMenu, helpMenu]);
         BuildHelpMenu();
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
