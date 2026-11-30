@@ -448,23 +448,28 @@ internal sealed partial class SignalWindow : Form
         view.RowStyles.Add(new RowStyle(SizeType.Absolute, 236));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
-        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
-        phaseSketch.Dock = DockStyle.Fill;
+        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 320));
         editor.Controls.Add(phases, 0, 0);
         editor.Controls.Add(BuildMovementPanel(), 1, 0);
-        editor.Controls.Add(phaseSketch, 2, 0);
         view.Controls.Add(actions);
         view.Controls.Add(cards);
         view.Controls.Add(editor);
         timelineView.Controls.Add(timeline);
         timelineView.SizeChanged += (_, _) => FitTimeline();
-        view.Controls.Add(timelineView);
+        // The plan of the selected phase beside the timeline (the plan needs its 423px width).
+        var below = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        below.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        below.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 423));
+        phaseSketch.Dock = DockStyle.Fill;
+        phaseSketch.Margin = new Padding(6, 0, 0, 0);
+        below.Controls.Add(timelineView, 0, 0);
+        below.Controls.Add(phaseSketch, 1, 0);
+        view.Controls.Add(below);
         view.Controls.Add(Note("시간표를 클릭하거나 방향키로 현시를 선택하세요. 색이 없는 구간은 차량 이동을 허용하지 않는 구간입니다."));
         // Short windows scroll the page instead of squeezing the timeline away.
-        view.MinimumSize = new Size(0, 680);
+        view.MinimumSize = new Size(0, 720);
         phasePage.AutoScroll = true;
         return view;
     }

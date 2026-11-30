@@ -74,7 +74,7 @@ internal sealed partial class SignalWindow
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.Controls.Add(new Label
         {
-            Text = "진입 → 진출 · 칸을 눌러 허용/정지, 좌회전 칸 오른쪽 클릭으로 비보호 설정", AutoSize = true, MaximumSize = new Size(300, 0),
+            Text = "진입 → 진출 · 칸을 눌러 허용(녹색)/정지(회색). 좌회전 칸 오른쪽 클릭으로 비보호(주황) 설정", AutoSize = true, MaximumSize = new Size(304, 0),
             Margin = new Padding(8, 0, 8, 4), ForeColor = SystemColors.GrayText,
         }, 0, 0);
         panel.Controls.Add(movementTable, 0, 1);
@@ -442,7 +442,8 @@ internal sealed partial class SignalWindow
                 DrawMove(graphics, new PointF(box.X + glyph / 2, box.Y + glyph / 2), glyph / 2 - 1, source, turn, ink,
                     dashed: state == State.Permissive);
             }
-            var text = state switch { State.Stopped => $"{name} 정지", State.WithThrough => $"{name}(직진)", State.Permissive => $"{name} 비보호", _ => name };
+            // Short labels: the colour tells the state (green 허용, grey 정지, amber 비보호, pale green 직진과 함께).
+            var text = state switch { State.WithThrough => $"{name}·직", State.Permissive => $"{name}·비", _ => name };
             var textLeft = glyph > 8 ? (int)glyph + 6 : 2;
             TextRenderer.DrawText(graphics, text, Font, Rectangle.FromLTRB(textLeft, 0, Width - 2, Height), ink,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
