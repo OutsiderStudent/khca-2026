@@ -102,7 +102,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             // Text starts the same distance from the field edge in every editor (user request 2026-11-30):
             // list combos draw their text 2px in, date pickers about 3px, text boxes 1px.
             var own = editor switch { ComboBox => 2, DateTimePicker => 3, _ => 1 };
-            var left = DesktopTheme.Px(this, 14 - own);
+            var left = Grouped ? 0 : DesktopTheme.Px(this, 14 - own);
             var unitSize = unit.Text.Length == 0 ? Size.Empty : unit.GetPreferredSize(Size.Empty);
             unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2);
             var width = Math.Max(1, Width - left - inset - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
@@ -110,8 +110,14 @@ internal sealed class ReferenceField : TableLayoutPanel
             // Typed text sits a little above the middle of its line box (measured 1.5–2px); lower it to look centred.
             var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : editor is DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
             var top = Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
+            if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             editor.SetBounds(left, top, width, Math.Max(1, height));
         }
+
+        // Several controls in one field ("조사시간": check box, start and end boxes) keep their own fields and
+        // start on the caption's line; an outer field around them was hidden behind them except at its left end
+        // and touched the check box (user request 2026-11-30).
+        private bool Grouped => editor is Panel or UserControl;
 
         protected override void OnVisibleChanged(EventArgs e)
         {
@@ -124,6 +130,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
+            if (Grouped) return;
             if (!DesktopTheme.CustomColors)
             {
                 if (ContainsFocus) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -1, -1));
