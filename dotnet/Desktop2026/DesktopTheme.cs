@@ -216,6 +216,13 @@ internal static class DesktopTheme
                 break;
             // Emphasis (bold text) uses the accent text colour (user request 2026-11-30). Labels already given
             // a meaning colour (warnings, grades) keep it.
+            // Analysis heading under the toolbar ("신호교차로 · 2026 도로용량편람 제8장"): more room above it
+            // (user request 2026-11-30).
+            case Label heading when heading.Font.Bold && heading.Text.Contains("2026 도로용량편람", StringComparison.Ordinal):
+                heading.ForeColor = AccentText;
+                heading.Margin = new Padding(heading.Margin.Left, Math.Max(heading.Margin.Top, Px(heading, 14)), heading.Margin.Right,
+                    Math.Max(heading.Margin.Bottom, Px(heading, 6)));
+                break;
             case Label label when label.Font.Bold && (label.ForeColor == Text || label.ForeColor == SystemColors.ControlText ||
                 label.ForeColor == Color.Black || label.ForeColor == SystemColors.WindowText):
                 label.ForeColor = AccentText;
