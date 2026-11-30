@@ -851,6 +851,7 @@ internal sealed partial class SignalWindow : Form
         }
         var total = draftStages.Sum(s => s.Green + s.Yellow + s.AllRed);
         valid &= double.IsFinite(total);
+        if (valid) MoveCrossingGreens(draftStages);
         // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
         cycle.Text = valid ? $"사용 {draftStages.Count}현시 · 전체 주기 {F(total)}초" : $"사용 {draftStages.Count}현시 · 신호시간 입력 확인";
         timeline.SetPlan(draftStages, geometry.Select(kv =>
@@ -876,6 +877,33 @@ internal sealed partial class SignalWindow : Form
         RefreshLaneStrip();
     }
 
+    // Phases of the last refresh, to move the right-turn pedestrian greens with the phases (user request
+    // 2026-11-30). Cleared when a file or example is loaded, so loaded values are kept as they are.
+    private List<SignalStage>? crossingBaseline;
+
+    private void MoveCrossingGreens(List<SignalStage> stages)
+    {
+        var before = crossingBaseline;
+        crossingBaseline = stages;
+        if (before is null || fiveLegTemplate is not null) return;
+        bool Same(SignalStage a, SignalStage b) => a.Green == b.Green && a.Yellow == b.Yellow && a.AllRed == b.AllRed &&
+            Directions.All(d => a.For(d).HasFlag(SignalTurn.Through) == b.For(d).HasFlag(SignalTurn.Through));
+        if (before.Count == stages.Count && before.Zip(stages).All(pair => Same(pair.First, pair.Second))) return;
+        var moved = new List<string>();
+        foreach (var direction in Directions)
+        {
+            var row = (int)direction;
+            if (!TryTime(rightTraffic.Rows[row], 3, out var start) || !TryTime(rightTraffic.Rows[row], 4, out var duration) ||
+                SignalAnalysis.MovePedestrianGreen(before, stages, direction, start, duration) is not double next ||
+                Math.Abs(next - start) < 1e-9) continue;
+            rightTraffic[3, row].Value = F(next);
+            moved.Add($"{SignalDrawingMap.DirectionLabel(direction)} {F(start)}→{F(next)}초");
+        }
+        if (moved.Count > 0) pendingStatus = "현시 변경에 맞춰 적색 우회전 보행녹색 시작을 옮겼습니다: " + string.Join(", ", moved);
+    }
+
+    private string? pendingStatus;
+
     private void FitTimeline() => timeline.Height = Math.Max(timelineView.ClientSize.Height, timeline.ContentHeight);
 
     private void Changed()
@@ -890,7 +918,8 @@ internal sealed partial class SignalWindow : Form
         finally { loading = false; }
         dirty = true;
         ClearResult();
-        SetStatus("입력 변경 · 분석 실행(F5)");
+        SetStatus(pendingStatus ?? "입력 변경 · 분석 실행(F5)");
+        pendingStatus = null;
     }
 
     private SignalInput ReadInput()
@@ -1025,6 +1054,7 @@ internal sealed partial class SignalWindow : Form
     private void LoadInput(SignalInput input, string? file)
     {
         loading = true;
+        crossingBaseline = null;
         try
         {
             fiveLegTemplate = input.FiveLegGeometry is null ? null : input;
@@ -1440,6 +1470,7 @@ internal sealed partial class SignalWindow : Form
 
     private void ApplySignalTiming(SignalInput input, SignalResult result, bool khcsTimingSummary = false, bool recordedBranches = false)
     {
+        crossingBaseline = null;
         if (input.FiveLegGeometry is not null)
         {
             LoadInput(input, path);

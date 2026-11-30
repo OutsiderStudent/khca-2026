@@ -3315,6 +3315,36 @@ public static partial class SignalAnalysis
         double Room(int index) => direction > 0 ? 600 - input.Stages[index].Green : input.Stages[index].Green - minimumGreen[index];
     }
 
+    // Pedestrian green of a right-turn crossing after the phases change (user request 2026-11-30): it keeps its
+    // offset from the end of the approach's through green (green + yellow + all-red of the last through phase),
+    // shortened to that end when it would no longer fit in the red before the next through green. Null when the
+    // approach has no through green in one of the plans or green for the whole cycle (nothing to move).
+    public static double? MovePedestrianGreen(IReadOnlyList<SignalStage> before, IReadOnlyList<SignalStage> after,
+        SignalDirection direction, double start, double duration)
+    {
+        static (double End, double NextStart, double Cycle)? ThroughRed(IReadOnlyList<SignalStage> stages, SignalDirection direction)
+        {
+            var count = stages.Count;
+            bool Through(int i) => stages[i].For(direction).HasFlag(SignalTurn.Through);
+            if (count == 0 || Enumerable.Range(0, count).All(Through) || !Enumerable.Range(0, count).Any(Through)) return null;
+            var times = new double[count + 1];
+            for (var i = 0; i < count; i++) times[i + 1] = times[i] + stages[i].Green + stages[i].Yellow + stages[i].AllRed;
+            var cycle = times[count];
+            var first = Enumerable.Range(0, count).First(i => Through(i) && !Through((i + count - 1) % count));
+            var last = first;
+            while (Through((last + 1) % count)) last = (last + 1) % count;
+            var next = Enumerable.Range(1, count).Select(k => (last + k) % count).First(Through);
+            var end = times[last + 1] % cycle;
+            var nextStart = times[next] < end ? times[next] + cycle : times[next];
+            return (end, nextStart, cycle);
+        }
+        if (!double.IsFinite(start) || !double.IsFinite(duration) || duration <= 0 ||
+            ThroughRed(before, direction) is not { } old || ThroughRed(after, direction) is not { } now) return null;
+        var offset = ((start - old.End) % old.Cycle + old.Cycle) % old.Cycle;
+        if (offset + duration > now.NextStart - now.End) offset = 0;
+        return (now.End + offset) % now.Cycle;
+    }
+
     private static bool HasPedestrianTiming(SignalApproach approach) =>
         approach.RightTiming is not null || approach.UTurnTiming is not null;
 

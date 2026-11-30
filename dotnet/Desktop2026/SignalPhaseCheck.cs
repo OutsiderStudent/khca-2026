@@ -131,6 +131,18 @@ internal static class SignalPhaseCheck
                 $"새 분석 4지에 교통량 입력 → 분석 {(messages.Count == 0 ? "완료" : "오류 " + string.Join(" / ", messages))} · LOS {presented?.Grade ?? "없음"} · " +
                 string.Join(", ", presented?.Metrics.Select(m => $"{m.Label} {m.Value}") ?? []));
             Save(window, folder, "phase-0-new-four-leg-result-1280");
+            // Changing a phase time moves the right-turn pedestrian greens with the phases; the analysis still runs.
+            var startsBefore = Enumerable.Range(0, 4).Select(row => Cell(rightGrid.Rows[row], 3)).ToArray();
+            phases[1, 0].Value = "45";
+            Pump();
+            var startsAfter = Enumerable.Range(0, 4).Select(row => Cell(rightGrid.Rows[row], 3)).ToArray();
+            AppMessage.Automatic = (text, _) => { messages.Add(text); return DialogResult.OK; };
+            Call("Run");
+            Pump();
+            AppMessage.Automatic = answer;
+            Check(!startsBefore.SequenceEqual(startsAfter) && messages.Count == 0 && AnalysisPresentation.Get(window)?.Grade is not null,
+                $"1현시 녹색 30→45초 → 보행녹색 시작 {string.Join("/", startsBefore)} → {string.Join("/", startsAfter)} · 분석 " +
+                (messages.Count == 0 ? $"완료 LOS {AnalysisPresentation.Get(window)?.Grade}" : "오류 " + string.Join(" / ", messages)));
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
             Pump();

@@ -130,7 +130,11 @@ internal static class DesktopTheme
         if (group.Text.Length == 0) return;
         var inset = Px(group, 10);
         // Room above the title inside the card (user request 2026-11-30); GroupTopSpace moves the content down as much.
-        var title = new Rectangle(inset, Px(group, 2) + Px(group, GroupTopSpace), Math.Max(1, group.Width - 2 * inset), group.Font.Height + 2);
+        // The title always ends above the content (DisplayRectangle), so a table docked at the top never covers it
+        // (user request 2026-11-30), also where the group has not had its extra top space yet.
+        var titleHeight = group.Font.Height + 2;
+        var top = Math.Max(0, Math.Min(Px(group, 2) + Px(group, GroupTopSpace), group.DisplayRectangle.Top - titleHeight - Px(group, 1)));
+        var title = new Rectangle(inset, top, Math.Max(1, group.Width - 2 * inset), titleHeight);
         TextRenderer.DrawText(graphics, group.Text, group.Font, title, AccentText,
             TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
