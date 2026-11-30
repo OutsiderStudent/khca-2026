@@ -432,8 +432,8 @@ internal static class DesktopTheme
 
     private static void StyleColumn(DataGridView grid, DataGridViewColumn column)
     {
-        // Names in the first column read left to right; numbers, choices and marks are centred.
-        if (column.DisplayIndex > 0 && column.DefaultCellStyle.Alignment == DataGridViewContentAlignment.NotSet)
+        // Every cell, names in the first column included, is centred unless a column asks otherwise.
+        if (column.DefaultCellStyle.Alignment == DataGridViewContentAlignment.NotSet)
             column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
         if (column is DataGridViewComboBoxColumn combo)
         {
