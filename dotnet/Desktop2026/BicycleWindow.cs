@@ -228,6 +228,7 @@ internal sealed class BicycleWindow : Form
         }
         foreach (var segment in input.Segments) segments.Rows.Add(segment.Length, segment.Speed);
         resultGrid.Rows.Clear();
+        AnalysisPresentation.Clear(this);
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "분석 유형과 교통조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
     }
@@ -337,6 +338,7 @@ internal sealed class BicycleWindow : Form
         var input = ReadInput();
         var result = compareWithBeta ? BicycleAnalysis.CalculateBetaComparison(input) : BicycleAnalysis.Calculate(input);
         resultGrid.Rows.Clear();
+        AnalysisPresentation.Clear(this);
         resultGrid.Rows.Add("서비스수준", result.Los, "");
         resultGrid.Rows.Add("계산 기준", compareWithBeta ? "KHCS 베타 비교" : "2026 도로용량편람", "");
         void Row(string caption, double? value, string unit, int digits = 1)
@@ -411,6 +413,7 @@ internal sealed class BicycleWindow : Form
             notices.Add($"표 {(input.Mode == BicycleMode.Signal ? "14-19" : "14-24")}의 신호시간 범위를 초과한 입력에 식 14-26을 적용했습니다.");
         if (result.Signals?.Any(signal => signal.Capacity <= 0 || signal.Demand > signal.Capacity) == true)
             notices.Add("용량이 없거나 수요가 용량을 초과하는 교차로가 있습니다.");
+        AnalysisPresentation.Publish(this, compareWithBeta ? "KHCS 베타 비교" : "2026 도로용량편람", resultGrid);
         status.Text = notices.Count > 0 ? string.Join(" · ", notices) : "분석 완료";
     }
 

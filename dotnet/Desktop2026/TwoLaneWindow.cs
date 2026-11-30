@@ -280,6 +280,7 @@ internal sealed class TwoLaneWindow : Form
         if (csv is null && results.Controls.Count > 0) return;
         csv = null;
         export.Enabled = false;
+        AnalysisPresentation.Clear(this);
         while (results.Controls.Count > 0) results.Controls[0].Dispose();
         results.Controls.Add(Note("입력값을 확인하고 분석 실행(F5)을 누르세요."));
     }
@@ -305,6 +306,7 @@ internal sealed class TwoLaneWindow : Form
             : [input.Volume > 0 ? Display(input.Volume) : "—", effectValue, result.Los ?? "—", Display(result.Capacity)];
         csv = [[input.Name, input.Route, input.Direction], summaryHeaders, summary];
         results.Controls.Add(ResultTable(betaComparison ? "KHCS 베타 대조 요약" : "분석 요약", summaryHeaders, [summary]));
+        AnalysisPresentation.Publish(this, betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람", summaryHeaders.Zip(summary).ToArray());
         var phfLabel = $"PHF {(result.Phf > 0 ? result.Phf.Value.ToString("F2") : "—")}";
         string[] metrics = plan
             ? [$"편도 {result.Lanes}차로 검토", result.NeedsFourLaneReview ? "4차로 확장 검토 · 상세 차로 수는 제6장 절차로 검토하세요." : "편도 1차로로 목표 수준 충족"]

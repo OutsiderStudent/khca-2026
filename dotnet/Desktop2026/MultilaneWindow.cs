@@ -295,6 +295,7 @@ internal sealed class MultilaneWindow : Form
             cards.Controls.Add(new GroupBox { Text = label, Width = 185, Height = 58,
                 Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
                     Font = new Font(Font.FontFamily, 14, FontStyle.Bold) } } });
+        AnalysisPresentation.Publish(this, betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람", Summary(evaluated).ToArray());
         output.Rows.Clear();
         output.Columns.Clear();
         AddColumns(output, Headers(evaluated));
@@ -379,6 +380,7 @@ internal sealed class MultilaneWindow : Form
 
     private void ClearCards()
     {
+        AnalysisPresentation.Clear(this);
         foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
     }
 

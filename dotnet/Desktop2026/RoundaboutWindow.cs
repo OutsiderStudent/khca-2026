@@ -193,6 +193,7 @@ internal sealed class RoundaboutWindow : Form
         FillLaneRows(input);
         output.Rows.Clear();
         summary.Text = "";
+        AnalysisPresentation.Clear(this);
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "북쪽부터 시계 방향으로 접근로를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
     }
@@ -314,6 +315,8 @@ internal sealed class RoundaboutWindow : Form
         static string? ShowConflict(double? number) => number is double value ? Show(value) : null;
         var basis = betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람";
         summary.Text = $"{basis}  ·  교차로 교통량 {Show(result.Volume)}대/시    평균제어지체 {Show(result.Delay)}초/대    서비스수준 {result.Los}    최대 포화도 {result.MaximumSaturation:N3}";
+        AnalysisPresentation.Publish(this, basis, ("교차로 교통량 (대/시)", Show(result.Volume)), ("평균제어지체 (초/대)", Show(result.Delay)),
+            ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N3")));
         output.Columns[3].HeaderText = betaComparison ? "베타 표시 상충교통류율 (pcph)" : "용량 산정 상충교통류율 (pcph)";
         output.Columns[9].Visible = betaComparison;
         output.Rows.Clear();

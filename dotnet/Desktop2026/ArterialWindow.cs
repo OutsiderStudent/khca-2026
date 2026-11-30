@@ -173,6 +173,7 @@ internal sealed class ArterialWindow : Form
         if (input.UnmatchedDelays.Count == 0 && tabs.TabPages.Contains(unmatchedPage)) tabs.TabPages.Remove(unmatchedPage);
         criteria.Rows.Clear();
         results.Text = "";
+        AnalysisPresentation.Clear(this);
         segmentResults.Rows.Clear();
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "소구간과 통행 조사자료를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
@@ -215,6 +216,8 @@ internal sealed class ArterialWindow : Form
         var basis = compareWithBeta ? "KHCS 베타 비교" : "2026 도로용량편람";
         results.Text = $"{basis}\n구간 평균통행속도 {Show(result.Speed)}km/h    서비스수준 {result.Los}    평균통행시간 {Show(result.TravelTime)}초\n" +
             $"구간 길이 {Show(result.Length)}m    순행시간 {Show(result.RunningTime)}초    {delayLabel} {Show(result.Delay)}초";
+        AnalysisPresentation.Publish(this, basis, ("구간 평균통행속도 (km/h)", Show(result.Speed)), ("서비스수준", result.Los ?? "—"),
+            ("평균통행시간 (초)", Show(result.TravelTime)), ("구간 길이 (m)", Show(result.Length)), (delayLabel + " (초)", Show(result.Delay)));
         if (result.SurveySampleCount is int sampleCount)
             results.Text += $"\n평균에 사용한 조사 표본 {sampleCount:N0} / {input.Samples.Count:N0}개";
         criteria.Rows.Clear();

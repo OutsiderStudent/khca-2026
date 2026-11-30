@@ -396,6 +396,7 @@ internal sealed class ConnectorWindow : Form
 
     private void ClearCards()
     {
+        AnalysisPresentation.Clear(this);
         foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
     }
 
@@ -412,6 +413,8 @@ internal sealed class ConnectorWindow : Form
                 Width = 190, Height = 59, Margin = new Padding(0, 0, 8, 8),
                 Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
                     Font = new Font(Font.FontFamily, 14, FontStyle.Bold) } } });
+        AnalysisPresentation.Publish(this, betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람",
+            Summary(calculated).Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray());
         capacities.Rows.Clear();
         foreach (var row in CapacityRows(calculated)) capacities.Rows.Add(row);
         calculations.Rows.Clear();

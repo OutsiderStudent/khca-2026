@@ -418,6 +418,10 @@ internal sealed class UnsignalizedWindow : Form
                 movement.Demand.Observed, Number(movement.Demand.Adjusted), Number(movement.Conflict), Number(movement.Critical),
                 Number(movement.FollowUp), Number(movement.Potential), movement.Impedance?.ToString("0.000") ?? "—",
                 Number(movement.Capacity), Number(movement.Delay), movement.Grade ?? "—");
+        AnalysisPresentation.Publish(this, compareWithBeta ? "KHCS 베타 비교" : "2026 도로용량편람",
+            ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0")),
+            (IsStop ? "최대 운영지체 (초/대)" : "상충횟수 (회/시)", Number(IsStop ? result.WorstDelay : result.Conflicts)),
+            ("서비스수준", result.Grade ?? "—"), ("보정교통량 (pcph)", Number(result.Adjusted)));
         tabs.SelectedTab = resultPage;
         groups.Visible = IsStop;
         export.Enabled = true;
@@ -436,6 +440,7 @@ internal sealed class UnsignalizedWindow : Form
         result = null;
         showingBetaComparison = false;
         export.Enabled = false;
+        AnalysisPresentation.Clear(this);
         while (metrics.Controls.Count > 0) metrics.Controls[0].Dispose();
         groups.Rows.Clear();
         movements.Rows.Clear();

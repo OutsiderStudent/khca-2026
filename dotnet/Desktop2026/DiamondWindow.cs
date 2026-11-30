@@ -230,6 +230,7 @@ internal sealed class DiamondWindow : Form
         editingBetaTimings = false;
         FillTimings(input);
         output.Rows.Clear();
+        AnalysisPresentation.Clear(this);
         routes.Rows.Clear();
         resultSummary.Text = "";
         tabs.SelectedIndex = 0;
@@ -350,6 +351,8 @@ internal sealed class DiamondWindow : Form
             output.Rows.Clear();
             routes.Rows.Clear();
             resultSummary.Text = "";
+            AnalysisPresentation.Publish(this, "독립 교차로 분석", independent.Select(row =>
+                ($"{row.Name} 서비스수준", row.Result?.Los ?? "—")).ToArray());
             independentResults.Rows.Clear();
             foreach (var row in independent)
                 independentResults.Rows.Add($"{row.Number} · {row.Name}", row.Result?.Volume.ToString("#,0.#") ?? "—",
@@ -363,6 +366,8 @@ internal sealed class DiamondWindow : Form
         independentResults.Rows.Clear();
         var basis = betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람";
         resultSummary.Text = $"{basis}  ·  기종점 보정교통량 {Show(result.Demand)}대/시    평균제어지체 {Show(result.Delay)}초/대    서비스수준 {result.Los}    최대 포화도 {result.MaximumSaturation:N2}";
+        AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", Show(result.Demand)), ("평균제어지체 (초/대)", Show(result.Delay)),
+            ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N2")));
         output.Rows.Clear();
         foreach (var row in result.Groups)
             output.Rows.Add($"{DiamondAnalysis.LegName(row.Group.Leg)}-{row.Group.Code}", Show(row.Group.Demand),

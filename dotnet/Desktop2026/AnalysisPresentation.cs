@@ -6,11 +6,27 @@ internal sealed class AnalysisPresentation
 {
     private static readonly ConditionalWeakTable<Form, AnalysisPresentation> Presentations = new();
     internal static AnalysisPresentation? Get(Form form) => Presentations.TryGetValue(form, out var state) ? state : null;
-    internal static void Ensure(Form form)
+    // Every analysis tool has the result panel at the right of the workspace (as 신호교차로 has had).
+    internal static void Ensure(Form form) => Presentations.GetOrCreateValue(form);
+
+    internal static void Clear(Form form) => Set(form, null, null);
+
+    // Key results of a tool: the grade is the value of the first "서비스수준" figure when it is A–F.
+    internal static void Publish(Form form, string basis, params (string Label, string Value)[] metrics)
     {
-        if (form is SignalWindow or HighwayWindow or CorridorWindow)
-            Presentations.GetOrCreateValue(form);
+        var grade = metrics.Where(metric => metric.Label.Contains("서비스수준", StringComparison.Ordinal))
+            .Select(metric => metric.Value.Trim()).FirstOrDefault(value => value is "A" or "B" or "C" or "D" or "E" or "F");
+        Set(form, grade, basis, metrics);
     }
+
+    // The first rows of a "항목 | 값 | 단위" result table (보행자, 자전거).
+    internal static void Publish(Form form, string basis, DataGridView grid, int count = 5) =>
+        Publish(form, basis, grid.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow).Take(count).Select(row =>
+        {
+            string Text(int column) => column < row.Cells.Count ? Convert.ToString(row.Cells[column].Value) ?? "" : "";
+            var unit = Text(2);
+            return (unit.Length == 0 ? Text(0) : $"{Text(0)} ({unit})", Text(1));
+        }).Where(metric => metric.Item1.Length > 0).ToArray());
 
     internal static void Set(Form form, string? grade, string? basis, params (string Label, string Value)[] metrics)
     {

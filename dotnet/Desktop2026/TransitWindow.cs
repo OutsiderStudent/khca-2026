@@ -193,6 +193,7 @@ internal sealed class TransitWindow : Form
             target.Value = number;
         }
         summary.Rows.Clear();
+        AnalysisPresentation.Clear(this);
         stopResults.Rows.Clear();
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "노선 및 정류장 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
@@ -332,6 +333,10 @@ internal sealed class TransitWindow : Form
         var result = betaComparison ? TransitAnalysis.CalculateBetaComparison(input) : TransitAnalysis.Calculate(input);
         static string Display(double? value) => value is double n ? (Math.Floor(Math.Round(10 * n, 9)) / 10).ToString("N1") : "—";
         summary.Rows.Clear();
+        AnalysisPresentation.Publish(this, betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람",
+            ("탑승인원 (인)", result.Load.Persons.ToString()), ("탑승 서비스수준", result.Load.Los ?? "—"),
+            ("유효 배차간격 (분)", Display(result.EffectiveHeadway)), ("배차간격 서비스수준", result.HeadwayLos ?? "—"),
+            ("정류장 용량 (대/시)", Display(result.StopCapacity)));
         summary.Rows.Add("대상 정류장", result.TargetStop?.ToString() ?? "직접 입력", "", "");
         summary.Rows.Add("탑승인원", result.Load.Persons, "인", result.Load.Los ?? "—");
         summary.Rows.Add("좌석당 탑승인원", Display(result.Load.PersonsPerSeat), "인/좌석", "");
