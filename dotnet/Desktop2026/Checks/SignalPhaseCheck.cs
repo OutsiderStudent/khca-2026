@@ -307,10 +307,19 @@ internal static class SignalPhaseCheck
             var five = SignalFiles.Read(fiveLegFile);
             var fivePhases = Field<DataGridView>("fivePhases");
             var fiveCards = Field<PhaseCardStrip>("fiveCards");
+            // 5·6 legs use the same main tabs as 3·4 legs (user decision 2026-12-01).
             var importedPage = Field<TabPage>("importedPage");
             tabs.SelectedTab = importedPage;
-            var sections = Descendants(importedPage).OfType<TabControl>().First();
-            sections.SelectedTab = sections.TabPages.Cast<TabPage>().First(page => page.Text == "현시 시간·이동");
+            Pump();
+            var legTabs = Field<TabControl>("fiveLegTabs");
+            Check(tabs.TabPages.Cast<TabPage>().Select(page => page.Text).SequenceEqual(["기본 정보", "접근로·차로", "현시 시간·이동", "교통량·기타", "분석 결과"]) &&
+                    legTabs.TabPages.Count == five.FiveLegGeometry!.Legs.Count + 1,
+                $"5·6지 탭 {string.Join("/", tabs.TabPages.Cast<TabPage>().Select(page => page.Text))} · 갈래 탭 {string.Join("/", legTabs.TabPages.Cast<TabPage>().Select(page => page.Text))}");
+            Save(window, folder, "phase-6-five-leg-lanes-1280");
+            tabs.SelectedTab = Field<TabPage>("fiveTrafficPage");
+            Pump();
+            Save(window, folder, "phase-6-five-leg-traffic-1280");
+            tabs.SelectedTab = Field<TabPage>("fivePhasePage");
             Pump();
             Check(fiveCards.CardCount == fivePhases.Rows.Count && fivePhases.Rows.Count > 0,
                 $"5·6지 현시 {fivePhases.Rows.Count}행 · 카드 {fiveCards.CardCount}개 (파일 현시 {five.Stages.Count})");

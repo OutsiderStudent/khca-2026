@@ -445,10 +445,7 @@ internal sealed partial class SignalWindow
         if (fiveLegTemplate is not null)
         {
             if (index >= fivePhases.Rows.Count) return;
-            tabs.SelectedTab = importedPage;
-            if (DescendantsOf(importedPage).OfType<TabControl>().FirstOrDefault() is { } sections &&
-                sections.TabPages.Cast<TabPage>().FirstOrDefault(page => page.Text == "현시 시간·이동") is { } phasePageOfFive)
-                sections.SelectedTab = phasePageOfFive;
+            tabs.SelectedTab = fivePhasePage;
             fivePhases.CurrentCell = fivePhases[Math.Min(column, fivePhases.ColumnCount - 1), index];
             fivePhases.Focus();
             return;

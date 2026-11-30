@@ -39,6 +39,8 @@ internal sealed partial class SignalWindow
             foreach (var page in new[] { lanePage, trafficPage, phasePage }) tabs.TabPages.Remove(page);
             tabs.TabPages.Insert(1, importedPage);
         }
+        refreshFiveTabs = null;
+        selectFiveLeg = null;
         while (importedPage.Controls.Count > 0) importedPage.Controls[0].Dispose();
         var geometry = input.FiveLegGeometry!;
         fiveGuidePaths = geometry.GuidePaths;
@@ -277,7 +279,8 @@ internal sealed partial class SignalWindow
         fiveSketch.LaneSelected += (direction, index) =>
         {
             if (FindLane(direction, index) is not { } row || !fiveLanes.EndEdit()) return;
-            sections.SelectedTab = multiLanePage;
+            if (row.Tag is int leg) selectFiveLeg?.Invoke(leg);
+            if (!row.Visible) row.Visible = true;
             fiveLanes.CurrentCell = row.Cells[2];
             fiveLanes.Focus();
         };
@@ -288,7 +291,8 @@ internal sealed partial class SignalWindow
         {
             // Clicking a leg opens its lanes, as in the 2013 drawing.
             if (FindLane(direction, 0) is not { } row || !fiveLanes.EndEdit()) return;
-            sections.SelectedTab = multiLanePage;
+            if (row.Tag is int leg) selectFiveLeg?.Invoke(leg);
+            if (!row.Visible) row.Visible = true;
             fiveLanes.CurrentCell = row.Cells[2];
         };
         var guidePage = new TabPage("차로별 유도선");
@@ -399,7 +403,7 @@ internal sealed partial class SignalWindow
                 if (row.Tag is SignalFileMovement move && move.To == LegId(road))
                     row.Cells[1].Value = $"갈래 {move.To} · {Cell(road, 2)}";
         };
-        importedPage.Controls.Add(sections);
+        ArrangeFiveLegPages(sections, geometry, lanesBar);
         RefreshFiveLegViews();
     }
 
@@ -564,6 +568,7 @@ internal sealed partial class SignalWindow
         }
         fiveSketch.Invalidate();
         fivePhaseSketch.Invalidate();
+        refreshFiveTabs?.Invoke();
     }
 
     private PhaseCardStrip.Content FivePhaseCard(int index)

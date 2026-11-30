@@ -1104,6 +1104,8 @@ internal sealed partial class SignalWindow : Form
             if (tabs.TabPages.Contains(importedPage))
             {
                 tabs.TabPages.Remove(importedPage);
+                tabs.TabPages.Remove(fivePhasePage);
+                tabs.TabPages.Remove(fiveTrafficPage);
                 foreach (var page in new[] { lanePage, phasePage, trafficPage }) tabs.TabPages.Insert(tabs.TabPages.Count - 1, page);
             }
             legacyBusApproaches = input.Approaches.Where(a => a.LegacyRightBusLane).Select(a => a.Direction).ToHashSet();
