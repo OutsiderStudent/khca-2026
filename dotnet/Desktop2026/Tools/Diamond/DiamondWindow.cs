@@ -29,7 +29,6 @@ internal sealed class DiamondWindow : Form
     private readonly Label resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
     private readonly Label independentSources = new() { AutoSize = true, Padding = new Padding(6) };
     private string? path;
-    private bool editingBetaTimings;
     private IReadOnlyList<DiamondSignal> inactiveTimings = [];
     private SignalInput? westSignal;
     private SignalInput? eastSignal;
@@ -50,7 +49,7 @@ internal sealed class DiamondWindow : Form
         Command("파일 열기", () => Open());
         Command("저장", Save);
         Command("KHCS 파일 내보내기", ExportKhcs);
-        Command("차로군 갱신", () => { editingBetaTimings = false; RefreshTimings(); });
+        Command("차로군 갱신", RefreshTimings);
         toolbar.Items.Add(calculate);
         Command("예제 1", () => LoadInput(DiamondExamples.Load(1)));
         Command("예제 2", () => LoadInput(DiamondExamples.Load(2)));
@@ -227,7 +226,6 @@ internal sealed class DiamondWindow : Form
         useOriginDestination.Checked = input.OriginDestinationDemand is not null;
         originDestination.Columns[2].ReadOnly = !useOriginDestination.Checked;
         UpdateConvertedTraffic();
-        editingBetaTimings = false;
         FillTimings(input);
         output.Rows.Clear();
         AnalysisPresentation.Clear(this);
@@ -321,7 +319,7 @@ internal sealed class DiamondWindow : Form
 
     private void FillTimings(DiamondInput input)
     {
-        var groups = editingBetaTimings ? DiamondAnalysis.BetaComparisonLaneGroups(input) : DiamondAnalysis.LaneGroups(input);
+        var groups = DiamondAnalysis.LaneGroups(input);
         var saved = input.Signals.ToDictionary(row => (row.Leg, row.Group));
         timings.Rows.Clear();
         foreach (var group in groups)
@@ -337,11 +335,11 @@ internal sealed class DiamondWindow : Form
 
     private void RefreshTimings() => FillTimings(ReadInput());
 
-    private void Run(bool betaComparison = false)
+    private void Run()
     {
         var linkLength = FieldValue("length");
         static string Show(double? value) => value is double number ? (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1") : "—";
-        if (!betaComparison && DiamondAnalysis.RequiresIndependentAnalysis(linkLength))
+        if (DiamondAnalysis.RequiresIndependentAnalysis(linkLength))
         {
             var independent = DiamondAnalysis.CalculateIndependent(new()
             {
@@ -362,9 +360,9 @@ internal sealed class DiamondWindow : Form
             return;
         }
         var input = ReadInput();
-        var result = betaComparison ? DiamondAnalysis.CalculateBetaComparison(input) : DiamondAnalysis.Calculate(input);
+        var result = DiamondAnalysis.Calculate(input);
         independentResults.Rows.Clear();
-        var basis = betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람";
+        const string basis = "2026 도로용량편람";
         resultSummary.Text = $"{basis}  ·  기종점 보정교통량 {Show(result.Demand)}대/시    평균제어지체 {Show(result.Delay)}초/대    서비스수준 {result.Los}    최대 포화도 {result.MaximumSaturation:N2}";
         AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", Show(result.Demand)), ("평균제어지체 (초/대)", Show(result.Delay)),
             ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N2")));

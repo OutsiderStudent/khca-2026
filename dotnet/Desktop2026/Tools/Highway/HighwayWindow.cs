@@ -36,7 +36,6 @@ internal sealed class HighwayWindow : Form
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
-    private readonly ToolStripButton betaBoundary = new("KHCS 베타 경계 비교");
     private readonly Panel metrics = new() { AutoSize = true, Dock = DockStyle.Top };
     private readonly DataGridView detail = ResultGrid(), forecast = ResultGrid();
 
@@ -99,7 +98,6 @@ internal sealed class HighwayWindow : Form
             })),
             new ToolStripSeparator(), examples, calculate, export]);
         export.Click += (_, _) => Export();
-        betaBoundary.Click += (_, _) => RunAnalysis(betaComparison: true);
 
         plan = new HighwayPlan(ReadInput) { Dock = DockStyle.Fill, Height = 185, TabStop = false };
         tabs.TabPages.Add(new TabPage("입력") { Controls = { BuildInput() } });
@@ -320,12 +318,10 @@ internal sealed class HighwayWindow : Form
             metrics.Controls.Add(new Label { Dock = DockStyle.Top, AutoSize = true, Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다." });
     }
 
-    private void Run() => RunAnalysis(betaComparison: false);
-
-    private void RunAnalysis(bool betaComparison) => Guard(() =>
+    private void Run() => Guard(() =>
     {
         var input = ReadInput();
-        var calculated = betaComparison ? HighwayAnalysis.CalculateBetaBoundaryComparison(input) : HighwayAnalysis.Calculate(input);
+        var calculated = HighwayAnalysis.Calculate(input);
         foreach (Control card in metrics.Controls.Cast<Control>().ToArray()) card.Dispose();
         result = calculated;
         var summary = Summary(calculated).Select(metric =>
@@ -339,7 +335,7 @@ internal sealed class HighwayWindow : Form
         }
         else metrics.Controls.Add(AnalysisPresentation.Cards(summary));
         AnalysisPresentation.Set(this, calculated.Design is null ? calculated.Grade : null,
-            betaComparison ? "KHCS 베타 경계 비교" : "2026 도로용량편람",
+            "2026 도로용량편람",
             calculated.Design is null ? [.. summary, ("교통량 대 용량비 (v/c)", Factor(calculated.VolumeCapacityRatio))] : summary);
 
         detail.Rows.Clear();
@@ -353,7 +349,7 @@ internal sealed class HighwayWindow : Form
         designPlan.Visible = calculated.Design?.RequiredLanes is <= 8;
         designPlan.Invalidate();
         export.Enabled = true;
-        var basis = betaComparison ? "KHCS 베타 경계 비교" : ModeLabels[(int)Mode];
+        var basis = ModeLabels[(int)Mode];
         UpdateTitle(calculated.CapacityExceeded || calculated.Planning?.Future.CapacityExceeded == true
             ? $"{basis} 완료 · 용량을 초과한 시점의 밀도는 등급 경계인 28.0 초과로 표시합니다." : $"{basis} 완료");
     });
@@ -409,7 +405,7 @@ internal sealed class HighwayWindow : Form
 
     private static IEnumerable<(string Label, string Value, string Unit)> ResultRows(HighwayResult value)
     {
-        yield return ("계산 기준", value.BetaBoundaryComparison ? "KHCS 베타 경계 비교" : "2026 도로용량편람", "");
+        yield return ("계산 기준", "2026 도로용량편람", "");
         if (value.Design is { } design)
         {
             yield return ("첨두설계시간 교통량 (PDDHV)", Display(value.PeakFlow), "대/시 · 식 2-6");

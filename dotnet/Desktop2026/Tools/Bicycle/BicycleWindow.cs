@@ -333,14 +333,14 @@ internal sealed class BicycleWindow : Form
         diagram.Bicycle(kind, count, selected?.Index ?? -1);
     }
 
-    private void Run(bool compareWithBeta = false)
+    private void Run()
     {
         var input = ReadInput();
-        var result = compareWithBeta ? BicycleAnalysis.CalculateBetaComparison(input) : BicycleAnalysis.Calculate(input);
+        var result = BicycleAnalysis.Calculate(input);
         resultGrid.Rows.Clear();
         AnalysisPresentation.Clear(this);
         resultGrid.Rows.Add("서비스수준", result.Los, "");
-        resultGrid.Rows.Add("계산 기준", compareWithBeta ? "KHCS 베타 비교" : "2026 도로용량편람", "");
+        resultGrid.Rows.Add("계산 기준", "2026 도로용량편람", "");
         void Row(string caption, double? value, string unit, int digits = 1)
         {
             if (value is not double n) return;
@@ -352,22 +352,6 @@ internal sealed class BicycleWindow : Form
         Row("속도비", result.Ratio, "통행속도 / 자유속도", 3);
         Row("실질 유효폭", result.Width, "m");
         Row("총 통행시간", result.TravelTime, "초");
-        if (compareWithBeta && input.Mode == BicycleMode.Basic)
-        {
-            var applied = BicycleAnalysis.BetaBasicGeometry(input);
-            if (applied.Width != input.Width) Row("베타 적용 노면폭", applied.Width, "m", 2);
-            if (applied.LeftClearance != input.LeftClearance) Row("베타 적용 좌측 여유폭", applied.LeftClearance, "m", 2);
-            if (applied.RightClearance != input.RightClearance) Row("베타 적용 우측 여유폭", applied.RightClearance, "m", 2);
-            if (applied.LeftObstacleDistance != input.LeftObstacleDistance) Row("베타 적용 좌측 장애물 거리", applied.LeftObstacleDistance, "m", 2);
-            if (applied.RightObstacleDistance != input.RightObstacleDistance) Row("베타 적용 우측 장애물 거리", applied.RightObstacleDistance, "m", 2);
-        }
-        if (compareWithBeta && input.Mode == BicycleMode.Urban)
-        {
-            var applied = BicycleAnalysis.BetaUrbanDefaults(input);
-            if (applied.Width != input.Width) Row("베타 적용 기본 폭", applied.Width, "m", 2);
-            if (applied.Bikes != input.Bikes) Row("베타 적용 기본 일반자전거 교통량", applied.Bikes, "대/시");
-            if (applied.Pmd != input.Pmd) Row("베타 적용 기본 전동PMD 교통량", applied.Pmd, "대/시");
-        }
         if (result.Signals is { } intersections)
             for (var i = 0; i < intersections.Count; i++)
             {
@@ -398,22 +382,14 @@ internal sealed class BicycleWindow : Form
                 Row($"{(flow.Direction == 1 ? "분석방향" : "반대방향")} {(flow.Mode == 0 ? "일반자전거" : "전동PMD")} 통행속도", flow.Speed, "km/h");
         tabs.SelectedIndex = 4;
         var notices = new List<string>();
-        if (compareWithBeta) notices.Add("KHCS 베타 비교 완료");
         if (result.UsesDefaultSpeedRatio)
             notices.Add("분석 방향에서 속도비를 산정할 수 없어 KHCS 베타의 기본값 1.0과 서비스수준 A를 표시했습니다.");
-        if (compareWithBeta && input.Mode == BicycleMode.Basic &&
-            input.Forward.Concat(input.TwoWay ? input.Reverse : []).Any(flow =>
-                flow.Mean is < 0 or > 25 || flow.Deviation is < 0 or > 25 || flow.Volume is < 0 or > 9999))
-            notices.Add("표 14-5의 속도·표준편차·교통량 범위를 벗어난 입력이 있습니다.");
-        if (compareWithBeta && input.Mode == BicycleMode.Urban &&
-            input.Segments.Any(segment => segment.Length is < 0 or > 9999 || segment.Speed is < 0 or > 9999))
-            notices.Add("표 14-23의 길이·속도 범위를 벗어난 부분 구간이 있습니다.");
-        if (!compareWithBeta && input.Mode != BicycleMode.Basic &&
+        if (input.Mode != BicycleMode.Basic &&
             input.Signals.Any(signal => signal.Cycle > 300 || signal.Green > 100))
             notices.Add($"표 {(input.Mode == BicycleMode.Signal ? "14-19" : "14-24")}의 신호시간 범위를 초과한 입력에 식 14-26을 적용했습니다.");
         if (result.Signals?.Any(signal => signal.Capacity <= 0 || signal.Demand > signal.Capacity) == true)
             notices.Add("용량이 없거나 수요가 용량을 초과하는 교차로가 있습니다.");
-        AnalysisPresentation.Publish(this, compareWithBeta ? "KHCS 베타 비교" : "2026 도로용량편람", resultGrid);
+        AnalysisPresentation.Publish(this, "2026 도로용량편람", resultGrid);
         status.Text = notices.Count > 0 ? string.Join(" · ", notices) : "분석 완료";
     }
 

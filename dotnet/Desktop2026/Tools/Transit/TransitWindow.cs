@@ -327,13 +327,13 @@ internal sealed class TransitWindow : Form
         else diagram.Transit();
     }
 
-    private void Run(bool betaComparison = false)
+    private void Run()
     {
         var input = ReadInput();
-        var result = betaComparison ? TransitAnalysis.CalculateBetaComparison(input) : TransitAnalysis.Calculate(input);
+        var result = TransitAnalysis.Calculate(input);
         static string Display(double? value) => value is double n ? (Math.Floor(Math.Round(10 * n, 9)) / 10).ToString("N1") : "—";
         summary.Rows.Clear();
-        AnalysisPresentation.Publish(this, betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람",
+        AnalysisPresentation.Publish(this, "2026 도로용량편람",
             ("탑승인원 (인)", result.Load.Persons.ToString()), ("탑승 서비스수준", result.Load.Los ?? "—"),
             ("유효 배차간격 (분)", Display(result.EffectiveHeadway)), ("배차간격 서비스수준", result.HeadwayLos ?? "—"),
             ("정류장 용량 (대/시)", Display(result.StopCapacity)));
@@ -343,20 +343,19 @@ internal sealed class TransitWindow : Form
         summary.Rows.Add("1인당 점유면적", Display(result.Load.AreaPerPerson), "㎡/인", "");
         summary.Rows.Add("유효 배차간격", Display(result.EffectiveHeadway), "분", result.HeadwayLos ?? "—");
         summary.Rows.Add("일 운행시간", Display(result.Hours), "시간", result.HoursLos ?? "—");
-        if (betaComparison) summary.Rows.Add("운행간격·시간 종합", "", "", result.CombinedOperationLos ?? "—");
         summary.Rows.Add("정차시간", Display(result.Dwell), "초", "");
         summary.Rows.Add("소거시간", Display(result.Clearance), "초", "");
         summary.Rows.Add("정차면 수", result.Berths, "면", "");
         summary.Rows.Add("정차면 용량", Display(result.BerthCapacity), "대/시", "");
         summary.Rows.Add("정류장 용량", Display(result.StopCapacity), "대/시", "");
         summary.Rows.Add("사람 용량", Display(result.PersonCapacity), "인/시", "");
-        summary.Rows.Add("계산 기준", betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람", "", "");
+        summary.Rows.Add("계산 기준", "2026 도로용량편람", "", "");
         stopResults.Rows.Clear();
         foreach (var item in result.Stops)
             stopResults.Rows.Add(item.Number, item.Stop.Name, item.Stop.Boarding, item.Stop.Alighting, item.Load.Persons,
                 Display(item.Dwell), Display(item.Load.AreaPerPerson), item.Load.Los ?? "—");
         tabs.SelectedIndex = 3;
-        status.Text = result.Notices.Count == 0 ? betaComparison ? "KHCS 베타 비교 완료" : "분석 완료" : string.Join(" ", result.Notices);
+        status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }
 
     internal void Open(string? requested = null) => Guard(() =>

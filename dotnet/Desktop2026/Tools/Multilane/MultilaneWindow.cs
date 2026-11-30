@@ -28,7 +28,6 @@ internal sealed class MultilaneWindow : Form
     private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
-    private readonly ToolStripButton beta = new("KHCS 베타 대조");
     private readonly Label classification = new() { AutoSize = true, Padding = new Padding(6) };
     private readonly Label notes = new() { AutoSize = true, Padding = new Padding(6) };
     private readonly MultilaneSketch sketch;
@@ -60,8 +59,6 @@ internal sealed class MultilaneWindow : Form
         };
         var run = Command("분석 실행", () => Run());
         run.ToolTipText = "F5";
-        beta.ToolTipText = "운영분석 및 계획·설계의 KHCS 2026 베타 결과를 대조합니다.";
-        beta.Click += (_, _) => Run(betaComparison: true);
         var examples = new ToolStripDropDownButton("편람 예제");
         foreach (var n in Enumerable.Range(1, 4))
         {
@@ -285,17 +282,17 @@ internal sealed class MultilaneWindow : Form
         sketch.Invalidate();
     }
 
-    private void Run(bool betaComparison = false) => Guard(() =>
+    private void Run() => Guard(() =>
     {
         var input = ReadInput();
-        var evaluated = betaComparison ? MultilaneAnalysis.CalculateBetaComparison(input) : MultilaneAnalysis.Calculate(input);
+        var evaluated = MultilaneAnalysis.Calculate(input);
         result = evaluated;
         ClearCards();
         foreach (var (label, value) in Summary(evaluated))
             cards.Controls.Add(new GroupBox { Text = label, Width = 185, Height = 58,
                 Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
                     Font = new Font(Font.FontFamily, 14, FontStyle.Bold) } } });
-        AnalysisPresentation.Publish(this, betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람", Summary(evaluated).ToArray());
+        AnalysisPresentation.Publish(this, "2026 도로용량편람", Summary(evaluated).ToArray());
         output.Rows.Clear();
         output.Columns.Clear();
         AddColumns(output, Headers(evaluated));
@@ -303,8 +300,7 @@ internal sealed class MultilaneWindow : Form
         notes.Text = string.Join(Environment.NewLine, evaluated.Warnings);
         tabs.SelectedTab = outputPage;
         export.Enabled = true;
-        SetStatus(betaComparison ? "KHCS 베타 대조 계산 완료" :
-            evaluated.Warnings.Count == 0 ? "분석 완료" : "분석 완료 · 검토 사항을 확인하세요.");
+        SetStatus(evaluated.Warnings.Count == 0 ? "분석 완료" : "분석 완료 · 검토 사항을 확인하세요.");
     });
 
     private static IEnumerable<(string Label, string Value)> Summary(MultilaneResult value)
@@ -321,9 +317,7 @@ internal sealed class MultilaneWindow : Form
         else
         {
             var traffic = value.Rows.Select(row => row.Segment.Volume).ToArray();
-            var trafficLabel = value.IsBetaComparison && value.Type == MultilaneType.TypeI
-                ? "대표 편도 교통량 (대/시)" : "소구간 편도 교통량 (대/시)";
-            yield return (trafficLabel, traffic.Min() == traffic.Max() ? Display((double)traffic[0]) :
+            yield return ("소구간 편도 교통량 (대/시)", traffic.Min() == traffic.Max() ? Display((double)traffic[0]) :
                 $"{Display((double)traffic.Min())}–{Display((double)traffic.Max())}");
             yield return value.Type == MultilaneType.TypeI ? ("밀도 (승용차/km/차로)", Display(value.Density)) :
                 ("평균 통행속도 (km/h)", Display(value.Speed));

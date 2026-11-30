@@ -351,14 +351,13 @@ internal sealed class PedestrianWindow : Form
         diagram.Pedestrian(kind);
     }
 
-    private void Run(bool betaComparison = false)
+    private void Run()
     {
         results.Rows.Clear();
         AnalysisPresentation.Clear(this);
         status.Text = "분석 결과 없음 · 입력을 확인하세요.";
         var input = ReadInput();
-        var result = !betaComparison ? PedestrianAnalysis.Calculate(input) : input.Mode == PedestrianMode.Design
-            ? PedestrianAnalysis.CalculateBetaDesign(input) : PedestrianAnalysis.CalculateBetaOperation(input);
+        var result = PedestrianAnalysis.Calculate(input);
         results.Rows.Add(input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준", result.Los, "");
         void Row(string label, double? value, string unit)
         {
@@ -382,15 +381,13 @@ internal sealed class PedestrianWindow : Form
         Row("대기공간 면적", result.Area, "㎡");
         Row("최소 실제폭", result.RequiredWidth, "m");
         Row("계산 대기공간 면적", result.RequiredArea, "㎡");
-        if (result.RecommendedArea is double recommended && result.RequiredArea is double calculated && (betaComparison || recommended - calculated > 1e-9))
+        if (result.RecommendedArea is double recommended && result.RequiredArea is double calculated && recommended - calculated > 1e-9)
             Row("설계 면적 (0.1㎡ 단위)", recommended, "㎡");
-        var betaLabel = input.Mode == PedestrianMode.Design ? "KHCS 베타 설계 비교" : "KHCS 베타 운영 비교";
-        if (betaComparison) results.Rows.Add("계산 기준", betaLabel, "");
         tabs.SelectedTab = resultTab;
-        AnalysisPresentation.Publish(this, betaComparison ? betaLabel : "2026 도로용량편람", results);
+        AnalysisPresentation.Publish(this, "2026 도로용량편람", results);
         status.Text = input.Facility == PedestrianFacility.Walkway && input.Mode == PedestrianMode.Operation && input.WalkingSpeed == 0
             ? "보행속도 미입력으로 표 13-1의 서비스수준별 기준값을 표시했습니다."
-            : betaComparison ? $"{betaLabel} 완료" : "분석 완료";
+            : "분석 완료";
     }
 
     internal void Open(string? requested = null) => Guard(() =>

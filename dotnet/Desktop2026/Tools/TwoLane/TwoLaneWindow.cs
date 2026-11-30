@@ -31,7 +31,6 @@ internal sealed class TwoLaneWindow : Form
     private readonly Button truckProfileButton = new() { Text = "편집", AutoSize = true };
     private IReadOnlyList<TwoLaneTruckSpeedPoint>? truckSpeedProfile;
     private readonly NumericUpDown truckDownstreamGrade = new() { Minimum = -100, Maximum = 100, DecimalPlaces = 2, Increment = .1m };
-    private readonly ToolStripButton beta = new("KHCS 베타 대조");
     private readonly ToolStripButton khcsExport;
     private readonly GroupBox operating, planning, climbing, grade;
     private readonly TableLayoutPanel results = Stack();
@@ -52,8 +51,6 @@ internal sealed class TwoLaneWindow : Form
 
         var run = Command("분석 실행", () => Run());
         run.ToolTipText = "F5";
-        beta.ToolTipText = "KHCS 2026 베타의 운영·계획 결과와 오르막차로 검토 기준을 대조합니다.";
-        beta.Click += (_, _) => Run(betaComparison: true);
         var examples = new ToolStripDropDownButton("편람 예제");
         foreach (var number in Enumerable.Range(1, 7))
         {
@@ -285,19 +282,18 @@ internal sealed class TwoLaneWindow : Form
         results.Controls.Add(Note("입력값을 확인하고 분석 실행(F5)을 누르세요."));
     }
 
-    private void Run(bool betaComparison = false) => Guard(() =>
+    private void Run() => Guard(() =>
     {
         var input = ReadInput();
-        var result = betaComparison ? TwoLaneAnalysis.CalculateBetaComparison(input) : TwoLaneAnalysis.Calculate(input);
+        var result = TwoLaneAnalysis.Calculate(input);
         while (results.Controls.Count > 0) results.Controls[0].Dispose();
         var plan = input.Mode == TwoLaneMode.Planning;
-        var flatBeta = betaComparison && !plan && !input.Grade;
         string Effect(double? value, string unit) => value is null ? "—" : $"{Display(value)} {unit}";
         var effectLabel = input.Grade ? "추정 평균 오르막속도"
-            : flatBeta ? "첨두 환산 교통류율 (대/시/차로)" : "추정 지체차량비율";
+            : "추정 지체차량비율";
         var effectValue = input.Grade
             ? result.Los == "F" ? "< 40 km/h" : result.Los == "A" ? "≥ 60 km/h" : Effect(result.UphillSpeed, "km/h")
-            : flatBeta ? Display(result.PeakFlow) : Effect(result.DelayedPercent, "%");
+            : Effect(result.DelayedPercent, "%");
         string[] summaryHeaders = plan
             ? ["계획 교통량 (대/일)", "첨두 설계시간 교통량 (대/시)", "목표 서비스수준", "검토 차로 수 (편도)"]
             : ["일방향 교통량 (대/시)", effectLabel, "서비스수준", "용량 (대/시/차로)"];
@@ -305,24 +301,21 @@ internal sealed class TwoLaneWindow : Form
             ? [Display(input.Aadt), Display(result.Rows[input.Target].DesignFlow), result.Rows[input.Target].Los, result.Lanes!.Value.ToString()]
             : [input.Volume > 0 ? Display(input.Volume) : "—", effectValue, result.Los ?? "—", Display(result.Capacity)];
         csv = [[input.Name, input.Route, input.Direction], summaryHeaders, summary];
-        results.Controls.Add(ResultTable(betaComparison ? "KHCS 베타 대조 요약" : "분석 요약", summaryHeaders, [summary]));
-        AnalysisPresentation.Publish(this, betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람", summaryHeaders.Zip(summary).ToArray());
+        results.Controls.Add(ResultTable("분석 요약", summaryHeaders, [summary]));
+        AnalysisPresentation.Publish(this, "2026 도로용량편람", summaryHeaders.Zip(summary).ToArray());
         var phfLabel = $"PHF {(result.Phf > 0 ? result.Phf.Value.ToString("F2") : "—")}";
         string[] metrics = plan
             ? [$"편도 {result.Lanes}차로 검토", result.NeedsFourLaneReview ? "4차로 확장 검토 · 상세 차로 수는 제6장 절차로 검토하세요." : "편도 1차로로 목표 수준 충족"]
-            : flatBeta ? [phfLabel]
             : [$"첨두 환산 교통류율 {Effect(result.PeakFlow, "대/시")}", phfLabel,
                 $"환산 기준 {result.Rows[input.Target].Los}의 양방향 최대 시간교통량 {Effect(result.BothDirectionsHourly, "대/시")}"];
         results.Controls.Add(Note(string.Join("  ·  ", metrics)));
         csv.Add(metrics);
         string[] tableHeaders = plan
             ? ["서비스수준", "서비스 교통량 (대/시/차로)", "PHF", "설계 교통량 (대/시)", "필요 차로 수 (편도)", "참고 AADT 한계 (대/일)"]
-            : flatBeta ? ["서비스수준", "서비스 교통량 (대/시/차로)", "기준 V/c"]
             : ["서비스수준", "서비스 교통량 (대/시/차로)", "최대 시간교통량 (대/시)", "기준 V/c", "기준 속도 (km/h)"];
         var rows = result.Rows.Select(row => plan
             ? new[] { row.Los, Display(row.Flow), row.DesignPhf!.Value.ToString("F2"), Display(row.DesignFlow),
                 row.Lanes!.Value.ToString("F2"), Display(row.MaximumAadt) }
-            : flatBeta ? new[] { row.Los, Display(row.Flow), row.Vc.ToString("F3") }
             : new[] { row.Los, Display(row.Flow), Display(row.Hourly), row.Vc.ToString("F3"), Display(row.Speed) }).ToArray();
         results.Controls.Add(ResultTable("서비스수준별 기준", tableHeaders, rows));
         csv.Add(tableHeaders);
@@ -335,36 +328,13 @@ internal sealed class TwoLaneWindow : Form
         if (result.EquivalentGrade is { } equivalent)
             Detail("복합 상향 경사", $"{input.GradeSegments!.Count}구간 · 합계 {equivalent.LengthM:0.###}m · 길이 가중평균 {equivalent.SlopePercent:0.###}%");
         Detail("보정계수", $"차로폭·측방여유폭 {result.WidthFactor:F3}  ·  중차량 {result.HeavyFactor:F3}  ·  소형 / 중형 / 대형 환산계수 {result.SmallPce:F3} / {result.MediumPce:F3} / {result.LargePce:F3}");
-        if (flatBeta)
-            Detail("계산 기준", "KHCS 2026 베타 · 첨두 환산 교통류율과 서비스 교통량을 비교해 서비스수준을 판정합니다.");
-        if (betaComparison && plan)
-        {
-            Detail("계산 기준", "KHCS 2026 베타 · 설계 서비스수준의 필요 차로 수와 확장 기준의 도달 시기를 산정합니다.");
-            if (result.Lanes == 1 && result.NeedsFourLaneReview)
-                Detail("차로 수 경계", $"올림 전 편도 {result.Rows[input.Target].Lanes:R}차로 · 베타는 1을 초과하면 4차로 확장 검토로 판정합니다.");
-        }
-        if (betaComparison && input.Grade)
-        {
-            Detail("환산계수 적용 오르막속도", Effect(result.ReferenceSpeedForPce, "km/h"));
-            var comparisonSlope = result.EquivalentGrade is { } geometry ? (double)geometry.SlopePercent : input.Slope;
-            if (comparisonSlope < 2 || (result.EquivalentGrade is null && input.Length <= 0) || input.ReferenceSpeed < 40)
-                Detail("경사지 적용 범위", "편람 기본 분석에는 경사도 2% 이상, 경사 길이 0m 초과, 평균 오르막 기준속도 40km/h 이상이 필요합니다.");
-            if (result.Los == "F") Detail("베타 원시값", $"오르막속도 {Effect(result.UphillSpeed, "km/h")} · 화면 표기 < 40 km/h");
-        }
-        if (betaComparison && input.Mode == TwoLaneMode.ClimbingLane)
-            Detail("오르막차로", result.ClimbingLaneReview
-                ? $"베타 경사지 운영 LOS {result.Los} · 설치 검토 대상입니다. 길이는 편람 분석에서 산정합니다."
-                : $"베타 경사지 운영 LOS {result.Los} · 설치 검토 기준 미달입니다.");
         if (result.BeyondGradeCapacityTable)
             Detail("경사 길이", "표 7-6에 제시된 길이 범위를 넘어 해당 경사의 마지막 V/c 구간을 적용했습니다.");
         if (!input.Grade && !plan && result.DelayedPercent.HasValue)
             Detail("지체차량비율", "식 7-1 추정값입니다. 서비스수준은 첨두 환산 교통류율과 서비스 교통량을 비교해 판정합니다.");
         if (result.ExpansionYears.HasValue)
             Detail("확장 시기", $"한계 도달 {Effect(result.ExpansionYears, "년 후")}  ·  " +
-                (betaComparison ? $"착수까지 {Effect(result.ConstructionStartYears, "년")}"
-                    : result.ConstructionStartYears <= 0 ? "즉시 착수 검토" : $"착수까지 최대 {Effect(result.ConstructionStartYears, "년")}"));
-        else if (betaComparison && plan && input.GrowthPercent > 0 && input.CurrentVolume >= result.Rows[input.ExpansionTarget].Flow)
-            Detail("확장 시기", "현재 교통량이 확장 기준 서비스 교통량에 도달했습니다.");
+                (result.ConstructionStartYears <= 0 ? "즉시 착수 검토" : $"착수까지 최대 {Effect(result.ConstructionStartYears, "년")}"));
         if (result.Climbing is { } climb)
         {
             var usesProfile = climb.UsedSpeedProfileFallback || !input.UseAppendixTruckCurves && input.TruckSpeedProfile is { Count: > 0 };
@@ -440,7 +410,7 @@ internal sealed class TwoLaneWindow : Form
         }
         export.Enabled = true;
         pages.SelectedTab = outputPage;
-        SetStatus(betaComparison ? "KHCS 베타 대조 계산 완료" : "분석 완료");
+        SetStatus("분석 완료");
     });
 
     internal void Open(string? requested = null)

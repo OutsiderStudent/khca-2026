@@ -51,7 +51,6 @@ internal sealed partial class SignalWindow : Form
     private readonly TabPage importedPage = new("다갈래 교차로 입력");
     private readonly ToolStripDropDownButton optimizeButton = new("신호 최적화");
     private readonly ToolStripMenuItem optimizeDelay = new("지체 최소화");
-    private readonly ToolStripMenuItem optimizeRecordedTiming = new("KHCS 기종점 반영 고정 주기");
     private readonly ToolStripButton exportKhcs = new("KHCS 파일 내보내기");
     private SignalInput? fiveLegTemplate;
     private HashSet<SignalDirection> legacyBusApproaches = [];
@@ -80,7 +79,6 @@ internal sealed partial class SignalWindow : Form
     private readonly TableLayoutPanel resultLayout = Stack();
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
-    private readonly ToolStripButton betaRecordedBranches = new("KHCS 기종점 반영 비교");
     private readonly SignalPlanSketch sketch, phaseSketch;
     private readonly Panel timelineView = new() { AutoScroll = true, Dock = DockStyle.Fill, Margin = new Padding(0, 7, 0, 0) };
     private readonly SignalTimeline timeline = new() { Dock = DockStyle.Top };
@@ -106,11 +104,6 @@ internal sealed partial class SignalWindow : Form
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
         optimizeDelay.Click += (_, _) => Optimize();
         optimizeButton.DropDownItems.Add(optimizeDelay);
-        betaRecordedBranches.Click += (_, _) => Guard(() =>
-        {
-            var input = ReadInput();
-            ShowResult(input, SignalAnalysis.CalculateKhcsRecordedBranchComparison(input), khcsBetaComparison: true, recordedBranches: true);
-        });
         exportKhcs.Click += (_, _) => Guard(() =>
         {
             var input = ReadInput();
@@ -1064,8 +1057,6 @@ internal sealed partial class SignalWindow : Form
         {
             fiveLegTemplate = input.FiveLegGeometry is null ? null : input;
             optimizeDelay.Enabled = fiveLegTemplate is null;
-            betaRecordedBranches.Visible = input.FiveLegGeometry?.HasRecordedDemand(input.Approaches) == true;
-            optimizeRecordedTiming.Visible = betaRecordedBranches.Visible;
             unassignedQueues = input.Approaches.Where(a => a.UnassignedInitialQueue.HasValue)
                 .ToDictionary(a => a.Direction, a => a.UnassignedInitialQueue!.Value);
             rightGeometries = input.Approaches.Where(a => a.RightTiming?.Geometry is not null)
@@ -1173,14 +1164,7 @@ internal sealed partial class SignalWindow : Form
         ShowResult(input, SignalAnalysis.Calculate(input));
     });
 
-    private void RunKhcsBetaComparison() => Guard(() =>
-    {
-        var input = ReadInput();
-        ShowResult(input, SignalAnalysis.CalculateKhcsBetaComparison(input), khcsBetaComparison: true);
-    });
-
-    private void ShowResult(SignalInput input, SignalResult result, bool khcsBetaComparison = false, bool recordedBranches = false,
-        bool khcsTimingSummary = false)
+    private void ShowResult(SignalInput input, SignalResult result)
     {
         EmptyResults();
         csv = [[input.Name]];
@@ -1188,31 +1172,7 @@ internal sealed partial class SignalWindow : Form
             ("교통량 (대/시)", Display(result.Volume)), ("평균접근지체 (초/대)", Display(result.Delay)),
             ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", Display(result.Cycle))];
         resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()));
-        AnalysisPresentation.Set(this, result.Los, recordedBranches ? "KHCS 기종점 반영 비교" :
-            khcsBetaComparison ? "KHCS 베타 비교" : "2026 도로용량편람", metrics);
-        if (khcsBetaComparison)
-        {
-            var mode = khcsTimingSummary ? recordedBranches ? "KHCS 기종점 반영 고정 주기 최적화" : "KHCS 고정 주기 최적화" :
-                recordedBranches ? "KHCS 기종점 반영 비교" : "KHCS 베타 비교";
-            csv.Add(["산정 기준", mode]);
-            resultLayout.Controls.Add(Note(khcsTimingSummary ? $"{mode} · 방향별 접근지체 요약"
-                : recordedBranches ? "KHCS 기종점 반영 비교 · 현재 기종점 기록으로 계산"
-                : input.Approaches.Any(approach => approach.CombinedLeft) ? "KHCS 베타 비교 · 보호·비보호 겸용 좌회전"
-                : input.Approaches.Any(approach => approach.PermissiveLeft) ? "KHCS 베타 비교 · 비보호 좌회전"
-                : input.FiveLegGeometry is null ? "KHCS 베타 비교 · 3·4지 교차로"
-                    : "KHCS 베타 비교 · 5·6지 단독현시 · 파일을 열었을 때의 집계 교통량"));
-            if (input.Approaches.Any(approach => approach.GreenArrival == 0))
-                resultLayout.Controls.Add(Note("녹색신호 도착률을 0으로 입력한 접근로에는 KHCS 베타의 균일도착을 적용했습니다."));
-            foreach (var approach in result.Approaches)
-            {
-                var entered = input.Approaches.Single(a => a.Direction == approach.Direction).Right.Total;
-                var rightMovements = approach.Groups.SelectMany(g => g.RightTurn?.Movements ?? [])
-                    .Where(m => m.Turn == SignalTurn.Right && m.KhcsDisplayedCapacity > 0).ToArray();
-                if (entered > 0 && rightMovements.Length > 0 && rightMovements.All(m => m.Demand == 0))
-                    resultLayout.Controls.Add(Note($"{ApproachName(approach)} 우회전 입력 {Display(entered)}대/시 · KHCS 베타 배분 0.0pcph"));
-            }
-        }
-        else
+        AnalysisPresentation.Set(this, result.Los, "2026 도로용량편람", metrics);
         {
             const string mode = "2026 도로용량편람";
             csv.Add(["산정 기준", mode]);
@@ -1228,27 +1188,23 @@ internal sealed partial class SignalWindow : Form
             [[Display(result.Volume), Display(result.Delay), result.Los ?? "—", Display(result.Cycle)]]);
         AddResult("접근로별 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "승용차환산 용량 (pcph)"],
             result.Approaches.Select(a => new[] { ApproachName(a), Display(a.Volume), Display(a.Delay), a.Los ?? "—", Display(a.Capacity) }).ToArray());
-        if (!khcsBetaComparison && SignalAnalysis.HasSplitProtectedGreen(input))
+        if (SignalAnalysis.HasSplitProtectedGreen(input))
             resultLayout.Controls.Add(Note("분리 보호녹색은 구간마다 출발손실과 진입연장을 적용하고 각 적색의 대기를 반영합니다. KHCS 베타와 용량·지체가 다를 수 있습니다."));
-        if (!khcsBetaComparison && SignalAnalysis.HasSplitSharedArrival(input))
+        if (SignalAnalysis.HasSplitSharedArrival(input))
             resultLayout.Controls.Add(Note("분리된 공통 녹색에서 좌회전과 직진에 같은 도착률을 적용하고, 표시 녹색과 그 밖의 시간에 각각 일정한 간격으로 도착하는 것으로 계산합니다."));
-        else if (!khcsBetaComparison && SignalAnalysis.HasSplitThroughArrival(input))
+        else if (SignalAnalysis.HasSplitThroughArrival(input))
             resultLayout.Controls.Add(Note("직진 도착률은 표시 녹색과 그 밖의 시간에 각각 일정한 도착 간격을 적용합니다."));
         const SignalTurn leftThrough = SignalTurn.Left | SignalTurn.Through;
         const SignalTurn throughRight = SignalTurn.Through | SignalTurn.Right;
-        if (!khcsBetaComparison && input.Approaches.Any(approach =>
+        if (input.Approaches.Any(approach =>
             approach.Lanes.Count(lane => lane.Turns == leftThrough) > 1 &&
             approach.Lanes.All(lane => lane.Turns is SignalTurn.Left or SignalTurn.Through or leftThrough or SignalTurn.Right or throughRight) &&
             result.Approaches.Any(output => output.Direction == approach.Direction && output.LaneAllocation is not null)))
             resultLayout.Controls.Add(Note("복수 좌·직 공용차로의 평형 해가 여러 개이면 차로마다 좌회전 환산부하의 비율을 같게 배분합니다."));
         if (input.FiveLegGeometry is { } geometry && result.ImportedMovementResults is { } movements)
         {
-            if (khcsBetaComparison && !recordedBranches && geometry.Legs.Any(leg => !leg.HasExit))
-                resultLayout.Controls.Add(Note(geometry.Legs.Any(leg => leg.KhcsFilteredExitTurns != SignalTurn.None)
-                    ? "KHCS 베타가 저장하며 제외한 이동류를 반영했습니다."
-                    : "진출을 금지해도 KHCS 베타는 파일을 열 때 저장된 집계 교통량으로 계산합니다. 베타에서 다시 저장하면 교통량과 결과가 달라질 수 있습니다."));
-            if (!recordedBranches && geometry.HasRecordedDemand(input.Approaches)) resultLayout.Controls.Add(Note(BranchDemandNote));
-            if (!khcsBetaComparison && geometry.Phases.Any(phase => phase.BranchOnly != SignalThroughRoutes.None &&
+            if (geometry.HasRecordedDemand(input.Approaches)) resultLayout.Controls.Add(Note(BranchDemandNote));
+            if (geometry.Phases.Any(phase => phase.BranchOnly != SignalThroughRoutes.None &&
                 input.Approaches.Single(approach => approach.Direction == geometry.Legs.Single(leg => leg.Id == phase.From).Direction)
                     .BranchDemand is null))
                 resultLayout.Controls.Add(Note("분기 전용 현시를 편람 기준 용량에 반영하려면 해당 접근로에서 분기별 분석과 분기 수요를 지정하세요."));
@@ -1261,7 +1217,7 @@ internal sealed partial class SignalWindow : Form
             }).ToArray();
             if (upstreamValues.Length > 0)
                 AddResult("상류 포화도 직접 입력", ["접근로", "입력값", "증분지체 산정 적용값"], upstreamValues);
-            if (!khcsBetaComparison && geometry.Phases.Zip(input.Stages).Any(pair =>
+            if (geometry.Phases.Zip(input.Stages).Any(pair =>
                 (pair.Second.ThroughLeftWindow is not null || pair.Second.ThroughRightWindow is not null ||
                     pair.Second.AdditionalThroughLeftWindows is { Count: > 0 } || pair.Second.AdditionalThroughRightWindows is { Count: > 0 }) &&
                 geometry.Branches.Any(mark => mark.From == pair.First.From) &&
@@ -1407,41 +1363,20 @@ internal sealed partial class SignalWindow : Form
             var rightGroups = result.Approaches.SelectMany(approach => approach.Groups
                 .Where(group => group.RightTurn?.Dedicated == dedicated && group.Turns.HasFlag(SignalTurn.Through) == shared)
                 .Select(group => (Approach: approach, Right: group.RightTurn!))).ToArray();
-            var showKhcsCapacity = khcsBetaComparison && rightGroups.Any(group => group.Right.Movements.Any(m => m.KhcsDisplayedCapacity.HasValue));
-            var rightMovements = rightGroups.SelectMany(group => group.Right.Movements
+                        var rightMovements = rightGroups.SelectMany(group => group.Right.Movements
                 .Select(m => new[] { ApproachName(group.Approach), m.Name, Display(m.EffectiveGreen),
-                    Display(m.Demand), Display(m.Capacity), khcsBetaComparison || m.Demand > 0 ? Display(m.UniformDelay) : "—",
-                    khcsBetaComparison || m.Demand > 0 ? Display(m.AccessDelay) : "—", group.Right.ConditionLabel }
-                    .Concat(showKhcsCapacity ? [Display(m.KhcsDisplayedCapacity ?? m.Capacity)] : []).ToArray())).ToArray();
+                    Display(m.Demand), Display(m.Capacity), m.Demand > 0 ? Display(m.UniformDelay) : "—",
+                    m.Demand > 0 ? Display(m.AccessDelay) : "—", group.Right.ConditionLabel })).ToArray();
             if (rightMovements.Length > 0)
             {
                 AddResult(title,
                     ["접근로", "이동류", "유효 진입시간 (초)", "보정교통량 (pcph)", "용량 (pcph)", "균일지체 (초/대)",
-                        "접근지체 (초/대)", "산정 조건", ..(showKhcsCapacity ? new[] { "KHCS 표시 용량 (pcph)" } : [])], rightMovements);
-                if (dedicated && !khcsBetaComparison)
+                        "접근지체 (초/대)", "산정 조건"], rightMovements);
+                if (dedicated)
                     resultLayout.Controls.Add(Note("편람 식 8-5에 따라 우회전 적색 대기를 반영합니다. KHCS 베타와 지체가 다를 수 있습니다."));
-                if (showKhcsCapacity)
-                    resultLayout.Controls.Add(Note("차로군 지체 산정에 쓰는 용량과 KHCS 베타의 표시 용량입니다."));
                 else if (shared)
                     resultLayout.Controls.Add(Note("직·우 공용차로의 적색 우회전 용량은 편람 표 8-47·8-51·8-55~8-59에 따라 앞선 직진차량에 막히기 전 적색에 통과하는 교통량을 적용합니다. KHCS 베타에 표시되는 적색 우회전 용량과 다를 수 있습니다."));
             }
-        }
-        if (khcsBetaComparison)
-        {
-            var rightDelayComponents = result.Approaches.SelectMany(approach => approach.Groups.SelectMany(group =>
-                new[]
-                {
-                    (Name: "녹색 우회전", Components: group.RightTurn?.KhcsGreenDelay),
-                    (Name: "적색 우회전", Components: group.RightTurn?.KhcsRedDelay),
-                }.Where(row => row.Components is not null).Select(row =>
-                {
-                    var components = row.Components!;
-                    return new[] { ApproachName(approach), row.Name, Display(components.EffectiveGreen),
-                        Display(components.UniformDelay), Display(components.IncrementalDelay), Display(components.QueueDelay) };
-                }))).ToArray();
-            if (rightDelayComponents.Length > 0)
-                AddResult("KHCS 베타 우회전 지체 성분", ["접근로", "이동류", "유효 진입시간 (초)",
-                    "균일지체 (초/대)", "증분지체 (초/대)", "초기대기 지체 (초/대)"], rightDelayComponents);
         }
         var directionRows = result.Approaches.Where(a => a.Directions is null).SelectMany(a => a.Groups.Where(g => g.SharedDelay is not null).SelectMany(g =>
             new[] { (Turn: SignalTurn.Through, Label: "직진", Delay: g.SharedDelay!.Through),
@@ -1455,8 +1390,7 @@ internal sealed partial class SignalWindow : Form
             AddResult("직·우 공용차로 방향별 접근지체", ["접근로", "이동 방향", "보정교통량 (pcph)", "용량 (pcph)", "평균접근지체 (초/대)", "서비스수준"], directionRows);
         export.Enabled = true;
         tabs.SelectedTab = resultPage;
-        SetStatus(recordedBranches ? "분석 완료 · KHCS 기종점 반영 비교" :
-            khcsBetaComparison ? "분석 완료 · KHCS 베타 비교" : "분석 완료 · 신호교차로 운영분석");
+        SetStatus("분석 완료 · 신호교차로 운영분석");
     }
 
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
@@ -1479,15 +1413,14 @@ internal sealed partial class SignalWindow : Form
         ApplySignalTiming(timing.Input, timing.Candidate);
     });
 
-    private void ApplySignalTiming(SignalInput input, SignalResult result, bool khcsTimingSummary = false, bool recordedBranches = false)
+    private void ApplySignalTiming(SignalInput input, SignalResult result)
     {
         crossingBaseline = null;
         if (input.FiveLegGeometry is not null)
         {
             LoadInput(input, path);
             Changed();
-            ShowResult(input, result, khcsBetaComparison: khcsTimingSummary, recordedBranches: recordedBranches,
-                khcsTimingSummary: khcsTimingSummary);
+            ShowResult(input, result);
             SetStatus("신호 현시 적용 완료 · 저장할 수 있습니다.");
             return;
         }
@@ -1514,7 +1447,7 @@ internal sealed partial class SignalWindow : Form
         }
         finally { loading = false; }
         Changed();
-        ShowResult(input, result, khcsBetaComparison: khcsTimingSummary, khcsTimingSummary: khcsTimingSummary);
+        ShowResult(input, result);
         SetStatus("신호 현시 적용 완료 · 저장할 수 있습니다.");
     }
 

@@ -14,7 +14,7 @@ internal sealed partial class SignalWindow
     private const string FiveMainWithRightMode = "보호 좌·직 및 전용 우회전";
     private const int FiveLaneQueueColumn = 7;
     private const int FiveBranchQueueColumn = 8;
-    private const string BranchDemandNote = "KHCS 베타는 파일을 열 때 집계 교통량을 사용합니다. ‘기종점 기록’을 적용하려면 ‘KHCS 기종점 반영 비교’를 실행하세요.";
+    private const string BranchDemandNote = "KHCS 베타는 파일을 열 때 기종점 기록이 아닌 집계 교통량을 사용합니다.";
     private DataGridView fiveRoads = null!, fiveLanes = null!, fiveVolumes = null!, fivePhases = null!;
     private DataGridView fiveOd = null!;
     private SignalPlanSketch fiveSketch = null!, fivePhaseSketch = null!;
@@ -359,14 +359,10 @@ internal sealed partial class SignalWindow
             var added = extended.Movements.Skip(current.FiveLegGeometry!.Movements.Count).ToArray();
             if (added.Length == 0) return;
             AddMovementRows(extended, added);
-            RefreshRecordedBranchButton();
             Changed();
             SetStatus($"기종점 {added.Length}개 추가");
         });
         AddMovementRows(geometry, geometry.Movements);
-        fiveOd.CellValueChanged += (_, _) => RefreshRecordedBranchButton();
-        fiveVolumes.CellValueChanged += (_, _) => RefreshRecordedBranchButton();
-        RefreshRecordedBranchButton();
         var odBar = Bar();
         odBar.Controls.Add(createOd);
         var odNote = Note("기종점 행을 추가하면 현재 집계 교통량이 새 행에 입력됩니다. 이후 두 교통량을 각각 수정할 수 있습니다.");
@@ -398,31 +394,6 @@ internal sealed partial class SignalWindow
             row.Tag = move;
             if (!move.Active || move.Kind is not ("L" or "T" or "R" or "TL" or "TR")) row.ReadOnly = true;
         }
-    }
-
-    private void RefreshRecordedBranchButton()
-    {
-        static bool Positive(string value) => double.TryParse(value, out var number) && number > 0;
-        var directRows = fiveVolumes.Rows.Cast<DataGridViewRow>().Where(row => row.Cells[7].Value is true).ToArray();
-        var directLegs = directRows.Select(LegId).ToHashSet();
-        var recorded = fiveOd.Rows.Cast<DataGridViewRow>().Any(row =>
-            row.Tag is SignalFileMovement { Active: true, Kind: "TL" or "TR" } movement && !directLegs.Contains(movement.From) &&
-            (Positive(Cell(row, 3)) || Positive(Cell(row, 4))));
-        var direct = directRows.Any(row =>
-            new[] { 8, 9, 10, 11, 15, 16 }.Any(column => Positive(Cell(row, column))));
-        var ordinary = fiveOd.Rows.Cast<DataGridViewRow>().Any(row =>
-        {
-            if (row.Tag is not SignalFileMovement { Kind: "L" or "T" or "R" } movement ||
-                !double.TryParse(Cell(row, 3), out var cars) || !double.TryParse(Cell(row, 4), out var heavy))
-                return false;
-            var aggregate = fiveVolumes.Rows.Cast<DataGridViewRow>().First(item => LegId(item) == movement.From);
-            var column = movement.Kind == "L" ? 1 : movement.Kind == "T" ? 3 : 5;
-            return double.TryParse(Cell(aggregate, column), out var aggregateCars) &&
-                double.TryParse(Cell(aggregate, column + 1), out var aggregateHeavy) &&
-                ((movement.Active ? cars : 0) != aggregateCars || (movement.Active ? heavy : 0) != aggregateHeavy);
-        });
-        betaRecordedBranches.Visible = recorded || direct || ordinary;
-        optimizeRecordedTiming.Visible = betaRecordedBranches.Visible;
     }
 
     private static SignalTurn FiveLaneTurn(DataGridViewRow row) => Cell(row, 2) switch

@@ -307,18 +307,18 @@ internal sealed class RoundaboutWindow : Form
         }
     }
 
-    private void Run(bool betaComparison = false)
+    private void Run()
     {
         var input = ReadInput();
-        var result = betaComparison ? RoundaboutAnalysis.CalculateBetaComparison(input) : RoundaboutAnalysis.Calculate(input);
+        var result = RoundaboutAnalysis.Calculate(input);
         static string Show(double number) => (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1");
         static string? ShowConflict(double? number) => number is double value ? Show(value) : null;
-        var basis = betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람";
+        const string basis = "2026 도로용량편람";
         summary.Text = $"{basis}  ·  교차로 교통량 {Show(result.Volume)}대/시    평균제어지체 {Show(result.Delay)}초/대    서비스수준 {result.Los}    최대 포화도 {result.MaximumSaturation:N3}";
         AnalysisPresentation.Publish(this, basis, ("교차로 교통량 (대/시)", Show(result.Volume)), ("평균제어지체 (초/대)", Show(result.Delay)),
             ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N3")));
-        output.Columns[3].HeaderText = betaComparison ? "베타 표시 상충교통류율 (pcph)" : "용량 산정 상충교통류율 (pcph)";
-        output.Columns[9].Visible = betaComparison;
+        output.Columns[3].HeaderText = "용량 산정 상충교통류율 (pcph)";
+        output.Columns[9].Visible = false;
         output.Rows.Clear();
         for (var i = 0; i < result.Approaches.Count; i++)
         {

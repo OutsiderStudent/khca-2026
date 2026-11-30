@@ -87,7 +87,7 @@ internal sealed class ArterialWindow : Form
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         void Add(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
         var run = new ToolStripButton("분석 실행");
-        run.Click += (_, _) => Guard(() => Run(compareWithBeta: false));
+        run.Click += (_, _) => Guard(Run);
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
@@ -207,13 +207,13 @@ internal sealed class ArterialWindow : Form
             StartPoint = startPoint.Text, EndPoint = endPoint.Text, Segments = road, Samples = travel, UnmatchedDelays = unmatched };
     }
 
-    private void Run(bool compareWithBeta)
+    private void Run()
     {
         var input = ReadInput();
-        var result = compareWithBeta ? ArterialAnalysis.CalculateBetaComparison(input) : ArterialAnalysis.Calculate(input);
+        var result = ArterialAnalysis.Calculate(input);
         static string Show(double number) => (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1");
         var delayLabel = input.Method == ArterialMethod.TravelTimeSurvey ? "추정 총지체" : "신호 접근지체 합계";
-        var basis = compareWithBeta ? "KHCS 베타 비교" : "2026 도로용량편람";
+        const string basis = "2026 도로용량편람";
         results.Text = $"{basis}\n구간 평균통행속도 {Show(result.Speed)}km/h    서비스수준 {result.Los}    평균통행시간 {Show(result.TravelTime)}초\n" +
             $"구간 길이 {Show(result.Length)}m    순행시간 {Show(result.RunningTime)}초    {delayLabel} {Show(result.Delay)}초";
         AnalysisPresentation.Publish(this, basis, ("구간 평균통행속도 (km/h)", Show(result.Speed)), ("서비스수준", result.Los ?? "—"),

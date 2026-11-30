@@ -37,9 +37,8 @@ internal sealed class UnsignalizedWindow : Form
     private readonly ToolStripStatusLabel status = new();
     private readonly IntersectionPlan plan;
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
-    private readonly ToolStripButton betaComparison = new("KHCS 베타 비교");
     private readonly AnalysisWindows? windows;
-    private bool loading, dirty, showingBetaComparison;
+    private bool loading, dirty;
     private string? path;
     private UnsignalizedResult? result;
 
@@ -86,7 +85,6 @@ internal sealed class UnsignalizedWindow : Form
         traffic.CurrentCellChanged += (_, _) => plan.Invalidate();
         var calculate = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
         calculate.Click += (_, _) => Run();
-        betaComparison.Click += (_, _) => Run(compareWithBeta: true);
         var sample = new ToolStripDropDownButton("편람 예제");
         for (var number = 1; number <= 3; number++)
         {
@@ -387,13 +385,12 @@ internal sealed class UnsignalizedWindow : Form
         }
     }
 
-    private void Run(bool compareWithBeta = false) => Guard(() =>
+    private void Run() => Guard(() =>
     {
         var input = ReadInput();
-        var calculation = compareWithBeta ? UnsignalizedAnalysis.CalculateBetaComparison(input) : UnsignalizedAnalysis.Calculate(input);
+        var calculation = UnsignalizedAnalysis.Calculate(input);
         ClearResult();
         result = calculation;
-        showingBetaComparison = compareWithBeta;
         AddMetric("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"));
         AddMetric(IsStop ? "최대 운영지체 (초/대)" : "상충횟수 (회/시)", Number(IsStop ? result.WorstDelay : result.Conflicts));
         AddMetric("서비스수준", result.Grade ?? "—");
@@ -418,14 +415,14 @@ internal sealed class UnsignalizedWindow : Form
                 movement.Demand.Observed, Number(movement.Demand.Adjusted), Number(movement.Conflict), Number(movement.Critical),
                 Number(movement.FollowUp), Number(movement.Potential), movement.Impedance?.ToString("0.000") ?? "—",
                 Number(movement.Capacity), Number(movement.Delay), movement.Grade ?? "—");
-        AnalysisPresentation.Publish(this, compareWithBeta ? "KHCS 베타 비교" : "2026 도로용량편람",
+        AnalysisPresentation.Publish(this, "2026 도로용량편람",
             ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0")),
             (IsStop ? "최대 운영지체 (초/대)" : "상충횟수 (회/시)", Number(IsStop ? result.WorstDelay : result.Conflicts)),
             ("서비스수준", result.Grade ?? "—"), ("보정교통량 (pcph)", Number(result.Adjusted)));
         tabs.SelectedTab = resultPage;
         groups.Visible = IsStop;
         export.Enabled = true;
-        UpdateTitle(compareWithBeta ? "KHCS 베타 비교 완료" : "분석 완료");
+        UpdateTitle("분석 완료");
     });
 
     private void AddMetric(string label, string value)
@@ -438,7 +435,6 @@ internal sealed class UnsignalizedWindow : Form
     private void ClearResult()
     {
         result = null;
-        showingBetaComparison = false;
         export.Enabled = false;
         AnalysisPresentation.Clear(this);
         while (metrics.Controls.Count > 0) metrics.Controls[0].Dispose();
@@ -559,7 +555,7 @@ internal sealed class UnsignalizedWindow : Form
         {
             using var output = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));
             output.WriteLine("편람,2026");
-            output.WriteLine(showingBetaComparison ? "계산 기준,KHCS 베타 비교" : "계산 기준,2026 도로용량편람");
+            output.WriteLine("계산 기준,2026 도로용량편람");
             output.WriteLine($"전체 관측 교통량 (대/시),{result.Observed}");
             output.WriteLine($"보정교통량 (pcph),{Csv(Number(result.Adjusted))}");
             output.WriteLine($"최대 운영지체 (초/대),{Csv(Number(result.WorstDelay))}");

@@ -39,7 +39,6 @@ internal sealed class ConnectorWindow : Form
     private readonly DataGridView capacities = ResultTable(), calculations = ResultTable();
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
-    private readonly ToolStripButton betaRun = new("KHCS 베타 비교") { Available = false };
     private readonly Button openProcedure = new() { AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
     private readonly ConnectorSketch sketch;
     private ConnectorResult? result;
@@ -68,8 +67,6 @@ internal sealed class ConnectorWindow : Form
 
         var run = Button("분석 실행", Run);
         run.ToolTipText = "F5";
-        betaRun.ToolTipText = "편도 본선 4차로·우측 연결로 1차로 분류부";
-        betaRun.Click += (_, _) => Run(betaComparison: true);
         var samples = new ToolStripDropDownButton("편람 예제");
         foreach (var n in Enumerable.Range(1, 5))
         {
@@ -320,7 +317,6 @@ internal sealed class ConnectorWindow : Form
     private void RefreshInputs()
     {
         var model = ReadInput();
-        betaRun.Available = ConnectorAnalysis.CanCompareWithBeta(model);
         var merge = model.Type == ConnectorType.Merge;
         var design = model.Mode == HighwayMode.Design;
         var ordinary = !model.ChangesMainlineLanes && model.Major is null;
@@ -400,12 +396,10 @@ internal sealed class ConnectorWindow : Form
         foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
     }
 
-    private void Run() => Run(betaComparison: false);
-
-    private void Run(bool betaComparison) => Guard(() =>
+    private void Run() => Guard(() =>
     {
         var input = ReadInput();
-        var calculated = betaComparison ? ConnectorAnalysis.CalculateBetaComparison(input) : ConnectorAnalysis.Calculate(input);
+        var calculated = ConnectorAnalysis.Calculate(input);
         result = calculated;
         ClearCards();
         foreach (var (label, value, unit) in Summary(calculated))
@@ -413,7 +407,7 @@ internal sealed class ConnectorWindow : Form
                 Width = 190, Height = 59, Margin = new Padding(0, 0, 8, 8),
                 Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
                     Font = new Font(Font.FontFamily, 14, FontStyle.Bold) } } });
-        AnalysisPresentation.Publish(this, betaComparison ? "KHCS 베타 비교" : "2026 도로용량편람",
+        AnalysisPresentation.Publish(this, "2026 도로용량편람",
             Summary(calculated).Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray());
         capacities.Rows.Clear();
         foreach (var row in CapacityRows(calculated)) capacities.Rows.Add(row);
@@ -436,14 +430,6 @@ internal sealed class ConnectorWindow : Form
             : calculated.Los == "F" ? "용량 한계에 도달한 지점이 있어 LOS F입니다." : $"{Modes[(int)Mode]} 완료";
         if (input.HasAdjacentRamp && !calculated.Input.HasAdjacentRamp)
             message += " · 연결로 간격이 500m를 초과해 독립 모형을 적용했습니다.";
-        if (betaComparison)
-        {
-            message = "KHCS 베타 비교 · " + message;
-            if (input.HasAdjacentRamp && input.Distance > ConnectorInput.AdjacentDistanceLimit)
-                message += " · 파일의 연속 분류–합류 지정을 적용했습니다.";
-            if (input.Type == ConnectorType.Diverge && calculated.Ramp.Peak > calculated.Main.Peak)
-                message += " · 베타 산식에서 분류 후 본선 교통량이 음수입니다.";
-        }
         SetStatus(message);
     });
 
@@ -471,8 +457,6 @@ internal sealed class ConnectorWindow : Form
         yield return ("서비스수준", value.Los, "");
         if (value.Design is { } design)
             yield return ("50m 단위 권장 길이", design.RecommendedLength?.ToString("N0") ?? "미충족", "m");
-        if (value.IsBetaComparison)
-            yield return ("계산 기준", "KHCS 베타 비교", "");
     }
 
     private static IEnumerable<string[]> CapacityRows(ConnectorResult value)
@@ -519,9 +503,7 @@ internal sealed class ConnectorWindow : Form
             yield return ["인접 연결로 중차량 보정계수", adjacent.HeavyVehicleFactor.ToString("0.000"), "식 3-2"];
         }
         var leftSide = value.Input.Side == ConnectorSide.Left;
-        var ratioSource = value.IsBetaComparison && value.Input is { Type: ConnectorType.Diverge, MainLanes: 4 }
-            ? "KHCS 베타 · 본선 계수 −4.30×10⁻⁶"
-            : leftSide ? "표 3B-5" : "표 3-5·3-6 / 부록 B.1";
+        var ratioSource = leftSide ? "표 3B-5" : "표 3-5·3-6 / 부록 B.1";
         yield return ["영향권 비율", value.InfluenceRatio.ToString("0.000"), ratioSource];
         yield return [leftSide ? "좌측 2차로 교통량" : "우측 2차로 교통량", Number(value.OuterLaneFlow), "승용차/시 · 식 3-11·3-12"];
         if (value.Input.RampLanes == 2)

@@ -27,6 +27,15 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      # 배포 앱은 2026 도로용량편람 기본 분석만 씁니다. KHCS 베타 비교 계산은 검증 프로젝트에서만 호출합니다
+      # (docs/COPYRIGHT-REVIEW.md). 엇갈림 연결로–연결로의 베타 전용 결과는 사용자 결정으로 유지합니다.
+      - name: 배포 앱의 KHCS 베타 비교 호출 검사
+        shell: pwsh
+        run: |
+          $pattern = 'CalculateBeta|CalculateKhcs|BetaComparison|CompareKhcsFixedTiming|BetaBoundary|BetaBasicGeometry|BetaUrbanDefaults|CanCompareWithBeta'
+          $hits = Get-ChildItem dotnet/Desktop2026 -Recurse -Filter *.cs | Select-String -Pattern $pattern
+          if ($hits) { $hits | ForEach-Object { "::error file=$($_.Path),line=$($_.LineNumber)::배포 앱에서 KHCS 베타 비교 계산을 호출합니다." }; exit 1 }
+
       - name: 데스크톱 앱 빌드 (Release)
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release
 
