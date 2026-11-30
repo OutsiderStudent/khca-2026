@@ -4,11 +4,9 @@ name: build
 # 이 단계의 통과는 컴파일과 수치·파일 검증을 뜻하며, 실제 화면 동작 확인은 포함하지 않습니다.
 
 on:
-  push:
-    branches: [ci/main-baseline]
   pull_request:
   push:
-    branches: [main]
+    branches: [main, ci/main-baseline]
   workflow_dispatch:
 
 permissions:
