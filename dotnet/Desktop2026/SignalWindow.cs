@@ -444,7 +444,7 @@ internal sealed partial class SignalWindow : Form
         var cards = BuildPhaseHeader(actions);
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, 152));
         view.RowStyles.Add(new RowStyle(SizeType.Absolute, 236));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -463,6 +463,9 @@ internal sealed partial class SignalWindow : Form
         timelineView.SizeChanged += (_, _) => FitTimeline();
         view.Controls.Add(timelineView);
         view.Controls.Add(Note("시간표를 클릭하거나 방향키로 현시를 선택하세요. 색이 없는 구간은 차량 이동을 허용하지 않는 구간입니다."));
+        // Short windows scroll the page instead of squeezing the timeline away.
+        view.MinimumSize = new Size(0, 680);
+        phasePage.AutoScroll = true;
         return view;
     }
 

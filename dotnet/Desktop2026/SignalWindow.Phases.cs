@@ -360,6 +360,9 @@ internal sealed partial class SignalWindow
     {
         if (Regex.Match(message, @"(\d+)현시") is { Success: true } numbered && int.TryParse(numbered.Groups[1].Value, out var number))
         {
+            // CheckPhaseTimes already put the cursor on the wrong cell of that phase.
+            var grid = fiveLegTemplate is null ? phases : fivePhases;
+            if (grid.CurrentCell?.RowIndex == number - 1) return;
             FocusPhaseCell(number - 1, fiveLegTemplate is null ? 1 : 2);
             return;
         }

@@ -311,7 +311,7 @@ internal sealed partial class SignalWindow
         phasesBar.Controls.SetChildIndex(pickerCaption, 0);
         phasesBar.Controls.SetChildIndex(fivePicker, 1);
         fiveCards = new PhaseCardStrip(() => fivePhases.Rows.Count, FivePhaseCard, () => fivePhases.CurrentRow?.Index ?? -1)
-            { Dock = DockStyle.Top, Height = 132, Padding = new Padding(8, 4, 0, 0) };
+            { Dock = DockStyle.Top, Height = 150, Padding = new Padding(8, 4, 0, 0) };
         void SelectFivePhase(int index)
         {
             if (index < 0 || index >= fivePhases.Rows.Count || !fivePhases.EndEdit()) return;

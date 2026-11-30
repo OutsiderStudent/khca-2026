@@ -42,6 +42,9 @@ internal static class SignalPhaseCheck
             Pump();
             int TimelineSelected() => (int)typeof(SignalTimeline).GetField("selected", Private)!.GetValue(timeline)!;
             Save(window, folder, "phase-1-example-1280");
+            var plan = Field<Control>("phaseSketch");
+            log.WriteLine($"평면도: 표시 {plan.Visible}, 위치 {plan.Bounds}, 부모 {plan.Parent?.GetType().Name} {plan.Parent?.Bounds}, " +
+                $"이동표 {Field<TableLayoutPanel>("movementTable").Parent?.Bounds}, 표 {phases.Bounds}");
 
             // New phase defaults.
             var add = Descendants(phasePage).OfType<Button>().Single(b => b.Text == "현시 추가");
@@ -115,6 +118,7 @@ internal static class SignalPhaseCheck
 
             // Reopening a file keeps its phase times.
             var expected = SignalFiles.Read(cardinalFile);
+            typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("Open", Private | BindingFlags.Public, [typeof(string)])!.Invoke(window, [cardinalFile]);
             Pump();
             var read = (SignalInput)Call("ReadInput")!;
@@ -132,6 +136,7 @@ internal static class SignalPhaseCheck
             window.Size = new Size(1280, 860);
 
             // 5·6-leg branch phases.
+            typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("Open", Private | BindingFlags.Public, [typeof(string)])!.Invoke(window, [fiveLegFile]);
             Pump();
             var five = SignalFiles.Read(fiveLegFile);
