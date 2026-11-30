@@ -59,7 +59,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         if (Controls.Count == 0) return;
         var gap = LogicalToDeviceUnits(8);
         var minimum = LogicalToDeviceUnits(128);
-        var maximum = LogicalToDeviceUnits(210);
+        var maximum = LogicalToDeviceUnits(260);
         var width = (ClientSize.Width - Padding.Horizontal - gap * (Controls.Count - 1)) / Controls.Count;
         width = Math.Clamp(width, minimum, maximum);
         var height = LogicalToDeviceUnits(118);

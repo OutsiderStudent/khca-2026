@@ -107,7 +107,7 @@ internal sealed partial class SignalWindow
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(4, 2, 4, 4) };
         bar.Controls.Add(new Label { Text = "선택 현시의 이동 칸을 눌러 통행/정지를 바꾸세요.", AutoSize = true, Margin = new Padding(3, 6, 8, 3) });
-        bar.Controls.Add(Legend("정지", Color.White, Color.FromArgb(0x5B, 0x66, 0x75), Color.FromArgb(0xD5, 0xD9, 0xE0)));
+        bar.Controls.Add(Legend("정지", Color.FromArgb(0xEE, 0xF0, 0xF3), Color.FromArgb(0x5B, 0x66, 0x75), null));
         bar.Controls.Add(Legend("통행", Color.FromArgb(0x13, 0x72, 0x56), Color.White, null));
         bar.Controls.Add(Legend("비보호 좌회전", Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00), null));
         bar.Controls.Add(Legend("직진과 함께 우회전", Color.FromArgb(0xE8, 0xF4, 0xEE), Color.FromArgb(0x3D, 0x7D, 0x65), null));
@@ -526,7 +526,8 @@ internal sealed partial class SignalWindow
             var textHeight = Font.Height;
             var art = Math.Min(Width - 8, Height - textHeight - 8);
             if (art > 10)
-                SignalWindow.DrawMove(graphics, new PointF(Width / 2f, 4 + art / 2f), art * 0.75f, source, turn, ink,
+                // DrawMove reaches its radius on both sides of the centre: keep the arrow above the name.
+                SignalWindow.DrawMove(graphics, new PointF(Width / 2f, 4 + art / 2f), art * 0.42f, source, turn, ink,
                     dashed: state == State.Permissive);
             TextRenderer.DrawText(graphics, name, Font, new Rectangle(2, Height - textHeight - 3, Width - 4, textHeight), ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
