@@ -160,6 +160,21 @@ internal static class SignalPhaseCheck
                 $"새 분석 4지에 교통량 입력 → 분석 {(messages.Count == 0 ? "완료" : "오류 " + string.Join(" / ", messages))} · LOS {presented?.Grade ?? "없음"} · " +
                 string.Join(", ", presented?.Metrics.Select(m => $"{m.Label} {m.Value}") ?? []));
             Save(window, folder, "phase-0-new-four-leg-result-1280");
+            // Calculation steps of a result number (lane group uniform delay): the plain formulas give the analysed values.
+            var explained = (SignalResult)typeof(SignalWindow).GetField("explainedResult", Private)!.GetValue(window)!;
+            var explainedApproach = explained.Approaches[0];
+            var explanation = (CalculationDialog.Explanation)typeof(SignalWindow).GetMethod("GroupExplanation", Private)!
+                .Invoke(window, [explainedApproach, explainedApproach.Groups[0], "균일지체"])!;
+            foreach (var step in explanation.Steps) log.WriteLine($"  계산 과정 · {step.Quantity} | {step.Basis} | {step.Substitution} | {step.Result}");
+            Check(explanation.Steps.Count >= 9 && explanation.Highlight >= 0 && explanation.Steps[explanation.Highlight].Quantity.StartsWith("균일지체", StringComparison.Ordinal),
+                $"계산 과정 {explanation.Steps.Count}단계 · 강조 {(explanation.Highlight >= 0 ? explanation.Steps[explanation.Highlight].Quantity : "없음")} · 참고 {explanation.Note ?? "없음"}");
+            using (var steps = new CalculationDialog(explanation))
+            {
+                steps.Show(window);
+                Pump();
+                Save(steps, folder, "phase-0-calculation-steps");
+                steps.Close();
+            }
             // Changing a phase time moves the right-turn pedestrian greens with the phases; the analysis still runs.
             var startsBefore = Enumerable.Range(0, 4).Select(row => Cell(rightGrid.Rows[row], 3)).ToArray();
             phases[1, 0].Value = "45";

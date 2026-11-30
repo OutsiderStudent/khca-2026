@@ -1,0 +1,76 @@
+namespace Khcm.Desktop;
+
+// How a result number was obtained (user request 2026-11-30: 결과 숫자를 누르면 계산 과정): the steps from the
+// inputs to the number, each with its quantity, the handbook formula or table, the values put in and the result.
+// The step of the number that was clicked is highlighted. A step may open the steps of one of its terms.
+internal sealed class CalculationDialog : ThemedDialog
+{
+    internal sealed record Step(string Quantity, string Basis, string Substitution, string Result, Func<CalculationDialog.Explanation>? Detail = null);
+    internal sealed record Explanation(string Title, string Subtitle, IReadOnlyList<Step> Steps, int Highlight = -1, string? Note = null);
+
+    private readonly DataGridView grid = new()
+    {
+        Dock = DockStyle.Top, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
+        RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect, ScrollBars = ScrollBars.Vertical,
+        AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells, BackgroundColor = SystemColors.Window,
+        DefaultCellStyle = new DataGridViewCellStyle { WrapMode = DataGridViewTriState.True },
+    };
+    private readonly Explanation explanation;
+
+    internal CalculationDialog(Explanation explanation) : base("계산 과정")
+    {
+        this.explanation = explanation;
+        ShowClose = true;
+        Body.Controls.Add(new Label { Text = explanation.Title, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 0, 0, 2) });
+        Body.Controls.Add(new Label { Text = explanation.Subtitle, AutoSize = true, ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 0, 0, 10) });
+        foreach (var (title, weight) in new[] { ("항목", 22f), ("식·근거", 26f), ("대입", 34f), ("결과", 18f) })
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = title, FillWeight = weight, SortMode = DataGridViewColumnSortMode.NotSortable });
+        grid.Columns[3].DefaultCellStyle.Font = new Font(Font, FontStyle.Bold);
+        foreach (var step in explanation.Steps)
+        {
+            var index = grid.Rows.Add(step.Quantity, step.Basis, step.Substitution, step.Detail is null ? step.Result : step.Result + "  ▸");
+            if (step.Detail is not null) grid.Rows[index].Cells[3].ToolTipText = "눌러서 이 값의 계산 과정을 봅니다";
+        }
+        grid.CellDoubleClick += (_, e) => OpenDetail(e.RowIndex);
+        grid.CellClick += (_, e) => { if (e.ColumnIndex == 3) OpenDetail(e.RowIndex); };
+        grid.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter || grid.CurrentRow is null) return;
+            OpenDetail(grid.CurrentRow.Index);
+            e.Handled = true;
+        };
+        Body.Controls.Add(grid);
+        if (explanation.Note is { Length: > 0 } note)
+            Body.Controls.Add(new Label { Text = note, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(this, 720), 0), ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 8, 0, 0) });
+        var close = DialogButton("닫기", DialogResult.Cancel, main: true);
+        Buttons.Controls.Add(close);
+        CancelButton = close;
+        AcceptButton = close;
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        grid.Height = Math.Min(DesktopTheme.Px(this, 460), grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 4);
+        if (explanation.Highlight >= 0 && explanation.Highlight < grid.Rows.Count)
+        {
+            grid.CurrentCell = grid[0, explanation.Highlight];
+            grid.Rows[explanation.Highlight].Selected = true;
+        }
+        FitHeight(DesktopTheme.Px(this, 820));
+    }
+
+    private void OpenDetail(int row)
+    {
+        if (row < 0 || row >= explanation.Steps.Count || explanation.Steps[row].Detail is not { } detail) return;
+        using var inner = new CalculationDialog(detail());
+        inner.ShowDialog(this);
+    }
+
+    internal static void Show(IWin32Window owner, Explanation explanation)
+    {
+        using var dialog = new CalculationDialog(explanation);
+        dialog.ShowDialog(owner);
+    }
+}

@@ -211,6 +211,8 @@ internal sealed partial class SignalWindow : Form
         trafficPage.Controls.Add(BuildTraffic());
         lanePage.Controls.Add(BuildLanes());
         phasePage.Controls.Add(BuildPhases());
+        // Tables as wide as the page: headings wrap instead of the tables running off the right edge (user request 2026-11-30).
+        resultLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Controls = { resultLayout } };
         resultPage.Controls.Add(scroll);
         tabs.TabPages.AddRange([inputPage, lanePage, phasePage, trafficPage, resultPage]);
@@ -1209,10 +1211,19 @@ internal sealed partial class SignalWindow : Form
                 resultLayout.Controls.Add(Note(extended));
             }
         }
-        AddResult("교차로 요약", ["교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "신호 주기 (초)"],
-            [[Display(result.Volume), Display(result.Delay), result.Los ?? "—", Display(result.Cycle)]]);
+        // 교차로 요약 (user request 2026-11-30): volume, delay and LOS on one line, the adjusted volume small under
+        // the volume, and the phases with their times and the cycle on the next line. Numbers open their steps.
+        explainedInput = input;
+        explainedResult = result;
+        AddResult("교차로 요약", ["교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준"],
+            [[$"{Display(result.Volume)}\n보정 {Display(result.Approaches.Sum(a => a.Demand))} pcph", Display(result.Delay), result.Los ?? "—"]],
+            (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, column)));
+        AddResult("신호 현시와 주기", ["신호 현시", .. input.Stages.Select((_, i) => $"{i + 1}현시 (초)"), "주기 (초)"],
+            [[$"{input.Stages.Count}현시", .. input.Stages.Select(s => $"녹 {F(s.Green)} · 황 {F(s.Yellow)} · 적 {F(s.AllRed)}"), Display(result.Cycle)]],
+            (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, "신호 주기")));
         AddResult("접근로별 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "승용차환산 용량 (pcph)"],
-            result.Approaches.Select(a => new[] { ApproachName(a), Display(a.Volume), Display(a.Delay), a.Los ?? "—", Display(a.Capacity) }).ToArray());
+            result.Approaches.Select(a => new[] { ApproachName(a), $"{Display(a.Volume)}\n보정 {Display(a.Demand)} pcph", Display(a.Delay), a.Los ?? "—", Display(a.Capacity) }).ToArray(),
+            (row, column) => CalculationDialog.Show(this, ApproachExplanation(result.Approaches[row], column)));
         if (SignalAnalysis.HasSplitProtectedGreen(input))
             resultLayout.Controls.Add(Note("분리 보호녹색은 구간마다 출발손실과 진입연장을 적용하고 각 적색의 대기를 반영합니다. KHCS 베타와 용량·지체가 다를 수 있습니다."));
         if (SignalAnalysis.HasSplitSharedArrival(input))
@@ -1278,8 +1289,13 @@ internal sealed partial class SignalWindow : Form
         AddResult("차로군별 결과", ["접근로", "차로·방향", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "용량 (pcph)",
             "포화도", "균일지체", "증분지체", "대기행렬지체"],
             result.Approaches.SelectMany(a => a.Groups.Select(g => new[] { ApproachName(a),
-                $"{LaneNames(a, g)} · {LaneDirection(a, g)}", Display(g.Volume), Display(g.Delay), g.Los ?? "—",
-                Display(g.Capacity), double.IsPositiveInfinity(g.Saturation) ? "—" : g.Saturation.ToString("0.00"), Display(g.UniformDelay), Display(g.IncrementalDelay), Display(g.QueueDelay) })).ToArray());
+                $"{LaneNames(a, g)} · {LaneDirection(a, g)}", $"{Display(g.Volume)}\n보정 {Display(g.Demand)} pcph", Display(g.Delay), g.Los ?? "—",
+                Display(g.Capacity), double.IsPositiveInfinity(g.Saturation) ? "—" : g.Saturation.ToString("0.00"), Display(g.UniformDelay), Display(g.IncrementalDelay), Display(g.QueueDelay) })).ToArray(),
+            (row, column) =>
+            {
+                var (approach, group) = result.Approaches.SelectMany(a => a.Groups.Select(g => (a, g))).ElementAt(row);
+                CalculationDialog.Show(this, GroupExplanation(approach, group, column));
+            });
         var allocations = result.Approaches.SelectMany(a => (a.LaneAllocation ?? []).Select(lane => new[]
         {
             ApproachName(a), lane.Auxiliary ? "우회전 부가차로" : $"{lane.Lane}차로", SignalAnalysis.TurnName(lane.Turns),
@@ -1421,12 +1437,28 @@ internal sealed partial class SignalWindow : Form
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
         ? SignalDrawingMap.DirectionLabel(approach.Direction) : approach.Name;
 
-    private void AddResult(string title, string[] headers, string[][] rows)
+    private void AddResult(string title, string[] headers, string[][] rows, Action<int, string>? explain = null)
     {
         csv!.Add([title]);
         csv.Add(headers);
-        csv.AddRange(rows);
-        resultLayout.Controls.Add(ResultTable(title, headers, rows));
+        csv.AddRange(rows.Select(row => row.Select(cell => cell.Replace('\n', ' ')).ToArray()));
+        var table = ResultTable(title, headers, rows);
+        if (explain is not null && table.Controls.OfType<DataGridView>().FirstOrDefault() is { } grid)
+        {
+            grid.Cursor = Cursors.Hand;
+            grid.CellClick += (_, e) =>
+            {
+                if (e.RowIndex >= 0 && e.ColumnIndex >= 0) explain(e.RowIndex, grid.Columns[e.ColumnIndex].HeaderText);
+            };
+            grid.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode != Keys.Enter || grid.CurrentCell is not { } cell) return;
+                explain(cell.RowIndex, grid.Columns[cell.ColumnIndex].HeaderText);
+                e.Handled = true;
+            };
+            new ToolTip().SetToolTip(grid, "숫자를 누르면 계산 과정을 봅니다");
+        }
+        resultLayout.Controls.Add(table);
     }
 
     private void Optimize() => Guard(() =>
@@ -2436,6 +2468,27 @@ internal sealed partial class SignalWindow : Form
         var grid = Grid();
         grid.ReadOnly = true;
         foreach (var text in headers) Column(grid, text);
+        // A second line in a cell is a small, muted note under the value (보정교통량 under 교통량, user request 2026-11-30).
+        if (rows.Any(row => row.Any(cell => cell.Contains('\n'))))
+        {
+            grid.RowTemplate.Height = (int)(grid.Font.Height * 2.4);
+            grid.CellPainting += (_, e) =>
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.Graphics is null || e.FormattedValue is not string text || !text.Contains('\n')) return;
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
+                var lines = text.Split('\n', 2);
+                var selected = (e.State & DataGridViewElementStates.Selected) != 0;
+                var font = e.CellStyle?.Font ?? grid.Font;
+                using var small = new Font(font.FontFamily, font.Size * .82f);
+                var top = new Rectangle(e.CellBounds.X + 2, e.CellBounds.Y + 2, e.CellBounds.Width - 4, e.CellBounds.Height / 2 + 2);
+                var bottom = new Rectangle(e.CellBounds.X + 2, top.Bottom - 2, e.CellBounds.Width - 4, e.CellBounds.Height - top.Height - 2);
+                TextRenderer.DrawText(e.Graphics, lines[0], font, top, selected ? e.CellStyle!.SelectionForeColor : e.CellStyle?.ForeColor ?? grid.ForeColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(e.Graphics, lines[1], small, bottom, selected ? e.CellStyle!.SelectionForeColor : DesktopTheme.Muted,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix);
+                e.Handled = true;
+            };
+        }
         foreach (var row in rows) grid.Rows.Add(row);
         return grid;
     }
@@ -2449,6 +2502,9 @@ internal sealed partial class SignalWindow : Form
         void Fit() => grid.Height = grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
         grid.ColumnHeadersHeightChanged += (_, _) => Fit();
         Fit();
-        return new RoundedGroupBox { Text = title, AutoSize = true, Dock = DockStyle.Top, Controls = { grid } };
+        var group = new RoundedGroupBox { Text = title, AutoSize = true, Dock = DockStyle.Top, Controls = { grid } };
+        // Result tables are made after the window was themed: centred cells, unit lines under headings.
+        DesktopTheme.Apply(group);
+        return group;
     }
 }
