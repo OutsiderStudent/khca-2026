@@ -107,8 +107,8 @@ internal sealed class ReferenceField : TableLayoutPanel
             unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2);
             var width = Math.Max(1, Width - left - inset - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             var height = Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
-            // Typed text sits a little above the middle of its line box; one pixel lower looks centred.
-            var nudge = editor is TextBox or UpDownBase or DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
+            // Typed text sits a little above the middle of its line box (measured 1.5–2px); lower it to look centred.
+            var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : editor is DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
             var top = Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
             editor.SetBounds(left, top, width, Math.Max(1, height));
         }

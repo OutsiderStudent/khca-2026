@@ -69,8 +69,9 @@ internal static class NativeChrome
         }
         var shrink = Math.Max(0, before - input.Height);
         var across = DesktopTheme.Px(input, 8);
-        var top = shrink / 2 + DesktopTheme.Px(input, 4);
-        var bottom = shrink - shrink / 2 + DesktopTheme.Px(input, 2);
+        // Measured on the runner: digits sat 1.5px above the middle with an even field; 2px more above fixes it.
+        var top = shrink / 2 + DesktopTheme.Px(input, 5);
+        var bottom = shrink - shrink / 2 + DesktopTheme.Px(input, 1);
         var stretched = input.Dock != DockStyle.None ||
             (input.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
         if (!stretched) input.Width = Math.Max(DesktopTheme.Px(input, 24), input.Width - 2 * across);
@@ -80,7 +81,7 @@ internal static class NativeChrome
         parent.Paint += (_, e) =>
         {
             if (!input.Visible || input.Parent != parent) return;
-            // Text sits a little above the middle of its line box: one pixel more field above it than below.
+            // Text sits a little above the middle of its line box: more field above it than below.
             var field = Rectangle.FromLTRB(input.Left - across, input.Top - top, input.Right + across - 1, input.Bottom + bottom - 1);
             var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? SystemColors.Window : input.BackColor;
             var line = !input.Enabled ? DesktopTheme.DisabledBorder : input.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
