@@ -465,7 +465,7 @@ internal sealed partial class SignalWindow : Form
         var cards = BuildPhaseHeader();
         actions.WrapContents = true;
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 200)));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 240)));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 220)));
@@ -492,7 +492,7 @@ internal sealed partial class SignalWindow : Form
         view.Controls.Add(below, 0, 3);
         view.Controls.Add(Note("현시 카드, 표나 시간표에서 현시를 고르면 모두 같은 현시를 보여 줍니다. 색이 없는 시간표 구간은 차량 이동을 허용하지 않는 구간입니다."), 0, 4);
         // Short windows scroll the page instead of squeezing the movement table away.
-        view.MinimumSize = new Size(0, DesktopTheme.Px(view, 920));
+        view.MinimumSize = new Size(0, DesktopTheme.Px(view, 960));
         phasePage.AutoScroll = true;
         return view;
     }
@@ -1196,7 +1196,7 @@ internal sealed partial class SignalWindow : Form
         EmptyResults();
         csv = [[input.Name]];
         (string Label, string Value)[] metrics = [
-            ("교통량 (대/시)", Display(result.Volume)), ("평균접근지체 (초/대)", Display(result.Delay)),
+            ("교통량 (대/시)", Volume(result.Volume)), ("평균접근지체 (초/대)", Display(result.Delay)),
             ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", Display(result.Cycle))];
         resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()));
         AnalysisPresentation.Set(this, result.Los, "2026 도로용량편람", metrics);
@@ -1216,13 +1216,36 @@ internal sealed partial class SignalWindow : Form
         explainedInput = input;
         explainedResult = result;
         AddResult("교차로 요약", ["교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준"],
-            [[$"{Display(result.Volume)}\n보정 {Display(result.Approaches.Sum(a => a.Demand))} pcph", Display(result.Delay), result.Los ?? "—"]],
+            [[$"{Volume(result.Volume)}\n보정 {Volume(result.Approaches.Sum(a => a.Demand))} pcph", Display(result.Delay), result.Los ?? "—"]],
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, column)));
-        AddResult("신호 현시와 주기", ["신호 현시", .. input.Stages.Select((_, i) => $"{i + 1}현시 (초)"), "주기 (초)"],
+        // With the phase pictogram of each phase above its times (user request 2026-12-01).
+        var phaseTable = AddResult("신호 현시와 주기", ["신호 현시", .. input.Stages.Select((_, i) => $"{i + 1}현시 (초)"), "주기 (초)"],
             [[$"{input.Stages.Count}현시", .. input.Stages.Select(s => $"녹 {F(s.Green)} · 황 {F(s.Yellow)} · 적 {F(s.AllRed)}"), Display(result.Cycle)]],
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, "신호 주기")));
+        if (phaseTable is not null && fiveLegTemplate is null)
+        {
+            var pictogram = DesktopTheme.Px(phaseTable, 64);
+            phaseTable.Rows[0].Height = pictogram + phaseTable.Font.Height + DesktopTheme.Px(phaseTable, 14);
+            var rowsAtResult = phases.Rows.Cast<DataGridViewRow>().ToArray();
+            phaseTable.CellPainting += (_, e) =>
+            {
+                if (e.RowIndex != 0 || e.ColumnIndex < 1 || e.ColumnIndex > rowsAtResult.Length || e.Graphics is null) return;
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
+                var bounds = e.CellBounds;
+                var side = Math.Min(pictogram, bounds.Width - 8);
+                if (rowsAtResult[e.ColumnIndex - 1].DataGridView is not null)
+                    DrawPhaseArrows(e.Graphics, new RectangleF(bounds.X + (bounds.Width - side) / 2f, bounds.Y + 4, side, side), rowsAtResult[e.ColumnIndex - 1]);
+                TextRenderer.DrawText(e.Graphics, e.FormattedValue?.ToString() ?? "", e.CellStyle?.Font ?? phaseTable.Font,
+                    new Rectangle(bounds.X, bounds.Y + side + 6, bounds.Width, bounds.Height - side - 8), DesktopTheme.Text,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix);
+                e.Handled = true;
+            };
+            void FitTable() => phaseTable.Height = phaseTable.ColumnHeadersHeight + phaseTable.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
+            FitTable();
+            phaseTable.ColumnHeadersHeightChanged += (_, _) => FitTable();
+        }
         AddResult("접근로별 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "승용차환산 용량 (pcph)"],
-            result.Approaches.Select(a => new[] { ApproachName(a), $"{Display(a.Volume)}\n보정 {Display(a.Demand)} pcph", Display(a.Delay), a.Los ?? "—", Display(a.Capacity) }).ToArray(),
+            result.Approaches.Select(a => new[] { ApproachName(a), $"{Volume(a.Volume)}\n보정 {Volume(a.Demand)} pcph", Display(a.Delay), a.Los ?? "—", Display(a.Capacity) }).ToArray(),
             (row, column) => CalculationDialog.Show(this, ApproachExplanation(result.Approaches[row], column)));
         if (SignalAnalysis.HasSplitProtectedGreen(input))
             resultLayout.Controls.Add(Note("분리 보호녹색은 구간마다 출발손실과 진입연장을 적용하고 각 적색의 대기를 반영합니다. KHCS 베타와 용량·지체가 다를 수 있습니다."));
@@ -1272,7 +1295,7 @@ internal sealed partial class SignalWindow : Form
                 {
                     "LTOG" => "보호 좌회전", "THOG" => "직진", "THLOG" => "좌측 분기 직진", "THROG" => "우측 분기 직진",
                     "RTOG" => "녹색 우회전", _ => "적색 우회전",
-                }, Display(move.Demand), Display(move.Capacity), Display(move.Delay) }).ToArray());
+                }, Volume(move.Demand), Display(move.Capacity), Display(move.Delay) }).ToArray());
         }
         static string LaneNames(SignalApproachResult approach, SignalLaneGroup group) =>
             string.Join(", ", group.Lanes.Select(lane => approach.LaneAllocation?.Any(a => a.Lane == lane && a.Auxiliary) == true
@@ -1289,7 +1312,7 @@ internal sealed partial class SignalWindow : Form
         AddResult("차로군별 결과", ["접근로", "차로·방향", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "용량 (pcph)",
             "포화도", "균일지체", "증분지체", "대기행렬지체"],
             result.Approaches.SelectMany(a => a.Groups.Select(g => new[] { ApproachName(a),
-                $"{LaneNames(a, g)} · {LaneDirection(a, g)}", $"{Display(g.Volume)}\n보정 {Display(g.Demand)} pcph", Display(g.Delay), g.Los ?? "—",
+                $"{LaneNames(a, g)} · {LaneDirection(a, g)}", $"{Volume(g.Volume)}\n보정 {Volume(g.Demand)} pcph", Display(g.Delay), g.Los ?? "—",
                 Display(g.Capacity), double.IsPositiveInfinity(g.Saturation) ? "—" : g.Saturation.ToString("0.00"), Display(g.UniformDelay), Display(g.IncrementalDelay), Display(g.QueueDelay) })).ToArray(),
             (row, column) =>
             {
@@ -1299,7 +1322,7 @@ internal sealed partial class SignalWindow : Form
         var allocations = result.Approaches.SelectMany(a => (a.LaneAllocation ?? []).Select(lane => new[]
         {
             ApproachName(a), lane.Auxiliary ? "우회전 부가차로" : $"{lane.Lane}차로", SignalAnalysis.TurnName(lane.Turns),
-            Display(lane.Left), Display(lane.Through), Display(lane.Right), Display(lane.SharedGreenRight),
+            Volume(lane.Left), Volume(lane.Through), Volume(lane.Right), Volume(lane.SharedGreenRight),
         })).ToArray();
         if (allocations.Length > 0)
             AddResult("차로별 수요 배분", ["접근로", "차로", "분석상 이용 방향",
@@ -1307,7 +1330,7 @@ internal sealed partial class SignalWindow : Form
         var directions = result.Approaches.SelectMany(a => (a.Directions ?? []).Select(d => new[]
         {
             ApproachName(a), d.Turn switch { SignalTurn.Left => "좌회전", SignalTurn.Through => "직진", SignalTurn.UTurn => "유턴", _ => "우회전" },
-            Display(d.Demand), Display(d.Delay), d.Delay is double delay ? SignalAnalysis.Los(delay) : "—", Display(d.Capacity),
+            Volume(d.Demand), Display(d.Delay), d.Delay is double delay ? SignalAnalysis.Los(delay) : "—", Display(d.Capacity),
         })).ToArray();
         if (directions.Length > 0)
             AddResult("접근로 방향별 결과", ["접근로", "이동 방향", "보정교통량 (pcph)",
@@ -1315,7 +1338,7 @@ internal sealed partial class SignalWindow : Form
         var permitted = result.Approaches.Where(a => a.PermissiveLeft is not null).Select(a =>
         {
             var p = a.PermissiveLeft!;
-            return new[] { ApproachName(a), Display(p.OpposingDemand), p.OpposingLanes.ToString(), Display(p.CriticalGap),
+            return new[] { ApproachName(a), Volume(p.OpposingDemand), p.OpposingLanes.ToString(), Display(p.CriticalGap),
                 double.IsPositiveInfinity(p.QueueClearance) ? "미해소" : Display(p.QueueClearance), Display(p.EffectiveGreen), Display(p.Capacity) };
         }).ToArray();
         if (permitted.Length > 0)
@@ -1327,7 +1350,7 @@ internal sealed partial class SignalWindow : Form
             var movements = left.ProtectedLeads ? new[] { left.Protected, left.Permissive } : [left.Permissive, left.Protected];
             return movements.Select(m => new[]
             {
-                ApproachName(a), m.Name, Display(m.Demand), Display(m.AnalysisCycle), Display(m.EffectiveGreen),
+                ApproachName(a), m.Name, Volume(m.Demand), Display(m.AnalysisCycle), Display(m.EffectiveGreen),
                 Display(m.Capacity), m.Demand > 0 || m.ControlDelay.HasValue ? Display(m.UniformDelay) : "—",
                 m.ControlDelay is double delay ? Display(delay) : "—", left.ProtectedLeads ? "보호 선행" : "보호 후행",
             });
@@ -1344,7 +1367,7 @@ internal sealed partial class SignalWindow : Form
                     var direction = m.Name == "유턴" ? g.SharedUTurn?.UTurn : g.SharedUTurn?.Left;
                     var demand = direction?.Demand ?? m.Volume.Equivalent(source.Phf);
                     var green = direction?.Turn == SignalTurn.UTurn ? null : (double?)g.Green;
-                    return new[] { ApproachName(a), m.Name, Display(m.Volume.Total), Display(demand), Display(green),
+                    return new[] { ApproachName(a), m.Name, Volume(m.Volume.Total), Volume(demand), Display(green),
                         g.Demand > 0 ? Display(direction?.Capacity ?? g.Capacity * demand / g.Demand) : "—",
                         Display(direction?.Delay ?? (demand > 0 ? g.Delay : null)) };
                 }));
@@ -1353,8 +1376,8 @@ internal sealed partial class SignalWindow : Form
             AddResult("유·좌 공용차로 이동류", ["접근로", "이동류", "교통량 (대/시)", "보정교통량 (pcph)",
                 "유효녹색 (초)", "배정 용량 (pcph)", "평균접근지체 (초/대)"], uTurnResults);
         var exclusiveUTurns = result.Approaches.SelectMany(a => a.Groups.Where(g => g.Turns == SignalTurn.UTurn)
-            .Select(g => new[] { ApproachName(a), Display(g.Volume), g.Demand > 0 ? Display(g.Delay) : "—", g.Los ?? "—",
-                Display(g.Demand), Display(g.Green), Display(g.Capacity) })).ToArray();
+            .Select(g => new[] { ApproachName(a), Volume(g.Volume), g.Demand > 0 ? Display(g.Delay) : "—", g.Los ?? "—",
+                Volume(g.Demand), Display(g.Green), Display(g.Capacity) })).ToArray();
         if (exclusiveUTurns.Length > 0)
             AddResult("유턴 전용차로 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준",
                 "보정교통량 (pcph)", "유효녹색 (초)", "용량 (pcph)"], exclusiveUTurns);
@@ -1369,7 +1392,7 @@ internal sealed partial class SignalWindow : Form
                 uTurnWindows.Select(row =>
                 {
                     var movement = row.Movement;
-                    string[] values = [row.Approach, movement.Name, Display(movement.Demand), Display(movement.EffectiveGreen),
+                    string[] values = [row.Approach, movement.Name, Volume(movement.Demand), Display(movement.EffectiveGreen),
                         Display(movement.AnalysisCycle), Display(movement.Capacity),
                         movement.Demand > 0 ? Display(movement.UniformDelay) : "—"];
                     return showControlDelay ? [.. values, movement.ControlDelay is double delay ? Display(delay) : "—"] : values;
@@ -1406,7 +1429,7 @@ internal sealed partial class SignalWindow : Form
                 .Select(group => (Approach: approach, Right: group.RightTurn!))).ToArray();
                         var rightMovements = rightGroups.SelectMany(group => group.Right.Movements
                 .Select(m => new[] { ApproachName(group.Approach), m.Name, Display(m.EffectiveGreen),
-                    Display(m.Demand), Display(m.Capacity), m.Demand > 0 ? Display(m.UniformDelay) : "—",
+                    Volume(m.Demand), Display(m.Capacity), m.Demand > 0 ? Display(m.UniformDelay) : "—",
                     m.Demand > 0 ? Display(m.AccessDelay) : "—", group.Right.ConditionLabel })).ToArray();
             if (rightMovements.Length > 0)
             {
@@ -1424,7 +1447,7 @@ internal sealed partial class SignalWindow : Form
                 (Turn: SignalTurn.Right, Label: "우회전", Delay: g.SharedDelay!.Right) }.Select(d =>
             {
                 var flows = g.RightTurn!.Movements.Where(m => m.Turn == d.Turn).ToArray();
-                return new[] { ApproachName(a), d.Label, Display(flows.Sum(m => m.Demand)), Display(flows.Sum(m => m.Capacity)),
+                return new[] { ApproachName(a), d.Label, Volume(flows.Sum(m => m.Demand)), Display(flows.Sum(m => m.Capacity)),
                     Display(d.Delay), d.Delay is double delay ? SignalAnalysis.Los(delay) : "—" };
             }))).ToArray();
         if (directionRows.Length > 0)
@@ -1437,7 +1460,7 @@ internal sealed partial class SignalWindow : Form
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
         ? SignalDrawingMap.DirectionLabel(approach.Direction) : approach.Name;
 
-    private void AddResult(string title, string[] headers, string[][] rows, Action<int, string>? explain = null)
+    private DataGridView? AddResult(string title, string[] headers, string[][] rows, Action<int, string>? explain = null)
     {
         csv!.Add([title]);
         csv.Add(headers);
@@ -1459,6 +1482,7 @@ internal sealed partial class SignalWindow : Form
             new ToolTip().SetToolTip(grid, "숫자를 누르면 계산 과정을 봅니다");
         }
         resultLayout.Controls.Add(table);
+        return table.Controls.OfType<DataGridView>().FirstOrDefault();
     }
 
     private void Optimize() => Guard(() =>
@@ -1553,7 +1577,7 @@ internal sealed partial class SignalWindow : Form
 
         var approachDetail = ResultTable("접근로별 평균접근지체", ["접근로", "교통량 (대/시)", "현재 (초/대)", "최적화안 (초/대)",
             "증감 (초/대)", "서비스수준", "개별 한도 (초/대)"], timing.Original.Approaches.Select(before =>
-                new[] { ApproachName(before), Display(before.Volume), Display(before.Delay), "", "", "", "" }).ToArray());
+                new[] { ApproachName(before), Volume(before.Volume), Display(before.Delay), "", "", "", "" }).ToArray());
         var approachGrid = approachDetail.Controls.OfType<DataGridView>().Single();
         approachGrid.ReadOnly = false;
         approachGrid.EditMode = DataGridViewEditMode.EditOnEnter;
@@ -2417,6 +2441,8 @@ internal sealed partial class SignalWindow : Form
         ? parsed : throw new InvalidDataException($"'{field}' 항목을 숫자로 입력하세요.");
     private static string F(double n) => n.ToString("G", CultureInfo.CurrentCulture);
     private static double ResultTenths(double value) => Math.Floor(Math.Round(value * 10, 9)) / 10;
+    // Volumes without decimals (user request 2026-12-01).
+    private static string Volume(double? value) => value is double n && double.IsFinite(n) ? n.ToString("N0") : "—";
     private static string Display(double? value) => value == double.PositiveInfinity ? "처리 불가" : value is double n ? ResultTenths(n).ToString("N1") : "—";
 
     private static DateTimePicker Calendar() => new() { Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd", Value = DateTime.Today };

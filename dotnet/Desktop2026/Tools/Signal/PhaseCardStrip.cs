@@ -6,6 +6,8 @@ namespace Khcm.Desktop;
 // 2026-11-30): the phase number, the permitted movements as arrows and, under them, the green, yellow, all-red and
 // minimum green of that phase as boxes to type in. The cards share the width of the row; when they would be too
 // narrow to read, the row scrolls sideways. There is no fixed number of phases.
+// The time names are not repeated on every card (user request 2026-12-01): a narrow column before the cards
+// (Legend) names the four rows with a coloured lamp, and each card has one box per row with the same colour.
 //  - Clicking a card (or the arrow keys on a focused card) selects that phase.
 //  - "+" after the last card adds a phase.
 //  - Right-click on a card: delete that phase.
@@ -16,6 +18,16 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     internal sealed record Content(string Title, Action<Graphics, RectangleF>? Diagram, bool Valid);
 
     internal static readonly string[] TimeNames = ["녹색", "황색", "전적색", "최소녹색"];
+    private static readonly Color[] TimeColors =
+        [Color.FromArgb(0x1F, 0xA0, 0x5A), Color.FromArgb(0xF2, 0xB1, 0x1F), Color.FromArgb(0xE5, 0x3E, 0x3E), Color.FromArgb(0x5B, 0x66, 0x75)];
+
+    // Rows of the time boxes, shared by the cards and the legend so they line up.
+    private static int RowHeight(Control control) => control.LogicalToDeviceUnits(25);
+    private static int RowTop(Control control, int field) =>
+        control.Height - (4 - field) * RowHeight(control) - control.LogicalToDeviceUnits(6);
+
+    // Column of the time names before the cards.
+    internal Control Legend { get; }
     private const string DragFormat = "KHCA.PhaseCard";
 
     private readonly Func<int> count;
@@ -50,7 +62,47 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         AccessibleRole = AccessibleRole.List;
         add = new AddCard(this);
         Controls.Add(add);
+        Legend = new TimeLegend(this) { Dock = DockStyle.Left };
     }
+
+    private sealed class TimeLegend : Control
+    {
+        private readonly PhaseCardStrip strip;
+
+        internal TimeLegend(PhaseCardStrip strip)
+        {
+            this.strip = strip;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+            Width = LogicalToDeviceUnits(78);
+            AccessibleName = "현시 시간 항목: 녹색, 황색, 전적색, 최소녹색 (초)";
+            strip.Layout += (_, _) => Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var graphics = e.Graphics;
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            graphics.Clear(Parent?.BackColor ?? SystemColors.Control);
+            // Rows measured on the cards' height (cards start at the strip's top padding).
+            var cardTop = strip.Padding.Top;
+            var cardHeight = strip.LogicalToDeviceUnits(CardHeight);
+            var count = strip.minimumGreen ? 4 : 3;
+            for (var field = 0; field < count; field++)
+            {
+                var top = cardTop + cardHeight - (4 - field) * RowHeight(strip) - strip.LogicalToDeviceUnits(6);
+                var row = new Rectangle(0, top, Width - LogicalToDeviceUnits(6), RowHeight(strip) - LogicalToDeviceUnits(3));
+                var lamp = LogicalToDeviceUnits(10);
+                using (var fill = new SolidBrush(TimeColors[field]))
+                    graphics.FillEllipse(fill, row.Left + LogicalToDeviceUnits(2), row.Top + (row.Height - lamp) / 2f, lamp, lamp);
+                TextRenderer.DrawText(graphics, TimeNames[field], Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom),
+                    Color.FromArgb(0x1B, 0x24, 0x30), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            }
+            TextRenderer.DrawText(graphics, "(초)", Font, new Rectangle(0, cardTop + cardHeight + LogicalToDeviceUnits(2), Width, Font.Height + 4),
+                Color.FromArgb(0x5B, 0x66, 0x75), TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        }
+    }
+
+    private const int CardHeight = 204;
 
     internal int CardCount => Controls.OfType<Card>().Count();
 
@@ -90,13 +142,13 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     {
         var cards = Controls.OfType<Card>().ToArray();
         var gap = LogicalToDeviceUnits(8);
-        var height = LogicalToDeviceUnits(178);
-        var addWidth = LogicalToDeviceUnits(64);
+        var height = LogicalToDeviceUnits(CardHeight);
+        var addWidth = LogicalToDeviceUnits(56);
         add.Size = new Size(addWidth, height);
         add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
         if (cards.Length == 0) return;
-        var minimum = LogicalToDeviceUnits(150);
-        var maximum = LogicalToDeviceUnits(240);
+        var minimum = LogicalToDeviceUnits(100);
+        var maximum = LogicalToDeviceUnits(180);
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
         width = Math.Clamp(width, minimum, maximum);
         foreach (var card in cards)
@@ -233,7 +285,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             }
             strip.Forward(this);
             // 5·6-leg phases have no minimum green of their own.
-            captions[3].Visible = times[3].Visible = strip.minimumGreen;
+            times[3].Visible = strip.minimumGreen;
             var menu = new ContextMenuStrip();
             menu.Items.Add($"{index + 1}현시 삭제", null, (_, _) => strip.RemoveRequested?.Invoke(Index));
             menu.Opening += (_, e) => menu.Items[0].Enabled = strip.count() > 1;
@@ -263,18 +315,13 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             base.OnLayout(levent);
             // Layout runs while the constructor adds the boxes.
             if (times.Any(box => box is null) || captions.Any(caption => caption is null)) return;
-            // Two rows of two boxes under the diagram: caption on the left, box on the right.
+            // One box per time under the diagram, in the rows of the legend, behind a small lamp of its colour.
             var pad = LogicalToDeviceUnits(8);
-            var rowHeight = LogicalToDeviceUnits(26);
-            var top = Height - 2 * rowHeight - pad;
-            var half = (Width - 2 * pad - LogicalToDeviceUnits(6)) / 2;
+            var lamp = LogicalToDeviceUnits(12);
             for (var field = 0; field < times.Length; field++)
             {
-                var x = pad + field % 2 * (half + LogicalToDeviceUnits(6));
-                var y = top + field / 2 * rowHeight;
-                var captionWidth = Math.Min(LogicalToDeviceUnits(52), half / 2 + LogicalToDeviceUnits(8));
-                captions[field].SetBounds(x, y, captionWidth, rowHeight - LogicalToDeviceUnits(4));
-                times[field].SetBounds(x + captionWidth, y + 1, half - captionWidth, rowHeight - LogicalToDeviceUnits(4));
+                captions[field].Visible = false;
+                times[field].SetBounds(pad + lamp, RowTop(this, field), Width - 2 * pad - lamp, RowHeight(this) - LogicalToDeviceUnits(4));
             }
         }
 
@@ -363,7 +410,14 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             TextRenderer.DrawText(graphics, data.Title, bold, new Rectangle(4, 4, Width - 8, line),
                 picked && !contrast ? Color.FromArgb(0x4B, 0x2F, 0xB8) : ink, flags);
             var diagramTop = 6 + line;
-            var diagramHeight = Height - diagramTop - 2 * LogicalToDeviceUnits(26) - LogicalToDeviceUnits(12);
+            var diagramHeight = RowTop(this, 0) - diagramTop - LogicalToDeviceUnits(4);
+            for (var field = 0; field < times.Length; field++)
+            {
+                if (!times[field].Visible) continue;
+                var size = LogicalToDeviceUnits(8);
+                using var fillLamp = new SolidBrush(TimeColors[field]);
+                graphics.FillEllipse(fillLamp, LogicalToDeviceUnits(6), RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - size) / 2f, size, size);
+            }
             if (diagramHeight > 12 && data.Diagram is { } diagram)
             {
                 var side = Math.Min(Width - 16, diagramHeight);

@@ -23,8 +23,8 @@ internal sealed partial class SignalWindow
         var approaches = result.Approaches.Where(a => a.Delay.HasValue).ToArray();
         var weighted = approaches.Sum(a => a.Demand * a.Delay!.Value);
         var demand = approaches.Sum(a => a.Demand);
-        steps.Add(new("교통량 V", "접근로 교통량의 합", string.Join(" + ", result.Approaches.Select(a => N(a.Volume))), $"{N(result.Volume)} 대/시"));
-        steps.Add(new("보정교통량 v", "접근로 승용차환산 교통류율의 합", string.Join(" + ", result.Approaches.Select(a => N(a.Demand))), $"{N(demand)} pcph"));
+        steps.Add(new("교통량 V", "접근로 교통량의 합", string.Join(" + ", result.Approaches.Select(a => N(a.Volume, "N0"))), $"{N(result.Volume, "N0")} 대/시"));
+        steps.Add(new("보정교통량 v", "접근로 승용차환산 교통류율의 합", string.Join(" + ", result.Approaches.Select(a => N(a.Demand, "N0"))), $"{N(demand, "N0")} pcph"));
         foreach (var approach in approaches)
             steps.Add(new($"{ApproachName(approach)} 평균접근지체", "접근로 결과", "", $"{N(approach.Delay!.Value)} 초/대",
                 () => ApproachExplanation(approach, null)));
@@ -42,8 +42,8 @@ internal sealed partial class SignalWindow
     {
         var steps = new List<Step>();
         var groups = approach.Groups.Where(g => double.IsFinite(g.Delay)).ToArray();
-        steps.Add(new("교통량", "차로군 교통량의 합", string.Join(" + ", approach.Groups.Select(g => N(g.Volume))), $"{N(approach.Volume)} 대/시"));
-        steps.Add(new("보정교통량 v", "차로군 승용차환산 교통류율의 합", string.Join(" + ", approach.Groups.Select(g => N(g.Demand))), $"{N(approach.Demand)} pcph"));
+        steps.Add(new("교통량", "차로군 교통량의 합", string.Join(" + ", approach.Groups.Select(g => N(g.Volume, "N0"))), $"{N(approach.Volume, "N0")} 대/시"));
+        steps.Add(new("보정교통량 v", "차로군 승용차환산 교통류율의 합", string.Join(" + ", approach.Groups.Select(g => N(g.Demand, "N0"))), $"{N(approach.Demand, "N0")} pcph"));
         steps.Add(new("승용차환산 용량", "차로군 용량의 합 (식 8-2)", string.Join(" + ", approach.Groups.Select(g => N(g.Capacity))), $"{N(approach.Capacity)} pcph"));
         foreach (var group in groups)
             steps.Add(new($"{SignalAnalysis.TurnName(group.Turns)} 차로군 ({string.Join(",", group.Lanes)}차로)", "차로군 결과",
@@ -67,8 +67,8 @@ internal sealed partial class SignalWindow
         var period = input?.AnalysisPeriod ?? SignalAnalysis.DefaultAnalysisPeriod;
         var steps = new List<Step>();
         var special = new List<string>();
-        steps.Add(new("교통량 V", "입력 교통량", "", $"{N(group.Volume)} 대/시"));
-        steps.Add(new("보정교통량 v", "PHF·중차량 환산을 반영한 승용차환산 교통류율", "", $"{N(group.Demand)} pcph"));
+        steps.Add(new("교통량 V", "입력 교통량", "", $"{N(group.Volume, "N0")} 대/시"));
+        steps.Add(new("보정교통량 v", "PHF·중차량 환산을 반영한 승용차환산 교통류율", "", $"{N(group.Demand, "N0")} pcph"));
         steps.Add(new("유효녹색 g", "식 8-3 · g = G − l + e (G: 진입신호시간)", $"{N(group.Green + loss - extension)} − {N(loss, "0.0#")} + {N(extension, "0.0#")}", $"{N(group.Green)} 초"));
         steps.Add(new("포화교통류율 s", "식 8-4 · 기본포화교통류율 × 보정계수", "2,200 × f(차로폭·경사·좌회전 곡선반경·방향)", $"{N(group.SaturationFlow)} 대/시"));
         var capacity = group.SaturationFlow * group.Green / cycle;

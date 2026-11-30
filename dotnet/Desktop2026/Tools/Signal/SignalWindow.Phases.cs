@@ -77,7 +77,7 @@ internal sealed partial class SignalWindow
         phaseCards.AddRequested += () => Guard(AddPhase);
         phaseCards.RemoveRequested += index => Guard(() => RemovePhase(index));
         phaseCards.MoveRequested += (from, to) => Guard(() => MovePhase(from, to));
-        return phaseCards;
+        return new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4), Controls = { phaseCards, phaseCards.Legend } };
     }
 
     private void AddPhase()
