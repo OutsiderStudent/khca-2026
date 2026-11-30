@@ -3783,15 +3783,19 @@ public static class SignalExamples
     }
 
     // New analysis: an empty four-leg intersection, every approach with a left-turn, a through and a
-    // through-right lane, and one phase per approach (방향별 분리신호). Volumes are left at zero.
+    // through-right lane, and one phase per approach (방향별 분리신호, 녹색 30초·황색 3초). Volumes are left at zero.
+    // Right turns on red (표 8-40) need a pedestrian green on the approach's red: it starts with the next phase
+    // and lasts 15 seconds, so a new analysis runs once volumes are entered (the user checks these values).
     public static SignalInput FourLegBlank()
     {
-        SignalApproach Approach(SignalDirection direction) => new()
+        SignalDirection[] order = [SignalDirection.Eastbound, SignalDirection.Westbound, SignalDirection.Southbound, SignalDirection.Northbound];
+        const double phase = 30 + 3;
+        SignalApproach Approach(SignalDirection direction, int index) => new()
         {
             Direction = direction,
             Lanes = [new(SignalTurn.Left), new(SignalTurn.Through), new(SignalTurn.Through | SignalTurn.Right)],
+            RightTiming = new((index + 1) % order.Length * phase, 15),
         };
-        SignalDirection[] order = [SignalDirection.Eastbound, SignalDirection.Westbound, SignalDirection.Southbound, SignalDirection.Northbound];
         var approaches = order.Select(Approach).ToArray();
         return new()
         {

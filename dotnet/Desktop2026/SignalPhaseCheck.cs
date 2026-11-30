@@ -105,6 +105,35 @@ internal static class SignalPhaseCheck
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
             Pump();
+            // A new analysis runs once volumes are typed in (traffic: 좌·직 승용차/화물차, right: 우회전 승용차).
+            var trafficGrid = Field<DataGridView>("traffic");
+            var rightGrid = Field<DataGridView>("rightTraffic");
+            var messages = new List<string>();
+            var answer = AppMessage.Automatic;
+            AppMessage.Automatic = (text, _) => { messages.Add(text); return DialogResult.OK; };
+            Call("Run");
+            Pump();
+            Check(messages.Any(text => text.Contains("교통량", StringComparison.Ordinal)), $"교통량 없이 분석 → \"{string.Join(" / ", messages)}\"");
+            messages.Clear();
+            for (var row = 0; row < 4; row++)
+            {
+                trafficGrid[2, row].Value = "120";
+                trafficGrid[4, row].Value = "570";
+                trafficGrid[5, row].Value = "30";
+                rightGrid[1, row].Value = "150";
+            }
+            Pump();
+            Call("Run");
+            Pump();
+            AppMessage.Automatic = answer;
+            var presented = AnalysisPresentation.Get(window);
+            Check(messages.Count == 0 && presented?.Grade is not null,
+                $"새 분석 4지에 교통량 입력 → 분석 {(messages.Count == 0 ? "완료" : "오류 " + string.Join(" / ", messages))} · LOS {presented?.Grade ?? "없음"} · " +
+                string.Join(", ", presented?.Metrics.Select(m => $"{m.Label} {m.Value}") ?? []));
+            Save(window, folder, "phase-0-new-four-leg-result-1280");
+            typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
+            typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
+            Pump();
             tabs.SelectedTab = phasePage;
             Pump();
             int TimelineSelected() => (int)typeof(SignalTimeline).GetField("selected", Private)!.GetValue(timeline)!;

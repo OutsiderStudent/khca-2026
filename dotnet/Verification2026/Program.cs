@@ -365,6 +365,7 @@ foreach (var cases in phaseInputFixtures.GroupBy(row => (row.Folder, File: row.V
 }
 
 SignalSurveyChecks.Verify();
+SignalInputLimitChecks.Verify();
 SignalMultilegTimingChecks.Verify();
 SignalUTurnTimingChecks.Verify();
 SignalThreeMovementChecks.Verify();
