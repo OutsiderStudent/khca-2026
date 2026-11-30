@@ -53,6 +53,17 @@ internal static class SignalPhaseCheck
                 ((Delegate?)typeof(SignalPlanSketch).GetField(name, Private)!.GetValue(sketch))?.DynamicInvoke(args);
             Check(new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound }.All(direction => LanesOf(direction) == 3), "새 분석 4지 · 접근로마다 3차로");
             var lanesBefore = LanesOf(SignalDirection.Eastbound);
+            // Marking picker in batch mode: each choice sets a lane and moves on; it closes after the last lane.
+            using (var picker2 = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
+                .Invoke(window, [SignalDirection.Eastbound, 0, true])!)
+            {
+                foreach (var turn in new[] { SignalTurn.Left | SignalTurn.Through, SignalTurn.Through, SignalTurn.Right }) picker2.Pick(turn);
+                Pump();
+                var marks = lanesGrid.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, SignalDirection.Eastbound))
+                    .Select(row => Convert.ToString(row.Cells[2].Value)).ToArray();
+                Check(string.Join("/", marks) == "좌·직/직/우" && picker2.DialogResult == DialogResult.OK,
+                    $"노면표시 일괄 수정 EB → {string.Join("/", marks)} · 닫힘 {picker2.DialogResult}");
+            }
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-plan-four-leg-1280");

@@ -1,0 +1,198 @@
+using System.Drawing.Drawing2D;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+// Lane marking picker (user request 2026-11-30): the 2013 marking pictures of the lane choices; a click sets the
+// marking and so the movements of the lane. One lane: the picker closes after the choice. All lanes of an
+// approach ("일괄 수정"): it starts at the first lane and moves on to the next lane after each choice, closing
+// after the last one. Number keys 1–9 pick the n-th marking; "이전 차로"/"다음 차로" move without changing.
+internal sealed class LaneMarkingDialog : ThemedDialog
+{
+    private readonly string approach;
+    private readonly int count;
+    private readonly bool batch;
+    private readonly SignalTurn[] choices;
+    private readonly Func<int, SignalTurn> current;
+    private readonly Action<int, SignalTurn> apply;
+    private readonly Label heading = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
+    private readonly Label progress = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 12), ForeColor = DesktopTheme.Muted };
+    private readonly FlowLayoutPanel tiles = new() { AutoSize = true, WrapContents = true, Margin = Padding.Empty, MaximumSize = new Size(560, 0) };
+    private readonly RoundedButton previous, next;
+    private Font? bold;
+
+    internal int Lane { get; private set; }
+
+    internal LaneMarkingDialog(string approach, int count, int start, bool batch, SignalTurn[] choices,
+        Func<int, SignalTurn> current, Action<int, SignalTurn> apply)
+        : base(batch ? "노면표시 일괄 수정" : "차로 노면표시")
+    {
+        this.approach = approach;
+        this.count = count;
+        this.batch = batch;
+        this.choices = choices;
+        this.current = current;
+        this.apply = apply;
+        Lane = Math.Clamp(start, 0, Math.Max(0, count - 1));
+        ShowClose = true;
+        Body.Controls.Add(heading);
+        Body.Controls.Add(progress);
+        Body.Controls.Add(tiles);
+        for (var i = 0; i < choices.Length; i++)
+        {
+            var tile = new Tile(choices[i], i + 1);
+            tile.Click += (_, _) => Pick(tile.Turns);
+            tiles.Controls.Add(tile);
+        }
+        var close = DialogButton("닫기", DialogResult.Cancel);
+        Buttons.Controls.Add(close);
+        CancelButton = close;
+        previous = DialogButton("이전 차로", DialogResult.None);
+        next = DialogButton("다음 차로", DialogResult.None);
+        previous.Click += (_, _) => Move(-1);
+        next.Click += (_, _) => Move(1);
+        LeftButtons.Controls.Add(previous);
+        LeftButtons.Controls.Add(next);
+        ShowLane(false);
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        bold = new Font(Font, FontStyle.Bold);
+        heading.Font = bold;
+        FitHeight(Math.Max(DesktopTheme.Px(this, 520), tiles.GetPreferredSize(Size.Empty).Width + 2 * Inset + Padding.Horizontal));
+        FocusCurrent();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        var number = e.KeyCode is >= Keys.D1 and <= Keys.D9 ? e.KeyCode - Keys.D1 : e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 : -1;
+        if (number >= 0 && number < choices.Length)
+        {
+            Pick(choices[number]);
+            e.Handled = e.SuppressKeyPress = true;
+        }
+    }
+
+    // Sets the marking of the current lane; in batch mode goes on to the next lane, after the last one closes.
+    internal void Pick(SignalTurn turns)
+    {
+        apply(Lane, turns);
+        if (batch && Lane < count - 1)
+        {
+            Lane++;
+            ShowLane(true);
+            return;
+        }
+        DialogResult = DialogResult.OK;
+        if (Visible) Close();
+    }
+
+    private void Move(int step)
+    {
+        Lane = Math.Clamp(Lane + step, 0, count - 1);
+        ShowLane(true);
+    }
+
+    private void ShowLane(bool focus)
+    {
+        heading.Text = $"{approach} 접근로 · {Lane + 1}차로 노면표시";
+        progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
+            $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {Name(current(i))}")) +
+            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다. 숫자 키 1~9로도 고를 수 있습니다." : "\n숫자 키 1~9로도 고를 수 있습니다.");
+        var now = current(Lane);
+        foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns == now;
+        previous.Enabled = Lane > 0;
+        next.Enabled = Lane < count - 1;
+        if (focus) FocusCurrent();
+    }
+
+    private void FocusCurrent() => tiles.Controls.Cast<Tile>().FirstOrDefault(tile => tile.Selected)?.Focus();
+
+    private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) bold?.Dispose();
+        base.Dispose(disposing);
+    }
+
+    private sealed class Tile : Control
+    {
+        private bool selected, hovered;
+        private readonly int number;
+
+        internal SignalTurn Turns { get; }
+
+        internal bool Selected
+        {
+            get => selected;
+            set { selected = value; Invalidate(); }
+        }
+
+        internal Tile(SignalTurn turns, int number)
+        {
+            Turns = turns;
+            this.number = number;
+            Size = new Size(96, 112);
+            Margin = new Padding(0, 0, 8, 8);
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            AccessibleRole = AccessibleRole.PushButton;
+            AccessibleName = $"{number}. {Name(turns)}";
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right or Keys.Up or Keys.Down || base.IsInputKey(keyData);
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode is Keys.Space or Keys.Enter)
+            {
+                OnClick(EventArgs.Empty);
+                e.Handled = e.SuppressKeyPress = true;
+                return;
+            }
+            var step = e.KeyCode switch { Keys.Left or Keys.Up => -1, Keys.Right or Keys.Down => 1, _ => 0 };
+            if (step == 0 || Parent is null) return;
+            var index = Parent.Controls.IndexOf(this) + step;
+            if (index >= 0 && index < Parent.Controls.Count) Parent.Controls[index].Focus();
+            e.Handled = true;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var graphics = e.Graphics;
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.Clear(Parent?.BackColor ?? DesktopTheme.Surface);
+            var card = new Rectangle(0, 0, Width - 1, Height - 1);
+            var border = selected || Focused || hovered ? DesktopTheme.Accent : DesktopTheme.Border;
+            DesktopTheme.Round(graphics, card, DesktopTheme.Px(this, DesktopTheme.Radius), selected ? DesktopTheme.AccentTint : DesktopTheme.Surface, border);
+            var line = Font.Height + 2;
+            // Lane: dark road with the marking pointing up (DrawMarking draws traffic running down, so turn it).
+            var road = new RectangleF(Width * 0.3f, 8, Width * 0.4f, Height - line - 18);
+            using (var asphalt = new SolidBrush(Color.FromArgb(0x3A, 0x42, 0x4C)))
+                graphics.FillRectangle(asphalt, road);
+            if (Turns != SignalTurn.None)
+            {
+                var state = graphics.Save();
+                graphics.TranslateTransform(road.X + road.Width / 2, road.Y + road.Height / 2);
+                graphics.RotateTransform(180);
+                SignalPlanSketch.DrawMarking(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8));
+                graphics.Restore(state);
+            }
+            TextRenderer.DrawText(graphics, $"{number}  {Name(Turns)}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
+                selected ? DesktopTheme.AccentText : DesktopTheme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        }
+    }
+}

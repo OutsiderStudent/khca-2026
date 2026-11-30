@@ -182,11 +182,12 @@ internal sealed partial class SignalWindow : Form
         DataGridViewRow? FindLane(SignalDirection direction, int index) =>
             lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ElementAtOrDefault(index);
         sketch.SelectedLane = (direction, index) => lanes.CurrentRow is { } current && current == FindLane(direction, index);
+        // 2013: a lane of the plan opens its marking; here the marking picker of that lane (user request 2026-11-30).
         sketch.LaneSelected += (direction, index) =>
         {
             if (FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
             lanes.CurrentCell = row.Cells[2];
-            lanes.Focus();
+            EditLaneMarkings(direction, index, batch: false);
         };
         // Lanes are added and removed on the plan too: the same as "차로 추가" with that approach, and
         // "선택 차로 삭제" on that lane.
@@ -311,6 +312,11 @@ internal sealed partial class SignalWindow : Form
         actions.Controls.Add(addDirection);
         Button(actions, "차로 추가", AddLane);
         Button(actions, "선택 차로 삭제", RemoveLane);
+        Button(actions, "노면표시 일괄 수정", () =>
+        {
+            if ((lanes.CurrentRow?.Tag as SignalDirection? ?? (SignalDirection)addDirection.SelectedIndex) is var direction)
+                EditLaneMarkings(direction, 0, batch: true);
+        });
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -351,18 +357,21 @@ internal sealed partial class SignalWindow : Form
                 {
                     Width = width, Height = DesktopTheme.Px(laneStrip, 64), Text = $"{lane}차로  {arrows}\n{marking}",
                     AccessibleName = $"{lane}차로 · {marking} · 폭 {Cell(row, 3)} m",
-                    AccessibleDescription = "선택한 차로의 입력 칸으로 이동",
+                    AccessibleDescription = "눌러서 이 차로의 노면표시를 고릅니다",
                 };
                 if (DesktopTheme.CustomColors && row == lanes.CurrentRow)
                 {
                     button.BackColor = DesktopTheme.AccentTint;
                     button.ForeColor = DesktopTheme.AccentText;
                 }
+                var index = Array.IndexOf(rows, row);
                 button.Click += (_, _) =>
                 {
                     if (row.DataGridView != lanes || !lanes.EndEdit()) return;
                     lanes.CurrentCell = row.Cells[2];
-                    lanes.Focus();
+                    // After this click: choosing a marking rebuilds this strip, button included.
+                    var approach = direction.Value;
+                    BeginInvoke(() => EditLaneMarkings(approach, index, batch: false));
                 };
                 laneStrip.Controls.Add(button);
             }
@@ -564,6 +573,37 @@ internal sealed partial class SignalWindow : Form
         LoadInput(converted, null);
         Changed();
         SetStatus($"{label} 접근로를 더해 5지 교차로로 바꿨습니다. 현시와 우회전 신호를 확인하세요.");
+    }
+
+    // Marking picker for one lane, or for every lane of the approach in turn (LaneMarkingDialog).
+    private void EditLaneMarkings(SignalDirection direction, int start, bool batch)
+    {
+        using var dialog = CreateLaneMarkingDialog(direction, start, batch);
+        if (dialog is null) return;
+        dialog.ShowDialog(this);
+    }
+
+    private LaneMarkingDialog? CreateLaneMarkingDialog(SignalDirection direction, int start, bool batch)
+    {
+        if (fiveLegTemplate is not null || !lanes.EndEdit()) return null;
+        DataGridViewRow[] Rows() => lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ToArray();
+        var count = Rows().Length;
+        if (count == 0) return null;
+        SignalTurn Current(int lane)
+        {
+            var rows = Rows();
+            var rank = lane < rows.Length ? Array.IndexOf(LaneChoices, Cell(rows[lane], 2)) : -1;
+            return rank >= 0 ? LaneMarkings[rank] : SignalTurn.None;
+        }
+        void Apply(int lane, SignalTurn turns)
+        {
+            var rows = Rows();
+            if (lane >= rows.Length) return;
+            rows[lane].Cells[2].Value = SignalAnalysis.TurnName(turns);
+            lanes.CurrentCell = rows[lane].Cells[2];
+            SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {lane + 1}차로 노면표시: {(turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns))}");
+        }
+        return new LaneMarkingDialog(SignalDrawingMap.DirectionLabel(direction), count, start, batch, LaneMarkings, Current, Apply);
     }
 
     private void RemoveLane()
