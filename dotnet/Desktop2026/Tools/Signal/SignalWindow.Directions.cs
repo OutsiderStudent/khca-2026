@@ -15,7 +15,7 @@ internal sealed partial class SignalWindow
 
     private readonly TabControl laneDirections = new() { Dock = DockStyle.Fill };
     private readonly TabControl trafficDirections = new() { Dock = DockStyle.Fill };
-    private readonly TableLayoutPanel laneEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1 };
+    private readonly TableLayoutPanel laneEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
     private readonly TableLayoutPanel trafficEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
     private readonly DataGridView volumeMatrix = Grid();
     private readonly List<BoundField> boundFields = [];
@@ -42,13 +42,19 @@ internal sealed partial class SignalWindow
 
     private Control BuildLaneDirections(Control actions)
     {
-        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        laneEditor.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        // One column as wide as the tab: fields wrap inside it instead of widening the page.
+        laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var i = 0; i < 6; i++) laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         lanes.Columns[0].Visible = false;
+        // The lane table is as tall as its rows (8 lanes at most); the page scrolls when needed.
+        lanes.Dock = DockStyle.Top;
+        lanes.ScrollBars = ScrollBars.Horizontal;
+        void FitLanes() => lanes.Height = lanes.ColumnHeadersHeight + Math.Max(lanes.RowTemplate.Height,
+            lanes.Rows.GetRowsHeight(DataGridViewElementStates.Visible)) + 4;
+        lanes.ColumnHeadersHeightChanged += (_, _) => FitLanes();
+        lanes.RowStateChanged += (_, _) => FitLanes();
+        lanes.RowsAdded += (_, _) => FitLanes();
+        lanes.RowsRemoved += (_, _) => FitLanes();
         laneEditor.Controls.Add(laneStrip);
         laneEditor.Controls.Add(actions);
         laneEditor.Controls.Add(queueImportNote);
@@ -66,17 +72,15 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
-        laneEditor.Controls.Add(Note("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다."));
+        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다."));
         laneDirections.SelectedIndexChanged += (_, _) => ShowLaneDirection();
         return laneDirections;
     }
 
     private Control BuildTrafficDirections()
     {
-        trafficEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        trafficEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        trafficEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        trafficEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        trafficEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var i = 0; i < 4; i++) trafficEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         volumeMatrix.Dock = DockStyle.Top;
         volumeMatrix.RowHeadersVisible = true;
         volumeMatrix.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.AutoSizeToAllHeaders;
@@ -112,10 +116,26 @@ internal sealed partial class SignalWindow
         Bind(operation, "유턴 보행녹색 시작 (초)", d => uTurnTraffic[4, (int)d], lanePage: false);
         Bind(operation, "유턴 보행녹색 지속시간 (초)", d => uTurnTraffic[5, (int)d], lanePage: false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
-        trafficEditor.Controls.Add(Note("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
+        trafficEditor.Controls.Add(WrappedNote("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
             "보행녹색 시작은 1현시 시작부터의 경과 초입니다. 우회전 전용신호는 ‘현시 시간·이동’에서 우회전 녹색에 ‘우’를 지정하세요."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
         return trafficDirections;
+    }
+
+    // A note that wraps to the width of its column.
+    private static Label WrappedNote(string text)
+    {
+        var note = Note(text);
+        note.AutoSize = false;
+        note.Dock = DockStyle.Top;
+        void Fit()
+        {
+            var size = TextRenderer.MeasureText(note.Text, note.Font, new Size(Math.Max(1, note.Width - note.Padding.Horizontal), 0), TextFormatFlags.WordBreak);
+            note.Height = size.Height + note.Padding.Vertical;
+        }
+        note.SizeChanged += (_, _) => Fit();
+        note.FontChanged += (_, _) => Fit();
+        return note;
     }
 
     private static FlowLayoutPanel FieldFlow() => new()

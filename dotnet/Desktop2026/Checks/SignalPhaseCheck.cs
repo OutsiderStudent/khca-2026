@@ -123,6 +123,24 @@ internal static class SignalPhaseCheck
                 rightGrid[1, row].Value = "150";
             }
             Pump();
+            // Direction tabs of the traffic page show the values of one approach (user request 2026-11-30).
+            tabs.SelectedTab = Field<TabPage>("trafficPage");
+            Pump();
+            var matrix = Field<DataGridView>("volumeMatrix");
+            var trafficTabs = Field<TabControl>("trafficDirections");
+            Check(trafficTabs.TabPages.Count == 4 && trafficTabs.TabPages[0].Text == "SB" &&
+                    Convert.ToString(matrix[1, 0].Value) == "120" && Convert.ToString(matrix[2, 2].Value) == "30",
+                $"교통량 방향별 탭 {string.Join("/", trafficTabs.TabPages.Cast<TabPage>().Select(p => p.Text))} · 좌 승용차 {matrix[1, 0].Value} · 직 화물차 {matrix[2, 2].Value}");
+            matrix[3, 1].Value = "12";
+            Pump();
+            Check(Cell(rightGrid.Rows[(int)SignalDirection.Southbound], 7) == "12", $"방향별 탭에서 SB 우회전 버스 입력 → 표 {Cell(rightGrid.Rows[(int)SignalDirection.Southbound], 7)}");
+            Save(window, folder, "phase-0-traffic-1280");
+            tabs.SelectedTab = Field<TabPage>("inputPage");
+            Pump();
+            Save(window, folder, "phase-0-basic-1280");
+            tabs.SelectedTab = Field<TabPage>("lanePage");
+            Pump();
+            Save(window, folder, "phase-0-lanes-tab-1280");
             Call("Run");
             Pump();
             AppMessage.Automatic = answer;
