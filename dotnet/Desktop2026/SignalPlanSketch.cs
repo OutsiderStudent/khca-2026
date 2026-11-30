@@ -16,6 +16,8 @@ internal sealed class SignalPlanSketch : Control
     private static readonly Color EdgeStrip = Color.FromArgb(127, 142, 146);
     private static readonly Color Island = Color.FromArgb(162, 182, 158);
     private static readonly Image?[] Markings = LoadMarkings();
+    // Painted part of each 2013 image: the images are 70×61 with margins, wider than a lane is long.
+    private static readonly RectangleF[] MarkingBounds = Markings.Select(Bounds).ToArray();
 
     private readonly Func<Dictionary<SignalDirection, SignalTurn[]>> geometry;
     private readonly Func<SignalDirection, SignalTurn>? preview;
@@ -326,12 +328,39 @@ internal sealed class SignalPlanSketch : Control
 
     // A lane marking in a leg's local coordinates (traffic towards larger y): the 2013 image, or vector
     // arrows for the combinations 2013 had no image for. Shared with the roundabout plan.
+    // The image keeps its proportions (lengthened at most 1.5× like a painted marking) and sits centred in
+    // the lane at the stop-line end; squeezing it into the lane box made the side arrows run into each other.
     internal static void DrawMarking(Graphics graphics, SignalTurn turns, RectangleF box)
     {
         if (SignalDrawingMap.MarkingCode(turns) is int code && code > 0 && Markings[code] is { } symbol)
-            graphics.DrawImage(symbol, [new PointF(box.Right, box.Bottom), new PointF(box.X, box.Bottom), new PointF(box.Right, box.Y)]);
+        {
+            var source = MarkingBounds[code];
+            const float lengthen = 1.5f;
+            var scale = Math.Min(box.Width / source.Width, box.Height / (source.Height * lengthen));
+            var width = source.Width * scale;
+            var height = source.Height * scale * lengthen;
+            var x = box.X + (box.Width - width) / 2;
+            var y = box.Bottom - height;
+            // Rotated half a turn: the image points up, traffic here runs towards larger y.
+            graphics.DrawImage(symbol, [new PointF(x + width, y + height), new PointF(x, y + height), new PointF(x + width, y)],
+                source, GraphicsUnit.Pixel);
+        }
         else if (turns != SignalTurn.None)
             DrawVectorMarking(graphics, turns, box);
+    }
+
+    private static RectangleF Bounds(Image? image)
+    {
+        if (image is not Bitmap bitmap) return RectangleF.Empty;
+        int left = bitmap.Width, top = bitmap.Height, right = -1, bottom = -1;
+        for (var y = 0; y < bitmap.Height; y++)
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                if (bitmap.GetPixel(x, y).A < 40) continue;
+                left = Math.Min(left, x); right = Math.Max(right, x);
+                top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+            }
+        return right < 0 ? new RectangleF(0, 0, bitmap.Width, bitmap.Height) : RectangleF.FromLTRB(left, top, right + 1, bottom + 1);
     }
 
     // Movements the 2013 images do not cover (U-turn only, right with U-turn...). Local coordinates:
