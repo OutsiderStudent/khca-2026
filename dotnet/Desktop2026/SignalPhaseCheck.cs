@@ -53,6 +53,14 @@ internal static class SignalPhaseCheck
                 ((Delegate?)typeof(SignalPlanSketch).GetField(name, Private)!.GetValue(sketch))?.DynamicInvoke(args);
             Check(new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound }.All(direction => LanesOf(direction) == 3), "새 분석 4지 · 접근로마다 3차로");
             var lanesBefore = LanesOf(SignalDirection.Eastbound);
+            using (var shown = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
+                .Invoke(window, [SignalDirection.Northbound, 1, true])!)
+            {
+                shown.Show(window);
+                Pump();
+                Save(shown, folder, "phase-0-marking-picker");
+                shown.Close();
+            }
             // Marking picker in batch mode: each choice sets a lane and moves on; it closes after the last lane.
             using (var picker2 = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
                 .Invoke(window, [SignalDirection.Eastbound, 0, true])!)
