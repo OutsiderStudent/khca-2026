@@ -2,49 +2,79 @@ using System.Drawing.Drawing2D;
 
 namespace Khcm.Desktop;
 
-// All phases at a glance, one card
-// per phase in a single row at the top of the phase page with the phase number, the permitted movements as
-// arrows and the green, yellow, all-red and minimum green times. As in 2013 the cards share the width of the
-// row; when they would be narrower than a card can be read, the row scrolls sideways. There is no fixed number
-// of phases (2013 had 7). Clicking a card, or the arrow keys on a focused card, selects that phase.
+// All phases at a glance, one card per phase in a single row at the top of the phase page (user requests
+// 2026-11-30): the phase number, the permitted movements as arrows and, under them, the green, yellow, all-red and
+// minimum green of that phase as boxes to type in. The cards share the width of the row; when they would be too
+// narrow to read, the row scrolls sideways. There is no fixed number of phases.
+//  - Clicking a card (or the arrow keys on a focused card) selects that phase.
+//  - "+" after the last card adds a phase.
+//  - Right-click on a card: delete that phase.
+//  - Dragging a card moves the phase; while dragging, the "+" turns into a red bin that deletes the phase dropped
+//    on it.
 internal sealed class PhaseCardStrip : FlowLayoutPanel
 {
-    internal sealed record Content(string Title, string Times, string Limits, Action<Graphics, RectangleF>? Diagram, bool Valid);
+    internal sealed record Content(string Title, Action<Graphics, RectangleF>? Diagram, bool Valid);
+
+    internal static readonly string[] TimeNames = ["녹색", "황색", "전적색", "최소녹색"];
+    private const string DragFormat = "KHCA.PhaseCard";
 
     private readonly Func<int> count;
     private readonly Func<int, Content> content;
     private readonly Func<int> selected;
-    internal event Action<int>? PhaseSelected;
+    private readonly Func<int, int, string> readTime;
+    private readonly Action<int, int, string> writeTime;
+    private readonly AddCard add;
+    private int dropAt = -1;
 
-    internal PhaseCardStrip(Func<int> count, Func<int, Content> content, Func<int> selected)
+    internal event Action<int>? PhaseSelected;
+    internal event Action? AddRequested;
+    internal event Action<int>? RemoveRequested;
+    internal event Action<int, int>? MoveRequested;
+
+    internal PhaseCardStrip(Func<int> count, Func<int, Content> content, Func<int> selected,
+        Func<int, int, string> readTime, Action<int, int, string> writeTime)
     {
         this.count = count;
         this.content = content;
         this.selected = selected;
+        this.readTime = readTime;
+        this.writeTime = writeTime;
         WrapContents = false;
         AutoScroll = true;
+        AllowDrop = true;
         FlowDirection = FlowDirection.LeftToRight;
-        Height = 136;
         Padding = new Padding(0, 2, 0, 0);
         AccessibleName = "현시 카드";
         AccessibleRole = AccessibleRole.List;
+        add = new AddCard(this);
+        Controls.Add(add);
     }
+
+    internal int CardCount => Controls.OfType<Card>().Count();
 
     internal void RefreshCards()
     {
         var wanted = Math.Max(0, count());
         SuspendLayout();
-        while (Controls.Count > wanted) Controls[^1].Dispose();
-        while (Controls.Count < wanted)
+        var cards = Controls.OfType<Card>().ToList();
+        while (cards.Count > wanted)
         {
-            var card = new Card(this, Controls.Count);
-            Controls.Add(card);
+            cards[^1].Dispose();
+            cards.RemoveAt(cards.Count - 1);
         }
+        while (cards.Count < wanted)
+        {
+            var card = new Card(this, cards.Count);
+            Controls.Add(card);
+            cards.Add(card);
+        }
+        // The "+" stays after the last card.
+        Controls.SetChildIndex(add, Controls.Count - 1);
         FitCards();
         ResumeLayout();
-        foreach (Control card in Controls) card.Invalidate();
+        foreach (var card in cards) card.Refresh();
         var current = selected();
-        if (current >= 0 && current < Controls.Count) ScrollControlIntoView(Controls[current]);
+        if (current >= 0 && current < cards.Count) ScrollControlIntoView(cards[current]);
     }
 
     protected override void OnClientSizeChanged(EventArgs e)
@@ -53,39 +83,193 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         FitCards();
     }
 
-    // Cards share the width (2013 overview), between a readable minimum and a maximum, scaled to the screen DPI.
+    // Cards share the width, between a readable minimum and a maximum, scaled to the screen DPI.
     private void FitCards()
     {
-        if (Controls.Count == 0) return;
+        var cards = Controls.OfType<Card>().ToArray();
         var gap = LogicalToDeviceUnits(8);
-        var minimum = LogicalToDeviceUnits(128);
-        var maximum = LogicalToDeviceUnits(260);
-        var width = (ClientSize.Width - Padding.Horizontal - gap * (Controls.Count - 1)) / Controls.Count;
+        var height = LogicalToDeviceUnits(178);
+        var addWidth = LogicalToDeviceUnits(64);
+        add.Size = new Size(addWidth, height);
+        add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
+        if (cards.Length == 0) return;
+        var minimum = LogicalToDeviceUnits(150);
+        var maximum = LogicalToDeviceUnits(240);
+        var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
         width = Math.Clamp(width, minimum, maximum);
-        var height = LogicalToDeviceUnits(118);
-        foreach (Control card in Controls)
+        foreach (var card in cards)
         {
             card.Size = new Size(width, height);
-            card.Margin = new Padding(0, 0, card == Controls[^1] ? 0 : gap, 2);
+            card.Margin = new Padding(0, 0, card == cards[^1] ? 0 : gap, 2);
+        }
+    }
+
+    // Drop position among the cards for a point in screen coordinates: before the card under the pointer
+    // (or after the last card).
+    private int DropIndex(Point screen)
+    {
+        var point = PointToClient(screen);
+        var cards = Controls.OfType<Card>().ToArray();
+        for (var i = 0; i < cards.Length; i++)
+            if (point.X < cards[i].Left + cards[i].Width / 2) return i;
+        return cards.Length;
+    }
+
+    private void SetDropMark(int index)
+    {
+        if (dropAt == index) return;
+        dropAt = index;
+        Invalidate();
+    }
+
+    protected override void OnDragOver(DragEventArgs drgevent)
+    {
+        base.OnDragOver(drgevent);
+        DragOverCards(drgevent);
+    }
+
+    // Cards and their boxes pass the drag on to the strip, so a card can be dropped anywhere in the row.
+    private void DragOverCards(DragEventArgs drgevent)
+    {
+        if (drgevent.Data?.GetDataPresent(DragFormat) != true) return;
+        drgevent.Effect = DragDropEffects.Move;
+        SetDropMark(DropIndex(new Point(drgevent.X, drgevent.Y)));
+    }
+
+    private void Forward(Control control)
+    {
+        control.AllowDrop = true;
+        control.DragOver += (_, e) => DragOverCards(e);
+        control.DragDrop += (_, e) => DropCard(e);
+    }
+
+    protected override void OnDragLeave(EventArgs e)
+    {
+        base.OnDragLeave(e);
+        SetDropMark(-1);
+    }
+
+    protected override void OnDragDrop(DragEventArgs drgevent)
+    {
+        base.OnDragDrop(drgevent);
+        DropCard(drgevent);
+    }
+
+    private void DropCard(DragEventArgs drgevent)
+    {
+        SetDropMark(-1);
+        if (drgevent.Data?.GetData(DragFormat) is not int from) return;
+        var to = DropIndex(new Point(drgevent.X, drgevent.Y));
+        // Dropping after itself leaves the order as it is.
+        if (to > from) to--;
+        if (to != from) MoveRequested?.Invoke(from, to);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (dropAt < 0) return;
+        var cards = Controls.OfType<Card>().ToArray();
+        var x = dropAt < cards.Length ? cards[dropAt].Left - LogicalToDeviceUnits(4) : cards.Length > 0 ? cards[^1].Right + LogicalToDeviceUnits(3) : 0;
+        using var mark = new Pen(DesktopTheme.Accent, LogicalToDeviceUnits(3));
+        e.Graphics.DrawLine(mark, x, LogicalToDeviceUnits(4), x, ClientSize.Height - LogicalToDeviceUnits(6));
+    }
+
+    // Shared by the cards: start dragging a phase; the "+" turns into the bin until the drag ends.
+    private void Drag(Card card)
+    {
+        add.Bin = true;
+        try { card.DoDragDrop(new DataObject(DragFormat, card.Index), DragDropEffects.Move); }
+        finally
+        {
+            add.Bin = false;
+            SetDropMark(-1);
         }
     }
 
     private sealed class Card : Control
     {
         private readonly PhaseCardStrip strip;
-        private readonly int index;
-        private bool hovered;
+        private readonly TextBox[] times = new TextBox[4];
+        private readonly Label[] captions = new Label[4];
+        private bool hovered, refreshing;
+        private Point? pressed;
+
+        internal int Index { get; }
 
         internal Card(PhaseCardStrip strip, int index)
         {
             this.strip = strip;
-            this.index = index;
+            Index = index;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
-            Size = new Size(strip.LogicalToDeviceUnits(128), strip.LogicalToDeviceUnits(118));
             TabStop = true;
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.ListItem;
+            for (var field = 0; field < times.Length; field++)
+            {
+                var column = field;
+                captions[field] = new Label
+                {
+                    Text = TimeNames[field], AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent,
+                    ForeColor = Color.FromArgb(0x5B, 0x66, 0x75), Cursor = Cursors.Default,
+                };
+                times[field] = new TextBox
+                {
+                    TextAlign = HorizontalAlignment.Center, BorderStyle = BorderStyle.FixedSingle,
+                    AccessibleName = $"{index + 1}현시 {TimeNames[field]} (초)",
+                };
+                times[field].TextChanged += (_, _) =>
+                {
+                    if (!refreshing) strip.writeTime(Index, column, times[column].Text);
+                };
+                times[field].Enter += (_, _) => { if (strip.selected() != Index) strip.PhaseSelected?.Invoke(Index); };
+                Controls.Add(captions[field]);
+                Controls.Add(times[field]);
+                strip.Forward(captions[field]);
+                strip.Forward(times[field]);
+            }
+            strip.Forward(this);
+            var menu = new ContextMenuStrip();
+            menu.Items.Add($"{index + 1}현시 삭제", null, (_, _) => strip.RemoveRequested?.Invoke(Index));
+            menu.Opening += (_, e) => menu.Items[0].Enabled = strip.count() > 1;
+            DesktopTheme.Apply(menu);
+            ContextMenuStrip = menu;
+            Disposed += (_, _) => menu.Dispose();
+        }
+
+        // Times from the phase table; a box being typed in keeps its text.
+        public override void Refresh()
+        {
+            refreshing = true;
+            try
+            {
+                for (var field = 0; field < times.Length; field++)
+                {
+                    var text = strip.readTime(Index, field);
+                    if (!times[field].Focused && times[field].Text != text) times[field].Text = text;
+                }
+            }
+            finally { refreshing = false; }
+            Invalidate();
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            // Two rows of two boxes under the diagram: caption on the left, box on the right.
+            var pad = LogicalToDeviceUnits(8);
+            var rowHeight = LogicalToDeviceUnits(26);
+            var top = Height - 2 * rowHeight - pad;
+            var half = (Width - 2 * pad - LogicalToDeviceUnits(6)) / 2;
+            for (var field = 0; field < times.Length; field++)
+            {
+                var x = pad + field % 2 * (half + LogicalToDeviceUnits(6));
+                var y = top + field / 2 * rowHeight;
+                var captionWidth = Math.Min(LogicalToDeviceUnits(52), half / 2 + LogicalToDeviceUnits(8));
+                captions[field].SetBounds(x, y, captionWidth, rowHeight - LogicalToDeviceUnits(4));
+                times[field].SetBounds(x + captionWidth, y + 1, half - captionWidth, rowHeight - LogicalToDeviceUnits(4));
+            }
         }
 
         protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
@@ -93,11 +277,37 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left) pressed = e.Location;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (pressed is not { } start || e.Button != MouseButtons.Left) return;
+            var size = SystemInformation.DragSize;
+            if (Math.Abs(e.X - start.X) < size.Width && Math.Abs(e.Y - start.Y) < size.Height) return;
+            pressed = null;
+            strip.Drag(this);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (pressed is null || e.Button != MouseButtons.Left) return;
+            pressed = null;
+            Focus();
+            strip.PhaseSelected?.Invoke(Index);
+        }
+
         protected override void OnClick(EventArgs e)
         {
             base.OnClick(e);
+            if (e is MouseEventArgs) return;
             Focus();
-            strip.PhaseSelected?.Invoke(index);
+            strip.PhaseSelected?.Invoke(Index);
         }
 
         protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right || base.IsInputKey(keyData);
@@ -105,9 +315,16 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            var target = e.KeyCode switch { Keys.Left => index - 1, Keys.Right => index + 1, Keys.Space or Keys.Enter => index, _ => -2 };
-            if (target < 0 || target >= strip.Controls.Count) return;
-            strip.Controls[target].Focus();
+            var cards = strip.Controls.OfType<Card>().ToArray();
+            var target = e.KeyCode switch { Keys.Left => Index - 1, Keys.Right => Index + 1, Keys.Space or Keys.Enter => Index, _ => -2 };
+            if (e.KeyCode == Keys.Delete && strip.count() > 1)
+            {
+                strip.RemoveRequested?.Invoke(Index);
+                e.Handled = true;
+                return;
+            }
+            if (target < 0 || target >= cards.Length) return;
+            cards[target].Focus();
             strip.PhaseSelected?.Invoke(target);
             e.Handled = true;
         }
@@ -117,9 +334,10 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var graphics = e.Graphics;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.Clear(Parent?.BackColor ?? SystemColors.Control);
-            var data = strip.content(index);
-            AccessibleName = $"{data.Title} · {data.Times} · {data.Limits}";
-            var picked = strip.selected() == index;
+            var data = strip.content(Index);
+            var timesText = string.Join(" · ", TimeNames.Select((name, field) => $"{name} {strip.readTime(Index, field)}"));
+            AccessibleName = $"{data.Title} · {timesText}";
+            var picked = strip.selected() == Index;
             var contrast = SystemInformation.HighContrast;
             var fill = contrast ? SystemColors.Window : picked ? Color.FromArgb(0xEF, 0xEA, 0xFD) : hovered ? Color.FromArgb(0xF8, 0xF7, 0xFD) : Color.White;
             var border = contrast ? (picked ? SystemColors.Highlight : SystemColors.WindowText)
@@ -128,39 +346,155 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             if (picked && !contrast)
             {
                 using var accent = new Pen(border, 2);
-                graphics.DrawPath(accent, Rounded(new RectangleF(1, 1, Width - 3, Height - 3), LogicalToDeviceUnits(10)));
+                using var outline = Rounded(new RectangleF(1, 1, Width - 3, Height - 3), LogicalToDeviceUnits(10));
+                graphics.DrawPath(accent, outline);
             }
+            foreach (var caption in captions) caption.BackColor = fill;
             var ink = contrast ? SystemColors.WindowText : Color.FromArgb(0x1B, 0x24, 0x30);
-            var muted = contrast ? SystemColors.WindowText : Color.FromArgb(0x5B, 0x66, 0x75);
             using var bold = new Font(Font, FontStyle.Bold);
             var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
             var line = Font.Height + 1;
             TextRenderer.DrawText(graphics, data.Title, bold, new Rectangle(4, 4, Width - 8, line),
                 picked && !contrast ? Color.FromArgb(0x4B, 0x2F, 0xB8) : ink, flags);
             var diagramTop = 6 + line;
-            var diagramHeight = Height - diagramTop - 2 * line - 8;
+            var diagramHeight = Height - diagramTop - 2 * LogicalToDeviceUnits(26) - LogicalToDeviceUnits(12);
             if (diagramHeight > 12 && data.Diagram is { } diagram)
             {
                 var side = Math.Min(Width - 16, diagramHeight);
                 diagram(graphics, new RectangleF((Width - side) / 2f, diagramTop, side, side));
             }
-            TextRenderer.DrawText(graphics, data.Times, Font, new Rectangle(3, Height - 2 * line - 5, Width - 6, line),
-                data.Valid ? ink : Color.FromArgb(0xC2, 0x2B, 0x36), flags);
-            TextRenderer.DrawText(graphics, data.Limits, Font, new Rectangle(3, Height - line - 5, Width - 6, line), muted, flags);
             if (Focused && ShowFocusCues)
                 ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(ClientRectangle, -4, -4));
         }
+    }
 
-        private static GraphicsPath Rounded(RectangleF bounds, float radius)
+    // "+" after the last card; the red bin while a card is dragged.
+    private sealed class AddCard : Control
+    {
+        private readonly PhaseCardStrip strip;
+        private bool hovered, bin, over;
+
+        internal bool Bin
         {
-            var path = new GraphicsPath();
-            var d = radius * 2;
-            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
+            get => bin;
+            set { bin = value; over = false; AccessibleName = bin ? "현시 삭제 (여기에 놓기)" : "현시 추가"; Invalidate(); }
         }
+
+        internal AddCard(PhaseCardStrip strip)
+        {
+            this.strip = strip;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
+            TabStop = true;
+            AllowDrop = true;
+            Cursor = Cursors.Hand;
+            AccessibleRole = AccessibleRole.PushButton;
+            AccessibleName = "현시 추가";
+            new ToolTip().SetToolTip(this, "현시 추가 · 현시 카드를 여기로 끌어 놓으면 삭제");
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnClick(EventArgs e)
+        {
+            base.OnClick(e);
+            if (!bin) strip.AddRequested?.Invoke();
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode is Keys.Space or Keys.Enter) { OnClick(EventArgs.Empty); e.Handled = true; }
+        }
+
+        protected override void OnDragEnter(DragEventArgs drgevent)
+        {
+            base.OnDragEnter(drgevent);
+            if (drgevent.Data?.GetDataPresent(DragFormat) != true) return;
+            drgevent.Effect = strip.count() > 1 ? DragDropEffects.Move : DragDropEffects.None;
+            over = true;
+            strip.SetDropMark(-1);
+            Invalidate();
+        }
+
+        protected override void OnDragLeave(EventArgs e)
+        {
+            base.OnDragLeave(e);
+            over = false;
+            Invalidate();
+        }
+
+        protected override void OnDragDrop(DragEventArgs drgevent)
+        {
+            base.OnDragDrop(drgevent);
+            over = false;
+            if (drgevent.Data?.GetData(DragFormat) is int index && strip.count() > 1) strip.RemoveRequested?.Invoke(index);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var graphics = e.Graphics;
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.Clear(Parent?.BackColor ?? SystemColors.Control);
+            var box = new Rectangle(0, 0, Width - 1, Height - 1);
+            var red = Color.FromArgb(0xC2, 0x2B, 0x36);
+            if (bin)
+            {
+                RoundedChrome.Draw(graphics, box, DeviceDpi, over ? Color.FromArgb(0xFD, 0xE7, 0xE9) : Color.FromArgb(0xFE, 0xF4, 0xF5), red);
+                DrawBin(graphics, new RectangleF(Width / 2f - Width * .22f, Height / 2f - Width * .3f, Width * .44f, Width * .52f), red);
+                TextRenderer.DrawText(graphics, "삭제", Font, new Rectangle(0, Height / 2 + (int)(Width * .3f), Width, Font.Height + 6), red,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+                return;
+            }
+            var accent = Color.FromArgb(0x6C, 0x47, 0xE8);
+            using (var path = new GraphicsPath())
+            {
+                var r = LogicalToDeviceUnits(10) * 2;
+                path.AddArc(box.X, box.Y, r, r, 180, 90);
+                path.AddArc(box.Right - r, box.Y, r, r, 270, 90);
+                path.AddArc(box.Right - r, box.Bottom - r, r, r, 0, 90);
+                path.AddArc(box.X, box.Bottom - r, r, r, 90, 90);
+                path.CloseFigure();
+                using var fill = new SolidBrush(hovered || Focused ? Color.FromArgb(0xEF, 0xEA, 0xFD) : Color.White);
+                graphics.FillPath(fill, path);
+                using var dashed = new Pen(accent, 1.4f) { DashStyle = DashStyle.Dash };
+                graphics.DrawPath(dashed, path);
+            }
+            using var plus = new Pen(accent, LogicalToDeviceUnits(3)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            var c = new PointF(Width / 2f, Height / 2f);
+            var arm = Math.Min(Width, Height) * .18f;
+            graphics.DrawLine(plus, c.X - arm, c.Y, c.X + arm, c.Y);
+            graphics.DrawLine(plus, c.X, c.Y - arm, c.X, c.Y + arm);
+        }
+
+        private static void DrawBin(Graphics graphics, RectangleF area, Color color)
+        {
+            using var pen = new Pen(color, Math.Max(1.5f, area.Width * .09f)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+            var lid = area.Top + area.Height * .18f;
+            graphics.DrawLine(pen, area.Left, lid, area.Right, lid);
+            graphics.DrawLine(pen, area.Left + area.Width * .35f, area.Top, area.Right - area.Width * .35f, area.Top);
+            graphics.DrawLine(pen, area.Left + area.Width * .35f, area.Top, area.Left + area.Width * .35f, lid);
+            graphics.DrawLine(pen, area.Right - area.Width * .35f, area.Top, area.Right - area.Width * .35f, lid);
+            graphics.DrawPolygon(pen, [new PointF(area.Left + area.Width * .1f, lid), new PointF(area.Right - area.Width * .1f, lid),
+                new PointF(area.Right - area.Width * .2f, area.Bottom), new PointF(area.Left + area.Width * .2f, area.Bottom)]);
+            for (var i = 1; i <= 2; i++)
+            {
+                var x = area.Left + area.Width * (.2f + .3f * i);
+                graphics.DrawLine(pen, x - area.Width * .1f, lid + area.Height * .18f, x - area.Width * .12f, area.Bottom - area.Height * .14f);
+            }
+        }
+    }
+
+    private static GraphicsPath Rounded(RectangleF bounds, float radius)
+    {
+        var path = new GraphicsPath();
+        var d = radius * 2;
+        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 }

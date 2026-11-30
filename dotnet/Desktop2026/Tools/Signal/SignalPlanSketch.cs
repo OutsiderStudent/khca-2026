@@ -54,6 +54,8 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, string>? LegLabel { get; set; }
     internal Func<SignalDirection, bool>? StopLine { get; set; }
     internal string? Caption { get; set; }
+    // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
+    internal bool ShowGuidePaths { get; set; }
 
     private sealed record Leg(SignalDirection Direction, int Clock, RoadArm Arm, SignalTurn[] Lanes);
 
@@ -197,6 +199,7 @@ internal sealed class SignalPlanSketch : Control
         foreach (var (source, plan) in turns) DrawChannelizedTurn(graphics, legs[source], plan);
         for (var i = 0; i < legs.Length; i++) DrawRoad(graphics, legs[i], entryJoins[i], exitJoins[i]);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
+        if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null)
             foreach (var leg in legs)
@@ -350,6 +353,136 @@ internal sealed class SignalPlanSketch : Control
             if (!withDeceleration && !withAcceleration) continue;
             var curve = RoadPlanGeometry.AtGradeRightTurn(legs[i].Arm, legs[destination].Arm, withDeceleration, withAcceleration);
             graphics.DrawBezier(guide, curve[0], curve[1], curve[2], curve[3]);
+        }
+    }
+
+    private enum PathKind { Protected, Conflict, Permissive }
+
+    // Guide paths of the movements of the previewed phase: blue dashed arrows, red where two protected
+    // movements cross or merge, amber for permissive movements (permissive left turns and right turns without
+    // their own signal) whether or not they cross (user decisions 2026-11-30).
+    private void DrawGuidePaths(Graphics graphics, PointF[] outward)
+    {
+        var paths = new List<(int Source, PointF[] Curve, PathKind Kind)>();
+        for (var i = 0; i < legs.Length; i++)
+        {
+            var leg = legs[i];
+            var turns = preview!(leg.Direction);
+            var dedicated = dedicatedRight?.Invoke(leg.Direction) == true;
+            var hasRight = leg.Lanes.Any(lane => lane.HasFlag(SignalTurn.Right));
+            foreach (var turn in new[] { SignalTurn.Left, SignalTurn.Through, SignalTurn.Right, SignalTurn.UTurn })
+            {
+                var moves = turns.HasFlag(turn) ||
+                    // Without a right-turn signal the right turn goes with the through traffic.
+                    turn == SignalTurn.Right && hasRight && !dedicated && turns.HasFlag(SignalTurn.Through);
+                if (!moves || !leg.Lanes.Any(lane => lane.HasFlag(turn))) continue;
+                var permissive = turn == SignalTurn.Left && permissiveLeft?.Invoke(leg.Direction) == true ||
+                    turn == SignalTurn.Right && !dedicated;
+                if (GuideCurve(i, turn, outward) is { } curve)
+                    paths.Add((i, curve, permissive ? PathKind.Permissive : PathKind.Protected));
+            }
+        }
+        var flattened = paths.Select(path => Flatten(path.Curve)).ToArray();
+        for (var a = 0; a < paths.Count; a++)
+        {
+            if (paths[a].Kind != PathKind.Protected) continue;
+            for (var b = 0; b < paths.Count; b++)
+            {
+                if (a == b || paths[b].Kind == PathKind.Permissive || paths[a].Source == paths[b].Source) continue;
+                if (!Cross(flattened[a], flattened[b])) continue;
+                paths[a] = paths[a] with { Kind = PathKind.Conflict };
+                break;
+            }
+        }
+        var width = Math.Max(1.6f, legs[0].Arm.LaneWidth * 0.16f);
+        foreach (var (_, curve, kind) in paths.OrderBy(path => path.Kind == PathKind.Conflict))
+        {
+            var color = kind switch
+            {
+                PathKind.Conflict => Color.FromArgb(0xD6, 0x2C, 0x3A),
+                PathKind.Permissive => Color.FromArgb(0xF0, 0x9A, 0x1A),
+                _ => Color.FromArgb(0x2F, 0x7B, 0xE0),
+            };
+            using var cap = new AdjustableArrowCap(3.2f, 3.6f);
+            using var pen = new Pen(color, width) { DashStyle = DashStyle.Dash, CustomEndCap = cap };
+            graphics.DrawBezier(pen, curve[0], curve[1], curve[2], curve[3]);
+        }
+    }
+
+    // A movement's path from the stop line of the lanes that serve it to the leg it leaves by.
+    private PointF[]? GuideCurve(int source, SignalTurn turn, PointF[] outward)
+    {
+        var leg = legs[source];
+        var arm = leg.Arm;
+        var lanes = leg.Lanes.Select((turns, index) => (turns, index)).Where(item => item.turns.HasFlag(turn)).Select(item => item.index).ToArray();
+        if (lanes.Length == 0) return null;
+        var across = -(float)(lanes.Average() + 0.5) * arm.LaneWidth;
+        var start = arm.Map(across, arm.Junction);
+        int destination;
+        float exit;
+        if (turn == SignalTurn.UTurn)
+        {
+            destination = source;
+            exit = arm.LaneWidth * 0.5f;
+        }
+        else
+        {
+            var wanted = turn switch { SignalTurn.Left => RoadMovement.Left, SignalTurn.Right => RoadMovement.Right, _ => RoadMovement.Straight };
+            var candidates = Enumerable.Range(0, legs.Length).Where(d => d != source && SignalDrawingMap.Movement(outward[source], outward[d]) == wanted).ToArray();
+            if (candidates.Length == 0) return null;
+            // Through: the leg most nearly opposite; turns: the one closest to a right angle.
+            float Score(int d)
+            {
+                var dot = -outward[source].X * outward[d].X - outward[source].Y * outward[d].Y;
+                return wanted == RoadMovement.Straight ? -dot : Math.Abs(dot);
+            }
+            destination = candidates.OrderBy(Score).First();
+            var target = legs[destination].Arm;
+            exit = turn switch
+            {
+                SignalTurn.Left => target.LaneWidth * 0.5f,
+                SignalTurn.Right => target.OutboundWidth - target.LaneWidth * 0.5f,
+                _ => target.OutboundWidth / 2,
+            };
+        }
+        var to = legs[destination].Arm;
+        var end = to.Map(exit, to.Junction + to.LaneWidth * 0.6f);
+        var reach = Math.Max(arm.Junction, to.Junction) * (turn == SignalTurn.UTurn ? 0.9f : 0.55f);
+        return [start, arm.Map(across, arm.Junction - reach), to.Map(exit, to.Junction - reach), end];
+    }
+
+    private static PointF[] Flatten(PointF[] curve)
+    {
+        var points = new PointF[17];
+        for (var i = 0; i < points.Length; i++)
+        {
+            var t = i / (points.Length - 1f);
+            var u = 1 - t;
+            points[i] = new PointF(
+                u * u * u * curve[0].X + 3 * u * u * t * curve[1].X + 3 * u * t * t * curve[2].X + t * t * t * curve[3].X,
+                u * u * u * curve[0].Y + 3 * u * u * t * curve[1].Y + 3 * u * t * t * curve[2].Y + t * t * t * curve[3].Y);
+        }
+        return points;
+    }
+
+    // Two paths cross (or end together) when any of their segments intersect.
+    private static bool Cross(PointF[] a, PointF[] b)
+    {
+        if (Distance(a[^1], b[^1]) < 3) return true;
+        for (var i = 0; i < a.Length - 1; i++)
+            for (var j = 0; j < b.Length - 1; j++)
+                if (Intersect(a[i], a[i + 1], b[j], b[j + 1])) return true;
+        return false;
+
+        static float Distance(PointF p, PointF q) => MathF.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y));
+        static float Side(PointF p, PointF q, PointF r) => (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+        static bool Intersect(PointF p1, PointF p2, PointF q1, PointF q2)
+        {
+            var d1 = Side(q1, q2, p1);
+            var d2 = Side(q1, q2, p2);
+            var d3 = Side(p1, p2, q1);
+            var d4 = Side(p1, p2, q2);
+            return (d1 > 0) != (d2 > 0) && (d3 > 0) != (d4 > 0);
         }
     }
 

@@ -184,19 +184,32 @@ internal static class SignalPhaseCheck
                 $"이동표 {Field<TableLayoutPanel>("movementTable").Parent?.Bounds}, 표 {phases.Bounds}");
 
             // New phase defaults.
-            var add = Descendants(phasePage).OfType<Button>().Single(b => b.Text == "현시 추가");
+            // "+" after the last phase card (the button row was removed, user request 2026-11-30).
+            var addCard = cards.Controls.Cast<Control>().Single(c => c.AccessibleName == "현시 추가");
+            void AddPhase() => typeof(Control).GetMethod("OnClick", Private)!.Invoke(addCard, [EventArgs.Empty]);
             var before = phases.Rows.Count;
-            add.PerformClick();
+            AddPhase();
             Pump();
             var added = phases.Rows[^1];
             Check(phases.Rows.Count == before + 1 && Cell(added, 2) == "3" && Cell(added, 3) == "0",
                 $"새 현시 기본값 황색 {Cell(added, 2)}초, 전적색 {Cell(added, 3)}초 (기대 3, 0)");
-            Check(picker.Items.Count == phases.Rows.Count && cards.Controls.Count == phases.Rows.Count,
-                $"드롭다운 {picker.Items.Count}개 · 카드 {cards.Controls.Count}개 · 표 {phases.Rows.Count}행");
+            Check(picker.Items.Count == phases.Rows.Count && cards.CardCount == phases.Rows.Count,
+                $"드롭다운 {picker.Items.Count}개 · 카드 {cards.CardCount}개 · 표 {phases.Rows.Count}행");
 
             // More than 7 phases.
-            while (phases.Rows.Count < 9) { add.PerformClick(); Pump(); }
-            Check(phases.Rows.Count == 9 && picker.Items.Count == 9 && cards.Controls.Count == 9, $"9개 현시 · 드롭다운 {picker.Items.Count} · 카드 {cards.Controls.Count}");
+            while (phases.Rows.Count < 9) { AddPhase(); Pump(); }
+            Check(phases.Rows.Count == 9 && picker.Items.Count == 9 && cards.CardCount == 9, $"9개 현시 · 드롭다운 {picker.Items.Count} · 카드 {cards.CardCount}");
+            // Dragging a card moves its phase; dropping it on the bin (or "현시 삭제" on the card) removes it.
+            phases[1, 0].Value = "31";
+            Pump();
+            ((Action<int, int>)typeof(PhaseCardStrip).GetField("MoveRequested", Private)!.GetValue(cards)!)(0, 2);
+            Pump();
+            Check(Cell(phases.Rows[2], 1) == "31" && Cell(phases.Rows[0], 1) != "31", $"1현시 카드를 3번째로 이동 → 3현시 녹색 {Cell(phases.Rows[2], 1)}");
+            ((Action<int>)typeof(PhaseCardStrip).GetField("RemoveRequested", Private)!.GetValue(cards)!)(8);
+            Pump();
+            Check(phases.Rows.Count == 8 && cards.CardCount == 8, $"9현시 삭제 → 표 {phases.Rows.Count}행 · 카드 {cards.CardCount}");
+            AddPhase();
+            Pump();
             Check(cycle.Text.StartsWith("사용 9현시", StringComparison.Ordinal), $"요약 \"{cycle.Text}\"");
             Save(window, folder, "phase-2-nine-phases-1280");
 
@@ -263,7 +276,7 @@ internal static class SignalPhaseCheck
                     pair.First.Green == pair.Second.Green && pair.First.Yellow == pair.Second.Yellow &&
                     pair.First.AllRed == pair.Second.AllRed && pair.First.MinimumGreen == pair.Second.MinimumGreen),
                 $"{Path.GetFileName(cardinalFile)} 재열기 현시 {read.Stages.Count}개 시간 보존 (황색 {string.Join("/", read.Stages.Select(s => s.Yellow))}, 전적색 {string.Join("/", read.Stages.Select(s => s.AllRed))})");
-            Check(picker.Items.Count == expected.Stages.Count && cards.Controls.Count == expected.Stages.Count, $"재열기 후 드롭다운 {picker.Items.Count} · 카드 {cards.Controls.Count}");
+            Check(picker.Items.Count == expected.Stages.Count && cards.CardCount == expected.Stages.Count, $"재열기 후 드롭다운 {picker.Items.Count} · 카드 {cards.CardCount}");
             tabs.SelectedTab = phasePage;
             Pump();
             Save(window, folder, "phase-4-reopened-1280");

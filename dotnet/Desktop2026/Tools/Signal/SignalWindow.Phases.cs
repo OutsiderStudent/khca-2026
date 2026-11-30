@@ -56,45 +56,68 @@ internal sealed partial class SignalWindow
         to == from ? SignalTurn.Through : to == Opposite(from) ? SignalTurn.UTurn :
         to == LeftOf(from) ? SignalTurn.Left : SignalTurn.Right;
 
-    private Control BuildPhaseHeader(FlowLayoutPanel actions)
+    // Phase cards with their times (user requests 2026-11-30): each card carries its green, yellow, all-red and
+    // minimum green; "+" adds a phase, right-click or the bin removes one, dragging reorders. The drop-down of
+    // the phase to edit is gone from the page (cards select the phase); it stays as a hidden mirror of the selection.
+    private Control BuildPhaseHeader()
     {
-        var caption = new Label { Text = "편집할 현시", AutoSize = true, Margin = new Padding(3, 8, 4, 3) };
-        actions.Controls.Add(caption);
-        actions.Controls.Add(phasePicker);
-        actions.Controls.SetChildIndex(caption, 0);
-        actions.Controls.SetChildIndex(phasePicker, 1);
-        phasePicker.Margin = new Padding(0, 4, 12, 3);
-        // Times of the selected phase (2013: one set of boxes for the phase chosen in the drop-down).
-        var at = 2;
-        for (var field = 0; field < phaseTimes.Length; field++)
-        {
-            var column = field + 1;
-            var label = new Label { Text = PhaseTimeNames[field], AutoSize = true, Margin = new Padding(field == 0 ? 0 : 8, 8, 4, 3) };
-            var box = phaseTimes[field] = new TextBox
-            {
-                Width = 56, TextAlign = HorizontalAlignment.Center, Margin = new Padding(0, 4, 0, 3),
-                AccessibleName = $"선택 현시 {PhaseTimeNames[field]} (초)",
-            };
-            box.TextChanged += (_, _) =>
-            {
-                if (syncingPhase || SelectedPhase < 0) return;
-                var cell = phases[column, SelectedPhase];
-                if (Convert.ToString(cell.Value) != box.Text) cell.Value = box.Text;
-            };
-            var unit = new Label { Text = "초", AutoSize = true, Margin = new Padding(3, 8, 0, 3), ForeColor = SystemColors.GrayText };
-            foreach (var control in new Control[] { label, box, unit })
-            {
-                actions.Controls.Add(control);
-                actions.Controls.SetChildIndex(control, at++);
-            }
-        }
         phasePicker.SelectedIndexChanged += (_, _) =>
         {
             if (!syncingPhase && phasePicker.SelectedIndex >= 0) SelectPhase(phasePicker.SelectedIndex);
         };
-        phaseCards = new PhaseCardStrip(() => phases.Rows.Count, PhaseCard, () => SelectedPhase) { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
+        phaseCards = new PhaseCardStrip(() => phases.Rows.Count, PhaseCard, () => SelectedPhase,
+            (index, field) => index < phases.Rows.Count ? Convert.ToString(phases[field + 1, index].Value) ?? "" : "",
+            (index, field, text) =>
+            {
+                if (syncingPhase || index >= phases.Rows.Count) return;
+                var cell = phases[field + 1, index];
+                if (Convert.ToString(cell.Value) != text) cell.Value = text;
+            }) { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
         phaseCards.PhaseSelected += SelectPhase;
+        phaseCards.AddRequested += () => Guard(AddPhase);
+        phaseCards.RemoveRequested += index => Guard(() => RemovePhase(index));
+        phaseCards.MoveRequested += (from, to) => Guard(() => MovePhase(from, to));
         return phaseCards;
+    }
+
+    private void AddPhase()
+    {
+        if (phases.Rows.Count >= 12 || !phases.EndEdit()) return;
+        var row = AddStage(new());
+        phases.CurrentCell = phases[1, row];
+        Changed();
+        SetStatus($"{row + 1}현시 추가");
+    }
+
+    private void RemovePhase(int index)
+    {
+        if (phases.Rows.Count <= 1 || index < 0 || index >= phases.Rows.Count || !phases.EndEdit()) return;
+        phases.Rows.RemoveAt(index);
+        Changed();
+        SetStatus($"{index + 1}현시 삭제 · 사용 {phases.Rows.Count}현시");
+    }
+
+    // Moves a phase by rotating the cell values between the two places; the choices of each cell are set again
+    // by the refresh. The pedestrian greens follow the phases (MoveCrossingGreens).
+    private void MovePhase(int from, int to)
+    {
+        var count = phases.Rows.Count;
+        if (from == to || from < 0 || to < 0 || from >= count || to >= count || !phases.EndEdit()) return;
+        var rows = Enumerable.Range(0, count).Select(i => phases.Rows[i].Cells.Cast<DataGridViewCell>().Select(cell => cell.Value).ToArray()).ToList();
+        var moved = rows[from];
+        rows.RemoveAt(from);
+        rows.Insert(to, moved);
+        loading = true;
+        try
+        {
+            for (var i = Math.Min(from, to); i <= Math.Max(from, to); i++)
+                for (var column = 1; column < phases.ColumnCount; column++)
+                    phases[column, i].Value = rows[i][column];
+        }
+        finally { loading = false; }
+        phases.CurrentCell = phases[1, to];
+        Changed();
+        SetStatus($"{from + 1}현시를 {to + 1}번째로 이동");
     }
 
     // 2013 PhaseMovementPlan: a hint with the legend of the tile colours and the permissive toggle above the
@@ -108,8 +131,8 @@ internal sealed partial class SignalWindow
         bar.Controls.Add(new Label { Text = "선택 현시의 이동 칸을 눌러 통행/정지를 바꾸세요.", AutoSize = true, Margin = new Padding(3, 6, 8, 3) });
         bar.Controls.Add(Legend("정지", Color.FromArgb(0xEE, 0xF0, 0xF3), Color.FromArgb(0x5B, 0x66, 0x75), null));
         bar.Controls.Add(Legend("통행", Color.FromArgb(0x13, 0x72, 0x56), Color.White, null));
-        bar.Controls.Add(Legend("비보호 좌회전", Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00), null));
-        bar.Controls.Add(Legend("직진과 함께 우회전", Color.FromArgb(0xE8, 0xF4, 0xEE), Color.FromArgb(0x3D, 0x7D, 0x65), null));
+        bar.Controls.Add(Legend("비보호 좌회전·우회전", Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00), null));
+        bar.Controls.Add(Legend("보호·비보호 겸용 좌회전", Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A), null));
         bar.Controls.Add(permissiveMode);
         permissiveMode.CheckedChanged += (_, _) => RefreshMovementTable();
         panel.Controls.Add(bar, 0, 0);
@@ -170,8 +193,7 @@ internal sealed partial class SignalWindow
         string Time(int column) => TryTime(row, column, out var value) && value >= 0 ? F(value) : "?";
         var valid = TryTime(row, 1, out var green) && green is >= .1 and <= 600 && TryTime(row, 2, out var yellow) && yellow is >= 0 and <= 20 &&
             TryTime(row, 3, out var red) && red is >= 0 and <= 30 && TryTime(row, 4, out var minimum) && minimum >= 0 && minimum <= green;
-        return new($"{index + 1}현시", $"녹색 {Time(1)} · 황색 {Time(2)}", $"전적색 {Time(3)} · 최소 {Time(4)}",
-            (graphics, box) => DrawPhaseArrows(graphics, box, row), valid);
+        return new($"{index + 1}현시", (graphics, box) => DrawPhaseArrows(graphics, box, row), valid);
     }
 
     // Arrows of the permitted movements of a phase on a small cross, like the 2013 phase preview.
@@ -195,20 +217,31 @@ internal sealed partial class SignalWindow
         {
             var turns = PhaseTurn(row, 5 + (int)direction);
             if (turns == SignalTurn.None) continue;
-            var permissive = LeftMode(direction) == PermissiveLeft || LeftMode(direction) == CombinedLeft && turns.HasFlag(SignalTurn.Through);
+            var permissive = LeftMode(direction) == PermissiveLeft;
+            var combined = LeftMode(direction) == CombinedLeft && turns.HasFlag(SignalTurn.Through);
             foreach (var turn in new[] { SignalTurn.Left, SignalTurn.Through, SignalTurn.Right, SignalTurn.UTurn })
             {
                 if (!turns.HasFlag(turn)) continue;
-                DrawMove(graphics, center, radius, direction, turn,
-                    turn == SignalTurn.Left && permissive ? Color.FromArgb(0xB4, 0x6A, 0x00) : turn == SignalTurn.UTurn ? Color.FromArgb(0x6C, 0x47, 0xE8)
-                        : Color.FromArgb(0x13, 0x72, 0x56), dashed: turn == SignalTurn.Left && permissive);
+                var rightWithoutSignal = turn == SignalTurn.Right && !UsesDedicatedRight(direction);
+                var color = turn == SignalTurn.Left && permissive || rightWithoutSignal ? PermissiveInk
+                    : turn == SignalTurn.Left && combined ? CombinedInk
+                    : turn == SignalTurn.UTurn ? Color.FromArgb(0x6C, 0x47, 0xE8) : ProtectedInk;
+                DrawMove(graphics, center, radius, direction, turn, color,
+                    dashed: turn == SignalTurn.Left && (permissive || combined) || rightWithoutSignal);
             }
-            // Right turns that move with the through traffic (no dedicated right signal).
+            // Without a right-turn signal the right turn is permissive (user decision 2026-11-30): same colour as
+            // the permissive left turn.
             if (turns.HasFlag(SignalTurn.Through) && !turns.HasFlag(SignalTurn.Right) && !UsesDedicatedRight(direction) &&
                 geometry[direction].Any(t => t.HasFlag(SignalTurn.Right)))
-                DrawMove(graphics, center, radius, direction, SignalTurn.Right, Color.FromArgb(0x13, 0x72, 0x56), dashed: false, faint: true);
+                DrawMove(graphics, center, radius, direction, SignalTurn.Right, PermissiveInk, dashed: true);
         }
     }
+
+    // Movement colours (user requests 2026-11-30): protected green, permissive left and right turns without a
+    // right-turn signal amber, the permissive part of a protected/permissive left turn teal.
+    private static readonly Color ProtectedInk = Color.FromArgb(0x13, 0x72, 0x56);
+    private static readonly Color PermissiveInk = Color.FromArgb(0xB4, 0x6A, 0x00);
+    private static readonly Color CombinedInk = Color.FromArgb(0x0E, 0x7C, 0x86);
 
     private static void DrawMove(Graphics graphics, PointF center, float radius, SignalDirection direction, SignalTurn turn, Color color,
         bool dashed, bool faint = false)
@@ -242,7 +275,10 @@ internal sealed partial class SignalWindow
                 _ => new PointF(-heading.Y, heading.X),
             };
             var exitRight = RightOf(exitHeading);
-            var middle = new PointF(center.X + right.X * lane, center.Y + right.Y * lane);
+            // The corner where the entry lane meets the exit lane, so turns bend at a right angle (user request 2026-11-30).
+            var middle = turn == SignalTurn.Through
+                ? new PointF(center.X + right.X * lane, center.Y + right.Y * lane)
+                : new PointF(center.X + (right.X + exitRight.X) * lane, center.Y + (right.Y + exitRight.Y) * lane);
             var end = new PointF(center.X + exitHeading.X * radius + exitRight.X * lane, center.Y + exitHeading.Y * radius + exitRight.Y * lane);
             graphics.DrawLines(pen, [start, middle, end]);
         }
@@ -315,8 +351,10 @@ internal sealed partial class SignalWindow
         var togglable = switchesMode || exists && Choice(target) is not null;
         var allowed = current.HasFlag(turn);
         var withThrough = turn == SignalTurn.Right && !allowed && exists && current.HasFlag(SignalTurn.Through) && !UsesDedicatedRight(source);
-        var permissive = turn == SignalTurn.Left && (LeftMode(source) == PermissiveLeft || LeftMode(source) == CombinedLeft && current.HasFlag(SignalTurn.Through));
-        var state = !exists ? MovementTile.State.None : allowed ? (permissive ? MovementTile.State.Permissive : MovementTile.State.Allowed)
+        var permissive = turn == SignalTurn.Left && LeftMode(source) == PermissiveLeft || turn == SignalTurn.Right && !UsesDedicatedRight(source);
+        var combined = turn == SignalTurn.Left && LeftMode(source) == CombinedLeft && current.HasFlag(SignalTurn.Through);
+        var state = !exists ? MovementTile.State.None
+            : allowed ? (permissive ? MovementTile.State.Permissive : combined ? MovementTile.State.Combined : MovementTile.State.Allowed)
             : withThrough ? MovementTile.State.WithThrough : MovementTile.State.Stopped;
         var name = turn switch { SignalTurn.Left => "좌", SignalTurn.Through => "직", SignalTurn.Right => "우", _ => "유턴" };
         var tile = new MovementTile(source, turn, state, MovementName(turn), togglable)
@@ -325,13 +363,13 @@ internal sealed partial class SignalWindow
             AccessibleDescription = state switch
             {
                 MovementTile.State.None => "차로 없음", MovementTile.State.Allowed => "허용", MovementTile.State.Permissive => "비보호 허용",
-                MovementTile.State.WithThrough => "직진과 함께 이동", _ => "정지",
+                MovementTile.State.Combined => "보호·비보호 겸용 허용", MovementTile.State.WithThrough => "비보호 우회전 (직진과 함께)", _ => "정지",
             },
         };
         var tips = new ToolTip();
         tile.Disposed += (_, _) => tips.Dispose();
         tips.SetToolTip(tile, !exists ? "이 이동의 차로가 없습니다." :
-            withThrough ? "전용신호가 아닌 우회전은 직진과 함께 이동합니다." :
+            withThrough ? "우회전 신호가 없어 직진 녹색에 비보호로 우회전합니다. 우회전 신호는 교통량·기타 탭의 ‘우회전 운영’에서 전용신호로 지정합니다." :
             switchesMode ? "눌러서 비보호/보호 좌회전 (모든 현시에 적용)" :
             !togglable ? "이 접근로의 허용 이동 목록에 없는 조합입니다." : "눌러서 허용/정지 · 오른쪽 클릭으로 좌회전 방식");
         tile.Click += (_, _) =>
@@ -462,7 +500,7 @@ internal sealed partial class SignalWindow
     // with the through traffic, white when stopped, a dashed outline when the approach has no lane for it.
     private sealed class MovementTile : Control
     {
-        internal enum State { None, Stopped, Allowed, Permissive, WithThrough }
+        internal enum State { None, Stopped, Allowed, Permissive, Combined, WithThrough }
 
         private readonly SignalDirection source;
         private readonly SignalTurn turn;
@@ -515,22 +553,25 @@ internal sealed partial class SignalWindow
             {
                 State.Allowed => (Color.FromArgb(0x13, 0x72, 0x56), Color.White),
                 State.Permissive => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
-                State.WithThrough => (Color.FromArgb(0xE8, 0xF4, 0xEE), Color.FromArgb(0x3D, 0x7D, 0x65)),
+                State.Combined => (Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A)),
+                // A right turn without its own signal is permissive: the permissive colour, outlined, not ticked.
+                State.WithThrough => (Color.White, Color.FromArgb(0x9A, 0x5B, 0x00)),
                 _ => (Color.White, Color.FromArgb(0x5B, 0x66, 0x75)),
             };
             if (contrast) (fill, ink) = (state == State.Allowed ? SystemColors.Highlight : SystemColors.Window,
                 state == State.Allowed ? SystemColors.HighlightText : SystemColors.WindowText);
-            var border = Focused || hovered && Enabled ? Color.FromArgb(0x6C, 0x47, 0xE8) : state == State.Stopped ? Color.FromArgb(0xD5, 0xD9, 0xE0) : fill;
+            var border = Focused || hovered && Enabled ? Color.FromArgb(0x6C, 0x47, 0xE8) : state == State.Stopped ? Color.FromArgb(0xD5, 0xD9, 0xE0)
+                : state == State.WithThrough ? Color.FromArgb(0xE6, 0xB8, 0x6A) : fill;
             RoundedChrome.Draw(graphics, card, DeviceDpi, fill, border);
             var textHeight = Font.Height;
             var art = Math.Min(Width - 8, Height - textHeight - 8);
             if (art > 10)
                 // DrawMove reaches its radius on both sides of the centre: keep the arrow above the name.
                 SignalWindow.DrawMove(graphics, new PointF(Width / 2f, 4 + art / 2f), art * 0.42f, source, turn, ink,
-                    dashed: state == State.Permissive);
+                    dashed: state is State.Permissive or State.Combined or State.WithThrough);
             TextRenderer.DrawText(graphics, name, Font, new Rectangle(2, Height - textHeight - 3, Width - 4, textHeight), ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-            if (state is State.Allowed or State.Permissive)
+            if (state is State.Allowed or State.Permissive or State.Combined)
             {
                 // Tick in the top-right corner.
                 var size = Math.Max(8, Font.Height * 0.6f);

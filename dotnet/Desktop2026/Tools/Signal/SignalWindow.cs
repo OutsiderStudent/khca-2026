@@ -205,7 +205,7 @@ internal sealed partial class SignalWindow : Form
             if (!loading) RefreshLaneStrip();
         };
         phaseSketch = new SignalPlanSketch(Geometry, StagePreview, StorageForSketch, UsesDedicatedRight, PreviewPermissiveLeft, UTurnAuxiliaryForSketch)
-            { Dock = DockStyle.Fill };
+            { Dock = DockStyle.Fill, ShowGuidePaths = true };
         ConfigureSketch(phaseSketch);
         // Traffic first: its tables hold the approach fields the lane tabs bind to.
         trafficPage.Controls.Add(BuildTraffic());
@@ -447,28 +447,23 @@ internal sealed partial class SignalWindow : Form
         foreach (var direction in Directions)
             ComboColumn(phases, SignalDrawingMap.DirectionLabel(direction), TurnChoices[..4]);
         var actions = Bar();
-        Button(actions, "현시 추가", () =>
-        {
-            if (phases.Rows.Count >= 12) return;
-            var row = AddStage(new());
-            phases.CurrentCell = phases[1, row];
-            Changed();
-        });
-        Button(actions, "선택 현시 삭제", () =>
-        {
-            if (phases.CurrentRow is not { } row || phases.Rows.Count <= 1) return;
-            phases.Rows.Remove(row);
-            Changed();
-        });
-        cycle.Margin = new Padding(17, 8, 3, 3);
+        // The cycle stands out (user request 2026-11-30).
+        cycle.Font = new Font(Font.FontFamily, Font.Size * 1.25f, FontStyle.Bold);
+        cycle.ForeColor = DesktopTheme.Accent;
+        cycle.Margin = new Padding(3, 6, 16, 3);
         actions.Controls.Add(cycle);
+        actions.Controls.Add(new Label
+        {
+            Text = "카드의 시간 칸에 바로 입력 · + 현시 추가 · 카드를 끌어 순서 변경 · 오른쪽 클릭이나 휴지통으로 삭제",
+            AutoSize = true, Margin = new Padding(3, 10, 3, 3), ForeColor = DesktopTheme.Muted,
+        });
         // Phase input in the order of the KHCM 2013 phase tab (SignalWindow.Phases.cs): the cards of every phase
         // at the top, then the phase to edit with its times, then the entry → exit movement table of that phase
         // with its plan, and the phase table with the timeline at the bottom.
-        var cards = BuildPhaseHeader(actions);
+        var cards = BuildPhaseHeader();
         actions.WrapContents = true;
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 140)));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 200)));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 220)));
@@ -493,9 +488,9 @@ internal sealed partial class SignalWindow : Form
         below.Controls.Add(phases, 0, 0);
         below.Controls.Add(timelineView, 1, 0);
         view.Controls.Add(below, 0, 3);
-        view.Controls.Add(Note("현시 카드, 편집할 현시 목록, 표나 시간표에서 현시를 고르면 모두 같은 현시를 보여 줍니다. 색이 없는 시간표 구간은 차량 이동을 허용하지 않는 구간입니다."), 0, 4);
+        view.Controls.Add(Note("현시 카드, 표나 시간표에서 현시를 고르면 모두 같은 현시를 보여 줍니다. 색이 없는 시간표 구간은 차량 이동을 허용하지 않는 구간입니다."), 0, 4);
         // Short windows scroll the page instead of squeezing the movement table away.
-        view.MinimumSize = new Size(0, DesktopTheme.Px(view, 860));
+        view.MinimumSize = new Size(0, DesktopTheme.Px(view, 920));
         phasePage.AutoScroll = true;
         return view;
     }
