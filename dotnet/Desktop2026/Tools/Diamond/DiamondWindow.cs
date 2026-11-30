@@ -51,8 +51,10 @@ internal sealed class DiamondWindow : Form
         Command("KHCS 파일 내보내기", ExportKhcs);
         Command("차로군 갱신", RefreshTimings);
         toolbar.Items.Add(calculate);
-        Command("예제 1", () => LoadInput(DiamondExamples.Load(1)));
-        Command("예제 2", () => LoadInput(DiamondExamples.Load(2)));
+        var examples = new ToolStripDropDownButton("편람 예제");
+        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(1)); Run(); }));
+        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(2)); Run(); }));
+        toolbar.Items.Add(examples);
         Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());
 
         geometry.Columns.RemoveAt(1);
