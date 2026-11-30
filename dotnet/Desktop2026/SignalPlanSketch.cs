@@ -367,8 +367,10 @@ internal sealed class SignalPlanSketch : Control
     // the vehicle drives towards smaller y; its left is +x because the plan is mirrored for drawing.
     private static void DrawVectorMarking(Graphics graphics, SignalTurn turns, RectangleF box)
     {
+        // Arrow heads stay inside the lane: inset the box by the head size.
+        box = RectangleF.Inflate(box, -box.Width * 0.2f, -box.Height * 0.06f);
         using var tip = new AdjustableArrowCap(2.4f, 2.6f);
-        using var pen = new Pen(Color.WhiteSmoke, Math.Max(1f, box.Width * 0.12f)) { CustomEndCap = tip };
+        using var pen = new Pen(Color.WhiteSmoke, Math.Max(1f, box.Width * 0.14f)) { CustomEndCap = tip };
         // Traffic runs from the upstream end (small y) towards the stop line (large y).
         var cx = box.X + box.Width / 2;
         var start = new PointF(cx, box.Y);
