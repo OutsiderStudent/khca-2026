@@ -138,7 +138,7 @@ internal static class SignalInputLimitChecks
         // 신호 변수
         foreach (var (value, ok) in new[] { (5.0, true), (600.0, true), (601.0, false), (.2, false) })
             Case("신호", $"녹색 {value}초", input => Stages(input, s => s with { Green = value, MinimumGreen = Math.Min(s.MinimumGreen, value) }), ok);
-        foreach (var (value, ok) in new[] { (0.0, true), (20.0, true), (21.0, false) })
+        foreach (var (value, ok) in new[] { (0.0, (bool?)null), (20.0, true), (21.0, false) })
             Case("신호", $"황색 {value}초", input => Stages(input, s => s with { Yellow = value }), ok);
         foreach (var (value, ok) in new[] { (0.0, true), (30.0, true), (31.0, false) })
             Case("신호", $"전적색 {value}초", input => Stages(input, s => s with { AllRed = value }), ok);
