@@ -81,7 +81,7 @@ internal sealed class ArterialWindow : Form
         unmatchedPage.Controls.Add(new Label
         {
             Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6),
-            Text = "기본 분석은 종점 연결이 필요합니다. KHCS 베타 비교는 가져온 파일의 지체행 순서를 사용합니다.",
+            Text = "분석에는 종점 연결이 필요합니다.",
         });
 
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
@@ -111,7 +111,6 @@ internal sealed class ArterialWindow : Form
             });
         });
         toolbar.Items.Add(run);
-        Add("KHCS 베타 비교", () => Run(compareWithBeta: true));
         Add("예제 1", () => LoadInput(ArterialExamples.Load(1)));
         Add("예제 2", () => LoadInput(ArterialExamples.Load(2)));
         Add("예제 3", () => LoadInput(ArterialExamples.Load(3)));

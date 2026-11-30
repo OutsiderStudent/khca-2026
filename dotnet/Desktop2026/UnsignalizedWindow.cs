@@ -93,7 +93,7 @@ internal sealed class UnsignalizedWindow : Form
         toolbar.Items.AddRange([Command("새 분석", () => NewProject()), Command("파일 열기", () => Open()),
             Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             Command("KHCS 파일 내보내기", () => ExportKhcs()),
-            new ToolStripSeparator(), sample, calculate, betaComparison, export]);
+            new ToolStripSeparator(), sample, calculate, export]);
         foreach (ToolStripItem item in toolbar.Items)
             if (item is ToolStripButton) { item.Padding = new Padding(7, 3, 7, 3); item.Margin = new Padding(2); }
 

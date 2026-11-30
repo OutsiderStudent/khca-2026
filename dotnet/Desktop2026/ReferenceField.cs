@@ -99,11 +99,18 @@ internal sealed class ReferenceField : TableLayoutPanel
             base.OnLayout(levent);
             if (editor is null || unit is null) return;
             var inset = DesktopTheme.Px(this, 8);
+            // Text starts the same distance from the field edge in every editor (user request 2026-11-30):
+            // list combos draw their text 2px in, date pickers about 3px, text boxes 1px.
+            var own = editor switch { ComboBox => 2, DateTimePicker => 3, _ => 1 };
+            var left = DesktopTheme.Px(this, 14 - own);
             var unitSize = unit.Text.Length == 0 ? Size.Empty : unit.GetPreferredSize(Size.Empty);
-            unit.Location = new Point(Width - inset - unitSize.Width, (Height - unitSize.Height) / 2);
-            var width = Math.Max(1, Width - 2 * inset - (unitSize.IsEmpty ? 0 : unitSize.Width + inset));
+            unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2);
+            var width = Math.Max(1, Width - left - inset - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             var height = Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
-            editor.SetBounds(inset, (Height - height) / 2, width, Math.Max(1, height));
+            // Typed text sits a little above the middle of its line box; one pixel lower looks centred.
+            var nudge = editor is TextBox or UpDownBase or DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
+            var top = Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
+            editor.SetBounds(left, top, width, Math.Max(1, height));
         }
 
         protected override void OnVisibleChanged(EventArgs e)

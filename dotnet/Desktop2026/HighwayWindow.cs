@@ -97,7 +97,7 @@ internal sealed class HighwayWindow : Form
                 if (Program.ExportKhcs(this, path, file => HighwayFiles.WriteOfficial(file, ReadInput())))
                     UpdateTitle("KHCS 파일 내보내기 완료");
             })),
-            new ToolStripSeparator(), examples, calculate, betaBoundary, export]);
+            new ToolStripSeparator(), examples, calculate, export]);
         export.Click += (_, _) => Export();
         betaBoundary.Click += (_, _) => RunAnalysis(betaComparison: true);
 

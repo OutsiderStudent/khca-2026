@@ -79,7 +79,7 @@ internal sealed class TwoLaneWindow : Form
         }));
         tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)), khcsExport,
-            new ToolStripSeparator(), examples, run, beta, export]);
+            new ToolStripSeparator(), examples, run, export]);
         export.Click += (_, _) => Export();
 
         var setup = Fields("기본 정보", ("구간명", name), ("노선명", route), ("분석 방향", direction),

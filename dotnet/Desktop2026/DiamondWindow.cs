@@ -52,16 +52,6 @@ internal sealed class DiamondWindow : Form
         Command("KHCS 파일 내보내기", ExportKhcs);
         Command("차로군 갱신", () => { editingBetaTimings = false; RefreshTimings(); });
         toolbar.Items.Add(calculate);
-        var compare = new ToolStripSplitButton("KHCS 베타 비교");
-        compare.ButtonClick += (_, _) => Guard(() => Run(betaComparison: true));
-        compare.DropDownItems.Add("베타 차로군 갱신", null, (_, _) => Guard(() =>
-        {
-            editingBetaTimings = true;
-            RefreshTimings();
-            tabs.SelectedTab = timingPage;
-            status.Text = "KHCS 베타의 차로군 신호조건입니다.";
-        }));
-        toolbar.Items.Add(compare);
         Command("예제 1", () => LoadInput(DiamondExamples.Load(1)));
         Command("예제 2", () => LoadInput(DiamondExamples.Load(2)));
         Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());

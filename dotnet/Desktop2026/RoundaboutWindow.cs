@@ -123,7 +123,6 @@ internal sealed class RoundaboutWindow : Form
         Button("저장", Save);
         Button("KHCS 파일 내보내기", ExportKhcs);
         toolbar.Items.Add(run);
-        Button("KHCS 베타 비교", () => Run(betaComparison: true));
         Button("예제 1", () => LoadInput(RoundaboutExamples.Load(1)));
         Button("예제 2", () => LoadInput(RoundaboutExamples.Load(2)));
         var strip = new StatusStrip { ShowItemToolTips = true };

@@ -30,13 +30,15 @@ internal static class NativeChrome
                 break;
             case UpDownBase spin:
                 HideSpinButtons(spin);
-                if (spin.BorderStyle != BorderStyle.None) _ = new SpinBorderPainter(spin);
+                if (spin.BorderStyle != BorderStyle.None && !Pill(spin)) _ = new SpinBorderPainter(spin);
                 break;
-            // Grid cells keep the grid's own editing box.
+            // Grid cells keep the grid's own editing box. Single-line boxes outside a field frame get the same
+            // rounded field as the framed ones (user request 2026-11-30); multi-line boxes keep a light line.
             case TextBox box when box.BorderStyle != BorderStyle.None && box is not DataGridViewTextBoxEditingControl:
-                _ = new FrameBorderPainter(box);
+                if (box.Multiline || !Pill(box)) _ = new FrameBorderPainter(box);
                 break;
             case DateTimePicker picker when !picker.ShowUpDown:
+                if (picker.Parent?.Parent is not ReferenceField) Pill(picker);
                 _ = new DatePainter(picker);
                 _ = new FrameBorderPainter(picker);
                 break;
@@ -46,6 +48,52 @@ internal static class NativeChrome
                 _ = new ComboPainter(combo);
                 break;
         }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Pilled = new();
+
+    // A text, number or date input outside a field frame: the native border goes, and its parent paints the
+    // rounded field around it, like ReferenceField. The input keeps its parent, position and size, so layout
+    // code and lookups are unchanged; only its margins grow by the field padding.
+    private static bool Pill(Control input)
+    {
+        if (input.Parent is not { } parent || input.Parent is DataGridView) return false;
+        var before = input.Height;
+        if (input is TextBox box) box.BorderStyle = BorderStyle.None;
+        if (input is UpDownBase spin) spin.BorderStyle = BorderStyle.None;
+        if (parent is TableLayoutPanel && input.Dock == DockStyle.Fill)
+        {
+            // A borderless box filling its cell would keep the cell height with the text at the top.
+            input.Dock = DockStyle.None;
+            input.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        }
+        var shrink = Math.Max(0, before - input.Height);
+        var across = DesktopTheme.Px(input, 8);
+        var top = shrink / 2 + DesktopTheme.Px(input, 4);
+        var bottom = shrink - shrink / 2 + DesktopTheme.Px(input, 2);
+        var stretched = input.Dock != DockStyle.None ||
+            (input.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
+        if (!stretched) input.Width = Math.Max(DesktopTheme.Px(input, 24), input.Width - 2 * across);
+        var margin = input.Margin;
+        input.Margin = new Padding(margin.Left + across, margin.Top + top, margin.Right + across, margin.Bottom + bottom);
+        Pilled.Add(input, input);
+        parent.Paint += (_, e) =>
+        {
+            if (!input.Visible || input.Parent != parent) return;
+            // Text sits a little above the middle of its line box: one pixel more field above it than below.
+            var field = Rectangle.FromLTRB(input.Left - across, input.Top - top, input.Right + across - 1, input.Bottom + bottom - 1);
+            var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? SystemColors.Window : input.BackColor;
+            var line = !input.Enabled ? DesktopTheme.DisabledBorder : input.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            DesktopTheme.Round(e.Graphics, field, DesktopTheme.Px(input, DesktopTheme.Radius), fill, line);
+        };
+        void Repaint(object? sender, EventArgs e) => parent.Invalidate();
+        input.LocationChanged += Repaint;
+        input.SizeChanged += Repaint;
+        input.VisibleChanged += Repaint;
+        input.EnabledChanged += Repaint;
+        input.Enter += Repaint;
+        input.Leave += Repaint;
+        return true;
     }
 
     // The canvas has plain number fields. Arrow keys and the mouse wheel still step the value.
@@ -175,7 +223,7 @@ internal static class NativeChrome
             var height = window.Bottom - window.Top;
             var edge = Math.Max(0, (width - control.ClientSize.Width) / 2);
             if (edge == 0 || width < 4 || height < 4) return;
-            var framed = control.Parent?.Parent is ReferenceField;
+            var framed = control.Parent?.Parent is ReferenceField || Pilled.TryGetValue(control, out _);
             var inside = control.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
             var line = framed ? inside : !control.Enabled ? DesktopTheme.DisabledBorder : control.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
             var dc = GetWindowDC(control.Handle);
@@ -306,7 +354,7 @@ internal static class NativeChrome
             var inside = picker.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
             // Themed pickers draw a boxed frame and a button separator inside the client area. Inside a
             // field frame both disappear; on its own the picker keeps one light line (user request 2026-11-30).
-            var framed = picker.Parent?.Parent is ReferenceField;
+            var framed = picker.Parent?.Parent is ReferenceField || Pilled.TryGetValue(picker, out _);
             var line = framed ? inside : !picker.Enabled ? DesktopTheme.DisabledBorder : picker.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
             var client = picker.ClientRectangle;
             using (var fill = new SolidBrush(inside))

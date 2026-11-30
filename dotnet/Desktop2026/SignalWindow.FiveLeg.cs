@@ -61,7 +61,7 @@ internal sealed partial class SignalWindow
         Column(fiveRoads, "우회전 보행녹색 시작 (초)");
         Column(fiveRoads, "우회전 보행녹색 기간 (초)");
         Column(fiveRoads, "녹색신호 도착률 (0~1)");
-        fiveRoads.Columns[9].HeaderCell.ToolTipText = "공란은 균일도착입니다. KHCS 베타 비교에서는 0도 균일도착으로 처리합니다.";
+        fiveRoads.Columns[9].HeaderCell.ToolTipText = "공란은 균일도착입니다.";
         Column(fiveRoads, "상류 포화도");
         fiveRoads.Columns[10].HeaderCell.ToolTipText = "공란이면 접근로 포화도를 사용합니다. 직접 입력값은 편람 기준 분석과 .khcm26 프로젝트에 적용됩니다.";
         ComboColumn(fiveRoads, "우회전 통행 방법", ["적색 우회전 허용", "적색 우회전 금지", "우회전 전용신호"]);
@@ -78,7 +78,7 @@ internal sealed partial class SignalWindow
         fiveRoads.Columns[^1].HeaderCell.ToolTipText = "진입을 끄면 갈래는 진출로로 남고 이 접근로의 교통량은 분석에서 제외됩니다.";
         fiveRoads.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "진출 허용" });
         fiveRoads.Columns[^1].DisplayIndex = 4;
-        fiveRoads.Columns[^1].HeaderCell.ToolTipText = "진출을 끈 경우 KHCS 베타 비교에서 원본의 집계 교통량을 확인할 수 있습니다.";
+        fiveRoads.Columns[^1].HeaderCell.ToolTipText = "진출을 끄면 그 방향으로 나가는 이동류를 계산에서 제외합니다.";
         fiveVolumes = InputGrid("접근로", "좌회전 승용차 (대/시)", "좌회전 화물차 (대/시)", "직진 승용차 (대/시)",
             "직진 화물차 (대/시)", "우회전 승용차 (대/시)", "우회전 화물차 (대/시)");
         fiveVolumes.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "분기별 분석" });

@@ -88,7 +88,7 @@ internal sealed class ConnectorWindow : Form
                         ? "KHCS 파일 내보내기 완료 · 파일에 연속 분류–합류 지정을 유지했습니다."
                         : "KHCS 파일 내보내기 완료");
             })),
-            new ToolStripSeparator(), samples, run, betaRun, export]);
+            new ToolStripSeparator(), samples, run, export]);
         export.Click += (_, _) => Export();
         openProcedure.Click += (_, _) =>
         {
