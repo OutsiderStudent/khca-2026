@@ -23,7 +23,11 @@ internal sealed partial class SignalWindow
     private Action? refreshFiveBoard;
     private IReadOnlyList<SignalGuidePath>? fiveGuidePaths;
 
-    private static string ClockLabel(int clock) => $"{(clock == 0 ? 12 : clock)}시";
+    // Legs by compass direction (user request 2026-11-30): the eight bearings are the choices for new legs; the
+    // older clock positions 1, 5, 7 and 11 only show for files that use them.
+    private static readonly int[] CompassClocks = [0, 2, 3, 4, 6, 8, 9, 10];
+    private static string ClockLabel(int clock) => CompassClocks.Contains(clock)
+        ? SignalDrawingMap.LegDirectionLabel(clock) : $"{SignalDrawingMap.LegDirectionLabel(clock)} ({clock}시)";
     private static string LegLabel(int id) => $"접근로 {id}";
     private static int LegId(DataGridViewRow row) => (int)row.Tag!;
 
@@ -55,7 +59,7 @@ internal sealed partial class SignalWindow
         }
 
         fiveRoads = InputGrid("접근로", "접근로명");
-        ComboColumn(fiveRoads, "갈래 방위", ClockChoices);
+        ComboColumn(fiveRoads, "갈래 방위", CompassClocks.Select(ClockLabel).ToArray());
         Column(fiveRoads, "PHF");
         Column(fiveRoads, "경사 (%)");
         Column(fiveRoads, "좌회전 회전반경 (m)");
@@ -132,6 +136,9 @@ internal sealed partial class SignalWindow
         {
             var a = approachByDirection[leg.Direction];
             var rightGeometry = a.RightTiming?.Geometry;
+            if (!CompassClocks.Contains(leg.Clock) && fiveRoads.Columns[2] is DataGridViewComboBoxColumn bearings &&
+                !bearings.Items.Contains(ClockLabel(leg.Clock)))
+                bearings.Items.Add(ClockLabel(leg.Clock));
             fiveRoads.Rows[fiveRoads.Rows.Add(LegLabel(leg.Id), a.Name, ClockLabel(leg.Clock), a.Phf.ToString("0.00###############"),
                 F(a.Grade), F(a.LeftRadius), a.OpposingLanes, a.RightTiming is { } crossing ? F(crossing.PedestrianGreenStart) : "",
                 a.RightTiming is { } pedestrian ? F(pedestrian.PedestrianGreenDuration) : "", a.GreenArrival is double arrival ? F(arrival) : "",
