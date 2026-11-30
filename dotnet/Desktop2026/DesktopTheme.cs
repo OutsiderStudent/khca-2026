@@ -370,6 +370,12 @@ internal static class DesktopTheme
         // Any drop-down cell, including ones placed in a text column (e.g. 대중교통 "버스 유형", "대도시 기준").
         if (!editing && e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid[e.ColumnIndex, e.RowIndex] is DataGridViewComboBoxCell comboCell)
         {
+            // A cell placed on its own keeps the boxed Windows button, which is part of the cell background.
+            if (comboCell.DisplayStyle != DataGridViewComboBoxDisplayStyle.Nothing)
+            {
+                comboCell.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
+                comboCell.FlatStyle = FlatStyle.Flat;
+            }
             // Value as text with a thin chevron at the right; the list opens when the cell is edited.
             e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
             var selected = (e.State & DataGridViewElementStates.Selected) != 0;
