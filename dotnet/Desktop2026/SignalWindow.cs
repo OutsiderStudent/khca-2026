@@ -65,7 +65,7 @@ internal sealed partial class SignalWindow : Form
     private Dictionary<SignalDirection, double> unassignedQueues = [];
     private Dictionary<SignalDirection, SignalRightGeometry> rightGeometries = [];
     private string? singlePointSurveyTime;
-    private readonly ComboBox addDirection = Choose(Directions.Select(SignalAnalysis.DirectionName).ToArray());
+    private readonly ComboBox addDirection = Choose(Directions.Select(SignalDrawingMap.DirectionLabel).ToArray());
     private readonly FlowLayoutPanel laneStrip = new()
     {
         Dock = DockStyle.Top, Height = 86, WrapContents = false, AutoScroll = true,
@@ -318,7 +318,7 @@ internal sealed partial class SignalWindow : Form
         foreach (Control item in laneStrip.Controls.Cast<Control>().ToArray()) item.Dispose();
         if (direction.HasValue && rows.Length > 0)
         {
-            laneStrip.AccessibleName = $"{SignalAnalysis.DirectionName(direction.Value)} 접근로 · 차로 {rows.Length}개";
+            laneStrip.AccessibleName = $"{SignalDrawingMap.DirectionLabel(direction.Value)} 접근로 · 차로 {rows.Length}개";
             var width = DesktopTheme.Px(laneStrip, 92);
             foreach (var row in rows)
             {
@@ -366,7 +366,7 @@ internal sealed partial class SignalWindow : Form
         traffic.Columns[ThroughBusColumn].DisplayIndex = traffic.Columns[5].DisplayIndex + 1;
         foreach (var direction in Directions)
         {
-            var index = traffic.Rows.Add(SignalAnalysis.DirectionName(direction));
+            var index = traffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction));
             traffic[LeftModeColumn, index].Value = ProtectedLeft;
             traffic.Rows[index].Tag = direction;
         }
@@ -392,7 +392,7 @@ internal sealed partial class SignalWindow : Form
         rightTraffic.Columns[ExitAccelerationColumn].HeaderCell.ToolTipText =
             "이 접근로 방향으로 나가는 차로의 가속차로 길이입니다. 평면도에만 쓰이며 계산에는 영향이 없습니다.";
         foreach (var direction in Directions)
-            rightTraffic.Rows.Add(SignalAnalysis.DirectionName(direction), 0, 0, "", "", "", RedRight, 0, "", "", "", "", NotChannelized, "");
+            rightTraffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction), 0, 0, "", "", "", RedRight, 0, "", "", "", "", NotChannelized, "");
         Column(uTurnTraffic, "접근로", true);
         Column(uTurnTraffic, "유턴 승용차 (대/시)");
         Column(uTurnTraffic, "유턴 화물차 (대/시)");
@@ -407,7 +407,7 @@ internal sealed partial class SignalWindow : Form
         Column(uTurnTraffic, "유턴 버스 (대/시)");
         uTurnTraffic.Columns[UTurnBusColumn].DisplayIndex = uTurnTraffic.Columns[2].DisplayIndex + 1;
         foreach (var direction in Directions)
-            uTurnTraffic.Rows.Add(SignalAnalysis.DirectionName(direction), 0, 0, UTurnLeftGreen, "", "", "", "", 0);
+            uTurnTraffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction), 0, 0, UTurnLeftGreen, "", "", "", "", 0);
         uTurnGroup.Controls.Add(uTurnTraffic);
         uTurnGroup.Controls.Add(new Label { Dock = DockStyle.Bottom, Height = 25, Padding = new(4, 3, 4, 0),
             Text = "보행녹색 시작은 1현시 시작부터의 경과 시간입니다. 유턴 전용신호 현시는 ‘유’ 또는 ‘유·직’으로 지정하세요." });
@@ -441,7 +441,7 @@ internal sealed partial class SignalWindow : Form
         Column(phases, "전적색 (초)");
         Column(phases, "최소 녹색 (초)");
         foreach (var direction in Directions)
-            ComboColumn(phases, SignalAnalysis.DirectionName(direction), TurnChoices[..4]);
+            ComboColumn(phases, SignalDrawingMap.DirectionLabel(direction), TurnChoices[..4]);
         var actions = Bar();
         Button(actions, "현시 추가", () =>
         {
@@ -493,7 +493,7 @@ internal sealed partial class SignalWindow : Form
 
     private int AddLane(SignalDirection direction, SignalLane lane)
     {
-        var index = lanes.Rows.Add(SignalAnalysis.DirectionName(direction), "", SignalAnalysis.TurnName(lane.Turns), F(lane.Width), lane.Queue,
+        var index = lanes.Rows.Add(SignalDrawingMap.DirectionLabel(direction), "", SignalAnalysis.TurnName(lane.Turns), F(lane.Width), lane.Queue,
             lane.ThroughQueue is double throughQueue ? F(throughQueue) : "");
         lanes.Rows[index].Tag = direction;
         return index;
@@ -885,7 +885,7 @@ internal sealed partial class SignalWindow : Form
     private static string QueueImportMessage(SignalInput input)
     {
         var totals = input.Approaches.Where(a => a.UnassignedInitialQueue.HasValue).Select(a =>
-            $"{(string.IsNullOrWhiteSpace(a.Name) ? SignalAnalysis.DirectionName(a.Direction) : a.Name)} {a.UnassignedInitialQueue:G}");
+            $"{(string.IsNullOrWhiteSpace(a.Name) ? SignalDrawingMap.DirectionLabel(a.Direction) : a.Name)} {a.UnassignedInitialQueue:G}");
         var message = string.Join(" · ", totals);
         var comparisonNote = "";
         return message.Length == 0 ? "" :
@@ -1308,7 +1308,7 @@ internal sealed partial class SignalWindow : Form
     }
 
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
-        ? SignalAnalysis.DirectionName(approach.Direction) : approach.Name;
+        ? SignalDrawingMap.DirectionLabel(approach.Direction) : approach.Name;
 
     private void AddResult(string title, string[] headers, string[][] rows)
     {
@@ -1904,7 +1904,7 @@ internal sealed partial class SignalWindow : Form
             }
             var heading = $"{trial.Cycle:0.#}초 접근로별 지체 (초/대)";
             approachTable.Text = mostAffected is null ? heading :
-                $"{heading} · 지체 증가 최대 {SignalAnalysis.DirectionName(mostAffected.Direction)} +{Display(largestIncrease)}";
+                $"{heading} · 지체 증가 최대 {SignalDrawingMap.DirectionLabel(mostAffected.Direction)} +{Display(largestIncrease)}";
             for (var i = 0; i < approachGrid.Rows.Count; i++)
                 approachGrid.Rows[i].DefaultCellStyle.BackColor = !SystemInformation.HighContrast &&
                     trial.Timing.Original.Approaches[i] == mostAffected ? Color.FromArgb(252, 239, 212) : Color.Empty;
@@ -2029,7 +2029,7 @@ internal sealed partial class SignalWindow : Form
         foreach (var before in beforeResult.Approaches)
         {
             var after = afterResult.Approaches.Single(a => a.Direction == before.Direction);
-            var direction = SignalAnalysis.DirectionName(before.Direction);
+            var direction = SignalDrawingMap.DirectionLabel(before.Direction);
             yield return Row("접근로", direction, "평균접근지체", "초/대", CsvDelay(before.Delay), CsvDelay(after.Delay),
                 CsvDelayChange(before.Delay, after.Delay));
             yield return Row("접근로", direction, "서비스수준", "", before.Los ?? "", after.Los ?? "");
@@ -2085,7 +2085,7 @@ internal sealed partial class SignalWindow : Form
             "현재 서비스수준", "후보 서비스수준", "검토 결과", "공통 지체 증가 한도 (초/대)" };
         foreach (var approach in original.Approaches)
         {
-            var label = SignalAnalysis.DirectionName(approach.Direction);
+            var label = SignalDrawingMap.DirectionLabel(approach.Direction);
             headers.AddRange([$"{label} 교통량 (대/시)", $"{label} 현재 지체 (초/대)", $"{label} 후보 지체 (초/대)",
                 $"{label} 지체 증감 (초/대)", $"{label} 후보 서비스수준", $"{label} 적용 한도 (초/대)", $"{label} 한도 유형"]);
         }

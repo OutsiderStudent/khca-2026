@@ -109,11 +109,13 @@ internal static class DesktopTheme
         var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,
             button.Width - button.Padding.Right - bounds.Height / 4, button.Height - button.Padding.Bottom);
         TextRenderer.DrawText(e.Graphics, button.Text, button.Font, text, !enabled ? DisabledText : main ? Color.White : Text,
-            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak |
+            // No automatic wrapping ("결과 CSV 내보내기" broke into two lines); explicit line breaks still apply.
+            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter |
             (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
     }
 
     private const int GroupTopSpace = 8;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoundedButton, RoundedButton> Widened = new();
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GroupBox, GroupBox> Spaced = new();
 
     // Group box as a white card with a 10px border and the title inside the top edge.
@@ -242,6 +244,11 @@ internal static class DesktopTheme
                 form.BackColor = Background;
                 form.ForeColor = Text;
                 TitleBar(form);
+                break;
+            // An auto-sized pill button is measured without the rounded ends; widen it so its text fits on one line.
+            case RoundedButton pill when pill.AutoSize && !Widened.TryGetValue(pill, out _):
+                Widened.Add(pill, pill);
+                pill.Padding = new Padding(pill.Padding.Left + Px(pill, 8), pill.Padding.Top, pill.Padding.Right + Px(pill, 8), pill.Padding.Bottom);
                 break;
             // Plain Windows buttons, check boxes and option buttons get the program look (user request 2026-11-30).
             case Button plain when plain is not RoundedButton:

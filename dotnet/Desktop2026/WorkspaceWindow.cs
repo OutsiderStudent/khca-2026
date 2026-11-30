@@ -700,6 +700,7 @@ internal sealed class WorkspaceWindow : Form
             if (root.Controls.OfType<Label>().FirstOrDefault() is { } heading) DesktopTheme.StyleTitle(heading);
         }
         DesktopTheme.Apply(analysis);
+        DefaultHints.Record(analysis);
         DesktopTheme.StretchFieldGrids(analysis);
         AutoHideScroll.Wrap(analysis);
         var entry = new AnalysisChrome(analysis);

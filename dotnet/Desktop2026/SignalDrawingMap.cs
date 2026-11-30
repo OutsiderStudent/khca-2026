@@ -19,6 +19,15 @@ internal static class SignalDrawingMap
         [6] = SignalDirection.Eastbound,  // EB: leg at 9 o'clock (west)
     };
 
+    // Direction names on screen and in the plans (user request 2026-11-30): SB, NB, EB, WB. The calculation
+    // engine and the KHCS exchange files keep their Korean names (SignalAnalysis.DirectionName).
+    internal static string DirectionLabel(SignalDirection direction) => direction switch
+    {
+        SignalDirection.Northbound => "NB", SignalDirection.Southbound => "SB",
+        SignalDirection.Eastbound => "EB", SignalDirection.Westbound => "WB",
+        _ => SignalAnalysis.DirectionName(direction),
+    };
+
     // Clock position of each cardinal 2026 approach (12 o'clock = 0).
     internal static int CardinalClock(SignalDirection direction) => direction switch
     {

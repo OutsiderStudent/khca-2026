@@ -387,7 +387,7 @@ internal sealed class SignalPlanSketch : Control
     }
 
     private string LegName(Leg leg) => LegLabel?.Invoke(leg.Direction) ??
-        (legClock is null ? SignalAnalysis.DirectionName(leg.Direction) : $"{(leg.Clock == 0 ? 12 : leg.Clock)}시");
+        (legClock is null ? SignalDrawingMap.DirectionLabel(leg.Direction) : $"{(leg.Clock == 0 ? 12 : leg.Clock)}시");
 
     private void DrawBadge(Graphics graphics, Leg leg)
     {
