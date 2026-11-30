@@ -128,6 +128,8 @@ internal static class SignalPhaseCheck
             Pump();
             var matrix = Field<DataGridView>("volumeMatrix");
             var trafficTabs = Field<TabControl>("trafficDirections");
+            trafficTabs.SelectedIndex = 0;
+            Pump();
             Check(trafficTabs.TabPages.Count == 4 && trafficTabs.TabPages[0].Text == "SB" &&
                     Convert.ToString(matrix[1, 0].Value) == "120" && Convert.ToString(matrix[2, 2].Value) == "30",
                 $"교통량 방향별 탭 {string.Join("/", trafficTabs.TabPages.Cast<TabPage>().Select(p => p.Text))} · 좌 승용차 {matrix[1, 0].Value} · 직 화물차 {matrix[2, 2].Value}");
