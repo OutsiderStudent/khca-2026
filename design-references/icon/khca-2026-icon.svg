@@ -6,7 +6,8 @@
   <g clip-path="url(#tile)">
     <path d="M33.8 132 A94.2 94.2 0 0 1 222.2 132" fill="none" stroke="#B9A6F6" stroke-width="17.4" stroke-linecap="round"/>
     <path d="M33.8 132 A94.2 94.2 0 0 1 155.3 42.7" fill="none" stroke="#FFFFFF" stroke-width="17.4" stroke-linecap="round"/>
-    <path d="M108.2 107.2 L147.8 107.2 L232.2 256 L23.8 256 Z" fill="#FFFFFF"/>
+    <!-- The road stops above the bottom edge, leaving a purple margin (user request 2026-11-30). -->
+    <path d="M108.2 107.2 L147.8 107.2 L218.6 232 L37.4 232 Z" fill="#FFFFFF"/>
     <path d="M123.7 127 h8.7 l2.5 27.3 h-13.6 Z M119.9 174.2 h16.1 l3.7 37.2 h-23.6 Z" fill="#6C47E8"/>
   </g>
 </svg>
