@@ -21,7 +21,8 @@ internal sealed class AnalysisPresentation
 
     // The first rows of a "항목 | 값 | 단위" result table (보행자, 자전거).
     internal static void Publish(Form form, string basis, DataGridView grid, int count = 5) =>
-        Publish(form, basis, grid.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow).Take(count).Select(row =>
+        Publish(form, basis, grid.Rows.Cast<DataGridViewRow>()
+            .Where(row => !row.IsNewRow && Convert.ToString(row.Cells[0].Value) != "계산 기준").Take(count).Select(row =>
         {
             string Text(int column) => column < row.Cells.Count ? Convert.ToString(row.Cells[column].Value) ?? "" : "";
             var unit = Text(2);
