@@ -53,7 +53,7 @@ internal sealed partial class SignalWindow : Form
     private readonly ToolStripButton exportKhcs = new("KHCS 파일 내보내기");
     private SignalInput? fiveLegTemplate;
     private HashSet<SignalDirection> legacyBusApproaches = [];
-    private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new();
+    private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new(), period = new();
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
     private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{(h + 1) % 24:00}:00").ToArray());
     private readonly CheckBox separateSurvey = new() { Text = "별도 기록", AutoSize = true };
@@ -117,6 +117,7 @@ internal sealed partial class SignalWindow : Form
             var omitted = new List<string>();
             if (hasGuidePaths) omitted.Add("차로별 유도선");
             if (hasThroughQueues) omitted.Add("공용차로의 직진 초기대기 관측값");
+            if (input.AnalysisPeriod != SignalAnalysis.DefaultAnalysisPeriod) omitted.Add($"분석기간 {F(input.AnalysisPeriod)}시간 (KHCS 파일에는 항목이 없어 0.25시간으로 읽힙니다)");
             if (omitted.Count > 0 && AppMessage.Show(this,
                 $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
                 "KHCS 파일 내보내기", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
@@ -235,7 +236,7 @@ internal sealed partial class SignalWindow : Form
         layout.Controls.Add(bar);
         Controls.Add(layout);
 
-        foreach (var control in new[] { name, surveyor, analyst, loss, extension, surveyStart, surveyEnd })
+        foreach (var control in new[] { name, surveyor, analyst, loss, extension, period, surveyStart, surveyEnd })
             control.TextChanged += (_, _) => Changed();
         separateSurvey.CheckedChanged += (_, _) =>
         {
@@ -282,7 +283,7 @@ internal sealed partial class SignalWindow : Form
         (string Label, Control Editor)[] inputs = [
             ("교차로명", name), ("조사자명", surveyor), ("조사일자", surveyDate),
             ("분석자명", analyst), ("분석일자", analysisDate), ("분석시간대", hour),
-            ("출발손실시간 (초)", loss), ("진입신호 연장시간 (초)", extension)];
+            ("출발손실시간 (초)", loss), ("진입신호 연장시간 (초)", extension), ("분석기간 (시간)", period)];
         for (var i = 0; i < inputs.Length; i++)
             fields.Controls.Add(new ReferenceField(inputs[i].Label, inputs[i].Editor, i), i % 3, i / 3);
         var survey = new ReferenceField("조사시간", surveyTimes, inputs.Length);
@@ -453,7 +454,7 @@ internal sealed partial class SignalWindow : Form
         traffic.Dock = DockStyle.Top;
         traffic.Height = 154;
         view.Controls.Add(traffic);
-        view.Controls.Add(Note("교통량 단위는 대/시입니다. 반경 0은 도착 차로 수를 적용합니다. 상류 포화도는 공란이면 접근로 포화도로 대체합니다."));
+        view.Controls.Add(Note("교통량 단위는 대/시입니다. 반경 0은 도착 차로 수를 적용합니다. 상류 포화도(0~1, 식 8-7)는 공란이면 접근로 포화도로 대체합니다."));
         view.Controls.Add(Note("비보호 좌회전은 좌회전 전용차로에 적용합니다. 직진 녹색 도착률(0~1)은 공란이면 균일도착으로 계산합니다."));
         view.Controls.Add(uTurnGroup);
         view.Controls.Add(rightGroup);
@@ -1015,6 +1016,7 @@ internal sealed partial class SignalWindow : Form
         SinglePointSurveyTime = singlePointSurveyTime,
         SurveyDate = DateOnly.FromDateTime(surveyDate.Value), AnalysisDate = DateOnly.FromDateTime(analysisDate.Value),
         StartupLoss = Parse(loss.Text, loss.AccessibleName!), Extension = Parse(extension.Text, extension.AccessibleName!),
+        AnalysisPeriod = Parse(period.Text, period.AccessibleName!),
     };
 
     private double? RemainingQueue(SignalDirection direction, IReadOnlyList<SignalLane> approachLanes, double auxiliaryQueue = 0) =>
@@ -1038,6 +1040,7 @@ internal sealed partial class SignalWindow : Form
         surveyor.Text = input.Surveyor;
         loss.Text = F(input.StartupLoss);
         extension.Text = F(input.Extension);
+        period.Text = F(input.AnalysisPeriod);
         hour.SelectedIndex = input.Hour;
         surveyStart.Text = input.SurveyWindow?.Start ?? "";
         surveyEnd.Text = input.SurveyWindow?.End ?? "";

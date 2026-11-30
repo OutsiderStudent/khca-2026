@@ -1669,7 +1669,14 @@ try
     {
         var automatic = SignalAnalysis.Calculate(project).Approaches[0];
         var automaticThrough = automatic.Groups.Single(group => group.Turns == SignalTurn.Through);
-        foreach (var entered in new[] { 0d, .75, 1d, 1.4 })
+        // 식 8-7: Xu ≤ 1. Larger values are refused (user decision 2026-11-30; they used to be clamped to 1).
+        try
+        {
+            SignalAnalysis.Calculate(project with { Approaches = [project.Approaches[0] with { UpstreamSaturation = 1.4 }, .. project.Approaches.Skip(1)] });
+            Check(false, "상류 포화도 1.4 거절");
+        }
+        catch (InvalidDataException) { }
+        foreach (var entered in new[] { 0d, .75, 1d })
         {
             var manual = project with { Approaches = [project.Approaches[0] with { UpstreamSaturation = entered }, .. project.Approaches.Skip(1)] };
             var path = Path.Combine(upstreamProjectFolder.FullName, "upstream.khcm26");

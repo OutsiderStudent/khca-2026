@@ -120,6 +120,8 @@ public sealed record SignalInput
     public string? SinglePointSurveyTime { get; init; }
     public double StartupLoss { get; init; } = DefaultStartupLoss;
     public double Extension { get; init; } = DefaultExtension;
+    // Analysis period T (hours, 표 8-66). Files without it use the handbook default 0.25.
+    public double AnalysisPeriod { get; init; } = SignalAnalysis.DefaultAnalysisPeriod;
     public IReadOnlyList<SignalApproach> Approaches { get; init; } = [];
     public IReadOnlyList<SignalStage> Stages { get; init; } = [];
     public SignalFiveLegGeometry? FiveLegGeometry { get; init; }
@@ -168,7 +170,10 @@ public sealed record SignalCycleTrial(decimal Cycle, SignalTimingResult Timing);
 
 public static partial class SignalAnalysis
 {
-    private const double Period = .25;
+    // Analysis period T in hours (표 8-66: 기본값 0.25시간). The delay formulas read it while an input is evaluated.
+    public const double DefaultAnalysisPeriod = .25;
+    [ThreadStatic] private static double? evaluatedPeriod;
+    private static double Period => evaluatedPeriod ?? DefaultAnalysisPeriod;
     private const SignalTurn All = SignalTurn.Left | SignalTurn.Through;
     private const SignalTurn Lanes = All | SignalTurn.Right;
     private const SignalTurn UTurnLeft = SignalTurn.UTurn | SignalTurn.Left;
@@ -404,6 +409,8 @@ public static partial class SignalAnalysis
             input.Approaches.Select(a => a.Direction).Distinct().Count() != input.Approaches.Count ||
             input.Hour is < 0 or > 23 || !Between(input.StartupLoss, 0, 10) || !Between(input.Extension, 0, 10))
             throw new InvalidDataException("접근로, 현시 수, 분석시간대와 손실·연장시간을 확인하세요.");
+        if (!Between(input.AnalysisPeriod, .05, 4))
+            throw new InvalidDataException("분석기간은 0.05~4시간으로 입력하세요(편람 기본값 0.25시간).");
         var leftModes = input.Approaches.ToDictionary(a => a.Direction,
             a => (a.PermissiveLeft, a.CombinedLeft));
         SignalTurn ProtectedVehicle(SignalPermission p)
@@ -466,7 +473,7 @@ public static partial class SignalAnalysis
                 approach.Lanes.Count is < 1 or > 8 ||
                 !Between(approach.Phf, .01, 1) || !Between(approach.LeftRadius, 0, 1000) ||
                 approach.OpposingLanes is < 1 or > 8 ||
-                (approach.UpstreamSaturation is double upstream && !Between(upstream, 0, 10)))
+                (approach.UpstreamSaturation is double upstream && !Between(upstream, 0, 1)))
                 throw new InvalidDataException($"{description} 접근로의 PHF, 기하구조와 상류 포화도 값을 확인하세요.");
             if (!double.IsFinite(approach.Grade) || (!allowUnusableSaturationFactors && GradeFactor(approach.Grade) <= 0))
                 throw new InvalidDataException($"{description} 접근로의 경사는 표 8-4의 보정계수가 0보다 커야 합니다.");
@@ -1001,6 +1008,16 @@ public static partial class SignalAnalysis
     private static SignalResult Evaluate(SignalInput input, bool compareCardinalBeta = false, bool compareFiveLegBranchGreens = false,
         IReadOnlyDictionary<SignalDirection, IReadOnlyDictionary<SignalThroughRoutes, SignalVolume>>? recordedBranches = null,
         bool timingDisplay = false)
+    {
+        var previous = evaluatedPeriod;
+        evaluatedPeriod = input.AnalysisPeriod;
+        try { return EvaluatePeriod(input, compareCardinalBeta, compareFiveLegBranchGreens, recordedBranches, timingDisplay); }
+        finally { evaluatedPeriod = previous; }
+    }
+
+    private static SignalResult EvaluatePeriod(SignalInput input, bool compareCardinalBeta, bool compareFiveLegBranchGreens,
+        IReadOnlyDictionary<SignalDirection, IReadOnlyDictionary<SignalThroughRoutes, SignalVolume>>? recordedBranches,
+        bool timingDisplay)
     {
         var cycle = input.Cycle;
         var approaches = new List<SignalApproachResult>();

@@ -128,7 +128,7 @@ internal static class SignalInputLimitChecks
             Case("변수", $"좌회전 반경 {value}m", input => All(input, a => a with { LeftRadius = value }), ok);
         foreach (var (value, ok) in new[] { (1, true), (8, true), (0, false), (9, false) })
             Case("변수", $"대향 차로 수 {value}", input => All(input, a => a with { OpposingLanes = value }), ok);
-        foreach (var (value, ok) in new[] { (0.0, (bool?)null), (10.0, null), (10.1, false) })
+        foreach (var (value, ok) in new[] { (0.0, (bool?)null), (1.0, null), (1.01, false) })
             Case("변수", $"상류 포화도 {value}", input => All(input, a => a with { UpstreamSaturation = value }), ok);
         foreach (var (value, ok) in new[] { (0.0, (bool?)null), (.5, null), (1.0, null), (1.1, false) })
             Case("변수", $"녹색신호 도착률 {value}", input => All(input, a => a with { GreenArrival = value }), ok);
@@ -154,6 +154,8 @@ internal static class SignalInputLimitChecks
                 input.Stages[1], input.Stages[3]],
         }, false);
         Case("신호", "분석시간대 24시", input => input with { Hour = 24 }, false);
+        foreach (var (value, ok) in new[] { (.25, true), (1.0, true), (.04, false), (4.1, false) })
+            Case("신호", $"분석기간 {value}시간", input => input with { AnalysisPeriod = value }, ok);
 
         // 적색 우회전(표 8-40) 입력
         Case("우회전", "보행녹색 미입력", input => All(input, a => a with { RightTiming = null }), false);
