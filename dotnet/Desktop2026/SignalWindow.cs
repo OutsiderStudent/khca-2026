@@ -188,6 +188,22 @@ internal sealed partial class SignalWindow : Form
             lanes.CurrentCell = row.Cells[2];
             lanes.Focus();
         };
+        // Lanes are added and removed on the plan too: the same as "차로 추가" with that approach, and
+        // "선택 차로 삭제" on that lane.
+        sketch.LaneAddRequested += direction =>
+        {
+            if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
+            addDirection.SelectedIndex = (int)direction;
+            AddLane();
+            SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} 차로 추가 · 차로 표에서 노면표시를 고르세요.");
+        };
+        sketch.LaneRemoveRequested += (direction, index) =>
+        {
+            if (fiveLegTemplate is not null || FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
+            lanes.CurrentCell = row.Cells[2];
+            RemoveLane();
+            SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {index + 1}차로 삭제");
+        };
         lanes.CurrentCellChanged += (_, _) =>
         {
             sketch.Invalidate();

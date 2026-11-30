@@ -29,6 +29,12 @@ internal sealed class SignalPlanSketch : Control
 
     internal event Action<SignalDirection, int>? LaneSelected;
     internal event Action<SignalDirection>? ApproachSelected;
+    // Lane editing on the plan: "+" beside each leg name and a dashed "+ 접근로" where a cardinal leg is missing
+    // add a lane; the right-click menu adds a lane to a leg or removes the lane under the pointer.
+    internal event Action<SignalDirection>? LaneAddRequested;
+    internal event Action<SignalDirection, int>? LaneRemoveRequested;
+    private PointF planCenter;
+    private float planReach;
     internal Func<SignalDirection, int, bool>? SelectedLane { get; set; }
     internal Func<SignalDirection, bool>? SelectedApproach { get; set; }
 
@@ -81,13 +87,15 @@ internal sealed class SignalPlanSketch : Control
         var roads = geometry().Where(pair => pair.Value.Length > 0)
             .Select(pair => (pair.Key, Clock: SafeClock(pair.Key), Lanes: pair.Value)).Where(leg => leg.Clock >= 0)
             .OrderBy(leg => leg.Clock).ToArray();
-        if (roads.Length == 0) return [];
-        var outward = roads.Select(road => SignalDrawingMap.Outward(road.Clock)).ToArray();
-        var receiving = SignalDrawingMap.ReceivingLaneCounts(outward, roads.Select(road => road.Lanes).ToArray());
         var top = DesktopTheme.Px(this, 26);
         var area = new RectangleF(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
         var side = Math.Min(area.Width, area.Height);
         var center = new PointF(area.X + area.Width / 2, area.Y + area.Height / 2);
+        planCenter = center;
+        planReach = side * 0.405f;
+        if (roads.Length == 0) return [];
+        var outward = roads.Select(road => SignalDrawingMap.Outward(road.Clock)).ToArray();
+        var receiving = SignalDrawingMap.ReceivingLaneCounts(outward, roads.Select(road => road.Lanes).ToArray());
         var largest = roads.Select((road, i) => Math.Max(road.Lanes.Length + (Decel(road.Key) > 0 ? 1 : 0), receiving[i] + (Accel(road.Key) > 0 ? 1 : 0))).Max();
         // Wide legs (six lanes and more) get narrower lanes so the whole plan still fits.
         // 2013 used side / 40 on a full-size drawing; the 2026 plan sits beside inputs, so lanes are wider
@@ -127,13 +135,15 @@ internal sealed class SignalPlanSketch : Control
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         legs = Layout();
-        var caption = Caption ?? (LaneSelected is not null ? "차로를 누르면 그 차로의 노면표시 입력으로 이동합니다." :
+        var caption = Caption ?? (LaneSelected is not null ? LaneAddRequested is not null
+            ? "차로를 누르면 노면표시 입력으로 · + 차로 추가 · 오른쪽 클릭 차로 삭제" : "차로를 누르면 그 차로의 노면표시 입력으로 이동합니다." :
             preview is null ? "접근로·차로 평면도" :
             legs.Any(leg => permissiveLeft?.Invoke(leg.Direction) == true) ? "선택 현시 · 녹색 허용 차로 / 주황색 비보호 좌회전" :
             legs.Any(leg => leg.Lanes.Any(turn => turn.HasFlag(SignalTurn.UTurn))) ? "선택 현시 · 녹색 허용 차로 (보행녹색 유턴은 허용 시간만)" :
             "선택 현시 · 녹색 허용 차로");
         TextRenderer.DrawText(graphics, caption, Font, new Point(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 5)),
             SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(35, 56, 58));
+        foreach (var (direction, bounds) in MissingApproaches()) DrawAddPill(graphics, bounds, $"+ {DirectionName(direction)} 접근로", ghost: true);
         if (legs.Length == 0 || legs[0].Arm.LaneWidth < 1) return;
 
         var outward = legs.Select(leg => leg.Arm.Outward).ToArray();
@@ -182,6 +192,74 @@ internal sealed class SignalPlanSketch : Control
         for (var i = 0; i < legs.Length; i++) DrawRoad(graphics, legs[i], entryJoins[i], exitJoins[i]);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         foreach (var leg in legs) DrawBadge(graphics, leg);
+        if (LaneAddRequested is not null)
+            foreach (var leg in legs.Where(leg => leg.Lanes.Length < 8)) DrawAddPill(graphics, PlusBounds(leg), "+", ghost: false);
+    }
+
+    private string DirectionName(SignalDirection direction) => LegLabel?.Invoke(direction) ?? SignalDrawingMap.DirectionLabel(direction);
+
+    // "+" just after the leg name, on the side that stays inside the plan.
+    private RectangleF PlusBounds(Leg leg)
+    {
+        var badge = BadgeBounds(leg);
+        var size = badge.Height;
+        var left = badge.Right + 4 + size <= ClientSize.Width ? badge.Right + 4 : badge.Left - 4 - size;
+        return new RectangleF(left, badge.Top, size, size);
+    }
+
+    // Cardinal legs without lanes, where a dashed pill adds the first lane (not for 5·6-leg clock plans).
+    private IEnumerable<(SignalDirection Direction, RectangleF Bounds)> MissingApproaches()
+    {
+        if (LaneAddRequested is null || legClock is not null || planReach <= 0) yield break;
+        foreach (var direction in Enum.GetValues<SignalDirection>())
+        {
+            if (legs.Any(leg => leg.Direction == direction)) continue;
+            var outward = SignalDrawingMap.Outward(SignalDrawingMap.CardinalClock(direction));
+            var point = new PointF(planCenter.X + outward.X * planReach * 0.72f, planCenter.Y + outward.Y * planReach * 0.72f);
+            var text = $"+ {DirectionName(direction)} 접근로";
+            var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
+            var height = Font.Height + DesktopTheme.Px(this, 10);
+            var left = Math.Clamp(point.X - width / 2f, 0, Math.Max(0, ClientSize.Width - width));
+            var top = Math.Clamp(point.Y - height / 2f, DesktopTheme.Px(this, 24), Math.Max(0, ClientSize.Height - height));
+            yield return (direction, new RectangleF(left, top, width, height));
+        }
+    }
+
+    private void DrawAddPill(Graphics graphics, RectangleF bounds, string text, bool ghost)
+    {
+        var box = Rectangle.Round(bounds);
+        var accent = Color.FromArgb(0x6C, 0x47, 0xE8);
+        if (ghost)
+        {
+            using var fill = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
+            using var path = Pill(box);
+            graphics.FillPath(fill, path);
+            using var dashed = new Pen(accent, 1.2f) { DashStyle = DashStyle.Dash };
+            graphics.DrawPath(dashed, path);
+        }
+        else RoundedChrome.Draw(graphics, box, DeviceDpi, accent, accent);
+        TextRenderer.DrawText(graphics, text, Font, box, ghost ? accent : Color.White,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+    }
+
+    private static GraphicsPath Pill(Rectangle bounds)
+    {
+        var path = new GraphicsPath();
+        var d = Math.Min(bounds.Height, bounds.Width);
+        path.AddArc(bounds.X, bounds.Y, d, d, 90, 180);
+        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 180);
+        path.CloseFigure();
+        return path;
+    }
+
+    private SignalDirection? AddTarget(Point point)
+    {
+        if (LaneAddRequested is null) return null;
+        foreach (var (direction, bounds) in MissingApproaches())
+            if (bounds.Contains(point)) return direction;
+        foreach (var leg in legs.Where(leg => leg.Lanes.Length < 8))
+            if (PlusBounds(leg).Contains(point)) return leg.Direction;
+        return null;
     }
 
     private bool IsSelected(Leg leg) => SelectedApproach?.Invoke(leg.Direction) == true;
@@ -425,15 +503,42 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        Cursor = (LaneSelected is not null || ApproachSelected is not null) && HitTest(e.Location) is not null ? Cursors.Hand : Cursors.Default;
+        Cursor = AddTarget(e.Location) is not null ||
+            (LaneSelected is not null || ApproachSelected is not null) && HitTest(e.Location) is not null ? Cursors.Hand : Cursors.Default;
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (e.Button == MouseButtons.Left && AddTarget(e.Location) is { } adding)
+        {
+            LaneAddRequested?.Invoke(adding);
+            return;
+        }
+        if (e.Button == MouseButtons.Right && LaneAddRequested is not null)
+        {
+            ShowLaneMenu(e.Location);
+            return;
+        }
         if (e.Button != MouseButtons.Left || HitTest(e.Location) is not { } hit) return;
         if (hit.Lane is int lane && LaneSelected is not null) LaneSelected(hit.Direction, lane);
         else ApproachSelected?.Invoke(hit.Direction);
+    }
+
+    private void ShowLaneMenu(Point location)
+    {
+        var hit = HitTest(location);
+        var target = AddTarget(location) ?? hit?.Direction;
+        if (target is not { } direction) return;
+        var menu = new ContextMenuStrip();
+        var count = legs.FirstOrDefault(leg => leg.Direction == direction)?.Lanes.Length ?? 0;
+        var add = menu.Items.Add($"{DirectionName(direction)} 차로 추가", null, (_, _) => LaneAddRequested?.Invoke(direction));
+        add.Enabled = count < 8;
+        if (hit?.Lane is int lane && LaneRemoveRequested is not null)
+            menu.Items.Add($"이 차로 삭제 ({DirectionName(direction)} {lane + 1}차로)", null, (_, _) => LaneRemoveRequested?.Invoke(direction, lane));
+        DesktopTheme.Apply(menu);
+        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+        menu.Show(this, location);
     }
 
     private static Image?[] LoadMarkings()
