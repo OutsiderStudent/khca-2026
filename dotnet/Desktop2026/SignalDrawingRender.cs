@@ -29,6 +29,16 @@ internal static class SignalDrawingRender
         Application.ThreadException += (_, e) => { failures++; log.WriteLine($"예외: {e.Exception}"); };
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         using var dialogs = DismissDialogs(log);
+        AppMessage.Automatic = (text, buttons) =>
+        {
+            log.WriteLine($"메시지 창 자동 응답: {text.Replace('\n', ' ')}");
+            return buttons switch
+            {
+                MessageBoxButtons.YesNoCancel or MessageBoxButtons.OKCancel or MessageBoxButtons.RetryCancel => DialogResult.Cancel,
+                MessageBoxButtons.YesNo => DialogResult.No,
+                _ => DialogResult.OK,
+            };
+        };
 
         var four = new Dictionary<SignalDirection, SignalTurn[]>
         {

@@ -185,6 +185,8 @@ internal class ThemedDialog : Form
 // MessageBox replacement: same arguments and DialogResult values, program style.
 internal static class AppMessage
 {
+    internal static Func<string, MessageBoxButtons, DialogResult>? Automatic { get; set; }
+
     internal static DialogResult Show(string text, string? caption = null, MessageBoxButtons buttons = MessageBoxButtons.OK,
         MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1) =>
         Show(null, text, caption, buttons, icon, defaultButton);
@@ -192,6 +194,8 @@ internal static class AppMessage
     internal static DialogResult Show(IWin32Window? owner, string text, string? caption = null, MessageBoxButtons buttons = MessageBoxButtons.OK,
         MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
     {
+        // Screen-check mode answers without showing the window (as closing a Windows message box would).
+        if (Automatic is { } answer) return answer(text, buttons);
         if (!DesktopTheme.CustomColors)
             return owner is null ? MessageBox.Show(text, caption, buttons, icon, defaultButton) : MessageBox.Show(owner, text, caption, buttons, icon, defaultButton);
         using var dialog = new MessageDialog(text, caption ?? Program.ProductName, buttons, icon, defaultButton);

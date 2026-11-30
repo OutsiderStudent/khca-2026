@@ -28,6 +28,17 @@ internal static class UiSnapshot
             log.AppendLine("예외: " + e.Exception);
             File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
         };
+        // Program message windows (AppMessage) answer at once, the way a closed Windows message box would.
+        AppMessage.Automatic = (text, buttons) =>
+        {
+            log.AppendLine("대화상자: " + text.Replace('\n', ' '));
+            return buttons switch
+            {
+                MessageBoxButtons.YesNoCancel or MessageBoxButtons.OKCancel or MessageBoxButtons.RetryCancel => DialogResult.Cancel,
+                MessageBoxButtons.YesNo => DialogResult.No,
+                _ => DialogResult.OK,
+            };
+        };
         var closer = new System.Windows.Forms.Timer { Interval = 250 };
         closer.Tick += (_, _) => CloseDialogs(log);
         closer.Start();
