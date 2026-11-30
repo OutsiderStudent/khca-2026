@@ -56,7 +56,7 @@ internal sealed class RoundaboutPlan : Control
         var center = new PointF(ClientSize.Width / 2f, top + (ClientSize.Height - top) / 2f);
         var circulating = Math.Clamp(circulatingLanes(), 1, 2);
         var widest = rows.Select(leg => leg.EntryLanes + leg.ExitLanes + (leg.Bypass != RoundaboutBypass.None ? 1 : 0)).DefaultIfEmpty(2).Max();
-        var lane = Math.Min(side / 24f, side * 0.40f / (widest + 2 * circulating + 8));
+        var lane = Math.Min(side / 16f, side * 0.46f / (widest + 2 * circulating + 5));
         var ring = mini() ? Math.Max(lane * (circulating + 1.6f), side * 0.12f) : Math.Max(lane * (circulating + 2.4f), side * 0.17f);
         // Legs must not overlap at the ring (many legs, wide legs): grow the ring to fit them.
         var perimeter = rows.Sum(leg => (leg.EntryLanes + leg.ExitLanes + 2.2f) * lane);
