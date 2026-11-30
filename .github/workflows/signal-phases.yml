@@ -2,7 +2,7 @@ name: signal-phases
 
 # 신호교차로 현시 입력 화면 확인 (SignalPhaseCheck.cs). Windows 실행기에서 새 현시 기본값, 기존 파일 재열기,
 # 드롭다운·카드·표·시간표 연동, 7개 초과 현시, 5·6지 분기 현시, 입력 오류 위치 이동을 확인하고
-# 현시 화면을 캡처합니다. 결과(log.txt, PNG)는 ui-snapshots/<브랜치>로 강제 푸시됩니다. 실행기 화면은 100% DPI입니다.
+# 현시 화면을 캡처합니다. 결과(log.txt, PNG)는 ui-phases/<브랜치>로(다른 캡처 작업과 겹치지 않게) 강제 푸시됩니다. 실행기 화면은 100% DPI입니다.
 on:
   pull_request:
     paths: ['dotnet/Desktop2026/**', 'dotnet/Edition2026/**', 'THIRD-PARTY-NOTICES.txt', '.github/workflows/signal-phases.yml']
@@ -64,7 +64,7 @@ jobs:
         shell: pwsh
         env:
           TOKEN: ${{ github.token }}
-          TARGET: ui-snapshots/${{ github.head_ref || github.ref_name }}
+          TARGET: ui-phases/${{ github.head_ref || github.ref_name }}
         run: |
           Set-Location artifacts/snapshots
           git init -q

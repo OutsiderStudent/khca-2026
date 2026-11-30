@@ -74,6 +74,7 @@ internal sealed partial class SignalWindow
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
         laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다."));
         laneDirections.SelectedIndexChanged += (_, _) => ShowLaneDirection();
+        laneDirections.HandleCreated += (_, _) => BeginInvoke(ShowLaneDirection);
         return laneDirections;
     }
 
@@ -119,6 +120,12 @@ internal sealed partial class SignalWindow
         trafficEditor.Controls.Add(WrappedNote("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
             "보행녹색 시작은 1현시 시작부터의 경과 초입니다. 우회전 전용신호는 ‘현시 시간·이동’에서 우회전 녹색에 ‘우’를 지정하세요."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
+        trafficDirections.HandleCreated += (_, _) => BeginInvoke(ShowTrafficDirection);
+        tabs.SelectedIndexChanged += (_, _) =>
+        {
+            if (tabs.SelectedTab == trafficPage) ShowTrafficDirection();
+            else if (tabs.SelectedTab == lanePage) ShowLaneDirection();
+        };
         return trafficDirections;
     }
 
@@ -200,7 +207,8 @@ internal sealed partial class SignalWindow
             DesktopTheme.Apply(page);
             tabs.TabPages.Add(page);
         }
-        if (selected is { } keep && Array.IndexOf(order, keep) is var index and >= 0) tabs.SelectedIndex = index;
+        // A tab control without a window handle reports no selection: select explicitly.
+        tabs.SelectedIndex = selected is { } keep && Array.IndexOf(order, keep) is var index and >= 0 ? index : order.Length > 0 ? 0 : -1;
         tabs.ResumeLayout();
     }
 
