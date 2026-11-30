@@ -82,7 +82,9 @@ internal sealed class SignalPlanSketch : Control
         var center = new PointF(area.X + area.Width / 2, area.Y + area.Height / 2);
         var largest = roads.Select((road, i) => Math.Max(road.Lanes.Length + (Decel(road.Key) > 0 ? 1 : 0), receiving[i] + (Accel(road.Key) > 0 ? 1 : 0))).Max();
         // Wide legs (six lanes and more) get narrower lanes so the whole plan still fits.
-        var width = Math.Min(side / 40, side * 0.40f / Math.Max(10, largest * 2 + 5));
+        // 2013 used side / 40 on a full-size drawing; the 2026 plan sits beside inputs, so lanes are wider
+        // and shrink only as far as the widest leg needs.
+        var width = Math.Min(side / 22, side * 0.44f / (largest * 2 + 4));
         var reach = side * 0.405f;
         var junction = Math.Min(reach * 0.70f, Math.Max(width * 2.7f, width * (largest + 1)));
         return roads.Select((road, i) => new Leg(road.Key, road.Clock,
