@@ -155,7 +155,8 @@ internal sealed class UpdateOfferForm : ThemedDialog
 {
     private readonly TextBox notes = new()
     {
-        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
+        // No Windows scroll bar: the wheel and the keyboard still scroll long notes.
+        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.None, Dock = DockStyle.Fill,
         BorderStyle = BorderStyle.None, AccessibleName = "업데이트 내용", TabStop = true,
     };
     private readonly Panel notesCard = new() { Dock = DockStyle.Fill, Visible = false, Margin = new Padding(0, 6, 0, 2) };

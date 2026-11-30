@@ -77,7 +77,7 @@ internal class ThemedDialog : Form
 
         Body.Padding = new Padding(24, 4, 24, 8);
         Body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        Buttons.Padding = new Padding(16, 6, 16, 16);
+        Buttons.Padding = new Padding(24, 6, 24, 18);
         // Docking runs from the back: header first (top), then the buttons (bottom), then the body.
         Controls.Add(Body);
         Controls.Add(Buttons);
