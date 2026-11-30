@@ -113,6 +113,9 @@ internal static class DesktopTheme
             (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
     }
 
+    private const int GroupTopSpace = 8;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GroupBox, GroupBox> Spaced = new();
+
     // Group box as a white card with a 10px border and the title inside the top edge.
     internal static void PaintGroup(GroupBox group, Graphics graphics)
     {
@@ -124,7 +127,8 @@ internal static class DesktopTheme
         Round(graphics, card, Px(group, Radius), Surface, Border);
         if (group.Text.Length == 0) return;
         var inset = Px(group, 10);
-        var title = new Rectangle(inset, Px(group, 2), Math.Max(1, group.Width - 2 * inset), group.Font.Height + 2);
+        // Room above the title inside the card (user request 2026-11-30); GroupTopSpace moves the content down as much.
+        var title = new Rectangle(inset, Px(group, 2) + Px(group, GroupTopSpace), Math.Max(1, group.Width - 2 * inset), group.Font.Height + 2);
         TextRenderer.DrawText(graphics, group.Text, group.Font, title, AccentText,
             TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
@@ -251,6 +255,12 @@ internal static class DesktopTheme
                 break;
             case GroupBox group:
                 group.ForeColor = Muted;
+                if (CustomColors && group.Text.Length > 0 && !Spaced.TryGetValue(group, out _))
+                {
+                    Spaced.Add(group, group);
+                    var padding = group.Padding;
+                    group.Padding = new Padding(padding.Left, padding.Top + Px(group, GroupTopSpace), padding.Right, padding.Bottom);
+                }
                 break;
 
         }
