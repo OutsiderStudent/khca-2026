@@ -53,6 +53,9 @@ internal static class SignalPhaseCheck
                 ((Delegate?)typeof(SignalPlanSketch).GetField(name, Private)!.GetValue(sketch))?.DynamicInvoke(args);
             Check(new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound }.All(direction => LanesOf(direction) == 3), "새 분석 4지 · 접근로마다 3차로");
             var lanesBefore = LanesOf(SignalDirection.Eastbound);
+            tabs.SelectedTab = Field<TabPage>("lanePage");
+            Pump();
+            Save(window, folder, "phase-0-plan-four-leg-1280");
             Raise("LaneAddRequested", SignalDirection.Eastbound);
             Pump();
             Check(LanesOf(SignalDirection.Eastbound) == lanesBefore + 1, $"평면도 + → EB 차로 {lanesBefore} → {LanesOf(SignalDirection.Eastbound)}");
