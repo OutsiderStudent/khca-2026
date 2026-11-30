@@ -86,7 +86,22 @@ internal sealed class SignalPlanSketch : Control
         // and shrink only as far as the widest leg needs.
         var width = Math.Min(side / 22, side * 0.44f / (largest * 2 + 4));
         var reach = side * 0.405f;
-        var junction = Math.Min(reach * 0.70f, Math.Max(width * 2.7f, width * (largest + 1)));
+        // Neighbouring legs must not overlap: a leg's receiving side faces its clockwise neighbour's
+        // approach side. For an angle θ between them the junction needs (nB + nA·cosθ) / sinθ lane widths.
+        var needed = Math.Max(2.7f, largest + 1);
+        for (var i = 0; i < roads.Length && roads.Length > 1; i++)
+        {
+            var next = (i + 1) % roads.Length;
+            var gap = ((roads[next].Clock - roads[i].Clock + 12) % 12) * MathF.PI / 6;
+            if (gap <= 0 || gap >= MathF.PI * 0.75f) continue;
+            var outward = receiving[i] + (Accel(roads[i].Key) > 0 ? 1 : 0) + 0.6f;
+            var inward = roads[next].Lanes.Length + (Decel(roads[next].Key) > 0 ? 1 : 0) + 0.6f;
+            needed = Math.Max(needed, Math.Max((inward + outward * MathF.Cos(gap)) / MathF.Sin(gap),
+                (outward + inward * MathF.Cos(gap)) / MathF.Sin(gap)));
+        }
+        // Keep at least a third of each leg outside the junction; narrower lanes when the junction is large.
+        width = Math.Min(width, reach * 0.66f / needed);
+        var junction = width * needed;
         return roads.Select((road, i) => new Leg(road.Key, road.Clock,
             new RoadArm(i, road.Lanes.Length, receiving[i], center, width, junction, reach, outward[i]), road.Lanes)).ToArray();
 
