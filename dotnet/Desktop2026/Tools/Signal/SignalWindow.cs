@@ -285,10 +285,35 @@ internal sealed partial class SignalWindow : Form
         fields.SetColumnSpan(survey, 3);
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
-        panel.Controls.Add(Note("보호 좌회전, 비보호 좌회전, 직진, 좌·직 공용차로 및 보행신호가 있는 우회전 전용·직·우 공용차로를 분석합니다."));
-        panel.Controls.Add(Note("좌·직과 직·우 공용차로의 차로별 수요를 배분하고, 실제 이용 방향에 따라 차로군을 분류합니다. 분리된 우회전 전용차로는 전용신호를 지정할 수 있습니다."));
-        panel.Controls.Add(Note("좌·직·우 공용 한 차로는 좌·직 동시신호로 지정하세요. 적색 우회전이 허용되면 보행녹색 시작과 지속시간을 입력하세요."));
-        panel.Controls.Add(Note("맨 왼쪽 차로를 ‘유’ 또는 ‘유·좌’로 지정하면 교통량·기타 탭에서 유턴 교통량과 허용 신호를 입력할 수 있습니다."));
+        // Analysis order and when the special inputs are needed (user request 2026-11-30).
+        var flow = new AnalysisFlowChart(
+            ("기본 정보", "분석기간·출발손실·진입연장"),
+            ("접근로·차로", "차로 구성·노면표시·기하구조"),
+            ("현시 시간·이동", "현시별 이동류와 신호시간"),
+            ("교통량·기타", "차종별 교통량·도착률·신호 운영"),
+            ("분석 실행", "F5"),
+            ("분석 결과", "용량·평균접근지체·서비스수준"));
+        panel.Controls.Add(new RoundedGroupBox { Text = "분석 순서", Dock = DockStyle.Top, AutoSize = true, Controls = { flow } });
+        (string Input, string When)[] special = [
+            ("우회전 보행녹색 시작·지속시간", "적색 우회전이 허용된 접근로. 적색신호 중 보행녹색에는 우회전이 진입할 수 없어 보행녹색 전·후 적색시간에만 진입합니다(2.5.4)."),
+            ("우회전 전용신호", "우회전 신호등이 있는 접근로. ‘우회전 운영’을 전용신호로 고르고 현시에서 우회전 녹색에 ‘우’를 지정합니다."),
+            ("유턴 교통량·허용 신호", "1차로를 ‘유’ 또는 ‘유·좌’로 지정한 접근로. 좌회전시·보행신호시 유턴 허용과 유턴구간 길이를 입력합니다(부록 C)."),
+            ("비보호·보호·비보호 겸용 좌회전", "비보호 좌회전 허용 표지가 있는 접근로. 겸용은 보호 좌회전 녹색 뒤 비보호로 진행합니다(부록 D)."),
+            ("초기대기행렬", "분석기간 시작 때 정지선에 대기행렬이 남아 있는 차로. 차로별 승용차 환산 대수를 입력합니다."),
+            ("녹색신호 도착률", "연동 등으로 도착이 균일하지 않은 접근로. 관측한 녹색신호 중 도착 비율(0~1)을 입력하고, 공란이면 균일도착입니다."),
+            ("상류 포화도", "상류 교차로의 포화도로 주기간 수요변동을 반영할 때(0~1). 공란이면 접근로 포화도를 씁니다."),
+            ("대향진출로 곡선반경·차로 수", "좌회전 곡선반경이 작아 좌회전 포화차두시간이 커지는 접근로. 반경 0이면 대향진출로 차로 수를 적용합니다."),
+            ("우회전 부가차로·교통섬 대기공간", "직·우 공용차로 우측에 도류화시설이 있는 접근로(표 8-22)."),
+        ];
+        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 6, 8, 4) };
+        guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        foreach (var (input, when) in special)
+        {
+            guide.Controls.Add(new Label { Text = input, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 4, 16, 4) });
+            guide.Controls.Add(new Label { Text = when, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Margin = new Padding(0, 4, 0, 4) });
+        }
+        panel.Controls.Add(new RoundedGroupBox { Text = "특수 입력이 필요한 경우", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } });
         return panel;
     }
 

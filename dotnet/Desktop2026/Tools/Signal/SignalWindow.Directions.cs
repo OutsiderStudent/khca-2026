@@ -175,7 +175,11 @@ internal sealed partial class SignalWindow
             page.Dispose();
         }
         foreach (var direction in order)
-            tabs.TabPages.Add(new TabPage(SignalDrawingMap.DirectionLabel(direction)) { Tag = direction, Padding = new Padding(6) });
+        {
+            var page = new TabPage(SignalDrawingMap.DirectionLabel(direction)) { Tag = direction, Padding = new Padding(6) };
+            DesktopTheme.Apply(page);
+            tabs.TabPages.Add(page);
+        }
         if (selected is { } keep && Array.IndexOf(order, keep) is var index and >= 0) tabs.SelectedIndex = index;
         tabs.ResumeLayout();
     }

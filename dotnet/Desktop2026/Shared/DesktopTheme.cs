@@ -261,6 +261,10 @@ internal static class DesktopTheme
             case CheckBox check when check.Appearance == Appearance.Normal:
                 StyleCheck(check, round: false);
                 break;
+            // Drop-down lists as wide as their longest item, so no item shows as a single letter (user request 2026-11-30).
+            case ComboBox combo:
+                combo.DropDown += (_, _) => FitDropDown(combo);
+                break;
             case RadioButton option when option.Appearance == Appearance.Normal:
                 StyleCheck(option, round: true);
                 break;
@@ -444,8 +448,19 @@ internal static class DesktopTheme
             combo.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
 
             combo.FlatStyle = FlatStyle.Flat;
+            var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(item?.ToString() ?? "", grid.Font).Width)
+                .DefaultIfEmpty(0).Max();
+            combo.DropDownWidth = Math.Max(combo.DropDownWidth, widest + Px(grid, 28));
         }
         FitHeaderHeight(grid);
+    }
+
+    private static void FitDropDown(ComboBox combo)
+    {
+        var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
+            .DefaultIfEmpty(0).Max() + SystemInformation.VerticalScrollBarWidth + Px(combo, 12);
+        var screen = Screen.FromControl(combo).WorkingArea.Width / 2;
+        combo.DropDownWidth = Math.Min(screen, Math.Max(combo.Width, widest));
     }
 
     private static void FitHeaderHeight(DataGridView grid)
@@ -472,9 +487,10 @@ internal static class DesktopTheme
     // "횡단보행자 (인/시)" breaks before the unit when it does not fit, instead of inside the brackets.
     private static string SplitHeader(DataGridView grid, string text, int width)
     {
+        // The unit always goes on its own line: "교통량⏎(대/시)" (user request 2026-11-30, every analysis tool).
+        if (text.Contains('\n') || !text.EndsWith(')')) return text;
         var open = text.LastIndexOf(" (", StringComparison.Ordinal);
-        if (open <= 0 || TextRenderer.MeasureText(text, grid.Font).Width <= width - Px(grid, 12)) return text;
-        return text[..open] + "\n" + text[(open + 1)..];
+        return open <= 0 ? text : text[..open] + "\n" + text[(open + 1)..];
     }
 
     private static void PaintGridCell(object? sender, DataGridViewCellPaintingEventArgs e)
