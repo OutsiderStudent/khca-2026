@@ -297,8 +297,8 @@ internal static class SignalPhaseCheck
             var sections = Descendants(importedPage).OfType<TabControl>().First();
             sections.SelectedTab = sections.TabPages.Cast<TabPage>().First(page => page.Text == "현시 시간·이동");
             Pump();
-            Check(fiveCards.Controls.Count == fivePhases.Rows.Count && fivePhases.Rows.Count > 0,
-                $"5·6지 현시 {fivePhases.Rows.Count}행 · 카드 {fiveCards.Controls.Count}개 (파일 현시 {five.Stages.Count})");
+            Check(fiveCards.CardCount == fivePhases.Rows.Count && fivePhases.Rows.Count > 0,
+                $"5·6지 현시 {fivePhases.Rows.Count}행 · 카드 {fiveCards.CardCount}개 (파일 현시 {five.Stages.Count})");
             var fiveRead = (SignalInput)Call("ReadInput")!;
             Check(fiveRead.Stages.Count == five.Stages.Count &&
                     fiveRead.FiveLegGeometry?.Phases.Count == five.FiveLegGeometry?.Phases.Count,
