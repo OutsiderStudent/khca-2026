@@ -48,17 +48,17 @@ internal static class SignalDrawingMap
     //  1 중앙버스 좌회전 → (none)   6 직진 → Through           10 직·우 → Through|Right
     //  2 중앙버스 직진 → (none)     7 우회전 → Right           11 좌·우 → Left|Right
     //  3 좌·유턴 → Left|UTurn       8 좌·직 → Left|Through
-    //  4 직·유턴 → Through|UTurn
+    //  4 직·유턴 → Through|UTurn       12 유턴 → UTurn (2026: 별표 6 진행방향(537) 유턴, drawn in the 2013 style)
     // 2026 has no median bus lane type, so codes 1 and 2 have no 2026 movement and are never produced.
     private static readonly (int Code, SignalTurn Turns)[] Markings =
     [
         (0, SignalTurn.None), (3, SignalTurn.Left | SignalTurn.UTurn), (4, SignalTurn.Through | SignalTurn.UTurn),
         (5, SignalTurn.Left), (6, SignalTurn.Through), (7, SignalTurn.Right), (8, SignalTurn.Left | SignalTurn.Through),
         (9, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right), (10, SignalTurn.Through | SignalTurn.Right),
-        (11, SignalTurn.Left | SignalTurn.Right),
+        (11, SignalTurn.Left | SignalTurn.Right), (12, SignalTurn.UTurn),
     ];
 
-    // The 2013 marking image for a 2026 lane, or null when 2013 had none (U-turn only, right with U-turn,
+    // The marking image for a 2026 lane, or null when there is none (right with U-turn,
     // and other combinations): those are drawn as vector arrows.
     internal static int? MarkingCode(SignalTurn turns)
     {

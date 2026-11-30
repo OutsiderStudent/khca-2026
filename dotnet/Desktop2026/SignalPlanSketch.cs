@@ -588,7 +588,7 @@ internal sealed class SignalPlanSketch : Control
 
     private static Image?[] LoadMarkings()
     {
-        var result = new Image?[12];
+        var result = new Image?[13];
         var assembly = typeof(SignalPlanSketch).Assembly;
         for (var type = 3; type < result.Length; type++)
         {
