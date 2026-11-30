@@ -4,6 +4,8 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
+    // Before ClockChoices: static fields start in the order they are written.
+    private static readonly int[] CompassClocks = [0, 2, 3, 4, 6, 8, 9, 10];
     private static readonly string[] ClockChoices = Enumerable.Range(0, 12).Select(ClockLabel).ToArray();
     private static readonly string[] FiveLaneChoices = ["—", "좌", "직", "우", "직·우"];
     private static readonly (SignalThroughRoutes Routes, string Text)[] FivePhaseModes =
@@ -25,7 +27,6 @@ internal sealed partial class SignalWindow
 
     // Legs by compass direction (user request 2026-11-30): the eight bearings are the choices for new legs; the
     // older clock positions 1, 5, 7 and 11 only show for files that use them.
-    private static readonly int[] CompassClocks = [0, 2, 3, 4, 6, 8, 9, 10];
     private static string ClockLabel(int clock) => CompassClocks.Contains(clock)
         ? SignalDrawingMap.LegDirectionLabel(clock) : $"{SignalDrawingMap.LegDirectionLabel(clock)} ({clock}시)";
     private static string LegLabel(int id) => $"접근로 {id}";
