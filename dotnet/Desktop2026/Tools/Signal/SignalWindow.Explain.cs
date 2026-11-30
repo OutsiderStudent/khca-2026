@@ -69,7 +69,7 @@ internal sealed partial class SignalWindow
         var special = new List<string>();
         steps.Add(new("교통량 V", "입력 교통량", "", $"{N(group.Volume)} 대/시"));
         steps.Add(new("보정교통량 v", "PHF·중차량 환산을 반영한 승용차환산 교통류율", "", $"{N(group.Demand)} pcph"));
-        steps.Add(new("유효녹색 g", "식 8-3 · g = G − l + e", $"G − {N(loss, "0.0#")} + {N(extension, "0.0#")}", $"{N(group.Green)} 초"));
+        steps.Add(new("유효녹색 g", "식 8-3 · g = G − l + e (G: 진입신호시간)", $"{N(group.Green + loss - extension)} − {N(loss, "0.0#")} + {N(extension, "0.0#")}", $"{N(group.Green)} 초"));
         steps.Add(new("포화교통류율 s", "식 8-4 · 기본포화교통류율 × 보정계수", "2,200 × f(차로폭·경사·좌회전 곡선반경·방향)", $"{N(group.SaturationFlow)} 대/시"));
         var capacity = group.SaturationFlow * group.Green / cycle;
         var capacityShown = Same(capacity, group.Capacity);

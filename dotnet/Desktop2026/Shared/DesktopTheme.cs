@@ -217,8 +217,13 @@ internal static class DesktopTheme
                 foreach (DataGridViewRow row in grid.Rows) if (row.Height < Px(grid, 30)) row.Height = Px(grid, 30);
                 foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
                 grid.ColumnAdded += (_, e) => StyleColumn(grid, e.Column);
+                // Headers always put their unit on a second line (SplitHeader), which automatic sizing does not see:
+                // the header height follows the painted text instead.
+                if (grid.ColumnHeadersHeightSizeMode == DataGridViewColumnHeadersHeightSizeMode.AutoSize)
+                    grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.EnableResizing;
                 // Fill columns resize inside layout, where the header height cannot change: do it afterwards.
                 grid.ColumnWidthChanged += (_, _) => { if (grid.IsHandleCreated) grid.BeginInvoke(() => FitHeaderHeight(grid)); };
+                grid.SizeChanged += (_, _) => { if (grid.IsHandleCreated) grid.BeginInvoke(() => FitHeaderHeight(grid)); };
                 grid.CellPainting += PaintGridCell;
                 grid.CurrentCellChanged += (_, _) =>
                 {
