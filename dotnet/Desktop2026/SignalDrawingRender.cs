@@ -67,7 +67,7 @@ internal static class SignalDrawingRender
             new Case("10-6차로이상", wide, d => d == S, d => Length(d, 80, S, N), d => Length(d, 60, E), UTurnBay: d => Length(d, 40, N)),
             new Case("11-5지", five, d => d == S, d => Length(d, 50, S, E), d => Length(d, 40, SignalDirection.ExitClock2), Clock: d => fiveClock[d]),
             new Case("12-6지", six, d => false, d => Length(d, 50, N), d => Length(d, 40, W), Clock: d => sixClock[d]),
-            new Case("13-현시미리보기", four, d => d == E, d => 60, d => 50, d => d is N or S ? T | R | U : SignalTurn.None),
+            new Case("13-현시미리보기", four, d => d == E, d => 60, d => 50, d => d == N || d == S ? T | R | U : SignalTurn.None),
         };
         foreach (var (width, height) in new[] { (640, 520), (360, 300) })
             foreach (var test in cases)
