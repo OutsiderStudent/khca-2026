@@ -265,6 +265,7 @@ internal sealed partial class SignalWindow
         fiveSketch.Crosswalk = FiveCrosswalk;
         fiveSketch.CrosswalkEditRequested += direction => Guard(() => EditFiveCrosswalk(direction));
         if (geometry.Legs.Count == 5) fiveSketch.DiagonalAddRequested += clock => Guard(() => AddFiveLegDiagonal(clock));
+        if (geometry.Legs.Count == 5) fiveSketch.ApproachRemoveRequested += direction => Guard(() => RemoveFiveLegDiagonal(direction));
         fivePhaseSketch = new SignalPlanSketch(FiveSketchGeometry, FivePreview, legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { Dock = DockStyle.Top, Height = 260, ShowGuidePaths = true };
         fiveCycle = Note("");
@@ -422,6 +423,40 @@ internal sealed partial class SignalWindow
 
     // "+ 대각선" on a 5-leg plan: a sixth leg (user decision 2026-12-01: up to 6 legs on the eight bearings). The
     // legs keep their lanes, volumes and right-turn data; the phases start again as one phase per approach.
+    private SignalInput? fourLegBeforeDiagonal;
+
+    // Removing the added diagonal leg of a five-leg plan whose other legs are the four compass legs returns to the
+    // 3·4지 input: lanes, volumes and names as edited, phases as they were before the leg was added (or the single
+    // phases, when the five-leg plan was opened from a file).
+    private void RemoveFiveLegDiagonal(SignalDirection direction)
+    {
+        var current = ReadFiveLegInput();
+        if (current.FiveLegGeometry is not { Legs.Count: 5 } geometry) return;
+        var removed = geometry.Legs.FirstOrDefault(leg => leg.Direction == direction);
+        var remaining = geometry.Legs.Where(leg => leg != removed).ToArray();
+        if (removed is null || remaining.Any(leg => !Directions.Contains(leg.Direction) || leg.Clock != SignalDrawingMap.CardinalClock(leg.Direction)))
+        {
+            AppMessage.Show(this, "동서남북 네 갈래가 남는 대각선 접근로만 삭제할 수 있습니다.", "접근로 삭제", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var before = fourLegBeforeDiagonal;
+        var approaches = remaining.Select(leg =>
+        {
+            var edited = current.Approaches.Single(approach => approach.Direction == leg.Direction);
+            return before?.Approaches.FirstOrDefault(approach => approach.Direction == leg.Direction) is { } old
+                ? old with { Name = edited.Name, Lanes = edited.Lanes, Left = edited.Left, Through = edited.Through, Right = edited.Right }
+                : edited with { BranchDemand = null };
+        }).ToArray();
+        var stages = (before?.Stages ?? current.Stages).Select(stage => stage with
+        {
+            Permissions = stage.Permissions.Where(permission => remaining.Any(leg => leg.Direction == permission.Direction)).ToArray(),
+        }).Where(stage => stage.Permissions.Count > 0).ToArray();
+        LoadInput(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = null }, path);
+        fourLegBeforeDiagonal = null;
+        Changed();
+        SetStatus($"{SignalPlanSketch.DiagonalLabel(removed.Clock)} 접근로 삭제 · 4지 교차로 현시로 돌아갔습니다.");
+    }
+
     private void AddFiveLegDiagonal(int clock)
     {
         var current = ReadFiveLegInput();

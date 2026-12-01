@@ -620,10 +620,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         if (legs.Length != 4) return;
         var current = ReadInput();
         var label = SignalPlanSketch.DiagonalLabel(clock);
-        var empty = legs.Length - current.Approaches.Count;
-        if (AppMessage.Show(this, $"{label} 접근로를 더해 5지 교차로로 바꿉니다.\n네 접근로의 차로와 교통량은 유지하고, 현시는 접근로별 단독현시로 다시 만듭니다." +
-                $"\n{(empty > 0 ? $"차로가 없는 접근로 {empty}개와 " : "")}새 접근로는 1차로(노면표시 미지정)로 시작합니다.",
-                "5지 교차로로 바꾸기", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        // No confirmation (user request 2026-12-01: legs are switched on and off on the plan like any other edit). The
+        // 4-leg input is kept, so removing the leg again restores its phases (RemoveFiveLegDiagonal).
+        fourLegBeforeDiagonal = current;
         var clocks = legs.Select(SignalDrawingMap.CardinalClock).Append(clock).Order().ToArray();
         var plan = SignalFiveLegGeometry.NewSingleApproachPlan(clocks);
         static SignalTurn FiveLegTurn(SignalTurn turns) =>
@@ -647,7 +646,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var converted = current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry };
         LoadInput(converted, null);
         Changed();
-        SetStatus($"{label} 접근로를 더해 5지 교차로로 바꿨습니다. 현시와 우회전 신호를 확인하세요.");
+        SetStatus($"{label} 접근로 추가 · 5지 교차로는 편람 5·6지 절차(접근로별 단독현시)로 분석합니다. 현시를 확인하세요. " +
+            "이 접근로를 삭제하면 4지 현시로 돌아갑니다.");
     }
 
     // Marking picker for one lane, or for every lane of the approach in turn (LaneMarkingDialog).
@@ -1171,6 +1171,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private void LoadInput(SignalInput input, string? file)
     {
+        // A file or a 3·4지 input ends the diagonal leg's way back (RemoveFiveLegDiagonal).
+        if (file is not null || input.FiveLegGeometry is null) fourLegBeforeDiagonal = null;
         loading = true;
         loadingFile = true;
         crossingBaseline = null;
