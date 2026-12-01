@@ -67,7 +67,11 @@ internal static class SignalBatch
                 continue;
             }
             intersection.Add([file, input.Name, N(result.Cycle), N(result.Volume, "0"), N(result.Approaches.Sum(a => a.Demand)),
-                N(result.Delay), result.Los ?? "—", result.LeftRightLanes.Count > 0 ? "편람 확장 적용 포함" : ""]);
+                N(result.Delay), result.Los ?? "—", string.Join(" · ", new[]
+                {
+                    result.LeftRightLanes.Count > 0 ? "편람 확장 적용 포함" : null,
+                    SignalCrosswalk.Shortfalls(input).Count is var shortfalls and > 0 ? $"보행시간 부족 {shortfalls}곳" : null,
+                }.OfType<string>())]);
             foreach (var approach in result.Approaches.OrderBy(a => Array.IndexOf(SignalWindow.ApproachOrder.ToArray(), a.Direction) is var i and >= 0 ? i : 99))
                 approaches.Add([file, SignalWindow.ApproachLabel(approach), N(approach.Volume, "0"), N(approach.Demand), N(approach.Capacity),
                     N(approach.Delay), approach.Los ?? "—"]);

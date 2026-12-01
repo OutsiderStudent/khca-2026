@@ -36,6 +36,7 @@ internal static class SignalAnalysisSheet
         blocks.Add(new SheetNote("승용차환산 교통류율 vpce = (승용차 + 1.8 × 중차량) / PHF. 중차량은 버스와 화물차의 합입니다."));
         blocks.Add(new SheetHeading("1.2 차로구성 및 대기공간", 1));
         blocks.Add(LaneTable(approaches));
+        if (SignalWindow.PedestrianShortfallText(input) is { } shortfall) blocks.Add(new SheetNote(shortfall));
 
         // [2단계] 이동류 분석 (3.4.2)
         blocks.Add(new SheetHeading("[2단계] 이동류 분석", 0));

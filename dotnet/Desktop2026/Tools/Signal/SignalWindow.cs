@@ -54,6 +54,10 @@ internal sealed partial class SignalWindow : Form
         phasePage = new("현시 시간·이동"), resultPage = new("분석 결과");
     private readonly TabPage importedPage = new("다갈래 교차로 입력");
     private readonly ToolStripDropDownButton optimizeButton = new("신호 최적화");
+    // On: the optimised phases give every crosswalk 7초 + 길이/보행속도. Off reproduces the common practice of
+    // optimising without it (user note 2026-12-01: unrealistic, so the result then reports the shortfall).
+    private readonly ToolStripMenuItem pedestrianMinimum = new("보행 최소녹색 확보 (횡단보도 길이 기준)") { CheckOnClick = true, Checked = true,
+        ToolTipText = "끄면 횡단보도 보행시간을 무시하고 최적화합니다. 이때 결과와 분석지에 보행시간 부족이 표시됩니다." };
     private readonly ToolStripMenuItem optimizeDelay = new("지체 최소화");
     private readonly ToolStripButton exportKhcs = new("KHCS 파일 내보내기");
     private SignalInput? fiveLegTemplate;
@@ -109,6 +113,8 @@ internal sealed partial class SignalWindow : Form
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
         optimizeDelay.Click += (_, _) => Optimize();
         optimizeButton.DropDownItems.Add(optimizeDelay);
+        optimizeButton.DropDownItems.Add(new ToolStripSeparator());
+        optimizeButton.DropDownItems.Add(pedestrianMinimum);
         exportKhcs.Click += (_, _) => Guard(() =>
         {
             var input = ReadInput();
@@ -1281,6 +1287,12 @@ internal sealed partial class SignalWindow : Form
                 csv.Add(["편람 확장 적용", extended]);
                 resultLayout.Controls.Add(Note(extended));
             }
+            // Entered phases shorter than a crosswalk needs (user decision 2026-12-01): analysed as entered, reported here.
+            if (PedestrianShortfallText(input) is { } shortfall)
+            {
+                csv.Add(["보행시간 부족", shortfall]);
+                resultLayout.Controls.Add(Note(shortfall));
+            }
         }
         // 교차로 요약 (user request 2026-11-30): volume, delay and LOS on one line, the adjusted volume small under
         // the volume, and the phases with their times and the cycle on the next line. Numbers open their steps.
@@ -1560,9 +1572,30 @@ internal sealed partial class SignalWindow : Form
         return table.Controls.OfType<DataGridView>().FirstOrDefault();
     }
 
+    internal static string? PedestrianShortfallText(SignalInput input)
+    {
+        var shortfalls = SignalCrosswalk.Shortfalls(input);
+        if (shortfalls.Count == 0) return null;
+        var name = new Func<SignalDirection, string>(direction =>
+            input.Approaches.FirstOrDefault(a => a.Direction == direction)?.Name is { Length: > 0 } named ? named : SignalDrawingMap.DirectionLabel(direction));
+        return "보행시간 부족 · " + string.Join(", ", shortfalls.Select(item =>
+            $"{name(item.Direction)} 횡단보도 필요 {item.Required:0}초 / 확보 {item.Available:0.#}초")) +
+            " (입력한 현시로 분석했습니다. 7초 + 횡단보도 길이 / 보행속도 기준)";
+    }
+
     private void Optimize() => Guard(() =>
     {
         var input = ReadInput();
+        if (pedestrianMinimum.Checked)
+        {
+            // Crosswalk minimums as phase minimum greens (the optimiser keeps every phase at or above them, but not above
+            // the entered green when that is already shorter).
+            var minimums = SignalCrosswalk.PedestrianMinimumGreens(input);
+            input = input with
+            {
+                Stages = input.Stages.Select((stage, i) => minimums[i] > stage.MinimumGreen ? stage with { MinimumGreen = Math.Min(stage.Green, minimums[i]) } : stage).ToArray(),
+            };
+        }
         using var dialog = BuildTimingComparison(input, SignalAnalysis.Optimize(input), phases.CurrentRow?.Index ?? 0);
         DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Tag is not SignalTimingResult timing) return;

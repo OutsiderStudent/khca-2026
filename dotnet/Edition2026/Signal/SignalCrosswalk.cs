@@ -35,18 +35,93 @@ public static class SignalCrosswalk
             if (crossing(stages[i])) { chosen = i; break; }
         }
         if ((chosen ?? firstRed) is not int index) return null;
-        var cycle = stages.Sum(stage => stage.Green + stage.Yellow + stage.AllRed);
         var start = stages.Take(index).Sum(stage => stage.Green + stage.Yellow + stage.AllRed);
-        // The red interval that contains the start: the pedestrian green stays inside it.
-        var red = 0.0;
-        for (var step = 0; step < count; step++)
-        {
-            var stage = stages[(index + step) % count];
-            if (Moving(stage)) break;
-            red += stage.Green + stage.Yellow + stage.AllRed;
-        }
-        var duration = Math.Min(Math.Ceiling(Duration(crosswalkMetres, walkingSpeed)), Math.Max(1, Math.Min(red, cycle) - 1));
+        var available = Available(stages, index, chosen is not null ? crossing : stage => !Moving(stage), Moving);
+        var duration = Math.Max(1, Math.Min(Math.Ceiling(Duration(crosswalkMetres, walkingSpeed)), available));
         return (start, duration);
+    }
+
+    // Pedestrians cross while the crossing through movements have green: the greens of the consecutive crossing phases
+    // from the start (with the change intervals between them), never past this approach's own green.
+    private static double Available(IReadOnlyList<SignalStage> stages, int index, Func<SignalStage, bool> crossing,
+        Func<SignalStage, bool> moving)
+    {
+        var available = 0.0;
+        for (var step = 0; step < stages.Count; step++)
+        {
+            var stage = stages[(index + step) % stages.Count];
+            if (moving(stage) || !crossing(stage)) break;
+            if (step > 0) available += stages[(index + step - 1) % stages.Count] is var before ? before.Yellow + before.AllRed : 0;
+            available += stage.Green;
+        }
+        return available;
+    }
+
+    public sealed record Shortfall(SignalDirection Direction, double Required, double Available);
+
+    // Crosswalks whose required pedestrian time (7초 + 길이/보행속도) the entered phases do not give (user decision
+    // 2026-12-01: the analysis keeps the phases and reports the shortfall).
+    public static IReadOnlyList<Shortfall> Shortfalls(SignalInput input)
+    {
+        var list = new List<Shortfall>();
+        foreach (var approach in input.Approaches.Where(a => a.CrosswalkMetres > 0))
+        {
+            var direction = approach.Direction;
+            Func<SignalStage, bool>? crossing = input.FiveLegGeometry is null ? null
+                : stage => stage.Permissions.Any(p => p.Direction != direction && p.Turns.HasFlag(SignalTurn.Through));
+            if (AvailableFor(input.Stages, direction, crossing) is not double available) continue;
+            var required = Math.Ceiling(Duration(approach.CrosswalkMetres, input.PedestrianWalkingSpeed) - 1e-9);
+            if (available + 1e-6 < required) list.Add(new(direction, required, available));
+        }
+        return list;
+    }
+
+    // The crossing green available to an approach's crosswalk, or null when the phases give it none.
+    public static double? AvailableFor(IReadOnlyList<SignalStage> stages, SignalDirection direction, Func<SignalStage, bool>? crossing = null)
+    {
+        crossing ??= stage => Crossing(direction).Any(other => stage.For(other).HasFlag(SignalTurn.Through));
+        bool Moving(SignalStage stage) => stage.For(direction).HasFlag(SignalTurn.Through);
+        var count = stages.Count;
+        var lastGreen = Enumerable.Range(0, count).LastOrDefault(i => Moving(stages[i]), -1);
+        if (lastGreen < 0) return null;
+        for (var step = 1; step <= count; step++)
+        {
+            var i = (lastGreen + step) % count;
+            if (Moving(stages[i])) continue;
+            if (crossing(stages[i])) return Available(stages, i, crossing, Moving);
+        }
+        return null;
+    }
+
+    // Phase minimum greens that give every crosswalk its pedestrian time (for signal optimisation, user decision
+    // 2026-12-01). Each crosswalk's requirement less the greens of the phases after its first crossing phase.
+    public static double[] PedestrianMinimumGreens(SignalInput input)
+    {
+        var minimums = new double[input.Stages.Count];
+        var stages = input.Stages;
+        foreach (var approach in input.Approaches.Where(a => a.CrosswalkMetres > 0))
+        {
+            var direction = approach.Direction;
+            Func<SignalStage, bool> crossing = input.FiveLegGeometry is null
+                ? stage => Crossing(direction).Any(other => stage.For(other).HasFlag(SignalTurn.Through))
+                : stage => stage.Permissions.Any(p => p.Direction != direction && p.Turns.HasFlag(SignalTurn.Through));
+            bool Moving(SignalStage stage) => stage.For(direction).HasFlag(SignalTurn.Through);
+            var count = stages.Count;
+            var lastGreen = Enumerable.Range(0, count).LastOrDefault(i => Moving(stages[i]), -1);
+            if (lastGreen < 0) continue;
+            var required = Math.Ceiling(Duration(approach.CrosswalkMetres, input.PedestrianWalkingSpeed) - 1e-9);
+            for (var step = 1; step <= count; step++)
+            {
+                var i = (lastGreen + step) % count;
+                if (Moving(stages[i])) continue;
+                if (!crossing(stages[i])) continue;
+                // Later consecutive crossing phases carry part of the walk.
+                var later = Available(stages, i, crossing, Moving) - stages[i].Green;
+                minimums[i] = Math.Max(minimums[i], required - later);
+                break;
+            }
+        }
+        return minimums;
     }
 
     private static SignalDirection[] Crossing(SignalDirection direction) => direction switch
