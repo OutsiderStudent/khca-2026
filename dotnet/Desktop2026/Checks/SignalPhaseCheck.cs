@@ -162,6 +162,22 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("inputPage");
             Pump();
             Save(window, folder, "phase-0-basic-1280");
+            // The special-input guide at the bottom: no description cut off (user report 2026-12-01).
+            var basicPage = Field<TabPage>("inputPage");
+            basicPage.AutoScrollPosition = new Point(0, basicPage.DisplayRectangle.Height);
+            Pump();
+            var clipped = basicPage.Controls.Cast<Control>().SelectMany(Descendants).OfType<Label>()
+                .Where(label => label.Visible && label.AutoSize && label.MaximumSize.Width > 0 &&
+                    label.GetPreferredSize(new Size(label.MaximumSize.Width, 0)).Height > label.Height + 1).Select(label => label.Text[..Math.Min(12, label.Text.Length)]).ToArray();
+            Check(clipped.Length == 0, $"특수 입력 안내 잘린 설명 {clipped.Length}개 {string.Join(" / ", clipped)}");
+            Save(window, folder, "phase-0-basic-guide-1280");
+            window.Width = 980;
+            Pump();
+            basicPage.AutoScrollPosition = new Point(0, basicPage.DisplayRectangle.Height);
+            Pump();
+            Save(window, folder, "phase-0-basic-guide-980");
+            window.Width = 1280;
+            Pump();
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-lanes-tab-1280");
