@@ -100,6 +100,11 @@ internal static class Program
             Environment.ExitCode = SignalDrawingRender.Run(args[1], args.Skip(2));
             return;
         }
+        if (args.Length >= 2 && args[0] == "--batch-signal")
+        {
+            Environment.ExitCode = SignalBatch.RunCommand(args[1], args.Length >= 3 ? args[2] : null);
+            return;
+        }
         if (args.Length >= 4 && args[0] == "--check-signal-phases")
         {
             Environment.ExitCode = SignalPhaseCheck.Run(args[1], args[2], args[3]);

@@ -80,6 +80,7 @@ internal sealed partial class SignalWindow : Form
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     // 분석지 (xlsx·pdf) in the order of the handbook's 분석 과정 (user request #33, 2026-12-01).
     private readonly ToolStripButton sheetExport = new("분석지 내보내기") { Enabled = false, ToolTipText = "분석 과정 표를 Excel(xlsx) 또는 PDF로 저장합니다." };
+    private readonly ToolStripButton batch = new("일괄 분석") { ToolTipText = "폴더 안의 신호교차로 파일(.khcm26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
     private readonly SignalPlanSketch sketch, phaseSketch;
     private readonly Panel timelineView = new() { AutoScroll = true, Dock = DockStyle.Fill, Margin = new Padding(0, 7, 0, 0) };
     private readonly SignalTimeline timeline = new() { Dock = DockStyle.Top };
@@ -161,7 +162,8 @@ internal sealed partial class SignalWindow : Form
         tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.FourLegBlank(lanes: false), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             new ToolStripSeparator(), examples, run,
-            optimizeButton, exportKhcs, sheetExport, export]);
+            optimizeButton, exportKhcs, sheetExport, batch, export]);
+        batch.Click += (_, _) => RunBatch();
         export.Click += (_, _) => Export();
         sheetExport.Click += (_, _) => ExportSheet();
 
@@ -1526,6 +1528,9 @@ internal sealed partial class SignalWindow : Form
         SetStatus("분석 완료 · 신호교차로 운영분석");
     }
 
+    internal static string ApproachLabel(SignalApproachResult approach) => ApproachName(approach);
+    internal static IReadOnlyList<SignalDirection> ApproachOrder => TabOrder;
+
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
         ? SignalDrawingMap.DirectionLabel(approach.Direction) : approach.Name;
 
@@ -2453,6 +2458,39 @@ internal sealed partial class SignalWindow : Form
 
     internal AnalysisSheet? BuildAnalysisSheet() => explainedInput is { } input && explainedResult is { } result && sheetExport.Enabled
         ? SignalAnalysisSheet.Build(input, result, ApproachName, TabOrder) : null;
+
+    private void RunBatch()
+    {
+        using var dialog = new FolderBrowserDialog { Description = "분석할 신호교차로 파일(.khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
+        if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var count = SignalBatch.Files(dialog.SelectedPath).Count;
+        if (count == 0)
+        {
+            AppMessage.Show(this, "이 폴더에 신호교차로 파일(.khcm26, .khcs)이 없습니다.", "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        Guard(() =>
+        {
+            UseWaitCursor = true;
+            try
+            {
+                var (items, output) = SignalBatch.Run(dialog.SelectedPath, progress: (i, n, name) =>
+                {
+                    SetStatus($"일괄 분석 {i}/{n} · {name}");
+                    Application.DoEvents();
+                });
+                var failed = items.Where(item => item.Error is not null).ToArray();
+                var message = $"{items.Count}개 파일을 분석했습니다.\n결과: {output}" +
+                    (failed.Length > 0 ? $"\n\n분석하지 못한 파일 {failed.Length}개:\n" + string.Join("\n", failed.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
+                SetStatus($"일괄 분석 완료 · {items.Count - failed.Length}/{items.Count}");
+                if (AppMessage.Show(this, message + "\n\n결과 폴더를 열까요?", "일괄 분석", MessageBoxButtons.YesNo,
+                        failed.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information) == DialogResult.Yes)
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(output) { UseShellExecute = true });
+            }
+            finally { UseWaitCursor = false; }
+        });
+    }
 
     private void ExportSheet()
     {

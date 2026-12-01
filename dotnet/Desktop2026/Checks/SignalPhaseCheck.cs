@@ -479,6 +479,18 @@ internal static class SignalPhaseCheck
                 Pump();
                 Sheet(label, file);
             }
+            // 일괄 분석: the handbook examples saved to a folder, analysed in one go (summary and 분석지 per file).
+            var batchFolder = Path.Combine(folder, "batch-input");
+            Directory.CreateDirectory(batchFolder);
+            SignalFiles.Write(Path.Combine(batchFolder, "예제1.khcm26"), SignalExamples.ManualIntersection());
+            SignalFiles.Write(Path.Combine(batchFolder, "예제2.khcm26"), SignalExamples.ManualCombinedLeft(true));
+            SignalFiles.Write(Path.Combine(batchFolder, "예제3 개선.khcm26"), SignalExamples.ManualExample3(true));
+            File.WriteAllText(Path.Combine(batchFolder, "메모.txt"), "분석 파일이 아님");
+            var (batchItems, batchOutput) = SignalBatch.Run(batchFolder, Path.Combine(folder, "batch-output"));
+            Check(batchItems.Count == 3 && batchItems.All(item => item.Error is null) &&
+                    File.Exists(Path.Combine(batchOutput, "일괄분석_요약.xlsx")) && File.Exists(Path.Combine(batchOutput, "예제1 분석지.pdf")),
+                $"일괄 분석 {batchItems.Count}개 · " + string.Join(", ", batchItems.Select(item =>
+                    $"{Path.GetFileNameWithoutExtension(item.File)} {(item.Result is { } r ? $"{r.Delay:0.0}초 {r.Los}" : item.Error)}")));
             window.Close();
         }
         catch (Exception error)
