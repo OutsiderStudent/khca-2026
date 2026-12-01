@@ -153,19 +153,23 @@ internal static class SignalAnalysisSheet
 
     private static SheetTable MovementTable((SignalApproachResult Result, SignalApproach Input, string Name)[] approaches, bool uTurns)
     {
-        var rows = new List<IReadOnlyList<SheetCell>> { ApproachHeader("이동류", approaches.Select(a => (a.Name, 1)), 1) };
+        // As wide as the approach in the volume table, so movement names stay on one line.
+        var span = TurnsOf(uTurns).Count();
+        var rows = new List<IReadOnlyList<SheetCell>> { ApproachHeader("이동류", approaches.Select(a => (a.Name, span)), 1) };
+        void Row(string label, Func<(SignalApproachResult Result, SignalApproach Input, string Name), string> text) =>
+            rows.Add([label, .. approaches.Select(a => new SheetCell(text(a), span))]);
         if (uTurns)
-            rows.Add(["유턴", .. approaches.Select(a => (SheetCell)(a.Input.UTurn.Total <= 0 ? "—" : a.Input.DedicatedUTurnSignal ? "유턴 전용신호" : "유턴"))]);
-        rows.Add(["좌회전", .. approaches.Select(a => (SheetCell)(a.Input.Left.Total <= 0 && !a.Input.Lanes.Any(l => l.Turns.HasFlag(SignalTurn.Left)) ? "—"
-            : a.Input.CombinedLeft ? "보호·비보호 겸용" : a.Input.PermissiveLeft ? "비보호" : "녹색 보호"))]);
-        rows.Add(["직진", .. approaches.Select(a => (SheetCell)(a.Input.Through.Total <= 0 && !a.Input.Lanes.Any(l => l.Turns.HasFlag(SignalTurn.Through)) ? "—" : "녹색 직진"))]);
-        rows.Add(["우회전", .. approaches.Select(a =>
+            Row("유턴", a => a.Input.UTurn.Total <= 0 ? "—" : a.Input.DedicatedUTurnSignal ? "유턴 전용신호" : "유턴");
+        Row("좌회전", a => a.Input.Left.Total <= 0 && !a.Input.Lanes.Any(l => l.Turns.HasFlag(SignalTurn.Left)) ? "—"
+            : a.Input.CombinedLeft ? "보호·비보호 겸용" : a.Input.PermissiveLeft ? "비보호" : "녹색 보호");
+        Row("직진", a => a.Input.Through.Total <= 0 && !a.Input.Lanes.Any(l => l.Turns.HasFlag(SignalTurn.Through)) ? "—" : "녹색 직진");
+        Row("우회전", a =>
         {
             var right = a.Result.Groups.Select(g => g.RightTurn).FirstOrDefault(r => r is not null);
-            if (right is null) return (SheetCell)(a.Input.Right.Total > 0 ? "녹색 우회전" : "—");
+            if (right is null) return a.Input.Right.Total > 0 ? "녹색 우회전" : "—";
             var names = right.Movements.Where(m => m.Turn == SignalTurn.Right).Select(m => m.Name).Distinct();
-            return (SheetCell)$"{(right.Dedicated ? "전용신호" : right.GreenOnly ? "적색 우회전 금지" : $"조건 {right.ConditionLabel}")}\n{string.Join("\n", names)}";
-        })]);
+            return $"{(right.Dedicated ? "전용신호" : right.GreenOnly ? "적색 우회전 금지" : $"조건 {right.ConditionLabel}")}\n{string.Join("\n", names)}";
+        });
         return new SheetTable(rows, 1);
     }
 
@@ -254,13 +258,13 @@ internal static class SignalAnalysisSheet
     {
         var rows = new List<IReadOnlyList<SheetCell>>
         {
-            new List<SheetCell> { "접근로", "이동류", "산정 조건", "유효 진입시간\n(초)", "교통량 v\n(승용차/시)", "용량 c\n(승용차/시)",
+            new List<SheetCell> { "접근로", new("이동류", 2), "산정 조건", "유효 진입시간\n(초)", "교통량 v\n(승용차/시)", "용량 c\n(승용차/시)",
                 "균일지체 dU\n(초/대)", "접근지체\n(초/대)" },
         };
         foreach (var (approach, _, name) in approaches)
             foreach (var group in approach.Groups.Where(g => g.RightTurn is not null))
                 foreach (var move in group.RightTurn!.Movements)
-                    rows.Add([name, move.Name, group.RightTurn.ConditionLabel, Number(move.EffectiveGreen), Number(move.Demand),
+                    rows.Add([name, new SheetCell(move.Name, 2), group.RightTurn.ConditionLabel, Number(move.EffectiveGreen), Number(move.Demand),
                         Number(move.Capacity), move.Demand > 0 ? Number(move.UniformDelay) : "—", move.Demand > 0 ? Number(move.AccessDelay) : "—"]);
         return rows.Count > 1 ? new SheetTable(rows, 1) : null;
     }

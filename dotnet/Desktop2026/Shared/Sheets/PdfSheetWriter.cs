@@ -11,7 +11,7 @@ namespace Khcm.Desktop;
 // between rows that no merged cell spans; the header rows repeat on the next page.
 internal static class PdfSheetWriter
 {
-    private const float Dpi = 200;
+    private const float Dpi = 170;
 
     internal static void Write(AnalysisSheet sheet, string path)
     {
