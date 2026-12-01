@@ -88,6 +88,7 @@ internal sealed class WorkspaceWindow : Form
     {
         owner = windows;
         if (Program.AppIcon is { } icon) Icon = icon;
+        Program.UseTitleIcon(this);
         if (DesktopTheme.CustomColors) DesktopTheme.TitleBar(this);
         expandedNavigationWidth = DesktopTheme.Px(this, DesktopTheme.NavigationWidth);
         Text = Program.ProductName;
