@@ -88,7 +88,7 @@ internal static class SignalPhaseCheck
             AppMessage.Automatic = answerBeforeDiagonal;
             // Legs without lanes and the new leg start with one lane without a marking (user decision 2026-12-01).
             var earlyLanes = Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().ToArray();
-            var unmarked = earlyLanes.Count(row => Cell(row, 2).Length == 0);
+            var unmarked = earlyLanes.Count(row => Cell(row, 2) is "" or "—");
             Check(Field<object?>("fiveLegTemplate") is not null && earlyLanes.Length == 5 && unmarked == 4,
                 $"차로 없는 접근로가 있어도 + NWB → 5지 · 차로 {earlyLanes.Length}개 (미지정 {unmarked}개)");
             tabs.SelectedTab = Field<TabPage>("importedPage");
@@ -174,7 +174,7 @@ internal static class SignalPhaseCheck
             Pump();
             AppMessage.Automatic = previousAnswer;
             // The new SEB leg starts with one unmarked lane; a 5·6-leg input is read once every lane is marked.
-            foreach (var row in Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().Where(row => Cell(row, 2).Length == 0))
+            foreach (var row in Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().Where(row => Cell(row, 2) is "" or "—"))
                 row.Cells[2].Value = "직";
             Pump();
             var diagonal = (SignalInput)Call("ReadInput")!;
@@ -186,7 +186,7 @@ internal static class SignalPhaseCheck
             Save(window, folder, "phase-0-diagonal-seb-1280");
             // "+ SWB" on the 5-leg plan makes it 6-leg; no diagonal is offered beyond 6 legs. The new SEB lane is unmarked:
             // mark it first (a 5·6-leg file is read only with every lane marked).
-            foreach (var row in Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().Where(row => Cell(row, 2).Length == 0))
+            foreach (var row in Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().Where(row => Cell(row, 2) is "" or "—"))
                 row.Cells[2].Value = "직";
             Pump();
             AppMessage.Automatic = (_, _) => DialogResult.OK;
