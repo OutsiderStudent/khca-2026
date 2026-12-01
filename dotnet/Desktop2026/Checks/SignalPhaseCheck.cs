@@ -119,16 +119,17 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-crosswalk-1280");
-            // A 40 m crosswalk needs 47 s but the SB phase gives 30 s: the estimate stops at 30 s and the shortfall is reported.
-            SignalWindow.CrosswalkAnswer = _ => "40";
+            // An 80 m crosswalk needs 87 s; the crossing SB and NB phases give 30 + 3 + 30 = 63 s: the estimate stops at 63 s,
+            // the shortfall is reported, and optimisation asks the SB phase for 87 − 33 = 54 s.
+            SignalWindow.CrosswalkAnswer = _ => "80";
             Raise("CrosswalkEditRequested", SignalDirection.Westbound);
             Pump();
             SignalWindow.CrosswalkAnswer = keepCrosswalkAnswer;
             var shortInput = (SignalInput)Call("ReadInput")!;
             var shortText = SignalWindow.PedestrianShortfallText(shortInput);
             var shortMinimums = SignalCrosswalk.PedestrianMinimumGreens(shortInput);
-            Check(Cell(crosswalkGrid.Rows[(int)SignalDirection.Westbound], 4) == "30" && shortText?.Contains("필요 47초 / 확보 30초") == true &&
-                    shortMinimums[2] == 47,
+            Check(Cell(crosswalkGrid.Rows[(int)SignalDirection.Westbound], 4) == "63" && shortText?.Contains("필요 87초 / 확보 63초") == true &&
+                    shortMinimums[2] == 54,
                 $"보행시간 부족 · 추정 {Cell(crosswalkGrid.Rows[(int)SignalDirection.Westbound], 4)}초 · {shortText} · 최적화 최소녹색 {string.Join("/", shortMinimums)}");
             specialBoxes.Values.First().Checked = true;
             Pump();
