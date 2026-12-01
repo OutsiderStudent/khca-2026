@@ -197,7 +197,7 @@ internal sealed class WorkspaceWindow : Form
         fileMenu.DropDownOpening += (_, _) => AddRecentMenu();
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
-        resultMenu.DropDownOpening += (_, _) => FillMenu(resultMenu, item => (item.Text ?? "").Contains("CSV"));
+        resultMenu.DropDownOpening += (_, _) => FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
         MainMenuStrip = menu;
 
         AddGroup("교차로",
@@ -925,6 +925,7 @@ internal sealed class WorkspaceWindow : Form
             toolbar.Font = Font;
             Redirect(toolbar, "새 분석", NewDocument);
             Redirect(toolbar, "파일 열기", OpenDocument);
+            AddGenericSheet(analysis, toolbar);
             AnalysisToolbarRenderer.Prepare(toolbar);
             AddShortcutHints(toolbar);
             if (FindCsv(toolbar) is { } csv) csv.EnabledChanged += UpdateActiveSidebar;
@@ -999,8 +1000,41 @@ internal sealed class WorkspaceWindow : Form
         navigation.Invalidate();
     }
 
+    // The result export of a tool: its 분석지 (결과 CSV was replaced by the 분석지, user decision 2026-12-01).
     private static ToolStripItem? FindCsv(ToolStrip toolbar) =>
-        toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => (item.Text ?? "").Contains("CSV"));
+        toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Available && (item.Text ?? "").Contains("분석지")) ??
+        toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Available && (item.Text ?? "").Contains("CSV"));
+
+    // Tools without a sheet of their own get "분석지 내보내기" built from the window (GenericAnalysisSheet) in place of
+    // 결과 CSV; while the tool had a CSV button, the sheet follows its enabled state.
+    private void AddGenericSheet(Form analysis, ToolStrip toolbar)
+    {
+        if (toolbar.Items.Cast<ToolStripItem>().Any(item => (item.Text ?? "").Contains("분석지"))) return;
+        var csv = toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item is ToolStripButton && (item.Text ?? "").Contains("CSV"));
+        var sheet = new ToolStripButton("분석지 내보내기") { ToolTipText = "분석지 내보내기 (Excel·PDF)" };
+        sheet.Click += (_, _) =>
+        {
+            try
+            {
+                var built = GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
+                if (AnalysisSheetExport.Save(this, built, TabTitle(analysis)) is { } written && chrome[analysis].Status is { } status &&
+                    status.Items.Count > 0)
+                    status.Items[0].Text = $"분석지 저장 완료 · {Path.GetFileName(written)}";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                AppMessage.Show(this, error.Message, "분석지 내보내기", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
+        if (csv is not null)
+        {
+            toolbar.Items.Insert(toolbar.Items.IndexOf(csv), sheet);
+            sheet.Enabled = csv.Enabled;
+            csv.EnabledChanged += (_, _) => sheet.Enabled = csv.Enabled;
+            csv.Available = false;
+        }
+        else toolbar.Items.Add(sheet);
+    }
 
     private void UpdateActiveSidebar(object? sender, EventArgs e) => UpdateSidebar();
 
