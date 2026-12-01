@@ -37,6 +37,9 @@ internal sealed class SignalPlanSketch : Control
     internal event Action<int>? DiagonalAddRequested;
     // Right-click on a leg (its name or its road): remove the whole approach (user request 2026-11-30).
     internal event Action<SignalDirection>? ApproachRemoveRequested;
+    // Crosswalk across a leg (user request 2026-12-01): drawn where its length is above 0; edited from the leg's menu.
+    internal Func<SignalDirection, double>? Crosswalk { get; set; }
+    internal event Action<SignalDirection>? CrosswalkEditRequested;
     internal static string DiagonalLabel(int clock) => clock switch { 2 => "SWB", 4 => "NWB", 8 => "NEB", _ => "SEB" };
     private PointF planCenter;
     private float planReach;
@@ -564,7 +567,9 @@ internal sealed class SignalPlanSketch : Control
             if (join.HasValue) graphics.DrawLine(edge, across, -laneStart, across, near);
         }
 
-        var stop = near - Math.Max(2, arm.LaneWidth * 0.3f);
+        var crosswalk = Crosswalk?.Invoke(leg.Direction) ?? 0;
+        var band = crosswalk > 0 ? arm.LaneWidth * 1.15f : 0;
+        var stop = near - band - Math.Max(2, arm.LaneWidth * 0.3f);
         var allowed = preview?.Invoke(leg.Direction) ?? SignalTurn.None;
         using (var selection = new SolidBrush(Color.FromArgb(37, 108, 137)))
         using (var green = new SolidBrush(Color.FromArgb(19, 114, 86)))
@@ -600,7 +605,7 @@ internal sealed class SignalPlanSketch : Control
         if (StopLine?.Invoke(leg.Direction) != false) graphics.DrawLine(stopLine, left, stop, 0, stop);
         using var dashed = new Pen(Color.WhiteSmoke, 1) { DashStyle = DashStyle.Dash, DashPattern = [5, 4] };
         for (var lane = 1; lane < arm.OutboundLaneCount; lane++)
-            graphics.DrawLine(dashed, lane * arm.LaneWidth, far, lane * arm.LaneWidth, near);
+            graphics.DrawLine(dashed, lane * arm.LaneWidth, far, lane * arm.LaneWidth, near - band);
         for (var lane = 0; lane < arm.LaneCount; lane++)
         {
             var laneLeft = -arm.LaneWidth * (lane + 1);
@@ -612,7 +617,26 @@ internal sealed class SignalPlanSketch : Control
             var y = stop - arm.LaneWidth * 0.4f - height;
             DrawMarking(graphics, turns, new RectangleF(x, y, width, height));
         }
+        if (band > 0)
+        {
+            // Zebra bars along the road across the whole leg, between the stop line and the junction.
+            using var zebra = new SolidBrush(Color.FromArgb(238, 240, 242));
+            var bar = Math.Max(1.2f, arm.LaneWidth * 0.2f);
+            var right = arm.OutboundWidth;
+            for (var x = left + bar * 0.5f; x + bar <= right; x += bar * 2)
+                graphics.FillRectangle(zebra, x, near - band * 0.95f, bar, band * 0.85f);
+        }
         graphics.Restore(state);
+        if (band > 0 && arm.LaneWidth >= 6)
+        {
+            // The length beside the outer kerb of the receiving side.
+            var label = $"횡단 {crosswalk:0.#}m";
+            var at = arm.Map(arm.OutboundWidth + arm.LaneWidth * 0.3f, arm.Junction + band * 0.5f);
+            using var small = new Font(Font.FontFamily, Math.Max(6.5f, Font.SizeInPoints * 0.8f));
+            var size = graphics.MeasureString(label, small);
+            using var ink = new SolidBrush(Color.FromArgb(60, 64, 72));
+            graphics.DrawString(label, small, ink, at.X - size.Width / 2, at.Y - size.Height / 2);
+        }
     }
 
     // A lane marking in a leg's local coordinates (traffic towards larger y): the marking image
@@ -766,6 +790,12 @@ internal sealed class SignalPlanSketch : Control
         add.Enabled = count < 8;
         if (hit?.Lane is int lane && LaneRemoveRequested is not null)
             menu.Items.Add($"이 차로 삭제 ({DirectionName(direction)} {lane + 1}차로)", null, (_, _) => LaneRemoveRequested?.Invoke(direction, lane));
+        if (count > 0 && CrosswalkEditRequested is not null)
+        {
+            var length = Crosswalk?.Invoke(direction) ?? 0;
+            menu.Items.Add(length > 0 ? $"{DirectionName(direction)} 횡단보도 길이 수정 ({length:0.#} m)" : $"{DirectionName(direction)} 횡단보도 추가",
+                null, (_, _) => CrosswalkEditRequested?.Invoke(direction));
+        }
         if (count > 0 && ApproachRemoveRequested is not null)
             menu.Items.Add($"{DirectionName(direction)} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
         DesktopTheme.Apply(menu);

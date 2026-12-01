@@ -12,7 +12,7 @@ internal sealed partial class SignalWindow
 
     private static readonly Special[] Specials =
     [
-        new("우회전 보행녹색 시작·지속시간", "적색 우회전이 허용된 접근로. 적색신호 중 보행녹색에는 우회전이 진입할 수 없어 보행녹색 전·후 적색시간에만 진입합니다(2.5.4). 체크하지 않으면 현시에 맞춰 자동으로 정합니다.",
+        new("우회전 보행녹색 시작·지속시간", "적색 우회전이 허용된 접근로. 적색신호 중 보행녹색에는 우회전이 진입할 수 없어 보행녹색 전·후 적색시간에만 진입합니다(2.5.4). 조사값이 없어 체크하지 않으면 횡단보도 길이로 7초 + 길이/보행속도를 적용하고, 나란한 직진 녹색과 함께 시작합니다.",
             ["우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)"], [], _ => false),
         new("우회전 전용신호·적색 우회전 금지", "우회전 신호등이 있거나 적색 우회전이 금지된 접근로. ‘우회전 운영’을 고르고, 전용신호는 현시에서 우회전 녹색에 ‘우’를 지정합니다.",
             ["우회전 운영", "KHCS 우회전 녹색 (초)"], [], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
@@ -95,6 +95,8 @@ internal sealed partial class SignalWindow
             return;
         }
         RefreshSpecialFields();
+        // Unchecking the pedestrian greens recomputes them from the crosswalks.
+        if (!check.Checked && special == Specials[0]) Changed();
         SetStatus(check.Checked ? $"{special.Input} 입력을 켰습니다." : $"{special.Input} 입력을 껐습니다.");
     }
 

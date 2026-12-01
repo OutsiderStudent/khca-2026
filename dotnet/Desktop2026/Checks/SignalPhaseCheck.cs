@@ -97,6 +97,28 @@ internal static class SignalPhaseCheck
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
             Pump();
             Check(new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound }.All(direction => LanesOf(direction) == 3), "4지 3차로 시작값 불러오기 · 접근로마다 3차로");
+            // Crosswalk from the plan: WB leg 20 m; with ‘우회전 보행녹색’ unchecked the NB right turn (which leaves by the WB
+            // leg) gets 7 + 20 / 1.0 = 27 s of pedestrian green, starting with the SB through green (user decision 2026-12-01).
+            var crosswalkGrid = Field<DataGridView>("rightTraffic");
+            var specialBoxes = Field<Dictionary<string, CheckBox>>("specialChecks");
+            var keepCrosswalkAnswer = SignalWindow.CrosswalkAnswer;
+            SignalWindow.CrosswalkAnswer = _ => "20";
+            Raise("CrosswalkEditRequested", SignalDirection.Westbound);
+            Pump();
+            SignalWindow.CrosswalkAnswer = keepCrosswalkAnswer;
+            specialBoxes.Values.First().Checked = false;
+            Pump();
+            var nbStart = Cell(crosswalkGrid.Rows[(int)SignalDirection.Northbound], 3);
+            var nbDuration = Cell(crosswalkGrid.Rows[(int)SignalDirection.Northbound], 4);
+            var crosswalkRead = (SignalInput)Call("ReadInput")!;
+            Check(Cell(crosswalkGrid.Rows[(int)SignalDirection.Westbound], 15) == "20" && nbDuration == "27" &&
+                    crosswalkRead.Approaches.Single(a => a.Direction == SignalDirection.Westbound).CrosswalkMetres == 20,
+                $"평면도 횡단보도 WB 20 m → NB 우회전 추정 보행녹색 시작 {nbStart}초 · 지속 {nbDuration}초 (기대 27)");
+            tabs.SelectedTab = Field<TabPage>("lanePage");
+            Pump();
+            Save(window, folder, "phase-0-crosswalk-1280");
+            specialBoxes.Values.First().Checked = true;
+            Pump();
             var lanesBefore = LanesOf(SignalDirection.Eastbound);
             using (var shown = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
                 .Invoke(window, [SignalDirection.Northbound, 1, true])!)

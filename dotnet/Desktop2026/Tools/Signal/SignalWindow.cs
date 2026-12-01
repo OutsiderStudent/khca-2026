@@ -30,7 +30,10 @@ internal sealed partial class SignalWindow : Form
     private const int RightAuxiliaryQueueColumn = 10;
     private const int RightAuxiliaryWidthColumn = 11;
     // Plan drawing only (SignalApproach.Drawing): right-turn channelisation and this leg's exit acceleration lane.
-    private const int RightChannelizedColumn = 12, ExitAccelerationColumn = 13, DecelerationDrawingColumn = 14;
+    private const int RightChannelizedColumn = 12, ExitAccelerationColumn = 13, DecelerationDrawingColumn = 14, CrosswalkColumn = 15;
+    // Walking speeds for the estimated pedestrian green (경찰청 업무편람: 일반 1.0, 보행약자 0.8, 보호구역 0.7 m/s).
+    private static readonly (string Label, double Speed)[] WalkingSpeeds =
+        [("일반 1.0 m/s", 1.0), ("보행약자 많은 곳 0.8 m/s", 0.8), ("어린이·노인 보호구역 0.7 m/s", 0.7)];
     private const string Channelized = "도류화";
     private const string NotChannelized = "없음";
     private const string RedRight = "적색 우회전";
@@ -58,6 +61,7 @@ internal sealed partial class SignalWindow : Form
     private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new(), period = new();
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
     private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{(h + 1) % 24:00}:00").ToArray());
+    private readonly ComboBox walkingSpeed = Choose(WalkingSpeeds.Select(item => item.Label).ToArray());
     private readonly CheckBox separateSurvey = new() { Text = "별도 기록", AutoSize = true };
     private readonly TextBox surveyStart = new() { Width = 86, AccessibleName = "조사 시작시간", Enabled = false };
     private readonly TextBox surveyEnd = new() { Width = 86, AccessibleName = "조사 종료시간", Enabled = false };
@@ -287,6 +291,11 @@ internal sealed partial class SignalWindow : Form
         var survey = new ReferenceField("조사시간", surveyTimes, inputs.Length);
         fields.Controls.Add(survey, 0, 3);
         fields.SetColumnSpan(survey, 3);
+        // Pedestrian green estimated from the crosswalk length while ‘우회전 보행녹색’ is unchecked (user decision 2026-12-01).
+        walkingSpeed.SelectedIndex = 0;
+        walkingSpeed.SelectedIndexChanged += (_, _) => Changed();
+        fields.Controls.Add(new ReferenceField("보행속도 (추정 보행녹색 = 7초 + 횡단보도 길이 / 보행속도)", walkingSpeed, inputs.Length + 1), 0, 4);
+        fields.SetColumnSpan(fields.GetControlFromPosition(0, 4)!, 2);
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
         // Special inputs above the analysis order (user request 2026-12-01). Each has a check box at the left;
@@ -433,8 +442,11 @@ internal sealed partial class SignalWindow : Form
         Column(rightTraffic, "감속차로 (m)");
         rightTraffic.Columns[DecelerationDrawingColumn].HeaderCell.ToolTipText =
             "우회전 전용차로 앞 감속차로 길이입니다. 평면도에만 쓰이며 계산에는 영향이 없습니다. 직·우 공용차로의 우회전 부가차로는 ‘우회전 부가차로 길이’에 입력합니다.";
+        Column(rightTraffic, "횡단보도 길이 (m)");
+        rightTraffic.Columns[CrosswalkColumn].HeaderCell.ToolTipText =
+            "이 접근로 갈래를 가로지르는 횡단보도 길이입니다. 평면도에 횡단보도를 그리고, 보행신호 조사값이 없을 때 우회전 보행녹색(7초 + 길이/보행속도)을 정합니다.";
         foreach (var direction in Directions)
-            rightTraffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction), 0, 0, "", "", "", RedRight, 0, "", "", "", "", NotChannelized, "", "");
+            rightTraffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction), 0, 0, "", "", "", RedRight, 0, "", "", "", "", NotChannelized, "", "", "");
         Column(uTurnTraffic, "접근로", true);
         Column(uTurnTraffic, "유턴 승용차 (대/시)");
         Column(uTurnTraffic, "유턴 화물차 (대/시)");
@@ -734,8 +746,12 @@ internal sealed partial class SignalWindow : Form
         return channelized == implied && acceleration == 0 && deceleration == 0 ? null : new SignalApproachDrawing(channelized, acceleration, deceleration);
     }
 
+    private double CrosswalkForSketch(SignalDirection direction) => RightLength(direction, CrosswalkColumn);
+
     private void ConfigureSketch(SignalPlanSketch plan)
     {
+        plan.Crosswalk = CrosswalkForSketch;
+        plan.CrosswalkEditRequested += direction => Guard(() => EditCrosswalk(direction));
         plan.Channelized = ChannelizedForSketch;
         plan.Deceleration = DecelerationForSketch;
         plan.Acceleration = AccelerationForSketch;
@@ -908,6 +924,7 @@ internal sealed partial class SignalWindow : Form
         var total = draftStages.Sum(s => s.Green + s.Yellow + s.AllRed);
         valid &= double.IsFinite(total);
         if (valid) MoveCrossingGreens(draftStages);
+        if (valid) EstimateCrossingGreens(draftStages);
         // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
         cycle.Text = valid ? $"사용 {draftStages.Count}현시 · 전체 주기 {F(total)}초" : $"사용 {draftStages.Count}현시 · 신호시간 입력 확인";
         timeline.SetPlan(draftStages, geometry.Select(kv =>
@@ -1032,6 +1049,7 @@ internal sealed partial class SignalWindow : Form
             approaches.Add(new()
             {
                 Drawing = DrawingFor(direction),
+                CrosswalkMetres = RightLength(direction, CrosswalkColumn),
                 Direction = direction, Name = Cell(row, 1), Lanes = approachLanes, Right = right, RightTiming = timing, DedicatedRightSignal = dedicated,
                 ProhibitRightOnRed = prohibitRightOnRed,
                 KhcsRightSignalGreen = dedicated && Cell(rightRow, KhcsRightGreenColumn).Length > 0 ? Value(rightRow, KhcsRightGreenColumn) : null,
@@ -1072,6 +1090,7 @@ internal sealed partial class SignalWindow : Form
         SurveyDate = DateOnly.FromDateTime(surveyDate.Value), AnalysisDate = DateOnly.FromDateTime(analysisDate.Value),
         StartupLoss = Parse(loss.Text, loss.AccessibleName!), Extension = Parse(extension.Text, extension.AccessibleName!),
         AnalysisPeriod = Parse(period.Text, period.AccessibleName!),
+        PedestrianWalkingSpeed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : null,
     };
 
     private double? RemainingQueue(SignalDirection direction, IReadOnlyList<SignalLane> approachLanes, double auxiliaryQueue = 0) =>
@@ -1097,6 +1116,8 @@ internal sealed partial class SignalWindow : Form
         extension.Text = F(input.Extension);
         period.Text = F(input.AnalysisPeriod);
         hour.SelectedIndex = input.Hour;
+        var speedIndex = Array.FindIndex(WalkingSpeeds, item => Math.Abs(item.Speed - (input.PedestrianWalkingSpeed ?? 1.0)) < 1e-9);
+        walkingSpeed.SelectedIndex = speedIndex >= 0 ? speedIndex : 0;
         surveyStart.Text = input.SurveyWindow?.Start ?? "";
         surveyEnd.Text = input.SurveyWindow?.End ?? "";
         separateSurvey.Checked = input.SurveyWindow is not null;
@@ -1112,6 +1133,7 @@ internal sealed partial class SignalWindow : Form
     private void LoadInput(SignalInput input, string? file)
     {
         loading = true;
+        loadingFile = true;
         crossingBaseline = null;
         try
         {
@@ -1190,6 +1212,7 @@ internal sealed partial class SignalWindow : Form
                 rightRow.Cells[RightChannelizedColumn].Value = approach.Drawing?.Channelized ?? island > 0 ? Channelized : NotChannelized;
                 rightRow.Cells[ExitAccelerationColumn].Value = approach.Drawing is { AccelerationMetres: > 0 } drawn ? F(drawn.AccelerationMetres) : "";
                 rightRow.Cells[DecelerationDrawingColumn].Value = approach.Drawing is { DecelerationMetres: > 0 } slowed ? F(slowed.DecelerationMetres) : "";
+                rightRow.Cells[CrosswalkColumn].Value = approach.CrosswalkMetres > 0 ? F(approach.CrosswalkMetres) : "";
                 rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
                     approach.ProhibitRightOnRed ? NoRedRight : RedRight;
                 rightRow.Cells[KhcsRightGreenColumn].Value = approach.KhcsRightSignalGreen is double green ? F(green) : "";
@@ -1206,7 +1229,7 @@ internal sealed partial class SignalWindow : Form
                 opened += " · " + limit;
             SetStatus(opened);
         }
-        finally { loading = false; }
+        finally { loading = false; loadingFile = false; }
     }
 
     private void ClearResult()

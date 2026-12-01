@@ -68,6 +68,10 @@ public sealed record SignalApproach
     // projects read and save unchanged.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SignalApproachDrawing? Drawing { get; init; }
+    // Length (m) of the crosswalk across this approach's leg (user request 2026-12-01). Drawn on the plan and used for
+    // the estimated pedestrian green of the right turn that crosses it (SignalCrosswalk). Not written when 0.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double CrosswalkMetres { get; init; }
     public SignalVolume Volume(SignalTurn movement) => movement switch
     {
         SignalTurn.Left => Left, SignalTurn.Through => Through, SignalTurn.Right => Right, SignalTurn.UTurn => UTurn,
@@ -126,6 +130,9 @@ public sealed record SignalInput
     public double Extension { get; init; } = DefaultExtension;
     // Analysis period T (hours, 표 8-66). Files without it use the handbook default 0.25.
     public double AnalysisPeriod { get; init; } = SignalAnalysis.DefaultAnalysisPeriod;
+    // Walking speed (m/s) for estimated pedestrian greens; null is the general 1.0 m/s.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? PedestrianWalkingSpeed { get; init; }
     public IReadOnlyList<SignalApproach> Approaches { get; init; } = [];
     public IReadOnlyList<SignalStage> Stages { get; init; } = [];
     public SignalFiveLegGeometry? FiveLegGeometry { get; init; }

@@ -148,6 +148,9 @@ internal static class SignalAnalysisSheet
         PerApproach("접근경사 (%)", a => Number(a.Grade));
         PerApproach("우회전 부가차로 (m)", a => a.RightTiming?.Geometry is { AuxiliaryMetres: > 0 } g ? Number(g.AuxiliaryMetres) : "없음");
         PerApproach("교통섬 대기공간 (m)", a => a.RightTiming?.Geometry is { IslandMetres: > 0 } g ? Number(g.IslandMetres) : "없음");
+        PerApproach("횡단보도 길이 (m)", a => a.CrosswalkMetres > 0 ? Number(a.CrosswalkMetres) : "—");
+        PerApproach("우회전 보행녹색\n시작·지속 (초)", a => a.RightTiming is { PedestrianGreenDuration: > 0 } t
+            ? $"{Tenths(t.PedestrianGreenStart):0.0} · {Tenths(t.PedestrianGreenDuration):0.0}" : "—");
         return new SheetTable(rows, 1);
     }
 
