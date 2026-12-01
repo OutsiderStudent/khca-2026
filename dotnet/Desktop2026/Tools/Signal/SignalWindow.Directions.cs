@@ -22,7 +22,8 @@ internal sealed partial class SignalWindow
     private bool syncingDirections;
 
     // A field of one approach, stored in a cell of one of the tables.
-    private sealed record BoundField(Control Editor, ReferenceField Host, Func<SignalDirection, DataGridViewCell> Cell, bool LanePage, string Label);
+    private sealed record BoundField(Control Editor, ReferenceField Host, Func<SignalDirection, DataGridViewCell> Cell, bool LanePage, string Label,
+        bool Always = false);
 
     private SignalDirection? LaneTabDirection => laneDirections.SelectedTab?.Tag as SignalDirection?;
     private SignalDirection? TrafficTabDirection => trafficDirections.SelectedTab?.Tag as SignalDirection?;
@@ -44,7 +45,7 @@ internal sealed partial class SignalWindow
     {
         // One column as wide as the tab: fields wrap inside it instead of widening the page.
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var i = 0; i < 6; i++) laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (var i = 0; i < 7; i++) laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         lanes.Columns[0].Visible = false;
         // The lane table is as tall as its rows (8 lanes at most); the page scrolls when needed.
         lanes.Dock = DockStyle.Top;
@@ -71,11 +72,19 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true);
         Bind(geometryFields, "진출 가속차로 길이 (m)", d => rightTraffic[ExitAccelerationColumn, (int)d], lanePage: true);
         Bind(geometryFields, "감속차로 길이 (m)", d => rightTraffic[DecelerationDrawingColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "횡단보도 길이 (m)", d => rightTraffic[CrosswalkColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
-        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다."));
+        // The approach's crosswalk in its own group, shown for every approach (user request 2026-12-01). The
+        // pedestrian green serves right turns and U-turns on red alike (편람 표 8-10); while ‘보행녹색 시작·지속시간’ is
+        // not checked the fields show the estimate (7초 + 길이/보행속도).
+        var crosswalkFields = FieldFlow();
+        Bind(crosswalkFields, "횡단보도 길이 (m)", d => rightTraffic[CrosswalkColumn, (int)d], lanePage: true, always: true);
+        Bind(crosswalkFields, "보행녹색 시작 (초)", d => rightTraffic[3, (int)d], lanePage: true, d => uTurnTraffic[4, (int)d], always: true);
+        Bind(crosswalkFields, "보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: true, d => uTurnTraffic[5, (int)d], always: true);
+        laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
+        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다. " +
+            "보행녹색은 특수 입력 ‘보행녹색 시작·지속시간’을 체크하면 입력하고, 체크하지 않으면 횡단보도 길이로 추정합니다. 시작은 1현시 시작부터의 경과 초입니다."));
         laneDirections.SelectedIndexChanged += (_, _) => ShowLaneDirection();
         laneDirections.HandleCreated += (_, _) => BeginInvoke(ShowLaneDirection);
         // The approach page was found empty after a new analysis (user report 2026-12-01): show the editor again
@@ -168,7 +177,8 @@ internal sealed partial class SignalWindow
         return flow;
     }
 
-    private void Bind(FlowLayoutPanel parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage)
+    private void Bind(FlowLayoutPanel parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
+        Func<SignalDirection, DataGridViewCell>? mirror = null, bool always = false)
     {
         var sample = cell(SignalDirection.Northbound);
         Control editor = sample is DataGridViewComboBoxCell
@@ -179,7 +189,7 @@ internal sealed partial class SignalWindow
             Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(parent, 196), 0), Margin = new Padding(0, 0, 12, 8),
         };
         if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
-        var field = new BoundField(editor, host, cell, lanePage, label);
+        var field = new BoundField(editor, host, cell, lanePage, label, always);
         void Store()
         {
             var direction = lanePage ? LaneTabDirection : TrafficTabDirection;
@@ -188,6 +198,7 @@ internal sealed partial class SignalWindow
             if (target.ReadOnly) return;
             var value = editor is ComboBox combo ? combo.SelectedItem?.ToString() ?? "" : editor.Text.Trim();
             if ((target.Value?.ToString() ?? "") != value) target.Value = value;
+            if (mirror?.Invoke(current) is { ReadOnly: false } copy && (copy.Value?.ToString() ?? "") != value) copy.Value = value;
         }
         if (editor is ComboBox choice) choice.SelectedIndexChanged += (_, _) => Store();
         else editor.TextChanged += (_, _) => Store();
@@ -227,6 +238,9 @@ internal sealed partial class SignalWindow
         }
         // A tab control without a window handle reports no selection: select explicitly.
         tabs.SelectedIndex = selected is { } keep && Array.IndexOf(order, keep) is var index and >= 0 ? index : order.Length > 0 ? 0 : -1;
+        // When the new selection has the old index, the tab control does not switch pages and the first page
+        // stayed hidden: SB was blank after its first lane was added (user report 2026-12-01).
+        foreach (TabPage page in tabs.TabPages) page.Visible = page == tabs.SelectedTab;
         tabs.ResumeLayout();
     }
 
@@ -257,6 +271,7 @@ internal sealed partial class SignalWindow
         if (laneDirections.SelectedTab is null && laneDirections.TabCount > 0) laneDirections.SelectedIndex = 0;
         if (laneDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
         if (laneEditor.Parent != page) page.Controls.Add(laneEditor);
+        if (!page.Visible) page.Visible = true;
         addDirection.SelectedIndex = (int)direction;
         var rows = lanes.Rows.Cast<DataGridViewRow>().ToArray();
         // Show this approach first: the current cell may only move to a visible row, and the current row may
@@ -278,6 +293,7 @@ internal sealed partial class SignalWindow
         if (trafficDirections.SelectedTab is null && trafficDirections.TabCount > 0) trafficDirections.SelectedIndex = 0;
         if (trafficDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
         if (trafficEditor.Parent != page) page.Controls.Add(trafficEditor);
+        if (!page.Visible) page.Visible = true;
         syncingDirections = true;
         try
         {
@@ -310,7 +326,7 @@ internal sealed partial class SignalWindow
             foreach (var field in boundFields.Where(field => field.LanePage == lanePage))
             {
                 var cell = field.Cell(direction);
-                var shown = cell.OwningColumn?.Visible != false && cell.OwningRow?.Visible != false;
+                var shown = field.Always || cell.OwningColumn?.Visible != false && cell.OwningRow?.Visible != false;
                 field.Host.Visible = shown;
                 // Special inputs are editable only while checked on the basic tab (SignalWindow.Specials.cs).
                 field.Editor.Enabled = !cell.ReadOnly && SpecialAllows(field.Label);

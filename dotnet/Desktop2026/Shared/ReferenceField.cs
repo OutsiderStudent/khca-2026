@@ -78,6 +78,11 @@ internal sealed class ReferenceField : TableLayoutPanel
                 }
                 if (editor is UpDownBase numeric) numeric.BorderStyle = BorderStyle.None;
                 unit.ForeColor = DesktopTheme.Muted;
+                // The unit label takes the field's fill too: a disabled field showed "m" or "차로" on a white block
+                // (user report 2026-12-01).
+                void UnitFill() => unit.BackColor = editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+                editor.EnabledChanged += (_, _) => UnitFill();
+                UnitFill();
             }
             editor.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             editor.Dock = DockStyle.None;
