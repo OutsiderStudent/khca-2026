@@ -201,6 +201,7 @@ internal sealed class SignalPlanSketch : Control
         }
         foreach (var (source, plan) in turns) DrawChannelizedTurn(graphics, legs[source], plan);
         for (var i = 0; i < legs.Length; i++) DrawRoad(graphics, legs[i], entryJoins[i], exitJoins[i]);
+        foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward);
         foreach (var leg in legs) DrawBadge(graphics, leg);
@@ -627,16 +628,23 @@ internal sealed class SignalPlanSketch : Control
                 graphics.FillRectangle(zebra, x, near - band * 0.95f, bar, band * 0.85f);
         }
         graphics.Restore(state);
-        if (band > 0 && arm.LaneWidth >= 6)
-        {
-            // The length beside the outer kerb of the receiving side.
-            var label = $"횡단 {crosswalk:0.#}m";
-            var at = arm.Map(arm.OutboundWidth + arm.LaneWidth * 0.3f, arm.Junction + band * 0.5f);
-            using var small = new Font(Font.FontFamily, Math.Max(6.5f, Font.SizeInPoints * 0.8f));
-            var size = graphics.MeasureString(label, small);
-            using var ink = new SolidBrush(Color.FromArgb(60, 64, 72));
-            graphics.DrawString(label, small, ink, at.X - size.Width / 2, at.Y - size.Height / 2);
-        }
+    }
+
+    // The crosswalk length on a small tag beside the receiving side, after every road is drawn so no leg covers it.
+    private void DrawCrosswalkLabel(Graphics graphics, Leg leg)
+    {
+        var crosswalk = Crosswalk?.Invoke(leg.Direction) ?? 0;
+        if (crosswalk <= 0) return;
+        var arm = leg.Arm;
+        var label = $"횡단보도 {crosswalk:0.#}m";
+        using var small = new Font(Font.FontFamily, Math.Max(6.5f, Font.SizeInPoints * 0.82f));
+        var size = graphics.MeasureString(label, small);
+        var at = arm.Map(arm.OutboundWidth + arm.LaneWidth * 0.4f + size.Height, arm.Junction + arm.LaneWidth * 0.6f);
+        var box = new RectangleF(at.X - size.Width / 2 - 3, at.Y - size.Height / 2 - 1, size.Width + 6, size.Height + 2);
+        using var fill = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
+        graphics.FillRectangle(fill, box);
+        using var ink = new SolidBrush(Color.FromArgb(60, 64, 72));
+        graphics.DrawString(label, small, ink, box.X + 3, box.Y + 1);
     }
 
     // A lane marking in a leg's local coordinates (traffic towards larger y): the marking image
