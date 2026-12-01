@@ -3,8 +3,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class ArterialWindow : Form
+internal sealed class ArterialWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => false;
+
     private readonly TextBox name = new() { Width = 165, AccessibleName = "도로명" };
     private readonly TextBox startPoint = new() { Width = 115, AccessibleName = "분석 시점" };
     private readonly TextBox endPoint = new() { Width = 115, AccessibleName = "분석 종점" };

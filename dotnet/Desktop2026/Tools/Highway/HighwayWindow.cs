@@ -4,8 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class HighwayWindow : Form
+internal sealed class HighwayWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => dirty;
+
     private readonly AnalysisWindows windows;
     private readonly TextBox name = new() { MaxLength = 300 };
     private readonly TextBox route = new(), routeNumber = new(), direction = new(), start = new(), end = new();

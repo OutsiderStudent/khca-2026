@@ -4,8 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class WeavingWindow : Form
+internal sealed class WeavingWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => dirty;
+
     private readonly AnalysisWindows windows;
     private readonly TextBox name = new() { MaxLength = 300 };
     private readonly ComboBox facility = Select("본선–연결로", "연결로–연결로"), mode = Select("운영분석", "길이 설계");

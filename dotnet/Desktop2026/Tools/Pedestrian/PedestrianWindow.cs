@@ -3,8 +3,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class PedestrianWindow : Form
+internal sealed class PedestrianWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => false;
+
     private readonly TextBox name = new() { Width = 240 };
     private readonly ComboBox facility = Choice("보행자도로", "계단", "대기공간");
     private readonly ComboBox mode = Choice("운영 분석", "계획·설계 분석");

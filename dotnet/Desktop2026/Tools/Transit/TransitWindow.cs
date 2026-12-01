@@ -3,8 +3,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class TransitWindow : Form
+internal sealed class TransitWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => false;
+
     private static readonly string[] Buses = ["입석형", "좌석형", "순환형"];
     private static readonly string[] DwellModes = ["정류장 자료", "첨두시 평균", "직접 입력"];
     private static readonly string[] StandeeModes = ["자동", "있음", "없음"];
