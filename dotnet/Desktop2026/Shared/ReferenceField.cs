@@ -34,8 +34,13 @@ internal sealed class ReferenceField : TableLayoutPanel
         SetLabel(label);
     }
 
+    // The label as given ("폭 (m)") and the editor, for the generic analysis sheet (GenericAnalysisSheet).
+    internal string FullLabel { get; private set; } = "";
+    internal Control EditorControl => editor;
+
     internal void SetLabel(string label)
     {
+        FullLabel = label;
         var start = label.LastIndexOf(" (", StringComparison.Ordinal);
         var unit = start >= 0 && label.EndsWith(')') ? label[(start + 2)..^1] : "";
         if (!Units.Contains(unit)) unit = "";

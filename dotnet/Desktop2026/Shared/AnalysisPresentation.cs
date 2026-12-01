@@ -134,7 +134,7 @@ internal sealed class ResultSidebar : Panel
     private readonly LosBadge badge = new();
     private readonly FlowLayoutPanel grades = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
     private readonly TableLayoutPanel metrics = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-    private readonly RoundedButton export = new() { Text = "결과 CSV 내보내기", AutoSize = true };
+    private readonly RoundedButton export = new() { Text = "분석지 내보내기", AutoSize = true };
     // One card per open analysis of the tool, in tab order (user decision 2026-12-01), then the files of a batch run.
     private readonly FlowLayoutPanel list = new() { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
     private string listSignature = "";
