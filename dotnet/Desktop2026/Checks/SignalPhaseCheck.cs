@@ -179,6 +179,7 @@ internal static class SignalPhaseCheck
             Check(LanesOf(SignalDirection.Southbound) == 0, $"평면도 접근로 삭제 → SB 차로 {LanesOf(SignalDirection.Southbound)}");
             Raise("LaneAddRequested", SignalDirection.Southbound);
             Pump();
+            var fourLegStages = ((SignalInput)Call("ReadInput")!).Stages.Count;
             // "+ SEB": the four-leg plan becomes a 5-leg plan with one more leg (message answered OK).
             var previousAnswer = AppMessage.Automatic;
             AppMessage.Automatic = (_, _) => DialogResult.OK;
@@ -196,6 +197,20 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("importedPage");
             Pump();
             Save(window, folder, "phase-0-diagonal-seb-1280");
+            // Removing the diagonal leg again returns to the 4-leg input with its phases (user request 2026-12-01), and
+            // adding it once more gives the same 5-leg plan.
+            var sebPlan = Field<SignalPlanSketch>("fiveSketch");
+            var sebDirection = diagonal.FiveLegGeometry!.Legs.Single(leg => leg.Clock == 10).Direction;
+            ((Delegate?)typeof(SignalPlanSketch).GetField("ApproachRemoveRequested", Private)!.GetValue(sebPlan))?.DynamicInvoke(sebDirection);
+            Pump();
+            var backToFour = (SignalInput)Call("ReadInput")!;
+            Check(backToFour.FiveLegGeometry is null && backToFour.Stages.Count == fourLegStages && backToFour.Approaches.Count == 4,
+                $"SEB 삭제 → {backToFour.Approaches.Count}지 · 현시 {backToFour.Stages.Count}개 (추가 전 {fourLegStages}개)");
+            Raise("DiagonalAddRequested", 10);
+            Pump();
+            foreach (var row in Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().Where(row => Cell(row, 2) is "" or "—"))
+                row.Cells[2].Value = "직";
+            Pump();
             // "+ SWB" on the 5-leg plan makes it 6-leg; no diagonal is offered beyond 6 legs. The new SEB lane is unmarked:
             // mark it first (a 5·6-leg file is read only with every lane marked).
             foreach (var row in Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().Where(row => Cell(row, 2) is "" or "—"))
