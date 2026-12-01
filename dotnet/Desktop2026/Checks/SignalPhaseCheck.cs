@@ -51,7 +51,39 @@ internal static class SignalPhaseCheck
             int LanesOf(SignalDirection direction) => lanesGrid.Rows.Cast<DataGridViewRow>().Count(row => Equals(row.Tag, direction));
             void Raise(string name, params object[] args) =>
                 ((Delegate?)typeof(SignalPlanSketch).GetField(name, Private)!.GetValue(sketch))?.DynamicInvoke(args);
-            Check(new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound }.All(direction => LanesOf(direction) == 3), "새 분석 4지 · 접근로마다 3차로");
+            // New analysis: four legs without lanes (user decision 2026-12-01), each with its tab; lanes are added on the plan.
+            var blankLegs = (Dictionary<SignalDirection, SignalTurn[]>)Call("Geometry")!;
+            var laneTabCount = Field<TabControl>("laneDirections").TabCount;
+            Check(blankLegs.Count == 4 && blankLegs.Values.All(turns => turns.Length == 0) && lanesGrid.Rows.Count == 0 && laneTabCount == 4,
+                $"새 분석 · 접근로 {blankLegs.Count}개, 차로 {lanesGrid.Rows.Count}개, 방향 탭 {laneTabCount}개");
+            // Special inputs start unchecked: their fields are read-only until checked on the basic tab.
+            var specialChecks = Field<Dictionary<string, CheckBox>>("specialChecks");
+            var boundList = (System.Collections.IList)typeof(SignalWindow).GetField("boundFields", Private)!.GetValue(window)!;
+            Control Editor(string label) => (Control)boundList.Cast<object>().Single(field => (string)field.GetType().GetProperty("Label")!.GetValue(field)! == label)
+                .GetType().GetProperty("Editor")!.GetValue(boundList.Cast<object>().Single(field => (string)field.GetType().GetProperty("Label")!.GetValue(field)! == label))!;
+            tabs.SelectedTab = Field<TabPage>("trafficPage");
+            Pump();
+            var arrivalBefore = Editor("녹색신호 도착률").Enabled;
+            specialChecks["녹색신호 도착률"].Checked = true;
+            Pump();
+            var arrivalAfter = Editor("녹색신호 도착률").Enabled;
+            specialChecks["녹색신호 도착률"].Checked = false;
+            Pump();
+            Check(specialChecks.Count == 9 && specialChecks.Values.All(c => !c.Checked || c.Tag is "녹색신호 도착률") && !arrivalBefore && arrivalAfter && !Editor("녹색신호 도착률").Enabled,
+                $"특수 입력 {specialChecks.Count}개 · 도착률 입력 꺼짐 {!arrivalBefore} → 체크 후 켜짐 {arrivalAfter} → 해제 후 꺼짐 {!Editor("녹색신호 도착률").Enabled}");
+            tabs.SelectedTab = Field<TabPage>("inputPage");
+            Pump();
+            Save(window, folder, "phase-0-new-basic-1280");
+            tabs.SelectedTab = Field<TabPage>("lanePage");
+            Pump();
+            Save(window, folder, "phase-0-new-blank-1280");
+            Raise("LaneAddRequested", SignalDirection.Southbound);
+            Pump();
+            Check(LanesOf(SignalDirection.Southbound) == 1, $"빈 SB 접근로 + → 차로 {LanesOf(SignalDirection.Southbound)}");
+            typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
+            typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
+            Pump();
+            Check(new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound }.All(direction => LanesOf(direction) == 3), "4지 3차로 시작값 불러오기 · 접근로마다 3차로");
             var lanesBefore = LanesOf(SignalDirection.Eastbound);
             using (var shown = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
                 .Invoke(window, [SignalDirection.Northbound, 1, true])!)

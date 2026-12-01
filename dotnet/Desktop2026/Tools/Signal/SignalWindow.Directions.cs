@@ -22,7 +22,7 @@ internal sealed partial class SignalWindow
     private bool syncingDirections;
 
     // A field of one approach, stored in a cell of one of the tables.
-    private sealed record BoundField(Control Editor, ReferenceField Host, Func<SignalDirection, DataGridViewCell> Cell, bool LanePage);
+    private sealed record BoundField(Control Editor, ReferenceField Host, Func<SignalDirection, DataGridViewCell> Cell, bool LanePage, string Label);
 
     private SignalDirection? LaneTabDirection => laneDirections.SelectedTab?.Tag as SignalDirection?;
     private SignalDirection? TrafficTabDirection => trafficDirections.SelectedTab?.Tag as SignalDirection?;
@@ -178,7 +178,7 @@ internal sealed partial class SignalWindow
             Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(parent, 196), 0), Margin = new Padding(0, 0, 12, 8),
         };
         if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
-        var field = new BoundField(editor, host, cell, lanePage);
+        var field = new BoundField(editor, host, cell, lanePage, label);
         void Store()
         {
             var direction = lanePage ? LaneTabDirection : TrafficTabDirection;
@@ -312,7 +312,8 @@ internal sealed partial class SignalWindow
                 var cell = field.Cell(direction);
                 var shown = cell.OwningColumn?.Visible != false && cell.OwningRow?.Visible != false;
                 field.Host.Visible = shown;
-                field.Editor.Enabled = !cell.ReadOnly;
+                // Special inputs are editable only while checked on the basic tab (SignalWindow.Specials.cs).
+                field.Editor.Enabled = !cell.ReadOnly && SpecialAllows(field.Label);
                 var value = cell.Value?.ToString() ?? "";
                 if (field.Editor is ComboBox combo && cell is DataGridViewComboBoxCell choices)
                 {

@@ -154,7 +154,7 @@ internal sealed partial class SignalWindow : Form
                 SetStatus(string.Join(" · ", messages));
             }
         });
-        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.FourLegBlank(), null); }),
+        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.FourLegBlank(lanes: false), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             new ToolStripSeparator(), examples, run,
             optimizeButton, exportKhcs, sheetExport, export]);
@@ -264,7 +264,7 @@ internal sealed partial class SignalWindow : Form
             if (phases.CurrentRow?.Index != index && phases.EndEdit())
                 phases.CurrentCell = phases[1, index];
         };
-        LoadInput(SignalExamples.FourLegBlank(), null);
+        LoadInput(SignalExamples.FourLegBlank(lanes: false), null);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 
@@ -289,6 +289,41 @@ internal sealed partial class SignalWindow : Form
         fields.SetColumnSpan(survey, 3);
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
+        // Special inputs above the analysis order (user request 2026-12-01). Each has a check box at the left;
+        // its input fields can be edited only while it is checked (SignalWindow.Specials.cs).
+        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(8, 6, 8, 4) };
+        guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var descriptions = new List<Label>();
+        foreach (var special in Specials)
+        {
+            var check = new CheckBox { AutoSize = true, Margin = new Padding(0, 4, 6, 4), Tag = special.Input, AccessibleName = special.Input };
+            specialChecks[special.Input] = check;
+            check.CheckedChanged += (_, _) => SpecialToggled(special, check);
+            guide.Controls.Add(check);
+            var title = new Label { Text = special.Input, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 6, 16, 4) };
+            title.Click += (_, _) => check.Checked = !check.Checked;
+            guide.Controls.Add(title);
+            var description = new Label { Text = special.When, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Margin = new Padding(0, 6, 0, 4) };
+            descriptions.Add(description);
+            guide.Controls.Add(description);
+        }
+        // The descriptions wrap at the width their column really has. A fixed wrap width wider than the column made
+        // the text wrap again inside a label sized for fewer lines, cutting off its last line (user report 2026-12-01).
+        var wrapping = false;
+        void FitDescriptions()
+        {
+            if (wrapping || guide.GetColumnWidths() is not { Length: 3 } widths) return;
+            var width = Math.Max(DesktopTheme.Px(guide, 160), guide.ClientSize.Width - guide.Padding.Horizontal - widths[0] - widths[1] - 2);
+            if (descriptions.All(label => label.MaximumSize.Width == width)) return;
+            wrapping = true;
+            try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
+            finally { wrapping = false; }
+        }
+        guide.SizeChanged += (_, _) => FitDescriptions();
+        guide.Layout += (_, _) => FitDescriptions();
+        panel.Controls.Add(new RoundedGroupBox { Text = "특수 입력 (체크하면 해당 입력값을 쓸 수 있습니다)", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } });
         // Analysis order and when the special inputs are needed (user request 2026-11-30).
         var flow = new AnalysisFlowChart(
             ("기본 정보", "분석기간·출발손실·진입연장"),
@@ -298,43 +333,6 @@ internal sealed partial class SignalWindow : Form
             ("분석 실행", "F5"),
             ("분석 결과", "용량·평균접근지체·서비스수준"));
         panel.Controls.Add(new RoundedGroupBox { Text = "분석 순서", Dock = DockStyle.Top, AutoSize = true, Controls = { flow } });
-        (string Input, string When)[] special = [
-            ("우회전 보행녹색 시작·지속시간", "적색 우회전이 허용된 접근로. 적색신호 중 보행녹색에는 우회전이 진입할 수 없어 보행녹색 전·후 적색시간에만 진입합니다(2.5.4)."),
-            ("우회전 전용신호", "우회전 신호등이 있는 접근로. ‘우회전 운영’을 전용신호로 고르고 현시에서 우회전 녹색에 ‘우’를 지정합니다."),
-            ("유턴 교통량·허용 신호", "1차로를 ‘유’ 또는 ‘유·좌’로 지정한 접근로. 좌회전시·보행신호시 유턴 허용과 유턴구간 길이를 입력합니다(부록 C)."),
-            ("비보호·보호·비보호 겸용 좌회전", "비보호 좌회전 허용 표지가 있는 접근로. 겸용은 보호 좌회전 녹색 뒤 비보호로 진행합니다(부록 D)."),
-            ("초기대기행렬", "분석기간 시작 때 정지선에 대기행렬이 남아 있는 차로. 차로별 승용차 환산 대수를 입력합니다."),
-            ("녹색신호 도착률", "연동 등으로 도착이 균일하지 않은 접근로. 관측한 녹색신호 중 도착 비율(0~1)을 입력하고, 공란이면 균일도착입니다."),
-            ("상류 포화도", "상류 교차로의 포화도로 주기간 수요변동을 반영할 때(0~1). 공란이면 접근로 포화도를 씁니다."),
-            ("대향진출로 곡선반경·차로 수", "좌회전 곡선반경이 작아 좌회전 포화차두시간이 커지는 접근로. 반경 0이면 대향진출로 차로 수를 적용합니다."),
-            ("우회전 부가차로·교통섬 대기공간", "직·우 공용차로 우측에 도류화시설이 있는 접근로(표 8-22)."),
-        ];
-        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 6, 8, 4) };
-        guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var descriptions = new List<Label>();
-        foreach (var (input, when) in special)
-        {
-            guide.Controls.Add(new Label { Text = input, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 4, 16, 4) });
-            var description = new Label { Text = when, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Margin = new Padding(0, 4, 0, 4) };
-            descriptions.Add(description);
-            guide.Controls.Add(description);
-        }
-        // The descriptions wrap at the width their column really has. A fixed wrap width wider than the column made
-        // the text wrap again inside a label sized for fewer lines, cutting off its last line (user report 2026-12-01).
-        var wrapping = false;
-        void FitDescriptions()
-        {
-            if (wrapping || guide.ColumnCount < 2 || guide.GetColumnWidths() is not { Length: 2 } widths) return;
-            var width = Math.Max(DesktopTheme.Px(guide, 160), guide.ClientSize.Width - guide.Padding.Horizontal - widths[0] - 2);
-            if (descriptions.All(label => label.MaximumSize.Width == width)) return;
-            wrapping = true;
-            try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
-            finally { wrapping = false; }
-        }
-        guide.SizeChanged += (_, _) => FitDescriptions();
-        guide.Layout += (_, _) => FitDescriptions();
-        panel.Controls.Add(new RoundedGroupBox { Text = "특수 입력이 필요한 경우", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } });
         return panel;
     }
 
@@ -560,6 +558,7 @@ internal sealed partial class SignalWindow : Form
         try
         {
             lanes.CurrentCell = null;
+            emptyLegs.Remove(direction);
             foreach (var row in lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ToArray())
                 lanes.Rows.Remove(row);
         }
@@ -572,7 +571,12 @@ internal sealed partial class SignalWindow : Form
     {
         if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
         var current = ReadInput();
-        if (current.Approaches.Count != 4) return;
+        if (current.Approaches.Count != 4)
+        {
+            AppMessage.Show(this, "대각선 접근로는 네 접근로에 모두 차로를 넣은 뒤 추가할 수 있습니다.", "접근로 추가",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         var label = SignalPlanSketch.DiagonalLabel(clock);
         if (AppMessage.Show(this, $"{label} 접근로를 더해 5지 교차로로 바꿉니다.\n네 접근로의 차로와 교통량은 유지하고, 현시는 접근로별 단독현시로 다시 만듭니다.",
                 "5지 교차로로 바꾸기", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
@@ -674,9 +678,18 @@ internal sealed partial class SignalWindow : Form
         return index;
     }
 
-    private Dictionary<SignalDirection, SignalTurn[]> Geometry() => lanes.Rows.Cast<DataGridViewRow>()
-        .Where(r => r.Tag is SignalDirection).GroupBy(r => (SignalDirection)r.Tag!)
-        .ToDictionary(g => g.Key, g => g.Select(r => Turn(r, 2)).ToArray());
+    // Approaches of a new analysis start without lanes (user decision 2026-12-01): they keep their tab and their
+    // "+" on the plan until lanes are added. An approach whose lanes were all deleted leaves the plan as before.
+    private readonly HashSet<SignalDirection> emptyLegs = [];
+
+    private Dictionary<SignalDirection, SignalTurn[]> Geometry()
+    {
+        var geometry = lanes.Rows.Cast<DataGridViewRow>()
+            .Where(r => r.Tag is SignalDirection).GroupBy(r => (SignalDirection)r.Tag!)
+            .ToDictionary(g => g.Key, g => g.Select(r => Turn(r, 2)).ToArray());
+        foreach (var direction in emptyLegs) geometry.TryAdd(direction, []);
+        return geometry;
+    }
 
     private string LeftMode(SignalDirection direction) => Cell(traffic.Rows[(int)direction], LeftModeColumn);
     private bool PreviewPermissiveLeft(SignalDirection direction) =>
@@ -1130,6 +1143,8 @@ internal sealed partial class SignalWindow : Form
                 foreach (var page in new[] { lanePage, phasePage, trafficPage }) tabs.TabPages.Insert(tabs.TabPages.Count - 1, page);
             }
             legacyBusApproaches = input.Approaches.Where(a => a.LegacyRightBusLane).Select(a => a.Direction).ToHashSet();
+            emptyLegs.Clear();
+            emptyLegs.UnionWith(input.Approaches.Where(a => a.Lanes.Count == 0).Select(a => a.Direction));
             lanes.Rows.Clear();
             phases.Rows.Clear();
             foreach (var direction in Directions)
@@ -1182,6 +1197,7 @@ internal sealed partial class SignalWindow : Form
             }
             foreach (var stage in input.Stages) AddStage(stage);
             RefreshViews();
+            LoadSpecials(input);
             path = file;
             dirty = false;
             ClearResult();
