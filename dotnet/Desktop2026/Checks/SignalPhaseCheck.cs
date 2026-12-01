@@ -194,6 +194,9 @@ internal static class SignalPhaseCheck
             ((Delegate?)typeof(SignalPlanSketch).GetField("DiagonalAddRequested", Private)!.GetValue(fivePlan))?.DynamicInvoke(2);
             Pump();
             AppMessage.Automatic = previousAnswer;
+            foreach (var row in Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().Where(row => Cell(row, 2) is "" or "—"))
+                row.Cells[2].Value = "직";
+            Pump();
             var sixLegs = (SignalInput)Call("ReadInput")!;
             Check(sixLegs.FiveLegGeometry?.Legs.Count == 6 && sixLegs.FiveLegGeometry.Legs.Any(leg => leg.Clock == 2) &&
                     sixLegs.Approaches.Single(a => a.Direction == SignalDirection.Eastbound).Lanes.Count == 3,
