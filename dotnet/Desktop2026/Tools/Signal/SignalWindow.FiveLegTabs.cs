@@ -10,7 +10,7 @@ internal sealed partial class SignalWindow
 {
     private readonly TabPage fivePhasePage = new("현시 시간·이동"), fiveTrafficPage = new("교통량·기타");
     private TabControl? fiveLegTabs, fiveTrafficTabs;
-    private readonly List<(Control Editor, ReferenceField Host, Func<DataGridView> Grid, int Column, bool LanePage)> fiveFields = [];
+    private readonly List<(Control Editor, ReferenceField Host, Func<DataGridView> Grid, int Column, bool LanePage, string Label)> fiveFields = [];
     private DataGridView? fiveVolumeMatrix;
     private bool syncingFive;
 
@@ -63,6 +63,7 @@ internal sealed partial class SignalWindow
         BindFive(roadFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
         BindFive(roadFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
         BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true);
+        BindFive(roadFields, "횡단보도 길이 (m)", () => fiveRoads, FiveCrosswalkColumn, true);
         fiveLanes.Columns[0].Visible = false;
         fiveLanes.Dock = DockStyle.Top;
         void FitLanes() => fiveLanes.Height = fiveLanes.ColumnHeadersHeight + Math.Max(fiveLanes.RowTemplate.Height,
@@ -242,7 +243,7 @@ internal sealed partial class SignalWindow
             case ComboBox combo: combo.SelectedIndexChanged += (_, _) => Store(); break;
             default: editor.TextChanged += (_, _) => Store(); break;
         }
-        fiveFields.Add((editor, host, grid, column, lanePage));
+        fiveFields.Add((editor, host, grid, column, lanePage, label));
         parent.Controls.Add(host);
     }
 
@@ -251,12 +252,13 @@ internal sealed partial class SignalWindow
         syncingFive = true;
         try
         {
-            foreach (var (editor, host, grid, column, page) in fiveFields.Where(field => field.LanePage == lanePage))
+            foreach (var (editor, host, grid, column, page, label) in fiveFields.Where(field => field.LanePage == lanePage))
             {
                 if (LegRow(grid(), id) is not { } row) continue;
                 var cell = row.Cells[column];
                 host.Visible = grid().Columns[column].Visible;
-                editor.Enabled = !cell.ReadOnly;
+                // Special inputs are editable only while checked on the basic tab (user decision 2026-12-01: 5·6지 too).
+                editor.Enabled = !cell.ReadOnly && SpecialAllows(label);
                 switch (editor)
                 {
                     case CheckBox check:

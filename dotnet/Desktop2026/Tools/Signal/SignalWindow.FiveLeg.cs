@@ -16,6 +16,7 @@ internal sealed partial class SignalWindow
     private const string FiveMainWithRightMode = "보호 좌·직 및 전용 우회전";
     private const int FiveLaneQueueColumn = 7;
     private const int FiveBranchQueueColumn = 8;
+    private const int FiveCrosswalkColumn = 21;
     private const string BranchDemandNote = "KHCS 베타는 파일을 열 때 기종점 기록이 아닌 집계 교통량을 사용합니다.";
     private DataGridView fiveRoads = null!, fiveLanes = null!, fiveVolumes = null!, fivePhases = null!;
     private DataGridView fiveOd = null!;
@@ -88,6 +89,9 @@ internal sealed partial class SignalWindow
         fiveRoads.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "진출 허용" });
         fiveRoads.Columns[^1].DisplayIndex = 4;
         fiveRoads.Columns[^1].HeaderCell.ToolTipText = "진출을 끄면 그 방향으로 나가는 이동류를 계산에서 제외합니다.";
+        Column(fiveRoads, "횡단보도 길이 (m)");
+        fiveRoads.Columns[FiveCrosswalkColumn].HeaderCell.ToolTipText =
+            "이 갈래를 가로지르는 횡단보도 길이입니다. 평면도에 그리고, 보행신호 조사값이 없을 때 보행녹색(7초 + 길이/보행속도)을 정합니다.";
         fiveVolumes = InputGrid("접근로", "좌회전 승용차 (대/시)", "좌회전 화물차 (대/시)", "직진 승용차 (대/시)",
             "직진 화물차 (대/시)", "우회전 승용차 (대/시)", "우회전 화물차 (대/시)");
         fiveVolumes.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "분기별 분석" });
@@ -155,7 +159,8 @@ internal sealed partial class SignalWindow
                 rightGeometry?.IslandMetres ?? a.KhcsExclusiveRightStorage?.IslandMetres ?? 0,
                 rightGeometry is { IslandMetres: > 0 } || a.KhcsExclusiveRightStorage is { HasIsland: true },
                 rightGeometry?.AuxiliaryLaneMetres, rightGeometry?.AuxiliaryLaneWidth,
-                rightGeometry?.AuxiliaryLaneMetres is null ? null : rightGeometry.AuxiliaryInitialQueue, leg.HasEntry, leg.HasExit)].Tag = leg.Id;
+                rightGeometry?.AuxiliaryLaneMetres is null ? null : rightGeometry.AuxiliaryInitialQueue, leg.HasEntry, leg.HasExit,
+                a.CrosswalkMetres > 0 ? F(a.CrosswalkMetres) : "")].Tag = leg.Id;
             fiveVolumes.Rows[fiveVolumes.Rows.Add(LegLabel(leg.Id), a.Left.Cars, a.Left.Heavy, a.Through.Cars, a.Through.Heavy,
                 a.Right.Cars, a.Right.Heavy, a.BranchDemand is not null,
                 a.BranchDemand?.Left.Cars ?? 0, a.BranchDemand?.Left.Heavy ?? 0,
@@ -257,6 +262,8 @@ internal sealed partial class SignalWindow
         }));
 
         fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 300 };
+        fiveSketch.Crosswalk = FiveCrosswalk;
+        fiveSketch.CrosswalkEditRequested += direction => Guard(() => EditFiveCrosswalk(direction));
         if (geometry.Legs.Count == 5) fiveSketch.DiagonalAddRequested += clock => Guard(() => AddFiveLegDiagonal(clock));
         fivePhaseSketch = new SignalPlanSketch(FiveSketchGeometry, FivePreview, legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { Dock = DockStyle.Top, Height = 260, ShowGuidePaths = true };
@@ -578,6 +585,7 @@ internal sealed partial class SignalWindow
             for (var column = 2; column <= 4; column++)
                 if (TryTime(row, column, out var time) && time >= 0) seconds += time;
         refreshFiveBoard?.Invoke();
+        EstimateFiveCrossingGreens();
         fiveCycle.Text = $"접근로별 단독현시 · 사용 {fivePhases.Rows.Count}현시 · 전체 주기 {F(seconds)}초\n분기 시작은 본 현시의 녹색 시작을 기준으로 입력하세요. 구간이 여러 개면 시작과 녹색시간을 각각 /로 구분하세요.\n분기 전용 현시가 있으면 본 현시의 분기 녹색은 입력한 경우에만 사용합니다. 현시 변경 후 보행녹색을 확인하세요.";
         if (fivePhases.CurrentRow is { } selectedPhase && FiveBranchOnly(selectedPhase) != SignalThroughRoutes.None)
         {
@@ -731,6 +739,7 @@ internal sealed partial class SignalWindow
                 UnassignedInitialQueue = RemainingQueue(original.Direction, laneInput),
                 Lanes = laneInput, Left = Demand(1, 12), Through = Demand(3, 13), Right = Demand(5, 14),
                 BranchDemand = analyzeBranches ? new(branchLeft, branchRight) : null,
+                CrosswalkMetres = Cell(row, FiveCrosswalkColumn).Length == 0 ? 0 : Value(row, FiveCrosswalkColumn),
             };
         }).ToArray();
         var assigned = fivePhases.Rows.Cast<DataGridViewRow>().Select(row => legs.SingleOrDefault(leg => LegLabel(leg.Id) == Cell(row, 1))

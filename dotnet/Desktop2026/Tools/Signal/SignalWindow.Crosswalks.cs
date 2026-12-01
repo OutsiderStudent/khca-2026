@@ -83,4 +83,56 @@ internal sealed partial class SignalWindow
             return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.length.Text : null;
         }
     }
+
+    // 5·6 legs: the road row of the leg drawn for a direction.
+    private DataGridViewRow? FiveRoadRow(SignalDirection direction) => fiveRoads?.Rows.Cast<DataGridViewRow>()
+        .FirstOrDefault(row => FiveClock(row) is var clock and >= 0 && SignalFiveLegGeometry.DirectionAt(clock) == direction);
+
+    private double FiveCrosswalk(SignalDirection direction) => FiveRoadRow(direction) is { } row &&
+        double.TryParse(Cell(row, FiveCrosswalkColumn), NumberStyles.Float, CultureInfo.CurrentCulture, out var length) &&
+        double.IsFinite(length) && length > 0 ? length : 0;
+
+    private void EditFiveCrosswalk(SignalDirection direction)
+    {
+        if (FiveRoadRow(direction) is not { } row) return;
+        var cell = row.Cells[FiveCrosswalkColumn];
+        var current = Convert.ToString(cell.Value, CultureInfo.CurrentCulture) ?? "";
+        var name = Cell(row, 1).Length > 0 ? Cell(row, 1) : SignalDrawingMap.DirectionLabel(direction);
+        var answer = CrosswalkAnswer is { } automatic ? automatic(current) : CrosswalkDialog.Ask(this, name, current);
+        if (answer is null) return;
+        var text = answer.Trim();
+        if (text.Length > 0 && (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var length) || length is < 0 or > 200))
+            throw new InvalidDataException("횡단보도 길이는 0~200 m로 입력하세요. 비우면 횡단보도가 없습니다.");
+        cell.Value = text == "0" ? "" : text;
+        fiveSketch.Invalidate();
+        SetStatus(text.Length == 0 || text == "0" ? $"{name} 횡단보도 지움" : $"{name} 횡단보도 {text} m");
+    }
+
+    // 5·6 legs: each approach's own crosswalk, green from the first phase after its green in which another leg's through runs.
+    private bool estimatingFive;
+
+    private void EstimateFiveCrossingGreens()
+    {
+        if (fiveLegTemplate is null || loadingFile || estimatingFive) return;
+        if (specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked != false) return;
+        SignalInput input;
+        try { input = ReadFiveLegInput(); }
+        catch (Exception error) when (error is InvalidDataException or FormatException or ArgumentException or InvalidOperationException) { return; }
+        var speed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : (double?)null;
+        estimatingFive = true;
+        try
+        {
+            foreach (var approach in input.Approaches)
+            {
+                var direction = approach.Direction;
+                if (FiveRoadRow(direction) is not { } row ||
+                    SignalCrosswalk.EstimatedGreen(input.Stages, direction, approach.CrosswalkMetres, speed,
+                        stage => stage.Permissions.Any(p => p.Direction != direction && p.Turns.HasFlag(SignalTurn.Through))) is not { } green)
+                    continue;
+                if (Cell(row, 7) != F(green.Start)) row.Cells[7].Value = F(green.Start);
+                if (Cell(row, 8) != F(green.Duration)) row.Cells[8].Value = F(green.Duration);
+            }
+        }
+        finally { estimatingFive = false; }
+    }
 }

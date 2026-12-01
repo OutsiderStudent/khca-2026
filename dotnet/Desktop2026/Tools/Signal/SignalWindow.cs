@@ -1156,6 +1156,7 @@ internal sealed partial class SignalWindow : Form
             if (fiveLegTemplate is not null)
             {
                 ShowFiveLegInput(input);
+                LoadSpecials(input);
                 path = file;
                 dirty = false;
                 ClearResult();

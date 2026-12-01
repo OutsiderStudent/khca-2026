@@ -15,7 +15,7 @@ internal sealed partial class SignalWindow
         new("보행녹색 시작·지속시간 (우회전·유턴)", "접근로 횡단보도의 보행녹색. 적색 우회전은 보행녹색 전·후 적색시간에만, 적색 유턴은 보행녹색에 진입합니다(표 8-10). 조사값이 없어 체크하지 않으면 횡단보도 길이로 7초 + 길이/보행속도를 적용하고, 교차 방향 직진 녹색과 함께 시작합니다.",
             ["우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)"], [], _ => false),
         new("우회전 전용신호·적색 우회전 금지", "우회전 신호등이 있거나 적색 우회전이 금지된 접근로. ‘우회전 운영’을 고르고, 전용신호는 현시에서 우회전 녹색에 ‘우’를 지정합니다.",
-            ["우회전 운영", "KHCS 우회전 녹색 (초)"], [], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
+            ["우회전 운영", "KHCS 우회전 녹색 (초)", "우회전 통행 방법"], [], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
         new("유턴 교통량·허용 신호", "1차로를 ‘유’ 또는 ‘유·좌’로 지정한 접근로. 좌회전시·보행신호시 유턴 허용과 유턴구간 길이를 입력합니다(부록 C).",
             ["유턴 허용 신호", "유턴 허용구간 길이 (m)", "유턴 부가차로 길이 (m)"], [],
             a => a.UTurnTiming is not null || a.DedicatedUTurnSignal),
@@ -29,9 +29,9 @@ internal sealed partial class SignalWindow
         new("상류 포화도", "상류 교차로의 포화도로 주기간 수요변동을 반영할 때(0~1). 공란이면 접근로 포화도를 씁니다.",
             ["상류 포화도"], [], a => a.UpstreamSaturation.HasValue),
         new("대향진출로 곡선반경·차로 수", "좌회전 곡선반경이 작아 좌회전 포화차두시간이 커지는 접근로. 반경 0이면 대향진출로 차로 수를 적용합니다.",
-            ["대향진출로 곡선반경 (m)", "대향진출로 차로 수 (차로)"], [], a => a.LeftRadius > 0 || a.OpposingLanes != 2),
+            ["대향진출로 곡선반경 (m)", "대향진출로 차로 수 (차로)", "좌회전 곡선반경 (m)", "대향 차로 수 (차로)"], [], a => a.LeftRadius > 0 || a.OpposingLanes != 2),
         new("우회전 부가차로·교통섬 대기공간", "직·우 공용차로 우측에 도류화시설이 있는 접근로(표 8-22).",
-            ["우회전 부가차로 길이 (m)", "우회전 부가차로 폭 (m)", "교통섬 대기공간 길이 (m)"], [],
+            ["우회전 부가차로 길이 (m)", "우회전 부가차로 폭 (m)", "교통섬 대기공간 길이 (m)", "우회전 대기공간 (m)", "교통섬", "교통섬 대기공간 (m)"], [],
             a => a.RightTiming?.Geometry is { } g && (g.AuxiliaryMetres > 0 || g.IslandMetres > 0) || a.RightTiming?.StorageMetres > 0),
     ];
 
@@ -39,18 +39,25 @@ internal sealed partial class SignalWindow
     private bool settingSpecials;
 
     private bool SpecialAllows(string field) =>
-        fiveLegTemplate is not null || Specials.FirstOrDefault(s => s.Fields.Contains(field)) is not { } special ||
+        Specials.FirstOrDefault(s => s.Fields.Contains(field)) is not { } special ||
         specialChecks.GetValueOrDefault(special.Input)?.Checked != false;
 
     private bool SpecialAllowsLaneColumn(int column) =>
-        fiveLegTemplate is not null || Specials.FirstOrDefault(s => s.LaneColumns.Contains(column)) is not { } special ||
+        Specials.FirstOrDefault(s => s.LaneColumns.Contains(column)) is not { } special ||
         specialChecks.GetValueOrDefault(special.Input)?.Checked != false;
+
+    // 5·6 legs: the lane queue columns belong to 초기대기행렬.
+    private bool SpecialAllowsFiveLaneColumn(int column) =>
+        column is not (FiveLaneQueueColumn or FiveBranchQueueColumn) || specialChecks.GetValueOrDefault("초기대기행렬")?.Checked != false;
 
     private bool specialLaneColumnsHooked;
 
     // Lane table columns of a special input (초기대기행렬): no editing and grey text while unchecked.
+    private DataGridView? hookedFiveLanes;
+
     private void HookSpecialLaneColumns()
     {
+        HookFiveSpecialLaneColumns();
         if (specialLaneColumnsHooked) return;
         specialLaneColumnsHooked = true;
         lanes.CellBeginEdit += (_, e) =>
@@ -62,6 +69,23 @@ internal sealed partial class SignalWindow
         lanes.CellFormatting += (_, e) =>
         {
             if (e.CellStyle is not null && !SpecialAllowsLaneColumn(e.ColumnIndex)) e.CellStyle.ForeColor = SystemColors.GrayText;
+        };
+    }
+
+    // The 5·6-leg lane grid is built with the 5·6-leg screens: hooked once per grid.
+    private void HookFiveSpecialLaneColumns()
+    {
+        if (fiveLanes is null || ReferenceEquals(hookedFiveLanes, fiveLanes)) return;
+        hookedFiveLanes = fiveLanes;
+        fiveLanes.CellBeginEdit += (_, e) =>
+        {
+            if (SpecialAllowsFiveLaneColumn(e.ColumnIndex)) return;
+            e.Cancel = true;
+            SetStatus("초기대기행렬은 기본 정보의 특수 입력에서 체크한 뒤 입력하세요.");
+        };
+        fiveLanes.CellFormatting += (_, e) =>
+        {
+            if (e.CellStyle is not null && !SpecialAllowsFiveLaneColumn(e.ColumnIndex)) e.CellStyle.ForeColor = SystemColors.GrayText;
         };
     }
 
@@ -96,12 +120,22 @@ internal sealed partial class SignalWindow
         }
         RefreshSpecialFields();
         // Unchecking the pedestrian greens recomputes them from the crosswalks.
-        if (!check.Checked && special == Specials[0]) Changed();
+        if (!check.Checked && special == Specials[0])
+        {
+            if (fiveLegTemplate is null) Changed();
+            else EstimateFiveCrossingGreens();
+        }
         SetStatus(check.Checked ? $"{special.Input} 입력을 켰습니다." : $"{special.Input} 입력을 껐습니다.");
     }
 
     private void RefreshSpecialFields()
     {
+        if (fiveLegTemplate is not null)
+        {
+            refreshFiveTabs?.Invoke();
+            fiveLanes?.Invalidate();
+            return;
+        }
         if (LaneTabDirection is { } lane) RefreshBoundFields(lane, lanePage: true);
         if (TrafficTabDirection is { } traffic) RefreshBoundFields(traffic, lanePage: false);
         lanes.Invalidate();
@@ -110,8 +144,8 @@ internal sealed partial class SignalWindow
     // Puts the values of an unchecked special input back to the defaults. Returns false if the user keeps them.
     private bool ResetSpecial(Special special)
     {
-        if (fiveLegTemplate is not null) return true;
         if (special == Specials[0]) return true;
+        if (fiveLegTemplate is not null) return ResetFiveSpecial(special);
         var cells = new List<(DataGridViewCell Cell, object? Default)>();
         foreach (var direction in Directions)
         {
@@ -159,6 +193,44 @@ internal sealed partial class SignalWindow
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return false;
         foreach (var (cell, value) in changed) cell.Value = value;
         Changed();
+        return true;
+    }
+
+    // 5·6 legs: the same reset on the road and lane rows.
+    private bool ResetFiveSpecial(Special special)
+    {
+        var cells = new List<(DataGridViewCell Cell, object? Default)>();
+        foreach (DataGridViewRow row in fiveRoads.Rows)
+        {
+            switch (special.Input)
+            {
+                case "우회전 전용신호·적색 우회전 금지":
+                    cells.Add((row.Cells[11], "적색 우회전 허용"));
+                    cells.Add((row.Cells[12], ""));
+                    break;
+                case "녹색신호 도착률": cells.Add((row.Cells[9], "")); break;
+                case "상류 포화도": cells.Add((row.Cells[10], "")); break;
+                case "대향진출로 곡선반경·차로 수":
+                    cells.Add((row.Cells[5], "0"));
+                    cells.Add((row.Cells[6], 2));
+                    break;
+                case "우회전 부가차로·교통섬 대기공간":
+                    foreach (var column in new[] { 13, 14, 16, 17 }) cells.Add((row.Cells[column], column is 13 or 14 ? "0" : ""));
+                    cells.Add((row.Cells[15], false));
+                    break;
+                case "초기대기행렬": cells.Add((row.Cells[18], "")); break;
+            }
+        }
+        if (special.Input == "초기대기행렬")
+            foreach (DataGridViewRow row in fiveLanes.Rows) cells.Add((row.Cells[FiveLaneQueueColumn], "0"));
+        static string Text(object? value) => Convert.ToString(value, System.Globalization.CultureInfo.CurrentCulture) ?? "";
+        static bool Same(string a, string b) => a == b || a.Equals(b, StringComparison.OrdinalIgnoreCase) ||
+            double.TryParse(a, out var x) && double.TryParse(b, out var y) && x == y || a.Length == 0 && b == "0" || a == "0" && b.Length == 0;
+        var changed = cells.Where(item => !item.Cell.ReadOnly && !Same(Text(item.Cell.Value), Text(item.Default))).ToArray();
+        if (changed.Length == 0) return true;
+        if (AppMessage.Show(this, $"‘{special.Input}’에 입력한 값 {changed.Length}개를 기본값으로 되돌립니다.", "특수 입력 끄기",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return false;
+        foreach (var (cell, value) in changed) cell.Value = value;
         return true;
     }
 }

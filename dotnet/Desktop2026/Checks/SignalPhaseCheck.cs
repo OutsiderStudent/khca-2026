@@ -204,6 +204,27 @@ internal static class SignalPhaseCheck
             var sixPlan = Field<SignalPlanSketch>("fiveSketch");
             Check(typeof(SignalPlanSketch).GetField("DiagonalAddRequested", Private)!.GetValue(sixPlan) is null, "6지 평면도에는 대각선 추가 없음");
             Save(window, folder, "phase-0-six-leg-1280");
+            // 5·6 legs: crosswalk from the plan and the estimated pedestrian green of the leg (user decision 2026-12-01).
+            var sixSpecials = Field<Dictionary<string, CheckBox>>("specialChecks");
+            sixSpecials.Values.First().Checked = false;
+            Pump();
+            var keepSixAnswer = SignalWindow.CrosswalkAnswer;
+            SignalWindow.CrosswalkAnswer = _ => "15";
+            ((Delegate?)typeof(SignalPlanSketch).GetField("CrosswalkEditRequested", Private)!.GetValue(sixPlan))?.DynamicInvoke(SignalDirection.Southbound);
+            Pump();
+            SignalWindow.CrosswalkAnswer = keepSixAnswer;
+            Call("Changed");
+            Pump();
+            var sbRoad = (DataGridViewRow?)typeof(SignalWindow).GetMethod("FiveRoadRow", Private)!.Invoke(window, [SignalDirection.Southbound]);
+            var sixRead = (SignalInput)Call("ReadInput")!;
+            Check(sbRoad is not null && Cell(sbRoad, 21) == "15" && Cell(sbRoad, 8) == "22" &&
+                    sixRead.Approaches.Single(a => a.Direction == SignalDirection.Southbound).CrosswalkMetres == 15,
+                $"6지 평면도 횡단보도 SB 15 m → 보행녹색 시작 {(sbRoad is null ? "" : Cell(sbRoad, 7))}초 · 지속 {(sbRoad is null ? "" : Cell(sbRoad, 8))}초 (기대 22)");
+            tabs.SelectedTab = Field<TabPage>("importedPage");
+            Pump();
+            Save(window, folder, "phase-0-six-leg-crosswalk-1280");
+            sixSpecials.Values.First().Checked = true;
+            Pump();
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
             Pump();
