@@ -312,11 +312,28 @@ internal sealed partial class SignalWindow : Form
         var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 6, 8, 4) };
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var descriptions = new List<Label>();
         foreach (var (input, when) in special)
         {
             guide.Controls.Add(new Label { Text = input, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 4, 16, 4) });
-            guide.Controls.Add(new Label { Text = when, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Margin = new Padding(0, 4, 0, 4) });
+            var description = new Label { Text = when, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Margin = new Padding(0, 4, 0, 4) };
+            descriptions.Add(description);
+            guide.Controls.Add(description);
         }
+        // The descriptions wrap at the width their column really has. A fixed wrap width wider than the column made
+        // the text wrap again inside a label sized for fewer lines, cutting off its last line (user report 2026-12-01).
+        var wrapping = false;
+        void FitDescriptions()
+        {
+            if (wrapping || guide.ColumnCount < 2 || guide.GetColumnWidths() is not { Length: 2 } widths) return;
+            var width = Math.Max(DesktopTheme.Px(guide, 160), guide.ClientSize.Width - guide.Padding.Horizontal - widths[0] - 2);
+            if (descriptions.All(label => label.MaximumSize.Width == width)) return;
+            wrapping = true;
+            try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
+            finally { wrapping = false; }
+        }
+        guide.SizeChanged += (_, _) => FitDescriptions();
+        guide.Layout += (_, _) => FitDescriptions();
         panel.Controls.Add(new RoundedGroupBox { Text = "특수 입력이 필요한 경우", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } });
         return panel;
     }
