@@ -70,6 +70,11 @@ internal sealed class ReferenceField : TableLayoutPanel
                 if (editor is TextBox box)
                 {
                     box.BorderStyle = BorderStyle.None;
+                    // A disabled box keeps the field's own fill instead of the system grey block inside the rounded
+                    // frame (user report 2026-12-01).
+                    void Fill() => box.BackColor = box.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+                    box.EnabledChanged += (_, _) => { Fill(); Invalidate(); };
+                    Fill();
                 }
                 if (editor is UpDownBase numeric) numeric.BorderStyle = BorderStyle.None;
                 unit.ForeColor = DesktopTheme.Muted;
@@ -149,7 +154,9 @@ internal sealed class ReferenceField : TableLayoutPanel
             }
             var border = DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, ring);
             var enterBorder = DesktopTheme.Blend(DesktopTheme.Background, border, progress);
-            DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius), DesktopTheme.Surface, enterBorder);
+            // A disabled field is filled grey as a whole, matching its box.
+            DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius),
+                editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill, editor.Enabled ? enterBorder : DesktopTheme.DisabledBorder);
             // The unit sits in the field as muted text, without a divider line (user request 2026-11-30).
         }
 

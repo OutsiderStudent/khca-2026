@@ -529,8 +529,10 @@ internal sealed partial class SignalWindow : Form
         view.Controls.Add(below, 0, 3);
         view.Controls.Add(Note("현시 카드, 표나 시간표에서 현시를 고르면 모두 같은 현시를 보여 줍니다. 색이 없는 시간표 구간은 차량 이동을 허용하지 않는 구간입니다."), 0, 4);
         // Short windows scroll the page instead of squeezing the movement table away.
-        view.MinimumSize = new Size(0, DesktopTheme.Px(view, 960));
+        // A docked view does not make its page scroll by its minimum size: the page's own scroll minimum does
+        // (user report 2026-12-01: short windows could not reach the cards and the movement table).
         phasePage.AutoScroll = true;
+        phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 960));
         return view;
     }
 

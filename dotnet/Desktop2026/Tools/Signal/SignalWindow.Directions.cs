@@ -295,9 +295,8 @@ internal sealed partial class SignalWindow
             // Columns of movements this approach does not have stay out of the way.
             var markings = Geometry().GetValueOrDefault(direction) ?? [];
             volumeMatrix.Columns[0].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.UTurn));
-            volumeMatrix.Columns[1].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.Left));
-            volumeMatrix.Columns[2].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.Through));
-            volumeMatrix.Columns[3].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.Right));
+            // 좌·직·우 always (user request 2026-12-01: volumes can be entered before the lanes); 유턴 with a 유 lane.
+            volumeMatrix.Columns[1].Visible = volumeMatrix.Columns[2].Visible = volumeMatrix.Columns[3].Visible = true;
         }
         finally { syncingDirections = false; }
         RefreshBoundFields(direction, lanePage: false);

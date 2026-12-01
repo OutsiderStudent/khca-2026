@@ -99,6 +99,17 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             }
             TextRenderer.DrawText(graphics, "(초)", Font, new Rectangle(0, cardTop + cardHeight + LogicalToDeviceUnits(2), Width, Font.Height + 4),
                 Color.FromArgb(0x5B, 0x66, 0x75), TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            // The cycle beside the cards' diagrams (user request 2026-12-01): green + yellow + all-red of every card.
+            var cycle = 0d;
+            for (var card = 0; card < Math.Max(0, strip.count()); card++)
+                for (var field = 0; field < 3; field++)
+                    if (double.TryParse(strip.readTime(card, field), out var seconds) && double.IsFinite(seconds)) cycle += seconds;
+            using var bold = new Font(Font, FontStyle.Bold);
+            var labelTop = cardTop + LogicalToDeviceUnits(14);
+            TextRenderer.DrawText(graphics, "주기", Font, new Rectangle(0, labelTop, Width, Font.Height + 2),
+                Color.FromArgb(0x5B, 0x66, 0x75), TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(graphics, $"{cycle:0.#}초", bold, new Rectangle(0, labelTop + Font.Height + LogicalToDeviceUnits(4), Width, bold.Height + 2),
+                DesktopTheme.AccentText, TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
     }
 
