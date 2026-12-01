@@ -1,0 +1,273 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Security;
+using System.Text;
+
+namespace Khcm.Desktop;
+
+// A one-sheet Excel workbook (Office Open XML, ECMA-376) written directly with System.IO.Compression, so no
+// third-party package is needed. Text is stored as inline strings; numbers stay numbers with a display format.
+// Printing: A4 landscape, fitted to the page width, the title and page number in the footer.
+internal static class XlsxSheetWriter
+{
+    private const int Title = 1, Subtitle = 2, Band = 3, Section = 4, Item = 5, Header = 6, Label = 7, Text = 8,
+        Number0 = 9, Number1 = 10, Number2 = 11, Number3 = 12, Note = 13, Result = 14, FieldLabel = 15, FieldValue = 16;
+
+    internal static void Write(AnalysisSheet sheet, string path)
+    {
+        var temporary = path + ".tmp";
+        using (var file = File.Create(temporary))
+        using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+        {
+            Entry(zip, "[Content_Types].xml", ContentTypes);
+            Entry(zip, "_rels/.rels", RootRelations);
+            Entry(zip, "xl/workbook.xml", Workbook);
+            Entry(zip, "xl/_rels/workbook.xml.rels", WorkbookRelations);
+            Entry(zip, "xl/styles.xml", Styles);
+            Entry(zip, "xl/worksheets/sheet1.xml", Worksheet(sheet));
+        }
+        File.Move(temporary, path, overwrite: true);
+    }
+
+    private static void Entry(ZipArchive zip, string name, string content)
+    {
+        using var writer = new StreamWriter(zip.CreateEntry(name, CompressionLevel.Optimal).Open(), new UTF8Encoding(false));
+        writer.Write(content);
+    }
+
+    private sealed class Grid(int columns)
+    {
+        internal int Columns { get; } = columns;
+        internal readonly SortedDictionary<int, SortedDictionary<int, (int Style, object? Value)>> Cells = new();
+        internal readonly List<string> Merges = [];
+        internal readonly Dictionary<int, double> Heights = new();
+        internal int Row = 1;
+
+        internal void Set(int row, int column, int style, object? value = null)
+        {
+            if (!Cells.TryGetValue(row, out var line)) Cells[row] = line = new();
+            line[column] = (style, value);
+        }
+
+        // A value across columns [first, last] of the current row, merged and styled throughout.
+        internal void Span(int row, int first, int last, int style, object? value, int rows = 1)
+        {
+            for (var r = row; r < row + rows; r++)
+                for (var c = first; c <= last; c++)
+                    Set(r, c, style, r == row && c == first ? value : null);
+            if (last > first || rows > 1) Merges.Add($"{Reference(row, first)}:{Reference(row + rows - 1, last)}");
+        }
+
+        internal void Height(int row, double points) => Heights[row] = Math.Max(Heights.GetValueOrDefault(row), points);
+    }
+
+    private static string Worksheet(AnalysisSheet sheet)
+    {
+        var grid = new Grid(sheet.Columns);
+        var last = grid.Columns - 1;
+        grid.Span(grid.Row, 0, last, Title, sheet.Title);
+        grid.Height(grid.Row++, 24);
+        grid.Span(grid.Row++, 0, last, Subtitle, sheet.Subtitle);
+        grid.Row++;
+        foreach (var block in sheet.Blocks)
+        {
+            switch (block)
+            {
+                case SheetHeading { Level: 0 } heading:
+                    if (grid.Row > 4) grid.Row++;
+                    grid.Span(grid.Row, 0, last, Band, heading.Text);
+                    grid.Height(grid.Row++, 20);
+                    break;
+                case SheetHeading heading:
+                    grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, heading.Text);
+                    break;
+                case SheetNote note:
+                    grid.Span(grid.Row, 0, last, Note, note.Text);
+                    grid.Height(grid.Row++, 15 * (1 + note.Text.Count(c => c == '\n')));
+                    break;
+                case SheetResult result:
+                    grid.Row++;
+                    grid.Span(grid.Row, 0, last, Result, result.Text);
+                    grid.Height(grid.Row++, 26);
+                    break;
+                case SheetFields fields:
+                    var middle = Math.Max(2, grid.Columns / 2);
+                    for (var i = 0; i < fields.Items.Count; i += 2)
+                    {
+                        grid.Set(grid.Row, 0, FieldLabel, fields.Items[i].Label);
+                        grid.Span(grid.Row, 1, middle - 1, FieldValue, fields.Items[i].Value);
+                        if (i + 1 < fields.Items.Count)
+                        {
+                            grid.Set(grid.Row, middle, FieldLabel, fields.Items[i + 1].Label);
+                            if (middle + 1 <= last) grid.Span(grid.Row, middle + 1, last, FieldValue, fields.Items[i + 1].Value);
+                        }
+                        grid.Row++;
+                    }
+                    break;
+                case SheetTable table:
+                    foreach (var placed in table.Placed)
+                    {
+                        var header = placed.Row < table.HeaderRows;
+                        var style = header ? Header : placed.Column == 0 ? Label : StyleFor(placed.Cell);
+                        var row = grid.Row + placed.Row;
+                        grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
+                            placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
+                        var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
+                        if (lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
+                    }
+                    grid.Row += table.RowCount + 1;
+                    break;
+            }
+        }
+
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">""");
+        xml.Append("""<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""");
+        xml.Append($"""<dimension ref="A1:{Reference(Math.Max(1, grid.Row - 1), last)}"/>""");
+        xml.Append("""<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>""");
+        xml.Append("""<sheetFormatPr defaultRowHeight="16.5"/>""");
+        xml.Append($"""<cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="{grid.Columns}" width="9.5" customWidth="1"/></cols>""");
+        xml.Append("<sheetData>");
+        foreach (var (row, cells) in grid.Cells)
+        {
+            xml.Append($"""<row r="{row}" """);
+            if (grid.Heights.TryGetValue(row, out var height))
+                xml.Append(CultureInfo.InvariantCulture, $"""ht="{height:0.##}" customHeight="1" """);
+            xml.Append('>');
+            foreach (var (column, (style, value)) in cells)
+            {
+                var reference = Reference(row, column);
+                switch (value)
+                {
+                    case double number:
+                        xml.Append(CultureInfo.InvariantCulture, $"""<c r="{reference}" s="{style}"><v>{number.ToString("R", CultureInfo.InvariantCulture)}</v></c>""");
+                        break;
+                    case int number:
+                        xml.Append($"""<c r="{reference}" s="{style}"><v>{number}</v></c>""");
+                        break;
+                    case string { Length: > 0 } text:
+                        xml.Append($"""<c r="{reference}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{Escape(text)}</t></is></c>""");
+                        break;
+                    default:
+                        xml.Append($"""<c r="{reference}" s="{style}"/>""");
+                        break;
+                }
+            }
+            xml.Append("</row>");
+        }
+        xml.Append("</sheetData>");
+        if (grid.Merges.Count > 0)
+        {
+            xml.Append($"""<mergeCells count="{grid.Merges.Count}">""");
+            foreach (var merge in grid.Merges) xml.Append($"""<mergeCell ref="{merge}"/>""");
+            xml.Append("</mergeCells>");
+        }
+        xml.Append("""<printOptions horizontalCentered="1"/>""");
+        xml.Append("""<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
+        xml.Append("""<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>""");
+        xml.Append($"""<headerFooter><oddFooter>&amp;L&amp;8{Escape(sheet.Title)} · {Escape(Program.ProductName)}&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
+        xml.Append("</worksheet>");
+        return xml.ToString();
+    }
+
+    private static int StyleFor(SheetCell cell) => !cell.IsNumber ? Text : cell.Value is int ? Number0 : cell.Format switch
+    {
+        "0" => Number0,
+        "0.00" => Number2,
+        "0.000" => Number3,
+        _ => Number1,
+    };
+
+    private static string Escape(string text) => SecurityElement.Escape(text.Replace("\r", ""));
+
+    private static string Reference(int row, int column)
+    {
+        var name = "";
+        for (var n = column + 1; n > 0; n = (n - 1) / 26) name = (char)('A' + (n - 1) % 26) + name;
+        return name + row.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private const string ContentTypes = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+        <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+        <Default Extension="xml" ContentType="application/xml"/>
+        <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+        <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+        <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+        </Types>
+        """;
+
+    private const string RootRelations = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+        </Relationships>
+        """;
+
+    private const string Workbook = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+        <sheets><sheet name="분석지" sheetId="1" r:id="rId1"/></sheets>
+        </workbook>
+        """;
+
+    private const string WorkbookRelations = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+        <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+        </Relationships>
+        """;
+
+    // Fonts: 0 body, 1 title, 2 subtitle, 3 band, 4 bold, 5 note, 6 result. Fills: 2 band, 3 header, 4 label.
+    // Number formats: 1 "0", 2 "0.00", 164 "0.0", 165 "0.000".
+    private const string Styles = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+        <numFmts count="2"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.000"/></numFmts>
+        <fonts count="7">
+        <font><sz val="9"/><color rgb="FF1F2430"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+        <font><b/><sz val="14"/><color rgb="FF1F2430"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+        <font><sz val="9"/><color rgb="FF6B7280"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+        <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+        <font><b/><sz val="9"/><color rgb="FF1F2430"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+        <font><sz val="8"/><color rgb="FF6B7280"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+        <font><b/><sz val="12"/><color rgb="FF3C2A8C"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
+        </fonts>
+        <fills count="5">
+        <fill><patternFill patternType="none"/></fill>
+        <fill><patternFill patternType="gray125"/></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FF4A4F63"/><bgColor indexed="64"/></patternFill></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FFECEBFB"/><bgColor indexed="64"/></patternFill></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FFF6F7F9"/><bgColor indexed="64"/></patternFill></fill>
+        </fills>
+        <borders count="2">
+        <border><left/><right/><top/><bottom/><diagonal/></border>
+        <border><left style="thin"><color rgb="FFC9CDD6"/></left><right style="thin"><color rgb="FFC9CDD6"/></right><top style="thin"><color rgb="FFC9CDD6"/></top><bottom style="thin"><color rgb="FFC9CDD6"/></bottom><diagonal/></border>
+        </borders>
+        <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+        <cellXfs count="17">
+        <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+        <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="center"/></xf>
+        <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+        <xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" indent="1"/></xf>
+        <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>
+        <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>
+        <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+        <xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+        <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+        <xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="2" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+        <xf numFmtId="0" fontId="6" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>
+        <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>
+        </cellXfs>
+        <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+        </styleSheet>
+        """;
+}

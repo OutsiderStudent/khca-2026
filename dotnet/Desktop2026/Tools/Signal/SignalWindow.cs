@@ -74,6 +74,8 @@ internal sealed partial class SignalWindow : Form
     private readonly TableLayoutPanel resultLayout = Stack();
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
+    // 분석지 (xlsx·pdf) in the order of the handbook's 분석 과정 (user request #33, 2026-12-01).
+    private readonly ToolStripButton sheetExport = new("분석지 내보내기") { Enabled = false, ToolTipText = "분석 과정 표를 Excel(xlsx) 또는 PDF로 저장합니다." };
     private readonly SignalPlanSketch sketch, phaseSketch;
     private readonly Panel timelineView = new() { AutoScroll = true, Dock = DockStyle.Fill, Margin = new Padding(0, 7, 0, 0) };
     private readonly SignalTimeline timeline = new() { Dock = DockStyle.Top };
@@ -155,8 +157,9 @@ internal sealed partial class SignalWindow : Form
         tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.FourLegBlank(), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             new ToolStripSeparator(), examples, run,
-            optimizeButton, exportKhcs, export]);
+            optimizeButton, exportKhcs, sheetExport, export]);
         export.Click += (_, _) => Export();
+        sheetExport.Click += (_, _) => ExportSheet();
 
         inputPage.AutoScroll = true;
         inputPage.Controls.Add(BuildBasic());
@@ -1184,6 +1187,7 @@ internal sealed partial class SignalWindow : Form
         csv = null;
         AnalysisPresentation.Set(this, null, null);
         export.Enabled = false;
+        sheetExport.Enabled = false;
         EmptyResults();
         resultLayout.Controls.Add(Note("차로·교통량·현시를 확인하고 분석 실행(F5)을 누르세요."));
     }
@@ -1461,6 +1465,7 @@ internal sealed partial class SignalWindow : Form
         if (directionRows.Length > 0)
             AddResult("직·우 공용차로 방향별 접근지체", ["접근로", "이동 방향", "보정교통량 (pcph)", "용량 (pcph)", "평균접근지체 (초/대)", "서비스수준"], directionRows);
         export.Enabled = true;
+        sheetExport.Enabled = true;
         tabs.SelectedTab = resultPage;
         SetStatus("분석 완료 · 신호교차로 운영분석");
     }
@@ -2387,6 +2392,19 @@ internal sealed partial class SignalWindow : Form
         {
             WriteCsv(dialog.FileName, rows);
             SetStatus("결과 CSV 저장 완료");
+        });
+    }
+
+    internal AnalysisSheet? BuildAnalysisSheet() => explainedInput is { } input && explainedResult is { } result && sheetExport.Enabled
+        ? SignalAnalysisSheet.Build(input, result, ApproachName, TabOrder) : null;
+
+    private void ExportSheet()
+    {
+        if (BuildAnalysisSheet() is not { } sheet) return;
+        Guard(() =>
+        {
+            if (AnalysisSheetExport.Save(this, sheet, explainedInput!.Name.Length > 0 ? explainedInput.Name : "신호교차로") is { } written)
+                SetStatus($"분석지 저장 완료 · {Path.GetFileName(written)}");
         });
     }
 

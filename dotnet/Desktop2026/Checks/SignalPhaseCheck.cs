@@ -347,6 +347,44 @@ internal static class SignalPhaseCheck
                 Check(fivePhases.CurrentRow?.Index == 1, $"5·6지 카드 2현시 → 표 {fivePhases.CurrentRow?.Index + 1}");
             }
             Save(window, folder, "phase-6-five-leg-1280");
+
+            // 분석지 (xlsx·pdf): the 5·6-leg file and the handbook examples, written, reopened and drawn.
+            void Sheet(string label, string file)
+            {
+                AppMessage.Automatic = (text, _) => { log.WriteLine($"메시지: {text}"); return DialogResult.OK; };
+                Call("Run");
+                Pump();
+                var sheet = window.BuildAnalysisSheet();
+                Check(sheet is not null, $"분석지 {label} · " + (sheet is null ? "결과 없음"
+                    : $"{sheet.Blocks.Count}블록, 표 {sheet.Blocks.OfType<SheetTable>().Count()}개, 열 {sheet.Columns}"));
+                if (sheet is null) return;
+                var xlsx = Path.Combine(folder, file + ".xlsx");
+                var pdf = Path.Combine(folder, file + ".pdf");
+                AnalysisSheetExport.Write(sheet, xlsx);
+                AnalysisSheetExport.Write(sheet, pdf);
+                using (var zip = System.IO.Compression.ZipFile.OpenRead(xlsx))
+                    Check(zip.GetEntry("xl/worksheets/sheet1.xml") is not null && zip.GetEntry("xl/styles.xml") is not null,
+                        $"분석지 {label} xlsx {new FileInfo(xlsx).Length:N0}바이트");
+                var head = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf).Take(5).ToArray());
+                var pages = PdfSheetWriter.PageCount(sheet);
+                Check(head == "%PDF-" && pages > 0, $"분석지 {label} pdf {pages}쪽 {new FileInfo(pdf).Length:N0}바이트");
+                for (var page = 0; page < Math.Min(pages, 12); page++)
+                    using (var image = PdfSheetWriter.RenderPage(sheet, page))
+                        image.Save(Path.Combine(folder, $"{file}-p{page + 1}.png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+            Sheet("5·6지 파일", "sheet-five-leg");
+            foreach (var (label, file, example) in new[]
+            {
+                ("편람 예제 1", "sheet-example-1", SignalExamples.ManualIntersection()),
+                ("편람 예제 2", "sheet-example-2", SignalExamples.ManualCombinedLeft(true)),
+                ("편람 예제 3 개선", "sheet-example-3-improved", SignalExamples.ManualExample3(true)),
+            })
+            {
+                typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
+                typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [example, null]);
+                Pump();
+                Sheet(label, file);
+            }
             window.Close();
         }
         catch (Exception error)
