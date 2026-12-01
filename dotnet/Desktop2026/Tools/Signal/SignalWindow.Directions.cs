@@ -77,6 +77,9 @@ internal sealed partial class SignalWindow
         laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다."));
         laneDirections.SelectedIndexChanged += (_, _) => ShowLaneDirection();
         laneDirections.HandleCreated += (_, _) => BeginInvoke(ShowLaneDirection);
+        // The approach page was found empty after a new analysis (user report 2026-12-01): show the editor again
+        // whenever the tabs become visible.
+        laneDirections.VisibleChanged += (_, _) => { if (laneDirections.Visible) ShowLaneDirection(); };
         return laneDirections;
     }
 
@@ -123,6 +126,7 @@ internal sealed partial class SignalWindow
             "보행녹색 시작은 1현시 시작부터의 경과 초입니다. 우회전 전용신호는 ‘현시 시간·이동’에서 우회전 녹색에 ‘우’를 지정하세요."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
         trafficDirections.HandleCreated += (_, _) => BeginInvoke(ShowTrafficDirection);
+        trafficDirections.VisibleChanged += (_, _) => { if (trafficDirections.Visible) ShowTrafficDirection(); };
         tabs.SelectedIndexChanged += (_, _) =>
         {
             if (tabs.SelectedTab == trafficPage) ShowTrafficDirection();
@@ -248,6 +252,8 @@ internal sealed partial class SignalWindow
 
     private void ShowLaneDirection()
     {
+        // A tab control that lost its selection while its pages were replaced selects its first page.
+        if (laneDirections.SelectedTab is null && laneDirections.TabCount > 0) laneDirections.SelectedIndex = 0;
         if (laneDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
         if (laneEditor.Parent != page) page.Controls.Add(laneEditor);
         addDirection.SelectedIndex = (int)direction;
@@ -268,6 +274,7 @@ internal sealed partial class SignalWindow
 
     private void ShowTrafficDirection()
     {
+        if (trafficDirections.SelectedTab is null && trafficDirections.TabCount > 0) trafficDirections.SelectedIndex = 0;
         if (trafficDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
         if (trafficEditor.Parent != page) page.Controls.Add(trafficEditor);
         syncingDirections = true;

@@ -181,6 +181,16 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-lanes-tab-1280");
+            // Narrow window: plan still on the left, and the selected approach page shows its editor.
+            window.Width = 980;
+            Pump();
+            var laneTabs = Field<TabControl>("laneDirections");
+            var laneSplit = laneTabs.Parent?.Parent as SplitContainer;
+            Check(Field<Panel>("laneEditor").Parent == laneTabs.SelectedTab && laneSplit?.Orientation == Orientation.Vertical,
+                $"좁은 창 접근로·차로 · 편집 영역 {(Field<Panel>("laneEditor").Parent == laneTabs.SelectedTab ? "표시" : "없음")} · 배치 {laneSplit?.Orientation}");
+            Save(window, folder, "phase-0-lanes-tab-980");
+            window.Width = 1280;
+            Pump();
             Call("Run");
             Pump();
             AppMessage.Automatic = answer;

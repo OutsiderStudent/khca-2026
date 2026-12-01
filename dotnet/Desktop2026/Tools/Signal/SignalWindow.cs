@@ -359,19 +359,15 @@ internal sealed partial class SignalWindow : Form
                 EditLaneMarkings(direction, 0, batch: true);
         });
         addDirection.Visible = false;
-        // Plan on the left, the approach tabs on the right (user request 2026-11-30); one above the other in a
-        // narrow window.
+        // Plan on the left, the approach tabs on the right (user request 2026-11-30), in a narrow window as well
+        // (user request 2026-12-01: no longer one above the other).
         var view = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Padding = new Padding(10) };
         view.Panel1.Controls.Add(sketch);
         view.Panel2.Controls.Add(BuildLaneDirections(actions));
         void Arrange()
         {
-            var narrow = view.Width < DesktopTheme.Px(view, 900);
-            var orientation = narrow ? Orientation.Horizontal : Orientation.Vertical;
-            if (view.Orientation != orientation) view.Orientation = orientation;
-            var length = narrow ? view.Height : view.Width;
-            var distance = (int)(length * (narrow ? .42 : .46));
-            if (distance > view.Panel1MinSize && length - distance > view.Panel2MinSize && view.SplitterDistance != distance)
+            var distance = (int)(view.Width * (view.Width < DesktopTheme.Px(view, 900) ? .42 : .46));
+            if (distance > view.Panel1MinSize && view.Width - distance > view.Panel2MinSize && view.SplitterDistance != distance)
                 view.SplitterDistance = distance;
         }
         view.SizeChanged += (_, _) => Arrange();
