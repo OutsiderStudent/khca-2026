@@ -80,6 +80,19 @@ internal static class SignalPhaseCheck
             Raise("LaneAddRequested", SignalDirection.Southbound);
             Pump();
             Check(LanesOf(SignalDirection.Southbound) == 1, $"빈 SB 접근로 + → 차로 {LanesOf(SignalDirection.Southbound)}");
+            // The diagonal "+" works before every leg has lanes (user request 2026-12-01).
+            var answerBeforeDiagonal = AppMessage.Automatic;
+            AppMessage.Automatic = (_, _) => DialogResult.OK;
+            Raise("DiagonalAddRequested", 4);
+            Pump();
+            AppMessage.Automatic = answerBeforeDiagonal;
+            var earlyDiagonal = (SignalInput)Call("ReadInput")!;
+            Check(earlyDiagonal.FiveLegGeometry?.Legs.Count == 5 && earlyDiagonal.FiveLegGeometry.Legs.Any(leg => leg.Clock == 4) &&
+                    earlyDiagonal.Approaches.Single(a => a.Direction == SignalDirection.Southbound).Lanes.Count == 1,
+                $"차로 없는 접근로가 있어도 + NWB → {earlyDiagonal.FiveLegGeometry?.Legs.Count ?? 4}지 · 접근로 {string.Join("/", earlyDiagonal.Approaches.Select(a => $"{a.Name} {a.Lanes.Count}차로"))}");
+            tabs.SelectedTab = Field<TabPage>("importedPage");
+            Pump();
+            Save(window, folder, "phase-0-new-blank-diagonal-1280");
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
             Pump();

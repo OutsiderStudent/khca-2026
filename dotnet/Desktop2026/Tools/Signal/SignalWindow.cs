@@ -570,17 +570,16 @@ internal sealed partial class SignalWindow : Form
     private void AddDiagonalLeg(int clock)
     {
         if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
+        // The four legs of the plan, with or without lanes (user request 2026-12-01: empty legs may stay empty).
+        var legs = Geometry().Keys.ToArray();
+        if (legs.Length != 4) return;
         var current = ReadInput();
-        if (current.Approaches.Count != 4)
-        {
-            AppMessage.Show(this, "대각선 접근로는 네 접근로에 모두 차로를 넣은 뒤 추가할 수 있습니다.", "접근로 추가",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
         var label = SignalPlanSketch.DiagonalLabel(clock);
-        if (AppMessage.Show(this, $"{label} 접근로를 더해 5지 교차로로 바꿉니다.\n네 접근로의 차로와 교통량은 유지하고, 현시는 접근로별 단독현시로 다시 만듭니다.",
+        var empty = legs.Length - current.Approaches.Count;
+        if (AppMessage.Show(this, $"{label} 접근로를 더해 5지 교차로로 바꿉니다.\n네 접근로의 차로와 교통량은 유지하고, 현시는 접근로별 단독현시로 다시 만듭니다." +
+                (empty > 0 ? $"\n차로가 없는 접근로 {empty}개와 새 접근로에는 기본 차로가 들어갑니다." : ""),
                 "5지 교차로로 바꾸기", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
-        var clocks = current.Approaches.Select(approach => SignalDrawingMap.CardinalClock(approach.Direction)).Append(clock).Order().ToArray();
+        var clocks = legs.Select(SignalDrawingMap.CardinalClock).Append(clock).Order().ToArray();
         var plan = SignalFiveLegGeometry.NewSingleApproachPlan(clocks);
         static SignalTurn FiveLegTurn(SignalTurn turns) =>
             turns is SignalTurn.Left or SignalTurn.Through or SignalTurn.Right or (SignalTurn.Through | SignalTurn.Right) ? turns :
@@ -594,7 +593,7 @@ internal sealed partial class SignalWindow : Form
                     Lanes = old.Lanes.Count == 0 ? approach.Lanes : old.Lanes.Select(lane => new SignalLane(FiveLegTurn(lane.Turns), lane.Width)).ToArray(),
                     Left = old.Left, Through = old.Through, Right = old.Right,
                 }
-                : approach with { Name = label }).ToArray();
+                : approach with { Name = legs.Contains(approach.Direction) ? SignalDrawingMap.DirectionLabel(approach.Direction) : label }).ToArray();
         var converted = current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry };
         LoadInput(converted, null);
         Changed();

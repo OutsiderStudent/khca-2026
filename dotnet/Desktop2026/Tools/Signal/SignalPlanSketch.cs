@@ -286,7 +286,9 @@ internal sealed class SignalPlanSketch : Control
     private IEnumerable<(int Clock, RectangleF Bounds)> DiagonalApproaches()
     {
         // A four-leg plan becomes 5-leg, a 5-leg plan 6-leg (at most 6 legs, user decision 2026-12-01).
-        if (DiagonalAddRequested is null || planReach <= 0 || legs.Length != (legClock is null ? 4 : 5)) yield break;
+        // Legs without lanes count too: a new analysis has four empty legs (user request 2026-12-01).
+        var legCount = legClock is null ? geometry().Count : legs.Length;
+        if (DiagonalAddRequested is null || planReach <= 0 || legCount != (legClock is null ? 4 : 5)) yield break;
         // In the corners of the plan, far from the "+"/"−" of the four legs (user request 2026-11-30).
         var margin = DesktopTheme.Px(this, 8);
         foreach (var clock in new[] { 10, 2, 4, 8 })
