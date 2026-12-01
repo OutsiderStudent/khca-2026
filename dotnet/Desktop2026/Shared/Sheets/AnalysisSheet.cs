@@ -39,7 +39,9 @@ internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan 
     };
     internal bool IsNumber => Value is double n && double.IsFinite(n) || Value is int;
 
-    public static implicit operator SheetCell(string text) => new(text);
+    // The cast picks the value constructor: with a plain string the record's copy constructor would be the better
+    // match (through this conversion) and call it again without end.
+    public static implicit operator SheetCell(string text) => new((object)text);
 }
 
 internal sealed record SheetPlacedCell(SheetCell Cell, int Row, int Column, int RowSpan, int ColumnSpan);
