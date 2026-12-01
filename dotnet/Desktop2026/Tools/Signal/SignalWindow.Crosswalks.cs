@@ -51,14 +51,16 @@ internal sealed partial class SignalWindow
     private sealed class CrosswalkDialog : ThemedDialog
     {
         private readonly TextBox length = new() { Width = 120 };
+        private readonly Label explanation;
 
         private CrosswalkDialog(string approach, string current) : base("횡단보도 길이")
         {
-            Body.Controls.Add(new Label
+            explanation = new Label
             {
                 Text = $"{approach} 갈래를 가로지르는 횡단보도 길이 (m)\n비우면 횡단보도가 없습니다. 보행신호 조사값이 없으면 이 접근로의 보행녹색(적색 우회전·유턴)을 7초 + 길이 / 보행속도로 정합니다.",
-                AutoSize = true, MaximumSize = new Size(420, 0), Margin = new Padding(0, 0, 0, 10),
-            });
+                AutoSize = true, Margin = new Padding(0, 0, 0, 10),
+            };
+            Body.Controls.Add(explanation);
             length.Text = current;
             Body.Controls.Add(length);
             var ok = DialogButton("확인", DialogResult.OK, main: true);
@@ -73,6 +75,8 @@ internal sealed partial class SignalWindow
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            // Wrap at the dialog's own width (a fixed 420 px wrapped mid-line at higher scaling, user report 2026-12-01).
+            explanation.MaximumSize = new Size(Math.Max(DesktopTheme.Px(this, 240), Body.ClientSize.Width - Body.Padding.Horizontal - 4), 0);
             FitHeight(DesktopTheme.Px(this, 460));
         }
 
