@@ -586,8 +586,8 @@ internal sealed class MotionClock : IDisposable
         repaint();
     };
 
-    internal static bool Enabled => DesktopTheme.CustomColors && SystemInformation.IsMenuAnimationEnabled &&
-        (!SystemParametersInfo(0x1042, 0, out var animate, 0) || animate);
+    // All motion is off (user decision 2026-12-01): every clock reports its end state at once.
+    internal static bool Enabled => false;
     private int Duration { get; set; }
     internal void Start(int duration)
     {

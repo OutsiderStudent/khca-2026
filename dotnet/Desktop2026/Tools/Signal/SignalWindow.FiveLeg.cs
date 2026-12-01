@@ -586,7 +586,7 @@ internal sealed partial class SignalWindow
                 if (TryTime(row, column, out var time) && time >= 0) seconds += time;
         refreshFiveBoard?.Invoke();
         EstimateFiveCrossingGreens();
-        fiveCycle.Text = $"접근로별 단독현시 · 사용 {fivePhases.Rows.Count}현시 · 전체 주기 {F(seconds)}초\n분기 시작은 본 현시의 녹색 시작을 기준으로 입력하세요. 구간이 여러 개면 시작과 녹색시간을 각각 /로 구분하세요.\n분기 전용 현시가 있으면 본 현시의 분기 녹색은 입력한 경우에만 사용합니다. 현시 변경 후 보행녹색을 확인하세요.";
+        fiveCycle.Text = $"분기 시작은 본 현시의 녹색 시작을 기준으로 입력하세요. 구간이 여러 개면 시작과 녹색시간을 각각 /로 구분하세요.\n분기 전용 현시가 있으면 본 현시의 분기 녹색은 입력한 경우에만 사용합니다. 현시 변경 후 보행녹색을 확인하세요.";
         if (fivePhases.CurrentRow is { } selectedPhase && FiveBranchOnly(selectedPhase) != SignalThroughRoutes.None)
         {
             fiveCycle.Text += $"\n선택한 분기 전용 현시 · {Cell(selectedPhase, 1)} · {Cell(selectedPhase, 9)}. 기준 접근로가 녹색 일부를 사용할 때는 해당 방향의 시작과 녹색시간을 입력하세요.";

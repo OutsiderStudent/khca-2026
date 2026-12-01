@@ -60,7 +60,9 @@ internal sealed class SignalPlanSketch : Control
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
     internal bool ShowGuidePaths { get; set; }
 
-    private sealed record Leg(SignalDirection Direction, int Clock, RoadArm Arm, SignalTurn[] Lanes);
+    // Empty: an approach without lanes yet (new analysis, user decision 2026-12-01), drawn as a plain grey road one lane
+    // wide each way, without lane lines, stop line or markings, with only its name and "+".
+    private sealed record Leg(SignalDirection Direction, int Clock, RoadArm Arm, SignalTurn[] Lanes, bool Empty = false);
 
     public SignalPlanSketch(Func<Dictionary<SignalDirection, SignalTurn[]>> geometry, Func<SignalDirection, SignalTurn>? preview = null, Func<SignalDirection, double>? storage = null,
         Func<SignalDirection, bool>? dedicatedRight = null, Func<SignalDirection, bool>? permissiveLeft = null,
@@ -94,8 +96,9 @@ internal sealed class SignalPlanSketch : Control
     // 2013 RoadPlanGeometry.Layout with the 2026 legs: lane width and junction size follow the widest leg.
     private Leg[] Layout()
     {
-        var roads = geometry().Where(pair => pair.Value.Length > 0)
-            .Select(pair => (pair.Key, Clock: SafeClock(pair.Key), Lanes: pair.Value)).Where(leg => leg.Clock >= 0)
+        var roads = geometry()
+            .Select(pair => (pair.Key, Clock: SafeClock(pair.Key), Lanes: pair.Value.Length == 0 ? new[] { SignalTurn.None } : pair.Value,
+                Empty: pair.Value.Length == 0)).Where(leg => leg.Clock >= 0)
             .OrderBy(leg => leg.Clock).ToArray();
         var top = DesktopTheme.Px(this, 26);
         var area = new RectangleF(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
@@ -129,7 +132,7 @@ internal sealed class SignalPlanSketch : Control
         width = Math.Min(width, reach * 0.66f / needed);
         var junction = width * needed;
         return roads.Select((road, i) => new Leg(road.Key, road.Clock,
-            new RoadArm(i, road.Lanes.Length, receiving[i], center, width, junction, reach, outward[i]), road.Lanes)).ToArray();
+            new RoadArm(i, road.Lanes.Length, receiving[i], center, width, junction, reach, outward[i]), road.Lanes, road.Empty)).ToArray();
 
         int SafeClock(SignalDirection direction)
         {
@@ -210,62 +213,45 @@ internal sealed class SignalPlanSketch : Control
             {
                 DrawAddPill(graphics, PlusBounds(leg), "+", ghost: leg.Lanes.Length >= 8);
                 // "−" beside the "+" removes the last lane; with one lane left it does nothing (user decision 2026-11-30).
-                if (LaneRemoveRequested is not null) DrawAddPill(graphics, MinusBounds(leg), "−", ghost: leg.Lanes.Length <= 1);
+                if (LaneRemoveRequested is not null && !leg.Empty) DrawAddPill(graphics, MinusBounds(leg), "−", ghost: leg.Lanes.Length <= 1);
             }
     }
 
     private string DirectionName(SignalDirection direction) => LegLabel?.Invoke(direction) ?? SignalDrawingMap.DirectionLabel(direction);
 
-    // "+" beyond the leg name, away from the junction, so it never sits on the road; where the plan's edge is
-    // too close it goes beside the name across the leg, on the side away from the road.
-    private RectangleF PlusBounds(Leg leg)
+    // The lane buttons sit in one row "− +" centred on the leg's name (user request 2026-12-01): beyond the name for a
+    // north or south leg, under the name for an east or west leg, on the other side where the plan's edge is too close.
+    private (RectangleF Minus, RectangleF Plus) LaneButtons(Leg leg)
     {
         var badge = BadgeBounds(leg);
         var size = badge.Height;
         var gap = DesktopTheme.Px(this, 4);
         var outward = leg.Arm.Outward;
-        var centre = new PointF(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);
-        RectangleF At(PointF direction)
-        {
-            var reach = Math.Abs(direction.X) * badge.Width / 2 + Math.Abs(direction.Y) * badge.Height / 2 + gap + size / 2;
-            return new RectangleF(centre.X + direction.X * reach - size / 2, centre.Y + direction.Y * reach - size / 2, size, size);
-        }
-        bool Inside(RectangleF box) => box.Left >= 0 && box.Top >= DesktopTheme.Px(this, 22) && box.Right <= ClientSize.Width && box.Bottom <= ClientSize.Height;
-        // Snap to the nearer axis so the "+" lines up with the name.
-        PointF Axis(PointF v) => Math.Abs(v.X) >= Math.Abs(v.Y) ? new PointF(Math.Sign(v.X), 0) : new PointF(0, Math.Sign(v.Y));
-        var along = Axis(outward);
-        // Fallbacks beside the name, across the leg, whichever stays inside the plan and off the road.
-        var across = Axis(new PointF(-outward.Y, outward.X));
-        foreach (var candidate in new[] { At(along), At(across), At(new PointF(-across.X, -across.Y)) })
-            if (Inside(candidate) && !leg.Arm.ContainsRoad(new PointF(candidate.X + size / 2, candidate.Y + size / 2)))
-                return candidate;
-        return At(along);
+        var northSouth = Math.Abs(outward.Y) >= Math.Abs(outward.X);
+        var above = northSouth && outward.Y < 0;
+        var top = DesktopTheme.Px(this, 22);
+        var y = above ? badge.Top - gap - size : badge.Bottom + gap;
+        if (y < top || y + size > ClientSize.Height) y = above ? badge.Bottom + gap : badge.Top - gap - size;
+        var centre = badge.X + badge.Width / 2;
+        var pair = LaneRemoveRequested is not null && !leg.Empty;
+        var plus = pair ? new RectangleF(centre + gap / 2f, y, size, size) : new RectangleF(centre - size / 2f, y, size, size);
+        var minus = new RectangleF(centre - gap / 2f - size, y, size, size);
+        // Keep the row inside the plan sideways.
+        var shift = Math.Max(0, -(pair ? minus.Left : plus.Left)) - Math.Max(0, plus.Right - ClientSize.Width);
+        plus.Offset(shift, 0);
+        minus.Offset(shift, 0);
+        return (minus, plus);
     }
 
-    // "−" next to the "+", on the side that stays inside the plan and off the road.
-    private RectangleF MinusBounds(Leg leg)
-    {
-        var plus = PlusBounds(leg);
-        var step = plus.Width + DesktopTheme.Px(this, 4);
-        var badge = BadgeBounds(leg);
-        var outward = leg.Arm.Outward;
-        // Across the leg first (beside the "+"), then outwards.
-        var across = Math.Abs(outward.X) >= Math.Abs(outward.Y) ? new PointF(0, 1) : new PointF(1, 0);
-        foreach (var offset in new[] { across, new PointF(-across.X, -across.Y), new PointF(across.Y, across.X), new PointF(-across.Y, -across.X) })
-        {
-            var box = new RectangleF(plus.X + offset.X * step, plus.Y + offset.Y * step, plus.Width, plus.Height);
-            var inside = box.Left >= 0 && box.Top >= DesktopTheme.Px(this, 22) && box.Right <= ClientSize.Width && box.Bottom <= ClientSize.Height;
-            if (inside && !box.IntersectsWith(badge) && !leg.Arm.ContainsRoad(new PointF(box.X + box.Width / 2, box.Y + box.Height / 2)))
-                return box;
-        }
-        return new RectangleF(plus.X + across.X * step, plus.Y + across.Y * step, plus.Width, plus.Height);
-    }
+    private RectangleF PlusBounds(Leg leg) => LaneButtons(leg).Plus;
+
+    private RectangleF MinusBounds(Leg leg) => LaneButtons(leg).Minus;
 
     private SignalDirection? MinusTarget(Point point)
     {
         if (LaneAddRequested is null || LaneRemoveRequested is null) return null;
         foreach (var leg in legs)
-            if (MinusBounds(leg).Contains(point)) return leg.Direction;
+            if (!leg.Empty && MinusBounds(leg).Contains(point)) return leg.Direction;
         return null;
     }
 
@@ -550,6 +536,11 @@ internal sealed class SignalPlanSketch : Control
         graphics.MultiplyTransform(transform);
         using var background = new SolidBrush(IsSelected(leg) ? SelectedRoad : Asphalt);
         graphics.FillRectangle(background, left, far, arm.InboundWidth + arm.OutboundWidth, near - far + 0.5f);
+        if (leg.Empty)
+        {
+            graphics.Restore(state);
+            return;
+        }
         using var edge = new Pen(IsSelected(leg) ? Color.LightSkyBlue : Color.FromArgb(222, 227, 231), 1.2f);
         DrawRoadEdge(left, Decel(leg.Direction), entryJoin);
         DrawRoadEdge(arm.OutboundWidth, Accel(leg.Direction), exitJoin);
@@ -634,7 +625,7 @@ internal sealed class SignalPlanSketch : Control
     private void DrawCrosswalkLabel(Graphics graphics, Leg leg)
     {
         var crosswalk = Crosswalk?.Invoke(leg.Direction) ?? 0;
-        if (crosswalk <= 0) return;
+        if (crosswalk <= 0 || leg.Empty) return;
         var arm = leg.Arm;
         var label = $"횡단보도 {crosswalk:0.#}m";
         using var small = new Font(Font.FontFamily, Math.Max(6.5f, Font.SizeInPoints * 0.82f));
@@ -745,7 +736,7 @@ internal sealed class SignalPlanSketch : Control
             if (BadgeBounds(leg).Contains(point)) return (leg.Direction, null);
         foreach (var leg in legs)
         {
-            if (leg.Arm.LaneAt(point) is int lane) return (leg.Direction, lane);
+            if (!leg.Empty && leg.Arm.LaneAt(point) is int lane) return (leg.Direction, lane);
             if (leg.Arm.ContainsRoad(point)) return (leg.Direction, null);
         }
         return null;

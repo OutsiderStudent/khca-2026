@@ -8,7 +8,9 @@ namespace Khcm.Desktop;
 // Clicking a lane (or Enter on the focused strip) asks for its marking; the arrow keys move between lanes.
 internal sealed class LaneRoadStrip : Control
 {
-    private static readonly Color Asphalt = Color.FromArgb(0x3A, 0x42, 0x4C);
+    // The plan's colours (user request 2026-12-01): asphalt, and the plan's selected-lane blue for the selected lane.
+    private static readonly Color Asphalt = Color.FromArgb(52, 63, 72);
+    private static readonly Color Selected = Color.FromArgb(37, 108, 137);
     private SignalTurn[] lanes = [];
     private int selected = -1, hovered = -1;
 
@@ -106,7 +108,7 @@ internal sealed class LaneRoadStrip : Control
             var box = new RectangleF(road.Left + i * lane, road.Top, lane, road.Height);
             if (i == highlight || i == hovered)
             {
-                using var tint = new SolidBrush(Color.FromArgb(i == highlight ? 70 : 35, DesktopTheme.Accent));
+                using var tint = new SolidBrush(i == highlight ? Selected : Color.FromArgb(60, Selected));
                 graphics.FillRectangle(tint, box);
             }
             if (lanes[i] != SignalTurn.None)

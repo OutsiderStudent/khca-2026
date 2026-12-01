@@ -168,7 +168,8 @@ internal sealed partial class SignalWindow : Form
         tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.FourLegBlank(lanes: false), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             new ToolStripSeparator(), examples, run,
-            optimizeButton, exportKhcs, sheetExport, batch, export]);
+            optimizeButton, exportKhcs, sheetExport, batch]);
+        // 결과 CSV removed (user decision 2026-12-01): the 분석지 (xlsx·pdf) replaces it.
         batch.Click += (_, _) => RunBatch();
         export.Click += (_, _) => Export();
         sheetExport.Click += (_, _) => ExportSheet();
@@ -308,31 +309,49 @@ internal sealed partial class SignalWindow : Form
         panel.Controls.Add(singlePointSurveyNote);
         // Special inputs above the analysis order (user request 2026-12-01). Each has a check box at the left;
         // its input fields can be edited only while it is checked (SignalWindow.Specials.cs).
-        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(8, 6, 8, 4) };
-        guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        // One row per special input (user request 2026-12-01): the check box carries the name (so it is sized with its
+        // text at any scaling and the name toggles it), the description beside it on the same first line, a divider
+        // under every row and a light accent fill on checked rows.
+        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 2, 8, 2) };
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var descriptions = new List<Label>();
+        var rowChecks = new List<CheckBox>();
         foreach (var special in Specials)
         {
-            var check = new CheckBox { AutoSize = true, Margin = new Padding(0, 4, 6, 4), Tag = special.Input, AccessibleName = special.Input };
+            var check = new CheckBox
+            {
+                Text = special.Input, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Tag = special.Input,
+                Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8)), BackColor = Color.Transparent,
+            };
             specialChecks[special.Input] = check;
-            check.CheckedChanged += (_, _) => SpecialToggled(special, check);
+            rowChecks.Add(check);
+            check.CheckedChanged += (_, _) => { SpecialToggled(special, check); guide.Invalidate(); };
             guide.Controls.Add(check);
-            var title = new Label { Text = special.Input, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 6, 16, 4) };
-            title.Click += (_, _) => check.Checked = !check.Checked;
-            guide.Controls.Add(title);
-            var description = new Label { Text = special.When, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Margin = new Padding(0, 6, 0, 4) };
+            var description = new Label
+            {
+                Text = special.When, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), BackColor = Color.Transparent,
+                Margin = new Padding(0, DesktopTheme.Px(guide, 10), 0, DesktopTheme.Px(guide, 8)),
+            };
+            description.Click += (_, _) => check.Checked = !check.Checked;
             descriptions.Add(description);
             guide.Controls.Add(description);
         }
+        guide.CellPaint += (_, e) =>
+        {
+            if (e.Row >= rowChecks.Count) return;
+            if (rowChecks[e.Row].Checked)
+                using (var tint = new SolidBrush(DesktopTheme.AccentTint)) e.Graphics.FillRectangle(tint, e.CellBounds);
+            using var line = new Pen(DesktopTheme.Divider);
+            e.Graphics.DrawLine(line, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
+        };
         // The descriptions wrap at the width their column really has. A fixed wrap width wider than the column made
         // the text wrap again inside a label sized for fewer lines, cutting off its last line (user report 2026-12-01).
         var wrapping = false;
         void FitDescriptions()
         {
-            if (wrapping || guide.GetColumnWidths() is not { Length: 3 } widths) return;
-            var width = Math.Max(DesktopTheme.Px(guide, 160), guide.ClientSize.Width - guide.Padding.Horizontal - widths[0] - widths[1] - 2);
+            if (wrapping || guide.GetColumnWidths() is not { Length: 2 } widths) return;
+            var width = Math.Max(DesktopTheme.Px(guide, 160), guide.ClientSize.Width - guide.Padding.Horizontal - widths[0] - 2);
             if (descriptions.All(label => label.MaximumSize.Width == width)) return;
             wrapping = true;
             try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
@@ -941,7 +960,8 @@ internal sealed partial class SignalWindow : Form
         if (valid) MoveCrossingGreens(draftStages);
         if (valid) EstimateCrossingGreens(draftStages);
         // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
-        cycle.Text = valid ? $"사용 {draftStages.Count}현시 · 전체 주기 {F(total)}초" : $"사용 {draftStages.Count}현시 · 신호시간 입력 확인";
+        // The cycle is shown beside the cards (user request 2026-12-01); this line only flags invalid times.
+        cycle.Text = valid ? "" : "신호시간 입력 확인";
         timeline.SetPlan(draftStages, geometry.Select(kv =>
         {
             var direction = kv.Key;
