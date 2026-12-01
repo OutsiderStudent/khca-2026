@@ -57,7 +57,17 @@ internal sealed class WorkspaceWindow : Form
 
     private readonly Panel content = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
     private readonly Panel emptyPage = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
-    private readonly Dictionary<Type, Form> analyses = new();
+    // Open analyses per tool in tab order (user request 2026-12-01: several analyses of a tool as bottom tabs).
+    private readonly Dictionary<Type, List<Form>> documents = new();
+    private readonly Dictionary<Type, Func<Form>> factories = new();
+    private readonly Dictionary<Type, Form> lastActive = new();
+    private readonly Dictionary<Form, int> untitledNumbers = new();
+    private readonly Dictionary<Type, int> untitledCounters = new();
+    private readonly DocumentTabStrip tabStrip = new();
+    private readonly Panel toolEmpty = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window, Visible = false };
+    private readonly Label toolEmptyTitle = new() { AutoSize = true, Anchor = AnchorStyles.None };
+    private readonly System.Windows.Forms.Timer documentWatch = new() { Interval = 400 };
+    private Type? currentTool;
     private readonly Dictionary<Form, AnalysisChrome> chrome = new();
     private readonly Panel toolsHost = new() { Dock = DockStyle.Fill };
     private readonly Panel statusHost = new() { Dock = DockStyle.Fill };
@@ -228,6 +238,22 @@ internal sealed class WorkspaceWindow : Form
         AutoHideScroll.Attach(navigation);
         layout.Panel2.Controls.Add(content);
         layout.Panel2.Controls.Add(summaryHost);
+        layout.Panel2.Controls.Add(tabStrip);
+        tabStrip.Visible = false;
+        tabStrip.Font = Font;
+        tabStrip.Selected += key => ShowAnalysis((Form)key);
+        tabStrip.CloseRequested += key => CloseDocument((Form)key);
+        tabStrip.NewRequested += NewDocument;
+        tabStrip.Moved += (key, index) => MoveDocument((Form)key, index);
+        documentWatch.Tick += (_, _) => { RefreshTabs(); sidebar.RefreshList(); };
+        documentWatch.Start();
+        BuildToolEmpty();
+        sidebar.Source = ResultEntries;
+        sidebar.EntryClicked += key =>
+        {
+            if (key is Form form && !form.IsDisposed) ShowAnalysis(form);
+            else if (key is string file) owner.Start(file);
+        };
         var emptyHint = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
         emptyHint.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         emptyHint.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
@@ -478,12 +504,16 @@ internal sealed class WorkspaceWindow : Form
         var state = ActiveAnalysis is { } form ? AnalysisPresentation.Get(form) : null;
         // At narrow widths the full results stay in the central, scrollable tab.
         summaryHost.Width = DesktopTheme.Px(this, DesktopTheme.SummaryWidth);
-        summaryHost.Visible = state is not null &&
+        summaryHost.Visible = (state is not null || currentTool is not null) &&
             layout.Panel2.ClientSize.Width >= DesktopTheme.Px(this, DesktopTheme.SummaryWidth + 715);
         SizeAnalysis();
         analysisMenu.Enabled = view?.Toolbar is not null;
         resultMenu.Enabled = FindExport()?.Enabled == true;
-        if (state is null) return;
+        if (state is null)
+        {
+            sidebar.RefreshList();
+            return;
+        }
         sidebar.Update(state, view?.Tabs?.SelectedTab?.Text.Contains("결과") == true, resultMenu.Enabled);
         if (summaryHost.Visible) sidebar.Present();
     }
@@ -511,6 +541,19 @@ internal sealed class WorkspaceWindow : Form
     {
         if (ActiveAnalysis is UnsignalizedWindow { ContainsFocus: false } junction && junction.HandleShortcut(keyData))
             return true;
+        // Tabs: Ctrl+W closes the current one, Ctrl+Tab and Ctrl+Shift+Tab move between the tool's tabs.
+        if (keyData == (Keys.Control | Keys.W) && ActiveAnalysis is { } closing)
+        {
+            CloseDocument(closing);
+            return true;
+        }
+        if (keyData is (Keys.Control | Keys.Tab) or (Keys.Control | Keys.Shift | Keys.Tab) && ActiveAnalysis is { } from &&
+            DocumentsOf(from.GetType()) is { Count: > 1 } siblings)
+        {
+            var step = keyData.HasFlag(Keys.Shift) ? -1 : 1;
+            ShowAnalysis(siblings[(siblings.IndexOf(from) + step + siblings.Count) % siblings.Count]);
+            return true;
+        }
         if (keyData == Keys.F5 && ActiveAnalysis is { ContainsFocus: false } analysis &&
             chrome[analysis].Toolbar?.Items.Cast<ToolStripItem>().FirstOrDefault(item =>
                 item.Text == "분석 실행" && item.Enabled && item.ToolTipText == "F5") is { } command)
@@ -520,6 +563,12 @@ internal sealed class WorkspaceWindow : Form
         }
         // Open and save work the same way in every analysis. The unsignalized intersection
         // window already handles its own shortcuts above, so it is excluded here.
+        if (ActiveAnalysis is null && currentTool is not null && keyData is (Keys.Control | Keys.N) or (Keys.Control | Keys.O))
+        {
+            if (keyData.HasFlag(Keys.N)) NewDocument();
+            else OpenDocument();
+            return true;
+        }
         if (ShortcutCommand(keyData) is { } name && ActiveAnalysis is not UnsignalizedWindow &&
             FindCommand(name) is { Enabled: true } item)
         {
@@ -531,6 +580,7 @@ internal sealed class WorkspaceWindow : Form
 
     private static string? ShortcutCommand(Keys keyData) => keyData switch
     {
+        Keys.Control | Keys.N => "새 분석",
         Keys.Control | Keys.O => "파일 열기",
         Keys.Control | Keys.S => "저장",
         Keys.Control | Keys.Shift | Keys.S => "다른 이름으로 저장",
@@ -539,6 +589,7 @@ internal sealed class WorkspaceWindow : Form
 
     private static string? ShortcutHint(string? text) => text switch
     {
+        "새 분석" => "Ctrl+N",
         "파일 열기" => "Ctrl+O",
         "저장" => "Ctrl+S",
         "다른 이름으로 저장" => "Ctrl+Shift+S",
@@ -618,7 +669,7 @@ internal sealed class WorkspaceWindow : Form
     {
         if (e.Node is not { } node || e.Bounds.Height <= 0) return;
         var group = node.Parent is null;
-        var selected = !group && node.Name == ActiveAnalysis?.GetType().Name;
+        var selected = !group && node.Name == currentTool?.Name;
         var offset = (int)Math.Round(-DesktopTheme.Px(navigation, 24) *
             (1 - navigationMotion.At(500, 0, MotionClock.Sheet)));
         var bounds = new Rectangle(1 + offset, e.Bounds.Y + 1,
@@ -683,11 +734,173 @@ internal sealed class WorkspaceWindow : Form
         _ => node.Text.Length > 2 ? node.Text[..2] : node.Text,
     };
 
-    internal T GetAnalysis<T>(Func<T> create) where T : Form
-    {
-        if (analyses.TryGetValue(typeof(T), out var existing)) return (T)existing;
+    // Current: the tool's last shown analysis (a new one when it has none). Fresh: always a new tab.
+    // Untouched: the current one when it is a new analysis nobody has changed, otherwise a new tab (opening a file).
+    internal enum DocumentReuse { Current, Fresh, Untouched }
 
+    internal T GetAnalysis<T>(Func<T> create, DocumentReuse reuse = DocumentReuse.Current) where T : Form
+    {
+        factories[typeof(T)] = () => create();
+        var current = CurrentDocument(typeof(T));
+        if (current is T existing && (reuse == DocumentReuse.Current || reuse == DocumentReuse.Untouched && IsUntouched(existing)))
+            return existing;
         var analysis = create();
+        Adopt(analysis);
+        return analysis;
+    }
+
+    private Form? CurrentDocument(Type tool)
+    {
+        var list = DocumentsOf(tool);
+        return lastActive.TryGetValue(tool, out var last) && list.Contains(last) ? last : list.LastOrDefault();
+    }
+
+    private List<Form> DocumentsOf(Type tool)
+    {
+        if (!documents.TryGetValue(tool, out var list)) documents[tool] = list = [];
+        return list;
+    }
+
+    private static bool IsUntouched(Form form) => form is IAnalysisDocument { DocumentPath: null, IsDirty: false } document &&
+        string.IsNullOrWhiteSpace(document.DocumentName) && AnalysisPresentation.Get(form)?.Grade is null;
+
+    // An open analysis with this file, in any tool.
+    internal Form? FindDocument(string file)
+    {
+        var full = Path.GetFullPath(file);
+        return documents.Values.SelectMany(list => list).FirstOrDefault(form => form is IAnalysisDocument { DocumentPath: { } open } &&
+            string.Equals(Path.GetFullPath(open), full, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string TabTitle(Form form)
+    {
+        if (form is IAnalysisDocument document)
+        {
+            if (!string.IsNullOrWhiteSpace(document.DocumentName)) return document.DocumentName.Trim();
+            if (document.DocumentPath is { } file) return Path.GetFileNameWithoutExtension(file);
+        }
+        return untitledNumbers.TryGetValue(form, out var number) && number > 1 ? $"새 분석 {number}" : "새 분석";
+    }
+
+    private void RefreshTabs()
+    {
+        tabStrip.Visible = currentTool is not null;
+        if (currentTool is null) return;
+        tabStrip.SetTabs(DocumentsOf(currentTool).Select(form => new DocumentTabStrip.Tab(form, TabTitle(form),
+            (form as IAnalysisDocument)?.IsDirty == true, form == ActiveAnalysis)).ToArray());
+    }
+
+    // "새 분석" always opens a new tab of the current tool.
+    private void NewDocument()
+    {
+        if (currentTool is null || !factories.TryGetValue(currentTool, out var create)) return;
+        var analysis = create();
+        Adopt(analysis);
+        ShowAnalysis(analysis);
+    }
+
+    // "파일 열기": the file opens in a new tab of its own tool (or in the untouched new analysis), see AnalysisWindows.Start.
+    private void OpenDocument()
+    {
+        using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        owner.Start(dialog.FileName);
+    }
+
+    // Closes one tab; a changed analysis asks to save first (its own FormClosing), so it is shown before.
+    private void CloseDocument(Form form)
+    {
+        if (form is IAnalysisDocument { IsDirty: true } && ActiveAnalysis != form) ShowAnalysis(form);
+        form.Close();
+    }
+
+    private void MoveDocument(Form form, int index)
+    {
+        var list = DocumentsOf(form.GetType());
+        if (!list.Remove(form)) return;
+        list.Insert(Math.Clamp(index, 0, list.Count), form);
+        RefreshTabs();
+        UpdateSidebar();
+    }
+
+    private readonly Dictionary<Type, List<ResultSidebar.Entry>> batchResults = new();
+
+    // Files of a batch run of a tool: listed under the open tabs; a click opens the file as a tab (user decision 2026-12-01).
+    internal void SetBatchResults(Form source, IEnumerable<(string File, string Title, string? Grade, (string Label, string Value)[] Metrics)> results)
+    {
+        batchResults[source.GetType()] = results.Select(result =>
+            new ResultSidebar.Entry(result.File, result.Title, result.Grade, result.Metrics, false, Batch: true)).ToList();
+        UpdateSidebar();
+    }
+
+    private IReadOnlyList<ResultSidebar.Entry> ResultEntries()
+    {
+        if (currentTool is null) return [];
+        var open = DocumentsOf(currentTool).Select(form => AnalysisPresentation.Get(form) is { } state
+            ? new ResultSidebar.Entry(form, TabTitle(form), state.Grade, state.Metrics, form == ActiveAnalysis)
+            : new ResultSidebar.Entry(form, TabTitle(form), null, [], form == ActiveAnalysis));
+        var openFiles = DocumentsOf(currentTool).Select(form => (form as IAnalysisDocument)?.DocumentPath).OfType<string>()
+            .Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var batch = batchResults.GetValueOrDefault(currentTool)?.Where(entry => !openFiles.Contains(Path.GetFullPath((string)entry.Key))) ?? [];
+        return open.Concat(batch).ToArray();
+    }
+
+    private void BuildToolEmpty()
+    {
+        var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        table.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        table.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        DesktopTheme.StyleTitle(toolEmptyTitle, 12);
+        table.Controls.Add(toolEmptyTitle, 0, 1);
+        var buttons = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.None, WrapContents = false, Margin = new Padding(0, 16, 0, 0) };
+        var start = new RoundedButton { Text = "새 분석 (Ctrl+N)", AutoSize = true, Margin = new Padding(0, 0, 10, 0) };
+        start.Click += (_, _) => NewDocument();
+        var open = new RoundedButton { Text = "파일 열기 (Ctrl+O)", AutoSize = true };
+        open.Click += (_, _) => OpenDocument();
+        buttons.Controls.Add(start);
+        buttons.Controls.Add(open);
+        table.Controls.Add(buttons, 0, 2);
+        toolEmpty.Controls.Add(table);
+        if (DesktopTheme.CustomColors) toolEmpty.BackColor = DesktopTheme.Background;
+        content.Controls.Add(toolEmpty);
+    }
+
+    private void ShowToolEmpty(Type tool)
+    {
+        currentTool = tool;
+        emptyPage.Hide();
+        toolEmptyTitle.Text = $"{ToolTitle(tool)} · 새 분석 또는 파일 열기";
+        toolEmpty.Show();
+        toolEmpty.BringToFront();
+        Text = Program.ProductName;
+        navigation.Invalidate();
+        RefreshTabs();
+        UpdateSidebar();
+    }
+
+    private string ToolTitle(Type tool) =>
+        navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault()?.Text ?? Program.ProductName;
+
+    // Replaces a window's own command with one handled here (the window's button stays, hidden).
+    private static void Redirect(ToolStrip toolbar, string text, Action action)
+    {
+        if (toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Text == text && item is ToolStripButton) is not { } original) return;
+        var proxy = new ToolStripButton(text) { Margin = original.Margin, Padding = original.Padding, ToolTipText = original.ToolTipText,
+            AccessibleName = original.AccessibleName };
+        proxy.Click += (_, _) => action();
+        toolbar.Items.Insert(toolbar.Items.IndexOf(original), proxy);
+        original.Available = false;
+    }
+
+    private void Adopt(Form analysis)
+    {
+        var tool = analysis.GetType();
+        var list = DocumentsOf(tool);
+        untitledCounters[tool] = list.Count == 0 ? 1 : untitledCounters.GetValueOrDefault(tool) + 1;
+        untitledNumbers[analysis] = untitledCounters[tool];
         analysis.TopLevel = false;
         analysis.FormBorderStyle = FormBorderStyle.None;
         analysis.MinimumSize = Size.Empty;
@@ -710,6 +923,8 @@ internal sealed class WorkspaceWindow : Form
         {
             Detach(toolbar);
             toolbar.Font = Font;
+            Redirect(toolbar, "새 분석", NewDocument);
+            Redirect(toolbar, "파일 열기", OpenDocument);
             AnalysisToolbarRenderer.Prepare(toolbar);
             AddShortcutHints(toolbar);
             if (FindCsv(toolbar) is { } csv) csv.EnabledChanged += UpdateActiveSidebar;
@@ -737,20 +952,25 @@ internal sealed class WorkspaceWindow : Form
         };
         analysis.FormClosed += (_, _) =>
         {
-            analyses.Remove(typeof(T));
+            var index = list.IndexOf(analysis);
+            list.Remove(analysis);
             chrome.Remove(analysis);
-            if (ActiveAnalysis != analysis) return;
+            untitledNumbers.Remove(analysis);
+            if (lastActive.GetValueOrDefault(tool) == analysis) lastActive.Remove(tool);
+            if (ActiveAnalysis != analysis)
+            {
+                RefreshTabs();
+                UpdateSidebar();
+                return;
+            }
             ActiveAnalysis = null;
-            navigation.SelectedNode = null;
-            navigation.Invalidate();
-            emptyPage.Show();
             Mount(null);
-            UpdateSidebar();
-            Text = Program.ProductName;
+            // The next tab takes its place; the last tab leaves the tool's empty page (user decision 2026-12-01).
+            if (list.Count > 0) ShowAnalysis(list[Math.Min(index, list.Count - 1)]);
+            else ShowToolEmpty(tool);
         };
-        analyses.Add(typeof(T), analysis);
+        list.Add(analysis);
         content.Controls.Add(analysis);
-        return analysis;
     }
 
     internal void ShowAnalysis(Form analysis)
@@ -765,7 +985,11 @@ internal sealed class WorkspaceWindow : Form
             previous.Hide();
         }
         emptyPage.Hide();
+        toolEmpty.Hide();
         ActiveAnalysis = analysis;
+        currentTool = analysis.GetType();
+        lastActive[currentTool] = analysis;
+        RefreshTabs();
         Mount(analysis);
         analysis.Show();
         switching = false;
@@ -782,7 +1006,7 @@ internal sealed class WorkspaceWindow : Form
 
     internal void PresentationChanged(Form analysis)
     {
-        if (analysis == ActiveAnalysis) UpdateSidebar();
+        if (analysis == ActiveAnalysis || analysis.GetType() == currentTool) UpdateSidebar();
     }
 
     protected override void Dispose(bool disposing)
@@ -803,7 +1027,8 @@ internal sealed class WorkspaceWindow : Form
         base.OnFormClosing(e);
         if (e.Cancel) return;
 
-        foreach (var analysis in analyses.Values.ToArray())
+        // Every tab of every tool asks for itself (only when changed since it was saved).
+        foreach (var analysis in documents.Values.SelectMany(list => list).ToArray())
         {
             analysis.Close();
             if (analysis.IsDisposed) continue;

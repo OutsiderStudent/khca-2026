@@ -4,8 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class MultilaneWindow : Form
+internal sealed class MultilaneWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => dirty;
+
     private readonly AnalysisWindows windows;
     private readonly List<MultilaneSegment> segments = [];
     private readonly TextBox name = new() { MaxLength = 300 };

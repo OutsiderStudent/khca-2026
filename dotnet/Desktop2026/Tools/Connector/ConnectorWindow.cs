@@ -4,8 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class ConnectorWindow : Form
+internal sealed class ConnectorWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => dirty;
+
     private static readonly string[] Modes = ["운영분석", "계획분석", "가·감속차로 설계"];
     private readonly AnalysisWindows windows;
     private readonly TextBox name = new() { MaxLength = 300 }, route = new() { MaxLength = 300 };

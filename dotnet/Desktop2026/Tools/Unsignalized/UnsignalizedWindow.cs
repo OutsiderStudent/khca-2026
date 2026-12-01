@@ -4,8 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class UnsignalizedWindow : Form
+internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => dirty;
+
     private const int RightmostLightColumn = 8;
     private const int RightmostHeavyColumn = 9;
     private static readonly Approach[] Approaches = Enum.GetValues<Approach>();

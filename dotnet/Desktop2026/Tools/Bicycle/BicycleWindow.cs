@@ -3,8 +3,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class BicycleWindow : Form
+internal sealed class BicycleWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => false;
+
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ComboBox mode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     private readonly ComboBox direction = Choice("일방통행", "양방통행");

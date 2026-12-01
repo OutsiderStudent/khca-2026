@@ -3,8 +3,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class DiamondWindow : Form
+internal sealed class DiamondWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => false;
+
     private readonly AnalysisWindows windows;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TextBox name = new() { Width = 260 };

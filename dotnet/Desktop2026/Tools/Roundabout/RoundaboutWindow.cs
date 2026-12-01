@@ -3,8 +3,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class RoundaboutWindow : Form
+internal sealed class RoundaboutWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => false;
+
     private static readonly string[] BypassTypes = ["없음", "양보형", "비양보형"];
     private static readonly string[] Operations = ["진입·진출", "진입 전용", "진출 전용"];
     private const int ApproachWidthColumn = 8;

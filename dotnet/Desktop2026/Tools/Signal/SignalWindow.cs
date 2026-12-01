@@ -4,8 +4,12 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed partial class SignalWindow : Form
+internal sealed partial class SignalWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => dirty;
+    string? IAnalysisDocument.DocumentName => name.Text.Trim();
+
     private static readonly SignalDirection[] Directions =
         [SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound];
     private static readonly string[] TurnChoices = Enumerable.Range(0, 9).Select(x => SignalAnalysis.TurnName((SignalTurn)x)).ToArray();
@@ -2459,11 +2463,22 @@ internal sealed partial class SignalWindow : Form
     private bool Save(bool saveAs = false)
     {
         var location = path;
+        // The tab and the file are named after the intersection (user decision 2026-12-01): the first save suggests
+        // 교차로명, and after 교차로명 changes the next save writes a file of the new name beside the old one, which is kept.
+        var intersection = string.Concat(name.Text.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         if (location is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26", FileName = intersection };
+            if (location is not null) dialog.InitialDirectory = Path.GetDirectoryName(location);
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             location = dialog.FileName;
+        }
+        else if (intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
+        {
+            var renamed = Path.Combine(Path.GetDirectoryName(location) ?? "", intersection + ".khcm26");
+            if (File.Exists(renamed) && AppMessage.Show(this, $"같은 이름의 파일이 있습니다. 덮어쓸까요?\n{renamed}", "저장",
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return false;
+            location = renamed;
         }
         return Guard(() =>
         {
@@ -2537,6 +2552,11 @@ internal sealed partial class SignalWindow : Form
                     Application.DoEvents();
                 });
                 var failed = items.Where(item => item.Error is not null).ToArray();
+                // The files join the result list at the right; a click opens one as a tab (user decision 2026-12-01).
+                (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
+                    .Where(item => item.Result is not null).Select(item => (item.File,
+                        item.Input?.Name is { Length: > 0 } title ? title : Path.GetFileNameWithoutExtension(item.File), item.Result!.Los,
+                        new[] { ("교통량 (대/시)", Volume(item.Result.Volume)), ("평균접근지체 (초/대)", Display(item.Result.Delay)) })));
                 var message = $"{items.Count}개 파일을 분석했습니다.\n결과: {output}" +
                     (failed.Length > 0 ? $"\n\n분석하지 못한 파일 {failed.Length}개:\n" + string.Join("\n", failed.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
                 SetStatus($"일괄 분석 완료 · {items.Count - failed.Length}/{items.Count}");

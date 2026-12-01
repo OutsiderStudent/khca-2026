@@ -5,8 +5,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class TwoLaneWindow : Form
+internal sealed class TwoLaneWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => dirty;
+
     private readonly AnalysisWindows windows;
     private readonly TabControl pages = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력"), outputPage = new("분석 결과");

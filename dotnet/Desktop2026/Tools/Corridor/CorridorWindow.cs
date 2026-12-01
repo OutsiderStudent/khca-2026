@@ -4,8 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class CorridorWindow : Form
+internal sealed class CorridorWindow : Form, IAnalysisDocument
 {
+    string? IAnalysisDocument.DocumentPath => path;
+    bool IAnalysisDocument.IsDirty => dirty;
+
     internal static readonly string[] KindLabels = ["기본구간", "합류", "분류", "본선–연결로 엇갈림", "연결로–연결로 엇갈림"];
     private static readonly string[] ModeLabels = ["정상류 운영", "계획·설계 검토", "혼잡류 연계 · 첨두 15분"];
     private readonly AnalysisWindows windows;
