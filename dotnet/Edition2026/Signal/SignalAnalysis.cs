@@ -3182,6 +3182,9 @@ public static partial class SignalAnalysis
         return demand > 0 ? rows.Sum(r => value(r) * r.Demand) / demand : value(rows[0]);
     }
 
+    // For the analysis sheet: the left-turn through-equivalent factor E_L (표 8-6) the calculation uses for a lane.
+    public static double LeftTurnEquivalent(SignalApproach approach, int laneIndex) => LeftEquivalent(approach, laneIndex);
+
     private static double LeftEquivalent(SignalApproach approach, int laneIndex) =>
         approach.LeftRadius > 0 ? approach.LeftRadius switch { <= 13 => 1.11, <= 16 => 1.08, <= 19 => 1.05, _ => 1 }
             : (approach.OpposingLanes + laneIndex) switch { <= 2 => 1.11, 3 => 1.08, 4 => 1.05, _ => 1 };
