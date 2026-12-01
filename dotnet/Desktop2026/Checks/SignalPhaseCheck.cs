@@ -377,7 +377,8 @@ internal static class SignalPhaseCheck
             Check(phases.Rows.Count == 8 && cards.CardCount == 8, $"9현시 삭제 → 표 {phases.Rows.Count}행 · 카드 {cards.CardCount}");
             AddPhase();
             Pump();
-            Check(cycle.Text.StartsWith("사용 9현시", StringComparison.Ordinal), $"요약 \"{cycle.Text}\"");
+            // The cycle is drawn beside the cards; the line under them stays empty while the times are valid.
+            Check(cards.CardCount == 9 && cycle.Text.Length == 0, $"9현시 추가 · 카드 {cards.CardCount} · 요약 \"{cycle.Text}\"");
             Save(window, folder, "phase-2-nine-phases-1280");
 
             // Selection follows from each control.
