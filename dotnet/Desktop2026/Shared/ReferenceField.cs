@@ -129,9 +129,10 @@ internal sealed class ReferenceField : TableLayoutPanel
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
+            // No entrance motion: fields appear at once when a tab opens (user report 2026-12-01: switching tabs
+            // looked delayed while the field borders faded in one after another).
             if (!Visible || shown || FindForm()?.Visible != true) return;
             shown = true;
-            entrance.Start(600 + delay);
         }
 
         protected override void OnPaint(PaintEventArgs e)
