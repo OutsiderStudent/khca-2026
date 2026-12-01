@@ -26,8 +26,8 @@ internal sealed partial class SignalWindow
         SetStatus(text.Length == 0 || text == "0" ? $"{name} 횡단보도 지움" : $"{name} 횡단보도 {text} m");
     }
 
-    // While ‘우회전 보행녹색 시작·지속시간’ is not checked: 7초 + 횡단보도 길이 / 보행속도, starting with the parallel
-    // through green (SignalCrosswalk). Approaches whose crosswalk has no length keep their values.
+    // While ‘보행녹색 시작·지속시간’ is not checked: 7초 + 횡단보도 길이 / 보행속도 on the approach's own crosswalk, from
+    // the first crossing through green in its red (SignalCrosswalk). Approaches whose crosswalk has no length keep their values.
     private void EstimateCrossingGreens(List<SignalStage> stages)
     {
         // A file or example keeps the pedestrian greens it was saved with.
@@ -36,12 +36,15 @@ internal sealed partial class SignalWindow
         var speed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : (double?)null;
         foreach (var direction in Directions)
         {
-            var exit = SignalCrosswalk.RightExit(direction);
-            var length = RightLength(exit, CrosswalkColumn);
+            // The approach's own crosswalk (편람 표 8-10): right turns on red avoid its 보행녹색, U-turns on red use it.
+            var length = RightLength(direction, CrosswalkColumn);
             if (SignalCrosswalk.EstimatedGreen(stages, direction, length, speed) is not { } green) continue;
-            var row = rightTraffic.Rows[(int)direction];
-            if (Cell(row, 3) != F(green.Start)) row.Cells[3].Value = F(green.Start);
-            if (Cell(row, 4) != F(green.Duration)) row.Cells[4].Value = F(green.Duration);
+            foreach (var (grid, startColumn, durationColumn) in new[] { (rightTraffic, 3, 4), (uTurnTraffic, 4, 5) })
+            {
+                var row = grid.Rows[(int)direction];
+                if (Cell(row, startColumn) != F(green.Start)) row.Cells[startColumn].Value = F(green.Start);
+                if (Cell(row, durationColumn) != F(green.Duration)) row.Cells[durationColumn].Value = F(green.Duration);
+            }
         }
     }
 
@@ -53,7 +56,7 @@ internal sealed partial class SignalWindow
         {
             Body.Controls.Add(new Label
             {
-                Text = $"{approach} 갈래를 가로지르는 횡단보도 길이 (m)\n비우면 횡단보도가 없습니다. 보행신호 조사값이 없으면 우회전 보행녹색을 7초 + 길이 / 보행속도로 정합니다.",
+                Text = $"{approach} 갈래를 가로지르는 횡단보도 길이 (m)\n비우면 횡단보도가 없습니다. 보행신호 조사값이 없으면 이 접근로의 보행녹색(적색 우회전·유턴)을 7초 + 길이 / 보행속도로 정합니다.",
                 AutoSize = true, MaximumSize = new Size(420, 0), Margin = new Padding(0, 0, 0, 10),
             });
             length.Text = current;

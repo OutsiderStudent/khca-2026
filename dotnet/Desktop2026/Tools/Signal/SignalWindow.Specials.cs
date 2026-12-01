@@ -12,12 +12,12 @@ internal sealed partial class SignalWindow
 
     private static readonly Special[] Specials =
     [
-        new("우회전 보행녹색 시작·지속시간", "적색 우회전이 허용된 접근로. 적색신호 중 보행녹색에는 우회전이 진입할 수 없어 보행녹색 전·후 적색시간에만 진입합니다(2.5.4). 조사값이 없어 체크하지 않으면 횡단보도 길이로 7초 + 길이/보행속도를 적용하고, 나란한 직진 녹색과 함께 시작합니다.",
-            ["우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)"], [], _ => false),
+        new("보행녹색 시작·지속시간 (우회전·유턴)", "접근로 횡단보도의 보행녹색. 적색 우회전은 보행녹색 전·후 적색시간에만, 적색 유턴은 보행녹색에 진입합니다(표 8-10). 조사값이 없어 체크하지 않으면 횡단보도 길이로 7초 + 길이/보행속도를 적용하고, 교차 방향 직진 녹색과 함께 시작합니다.",
+            ["우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)"], [], _ => false),
         new("우회전 전용신호·적색 우회전 금지", "우회전 신호등이 있거나 적색 우회전이 금지된 접근로. ‘우회전 운영’을 고르고, 전용신호는 현시에서 우회전 녹색에 ‘우’를 지정합니다.",
             ["우회전 운영", "KHCS 우회전 녹색 (초)"], [], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
         new("유턴 교통량·허용 신호", "1차로를 ‘유’ 또는 ‘유·좌’로 지정한 접근로. 좌회전시·보행신호시 유턴 허용과 유턴구간 길이를 입력합니다(부록 C).",
-            ["유턴 허용 신호", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)", "유턴 허용구간 길이 (m)", "유턴 부가차로 길이 (m)"], [],
+            ["유턴 허용 신호", "유턴 허용구간 길이 (m)", "유턴 부가차로 길이 (m)"], [],
             a => a.UTurnTiming is not null || a.DedicatedUTurnSignal),
         new("비보호·보호·비보호 겸용 좌회전", "비보호 좌회전 허용 표지가 있는 접근로. 겸용은 보호 좌회전 녹색 뒤 비보호로 진행합니다(부록 D).",
             ["좌회전 운영"], [], a => a.PermissiveLeft || a.CombinedLeft),
@@ -76,8 +76,8 @@ internal sealed partial class SignalWindow
             foreach (var special in Specials)
                 if (specialChecks.TryGetValue(special.Input, out var check))
                     // The pedestrian greens of a file or example are its own; a new analysis takes them from the phases.
-                    check.Checked = !blank && (special.Fields[0] == "우회전 보행녹색 시작 (초)"
-                        ? input.Approaches.Any(a => a.RightTiming is { PedestrianGreenDuration: > 0 } && !a.DedicatedRightSignal)
+                    check.Checked = !blank && (special == Specials[0]
+                        ? input.Approaches.Any(a => a.RightTiming is { PedestrianGreenDuration: > 0 } && !a.DedicatedRightSignal || a.UTurnTiming is not null)
                         : input.Approaches.Any(special.Used));
         }
         finally { settingSpecials = false; }
@@ -111,7 +111,7 @@ internal sealed partial class SignalWindow
     private bool ResetSpecial(Special special)
     {
         if (fiveLegTemplate is not null) return true;
-        if (special.Fields[0] == "우회전 보행녹색 시작 (초)") return true;
+        if (special == Specials[0]) return true;
         var cells = new List<(DataGridViewCell Cell, object? Default)>();
         foreach (var direction in Directions)
         {
@@ -124,7 +124,7 @@ internal sealed partial class SignalWindow
                     break;
                 case "유턴 교통량·허용 신호":
                     cells.Add((uTurnTraffic[UTurnModeColumn, index], UTurnLeftGreen));
-                    foreach (var column in new[] { 4, 5, UTurnZoneColumn, UTurnAuxColumn }) cells.Add((uTurnTraffic[column, index], ""));
+                    foreach (var column in new[] { UTurnZoneColumn, UTurnAuxColumn }) cells.Add((uTurnTraffic[column, index], ""));
                     break;
                 case "비보호·보호·비보호 겸용 좌회전":
                     cells.Add((traffic[LeftModeColumn, index], ProtectedLeft));

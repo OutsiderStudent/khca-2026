@@ -430,7 +430,7 @@ internal sealed partial class SignalWindow
                     BranchDemand = null,
                     RightTiming = old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : approach.RightTiming,
                 }
-                : approach with { Name = label }).ToArray();
+                : approach with { Name = label, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
         LoadInput(current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry }, null);
         Changed();
         SetStatus($"{label} 접근로를 더해 6지 교차로로 바꿨습니다. 현시와 우회전 신호를 확인하세요.");

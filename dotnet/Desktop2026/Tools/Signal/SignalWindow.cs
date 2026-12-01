@@ -589,7 +589,7 @@ internal sealed partial class SignalWindow : Form
         var label = SignalPlanSketch.DiagonalLabel(clock);
         var empty = legs.Length - current.Approaches.Count;
         if (AppMessage.Show(this, $"{label} 접근로를 더해 5지 교차로로 바꿉니다.\n네 접근로의 차로와 교통량은 유지하고, 현시는 접근로별 단독현시로 다시 만듭니다." +
-                (empty > 0 ? $"\n차로가 없는 접근로 {empty}개와 새 접근로에는 기본 차로가 들어갑니다." : ""),
+                $"\n{(empty > 0 ? $"차로가 없는 접근로 {empty}개와 " : "")}새 접근로는 1차로(노면표시 미지정)로 시작합니다.",
                 "5지 교차로로 바꾸기", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         var clocks = legs.Select(SignalDrawingMap.CardinalClock).Append(clock).Order().ToArray();
         var plan = SignalFiveLegGeometry.NewSingleApproachPlan(clocks);
@@ -605,7 +605,12 @@ internal sealed partial class SignalWindow : Form
                     Lanes = old.Lanes.Count == 0 ? approach.Lanes : old.Lanes.Select(lane => new SignalLane(FiveLegTurn(lane.Turns), lane.Width)).ToArray(),
                     Left = old.Left, Through = old.Through, Right = old.Right,
                 }
-                : approach with { Name = legs.Contains(approach.Direction) ? SignalDrawingMap.DirectionLabel(approach.Direction) : label }).ToArray();
+                // Legs without lanes and the new leg: one lane without a marking (user decision 2026-12-01).
+                : approach with
+                {
+                    Name = legs.Contains(approach.Direction) ? SignalDrawingMap.DirectionLabel(approach.Direction) : label,
+                    Lanes = [new SignalLane(SignalTurn.None)],
+                }).ToArray();
         var converted = current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry };
         LoadInput(converted, null);
         Changed();
