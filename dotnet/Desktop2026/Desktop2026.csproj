@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="../Edition2026/Edition2026.csproj" />
     <EmbeddedResource Include="khca-2026.ico" LogicalName="khca-2026.ico" />
+    <EmbeddedResource Include="khca-2026-title.ico" LogicalName="khca-2026-title.ico" />
     <EmbeddedResource Include="Fonts/KHCASquare-Regular.ttf" LogicalName="KHCASquare-Regular.ttf" />
     <EmbeddedResource Include="Fonts/KHCASquare-Bold.ttf" LogicalName="KHCASquare-Bold.ttf" />
     <!-- Lane markings drawn by tools/road-markings/draw_markings.py (도로교통법 시행규칙 별표 6 shapes). -->

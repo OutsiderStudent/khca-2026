@@ -25,6 +25,38 @@ internal static class Program
         return stream is null ? null : new Icon(stream);
     }
 
+    // Title bar icon: the program icon fills its canvas, which put it flush against the caption text.
+    // Small sizes with a transparent margin (khca-2026-title.ico) are sent as the window's small icon.
+    private static readonly Dictionary<int, Icon> TitleIcons = [];
+
+    internal static void UseTitleIcon(Form form)
+    {
+        void Apply()
+        {
+            if (!form.IsHandleCreated) return;
+            int size;
+            try { size = GetSystemMetricsForDpi(49, (uint)form.DeviceDpi); } // SM_CXSMICON
+            catch (EntryPointNotFoundException) { size = 0; }
+            if (size <= 0) size = SystemInformation.SmallIconSize.Width;
+            if (!TitleIcons.TryGetValue(size, out var icon))
+            {
+                using var stream = typeof(Program).Assembly.GetManifestResourceStream("khca-2026-title.ico");
+                if (stream is null) return;
+                TitleIcons[size] = icon = new Icon(stream, size, size);
+            }
+            _ = SendMessage(form.Handle, 0x0080, 0, icon.Handle); // WM_SETICON, ICON_SMALL
+        }
+        form.HandleCreated += (_, _) => form.BeginInvoke(Apply);
+        form.DpiChanged += (_, _) => form.BeginInvoke(Apply);
+        form.Shown += (_, _) => Apply();
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, nint wParam, IntPtr lParam);
+
     private static FontFamily? FindKoreanFont()
     {
         foreach (var name in new[] { "Malgun Gothic", "Noto Sans CJK KR" })
