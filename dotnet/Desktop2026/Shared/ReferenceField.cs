@@ -62,6 +62,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         private readonly MotionClock entrance, focus;
         private readonly int delay;
         private bool shown, focused;
+        private (Rectangle Bounds, int Radius)? comboClip;
 
         internal FieldFrame(Control editor, int delay)
         {
@@ -121,12 +122,43 @@ internal sealed class ReferenceField : TableLayoutPanel
             // 2026-11-30: it sat above the middle).
             unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2));
             var width = Math.Max(1, Width - left - inset - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
-            var height = Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
+            var framedCombo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: ComboBoxStyle.DropDownList };
+            var height = framedCombo ? ((ComboBox)editor).PreferredHeight :
+                Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
             // Typed text sits a little above the middle of its line box (measured 1.5–2px); lower it to look centred.
             var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : editor is DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
-            var top = Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
+            var top = framedCombo ? (Height - height) / 2 :
+                Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
             if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             editor.SetBounds(left, top, width, Math.Max(1, height));
+            if (framedCombo) FitComboClip();
+            else if (comboClip is not null)
+            {
+                comboClip = null;
+                editor.Region = null;
+            }
+        }
+
+        private Rectangle FrameBounds => Rectangle.Inflate(ClientRectangle, -DesktopTheme.Px(this, 3), -DesktopTheme.Px(this, 3));
+
+        private void FitComboClip()
+        {
+            // A native list combo can be taller than the painted field, especially after DPI scaling.
+            // Clip the closed child window inside the outline. Its popup is a separate native window.
+            var bounds = Rectangle.Inflate(FrameBounds, -2, -2);
+            bounds.Offset(-editor.Left, -editor.Top);
+            var radius = Math.Max(1, DesktopTheme.Px(this, DesktopTheme.Radius) - 2);
+            if (comboClip == (bounds, radius)) return;
+            comboClip = (bounds, radius);
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                var empty = new Region();
+                empty.MakeEmpty();
+                editor.Region = empty;
+                return;
+            }
+            using var path = DesktopTheme.RoundedPath(bounds, radius);
+            editor.Region = new Region(path);
         }
 
         // Several controls in one field ("조사시간": check box, start and end boxes) keep their own fields and
@@ -155,7 +187,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             var progress = entrance.At(600, delay, MotionClock.Spring);
             var ring = focus.At(200, 0, MotionClock.Out);
             if (!focused) ring = 1 - ring;
-            var bounds = Rectangle.Inflate(ClientRectangle, -DesktopTheme.Px(this, 3), -DesktopTheme.Px(this, 3));
+            var bounds = FrameBounds;
             if (ring > 0)
             {
                 var halo = DesktopTheme.Blend(DesktopTheme.Background, DesktopTheme.AccentTint, ring);

@@ -6,31 +6,25 @@ namespace Khcm.Desktop;
 // the defaults after confirmation. A file or example turns on the special inputs it uses.
 internal sealed partial class SignalWindow
 {
-    private sealed record Special(string Input, string When, string[] Fields, int[] LaneColumns, Func<SignalApproach, bool> Used);
+    private sealed record Special(string Input, string When, string[] Fields, Func<SignalApproach, bool> Used);
 
     private static readonly Special[] Specials =
     [
-        new("보행녹색 시작·지속시간 (우회전·유턴)", "접근로 횡단보도의 보행녹색. 적색 우회전은 보행녹색 전·후 적색시간에만, 적색 유턴은 보행녹색에 진입합니다(표 8-10). 조사값이 없어 이 입력을 끄면 횡단보도 길이로 7초 + 길이/보행속도를 적용하고, 교차 방향 직진 녹색과 함께 시작합니다.",
-            ["보행녹색 시작 (초)", "보행녹색 지속시간 (초)", "우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)"], [], _ => false),
-        new("우회전 전용신호·적색 우회전 금지", "우회전 신호등이 있거나 적색 우회전이 금지된 접근로. ‘우회전 운영’을 고르고, 전용신호는 현시에서 우회전 녹색에 ‘우’를 지정합니다.",
-            ["우회전 운영", "KHCS 우회전 녹색 (초)", "우회전 통행 방법"], [], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
-        new("유턴 교통량·허용 신호", "1차로를 ‘유’ 또는 ‘유·좌’로 지정한 접근로. 좌회전시·보행신호시 유턴 허용과 유턴구간 길이를 입력합니다(부록 C).",
-            ["유턴 허용 신호", "유턴 허용구간 길이 (m)", "유턴 부가차로 길이 (m)"], [],
+        new("보행녹색 시작·지속시간 (우회전·유턴)", "우회전·유턴 분석에 조사한 보행신호 시간을 사용할 때 켜세요. 보행녹색의 시작 시각과 지속시간을 입력합니다. 끄면 횡단보도 길이와 보행속도로 시간을 추정합니다.",
+            ["보행녹색 시작 (초)", "보행녹색 지속시간 (초)", "우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)"], _ => false),
+        new("우회전 전용신호·적색 우회전 금지", "우회전 전용신호가 있거나 적색 우회전을 금지하는 접근로가 있을 때 켜세요. 우회전 통행 방법을 고르고, 전용신호는 해당 현시에 ‘우’를 지정합니다.",
+            ["우회전 운영", "KHCS 우회전 녹색 (초)", "우회전 통행 방법"], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
+        new("유턴 교통량·허용 신호", "3·4지에서 유턴을 허용하는 접근로가 있을 때 켜세요. 1차로를 ‘유’ 또는 ‘유·좌’로 지정하고 유턴 교통량, 허용 신호와 허용구간 길이를 입력합니다.",
+            ["유턴 허용 신호", "유턴 허용구간 길이 (m)", "유턴 부가차로 길이 (m)"],
             a => a.UTurnTiming is not null || a.DedicatedUTurnSignal),
-        new("비보호·보호·비보호 겸용 좌회전", "비보호 좌회전 허용 표지가 있는 접근로. 겸용은 보호 좌회전 녹색 뒤 비보호로 진행합니다(부록 D).",
-            ["좌회전 운영"], [], a => a.PermissiveLeft || a.CombinedLeft),
-        new("초기대기행렬", "분석기간 시작 때 정지선에 대기행렬이 남아 있는 차로. 차로별 승용차 환산 대수를 입력합니다.",
-            ["우회전 부가차로 초기대기 (대)"], [4, ThroughQueueColumn],
-            a => a.Lanes.Any(lane => lane.Queue > 0 || lane.ThroughQueue is not null) || a.RightTiming?.Geometry?.AuxiliaryInitialQueue > 0),
-        new("녹색신호 도착률", "연동 등으로 도착이 균일하지 않은 접근로. 관측한 녹색신호 중 도착 비율(0~1)을 입력하고, 공란이면 균일도착입니다.",
-            ["녹색신호 도착률"], [], a => a.GreenArrival.HasValue),
-        new("상류 포화도", "상류 교차로의 포화도로 주기간 수요변동을 반영할 때(0~1). 공란이면 접근로 포화도를 씁니다.",
-            ["상류 포화도"], [], a => a.UpstreamSaturation.HasValue),
-        new("대향진출로 곡선반경·차로 수", "좌회전 곡선반경이 작아 좌회전 포화차두시간이 커지는 접근로. 반경 0이면 대향진출로 차로 수를 적용합니다.",
-            ["대향진출로 곡선반경 (m)", "대향진출로 차로 수 (차로)", "좌회전 곡선반경 (m)", "대향 차로 수 (차로)"], [], a => a.LeftRadius > 0 || a.OpposingLanes != 2),
-        new("우회전 부가차로·교통섬 대기공간", "직·우 공용차로 우측에 도류화시설이 있는 접근로(표 8-22).",
-            ["우회전 부가차로 길이 (m)", "우회전 부가차로 폭 (m)", "교통섬 대기공간 길이 (m)", "우회전 대기공간 (m)", "교통섬", "교통섬 대기공간 (m)"], [],
-            a => a.RightTiming?.Geometry is { } g && (g.AuxiliaryMetres > 0 || g.IslandMetres > 0) || a.RightTiming?.StorageMetres > 0),
+        new("비보호·보호·비보호 겸용 좌회전", "3·4지에서 비보호 좌회전을 허용하는 접근로가 있을 때 켜세요. 좌회전 운영에서 비보호 또는 보호·비보호 겸용을 고릅니다.",
+            ["좌회전 운영"], a => a.PermissiveLeft || a.CombinedLeft),
+        new("녹색신호 도착률", "신호 연동 등으로 차량 도착이 한쪽 시간대에 몰리고, 녹색 중 도착 비율을 조사했을 때 켜세요. 비율은 0~1로 입력하며 공란이면 균일도착으로 계산합니다.",
+            ["녹색신호 도착률"], a => a.GreenArrival.HasValue),
+        new("상류 포화도", "상류 교차로의 포화도를 알고 있고, 그 영향으로 주기마다 달라지는 수요를 반영할 때 켜세요. 0~1로 입력하며 공란이면 분석 접근로의 포화도를 사용합니다.",
+            ["상류 포화도"], a => a.UpstreamSaturation.HasValue),
+        new("대향진출로 곡선반경·차로 수", "현장 좌회전 곡선반경이나 대향진출로 차로 수를 반영할 때 켜세요. 곡선반경을 0으로 두면 대향진출로 차로 수를 적용합니다.",
+            ["대향진출로 곡선반경 (m)", "대향진출로 차로 수 (차로)", "좌회전 곡선반경 (m)", "대향 차로 수 (차로)"], a => a.LeftRadius > 0 || a.OpposingLanes != 2),
     ];
 
     private readonly Dictionary<string, CheckBox> specialChecks = [];
@@ -40,57 +34,9 @@ internal sealed partial class SignalWindow
         Specials.FirstOrDefault(s => s.Fields.Contains(field)) is not { } special ||
         specialChecks.GetValueOrDefault(special.Input)?.Checked != false;
 
-    private bool SpecialAllowsLaneColumn(int column) =>
-        Specials.FirstOrDefault(s => s.LaneColumns.Contains(column)) is not { } special ||
-        specialChecks.GetValueOrDefault(special.Input)?.Checked != false;
-
-    // 5·6 legs: the lane queue columns belong to 초기대기행렬.
-    private bool SpecialAllowsFiveLaneColumn(int column) =>
-        column is not (FiveLaneQueueColumn or FiveBranchQueueColumn) || specialChecks.GetValueOrDefault("초기대기행렬")?.Checked != false;
-
-    private bool specialLaneColumnsHooked;
-
-    // Lane table columns of a special input (초기대기행렬): no editing and grey text while unchecked.
-    private DataGridView? hookedFiveLanes;
-
-    private void HookSpecialLaneColumns()
-    {
-        HookFiveSpecialLaneColumns();
-        if (specialLaneColumnsHooked) return;
-        specialLaneColumnsHooked = true;
-        lanes.CellBeginEdit += (_, e) =>
-        {
-            if (SpecialAllowsLaneColumn(e.ColumnIndex)) return;
-            e.Cancel = true;
-            SetStatus("초기대기행렬은 기본 정보의 특수 입력에서 켠 뒤 입력하세요.");
-        };
-        lanes.CellFormatting += (_, e) =>
-        {
-            if (e.CellStyle is not null && !SpecialAllowsLaneColumn(e.ColumnIndex)) e.CellStyle.ForeColor = SystemColors.GrayText;
-        };
-    }
-
-    // The 5·6-leg lane grid is built with the 5·6-leg screens: hooked once per grid.
-    private void HookFiveSpecialLaneColumns()
-    {
-        if (fiveLanes is null || ReferenceEquals(hookedFiveLanes, fiveLanes)) return;
-        hookedFiveLanes = fiveLanes;
-        fiveLanes.CellBeginEdit += (_, e) =>
-        {
-            if (SpecialAllowsFiveLaneColumn(e.ColumnIndex)) return;
-            e.Cancel = true;
-            SetStatus("초기대기행렬은 기본 정보의 특수 입력에서 켠 뒤 입력하세요.");
-        };
-        fiveLanes.CellFormatting += (_, e) =>
-        {
-            if (e.CellStyle is not null && !SpecialAllowsFiveLaneColumn(e.ColumnIndex)) e.CellStyle.ForeColor = SystemColors.GrayText;
-        };
-    }
-
     // After a file, an example or a new analysis is loaded: check the special inputs it uses.
     private void LoadSpecials(SignalInput input)
     {
-        HookSpecialLaneColumns();
         settingSpecials = true;
         try
         {
@@ -162,9 +108,6 @@ internal sealed partial class SignalWindow
                 case "비보호·보호·비보호 겸용 좌회전":
                     cells.Add((traffic[LeftModeColumn, index], ProtectedLeft));
                     break;
-                case "초기대기행렬":
-                    cells.Add((rightTraffic[RightAuxiliaryQueueColumn, index], ""));
-                    break;
                 case "녹색신호 도착률":
                     cells.Add((traffic[11, index], ""));
                     break;
@@ -175,14 +118,8 @@ internal sealed partial class SignalWindow
                     cells.Add((traffic[8, index], "0"));
                     cells.Add((traffic[9, index], 2));
                     break;
-                case "우회전 부가차로·교통섬 대기공간":
-                    foreach (var column in new[] { 5, RightAuxiliaryWidthColumn, RightIslandColumn }) cells.Add((rightTraffic[column, index], ""));
-                    break;
             }
         }
-        foreach (DataGridViewRow row in lanes.Rows)
-            foreach (var column in special.LaneColumns)
-                cells.Add((row.Cells[column], column == 4 ? "0" : ""));
         static string Text(object? value) => Convert.ToString(value, System.Globalization.CultureInfo.CurrentCulture) ?? "";
         static bool Same(string a, string b) => a == b ||
             double.TryParse(a, out var x) && double.TryParse(b, out var y) && x == y || a.Length == 0 && b == "0" || a == "0" && b.Length == 0;
@@ -195,7 +132,7 @@ internal sealed partial class SignalWindow
         return true;
     }
 
-    // 5·6 legs: the same reset on the road and lane rows.
+    // 5·6 legs: the same reset on the road rows.
     private bool ResetFiveSpecial(Special special)
     {
         var cells = new List<(DataGridViewCell Cell, object? Default)>();
@@ -213,15 +150,8 @@ internal sealed partial class SignalWindow
                     cells.Add((row.Cells[5], "0"));
                     cells.Add((row.Cells[6], 2));
                     break;
-                case "우회전 부가차로·교통섬 대기공간":
-                    foreach (var column in new[] { 13, 14, 16, 17 }) cells.Add((row.Cells[column], column is 13 or 14 ? "0" : ""));
-                    cells.Add((row.Cells[15], false));
-                    break;
-                case "초기대기행렬": cells.Add((row.Cells[18], "")); break;
             }
         }
-        if (special.Input == "초기대기행렬")
-            foreach (DataGridViewRow row in fiveLanes.Rows) cells.Add((row.Cells[FiveLaneQueueColumn], "0"));
         static string Text(object? value) => Convert.ToString(value, System.Globalization.CultureInfo.CurrentCulture) ?? "";
         static bool Same(string a, string b) => a == b || a.Equals(b, StringComparison.OrdinalIgnoreCase) ||
             double.TryParse(a, out var x) && double.TryParse(b, out var y) && x == y || a.Length == 0 && b == "0" || a == "0" && b.Length == 0;

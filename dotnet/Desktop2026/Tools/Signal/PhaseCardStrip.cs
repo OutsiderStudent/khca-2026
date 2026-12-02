@@ -18,7 +18,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     internal sealed record Content(string Title, Action<Graphics, RectangleF>? Diagram, bool Valid);
 
     internal static readonly string[] TimeNames = ["녹색", "황색", "전적색", "최소녹색"];
-    private static readonly Color[] TimeColors =
+    internal static readonly Color[] TimeColors =
         [Color.FromArgb(0x1F, 0xA0, 0x5A), Color.FromArgb(0xF2, 0xB1, 0x1F), Color.FromArgb(0xE5, 0x3E, 0x3E), Color.FromArgb(0x5B, 0x66, 0x75)];
 
     // Rows of the time boxes, shared by the cards and the legend so they line up.
@@ -67,19 +67,20 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         legend = new TimeLegend(this) { Dock = DockStyle.Left };
         var cycleFont = new Font(Font.FontFamily, 16, FontStyle.Bold);
         cycleSummary.Font = cycleFont;
-        cycleSummary.Height = LogicalToDeviceUnits(42);
+        cycleSummary.Height = LogicalToDeviceUnits(84);
         cycleSummary.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText;
         cycleSummary.Disposed += (_, _) => cycleFont.Dispose();
+        legend.Controls.Add(cycleSummary);
     }
 
-    internal const int HeaderHeight = 282;
+    internal const int HeaderHeight = 240;
 
     internal Panel CreatePanel() => new()
     {
         Dock = DockStyle.Fill,
         Height = LogicalToDeviceUnits(HeaderHeight),
         Margin = new Padding(0, 4, 0, 4),
-        Controls = { this, legend, cycleSummary },
+        Controls = { this, legend },
     };
 
     private void RefreshCycle()
@@ -88,7 +89,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         for (var card = 0; card < count(); card++)
             for (var field = 0; field < 3; field++)
                 if (double.TryParse(readTime(card, field), out var seconds) && double.IsFinite(seconds)) cycle += seconds;
-        cycleSummary.Text = $"주기  {cycle:0.#}초";
+        cycleSummary.Text = $"주기\n{cycle:0.#}초";
+        cycleSummary.AccessibleName = $"전체 신호 주기 {cycle:0.#}초";
     }
 
     private sealed class TimeLegend : Control
@@ -99,7 +101,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         {
             this.strip = strip;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
-            Width = LogicalToDeviceUnits(78);
+            Width = LogicalToDeviceUnits(92);
             AccessibleName = "현시 시간 항목: 녹색, 황색, 전적색, 최소녹색 (초)";
             strip.Layout += (_, _) => Invalidate();
         }

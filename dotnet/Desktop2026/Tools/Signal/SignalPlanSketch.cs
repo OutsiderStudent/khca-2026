@@ -58,8 +58,12 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, string>? LegLabel { get; set; }
     internal Func<SignalDirection, bool>? StopLine { get; set; }
     internal string? Caption { get; set; }
+    internal readonly record struct TrafficMovement(SignalDirection Origin, SignalTurn Turn, SignalDirection? Exit = null, int? EntryLane = null);
+    internal Func<TrafficMovement?>? SelectedTrafficMovement { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
     internal bool ShowGuidePaths { get; set; }
+    internal Func<SignalDirection, int, SignalTurn, SignalTurn>? MainPhaseTurns { get; set; }
+    internal Func<SignalDirection, IEnumerable<(int Lane, SignalDirection Exit)>>? BranchGuidePaths { get; set; }
     internal Func<SignalDirection, SignalTurn, SignalDirection?>? GuideDestination { get; set; }
 
     // Empty: an approach without lanes yet (new analysis, user decision 2026-12-01), drawn as a plain grey road one lane
@@ -220,6 +224,7 @@ internal sealed class SignalPlanSketch : Control
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward);
+        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, movement);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null)
             foreach (var leg in legs)
@@ -388,6 +393,10 @@ internal sealed class SignalPlanSketch : Control
                 if (GuideCurve(i, turn, outward) is { } curve)
                     paths.Add((i, curve, permissive ? PathKind.Permissive : PathKind.Protected));
             }
+            if (BranchGuidePaths is { } branches)
+                foreach (var (lane, exit) in branches(leg.Direction))
+                    if (GuideCurve(i, SignalTurn.Through, outward, lane, exit) is { } curve)
+                        paths.Add((i, curve, PathKind.Protected));
         }
         var flattened = paths.Select(path => Flatten(path.Curve)).ToArray();
         for (var a = 0; a < paths.Count; a++)
@@ -416,15 +425,32 @@ internal sealed class SignalPlanSketch : Control
         }
     }
 
+    private void DrawTrafficGuide(Graphics graphics, PointF[] outward, TrafficMovement movement)
+    {
+        var source = Array.FindIndex(legs, leg => leg.Direction == movement.Origin);
+        if (source < 0 || GuideCurve(source, movement.Turn, outward, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
+            return;
+        var width = Math.Max(DesktopTheme.Px(this, 3), legs[source].Arm.LaneWidth * .23f);
+        using var outline = new Pen(SystemInformation.HighContrast ? SystemColors.Window : Color.White, width + DesktopTheme.Px(this, 2));
+        using var head = new AdjustableArrowCap(3, 4);
+        using var arrow = new Pen(SystemInformation.HighContrast ? SystemColors.Highlight : DesktopTheme.Accent, width) { CustomEndCap = head };
+        graphics.DrawBeziers(outline, curve);
+        graphics.DrawBeziers(arrow, curve);
+    }
+
     // A movement's path from the stop line of the lanes that serve it to the leg it leaves by.
-    private PointF[]? GuideCurve(int source, SignalTurn turn, PointF[] outward)
+    private PointF[]? GuideCurve(int source, SignalTurn turn, PointF[] outward, int? branchLane = null, SignalDirection? branchExit = null, bool traffic = false)
     {
         var leg = legs[source];
         var arm = leg.Arm;
-        var lanes = leg.Lanes.Select((turns, index) => (turns, index)).Where(item => item.turns.HasFlag(turn)).Select(item => item.index).ToArray();
-        if (lanes.Length == 0) return null;
-        var across = -(float)(lanes.Average() + 0.5) * arm.LaneWidth;
-        var start = arm.Map(across, arm.Junction);
+        int[] lanes = branchLane is int lane ? [lane] : leg.Lanes.Select((turns, index) => (turns, index))
+            .Where(item => (MainPhaseTurns?.Invoke(leg.Direction, item.index, item.turns) ?? item.turns).HasFlag(turn))
+            .Select(item => item.index).ToArray();
+        if (lanes.Length == 0 && !traffic) return null;
+        // Volumes may be entered before lane markings. Show the movement from the middle of the entry side.
+        var across = -(float)(lanes.Length > 0 ? lanes.Average() + .5 : arm.LaneCount * .5) * arm.LaneWidth;
+        var startAt = traffic ? Math.Min(arm.End, arm.Junction + 2.5f * arm.LaneWidth) : arm.Junction;
+        var start = arm.Map(across, startAt);
         int destination;
         float exit;
         if (turn == SignalTurn.UTurn)
@@ -435,8 +461,8 @@ internal sealed class SignalPlanSketch : Control
         else
         {
             var wanted = turn switch { SignalTurn.Left => RoadMovement.Left, SignalTurn.Right => RoadMovement.Right, _ => RoadMovement.Straight };
-            var mapped = GuideDestination?.Invoke(leg.Direction, turn);
-            var candidates = Enumerable.Range(0, legs.Length).Where(d => d != source && (GuideDestination is not null
+            var mapped = branchExit ?? GuideDestination?.Invoke(leg.Direction, turn);
+            var candidates = Enumerable.Range(0, legs.Length).Where(d => d != source && (branchExit.HasValue || GuideDestination is not null
                 ? legs[d].Direction == mapped : SignalDrawingMap.Movement(outward[source], outward[d]) == wanted)).ToArray();
             if (candidates.Length == 0) return null;
             // Through: the leg most nearly opposite; turns: the one closest to a right angle.
@@ -455,7 +481,8 @@ internal sealed class SignalPlanSketch : Control
             };
         }
         var to = legs[destination].Arm;
-        var end = to.Map(exit, to.Junction + to.LaneWidth * 0.6f);
+        var endAt = traffic ? Math.Min(to.End, to.Junction + 2.5f * to.LaneWidth) : to.Junction + .6f * to.LaneWidth;
+        var end = to.Map(exit, endAt);
         var reach = Math.Max(arm.Junction, to.Junction) * (turn == SignalTurn.UTurn ? 0.9f : 0.55f);
         return [start, arm.Map(across, arm.Junction - reach), to.Map(exit, to.Junction - reach), end];
     }
@@ -599,7 +626,8 @@ internal sealed class SignalPlanSketch : Control
             {
                 var laneLeft = -arm.LaneWidth * (lane + 1);
                 var turns = leg.Lanes[lane];
-                var phaseTurns = turns == SignalTurn.Right && dedicatedRight?.Invoke(leg.Direction) != true ? SignalTurn.Through : turns;
+                var phaseTurns = turns == SignalTurn.Right && dedicatedRight?.Invoke(leg.Direction) != true ? SignalTurn.Through :
+                    MainPhaseTurns?.Invoke(leg.Direction, lane, turns) ?? turns;
                 if (SelectedLane?.Invoke(leg.Direction, lane) == true)
                     graphics.FillRectangle(selection, laneLeft, far, arm.LaneWidth, stop - far);
                 else if ((allowed & phaseTurns) != 0 || branchPreview?.Invoke(leg.Direction, lane) == true)
@@ -812,23 +840,25 @@ internal sealed class SignalPlanSketch : Control
         var target = AddTarget(location) ?? hit?.Direction;
         if (target is not { } direction) return;
         var menu = new ContextMenuStrip();
-        var count = legs.FirstOrDefault(leg => leg.Direction == direction)?.Lanes.Length ?? 0;
+        var leg = legs.FirstOrDefault(item => item.Direction == direction);
+        var name = leg is null ? DirectionName(direction) : LegName(leg);
+        var count = leg?.Lanes.Length ?? 0;
         if (LaneAddRequested is not null)
         {
-            var add = menu.Items.Add($"{DirectionName(direction)} 차로 추가", null, (_, _) => LaneAddRequested?.Invoke(direction));
+            var add = menu.Items.Add($"{name} 차로 추가", null, (_, _) => LaneAddRequested?.Invoke(direction));
             add.Enabled = count < 8;
         }
         if (hit?.Lane is int lane && LaneRemoveRequested is not null)
-            menu.Items.Add($"이 차로 삭제 ({DirectionName(direction)} {lane + 1}차로)", null, (_, _) => LaneRemoveRequested?.Invoke(direction, lane));
+            menu.Items.Add($"이 차로 삭제 ({name} {lane + 1}차로)", null, (_, _) => LaneRemoveRequested?.Invoke(direction, lane));
         if (count > 0 && CrosswalkEditRequested is not null)
         {
             var length = Crosswalk?.Invoke(direction) ?? 0;
-            menu.Items.Add(length > 0 ? $"{DirectionName(direction)} 횡단보도 길이 수정 ({length:0.#} m)" : $"{DirectionName(direction)} 횡단보도 추가",
+            menu.Items.Add(length > 0 ? $"{name} 횡단보도 길이 수정 ({length:0.#} m)" : $"{name} 횡단보도 추가",
                 null, (_, _) => CrosswalkEditRequested?.Invoke(direction));
         }
-        if (count > 0 && ApproachRemoveRequested is not null)
+        if (leg is not null && ApproachRemoveRequested is not null)
         {
-            var remove = menu.Items.Add($"{DirectionName(direction)} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
+            var remove = menu.Items.Add($"{name} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
             remove.Enabled = ApproachCanRemove?.Invoke(direction) != false;
         }
         DesktopTheme.Apply(menu);

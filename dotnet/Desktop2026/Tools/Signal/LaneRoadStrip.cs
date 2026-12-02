@@ -33,7 +33,7 @@ internal sealed class LaneRoadStrip : Control
     }
 
     internal void SetLanes(SignalTurn[] markings, int current, string approach, DataGridViewRow[] source,
-        int queue, int width, bool editableQueue, int through = -1)
+        int queue, int width, int through = -1)
     {
         lanes = markings;
         selected = current;
@@ -62,11 +62,11 @@ internal sealed class LaneRoadStrip : Control
             for (var i = 0; i < rows.Length; i++)
             {
                 var editor = editors[i];
-                Read(editor.Queue, rows[i].Cells[queue], $"{i + 1}차로 초기대기차량 (대)", editableQueue);
-                editor.Queue.AccessibleDescription = editableQueue ? "" : "기본 정보에서 초기대기행렬을 켜면 입력할 수 있습니다.";
-                Read(editor.Width, rows[i].Cells[width], $"{i + 1}차로 폭 (m)", true);
+                Read(editor.Queue, rows[i].Cells[queue], $"{i + 1}차로 초기대기차량 (대)");
+                editor.Queue.AccessibleDescription = "분석 시작 시 대기 중인 차량의 승용차 환산 대수를 입력합니다.";
+                Read(editor.Width, rows[i].Cells[width], $"{i + 1}차로 폭 (m)");
                 editor.Through.Visible = hasThrough && !rows[i].Cells[through].ReadOnly;
-                if (hasThrough) Read(editor.Through, rows[i].Cells[through], $"{i + 1}차로 직진 초기대기차량 (대)", editableQueue);
+                if (hasThrough) Read(editor.Through, rows[i].Cells[through], $"{i + 1}차로 직진 초기대기차량 (대)");
             }
             MinimumSize = new Size(DesktopTheme.Px(this, 55 * rows.Length + 16), 0);
             Height = DesktopTheme.Px(this, 112 + (rows.Length == 0 ? 0 : hasThrough ? 144 : 96));
@@ -105,12 +105,12 @@ internal sealed class LaneRoadStrip : Control
         Invalidate();
     }
 
-    private static void Read(TextBox box, DataGridViewCell cell, string label, bool enabled)
+    private static void Read(TextBox box, DataGridViewCell cell, string label)
     {
         var value = Convert.ToString(cell.Value) ?? "";
         if (box.Text != value) box.Text = value;
         box.AccessibleName = label;
-        box.Enabled = enabled && !cell.ReadOnly;
+        box.Enabled = !cell.ReadOnly;
         box.BackColor = !DesktopTheme.CustomColors ? SystemColors.Window :
             box.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
     }

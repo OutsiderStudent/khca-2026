@@ -283,13 +283,24 @@ internal sealed class ResultSidebar : Panel
             var delay = entry.Metrics.Where(metric => metric.Label.Contains("지체", StringComparison.Ordinal)).Take(1);
             shown = observed.Concat(delay).ToArray();
             AccessibleName = $"{entry.Title}, 서비스수준 {entry.Grade ?? "없음"}, " + string.Join(", ", shown.Select(metric => $"{metric.Label} {metric.Value}"));
-            Height = DesktopTheme.Px(this, 34) + (shown.Length == 0 ? Font.Height : shown.Length * (Font.Height + DesktopTheme.Px(this, 3)));
+            FitHeight();
         }
 
         protected override void OnFontChanged(EventArgs e)
         {
             base.OnFontChanged(e);
-            Height = DesktopTheme.Px(this, 34) + (shown.Length == 0 ? Font.Height : shown.Length * (Font.Height + DesktopTheme.Px(this, 3)));
+            FitHeight();
+        }
+
+        private int HeaderHeight => Math.Max(Font.Height + DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 26));
+        private int MetricHeight => Font.Height + DesktopTheme.Px(this, 4);
+        private void FitHeight() => Height = 2 * DesktopTheme.Px(this, 10) + HeaderHeight +
+            DesktopTheme.Px(this, 4) + Math.Max(1, shown?.Length ?? 0) * MetricHeight;
+
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            FitHeight();
         }
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
@@ -321,7 +332,7 @@ internal sealed class ResultSidebar : Panel
             var muted = DesktopTheme.CustomColors ? DesktopTheme.Muted : ink;
             if (entry.Grade is { Length: > 0 } grade)
             {
-                var chipBounds = new Rectangle(Width - pad - chip, pad - DesktopTheme.Px(this, 2), chip, chip);
+                var chipBounds = new Rectangle(Width - pad - chip, pad + (HeaderHeight - chip) / 2, chip, chip);
                 var color = DesktopTheme.GradeColor(grade) ?? surface;
                 DesktopTheme.Round(g, chipBounds, DesktopTheme.Px(this, 5), color, DesktopTheme.Blend(color, Color.Black, .25f));
                 using var bold = new Font(Font, FontStyle.Bold);
@@ -329,9 +340,9 @@ internal sealed class ResultSidebar : Panel
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             }
             using (var heading = new Font(Font, FontStyle.Bold))
-                TextRenderer.DrawText(g, entry.Title, heading, new Rectangle(pad, pad, Width - 3 * pad - chip, Font.Height + 4), ink,
-                    TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            var y = pad + Font.Height + DesktopTheme.Px(this, 8);
+                TextRenderer.DrawText(g, entry.Title, heading, new Rectangle(pad, pad, Width - 3 * pad - (entry.Grade is { Length: > 0 } ? chip : 0), HeaderHeight), ink,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            var y = pad + HeaderHeight + DesktopTheme.Px(this, 4);
             if (shown.Length == 0)
                 TextRenderer.DrawText(g, "분석 실행 전", Font, new Point(pad, y), muted, TextFormatFlags.NoPrefix);
             foreach (var (label, value) in shown)
@@ -339,7 +350,7 @@ internal sealed class ResultSidebar : Panel
                 var row = new Rectangle(pad, y, Width - 2 * pad, Font.Height + 2);
                 TextRenderer.DrawText(g, label, Font, row, muted, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 TextRenderer.DrawText(g, value, Font, row, ink, TextFormatFlags.Right | TextFormatFlags.NoPrefix);
-                y += Font.Height + DesktopTheme.Px(this, 3);
+                y += MetricHeight;
             }
         }
     }

@@ -193,7 +193,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         sketch.SelectedApproach = direction => lanes.CurrentRow?.Tag is SignalDirection current && current == direction;
         sketch.ApproachSelected += direction =>
         {
-            // 2013: clicking a leg opens that approach. Here it selects the approach for "차로 추가" and its first lane.
+            // Clicking a leg selects that approach and its first lane.
             SelectLaneDirection(direction);
             if (FindLane(direction, 0) is { } first && lanes.EndEdit()) FocusLane(first);
             sketch.Invalidate();
@@ -208,8 +208,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             FocusLane(row);
             EditLaneMarkings(direction, index, batch: false);
         };
-        // Lanes are added and removed on the plan too: the same as "차로 추가" with that approach, and
-        // "선택 차로 삭제" on that lane.
+        // Edit lanes directly on the plan.
         sketch.LaneAddRequested += direction =>
         {
             if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
@@ -425,25 +424,18 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         lanes.Columns[ThroughQueueColumn].HeaderCell.ToolTipText =
             "직·우 공용차로의 초기대기 합계에 포함된 직진 승용차환산 대수입니다. 미조사는 공란, 조사값이 0이면 0을 입력하세요.";
         addDirection.SelectedIndex = 0;
-        var actions = Bar();
-        actions.Controls.Add(addDirection);
-        Button(actions, "차로 추가", AddLane);
-        Button(actions, "선택 차로 삭제", RemoveLane);
-        Button(actions, "노면표시 일괄 수정", () =>
-        {
-            if ((lanes.CurrentRow?.Tag as SignalDirection? ?? (SignalDirection)addDirection.SelectedIndex) is var direction)
-                EditLaneMarkings(direction, 0, batch: true);
-        });
-        addDirection.Visible = false;
         // Plan on the left, the approach tabs on the right (user request 2026-11-30), in a narrow window as well
         // (user request 2026-12-01: no longer one above the other).
-        return ApproachView(sketch, BuildLaneDirections(actions));
+        return ApproachView(sketch, BuildLaneDirections());
     }
 
     private static Control ApproachView(SignalPlanSketch plan, Control directions)
     {
         var view = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Padding = new Padding(10) };
+        var removeNote = WrappedNote("삭제할 접근로를 도면에서 오른쪽 클릭한 뒤 ‘접근로 삭제’를 선택하세요.");
+        removeNote.Dock = DockStyle.Bottom;
         view.Panel1.Controls.Add(plan);
+        view.Panel1.Controls.Add(removeNote);
         view.Panel2.Controls.Add(directions);
         void Arrange()
         {
@@ -462,8 +454,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => direction.HasValue && Equals(row.Tag, direction.Value)).ToArray();
         laneStrip.SetLanes(rows.Select(row => Turn(row, 2)).ToArray(), Array.IndexOf(rows, lanes.CurrentRow),
             direction.HasValue ? SignalDrawingMap.DirectionLabel(direction.Value) : "",
-            rows, 4, 3, SpecialAllowsLaneColumn(4), ThroughQueueColumn);
+            rows, 4, 3, ThroughQueueColumn);
         laneStrip.Visible = rows.Length > 0;
+        laneCountEditor?.SetCount(rows.Length, minimum: 0, available: direction.HasValue);
     }
 
     // A lane of the road strip: its marking picker (after the click, the strip is redrawn).
@@ -538,9 +531,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         foreach (var direction in Directions)
             uTurnTraffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction), 0, 0, UTurnLeftGreen, "", "", "", "", 0);
         // The three tables hold the values; the direction tabs edit one approach at a time (SignalWindow.Directions.cs).
-        var view = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
-        view.Controls.Add(BuildTrafficDirections());
-        return view;
+        var plan = new SignalPlanSketch(Geometry, storage: StorageForSketch, uTurnAuxiliary: UTurnAuxiliaryForSketch)
+        {
+            SelectedTrafficMovement = CardinalTrafficMovement,
+        };
+        ConfigureSketch(plan, editCrosswalk: false);
+        return TrafficGuideView(plan, BuildTrafficDirections(), volumeMatrix);
     }
 
     private Control BuildPhases()
@@ -833,10 +829,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private double CrosswalkForSketch(SignalDirection direction) => RightLength(direction, CrosswalkColumn);
 
-    private void ConfigureSketch(SignalPlanSketch plan)
+    private void ConfigureSketch(SignalPlanSketch plan, bool editCrosswalk = true)
     {
         plan.Crosswalk = CrosswalkForSketch;
-        plan.CrosswalkEditRequested += direction => Guard(() => EditCrosswalk(direction));
+        if (editCrosswalk) plan.CrosswalkEditRequested += direction => Guard(() => EditCrosswalk(direction));
         plan.Channelized = ChannelizedForSketch;
         plan.Deceleration = DecelerationForSketch;
         plan.Acceleration = AccelerationForSketch;
@@ -1406,30 +1402,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, column)));
         // With the phase pictogram of each phase above its times (user request 2026-12-01).
         var phaseTable = AddResult("신호 현시와 주기", ["신호 현시", .. input.Stages.Select((_, i) => $"{i + 1}현시 (초)"), "주기 (초)"],
-            [[$"{input.Stages.Count}현시", .. input.Stages.Select(s => $"녹 {F(s.Green)} · 황 {F(s.Yellow)} · 적 {F(s.AllRed)}"), Display(result.Cycle)]],
+            [[string.Join("\n", PhaseCardStrip.TimeNames.Take(3)), .. input.Stages.Select(s => $"{F(s.Green)}\n{F(s.Yellow)}\n{F(s.AllRed)}"), Display(result.Cycle)]],
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, "신호 주기")));
-        if (phaseTable is not null && fiveLegTemplate is null)
-        {
-            var pictogram = DesktopTheme.Px(phaseTable, 64);
-            phaseTable.Rows[0].Height = pictogram + phaseTable.Font.Height + DesktopTheme.Px(phaseTable, 14);
-            var rowsAtResult = phases.Rows.Cast<DataGridViewRow>().ToArray();
-            phaseTable.CellPainting += (_, e) =>
-            {
-                if (e.RowIndex != 0 || e.ColumnIndex < 1 || e.ColumnIndex > rowsAtResult.Length || e.Graphics is null) return;
-                e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
-                var bounds = e.CellBounds;
-                var side = Math.Min(pictogram, bounds.Width - 8);
-                if (rowsAtResult[e.ColumnIndex - 1].DataGridView is not null)
-                    DrawPhaseArrows(e.Graphics, new RectangleF(bounds.X + (bounds.Width - side) / 2f, bounds.Y + 4, side, side), rowsAtResult[e.ColumnIndex - 1]);
-                TextRenderer.DrawText(e.Graphics, e.FormattedValue?.ToString() ?? "", e.CellStyle?.Font ?? phaseTable.Font,
-                    new Rectangle(bounds.X, bounds.Y + side + 6, bounds.Width, bounds.Height - side - 8), DesktopTheme.Text,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix);
-                e.Handled = true;
-            };
-            void FitTable() => phaseTable.Height = phaseTable.ColumnHeadersHeight + phaseTable.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
-            FitTable();
-            phaseTable.ColumnHeadersHeightChanged += (_, _) => FitTable();
-        }
+        if (phaseTable is not null) PaintResultPhaseTimes(phaseTable, input.Stages.Count);
         AddResult("접근로별 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "승용차환산 용량 (pcph)"],
             result.Approaches.Select(a => new[] { ApproachName(a), $"{Volume(a.Volume)}\n보정 {Volume(a.Demand)} pcph", Display(a.Delay), a.Los ?? "—", Display(a.Capacity) }).ToArray(),
             (row, column) => CalculationDialog.Show(this, ApproachExplanation(result.Approaches[row], column)));
@@ -1646,6 +1621,54 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     internal static string ApproachLabel(SignalApproachResult approach) => ApproachName(approach);
     internal static IReadOnlyList<SignalDirection> ApproachOrder => TabOrder;
+
+    private void PaintResultPhaseTimes(DataGridView table, int phaseCount)
+    {
+        var manyLegs = fiveLegTemplate is not null;
+        var rows = (manyLegs ? fivePhases : phases).Rows.Cast<DataGridViewRow>().ToArray();
+        var pictogram = DesktopTheme.Px(table, 64);
+        var pad = DesktopTheme.Px(table, 5);
+        var lineHeight = Math.Max(DesktopTheme.Px(table, 20), table.Font.Height + pad);
+        table.Rows[0].Height = pictogram + 3 * lineHeight + 2 * pad;
+        table.CellPainting += (_, e) =>
+        {
+            if (e.RowIndex != 0 || e.ColumnIndex < 0 || e.ColumnIndex > phaseCount || e.Graphics is not { } g) return;
+            e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
+            var bounds = e.CellBounds;
+            if (e.ColumnIndex > 0 && e.ColumnIndex <= rows.Length && bounds.Width > 2 * pad &&
+                rows[e.ColumnIndex - 1].DataGridView is not null)
+            {
+                var side = Math.Min(pictogram, bounds.Width - 2 * pad);
+                var diagram = new RectangleF(bounds.X + (bounds.Width - side) / 2f, bounds.Y + (pictogram - side) / 2f + pad, side, side);
+                if (manyLegs) DrawFivePhaseArrows(g, diagram, rows[e.ColumnIndex - 1]);
+                else DrawPhaseArrows(g, diagram, rows[e.ColumnIndex - 1]);
+            }
+            var font = e.CellStyle?.Font ?? table.Font;
+            var ink = !DesktopTheme.CustomColors && e.State.HasFlag(DataGridViewElementStates.Selected)
+                ? SystemColors.HighlightText : DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText;
+            var lines = (e.FormattedValue?.ToString() ?? "").Split('\n');
+            for (var i = 0; i < Math.Min(3, lines.Length); i++)
+            {
+                var line = new Rectangle(bounds.X, bounds.Y + pictogram + pad + i * lineHeight, bounds.Width, lineHeight);
+                var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+                if (e.ColumnIndex == 0)
+                {
+                    var dot = DesktopTheme.Px(table, 8);
+                    using var brush = new SolidBrush(DesktopTheme.CustomColors ? PhaseCardStrip.TimeColors[i] : ink);
+                    g.FillEllipse(brush, line.X + pad, line.Y + (line.Height - dot) / 2, dot, dot);
+                    line.X += 2 * pad + dot;
+                    line.Width -= 3 * pad + dot;
+                    flags |= TextFormatFlags.Left | TextFormatFlags.EndEllipsis;
+                }
+                else flags |= TextFormatFlags.HorizontalCenter;
+                TextRenderer.DrawText(g, lines[i], font, line, ink, flags);
+            }
+            e.Handled = true;
+        };
+        void Fit() => table.Height = table.ColumnHeadersHeight + table.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
+        Fit();
+        table.ColumnHeadersHeightChanged += (_, _) => Fit();
+    }
 
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
         ? SignalDrawingMap.DirectionLabel(approach.Direction) : approach.Name;
