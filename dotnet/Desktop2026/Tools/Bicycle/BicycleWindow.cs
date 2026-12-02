@@ -6,7 +6,8 @@ namespace Khcm.Desktop;
 internal sealed class BicycleWindow : Form, IAnalysisDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    bool IAnalysisDocument.IsDirty => false;
+    bool IAnalysisDocument.IsDirty => edits.IsDirty;
+    private readonly DocumentEdits edits = new();
 
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ComboBox mode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
@@ -159,6 +160,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         Controls.Add(FacilityPreview.Arrange(facilityPreview, tabs, "자전거도로"));
         Controls.Add(toolbar);
         Controls.Add(strip);
+        edits.Attach(this, () => Guard(Save), [mode, direction, name, segmentName, manager, surveyDate, timePeriod, bikeType, installType, traffic, signals, segments, .. fields.Values.Select(field => field.Box)]);
         LoadInput(new());
         RefreshPreview();
         if (requested is not null) Open(requested);
@@ -234,6 +236,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         AnalysisPresentation.Clear(this);
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "분석 유형과 교통조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
+        edits.Reset();
     }
 
     private BicycleInput ReadInput()
@@ -418,6 +421,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         path = destination;
         RecentFiles.Add(destination);
         status.Text = "자전거도로 프로젝트 저장 완료";
+        edits.Reset();
     }
 
     private void Guard(Action action)

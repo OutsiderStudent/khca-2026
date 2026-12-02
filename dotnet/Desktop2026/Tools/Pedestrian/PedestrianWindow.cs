@@ -6,7 +6,8 @@ namespace Khcm.Desktop;
 internal sealed class PedestrianWindow : Form, IAnalysisDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    bool IAnalysisDocument.IsDirty => false;
+    bool IAnalysisDocument.IsDirty => edits.IsDirty;
+    private readonly DocumentEdits edits = new();
 
     private readonly TextBox name = new() { Width = 240 };
     private readonly ComboBox facility = Choice("보행자도로", "계단", "대기공간");
@@ -95,6 +96,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument
             if (!obstacles.EndEdit()) return;
             var row = AddObstacle(PedestrianObstacleCatalog.Entries[catalog.SelectedIndex]);
             obstacles.CurrentCell = obstacles.Rows[row].Cells[1];
+            edits.MarkChanged();
         };
         var catalogBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
         catalogBar.Controls.AddRange([new Label { Text = "표준 지장시설", AutoSize = true, Margin = new(4, 8, 6, 0) },
@@ -179,6 +181,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument
         Controls.Add(FacilityPreview.Arrange(facilityPreview, tabs, "보행자시설"));
         Controls.Add(toolbar);
         Controls.Add(strip);
+        edits.Attach(this, () => Guard(Save), name, facility, mode, peak, target, direct, width.Box, obstruction.Box, people.Box, speed.Box, length.Box, obstacles);
         LoadInput(new());
         RefreshPreview();
         if (requested is not null) Open(requested);
@@ -257,6 +260,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument
         results.Rows.Clear();
         AnalysisPresentation.Clear(this);
         status.Text = source is null ? "분석 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
+        edits.Reset();
     }
 
     private int AddObstacle(PedestrianObstacle obstacle)
@@ -415,6 +419,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument
         path = destination;
         RecentFiles.Add(destination);
         status.Text = "보행자시설 프로젝트 저장 완료";
+        edits.Reset();
     }
 
     private void Guard(Action action)

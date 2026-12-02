@@ -26,17 +26,16 @@ internal static class GenericAnalysisSheet
             blocks);
     }
 
-    // Shows each page in turn (a hidden page reports its controls as hidden), then the page that was open.
+    // Control.Visible is inherited from the parent, so it is false even for visible fields on an unselected page.
+    // The .NET 8 WinForms local visibility flag lets us inspect those pages without firing selection or layout events.
+    private static readonly Func<Control, bool> LocallyVisible =
+        typeof(Control).GetProperty("DesiredVisibility", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?.GetMethod?.CreateDelegate<Func<Control, bool>>()
+        ?? throw new PlatformNotSupportedException("분석지의 입력 항목 표시 상태를 읽을 수 없습니다.");
+
     private static void ForEachPage(TabControl tabs, Action<TabPage> visit)
     {
-        var keep = tabs.SelectedIndex;
-        foreach (TabPage page in tabs.TabPages)
-        {
-            tabs.SelectedTab = page;
-            page.Visible = true;
-            visit(page);
-        }
-        if (keep >= 0 && keep < tabs.TabCount) tabs.SelectedIndex = keep;
+        foreach (TabPage page in tabs.TabPages) visit(page);
     }
 
     private static void Collect(Control parent, List<SheetBlock> blocks)
@@ -50,7 +49,7 @@ internal static class GenericAnalysisSheet
         }
         foreach (Control control in parent.Controls.Cast<Control>().OrderBy(control => Order(parent, control)))
         {
-            if (!control.Visible || control is ToolStrip or ScrollBar) continue;
+            if (!LocallyVisible(control) || control is ToolStrip or ScrollBar) continue;
             switch (control)
             {
                 case ReferenceField field when field.FullLabel.Length > 0:

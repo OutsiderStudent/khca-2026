@@ -6,7 +6,8 @@ namespace Khcm.Desktop;
 internal sealed class RoundaboutWindow : Form, IAnalysisDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    bool IAnalysisDocument.IsDirty => false;
+    bool IAnalysisDocument.IsDirty => edits.IsDirty;
+    private readonly DocumentEdits edits = new();
 
     private static readonly string[] BypassTypes = ["없음", "양보형", "비양보형"];
     private static readonly string[] Operations = ["진입·진출", "진입 전용", "진출 전용"];
@@ -147,6 +148,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         Controls.Add(tabs);
         Controls.Add(toolbar);
         Controls.Add(strip);
+        edits.Attach(this, () => Guard(Save), geometry, lanes, traffic, name, kind, circulation, diameter, phf, equivalent, period);
         LoadInput(RoundaboutExamples.Blank());
         if (requested is not null) Open(requested);
     }
@@ -201,6 +203,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         AnalysisPresentation.Clear(this);
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "북쪽부터 시계 방향으로 접근로를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
+        edits.Reset();
     }
 
     private RoundaboutInput ReadInput()
@@ -370,6 +373,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         path = destination;
         RecentFiles.Add(destination);
         status.Text = "회전교차로 프로젝트 저장 완료";
+        edits.Reset();
     }
 
     private void ExportKhcs()

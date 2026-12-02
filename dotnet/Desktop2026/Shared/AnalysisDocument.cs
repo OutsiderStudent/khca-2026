@@ -2,7 +2,7 @@ namespace Khcm.Desktop;
 
 // An analysis window as one document tab of the workspace (user request 2026-12-01: several analyses of a tool open
 // at once as tabs at the bottom). The workspace reads these to name the tab, to find a file that is already open
-// and to reuse an untouched new analysis when a file is opened.
+// and to ask before closing an edited document.
 internal interface IAnalysisDocument
 {
     // The .khcm26 file the analysis was opened from or saved to; null for a new analysis or an imported file.

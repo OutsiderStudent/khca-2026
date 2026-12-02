@@ -551,6 +551,13 @@ internal sealed class WorkspaceWindow : Form
             DocumentsOf(from.GetType()) is { Count: > 1 } siblings)
         {
             var step = keyData.HasFlag(Keys.Shift) ? -1 : 1;
+            // Inner analysis tabs own the shortcut when a control inside them has focus.
+            for (var control = Control.FromChildHandle(msg.HWnd); control is not null && control != from; control = control.Parent)
+            {
+                if (control is not TabControl { TabCount: > 1 } tabs || !from.Contains(tabs)) continue;
+                tabs.SelectedIndex = (tabs.SelectedIndex + step + tabs.TabCount) % tabs.TabCount;
+                return true;
+            }
             ShowAnalysis(siblings[(siblings.IndexOf(from) + step + siblings.Count) % siblings.Count]);
             return true;
         }
@@ -735,14 +742,13 @@ internal sealed class WorkspaceWindow : Form
     };
 
     // Current: the tool's last shown analysis (a new one when it has none). Fresh: always a new tab.
-    // Untouched: the current one when it is a new analysis nobody has changed, otherwise a new tab (opening a file).
-    internal enum DocumentReuse { Current, Fresh, Untouched }
+    internal enum DocumentReuse { Current, Fresh }
 
     internal T GetAnalysis<T>(Func<T> create, DocumentReuse reuse = DocumentReuse.Current) where T : Form
     {
         factories[typeof(T)] = () => create();
         var current = CurrentDocument(typeof(T));
-        if (current is T existing && (reuse == DocumentReuse.Current || reuse == DocumentReuse.Untouched && IsUntouched(existing)))
+        if (current is T existing && reuse == DocumentReuse.Current)
             return existing;
         var analysis = create();
         Adopt(analysis);
@@ -760,9 +766,6 @@ internal sealed class WorkspaceWindow : Form
         if (!documents.TryGetValue(tool, out var list)) documents[tool] = list = [];
         return list;
     }
-
-    private static bool IsUntouched(Form form) => form is IAnalysisDocument { DocumentPath: null, IsDirty: false } document &&
-        string.IsNullOrWhiteSpace(document.DocumentName) && AnalysisPresentation.Get(form)?.Grade is null;
 
     // An open analysis with this file, in any tool.
     internal Form? FindDocument(string file)
@@ -791,7 +794,7 @@ internal sealed class WorkspaceWindow : Form
     }
 
     // "새 분석" always opens a new tab of the current tool.
-    private void NewDocument()
+    internal void NewDocument()
     {
         if (currentTool is null || !factories.TryGetValue(currentTool, out var create)) return;
         var analysis = create();
@@ -799,8 +802,8 @@ internal sealed class WorkspaceWindow : Form
         ShowAnalysis(analysis);
     }
 
-    // "파일 열기": the file opens in a new tab of its own tool (or in the untouched new analysis), see AnalysisWindows.Start.
-    private void OpenDocument()
+    // "파일 열기": the file opens in a new tab of its own tool, see AnalysisWindows.Start.
+    internal void OpenDocument()
     {
         using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
