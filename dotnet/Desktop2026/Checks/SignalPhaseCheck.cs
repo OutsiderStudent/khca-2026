@@ -91,7 +91,7 @@ internal static class SignalPhaseCheck
             var unmarked = earlyLanes.Count(row => Cell(row, 2) is "" or "—");
             Check(Field<object?>("fiveLegTemplate") is not null && earlyLanes.Length == 5 && unmarked == 4,
                 $"차로 없는 접근로가 있어도 + NWB → 5지 · 차로 {earlyLanes.Length}개 (미지정 {unmarked}개)");
-            tabs.SelectedTab = Field<TabPage>("importedPage");
+            tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-new-blank-diagonal-1280");
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
@@ -180,6 +180,8 @@ internal static class SignalPhaseCheck
             Raise("LaneAddRequested", SignalDirection.Southbound);
             Pump();
             var fourLegStages = ((SignalInput)Call("ReadInput")!).Stages.Count;
+            var mainPages = tabs.TabPages.Cast<TabPage>().ToArray();
+            tabs.SelectedTab = Field<TabPage>("lanePage");
             // "+ SEB": the four-leg plan becomes a 5-leg plan with one more leg (message answered OK).
             var previousAnswer = AppMessage.Automatic;
             AppMessage.Automatic = (_, _) => DialogResult.OK;
@@ -191,17 +193,26 @@ internal static class SignalPhaseCheck
                 row.Cells[2].Value = "직";
             Pump();
             var diagonal = (SignalInput)Call("ReadInput")!;
+            Check(tabs.SelectedTab == Field<TabPage>("lanePage") && mainPages.SequenceEqual(tabs.TabPages.Cast<TabPage>()) &&
+                Field<TabControl>("fiveLegTabs").TabCount == 5, "대각선 접근로를 추가해도 기존 화면과 상위 탭 유지");
             Check(diagonal.FiveLegGeometry?.Legs.Count == 5 && diagonal.FiveLegGeometry.Legs.Any(leg => leg.Clock == 10) &&
                     diagonal.Approaches.Single(a => a.Direction == SignalDirection.Eastbound).Lanes.Count == 3,
                 $"+ SEB → {diagonal.FiveLegGeometry?.Legs.Count ?? 4}지 (시계 {string.Join("/", diagonal.FiveLegGeometry?.Legs.Select(leg => leg.Clock) ?? [])})");
-            tabs.SelectedTab = Field<TabPage>("importedPage");
+            tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-diagonal-seb-1280");
             // Removing the diagonal leg again returns to the 4-leg input with its phases (user request 2026-12-01), and
             // adding it once more gives the same 5-leg plan.
             var sebPlan = Field<SignalPlanSketch>("fiveSketch");
-            var sebDirection = diagonal.FiveLegGeometry!.Legs.Single(leg => leg.Clock == 10).Direction;
-            ((Delegate?)typeof(SignalPlanSketch).GetField("ApproachRemoveRequested", Private)!.GetValue(sebPlan))?.DynamicInvoke(sebDirection);
+            var sebLeg = diagonal.FiveLegGeometry!.Legs.Single(leg => leg.Clock == 10);
+            var sebDirection = sebLeg.Direction;
+            var legPages = Field<TabControl>("fiveLegTabs");
+            legPages.SelectedTab = legPages.TabPages.Cast<TabPage>().Single(page => Equals(page.Tag, sebLeg.Id));
+            Pump();
+            var removeLeg = Descendants(legPages.SelectedTab!).OfType<Button>().Single(button => button.Text == "접근로 삭제");
+            Check(removeLeg.Visible && removeLeg.Enabled && sebPlan.ApproachCanRemove?.Invoke(sebDirection) == true,
+                "대각선 접근로 탭과 도면에서 접근로 삭제 사용 가능");
+            removeLeg.PerformClick();
             Pump();
             var backToFour = (SignalInput)Call("ReadInput")!;
             Check(backToFour.FiveLegGeometry is null && backToFour.Stages.Count == fourLegStages && backToFour.Approaches.Count == 4,
@@ -247,7 +258,7 @@ internal static class SignalPhaseCheck
             Check(sbRoad is not null && Cell(sbRoad, 21) == "15" && Cell(sbRoad, 8) == "22" &&
                     sixRead.Approaches.Single(a => a.Direction == SignalDirection.Southbound).CrosswalkMetres == 15,
                 $"6지 평면도 횡단보도 SB 15 m → 보행녹색 시작 {(sbRoad is null ? "" : Cell(sbRoad, 7))}초 · 지속 {(sbRoad is null ? "" : Cell(sbRoad, 8))}초 (기대 22)");
-            tabs.SelectedTab = Field<TabPage>("importedPage");
+            tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-six-leg-crosswalk-1280");
             var swb = sixRead.FiveLegGeometry!.Legs.Single(leg => leg.Clock == 2);
@@ -309,9 +320,12 @@ internal static class SignalPhaseCheck
             Pump();
             Save(window, folder, "phase-0-basic-1280");
             // The special-input guide at the bottom: no description cut off (user report 2026-12-01).
-            var basicPage = Field<TabPage>("inputPage");
+            var basicPage = Descendants(Field<TabPage>("inputPage")).OfType<Panel>().First(panel => panel.AutoScroll);
             basicPage.AutoScrollPosition = new Point(0, basicPage.DisplayRectangle.Height);
             Pump();
+            var lastCard = Descendants(basicPage).OfType<RoundedGroupBox>().Single(group => group.Text == "분석 순서");
+            Check(lastCard.RectangleToScreen(lastCard.ClientRectangle).Bottom <= basicPage.RectangleToScreen(basicPage.ClientRectangle).Bottom + 2,
+                "기본 정보 끝까지 스크롤하여 분석 순서 카드 아래쪽 표시");
             var clipped = basicPage.Controls.Cast<Control>().SelectMany(Descendants).OfType<Label>()
                 .Where(label => label.Visible && label.AutoSize && label.MaximumSize.Width > 0 &&
                     label.GetPreferredSize(new Size(label.MaximumSize.Width, 0)).Height > label.Height + 1).Select(label => label.Text[..Math.Min(12, label.Text.Length)]).ToArray();
@@ -332,8 +346,9 @@ internal static class SignalPhaseCheck
             Pump();
             var laneTabs = Field<TabControl>("laneDirections");
             var laneSplit = laneTabs.Parent?.Parent as SplitContainer;
-            Check(Field<Panel>("laneEditor").Parent == laneTabs.SelectedTab && laneSplit?.Orientation == Orientation.Vertical,
-                $"좁은 창 접근로·차로 · 편집 영역 {(Field<Panel>("laneEditor").Parent == laneTabs.SelectedTab ? "표시" : "없음")} · 배치 {laneSplit?.Orientation}");
+            var laneHost = AutoHideScroll.LayoutHost(Field<TableLayoutPanel>("laneEditor"));
+            Check(laneHost.Parent == laneTabs.SelectedTab && laneSplit?.Orientation == Orientation.Vertical,
+                $"좁은 창 접근로·차로 · 편집 영역 {(laneHost.Parent == laneTabs.SelectedTab ? "표시" : "없음")} · 배치 {laneSplit?.Orientation}");
             Save(window, folder, "phase-0-lanes-tab-980");
             window.Width = 1280;
             Pump();
@@ -494,18 +509,18 @@ internal static class SignalPhaseCheck
             var fivePhases = Field<DataGridView>("fivePhases");
             var fiveCards = Field<PhaseCardStrip>("fiveCards");
             // 5·6 legs use the same main tabs as 3·4 legs (user decision 2026-12-01).
-            var importedPage = Field<TabPage>("importedPage");
+            var importedPage = Field<TabPage>("lanePage");
             tabs.SelectedTab = importedPage;
             Pump();
             var legTabs = Field<TabControl>("fiveLegTabs");
             Check(tabs.TabPages.Cast<TabPage>().Select(page => page.Text).SequenceEqual(["기본 정보", "접근로·차로", "현시 시간·이동", "교통량·기타", "분석 결과"]) &&
-                    legTabs.TabPages.Count == five.FiveLegGeometry!.Legs.Count + 1,
+                    legTabs.TabPages.Count == five.FiveLegGeometry!.Legs.Count,
                 $"5·6지 탭 {string.Join("/", tabs.TabPages.Cast<TabPage>().Select(page => page.Text))} · 갈래 탭 {string.Join("/", legTabs.TabPages.Cast<TabPage>().Select(page => page.Text))}");
             Save(window, folder, "phase-6-five-leg-lanes-1280");
-            tabs.SelectedTab = Field<TabPage>("fiveTrafficPage");
+            tabs.SelectedTab = Field<TabPage>("trafficPage");
             Pump();
             Save(window, folder, "phase-6-five-leg-traffic-1280");
-            tabs.SelectedTab = Field<TabPage>("fivePhasePage");
+            tabs.SelectedTab = Field<TabPage>("phasePage");
             Pump();
             Check(fiveCards.CardCount == fivePhases.Rows.Count && fivePhases.Rows.Count > 0,
                 $"5·6지 현시 {fivePhases.Rows.Count}행 · 카드 {fiveCards.CardCount}개 (파일 현시 {five.Stages.Count})");
@@ -658,6 +673,27 @@ internal static class SignalPhaseCheck
             workspace.Size = new Size(1024, 740);
             context.ShowSignal();
             var signal = (SignalWindow)workspace.ActiveAnalysis!;
+            TabPage MainPage(string name) => (TabPage)typeof(SignalWindow).GetField(name, Private)!.GetValue(signal)!;
+            var signalTabs = (TabControl)typeof(SignalWindow).GetField("tabs", Private)!.GetValue(signal)!;
+            signalTabs.SelectedTab = MainPage("lanePage");
+            Pump();
+            var directionTabs = (TabControl)typeof(SignalWindow).GetField("laneDirections", Private)!.GetValue(signal)!;
+            var laneEdit = (TableLayoutPanel)typeof(SignalWindow).GetField("laneEditor", Private)!.GetValue(signal)!;
+            check(directionTabs.SelectedTab?.Text == "SB" && laneEdit.Visible &&
+                AutoHideScroll.LayoutHost(laneEdit).Parent == directionTabs.SelectedTab && laneEdit.ClientSize is { Width: > 100, Height: > 100 },
+                "작업창에서 새 분석 SB 편집 화면 바로 표시");
+            var drawing = (SignalPlanSketch)typeof(SignalWindow).GetField("sketch", Private)!.GetValue(signal)!;
+            ((Delegate)typeof(SignalPlanSketch).GetField("LaneAddRequested", Private)!.GetValue(drawing)!).DynamicInvoke(SignalDirection.Southbound);
+            Pump();
+            var strip = Descendants(laneEdit).OfType<LaneRoadStrip>().Single();
+            var widthField = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "1차로 폭 (m)");
+            var queueField = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "1차로 초기대기차량 (대)");
+            widthField.Text = "3.5";
+            var laneGrid = (DataGridView)typeof(SignalWindow).GetField("lanes", Private)!.GetValue(signal)!;
+            check(widthField.Top > queueField.Top && !laneGrid.Visible && Convert.ToString(laneGrid[3, 0].Value) == "3.5",
+                "차로 그림 아래 초기대기·폭 입력 순서와 숨은 데이터 모델 연동");
+            signalTabs.SelectedTab = MainPage("inputPage");
+            Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();
             var survey = basic.First(field => field.FullLabel == "조사시간");
             var speed = basic.First(field => field.FullLabel == "보행속도");

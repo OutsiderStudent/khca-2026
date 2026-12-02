@@ -185,7 +185,6 @@ internal static class DesktopTheme
                 tabs.SizeMode = TabSizeMode.Normal;
                 tabs.ItemSize = new Size(0, Px(tabs, 36));
                 tabs.Padding = new Point(Px(tabs, 14), 0);
-                tabs.DrawItem += DrawTab;
                 tabs.GotFocus += Invalidate;
                 tabs.LostFocus += Invalidate;
                 break;
@@ -275,11 +274,13 @@ internal static class DesktopTheme
                 break;
             case GroupBox group:
                 group.ForeColor = Muted;
-                if (CustomColors && group.Text.Length > 0 && !Spaced.TryGetValue(group, out _))
+                if (!Spaced.TryGetValue(group, out _))
                 {
                     Spaced.Add(group, group);
                     var padding = group.Padding;
-                    group.Padding = new Padding(padding.Left, padding.Top + Px(group, GroupTopSpace), padding.Right, padding.Bottom);
+                    var titleSpace = group.Text.Length == 0 ? 0 : Px(group, GroupTopSpace);
+                    var cornerSpace = Px(group, Radius / 2 + 4);
+                    group.Padding = new Padding(padding.Left, padding.Top + titleSpace, padding.Right, padding.Bottom + cornerSpace);
                 }
                 break;
 
@@ -407,36 +408,9 @@ internal static class DesktopTheme
 
     private static void Invalidate(object? sender, EventArgs e) => ((Control)sender!).Invalidate();
 
-    private static void DrawTab(object? sender, DrawItemEventArgs e)
-    {
-        var tabs = (TabControl)sender!;
-        PaintTab(e.Graphics, tabs, e.Index, tabs.Parent?.BackColor ?? Background);
-    }
-
-    // Flat tab: page-coloured when idle, accent text and a 3px accent bar when selected (canvas "탭").
-    internal static void PaintTab(Graphics graphics, TabControl tabs, int index, Color background)
-    {
-        if (index < 0 || index >= tabs.TabCount) return;
-        var selected = tabs.SelectedIndex == index;
-        var bounds = tabs.GetTabRect(index);
-        using (var fill = new SolidBrush(background))
-            graphics.FillRectangle(fill, bounds);
-        var label = tabs.TabPages[index].Text;
-        TextRenderer.DrawText(graphics, label, selected ? Bold(tabs) : tabs.Font, bounds, selected ? AccentText : Text,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-            TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-        if (selected)
-        {
-            using var indicator = new SolidBrush(Accent);
-            graphics.FillRectangle(indicator, bounds.X, bounds.Bottom - Px(tabs, 3), bounds.Width, Px(tabs, 3));
-        }
-        if (selected && tabs.Focused && tabs.ShowKeyboardCues())
-            Round(graphics, Rectangle.Inflate(bounds, -3, -4), Px(tabs, Radius), Color.Transparent, Accent, Px(tabs, 2));
-    }
-
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Font> BoldFonts = new();
 
-    private static Font Bold(Control control) => BoldFonts.GetValue(control, owner =>
+    internal static Font Bold(Control control) => BoldFonts.GetValue(control, owner =>
     {
         var font = new Font(owner.Font, FontStyle.Bold);
         owner.Disposed += (_, _) => font.Dispose();
@@ -572,20 +546,31 @@ internal sealed class MotionClock : IDisposable
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
     private readonly Stopwatch time = new();
 
-    internal MotionClock(Action repaint) => timer.Tick += (_, _) =>
-    {
-        if (!Enabled || time.ElapsedMilliseconds >= Duration) timer.Stop();
-        repaint();
-    };
+    private readonly bool animateTabs;
 
-    // All motion is off (user decision 2026-12-01): every clock reports its end state at once.
+    internal MotionClock(Action repaint, bool animateTabs = false)
+    {
+        this.animateTabs = animateTabs;
+        timer.Tick += (_, _) =>
+        {
+            if (time.ElapsedMilliseconds >= Duration) timer.Stop();
+            repaint();
+        };
+    }
+
+    // Effects remain off except for the requested sliding tabs.
     internal static bool Enabled => false;
     private int Duration { get; set; }
     internal void Start(int duration)
     {
         Duration = duration;
         time.Restart();
-        if (Enabled) timer.Start();
+        const uint getClientAreaAnimation = 0x1042;
+        if (Enabled || animateTabs && DesktopTheme.CustomColors &&
+            SystemParametersInfo(getClientAreaAnimation, 0, out var animation, 0) && animation)
+            timer.Start();
+        else
+            timer.Stop();
     }
 
     internal double At(int duration, int delay, Curve curve) => timer.Enabled

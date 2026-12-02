@@ -193,7 +193,16 @@ internal static class NativeChrome
             if (combo.IsHandleCreated) RemoveNativeHover();
         }
 
-        private void RemoveNativeHover() => _ = SetWindowTheme(combo.Handle, "", "");
+        private void RemoveNativeHover()
+        {
+            _ = SetWindowTheme(combo.Handle, "", "");
+            if (combo.Parent?.Parent is not ReferenceField) return;
+            const int exStyle = -20, clientEdge = 0x200;
+            var style = GetWindowLong(combo.Handle, exStyle);
+            if ((style & clientEdge) == 0) return;
+            _ = SetWindowLong(combo.Handle, exStyle, style & ~clientEdge);
+            _ = SetWindowPos(combo.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0027); // frame changed, preserve size and position
+        }
 
         protected override void WndProc(ref Message m)
         {
@@ -248,11 +257,14 @@ internal static class NativeChrome
             var framed = combo.Parent?.Parent is ReferenceField;
             if (combo.DropDownStyle == ComboBoxStyle.DropDownList)
             {
-                using (var outside = new SolidBrush(combo.Parent?.BackColor ?? DesktopTheme.Background))
-                    graphics.FillRectangle(outside, combo.ClientRectangle);
-                var field = new Rectangle(0, 0, combo.Width - 1, combo.Height - 1);
-                var border = framed ? fill : combo.Focused || combo.DroppedDown ? DesktopTheme.Accent : DesktopTheme.InputBorder;
-                DesktopTheme.Round(graphics, field, DesktopTheme.Px(combo, DesktopTheme.Radius), fill, border);
+                using (var background = new SolidBrush(framed ? fill : combo.Parent?.BackColor ?? DesktopTheme.Background))
+                    graphics.FillRectangle(background, combo.ClientRectangle);
+                if (!framed)
+                {
+                    var field = new Rectangle(0, 0, combo.Width - 1, combo.Height - 1);
+                    var border = combo.Focused || combo.DroppedDown ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+                    DesktopTheme.Round(graphics, field, DesktopTheme.Px(combo, DesktopTheme.Radius), fill, border);
+                }
                 var inset = DesktopTheme.Px(combo, framed ? 2 : 8);
                 var textRight = button.Width > 0 ? button.Left : combo.Width - DesktopTheme.Px(combo, 20);
                 var text = Rectangle.FromLTRB(inset, 0, Math.Max(inset + 1, textRight - 2), combo.Height);
@@ -370,17 +382,35 @@ internal static class NativeChrome
         protected abstract void PaintOver();
     }
 
-    // Flat tab strip on the page background: no 3D frame, a 1px rule under the tabs and an accent bar
-    // under the selected tab (drawn by DesktopTheme.PaintTab, as before).
-    private sealed class TabStripPainter(TabControl tabs) : Painter(tabs)
+    private sealed class TabStripPainter : Painter
     {
-        private const int TCM_ADJUSTRECT = 0x1328;
+        private const int adjustRect = 0x1328;
+        private readonly TabControl tabs;
+        private readonly SlidingTabPill pill;
+
+        internal TabStripPainter(TabControl tabs) : base(tabs)
+        {
+            this.tabs = tabs;
+            pill = new SlidingTabPill(tabs);
+            tabs.SelectedIndexChanged += (_, _) =>
+            {
+                pill.MoveTo(SelectedBounds(), animate: tabs.Visible);
+                tabs.Invalidate();
+            };
+        }
+
+        private Rectangle PillBounds(Rectangle tab)
+        {
+            tab.Inflate(-DesktopTheme.Px(tabs, 3), -DesktopTheme.Px(tabs, 4));
+            return tab.Width > 0 && tab.Height > 0 ? tab : Rectangle.Empty;
+        }
+
+        private Rectangle SelectedBounds() => tabs.SelectedIndex < 0 ? Rectangle.Empty : PillBounds(tabs.GetTabRect(tabs.SelectedIndex));
 
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            if (m.Msg != TCM_ADJUSTRECT || m.WParam != IntPtr.Zero || tabs.Alignment != TabAlignment.Top) return;
-            // Let the pages cover the native border, so only the strip is left to paint.
+            if (m.Msg != adjustRect || m.WParam != IntPtr.Zero || tabs.Alignment != TabAlignment.Top) return;
             var rect = Marshal.PtrToStructure<RECT>(m.LParam);
             var edge = DesktopTheme.Px(tabs, 4);
             rect.Left -= edge;
@@ -392,15 +422,38 @@ internal static class NativeChrome
 
         protected override void PaintOver()
         {
-            if (tabs.TabCount == 0 || tabs.Alignment != TabAlignment.Top) return;
-            using var graphics = Graphics.FromHwnd(tabs.Handle);
+            if (tabs.TabCount == 0 || tabs.Alignment != TabAlignment.Top || tabs.Width < 2) return;
             var strip = Math.Max(1, tabs.DisplayRectangle.Top);
+            using var graphics = Graphics.FromHwnd(tabs.Handle);
+            using var buffer = BufferedGraphicsManager.Current.Allocate(graphics, new Rectangle(0, 0, tabs.Width, strip));
+            var canvas = buffer.Graphics;
+            canvas.Clear(tabs.Parent?.BackColor ?? DesktopTheme.Background);
             var background = tabs.Parent?.BackColor ?? DesktopTheme.Background;
-            using (var fill = new SolidBrush(background))
-                graphics.FillRectangle(fill, 0, 0, tabs.Width, strip);
-            using (var rule = new Pen(DesktopTheme.Border))
-                graphics.DrawLine(rule, 0, strip - 1, tabs.Width, strip - 1);
-            for (var i = 0; i < tabs.TabCount; i++) DesktopTheme.PaintTab(graphics, tabs, i, background);
+            using var rule = new Pen(DesktopTheme.Border);
+            canvas.DrawLine(rule, 0, strip - 1, tabs.Width, strip - 1);
+            var all = Enumerable.Range(0, tabs.TabCount).Select(tabs.GetTabRect).ToArray();
+            foreach (var tab in all)
+            {
+                var button = PillBounds(tab);
+                DesktopTheme.Round(canvas, button, button.Height / 2, background, DesktopTheme.InputBorder);
+            }
+            pill.MoveTo(SelectedBounds(), animate: false);
+            var moving = pill.Bounds;
+            DesktopTheme.Round(canvas, moving, moving.Height / 2, DesktopTheme.Accent, DesktopTheme.Accent);
+            for (var i = 0; i < all.Length; i++)
+            {
+                var tab = all[i];
+                var selected = tabs.SelectedIndex == i;
+                var overPill = moving.Contains(tab.Left + tab.Width / 2, tab.Top + tab.Height / 2);
+                TextRenderer.DrawText(canvas, tabs.TabPages[i].Text, selected ? DesktopTheme.Bold(tabs) : tabs.Font, tab,
+                    overPill ? Color.White : selected ? DesktopTheme.AccentText : DesktopTheme.Text,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                    TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                if (selected && tabs.Focused && tabs.ShowKeyboardCues())
+                    DesktopTheme.Round(canvas, Rectangle.Inflate(tab, -1, -2), tab.Height / 2,
+                        Color.Transparent, DesktopTheme.Accent, DesktopTheme.Px(tabs, 2));
+            }
+            buffer.Render(graphics);
         }
     }
 
@@ -483,6 +536,15 @@ internal static class NativeChrome
 
     [DllImport("user32.dll")]
     private static extern bool EndPaint(IntPtr window, ref PAINTSTRUCT paint);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(IntPtr window, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    private static extern int SetWindowLong(IntPtr window, int index, int value);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(IntPtr window, string? appName, string? idList);

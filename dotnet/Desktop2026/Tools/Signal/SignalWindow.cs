@@ -56,7 +56,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("기본 정보"), lanePage = new("접근로·차로"), trafficPage = new("교통량·기타"),
         phasePage = new("현시 시간·이동"), resultPage = new("분석 결과");
-    private readonly TabPage importedPage = new("다갈래 교차로 입력");
+    private readonly Control cardinalLaneView, cardinalPhaseView, cardinalTrafficView;
+    private readonly Panel fiveLaneView = new() { Dock = DockStyle.Fill, Visible = false },
+        fivePhaseView = new() { Dock = DockStyle.Fill, Visible = false },
+        fiveTrafficView = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly ToolStripDropDownButton optimizeButton = new("신호 최적화");
     // On: the optimised phases give every crosswalk 7초 + 길이/보행속도. Off reproduces the common practice of
     // optimising without it (user note 2026-12-01: unrealistic, so the result then reports the shortfall).
@@ -178,8 +181,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         export.Click += (_, _) => Export();
         sheetExport.Click += (_, _) => ExportSheet();
 
-        inputPage.AutoScroll = true;
-        inputPage.Controls.Add(BuildBasic());
+        var basicContent = BuildBasic();
+        var basicScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { basicContent } };
+        void FitBasicScroll() => basicScroll.AutoScrollMinSize = new Size(0, basicContent.Height + DesktopTheme.Px(basicScroll, 8));
+        basicContent.SizeChanged += (_, _) => FitBasicScroll();
+        FitBasicScroll();
+        inputPage.Controls.Add(basicScroll);
         sketch = new SignalPlanSketch(Geometry, storage: StorageForSketch, uTurnAuxiliary: UTurnAuxiliaryForSketch)
             { Dock = DockStyle.Fill };
         ConfigureSketch(sketch);
@@ -228,9 +235,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             { Dock = DockStyle.Fill, ShowGuidePaths = true };
         ConfigureSketch(phaseSketch);
         // Traffic first: its tables hold the approach fields the lane tabs bind to.
-        trafficPage.Controls.Add(BuildTraffic());
-        lanePage.Controls.Add(BuildLanes());
-        phasePage.Controls.Add(BuildPhases());
+        cardinalTrafficView = BuildTraffic();
+        cardinalLaneView = BuildLanes();
+        cardinalPhaseView = BuildPhases();
+        trafficPage.Controls.AddRange([cardinalTrafficView, fiveTrafficView]);
+        lanePage.Controls.AddRange([cardinalLaneView, fiveLaneView]);
+        phasePage.Controls.AddRange([cardinalPhaseView, fivePhaseView]);
         // Tables as wide as the page: headings wrap instead of the tables running off the right edge (user request 2026-11-30).
         resultLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Controls = { resultLayout } };
@@ -393,12 +403,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         panel.Controls.Add(new RoundedGroupBox { Text = "특수 입력", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } });
         // Analysis order and when the special inputs are needed (user request 2026-11-30).
         var flow = new AnalysisFlowChart(
-            ("기본 정보", "분석기간·출발손실·진입연장"),
-            ("접근로·차로", "차로 구성·노면표시·기하구조"),
-            ("현시 시간·이동", "현시별 이동류와 신호시간"),
-            ("교통량·기타", "차종별 교통량·도착률·신호 운영"),
+            ("기본 정보", "분석기간 · 출발손실\n진입연장"),
+            ("접근로·차로", "차로 구성 · 노면표시\n기하구조"),
+            ("현시 시간·이동", "현시별 이동류\n신호시간"),
+            ("교통량·기타", "차종별 교통량\n도착률 · 신호 운영"),
             ("분석 실행", "F5"),
-            ("분석 결과", "용량·평균접근지체·서비스수준"));
+            ("분석 결과", "용량 · 평균접근지체\n서비스수준"));
         panel.Controls.Add(new RoundedGroupBox { Text = "분석 순서", Dock = DockStyle.Top, AutoSize = true, Controls = { flow } });
         return panel;
     }
@@ -426,9 +436,14 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         addDirection.Visible = false;
         // Plan on the left, the approach tabs on the right (user request 2026-11-30), in a narrow window as well
         // (user request 2026-12-01: no longer one above the other).
+        return ApproachView(sketch, BuildLaneDirections(actions));
+    }
+
+    private static Control ApproachView(SignalPlanSketch plan, Control directions)
+    {
         var view = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Padding = new Padding(10) };
-        view.Panel1.Controls.Add(sketch);
-        view.Panel2.Controls.Add(BuildLaneDirections(actions));
+        view.Panel1.Controls.Add(plan);
+        view.Panel2.Controls.Add(directions);
         void Arrange()
         {
             var distance = (int)(view.Width * (view.Width < DesktopTheme.Px(view, 900) ? .42 : .46));
@@ -445,7 +460,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             lanes.Rows.Cast<DataGridViewRow>().Select(row => row.Tag).OfType<SignalDirection>().Select(value => (SignalDirection?)value).FirstOrDefault();
         var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => direction.HasValue && Equals(row.Tag, direction.Value)).ToArray();
         laneStrip.SetLanes(rows.Select(row => Turn(row, 2)).ToArray(), Array.IndexOf(rows, lanes.CurrentRow),
-            direction.HasValue ? SignalDrawingMap.DirectionLabel(direction.Value) : "");
+            direction.HasValue ? SignalDrawingMap.DirectionLabel(direction.Value) : "",
+            rows, 4, 3, SpecialAllowsLaneColumn(4), ThroughQueueColumn);
         laneStrip.Visible = rows.Length > 0;
     }
 
@@ -552,7 +568,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var cards = BuildPhaseHeader();
         actions.WrapContents = true;
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 240)));
+        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, PhaseCardStrip.HeaderHeight)));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 220)));
@@ -648,7 +664,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var current = ReadInput();
         var label = SignalPlanSketch.DiagonalLabel(clock);
         // No confirmation (user request 2026-12-01: legs are switched on and off on the plan like any other edit). The
-        // 4-leg input is kept, so removing the leg again restores its phases (RemoveFiveLegDiagonal).
+        // 4-leg input is kept, so removing the leg again restores its phases (RemoveFiveLegApproach).
         fourLegBeforeDiagonal = current;
         var clocks = legs.Select(SignalDrawingMap.CardinalClock).Append(clock).Order().ToArray();
         var plan = SignalFiveLegGeometry.NewSingleApproachPlan(clocks);
@@ -661,8 +677,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 ? approach with
                 {
                     Name = string.IsNullOrWhiteSpace(old.Name) ? SignalDrawingMap.DirectionLabel(old.Direction) : old.Name,
-                    Lanes = old.Lanes.Count == 0 ? approach.Lanes : old.Lanes.Select(lane => new SignalLane(FiveLegTurn(lane.Turns), lane.Width)).ToArray(),
-                    Left = old.Left, Through = old.Through, Right = old.Right,
+                    Lanes = old.Lanes.Count == 0 ? approach.Lanes : old.Lanes.Select(lane =>
+                        new SignalLane(FiveLegTurn(lane.Turns), lane.Width, lane.Queue)).ToArray(),
+                    Left = old.Left, Through = old.Through, Right = old.Right, Phf = old.Phf, Grade = old.Grade,
+                    LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, CrosswalkMetres = old.CrosswalkMetres,
+                    GreenArrival = old.GreenArrival, UpstreamSaturation = old.UpstreamSaturation,
                 }
                 // Legs without lanes and the new leg: one lane without a marking (user decision 2026-12-01).
                 : approach with
@@ -671,7 +690,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     Lanes = [new SignalLane(SignalTurn.None)],
                 }).ToArray();
         var converted = current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry };
-        LoadInput(converted, null);
+        LoadTopology(converted);
         Changed();
         SetStatus($"{label} 접근로 추가 · 5지 교차로는 편람 5·6지 절차(접근로별 단독현시)로 분석합니다. 현시를 확인하세요. " +
             "이 접근로를 삭제하면 4지 현시로 돌아갑니다.");
@@ -1198,8 +1217,41 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private void LoadInput(SignalInput input, string? file)
     {
-        // A file or a 3·4지 input ends the diagonal leg's way back (RemoveFiveLegDiagonal).
-        if (file is not null || input.FiveLegGeometry is null) fourLegBeforeDiagonal = null;
+        fourLegBeforeDiagonal = null;
+        ApplyInput(input, file, input.FiveLegGeometry is null ? inputPage : lanePage);
+    }
+
+    private void LoadTopology(SignalInput input)
+    {
+        var selectedPage = tabs.SelectedTab;
+        var direction = fiveLegTemplate?.FiveLegGeometry is { } old
+            ? old.Legs.FirstOrDefault(leg => leg.Id == FiveLegTab(fiveLegTabs))?.Direction
+            : LaneTabDirection;
+        ApplyInput(input, path, selectedPage ?? lanePage);
+        if (input.FiveLegGeometry is null) fourLegBeforeDiagonal = null;
+        if (direction is not { } selected) return;
+        if (input.FiveLegGeometry is { } geometry)
+        {
+            if (geometry.Legs.FirstOrDefault(leg => leg.Direction == selected) is { } surviving)
+                selectFiveLeg?.Invoke(surviving.Id);
+        }
+        else SelectLaneDirection(selected);
+    }
+
+    private void SetTopologyViews(bool multiLeg)
+    {
+        foreach (var (cardinal, multi) in new[]
+        {
+            (cardinalLaneView, fiveLaneView), (cardinalPhaseView, fivePhaseView), (cardinalTrafficView, fiveTrafficView),
+        })
+        {
+            cardinal.Visible = !multiLeg;
+            multi.Visible = multiLeg;
+        }
+    }
+
+    private void ApplyInput(SignalInput input, string? file, TabPage selectedPage)
+    {
         loading = true;
         loadingFile = true;
         crossingBaseline = null;
@@ -1217,21 +1269,16 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (fiveLegTemplate is not null)
             {
                 ShowFiveLegInput(input);
+                SetTopologyViews(multiLeg: true);
                 LoadSpecials(input);
                 path = file;
                 dirty = false;
                 ClearResult();
-                tabs.SelectedTab = importedPage;
+                tabs.SelectedTab = selectedPage;
                 SetStatus("접근로별 단독현시의 차로·교통량·신호시간을 입력하세요.");
                 return;
             }
-            if (tabs.TabPages.Contains(importedPage))
-            {
-                tabs.TabPages.Remove(importedPage);
-                tabs.TabPages.Remove(fivePhasePage);
-                tabs.TabPages.Remove(fiveTrafficPage);
-                foreach (var page in new[] { lanePage, phasePage, trafficPage }) tabs.TabPages.Insert(tabs.TabPages.Count - 1, page);
-            }
+            SetTopologyViews(multiLeg: false);
             legacyBusApproaches = input.Approaches.Where(a => a.LegacyRightBusLane).Select(a => a.Direction).ToHashSet();
             emptyLegs.Clear();
             emptyLegs.UnionWith(input.Approaches.Where(a => a.Lanes.Count == 0).Select(a => a.Direction));
@@ -1292,7 +1339,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             path = file;
             dirty = false;
             ClearResult();
-            tabs.SelectedTab = inputPage;
+            tabs.SelectedTab = selectedPage;
             var opened = file is null ? "편람 예제 발췌 또는 교차로 조건을 입력하세요." : $"{Path.GetFileName(file)} 열기 완료 · 입력값을 확인하세요.";
             if (CalculationLimit(input) is { } limit)
                 opened += " · " + limit;

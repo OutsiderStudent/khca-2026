@@ -23,7 +23,7 @@ internal sealed class SignalGuidePathDialog : Form
         paths = geometry.GuidePaths?.ToList() ?? [];
         var choices = geometry.GuideMovements(input);
         validMovements = choices.ToHashSet();
-        Text = "차로별 유도선";
+        Text = "차로별 이동류";
         ClientSize = new Size(990, 650);
         MinimumSize = new Size(840, 560);
         StartPosition = FormStartPosition.CenterParent;
