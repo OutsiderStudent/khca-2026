@@ -265,7 +265,7 @@ internal sealed partial class SignalWindow
         fiveSketch.Crosswalk = FiveCrosswalk;
         fiveSketch.CrosswalkEditRequested += direction => Guard(() => EditFiveCrosswalk(direction));
         if (geometry.Legs.Count == 5) fiveSketch.DiagonalAddRequested += clock => Guard(() => AddFiveLegDiagonal(clock));
-        if (geometry.Legs.Count == 5) fiveSketch.ApproachRemoveRequested += direction => Guard(() => RemoveFiveLegDiagonal(direction));
+        fiveSketch.ApproachRemoveRequested += direction => Guard(() => RemoveFiveLegDiagonal(direction));
         fivePhaseSketch = new SignalPlanSketch(FiveSketchGeometry, FivePreview, legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { Dock = DockStyle.Top, Height = 260, ShowGuidePaths = true };
         fiveCycle = Note("");
@@ -430,11 +430,20 @@ internal sealed partial class SignalWindow
     // phases, when the five-leg plan was opened from a file).
     private void RemoveFiveLegDiagonal(SignalDirection direction)
     {
-        var current = ReadFiveLegInput();
-        if (current.FiveLegGeometry is not { Legs.Count: 5 } geometry) return;
+        var current = ReadFiveLegDraft(allowUnmarked: true);
+        if (current.FiveLegGeometry is not { } geometry) return;
         var removed = geometry.Legs.FirstOrDefault(leg => leg.Direction == direction);
+        if (geometry.Legs.Count == 6 && removed is not null && !Directions.Contains(removed.Direction))
+        {
+            var previousFourLeg = fourLegBeforeDiagonal;
+            LoadInput(SignalFiveLegGeometry.RemoveSixthLeg(current, direction), path);
+            fourLegBeforeDiagonal = previousFourLeg;
+            Changed();
+            SetStatus($"{SignalPlanSketch.DiagonalLabel(removed.Clock)} 접근로 삭제 · 5지 단독현시와 진출 방향을 확인하세요.");
+            return;
+        }
         var remaining = geometry.Legs.Where(leg => leg != removed).ToArray();
-        if (removed is null || remaining.Any(leg => !Directions.Contains(leg.Direction) || leg.Clock != SignalDrawingMap.CardinalClock(leg.Direction)))
+        if (geometry.Legs.Count != 5 || removed is null || remaining.Any(leg => !Directions.Contains(leg.Direction) || leg.Clock != SignalDrawingMap.CardinalClock(leg.Direction)))
         {
             AppMessage.Show(this, "동서남북 네 갈래가 남는 대각선 접근로만 삭제할 수 있습니다.", "접근로 삭제", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -459,11 +468,9 @@ internal sealed partial class SignalWindow
 
     private void AddFiveLegDiagonal(int clock)
     {
-        var current = ReadFiveLegInput();
+        var current = ReadFiveLegDraft(allowUnmarked: true);
         if (current.FiveLegGeometry is not { Legs.Count: 5 } geometry || geometry.Legs.Any(leg => leg.Clock == clock)) return;
         var label = SignalPlanSketch.DiagonalLabel(clock);
-        if (AppMessage.Show(this, $"{label} 접근로를 더해 6지 교차로로 바꿉니다.\n다섯 접근로의 차로와 교통량은 유지하고, 현시는 접근로별 단독현시로 다시 만듭니다. 차로별 유도선과 분기 설정은 다시 지정하세요.",
-                "6지 교차로로 바꾸기", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         var plan = SignalFiveLegGeometry.NewSingleApproachPlan(geometry.Legs.Select(leg => leg.Clock).Append(clock).Order().ToArray());
         var approaches = plan.Approaches.Select(approach =>
             current.Approaches.FirstOrDefault(old => old.Direction == approach.Direction) is { } old
@@ -473,7 +480,9 @@ internal sealed partial class SignalWindow
                     RightTiming = old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : approach.RightTiming,
                 }
                 : approach with { Name = label, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
-        LoadInput(current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry }, null);
+        var previousFourLeg = fourLegBeforeDiagonal;
+        LoadInput(current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry }, path);
+        fourLegBeforeDiagonal = previousFourLeg;
         Changed();
         SetStatus($"{label} 접근로를 더해 6지 교차로로 바꿨습니다. 현시와 우회전 신호를 확인하세요.");
     }
@@ -678,7 +687,9 @@ internal sealed partial class SignalWindow
         return starts.Zip(greens, (s, g) => new SignalBranchWindow(Parse(s, "분기 시작"), Parse(g, "분기 녹색시간"))).ToArray();
     }
 
-    private SignalInput ReadFiveLegInput()
+    private SignalInput ReadFiveLegInput() => ReadFiveLegDraft(allowUnmarked: false);
+
+    private SignalInput ReadFiveLegDraft(bool allowUnmarked)
     {
         var template = fiveLegTemplate!;
         var geometry = template.FiveLegGeometry!;
@@ -719,7 +730,7 @@ internal sealed partial class SignalWindow
                 var right = lane.Cells[5].Value is true;
                 var main = lane.Cells[6].Value is true;
                 var marking = FiveLaneTurn(lane);
-                if (marking == SignalTurn.None) throw new InvalidDataException($"{LegLabel(leg.Id)}의 {index + 1}차로 노면 방향을 선택하세요.");
+                if (marking == SignalTurn.None && !allowUnmarked) throw new InvalidDataException($"{LegLabel(leg.Id)}의 {index + 1}차로 노면 방향을 선택하세요.");
                 if ((left || right || main) && marking != SignalTurn.Through)
                     throw new InvalidDataException($"{LegLabel(leg.Id)}의 분기 표기는 직진 차로에 지정하세요.");
                 if (main && !left && !right)

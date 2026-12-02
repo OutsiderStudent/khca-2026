@@ -250,7 +250,25 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("importedPage");
             Pump();
             Save(window, folder, "phase-0-six-leg-crosswalk-1280");
-            sixSpecials.Values.First().Checked = true;
+            var swb = sixRead.FiveLegGeometry!.Legs.Single(leg => leg.Clock == 2);
+            var sixPhaseGrid = Field<DataGridView>("fivePhases");
+            var sbMain = sixRead.FiveLegGeometry.Phases.ToList().FindIndex(phase =>
+                phase.From == sixRead.FiveLegGeometry.Legs.Single(leg => leg.Direction == SignalDirection.Southbound).Id);
+            sixPhaseGrid[2, sbMain].Value = "37";
+            ((Delegate?)typeof(SignalPlanSketch).GetField("ApproachRemoveRequested", Private)!.GetValue(sixPlan))?.DynamicInvoke(swb.Direction);
+            Pump();
+            var reduced = (SignalInput)Call("ReadInput")!;
+            checkFiveStages(reduced);
+            void checkFiveStages(SignalInput plan)
+            {
+                Check(plan.FiveLegGeometry is { Legs.Count: 5 } reducedGeometry && reducedGeometry.Legs.All(leg => leg.Id != swb.Id) &&
+                    reducedGeometry.Phases.Count == 5 && plan.Stages.All(stage => stage.Permissions.Count == 1) &&
+                    plan.Stages.Any(stage => stage.For(SignalDirection.Southbound).HasFlag(SignalTurn.Through) && stage.Green == 37) &&
+                    plan.Approaches.Single(approach => approach.Direction == SignalDirection.Southbound).CrosswalkMetres == 15,
+                    "SWB 삭제 → 5지 · 남은 단독현시 시간 및 SB 횡단보도 유지");
+            }
+
+            Field<Dictionary<string, CheckBox>>("specialChecks").Values.First().Checked = true;
             Pump();
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
