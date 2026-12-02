@@ -769,7 +769,7 @@ internal static class SignalPhaseCheck
 
     private static void CheckCycleInLegend(PhaseCardStrip cards, double seconds, Action<bool, string> check)
     {
-        var cycle = Descendants(cards.Parent!).OfType<Label>().Single(label => label.AccessibleName?.StartsWith("전체 신호 주기", StringComparison.Ordinal) == true);
+        var cycle = Descendants(AutoHideScroll.LayoutHost(cards).Parent!).OfType<Label>().Single(label => label.AccessibleName?.StartsWith("전체 신호 주기", StringComparison.Ordinal) == true);
         var legendBounds = cycle.Parent!.RectangleToScreen(cycle.Parent.ClientRectangle);
         var cardBounds = cards.RectangleToScreen(cards.ClientRectangle);
         check(cycle.Visible && cycle.Text == $"주기\n{seconds:0.#}초" &&
@@ -917,6 +917,10 @@ internal static class SignalPhaseCheck
             var groups = Descendants(dialog).OfType<RoundedGroupBox>().ToArray();
             var tools = groups.SelectMany(group => Descendants(group).OfType<RoundedButton>()).Select(button => button.Text);
             check(groups.Length == 4 && tools.SequenceEqual(expectedTools), "시작 화면 새 분석 → 도구 14개와 분류 4개");
+            var pickerBounds = dialog.RectangleToScreen(dialog.ClientRectangle);
+            check(groups.SelectMany(group => Descendants(group).OfType<RoundedButton>()).All(button =>
+                button.Visible && button.Height > 0 && pickerBounds.Contains(button.RectangleToScreen(button.ClientRectangle))),
+                "분석 도구 선택 창에 버튼 14개 모두 표시");
             Save(dialog, folder, "workspace-start-tool-picker");
             processDialogKey.Invoke(dialog, [Keys.Escape]);
         }, () => workspace.SnapshotCommand("새 분석")!.PerformClick());
@@ -946,6 +950,7 @@ internal static class SignalPhaseCheck
                 var picker = Application.OpenForms.OfType<AnalysisToolDialog>().SingleOrDefault();
                 if (picker is null) return;
                 shown = true;
+                Pump();
                 try { inspect(picker); }
                 finally { if (picker.Visible) picker.Close(); }
             });
