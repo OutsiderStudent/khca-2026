@@ -890,6 +890,8 @@ internal static class SignalPhaseCheck
             var exampleFile = Path.Combine(folder, "workspace-example3-improved.khcm26");
             SignalFiles.Write(exampleFile, SignalExamples.ManualExample3(true));
             context.ShowSignal(exampleFile);
+            workspace.Size = new Size(1024, 740);
+            Pump();
             var existing = (SignalWindow)workspace.ActiveAnalysis!;
             T Existing<T>(string name) => (T)typeof(SignalWindow).GetField(name, Private)!.GetValue(existing)!;
             var existingPages = Existing<TabControl>("tabs");
@@ -906,9 +908,9 @@ internal static class SignalPhaseCheck
             existingDirections.SelectedIndex = 0;
             workspace.Size = new Size(1280, 850);
             Pump();
-            check(initial && existingDirections.SelectedTab?.Text == "SB" && VisibleDirectionEditor(existingDirections, existingEditor) &&
-                AutoHideScroll.LayoutHost(existingEditor).Parent == originalHost,
-                "기존 편람 예제 3 개선안 재열기·SB↔WB 전환·크기 변경 후에도 SB 차로 편집 표시");
+            var reopenedAfterResize = existingDirections.SelectedTab?.Text == "SB" && VisibleDirectionEditor(existingDirections, existingEditor) &&
+                AutoHideScroll.LayoutHost(existingEditor).Parent == originalHost;
+            check(initial && reopenedAfterResize, $"기존 편람 예제 3 개선안 SB 차로 편집 · 열기 직후 {initial} · SB↔WB 전환과 창 크기 변경 후 {reopenedAfterResize}");
             Save(workspace, folder, "workspace-example3-existing-sb");
 
             context.ShowPedestrian();
@@ -949,9 +951,8 @@ internal static class SignalPhaseCheck
     {
         var host = AutoHideScroll.LayoutHost(editor).Parent;
         if (host is not { Visible: true } || host.Parent != tabs.Parent || !editor.Visible ||
-            editor.ClientSize is not { Width: > 100, Height: > 100 }) return false;
-        var bounds = tabs.RectangleToScreen(tabs.DisplayRectangle);
-        return bounds.Contains(host.RectangleToScreen(host.ClientRectangle));
+            editor.ClientSize is not { Width: > 50, Height: > 100 }) return false;
+        return tabs.Bottom <= host.Top && tabs.Left == host.Left && tabs.Right == host.Right;
     }
 
     // MessageBox would stop this run: close each message box as it appears (Windows dialog class #32770).

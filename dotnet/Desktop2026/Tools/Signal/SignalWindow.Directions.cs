@@ -144,29 +144,26 @@ internal sealed partial class SignalWindow
     // during loading. Keep the shared editor as a sibling of the tabs so page visibility cannot hide its content.
     private static Panel HostDirectionEditor(TabControl tabs, Control editor)
     {
-        var editorHost = new Panel { TabIndex = 1, Controls = { editor } };
+        var editorHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6), TabIndex = 1, Controls = { editor } };
         tabs.TabIndex = 0;
-        var view = new Panel { Dock = DockStyle.Fill, Controls = { tabs, editorHost } };
-        editorHost.BringToFront();
-        void FitEditor()
+        tabs.Dock = DockStyle.Top;
+        tabs.Height = DesktopTheme.Px(tabs, 36);
+        var view = new Panel { Dock = DockStyle.Fill, Controls = { editorHost, tabs } };
+        void FitHeader()
         {
             if (!tabs.IsHandleCreated) return;
-            var bounds = tabs.DisplayRectangle;
-            bounds.Offset(tabs.Location);
-            var inset = DesktopTheme.Px(tabs, 6);
-            bounds.Inflate(-inset, -inset);
-            editorHost.Bounds = new Rectangle(bounds.Location, new Size(Math.Max(0, bounds.Width), Math.Max(0, bounds.Height)));
+            var rowHeight = tabs.TabCount == 0 ? DesktopTheme.Px(tabs, 36) :
+                Math.Max(tabs.DisplayRectangle.Top, tabs.GetTabRect(0).Bottom);
+            if (rowHeight > 0 && tabs.Height != rowHeight) tabs.Height = rowHeight;
             editorHost.Visible = tabs.TabCount > 0;
         }
-        view.Layout += (_, _) => FitEditor();
-        tabs.Resize += (_, _) => FitEditor();
-        tabs.VisibleChanged += (_, _) => FitEditor();
-        tabs.SelectedIndexChanged += (_, _) => FitEditor();
-        tabs.ControlAdded += (_, _) => FitEditor();
-        tabs.ControlRemoved += (_, _) => FitEditor();
-        tabs.HandleCreated += (_, _) => tabs.BeginInvoke(FitEditor);
-        tabs.DpiChangedAfterParent += (_, _) => FitEditor();
-        FitEditor();
+        tabs.Resize += (_, _) => FitHeader();
+        tabs.VisibleChanged += (_, _) => FitHeader();
+        tabs.SelectedIndexChanged += (_, _) => FitHeader();
+        tabs.ControlAdded += (_, _) => FitHeader();
+        tabs.ControlRemoved += (_, _) => FitHeader();
+        tabs.HandleCreated += (_, _) => tabs.BeginInvoke(FitHeader);
+        tabs.DpiChangedAfterParent += (_, _) => FitHeader();
         return view;
     }
 
