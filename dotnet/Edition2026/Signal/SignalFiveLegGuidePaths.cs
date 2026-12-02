@@ -41,6 +41,17 @@ public sealed partial record SignalFiveLegGeometry
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SignalGuidePath>? GuidePaths { get; init; }
 
+    // These are the same destinations used by the 5·6-leg analysis, before assigning entrance lanes.
+    public IReadOnlyList<SignalGuideMovement> GuideDestinations(int from, int lane)
+    {
+        if (Legs.FirstOrDefault(leg => leg.Id == from && leg.HasEntry) is not { } origin) return [];
+        var exits = Exits(origin);
+        (string Kind, int? To)[] directions = [("L", exits.Left), ("TL", exits.ThroughLeft),
+            ("T", exits.Through), ("TR", exits.ThroughRight), ("R", exits.Right)];
+        return directions.Join(Legs.Where(leg => leg.HasExit), direction => direction.To, leg => (int?)leg.Id,
+            (direction, leg) => new SignalGuideMovement(from, lane, leg.Id, direction.Kind, origin.Clock, leg.Clock)).ToArray();
+    }
+
     public IReadOnlyList<SignalGuideMovement> GuideMovements(SignalInput input)
     {
         var results = new List<SignalGuideMovement>();

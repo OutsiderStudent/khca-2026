@@ -617,6 +617,7 @@ internal static class SignalPhaseCheck
                     File.Exists(Path.Combine(batchOutput, "일괄분석_요약.xlsx")) && File.Exists(Path.Combine(batchOutput, "예제1 분석지.pdf")),
                 $"일괄 분석 {batchItems.Count}개 · " + string.Join(", ", batchItems.Select(item =>
                     $"{Path.GetFileNameWithoutExtension(item.File)} {(item.Result is { } r ? $"{r.Delay:0.0}초 {r.Los}" : item.Error)}")));
+            CheckFiveLegLaneGuides(window, folder, Check);
             CheckWorkspace(folder, Check);
             window.Close();
         }
@@ -627,6 +628,68 @@ internal static class SignalPhaseCheck
         }
         log.WriteLine(failures == 0 ? "완료: 실패 없음" : $"완료: 실패 {failures}건");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static void CheckFiveLegLaneGuides(SignalWindow window, string folder, Action<bool, string> check)
+    {
+        foreach (var count in new[] { 5, 6 })
+        {
+            var input = SignalFiveLegGeometry.NewSingleApproachPlan(count);
+            var geometry = input.FiveLegGeometry!;
+            var origin = geometry.Legs[0];
+            var first = input.Approaches[0] with { Lanes = [new(SignalTurn.Left), new(), new(SignalTurn.Right)] };
+            var expected = geometry.GuideDestinations(origin.Id, 2).First(move => move.Kind == (count == 5 ? "T" : "TL"));
+            input = input with
+            {
+                Approaches = [first, .. input.Approaches.Skip(1)],
+                FiveLegGeometry = geometry with { Movements = [new(origin.Id, expected.To, expected.Kind, true, 100, 5)] },
+            };
+            typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [input, null]);
+            var draft = (SignalInput)typeof(SignalWindow).GetMethod("ReadFiveMovementLayout", Private)!.Invoke(window, [false])!;
+            using var editor = new SignalGuidePathDialog(draft, origin.Id);
+            editor.Show(window);
+            Pump();
+            Button ButtonNamed(string title) => Descendants(editor).OfType<Button>().Single(button => button.Text == title);
+            ComboBox ComboNamed(string name) => Descendants(editor).OfType<ComboBox>().Single(box => box.AccessibleName == name);
+            ButtonNamed("빈 차로 자동 맞춤").PerformClick();
+            Pump();
+            var assignment = editor.Lanes[origin.Id];
+            var chooser = ComboNamed("편집할 유도선");
+            var preview = chooser.Items.Count == 1 && chooser.Items[0]!.ToString()!.Contains($"→ {expected.To}번");
+            check(assignment[0].Turns == SignalTurn.Left && assignment[1].Allows(expected.Kind) && assignment[2].Turns == SignalTurn.Right &&
+                preview && editor.Paths.Count == 0, $"{count}지 기종점으로 빈 2차로만 자동 설정하고 예상 유도선은 저장 안 함");
+            chooser.SelectedIndex = 0;
+            Pump();
+            var exit = Descendants(editor).OfType<NumericUpDown>().Single(control => control.AccessibleName == "진출 차로");
+            exit.Value = 2;
+            ButtonNamed("유도선 확정").PerformClick();
+            Pump();
+            check(editor.Paths is [{ ToLane: 2 } guide] && guide.Movement == expected,
+                $"{count}지 진출 차로 수정과 확정 유도선 반영");
+            var laneChoice = ComboNamed("차로별 허용 이동류");
+            var storedChoice = laneChoice.SelectedItem;
+            laneChoice.SelectedIndex = 0;
+            check(editor.Paths.Count == 0 && assignment[1].Turns == SignalTurn.None, $"{count}지 수동 이동류 변경에서 연결 재계산");
+            laneChoice.SelectedItem = storedChoice;
+            editor.Size = new Size(1050, 750);
+            Pump();
+            Save(editor, folder, $"lane-guides-{count}-wide");
+            editor.Size = editor.MinimumSize;
+            Pump();
+            check(chooser.Visible && chooser.Parent!.Bottom < editor.ClientSize.Height && ButtonNamed("적용").Visible,
+                $"{count}지 좁은 창에서 유도선 선택과 적용 버튼 표시");
+            Save(editor, folder, $"lane-guides-{count}-narrow");
+            typeof(SignalWindow).GetMethod("ApplyFiveMovementLayout", Private)!.Invoke(window, [editor.Lanes, editor.Paths]);
+            var applied = (SignalInput)typeof(SignalWindow).GetMethod("ReadFiveLegInput", Private)!.Invoke(window, null)!;
+            check(applied.Stages.Select(stage => (stage.Green, stage.Yellow, stage.AllRed))
+                    .SequenceEqual(input.Stages.Select(stage => (stage.Green, stage.Yellow, stage.AllRed))) &&
+                applied.FiveLegGeometry?.GuidePaths is [{ ToLane: 2 }] &&
+                (count == 5 || applied.FiveLegGeometry.Branches.Any(branch => branch.From == origin.Id && branch.Lane == 2 && branch.Left)),
+                $"{count}지 적용 후 신호시간·기존 차로 유지와 이동류·확정선 저장");
+            editor.Close();
+        }
+        var ambiguous = FiveLegLaneMovement.Suggest([new(), new()], ["T"]);
+        check(ambiguous.Count == 0, "이동류별 교통량만으로 차로 배분이 불명확한 경우 공란 유지");
     }
 
     private static void CheckWorkspace(string folder, Action<bool, string> check)
