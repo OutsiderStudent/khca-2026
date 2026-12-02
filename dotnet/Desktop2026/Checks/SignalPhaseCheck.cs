@@ -86,6 +86,12 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-new-blank-1280");
+            tabs.SelectedTab = phasePage;
+            Pump();
+            CheckCycleInLegend(cards, 0, Check);
+            Save(window, folder, "phase-cycle-left-empty");
+            tabs.SelectedTab = Field<TabPage>("lanePage");
+            Pump();
             Raise("LaneAddRequested", SignalDirection.Southbound);
             Pump();
             Check(LanesOf(SignalDirection.Southbound) == 1, $"빈 SB 접근로 + → 차로 {LanesOf(SignalDirection.Southbound)}");
@@ -710,6 +716,8 @@ internal static class SignalPhaseCheck
             var phases = (DataGridView)type.GetField("fivePhases", Private)!.GetValue(window)!;
             phases.CurrentCell = phases[2, 0];
             Pump();
+            var initialCards = (PhaseCardStrip)type.GetField("fiveCards", Private)!.GetValue(window)!;
+            CheckCycleInLegend(initialCards, input.Cycle, check);
             var editorButton = Descendants(tabs.SelectedTab!).OfType<Button>().Single(button => button.Text == "차로별 이동류");
             var controls = Descendants(tabs.SelectedTab!).OfType<CheckBox>()
                 .Where(box => box.AccessibleName?.EndsWith("주 직진", StringComparison.Ordinal) == true ||
@@ -757,6 +765,17 @@ internal static class SignalPhaseCheck
             CheckFiveTrafficGuide(window, tabs, input.FiveLegGeometry!, folder, check);
 
         }
+    }
+
+    private static void CheckCycleInLegend(PhaseCardStrip cards, double seconds, Action<bool, string> check)
+    {
+        var cycle = Descendants(cards.Parent!).OfType<Label>().Single(label => label.AccessibleName?.StartsWith("전체 신호 주기", StringComparison.Ordinal) == true);
+        var legendBounds = cycle.Parent!.RectangleToScreen(cycle.Parent.ClientRectangle);
+        var cardBounds = cards.RectangleToScreen(cards.ClientRectangle);
+        check(cycle.Visible && cycle.Text == $"주기\n{seconds:0.#}초" &&
+            legendBounds.Right <= cardBounds.Left && legendBounds.Contains(cycle.RectangleToScreen(cycle.ClientRectangle)) &&
+            cycle.Bottom < DesktopTheme.Px(cards, 100),
+            $"주기 {seconds:0.#}초가 현시 카드 왼쪽 범례 위에 표시");
     }
 
     private static void CheckFiveTrafficGuide(SignalWindow window, TabControl tabs, SignalFiveLegGeometry geometry,
