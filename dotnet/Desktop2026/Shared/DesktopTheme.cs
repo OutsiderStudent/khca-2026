@@ -217,6 +217,10 @@ internal static class DesktopTheme
                 foreach (DataGridViewRow row in grid.Rows) if (row.Height < Px(grid, 30)) row.Height = Px(grid, 30);
                 foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
                 grid.ColumnAdded += (_, e) => StyleColumn(grid, e.Column);
+                grid.EditingControlShowing += (_, e) =>
+                {
+                    if (e.Control is ComboBox) NativeChrome.Attach(e.Control);
+                };
                 // Headers always put their unit on a second line (SplitHeader), which automatic sizing does not see:
                 // the header height follows the painted text instead.
                 if (grid.ColumnHeadersHeightSizeMode == DataGridViewColumnHeadersHeightSizeMode.AutoSize)
@@ -263,12 +267,8 @@ internal static class DesktopTheme
             case Button plain when plain is not RoundedButton:
                 StylePlainButton(plain);
                 break;
-            case CheckBox check when check.Appearance == Appearance.Normal:
+            case CheckBox check when check is not ToggleSwitch && check.Appearance == Appearance.Normal:
                 StyleCheck(check, round: false);
-                break;
-            // Drop-down lists as wide as their longest item, so no item shows as a single letter (user request 2026-11-30).
-            case ComboBox combo:
-                combo.DropDown += (_, _) => FitDropDown(combo);
                 break;
             case RadioButton option when option.Appearance == Appearance.Normal:
                 StyleCheck(option, round: true);
@@ -458,14 +458,6 @@ internal static class DesktopTheme
             combo.DropDownWidth = Math.Max(combo.DropDownWidth, widest + Px(grid, 28));
         }
         FitHeaderHeight(grid);
-    }
-
-    private static void FitDropDown(ComboBox combo)
-    {
-        var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
-            .DefaultIfEmpty(0).Max() + SystemInformation.VerticalScrollBarWidth + Px(combo, 12);
-        var screen = Screen.FromControl(combo).WorkingArea.Width / 2;
-        combo.DropDownWidth = Math.Min(screen, Math.Max(combo.Width, widest));
     }
 
     private static void FitHeaderHeight(DataGridView grid)

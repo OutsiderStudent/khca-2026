@@ -303,9 +303,19 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(10, 7, 0, 0) };
         for (var col = 0; col < fields.ColumnCount; col++)
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / fields.ColumnCount));
-        var surveyTimes = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-        surveyTimes.Controls.AddRange([separateSurvey, new Label { Text = "시작", AutoSize = true, Margin = new Padding(6, 5, 0, 0) },
-            surveyStart, new Label { Text = "종료", AutoSize = true, Margin = new Padding(6, 5, 0, 0) }, surveyEnd]);
+        var surveyTimes = new TableLayoutPanel { AutoSize = true, ColumnCount = 5, RowCount = 1, Margin = Padding.Empty };
+        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        separateSurvey.Anchor = AnchorStyles.Left;
+        surveyStart.Anchor = surveyEnd.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        surveyTimes.Controls.Add(separateSurvey, 0, 0);
+        surveyTimes.Controls.Add(new Label { Text = "시작", AutoSize = true, Anchor = AnchorStyles.Left }, 1, 0);
+        surveyTimes.Controls.Add(surveyStart, 2, 0);
+        surveyTimes.Controls.Add(new Label { Text = "종료", AutoSize = true, Anchor = AnchorStyles.Left }, 3, 0);
+        surveyTimes.Controls.Add(surveyEnd, 4, 0);
         (string Label, Control Editor)[] inputs = [
             ("교차로명", name), ("조사자명", surveyor), ("조사일자", surveyDate),
             ("분석자명", analyst), ("분석일자", analysisDate), ("분석시간대", hour),
@@ -314,50 +324,56 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             fields.Controls.Add(new ReferenceField(inputs[i].Label, inputs[i].Editor, i), i % 3, i / 3);
         var survey = new ReferenceField("조사시간", surveyTimes, inputs.Length);
         fields.Controls.Add(survey, 0, 3);
-        fields.SetColumnSpan(survey, 3);
+        fields.SetColumnSpan(survey, 2);
         // Pedestrian green estimated from the crosswalk length while ‘우회전 보행녹색’ is unchecked (user decision 2026-12-01).
         walkingSpeed.SelectedIndex = 0;
         walkingSpeed.SelectedIndexChanged += (_, _) => Changed();
-        fields.Controls.Add(new ReferenceField("보행속도 (추정 보행녹색 = 7초 + 횡단보도 길이 / 보행속도)", walkingSpeed, inputs.Length + 1), 0, 4);
-        fields.SetColumnSpan(fields.GetControlFromPosition(0, 4)!, 2);
+        fields.Controls.Add(new ReferenceField("보행속도", walkingSpeed, inputs.Length + 1), 2, 3);
+        walkingSpeed.AccessibleDescription = "보행녹색 추정에 사용합니다. 7초에 횡단보도 길이를 보행속도로 나눈 시간을 더합니다.";
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
-        // Special inputs above the analysis order (user request 2026-12-01). Each has a check box at the left;
-        // its input fields can be edited only while it is checked (SignalWindow.Specials.cs).
-        // One row per special input (user request 2026-12-01): the check box carries the name (so it is sized with its
-        // text at any scaling and the name toggles it), the description beside it on the same first line, a divider
-        // under every row and a light accent fill on checked rows.
+        // Each special input uses one centred switch row. The switch state also gates editing in the other tabs.
         var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 2, 8, 2) };
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var descriptions = new List<Label>();
         var rowChecks = new List<CheckBox>();
+        var switchFont = new Font(Font, FontStyle.Bold);
+        guide.Disposed += (_, _) => switchFont.Dispose();
         foreach (var special in Specials)
         {
-            var check = new CheckBox
+            var check = new ToggleSwitch
             {
-                Text = special.Input, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Tag = special.Input,
+                Text = special.Input, AutoSize = true, Font = switchFont, Tag = special.Input, Anchor = AnchorStyles.Left,
                 Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8)), BackColor = Color.Transparent,
             };
             specialChecks[special.Input] = check;
             rowChecks.Add(check);
-            check.CheckedChanged += (_, _) => { SpecialToggled(special, check); guide.Invalidate(); };
             guide.Controls.Add(check);
             var description = new Label
             {
                 Text = special.When, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), BackColor = Color.Transparent,
-                Margin = new Padding(0, DesktopTheme.Px(guide, 10), 0, DesktopTheme.Px(guide, 8)),
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, DesktopTheme.Px(guide, 8), 0, DesktopTheme.Px(guide, 8)),
             };
             description.Click += (_, _) => check.Checked = !check.Checked;
             descriptions.Add(description);
             guide.Controls.Add(description);
+            check.CheckedChanged += (_, _) =>
+            {
+                SpecialToggled(special, check);
+                check.BackColor = description.BackColor = check.Checked
+                    ? DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.ControlLight
+                    : Color.Transparent;
+                guide.Invalidate();
+            };
         }
         guide.CellPaint += (_, e) =>
         {
             if (e.Row >= rowChecks.Count) return;
             if (rowChecks[e.Row].Checked)
-                using (var tint = new SolidBrush(DesktopTheme.AccentTint)) e.Graphics.FillRectangle(tint, e.CellBounds);
-            using var line = new Pen(DesktopTheme.Divider);
+                using (var tint = new SolidBrush(rowChecks[e.Row].BackColor)) e.Graphics.FillRectangle(tint, e.CellBounds);
+            using var line = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.ControlDark);
             e.Graphics.DrawLine(line, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
         };
         // The descriptions wrap at the width their column really has. A fixed wrap width wider than the column made
@@ -366,7 +382,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         void FitDescriptions()
         {
             if (wrapping || guide.GetColumnWidths() is not { Length: 2 } widths) return;
-            var width = Math.Max(DesktopTheme.Px(guide, 160), guide.ClientSize.Width - guide.Padding.Horizontal - widths[0] - 2);
+            var width = Math.Max(DesktopTheme.Px(guide, 100), widths[1] - 2);
             if (descriptions.All(label => label.MaximumSize.Width == width)) return;
             wrapping = true;
             try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
@@ -374,7 +390,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         }
         guide.SizeChanged += (_, _) => FitDescriptions();
         guide.Layout += (_, _) => FitDescriptions();
-        panel.Controls.Add(new RoundedGroupBox { Text = "특수 입력 (체크하면 해당 입력값을 쓸 수 있습니다)", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } });
+        panel.Controls.Add(new RoundedGroupBox { Text = "특수 입력", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } });
         // Analysis order and when the special inputs are needed (user request 2026-11-30).
         var flow = new AnalysisFlowChart(
             ("기본 정보", "분석기간·출발손실·진입연장"),
