@@ -18,7 +18,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     internal sealed record Content(string Title, Action<Graphics, RectangleF>? Diagram, bool Valid);
 
     internal static readonly string[] TimeNames = ["녹색", "황색", "전적색", "최소녹색"];
-    private static readonly Color[] TimeColors =
+    internal static readonly Color[] TimeColors =
         [Color.FromArgb(0x1F, 0xA0, 0x5A), Color.FromArgb(0xF2, 0xB1, 0x1F), Color.FromArgb(0xE5, 0x3E, 0x3E), Color.FromArgb(0x5B, 0x66, 0x75)];
 
     // Rows of the time boxes, shared by the cards and the legend so they line up.

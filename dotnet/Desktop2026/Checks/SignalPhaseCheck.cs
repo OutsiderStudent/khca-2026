@@ -688,23 +688,38 @@ internal static class SignalPhaseCheck
             var phases = (DataGridView)type.GetField("fivePhases", Private)!.GetValue(window)!;
             phases.CurrentCell = phases[2, 0];
             Pump();
-            var editorButton = Descendants(window).OfType<Button>().Single(button => button.Text == "선택 현시 보호 이동 편집");
-            window.BeginInvoke(() =>
-            {
-                var dialog = Application.OpenForms.Cast<Form>().Single(form => form.Text == "1현시 보호 이동");
-                var controls = Descendants(dialog).OfType<CheckBox>().ToArray();
-                foreach (var box in controls)
-                    box.Checked = box.AccessibleName is { } name && name.EndsWith("주 직진", StringComparison.Ordinal) &&
-                        (name.StartsWith("SB", StringComparison.Ordinal) || name.StartsWith("NB", StringComparison.Ordinal));
-                Save(dialog, folder, $"protected-{count}-editor");
-                Descendants(dialog).OfType<Button>().Single(button => button.Text == "적용").PerformClick();
-            });
-            editorButton.PerformClick();
+            var editorButton = Descendants(tabs.SelectedTab!).OfType<Button>().Single(button => button.Text == "차로별 이동류");
+            var controls = Descendants(tabs.SelectedTab!).OfType<CheckBox>()
+                .Where(box => box.AccessibleName?.EndsWith("주 직진", StringComparison.Ordinal) == true ||
+                    box.AccessibleName?.EndsWith("보호 좌회전", StringComparison.Ordinal) == true).ToArray();
+            foreach (var box in controls)
+                box.Checked = box.AccessibleName is "SB 주 직진" or "NB 주 직진";
             Pump();
             var edited = (SignalInput)type.GetMethod("ReadInput", Private)!.Invoke(window, null)!;
             check(edited.FiveLegGeometry!.Phases[0].ExplicitProtected &&
                 edited.Stages[0].Permissions.Count == 2 && edited.Stages[0].Permissions.All(permission => permission.Turns == SignalTurn.Through),
-                $"{count}지 보호 이동 편집에서 대향 두 접근로의 주 직진을 한 현시에 지정");
+                $"{count}지 현시 카드와 같은 탭에서 대향 두 접근로의 주 직진을 한 현시에 지정");
+            var sketch = (SignalPlanSketch)type.GetField("fivePhaseSketch", Private)!.GetValue(window)!;
+            var preview = type.GetMethod("FivePreview", Private)!;
+            check(sketch.Visible && (SignalTurn)preview.Invoke(window, [SignalDirection.Northbound])! == SignalTurn.Through &&
+                (SignalTurn)preview.Invoke(window, [SignalDirection.Southbound])! == SignalTurn.Through &&
+                !Descendants((TabPage)type.GetField("lanePage", Private)!.GetValue(window)!).OfType<Button>().Any(button => button.Text == "차로별 이동류"),
+                $"{count}지 도면의 허용 이동 갱신과 차로별 이동류 버튼 이동");
+            type.GetMethod("MoveFivePhase", Private)!.Invoke(window, [0, 1]);
+            var reordered = (SignalInput)type.GetMethod("ReadInput", Private)!.Invoke(window, null)!;
+            check(reordered.Stages[1].Permissions.SequenceEqual(edited.Stages[0].Permissions) &&
+                reordered.FiveLegGeometry!.Phases[1].Number == edited.FiveLegGeometry.Phases[0].Number && phases.CurrentRow?.Index == 1,
+                $"{count}지 현시 순서 변경 시 선택한 이동과 현시 ID 유지");
+            type.GetMethod("MoveFivePhase", Private)!.Invoke(window, [1, 0]);
+            var cards = (PhaseCardStrip)type.GetField("fiveCards", Private)!.GetValue(window)!;
+            var add = cards.Controls.Cast<Control>().Single(control => control.AccessibleName == "현시 추가");
+            typeof(Control).GetMethod("OnClick", Private)!.Invoke(add, [EventArgs.Empty]);
+            check(phases.Rows.Count == count + 1 && phases.CurrentRow?.Index == 1 &&
+                Cell(phases.CurrentRow, 9) == "접근로별 보호 이동",
+                $"{count}지 카드 추가 시 새 현시 선택과 보호 이동 편집 준비");
+            ((Delegate)typeof(PhaseCardStrip).GetField("RemoveRequested", Private)!.GetValue(cards)!).DynamicInvoke(1);
+            check(phases.Rows.Count == count, $"{count}지 카드에서 추가한 현시 삭제");
+            phases.CurrentCell = phases[2, 0];
             window.Size = new Size(980, 740);
             Pump();
             check(editorButton.Visible && SignalAnalysis.Calculate(edited).Delay.HasValue, $"{count}지 좁은 현시 화면과 편람 계산");
@@ -712,6 +727,10 @@ internal static class SignalPhaseCheck
             window.Size = new Size(1280, 850);
             Pump();
             Save(window, folder, $"protected-{count}-phase-1280");
+            Save(sketch, folder, $"protected-{count}-plan");
+            var movementGroup = Descendants(tabs.SelectedTab!).OfType<GroupBox>().Single(group => group.Text == "선택 현시 이동류");
+            Save(movementGroup, folder, $"protected-{count}-movements");
+
         }
     }
 

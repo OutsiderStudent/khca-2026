@@ -42,11 +42,11 @@ internal sealed partial class SignalWindow
         };
     }
 
-    private Control BuildLaneDirections(Control actions)
+    private Control BuildLaneDirections()
     {
         // One column as wide as the tab: fields wrap inside it instead of widening the page.
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var i = 0; i < 7; i++) laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (var i = 0; i < 6; i++) laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         lanes.Visible = false;
         laneStrip.LaneClicked += OpenStripLane;
         laneCountEditor = new(laneStrip, DecreaseLaneCount, () =>
@@ -56,7 +56,6 @@ internal sealed partial class SignalWindow
             AddLane();
         });
         laneEditor.Controls.Add(laneCountEditor);
-        laneEditor.Controls.Add(actions);
         laneEditor.Controls.Add(queueImportNote);
         laneEditor.Controls.Add(lanes);
         var geometryFields = FieldFlow();
@@ -212,6 +211,7 @@ internal sealed partial class SignalWindow
         }
         note.SizeChanged += (_, _) => Fit();
         note.FontChanged += (_, _) => Fit();
+        note.TextChanged += (_, _) => Fit();
         return note;
     }
 

@@ -24,7 +24,7 @@ internal sealed partial class SignalWindow
 
     // Called at the end of ShowFiveLegInput with the pages it built.
     private void ArrangeFiveLegPages(TabControl sections, SignalFiveLegGeometry geometry, FlowLayoutPanel lanesBar,
-        Button removeApproach, Button editBranchQueue, Action<int, int> markLane, Action<int, int> changeCount)
+        Button editBranchQueue, Action<int, int> markLane, Action<int, int> changeCount)
     {
         TabPage Page(string text) => sections.TabPages.Cast<TabPage>().First(page => page.Text == text);
         Control[] Take(TabPage page)
@@ -44,7 +44,7 @@ internal sealed partial class SignalWindow
             geometry.Legs.Count(other => SignalDrawingMap.LegDirectionLabel(other.Clock) == compass) > 1
                 ? $"{compass}-{order.Where(other => SignalDrawingMap.LegDirectionLabel(other.Clock) == compass).ToList().IndexOf(leg) + 1}" : compass;
 
-        // 접근로·차로: plan | leg tabs (leg fields and its lanes) + 차로별 유도선.
+        // 접근로·차로: plan | leg tabs (leg fields and lanes).
         fiveLegTabs = new TabControl { Dock = DockStyle.Fill };
         var laneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -88,10 +88,6 @@ internal sealed partial class SignalWindow
                 var page = fiveLegTabs.SelectedTab!;
                 var host = AutoHideScroll.LayoutHost(laneEditor);
                 if (host.Parent != page) page.Controls.Add(host);
-                var road = LegRow(fiveRoads, id);
-                removeApproach.Enabled = road is not null && FiveClock(road) is >= 0 and var clock &&
-                    CanRemoveFiveApproach(SignalFiveLegGeometry.DirectionAt(clock));
-                removeApproach.Visible = removeApproach.Enabled;
                 var rows = fiveLanes.Rows.Cast<DataGridViewRow>().ToArray();
                 foreach (var row in rows.Where(row => row.Tag is int tag && tag == id && !row.Visible)) row.Visible = true;
                 if (fiveLanes.CurrentRow is { } current && !(current.Tag is int tag && tag == id))
