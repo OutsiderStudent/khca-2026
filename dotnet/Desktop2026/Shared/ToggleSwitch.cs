@@ -6,6 +6,12 @@ internal sealed class ToggleSwitch : CheckBox
     private const TextFormatFlags CaptionFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
         TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
 
+    internal ToggleSwitch()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Opaque, true);
+    }
+
     public override Size GetPreferredSize(Size proposedSize)
     {
         var caption = TextRenderer.MeasureText(Text, Font, Size.Empty, CaptionFlags);
@@ -20,6 +26,8 @@ internal sealed class ToggleSwitch : CheckBox
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        using var background = new SolidBrush(BackColor);
+        e.Graphics.FillRectangle(background, ClientRectangle);
         var custom = DesktopTheme.CustomColors;
         var height = DesktopTheme.Px(this, 18);
         var track = new Rectangle(1, (Height - height) / 2, DesktopTheme.Px(this, 34), height);
