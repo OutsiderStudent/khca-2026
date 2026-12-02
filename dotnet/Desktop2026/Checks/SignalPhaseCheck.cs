@@ -365,10 +365,10 @@ internal static class SignalPhaseCheck
             window.Width = 980;
             Pump();
             var laneTabs = Field<TabControl>("laneDirections");
-            var laneSplit = laneTabs.Parent?.Parent as SplitContainer;
-            var laneHost = AutoHideScroll.LayoutHost(Field<TableLayoutPanel>("laneEditor"));
-            Check(laneHost.Parent == laneTabs.SelectedTab && laneSplit?.Orientation == Orientation.Vertical,
-                $"좁은 창 접근로·차로 · 편집 영역 {(laneHost.Parent == laneTabs.SelectedTab ? "표시" : "없음")} · 배치 {laneSplit?.Orientation}");
+            var laneSplit = laneTabs.Parent?.Parent?.Parent as SplitContainer;
+            var laneEditorVisible = VisibleDirectionEditor(laneTabs, Field<TableLayoutPanel>("laneEditor"));
+            Check(laneEditorVisible && laneSplit?.Orientation == Orientation.Vertical,
+                $"좁은 창 접근로·차로 · 편집 영역 {(laneEditorVisible ? "표시" : "없음")} · 배치 {laneSplit?.Orientation}");
             Save(window, folder, "phase-0-lanes-tab-980");
             window.Width = 1280;
             Pump();
@@ -835,8 +835,7 @@ internal static class SignalPhaseCheck
             Pump();
             var directionTabs = (TabControl)typeof(SignalWindow).GetField("laneDirections", Private)!.GetValue(signal)!;
             var laneEdit = (TableLayoutPanel)typeof(SignalWindow).GetField("laneEditor", Private)!.GetValue(signal)!;
-            check(directionTabs.SelectedTab?.Text == "SB" && laneEdit.Visible &&
-                AutoHideScroll.LayoutHost(laneEdit).Parent == directionTabs.SelectedTab && laneEdit.ClientSize is { Width: > 100, Height: > 100 },
+            check(directionTabs.SelectedTab?.Text == "SB" && VisibleDirectionEditor(directionTabs, laneEdit),
                 "작업창에서 새 분석 SB 편집 화면 바로 표시");
             var drawing = (SignalPlanSketch)typeof(SignalWindow).GetField("sketch", Private)!.GetValue(signal)!;
             ((Delegate)typeof(SignalPlanSketch).GetField("LaneAddRequested", Private)!.GetValue(drawing)!).DynamicInvoke(SignalDirection.Southbound);
@@ -888,6 +887,30 @@ internal static class SignalPhaseCheck
                 results.RectangleToScreen(results.ClientRectangle).Right <= workspace.RectangleToScreen(workspace.ClientRectangle).Right,
                 "좁은 창: 분석 실행 버튼과 신호교차로 핵심 결과가 화면 안에 표시");
 
+            var exampleFile = Path.Combine(folder, "workspace-example3-improved.khcm26");
+            SignalFiles.Write(exampleFile, SignalExamples.ManualExample3(true));
+            context.ShowSignal(exampleFile);
+            var existing = (SignalWindow)workspace.ActiveAnalysis!;
+            T Existing<T>(string name) => (T)typeof(SignalWindow).GetField(name, Private)!.GetValue(existing)!;
+            var existingPages = Existing<TabControl>("tabs");
+            existingPages.SelectedTab = Existing<TabPage>("lanePage");
+            Pump();
+            var existingDirections = Existing<TabControl>("laneDirections");
+            var existingEditor = Existing<TableLayoutPanel>("laneEditor");
+            var originalHost = AutoHideScroll.LayoutHost(existingEditor).Parent;
+            var stripForFile = Existing<LaneRoadStrip>("laneStrip");
+            var initial = existingDirections.SelectedTab?.Text == "SB" && VisibleDirectionEditor(existingDirections, existingEditor) &&
+                stripForFile.Visible && stripForFile.Controls.OfType<TextBox>().Any(box => box.Visible);
+            existingDirections.SelectedIndex = 1;
+            Pump();
+            existingDirections.SelectedIndex = 0;
+            workspace.Size = new Size(1280, 850);
+            Pump();
+            check(initial && existingDirections.SelectedTab?.Text == "SB" && VisibleDirectionEditor(existingDirections, existingEditor) &&
+                AutoHideScroll.LayoutHost(existingEditor).Parent == originalHost,
+                "기존 편람 예제 3 개선안 재열기·SB↔WB 전환·크기 변경 후에도 SB 차로 편집 표시");
+            Save(workspace, folder, "workspace-example3-existing-sb");
+
             context.ShowPedestrian();
             var pedestrian = workspace.ActiveAnalysis!;
             var document = (IAnalysisDocument)pedestrian;
@@ -920,6 +943,15 @@ internal static class SignalPhaseCheck
                 fields.All(field => field.Label != "숨긴 값"), "범용 분석지: 탭 전환 없이 표시 예정 항목만 읽기");
         }
         finally { AppMessage.Automatic = automatic; }
+    }
+
+    private static bool VisibleDirectionEditor(TabControl tabs, Control editor)
+    {
+        var host = AutoHideScroll.LayoutHost(editor).Parent;
+        if (host is not { Visible: true } || host.Parent != tabs.Parent || !editor.Visible ||
+            editor.ClientSize is not { Width: > 100, Height: > 100 }) return false;
+        var bounds = tabs.RectangleToScreen(tabs.DisplayRectangle);
+        return bounds.Contains(host.RectangleToScreen(host.ClientRectangle));
     }
 
     // MessageBox would stop this run: close each message box as it appears (Windows dialog class #32770).

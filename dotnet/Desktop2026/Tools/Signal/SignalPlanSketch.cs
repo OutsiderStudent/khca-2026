@@ -519,11 +519,24 @@ internal sealed class SignalPlanSketch : Control
             graphics.FillPolygon(green, outline);
         }
         if (usableLength < 7) return;
+        if (entering)
+        {
+            var stopInset = join.HasValue ? 0 : Math.Max(2, arm.LaneWidth * 0.3f);
+            var inset = stopInset + Math.Min(arm.LaneWidth * 0.25f, usableLength * 0.15f);
+            var height = Math.Min(arm.LaneWidth * 1.95f, (usableLength - inset) * 0.88f);
+            if (height < 3) return;
+            var width = arm.LaneWidth * 0.87f;
+            var state = graphics.Save();
+            using var transform = new Matrix(-arm.Outward.Y, arm.Outward.X, -arm.Outward.X, -arm.Outward.Y, arm.Center.X, arm.Center.Y);
+            graphics.MultiplyTransform(transform);
+            DrawMarking(graphics, SignalTurn.Right, new RectangleF(centre - width / 2, -laneStart - inset - height, width, height));
+            graphics.Restore(state);
+            return;
+        }
         using var arrow = new Pen(Color.WhiteSmoke, 1.15f) { EndCap = LineCap.ArrowAnchor };
         var start = arm.Map(centre, laneStart + usableLength * 0.24f);
         var end = arm.Map(centre, laneStart + usableLength * 0.85f);
-        if (entering) graphics.DrawLine(arrow, end, start);
-        else graphics.DrawLine(arrow, start, end);
+        graphics.DrawLine(arrow, start, end);
     }
 
     private void DrawChannelizedTurn(Graphics graphics, Leg source, ChannelizedTurn plan)

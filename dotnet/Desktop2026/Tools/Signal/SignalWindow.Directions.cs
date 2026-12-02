@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 // Direction tabs of the 접근로·차로 and 교통량·기타 pages (user request 2026-11-30): one tab per approach, from the
 // north leg clockwise (SB, WB, NB, EB). The tables lanes, traffic, rightTraffic and uTurnTraffic stay the data the
 // window reads and writes (ReadInput, LoadInput, RefreshViews); the tabs show the rows of one approach and bind
-// their fields to the cells of that approach. The editors are shared and move to the selected tab.
+// their fields to the cells of that approach. Each editor keeps a fixed host below the tab header.
 internal sealed partial class SignalWindow
 {
     private static readonly SignalDirection[] TabOrder =
@@ -76,12 +76,16 @@ internal sealed partial class SignalWindow
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
         laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다. " +
             "보행녹색은 특수 입력 ‘보행녹색 시작·지속시간’을 켜면 입력하고, 끄면 횡단보도 길이로 추정합니다. 시작은 1현시 시작부터의 경과 초입니다."));
-        laneDirections.SelectedIndexChanged += (_, _) => ShowLaneDirection();
+        laneDirections.SelectedIndexChanged += (_, _) =>
+        {
+            laneEditor.AutoScrollPosition = Point.Empty;
+            ShowLaneDirection();
+        };
         laneDirections.HandleCreated += (_, _) => BeginInvoke(ShowLaneDirection);
         // The approach page was found empty after a new analysis (user report 2026-12-01): show the editor again
         // whenever the tabs become visible.
         laneDirections.VisibleChanged += (_, _) => { if (laneDirections.Visible) ShowLaneDirection(); };
-        return laneDirections;
+        return HostDirectionEditor(laneDirections, laneEditor);
     }
 
     private Control BuildTrafficDirections()
@@ -133,7 +137,37 @@ internal sealed partial class SignalWindow
             if (tabs.SelectedTab == trafficPage) ShowTrafficDirection();
             else if (tabs.SelectedTab == lanePage) ShowLaneDirection();
         };
-        return trafficDirections;
+        return HostDirectionEditor(trafficDirections, trafficEditor);
+    }
+
+    // WinForms may hide the first native TabPage without raising a selection change when the same tab is reused
+    // during loading. Keep the shared editor as a sibling of the tabs so page visibility cannot hide its content.
+    private static Panel HostDirectionEditor(TabControl tabs, Control editor)
+    {
+        var editorHost = new Panel { TabIndex = 1, Controls = { editor } };
+        tabs.TabIndex = 0;
+        var view = new Panel { Dock = DockStyle.Fill, Controls = { tabs, editorHost } };
+        editorHost.BringToFront();
+        void FitEditor()
+        {
+            if (!tabs.IsHandleCreated) return;
+            var bounds = tabs.DisplayRectangle;
+            bounds.Offset(tabs.Location);
+            var inset = DesktopTheme.Px(tabs, 6);
+            bounds.Inflate(-inset, -inset);
+            editorHost.Bounds = new Rectangle(bounds.Location, new Size(Math.Max(0, bounds.Width), Math.Max(0, bounds.Height)));
+            editorHost.Visible = tabs.TabCount > 0;
+        }
+        view.Layout += (_, _) => FitEditor();
+        tabs.Resize += (_, _) => FitEditor();
+        tabs.VisibleChanged += (_, _) => FitEditor();
+        tabs.SelectedIndexChanged += (_, _) => FitEditor();
+        tabs.ControlAdded += (_, _) => FitEditor();
+        tabs.ControlRemoved += (_, _) => FitEditor();
+        tabs.HandleCreated += (_, _) => tabs.BeginInvoke(FitEditor);
+        tabs.DpiChangedAfterParent += (_, _) => FitEditor();
+        FitEditor();
+        return view;
     }
 
     // A note that wraps to the width of its column.
@@ -205,23 +239,20 @@ internal sealed partial class SignalWindow
         rebuildingDirectionTabs = true;
         try
         {
-            SyncTabs(laneDirections, order, laneEditor);
-            SyncTabs(trafficDirections, order, trafficEditor);
+            SyncTabs(laneDirections, order);
+            SyncTabs(trafficDirections, order);
         }
         finally { rebuildingDirectionTabs = false; }
         ShowLaneDirection();
         ShowTrafficDirection();
     }
 
-    private static void SyncTabs(TabControl tabs, SignalDirection[] order, Control editor)
+    private static void SyncTabs(TabControl tabs, SignalDirection[] order)
     {
         var current = tabs.TabPages.Cast<TabPage>().Select(page => (SignalDirection)page.Tag!).ToArray();
         if (current.SequenceEqual(order)) return;
         var selected = tabs.SelectedTab?.Tag as SignalDirection?;
         tabs.SuspendLayout();
-        var host = AutoHideScroll.LayoutHost(editor);
-        host.Parent?.Controls.Remove(host);
-        // The shared editor and its scroll host survive the replacement of direction tabs.
         foreach (TabPage page in tabs.TabPages.Cast<TabPage>().ToArray())
         {
             tabs.TabPages.Remove(page);
@@ -235,9 +266,6 @@ internal sealed partial class SignalWindow
         }
         // A tab control without a window handle reports no selection: select explicitly.
         tabs.SelectedIndex = selected is { } keep && Array.IndexOf(order, keep) is var index and >= 0 ? index : order.Length > 0 ? 0 : -1;
-        // When the new selection has the old index, the tab control does not switch pages and the first page
-        // stayed hidden: SB was blank after its first lane was added (user report 2026-12-01).
-        foreach (TabPage page in tabs.TabPages) page.Visible = page == tabs.SelectedTab;
         tabs.ResumeLayout();
     }
 
@@ -267,10 +295,7 @@ internal sealed partial class SignalWindow
         if (rebuildingDirectionTabs || fiveLegTemplate is not null) return;
         // A tab control that lost its selection while its pages were replaced selects its first page.
         if (laneDirections.SelectedTab is null && laneDirections.TabCount > 0) laneDirections.SelectedIndex = 0;
-        if (laneDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
-        var host = AutoHideScroll.LayoutHost(laneEditor);
-        if (host.Parent != page) page.Controls.Add(host);
-        if (!page.Visible) page.Visible = true;
+        if (LaneTabDirection is not { } direction) return;
         addDirection.SelectedIndex = (int)direction;
         var rows = lanes.Rows.Cast<DataGridViewRow>().ToArray();
         // Show this approach first: the current cell may only move to a visible row, and the current row may
@@ -291,10 +316,7 @@ internal sealed partial class SignalWindow
     {
         if (rebuildingDirectionTabs || fiveLegTemplate is not null) return;
         if (trafficDirections.SelectedTab is null && trafficDirections.TabCount > 0) trafficDirections.SelectedIndex = 0;
-        if (trafficDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
-        var host = AutoHideScroll.LayoutHost(trafficEditor);
-        if (host.Parent != page) page.Controls.Add(host);
-        if (!page.Visible) page.Visible = true;
+        if (TrafficTabDirection is not { } direction) return;
         syncingDirections = true;
         try
         {
