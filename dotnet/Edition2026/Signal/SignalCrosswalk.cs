@@ -17,7 +17,7 @@ public static class SignalCrosswalk
     // (start, duration) in seconds from the start of phase 1, or null without a crosswalk or a red interval.
     // crossing: whether a phase lets a crossing movement through (a 3·4-leg crossing approach, a 5·6-leg other leg).
     public static (double Start, double Duration)? EstimatedGreen(IReadOnlyList<SignalStage> stages, SignalDirection direction,
-        double crosswalkMetres, double? walkingSpeed, Func<SignalStage, bool>? crossing = null)
+        double crosswalkMetres, double? walkingSpeed, Func<SignalStage, bool>? crossing = null, bool useFirstRedFallback = true)
     {
         if (crosswalkMetres <= 0 || stages.Count == 0) return null;
         crossing ??= stage => Crossing(direction).Any(other => stage.For(other).HasFlag(SignalTurn.Through));
@@ -34,7 +34,7 @@ public static class SignalCrosswalk
             firstRed ??= i;
             if (crossing(stages[i])) { chosen = i; break; }
         }
-        if ((chosen ?? firstRed) is not int index) return null;
+        if ((chosen ?? (useFirstRedFallback ? firstRed : null)) is not int index) return null;
         var start = stages.Take(index).Sum(stage => stage.Green + stage.Yellow + stage.AllRed);
         var available = Available(stages, index, chosen is not null ? crossing : stage => !Moving(stage), Moving);
         var duration = Math.Max(1, Math.Min(Math.Ceiling(Duration(crosswalkMetres, walkingSpeed)), available));
@@ -67,8 +67,7 @@ public static class SignalCrosswalk
         foreach (var approach in input.Approaches.Where(a => a.CrosswalkMetres > 0))
         {
             var direction = approach.Direction;
-            Func<SignalStage, bool>? crossing = input.FiveLegGeometry is null ? null
-                : stage => stage.Permissions.Any(p => p.Direction != direction && p.Turns.HasFlag(SignalTurn.Through));
+            var crossing = CrossingPredicate(input, direction);
             if (AvailableFor(input.Stages, direction, crossing) is not double available) continue;
             var required = Math.Ceiling(Duration(approach.CrosswalkMetres, input.PedestrianWalkingSpeed) - 1e-9);
             if (available + 1e-6 < required) list.Add(new(direction, required, available));
@@ -102,9 +101,8 @@ public static class SignalCrosswalk
         foreach (var approach in input.Approaches.Where(a => a.CrosswalkMetres > 0))
         {
             var direction = approach.Direction;
-            Func<SignalStage, bool> crossing = input.FiveLegGeometry is null
-                ? stage => Crossing(direction).Any(other => stage.For(other).HasFlag(SignalTurn.Through))
-                : stage => stage.Permissions.Any(p => p.Direction != direction && p.Turns.HasFlag(SignalTurn.Through));
+            var crossing = CrossingPredicate(input, direction) ??
+                (stage => Crossing(direction).Any(other => stage.For(other).HasFlag(SignalTurn.Through)));
             bool Moving(SignalStage stage) => stage.For(direction).HasFlag(SignalTurn.Through);
             var count = stages.Count;
             var lastGreen = Enumerable.Range(0, count).LastOrDefault(i => Moving(stages[i]), -1);
@@ -122,6 +120,16 @@ public static class SignalCrosswalk
             }
         }
         return minimums;
+    }
+
+    public static Func<SignalStage, bool>? CrossingPredicate(SignalInput input, SignalDirection direction)
+    {
+        if (input.FiveLegGeometry is not { } geometry) return null;
+        if (!geometry.HasExplicitProtectedPlan)
+            return stage => stage.Permissions.Any(permission => permission.Direction != direction && permission.Turns.HasFlag(SignalTurn.Through));
+        var candidates = input.Stages.Where((stage, index) => geometry.CrossingFitsProtectedPhase(stage, index, direction))
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        return candidates.Contains;
     }
 
     private static SignalDirection[] Crossing(SignalDirection direction) => direction switch

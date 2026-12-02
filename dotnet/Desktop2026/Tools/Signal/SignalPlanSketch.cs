@@ -60,6 +60,7 @@ internal sealed class SignalPlanSketch : Control
     internal string? Caption { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
     internal bool ShowGuidePaths { get; set; }
+    internal Func<SignalDirection, SignalTurn, SignalDirection?>? GuideDestination { get; set; }
 
     // Empty: an approach without lanes yet (new analysis, user decision 2026-12-01), drawn as a plain grey road one lane
     // wide each way, without lane lines, stop line or markings, with only its name and "+".
@@ -434,7 +435,9 @@ internal sealed class SignalPlanSketch : Control
         else
         {
             var wanted = turn switch { SignalTurn.Left => RoadMovement.Left, SignalTurn.Right => RoadMovement.Right, _ => RoadMovement.Straight };
-            var candidates = Enumerable.Range(0, legs.Length).Where(d => d != source && SignalDrawingMap.Movement(outward[source], outward[d]) == wanted).ToArray();
+            var mapped = GuideDestination?.Invoke(leg.Direction, turn);
+            var candidates = Enumerable.Range(0, legs.Length).Where(d => d != source && (GuideDestination is not null
+                ? legs[d].Direction == mapped : SignalDrawingMap.Movement(outward[source], outward[d]) == wanted)).ToArray();
             if (candidates.Length == 0) return null;
             // Through: the leg most nearly opposite; turns: the one closest to a right angle.
             float Score(int d)
