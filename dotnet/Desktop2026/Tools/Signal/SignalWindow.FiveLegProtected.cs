@@ -42,6 +42,13 @@ internal sealed partial class SignalWindow
         return SignalTurn.Left | SignalTurn.Through | (right ? SignalTurn.Right : SignalTurn.None);
     }
 
+    private static SignalTurn FiveMainLaneTurns(DataGridViewRow lane)
+    {
+        var turns = FiveLaneTurn(lane);
+        return (lane.Cells[4].Value is true || lane.Cells[5].Value is true) && lane.Cells[6].Value is not true
+            ? turns & ~SignalTurn.Through : turns;
+    }
+
     private void DrawFivePhaseArrows(Graphics graphics, RectangleF box, DataGridViewRow phase)
     {
         var roads = fiveRoads.Rows.Cast<DataGridViewRow>().Where(road => FiveClock(road) >= 0).ToArray();
@@ -62,7 +69,7 @@ internal sealed partial class SignalWindow
             var turns = FivePhaseTurns(phase, road);
             var exits = new HashSet<SignalDirection>();
             foreach (var turn in new[] { SignalTurn.Through, SignalTurn.Left, SignalTurn.Right })
-                if (turns.HasFlag(turn) && fiveLanes.Rows.Cast<DataGridViewRow>().Any(lane => Equals(lane.Tag, LegId(road)) && FiveLaneTurn(lane).HasFlag(turn)) &&
+                if (turns.HasFlag(turn) && fiveLanes.Rows.Cast<DataGridViewRow>().Any(lane => Equals(lane.Tag, LegId(road)) && FiveMainLaneTurns(lane).HasFlag(turn)) &&
                     fivePhaseDestinations.TryGetValue((direction, turn), out var exit))
                     exits.Add(exit);
             foreach (var (_, exit) in FiveBranchGuidePaths(phase, direction)) exits.Add(exit);

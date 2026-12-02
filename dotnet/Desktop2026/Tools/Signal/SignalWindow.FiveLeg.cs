@@ -317,6 +317,8 @@ internal sealed partial class SignalWindow
             dedicatedRight: direction => LegAt(direction) is int id && LegRow(fiveRoads, id) is { } road && Cell(road, 11) == "우회전 전용신호",
             legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { ShowGuidePaths = true, BranchGuidePaths = FiveBranchGuidePaths,
+                MainPhaseTurns = (direction, index, turns) => LegAt(direction) is int id && LaneRows(id).ElementAtOrDefault(index) is { } lane
+                    ? FiveMainLaneTurns(lane) : turns,
                 GuideDestination = (direction, turn) => fivePhaseDestinations.TryGetValue((direction, turn), out var exit) ? exit : null };
         fiveCycle = Note("");
         fiveCycle.Dock = DockStyle.Top;

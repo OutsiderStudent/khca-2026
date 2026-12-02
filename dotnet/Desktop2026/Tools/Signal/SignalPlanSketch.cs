@@ -60,6 +60,7 @@ internal sealed class SignalPlanSketch : Control
     internal string? Caption { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
     internal bool ShowGuidePaths { get; set; }
+    internal Func<SignalDirection, int, SignalTurn, SignalTurn>? MainPhaseTurns { get; set; }
     internal Func<SignalDirection, IEnumerable<(int Lane, SignalDirection Exit)>>? BranchGuidePaths { get; set; }
     internal Func<SignalDirection, SignalTurn, SignalDirection?>? GuideDestination { get; set; }
 
@@ -426,7 +427,9 @@ internal sealed class SignalPlanSketch : Control
     {
         var leg = legs[source];
         var arm = leg.Arm;
-        int[] lanes = branchLane is int lane ? [lane] : leg.Lanes.Select((turns, index) => (turns, index)).Where(item => item.turns.HasFlag(turn)).Select(item => item.index).ToArray();
+        int[] lanes = branchLane is int lane ? [lane] : leg.Lanes.Select((turns, index) => (turns, index))
+            .Where(item => (MainPhaseTurns?.Invoke(leg.Direction, item.index, item.turns) ?? item.turns).HasFlag(turn))
+            .Select(item => item.index).ToArray();
         if (lanes.Length == 0) return null;
         var across = -(float)(lanes.Average() + 0.5) * arm.LaneWidth;
         var start = arm.Map(across, arm.Junction);
@@ -604,7 +607,8 @@ internal sealed class SignalPlanSketch : Control
             {
                 var laneLeft = -arm.LaneWidth * (lane + 1);
                 var turns = leg.Lanes[lane];
-                var phaseTurns = turns == SignalTurn.Right && dedicatedRight?.Invoke(leg.Direction) != true ? SignalTurn.Through : turns;
+                var phaseTurns = turns == SignalTurn.Right && dedicatedRight?.Invoke(leg.Direction) != true ? SignalTurn.Through :
+                    MainPhaseTurns?.Invoke(leg.Direction, lane, turns) ?? turns;
                 if (SelectedLane?.Invoke(leg.Direction, lane) == true)
                     graphics.FillRectangle(selection, laneLeft, far, arm.LaneWidth, stop - far);
                 else if ((allowed & phaseTurns) != 0 || branchPreview?.Invoke(leg.Direction, lane) == true)
