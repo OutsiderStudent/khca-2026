@@ -903,14 +903,17 @@ internal static class SignalPhaseCheck
             var stripForFile = Existing<LaneRoadStrip>("laneStrip");
             var initial = existingDirections.SelectedTab?.Text == "SB" && VisibleDirectionEditor(existingDirections, existingEditor) &&
                 stripForFile.Visible && stripForFile.Controls.OfType<TextBox>().Any(box => box.Visible);
-            existingDirections.SelectedIndex = 1;
+            var key = originalHost!.GetType().GetMethod("ProcessCmdKey", Private)!;
+            var navigation = Message.Create(existingEditor.Handle, 0, IntPtr.Zero, IntPtr.Zero);
+            key.Invoke(originalHost, [navigation, Keys.Control | Keys.Tab]);
             Pump();
-            existingDirections.SelectedIndex = 0;
+            var advanced = existingDirections.SelectedTab?.Text == "WB";
+            key.Invoke(originalHost, [navigation, Keys.Control | Keys.Shift | Keys.Tab]);
             workspace.Size = new Size(1280, 850);
             Pump();
             var reopenedAfterResize = existingDirections.SelectedTab?.Text == "SB" && VisibleDirectionEditor(existingDirections, existingEditor) &&
                 AutoHideScroll.LayoutHost(existingEditor).Parent == originalHost;
-            check(initial && reopenedAfterResize, $"기존 편람 예제 3 개선안 SB 차로 편집 · 열기 직후 {initial} · SB↔WB 전환과 창 크기 변경 후 {reopenedAfterResize}");
+            check(initial && advanced && reopenedAfterResize, $"기존 편람 예제 3 개선안 SB 차로 편집 · 열기 직후 {initial} · Ctrl+Tab으로 WB {advanced} · SB 복귀와 크기 변경 후 {reopenedAfterResize}");
             Save(workspace, folder, "workspace-example3-existing-sb");
 
             context.ShowPedestrian();
