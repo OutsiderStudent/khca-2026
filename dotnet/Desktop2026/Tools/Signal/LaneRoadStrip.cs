@@ -89,10 +89,20 @@ internal sealed class LaneRoadStrip : Control
             if (!syncing && lane < rows.Length && column() is >= 0 and var index && box.Enabled)
                 rows[lane].Cells[index].Value = box.Text;
         };
-        box.Enter += (_, _) => { selected = lane; Invalidate(); };
+        box.Enter += (_, _) => SelectLane(lane);
         box.Leave += (_, _) => Invalidate();
         Controls.Add(box);
         return box;
+    }
+
+    private void SelectLane(int lane)
+    {
+        if (lane < 0 || lane >= rows.Length) return;
+        selected = lane;
+        var row = rows[lane];
+        if (row.Visible && row.DataGridView is { } grid && grid.CurrentRow != row)
+            grid.CurrentCell = row.Cells[widthColumn];
+        Invalidate();
     }
 
     private static void Read(TextBox box, DataGridViewCell cell, string label, bool enabled)
@@ -168,8 +178,7 @@ internal sealed class LaneRoadStrip : Control
         if (lanes.Length == 0) return;
         if (e.KeyCode is Keys.Left or Keys.Right)
         {
-            selected = Math.Clamp((selected < 0 ? 0 : selected) + (e.KeyCode == Keys.Left ? -1 : 1), 0, lanes.Length - 1);
-            Invalidate();
+            SelectLane(Math.Clamp((selected < 0 ? 0 : selected) + (e.KeyCode == Keys.Left ? -1 : 1), 0, lanes.Length - 1));
             e.Handled = true;
         }
         else if (e.KeyCode is Keys.Enter or Keys.Space)

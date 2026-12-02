@@ -110,6 +110,9 @@ internal sealed partial class SignalWindow
             ShowLeg();
         };
         fiveSketch.Dock = DockStyle.Fill;
+        fiveRoads.Dock = DockStyle.None;
+        fiveRoads.Visible = false;
+        fiveLaneView.Controls.Add(fiveRoads);
         fiveLaneView.Controls.Add(ApproachView(fiveSketch, fiveLegTabs));
 
         foreach (var control in phase) fivePhaseView.Controls.Add(control);
