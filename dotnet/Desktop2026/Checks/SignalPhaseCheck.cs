@@ -88,8 +88,14 @@ internal static class SignalPhaseCheck
             Save(window, folder, "phase-0-new-blank-1280");
             tabs.SelectedTab = phasePage;
             Pump();
+            var newSignal = SignalExamples.FourLegBlank(lanes: false);
+            CheckCycleInLegend(cards, newSignal.Cycle, Check);
+            phases.Rows.Clear();
+            cards.RefreshCards();
+            Pump();
             CheckCycleInLegend(cards, 0, Check);
-            Save(window, folder, "phase-cycle-left-empty");
+            SaveVisibleForm(window, folder, "phase-cycle-left-empty");
+            typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [newSignal, null]);
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Raise("LaneAddRequested", SignalDirection.Southbound);
@@ -921,7 +927,7 @@ internal static class SignalPhaseCheck
             check(groups.SelectMany(group => Descendants(group).OfType<RoundedButton>()).All(button =>
                 button.Visible && button.Height > 0 && pickerBounds.Contains(button.RectangleToScreen(button.ClientRectangle))),
                 "분석 도구 선택 창에 버튼 14개 모두 표시");
-            Save(dialog, folder, "workspace-start-tool-picker");
+            SaveVisibleForm(dialog, folder, "workspace-start-tool-picker");
             processDialogKey.Invoke(dialog, [Keys.Escape]);
         }, () => workspace.SnapshotCommand("새 분석")!.PerformClick());
         check(workspace.ActiveAnalysis is null, "도구 선택 창 Esc → 시작 화면 유지");
@@ -937,7 +943,7 @@ internal static class SignalPhaseCheck
             first.Focus();
             dialog.SelectNextControl(first, forward: true, tabStopOnly: true, nested: true, wrap: false);
             check(next.Text == "비신호교차로" && next.Focused, "좁은 창에서 Tab으로 분석 도구 이동");
-            Save(dialog, folder, "workspace-start-tool-picker-800");
+            SaveVisibleForm(dialog, folder, "workspace-start-tool-picker-800");
             processDialogKey.Invoke(dialog, [Keys.Enter]);
         }, () => processShortcut.Invoke(workspace, [Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero), Keys.Control | Keys.N]));
         check(workspace.ActiveAnalysis is UnsignalizedWindow, "시작 화면 Ctrl+N 및 Enter → 선택한 도구의 새 분석 탭");
@@ -1242,6 +1248,21 @@ internal static class SignalPhaseCheck
     private static void Pump()
     {
         for (var i = 0; i < 6; i++) { Application.DoEvents(); Thread.Sleep(25); }
+    }
+
+    private static void SaveVisibleForm(Form form, string folder, string name)
+    {
+        form.Refresh();
+        var bounds = form.Bounds;
+        if (!Screen.FromControl(form).Bounds.Contains(bounds))
+        {
+            Save(form, folder, name);
+            return;
+        }
+        using var bitmap = new Bitmap(bounds.Width, bounds.Height);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        bitmap.Save(Path.Combine(folder, name + ".png"));
     }
 
     private static void Save(Control control, string folder, string name)
