@@ -284,7 +284,7 @@ internal sealed class AnalysisWindows : ApplicationContext
         return workspace;
     }
 
-    // A file opens in a new tab of its tool, or in the tool's untouched new analysis; a file that is already open is
+    // A file opens in a new tab of its tool. A file that is already open is
     // shown with a notice (user decisions 2026-12-01).
     private void ShowAnalysis<T>(Func<T> create, Action<T, string> open, string? path) where T : Form
     {
@@ -295,7 +295,7 @@ internal sealed class AnalysisWindows : ApplicationContext
             AppMessage.Show(workspace, $"이미 열려 있는 파일입니다.\n{path}", Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        var analysis = workspace.GetAnalysis(create, path is null ? WorkspaceWindow.DocumentReuse.Current : WorkspaceWindow.DocumentReuse.Untouched);
+        var analysis = workspace.GetAnalysis(create, path is null ? WorkspaceWindow.DocumentReuse.Current : WorkspaceWindow.DocumentReuse.Fresh);
         workspace.ShowAnalysis(analysis);
         if (path is not null) open(analysis, path);
     }

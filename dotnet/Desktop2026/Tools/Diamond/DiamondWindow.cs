@@ -6,7 +6,8 @@ namespace Khcm.Desktop;
 internal sealed class DiamondWindow : Form, IAnalysisDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    bool IAnalysisDocument.IsDirty => false;
+    bool IAnalysisDocument.IsDirty => edits.IsDirty;
+    private readonly DocumentEdits edits = new();
 
     private readonly AnalysisWindows windows;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
@@ -168,6 +169,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         Controls.Add(tabs);
         Controls.Add(toolbar);
         Controls.Add(strip);
+        edits.Attach(this, () => Guard(Save), [name, geometry, traffic, originDestination, details, timings, useOriginDestination, .. fields.Values]);
         LoadInput(DiamondExamples.Blank());
         if (requested is not null) Open(requested);
     }
@@ -238,6 +240,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         resultSummary.Text = "";
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "기본 조건과 접근로 교통량을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
+        edits.Reset();
     }
 
     private static double Parse(string? text, string label) =>
@@ -396,6 +399,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
     {
         if (number == 1) westSignal = signal;
         else eastSignal = signal;
+        edits.MarkChanged();
         UpdateSignalSources();
         status.Text = signal is null ? $"교차로{number} 연결 해제" : $"교차로{number} 입력 연결 완료";
     }
@@ -435,6 +439,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         path = destination;
         RecentFiles.Add(destination);
         status.Text = "결합부 프로젝트 저장 완료";
+        edits.Reset();
     }
 
     private void ExportKhcs()

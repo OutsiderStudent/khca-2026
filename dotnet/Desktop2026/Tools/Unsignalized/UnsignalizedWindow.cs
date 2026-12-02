@@ -60,7 +60,11 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
         };
         DragDrop += (_, e) =>
         {
-            if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
+            if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files)
+            {
+                if (Parent?.FindForm() is WorkspaceWindow && windows is not null) windows.Start(files[0]);
+                else Open(files[0]);
+            }
         };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
 
@@ -600,8 +604,14 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
         switch (keyData)
         {
             case Keys.F5: Run(); return true;
-            case Keys.Control | Keys.N: NewProject(); return true;
-            case Keys.Control | Keys.O: Open(); return true;
+            case Keys.Control | Keys.N:
+                if (Parent?.FindForm() is WorkspaceWindow workspace) workspace.NewDocument();
+                else NewProject();
+                return true;
+            case Keys.Control | Keys.O:
+                if (Parent?.FindForm() is WorkspaceWindow host) host.OpenDocument();
+                else Open();
+                return true;
             case Keys.Control | Keys.S: Save(); return true;
             case Keys.Control | Keys.Shift | Keys.S: Save(true); return true;
             default: return false;

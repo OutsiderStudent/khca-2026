@@ -6,7 +6,8 @@ namespace Khcm.Desktop;
 internal sealed class ArterialWindow : Form, IAnalysisDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    bool IAnalysisDocument.IsDirty => false;
+    bool IAnalysisDocument.IsDirty => edits.IsDirty;
+    private readonly DocumentEdits edits = new();
 
     private readonly TextBox name = new() { Width = 165, AccessibleName = "도로명" };
     private readonly TextBox startPoint = new() { Width = 115, AccessibleName = "분석 시점" };
@@ -124,6 +125,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
         Controls.Add(tabs);
         Controls.Add(toolbar);
         Controls.Add(strip);
+        edits.Attach(this, () => Guard(Save), name, startPoint, endPoint, direction, lanes, method, segments, samples, unmatchedDelays);
         LoadInput(new());
         if (requested is not null) Open(requested);
     }
@@ -182,6 +184,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
         segmentResults.Rows.Clear();
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "소구간과 통행 조사자료를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
+        edits.Reset();
     }
 
     private ArterialInput ReadInput()
@@ -261,6 +264,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
         path = destination;
         RecentFiles.Add(destination);
         status.Text = "간선도로 프로젝트 저장 완료";
+        edits.Reset();
     }
 
     private void Guard(Action action)

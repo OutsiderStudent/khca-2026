@@ -6,7 +6,8 @@ namespace Khcm.Desktop;
 internal sealed class TransitWindow : Form, IAnalysisDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    bool IAnalysisDocument.IsDirty => false;
+    bool IAnalysisDocument.IsDirty => edits.IsDirty;
+    private readonly DocumentEdits edits = new();
 
     private static readonly string[] Buses = ["입석형", "좌석형", "순환형"];
     private static readonly string[] DwellModes = ["정류장 자료", "첨두시 평균", "직접 입력"];
@@ -113,6 +114,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
         Controls.Add(FacilityPreview.Arrange(facilityPreview, tabs, "대중교통"));
         Controls.Add(toolbar);
         Controls.Add(strip);
+        edits.Attach(this, () => Guard(Save), route, capacity, stops);
         LoadInput(new());
         RefreshPreview();
         if (requested is not null) Open(requested);
@@ -200,6 +202,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
         stopResults.Rows.Clear();
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "노선 및 정류장 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
+        edits.Reset();
     }
 
     private void RefreshTargetStops()
@@ -383,6 +386,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
         path = file;
         RecentFiles.Add(file);
         status.Text = "대중교통 프로젝트 저장 완료";
+        edits.Reset();
     }
 
     private void ExportKhcs()

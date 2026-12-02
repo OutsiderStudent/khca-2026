@@ -552,6 +552,7 @@ internal static class SignalPhaseCheck
                     File.Exists(Path.Combine(batchOutput, "일괄분석_요약.xlsx")) && File.Exists(Path.Combine(batchOutput, "예제1 분석지.pdf")),
                 $"일괄 분석 {batchItems.Count}개 · " + string.Join(", ", batchItems.Select(item =>
                     $"{Path.GetFileNameWithoutExtension(item.File)} {(item.Result is { } r ? $"{r.Delay:0.0}초 {r.Los}" : item.Error)}")));
+            CheckWorkspace(folder, Check);
             window.Close();
         }
         catch (Exception error)
@@ -561,6 +562,77 @@ internal static class SignalPhaseCheck
         }
         log.WriteLine(failures == 0 ? "완료: 실패 없음" : $"완료: 실패 {failures}건");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static void CheckWorkspace(string folder, Action<bool, string> check)
+    {
+        using var context = new AnalysisWindows();
+        context.ShowUnsignalized();
+        var workspace = (WorkspaceWindow)context.MainForm!;
+        var fresh = workspace.ActiveAnalysis!;
+        var fixture = Path.Combine(folder, "workspace-unsignalized.khcm26");
+        UnsignalizedFiles.Write(fixture, UnsignalizedInput.Empty());
+        context.ShowUnsignalized(fixture);
+        var opened = workspace.ActiveAnalysis!;
+        check(opened != fresh && workspace.FindDocument(fixture) == opened, "파일 열기: 미수정 탭을 보존하고 새 문서에 표시");
+
+        var automatic = AppMessage.Automatic;
+        var notice = "";
+        try
+        {
+            AppMessage.Automatic = (text, _) => { notice = text; return DialogResult.OK; };
+            context.ShowUnsignalized(fixture);
+            check(workspace.ActiveAnalysis == opened && notice.Contains("이미 열려 있는 파일"), "중복 파일 안내 및 기존 탭 선택");
+
+            var key = typeof(UnsignalizedWindow).GetMethod("HandleShortcut", Private)!;
+            key.Invoke(opened, [Keys.Control | Keys.N]);
+            var fromShortcut = workspace.ActiveAnalysis!;
+            check(fromShortcut != opened && fromShortcut != fresh, "비신호교차로 Ctrl+N: 새 문서");
+            var tabs = Descendants(fromShortcut).OfType<TabControl>().First(tab => tab.TabCount > 1);
+            var selected = tabs.SelectedIndex;
+            var message = Message.Create(tabs.Handle, 0, IntPtr.Zero, IntPtr.Zero);
+            typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!.Invoke(workspace, [message, Keys.Control | Keys.Tab]);
+            check(workspace.ActiveAnalysis == fromShortcut && tabs.SelectedIndex == (selected + 1) % tabs.TabCount,
+                "Ctrl+Tab: 분석 창 내부 탭에 우선 전달");
+
+            fromShortcut.Close();
+            opened.Close();
+            fresh.Close();
+            check(workspace.ActiveAnalysis is null && Descendants(workspace).OfType<Label>()
+                .Any(label => label.Visible && label.Text.Contains("새 분석 또는 파일 열기")), "마지막 탭을 닫은 뒤 빈 화면");
+
+            context.ShowPedestrian();
+            var pedestrian = workspace.ActiveAnalysis!;
+            var document = (IAnalysisDocument)pedestrian;
+            var input = (TextBox)typeof(PedestrianWindow).GetField("name", Private)!.GetValue(pedestrian)!;
+            check(!document.IsDirty, "새 보행자시설의 초기 상태는 미수정");
+            input.Text = "탭 닫기 검증";
+            AppMessage.Automatic = (_, _) => DialogResult.Cancel;
+            pedestrian.Close();
+            check(document.IsDirty && workspace.ActiveAnalysis == pedestrian, "수정된 보행자시설 닫기에서 취소 시 유지");
+            AppMessage.Automatic = (_, _) => DialogResult.No;
+            pedestrian.Close();
+            check(workspace.ActiveAnalysis is null, "저장하지 않기로 하면 해당 탭 닫힘");
+
+            using var form = new Form();
+            var pages = new TabControl();
+            var first = new TabPage("입력");
+            var second = new TabPage("다른 입력");
+            var shown = new ReferenceField("보이는 값", new TextBox { Text = "포함" }, 0);
+            second.Controls.Add(shown);
+            var hidden = new ReferenceField("숨긴 값", new TextBox { Text = "제외" }, 1) { Visible = false };
+            second.Controls.Add(hidden);
+            pages.TabPages.AddRange([first, second]);
+            form.Controls.Add(pages);
+            form.Show();
+            var selections = 0;
+            pages.Selecting += (_, _) => selections++;
+            var sheet = GenericAnalysisSheet.Build(form, "검증", "");
+            var fields = sheet.Blocks.OfType<SheetFields>().SelectMany(block => block.Items).ToArray();
+            check(selections == 0 && pages.SelectedTab == first && fields.Any(field => field.Label == "보이는 값") &&
+                fields.All(field => field.Label != "숨긴 값"), "범용 분석지: 탭 전환 없이 표시 예정 항목만 읽기");
+        }
+        finally { AppMessage.Automatic = automatic; }
     }
 
     // MessageBox would stop this run: close each message box as it appears (Windows dialog class #32770).
