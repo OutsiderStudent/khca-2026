@@ -1019,12 +1019,14 @@ internal sealed class WorkspaceWindow : Form
         {
             try
             {
-                var built = GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
+                var built = analysis is IAnalysisSheetSource source
+                    ? source.BuildAnalysisSheet()
+                    : GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
                 if (AnalysisSheetExport.Save(this, built, TabTitle(analysis)) is { } written && chrome[analysis].Status is { } status &&
                     status.Items.Count > 0)
                     status.Items[0].Text = $"분석지 저장 완료 · {Path.GetFileName(written)}";
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 AppMessage.Show(this, error.Message, "분석지 내보내기", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }

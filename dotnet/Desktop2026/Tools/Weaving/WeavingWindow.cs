@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class WeavingWindow : Form, IAnalysisDocument
+internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
@@ -40,6 +40,9 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly WeavingSketch sketch;
     private WeavingResult? result;
+
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
+        FacilityAnalysisSheets.Weaving(result ?? throw new InvalidDataException("엇갈림구간 분석을 먼저 실행하세요."));
     private string? path;
     private bool loading, dirty;
 

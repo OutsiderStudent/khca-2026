@@ -6,7 +6,13 @@ internal sealed class DocumentEdits
     private bool changed;
 
     internal bool IsDirty => changed || grids.Any(grid => grid.IsCurrentCellDirty);
-    internal void MarkChanged() => changed = true;
+    internal event Action? Changed;
+
+    internal void MarkChanged()
+    {
+        changed = true;
+        Changed?.Invoke();
+    }
     internal void Reset() => changed = false;
 
     internal void Attach(Form form, Action save, params Control[] inputs)

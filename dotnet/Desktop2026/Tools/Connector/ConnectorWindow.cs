@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class ConnectorWindow : Form, IAnalysisDocument
+internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
@@ -45,6 +45,9 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument
     private readonly Button openProcedure = new() { AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
     private readonly ConnectorSketch sketch;
     private ConnectorResult? result;
+
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
+        FacilityAnalysisSheets.Connector(result ?? throw new InvalidDataException("연결로 접속부 분석을 먼저 실행하세요."));
     private string? path;
     private bool loading, dirty, secondLengthMissing;
 

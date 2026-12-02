@@ -3,11 +3,19 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class PedestrianWindow : Form, IAnalysisDocument
+internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
+    private (PedestrianInput Input, PedestrianResult Result)? analyzed;
+
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet()
+    {
+        if (analyzed is not { } value)
+            throw new InvalidDataException("보행자시설 분석을 먼저 실행하세요.");
+        return FacilityAnalysisSheets.Pedestrian(value.Input, value.Result);
+    }
 
     private readonly TextBox name = new() { Width = 240 };
     private readonly ComboBox facility = Choice("보행자도로", "계단", "대기공간");
@@ -181,6 +189,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument
         Controls.Add(FacilityPreview.Arrange(facilityPreview, tabs, "보행자시설"));
         Controls.Add(toolbar);
         Controls.Add(strip);
+        edits.Changed += () => analyzed = null;
         edits.Attach(this, () => Guard(Save), name, facility, mode, peak, target, direct, width.Box, obstruction.Box, people.Box, speed.Box, length.Box, obstacles);
         LoadInput(new());
         RefreshPreview();
@@ -257,6 +266,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument
         target.SelectedItem = input.TargetLos;
         UpdateFields();
         tabs.SelectedIndex = 0;
+        analyzed = null;
         results.Rows.Clear();
         AnalysisPresentation.Clear(this);
         status.Text = source is null ? "분석 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
@@ -360,11 +370,13 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument
 
     private void Run()
     {
+        analyzed = null;
         results.Rows.Clear();
         AnalysisPresentation.Clear(this);
         status.Text = "분석 결과 없음 · 입력을 확인하세요.";
         var input = ReadInput();
         var result = PedestrianAnalysis.Calculate(input);
+        analyzed = (input, result);
         results.Rows.Add(input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준", result.Los, "");
         void Row(string label, double? value, string unit)
         {
