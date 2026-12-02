@@ -2,17 +2,15 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-// 특수 입력 (user request 2026-12-01): the inputs most analyses leave at their defaults are switched on with a check
-// box on the basic tab. While unchecked their fields stay read-only. Unchecking a special input that holds values puts
-// them back to the defaults (after asking), so what is read-only is also what the analysis uses. A file or example
-// that uses a special input opens with it checked. The 5·6-leg screens are not gated.
+// Special inputs are enabled by switches on the basic tab. Turning off a special input returns its values to
+// the defaults after confirmation. A file or example turns on the special inputs it uses.
 internal sealed partial class SignalWindow
 {
     private sealed record Special(string Input, string When, string[] Fields, int[] LaneColumns, Func<SignalApproach, bool> Used);
 
     private static readonly Special[] Specials =
     [
-        new("보행녹색 시작·지속시간 (우회전·유턴)", "접근로 횡단보도의 보행녹색. 적색 우회전은 보행녹색 전·후 적색시간에만, 적색 유턴은 보행녹색에 진입합니다(표 8-10). 조사값이 없어 체크하지 않으면 횡단보도 길이로 7초 + 길이/보행속도를 적용하고, 교차 방향 직진 녹색과 함께 시작합니다.",
+        new("보행녹색 시작·지속시간 (우회전·유턴)", "접근로 횡단보도의 보행녹색. 적색 우회전은 보행녹색 전·후 적색시간에만, 적색 유턴은 보행녹색에 진입합니다(표 8-10). 조사값이 없어 이 입력을 끄면 횡단보도 길이로 7초 + 길이/보행속도를 적용하고, 교차 방향 직진 녹색과 함께 시작합니다.",
             ["보행녹색 시작 (초)", "보행녹색 지속시간 (초)", "우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)"], [], _ => false),
         new("우회전 전용신호·적색 우회전 금지", "우회전 신호등이 있거나 적색 우회전이 금지된 접근로. ‘우회전 운영’을 고르고, 전용신호는 현시에서 우회전 녹색에 ‘우’를 지정합니다.",
             ["우회전 운영", "KHCS 우회전 녹색 (초)", "우회전 통행 방법"], [], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
@@ -64,7 +62,7 @@ internal sealed partial class SignalWindow
         {
             if (SpecialAllowsLaneColumn(e.ColumnIndex)) return;
             e.Cancel = true;
-            SetStatus("초기대기행렬은 기본 정보의 특수 입력에서 체크한 뒤 입력하세요.");
+            SetStatus("초기대기행렬은 기본 정보의 특수 입력에서 켠 뒤 입력하세요.");
         };
         lanes.CellFormatting += (_, e) =>
         {
@@ -81,7 +79,7 @@ internal sealed partial class SignalWindow
         {
             if (SpecialAllowsFiveLaneColumn(e.ColumnIndex)) return;
             e.Cancel = true;
-            SetStatus("초기대기행렬은 기본 정보의 특수 입력에서 체크한 뒤 입력하세요.");
+            SetStatus("초기대기행렬은 기본 정보의 특수 입력에서 켠 뒤 입력하세요.");
         };
         fiveLanes.CellFormatting += (_, e) =>
         {

@@ -134,9 +134,14 @@ internal static class NativeChrome
         if (combo.DropDownStyle == ComboBoxStyle.DropDownList && !stretched && combo.Parent?.Parent is not ReferenceField &&
             combo is not DataGridViewComboBoxEditingControl)
             combo.Width = Math.Max(combo.Width, widest + DesktopTheme.Px(combo, 40));
+        combo.IntegralHeight = false;
+        combo.DropDown += (_, _) => FitListPopup(combo);
         if (combo.DrawMode != DrawMode.Normal) return;
-        combo.DrawMode = DrawMode.OwnerDrawVariable;
-        combo.MeasureItem += (_, e) => { if (e.Index >= 0) e.ItemHeight = DesktopTheme.Px(combo, 26); };
+        combo.DrawMode = DrawMode.OwnerDrawFixed;
+        void FitRowHeight() => combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, 26), combo.Font.Height + DesktopTheme.Px(combo, 4));
+        combo.FontChanged += (_, _) => FitRowHeight();
+        combo.DpiChangedAfterParent += (_, _) => FitRowHeight();
+        FitRowHeight();
         combo.DrawItem += (_, e) =>
         {
             if (e.Index < 0) return;
@@ -152,6 +157,21 @@ internal static class NativeChrome
         };
     }
 
+    private static void FitListPopup(ComboBox combo)
+    {
+        var area = Screen.FromControl(combo).WorkingArea;
+        var anchor = combo.RectangleToScreen(combo.ClientRectangle);
+        var available = Math.Max(area.Bottom - anchor.Bottom, anchor.Top - area.Top);
+        var rows = Math.Min(combo.Items.Count, combo.MaxDropDownItems);
+        var border = 2 * SystemInformation.BorderSize.Height;
+        var rowHeight = combo.ItemHeight;
+        rows = Math.Clamp((available - border) / rowHeight, 1, Math.Max(1, rows));
+        combo.DropDownHeight = rows * rowHeight + border;
+        var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
+            .DefaultIfEmpty(0).Max() + SystemInformation.VerticalScrollBarWidth + DesktopTheme.Px(combo, 12);
+        combo.DropDownWidth = Math.Min(area.Width, Math.Max(combo.Width, widest));
+    }
+
     // Closed combo box: a flat 6px field with a thin chevron, like the other inputs. A list-only combo is
     // painted completely; an editable one keeps its native text box and gets only the flat button.
     private sealed class ComboPainter : Painter
@@ -165,16 +185,63 @@ internal static class NativeChrome
             combo.LostFocus += (_, _) => combo.Invalidate();
             combo.EnabledChanged += (_, _) => combo.Invalidate();
             combo.SelectedIndexChanged += (_, _) => combo.Invalidate();
+            combo.DropDown += (_, _) => combo.Invalidate();
             combo.DropDownClosed += (_, _) => combo.Invalidate();
-            combo.MouseLeave += (_, _) => combo.Invalidate();
+            // Native themed hover can paint before WM_PAINT. Keep the popup and keyboard native,
+            // but let the closed field's painter own its appearance.
+            combo.HandleCreated += (_, _) => RemoveNativeHover();
+            if (combo.IsHandleCreated) RemoveNativeHover();
+        }
+
+        private void RemoveNativeHover() => _ = SetWindowTheme(combo.Handle, "", "");
+
+        protected override void WndProc(ref Message m)
+        {
+            const int eraseBackground = 0x0014, printClient = 0x0318;
+            if (combo.DropDownStyle == ComboBoxStyle.DropDownList)
+            {
+                if (m.Msg == eraseBackground)
+                {
+                    m.Result = new IntPtr(1);
+                    return;
+                }
+                if (m.Msg == printClient && m.WParam != IntPtr.Zero)
+                {
+                    using var target = Graphics.FromHdc(m.WParam);
+                    PaintField(target);
+                    return;
+                }
+                if (m.Msg == WM_PAINT)
+                {
+                    var dc = BeginPaint(m.HWnd, out var paint);
+                    try
+                    {
+                        if (dc != IntPtr.Zero && combo.ClientSize is { Width: > 1, Height: > 1 })
+                        {
+                            using var target = Graphics.FromHdc(dc);
+                            using var buffer = BufferedGraphicsManager.Current.Allocate(target, combo.ClientRectangle);
+                            PaintField(buffer.Graphics);
+                            buffer.Render(target);
+                        }
+                    }
+                    finally { EndPaint(m.HWnd, ref paint); }
+                    return;
+                }
+            }
+            base.WndProc(ref m);
         }
 
         protected override void PaintOver()
         {
+            using var graphics = Graphics.FromHwnd(combo.Handle);
+            PaintField(graphics);
+        }
+
+        private void PaintField(Graphics graphics)
+        {
             var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf<COMBOBOXINFO>() };
             if (!GetComboBoxInfo(combo.Handle, ref info)) return;
             var button = Rectangle.FromLTRB(info.rcButton.Left, info.rcButton.Top, info.rcButton.Right, info.rcButton.Bottom);
-            using var graphics = Graphics.FromHwnd(combo.Handle);
             var fill = combo.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
             var ink = combo.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
             // Inside a ReferenceField the field frame already draws the border and focus ring.
@@ -400,6 +467,25 @@ internal static class NativeChrome
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, ref DATETIMEPICKERINFO info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PAINTSTRUCT
+    {
+        public IntPtr Dc;
+        public int Erase;
+        public RECT Paint;
+        public int Restore, IncrementalUpdate;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public byte[] Reserved;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr BeginPaint(IntPtr window, out PAINTSTRUCT paint);
+
+    [DllImport("user32.dll")]
+    private static extern bool EndPaint(IntPtr window, ref PAINTSTRUCT paint);
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr window, string? appName, string? idList);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct COMBOBOXINFO

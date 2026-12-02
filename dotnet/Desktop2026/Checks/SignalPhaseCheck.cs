@@ -658,6 +658,30 @@ internal static class SignalPhaseCheck
             workspace.Size = new Size(1024, 740);
             context.ShowSignal();
             var signal = (SignalWindow)workspace.ActiveAnalysis!;
+            var basic = Descendants(signal).OfType<ReferenceField>().ToArray();
+            var survey = basic.First(field => field.FullLabel == "조사시간");
+            var speed = basic.First(field => field.FullLabel == "보행속도");
+            var basicLayout = (TableLayoutPanel)survey.Parent!;
+            check(speed.Parent == basicLayout && basicLayout.GetRow(speed) == basicLayout.GetRow(survey) &&
+                basicLayout.GetColumn(speed) == basicLayout.GetColumn(survey) + basicLayout.GetColumnSpan(survey),
+                "보행속도 선택기가 조사시간과 같은 줄 오른쪽에 표시");
+            var pedestrianSwitch = Descendants(signal).OfType<ToggleSwitch>().First();
+            var guide = (TableLayoutPanel)pedestrianSwitch.Parent!;
+            var explanation = (Label)guide.GetControlFromPosition(1, 0)!;
+            pedestrianSwitch.Checked = true;
+            Pump();
+            check(pedestrianSwitch.BackColor == DesktopTheme.AccentTint && explanation.BackColor == pedestrianSwitch.BackColor &&
+                Math.Abs((pedestrianSwitch.Top + pedestrianSwitch.Height / 2) - (explanation.Top + explanation.Height / 2)) <= 2,
+                "보행녹색 특수 입력을 켜면 행을 보라색으로 표시하고 세로 가운데 정렬");
+            pedestrianSwitch.Checked = false;
+            var hours = (ComboBox)basic.First(field => field.FullLabel == "분석시간대").EditorControl;
+            hours.Focus();
+            hours.DroppedDown = true;
+            Pump();
+            check(hours.DroppedDown && hours.DropDownHeight >= 2 * hours.ItemHeight &&
+                hours.DropDownHeight < hours.Items.Count * hours.ItemHeight,
+                "분석시간대 드롭다운은 여러 행을 표시하고 나머지 항목은 스크롤");
+            hours.DroppedDown = false;
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
                 .Invoke(signal, [SignalExamples.ManualIntersection(), null]);
             var run = workspace.SnapshotCommand("분석 실행");

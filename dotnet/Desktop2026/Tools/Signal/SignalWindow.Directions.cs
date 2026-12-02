@@ -84,7 +84,7 @@ internal sealed partial class SignalWindow
         Bind(crosswalkFields, "보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: true, d => uTurnTraffic[5, (int)d], always: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
         laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다. " +
-            "보행녹색은 특수 입력 ‘보행녹색 시작·지속시간’을 체크하면 입력하고, 체크하지 않으면 횡단보도 길이로 추정합니다. 시작은 1현시 시작부터의 경과 초입니다."));
+            "보행녹색은 특수 입력 ‘보행녹색 시작·지속시간’을 켜면 입력하고, 끄면 횡단보도 길이로 추정합니다. 시작은 1현시 시작부터의 경과 초입니다."));
         laneDirections.SelectedIndexChanged += (_, _) => ShowLaneDirection();
         laneDirections.HandleCreated += (_, _) => BeginInvoke(ShowLaneDirection);
         // The approach page was found empty after a new analysis (user report 2026-12-01): show the editor again
