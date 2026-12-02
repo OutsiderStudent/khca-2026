@@ -206,18 +206,12 @@ internal static class NativeChrome
 
         protected override void WndProc(ref Message m)
         {
-            const int eraseBackground = 0x0014, printClient = 0x0318;
+            const int eraseBackground = 0x0014;
             if (combo.DropDownStyle == ComboBoxStyle.DropDownList)
             {
                 if (m.Msg == eraseBackground)
                 {
                     m.Result = new IntPtr(1);
-                    return;
-                }
-                if (m.Msg == printClient && m.WParam != IntPtr.Zero)
-                {
-                    using var target = Graphics.FromHdc(m.WParam);
-                    PaintField(target);
                     return;
                 }
                 if (m.Msg == WM_PAINT)
