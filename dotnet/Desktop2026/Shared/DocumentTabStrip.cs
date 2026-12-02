@@ -2,7 +2,7 @@ namespace Khcm.Desktop;
 
 // Tabs at the bottom of the workspace, one per open analysis of the current tool, like worksheet tabs
 // (user request 2026-12-01). Each tab has its own × button; the middle button also closes a tab; "+" starts a new
-// analysis; a tab can be dragged to another place. The workspace handles Ctrl+W and Ctrl+Tab.
+// analysis; a tab can be dragged to another place. The workspace handles Ctrl+W and Ctrl+Page Up / Ctrl+Page Down.
 internal sealed class DocumentTabStrip : Control
 {
     internal sealed record Tab(object Key, string Title, bool Dirty, bool Active);
@@ -24,6 +24,7 @@ internal sealed class DocumentTabStrip : Control
             ControlStyles.AllPaintingInWmPaint, true);
         Dock = DockStyle.Bottom;
         AccessibleName = "열린 분석 탭";
+        AccessibleDescription = "이전 분석은 Ctrl+Page Up, 다음 분석은 Ctrl+Page Down";
         AccessibleRole = AccessibleRole.PageTabList;
         TabStop = false;
     }
