@@ -229,9 +229,12 @@ internal static class SignalPhaseCheck
             var legPages = Field<TabControl>("fiveLegTabs");
             legPages.SelectedTab = legPages.TabPages.Cast<TabPage>().Single(page => Equals(page.Tag, sebLeg.Id));
             Pump();
-            var removeLeg = Descendants(legPages.SelectedTab!).OfType<Button>().Single(button => button.Text == "접근로 삭제");
-            Check(removeLeg.Visible && removeLeg.Enabled && sebPlan.ApproachCanRemove?.Invoke(sebDirection) == true,
-                "대각선 접근로 탭과 도면에서 접근로 삭제 사용 가능");
+            var lanePage = Field<TabPage>("lanePage");
+            Check(!Descendants(lanePage).OfType<Button>().Any(button => button.Text is
+                    "접근로 삭제" or "차로 추가" or "선택 차로 삭제" or "노면표시 일괄 수정") &&
+                Descendants(lanePage).OfType<Label>().Any(label => label.Visible && label.Text.Contains("오른쪽 클릭", StringComparison.Ordinal)) &&
+                sebPlan.ApproachCanRemove?.Invoke(sebDirection) == true,
+                "차로 편집 버튼 정리 · 도면 아래 접근로 삭제 안내 표시");
             var legStepper = Descendants(legPages.SelectedTab!).OfType<LaneCountEditor>().Single();
             var legMinus = Descendants(legStepper).OfType<Button>().Single(button => button.AccessibleName == "차로 수 줄이기");
             var legPlus = Descendants(legStepper).OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
@@ -247,7 +250,7 @@ internal static class SignalPhaseCheck
             Pump();
             Check(singleLaneIsMinimum && twoLanes && SebLanes() == 1 && !legMinus.Enabled,
                 "5지 차로 수 스테퍼로 해당 접근로 편집 · 최소 한 차로 유지");
-            removeLeg.PerformClick();
+            ((Delegate)typeof(SignalPlanSketch).GetField("ApproachRemoveRequested", Private)!.GetValue(sebPlan)!).DynamicInvoke(sebDirection);
             Pump();
             var backToFour = (SignalInput)Call("ReadInput")!;
             Check(backToFour.FiveLegGeometry is null && backToFour.Stages.Count == fourLegStages && backToFour.Approaches.Count == 4,
