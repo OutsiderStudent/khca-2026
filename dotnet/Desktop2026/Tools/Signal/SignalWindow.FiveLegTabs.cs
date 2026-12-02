@@ -191,8 +191,12 @@ internal sealed partial class SignalWindow
         fiveTrafficTabs.SelectedIndexChanged += (_, _) => ShowTraffic();
         fiveTrafficTabs.HandleCreated += (_, _) => BeginInvoke(ShowTraffic);
         refreshFiveTabs = () => { ShowLeg(); ShowTraffic(); };
-        var trafficView = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10), Controls = { fiveTrafficTabs } };
-        fiveTrafficView.Controls.Add(trafficView);
+        var trafficPlan = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock)
+        {
+            Crosswalk = FiveCrosswalk,
+            SelectedTrafficMovement = () => FiveTrafficMovement(matrix),
+        };
+        fiveTrafficView.Controls.Add(TrafficGuideView(trafficPlan, fiveTrafficTabs, matrix, fiveOd));
 
         foreach (var view in new[] { fiveLaneView, fivePhaseView, fiveTrafficView })
             foreach (Control child in view.Controls)

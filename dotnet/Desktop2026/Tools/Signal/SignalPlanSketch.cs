@@ -58,6 +58,8 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, string>? LegLabel { get; set; }
     internal Func<SignalDirection, bool>? StopLine { get; set; }
     internal string? Caption { get; set; }
+    internal readonly record struct TrafficMovement(SignalDirection Origin, SignalTurn Turn, SignalDirection? Exit = null, int? EntryLane = null);
+    internal Func<TrafficMovement?>? SelectedTrafficMovement { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
     internal bool ShowGuidePaths { get; set; }
     internal Func<SignalDirection, int, SignalTurn, SignalTurn>? MainPhaseTurns { get; set; }
@@ -222,6 +224,7 @@ internal sealed class SignalPlanSketch : Control
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward);
+        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, movement);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null)
             foreach (var leg in legs)
@@ -422,17 +425,32 @@ internal sealed class SignalPlanSketch : Control
         }
     }
 
+    private void DrawTrafficGuide(Graphics graphics, PointF[] outward, TrafficMovement movement)
+    {
+        var source = Array.FindIndex(legs, leg => leg.Direction == movement.Origin);
+        if (source < 0 || GuideCurve(source, movement.Turn, outward, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
+            return;
+        var width = Math.Max(DesktopTheme.Px(this, 3), legs[source].Arm.LaneWidth * .23f);
+        using var outline = new Pen(SystemInformation.HighContrast ? SystemColors.Window : Color.White, width + DesktopTheme.Px(this, 2));
+        using var head = new AdjustableArrowCap(3, 4);
+        using var arrow = new Pen(SystemInformation.HighContrast ? SystemColors.Highlight : DesktopTheme.Accent, width) { CustomEndCap = head };
+        graphics.DrawBeziers(outline, curve);
+        graphics.DrawBeziers(arrow, curve);
+    }
+
     // A movement's path from the stop line of the lanes that serve it to the leg it leaves by.
-    private PointF[]? GuideCurve(int source, SignalTurn turn, PointF[] outward, int? branchLane = null, SignalDirection? branchExit = null)
+    private PointF[]? GuideCurve(int source, SignalTurn turn, PointF[] outward, int? branchLane = null, SignalDirection? branchExit = null, bool traffic = false)
     {
         var leg = legs[source];
         var arm = leg.Arm;
         int[] lanes = branchLane is int lane ? [lane] : leg.Lanes.Select((turns, index) => (turns, index))
             .Where(item => (MainPhaseTurns?.Invoke(leg.Direction, item.index, item.turns) ?? item.turns).HasFlag(turn))
             .Select(item => item.index).ToArray();
-        if (lanes.Length == 0) return null;
-        var across = -(float)(lanes.Average() + 0.5) * arm.LaneWidth;
-        var start = arm.Map(across, arm.Junction);
+        if (lanes.Length == 0 && !traffic) return null;
+        // Volumes may be entered before lane markings. Show the movement from the middle of the entry side.
+        var across = -(float)(lanes.Length > 0 ? lanes.Average() + .5 : arm.LaneCount * .5) * arm.LaneWidth;
+        var startAt = traffic ? Math.Min(arm.End, arm.Junction + 2.5f * arm.LaneWidth) : arm.Junction;
+        var start = arm.Map(across, startAt);
         int destination;
         float exit;
         if (turn == SignalTurn.UTurn)
@@ -463,7 +481,8 @@ internal sealed class SignalPlanSketch : Control
             };
         }
         var to = legs[destination].Arm;
-        var end = to.Map(exit, to.Junction + to.LaneWidth * 0.6f);
+        var endAt = traffic ? Math.Min(to.End, to.Junction + 2.5f * to.LaneWidth) : to.Junction + .6f * to.LaneWidth;
+        var end = to.Map(exit, endAt);
         var reach = Math.Max(arm.Junction, to.Junction) * (turn == SignalTurn.UTurn ? 0.9f : 0.55f);
         return [start, arm.Map(across, arm.Junction - reach), to.Map(exit, to.Junction - reach), end];
     }

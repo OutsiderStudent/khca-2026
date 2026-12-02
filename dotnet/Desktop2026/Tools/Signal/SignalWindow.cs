@@ -531,9 +531,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         foreach (var direction in Directions)
             uTurnTraffic.Rows.Add(SignalDrawingMap.DirectionLabel(direction), 0, 0, UTurnLeftGreen, "", "", "", "", 0);
         // The three tables hold the values; the direction tabs edit one approach at a time (SignalWindow.Directions.cs).
-        var view = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10) };
-        view.Controls.Add(BuildTrafficDirections());
-        return view;
+        var plan = new SignalPlanSketch(Geometry, storage: StorageForSketch, uTurnAuxiliary: UTurnAuxiliaryForSketch)
+        {
+            SelectedTrafficMovement = CardinalTrafficMovement,
+        };
+        ConfigureSketch(plan, editCrosswalk: false);
+        return TrafficGuideView(plan, BuildTrafficDirections(), volumeMatrix);
     }
 
     private Control BuildPhases()
@@ -826,10 +829,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private double CrosswalkForSketch(SignalDirection direction) => RightLength(direction, CrosswalkColumn);
 
-    private void ConfigureSketch(SignalPlanSketch plan)
+    private void ConfigureSketch(SignalPlanSketch plan, bool editCrosswalk = true)
     {
         plan.Crosswalk = CrosswalkForSketch;
-        plan.CrosswalkEditRequested += direction => Guard(() => EditCrosswalk(direction));
+        if (editCrosswalk) plan.CrosswalkEditRequested += direction => Guard(() => EditCrosswalk(direction));
         plan.Channelized = ChannelizedForSketch;
         plan.Deceleration = DecelerationForSketch;
         plan.Acceleration = AccelerationForSketch;

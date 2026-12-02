@@ -353,7 +353,25 @@ internal static class SignalPhaseCheck
             matrix[3, 1].Value = "12";
             Pump();
             Check(Cell(rightGrid.Rows[(int)SignalDirection.Southbound], 7) == "12", $"방향별 탭에서 SB 우회전 버스 입력 → 표 {Cell(rightGrid.Rows[(int)SignalDirection.Southbound], 7)}");
+            var trafficPlan = Descendants(tabs.SelectedTab!).OfType<SignalPlanSketch>().Single(sketch => sketch.Visible);
+            matrix.CurrentCell = matrix[1, 0];
+            matrix.Focus();
+            Pump();
+            Check(trafficPlan.SelectedTrafficMovement?.Invoke() == new SignalPlanSketch.TrafficMovement(SignalDirection.Southbound, SignalTurn.Left),
+                "4지 좌회전 교통량 칸 선택 → SB 좌회전 유도선");
+            typeof(DataGridView).GetMethod("ProcessDataGridViewKey", Private)!.Invoke(matrix, [new KeyEventArgs(Keys.Right)]);
+            Pump();
+            Check(trafficPlan.SelectedTrafficMovement?.Invoke() == new SignalPlanSketch.TrafficMovement(SignalDirection.Southbound, SignalTurn.Through),
+                "4지 교통량 표 방향키 이동 → SB 직진 유도선");
+            Check(matrix.BeginEdit(false), "선택한 교통량 칸 편집 시작");
+            Pump();
+            Check(trafficPlan.SelectedTrafficMovement?.Invoke()?.Turn == SignalTurn.Through, "교통량 편집 중에도 유도선 유지");
+            CheckTrafficArrow(trafficPlan, Check);
             Save(window, folder, "phase-0-traffic-1280");
+            matrix.EndEdit();
+            trafficTabs.Focus();
+            Pump();
+            Check(trafficPlan.SelectedTrafficMovement?.Invoke() is null, "교통량 표에서 벗어나면 유도선 숨김");
             tabs.SelectedTab = Field<TabPage>("inputPage");
             Pump();
             Save(window, folder, "phase-0-basic-1280");
@@ -735,8 +753,60 @@ internal static class SignalPhaseCheck
             Save(window, folder, $"protected-{count}-phase-1280");
             Save(sketch, folder, $"protected-{count}-plan");
             Save(movementGroup, folder, $"protected-{count}-movements");
+            CheckFiveTrafficGuide(window, tabs, input.FiveLegGeometry!, folder, check);
 
         }
+    }
+
+    private static void CheckFiveTrafficGuide(SignalWindow window, TabControl tabs, SignalFiveLegGeometry geometry,
+        string folder, Action<bool, string> check)
+    {
+        var type = typeof(SignalWindow);
+        T Field<T>(string name) => (T)type.GetField(name, Private)!.GetValue(window)!;
+        var branch = geometry.Legs.SelectMany(leg => geometry.GuideDestinations(leg.Id, 1))
+            .First(move => move.Kind is "TL" or "TR");
+        var origin = SignalFiveLegGeometry.DirectionAt(branch.FromClock);
+        var destination = SignalFiveLegGeometry.DirectionAt(branch.ToClock);
+        var traffic = Field<TabPage>("trafficPage");
+        var legTabs = Field<TabControl>("fiveTrafficTabs");
+        var volumes = Field<DataGridView>("fiveVolumes");
+        var matrix = Field<DataGridView>("fiveVolumeMatrix");
+        tabs.SelectedTab = traffic;
+        legTabs.SelectedTab = legTabs.TabPages.Cast<TabPage>().Single(page => Equals(page.Tag, branch.From));
+        volumes.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, branch.From)).Cells[7].Value = true;
+        Pump();
+        matrix.CurrentCell = matrix[branch.Kind == "TL" ? 3 : 4, 0];
+        matrix.Focus();
+        Pump();
+        var plan = Descendants(traffic).OfType<SignalPlanSketch>().Single(sketch => sketch.Visible);
+        check(plan.SelectedTrafficMovement?.Invoke() is { Turn: SignalTurn.Through } movement &&
+            movement.Origin == origin && movement.Exit == destination, $"{geometry.Legs.Count}지 직진 분기 교통량 칸 → 정확한 진출 방향");
+        CheckTrafficArrow(plan, check);
+        window.Size = new Size(980, 740);
+        Pump();
+        check(plan.Visible && matrix.Visible && plan.Width > 100 && matrix.Width > plan.Width, "좁은 창에서 교통량 표와 유도선 도면 표시");
+        Save(window, folder, $"traffic-guide-{geometry.Legs.Count}-980");
+
+        type.GetMethod("AddMovementRows", Private)!.Invoke(window,
+            [geometry, new[] { new SignalFileMovement(branch.From, branch.To, branch.Kind, true, 40, 0) }]);
+        legTabs.SelectedTab = legTabs.TabPages[^1];
+        var od = Field<DataGridView>("fiveOd");
+        od.CurrentCell = od[3, 0];
+        od.Focus();
+        Pump();
+        check(plan.SelectedTrafficMovement?.Invoke() is { } odMove && odMove.Origin == origin && odMove.Exit == destination,
+            "기종점 교통량 칸 → 해당 행의 출발 접근로와 진출로 연결");
+        window.Size = new Size(1280, 850);
+    }
+
+    private static void CheckTrafficArrow(SignalPlanSketch plan, Action<bool, string> check)
+    {
+        using var bitmap = new Bitmap(plan.Width, plan.Height);
+        plan.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+        var accent = DesktopTheme.Accent.ToArgb();
+        var visible = Enumerable.Range(0, bitmap.Width).Any(x =>
+            Enumerable.Range(30, Math.Max(0, bitmap.Height - 30)).Any(y => bitmap.GetPixel(x, y).ToArgb() == accent));
+        check(visible, "교통량 도면에 보라색 유도선 렌더링");
     }
 
     private static void CheckFiveLegLaneGuides(SignalWindow window, string folder, Action<bool, string> check)
