@@ -2076,7 +2076,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var buttons = Bar();
         content.Controls.Add(buttons);
 
-        (IReadOnlyList<SignalCycleTrial> Trials, SignalCycleTrial? Best, decimal Interval)? completed = null;
         SignalCycleTrial? reference = null;
         SignalCycleTrial? Selected() => grid.CurrentRow?.Tag as SignalCycleTrial;
         var compare = Button(buttons, "선택 주기 비교", () =>
@@ -2091,35 +2090,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var unpin = new RoundedButton { Text = "고정 해제", AutoSize = true, Enabled = false };
         buttons.Controls.Add(pin);
         buttons.Controls.Add(unpin);
-        void SaveRangeCsv(string fileName, IEnumerable<string[]> rows, string confirmation)
-        {
-            using var file = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv", FileName = fileName };
-            if (file.ShowDialog(dialog) != DialogResult.OK) return;
-            try
-            {
-                WriteCsv(file.FileName, rows);
-                status.Text = confirmation;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                AppMessage.Show(dialog, error.Message, "CSV 저장 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-        var save = Button(buttons, "결과 CSV 저장", () =>
-        {
-            if (completed is not { } result) return;
-            SaveRangeCsv("신호주기_검색결과.csv", CycleCsvRows(input, limit, individuals, result.Trials, result.Best, result.Interval),
-                "주기별 검색 결과 CSV를 저장했습니다.");
-        });
-        save.Enabled = false;
-        var saveComparison = Button(buttons, "비교 CSV 저장", () =>
-        {
-            var trial = Selected();
-            if (completed is null || trial is null || !CanCompareCycle(trial) || ReferenceEquals(trial, reference)) return;
-            SaveRangeCsv("신호주기_두안비교.csv", CycleComparisonCsvRows(input, reference, trial),
-                "기준안과 선택 후보의 비교 CSV를 저장했습니다.");
-        });
-        saveComparison.Enabled = false;
         dialog.CancelButton = Button(buttons, "닫기", () => dialog.DialogResult = DialogResult.Cancel);
 
         void SetReference(SignalCycleTrial? trial)
@@ -2143,7 +2113,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             var trial = Selected();
             var comparable = CanCompareCycle(trial);
             compare.Enabled = running is null && comparable;
-            saveComparison.Enabled = completed.HasValue && compare.Enabled && !ReferenceEquals(trial, reference);
             pin.Enabled = compare.Enabled && !ReferenceEquals(trial, reference);
             unpin.Enabled = reference is not null;
             details.Visible = running is null && trial is not null;
@@ -2227,10 +2196,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             field.TextChanged += (_, _) =>
             {
                 if (running is not null) return;
-                completed = null;
                 grid.Rows.Clear();
                 SetReference(null);
-                compare.Enabled = save.Enabled = false;
+                compare.Enabled = false;
                 status.Text = instructions;
             };
         search.Click += async (_, _) =>
@@ -2240,10 +2208,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 status.Text = "시작, 끝, 간격은 소수점 첫째 자리까지 입력하세요.";
                 return;
             }
-            completed = null;
             grid.Rows.Clear();
             SetReference(null);
-            compare.Enabled = search.Enabled = save.Enabled = false;
+            compare.Enabled = search.Enabled = false;
             foreach (var field in fields) field.Enabled = false;
             stop.Enabled = true;
             status.Text = "주기별 녹색시간과 지체를 계산하고 있습니다.";
@@ -2266,7 +2233,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     grid.Rows[index].Tag = trial;
                     if (ReferenceEquals(best, trial)) grid.CurrentCell = grid[0, index];
                 }
-                completed = (trials, best, step);
                 var comparableCount = trials.Count(CanCompareCycle);
                 status.Text = best is null ? $"검색한 {trials.Count}개 주기에서 비교 가능한 안을 찾지 못했습니다." :
                     $"{trials.Count}개 검색 · {comparableCount}개 비교 가능. 선택한 주기의 현시와 접근로를 비교할 수 있습니다.";
@@ -2282,7 +2248,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     search.Enabled = true;
                     stop.Enabled = false;
                     RefreshSelectedCycle();
-                    save.Enabled = completed.HasValue;
                 }
             }
         };
@@ -2305,269 +2270,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         if (trial.Timing.UnavailableReason is not null) return "현시 조건 미충족";
         if (!trial.Timing.RequestedCycleFound) return "지체 한도 미충족";
         return CanCompareCycle(trial) ? "비교 가능" : "지체 산정 불가";
-    }
-
-    private static IEnumerable<string[]> CycleComparisonCsvRows(SignalInput input, SignalCycleTrial? reference, SignalCycleTrial selected)
-    {
-        var beforePlan = reference?.Timing.Input ?? input;
-        var beforeResult = reference?.Timing.Candidate ?? selected.Timing.Original;
-        var afterPlan = selected.Timing.Input;
-        var afterResult = selected.Timing.Candidate;
-        var name = CsvSheetText(input.Name);
-        var baseline = reference is null ? "현재안" : "고정안";
-        var beforeCycle = Time(beforePlan.Cycle);
-        var afterCycle = Time(afterPlan.Cycle);
-        static string Time(double value) => Math.Round(value, 6) == 0 ? "0" : value.ToString("0.######", CultureInfo.InvariantCulture);
-        string[] Row(string group, string target, string metric, string unit, string from, string to, string change = "") =>
-            [name, baseline, beforeCycle, afterCycle, group, target, metric, unit, from, to, change];
-        string[] SignalTime(string target, string metric, double from, double to) =>
-            Row("현시 시간", target, metric, "초", Time(from), Time(to), Time(to - from));
-
-        yield return ["교차로명", "비교 기준", "기준 주기 (초)", "선택 주기 (초)", "구분", "대상", "지표", "단위", "기준값", "선택값", "증감"];
-        yield return Row("교차로", "전체", "교통량", "대/시", beforeResult.Volume.ToString(CultureInfo.InvariantCulture),
-            afterResult.Volume.ToString(CultureInfo.InvariantCulture));
-        yield return Row("교차로", "전체", "평균접근지체", "초/대", CsvDelay(beforeResult.Delay), CsvDelay(afterResult.Delay),
-            CsvDelayChange(beforeResult.Delay, afterResult.Delay));
-        yield return Row("교차로", "전체", "서비스수준", "", beforeResult.Los ?? "", afterResult.Los ?? "");
-        foreach (var before in beforeResult.Approaches)
-        {
-            var after = afterResult.Approaches.Single(a => a.Direction == before.Direction);
-            var direction = SignalDrawingMap.DirectionLabel(before.Direction);
-            yield return Row("접근로", direction, "평균접근지체", "초/대", CsvDelay(before.Delay), CsvDelay(after.Delay),
-                CsvDelayChange(before.Delay, after.Delay));
-            yield return Row("접근로", direction, "서비스수준", "", before.Los ?? "", after.Los ?? "");
-        }
-
-        yield return SignalTime("전체", "전체 주기", beforePlan.Cycle, afterPlan.Cycle);
-        double beforeStart = 0, afterStart = 0;
-        for (var i = 0; i < afterPlan.Stages.Count; i++)
-        {
-            var original = beforePlan.Stages[i];
-            var candidate = afterPlan.Stages[i];
-            var phase = $"{i + 1}현시";
-            var beforeEnd = beforeStart + original.Green;
-            var afterEnd = afterStart + candidate.Green;
-            yield return SignalTime(phase, "녹색 시작", beforeStart, afterStart);
-            yield return SignalTime(phase, "녹색 종료", beforeEnd, afterEnd);
-            yield return SignalTime(phase, "녹색시간", original.Green, candidate.Green);
-            yield return SignalTime(phase, "최소 녹색", original.MinimumGreen, candidate.MinimumGreen);
-            yield return SignalTime(phase, "황색", original.Yellow, candidate.Yellow);
-            yield return SignalTime(phase, "전적색", original.AllRed, candidate.AllRed);
-            beforeStart = beforeEnd + original.Yellow + original.AllRed;
-            afterStart = afterEnd + candidate.Yellow + candidate.AllRed;
-        }
-    }
-
-    private static string CsvSheetText(string value)
-    {
-        // Spreadsheet applications can interpret formula-like names even inside quoted CSV fields.
-        var text = value.TrimStart();
-        return text.Length > 0 && "=+-@".Contains(text[0]) ? "'" + value : value;
-    }
-
-    private static string CsvDelay(double? value) => value is double n && double.IsFinite(n)
-        ? ResultTenths(n).ToString("0.0", CultureInfo.InvariantCulture) : "";
-
-    private static string CsvDelayChange(double? before, double? after)
-    {
-        if (FiniteDelayChange(before, after) is not double delta) return "";
-        var magnitude = ResultTenths(Math.Abs(delta));
-        return (delta < 0 && magnitude > 0 ? -magnitude : magnitude).ToString("0.0", CultureInfo.InvariantCulture);
-    }
-
-    private static IEnumerable<string[]> CycleCsvRows(SignalInput input, double? limit,
-        IReadOnlyDictionary<SignalDirection, double> individuals, IReadOnlyList<SignalCycleTrial> trials,
-        SignalCycleTrial? best, decimal interval)
-    {
-        static string Number(double? value) => value?.ToString("R", CultureInfo.InvariantCulture) ?? "";
-        static string Seconds(decimal value) => value.ToString("0.#", CultureInfo.InvariantCulture);
-
-        var original = trials[0].Timing.Original;
-        var headers = new List<string> { "교차로명", "시작 주기 (초)", "끝 주기 (초)", "검색 간격 (초)", "현재 주기 (초)",
-            "검토 주기 (초)", "교통량 (대/시)", "현재 평균접근지체 (초/대)", "후보 평균접근지체 (초/대)", "지체 증감 (초/대)",
-            "현재 서비스수준", "후보 서비스수준", "검토 결과", "공통 지체 증가 한도 (초/대)" };
-        foreach (var approach in original.Approaches)
-        {
-            var label = SignalDrawingMap.DirectionLabel(approach.Direction);
-            headers.AddRange([$"{label} 교통량 (대/시)", $"{label} 현재 지체 (초/대)", $"{label} 후보 지체 (초/대)",
-                $"{label} 지체 증감 (초/대)", $"{label} 후보 서비스수준", $"{label} 적용 한도 (초/대)", $"{label} 한도 유형"]);
-        }
-        for (var i = 1; i <= input.Stages.Count; i++)
-            headers.AddRange([$"{i}현시 현재 녹색 (초)", $"{i}현시 후보 녹색 (초)", $"{i}현시 최소 녹색 (초)",
-                $"{i}현시 황색 (초)", $"{i}현시 전적색 (초)"]);
-        yield return headers.ToArray();
-
-        var nameField = CsvSheetText(input.Name);
-        foreach (var trial in trials)
-        {
-            var comparable = CanCompareCycle(trial);
-            var candidate = comparable ? trial.Timing.Candidate : null;
-            var row = new List<string> { nameField, Seconds(trials[0].Cycle), Seconds(trials[^1].Cycle), Seconds(interval),
-                Number(original.Cycle), Seconds(trial.Cycle), Number(original.Volume), CsvDelay(original.Delay), CsvDelay(candidate?.Delay),
-                CsvDelayChange(original.Delay, candidate?.Delay), original.Los ?? "", candidate?.Los ?? "", CycleTrialStatus(trial, best), Number(limit) };
-            foreach (var before in original.Approaches)
-            {
-                var after = candidate?.Approaches.Single(a => a.Direction == before.Direction);
-                var individual = individuals.ContainsKey(before.Direction);
-                row.AddRange([Number(before.Volume), CsvDelay(before.Delay), CsvDelay(after?.Delay), CsvDelayChange(before.Delay, after?.Delay),
-                    after?.Los ?? "", Number(CycleApproachLimit(before.Direction, limit, individuals)),
-                    individual ? "개별" : limit.HasValue ? "공통" : "미설정"]);
-            }
-            for (var i = 0; i < input.Stages.Count; i++)
-            {
-                var stage = input.Stages[i];
-                row.AddRange([Number(stage.Green), Number(comparable ? trial.Timing.Input.Stages[i].Green : null),
-                    Number(stage.MinimumGreen), Number(stage.Yellow), Number(stage.AllRed)]);
-            }
-            yield return row.ToArray();
-        }
-    }
-
-    private static string CompareLos(string? before, string? after) =>
-        before == after ? before ?? "—" : $"{before ?? "—"} → {after ?? "—"}";
-
-    private static string DisplayDifference(double? before, double? after)
-    {
-        if (before is not double from || after is not double to) return "—";
-        if (from == to) return double.IsFinite(from) ? Display(0) : "—";
-        if (double.IsPositiveInfinity(from)) return "감소";
-        if (double.IsPositiveInfinity(to)) return "증가";
-        var magnitude = Display(Math.Abs(to - from));
-        return magnitude == Display(0) ? magnitude : (to > from ? "+" : "−") + magnitude;
-    }
-
-    internal void Open(string? requested = null)
-    {
-        using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
-        if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
-        var file = requested ?? dialog.FileName;
-        Guard(() =>
-        {
-            if (DiamondFiles.ReadSinglePointSignalDraft(file) is { } draft)
-            {
-                if (!ConfirmLeave()) return;
-                LoadInput(draft, null);
-                SetStatus($"{Path.GetFileName(file)} · 1점 교차형 기본정보 가져오기 완료. 접근로·교통량·현시를 입력하세요.");
-                return;
-            }
-            if (!SignalFiles.IsSignal(file)) { windows.Start(file); return; }
-            var input = SignalFiles.Read(file);
-            if (!ConfirmLeave()) return;
-            var imported = !HighwayFiles.IsProjectPath(file);
-            LoadInput(input, imported ? null : file);
-            RecentFiles.Add(file);
-            if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
-                SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
-            else if (imported)
-                SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khcm26으로 저장할 수 있습니다."}");
-        });
-    }
-    private bool Save(bool saveAs = false)
-    {
-        var location = path;
-        // The tab and the file are named after the intersection (user decision 2026-12-01): the first save suggests
-        // 교차로명, and after 교차로명 changes the next save writes a file of the new name beside the old one, which is kept.
-        var intersection = string.Concat(name.Text.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        if (location is null || saveAs)
-        {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26", FileName = intersection };
-            if (location is not null) dialog.InitialDirectory = Path.GetDirectoryName(location);
-            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
-            location = dialog.FileName;
-        }
-        else if (intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
-        {
-            var renamed = Path.Combine(Path.GetDirectoryName(location) ?? "", intersection + ".khcm26");
-            if (File.Exists(renamed) && AppMessage.Show(this, $"같은 이름의 파일이 있습니다. 덮어쓸까요?\n{renamed}", "저장",
-                    MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return false;
-            location = renamed;
-        }
-        return Guard(() =>
-        {
-            var input = ReadInput();
-            SignalFiles.Write(location, input);
-            if (fiveLegTemplate is null)
-            {
-                foreach (var approach in input.Approaches.Where(a => a.UnassignedInitialQueue is null))
-                    unassignedQueues.Remove(approach.Direction);
-            }
-            else
-            {
-                foreach (var (leg, approach) in fiveLegTemplate.FiveLegGeometry!.Legs.Zip(input.Approaches)
-                    .Where(pair => pair.Second.UnassignedInitialQueue is null))
-                    unassignedQueues.Remove(leg.Direction);
-            }
-            var queueNote = fiveLegTemplate is null ? queueImportNote : fiveQueueImportNote;
-            if (queueNote is not null)
-            {
-                queueNote.Text = QueueImportMessage(input);
-                queueNote.Visible = queueNote.Text.Length > 0;
-            }
-            path = location;
-            RecentFiles.Add(location);
-            dirty = false;
-            SetStatus("저장 완료");
-        });
-    }
-    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
-        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
-    {
-        DialogResult.Yes => Save(),
-        DialogResult.No => true,
-        _ => false,
-    };
-
-    private void Export()
-    {
-        if (csv is not { } rows) return;
-        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        Guard(() =>
-        {
-            WriteCsv(dialog.FileName, rows);
-            SetStatus("결과 CSV 저장 완료");
-        });
-    }
-
-    internal AnalysisSheet? BuildAnalysisSheet() => explainedInput is { } input && explainedResult is { } result && sheetExport.Enabled
-        ? SignalAnalysisSheet.Build(input, result, ApproachName, TabOrder) : null;
-
-    private void RunBatch()
-    {
-        using var dialog = new FolderBrowserDialog { Description = "분석할 신호교차로 파일(.khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
-        if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var count = SignalBatch.Files(dialog.SelectedPath).Count;
-        if (count == 0)
-        {
-            AppMessage.Show(this, "이 폴더에 신호교차로 파일(.khcm26, .khcs)이 없습니다.", "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-        Guard(() =>
-        {
-            UseWaitCursor = true;
-            try
-            {
-                var (items, output) = SignalBatch.Run(dialog.SelectedPath, progress: (i, n, name) =>
-                {
-                    SetStatus($"일괄 분석 {i}/{n} · {name}");
-                    Application.DoEvents();
-                });
-                var failed = items.Where(item => item.Error is not null).ToArray();
-                // The files join the result list at the right; a click opens one as a tab (user decision 2026-12-01).
-                (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
-                    .Where(item => item.Result is not null).Select(item => (item.File,
-                        item.Input?.Name is { Length: > 0 } title ? title : Path.GetFileNameWithoutExtension(item.File), item.Result!.Los,
-                        new[] { ("교통량 (대/시)", Volume(item.Result.Volume)), ("평균접근지체 (초/대)", Display(item.Result.Delay)) })));
-                var message = $"{items.Count}개 파일을 분석했습니다.\n결과: {output}" +
-                    (failed.Length > 0 ? $"\n\n분석하지 못한 파일 {failed.Length}개:\n" + string.Join("\n", failed.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
-                SetStatus($"일괄 분석 완료 · {items.Count - failed.Length}/{items.Count}");
-                if (AppMessage.Show(this, message + "\n\n결과 폴더를 열까요?", "일괄 분석", MessageBoxButtons.YesNo,
-                        failed.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information) == DialogResult.Yes)
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(output) { UseShellExecute = true });
-            }
-            finally { UseWaitCursor = false; }
-        });
     }
 
     private void ExportSheet()
