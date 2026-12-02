@@ -234,6 +234,17 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         // Tables as wide as the page: headings wrap instead of the tables running off the right edge (user request 2026-11-30).
         resultLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Controls = { resultLayout } };
+        void FitResults()
+        {
+            // Use the page viewport, even when the scroll panel is widened to hide its native bar.
+            var width = Math.Max(1, resultPage.ClientSize.Width - scroll.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
+            var limit = new Size(width, 0);
+            if (resultLayout.MaximumSize == limit) return;
+            resultLayout.MaximumSize = limit;
+            resultLayout.MinimumSize = limit;
+        }
+        resultPage.ClientSizeChanged += (_, _) => FitResults();
+        resultPage.VisibleChanged += (_, _) => { if (resultPage.Visible) FitResults(); };
         resultPage.Controls.Add(scroll);
         tabs.TabPages.AddRange([inputPage, lanePage, phasePage, trafficPage, resultPage]);
         var bar = new StatusStrip { Dock = DockStyle.Fill };

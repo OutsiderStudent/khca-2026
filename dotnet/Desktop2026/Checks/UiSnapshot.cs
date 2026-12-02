@@ -16,6 +16,7 @@ internal static class UiSnapshot
     {
         if (args.Length < 2 || args[0] != "--ui-snapshot") return false;
         var folder = Path.GetFullPath(args[1]);
+        var tool = args.ElementAtOrDefault(2);
         Directory.CreateDirectory(folder);
         var logPath = Path.Combine(folder, "log.txt");
         // An unhandled UI exception would open a dialog this run cannot close; record it and carry on.
@@ -47,7 +48,7 @@ internal static class UiSnapshot
         {
             try
             {
-                await Capture(workspace, folder, log);
+                await Capture(workspace, folder, log, tool);
             }
             catch (Exception error)
             {
@@ -61,8 +62,10 @@ internal static class UiSnapshot
         return true;
     }
 
-    private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log)
+    private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool)
     {
+        var targets = workspace.SnapshotTargets().Where(target => tool is null || target.Name == tool).ToArray();
+        if (targets.Length == 0) throw new ArgumentException($"캡처할 분석 도구를 확인하세요. {tool}");
         log.AppendLine($"DPI {workspace.DeviceDpi}, 화면 {Screen.PrimaryScreen?.Bounds.Size}, 글꼴 {workspace.Font.Name} {workspace.Font.SizeInPoints}pt");
         var index = 0;
         foreach (var size in Sizes)
@@ -72,7 +75,7 @@ internal static class UiSnapshot
             workspace.Size = size;
             await Task.Delay(1200);
             Save(workspace, folder, $"{index++:00}-start-{size.Width}", log);
-            foreach (var (title, name, open) in workspace.SnapshotTargets())
+            foreach (var (title, name, open) in targets)
             {
                 open();
                 await Task.Delay(1100);
