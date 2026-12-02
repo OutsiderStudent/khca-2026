@@ -62,10 +62,11 @@ internal static class SignalAnalysisSheet
         blocks.Add(CapacityTable(approaches));
         blocks.Add(new SheetNote("용량 c = s × g / C (식 8-2), 포화도 X = v / c. 균일지체 dU는 식 8-5를 적용합니다."));
         // 이동류별 표 (user decision 2026-12-01: 편람 〈분석과정〉처럼 이동류마다 직진환산계수와 용량·포화도·지체).
-        blocks.Add(new SheetHeading("4.2 이동류별 직진환산계수, 용량, 포화도", 1));
+        blocks.Add(new SheetHeading("4.2 이동류별 직진환산계수, 용량, 포화도, 균일지체", 1));
         blocks.Add(MovementCapacityTable(approaches));
         blocks.Add(new SheetNote("좌회전 직진환산계수 E_L은 좌회전 곡선반경(없으면 대향진출로 차로 수와 차로 위치)으로 정합니다. " +
-            "방향별 용량이 산정되지 않은 공용 차로군은 차로군 용량을 이동류 수요 비율로 나누어 표시합니다."));
+            "방향별 용량이 산정되지 않은 공용 차로군은 차로군 용량을 이동류 수요 비율로 나누어 표시합니다. " +
+            "잠재용량은 비보호 좌회전의 차로·녹색 보정 전 값(식 8-18)이며, 이동류별 균일지체를 산정하지 않은 칸은 비워 둡니다."));
         if (RightTable(approaches) is { } right)
         {
             blocks.Add(new SheetHeading("4.3 우회전 이동류", 1));
@@ -283,7 +284,8 @@ internal static class SignalAnalysisSheet
         var rows = new List<IReadOnlyList<SheetCell>>
         {
             new List<SheetCell> { "접근로", "이동류", "수요 v\n(승용차/시)", "직진환산계수\nE", "직진환산 수요\nv×E", "차로군",
-                "용량 c\n(승용차/시)", "포화도\nX", "평균접근지체 d\n(초/대)" },
+                "잠재용량\n(승용차/시)", "용량 c\n(승용차/시)", "포화도\nX",
+                "균일지체 dU\n(초/대)", "평균접근지체 d\n(초/대)" },
         };
         foreach (var (approach, input, name) in approaches)
             foreach (var turn in new[] { SignalTurn.Left, SignalTurn.Through, SignalTurn.Right, SignalTurn.UTurn })
@@ -307,9 +309,11 @@ internal static class SignalAnalysisSheet
                     var weighted = groups.Where(group => group.Demand > 0).ToArray();
                     delay = weighted.Length == 0 ? null : weighted.Sum(group => group.Delay * group.Demand) / weighted.Sum(group => group.Demand);
                 }
+                var details = SignalAnalysis.ReadMovementDetails(approach, turn);
                 rows.Add([name, TurnName(turn), Number(demand), factor is double e ? Number(e, "0.00") : "—",
                     factor is double f ? Number(demand * f) : "—", string.Join(", ", groups.Select(group => GroupLabel(approach, group))),
-                    capacity is double c ? Number(c) : "—", capacity is double cap && cap > 0 ? Number(demand / cap, "0.00") : "—",
+                    Number(details.PotentialCapacity), capacity is double c ? Number(c) : "—",
+                    capacity is double cap && cap > 0 ? Number(demand / cap, "0.00") : "—", Number(details.UniformDelay),
                     delay is double d ? Number(d) : "—"]);
             }
         return new SheetTable(rows, 1);

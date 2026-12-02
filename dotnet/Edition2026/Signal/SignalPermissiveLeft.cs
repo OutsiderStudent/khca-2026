@@ -1,7 +1,11 @@
 namespace Khcm.Edition2026;
 
 public sealed record SignalPermissiveLeftResult(double OpposingDemand, int OpposingLanes, double QueueClearance,
-    double CriticalGap, double EffectiveGreen, double SaturationFlow, double Capacity, SignalCombinedLeftResult? Combined = null);
+    double CriticalGap, double EffectiveGreen, double SaturationFlow, double Capacity, SignalCombinedLeftResult? Combined = null)
+{
+    // Gap-acceptance capacity before lane saturation and effective green corrections (equation 8-18).
+    public double? PotentialCapacity { get; init; }
+}
 public sealed record SignalLeftMovement(string Name, double AnalysisCycle, double EffectiveGreen, double Demand,
     double Capacity, double UniformDelay)
 {
@@ -195,7 +199,7 @@ public static partial class SignalAnalysis
         var capacity = saturation * effective / input.Cycle;
         var combined = approach.CombinedLeft && turn == SignalTurn.Left
             ? CalculateCombinedLeft(input, approach, effective, capacity, compareKhcsBeta, laneAllocation) : null;
-        return new(demand, laneCount, clearance, criticalGap, effective, saturation, capacity, combined);
+        return new(demand, laneCount, clearance, criticalGap, effective, saturation, capacity, combined) { PotentialCapacity = gapCapacity };
     }
 
     private static SignalUTurnMovement[] CombinedUTurnMovements(SignalInput input, SignalApproach approach,

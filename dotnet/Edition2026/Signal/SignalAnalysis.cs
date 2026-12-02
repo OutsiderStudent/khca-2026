@@ -166,6 +166,8 @@ public sealed record SignalApproachResult(SignalDirection Direction, string Name
     internal SignalFiveLegGeometry.BetaThroughSupply? BetaBranchSupply { get; init; }
     public IReadOnlyList<SignalUTurnMovement>? UngroupedUTurnMovements { get; init; }
 }
+public readonly record struct SignalMovementDetails(double? PotentialCapacity, double? UniformDelay);
+
 public sealed record SignalFileMovementResult(int ApproachId, string Code, double Demand, double Capacity, double Delay);
 public sealed record SignalResult(double Volume, double Cycle, double? Delay, string? Los, IReadOnlyList<SignalApproachResult> Approaches)
 {
@@ -3183,6 +3185,29 @@ public static partial class SignalAnalysis
     }
 
     // For the analysis sheet: the left-turn through-equivalent factor E_L (표 8-6) the calculation uses for a lane.
+    // Report values already calculated by the engine. A shared group without a directional uniform delay
+    // cannot be split using demand ratios: its group delay is not a movement delay.
+    public static SignalMovementDetails ReadMovementDetails(SignalApproachResult approach, SignalTurn turn)
+    {
+        var potential = turn == SignalTurn.Left ? approach.PermissiveLeft?.PotentialCapacity : null;
+        var parts = new List<(double Demand, double Delay)>();
+        foreach (var group in approach.Groups.Where(item => item.Turns.HasFlag(turn)))
+        {
+            var right = (group.RightTurn?.Movements ?? []).Where(item => item.Turn == turn).ToArray();
+            var uTurns = (group.UTurnMovements ?? []).Where(item => item.Turn == turn).ToArray();
+            if (right.Length > 0) parts.AddRange(right.Select(item => (item.Demand, item.UniformDelay)));
+            else if (uTurns.Length > 0) parts.AddRange(uTurns.Select(item => (item.Demand, item.UniformDelay)));
+            else if (group.Turns == turn) parts.Add((group.Demand, group.UniformDelay));
+            else if (group.Demand > 0) return new(potential, null);
+        }
+        if (turn == SignalTurn.UTurn && parts.Count == 0)
+            parts.AddRange((approach.UngroupedUTurnMovements ?? []).Where(item => item.Turn == turn)
+                .Select(item => (item.Demand, item.UniformDelay)));
+        var demand = parts.Sum(item => item.Demand);
+        return new(potential, demand > 0 ? parts.Sum(item => item.Demand * item.Delay) / demand :
+            parts.Count == 1 ? parts[0].Delay : null);
+    }
+
     public static double LeftTurnEquivalent(SignalApproach approach, int laneIndex) => LeftEquivalent(approach, laneIndex);
 
     private static double LeftEquivalent(SignalApproach approach, int laneIndex) =>
