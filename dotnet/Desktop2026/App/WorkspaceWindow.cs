@@ -1,6 +1,6 @@
 namespace Khcm.Desktop;
 
-internal sealed class WorkspaceWindow : Form
+internal sealed class WorkspaceWindow : Form, IMessageFilter
 {
     private readonly NavigationTree navigation = new()
     {
@@ -298,6 +298,7 @@ internal sealed class WorkspaceWindow : Form
             UpdateFlow.CheckOnStartup(this);
         };
         UpdateSidebar();
+        Application.AddMessageFilter(this);
     }
 
     // A list button can be the one being clicked when its own file is opened, so rebuild after the click returns.
@@ -547,29 +548,50 @@ internal sealed class WorkspaceWindow : Form
         control.Parent?.Controls.Remove(control);
     }
 
+    bool IMessageFilter.PreFilterMessage(ref Message message)
+    {
+        const int keyDown = 0x0100;
+        if (message.Msg != keyDown || (Keys)message.WParam.ToInt32() is not (Keys.PageUp or Keys.PageDown) ||
+            Control.ModifierKeys != Keys.Control)
+            return false;
+
+        // Reserve the workspace shortcut before an input grid or editor handles Page Up or Page Down.
+        var target = Control.FromChildHandle(message.HWnd);
+        return (target == this || Contains(target)) &&
+            MoveToAdjacentDocument(Keys.Control | (Keys)message.WParam.ToInt32());
+    }
+
+    private bool MoveToAdjacentDocument(Keys keyData)
+    {
+        if (keyData is not ((Keys.Control | Keys.PageUp) or (Keys.Control | Keys.PageDown)) ||
+            ActiveAnalysis is not { } from || DocumentsOf(from.GetType()) is not { Count: > 1 } documentsForTool)
+            return false;
+
+        var step = keyData == (Keys.Control | Keys.PageUp) ? -1 : 1;
+        ShowAnalysis(documentsForTool[(documentsForTool.IndexOf(from) + step + documentsForTool.Count) % documentsForTool.Count]);
+        return true;
+    }
+
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (ActiveAnalysis is UnsignalizedWindow { ContainsFocus: false } junction && junction.HandleShortcut(keyData))
             return true;
-        // Tabs: Ctrl+W closes the current one, Ctrl+Tab and Ctrl+Shift+Tab move between the tool's tabs.
+        if (MoveToAdjacentDocument(keyData)) return true;
+        // Ctrl+W closes the current document. Ctrl+Tab and Ctrl+Shift+Tab are for inner tabs.
         if (keyData == (Keys.Control | Keys.W) && ActiveAnalysis is { } closing)
         {
             CloseDocument(closing);
             return true;
         }
-        if (keyData is (Keys.Control | Keys.Tab) or (Keys.Control | Keys.Shift | Keys.Tab) && ActiveAnalysis is { } from &&
-            DocumentsOf(from.GetType()) is { Count: > 1 } siblings)
+        if (keyData is (Keys.Control | Keys.Tab) or (Keys.Control | Keys.Shift | Keys.Tab) && ActiveAnalysis is { } from)
         {
             var step = keyData.HasFlag(Keys.Shift) ? -1 : 1;
-            // Inner analysis tabs own the shortcut when a control inside them has focus.
             for (var control = Control.FromChildHandle(msg.HWnd); control is not null && control != from; control = control.Parent)
             {
                 if (control is not TabControl { TabCount: > 1 } tabs || !from.Contains(tabs)) continue;
                 tabs.SelectedIndex = (tabs.SelectedIndex + step + tabs.TabCount) % tabs.TabCount;
                 return true;
             }
-            ShowAnalysis(siblings[(siblings.IndexOf(from) + step + siblings.Count) % siblings.Count]);
-            return true;
         }
         if (keyData == Keys.F5 && ActiveAnalysis is { ContainsFocus: false } analysis &&
             chrome[analysis].Toolbar?.Items.Cast<ToolStripItem>().FirstOrDefault(item =>
@@ -1062,6 +1084,7 @@ internal sealed class WorkspaceWindow : Form
     {
         if (disposing)
         {
+            Application.RemoveMessageFilter(this);
             navigationMotion.Dispose();
             navigationBold?.Dispose();
             navigationGroup?.Dispose();

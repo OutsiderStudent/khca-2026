@@ -629,9 +629,24 @@ internal static class SignalPhaseCheck
             var tabs = Descendants(fromShortcut).OfType<TabControl>().First(tab => tab.TabCount > 1);
             var selected = tabs.SelectedIndex;
             var message = Message.Create(tabs.Handle, 0, IntPtr.Zero, IntPtr.Zero);
-            typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!.Invoke(workspace, [message, Keys.Control | Keys.Tab]);
+            var processKey = typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!;
+            processKey.Invoke(workspace, [message, Keys.Control | Keys.Tab]);
             check(workspace.ActiveAnalysis == fromShortcut && tabs.SelectedIndex == (selected + 1) % tabs.TabCount,
-                "Ctrl+Tab: 분석 창 내부 탭에 우선 전달");
+                "Ctrl+Tab: 분석 창 내부 탭 이동");
+
+            var selectedAfterTab = tabs.SelectedIndex;
+            processKey.Invoke(workspace, [message, Keys.Control | Keys.PageUp]);
+            check(workspace.ActiveAnalysis == opened && tabs.SelectedIndex == selectedAfterTab,
+                "Ctrl+Page Up: 내부 탭에서 이전 문서 탭으로 이동");
+            var workspaceMessage = Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero);
+            processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.PageDown]);
+            check(workspace.ActiveAnalysis == fromShortcut, "Ctrl+Page Down: 다음 문서 탭으로 이동");
+            processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.PageDown]);
+            check(workspace.ActiveAnalysis == fresh, "Ctrl+Page Down: 마지막 문서에서 첫 문서로 이동");
+            processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.Tab]);
+            check(workspace.ActiveAnalysis == fresh, "Ctrl+Tab: 문서 탭 선택 유지");
+            processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.PageUp]);
+            check(workspace.ActiveAnalysis == fromShortcut, "Ctrl+Page Up: 첫 문서에서 마지막 문서로 이동");
 
             fromShortcut.Close();
             opened.Close();
