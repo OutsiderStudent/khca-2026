@@ -23,7 +23,8 @@ internal sealed partial class SignalWindow
         grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(row => row.Tag is int tag && tag == id);
 
     // Called at the end of ShowFiveLegInput with the pages it built.
-    private void ArrangeFiveLegPages(TabControl sections, SignalFiveLegGeometry geometry, FlowLayoutPanel lanesBar, Button removeApproach, Action<int, int> markLane)
+    private void ArrangeFiveLegPages(TabControl sections, SignalFiveLegGeometry geometry, FlowLayoutPanel lanesBar,
+        Button removeApproach, Button editBranchQueue, Action<int, int> markLane, Action<int, int> changeCount)
     {
         TabPage Page(string text) => sections.TabPages.Cast<TabPage>().First(page => page.Text == text);
         Control[] Take(TabPage page)
@@ -60,12 +61,16 @@ internal sealed partial class SignalWindow
         BindFive(roadFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
         BindFive(roadFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
         BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true);
+        BindFive(roadFields, "우회전 부가차로 초기대기 (대)", () => fiveRoads, 18, true);
         BindFive(roadFields, "횡단보도 길이 (m)", () => fiveRoads, FiveCrosswalkColumn, true);
         var strip = new LaneRoadStrip { Margin = new Padding(0, 0, 0, 6) };
         strip.LaneClicked += index => { if (FiveLegTab(fiveLegTabs) is int id) markLane(id, index); };
         fiveLanes.Visible = false;
         foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) laneEditor.RowStyles.Add(row);
-        laneEditor.Controls.Add(strip);
+        var laneCount = new LaneCountEditor(strip,
+            () => { if (FiveLegTab(fiveLegTabs) is int id) changeCount(id, -1); },
+            () => { if (FiveLegTab(fiveLegTabs) is int id) changeCount(id, 1); });
+        laneEditor.Controls.Add(laneCount);
         laneEditor.Controls.Add(lanesBar);
         if (fiveQueueImportNote is not null) laneEditor.Controls.Add(fiveQueueImportNote);
         laneEditor.Controls.Add(fiveLanes);
@@ -86,6 +91,7 @@ internal sealed partial class SignalWindow
                 var road = LegRow(fiveRoads, id);
                 removeApproach.Enabled = road is not null && FiveClock(road) is >= 0 and var clock &&
                     CanRemoveFiveApproach(SignalFiveLegGeometry.DirectionAt(clock));
+                removeApproach.Visible = removeApproach.Enabled;
                 var rows = fiveLanes.Rows.Cast<DataGridViewRow>().ToArray();
                 foreach (var row in rows.Where(row => row.Tag is int tag && tag == id && !row.Visible)) row.Visible = true;
                 if (fiveLanes.CurrentRow is { } current && !(current.Tag is int tag && tag == id))
@@ -93,8 +99,12 @@ internal sealed partial class SignalWindow
                 foreach (var row in rows.Where(row => !(row.Tag is int t && t == id) && row.Visible && row != fiveLanes.CurrentRow)) row.Visible = false;
                 var visibleRows = rows.Where(row => Equals(row.Tag, id)).ToArray();
                 strip.SetLanes(visibleRows.Select(FiveLaneTurn).ToArray(), Array.IndexOf(visibleRows, fiveLanes.CurrentRow), page.Text,
-                    visibleRows, FiveLaneQueueColumn, 3, SpecialAllowsFiveLaneColumn(FiveLaneQueueColumn));
+                    visibleRows, FiveLaneQueueColumn, 3);
                 strip.Visible = visibleRows.Length > 0;
+                laneCount.SetCount(visibleRows.Length, minimum: 1);
+                editBranchQueue.Visible = fiveLanes.CurrentRow is { } currentLane && Equals(currentLane.Tag, id) &&
+                    (currentLane.Cells[FiveBranchQueueColumn].Tag is SignalBranchQueue ||
+                    FiveLaneTurn(currentLane) == SignalTurn.Through && (currentLane.Cells[4].Value is true || currentLane.Cells[5].Value is true));
                 RefreshFiveFields(id, lanePage: true);
                 fiveSketch.Invalidate();
             }
@@ -153,7 +163,6 @@ internal sealed partial class SignalWindow
         BindFive(operation, "우회전 통행 방법", () => fiveRoads, 11, false);
         BindFive(operation, "우회전 보행녹색 시작 (초)", () => fiveRoads, 7, false);
         BindFive(operation, "우회전 보행녹색 지속시간 (초)", () => fiveRoads, 8, false);
-        BindFive(operation, "우회전 부가차로 초기대기 (대)", () => fiveRoads, 18, false);
         BindFive(operation, "KHCS 우회전 녹색 (초)", () => fiveRoads, 12, false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
         foreach (var note in traffic.OfType<Label>()) trafficEditor.Controls.Add(WrappedNote(note.Text));

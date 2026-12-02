@@ -18,6 +18,7 @@ internal sealed partial class SignalWindow
     private readonly TableLayoutPanel laneEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
     private readonly TableLayoutPanel trafficEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
     private readonly DataGridView volumeMatrix = Grid();
+    private LaneCountEditor? laneCountEditor;
     private readonly List<BoundField> boundFields = [];
     private bool syncingDirections, rebuildingDirectionTabs;
 
@@ -48,7 +49,13 @@ internal sealed partial class SignalWindow
         for (var i = 0; i < 7; i++) laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         lanes.Visible = false;
         laneStrip.LaneClicked += OpenStripLane;
-        laneEditor.Controls.Add(laneStrip);
+        laneCountEditor = new(laneStrip, DecreaseLaneCount, () =>
+        {
+            if (LaneTabDirection is not { } direction || !lanes.EndEdit()) return;
+            addDirection.SelectedIndex = (int)direction;
+            AddLane();
+        });
+        laneEditor.Controls.Add(laneCountEditor);
         laneEditor.Controls.Add(actions);
         laneEditor.Controls.Add(queueImportNote);
         laneEditor.Controls.Add(lanes);
@@ -59,6 +66,7 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "대향진출로 차로 수 (차로)", d => traffic[9, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 부가차로 길이 (m)", d => rightTraffic[5, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
+        Bind(geometryFields, "우회전 부가차로 초기대기 (대)", d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
         Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true);
         Bind(geometryFields, "진출 가속차로 길이 (m)", d => rightTraffic[ExitAccelerationColumn, (int)d], lanePage: true);
@@ -121,7 +129,6 @@ internal sealed partial class SignalWindow
         Bind(operation, "우회전 운영", d => rightTraffic[RightModeColumn, (int)d], lanePage: false);
         Bind(operation, "우회전 보행녹색 시작 (초)", d => rightTraffic[3, (int)d], lanePage: false);
         Bind(operation, "우회전 보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: false);
-        Bind(operation, "우회전 부가차로 초기대기 (대)", d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: false);
         Bind(operation, "KHCS 우회전 녹색 (초)", d => rightTraffic[KhcsRightGreenColumn, (int)d], lanePage: false);
         Bind(operation, "유턴 허용 신호", d => uTurnTraffic[UTurnModeColumn, (int)d], lanePage: false);
         Bind(operation, "유턴 보행녹색 시작 (초)", d => uTurnTraffic[4, (int)d], lanePage: false);
@@ -138,6 +145,17 @@ internal sealed partial class SignalWindow
             else if (tabs.SelectedTab == lanePage) ShowLaneDirection();
         };
         return HostDirectionEditor(trafficDirections, trafficEditor);
+    }
+
+    private void DecreaseLaneCount()
+    {
+        if (LaneTabDirection is not { } direction || !lanes.EndEdit()) return;
+        var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ToArray();
+        if (rows.Length == 0) return;
+        // A zero-lane approach remains available for editing, as it is in a new analysis.
+        if (rows.Length == 1) emptyLegs.Add(direction);
+        lanes.Rows.Remove(rows[^1]);
+        Changed();
     }
 
     // WinForms may hide the first native TabPage without raising a selection change when the same tab is reused

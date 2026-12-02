@@ -427,8 +427,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         addDirection.SelectedIndex = 0;
         var actions = Bar();
         actions.Controls.Add(addDirection);
-        Button(actions, "차로 추가", AddLane);
-        Button(actions, "선택 차로 삭제", RemoveLane);
         Button(actions, "노면표시 일괄 수정", () =>
         {
             if ((lanes.CurrentRow?.Tag as SignalDirection? ?? (SignalDirection)addDirection.SelectedIndex) is var direction)
@@ -462,8 +460,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => direction.HasValue && Equals(row.Tag, direction.Value)).ToArray();
         laneStrip.SetLanes(rows.Select(row => Turn(row, 2)).ToArray(), Array.IndexOf(rows, lanes.CurrentRow),
             direction.HasValue ? SignalDrawingMap.DirectionLabel(direction.Value) : "",
-            rows, 4, 3, SpecialAllowsLaneColumn(4), ThroughQueueColumn);
+            rows, 4, 3, ThroughQueueColumn);
         laneStrip.Visible = rows.Length > 0;
+        laneCountEditor?.SetCount(rows.Length, minimum: 0, available: direction.HasValue);
     }
 
     // A lane of the road strip: its marking picker (after the click, the strip is redrawn).

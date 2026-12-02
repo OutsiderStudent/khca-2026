@@ -77,7 +77,7 @@ internal static class SignalPhaseCheck
             var arrivalAfter = Editor("녹색신호 도착률").Enabled;
             specialChecks["녹색신호 도착률"].Checked = false;
             Pump();
-            Check(specialChecks.Count == 9 && specialChecks.Values.All(c => !c.Checked || c.Tag is "녹색신호 도착률") && !arrivalBefore && arrivalAfter && !Editor("녹색신호 도착률").Enabled,
+            Check(specialChecks.Count == 7 && specialChecks.Values.All(c => !c.Checked || c.Tag is "녹색신호 도착률") && !arrivalBefore && arrivalAfter && !Editor("녹색신호 도착률").Enabled,
                 $"특수 입력 {specialChecks.Count}개 · 도착률 입력 꺼짐 {!arrivalBefore} → 체크 후 켜짐 {arrivalAfter} → 해제 후 꺼짐 {!Editor("녹색신호 도착률").Enabled}");
             tabs.SelectedTab = Field<TabPage>("inputPage");
             Pump();
@@ -232,6 +232,21 @@ internal static class SignalPhaseCheck
             var removeLeg = Descendants(legPages.SelectedTab!).OfType<Button>().Single(button => button.Text == "접근로 삭제");
             Check(removeLeg.Visible && removeLeg.Enabled && sebPlan.ApproachCanRemove?.Invoke(sebDirection) == true,
                 "대각선 접근로 탭과 도면에서 접근로 삭제 사용 가능");
+            var legStepper = Descendants(legPages.SelectedTab!).OfType<LaneCountEditor>().Single();
+            var legMinus = Descendants(legStepper).OfType<Button>().Single(button => button.AccessibleName == "차로 수 줄이기");
+            var legPlus = Descendants(legStepper).OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
+            var singleLaneIsMinimum = !legMinus.Enabled;
+            var fifthQueue = Descendants(legStepper).OfType<TextBox>().Single(box => box.AccessibleName == "1차로 초기대기차량 (대)");
+            fifthQueue.Text = "5";
+            Check(fifthQueue.Enabled && Cell(fiveLaneGrid.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, sebLeg.Id)), 7) == "5",
+                "5지 차로에서 특수 입력 설정 없이 초기대기 직접 편집");
+            legPlus.PerformClick();
+            Pump();
+            var twoLanes = SebLanes() == 2 && legMinus.Enabled;
+            legMinus.PerformClick();
+            Pump();
+            Check(singleLaneIsMinimum && twoLanes && SebLanes() == 1 && !legMinus.Enabled,
+                "5지 차로 수 스테퍼로 해당 접근로 편집 · 최소 한 차로 유지");
             removeLeg.PerformClick();
             Pump();
             var backToFour = (SignalInput)Call("ReadInput")!;
@@ -845,8 +860,23 @@ internal static class SignalPhaseCheck
             var queueField = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "1차로 초기대기차량 (대)");
             widthField.Text = "3.5";
             var laneGrid = (DataGridView)typeof(SignalWindow).GetField("lanes", Private)!.GetValue(signal)!;
-            check(widthField.Top > queueField.Top && !laneGrid.Visible && Convert.ToString(laneGrid[3, 0].Value) == "3.5",
-                "차로 그림 아래 초기대기·폭 입력 순서와 숨은 데이터 모델 연동");
+            queueField.Text = "4";
+            check(queueField.Enabled && widthField.Top > queueField.Top && !laneGrid.Visible &&
+                Convert.ToString(laneGrid[3, 0].Value) == "3.5" && Convert.ToString(laneGrid[4, 0].Value) == "4",
+                "차로 그림 아래 초기대기·폭을 바로 편집하고 데이터 모델에 반영");
+            var laneCount = Descendants(laneEdit).OfType<LaneCountEditor>().Single();
+            var plusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
+            var minusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 줄이기");
+            plusLane.PerformClick();
+            Pump();
+            var oneNewLane = laneGrid.Rows.Count == 2 && Descendants(laneCount).OfType<Label>()
+                .Any(label => label.AccessibleName == "현재 차로 수" && label.Text == "2");
+            minusLane.PerformClick();
+            Pump();
+            check(oneNewLane && laneGrid.Rows.Count == 1 && Convert.ToString(laneGrid[4, 0].Value) == "4" &&
+                (plusLane.PointToScreen(Point.Empty).X < strip.PointToScreen(Point.Empty).X ||
+                 plusLane.PointToScreen(Point.Empty).Y < strip.PointToScreen(Point.Empty).Y),
+                "4지 왼쪽 스테퍼가 바깥 차로를 추가·삭제하고 기존 차로 입력을 보존");
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();
@@ -886,8 +916,9 @@ internal static class SignalPhaseCheck
                 hours.DropDownHeight < hours.Items.Count * hours.ItemHeight,
                 "분석시간대 드롭다운은 여러 행을 표시하고 나머지 항목은 스크롤");
             hours.DroppedDown = false;
-            check(Enumerable.Range(0, 9).All(row => guide.GetControlFromPosition(1, row) is Label label &&
-                label.Text.Contains("때 켜세요.", StringComparison.Ordinal)), "특수 입력 9개 항목의 스위치 활성화 조건 안내");
+            check(guide.Controls.OfType<ToggleSwitch>().Count() == 7 && Enumerable.Range(0, 7).All(row =>
+                guide.GetControlFromPosition(1, row) is Label label && label.Text.Contains("때 켜세요.", StringComparison.Ordinal)),
+                "남은 특수 입력 7개에 켜는 조건을 표시");
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
                 .Invoke(signal, [SignalExamples.ManualIntersection(), null]);
             var run = workspace.SnapshotCommand("분석 실행");
@@ -903,7 +934,13 @@ internal static class SignalPhaseCheck
                 "좁은 창: 분석 실행 버튼과 신호교차로 핵심 결과가 화면 안에 표시");
 
             var exampleFile = Path.Combine(folder, "workspace-example3-improved.khcm26");
-            SignalFiles.Write(exampleFile, SignalExamples.ManualExample3(true));
+            var example = SignalExamples.ManualExample3(true);
+            SignalFiles.Write(exampleFile, example with
+            {
+                Approaches = example.Approaches.Select(approach => approach.Direction == SignalDirection.Southbound
+                    ? approach with { Lanes = [approach.Lanes[0] with { Queue = 4 }, .. approach.Lanes.Skip(1)] }
+                    : approach).ToArray(),
+            });
             context.ShowSignal(exampleFile);
             workspace.Size = new Size(1024, 740);
             Pump();
@@ -917,7 +954,8 @@ internal static class SignalPhaseCheck
             var originalHost = AutoHideScroll.LayoutHost(existingEditor).Parent;
             var stripForFile = Existing<LaneRoadStrip>("laneStrip");
             var initial = existingDirections.SelectedTab?.Text == "SB" && VisibleDirectionEditor(existingDirections, existingEditor) &&
-                stripForFile.Visible && stripForFile.Controls.OfType<TextBox>().Any(box => box.Visible);
+                stripForFile.Visible && stripForFile.Controls.OfType<TextBox>().Any(box => box.Visible && box.Enabled &&
+                    box.AccessibleName == "1차로 초기대기차량 (대)" && box.Text == "4");
             var editorKey = originalHost!.GetType().GetMethod("ProcessCmdKey", Private)!;
             var navigation = Message.Create(existingEditor.Handle, 0, IntPtr.Zero, IntPtr.Zero);
             editorKey.Invoke(originalHost, [navigation, Keys.Control | Keys.Tab]);
@@ -930,6 +968,13 @@ internal static class SignalPhaseCheck
                 AutoHideScroll.LayoutHost(existingEditor).Parent == originalHost;
             check(initial && advanced && reopenedAfterResize, $"기존 편람 예제 3 개선안 SB 차로 편집 · 열기 직후 {initial} · Ctrl+Tab으로 WB {advanced} · SB 복귀와 크기 변경 후 {reopenedAfterResize}");
             Save(workspace, folder, "workspace-example3-existing-sb");
+            existingDirections.SelectedTab = existingDirections.TabPages.Cast<TabPage>().Single(page => page.Text == "NB");
+            Pump();
+            var geometryInputs = Descendants(existingEditor).OfType<ReferenceField>().ToArray();
+            var bay = geometryInputs.Single(field => field.FullLabel == "우회전 부가차로 길이 (m)");
+            var island = geometryInputs.Single(field => field.FullLabel == "교통섬 대기공간 길이 (m)");
+            check(bay.EditorControl.Enabled && bay.EditorControl.Text == "35" && island.EditorControl.Enabled,
+                "기존 부가차로 길이를 유지하고 부가차로·교통섬을 접근로에서 바로 편집");
 
             context.ShowPedestrian();
             var pedestrian = workspace.ActiveAnalysis!;

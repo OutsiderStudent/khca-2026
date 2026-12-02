@@ -232,6 +232,14 @@ internal sealed partial class SignalWindow
             if (index < 0 || index >= existing.Length) return;
             if (existing.Length == 1) throw new InvalidDataException("접근로에 차로를 한 개 이상 유지하세요.");
             fiveLanes.Rows.Remove(existing[index]);
+            if (fiveGuidePaths is { } paths)
+            {
+                var number = index + 1;
+                var retained = paths.Where(path => path.Movement.From != id || path.Movement.FromLane != number)
+                    .Select(path => path.Movement.From == id && path.Movement.FromLane > number
+                        ? path with { Movement = path.Movement with { FromLane = path.Movement.FromLane - 1 } } : path).ToArray();
+                fiveGuidePaths = retained.Length > 0 ? retained : null;
+            }
             var remaining = LaneRows(id);
             for (var i = 0; i < remaining.Length; i++) remaining[i].Cells[1].Value = i + 1;
             Changed();
@@ -253,13 +261,8 @@ internal sealed partial class SignalWindow
         }
         var lanesBar = Bar();
         lanesBar.WrapContents = true;
-        Button(lanesBar, "차로 추가", () => Guard(() => { if (SelectedLeg() is int id) AddFiveLane(id); }));
-        Button(lanesBar, "선택 차로 삭제", () => Guard(() =>
-        {
-            if (SelectedLeg() is int id && fiveLanes.CurrentRow is { } row) RemoveFiveLane(id, Array.IndexOf(LaneRows(id), row));
-        }));
         Button(lanesBar, "노면표시 일괄 수정", () => Guard(() => { if (SelectedLeg() is int id) MarkFiveLane(id, 0, batch: true); }));
-        Button(lanesBar, "방향별 초기대기 편집", () => Guard(EditFiveBranchQueue));
+        var editBranchQueue = Button(lanesBar, "방향별 초기대기 편집", () => Guard(EditFiveBranchQueue));
         var removeApproach = Button(lanesBar, "접근로 삭제", () => Guard(() =>
         {
             if (SelectedLeg() is int id && LegRow(fiveRoads, id) is { } road && FiveClock(road) is >= 0 and var clock)
@@ -432,7 +435,12 @@ internal sealed partial class SignalWindow
                 if (row.Tag is SignalFileMovement move && move.To == LegId(road))
                     row.Cells[1].Value = $"갈래 {move.To} · {Cell(road, 2)}";
         };
-        ArrangeFiveLegPages(sections, geometry, lanesBar, removeApproach, (id, index) => Guard(() => MarkFiveLane(id, index, batch: false)));
+        ArrangeFiveLegPages(sections, geometry, lanesBar, removeApproach, editBranchQueue,
+            (id, index) => Guard(() => MarkFiveLane(id, index, batch: false)), (id, step) => Guard(() =>
+            {
+                if (step > 0) AddFiveLane(id);
+                else RemoveFiveLane(id, LaneRows(id).Length - 1);
+            }));
         RefreshFiveLegViews();
     }
 
