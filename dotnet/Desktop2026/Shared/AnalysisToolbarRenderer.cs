@@ -71,6 +71,9 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         strip.Stretch = true;
         strip.Dock = DockStyle.Fill;
         strip.Padding = new Padding(DesktopTheme.Px(strip, 12), 0, DesktopTheme.Px(strip, 10), 0);
+        var mainCommand = (strip.Renderer as AnalysisToolbarRenderer)?.Primary ??
+            strip.Items.OfType<ToolStripButton>().FirstOrDefault(item => item.Text == "분석 실행");
+        if (mainCommand is not null) mainCommand.Overflow = ToolStripItemOverflow.Never;
         if (!DesktopTheme.CustomColors) return;
         strip.BackColor = DesktopTheme.Surface;
         foreach (ToolStripItem item in strip.Items)
