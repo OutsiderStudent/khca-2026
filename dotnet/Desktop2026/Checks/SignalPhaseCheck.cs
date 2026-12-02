@@ -865,14 +865,29 @@ internal static class SignalPhaseCheck
                 Math.Abs((pedestrianSwitch.Top + pedestrianSwitch.Height / 2) - (explanation.Top + explanation.Height / 2)) <= 2,
                 "보행녹색 특수 입력을 켜면 행을 보라색으로 표시하고 세로 가운데 정렬");
             pedestrianSwitch.Checked = false;
-            var hours = (ComboBox)basic.First(field => field.FullLabel == "분석시간대").EditorControl;
+            var hourField = basic.First(field => field.FullLabel == "분석시간대");
+            var hours = (ComboBox)hourField.EditorControl;
             hours.Focus();
+            Pump();
+            check(ComboPreservesFrame(hours) && ComboPreservesFrame((ComboBox)speed.EditorControl),
+                "분석시간대 포커스 상태와 보행속도 기본 상태의 드롭다운 테두리 보존");
+            var height = hourField.RowStyles[1].Height;
+            hourField.RowStyles[1].Height = DesktopTheme.Px(hours, 23);
+            hourField.PerformLayout();
+            Pump();
+            check(hours.Height > hours.Parent!.ClientSize.Height - DesktopTheme.Px(hours, 6) && ComboPreservesFrame(hours),
+                "드롭다운 창이 테두리의 안쪽 높이보다 클 때도 테두리 보존");
+            hourField.RowStyles[1].Height = height;
+            hourField.PerformLayout();
+            Pump();
             hours.DroppedDown = true;
             Pump();
             check(hours.DroppedDown && hours.DropDownHeight >= 2 * hours.ItemHeight &&
                 hours.DropDownHeight < hours.Items.Count * hours.ItemHeight,
                 "분석시간대 드롭다운은 여러 행을 표시하고 나머지 항목은 스크롤");
             hours.DroppedDown = false;
+            check(Enumerable.Range(0, 9).All(row => guide.GetControlFromPosition(1, row) is Label label &&
+                label.Text.Contains("때 켜세요.", StringComparison.Ordinal)), "특수 입력 9개 항목의 스위치 활성화 조건 안내");
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
                 .Invoke(signal, [SignalExamples.ManualIntersection(), null]);
             var run = workspace.SnapshotCommand("분석 실행");
@@ -948,6 +963,16 @@ internal static class SignalPhaseCheck
                 fields.All(field => field.Label != "숨긴 값"), "범용 분석지: 탭 전환 없이 표시 예정 항목만 읽기");
         }
         finally { AppMessage.Automatic = automatic; }
+    }
+
+    private static bool ComboPreservesFrame(ComboBox combo)
+    {
+        if (combo.Parent is not { } frame || combo.Region is not { } clip) return false;
+        using var transform = new System.Drawing.Drawing2D.Matrix();
+        var inner = Rectangle.Inflate(frame.ClientRectangle, -DesktopTheme.Px(frame, 3), -DesktopTheme.Px(frame, 3));
+        var scans = clip.GetRegionScans(transform);
+        return scans.Length > 0 && clip.IsVisible(combo.Width / 2, combo.Height / 2) && scans.All(scan =>
+            scan.Top + combo.Top > inner.Top && scan.Bottom + combo.Top < inner.Bottom);
     }
 
     private static bool VisibleDirectionEditor(TabControl tabs, Control editor)

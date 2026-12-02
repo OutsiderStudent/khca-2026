@@ -78,7 +78,7 @@ internal static class DesktopTheme
         graphics.SmoothingMode = smoothing;
     }
 
-    private static GraphicsPath RoundedPath(RectangleF area, float radius)
+    internal static GraphicsPath RoundedPath(RectangleF area, float radius)
     {
         float d = Math.Min(radius * 2, Math.Min(area.Width, area.Height));
         var path = new GraphicsPath();

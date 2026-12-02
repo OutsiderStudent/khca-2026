@@ -812,23 +812,25 @@ internal sealed class SignalPlanSketch : Control
         var target = AddTarget(location) ?? hit?.Direction;
         if (target is not { } direction) return;
         var menu = new ContextMenuStrip();
-        var count = legs.FirstOrDefault(leg => leg.Direction == direction)?.Lanes.Length ?? 0;
+        var leg = legs.FirstOrDefault(item => item.Direction == direction);
+        var name = leg is null ? DirectionName(direction) : LegName(leg);
+        var count = leg?.Lanes.Length ?? 0;
         if (LaneAddRequested is not null)
         {
-            var add = menu.Items.Add($"{DirectionName(direction)} 차로 추가", null, (_, _) => LaneAddRequested?.Invoke(direction));
+            var add = menu.Items.Add($"{name} 차로 추가", null, (_, _) => LaneAddRequested?.Invoke(direction));
             add.Enabled = count < 8;
         }
         if (hit?.Lane is int lane && LaneRemoveRequested is not null)
-            menu.Items.Add($"이 차로 삭제 ({DirectionName(direction)} {lane + 1}차로)", null, (_, _) => LaneRemoveRequested?.Invoke(direction, lane));
+            menu.Items.Add($"이 차로 삭제 ({name} {lane + 1}차로)", null, (_, _) => LaneRemoveRequested?.Invoke(direction, lane));
         if (count > 0 && CrosswalkEditRequested is not null)
         {
             var length = Crosswalk?.Invoke(direction) ?? 0;
-            menu.Items.Add(length > 0 ? $"{DirectionName(direction)} 횡단보도 길이 수정 ({length:0.#} m)" : $"{DirectionName(direction)} 횡단보도 추가",
+            menu.Items.Add(length > 0 ? $"{name} 횡단보도 길이 수정 ({length:0.#} m)" : $"{name} 횡단보도 추가",
                 null, (_, _) => CrosswalkEditRequested?.Invoke(direction));
         }
         if (count > 0 && ApproachRemoveRequested is not null)
         {
-            var remove = menu.Items.Add($"{DirectionName(direction)} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
+            var remove = menu.Items.Add($"{name} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
             remove.Enabled = ApproachCanRemove?.Invoke(direction) != false;
         }
         DesktopTheme.Apply(menu);
