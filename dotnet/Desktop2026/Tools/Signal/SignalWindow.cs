@@ -346,6 +346,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 2, 8, 2) };
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var rowBackground = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Control;
         var descriptions = new List<Label>();
         var rowChecks = new List<CheckBox>();
         var switchFont = new Font(Font, FontStyle.Bold);
@@ -355,14 +356,14 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             var check = new ToggleSwitch
             {
                 Text = special.Input, AutoSize = true, Font = switchFont, Tag = special.Input, Anchor = AnchorStyles.Left,
-                Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8)), BackColor = Color.Transparent,
+                Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8)), BackColor = rowBackground,
             };
             specialChecks[special.Input] = check;
             rowChecks.Add(check);
             guide.Controls.Add(check);
             var description = new Label
             {
-                Text = special.When, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), BackColor = Color.Transparent,
+                Text = special.When, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), BackColor = rowBackground,
                 Anchor = AnchorStyles.Left,
                 Margin = new Padding(0, DesktopTheme.Px(guide, 8), 0, DesktopTheme.Px(guide, 8)),
             };
@@ -374,7 +375,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 SpecialToggled(special, check);
                 check.BackColor = description.BackColor = check.Checked
                     ? DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.ControlLight
-                    : Color.Transparent;
+                    : rowBackground;
                 guide.Invalidate();
             };
         }
