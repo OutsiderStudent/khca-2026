@@ -263,7 +263,7 @@ internal sealed class ResultSidebar : Panel
         foreach (Control card in list.Controls) if (card is ResultCard) card.Width = width;
     }
 
-    // One analysis in the list: its name and grade, then its figures (volume and delay first, without the cycle).
+    // Every document card shows traffic volume, delay, and level of service when available.
     private sealed class ResultCard : Control
     {
         private readonly Entry entry;
@@ -277,8 +277,11 @@ internal sealed class ResultSidebar : Panel
             Cursor = Cursors.Hand;
             TabStop = true;
             AccessibleRole = AccessibleRole.PushButton;
-            shown = entry.Metrics.Where(metric => !metric.Label.Contains("서비스수준", StringComparison.Ordinal) &&
-                !metric.Label.Contains("주기", StringComparison.Ordinal)).Take(entry.Active ? 6 : 2).ToArray();
+            var observed = entry.Metrics.Where(metric => metric.Label.Contains("교통량", StringComparison.Ordinal))
+                .OrderBy(metric => metric.Label.Contains("보정", StringComparison.Ordinal))
+                .Take(1);
+            var delay = entry.Metrics.Where(metric => metric.Label.Contains("지체", StringComparison.Ordinal)).Take(1);
+            shown = observed.Concat(delay).ToArray();
             AccessibleName = $"{entry.Title}, 서비스수준 {entry.Grade ?? "없음"}, " + string.Join(", ", shown.Select(metric => $"{metric.Label} {metric.Value}"));
             Height = DesktopTheme.Px(this, 34) + (shown.Length == 0 ? Font.Height : shown.Length * (Font.Height + DesktopTheme.Px(this, 3)));
         }
