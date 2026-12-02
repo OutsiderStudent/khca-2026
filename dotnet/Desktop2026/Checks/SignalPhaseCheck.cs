@@ -903,12 +903,12 @@ internal static class SignalPhaseCheck
             var stripForFile = Existing<LaneRoadStrip>("laneStrip");
             var initial = existingDirections.SelectedTab?.Text == "SB" && VisibleDirectionEditor(existingDirections, existingEditor) &&
                 stripForFile.Visible && stripForFile.Controls.OfType<TextBox>().Any(box => box.Visible);
-            var key = originalHost!.GetType().GetMethod("ProcessCmdKey", Private)!;
+            var editorKey = originalHost!.GetType().GetMethod("ProcessCmdKey", Private)!;
             var navigation = Message.Create(existingEditor.Handle, 0, IntPtr.Zero, IntPtr.Zero);
-            key.Invoke(originalHost, [navigation, Keys.Control | Keys.Tab]);
+            editorKey.Invoke(originalHost, [navigation, Keys.Control | Keys.Tab]);
             Pump();
             var advanced = existingDirections.SelectedTab?.Text == "WB";
-            key.Invoke(originalHost, [navigation, Keys.Control | Keys.Shift | Keys.Tab]);
+            editorKey.Invoke(originalHost, [navigation, Keys.Control | Keys.Shift | Keys.Tab]);
             workspace.Size = new Size(1280, 850);
             Pump();
             var reopenedAfterResize = existingDirections.SelectedTab?.Text == "SB" && VisibleDirectionEditor(existingDirections, existingEditor) &&
