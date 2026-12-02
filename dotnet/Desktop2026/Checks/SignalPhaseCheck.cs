@@ -916,13 +916,16 @@ internal static class SignalPhaseCheck
         Pump();
         var processDialogKey = typeof(Form).GetMethod("ProcessDialogKey", Private)!;
         var processShortcut = typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!;
-        var expectedTools = workspace.SnapshotTargets().Select(tool => tool.Title).ToArray();
+        var expectedTools = workspace.SnapshotTargets().ToArray();
 
         InspectPicker(dialog =>
         {
             var groups = Descendants(dialog).OfType<RoundedGroupBox>().ToArray();
-            var tools = groups.SelectMany(group => Descendants(group).OfType<RoundedButton>()).Select(button => button.Text);
-            check(groups.Length == 4 && tools.SequenceEqual(expectedTools), "시작 화면 새 분석 → 도구 14개와 분류 4개");
+            var tools = groups.SelectMany(group => Descendants(group).OfType<AnalysisToolDialog.ToolButton>()).ToArray();
+            check(groups.Length == 4 && tools.Select(button => button.Text).SequenceEqual(expectedTools.Select(tool => tool.Title)),
+                "시작 화면 새 분석 → 도구 14개와 분류 4개");
+            check(tools.Zip(expectedTools).All(pair => pair.First.Glyph is { } glyph && glyph == Glyphs.ForAnalysis(pair.Second.Name)),
+                "분석 도구 버튼의 픽토그램이 탐색 목록과 일치");
             var pickerBounds = dialog.RectangleToScreen(dialog.ClientRectangle);
             check(groups.SelectMany(group => Descendants(group).OfType<RoundedButton>()).All(button =>
                 button.Visible && button.Height > 0 && pickerBounds.Contains(button.RectangleToScreen(button.ClientRectangle))),
@@ -1079,6 +1082,7 @@ internal static class SignalPhaseCheck
             Pump();
             check(ComboPreservesFrame(hours) && ComboPreservesFrame((ComboBox)speed.EditorControl),
                 "분석시간대 포커스 상태와 보행속도 기본 상태의 드롭다운 테두리 보존");
+            SaveVisibleForm(workspace, folder, "workspace-basic-input-alignment");
             var height = hourField.RowStyles[1].Height;
             hourField.RowStyles[1].Height = DesktopTheme.Px(hours, 23);
             hourField.PerformLayout();

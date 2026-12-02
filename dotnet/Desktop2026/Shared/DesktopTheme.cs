@@ -108,9 +108,10 @@ internal static class DesktopTheme
         if (button.Text.Length == 0) return;
         var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,
             button.Width - button.Padding.Right - bounds.Height / 4, button.Height - button.Padding.Bottom);
+        var horizontal = button.TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
         TextRenderer.DrawText(e.Graphics, button.Text, button.Font, text, !enabled ? DisabledText : main ? Color.White : Text,
             // No automatic wrapping ("결과 CSV 내보내기" broke into two lines); explicit line breaks still apply.
-            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter |
+            TextFormatFlags.VerticalCenter | horizontal |
             (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
     }
 

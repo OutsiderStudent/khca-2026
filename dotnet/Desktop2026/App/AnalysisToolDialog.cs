@@ -26,10 +26,7 @@ internal sealed class AnalysisToolDialog : ThemedDialog
             foreach (TreeNode tool in group.Nodes)
             {
                 if (tool.Tag is not Action open) continue;
-                var button = new RoundedButton
-                {
-                    Text = tool.Text, Dock = DockStyle.Top, Height = 34, Margin = new Padding(0, 0, 0, 5),
-                };
+                var button = new ToolButton(tool);
                 button.Click += (_, _) =>
                 {
                     SelectedTool = open;
@@ -49,6 +46,31 @@ internal sealed class AnalysisToolDialog : ThemedDialog
         var cancel = DialogButton("취소", DialogResult.Cancel);
         Buttons.Controls.Add(cancel);
         CancelButton = cancel;
+    }
+
+    internal sealed class ToolButton : RoundedButton
+    {
+        internal string? Glyph { get; }
+
+        internal ToolButton(TreeNode tool)
+        {
+            Glyph = Glyphs.ForAnalysis(tool.Name);
+            Text = tool.Text;
+            TextAlign = ContentAlignment.MiddleLeft;
+            Padding = new Padding(36, 1, 5, 1);
+            Dock = DockStyle.Top;
+            Height = 34;
+            Margin = new Padding(0, 0, 0, 5);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Glyph is null) return;
+            var size = DesktopTheme.Px(this, 17);
+            var ink = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.ControlText;
+            Glyphs.Draw(e.Graphics, Glyph, new RectangleF(DesktopTheme.Px(this, 15), (Height - size) / 2f, size, size), ink);
+        }
     }
 
     protected override void OnLoad(EventArgs e)
