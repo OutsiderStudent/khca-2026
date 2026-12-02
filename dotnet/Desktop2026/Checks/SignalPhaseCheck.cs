@@ -725,13 +725,15 @@ internal static class SignalPhaseCheck
             phases.CurrentCell = phases[2, 0];
             window.Size = new Size(980, 740);
             Pump();
-            check(editorButton.Visible && SignalAnalysis.Calculate(edited).Delay.HasValue, $"{count}지 좁은 현시 화면과 편람 계산");
+            var movementGroup = Descendants(tabs.SelectedTab!).OfType<GroupBox>().Single(group => group.Text == "선택 현시 이동류");
+            var buttonBounds = editorButton.RectangleToScreen(editorButton.ClientRectangle);
+            check(editorButton.Visible && movementGroup.RectangleToScreen(movementGroup.DisplayRectangle).Contains(buttonBounds) &&
+                SignalAnalysis.Calculate(edited).Delay.HasValue, $"{count}지 좁은 현시 화면에서 차로별 이동류 버튼이 잘리지 않고 편람 계산 가능");
             Save(window, folder, $"protected-{count}-phase-980");
             window.Size = new Size(1280, 850);
             Pump();
             Save(window, folder, $"protected-{count}-phase-1280");
             Save(sketch, folder, $"protected-{count}-plan");
-            var movementGroup = Descendants(tabs.SelectedTab!).OfType<GroupBox>().Single(group => group.Text == "선택 현시 이동류");
             Save(movementGroup, folder, $"protected-{count}-movements");
 
         }

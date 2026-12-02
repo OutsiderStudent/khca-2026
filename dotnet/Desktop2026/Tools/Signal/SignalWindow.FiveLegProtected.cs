@@ -105,7 +105,11 @@ internal sealed partial class SignalWindow
         foreach (var width in new[] { 22f, 26f, 26f, 26f }) table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, width));
         string[] headers = ["접근로", "주 직진", "보호 좌회전", "전용 우회전"];
         for (var col = 0; col < headers.Length; col++)
-            table.Controls.Add(WrappedNote(headers[col]), col, 0);
+        {
+            var label = WrappedNote(headers[col]);
+            if (col > 0) label.TextAlign = ContentAlignment.MiddleCenter;
+            table.Controls.Add(label, col, 0);
+        }
         var choices = new List<(DataGridViewRow Road, SignalTurn Turn, CheckBox Box)>();
         var labels = new List<Label>();
         var updating = false;
@@ -161,6 +165,18 @@ internal sealed partial class SignalWindow
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.Controls.Add(fivePhaseSketch, 0, 0);
         panel.Controls.Add(editor, 1, 0);
+
+        void FitMovementPanel()
+        {
+            var height = Math.Max(DesktopTheme.Px(panel, 320),
+                editor.DisplayRectangle.Top + editor.Padding.Bottom + heading.Height + help.Height + table.Height + tools.Height +
+                editor.Margin.Vertical + DesktopTheme.Px(panel, 8));
+            if (panel.Height != height) panel.Height = height;
+        }
+        foreach (var control in new Control[] { heading, help, table, tools })
+            control.SizeChanged += (_, _) => FitMovementPanel();
+        editor.SizeChanged += (_, _) => FitMovementPanel();
+        FitMovementPanel();
 
         DataGridViewRow? previous = null;
         refresh = () =>
