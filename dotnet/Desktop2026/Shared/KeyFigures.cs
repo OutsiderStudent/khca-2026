@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 // its grade colour.
 internal sealed class KeyFigures : Control
 {
-    private const int CardHeight = 86, RowHeight = 46, RowGap = 8, Arrow = 24, WideMinimum = 520;
+    private const int CardHeight = 86, RowHeight = 40, RowGap = 4, Arrow = 24, WideMinimum = 520;
     private readonly (string Label, string Unit, string Value)[] figures;
     private readonly MotionClock motion;
     private readonly Font valueFont, rowValueFont, unitFont;

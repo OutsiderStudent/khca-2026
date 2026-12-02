@@ -640,7 +640,7 @@ internal static class SignalPhaseCheck
                 .Any(label => label.Visible && label.Text.Contains("새 분석 또는 파일 열기")), "마지막 탭을 닫은 뒤 빈 화면");
 
             workspace.WindowState = FormWindowState.Normal;
-            workspace.Size = new Size(800, 600);
+            workspace.Size = new Size(1024, 740);
             context.ShowSignal();
             var signal = (SignalWindow)workspace.ActiveAnalysis!;
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
@@ -648,10 +648,13 @@ internal static class SignalPhaseCheck
             var run = workspace.SnapshotCommand("분석 실행");
             run?.PerformClick();
             Pump();
+            workspace.Size = new Size(800, 600);
+            Pump();
             var figures = Descendants(signal).OfType<KeyFigures>().SingleOrDefault();
             var results = (TabPage)typeof(SignalWindow).GetField("resultPage", Private)!.GetValue(signal)!;
             check(run?.Placement == ToolStripItemPlacement.Main && figures is { Visible: true } &&
-                figures.RectangleToScreen(figures.ClientRectangle).Right <= results.RectangleToScreen(results.ClientRectangle).Right,
+                figures.RectangleToScreen(figures.ClientRectangle).Right <= results.RectangleToScreen(results.ClientRectangle).Right &&
+                results.RectangleToScreen(results.ClientRectangle).Right <= workspace.RectangleToScreen(workspace.ClientRectangle).Right,
                 "좁은 창: 분석 실행 버튼과 신호교차로 핵심 결과가 화면 안에 표시");
 
             context.ShowPedestrian();

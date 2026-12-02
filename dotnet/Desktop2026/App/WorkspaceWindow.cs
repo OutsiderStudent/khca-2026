@@ -289,7 +289,7 @@ internal sealed class WorkspaceWindow : Form
             frame.Controls.Add(control);
         }
         Controls.Add(frame);
-        SizeChanged += (_, _) => ResizeNavigation();
+        layout.SizeChanged += (_, _) => ResizeNavigation();
         content.ClientSizeChanged += (_, _) => SizeAnalysis();
         layout.Panel2.SizeChanged += (_, _) => UpdateSidebar();
         Shown += (_, _) =>
@@ -442,7 +442,11 @@ internal sealed class WorkspaceWindow : Form
     {
         var available = layout.Width - layout.SplitterWidth;
         if (available <= minimum) return;
-        layout.Panel2MinSize = Math.Min(DesktopTheme.Px(this, 550), Math.Max(0, available - minimum));
+        // SplitContainer lays out against the old limits before the resize event. Keep the
+        // stored right minimum feasible at the smallest window, even at high DPI.
+        var smallestClient = MinimumSize.Width - (Width - ClientSize.Width) - layout.SplitterWidth;
+        var rightLimit = Math.Max(0, Math.Min(available, smallestClient) - minimum - 1);
+        layout.Panel2MinSize = Math.Min(DesktopTheme.Px(this, 550), rightLimit);
         if (layout.SplitterDistance < minimum) layout.SplitterDistance = minimum;
         layout.Panel1MinSize = minimum;
         var maximum = Math.Max(minimum, available - layout.Panel2MinSize);
@@ -451,8 +455,14 @@ internal sealed class WorkspaceWindow : Form
 
     private void ResizeNavigation()
     {
-        var compact = DesktopTheme.CustomColors && ClientSize.Width < DesktopTheme.Px(this, 950);
-        if (compact == compactNavigation) return;
+        var compact = DesktopTheme.CustomColors && layout.ClientSize.Width < DesktopTheme.Px(this, 950);
+        if (compact == compactNavigation)
+        {
+            // The available analysis width can change while the navigation stays in the same mode.
+            var minimum = DesktopTheme.Px(this, compact ? 72 : 150);
+            SetNavigationWidth(minimum, compact ? minimum : layout.SplitterDistance);
+            return;
+        }
         compactNavigation = compact;
         if (compact)
         {
