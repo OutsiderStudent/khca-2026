@@ -41,10 +41,30 @@ internal static class FacilityAnalysisSheets
             outcome.Add(["권장 길이", new(design.RecommendedLength), "m"]);
         }
 
+        var geometry = new List<IReadOnlyList<SheetCell>>
+        {
+            new SheetCell[] { "시설 및 분석 조건", "값", "단위" },
+            new SheetCell[] { "본선 / 연결로 차로 수", $"{input.MainLanes} / {input.RampLanes}", "차로" },
+            new SheetCell[] { "본선 자유속도", new((double)input.MainSpeed), "km/h" },
+            new SheetCell[] { "연결로 자유속도", new((double)input.RampSpeed), "km/h" },
+            new SheetCell[] { "가·감속차로 길이", new((double)input.Length), "m" },
+            new SheetCell[] { "인접 연결로", input.HasAdjacentRamp ? "있음" : "없음", "" },
+            new SheetCell[] { "PHF", new((double)input.Phf, Format: "0.00"), "" },
+        };
+        if (input.HasAdjacentRamp) geometry.Add(["인접 연결로 거리", new((double)input.Distance), "m"]);
+        if (input.UsesAadt)
+        {
+            geometry.Add(["계획 교통량 (본선 / 연결로)", $"{input.Main.Volume:N0} / {input.Ramp.Volume:N0}", "대/일"]);
+            geometry.Add(["설계시간계수 K", new((double)input.K, Format: "0.00"), ""]);
+            geometry.Add(["방향계수 D", new((double)input.D, Format: "0.00"), ""]);
+        }
+
         return new("연결로 접속부 분석지", input.Name,
         [
             new SheetFields([("가로명", input.Route), ("접속 형태", input.Type == ConnectorType.Merge ? "합류" : "분류"),
                 ("분석 유형", input.Mode switch { HighwayMode.Operation => "운영분석", HighwayMode.Planning => "계획분석", _ => "설계" })]),
+            new SheetHeading("시설 및 분석 조건", 0),
+            new SheetTable(geometry, 1),
             new SheetHeading("교통류 보정", 0),
             new SheetTable(demand, 1),
             new SheetHeading("접속부 용량 검토", 0),
@@ -95,8 +115,16 @@ internal static class FacilityAnalysisSheets
             _ => "대기공간",
         };
         var rows = new List<IReadOnlyList<SheetCell>> { new SheetCell[] { "분석 항목", "값", "단위" } };
-        Add("유효폭", value.EffectiveWidth, "m");
+        if (input.Facility != PedestrianFacility.WaitingArea)
+        {
+            if (!input.Direct)
+                Add(input.Facility == PedestrianFacility.Stairway ? "손잡이 점유 폭" : "방해물 점유 폭",
+                    input.Obstruction, "m");
+            Add(input.Mode == PedestrianMode.Design ? "필요 유효폭" : "유효폭", value.EffectiveWidth, "m");
+        }
         Add("보행교통류율", value.Flow, "인/분/m");
+        if (input.Mode == PedestrianMode.Operation && input.Facility != PedestrianFacility.WaitingArea)
+            rows.Insert(1, [input.Direct ? "입력 유효폭" : "실제 폭", new(input.Width, Format: "0.00"), "m"]);
         Add("설계 보행교통류율", value.ServiceFlow, "인/분/m");
         Add("보행자당 점유공간", value.SpacePerPerson, "㎡/인");
         Add("보행밀도", value.Density, "인/㎡");
@@ -110,8 +138,8 @@ internal static class FacilityAnalysisSheets
             new SheetHeading("조사 및 시설 조건", 0),
             new SheetTable(
             [
-                ["관측 보행자수 (인)", "집계 시간 (분)", "입력 폭 (m)"],
-                [new(input.People), new(input.PeakMinutes), new(input.Width)],
+                [input.Mode == PedestrianMode.Design ? "계획 보행자 수 (인)" : "관측 보행자 수 (인)", "집계 시간 (분)"],
+                [new(input.People), new(input.PeakMinutes)],
             ], 1),
             new SheetHeading("보행 효과척도 및 설계 결과", 0),
             new SheetTable(rows, 1),
