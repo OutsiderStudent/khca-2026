@@ -326,13 +326,7 @@ internal sealed partial class SignalWindow
         {
             if (fiveLanes.EndEdit() && LegAt(direction) is int id) selectFiveLeg?.Invoke(id);
         };
-        Button(lanesBar, "차로별 이동류", () => Guard(() =>
-        {
-            using var editor = new SignalGuidePathDialog(ReadFiveLegInput());
-            if (editor.ShowDialog(this) != DialogResult.OK) return;
-            fiveGuidePaths = editor.Paths.Count == 0 ? null : editor.Paths;
-            Changed();
-        }));
+        Button(lanesBar, "차로별 이동류", () => Guard(() => EditFiveLaneMovements(SelectedLeg())));
         var traffic = new TabPage("분석 교통량") { Controls = { fiveVolumes } };
         var branchHelp = Note("분기별 분석을 선택하고 ‘차로 구성’에서 차로마다 허용 방향을 지정하세요. 직진 칸에는 주 직진 수요를 입력하세요.");
         branchHelp.Dock = DockStyle.Top;
@@ -399,7 +393,7 @@ internal sealed partial class SignalWindow
         var createOd = new Button { Text = "기종점 행 추가", AutoSize = true };
         createOd.Click += (_, _) => Guard(() =>
         {
-            var current = ReadFiveLegInput();
+            var current = ReadFiveMovementLayout(strictCounts: true);
             var extended = SignalFiles.AddMissingFiveLegMovements(current).FiveLegGeometry!;
             var added = extended.Movements.Skip(current.FiveLegGeometry!.Movements.Count).ToArray();
             if (added.Length == 0) return;
@@ -703,22 +697,101 @@ internal sealed partial class SignalWindow
 
     private SignalInput ReadFiveLegInput() => ReadFiveLegDraft(allowUnmarked: false);
 
-    private SignalInput ReadFiveLegDraft(bool allowUnmarked)
+    private void EditFiveLaneMovements(int? selectedOrigin)
     {
-        var template = fiveLegTemplate!;
-        var geometry = template.FiveLegGeometry!;
-        foreach (var grid in new[] { fiveRoads, fiveVolumes, fiveLanes, fivePhases })
-            if (!grid.EndEdit()) throw new InvalidDataException("편집 중인 교차로 입력값을 확인하세요.");
+        var model = ReadFiveMovementLayout();
+        using var editor = new SignalGuidePathDialog(model, selectedOrigin);
+        if (editor.ShowDialog(this) == DialogResult.OK) ApplyFiveMovementLayout(editor.Lanes, editor.Paths);
+    }
+
+    private SignalInput ReadFiveMovementLayout(bool strictCounts = false)
+    {
+        var geometry = fiveLegTemplate!.FiveLegGeometry!;
+        foreach (var grid in new[] { fiveRoads, fiveLanes, fiveVolumes })
+            if (!grid.EndEdit()) throw new InvalidDataException("편집 중인 접근로·차로와 교통량을 확인하세요.");
+        var legs = ReadFiveLegs(geometry, fiveRoads.Rows.Cast<DataGridViewRow>().ToDictionary(LegId));
+        var laneRows = fiveLanes.Rows.Cast<DataGridViewRow>().ToLookup(LegId);
+        var volumeRows = fiveVolumes.Rows.Cast<DataGridViewRow>().ToDictionary(LegId);
+        var branches = new List<SignalFileBranch>();
+        var approaches = legs.Select(leg =>
+        {
+            var flow = volumeRows[leg.Id];
+            SignalVolume Demand(int first, int bus) => new(Count(first), Count(first + 1), Count(bus));
+            double Count(int column) => strictCounts ? Value(flow, column) : TryTime(flow, column, out var value) && value > 0 ? value : 0;
+            var markings = laneRows[leg.Id].Select((lane, index) =>
+            {
+                if (FiveLaneBranch(lane, index + 1) is { } branch) branches.Add(branch);
+                return new SignalLane(FiveLaneTurn(lane));
+            }).ToArray();
+            return new SignalApproach
+            {
+                Direction = leg.Direction, Lanes = markings, Left = Demand(1, 12), Through = Demand(3, 13), Right = Demand(5, 14),
+                BranchDemand = leg.HasEntry && (!strictCounts || flow.Cells[7].Value is true) ? new(Demand(8, 15), Demand(10, 16)) : null,
+            };
+        }).ToArray();
+        return new SignalInput { Approaches = approaches, FiveLegGeometry = geometry with
+            { Legs = legs, Branches = branches, Movements = ReadFiveMovements(), GuidePaths = fiveGuidePaths } };
+    }
+
+    private static SignalFileBranch? FiveLaneBranch(DataGridViewRow lane, int number) =>
+        lane.Cells[4].Value is true || lane.Cells[5].Value is true
+            ? new(LegId(lane), number, lane.Cells[4].Value is true, lane.Cells[5].Value is true, lane.Cells[6].Value is true)
+            : null;
+
+    private void ApplyFiveMovementLayout(IReadOnlyDictionary<int, FiveLegLaneMovement[]> lanes, IReadOnlyList<SignalGuidePath> paths)
+    {
+        var rows = fiveLanes.Rows.Cast<DataGridViewRow>().ToLookup(LegId);
+        var updates = 0;
+        var splitQueues = 0;
+        var removedLines = (fiveGuidePaths ?? []).Count(old => !paths.Any(path => path.Movement == old.Movement && path.ToLane == old.ToLane));
+        foreach (var (id, assignments) in lanes)
+        {
+            foreach (var (row, assignment) in rows[id].Zip(assignments, (row, choice) => (row, choice)))
+            {
+                var left = assignment.HasBranch && assignment.Allows("TL");
+                var right = assignment.HasBranch && assignment.Allows("TR");
+                var main = assignment.HasBranch && assignment.Allows("T");
+                if (FiveLaneTurn(row) == assignment.Turns && (row.Cells[4].Value is true) == left &&
+                    (row.Cells[5].Value is true) == right && (row.Cells[6].Value is true) == main) continue;
+                if (row.Cells[FiveBranchQueueColumn].Tag is SignalBranchQueue queue &&
+                    (queue.Left > 0 && !left || queue.Right > 0 && !right || queue.Main > 0 && !assignment.Allows("T")))
+                {
+                    row.Cells[FiveBranchQueueColumn].Tag = null;
+                    row.Cells[FiveBranchQueueColumn].Value = "";
+                    splitQueues++;
+                }
+                row.Cells[2].Value = assignment.Turns == SignalTurn.None ? FiveLaneChoices[0] : SignalAnalysis.TurnName(assignment.Turns);
+                row.Cells[4].Value = left;
+                row.Cells[5].Value = right;
+                row.Cells[6].Value = main;
+                if (assignment.HasBranch && LegRow(fiveVolumes, id) is { } volume) volume.Cells[7].Value = true;
+                updates++;
+            }
+        }
+        if (updates == 0 && (fiveGuidePaths ?? []).SequenceEqual(paths)) return;
+        fiveGuidePaths = paths.Count == 0 ? null : paths;
+        Changed();
+        var status = $"차로 이동류 {updates}개 수정 · 확정 유도선 {paths.Count}개";
+        if (removedLines > 0) status += $" · 기존 연결 {removedLines}개 정리";
+        if (splitQueues > 0) status += $" · {splitQueues}개 차로의 합계 대기 유지, 방향별 초기대기 재확인";
+        SetStatus(status);
+    }
+
+    private SignalFileMovement[] ReadFiveMovements()
+    {
         if (!fiveOd.EndEdit())
             throw new InvalidDataException("편집 중인 기종점 교통량을 확인하세요.");
-        var movements = fiveOd.Rows.Cast<DataGridViewRow>().Select(row =>
+        return fiveOd.Rows.Cast<DataGridViewRow>().Select(row =>
         {
             var movement = (SignalFileMovement)row.Tag!;
             return movement is { Active: true, Kind: "L" or "T" or "R" or "TL" or "TR" }
                 ? movement with { Cars = Value(row, 3), Heavy = Value(row, 4) }
                 : movement;
         }).ToArray();
-        var roadRows = fiveRoads.Rows.Cast<DataGridViewRow>().ToDictionary(LegId);
+    }
+
+    private static SignalFileLeg[] ReadFiveLegs(SignalFiveLegGeometry geometry, IReadOnlyDictionary<int, DataGridViewRow> roadRows)
+    {
         var legs = geometry.Legs.Select(leg =>
         {
             var clock = FiveClock(roadRows[leg.Id]);
@@ -731,6 +804,18 @@ internal sealed partial class SignalWindow
         }).ToArray();
         if (legs.Select(leg => leg.Clock).Distinct().Count() != legs.Length)
             throw new InvalidDataException("접근로의 갈래 방위를 서로 다르게 지정하세요.");
+        return legs;
+    }
+
+    private SignalInput ReadFiveLegDraft(bool allowUnmarked)
+    {
+        var template = fiveLegTemplate!;
+        var geometry = template.FiveLegGeometry!;
+        foreach (var grid in new[] { fiveRoads, fiveVolumes, fiveLanes, fivePhases })
+            if (!grid.EndEdit()) throw new InvalidDataException("편집 중인 교차로 입력값을 확인하세요.");
+        var movements = ReadFiveMovements();
+        var roadRows = fiveRoads.Rows.Cast<DataGridViewRow>().ToDictionary(LegId);
+        var legs = ReadFiveLegs(geometry, roadRows);
         var volumes = fiveVolumes.Rows.Cast<DataGridViewRow>().ToDictionary(LegId);
         var lanes = fiveLanes.Rows.Cast<DataGridViewRow>().ToLookup(LegId);
         var branches = new List<SignalFileBranch>();
@@ -749,7 +834,7 @@ internal sealed partial class SignalWindow
                     throw new InvalidDataException($"{LegLabel(leg.Id)}의 분기 표기는 직진 차로에 지정하세요.");
                 if (main && !left && !right)
                     throw new InvalidDataException($"{LegLabel(leg.Id)}의 {index + 1}차로에서 주 직진과 함께 사용할 분기를 선택하세요.");
-                if (left || right) branches.Add(new(leg.Id, index + 1, left, right, main));
+                if (FiveLaneBranch(lane, index + 1) is { } branch) branches.Add(branch);
                 return new SignalLane(marking, Value(lane, 3), Value(lane, FiveLaneQueueColumn))
                 {
                     BranchQueue = lane.Cells[FiveBranchQueueColumn].Tag as SignalBranchQueue,
