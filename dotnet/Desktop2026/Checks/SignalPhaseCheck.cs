@@ -206,6 +206,18 @@ internal static class SignalPhaseCheck
             var sebPlan = Field<SignalPlanSketch>("fiveSketch");
             var sebLeg = diagonal.FiveLegGeometry!.Legs.Single(leg => leg.Clock == 10);
             var sebDirection = sebLeg.Direction;
+            var addFiveLane = (Delegate)typeof(SignalPlanSketch).GetField("LaneAddRequested", Private)!.GetValue(sebPlan)!;
+            var removeFiveLane = (Delegate)typeof(SignalPlanSketch).GetField("LaneRemoveRequested", Private)!.GetValue(sebPlan)!;
+            var fiveLaneGrid = Field<DataGridView>("fiveLanes");
+            int SebLanes() => fiveLaneGrid.Rows.Cast<DataGridViewRow>().Count(row => Equals(row.Tag, sebLeg.Id));
+            addFiveLane.DynamicInvoke(sebDirection);
+            Pump();
+            var addedLane = SebLanes() == 2;
+            removeFiveLane.DynamicInvoke(sebDirection, 1);
+            Pump();
+            Check(addedLane && SebLanes() == 1 &&
+                typeof(SignalPlanSketch).GetField("LaneSelected", Private)!.GetValue(sebPlan) is Delegate,
+                "5지 도면에서 차로 수와 노면표시 편집 연결");
             var legPages = Field<TabControl>("fiveLegTabs");
             legPages.SelectedTab = legPages.TabPages.Cast<TabPage>().Single(page => Equals(page.Tag, sebLeg.Id));
             Pump();

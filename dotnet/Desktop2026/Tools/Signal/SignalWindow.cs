@@ -669,9 +669,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var clocks = legs.Select(SignalDrawingMap.CardinalClock).Append(clock).Order().ToArray();
         var plan = SignalFiveLegGeometry.NewSingleApproachPlan(clocks);
         static SignalTurn FiveLegTurn(SignalTurn turns) =>
-            turns is SignalTurn.Left or SignalTurn.Through or SignalTurn.Right or (SignalTurn.Through | SignalTurn.Right) ? turns :
+            turns is SignalTurn.None or SignalTurn.Left or SignalTurn.Through or SignalTurn.Right or (SignalTurn.Through | SignalTurn.Right) ? turns :
             turns.HasFlag(SignalTurn.Through) ? turns.HasFlag(SignalTurn.Right) ? SignalTurn.Through | SignalTurn.Right : SignalTurn.Through :
-            turns.HasFlag(SignalTurn.Left) ? SignalTurn.Left : turns.HasFlag(SignalTurn.Right) ? SignalTurn.Right : SignalTurn.Through;
+            turns.HasFlag(SignalTurn.Left) ? SignalTurn.Left : turns.HasFlag(SignalTurn.Right) ? SignalTurn.Right : SignalTurn.None;
         var approaches = plan.Approaches.Select(approach =>
             current.Approaches.FirstOrDefault(old => old.Direction == approach.Direction) is { } old
                 ? approach with
