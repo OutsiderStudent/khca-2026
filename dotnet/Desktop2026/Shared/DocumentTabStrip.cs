@@ -7,6 +7,7 @@ internal sealed class DocumentTabStrip : Control
 {
     internal sealed record Tab(object Key, string Title, bool Dirty, bool Active);
 
+    private readonly SlidingTabPill pill;
     private Tab[] tabs = [];
     private Rectangle[] bounds = [], closes = [];
     private Rectangle plus;
@@ -22,6 +23,7 @@ internal sealed class DocumentTabStrip : Control
     {
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint |
             ControlStyles.AllPaintingInWmPaint, true);
+        pill = new SlidingTabPill(this);
         Dock = DockStyle.Bottom;
         AccessibleName = "열린 분석 탭";
         AccessibleDescription = "이전 분석은 Ctrl+Page Up, 다음 분석은 Ctrl+Page Down";
@@ -44,10 +46,18 @@ internal sealed class DocumentTabStrip : Control
     internal void SetTabs(IReadOnlyList<Tab> items)
     {
         if (items.SequenceEqual(tabs)) return;
+        var previous = tabs.FirstOrDefault(tab => tab.Active)?.Key;
         tabs = items.ToArray();
         AccessibleDescription = string.Join(", ", tabs.Select(tab => tab.Title + (tab.Active ? " (선택됨)" : "")));
         Arrange();
+        pill.MoveTo(ActiveBounds(), animate: previous is not null && !Equals(previous, tabs.FirstOrDefault(tab => tab.Active)?.Key));
         Invalidate();
+    }
+
+    private Rectangle ActiveBounds()
+    {
+        var index = Array.FindIndex(tabs, tab => tab.Active);
+        return index >= 0 ? Rectangle.Inflate(bounds[index], -1, -2) : Rectangle.Empty;
     }
 
     protected override void OnSizeChanged(EventArgs e)
@@ -97,33 +107,35 @@ internal sealed class DocumentTabStrip : Control
         g.Clear(background);
         using (var line = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Border : SystemColors.ControlDark))
             g.DrawLine(line, 0, 0, Width, 0);
-        var radius = DesktopTheme.Px(this, 6);
+        pill.MoveTo(ActiveBounds(), animate: false);
+        var moving = pill.Bounds;
+        for (var i = 0; i < tabs.Length; i++)
+        {
+            var rect = Rectangle.Inflate(bounds[i], -1, -2);
+            var fill = i == hover
+                ? DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight
+                : background;
+            DesktopTheme.Round(g, rect, rect.Height / 2, fill, DesktopTheme.CustomColors ? DesktopTheme.InputBorder : SystemColors.ControlDark);
+        }
+        var accent = DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight;
+        DesktopTheme.Round(g, moving, moving.Height / 2, accent, accent);
         for (var i = 0; i < tabs.Length; i++)
         {
             var tab = tabs[i];
             var rect = bounds[i];
-            var fill = tab.Active ? DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window
-                : i == hover ? DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight : background;
-            var edge = tab.Active ? DesktopTheme.CustomColors ? DesktopTheme.Border : SystemColors.ControlDark : fill;
-            DesktopTheme.Round(g, rect, radius, fill, edge);
-            if (tab.Active)
-            {
-                // The active tab joins the page above it and carries an accent line at its foot.
-                using var join = new SolidBrush(fill);
-                g.FillRectangle(join, rect.X + 1, rect.Y - 1, rect.Width - 2, radius + 1);
-                using var accent = new SolidBrush(DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight);
-                g.FillRectangle(accent, rect.X + radius, rect.Bottom - DesktopTheme.Px(this, 3), rect.Width - 2 * radius, DesktopTheme.Px(this, 2));
-            }
             var text = new Rectangle(rect.X + DesktopTheme.Px(this, 10), rect.Y, closes[i].X - rect.X - DesktopTheme.Px(this, 12), rect.Height);
-            var ink = tab.Active ? DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText
-                : DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText;
+            var overPill = moving.Contains(text.Left + text.Width / 2, text.Top + text.Height / 2);
+            var ink = overPill ? (DesktopTheme.CustomColors ? Color.White : SystemColors.HighlightText) :
+                DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText;
             TextRenderer.DrawText(g, Label(tab), Font, text, ink,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             var close = closes[i];
             if (i == hoverClose)
                 DesktopTheme.Round(g, close, DesktopTheme.Px(this, 4), DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight,
                     DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight);
-            using var cross = new Pen(i == hoverClose ? ink : DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.GrayText,
+            var closeOnPill = moving.Contains(close.Left + close.Width / 2, close.Top + close.Height / 2);
+            using var cross = new Pen(i == hoverClose ? DesktopTheme.Text : closeOnPill ? (DesktopTheme.CustomColors ? Color.White : SystemColors.HighlightText) :
+                DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.GrayText,
                 Math.Max(1.2f, DesktopTheme.Px(this, 1) * 1.4f));
             var inset = close.Width * .32f;
             g.DrawLine(cross, close.X + inset, close.Y + inset, close.Right - inset, close.Bottom - inset);

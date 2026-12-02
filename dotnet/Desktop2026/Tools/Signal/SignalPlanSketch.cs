@@ -37,6 +37,7 @@ internal sealed class SignalPlanSketch : Control
     internal event Action<int>? DiagonalAddRequested;
     // Right-click on a leg (its name or its road): remove the whole approach (user request 2026-11-30).
     internal event Action<SignalDirection>? ApproachRemoveRequested;
+    internal Func<SignalDirection, bool>? ApproachCanRemove { get; set; }
     // Crosswalk across a leg (user request 2026-12-01): drawn where its length is above 0; edited from the leg's menu.
     internal Func<SignalDirection, double>? Crosswalk { get; set; }
     internal event Action<SignalDirection>? CrosswalkEditRequested;
@@ -174,16 +175,14 @@ internal sealed class SignalPlanSketch : Control
             turns.Add((i, plan));
         }
 
-        using (var strip = new Pen(EdgeStrip, Math.Max(3.4f, legs[0].Arm.LaneWidth * 0.31f)) { LineJoin = LineJoin.Round })
+        using var strip = new Pen(EdgeStrip, Math.Max(3.4f, legs[0].Arm.LaneWidth * 0.31f)) { LineJoin = LineJoin.Round };
+        for (var i = 0; i < legs.Length; i++)
         {
-            for (var i = 0; i < legs.Length; i++)
-            {
-                var arm = legs[i].Arm;
-                graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, true, (decimal)Decel(legs[i].Direction), entryJoins[i]));
-                graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, false, (decimal)Accel(legs[i].Direction), exitJoins[i]));
-            }
-            foreach (var (_, plan) in turns) graphics.DrawLines(strip, plan.OuterKerb);
+            var arm = legs[i].Arm;
+            graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, true, (decimal)Decel(legs[i].Direction), entryJoins[i]));
+            graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, false, (decimal)Accel(legs[i].Direction), exitJoins[i]));
         }
+        foreach (var (_, plan) in turns) graphics.DrawLines(strip, plan.OuterKerb);
 
         // Without channelisation, deceleration and acceleration lanes widen the junction mouth itself.
         var widened = new List<PointF>();
@@ -194,8 +193,21 @@ internal sealed class SignalPlanSketch : Control
             if (Accel(legs[i].Direction) > 0 && !exitJoins[i].HasValue) widened.Add(arm.Map(arm.OutboundWidth + arm.LaneWidth, arm.Junction));
         }
         var junction = RoadPlanGeometry.JunctionOutline(legs.Select(leg => leg.Arm), widened);
-        using (var paving = new SolidBrush(Asphalt))
-            if (junction.Length >= 3) graphics.FillPolygon(paving, junction);
+        if (junction.Length >= 3)
+        {
+            using var paving = new SolidBrush(Asphalt);
+            graphics.FillPolygon(paving, junction);
+            for (var i = 0; i < junction.Length; i++)
+            {
+                var from = junction[i];
+                var to = junction[(i + 1) % junction.Length];
+                if (!legs.Any(leg => IsMouth(leg.Arm, from) && IsMouth(leg.Arm, to)))
+                    graphics.DrawLine(strip, from, to);
+            }
+        }
+
+        static bool IsMouth(RoadArm arm, PointF point) => Math.Abs(
+            (point.X - arm.Center.X) * arm.Outward.X + (point.Y - arm.Center.Y) * arm.Outward.Y - arm.Junction) < .25f;
 
         for (var i = 0; i < legs.Length; i++)
         {
@@ -768,7 +780,7 @@ internal sealed class SignalPlanSketch : Control
                 LaneRemoveRequested?.Invoke(removing, leg.Lanes.Length - 1);
             return;
         }
-        if (e.Button == MouseButtons.Right && LaneAddRequested is not null)
+        if (e.Button == MouseButtons.Right && (LaneAddRequested is not null || ApproachRemoveRequested is not null))
         {
             ShowLaneMenu(e.Location);
             return;
@@ -785,8 +797,11 @@ internal sealed class SignalPlanSketch : Control
         if (target is not { } direction) return;
         var menu = new ContextMenuStrip();
         var count = legs.FirstOrDefault(leg => leg.Direction == direction)?.Lanes.Length ?? 0;
-        var add = menu.Items.Add($"{DirectionName(direction)} 차로 추가", null, (_, _) => LaneAddRequested?.Invoke(direction));
-        add.Enabled = count < 8;
+        if (LaneAddRequested is not null)
+        {
+            var add = menu.Items.Add($"{DirectionName(direction)} 차로 추가", null, (_, _) => LaneAddRequested?.Invoke(direction));
+            add.Enabled = count < 8;
+        }
         if (hit?.Lane is int lane && LaneRemoveRequested is not null)
             menu.Items.Add($"이 차로 삭제 ({DirectionName(direction)} {lane + 1}차로)", null, (_, _) => LaneRemoveRequested?.Invoke(direction, lane));
         if (count > 0 && CrosswalkEditRequested is not null)
@@ -796,7 +811,10 @@ internal sealed class SignalPlanSketch : Control
                 null, (_, _) => CrosswalkEditRequested?.Invoke(direction));
         }
         if (count > 0 && ApproachRemoveRequested is not null)
-            menu.Items.Add($"{DirectionName(direction)} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
+        {
+            var remove = menu.Items.Add($"{DirectionName(direction)} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
+            remove.Enabled = ApproachCanRemove?.Invoke(direction) != false;
+        }
         DesktopTheme.Apply(menu);
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(this, location);

@@ -137,6 +137,7 @@ internal sealed partial class SignalWindow
         if (LaneTabDirection is { } lane) RefreshBoundFields(lane, lanePage: true);
         if (TrafficTabDirection is { } traffic) RefreshBoundFields(traffic, lanePage: false);
         lanes.Invalidate();
+        RefreshLaneStrip();
     }
 
     // Puts the values of an unchecked special input back to the defaults. Returns false if the user keeps them.

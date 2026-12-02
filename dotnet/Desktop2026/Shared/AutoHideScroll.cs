@@ -22,6 +22,9 @@ internal static class AutoHideScroll
         foreach (var target in targets) Attach(target);
     }
 
+    // Move an editor with its scroll host when it is shared across approach tabs.
+    internal static Control LayoutHost(Control target) => target.Parent is ScrollHost host ? host : target;
+
     internal static void Attach(Control target)
     {
         if (!DesktopTheme.CustomColors || target.Parent is null || target.Parent is ScrollHost || !IsTarget(target)) return;

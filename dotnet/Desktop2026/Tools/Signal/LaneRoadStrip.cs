@@ -13,6 +13,11 @@ internal sealed class LaneRoadStrip : Control
     private static readonly Color Selected = Color.FromArgb(37, 108, 137);
     private SignalTurn[] lanes = [];
     private int selected = -1, hovered = -1;
+    private readonly List<(TextBox Queue, TextBox Width, TextBox Through)> editors = [];
+    private DataGridViewRow[] rows = [];
+    private int queueColumn, widthColumn, throughColumn;
+    private bool syncing;
+    private bool hasThrough;
 
     internal event Action<int>? LaneClicked;
 
@@ -27,13 +32,94 @@ internal sealed class LaneRoadStrip : Control
         Height = DesktopTheme.Px(this, 112);
     }
 
-    internal void SetLanes(SignalTurn[] markings, int current, string approach)
+    internal void SetLanes(SignalTurn[] markings, int current, string approach, DataGridViewRow[] source,
+        int queue, int width, bool editableQueue, int through = -1)
     {
         lanes = markings;
         selected = current;
-        AccessibleName = $"{approach} 접근로 · 차로 {markings.Length}개";
-        AccessibleDescription = string.Join(", ", markings.Select((turns, i) => $"{i + 1}차로 {Name(turns)}")) + " · 눌러서 노면표시를 고릅니다";
+        rows = source;
+        queueColumn = queue;
+        widthColumn = width;
+        throughColumn = through;
+        hasThrough = through >= 0 && rows.Any(row => !row.Cells[through].ReadOnly);
+        syncing = true;
+        SuspendLayout();
+        try
+        {
+            while (editors.Count > rows.Length)
+            {
+                var removed = editors[^1];
+                editors.RemoveAt(editors.Count - 1);
+                removed.Queue.Dispose();
+                removed.Width.Dispose();
+                removed.Through.Dispose();
+            }
+            while (editors.Count < rows.Length)
+            {
+                var lane = editors.Count;
+                editors.Add((Editor(lane, () => queueColumn), Editor(lane, () => widthColumn), Editor(lane, () => throughColumn)));
+            }
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var editor = editors[i];
+                Read(editor.Queue, rows[i].Cells[queue], $"{i + 1}차로 초기대기차량 (대)", editableQueue);
+                editor.Queue.AccessibleDescription = editableQueue ? "" : "기본 정보에서 초기대기행렬을 켜면 입력할 수 있습니다.";
+                Read(editor.Width, rows[i].Cells[width], $"{i + 1}차로 폭 (m)", true);
+                editor.Through.Visible = hasThrough && !rows[i].Cells[through].ReadOnly;
+                if (hasThrough) Read(editor.Through, rows[i].Cells[through], $"{i + 1}차로 직진 초기대기차량 (대)", editableQueue);
+            }
+            MinimumSize = new Size(DesktopTheme.Px(this, 55 * rows.Length + 16), 0);
+            Height = DesktopTheme.Px(this, 112 + (rows.Length == 0 ? 0 : hasThrough ? 144 : 96));
+            AccessibleName = $"{approach} 접근로 · 차로 {markings.Length}개";
+            AccessibleDescription = string.Join(", ", markings.Select((turns, i) => $"{i + 1}차로 {Name(turns)}"));
+        }
+        finally
+        {
+            syncing = false;
+            ResumeLayout(performLayout: true);
+        }
         Invalidate();
+    }
+
+    private TextBox Editor(int lane, Func<int> column)
+    {
+        var box = new TextBox { BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Center };
+        box.TextChanged += (_, _) =>
+        {
+            if (!syncing && lane < rows.Length && column() is >= 0 and var index && box.Enabled)
+                rows[lane].Cells[index].Value = box.Text;
+        };
+        box.Enter += (_, _) => { selected = lane; Invalidate(); };
+        box.Leave += (_, _) => Invalidate();
+        Controls.Add(box);
+        return box;
+    }
+
+    private static void Read(TextBox box, DataGridViewCell cell, string label, bool enabled)
+    {
+        var value = Convert.ToString(cell.Value) ?? "";
+        if (box.Text != value) box.Text = value;
+        box.AccessibleName = label;
+        box.Enabled = enabled && !cell.ReadOnly;
+        box.BackColor = !DesktopTheme.CustomColors ? SystemColors.Window :
+            box.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+    }
+
+    private int RowTop(int row) => DesktopTheme.Px(this, 112 + 48 * row);
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
+        for (var i = 0; i < editors.Count; i++)
+        {
+            var left = (int)Math.Round(Road.Left + LaneWidth * i) + DesktopTheme.Px(this, 5);
+            var width = Math.Max(1, (int)LaneWidth - DesktopTheme.Px(this, 10));
+            var (queue, size, through) = editors[i];
+            queue.SetBounds(left, RowTop(0) + DesktopTheme.Px(this, 19), width, queue.PreferredHeight);
+            size.SetBounds(left, RowTop(1) + DesktopTheme.Px(this, 19), width, size.PreferredHeight);
+            through.SetBounds(left, RowTop(2) + DesktopTheme.Px(this, 19), width, through.PreferredHeight);
+        }
     }
 
     private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
@@ -45,14 +131,14 @@ internal sealed class LaneRoadStrip : Control
         get
         {
             var width = LaneWidth * lanes.Length;
-            return new RectangleF(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4), width, Height - Font.Height - DesktopTheme.Px(this, 14));
+            return new RectangleF(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4), width, DesktopTheme.Px(this, 112 - 14) - Font.Height);
         }
     }
 
     private int HitTest(Point point)
     {
         var road = Road;
-        if (lanes.Length == 0 || point.X < road.Left || point.X >= road.Right) return -1;
+        if (lanes.Length == 0 || point.X < road.Left || point.X >= road.Right || point.Y >= DesktopTheme.Px(this, 112)) return -1;
         return Math.Clamp((int)((point.X - road.Left) / LaneWidth), 0, lanes.Length - 1);
     }
 
@@ -122,6 +208,20 @@ internal sealed class LaneRoadStrip : Control
             var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4);
             TextRenderer.DrawText(graphics, $"{i + 1}차로", Font, caption, i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
+            var (queue, width, through) = editors[i];
+            DrawInput(queue, "초기대기", row: 0);
+            DrawInput(width, "폭 (m)", row: 1);
+            if (hasThrough && through.Visible) DrawInput(through, "직진 대기", row: 2);
+
+            void DrawInput(TextBox editor, string title, int row)
+            {
+                var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+                TextRenderer.DrawText(graphics, title, Font, new Rectangle(caption.X, RowTop(row), caption.Width, Font.Height),
+                    DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText, flags);
+                var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, 1), DesktopTheme.Px(this, 3));
+                var border = DesktopTheme.CustomColors ? (editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder) : SystemColors.WindowText;
+                DesktopTheme.Round(graphics, boxBounds, DesktopTheme.Px(this, DesktopTheme.Radius), editor.BackColor, border);
+            }
         }
         // Centre line on the left (yellow), road edge on the right, dashed lane lines between.
         using (var centre = new Pen(Color.FromArgb(0xF2, 0xB1, 0x1F), DesktopTheme.Px(this, 3)))

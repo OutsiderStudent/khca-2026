@@ -8,7 +8,6 @@ namespace Khcm.Desktop;
 // reads and writes; the leg tabs show the lanes of one leg and bind their fields to the cells of that leg's rows.
 internal sealed partial class SignalWindow
 {
-    private readonly TabPage fivePhasePage = new("현시 시간·이동"), fiveTrafficPage = new("교통량·기타");
     private TabControl? fiveLegTabs, fiveTrafficTabs;
     private readonly List<(Control Editor, ReferenceField Host, Func<DataGridView> Grid, int Column, bool LanePage, string Label)> fiveFields = [];
     private DataGridView? fiveVolumeMatrix;
@@ -24,7 +23,7 @@ internal sealed partial class SignalWindow
         grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(row => row.Tag is int tag && tag == id);
 
     // Called at the end of ShowFiveLegInput with the pages it built.
-    private void ArrangeFiveLegPages(TabControl sections, SignalFiveLegGeometry geometry, FlowLayoutPanel lanesBar)
+    private void ArrangeFiveLegPages(TabControl sections, SignalFiveLegGeometry geometry, FlowLayoutPanel lanesBar, Button removeApproach, Action<int, int> markLane)
     {
         TabPage Page(string text) => sections.TabPages.Cast<TabPage>().First(page => page.Text == text);
         Control[] Take(TabPage page)
@@ -34,7 +33,6 @@ internal sealed partial class SignalWindow
             return controls;
         }
         fiveFields.Clear();
-        var guide = Take(Page("차로별 유도선"));
         var traffic = Take(Page("분석 교통량"));
         var phase = Take(Page("현시 시간·이동"));
         var od = Take(Page("기종점 기록"));
@@ -46,7 +44,6 @@ internal sealed partial class SignalWindow
                 ? $"{compass}-{order.Where(other => SignalDrawingMap.LegDirectionLabel(other.Clock) == compass).ToList().IndexOf(leg) + 1}" : compass;
 
         // 접근로·차로: plan | leg tabs (leg fields and its lanes) + 차로별 유도선.
-        importedPage.Text = "접근로·차로";
         fiveLegTabs = new TabControl { Dock = DockStyle.Fill };
         var laneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -64,14 +61,11 @@ internal sealed partial class SignalWindow
         BindFive(roadFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
         BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true);
         BindFive(roadFields, "횡단보도 길이 (m)", () => fiveRoads, FiveCrosswalkColumn, true);
-        fiveLanes.Columns[0].Visible = false;
-        fiveLanes.Dock = DockStyle.Top;
-        void FitLanes() => fiveLanes.Height = fiveLanes.ColumnHeadersHeight + Math.Max(fiveLanes.RowTemplate.Height,
-            fiveLanes.Rows.GetRowsHeight(DataGridViewElementStates.Visible)) + 4;
-        fiveLanes.RowStateChanged += (_, _) => FitLanes();
-        fiveLanes.ColumnHeadersHeightChanged += (_, _) => FitLanes();
-        foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) laneEditor.RowStyles.Add(row);
-        lanesBar.Controls[0].Visible = false;
+        var strip = new LaneRoadStrip { Margin = new Padding(0, 0, 0, 6) };
+        strip.LaneClicked += index => { if (FiveLegTab(fiveLegTabs) is int id) markLane(id, index); };
+        fiveLanes.Visible = false;
+        foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) laneEditor.RowStyles.Add(row);
+        laneEditor.Controls.Add(strip);
         laneEditor.Controls.Add(lanesBar);
         if (fiveQueueImportNote is not null) laneEditor.Controls.Add(fiveQueueImportNote);
         laneEditor.Controls.Add(fiveLanes);
@@ -79,25 +73,34 @@ internal sealed partial class SignalWindow
         laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 진입을 끄면 갈래는 진출로로만 남고, 진출을 끄면 그 갈래로 나가는 이동류는 계산에서 빠집니다."));
         foreach (var leg in order)
             fiveLegTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(6) });
-        var guidePage = new TabPage("차로별 유도선") { Padding = new Padding(6) };
-        foreach (var control in guide) guidePage.Controls.Add(control);
-        fiveLegTabs.TabPages.Add(guidePage);
+        var showingLeg = false;
         void ShowLeg()
         {
-            if (FiveLegTab(fiveLegTabs) is not int id) return;
-            var page = fiveLegTabs.SelectedTab!;
-            if (laneEditor.Parent != page) page.Controls.Add(laneEditor);
-            if (lanesBar.Controls[0] is ComboBox legChoice)
-                legChoice.SelectedIndex = geometry.Legs.Select(leg => leg.Id).ToList().IndexOf(id);
-            var rows = fiveLanes.Rows.Cast<DataGridViewRow>().ToArray();
-            foreach (var row in rows.Where(row => row.Tag is int tag && tag == id && !row.Visible)) row.Visible = true;
-            if (fiveLanes.CurrentRow is { } current && !(current.Tag is int tag && tag == id))
-                fiveLanes.CurrentCell = rows.FirstOrDefault(row => row.Tag is int t && t == id)?.Cells[2];
-            foreach (var row in rows.Where(row => !(row.Tag is int t && t == id) && row.Visible && row != fiveLanes.CurrentRow)) row.Visible = false;
-            FitLanes();
-            RefreshFiveFields(id, lanePage: true);
-            fiveSketch.Invalidate();
+            if (showingLeg || FiveLegTab(fiveLegTabs) is not int id) return;
+            showingLeg = true;
+            try
+            {
+                var page = fiveLegTabs.SelectedTab!;
+                var host = AutoHideScroll.LayoutHost(laneEditor);
+                if (host.Parent != page) page.Controls.Add(host);
+                var road = LegRow(fiveRoads, id);
+                removeApproach.Enabled = road is not null && FiveClock(road) is >= 0 and var clock &&
+                    CanRemoveFiveApproach(SignalFiveLegGeometry.DirectionAt(clock));
+                var rows = fiveLanes.Rows.Cast<DataGridViewRow>().ToArray();
+                foreach (var row in rows.Where(row => row.Tag is int tag && tag == id && !row.Visible)) row.Visible = true;
+                if (fiveLanes.CurrentRow is { } current && !(current.Tag is int tag && tag == id))
+                    fiveLanes.CurrentCell = rows.FirstOrDefault(row => row.Tag is int t && t == id)?.Cells[2];
+                foreach (var row in rows.Where(row => !(row.Tag is int t && t == id) && row.Visible && row != fiveLanes.CurrentRow)) row.Visible = false;
+                var visibleRows = rows.Where(row => Equals(row.Tag, id)).ToArray();
+                strip.SetLanes(visibleRows.Select(FiveLaneTurn).ToArray(), Array.IndexOf(visibleRows, fiveLanes.CurrentRow), page.Text,
+                    visibleRows, FiveLaneQueueColumn, 3, SpecialAllowsFiveLaneColumn(FiveLaneQueueColumn));
+                strip.Visible = visibleRows.Length > 0;
+                RefreshFiveFields(id, lanePage: true);
+                fiveSketch.Invalidate();
+            }
+            finally { showingLeg = false; }
         }
+        fiveLanes.CurrentCellChanged += (_, _) => ShowLeg();
         fiveLegTabs.SelectedIndexChanged += (_, _) => ShowLeg();
         fiveLegTabs.HandleCreated += (_, _) => BeginInvoke(ShowLeg);
         selectFiveLeg = id =>
@@ -107,20 +110,9 @@ internal sealed partial class SignalWindow
             ShowLeg();
         };
         fiveSketch.Dock = DockStyle.Fill;
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Padding = new Padding(10) };
-        split.Panel1.Controls.Add(fiveSketch);
-        split.Panel2.Controls.Add(fiveLegTabs);
-        split.SizeChanged += (_, _) =>
-        {
-            var distance = (int)(split.Width * .44);
-            if (distance > split.Panel1MinSize && split.Width - distance > split.Panel2MinSize && split.SplitterDistance != distance)
-                split.SplitterDistance = distance;
-        };
-        importedPage.Controls.Add(split);
+        fiveLaneView.Controls.Add(ApproachView(fiveSketch, fiveLegTabs));
 
-        // 현시 시간·이동: as built.
-        fivePhasePage.Controls.Clear();
-        foreach (var control in phase) fivePhasePage.Controls.Add(control);
+        foreach (var control in phase) fivePhaseView.Controls.Add(control);
 
         // 교통량·기타: leg tabs with the volumes by vehicle and movement and the traffic and signal fields, + 기종점 기록.
         fiveTrafficTabs = new TabControl { Dock = DockStyle.Fill };
@@ -171,7 +163,8 @@ internal sealed partial class SignalWindow
         {
             if (FiveLegTab(fiveTrafficTabs) is not int id || LegRow(fiveVolumes, id) is not { } row) return;
             var page = fiveTrafficTabs.SelectedTab!;
-            if (trafficEditor.Parent != page) page.Controls.Add(trafficEditor);
+            var host = AutoHideScroll.LayoutHost(trafficEditor);
+            if (host.Parent != page) page.Controls.Add(host);
             syncingFive = true;
             try
             {
@@ -191,16 +184,15 @@ internal sealed partial class SignalWindow
         fiveTrafficTabs.HandleCreated += (_, _) => BeginInvoke(ShowTraffic);
         refreshFiveTabs = () => { ShowLeg(); ShowTraffic(); };
         var trafficView = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10), Controls = { fiveTrafficTabs } };
-        while (fiveTrafficPage.Controls.Count > 0) fiveTrafficPage.Controls[0].Dispose();
-        fiveTrafficPage.Controls.Add(trafficView);
+        fiveTrafficView.Controls.Add(trafficView);
 
-        // Main tabs: 기본 정보 · 접근로·차로 · 현시 · 교통량 · 결과, as for 3·4 legs.
-        var at = tabs.TabPages.IndexOf(importedPage);
-        if (!tabs.TabPages.Contains(fivePhasePage)) tabs.TabPages.Insert(at + 1, fivePhasePage);
-        if (!tabs.TabPages.Contains(fiveTrafficPage)) tabs.TabPages.Insert(at + 2, fiveTrafficPage);
-        foreach (var page in new[] { importedPage, fivePhasePage, fiveTrafficPage }) DesktopTheme.Apply(page);
-        foreach (TabPage page in fiveLegTabs.TabPages) DesktopTheme.Apply(page);
-        foreach (TabPage page in fiveTrafficTabs.TabPages) DesktopTheme.Apply(page);
+        foreach (var view in new[] { fiveLaneView, fivePhaseView, fiveTrafficView })
+            foreach (Control child in view.Controls)
+            {
+                DesktopTheme.StretchFieldGrids(child);
+                AutoHideScroll.Wrap(child);
+            }
+        sections.Dispose();
         ShowLeg();
         ShowTraffic();
 
@@ -216,7 +208,7 @@ internal sealed partial class SignalWindow
         Control editor = sample switch
         {
             DataGridViewComboBoxColumn => new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList },
-            DataGridViewCheckBoxColumn => new CheckBox { Text = label, AutoSize = true },
+            DataGridViewCheckBoxColumn => new ToggleSwitch { Text = label == "교통섬" ? "있음" : "사용", AutoSize = true },
             _ => new TextBox(),
         };
         var host = new ReferenceField(label, editor, fiveFields.Count)
@@ -224,6 +216,7 @@ internal sealed partial class SignalWindow
             Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(parent, 196), 0), Margin = new Padding(0, 0, 12, 8),
         };
         if (sample.HeaderCell.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
+        if (editor is ToggleSwitch) editor.AccessibleName = label;
         void Store()
         {
             if (syncingFive || FiveLegTab(lanePage ? fiveLegTabs : fiveTrafficTabs) is not int id || LegRow(grid(), id) is not { } row) return;

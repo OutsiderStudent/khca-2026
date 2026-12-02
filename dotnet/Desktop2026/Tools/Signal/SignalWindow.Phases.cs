@@ -77,7 +77,7 @@ internal sealed partial class SignalWindow
         phaseCards.AddRequested += () => Guard(AddPhase);
         phaseCards.RemoveRequested += index => Guard(() => RemovePhase(index));
         phaseCards.MoveRequested += (from, to) => Guard(() => MovePhase(from, to));
-        return new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4), Controls = { phaseCards, phaseCards.Legend } };
+        return phaseCards.CreatePanel();
     }
 
     private void AddPhase()
@@ -445,7 +445,7 @@ internal sealed partial class SignalWindow
         if (fiveLegTemplate is not null)
         {
             if (index >= fivePhases.Rows.Count) return;
-            tabs.SelectedTab = fivePhasePage;
+            tabs.SelectedTab = phasePage;
             fivePhases.CurrentCell = fivePhases[Math.Min(column, fivePhases.ColumnCount - 1), index];
             fivePhases.Focus();
             return;

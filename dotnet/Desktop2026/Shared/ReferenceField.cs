@@ -72,13 +72,11 @@ internal sealed class ReferenceField : TableLayoutPanel
             focus = new MotionClock(Invalidate);
             if (DesktopTheme.CustomColors)
             {
-                if (editor is TextBox box)
+                if (editor is TextBox box) box.BorderStyle = BorderStyle.None;
+                if (editor is TextBox or CheckBox)
                 {
-                    box.BorderStyle = BorderStyle.None;
-                    // A disabled box keeps the field's own fill instead of the system grey block inside the rounded
-                    // frame (user report 2026-12-01).
-                    void Fill() => box.BackColor = box.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
-                    box.EnabledChanged += (_, _) => { Fill(); Invalidate(); };
+                    void Fill() => editor.BackColor = editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+                    editor.EnabledChanged += (_, _) => { Fill(); Invalidate(); };
                     Fill();
                 }
                 if (editor is UpDownBase numeric) numeric.BorderStyle = BorderStyle.None;

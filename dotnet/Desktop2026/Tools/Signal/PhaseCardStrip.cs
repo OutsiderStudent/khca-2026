@@ -27,7 +27,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         control.Height - (4 - field) * RowHeight(control) - control.LogicalToDeviceUnits(6);
 
     // Column of the time names before the cards.
-    internal Control Legend { get; }
+    private readonly Control legend;
+    private readonly Label cycleSummary = new() { Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter,
+        AccessibleName = "전체 신호 주기" };
     private const string DragFormat = "KHCA.PhaseCard";
 
     private readonly Func<int> count;
@@ -62,7 +64,31 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         AccessibleRole = AccessibleRole.List;
         add = new AddCard(this);
         Controls.Add(add);
-        Legend = new TimeLegend(this) { Dock = DockStyle.Left };
+        legend = new TimeLegend(this) { Dock = DockStyle.Left };
+        var cycleFont = new Font(Font.FontFamily, 16, FontStyle.Bold);
+        cycleSummary.Font = cycleFont;
+        cycleSummary.Height = LogicalToDeviceUnits(42);
+        cycleSummary.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText;
+        cycleSummary.Disposed += (_, _) => cycleFont.Dispose();
+    }
+
+    internal const int HeaderHeight = 282;
+
+    internal Panel CreatePanel() => new()
+    {
+        Dock = DockStyle.Fill,
+        Height = LogicalToDeviceUnits(HeaderHeight),
+        Margin = new Padding(0, 4, 0, 4),
+        Controls = { this, legend, cycleSummary },
+    };
+
+    private void RefreshCycle()
+    {
+        var cycle = 0d;
+        for (var card = 0; card < count(); card++)
+            for (var field = 0; field < 3; field++)
+                if (double.TryParse(readTime(card, field), out var seconds) && double.IsFinite(seconds)) cycle += seconds;
+        cycleSummary.Text = $"주기  {cycle:0.#}초";
     }
 
     private sealed class TimeLegend : Control
@@ -99,17 +125,6 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             }
             TextRenderer.DrawText(graphics, "(초)", Font, new Rectangle(0, cardTop + cardHeight + LogicalToDeviceUnits(2), Width, Font.Height + 4),
                 Color.FromArgb(0x5B, 0x66, 0x75), TextFormatFlags.Left | TextFormatFlags.NoPadding);
-            // The cycle beside the cards' diagrams (user request 2026-12-01): green + yellow + all-red of every card.
-            var cycle = 0d;
-            for (var card = 0; card < Math.Max(0, strip.count()); card++)
-                for (var field = 0; field < 3; field++)
-                    if (double.TryParse(strip.readTime(card, field), out var seconds) && double.IsFinite(seconds)) cycle += seconds;
-            using var bold = new Font(Font, FontStyle.Bold);
-            var labelTop = cardTop + LogicalToDeviceUnits(14);
-            TextRenderer.DrawText(graphics, "주기", Font, new Rectangle(0, labelTop, Width, Font.Height + 2),
-                Color.FromArgb(0x5B, 0x66, 0x75), TextFormatFlags.Left | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(graphics, $"{cycle:0.#}초", bold, new Rectangle(0, labelTop + Font.Height + LogicalToDeviceUnits(4), Width, bold.Height + 2),
-                DesktopTheme.AccentText, TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
     }
 
@@ -119,6 +134,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
     internal void RefreshCards()
     {
+        RefreshCycle();
         var wanted = Math.Max(0, count());
         SuspendLayout();
         var cards = Controls.OfType<Card>().ToList();

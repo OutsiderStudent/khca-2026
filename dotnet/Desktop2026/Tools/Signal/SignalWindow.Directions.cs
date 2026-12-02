@@ -19,7 +19,7 @@ internal sealed partial class SignalWindow
     private readonly TableLayoutPanel trafficEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
     private readonly DataGridView volumeMatrix = Grid();
     private readonly List<BoundField> boundFields = [];
-    private bool syncingDirections;
+    private bool syncingDirections, rebuildingDirectionTabs;
 
     // A field of one approach, stored in a cell of one of the tables.
     private sealed record BoundField(Control Editor, ReferenceField Host, Func<SignalDirection, DataGridViewCell> Cell, bool LanePage, string Label,
@@ -46,16 +46,7 @@ internal sealed partial class SignalWindow
         // One column as wide as the tab: fields wrap inside it instead of widening the page.
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (var i = 0; i < 7; i++) laneEditor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        lanes.Columns[0].Visible = false;
-        // The lane table is as tall as its rows (8 lanes at most); the page scrolls when needed.
-        lanes.Dock = DockStyle.Top;
-        lanes.ScrollBars = ScrollBars.Horizontal;
-        void FitLanes() => lanes.Height = lanes.ColumnHeadersHeight + Math.Max(lanes.RowTemplate.Height,
-            lanes.Rows.GetRowsHeight(DataGridViewElementStates.Visible)) + 4;
-        lanes.ColumnHeadersHeightChanged += (_, _) => FitLanes();
-        lanes.RowStateChanged += (_, _) => FitLanes();
-        lanes.RowsAdded += (_, _) => FitLanes();
-        lanes.RowsRemoved += (_, _) => FitLanes();
+        lanes.Visible = false;
         laneStrip.LaneClicked += OpenStripLane;
         laneEditor.Controls.Add(laneStrip);
         laneEditor.Controls.Add(actions);
@@ -211,22 +202,28 @@ internal sealed partial class SignalWindow
     {
         var present = Geometry().Keys.ToHashSet();
         var order = TabOrder.Where(present.Contains).ToArray();
-        SyncTabs(laneDirections, order);
-        SyncTabs(trafficDirections, order);
+        rebuildingDirectionTabs = true;
+        try
+        {
+            SyncTabs(laneDirections, order, laneEditor);
+            SyncTabs(trafficDirections, order, trafficEditor);
+        }
+        finally { rebuildingDirectionTabs = false; }
         ShowLaneDirection();
         ShowTrafficDirection();
     }
 
-    private static void SyncTabs(TabControl tabs, SignalDirection[] order)
+    private static void SyncTabs(TabControl tabs, SignalDirection[] order, Control editor)
     {
         var current = tabs.TabPages.Cast<TabPage>().Select(page => (SignalDirection)page.Tag!).ToArray();
         if (current.SequenceEqual(order)) return;
         var selected = tabs.SelectedTab?.Tag as SignalDirection?;
         tabs.SuspendLayout();
-        // The shared editor sits in one of the pages: keep it alive while the pages are replaced.
+        var host = AutoHideScroll.LayoutHost(editor);
+        host.Parent?.Controls.Remove(host);
+        // The shared editor and its scroll host survive the replacement of direction tabs.
         foreach (TabPage page in tabs.TabPages.Cast<TabPage>().ToArray())
         {
-            page.Controls.Clear();
             tabs.TabPages.Remove(page);
             page.Dispose();
         }
@@ -267,10 +264,12 @@ internal sealed partial class SignalWindow
 
     private void ShowLaneDirection()
     {
+        if (rebuildingDirectionTabs || fiveLegTemplate is not null) return;
         // A tab control that lost its selection while its pages were replaced selects its first page.
         if (laneDirections.SelectedTab is null && laneDirections.TabCount > 0) laneDirections.SelectedIndex = 0;
         if (laneDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
-        if (laneEditor.Parent != page) page.Controls.Add(laneEditor);
+        var host = AutoHideScroll.LayoutHost(laneEditor);
+        if (host.Parent != page) page.Controls.Add(host);
         if (!page.Visible) page.Visible = true;
         addDirection.SelectedIndex = (int)direction;
         var rows = lanes.Rows.Cast<DataGridViewRow>().ToArray();
@@ -290,9 +289,11 @@ internal sealed partial class SignalWindow
 
     private void ShowTrafficDirection()
     {
+        if (rebuildingDirectionTabs || fiveLegTemplate is not null) return;
         if (trafficDirections.SelectedTab is null && trafficDirections.TabCount > 0) trafficDirections.SelectedIndex = 0;
         if (trafficDirections.SelectedTab is not { } page || page.Tag is not SignalDirection direction) return;
-        if (trafficEditor.Parent != page) page.Controls.Add(trafficEditor);
+        var host = AutoHideScroll.LayoutHost(trafficEditor);
+        if (host.Parent != page) page.Controls.Add(host);
         if (!page.Visible) page.Visible = true;
         syncingDirections = true;
         try

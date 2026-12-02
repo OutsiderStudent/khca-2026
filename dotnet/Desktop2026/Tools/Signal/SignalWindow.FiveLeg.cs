@@ -35,17 +35,13 @@ internal sealed partial class SignalWindow
 
     private void ShowFiveLegInput(SignalInput input)
     {
-        if (!tabs.TabPages.Contains(importedPage))
-        {
-            foreach (var page in new[] { lanePage, trafficPage, phasePage }) tabs.TabPages.Remove(page);
-            tabs.TabPages.Insert(1, importedPage);
-        }
         refreshFiveTabs = null;
         selectFiveLeg = null;
-        while (importedPage.Controls.Count > 0) importedPage.Controls[0].Dispose();
+        refreshFiveBoard = null;
+        foreach (var view in new[] { fiveLaneView, fivePhaseView, fiveTrafficView })
+            while (view.Controls.Count > 0) view.Controls[0].Dispose();
         var geometry = input.FiveLegGeometry!;
         fiveGuidePaths = geometry.GuidePaths;
-        importedPage.Text = $"{geometry.Legs.Count}지교차로 입력";
         var approachChoices = geometry.Legs.Select(leg => LegLabel(leg.Id)).ToArray();
         var approachByDirection = input.Approaches.ToDictionary(a => a.Direction);
 
@@ -205,41 +201,70 @@ internal sealed partial class SignalWindow
             fivePhases.Rows[fivePhases.Rows.Add(cells.ToArray())].Tag = (phase.Number, stage);
         }
 
-        var lanesBar = Bar();
-        var laneApproach = Choose(approachChoices);
-        laneApproach.AccessibleName = "차로를 추가할 접근로";
-        laneApproach.SelectedIndex = 0;
-        lanesBar.Controls.Add(laneApproach);
-        Button(lanesBar, "차로 추가", () => Guard(() =>
+        int? SelectedLeg() => FiveLegTab(fiveLegTabs);
+        DataGridViewRow[] LaneRows(int id) => fiveLanes.Rows.Cast<DataGridViewRow>().Where(row => LegId(row) == id).ToArray();
+        int? LegAt(SignalDirection direction) => fiveRoads.Rows.Cast<DataGridViewRow>().FirstOrDefault(row =>
+            FiveClock(row) is var clock && clock >= 0 && SignalFiveLegGeometry.DirectionAt(clock) == direction)?.Tag as int?;
+        void AddFiveLane(int id)
         {
-            var id = geometry.Legs[laneApproach.SelectedIndex].Id;
-            var existing = fiveLanes.Rows.Cast<DataGridViewRow>().Where(row => LegId(row) == id).ToArray();
+            if (!fiveLanes.EndEdit()) return;
+            var existing = LaneRows(id);
             if (existing.Length == 8) throw new InvalidDataException("접근로당 최대 8차로까지 입력하세요.");
+            selectFiveLeg?.Invoke(id);
             var index = existing.Length > 0 ? existing[^1].Index + 1 : fiveLanes.Rows.Count;
             fiveLanes.Rows.Insert(index, LegLabel(id), existing.Length + 1, FiveLaneChoices[0], "3", false, false, false, 0);
             fiveLanes.Rows[index].Tag = id;
             fiveLanes.CurrentCell = fiveLanes[2, index];
             Changed();
-        }));
+        }
+        void RemoveFiveLane(int id, int index)
+        {
+            if (!fiveLanes.EndEdit()) return;
+            var existing = LaneRows(id);
+            if (index < 0 || index >= existing.Length) return;
+            if (existing.Length == 1) throw new InvalidDataException("접근로에 차로를 한 개 이상 유지하세요.");
+            fiveLanes.Rows.Remove(existing[index]);
+            var remaining = LaneRows(id);
+            for (var i = 0; i < remaining.Length; i++) remaining[i].Cells[1].Value = i + 1;
+            Changed();
+        }
+        void MarkFiveLane(int id, int index, bool batch)
+        {
+            if (!fiveLanes.EndEdit()) return;
+            var rows = LaneRows(id);
+            if (rows.Length == 0 || LegRow(fiveRoads, id) is not { } road) return;
+            selectFiveLeg?.Invoke(id);
+            SignalTurn[] markings = [SignalTurn.None, SignalTurn.Left, SignalTurn.Through, SignalTurn.Right, SignalTurn.Through | SignalTurn.Right];
+            using var dialog = new LaneMarkingDialog(Cell(road, 2), rows.Length, index, batch, markings,
+                lane => FiveLaneTurn(rows[lane]), (lane, turn) =>
+                {
+                    rows[lane].Cells[2].Value = turn == SignalTurn.None ? FiveLaneChoices[0] : SignalAnalysis.TurnName(turn);
+                    fiveLanes.CurrentCell = rows[lane].Cells[2];
+                });
+            dialog.ShowDialog(this);
+        }
+        var lanesBar = Bar();
+        lanesBar.WrapContents = true;
+        Button(lanesBar, "차로 추가", () => Guard(() => { if (SelectedLeg() is int id) AddFiveLane(id); }));
         Button(lanesBar, "선택 차로 삭제", () => Guard(() =>
         {
-            if (fiveLanes.CurrentRow is not { } row) return;
-            var id = LegId(row);
-            var remaining = fiveLanes.Rows.Cast<DataGridViewRow>().Where(r => LegId(r) == id && r != row).ToArray();
-            if (remaining.Length == 0) throw new InvalidDataException("접근로에 차로를 한 개 이상 유지하세요.");
-            fiveLanes.Rows.Remove(row);
-            for (var index = 0; index < remaining.Length; index++) remaining[index].Cells[1].Value = index + 1;
-            Changed();
+            if (SelectedLeg() is int id && fiveLanes.CurrentRow is { } row) RemoveFiveLane(id, Array.IndexOf(LaneRows(id), row));
         }));
+        Button(lanesBar, "노면표시 일괄 수정", () => Guard(() => { if (SelectedLeg() is int id) MarkFiveLane(id, 0, batch: true); }));
         Button(lanesBar, "방향별 초기대기 편집", () => Guard(EditFiveBranchQueue));
+        var removeApproach = Button(lanesBar, "접근로 삭제", () => Guard(() =>
+        {
+            if (SelectedLeg() is int id && LegRow(fiveRoads, id) is { } road && FiveClock(road) is >= 0 and var clock)
+                RemoveFiveLegApproach(SignalFiveLegGeometry.DirectionAt(clock));
+        }));
+        removeApproach.AccessibleDescription = "5지에서는 삭제 후 동서남북 네 접근로가 남는 경우에 사용할 수 있습니다.";
 
-        var phasesBar = Bar();
         void RenumberPhases()
         {
             foreach (DataGridViewRow phaseRow in fivePhases.Rows) phaseRow.Cells[0].Value = phaseRow.Index + 1;
             Changed();
         }
-        var addFivePhase = Button(phasesBar, "별도 현시 추가", () => Guard(() =>
+        void AddFivePhase()
         {
             if (fivePhases.Rows.Count >= 12) throw new InvalidDataException("현시는 최대 12개까지 입력하세요.");
             var row = fivePhases.CurrentRow;
@@ -252,20 +277,23 @@ internal sealed partial class SignalWindow
             fivePhases.Rows[index].Tag = (number, new SignalStage());
             fivePhases.CurrentCell = fivePhases[9, index];
             RenumberPhases();
-        }));
-        var removeFivePhase = Button(phasesBar, "별도 현시 삭제", () => Guard(() =>
+        }
+        void RemoveFivePhase()
         {
             if (fivePhases.CurrentRow is not { } row ||
                 FiveBranchOnly(row) == SignalThroughRoutes.None && Cell(row, 9) != FiveRightOnlyMode) return;
             fivePhases.Rows.Remove(row);
             RenumberPhases();
-        }));
+        }
 
         fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 300 };
         fiveSketch.Crosswalk = FiveCrosswalk;
         fiveSketch.CrosswalkEditRequested += direction => Guard(() => EditFiveCrosswalk(direction));
         if (geometry.Legs.Count == 5) fiveSketch.DiagonalAddRequested += clock => Guard(() => AddFiveLegDiagonal(clock));
-        fiveSketch.ApproachRemoveRequested += direction => Guard(() => RemoveFiveLegDiagonal(direction));
+        fiveSketch.ApproachRemoveRequested += direction => Guard(() => RemoveFiveLegApproach(direction));
+        fiveSketch.ApproachCanRemove = direction => CanRemoveFiveApproach(direction);
+        fiveSketch.LaneAddRequested += direction => Guard(() => { if (LegAt(direction) is int id) AddFiveLane(id); });
+        fiveSketch.LaneRemoveRequested += (direction, index) => Guard(() => { if (LegAt(direction) is int id) RemoveFiveLane(id, index); });
         fivePhaseSketch = new SignalPlanSketch(FiveSketchGeometry, FivePreview, legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { Dock = DockStyle.Top, Height = 260, ShowGuidePaths = true };
         fiveCycle = Note("");
@@ -288,42 +316,23 @@ internal sealed partial class SignalWindow
                 .Where(row => Equals(row.Tag, road.Tag)).ElementAtOrDefault(index);
         }
         fiveSketch.SelectedLane = (direction, index) => fiveLanes.CurrentRow is { } current && current == FindLane(direction, index);
-        fiveSketch.LaneSelected += (direction, index) =>
+        fiveSketch.LaneSelected += (direction, index) => Guard(() =>
         {
-            if (FindLane(direction, index) is not { } row || !fiveLanes.EndEdit()) return;
-            if (row.Tag is int leg) selectFiveLeg?.Invoke(leg);
-            if (!row.Visible) row.Visible = true;
-            fiveLanes.CurrentCell = row.Cells[2];
-            fiveLanes.Focus();
-        };
+            if (LegAt(direction) is int id) MarkFiveLane(id, index, batch: false);
+        });
         fiveLanes.CurrentCellChanged += (_, _) => fiveSketch.Invalidate();
-        fiveSketch.SelectedApproach = direction => fiveLanes.CurrentRow is { } current &&
-            Enumerable.Range(0, 8).Any(index => FindLane(direction, index) == current);
+        fiveSketch.SelectedApproach = direction => LegAt(direction) is int id && SelectedLeg() == id;
         fiveSketch.ApproachSelected += direction =>
         {
-            // Clicking a leg opens its lanes, as in the 2013 drawing.
-            if (FindLane(direction, 0) is not { } row || !fiveLanes.EndEdit()) return;
-            if (row.Tag is int leg) selectFiveLeg?.Invoke(leg);
-            if (!row.Visible) row.Visible = true;
-            fiveLanes.CurrentCell = row.Cells[2];
+            if (fiveLanes.EndEdit() && LegAt(direction) is int id) selectFiveLeg?.Invoke(id);
         };
-        var guidePage = new TabPage("차로별 유도선");
-        var guideSummary = Note("");
-        guideSummary.Dock = DockStyle.Top;
-        var guideBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
-        void RefreshGuideSummary() => guideSummary.Text = $"저장된 차로 연결 {fiveGuidePaths?.Count ?? 0}건 · 교차하거나 같은 차로로 합류하는 경로를 도면에서 확인하세요.";
-        Button(guideBar, "도면에서 유도선 편집", () => Guard(() =>
+        Button(lanesBar, "차로별 이동류", () => Guard(() =>
         {
             using var editor = new SignalGuidePathDialog(ReadFiveLegInput());
             if (editor.ShowDialog(this) != DialogResult.OK) return;
             fiveGuidePaths = editor.Paths.Count == 0 ? null : editor.Paths;
-            RefreshGuideSummary();
             Changed();
         }));
-        RefreshGuideSummary();
-        guidePage.Controls.Add(guideSummary);
-        guidePage.Controls.Add(guideBar);
-        sections.TabPages.Add(guidePage);
         var traffic = new TabPage("분석 교통량") { Controls = { fiveVolumes } };
         var branchHelp = Note("분기별 분석을 선택하고 ‘차로 구성’에서 차로마다 허용 방향을 지정하세요. 직진 칸에는 주 직진 수요를 입력하세요.");
         branchHelp.Dock = DockStyle.Top;
@@ -338,13 +347,7 @@ internal sealed partial class SignalWindow
         // Drop-down and phase cards as in the 3·4-leg editor (SignalWindow.Phases.cs); branch, concurrent and
         // partial green columns stay in the table.
         var fivePicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 96, AccessibleName = "편집할 현시", Margin = new Padding(0, 4, 12, 3) };
-        var pickerCaption = new Label { Text = "편집할 현시", AutoSize = true, Margin = new Padding(3, 8, 4, 3) };
-        // The cards select the phase (as for 3·4 legs); the drop-down stays hidden as a mirror of the selection.
-        pickerCaption.Visible = fivePicker.Visible = false;
-        phasesBar.Controls.Add(pickerCaption);
-        phasesBar.Controls.Add(fivePicker);
-        phasesBar.Controls.SetChildIndex(pickerCaption, 0);
-        phasesBar.Controls.SetChildIndex(fivePicker, 1);
+        fivePicker.Visible = false;
         fiveCards = new PhaseCardStrip(() => fivePhases.Rows.Count, FivePhaseCard, () => fivePhases.CurrentRow?.Index ?? -1,
             (index, field) => index < fivePhases.Rows.Count && field < 3 ? Convert.ToString(fivePhases[field + 2, index].Value) ?? "" : "",
             (index, field, text) =>
@@ -354,8 +357,9 @@ internal sealed partial class SignalWindow
                 if (Convert.ToString(cell.Value) != text) cell.Value = text;
             }, minimumGreen: false) { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
         fiveCards.Dock = DockStyle.Fill;
-        var fiveCardRow = new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(fiveCards, 240), Padding = new Padding(8, 0, 0, 0),
-            Controls = { fiveCards, fiveCards.Legend } };
+        var fiveCardRow = fiveCards.CreatePanel();
+        fiveCardRow.Dock = DockStyle.Top;
+        fiveCardRow.Controls.Add(fivePicker);
         void SelectFivePhase(int index)
         {
             if (index < 0 || index >= fivePhases.Rows.Count || !fivePhases.EndEdit()) return;
@@ -363,12 +367,12 @@ internal sealed partial class SignalWindow
             if (fivePhases.CurrentCell?.RowIndex != index) fivePhases.CurrentCell = fivePhases[column, index];
         }
         fiveCards.PhaseSelected += SelectFivePhase;
-        // The "+" and the bin of the cards do what the two buttons do (only extra phases can be removed).
-        fiveCards.AddRequested += addFivePhase.PerformClick;
+        // The card controls add and remove separate phases.
+        fiveCards.AddRequested += () => Guard(AddFivePhase);
         fiveCards.RemoveRequested += index =>
         {
             SelectFivePhase(index);
-            removeFivePhase.PerformClick();
+            Guard(RemoveFivePhase);
         };
         fivePicker.SelectedIndexChanged += (_, _) => { if (!syncingPhase && fivePicker.SelectedIndex >= 0) SelectFivePhase(fivePicker.SelectedIndex); };
         refreshFiveBoard = () =>
@@ -387,7 +391,7 @@ internal sealed partial class SignalWindow
             finally { syncingPhase = false; }
             fiveCards.RefreshCards();
         };
-        sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { fivePhases, fivePhaseSketch, fiveCycle, phasesBar, fiveCardRow } });
+        sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { fivePhases, fivePhaseSketch, fiveCycle, fiveCardRow } });
         fiveOd = InputGrid("출발 접근로", "진출 갈래", "이동류", "승용차 (대/시)", "중차량 (대/시)");
         fiveOd.Columns[1].ReadOnly = true;
         fiveOd.Columns[2].ReadOnly = true;
@@ -417,7 +421,7 @@ internal sealed partial class SignalWindow
                 if (row.Tag is SignalFileMovement move && move.To == LegId(road))
                     row.Cells[1].Value = $"갈래 {move.To} · {Cell(road, 2)}";
         };
-        ArrangeFiveLegPages(sections, geometry, lanesBar);
+        ArrangeFiveLegPages(sections, geometry, lanesBar, removeApproach, (id, index) => Guard(() => MarkFiveLane(id, index, batch: false)));
         RefreshFiveLegViews();
     }
 
@@ -425,21 +429,28 @@ internal sealed partial class SignalWindow
     // legs keep their lanes, volumes and right-turn data; the phases start again as one phase per approach.
     private SignalInput? fourLegBeforeDiagonal;
 
+    private bool CanRemoveFiveApproach(SignalDirection direction)
+    {
+        var clocks = fiveRoads.Rows.Cast<DataGridViewRow>().Select(FiveClock).ToArray();
+        if (clocks.Any(clock => clock < 0) || !clocks.Any(clock => SignalFiveLegGeometry.DirectionAt(clock) == direction)) return false;
+        return clocks.Length == 6 || clocks.Length == 5 &&
+            clocks.Where(clock => SignalFiveLegGeometry.DirectionAt(clock) != direction).Order().SequenceEqual([0, 3, 6, 9]);
+    }
+
     // Removing the added diagonal leg of a five-leg plan whose other legs are the four compass legs returns to the
     // 3·4지 input: lanes, volumes and names as edited, phases as they were before the leg was added (or the single
     // phases, when the five-leg plan was opened from a file).
-    private void RemoveFiveLegDiagonal(SignalDirection direction)
+    private void RemoveFiveLegApproach(SignalDirection direction)
     {
+        if (!CanRemoveFiveApproach(direction)) return;
         var current = ReadFiveLegDraft(allowUnmarked: true);
         if (current.FiveLegGeometry is not { } geometry) return;
         var removed = geometry.Legs.FirstOrDefault(leg => leg.Direction == direction);
-        if (geometry.Legs.Count == 6 && removed is not null && !Directions.Contains(removed.Direction))
+        if (geometry.Legs.Count == 6 && removed is not null)
         {
-            var previousFourLeg = fourLegBeforeDiagonal;
-            LoadInput(SignalFiveLegGeometry.RemoveSixthLeg(current, direction), path);
-            fourLegBeforeDiagonal = previousFourLeg;
+            LoadTopology(SignalFiveLegGeometry.RemoveSixthLeg(current, direction));
             Changed();
-            SetStatus($"{SignalPlanSketch.DiagonalLabel(removed.Clock)} 접근로 삭제 · 5지 단독현시와 진출 방향을 확인하세요.");
+            SetStatus($"{ClockLabel(removed.Clock)} 접근로 삭제 · 5지 단독현시와 진출 방향을 확인하세요.");
             return;
         }
         var remaining = geometry.Legs.Where(leg => leg != removed).ToArray();
@@ -460,7 +471,7 @@ internal sealed partial class SignalWindow
         {
             Permissions = stage.Permissions.Where(permission => remaining.Any(leg => leg.Direction == permission.Direction)).ToArray(),
         }).Where(stage => stage.Permissions.Count > 0).ToArray();
-        LoadInput(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = null }, path);
+        LoadTopology(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = null });
         fourLegBeforeDiagonal = null;
         Changed();
         SetStatus($"{SignalPlanSketch.DiagonalLabel(removed.Clock)} 접근로 삭제 · 4지 교차로 현시로 돌아갔습니다.");
@@ -480,9 +491,12 @@ internal sealed partial class SignalWindow
                     RightTiming = old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : approach.RightTiming,
                 }
                 : approach with { Name = label, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
-        var previousFourLeg = fourLegBeforeDiagonal;
-        LoadInput(current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry }, path);
-        fourLegBeforeDiagonal = previousFourLeg;
+        var mainTimings = geometry.Phases.Zip(current.Stages).Where(pair => pair.First.BranchOnly == SignalThroughRoutes.None && !pair.First.RightOnly)
+            .ToDictionary(pair => geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction, pair => pair.Second);
+        var stages = plan.Stages.Select(stage => mainTimings.TryGetValue(stage.Permissions[0].Direction, out var old)
+            ? stage with { Green = old.Green, Yellow = old.Yellow, AllRed = old.AllRed, MinimumGreen = old.MinimumGreen }
+            : stage).ToArray();
+        LoadTopology(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = plan.FiveLegGeometry });
         Changed();
         SetStatus($"{label} 접근로를 더해 6지 교차로로 바꿨습니다. 현시와 우회전 신호를 확인하세요.");
     }
