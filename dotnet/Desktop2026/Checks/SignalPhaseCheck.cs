@@ -86,10 +86,10 @@ internal static class SignalPhaseCheck
             Raise("DiagonalAddRequested", 4);
             Pump();
             AppMessage.Automatic = answerBeforeDiagonal;
-            // Legs without lanes and the new leg start with one lane without a marking (user decision 2026-12-01).
+            // Keep the unmarked SB lane and add unmarked first lanes for the other approaches.
             var earlyLanes = Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().ToArray();
             var unmarked = earlyLanes.Count(row => Cell(row, 2) is "" or "—");
-            Check(Field<object?>("fiveLegTemplate") is not null && earlyLanes.Length == 5 && unmarked == 4,
+            Check(Field<object?>("fiveLegTemplate") is not null && earlyLanes.Length == 5 && unmarked == 5,
                 $"차로 없는 접근로가 있어도 + NWB → 5지 · 차로 {earlyLanes.Length}개 (미지정 {unmarked}개)");
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
