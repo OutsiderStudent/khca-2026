@@ -32,6 +32,7 @@ internal static class SignalPhaseCheck
         try
         {
             var windows = new AnalysisWindows();
+            CheckInitialToolChoice(folder, Check);
             CheckOpposingLeftArrows(folder, Check);
             using (var guideWindow = new SignalWindow(windows, null))
             {
@@ -880,6 +881,59 @@ internal static class SignalPhaseCheck
         }
         var ambiguous = FiveLegLaneMovement.Suggest([new(), new()], ["T"]);
         check(ambiguous.Count == 0, "이동류별 교통량만으로 차로 배분이 불명확한 경우 공란 유지");
+    }
+
+    private static void CheckInitialToolChoice(string folder, Action<bool, string> check)
+    {
+        using var context = new AnalysisWindows();
+        context.Start(null);
+        var workspace = (WorkspaceWindow)context.MainForm!;
+        Pump();
+        var processDialogKey = typeof(Form).GetMethod("ProcessDialogKey", Private)!;
+        var processShortcut = typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!;
+        var expectedTools = workspace.SnapshotTargets().Select(tool => tool.Title).ToArray();
+
+        InspectPicker(dialog =>
+        {
+            var groups = Descendants(dialog).OfType<RoundedGroupBox>().ToArray();
+            var tools = groups.SelectMany(group => Descendants(group).OfType<RoundedButton>()).Select(button => button.Text);
+            check(groups.Length == 4 && tools.SequenceEqual(expectedTools), "시작 화면 새 분석 → 도구 14개와 분류 4개");
+            Save(dialog, folder, "workspace-start-tool-picker");
+            processDialogKey.Invoke(dialog, [Keys.Escape]);
+        }, () => workspace.SnapshotCommand("새 분석")!.PerformClick());
+        check(workspace.ActiveAnalysis is null, "도구 선택 창 Esc → 시작 화면 유지");
+
+        workspace.Size = new Size(800, 600);
+        Pump();
+        InspectPicker(dialog =>
+        {
+            var groupButtons = Descendants(dialog).OfType<RoundedGroupBox>()
+                .SelectMany(group => Descendants(group).OfType<RoundedButton>()).ToArray();
+            var first = groupButtons[0];
+            var next = groupButtons[1];
+            first.Focus();
+            dialog.SelectNextControl(first, forward: true, tabStopOnly: true, nested: true, wrap: false);
+            check(next.Text == "비신호교차로" && next.Focused, "좁은 창에서 Tab으로 분석 도구 이동");
+            Save(dialog, folder, "workspace-start-tool-picker-800");
+            processDialogKey.Invoke(dialog, [Keys.Enter]);
+        }, () => processShortcut.Invoke(workspace, [Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero), Keys.Control | Keys.N]));
+        check(workspace.ActiveAnalysis is UnsignalizedWindow, "시작 화면 Ctrl+N 및 Enter → 선택한 도구의 새 분석 탭");
+
+        void InspectPicker(Action<AnalysisToolDialog> inspect, Action command)
+        {
+            var shown = false;
+            workspace.BeginInvoke(() =>
+            {
+                var picker = Application.OpenForms.OfType<AnalysisToolDialog>().SingleOrDefault();
+                if (picker is null) return;
+                shown = true;
+                try { inspect(picker); }
+                finally { if (picker.Visible) picker.Close(); }
+            });
+            command();
+            Pump();
+            check(shown, "시작 화면 명령으로 분석 도구 선택 창 표시");
+        }
     }
 
     private static void CheckWorkspace(string folder, Action<bool, string> check)

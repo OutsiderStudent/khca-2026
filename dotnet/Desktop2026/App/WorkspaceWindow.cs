@@ -172,7 +172,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         var open = new ToolStripButton("파일 열기");
         open.Click += (_, _) => Open();
         var start = new ToolStripButton("새 분석");
-        start.Click += (_, _) => navigation.Focus();
+        start.Click += (_, _) => NewDocument();
         idleTools.Font = idleStatus.Font = Font;
         idleTools.Items.AddRange([start, open]);
         if (DesktopTheme.CustomColors) idleTools.Renderer = new AnalysisToolbarRenderer(start);
@@ -266,7 +266,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         emptyHint.Controls.Add(startTitle, 0, 1);
         emptyHint.Controls.Add(new Label
         {
-            Text = "왼쪽 목록에서 분석 유형을 선택하거나 분석 파일을 여세요 (Ctrl+O).\n파일을 이 창에 끌어놓아도 됩니다.",
+            Text = "새 분석 (Ctrl+N)에서 분석 도구를 선택하거나 분석 파일을 여세요 (Ctrl+O).\n파일을 이 창에 끌어놓아도 됩니다.",
             AutoSize = true, Anchor = AnchorStyles.None, TextAlign = ContentAlignment.TopCenter,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
         }, 0, 2);
@@ -825,10 +825,18 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             (form as IAnalysisDocument)?.IsDirty == true, form == ActiveAnalysis)).ToArray());
     }
 
-    // "새 분석" always opens a new tab of the current tool.
+    // The start page lets the user choose a tool. Within a tool, this command adds a tab of that tool.
     internal void NewDocument()
     {
-        if (currentTool is null || !factories.TryGetValue(currentTool, out var create)) return;
+        if (currentTool is null)
+        {
+            Action? open = null;
+            using (var dialog = new AnalysisToolDialog(navigation.Nodes))
+                if (dialog.ShowDialog(this) == DialogResult.OK) open = dialog.SelectedTool;
+            open?.Invoke();
+            return;
+        }
+        if (!factories.TryGetValue(currentTool, out var create)) return;
         var analysis = create();
         Adopt(analysis);
         ShowAnalysis(analysis);
