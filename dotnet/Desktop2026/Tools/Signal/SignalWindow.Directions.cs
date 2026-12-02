@@ -144,7 +144,7 @@ internal sealed partial class SignalWindow
     // during loading. Keep the shared editor as a sibling of the tabs so page visibility cannot hide its content.
     private static Panel HostDirectionEditor(TabControl tabs, Control editor)
     {
-        var editorHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6), TabIndex = 1, Controls = { editor } };
+        var editorHost = new DirectionEditorHost(tabs) { Dock = DockStyle.Fill, Padding = new Padding(6), TabIndex = 1, Controls = { editor } };
         tabs.TabIndex = 0;
         tabs.Dock = DockStyle.Top;
         tabs.Height = DesktopTheme.Px(tabs, 36);
@@ -165,6 +165,20 @@ internal sealed partial class SignalWindow
         tabs.HandleCreated += (_, _) => tabs.BeginInvoke(FitHeader);
         tabs.DpiChangedAfterParent += (_, _) => FitHeader();
         return view;
+    }
+
+    private sealed class DirectionEditorHost(TabControl tabs) : Panel
+    {
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (tabs.TabCount > 1 && keyData is (Keys.Control | Keys.Tab) or (Keys.Control | Keys.Shift | Keys.Tab))
+            {
+                var step = keyData.HasFlag(Keys.Shift) ? -1 : 1;
+                tabs.SelectedIndex = (tabs.SelectedIndex + step + tabs.TabCount) % tabs.TabCount;
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
     }
 
     // A note that wraps to the width of its column.
