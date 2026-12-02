@@ -62,6 +62,13 @@ internal sealed class SignalGuidePathDialog : Form
         AddButton(toolbar, "빈 차로 자동 맞춤", SuggestLanes);
         var pathToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(7, 0, 7, 0) };
         pathToolbar.Controls.AddRange([Caption("유도선"), movements, Caption("진출 차로"), exitLane]);
+        AddButton(pathToolbar, "점 되돌리기", () =>
+        {
+            if (bends.Count == 0) return;
+            bends.RemoveAt(bends.Count - 1);
+            pathEdited = true;
+            canvas.Invalidate();
+        });
         AddButton(pathToolbar, "경로 초기화", () =>
         {
             if (movements.SelectedIndex < 0) return;
@@ -374,7 +381,7 @@ internal sealed class SignalGuidePathDialog : Form
 
     private sealed record MovementChoice(SignalGuideMovement Movement)
     {
-        public override string ToString() => $"{(Movement.Kind == "T" ? "주 직진" : Movement.DirectionLabel)} → {Movement.To}번";
+        public override string ToString() => $"{(Movement.Kind == "T" ? "주 직진" : Movement.DirectionLabel)} → {Movement.To}번 {SignalDrawingMap.LegDirectionLabel(Movement.ToClock)}";
     }
 
     private sealed record GuideConnection(SignalGuidePath Path, bool Confirmed)

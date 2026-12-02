@@ -744,30 +744,36 @@ internal sealed partial class SignalWindow
         var updates = 0;
         var splitQueues = 0;
         var removedLines = (fiveGuidePaths ?? []).Count(old => !paths.Any(path => path.Movement == old.Movement && path.ToLane == old.ToLane));
-        foreach (var (id, assignments) in lanes)
+        var wasLoading = loading;
+        loading = true;
+        try
         {
-            foreach (var (row, assignment) in rows[id].Zip(assignments, (row, choice) => (row, choice)))
+            foreach (var (id, assignments) in lanes)
             {
-                var left = assignment.HasBranch && assignment.Allows("TL");
-                var right = assignment.HasBranch && assignment.Allows("TR");
-                var main = assignment.HasBranch && assignment.Allows("T");
-                if (FiveLaneTurn(row) == assignment.Turns && (row.Cells[4].Value is true) == left &&
-                    (row.Cells[5].Value is true) == right && (row.Cells[6].Value is true) == main) continue;
-                if (row.Cells[FiveBranchQueueColumn].Tag is SignalBranchQueue queue &&
-                    (queue.Left > 0 && !left || queue.Right > 0 && !right || queue.Main > 0 && !assignment.Allows("T")))
+                foreach (var (row, assignment) in rows[id].Zip(assignments))
                 {
-                    row.Cells[FiveBranchQueueColumn].Tag = null;
-                    row.Cells[FiveBranchQueueColumn].Value = "";
-                    splitQueues++;
+                    var left = assignment.HasBranch && assignment.Allows("TL");
+                    var right = assignment.HasBranch && assignment.Allows("TR");
+                    var main = assignment.HasBranch && assignment.Allows("T");
+                    if (FiveLaneTurn(row) == assignment.Turns && (row.Cells[4].Value is true) == left &&
+                        (row.Cells[5].Value is true) == right && (row.Cells[6].Value is true) == main) continue;
+                    if (row.Cells[FiveBranchQueueColumn].Tag is SignalBranchQueue queue &&
+                        (queue.Left > 0 && !left || queue.Right > 0 && !right || queue.Main > 0 && !assignment.Allows("T")))
+                    {
+                        row.Cells[FiveBranchQueueColumn].Tag = null;
+                        row.Cells[FiveBranchQueueColumn].Value = "";
+                        splitQueues++;
+                    }
+                    row.Cells[2].Value = assignment.Turns == SignalTurn.None ? FiveLaneChoices[0] : SignalAnalysis.TurnName(assignment.Turns);
+                    row.Cells[4].Value = left;
+                    row.Cells[5].Value = right;
+                    row.Cells[6].Value = main;
+                    if (assignment.HasBranch && LegRow(fiveVolumes, id) is { } volume) volume.Cells[7].Value = true;
+                    updates++;
                 }
-                row.Cells[2].Value = assignment.Turns == SignalTurn.None ? FiveLaneChoices[0] : SignalAnalysis.TurnName(assignment.Turns);
-                row.Cells[4].Value = left;
-                row.Cells[5].Value = right;
-                row.Cells[6].Value = main;
-                if (assignment.HasBranch && LegRow(fiveVolumes, id) is { } volume) volume.Cells[7].Value = true;
-                updates++;
             }
         }
+        finally { loading = wasLoading; }
         if (updates == 0 && (fiveGuidePaths ?? []).SequenceEqual(paths)) return;
         fiveGuidePaths = paths.Count == 0 ? null : paths;
         Changed();
