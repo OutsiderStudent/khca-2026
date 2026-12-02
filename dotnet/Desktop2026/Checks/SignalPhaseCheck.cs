@@ -32,6 +32,12 @@ internal static class SignalPhaseCheck
         try
         {
             var windows = new AnalysisWindows();
+            using (var guideWindow = new SignalWindow(windows, null))
+            {
+                guideWindow.Show();
+                Pump();
+                CheckFiveLegLaneGuides(guideWindow, folder, Check);
+            }
             using var window = new SignalWindow(windows, null) { StartPosition = FormStartPosition.Manual, Location = Point.Empty, Size = new Size(1280, 860) };
             window.Show();
             Pump();
@@ -617,7 +623,6 @@ internal static class SignalPhaseCheck
                     File.Exists(Path.Combine(batchOutput, "일괄분석_요약.xlsx")) && File.Exists(Path.Combine(batchOutput, "예제1 분석지.pdf")),
                 $"일괄 분석 {batchItems.Count}개 · " + string.Join(", ", batchItems.Select(item =>
                     $"{Path.GetFileNameWithoutExtension(item.File)} {(item.Result is { } r ? $"{r.Delay:0.0}초 {r.Los}" : item.Error)}")));
-            CheckFiveLegLaneGuides(window, folder, Check);
             CheckWorkspace(folder, Check);
             window.Close();
         }
@@ -658,13 +663,24 @@ internal static class SignalPhaseCheck
             var preview = chooser.Items.Count == 1 && chooser.Items[0]!.ToString()!.Contains($"→ {expected.To}번");
             check(assignment[0].Turns == SignalTurn.Left && assignment[1].Allows(expected.Kind) && assignment[2].Turns == SignalTurn.Right &&
                 preview && editor.Paths.Count == 0, $"{count}지 기종점으로 빈 2차로만 자동 설정하고 예상 유도선은 저장 안 함");
+            var canvas = Descendants(editor).Single(control => control.AccessibleName == "교차로 유도선 도면");
+            void ClickPlan(Point point) => canvas.GetType().GetMethod("OnMouseDown", Private)!
+                .Invoke(canvas, [new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0)]);
+            Point LanePoint(int lane) => Point.Round((PointF)canvas.GetType().GetMethod("LanePoint", Private)!.Invoke(canvas, [origin, lane])!);
+            ClickPlan(LanePoint(3));
+            check(ComboNamed("진입 차로").SelectedIndex == 2, $"{count}지 도면의 차로 표시를 누르면 해당 차로 선택");
+            ClickPlan(LanePoint(2));
             chooser.SelectedIndex = 0;
             Pump();
             var exit = Descendants(editor).OfType<NumericUpDown>().Single(control => control.AccessibleName == "진출 차로");
             exit.Value = 2;
+            var middle = new Point(canvas.Width / 2, canvas.Height / 2);
+            ClickPlan(middle);
+            ClickPlan(new Point(middle.X + 12, middle.Y + 16));
+            ButtonNamed("점 되돌리기").PerformClick();
             ButtonNamed("유도선 확정").PerformClick();
             Pump();
-            check(editor.Paths is [{ ToLane: 2 } guide] && guide.Movement == expected,
+            check(editor.Paths is [{ ToLane: 2 } guide] && guide.Movement == expected && guide.Bends.Count == 1,
                 $"{count}지 진출 차로 수정과 확정 유도선 반영");
             var laneChoice = ComboNamed("차로별 허용 이동류");
             var storedChoice = laneChoice.SelectedItem;
