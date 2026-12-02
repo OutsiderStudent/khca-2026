@@ -131,7 +131,8 @@ internal sealed partial class SignalWindow
                 var direction = approach.Direction;
                 if (FiveRoadRow(direction) is not { } row ||
                     SignalCrosswalk.EstimatedGreen(input.Stages, direction, approach.CrosswalkMetres, speed,
-                        stage => stage.Permissions.Any(p => p.Direction != direction && p.Turns.HasFlag(SignalTurn.Through))) is not { } green)
+                        SignalCrosswalk.CrossingPredicate(input, direction),
+                        useFirstRedFallback: input.FiveLegGeometry?.HasExplicitProtectedPlan != true) is not { } green)
                     continue;
                 if (Cell(row, 7) != F(green.Start)) row.Cells[7].Value = F(green.Start);
                 if (Cell(row, 8) != F(green.Duration)) row.Cells[8].Value = F(green.Duration);

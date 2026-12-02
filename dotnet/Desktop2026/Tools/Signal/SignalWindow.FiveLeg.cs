@@ -14,6 +14,7 @@ internal sealed partial class SignalWindow
     private const string NoConcurrentBranch = "없음";
     private const string FiveRightOnlyMode = "우회전 전용 현시";
     private const string FiveMainWithRightMode = "보호 좌·직 및 전용 우회전";
+    private const string FiveProtectedMode = "접근로별 보호 이동";
     private const int FiveLaneQueueColumn = 7;
     private const int FiveBranchQueueColumn = 8;
     private const int FiveCrosswalkColumn = 21;
@@ -25,6 +26,8 @@ internal sealed partial class SignalWindow
     private PhaseCardStrip? fiveCards;
     private Action? refreshFiveBoard;
     private IReadOnlyList<SignalGuidePath>? fiveGuidePaths;
+    private readonly Dictionary<int, Dictionary<int, SignalTurn>> fiveProtected = [];
+    private Dictionary<(SignalDirection, SignalTurn), SignalDirection> fivePhaseDestinations = [];
 
     // Legs by compass direction (user request 2026-11-30): the eight bearings are the choices for new legs; the
     // older clock positions 1, 5, 7 and 11 only show for files that use them.
@@ -42,6 +45,11 @@ internal sealed partial class SignalWindow
             while (view.Controls.Count > 0) view.Controls[0].Dispose();
         var geometry = input.FiveLegGeometry!;
         fiveGuidePaths = geometry.GuidePaths;
+        fiveProtected.Clear();
+        var byDirection = geometry.Legs.ToDictionary(leg => leg.Direction, leg => leg.Id);
+        foreach (var (phase, stage) in geometry.Phases.Zip(input.Stages))
+            if (phase.ExplicitProtected)
+                fiveProtected.Add(phase.Number, stage.Permissions.ToDictionary(permission => byDirection[permission.Direction], permission => permission.Turns));
         var approachChoices = geometry.Legs.Select(leg => LegLabel(leg.Id)).ToArray();
         var approachByDirection = input.Approaches.ToDictionary(a => a.Direction);
 
@@ -119,7 +127,7 @@ internal sealed partial class SignalWindow
             Column(fivePhases, heading);
         for (var column = 5; column <= 8; column++)
             fivePhases.Columns[column].HeaderCell.ToolTipText = "여러 구간은 두 칸 모두 /로 구분하세요. 예: 시작 0 / 15, 녹색 5.5 / 3.5";
-        ComboColumn(fivePhases, "허용 이동", [.. FivePhaseModes.Select(mode => mode.Text), FiveRightOnlyMode, FiveMainWithRightMode]);
+        ComboColumn(fivePhases, "허용 이동", [.. FivePhaseModes.Select(mode => mode.Text), FiveRightOnlyMode, FiveMainWithRightMode, FiveProtectedMode]);
         ComboColumn(fivePhases, "동시 분기 접근로", [NoConcurrentBranch, .. approachChoices]);
         ComboColumn(fivePhases, "동시 분기 허용 이동", [NoConcurrentBranch, .. FivePhaseModes.Skip(1).Select(mode => mode.Text)]);
         foreach (var heading in new[] { "동시 직진(좌) 시작 (초)", "동시 직진(좌) 녹색 (초)", "동시 직진(우) 시작 (초)", "동시 직진(우) 녹색 (초)" })
@@ -180,7 +188,7 @@ internal sealed partial class SignalWindow
                 FormatWindowTimes(stage.ThroughLeftWindow, stage.AdditionalThroughLeftWindows, window => window.Green),
                 FormatWindowTimes(stage.ThroughRightWindow, stage.AdditionalThroughRightWindows, window => window.Start),
                 FormatWindowTimes(stage.ThroughRightWindow, stage.AdditionalThroughRightWindows, window => window.Green),
-                phase.RightOnly ? FiveRightOnlyMode : stage.For(geometry.Legs.Single(leg => leg.Id == phase.From).Direction).HasFlag(SignalTurn.Right)
+                phase.ExplicitProtected ? FiveProtectedMode : phase.RightOnly ? FiveRightOnlyMode : stage.For(geometry.Legs.Single(leg => leg.Id == phase.From).Direction).HasFlag(SignalTurn.Right)
                     ? FiveMainWithRightMode : FivePhaseModes.Single(mode => mode.Routes == phase.BranchOnly).Text,
                 phase.ConcurrentBranch is { } extra ? LegLabel(extra.From) : NoConcurrentBranch,
                 phase.ConcurrentBranch is { } concurrent ? FivePhaseModes.Single(mode => mode.Routes == concurrent.Routes).Text : NoConcurrentBranch,
@@ -272,7 +280,9 @@ internal sealed partial class SignalWindow
             var from = row is null ? approachChoices[0] : Cell(row, 1);
             var used = fivePhases.Rows.Cast<DataGridViewRow>().Select(r => ((int Number, SignalStage Stage))r.Tag!).Select(r => r.Number).ToHashSet();
             var number = Enumerable.Range(0, 12).First(candidate => !used.Contains(candidate));
-            fivePhases.Rows.Insert(index, index + 1, from, "15", "3", "0", "", "", "", "", FivePhaseModes[1].Text,
+            var explicitPlan = fivePhases.Rows.Cast<DataGridViewRow>().Any(existing => Cell(existing, 9) == FiveProtectedMode);
+            fiveProtected.Remove(number);
+            fivePhases.Rows.Insert(index, index + 1, from, "15", "3", "0", "", "", "", "", explicitPlan ? FiveProtectedMode : FivePhaseModes[1].Text,
                 NoConcurrentBranch, NoConcurrentBranch);
             fivePhases.Rows[index].Tag = (number, new SignalStage());
             fivePhases.CurrentCell = fivePhases[9, index];
@@ -280,8 +290,11 @@ internal sealed partial class SignalWindow
         }
         void RemoveFivePhase()
         {
-            if (fivePhases.CurrentRow is not { } row ||
-                FiveBranchOnly(row) == SignalThroughRoutes.None && Cell(row, 9) != FiveRightOnlyMode) return;
+            if (fivePhases.CurrentRow is not { Tag: ValueTuple<int, SignalStage> key } row ||
+                fivePhases.Rows.Count <= 1 || FiveBranchOnly(row) == SignalThroughRoutes.None &&
+                Cell(row, 9) is not (FiveRightOnlyMode or FiveProtectedMode) &&
+                !fivePhases.Rows.Cast<DataGridViewRow>().Any(other => Cell(other, 9) == FiveProtectedMode)) return;
+            fiveProtected.Remove(key.Item1);
             fivePhases.Rows.Remove(row);
             RenumberPhases();
         }
@@ -295,7 +308,8 @@ internal sealed partial class SignalWindow
         fiveSketch.LaneAddRequested += direction => Guard(() => { if (LegAt(direction) is int id) AddFiveLane(id); });
         fiveSketch.LaneRemoveRequested += (direction, index) => Guard(() => { if (LegAt(direction) is int id) RemoveFiveLane(id, index); });
         fivePhaseSketch = new SignalPlanSketch(FiveSketchGeometry, FivePreview, legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
-            { Dock = DockStyle.Top, Height = 260, ShowGuidePaths = true };
+            { Dock = DockStyle.Top, Height = 260, ShowGuidePaths = true,
+                GuideDestination = (direction, turn) => fivePhaseDestinations.TryGetValue((direction, turn), out var exit) ? exit : null };
         fiveCycle = Note("");
         fiveCycle.Dock = DockStyle.Top;
         fivePhases.CurrentCellChanged += (_, _) => RefreshFiveLegViews();
@@ -354,6 +368,9 @@ internal sealed partial class SignalWindow
         var fiveCardRow = fiveCards.CreatePanel();
         fiveCardRow.Dock = DockStyle.Top;
         fiveCardRow.Controls.Add(fivePicker);
+        var protectedBar = Bar();
+        protectedBar.WrapContents = true;
+        Button(protectedBar, "선택 현시 보호 이동 편집", () => Guard(EditFiveProtected));
         void SelectFivePhase(int index)
         {
             if (index < 0 || index >= fivePhases.Rows.Count || !fivePhases.EndEdit()) return;
@@ -385,7 +402,7 @@ internal sealed partial class SignalWindow
             finally { syncingPhase = false; }
             fiveCards.RefreshCards();
         };
-        sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { fivePhases, fivePhaseSketch, fiveCycle, fiveCardRow } });
+        sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { fivePhases, fivePhaseSketch, fiveCycle, fiveCardRow, protectedBar } });
         fiveOd = InputGrid("출발 접근로", "진출 갈래", "이동류", "승용차 (대/시)", "중차량 (대/시)");
         fiveOd.Columns[1].ReadOnly = true;
         fiveOd.Columns[2].ReadOnly = true;
@@ -444,7 +461,7 @@ internal sealed partial class SignalWindow
         {
             LoadTopology(SignalFiveLegGeometry.RemoveSixthLeg(current, direction));
             Changed();
-            SetStatus($"{ClockLabel(removed.Clock)} 접근로 삭제 · 5지 단독현시와 진출 방향을 확인하세요.");
+            SetStatus($"{ClockLabel(removed.Clock)} 접근로 삭제 · 남은 현시와 진출 방향을 확인하세요.");
             return;
         }
         var remaining = geometry.Legs.Where(leg => leg != removed).ToArray();
@@ -461,9 +478,11 @@ internal sealed partial class SignalWindow
                 ? old with { Name = edited.Name, Lanes = edited.Lanes, Left = edited.Left, Through = edited.Through, Right = edited.Right }
                 : edited with { BranchDemand = null };
         }).ToArray();
-        var stages = (before?.Stages ?? current.Stages).Select(stage => stage with
+        var stages = (geometry.HasExplicitProtectedPlan ? current.Stages : before?.Stages ?? current.Stages).Select(stage => stage with
         {
             Permissions = stage.Permissions.Where(permission => remaining.Any(leg => leg.Direction == permission.Direction)).ToArray(),
+            ThroughLeftWindow = null, ThroughRightWindow = null, AdditionalThroughLeftWindows = null, AdditionalThroughRightWindows = null,
+            ConcurrentLeftWindows = null, ConcurrentRightWindows = null,
         }).Where(stage => stage.Permissions.Count > 0).ToArray();
         LoadTopology(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = null });
         fourLegBeforeDiagonal = null;
@@ -482,15 +501,33 @@ internal sealed partial class SignalWindow
                 ? old with
                 {
                     BranchDemand = null,
-                    RightTiming = old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : approach.RightTiming,
+                    RightTiming = geometry.HasExplicitProtectedPlan ? old.RightTiming :
+                        old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : approach.RightTiming,
                 }
                 : approach with { Name = label, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
         var mainTimings = geometry.Phases.Zip(current.Stages).Where(pair => pair.First.BranchOnly == SignalThroughRoutes.None && !pair.First.RightOnly)
-            .ToDictionary(pair => geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction, pair => pair.Second);
+            .GroupBy(pair => geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction).ToDictionary(group => group.Key, group => group.First().Second);
         var stages = plan.Stages.Select(stage => mainTimings.TryGetValue(stage.Permissions[0].Direction, out var old)
             ? stage with { Green = old.Green, Yellow = old.Yellow, AllRed = old.AllRed, MinimumGreen = old.MinimumGreen }
             : stage).ToArray();
-        LoadTopology(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = plan.FiveLegGeometry });
+        var newGeometry = plan.FiveLegGeometry!;
+        if (geometry.HasExplicitProtectedPlan)
+        {
+            var pairs = geometry.Phases.Zip(current.Stages).Where(pair => pair.First.BranchOnly == SignalThroughRoutes.None).ToArray();
+            var newLeg = newGeometry.Legs.Single(leg => leg.Clock == clock);
+            var newNumber = Enumerable.Range(0, 12).FirstOrDefault(number => pairs.All(pair => pair.First.Number != number), -1);
+            if (newNumber < 0) throw new InvalidDataException("새 접근로의 현시를 추가할 수 있도록 12개 현시 중 하나를 정리하세요.");
+            var phasePlans = pairs.Select(pair => new SignalFilePhase(pair.First.Number,
+                newGeometry.Legs.Single(leg => leg.Clock == geometry.Legs.Single(old => old.Id == pair.First.From).Clock).Id,
+                false, false) { ExplicitProtected = pair.First.ExplicitProtected, RightOnly = pair.First.RightOnly }).ToArray();
+            newGeometry = newGeometry with { Phases = [.. phasePlans, new SignalFilePhase(newNumber, newLeg.Id, false, false)] };
+            stages = [.. pairs.Select(pair => pair.Second with
+            {
+                ThroughLeftWindow = null, ThroughRightWindow = null, AdditionalThroughLeftWindows = null, AdditionalThroughRightWindows = null,
+                ConcurrentLeftWindows = null, ConcurrentRightWindows = null,
+            }), plan.Stages.Single(stage => stage.For(newLeg.Direction) != SignalTurn.None)];
+        }
+        LoadTopology(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = newGeometry });
         Changed();
         SetStatus($"{label} 접근로를 더해 6지 교차로로 바꿨습니다. 현시와 우회전 신호를 확인하세요.");
     }
@@ -541,6 +578,11 @@ internal sealed partial class SignalWindow
         if (fivePhases.CurrentRow is not { } phase || FiveBranchOnly(phase) != SignalThroughRoutes.None) return SignalTurn.None;
         var from = Cell(phase, 1);
         var clock = FiveSketchClock(direction);
+        if (Cell(phase, 9) == FiveProtectedMode)
+        {
+            var row = fiveRoads.Rows.Cast<DataGridViewRow>().FirstOrDefault(row => FiveClock(row) == clock);
+            return row is null ? SignalTurn.None : FiveProtectedTurns(phase).GetValueOrDefault(LegId(row));
+        }
         return fiveRoads.Rows.Cast<DataGridViewRow>().Any(row => Cell(row, 0) == from && FiveClock(row) == clock)
             ? Cell(phase, 9) switch
             {
@@ -632,6 +674,7 @@ internal sealed partial class SignalWindow
 
     private void RefreshFiveLegViews()
     {
+        RefreshFivePhaseDestinations();
         var seconds = 0d;
         foreach (DataGridViewRow row in fivePhases.Rows)
             for (var column = 2; column <= 4; column++)
@@ -670,7 +713,11 @@ internal sealed partial class SignalWindow
         var concurrent = Cell(row, 10) is { Length: > 0 } other && other != NoConcurrentBranch ? $"+ {other}" : "";
         return new($"{index + 1}현시 · {Cell(row, 1)}", (graphics, box) =>
         {
-            var text = concurrent.Length > 0 ? $"{mode}\n{concurrent}" : mode;
+            var text = mode == FiveProtectedMode
+                ? string.Join(" · ", FiveProtectedTurns(row).Select(pair => $"{pair.Key}번 {SignalAnalysis.TurnName(pair.Value)}"))
+                : mode;
+            if (text.Length == 0) text = "보호 이동 선택";
+            if (concurrent.Length > 0) text += $"\n{concurrent}";
             TextRenderer.DrawText(graphics, text, fivePhases.Font, Rectangle.Round(new RectangleF(box.X - 20, box.Y, box.Width + 40, box.Height)),
                 Color.FromArgb(0x13, 0x72, 0x56), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         }, valid);
@@ -895,12 +942,15 @@ internal sealed partial class SignalWindow
         }).ToArray();
         var assigned = fivePhases.Rows.Cast<DataGridViewRow>().Select(row => legs.SingleOrDefault(leg => LegLabel(leg.Id) == Cell(row, 1))
             ?? throw new InvalidDataException("현시의 접근로를 선택하세요.")).ToArray();
-        var mainPhases = geometry.Phases.Where(phase => phase.BranchOnly == SignalThroughRoutes.None && !phase.RightOnly).ToDictionary(phase => phase.From);
+        var mainPhases = geometry.Phases.Where(phase => phase.BranchOnly == SignalThroughRoutes.None && !phase.RightOnly)
+            .GroupBy(phase => phase.From).ToDictionary(group => group.Key, group => group.First());
+        var explicitPlan = fivePhases.Rows.Cast<DataGridViewRow>().Any(row => Cell(row, 9) == FiveProtectedMode);
         var phases = fivePhases.Rows.Cast<DataGridViewRow>().Select((row, index) =>
         {
             var owner = assigned[index].Id;
             var branchOnly = FiveBranchOnly(row);
             var rightOnly = Cell(row, 9) == FiveRightOnlyMode;
+            var explicitProtected = Cell(row, 9) == FiveProtectedMode;
             var number = ((int Number, SignalStage Stage))row.Tag!;
             var concurrent = ReadConcurrent(10);
             var additional = new List<SignalBranchPhasePermission>();
@@ -915,10 +965,10 @@ internal sealed partial class SignalWindow
                 else if (left.Length + right.Length > 0)
                     throw new InvalidDataException($"{index + 1}현시의 추가 분기 시간에 해당하는 접근로를 지정하세요.");
             }
-            var phase = branchOnly == SignalThroughRoutes.None && !rightOnly
-                ? mainPhases[owner] with { Number = number.Number, ConcurrentBranch = concurrent }
+            var phase = branchOnly == SignalThroughRoutes.None && !rightOnly && mainPhases.TryGetValue(owner, out var main)
+                ? main with { Number = number.Number, ConcurrentBranch = concurrent }
                 : new SignalFilePhase(number.Number, owner, false, false, branchOnly, concurrent) { RightOnly = rightOnly };
-            return phase with { AdditionalConcurrentBranches = additional.Count == 0 ? null : additional.ToArray() };
+            return phase with { ExplicitProtected = explicitProtected, AdditionalConcurrentBranches = additional.Count == 0 ? null : additional.ToArray() };
 
             SignalBranchPhasePermission? ReadConcurrent(int column)
             {
@@ -933,7 +983,7 @@ internal sealed partial class SignalWindow
             }
         }).ToArray();
         var mainOwners = phases.Where(phase => phase.BranchOnly == SignalThroughRoutes.None && !phase.RightOnly).Select(phase => phase.From).ToArray();
-        if (mainOwners.Length != legs.Length || mainOwners.Distinct().Count() != legs.Length)
+        if (!explicitPlan && (mainOwners.Length != legs.Length || mainOwners.Distinct().Count() != legs.Length))
             throw new InvalidDataException("접근로별 본 현시를 한 번씩 지정하세요.");
         var stages = fivePhases.Rows.Cast<DataGridViewRow>().Select((row, index) =>
         {
@@ -958,7 +1008,9 @@ internal sealed partial class SignalWindow
                 AdditionalThroughRightWindows = right.Length > 1 ? right[1..] : null,
                 ConcurrentLeftWindows = concurrentLeft.Length > 0 ? concurrentLeft : null,
                 ConcurrentRightWindows = concurrentRight.Length > 0 ? concurrentRight : null,
-                Permissions = phases[index].RightOnly ? [new(direction, SignalTurn.Right)] : phases[index].BranchOnly == SignalThroughRoutes.None
+                Permissions = phases[index].ExplicitProtected
+                    ? FiveProtectedTurns(row).Select(pair => new SignalPermission(legs.Single(leg => leg.Id == pair.Key).Direction, pair.Value)).ToArray()
+                    : phases[index].RightOnly ? [new(direction, SignalTurn.Right)] : phases[index].BranchOnly == SignalThroughRoutes.None
                     ? [new(direction, SignalTurn.Left | SignalTurn.Through | (mainRight ? SignalTurn.Right : SignalTurn.None))] : [],
             };
         }).ToArray();

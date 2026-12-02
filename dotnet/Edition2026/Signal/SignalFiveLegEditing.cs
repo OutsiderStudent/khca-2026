@@ -31,9 +31,11 @@ public sealed partial record SignalFiveLegGeometry
         foreach (var (phase, stage) in original.Phases.Zip(input.Stages))
         {
             var duration = stage.Green + stage.Yellow + stage.AllRed;
+            var survivingPermissions = stage.Permissions.Where(permission => permission.Direction != direction).ToArray();
             var routes = availableRoutes.GetValueOrDefault(phase.From);
             var branchOnly = phase.BranchOnly & routes;
-            if (phase.From == removed.Id || phase.BranchOnly != SignalThroughRoutes.None && branchOnly == SignalThroughRoutes.None)
+            if (phase.ExplicitProtected ? survivingPermissions.Length == 0 :
+                phase.From == removed.Id || phase.BranchOnly != SignalThroughRoutes.None && branchOnly == SignalThroughRoutes.None)
             {
                 removedPeriods.Add((position, duration));
             }
@@ -41,8 +43,12 @@ public sealed partial record SignalFiveLegGeometry
             {
                 var concurrent = Surviving(phase.ConcurrentBranch);
                 var others = (phase.AdditionalConcurrentBranches ?? []).Select(Surviving).OfType<SignalBranchPhasePermission>().ToArray();
+                var owner = phase.From;
+                if (owner == removed.Id)
+                    owner = legs.First(leg => concurrent?.From != leg.Id && others.All(branch => branch.From != leg.Id)).Id;
                 phases.Add(phase with
                 {
+                    From = owner,
                     BranchOnly = branchOnly,
                     LeftBranch = phase.LeftBranch && routes.HasFlag(SignalThroughRoutes.Left),
                     RightBranch = phase.RightBranch && routes.HasFlag(SignalThroughRoutes.Right),
@@ -53,6 +59,7 @@ public sealed partial record SignalFiveLegGeometry
                 });
                 stages.Add(stage with
                 {
+                    Permissions = survivingPermissions,
                     ThroughLeftWindow = routes.HasFlag(SignalThroughRoutes.Left) ? stage.ThroughLeftWindow : null,
                     ThroughRightWindow = routes.HasFlag(SignalThroughRoutes.Right) ? stage.ThroughRightWindow : null,
                     AdditionalThroughLeftWindows = routes.HasFlag(SignalThroughRoutes.Left) ? stage.AdditionalThroughLeftWindows : null,

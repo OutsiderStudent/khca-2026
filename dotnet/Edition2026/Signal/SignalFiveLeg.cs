@@ -28,6 +28,8 @@ public sealed record SignalFilePhase(int Number, int From, bool LeftBranch, bool
     SignalThroughRoutes BranchOnly = SignalThroughRoutes.None, SignalBranchPhasePermission? ConcurrentBranch = null)
 {
     public bool RightOnly { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExplicitProtected { get; init; }
     public SignalThroughRoutes KhcsFilteredBranchSummary { get; init; }
     public SignalThroughRoutes KhcsUnservedMainBranches { get; init; }
     internal bool IsMain => BranchOnly == SignalThroughRoutes.None && !RightOnly;
@@ -47,6 +49,8 @@ public sealed record SignalFilePhase(int Number, int From, bool LeftBranch, bool
 public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> Legs, IReadOnlyList<SignalFileMovement> Movements,
     IReadOnlyList<SignalFileBranch> Branches, IReadOnlyList<SignalFilePhase> Phases)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasExplicitProtectedPlan => Phases.Any(phase => phase.ExplicitProtected);
     public double? KhcsDefaultStartupLossMarker { get; init; }
     public double? KhcsDefaultExtensionMarker { get; init; }
 
@@ -122,6 +126,7 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
 
     internal void Validate(SignalInput input)
     {
+        var explicitProtected = HasExplicitProtectedPlan;
         if (Legs.Count is not (5 or 6) || Legs.Any(leg => leg.Id < 1 || leg.Clock is < 0 or > 11 || leg.Direction != DirectionAt(leg.Clock)) ||
             Legs.Select(leg => leg.Id).Distinct().Count() != Legs.Count ||
             Legs.Select(leg => leg.Clock).Distinct().Count() != Legs.Count ||
@@ -133,8 +138,8 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
                 approach.RightTiming is { StorageMetres: > 0 } &&
                     (approach.RightTiming.Geometry is null || approach.Lanes.LastOrDefault()?.Turns != (SignalTurn.Through | SignalTurn.Right)) ||
                 approach.Lanes.Any(lane => lane.Turns is not (SignalTurn.Left or SignalTurn.Through or SignalTurn.Right or (SignalTurn.Through | SignalTurn.Right))) ||
-                input.Stages.Count(stage => stage.For(approach.Direction).HasFlag(SignalTurn.Through)) != 1))
-            throw new InvalidDataException("5·6지 교차로의 단독현시와 좌회전·직진·우회전 차로를 확인하세요.");
+                (!explicitProtected && input.Stages.Count(stage => stage.For(approach.Direction).HasFlag(SignalTurn.Through)) != 1)))
+            throw new InvalidDataException("5·6지 교차로의 보호현시와 좌회전·직진·우회전 차로를 확인하세요.");
         if (input.Approaches.Any(approach => approach.KhcsExclusiveRightStorage is { } storage &&
             (approach.DedicatedRightSignal || approach.ProhibitRightOnRed ||
                 !double.IsFinite(storage.AuxiliaryMetres) || storage.AuxiliaryMetres < 0 ||
@@ -143,12 +148,20 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
         var byId = Legs.ToDictionary(leg => leg.Id, leg => leg.Direction);
         var dedicatedRightLegs = Legs.Where(leg => input.Approaches.Single(a => a.Direction == leg.Direction).DedicatedRightSignal)
             .Select(leg => leg.Id).ToHashSet();
+        var entries = Legs.Where(leg => leg.HasEntry).ToDictionary(leg => leg.Direction);
+        const SignalTurn protectedTurns = SignalTurn.Left | SignalTurn.Through | SignalTurn.Right;
         const SignalThroughRoutes branches = SignalThroughRoutes.Left | SignalThroughRoutes.Right;
         foreach (var (phase, stage) in Phases.Zip(input.Stages))
         {
             CheckConcurrentWindows(stage.ConcurrentLeftWindows, phase, stage, phase.ConcurrentBranch, SignalThroughRoutes.Left);
             CheckConcurrentWindows(stage.ConcurrentRightWindows, phase, stage, phase.ConcurrentBranch, SignalThroughRoutes.Right);
-            var correctPermissions = phase.RightOnly
+            var correctPermissions = phase.ExplicitProtected
+                ? phase.IsMain && byId.ContainsKey(phase.From) && stage.Permissions.Count > 0 &&
+                    stage.Permissions.Select(permission => permission.Direction).Distinct().Count() == stage.Permissions.Count &&
+                    stage.Permissions.All(permission => entries.TryGetValue(permission.Direction, out var entry) &&
+                        permission.Turns != SignalTurn.None && (permission.Turns & ~protectedTurns) == 0 &&
+                        (!permission.Turns.HasFlag(SignalTurn.Right) || dedicatedRightLegs.Contains(entry.Id)))
+                : phase.RightOnly
                 ? phase.BranchOnly == SignalThroughRoutes.None && !phase.LeftBranch && !phase.RightBranch &&
                     !phase.ConcurrentBranches().Any() && !stage.HasBranchWindows && dedicatedRightLegs.Contains(phase.From) &&
                     byId.TryGetValue(phase.From, out var rightDirection) && stage.Permissions is [var rightPermission] &&
@@ -406,6 +419,7 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
         var dedicatedCrossings = input.Approaches.Where(approach => approach.DedicatedRightSignal && approach.RightTiming is not null)
             .ToDictionary(approach => approach.Direction, approach => approach.RightTiming!);
         var cycle = input.Cycle;
+        var explicitProtected = HasExplicitProtectedPlan;
         var phaseStart = 0d;
         foreach (var (phase, stage) in Phases.Zip(input.Stages))
         {
@@ -421,7 +435,8 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
                 if (markedPermission.HasFlag(SignalTurn.Through)) AddProtectedPath(exits.Through, "직진");
                 if (markedPermission.HasFlag(SignalTurn.Right)) AddProtectedPath(exits.Right, "우회전 전용신호");
                 // Green-only right turns also take part in clearance across phase boundaries.
-                else if (phase.IsMain && mainLaneTurns[origin.Id].HasFlag(SignalTurn.Right) &&
+                else if (phase.IsMain && (!explicitProtected || permission.Turns.HasFlag(SignalTurn.Through)) &&
+                    mainLaneTurns[origin.Id].HasFlag(SignalTurn.Right) &&
                     approachesById[origin.Id].ProhibitRightOnRed)
                     AddProtectedPath(exits.Right, "녹색 우회전");
 
@@ -437,6 +452,13 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
                     throw new InvalidDataException($"접근로 {phase.From}의 우회전 전용신호와 보행녹색이 겹칩니다.");
             }
             AddPaths(phase.From, phase.IsMain ? SignalThroughRoutes.Left | SignalThroughRoutes.Right : phase.BranchOnly);
+            if (explicitProtected && phase.IsMain)
+                foreach (var permission in stage.Permissions.Where(permission => permission.Turns.HasFlag(SignalTurn.Through)))
+                {
+                    var from = Legs.Single(leg => leg.Direction == permission.Direction).Id;
+                    if (from != phase.From && !phase.ConcurrentBranches().Any(branch => branch.From == from))
+                        AddPaths(from, SignalThroughRoutes.Left | SignalThroughRoutes.Right);
+                }
             var mixedOrigins = new HashSet<int>();
             foreach (var branch in phase.ConcurrentBranches())
             {
@@ -479,7 +501,8 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
                 foreach (var (route, _) in ThroughMovements.Where(item => routes.HasFlag(item.Route)))
                 {
                     var windows = DisplayedWindows(phase, stage, from, route);
-                    if (windows.Count == 0 && phase.IsMain && phase.From == from &&
+                    if (windows.Count == 0 && phase.IsMain &&
+                        (explicitProtected ? stage.For(origin.Direction).HasFlag(SignalTurn.Through) : phase.From == from) &&
                         laneRoutes.GetValueOrDefault(from).HasFlag(route) && !HasBranchOnlyPhase(from, route))
                         windows = [new SignalBranchWindow(0, stage.Green)];
                     if (windows.Count == 0) continue;
@@ -498,6 +521,21 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
 
             phaseStart += stage.Green + stage.Yellow + stage.AllRed;
         }
+
+        if (explicitProtected)
+            for (var i = 0; i < protectedPaths.Count; i++)
+                for (var j = 0; j < i; j++)
+                {
+                    var first = protectedPaths[j];
+                    var second = protectedPaths[i];
+                    if (first.Origin.Id == second.Origin.Id || !OverlapsCycle(first.Window, second.Window)) continue;
+                    var conflict = ResolvePathConflict(first, second);
+                    if (conflict == ConcurrentPathConflict.None) continue;
+                    var firstRow = Phases.ToList().FindIndex(phase => phase.Number == first.Phase) + 1;
+                    var secondRow = Phases.ToList().FindIndex(phase => phase.Number == second.Phase) + 1;
+                    throw new InvalidDataException($"{firstRow}현시 접근로 {first.Origin.Id} {first.Name}과 " +
+                        $"{secondRow}현시 접근로 {second.Origin.Id} {second.Name}의 보호 이동이 {Describe(conflict)}. {Review(conflict, first.Exit)}");
+                }
 
         if (guideChoices is not null)
         {
@@ -588,7 +626,11 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
             (SignalFileLeg Origin, int Exit, int ExitClock, string Name, int Phase, BranchInterval Window) first,
             (SignalFileLeg Origin, int Exit, int ExitClock, string Name, int Phase, BranchInterval Window) second)
         {
-            var fallback = PathConflict(first.Origin.Clock, first.ExitClock, second.Origin.Clock, second.ExitClock);
+            // Reciprocal main straight movements use opposite halves of the same two-way road.
+            var reciprocalThrough = explicitProtected && first.Name == "직진" && second.Name == "직진" &&
+                first.Origin.Id == second.Exit && second.Origin.Id == first.Exit;
+            var fallback = reciprocalThrough ? ConcurrentPathConflict.None :
+                PathConflict(first.Origin.Clock, first.ExitClock, second.Origin.Clock, second.ExitClock);
             if (guideChoices is null) return fallback;
             var firstKey = (first.Origin.Id, first.Exit, GuideKind(first.Name));
             var secondKey = (second.Origin.Id, second.Exit, GuideKind(second.Name));
@@ -651,6 +693,8 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
 
     internal BranchInterval[] BranchIntervals(SignalInput input, int from, SignalThroughRoutes route)
     {
+        if (route == SignalThroughRoutes.Main && HasExplicitProtectedPlan)
+            return SignalAnalysis.ProtectedIntervals(input, Legs.Single(leg => leg.Id == from).Direction, SignalTurn.Through);
         var start = 0d;
         var windows = new List<BranchInterval>();
         foreach (var (phase, stage) in Phases.Zip(input.Stages))
@@ -660,6 +704,38 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
             start += stage.Green + stage.Yellow + stage.AllRed;
         }
         return windows.ToArray();
+    }
+
+    internal bool CrossingFitsProtectedPhase(SignalStage stage, int phaseIndex, SignalDirection crosswalk)
+    {
+        var phase = Phases[phaseIndex];
+        var crosswalkLeg = Legs.Single(leg => leg.Direction == crosswalk);
+        if (stage.For(crosswalk) != SignalTurn.None) return false;
+        var through = false;
+        foreach (var permission in stage.Permissions)
+        {
+            var origin = Legs.Single(leg => leg.Direction == permission.Direction);
+            foreach (var movement in GuideDestinations(origin.Id, 1))
+            {
+                var turn = movement.Kind switch { "L" => SignalTurn.Left, "T" => SignalTurn.Through, "R" => SignalTurn.Right, _ => SignalTurn.None };
+                if (turn == SignalTurn.None || !permission.Turns.HasFlag(turn)) continue;
+                if (movement.To == crosswalkLeg.Id) return false;
+                through |= turn == SignalTurn.Through;
+            }
+        }
+        foreach (var origin in Legs.Where(leg => leg.HasEntry))
+            foreach (var route in new[] { SignalThroughRoutes.Left, SignalThroughRoutes.Right })
+            {
+                var explicitGreen = DisplayedWindows(phase, stage, origin.Id, route).Count > 0;
+                var withMain = stage.For(origin.Direction).HasFlag(SignalTurn.Through) &&
+                    Branches.Any(mark => mark.From == origin.Id && mark.Routes.HasFlag(route)) && !HasBranchOnlyPhase(origin.Id, route);
+                if (!explicitGreen && !withMain) continue;
+                var exits = Exits(origin);
+                var to = route == SignalThroughRoutes.Left ? exits.ThroughLeft : exits.ThroughRight;
+                if (origin.Id == crosswalkLeg.Id || to == crosswalkLeg.Id) return false;
+                through = true;
+            }
+        return through;
     }
 
     private static IReadOnlyList<SignalBranchWindow> DisplayedWindows(SignalFilePhase phase, SignalStage stage,

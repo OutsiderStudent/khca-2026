@@ -258,6 +258,8 @@ public static partial class SignalAnalysis
     {
         if (input.FiveLegGeometry is { } geometry)
         {
+            if (geometry.HasExplicitProtectedPlan)
+                throw new InvalidDataException("5·6지의 접근로별 보호 이동 입력은 편람 기준으로 분석하세요. KHCS 베타 비교 범위에 포함되지 않습니다.");
             Validate(input, allowUnassignedQueue: true);
             if (input.Approaches.Any(approach => approach.BranchDemand is not null || approach.UpstreamSaturation.HasValue))
                 throw new InvalidDataException("5·6지 KHCS 베타 비교는 집계 교통량을 사용하는 단독현시를 지원합니다. 별도 분기 수요나 상류 포화도 직접 입력은 편람 기준으로 분석하세요.");
@@ -338,6 +340,8 @@ public static partial class SignalAnalysis
 
     private static SignalResult CalculateKhcsRecordedBranchComparison(SignalInput input, bool timingDisplay)
     {
+        if (input.FiveLegGeometry?.HasExplicitProtectedPlan == true)
+            throw new InvalidDataException("5·6지의 접근로별 보호 이동 입력은 편람 기준으로 분석하세요. KHCS 베타 비교 범위에 포함되지 않습니다.");
         input = KhcsRecordedDemandInput(input);
         if (input.FiveLegGeometry is not { } geometry || !geometry.HasRecordedDemand(input.Approaches) ||
             input.Approaches.Any(approach => approach.UpstreamSaturation.HasValue))
@@ -502,6 +506,7 @@ public static partial class SignalAnalysis
                 if (!dedicatedUTurns.Contains(uTurn.Direction) || (uTurn.Turns & ~(SignalTurn.UTurn | SignalTurn.Through)) != 0)
                     throw new InvalidDataException("유턴 전용신호를 선택한 접근로에서 ‘유’ 또는 ‘유·직’을 지정하세요.");
             }
+            if (input.FiveLegGeometry is not null) continue; // The multi-leg engine checks actual exit paths.
             for (var i = 0; i < moving.Length; i++)
                 for (var j = i + 1; j < moving.Length; j++)
                 {
@@ -743,7 +748,7 @@ public static partial class SignalAnalysis
                 if (!combinedWindows && windows > 1 && (group is SignalTurn.Through or All ||
                     group == SignalTurn.Right && approach.DedicatedRightSignal ||
                     group == SignalTurn.Left && groups.All(turns => !turns.HasFlag(SignalTurn.UTurn))) &&
-                    (input.FiveLegGeometry is null || multiLegDedicatedRight) &&
+                    (input.FiveLegGeometry is null || input.FiveLegGeometry.HasExplicitProtectedPlan || multiLegDedicatedRight) &&
                     !approach.PermissiveLeft && !approach.CombinedLeft &&
                     (!approach.GreenArrival.HasValue || splitThroughArrival || splitSharedArrival) &&
                     (splitProtectedAllocation || exchangeRightTiming && group == SignalTurn.Through ||
@@ -791,6 +796,8 @@ public static partial class SignalAnalysis
     {
         bool Serves(SignalStage stage) => (stage.For(direction) & turns) == turns;
         var green = input.Stages.Where(Serves).Sum(s => s.Green);
+        if (input.FiveLegGeometry?.HasExplicitProtectedPlan == true && turns is SignalTurn.Left or All)
+            includeContinuingProtected = true;
         if (turns != SignalTurn.Through &&
             (!includeContinuingProtected || turns is not (SignalTurn.Left or SignalTurn.Right or All))) return green;
         // A continuing movement stays green while movements ending in this phase clear.
@@ -862,6 +869,13 @@ public static partial class SignalAnalysis
     private static SignalFiveLegGeometry.BranchInterval[]? SplitProtectedIntervals(
         SignalInput input, SignalDirection direction, SignalTurn turns, bool effective = true)
     {
+        var intervals = ProtectedIntervals(input, direction, turns, effective, minimumWindows: 2);
+        return intervals.Length > 1 ? intervals : null;
+    }
+
+    internal static SignalFiveLegGeometry.BranchInterval[] ProtectedIntervals(
+        SignalInput input, SignalDirection direction, SignalTurn turns, bool effective = true, int minimumWindows = 1)
+    {
         var stages = input.Stages;
         bool Serves(int i) => (stages[i].For(direction) & turns) == turns;
         // The dedicated right indication goes dark in clearance, including at the cycle boundary.
@@ -871,7 +885,9 @@ public static partial class SignalAnalysis
         for (var i = 0; i < stages.Count; i++)
             if (Serves(i) && !ContinuesAfter((i + stages.Count - 1) % stages.Count))
                 windowCount++;
-        if (windowCount < 2) return null;
+        if (windowCount < minimumWindows)
+            return minimumWindows == 1 && stages.Count > 0 && Enumerable.Range(0, stages.Count).All(ContinuesAfter)
+                ? [new(0, input.Cycle)] : [];
         var starts = new double[stages.Count];
         var cycle = 0d;
         for (var i = 0; i < stages.Count; i++)
@@ -2079,7 +2095,7 @@ public static partial class SignalAnalysis
                         queue = 0;
                 }
                 var intervals = !compareKhcsBeta && group.Key is SignalTurn.Through or All or SignalTurn.Left &&
-                    input.FiveLegGeometry is null
+                    (input.FiveLegGeometry is null || input.FiveLegGeometry.HasExplicitProtectedPlan)
                     ? SplitProtectedIntervals(input, approach.Direction, group.Key) : null;
                 if (intervals is not null) green = intervals.Sum(interval => interval.Length);
                 var capacity = saturation * green / cycle * (group.Key == SignalTurn.Through ? betaSupply?.MainShare ?? 1 : 1);

@@ -32,11 +32,13 @@ internal static class SignalPhaseCheck
         try
         {
             var windows = new AnalysisWindows();
+            CheckOpposingLeftArrows(folder, Check);
             using (var guideWindow = new SignalWindow(windows, null))
             {
                 guideWindow.Show();
                 Pump();
                 CheckFiveLegLaneGuides(guideWindow, folder, Check);
+                CheckFiveProtectedEditor(guideWindow, folder, Check);
             }
             using var window = new SignalWindow(windows, null) { StartPosition = FormStartPosition.Manual, Location = Point.Empty, Size = new Size(1280, 860) };
             window.Show();
@@ -633,6 +635,69 @@ internal static class SignalPhaseCheck
         }
         log.WriteLine(failures == 0 ? "완료: 실패 없음" : $"완료: 실패 {failures}건");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static void CheckOpposingLeftArrows(string folder, Action<bool, string> check)
+    {
+        using var image = new Bitmap(96, 96);
+        using var graphics = Graphics.FromImage(image);
+        graphics.Clear(Color.White);
+        using var road = new SolidBrush(Color.FromArgb(0xEE, 0xF0, 0xF3));
+        graphics.FillRectangle(road, 3, 34, 90, 28);
+        graphics.FillRectangle(road, 34, 3, 28, 90);
+        var paint = typeof(SignalWindow).GetMethod("DrawMove", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var ink = Color.FromArgb(0x13, 0x72, 0x56);
+        foreach (var direction in new[] { SignalDirection.Eastbound, SignalDirection.Westbound })
+            paint.Invoke(null, [graphics, new PointF(48, 48), 45f, direction, SignalTurn.Left, ink, false, false]);
+        graphics.Flush();
+        check(image.GetPixel(48, 48).ToArgb() == road.Color.ToArgb() &&
+            image.GetPixel(14, 55).G < 160 && image.GetPixel(81, 41).G < 160,
+            "대향 보호좌회전 곡선의 시작 방향과 교차로 중앙 여백");
+        image.Save(Path.Combine(folder, "phase-opposing-left-curves.png"));
+    }
+
+    private static void CheckFiveProtectedEditor(SignalWindow window, string folder, Action<bool, string> check)
+    {
+        foreach (var count in new[] { 5, 6 })
+        {
+            int[] clocks = count == 5 ? [0, 2, 4, 6, 9] : [0, 2, 4, 6, 8, 10];
+            var input = SignalFiveLegGeometry.NewSingleApproachPlan(clocks);
+            input = input with
+            {
+                Approaches = input.Approaches.Select(approach => approach with { Lanes = [new(SignalTurn.Through)], Through = new(120) }).ToArray(),
+            };
+            var type = typeof(SignalWindow);
+            type.GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [input, null]);
+            var tabs = (TabControl)type.GetField("tabs", Private)!.GetValue(window)!;
+            tabs.SelectedTab = (TabPage)type.GetField("phasePage", Private)!.GetValue(window)!;
+            var phases = (DataGridView)type.GetField("fivePhases", Private)!.GetValue(window)!;
+            phases.CurrentCell = phases[2, 0];
+            Pump();
+            var editorButton = Descendants(window).OfType<Button>().Single(button => button.Text == "선택 현시 보호 이동 편집");
+            window.BeginInvoke(() =>
+            {
+                var dialog = Application.OpenForms.Cast<Form>().Single(form => form.Text == "1현시 보호 이동");
+                var controls = Descendants(dialog).OfType<CheckBox>().ToArray();
+                foreach (var box in controls)
+                    box.Checked = box.AccessibleName is { } name && name.EndsWith("주 직진", StringComparison.Ordinal) &&
+                        (name.StartsWith("SB", StringComparison.Ordinal) || name.StartsWith("NB", StringComparison.Ordinal));
+                Save(dialog, folder, $"protected-{count}-editor");
+                Descendants(dialog).OfType<Button>().Single(button => button.Text == "적용").PerformClick();
+            });
+            editorButton.PerformClick();
+            Pump();
+            var edited = (SignalInput)type.GetMethod("ReadInput", Private)!.Invoke(window, null)!;
+            check(edited.FiveLegGeometry!.Phases[0].ExplicitProtected &&
+                edited.Stages[0].Permissions.Count == 2 && edited.Stages[0].Permissions.All(permission => permission.Turns == SignalTurn.Through),
+                $"{count}지 보호 이동 편집에서 대향 두 접근로의 주 직진을 한 현시에 지정");
+            window.Size = new Size(980, 740);
+            Pump();
+            check(editorButton.Visible && SignalAnalysis.Calculate(edited).Delay.HasValue, $"{count}지 좁은 현시 화면과 편람 계산");
+            Save(window, folder, $"protected-{count}-phase-980");
+            window.Size = new Size(1280, 850);
+            Pump();
+            Save(window, folder, $"protected-{count}-phase-1280");
+        }
     }
 
     private static void CheckFiveLegLaneGuides(SignalWindow window, string folder, Action<bool, string> check)

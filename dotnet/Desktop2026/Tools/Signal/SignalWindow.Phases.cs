@@ -275,12 +275,25 @@ internal sealed partial class SignalWindow
                 _ => new PointF(-heading.Y, heading.X),
             };
             var exitRight = RightOf(exitHeading);
-            // The corner where the entry lane meets the exit lane, so turns bend at a right angle (user request 2026-11-30).
-            var middle = turn == SignalTurn.Through
-                ? new PointF(center.X + right.X * lane, center.Y + right.Y * lane)
-                : new PointF(center.X + (right.X + exitRight.X) * lane, center.Y + (right.Y + exitRight.Y) * lane);
             var end = new PointF(center.X + exitHeading.X * radius + exitRight.X * lane, center.Y + exitHeading.Y * radius + exitRight.Y * lane);
-            graphics.DrawLines(pen, [start, middle, end]);
+            if (turn == SignalTurn.Through)
+                graphics.DrawLine(pen, start, end);
+            else
+            {
+                // A broad left arc keeps opposing protected arrows on separate sides of the center.
+                var corner = new PointF(center.X + (right.X + exitRight.X) * lane, center.Y + (right.Y + exitRight.Y) * lane);
+                var round = radius * (turn == SignalTurn.Left ? .72f : .28f);
+                const float quarterCircle = .55228475f;
+                PointF Move(PointF point, PointF axis, float length) => new(point.X + axis.X * length, point.Y + axis.Y * length);
+                var bendStart = Move(corner, heading, -round);
+                var bendEnd = Move(corner, exitHeading, round);
+                using var path = new GraphicsPath();
+                path.AddLine(start, bendStart);
+                path.AddBezier(bendStart, Move(bendStart, heading, round * quarterCircle),
+                    Move(bendEnd, exitHeading, -round * quarterCircle), bendEnd);
+                path.AddLine(bendEnd, end);
+                graphics.DrawPath(pen, path);
+            }
         }
         graphics.SmoothingMode = smoothing;
     }
