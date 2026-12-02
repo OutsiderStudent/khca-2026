@@ -558,6 +558,26 @@ internal static class SignalPhaseCheck
                 Pump();
                 Sheet(label, file);
             }
+            var pedestrianExample = PedestrianExamples.Load(1);
+            var facilitySheets = new[]
+            {
+                FacilityAnalysisSheets.Connector(ConnectorAnalysis.Calculate(ConnectorExamples.Load(1))),
+                FacilityAnalysisSheets.Weaving(WeavingAnalysis.Calculate(WeavingExamples.Load(1))),
+                FacilityAnalysisSheets.Pedestrian(pedestrianExample, PedestrianAnalysis.Calculate(pedestrianExample)),
+            };
+            foreach (var (sheet, index) in facilitySheets.Select((sheet, index) => (sheet, index)))
+            {
+                var xlsx = Path.Combine(folder, $"facility-{index}.xlsx");
+                var pdf = Path.Combine(folder, $"facility-{index}.pdf");
+                AnalysisSheetExport.Write(sheet, xlsx);
+                AnalysisSheetExport.Write(sheet, pdf);
+                using var book = System.IO.Compression.ZipFile.OpenRead(xlsx);
+                Check(book.GetEntry("xl/worksheets/sheet1.xml") is not null &&
+                    new FileInfo(pdf).Length > 0 && sheet.Blocks.OfType<SheetTable>().SelectMany(table => table.Placed)
+                        .Any(cell => cell.Cell.IsNumber) && PdfSheetWriter.PageCount(sheet) > 0,
+                    $"전용 분석지 {sheet.Title} · Excel/PDF 내보내기");
+            }
+
             // 일괄 분석: the handbook examples saved to a folder, analysed in one go (summary and 분석지 per file).
             var batchFolder = Path.Combine(folder, "batch-input");
             Directory.CreateDirectory(batchFolder);
