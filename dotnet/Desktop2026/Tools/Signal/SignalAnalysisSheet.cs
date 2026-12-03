@@ -314,6 +314,9 @@ internal static class SignalAnalysisSheet
     {
         internal SignalTurn Turns => Allocation?.Turns ?? Input?.Turns ?? SignalTurn.None;
         internal string Label => Allocation?.Auxiliary == true ? "부가차로" : $"{Number}차로";
+        internal SignalLaneGroup? Supply => Group?.SupplyRows is { } components
+            ? components.Where(g => g.Lanes.Contains(Number)).Take(2).ToArray() is [var only] ? only : null
+            : Group;
     }
 
     private sealed class Approach
@@ -395,13 +398,15 @@ internal static class SignalAnalysisSheet
         }
 
         internal Measures? ApproachMovement(Movement movement) =>
-            Combine(Result.Groups.Select(g => GroupMovement(g, movement)), countSingleSupply: true);
+            Combine(SupplyRows.Select(g => GroupMovement(g, movement)), countSingleSupply: true);
+
+        private IEnumerable<SignalLaneGroup> SupplyRows => Result.Groups.SelectMany(g => g.SupplyRows ?? [g]);
 
         internal Measures? LaneMovement(Lane lane, Movement movement)
         {
             if (!Assigned(lane, movement)) return null;
             if (movement.Code == "THOG" && ExclusiveThroughLane(lane) is { } through) return through;
-            if (lane.Group is { } group)
+            if (lane.Supply is { } group)
             {
                 var data = GroupMovement(group, movement);
                 if (group.Lanes.Length == 1) return data;
@@ -418,6 +423,8 @@ internal static class SignalAnalysisSheet
             if (movement.Code is "THOG") return 1;
             if (movement.Code is "LTOG" && lane.Input is not null)
                 return SignalAnalysis.LeftTurnEquivalent(Input, lane.Number);
+            if (movement.Code == "LTPM" && lane.Input is { } left && LaneMovement(lane, movement)?.Flow is double leftFlow && leftFlow > 0)
+                return SignalAnalysis.ThroughLaneBaseSaturation(left.Width, Input.Grade) / leftFlow;
             if (movement.Turn == SignalTurn.Right && lane.Input is { } input && LaneMovement(lane, movement)?.Flow is double flow && flow > 0)
                 return SignalAnalysis.ThroughLaneBaseSaturation(input.Width, Input.Grade) / flow;
             return null;
@@ -428,7 +435,13 @@ internal static class SignalAnalysisSheet
             var measured = LaneMovement(lane, movement);
             if (measured?.Flow is double flow) return flow;
             if (measured is { Green: > 0, Potential: { } potential } && movement.Code is "THOG" or "LTOG")
-                return potential * cycle / measured.Green.Value;
+            {
+                // The reported movement capacity of a shared lane is only a share of the lane's supply.
+                if (movement.Code == "LTOG" && lane.Supply?.Turns == (SignalTurn.Left | SignalTurn.Through) &&
+                    lane.Input is { } shared && Equivalent(lane, movement) is > 0 and var equivalent)
+                    return SignalAnalysis.ThroughLaneBaseSaturation(shared.Width, Input.Grade) / equivalent;
+                if (lane.Supply?.Turns == movement.Turn) return potential * cycle / measured.Green.Value;
+            }
             return movement.Code is "THOG" && Assigned(lane, movement) && lane.Input is { } input
                 ? SignalAnalysis.ThroughLaneBaseSaturation(input.Width, Input.Grade) : null;
         }
@@ -436,16 +449,16 @@ internal static class SignalAnalysisSheet
         internal Measures? LaneDirection(Lane lane, SignalTurn turn)
         {
             if (turn == SignalTurn.Through && ExclusiveThroughLane(lane) is { } through) return through;
-            if (lane.Group is not { Lanes.Length: 1 } group) return null;
+            if (lane.Supply is not { Lanes.Length: 1 } group) return null;
             return GroupDirection(group, turn);
         }
 
         private Measures? ExclusiveThroughLane(Lane lane)
         {
-            if (lane.Group is not { Turns: SignalTurn.Through, Lanes.Length: > 1, ThroughRoutes: SignalThroughRoutes.None,
-                RightTurn: null, SaturationFlow: > 0 } group || lane.Input is not { Turns: SignalTurn.Through } input) return null;
+            if (lane.Supply is not { Turns: SignalTurn.Through, Lanes.Length: > 1, ThroughRoutes: SignalThroughRoutes.None,
+                RightTurn: null, SaturationFlow: > 0 } group || lane.Turns != SignalTurn.Through || lane.Input is not { } input) return null;
             var peers = Lanes.Where(l => group.Lanes.Contains(l.Number)).ToArray();
-            if (peers.Length != group.Lanes.Length || peers.Any(l => l.Input?.Turns != SignalTurn.Through)) return null;
+            if (peers.Length != group.Lanes.Length || peers.Any(l => l.Turns != SignalTurn.Through || l.Input is null)) return null;
             double Flow(SignalLane value) => SignalAnalysis.ThroughLaneBaseSaturation(value.Width, Input.Grade);
             if (Math.Abs(peers.Sum(l => Flow(l.Input!)) - group.SaturationFlow) > 1e-8) return null;
             var share = Flow(input) / group.SaturationFlow;
@@ -457,7 +470,7 @@ internal static class SignalAnalysisSheet
 
         internal Measures? Direction(SignalTurn turn)
         {
-            var measures = Combine(Result.Groups.Select(g => GroupDirection(g, turn)));
+            var measures = Combine(SupplyRows.Select(g => GroupDirection(g, turn)));
             var result = Result.Directions?.FirstOrDefault(d => d.Turn == turn);
             if (result is null) return measures;
             return (measures ?? new()) with
@@ -470,6 +483,9 @@ internal static class SignalAnalysisSheet
         private Measures? GroupDirection(SignalLaneGroup group, SignalTurn turn)
         {
             if (!group.Turns.HasFlag(turn)) return null;
+            if (group.DirectionComponents?.FirstOrDefault(m => m.Turn == turn) is { } detail)
+                return new(group.Green, cycle, detail.Demand, Capacity: detail.Capacity, Uniform: detail.UniformDelay,
+                    Delay: detail.Delay, Progression: detail.ProgressionFactor, Incremental: detail.IncrementalDelay, Queue: detail.QueueDelay);
             var right = group.RightTurn?.Movements.Where(m => m.Turn == turn).ToArray();
             if (group.Turns == turn)
             {
@@ -504,12 +520,14 @@ internal static class SignalAnalysisSheet
                     var m = movement.Code == "LTPM" ? combined.Permissive : combined.Protected;
                     return new(m.EffectiveGreen, m.AnalysisCycle, m.Demand,
                         movement.Code == "LTPM" ? left.PotentialCapacity : m.Capacity, m.Capacity, m.UniformDelay,
-                        m.ControlDelay, Incremental: m.IncrementalDelay, Queue: m.QueueDelay);
+                        m.ControlDelay, Incremental: m.IncrementalDelay, Queue: m.QueueDelay,
+                        Flow: movement.Code == "LTPM" && group.Lanes.Length == 1 ? left.SaturationFlow : null);
                 }
                 if (movement.Code == "LTPM")
                     return new(left.EffectiveGreen, Demand: group.Turns == SignalTurn.Left ? group.Demand : null,
                         Potential: left.PotentialCapacity, Capacity: left.Capacity,
-                        Uniform: group.Turns == SignalTurn.Left ? group.UniformDelay : null);
+                        Uniform: group.Turns == SignalTurn.Left ? group.UniformDelay : null,
+                        Flow: group.Lanes.Length == 1 ? left.SaturationFlow : null);
             }
             if (movement.Code == "LTPM") return null;
             var rightRows = group.RightTurn?.Movements.Where(m => m.Turn == movement.Turn && movement.Code switch
@@ -532,8 +550,12 @@ internal static class SignalAnalysisSheet
             if (movement.Code.StartsWith("RTOR", StringComparison.Ordinal) ||
                 movement.Code == "RTOG-" || movement.Code == "RTOG" && group.RightTurn is not null) return null;
             var direction = GroupDirection(group, movement.Turn);
-            return group.Turns == movement.Turn && direction is not null
-                ? direction with { Potential = group.Capacity } : direction;
+            if (direction is null) return null;
+            if (group.Turns == movement.Turn) return direction with { Potential = group.Capacity };
+            // For the allocated protected left/through lane, there is no second supply restriction:
+            // its directional share of the shared capacity is the resulting potential supply.
+            return group.Turns == (SignalTurn.Left | SignalTurn.Through) && group.DirectionComponents is not null
+                ? direction with { Potential = direction.Capacity } : direction;
         }
 
         private static SignalLaneGroup? Unique(IEnumerable<SignalLaneGroup> groups)

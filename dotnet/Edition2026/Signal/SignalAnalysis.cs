@@ -140,6 +140,8 @@ public sealed record SignalInput
 }
 
 public sealed record SignalTurnDelay(double? Through, double? Right);
+public sealed record SignalDirectionComponents(SignalTurn Turn, double Demand, double Capacity, double UniformDelay,
+    double IncrementalDelay, double QueueDelay, double Delay, double ProgressionFactor);
 
 public sealed record SignalLaneGroup(SignalTurn Turns, int[] Lanes, double Volume, double Demand, double Green,
     double SaturationFlow, double Capacity, double Saturation, double UniformDelay, double IncrementalDelay,
@@ -147,6 +149,9 @@ public sealed record SignalLaneGroup(SignalTurn Turns, int[] Lanes, double Volum
     SignalTurnDelay? SharedDelay = null, IReadOnlyList<SignalUTurnMovement>? UTurnMovements = null,
     SignalSharedUTurnResult? SharedUTurn = null, SignalThroughRoutes ThroughRoutes = SignalThroughRoutes.None)
 {
+    // The reported delay group may contain several supply rows with different lane assignments.
+    public IReadOnlyList<SignalLaneGroup>? SupplyRows { get; init; }
+    public IReadOnlyList<SignalDirectionComponents>? DirectionComponents { get; init; }
     internal IReadOnlyDictionary<SignalThroughRoutes, double>? BetaBranchDelays { get; init; }
     internal double? BetaEmptyMainThroughDelay { get; init; }
     internal SignalDirectionResult? MixedThrough { get; init; }
@@ -2445,6 +2450,7 @@ public static partial class SignalAnalysis
                 var sharedUTurnDelayGroup = adjacentLeft && component.Any(row => row.SharedUTurn is not null);
                 foreach (var row in component)
                 {
+                    List<SignalDirectionComponents>? reportDirections = null;
                     var throughGroup = delayGroup.Turns == SignalTurn.Through ||
                         multiLegSharedRight && compareFiveLegBranchGreens && delayGroup.Turns == ThroughRight;
                     var delayDemand = delayGroupDemand + (throughGroup ? branchDemand : 0);
@@ -2727,6 +2733,9 @@ public static partial class SignalAnalysis
                             }
                             directionResults!.Add(new(flow.Turn, flow.Demand, flow.Capacity, flowDelay,
                                 approach.GreenArrival.HasValue ? pf : null));
+                            if (!compareKhcsBeta && !compareRightOnRed)
+                                (reportDirections ??= []).Add(new(flow.Turn, flow.Demand, flow.Capacity, flow.Uniform,
+                                    incremental, queueDelay, flowDelay, pf));
                             weightedDelay += flow.Demand * flowDelay;
                             weightedFactor += flow.Demand * pf;
                         }
@@ -2847,7 +2856,8 @@ public static partial class SignalAnalysis
                         uniform, incremental, queueDelay, delay, row.Demand > 0 || compareKhcsBeta && approach.GreenArrival.HasValue
                             ? Los(delay) : null, factor, rightResult, directional,
                         uTurnWindows, sharedUResult, row.ThroughRoutes)
-                        { BetaBranchDelays = betaBranchDelays, BetaEmptyMainThroughDelay = emptyMainDelay });
+                        { BetaBranchDelays = betaBranchDelays, BetaEmptyMainThroughDelay = emptyMainDelay,
+                            DirectionComponents = reportDirections });
                 }
                 var representative = laneResults.FirstOrDefault(g => g.RightTurn is not null) ?? laneResults[0];
                 var groupDelay = Weighted(laneResults, g => g.Delay);
@@ -2917,6 +2927,7 @@ public static partial class SignalAnalysis
                     Los = delayGroup.Demand > 0 || compareKhcsBeta && approach.GreenArrival.HasValue ? Los(groupDelay) : null,
                     MixedThrough = mixedThrough,
                     BetaBranchDelays = groupBranchDelays,
+                    SupplyRows = !compareKhcsBeta && laneResults.Count > 1 ? laneResults.ToArray() : null,
                 });
                 if (betaProtectedAdjacent && delayGroup.Turns == UTurnLeft)
                     groups[^1] = groups[^1] with { Turns = approach.Left.IsEmpty() ? SignalTurn.UTurn :

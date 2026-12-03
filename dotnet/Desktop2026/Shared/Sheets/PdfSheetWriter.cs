@@ -121,7 +121,7 @@ internal sealed class SheetFonts : IDisposable
     {
         SignalReport = sheet.SignalReport;
         var family = Program.UiFontFamily ?? FontFamily.GenericSansSerif;
-        Scale = SignalReport ? Math.Min(1, 756.85f / Enumerable.Range(1, sheet.Columns)
+        Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
         Font Face(float ordinary, float report, FontStyle style) => SignalReport
             ? new Font("Malgun Gothic", report * Scale, style, GraphicsUnit.Point)
@@ -138,6 +138,8 @@ internal sealed class SheetFonts : IDisposable
     internal bool SignalReport { get; }
     internal float Scale { get; }
     internal float SideMargin => SignalReport ? 42.52f : SheetPages.Left;
+    internal float TableWidth => 733 * Scale;
+    internal float TableLeft => SideMargin + 14 * Scale;
     internal Font Title { get; }
     internal Font Band { get; }
     internal Font Section { get; }
@@ -198,8 +200,14 @@ internal static class SheetPages
         void Add(Item item) { pages[^1].Items.Add(item); y += item.Height; }
         bool Fits(float height) => y + height <= limit || y == top;
 
-        Add(new TextItem(y, fonts.SignalReport ? 16 * fonts.Scale : 22, sheet.Title, TextKind.Title, margin, width));
-        Add(new TextItem(y, fonts.SignalReport ? 20 * fonts.Scale : 18, sheet.Subtitle, TextKind.Subtitle, margin, width));
+        float[] TablePositions(SheetTable table) => !fonts.SignalReport ? columnX : Enumerable.Range(0, table.Columns + 1)
+            .Select(column => fonts.TableLeft + (column == 0 ? 0 : fonts.Scale * (115 + 618f * (column - 1) / Math.Max(1, table.Columns - 1))))
+            .ToArray();
+        var titleLeft = fonts.SignalReport ? margin + 7 * fonts.Scale : margin;
+        var stamp = sheet.Subtitle.LastIndexOf("   ·   분석 일시 ", StringComparison.Ordinal);
+        var subtitle = fonts.SignalReport && stamp >= 0 ? sheet.Subtitle[..stamp] : sheet.Subtitle;
+        Add(new TextItem(y, fonts.SignalReport ? 16 * fonts.Scale : 22, sheet.Title, TextKind.Title, titleLeft, width));
+        Add(new TextItem(y, fonts.SignalReport ? 20 * fonts.Scale : 18, subtitle, TextKind.Subtitle, titleLeft, width));
         var blocks = sheet.Blocks;
         for (var b = 0; b < blocks.Count; b++)
         {
@@ -209,12 +217,15 @@ internal static class SheetPages
                     var height = fonts.SignalReport ? (heading.Level == 0 ? 19 : 16) * fonts.Scale : heading.Level == 0 ? 22f : 16f;
                     // Keep a heading with the start of what follows it.
                     var following = blocks.Skip(b + 1).TakeWhile(next => next is SheetHeading).Count();
-                    var next = b + 1 + following < blocks.Count ? FirstHeight(blocks[b + 1 + following], g, fonts, columnX) : 0;
+                    var nextBlock = blocks.Skip(b + 1 + following).FirstOrDefault();
+                    var next = nextBlock is null ? 0 : FirstHeight(nextBlock, g, fonts,
+                        nextBlock is SheetTable followingTable ? TablePositions(followingTable) : columnX);
                     var together = height + following * 16 + next;
                     if (!Fits(together)) NewPage();
                     if (heading.Level == 0 && y > top + 1) y += fonts.SignalReport ? 7 * fonts.Scale : 6;
+                    var x = !fonts.SignalReport ? margin : heading.Level == 0 ? margin + 6 * fonts.Scale : fonts.TableLeft;
                     Add(new TextItem(y, height, heading.Text, heading.Level switch { 0 => TextKind.Band, 1 => TextKind.Section, _ => TextKind.Item },
-                        margin, width));
+                        x, width - 2 * (x - margin)));
                     break;
                 case SheetNote note:
                     var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)width).Height + 4;
@@ -225,15 +236,17 @@ internal static class SheetPages
                     var resultHeight = fonts.SignalReport ? 22 * fonts.Scale : 28;
                     if (!Fits(resultHeight + 6)) NewPage();
                     if (!fonts.SignalReport) y += 6;
-                    Add(new TextItem(y, resultHeight, result.Text, TextKind.Result, margin, width));
+                    Add(new TextItem(y, resultHeight, result.Text, TextKind.Result, titleLeft, fonts.SignalReport ? fonts.TableWidth : width));
                     break;
                 case SheetFields fields:
                     var fieldsHeight = (fonts.SignalReport ? 18 * fonts.Scale : 14f) * ((fields.Items.Count + 1) / 2) + 4;
                     if (!Fits(fieldsHeight)) NewPage();
-                    Add(new FieldsItem(y, fieldsHeight, fields, margin, width));
+                    Add(new FieldsItem(y, fieldsHeight, fields, fonts.SignalReport ? fonts.TableLeft : margin,
+                        fonts.SignalReport ? fonts.TableWidth : width));
                     break;
                 case SheetTable table:
-                    var heights = RowHeights(table, g, fonts, columnX);
+                    var tablePositions = TablePositions(table);
+                    var heights = RowHeights(table, g, fonts, tablePositions);
                     var header = heights.Take(table.HeaderRows).Sum();
                     var breaks = BreakRows(table);
                     var start = table.HeaderRows;
@@ -256,7 +269,7 @@ internal static class SheetPages
                             end = breaks.Where(row => row > start).DefaultIfEmpty(table.RowCount).Min();
                         }
                         var sliceHeight = header + heights.Skip(start).Take(end - start).Sum();
-                        Add(new TableItem(y, sliceHeight, table, start, end, heights, columnX));
+                        Add(new TableItem(y, sliceHeight, table, start, end, heights, tablePositions));
                         start = end;
                         if (start < table.RowCount) NewPage();
                     }
@@ -347,7 +360,7 @@ internal static class SheetPages
                 var x = X + (i % 2) * Width / 2;
                 var y = Y + (i / 2) * (fonts.SignalReport ? 18 * fonts.Scale : 14);
                 g.DrawString(Fields.Items[i].Label, fonts.Bold, ink, x, y + 2);
-                g.DrawString(Fields.Items[i].Value, fonts.Body, ink, x + 80, y + 2);
+                g.DrawString(Fields.Items[i].Value, fonts.Body, ink, x + (fonts.SignalReport ? 58 * fonts.Scale : 80), y + 2);
             }
         }
     }
