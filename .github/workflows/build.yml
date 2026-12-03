@@ -69,7 +69,9 @@ jobs:
           if ((Get-Item -LiteralPath "$classes\.khcs\OpenWithProgids").GetValueNames() -notcontains 'KHCA.2026.Exchange') {
             throw 'KHCA is missing from the KHCS Open with choices'
           }
-          (Get-Item -LiteralPath "$classes\.khcs").DeleteValue('')
+          $khcsKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\.khcs', $true)
+          try { $khcsKey.DeleteValue('') }
+          finally { $khcsKey.Dispose() }
           Start-Khca
 
           $folder = Join-Path $env:RUNNER_TEMP 'KHCA 연결 검증'
