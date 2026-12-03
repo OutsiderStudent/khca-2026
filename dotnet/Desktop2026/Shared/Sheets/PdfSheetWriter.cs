@@ -8,6 +8,7 @@ internal static class PdfSheetWriter
 {
     internal static void Write(AnalysisSheet sheet, string path)
     {
+        sheet = sheet.ForPrint();
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
         var document = new SheetPdfDocument();
@@ -25,6 +26,7 @@ internal static class PdfSheetWriter
     // One page as an image (also used by the UI check to capture the PDF).
     internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110)
     {
+        sheet = sheet.ForPrint();
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
         return Draw(sheet, pages[Math.Clamp(page, 0, pages.Count - 1)], page + 1, pages.Count, fonts, dpi);
@@ -32,6 +34,7 @@ internal static class PdfSheetWriter
 
     internal static int PageCount(AnalysisSheet sheet)
     {
+        sheet = sheet.ForPrint();
         using var fonts = new SheetFonts(sheet);
         return SheetPages.Layout(sheet, fonts).Count;
     }
@@ -54,10 +57,12 @@ internal static class PdfSheetWriter
         var caption = sheet.SignalReport ? $"{sheet.Title}   ·   한국도로용량편람 2026 · {Program.ProductName}"
             : $"{sheet.Title} · {Program.ProductName}";
         var width = SheetPages.PageWidth - 2 * fonts.SideMargin;
-        var box = new RectangleF(fonts.SideMargin, y, width, 22);
-        canvas.Text(caption, fonts.Small, SheetPages.Muted, box, vertical: StringAlignment.Near);
         var pagination = sheet.SignalReport ? $"분석 일시 {sheet.Timestamp}     {number} / {count}" : $"{number} / {count}";
-        canvas.Text(pagination, fonts.Small, SheetPages.Muted, box, StringAlignment.Far, StringAlignment.Near);
+        var pageLabelWidth = sheet.SignalReport ? width / 3 : width / 5;
+        var box = new RectangleF(fonts.SideMargin, y, width - pageLabelWidth - 10, 22);
+        canvas.Text(caption, fonts.Small, SheetPages.Muted, box, vertical: StringAlignment.Near, fit: true);
+        canvas.Text(pagination, fonts.Small, SheetPages.Muted, new(box.Right + 10, y, pageLabelWidth, 22),
+            StringAlignment.Far, StringAlignment.Near, fit: true);
     }
 }
 
@@ -110,6 +115,8 @@ internal sealed class SheetFonts : IDisposable
         var family = Program.UiFontFamily ?? FontFamily.GenericSansSerif;
         Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
+        if (sheet.SignalPrintLayout) Scale = 1;
+        TableWidth = 733 * Scale;
         Font Face(float ordinary, float report, FontStyle style) =>
             new Font(family, SignalReport ? report * Scale : ordinary, style, GraphicsUnit.Point);
         Title = Face(14, 10.5f, FontStyle.Bold);
@@ -124,7 +131,7 @@ internal sealed class SheetFonts : IDisposable
     internal bool SignalReport { get; }
     internal float Scale { get; }
     internal float SideMargin => SignalReport ? 42.52f : SheetPages.Left;
-    internal float TableWidth => 733 * Scale;
+    internal float TableWidth { get; }
     internal float TableLeft => SideMargin + 14 * Scale;
     internal Font Title { get; }
     internal Font Band { get; }
@@ -186,32 +193,42 @@ internal static class SheetPages
         void Add(Item item) { pages[^1].Items.Add(item); y += item.Height; }
         bool Fits(float height) => y + height <= limit || y == top;
 
-        float[] TablePositions(SheetTable table) => !fonts.SignalReport ? columnX : Enumerable.Range(0, table.Columns + 1)
-            .Select(column => fonts.TableLeft + (column == 0 ? 0 : fonts.Scale * (115 + 618f * (column - 1) / Math.Max(1, table.Columns - 1))))
-            .ToArray();
+        float[] TablePositions(SheetTable table)
+        {
+            if (!fonts.SignalReport) return columnX;
+            var label = 115 * fonts.Scale;
+            return Enumerable.Range(0, table.Columns + 1).Select(column => fonts.TableLeft + (column == 0 ? 0
+                : label + (fonts.TableWidth - label) * (column - 1) / Math.Max(1, table.Columns - 1))).ToArray();
+        }
+        float HeadingHeight(SheetHeading heading) => fonts.SignalReport ? (heading.Level == 0 ? 19 : 16) * fonts.Scale
+            : heading.Level == 0 ? 22f : 16f;
         var titleLeft = fonts.SignalReport ? margin + 7 * fonts.Scale : margin;
         var stamp = sheet.Subtitle.LastIndexOf("   ·   분석 일시 ", StringComparison.Ordinal);
         var subtitle = fonts.SignalReport && stamp >= 0 ? sheet.Subtitle[..stamp] : sheet.Subtitle;
         Add(new TextItem(y, fonts.SignalReport ? 16 * fonts.Scale : 22, sheet.Title, TextKind.Title, titleLeft, width));
         Add(new TextItem(y, fonts.SignalReport ? 20 * fonts.Scale : 18, subtitle, TextKind.Subtitle, titleLeft, width));
         var blocks = sheet.Blocks;
+        string? tableTitle = null;
         for (var b = 0; b < blocks.Count; b++)
         {
             switch (blocks[b])
             {
                 case SheetHeading heading:
-                    var height = fonts.SignalReport ? (heading.Level == 0 ? 19 : 16) * fonts.Scale : heading.Level == 0 ? 22f : 16f;
-                    // Keep a heading with the start of what follows it.
-                    var following = blocks.Skip(b + 1).TakeWhile(next => next is SheetHeading).Count();
-                    var nextBlock = blocks.Skip(b + 1 + following).FirstOrDefault();
-                    var next = nextBlock is null ? 0 : FirstHeight(nextBlock, g, fonts,
-                        nextBlock is SheetTable followingTable ? TablePositions(followingTable) : columnX);
-                    var together = height + following * 16 + next;
-                    if (!Fits(together)) NewPage();
+                    var height = HeadingHeight(heading);
+                    if (b == 0 || blocks[b - 1] is not SheetHeading)
+                    {
+                        var headings = blocks.Skip(b).TakeWhile(next => next is SheetHeading).Cast<SheetHeading>().ToArray();
+                        var nextBlock = blocks.Skip(b + headings.Length).FirstOrDefault();
+                        var next = nextBlock is null ? 0 : FirstHeight(nextBlock, g, fonts,
+                            nextBlock is SheetTable followingTable ? TablePositions(followingTable) : columnX);
+                        var gap = heading.Level == 0 ? (fonts.SignalReport ? 7 * fonts.Scale : 6) : 0;
+                        if (!Fits(headings.Sum(HeadingHeight) + next + gap)) NewPage();
+                    }
                     if (heading.Level == 0 && y > top + 1) y += fonts.SignalReport ? 7 * fonts.Scale : 6;
                     var x = !fonts.SignalReport ? margin : heading.Level == 0 ? margin + 6 * fonts.Scale : fonts.TableLeft;
                     Add(new TextItem(y, height, heading.Text, heading.Level switch { 0 => TextKind.Band, 1 => TextKind.Section, _ => TextKind.Item },
                         x, width - 2 * (x - margin)));
+                    tableTitle = heading.Text;
                     break;
                 case SheetNote note:
                     var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)width).Height + 4;
@@ -257,7 +274,13 @@ internal static class SheetPages
                         var sliceHeight = header + heights.Skip(start).Take(end - start).Sum();
                         Add(new TableItem(y, sliceHeight, table, start, end, heights, tablePositions));
                         start = end;
-                        if (start < table.RowCount) NewPage();
+                        if (start < table.RowCount)
+                        {
+                            NewPage();
+                            if ((table.ContinuationTitle ?? tableTitle) is { } title)
+                                Add(new TextItem(y, 22, title + " (계속)", TextKind.Section, tablePositions[0],
+                                    tablePositions[^1] - tablePositions[0]));
+                        }
                     }
                     if (!fonts.SignalReport) y += 8;
                     break;
@@ -268,7 +291,8 @@ internal static class SheetPages
 
     private static float FirstHeight(SheetBlock block, Graphics g, SheetFonts fonts, float[] columnX) => block switch
     {
-        SheetTable table => RowHeights(table, g, fonts, columnX).Take(Math.Min(table.RowCount, table.HeaderRows + 2)).Sum(),
+        SheetTable table => RowHeights(table, g, fonts, columnX).Take(Enumerable.Range(table.HeaderRows + 1,
+            table.RowCount - table.HeaderRows).FirstOrDefault(table.CanBreakBefore, table.RowCount)).Sum(),
         SheetFields fields => 14f * ((fields.Items.Count + 1) / 2),
         _ => 20,
     };
@@ -276,10 +300,8 @@ internal static class SheetPages
     // Rows before which a page may break: no merged cell runs across the boundary.
     private static HashSet<int> BreakRows(SheetTable table)
     {
-        var rows = Enumerable.Range(table.HeaderRows + 1, Math.Max(0, table.RowCount - table.HeaderRows)).ToHashSet();
-        foreach (var cell in table.Placed.Where(cell => cell.RowSpan > 1))
-            for (var r = cell.Row + 1; r < cell.Row + cell.RowSpan; r++) rows.Remove(r);
-        return rows;
+        return Enumerable.Range(table.HeaderRows + 1, Math.Max(0, table.RowCount - table.HeaderRows))
+            .Where(table.CanBreakBefore).ToHashSet();
     }
 
     private static bool KeepTogether(SheetCell cell) => cell.FitText || cell.IsNumber ||
@@ -288,7 +310,7 @@ internal static class SheetPages
     private static float[] RowHeights(SheetTable table, Graphics g, SheetFonts fonts, float[] columnX)
     {
         var heights = Enumerable.Repeat(fonts.SignalReport ? 18 * fonts.Scale : 15f, table.RowCount).ToArray();
-        foreach (var cell in table.Placed.Where(cell => cell.RowSpan == 1))
+        foreach (var cell in table.Placed.OrderBy(cell => cell.RowSpan))
         {
             var text = cell.Cell.Text;
             if (text.Length == 0) continue;
@@ -298,7 +320,9 @@ internal static class SheetPages
                 : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + (fonts.SignalReport ? 2 : 5);
             if (fonts.SignalReport)
                 measured = Math.Max(measured, (18 + 13.5f * text.Count(character => character == '\n')) * fonts.Scale);
-            heights[cell.Row] = Math.Max(heights[cell.Row], measured);
+            var available = 0f;
+            for (var row = cell.Row; row < cell.Row + cell.RowSpan; row++) available += heights[row];
+            if (measured > available) heights[cell.Row + cell.RowSpan - 1] += measured - available;
         }
         return heights;
     }
@@ -318,8 +342,8 @@ internal static class SheetPages
             var box = new RectangleF(X, Y, Width, Height);
             switch (Kind)
             {
-                case TextKind.Title: canvas.Text(Text, fonts.Title, Ink, box); break;
-                case TextKind.Subtitle: canvas.Text(Text, fonts.Small, Muted, box); break;
+                case TextKind.Title: canvas.Text(Text, fonts.Title, Ink, box, fit: true); break;
+                case TextKind.Subtitle: canvas.Text(Text, fonts.Small, Muted, box, fit: true); break;
                 case TextKind.Band:
                     canvas.Rectangle(new RectangleF(X, fonts.SignalReport ? Y : Y + 2, Width, fonts.SignalReport ? Height : Height - 4),
                         fonts.SignalReport ? Color.FromArgb(120, 130, 140) : BandFill);

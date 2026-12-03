@@ -8,12 +8,69 @@ namespace Khcm.Desktop;
 internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyList<SheetBlock> Blocks)
 {
     internal bool SignalReport { get; init; }
+    internal bool SignalPrintLayout { get; init; }
     internal string? Timestamp { get; init; }
     internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).
     internal int Columns => Math.Max(ColumnWidths?.Count ?? 2,
         Blocks.OfType<SheetTable>().Select(table => table.Columns).DefaultIfEmpty(2).Max());
+    internal bool WideSignalReport => SignalReport && Columns > 32;
     internal double ColumnWidth(int column) => ColumnWidths is { } widths && column <= widths.Count ? widths[column - 1] : 9.5;
+
+    internal AnalysisSheet ForPrint()
+    {
+        if (!WideSignalReport) return this;
+        var blocks = new List<SheetBlock>();
+        string? tableTitle = null;
+        foreach (var block in Blocks)
+        {
+            if (block is SheetHeading heading) tableTitle = heading.Text;
+            if (block is not SheetTable table || table.Columns <= 22)
+            {
+                blocks.Add(block);
+                continue;
+            }
+            var headers = table.Placed.Where(cell => cell.Row == 0).ToArray();
+            var rows = table.Placed.ToLookup(cell => cell.Row);
+            var labelColumns = headers[0].ColumnSpan;
+            var first = labelColumns;
+            var last = first;
+            foreach (var group in headers.Skip(1))
+            {
+                var end = group.Column + group.ColumnSpan;
+                if (last > first && end - first > 18)
+                {
+                    AddPanel(first, last);
+                    first = last;
+                }
+                last = end;
+            }
+            AddPanel(first, last);
+
+            void AddPanel(int from, int to)
+            {
+                var panel = Enumerable.Range(0, table.RowCount).Select(row =>
+                    (IReadOnlyList<SheetCell>)rows[row]
+                    .Select(cell =>
+                    {
+                        var end = cell.Column + cell.ColumnSpan;
+                        var labels = Math.Max(0, Math.Min(labelColumns, end) - cell.Column);
+                        var data = Math.Max(0, Math.Min(to, end) - Math.Max(from, cell.Column));
+                        return cell.Cell with { ColumnSpan = labels + data };
+                    }).Where(cell => cell.ColumnSpan > 0).ToArray()).ToArray();
+                var names = string.Join(" · ", headers.Where(cell => cell.Column >= from && cell.Column < to)
+                    .Select(cell => cell.Cell.Text));
+                blocks.Add(new SheetHeading(names, 2));
+                blocks.Add(new SheetTable(panel, table.HeaderRows)
+                {
+                    ContinuationTitle = tableTitle is null ? names : $"{tableTitle} · {names}",
+                });
+            }
+        }
+        var columns = blocks.OfType<SheetTable>().Max(table => table.Columns);
+        return this with { Blocks = blocks, SignalPrintLayout = true,
+            ColumnWidths = Enumerable.Range(1, columns).Select(column => column == 1 ? 23d : 8d).ToArray() };
+    }
 }
 
 internal abstract record SheetBlock;
@@ -28,6 +85,9 @@ internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, 
     internal IReadOnlyList<SheetPlacedCell> Placed { get; } = SheetLayout.Place(Rows);
     internal int Columns => Placed.Count == 0 ? 1 : Placed.Max(cell => cell.Column + cell.ColumnSpan);
     internal int RowCount => Rows.Count;
+    internal string? ContinuationTitle { get; init; }
+    internal bool CanBreakBefore(int row) => row > HeaderRows &&
+        !Placed.Any(cell => cell.Row < row && cell.Row + cell.RowSpan > row);
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.

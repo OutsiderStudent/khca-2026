@@ -638,6 +638,20 @@ internal static class SignalPhaseCheck
                         worksheet.Descendants(ns + "t").Any(text => text.Value == "해당 없음") &&
                         worksheet.Descendants(ns + "mergeCell").Count() > 100,
                         $"분석지 {label} xlsx · 분석결과 시트, 첫 단계 시작 위치, 병합 셀 확인");
+                    if (file == "sheet-example-3-improved")
+                    {
+                        var auxiliaryCells = sheet.Blocks.OfType<SheetTable>()
+                            .SelectMany(table => table.Rows)
+                            // The turn label in the first column is shared with the preceding rows.
+                            .Where(row => row.Count > 2 && row[0].Text == "RTOG-")
+                            .Select(row => row[^1])
+                            .ToArray();
+                        Check(auxiliaryCells.Length >= 5 &&
+                            auxiliaryCells[^5] is { IsNumber: true, Text: "397.8" } &&
+                            auxiliaryCells[^4] is { IsNumber: true, Text: "0.0" } &&
+                            auxiliaryCells.TakeLast(3).All(cell => cell.Text == "해당 없음"),
+                            "우회전 부가차로 · 잠재용량과 배정 0을 표시하고 미운영 용량·포화도·지체는 해당 없음");
+                    }
                 }
                 var pdfStructure = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf));
                 var pages = PdfSheetWriter.PageCount(sheet);
@@ -651,6 +665,7 @@ internal static class SignalPhaseCheck
                         image.Save(Path.Combine(folder, $"{file}-p{page + 1}.png"), System.Drawing.Imaging.ImageFormat.Png);
             }
             Sheet("5·6지 파일", "sheet-five-leg");
+            CheckWideSignalSheet(folder, Check);
             var baselineFiveLegPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fiveLegFile))!,
                 "ArrivalEndpoints", "five-unset.khcs");
             if (File.Exists(baselineFiveLegPath))
@@ -775,6 +790,18 @@ internal static class SignalPhaseCheck
             check(edited.FiveLegGeometry!.Phases[0].ExplicitProtected &&
                 edited.Stages[0].Permissions.Count == 2 && edited.Stages[0].Permissions.All(permission => permission.Turns == SignalTurn.Through),
                 $"{count}지 현시 카드와 같은 탭에서 대향 두 접근로의 주 직진을 한 현시에 지정");
+            var scenarioPath = Path.Combine(Path.GetTempPath(), $"khca-protected-{Guid.NewGuid():N}.khcm26");
+            try
+            {
+                SignalFiles.Write(scenarioPath, edited);
+                var reopened = SignalFiles.Read(scenarioPath);
+                var analyzed = SignalAnalysis.Calculate(reopened);
+                check(reopened.Stages[0].Permissions.SequenceEqual(edited.Stages[0].Permissions) &&
+                    reopened.Approaches.Select(a => a.Through).SequenceEqual(input.Approaches.Select(a => a.Through)) &&
+                    Math.Abs(analyzed.Approaches.Sum(a => a.Demand) - count * 120) < 1e-8,
+                    $"{count}지 양방향 보호현시 저장·재열기 및 접근로 총수요 보존");
+            }
+            finally { File.Delete(scenarioPath); }
             var sketch = (SignalPlanSketch)type.GetField("fivePhaseSketch", Private)!.GetValue(window)!;
             var preview = type.GetMethod("FivePreview", Private)!;
             check(sketch.Visible && (SignalTurn)preview.Invoke(window, [SignalDirection.Northbound])! == SignalTurn.Through &&
@@ -875,6 +902,54 @@ internal static class SignalPhaseCheck
         check(visible, "교통량 도면에 보라색 유도선 렌더링");
     }
 
+    private static void CheckWideSignalSheet(string folder, Action<bool, string> check)
+    {
+        var plan = SignalFiveLegGeometry.NewSingleApproachPlan(6);
+        var input = plan with
+        {
+            Name = "6지 · 접근로별 8차로 인쇄",
+            Approaches = plan.Approaches.Select(approach => approach with
+            {
+                Lanes = [new(SignalTurn.Left), .. Enumerable.Repeat(new SignalLane(SignalTurn.Through), 6), new(SignalTurn.Right)],
+                Left = new(90), Through = new(1380), Right = new(120),
+            }).ToArray(),
+        };
+        var sheet = SignalAnalysisSheet.Build(input, SignalAnalysis.Calculate(input));
+        var print = sheet.ForPrint();
+        using var fonts = new SheetFonts(print);
+        var pages = SheetPages.Layout(print, fonts);
+        var tables = pages.SelectMany(page => page.Items).OfType<SheetPages.TableItem>().ToArray();
+        double[] NumericCells(AnalysisSheet report) => report.Blocks.OfType<SheetTable>()
+            .SelectMany(table => table.Placed).Select(placed => placed.Cell).Where(cell => cell.IsNumber)
+            .Select(cell => Convert.ToDouble(cell.Value)).Order().ToArray();
+        check(sheet.WideSignalReport && print.Columns <= 22 && pages.Count > 1 &&
+            NumericCells(sheet).SequenceEqual(NumericCells(print)) &&
+            tables.All(table => table.ColumnX[^1] <= SheetPages.PageWidth - fonts.SideMargin &&
+                table.Y + table.Height <= SheetPages.PageHeight - 57 + .01f),
+            "6지 48차로 PDF · 접근로별 표 분할, 결과 수치 보존 및 A4 가로 영역 안에 배치");
+
+        var xlsx = Path.Combine(folder, "sheet-six-leg-wide.xlsx");
+        var pdf = Path.Combine(folder, "sheet-six-leg-wide.pdf");
+        AnalysisSheetExport.Write(sheet, xlsx);
+        AnalysisSheetExport.Write(sheet, pdf);
+        using var zip = System.IO.Compression.ZipFile.OpenRead(xlsx);
+        using var worksheet = zip.GetEntry("xl/worksheets/sheet2.xml")!.Open();
+        using var workbook = zip.GetEntry("xl/workbook.xml")!.Open();
+        var xml = System.Xml.Linq.XDocument.Load(worksheet);
+        var book = System.Xml.Linq.XDocument.Load(workbook);
+        var ns = xml.Root!.Name.Namespace;
+        var breaks = xml.Descendants(ns + "brk").Select(element => (int)element.Attribute("id")!).ToArray();
+        int RowNumber(string address) => int.Parse(address.TrimStart(address.TakeWhile(char.IsLetter).ToArray()));
+        var merges = xml.Descendants(ns + "mergeCell").Select(element => ((string)element.Attribute("ref")!).Split(':'))
+            .Select(range => (First: RowNumber(range[0]), Last: RowNumber(range[^1]))).ToArray();
+        check(breaks.Length > 0 && breaks.All(row => !merges.Any(merge => merge.First <= row && merge.Last > row)) &&
+            book.Descendants(ns + "definedName").Any(element => (string?)element.Attribute("name") == "_xlnm.Print_Titles") &&
+            book.Descendants(ns + "sheet").Select(element => (string?)element.Attribute("name"))
+                .SequenceEqual(["분석결과", "인쇄용"]) &&
+            (int?)xml.Descendants(ns + "pageSetup").Single().Attribute("scale") is >= 55 and <= 100,
+            "6지 48차로 Excel · 분석결과·인쇄용 시트, 인쇄 비율, 반복 제목과 병합 셀 바깥의 페이지 나눔");
+    }
+
     private static void CheckFiveLegLaneGuides(SignalWindow window, string folder, Action<bool, string> check)
     {
         foreach (var count in new[] { 5, 6 })
@@ -884,10 +959,13 @@ internal static class SignalPhaseCheck
             var origin = geometry.Legs[0];
             var first = input.Approaches[0] with { Lanes = [new(SignalTurn.Left), new(), new(SignalTurn.Right)] };
             var expected = geometry.GuideDestinations(origin.Id, 2).First(move => move.Kind == (count == 5 ? "T" : "TL"));
+            // A stale zero O-D row must not mask a positive aggregate input. In the six-leg
+            // case the positive O-D record is the only evidence for the left branch.
+            if (count == 5) first = first with { Through = new(100, 5) };
             input = input with
             {
                 Approaches = [first, .. input.Approaches.Skip(1)],
-                FiveLegGeometry = geometry with { Movements = [new(origin.Id, expected.To, expected.Kind, true, 100, 5)] },
+                FiveLegGeometry = geometry with { Movements = [new(origin.Id, expected.To, expected.Kind, true, count == 5 ? 0 : 100, count == 5 ? 0 : 5)] },
             };
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [input, null]);
             var draft = (SignalInput)typeof(SignalWindow).GetMethod("ReadFiveMovementLayout", Private)!.Invoke(window, [false])!;
@@ -942,6 +1020,19 @@ internal static class SignalPhaseCheck
                 applied.FiveLegGeometry?.GuidePaths is [{ ToLane: 2 }] &&
                 (count == 5 || applied.FiveLegGeometry.Branches.Any(branch => branch.From == origin.Id && branch.Lane == 2 && branch.Left)),
                 $"{count}지 적용 후 신호시간·기존 차로 유지와 이동류·확정선 저장");
+            var path = Path.Combine(Path.GetTempPath(), $"khca-guides-{Guid.NewGuid():N}.khcm26");
+            try
+            {
+                SignalFiles.Write(path, applied);
+                var reopened = SignalFiles.Read(path);
+                var reopenedOrigin = reopened.Approaches.Single(approach => approach.Direction == origin.Direction);
+                check(reopened.FiveLegGeometry?.GuidePaths is [{ ToLane: 2 } line] && line.Movement == expected &&
+                    line.Bends.SequenceEqual(editor.Paths[0].Bends) &&
+                    reopened.FiveLegGeometry.Movements.SequenceEqual(input.FiveLegGeometry!.Movements) &&
+                    reopenedOrigin.Through == first.Through,
+                    $"{count}지 사용자 수정 유도선과 기종점·집계 교통량 저장·재열기");
+            }
+            finally { File.Delete(path); }
             editor.Close();
         }
         var ambiguous = FiveLegLaneMovement.Suggest([new(), new()], ["T"]);

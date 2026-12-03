@@ -108,7 +108,7 @@ internal sealed class SheetPdfDocument
                 lines = lines.SelectMany(line => Wrap(line, box.Width / size, face)).ToArray();
 
             var lineHeight = size * 1.18f;
-            if (fit && lineHeight * lines.Length > box.Height && box.Height > 0)
+            if (lineHeight * lines.Length > box.Height && box.Height > 0)
             {
                 lineHeight = box.Height / lines.Length;
                 size = lineHeight / 1.18f;
@@ -119,7 +119,7 @@ internal sealed class SheetPdfDocument
                 var remaining = box.Width - face.Measure(line) * size;
                 var x = box.X + (horizontal == StringAlignment.Center ? remaining / 2 : horizontal == StringAlignment.Far ? remaining : 0);
                 var baseline = SheetPages.PageHeight - top - size * .91f;
-                content.AppendLine($"BT /{(font.Bold ? "B" : "R")} {N(size)} Tf {Rgb(ink)} rg 1 0 0 1 {N(x)} {N(baseline)} Tm <{face.Encode(line)}> Tj ET");
+                content.AppendLine($"BT /{(font.Bold ? "B" : "R")} {N(size)} Tf {Rgb(ink)} rg 1 0 0 1 {N(x)} {N(baseline)} Tm {face.ShowText(line)} ET");
                 top += lineHeight;
             }
         }
@@ -183,26 +183,52 @@ internal sealed class SheetPdfDocument
         internal int Descent { get; }
         internal string Widths => string.Join(' ', chars.Select(c => c.Width));
 
-        internal string Encode(string line)
+        internal string ShowText(string line)
         {
-            var hex = new StringBuilder();
+            // The bundled faces omit some whitespace glyphs. Keep their Unicode and
+            // advance in the PDF, but don't paint the font's missing-character box.
+            var commands = new StringBuilder();
+            var run = new StringBuilder();
+            var invisible = false;
             foreach (var rune in line.EnumerateRunes())
             {
-                if (!cids.TryGetValue(rune, out var cid))
+                var hide = Rune.IsWhiteSpace(rune) && Glyph(rune) == 0;
+                if (hide != invisible)
                 {
-                    var glyph = Glyph(rune);
-                    chars.Add((rune, glyph, Width(glyph)));
-                    cid = checked((ushort)chars.Count);
-                    cids.Add(rune, cid);
+                    Flush();
+                    commands.Append(hide ? "3 Tr " : "0 Tr ");
+                    invisible = hide;
                 }
-                hex.Append(cid.ToString("X4", CultureInfo.InvariantCulture));
+                run.Append(Encode(rune));
             }
-            return hex.ToString();
+            Flush();
+            if (invisible) commands.Append("0 Tr");
+            return commands.ToString();
+
+            void Flush()
+            {
+                if (run.Length == 0) return;
+                commands.Append('<').Append(run).Append("> Tj ");
+                run.Clear();
+            }
+        }
+
+        private string Encode(Rune rune)
+        {
+            if (!cids.TryGetValue(rune, out var cid))
+            {
+                var glyph = Glyph(rune);
+                chars.Add((rune, glyph, Width(rune, glyph)));
+                cid = checked((ushort)chars.Count);
+                cids.Add(rune, cid);
+            }
+            return cid.ToString("X4", CultureInfo.InvariantCulture);
         }
 
         internal float Measure(string line) => line.EnumerateRunes().Sum(Advance);
-        internal float Advance(Rune rune) => Width(Glyph(rune)) / 1000f;
-        private int Width(ushort glyph) => Scale(U16(hmtx + 4 * Math.Min(glyph, metrics - 1)));
+        internal float Advance(Rune rune) => Width(rune, Glyph(rune)) / 1000f;
+        private int Width(Rune rune, ushort glyph) => glyph == 0 && Rune.IsWhiteSpace(rune) ? 250
+            : Scale(U16(hmtx + 4 * Math.Min(glyph, metrics - 1)));
         private int Scale(int value) => (int)Math.Round(value * 1000d / units);
 
         internal byte[] GlyphMap()
