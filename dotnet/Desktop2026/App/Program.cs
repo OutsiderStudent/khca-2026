@@ -142,6 +142,7 @@ internal static class Program
             Environment.ExitCode = SignalPhaseCheck.Run(args[1], args[2], args[3]);
             return;
         }
+        ProjectFileAssociations.Register();
         using var windows = new AnalysisWindows();
         windows.Start(args.FirstOrDefault());
         Application.Run(windows);
