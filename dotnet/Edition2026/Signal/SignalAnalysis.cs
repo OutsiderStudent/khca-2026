@@ -555,6 +555,7 @@ public static partial class SignalAnalysis
             if (!double.IsFinite(approach.Grade) || (!allowUnusableSaturationFactors && GradeFactor(approach.Grade) <= 0))
                 throw new InvalidDataException($"{description} 접근로의 경사는 표 8-4의 보정계수가 0보다 커야 합니다.");
             var groups = approach.Lanes.Select(l => l.Turns).Distinct().ToArray();
+            var movementSpecificSharedGreen = UsesUnequalSharedLaneGreens(input, approach);
             if (groups.Contains(Lanes) && (input.FiveLegGeometry is not null || approach.Lanes.Count != 1 ||
                 approach.DedicatedRightSignal || approach.PermissiveLeft ||
                 approach.CombinedLeft || approach.RightTiming is { StorageMetres: > 0 }))
@@ -713,8 +714,8 @@ public static partial class SignalAnalysis
                     (arrivals < 1 && DisplayedGreen(input, approach.Direction, SignalTurn.Through) >= input.Cycle)))
                 throw new InvalidDataException($"{description} 녹색신호 도착률(0~1)과 직진 신호를 확인하세요.");
             if (approach.GreenArrival.HasValue && (groups.Contains(SignalTurn.Left) || groups.Contains(UTurnLeft) ||
-                allowExchangeOnlyPlans && groups.Contains(All)))
-                _ = LeftTiming(input, approach.Direction, beta: allowExchangeOnlyPlans);
+                (allowExchangeOnlyPlans || movementSpecificSharedGreen) && groups.Contains(All)))
+                _ = LeftTiming(input, approach.Direction, beta: allowExchangeOnlyPlans || movementSpecificSharedGreen);
 
             var splitProtectedAllocation = UsesLeftAllocation(approach) &&
                 groups.All(turns => turns is SignalTurn.Left or SignalTurn.Through or All ||
@@ -729,7 +730,7 @@ public static partial class SignalAnalysis
                 var served = input.Stages.Select(s => s.For(approach.Direction) & group).ToArray();
                 if (served.Any(m => m != SignalTurn.None && m != group))
                 {
-                    if ((!allowExchangeOnlyPlans && !UsesUnequalSharedLaneGreens(input, approach)) || group != All ||
+                    if ((!allowExchangeOnlyPlans && !movementSpecificSharedGreen) || group != All ||
                         approach.PermissiveLeft || approach.CombinedLeft)
                         throw new InvalidDataException(group == All
                             ? $"{description} 좌·직 공용차로는 편람 표 8-37에 따라 두 이동이 동시에 열려야 계산할 수 있습니다. 현시 입력은 파일에 저장할 수 있습니다."
