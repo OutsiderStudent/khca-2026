@@ -166,11 +166,24 @@ internal static class SignalPhaseCheck
                 var markingTiles = Descendants(shown).Where(control => control.AccessibleRole == AccessibleRole.PushButton &&
                     control.AccessibleName is { Length: > 2 } label && char.IsAsciiDigit(label[0]) && label[1] == '.').ToArray();
                 Check(markingTiles.Select(tile => tile.AccessibleName).SequenceEqual(
-                        ["1. 유·좌", "2. 유", "3. 좌", "4. 직", "5. 우", "6. 좌·직", "7. 좌·직·우", "8. 직·우", "9. 좌·우"]) &&
-                    markingTiles.GroupBy(tile => tile.Top).Select(row => row.Count()).SequenceEqual([5, 4]),
-                    "노면표시 선택 · 미지정 없이 5개와 4개 두 줄로 정렬");
+                        ["1. 유·좌", "2. 유", "3. 좌", "4. 직", "5. 우", "6. 좌·직", "7. 좌·직·우", "8. 직·우", "9. 좌·우", "0. 초기화"]) &&
+                    markingTiles.GroupBy(tile => tile.Top).Select(row => row.Count()).SequenceEqual([5, 5]),
+                    "노면표시 선택 · 두 줄에 5개씩 정렬하고 마지막에 초기화");
                 Save(shown, folder, "phase-0-marking-picker");
                 shown.Close();
+            }
+            var northRows = lanesGrid.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, SignalDirection.Northbound)).ToArray();
+            var originalMarkings = northRows.Select(row => Cell(row, 2)).ToArray();
+            using (var resetPicker = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
+                .Invoke(window, [SignalDirection.Northbound, 1, false])!)
+            {
+                typeof(LaneMarkingDialog).GetMethod("OnKeyDown", Private)!.Invoke(resetPicker, [new KeyEventArgs(Keys.D0)]);
+                Check(resetPicker.DialogResult == DialogResult.OK && Cell(northRows[1], 2) == SignalAnalysis.TurnName(SignalTurn.None) &&
+                    northRows.Where((_, index) => index != 1).Select(row => Cell(row, 2))
+                        .SequenceEqual(originalMarkings.Where((_, index) => index != 1)),
+                    "초기화 단축키 0은 선택 차로의 노면표시만 지움");
+                northRows[1].Cells[2].Value = originalMarkings[1];
+                Pump();
             }
             // Marking picker in batch mode: each choice sets a lane and moves on; it closes after the last lane.
             using (var picker2 = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
