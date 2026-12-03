@@ -40,6 +40,7 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, bool>? ApproachCanRemove { get; set; }
     // Crosswalk across a leg (user request 2026-12-01): drawn where its length is above 0; edited from the leg's menu.
     internal Func<SignalDirection, double>? Crosswalk { get; set; }
+    internal Func<SignalDirection, bool>? HasCrosswalk { get; set; }
     internal event Action<SignalDirection>? CrosswalkEditRequested;
     internal static string DiagonalLabel(int clock) => clock switch { 2 => "SWB", 4 => "NWB", 8 => "NEB", _ => "SEB" };
     private PointF planCenter;
@@ -676,7 +677,7 @@ internal sealed class SignalPlanSketch : Control
         }
 
         var crosswalk = Crosswalk?.Invoke(leg.Direction) ?? 0;
-        var band = crosswalk > 0 ? arm.LaneWidth * 1.15f : 0;
+        var band = crosswalk > 0 || HasCrosswalk?.Invoke(leg.Direction) == true ? arm.LaneWidth * 1.15f : 0;
         var stop = near - band - Math.Max(2, arm.LaneWidth * 0.3f);
         var allowed = preview?.Invoke(leg.Direction) ?? SignalTurn.None;
         using (var selection = new SolidBrush(Color.FromArgb(37, 108, 137)))
@@ -740,9 +741,9 @@ internal sealed class SignalPlanSketch : Control
     private void DrawCrosswalkLabel(Graphics graphics, Leg leg)
     {
         var crosswalk = Crosswalk?.Invoke(leg.Direction) ?? 0;
-        if (crosswalk <= 0 || leg.Empty) return;
+        if (leg.Empty || (crosswalk <= 0 && HasCrosswalk?.Invoke(leg.Direction) != true)) return;
         var arm = leg.Arm;
-        var label = $"횡단보도 {crosswalk:0.#}m";
+        var label = crosswalk > 0 ? $"횡단보도 {crosswalk:0.#}m" : "횡단보도";
         using var small = new Font(Font.FontFamily, Math.Max(6.5f, Font.SizeInPoints * 0.82f));
         var size = graphics.MeasureString(label, small);
         var at = arm.Map(arm.OutboundWidth + arm.LaneWidth * 0.4f + size.Height, arm.Junction + arm.LaneWidth * 0.6f);
@@ -912,7 +913,8 @@ internal sealed class SignalPlanSketch : Control
         if (count > 0 && CrosswalkEditRequested is not null)
         {
             var length = Crosswalk?.Invoke(direction) ?? 0;
-            menu.Items.Add(length > 0 ? $"{name} 횡단보도 길이 수정 ({length:0.#} m)" : $"{name} 횡단보도 추가",
+            menu.Items.Add(length > 0 ? $"{name} 횡단보도 길이 수정 ({length:0.#} m)" :
+                HasCrosswalk?.Invoke(direction) == true ? $"{name} 횡단보도 길이 입력" : $"{name} 횡단보도 추가",
                 null, (_, _) => CrosswalkEditRequested?.Invoke(direction));
         }
         if (leg is not null && ApproachRemoveRequested is not null)

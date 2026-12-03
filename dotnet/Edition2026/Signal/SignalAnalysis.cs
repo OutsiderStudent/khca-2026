@@ -75,6 +75,9 @@ public sealed record SignalApproach
     // the estimated pedestrian green of the right turn that crosses it (SignalCrosswalk). Not written when 0.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double CrosswalkMetres { get; init; }
+    // Null retains the interpretation of older files. A boolean explicitly records a physical crossing.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CrosswalkSignalized { get; init; }
     public SignalVolume Volume(SignalTurn movement) => movement switch
     {
         SignalTurn.Left => Left, SignalTurn.Through => Through, SignalTurn.Right => Right, SignalTurn.UTurn => UTurn,

@@ -68,7 +68,7 @@ public static class SignalCrosswalk
     public static IReadOnlyList<Shortfall> Shortfalls(SignalInput input)
     {
         var list = new List<Shortfall>();
-        foreach (var approach in input.Approaches.Where(a => a.CrosswalkMetres > 0))
+        foreach (var approach in input.Approaches.Where(a => a.CrosswalkMetres > 0 && a.CrosswalkSignalized != false))
         {
             var direction = approach.Direction;
             var crossing = CrossingPredicate(input, direction);
@@ -102,7 +102,7 @@ public static class SignalCrosswalk
     {
         var minimums = new double[input.Stages.Count];
         var stages = input.Stages;
-        foreach (var approach in input.Approaches.Where(a => a.CrosswalkMetres > 0))
+        foreach (var approach in input.Approaches.Where(a => a.CrosswalkMetres > 0 && a.CrosswalkSignalized != false))
         {
             var direction = approach.Direction;
             var crossing = CrossingPredicate(input, direction);

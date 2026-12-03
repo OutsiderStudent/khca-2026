@@ -43,8 +43,18 @@ internal static class SignalCrosswalkTimingChecks
                     RightTiming = new(0, 0) { NoPedestrianConflict = true },
                 }).ToArray(),
             };
-            Check(SignalAnalysis.Calculate(noPedestrian).Delay is double delay && double.IsFinite(delay),
-                $"{legs}지에서 횡단보도 없는 적색 우회전을 보행녹색 없이 분석");
+            var absent = SignalAnalysis.Calculate(noPedestrian).Delay;
+            var unsignalized = noPedestrian with
+            {
+                Approaches = noPedestrian.Approaches.Select(approach => approach with
+                {
+                    CrosswalkMetres = 200, CrosswalkSignalized = false,
+                }).ToArray(),
+            };
+            var delay = SignalAnalysis.Calculate(unsignalized).Delay;
+            Check(absent.HasValue && double.IsFinite(absent.Value) && absent == delay &&
+                SignalCrosswalk.Shortfalls(unsignalized).Count == 0,
+                $"{legs}지에서 무신호 횡단보도를 보행녹색 차단과 최소녹색 요구 없이 분석");
         }
         Console.WriteLine("제8장 보행녹색 추정 · 시작 22초, 필요 31초, 연속 가용 34초");
     }

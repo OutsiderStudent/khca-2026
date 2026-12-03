@@ -73,6 +73,18 @@ try
     Near(bySignal.Delay, exchangeRight.Delay, 1e-9, "보행녹색 차단 없는 전용 우회전의 녹색·적색 이동류 가중 접근지체");
     Check(bySignal.RightTurn!.Movements.Where(move => move.Demand > 0).All(move => move.AccessDelay.HasValue),
         "녹색·적색 우회전의 상세 접근지체 보존");
+    var withoutPedestrianSignal = withoutCrossing with
+    {
+        Approaches = withoutCrossing.Approaches.Select(approach => approach.Direction == SignalDirection.Eastbound
+            ? approach with { CrosswalkMetres = 24, CrosswalkSignalized = false } : approach).ToArray(),
+    };
+    SignalFiles.Write(project, withoutPedestrianSignal);
+    var savedUnsignalized = SignalFiles.Read(project);
+    Check(savedUnsignalized.Approaches.Single(approach => approach.Direction == SignalDirection.Eastbound)
+        is { CrosswalkMetres: 24, CrosswalkSignalized: false, RightTiming.NoPedestrianConflict: true },
+        "무신호 횡단보도 길이와 토글 자체 파일 왕복");
+    Near(EastRight(SignalAnalysis.Calculate(savedUnsignalized)).Delay,
+        EastRight(SignalAnalysis.Calculate(withoutCrossing)).Delay, 1e-9, "3지 무신호 횡단보도는 보행녹색 차단 없이 분석");
     SignalFiles.Write(project, withoutCrossing);
     var exchange = Path.Combine(reportFolder.FullName, "report.khcs");
     SignalFiles.WriteOfficial(exchange, SignalFiles.Read(project));

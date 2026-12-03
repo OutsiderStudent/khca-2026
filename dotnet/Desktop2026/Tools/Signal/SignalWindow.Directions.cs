@@ -79,8 +79,6 @@ internal sealed partial class SignalWindow
         var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () =>
             LaneTabDirection is { } direction && !syncingDirections ? rightTraffic[CrosswalkColumn, (int)direction] : null);
         Bind(crosswalkFields, "횡단보도 길이 (m)", d => rightTraffic[CrosswalkColumn, (int)d], lanePage: true, always: true);
-        Bind(crosswalkFields, "보행녹색 시작 (초)", d => rightTraffic[3, (int)d], lanePage: true, d => uTurnTraffic[4, (int)d], always: true);
-        Bind(crosswalkFields, "보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: true, d => uTurnTraffic[5, (int)d], always: true);
         cardinalCrosswalkSwitch = hasCrosswalk;
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
         laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 차로 수가 공란이면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 우회전 도류화 표시는 평면도에 쓰입니다. " +
@@ -130,7 +128,7 @@ internal sealed partial class SignalWindow
         Bind(operation, "우회전 운영", d => rightTraffic[RightModeColumn, (int)d], lanePage: false);
         Bind(operation, "우회전 보행녹색 시작 (초)", d => rightTraffic[3, (int)d], lanePage: false);
         Bind(operation, "우회전 보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: false);
-        Bind(operation, "KHCS 우회전 녹색 (초)", d => rightTraffic[KhcsRightGreenColumn, (int)d], lanePage: false);
+        Bind(operation, RightSignalGreenLabel, d => rightTraffic[KhcsRightGreenColumn, (int)d], lanePage: false);
         Bind(operation, "유턴 허용 신호", d => uTurnTraffic[UTurnModeColumn, (int)d], lanePage: false);
         Bind(operation, "유턴 보행녹색 시작 (초)", d => uTurnTraffic[4, (int)d], lanePage: false);
         Bind(operation, "유턴 보행녹색 지속시간 (초)", d => uTurnTraffic[5, (int)d], lanePage: false);
@@ -387,12 +385,19 @@ internal sealed partial class SignalWindow
         syncingDirections = true;
         try
         {
+            var crossing = rightTraffic[CrosswalkColumn, (int)direction];
+            var mode = Cell(crossing.OwningRow!, RightModeColumn);
             if (lanePage && cardinalCrosswalkSwitch is { } hasCrosswalk)
-                hasCrosswalk.Checked = CrosswalkEnabled(rightTraffic[CrosswalkColumn, (int)direction]);
+                RefreshCrosswalk(hasCrosswalk, crossing);
             foreach (var field in boundFields.Where(field => field.LanePage == lanePage))
             {
                 var cell = field.Cell(direction);
                 var shown = field.Always || cell.OwningColumn?.Visible != false && cell.OwningRow?.Visible != false;
+                if (field.Label.StartsWith("우회전 보행녹색", StringComparison.Ordinal))
+                    shown &= crossing.Tag is not false && mode is not (RedRightWithoutCrosswalk or DedicatedRight);
+                if (field.Label.StartsWith("유턴 보행녹색", StringComparison.Ordinal))
+                    shown &= crossing.Tag is not false;
+                if (field.Label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
                 field.Host.Visible = shown;
                 field.Editor.Enabled = !cell.ReadOnly && CanEditSignalField(field.Label, RightLength(direction, CrosswalkColumn));
                 var value = cell.Value?.ToString() ?? "";
@@ -412,6 +417,12 @@ internal sealed partial class SignalWindow
                 else if (field.Editor is TextBox box)
                 {
                     if (box.Text != value) box.Text = value;
+                    if (field.Label == RightSignalGreenLabel && shown)
+                    {
+                        var green = phases.Rows.Cast<DataGridViewRow>().Sum(row =>
+                            PhaseTurn(row, 5 + (int)direction).HasFlag(SignalTurn.Right) && TryTime(row, 1, out var seconds) ? seconds : 0);
+                        box.PlaceholderText = $"현시 {F(green)}";
+                    }
                     if (field.Label == "대향진출로 차로 수 (차로)") ShowAutomaticOpposingLanes(box, sketch, direction, 2);
                     if (field.Label == "우회전 부가차로 길이 (m)" && cell.ColumnIndex == 5)
                         box.PlaceholderText = RightLength(direction, DecelerationDrawingColumn) is > 0 and var legacy
