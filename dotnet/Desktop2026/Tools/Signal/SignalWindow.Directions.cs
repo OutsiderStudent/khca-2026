@@ -12,6 +12,7 @@ internal sealed partial class SignalWindow
         [SignalDirection.Southbound, SignalDirection.Westbound, SignalDirection.Northbound, SignalDirection.Eastbound];
     private static readonly string[] VehicleRows = ["승용차", "버스", "화물차"];
     private static readonly string[] MovementColumns = ["유턴", "좌회전", "직진", "우회전"];
+    private const int RightVolumeMovement = 3;
 
     private readonly TabControl laneDirections = new() { Dock = DockStyle.Fill };
     private readonly TabControl trafficDirections = new() { Dock = DockStyle.Fill };
@@ -354,7 +355,7 @@ internal sealed partial class SignalWindow
                 {
                     var source = VolumeCell(direction, vehicle, movement);
                     var target = volumeMatrix[movement, vehicle];
-                    var available = source.OwningRow?.Visible != false && !source.ReadOnly;
+                    var available = !source.ReadOnly && (movement == RightVolumeMovement || source.OwningRow?.Visible != false);
                     var text = available ? source.Value?.ToString() ?? "" : "";
                     if ((target.Value?.ToString() ?? "") != text) target.Value = text;
                     target.ReadOnly = !available;

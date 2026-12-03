@@ -554,7 +554,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             AutoSize = true, Margin = new Padding(3, 10, 3, 3), ForeColor = DesktopTheme.Muted,
         });
         // The phase cards edit times and the selected phase's movement table edits permissions.
-        // The grid still provides the backing cells for both editors.
+        // Keep the backing grid with the page for disposal, but out of the workspace's fill-docked scroll hosts.
+        phases.Dock = DockStyle.None;
         phases.Visible = false;
         phasePage.Controls.Add(phases);
         var cards = BuildPhaseHeader();
@@ -1054,13 +1055,14 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 {
                     ThroughQueue = Cell(r, ThroughQueueColumn).Length == 0 ? null : Value(r, ThroughQueueColumn),
                 }).ToArray();
-            if (approachLanes.Length == 0) continue;
+            if (approachLanes.Length == 0 && !emptyLegs.Contains(direction)) continue;
             var usesRight = approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.Right));
             var rightRow = rightTraffic.Rows[(int)direction];
+            var right = new SignalVolume(Value(rightRow, 1), Value(rightRow, 2), Value(rightRow, RightBusColumn));
+            if (approachLanes.Length == 0 && right.IsEmpty()) continue;
             var uTurnRow = uTurnTraffic.Rows[(int)direction];
             var uTurnMode = Cell(uTurnRow, UTurnModeColumn);
             var sharedU = approachLanes.Any(l => l.Turns == (SignalTurn.UTurn | SignalTurn.Left));
-            var right = usesRight ? new SignalVolume(Value(rightRow, 1), Value(rightRow, 2), Value(rightRow, RightBusColumn)) : new SignalVolume();
             SignalRightTiming? timing = null;
             var dedicated = usesRight && UsesDedicatedRight(direction);
             var prohibitRightOnRed = usesRight && Cell(rightRow, RightModeColumn) == NoRedRight;
@@ -1333,6 +1335,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private void Run() => Guard(() =>
     {
         var input = ReadInput();
+        if (input.FiveLegGeometry is null && input.Approaches.FirstOrDefault(approach =>
+                !approach.Right.IsEmpty() && !approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))) is { } missingRightLane)
+            throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(missingRightLane.Direction)} 접근로에 우회전 교통량을 입력했습니다. 접근로·차로에서 우회전 차로(우 또는 직·우)를 지정하세요.");
         CheckPhaseTimes(ranges: true);
         ShowResult(input, SignalAnalysis.Calculate(input));
     });

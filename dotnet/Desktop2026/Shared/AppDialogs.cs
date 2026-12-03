@@ -284,10 +284,21 @@ internal static class AppMessage
                 MessageBoxIcon.Warning => (Color.FromArgb(0xFF, 0xF4, 0xE0), Color.FromArgb(0xB4, 0x6A, 0x00), "!"),
                 MessageBoxIcon.Error => (Color.FromArgb(0xFD, 0xEB, 0xEC), Color.FromArgb(0xC2, 0x2B, 0x36), "×"),
                 MessageBoxIcon.Question => (DesktopTheme.AccentTint, DesktopTheme.AccentText, "?"),
-                _ => (DesktopTheme.AccentTint, DesktopTheme.AccentText, "i"),
+                _ => (DesktopTheme.AccentTint, DesktopTheme.AccentText, (string?)null),
             };
             var circle = new Rectangle(0, 0, mark.Width - 1, mark.Height - 1);
             DesktopTheme.Round(e.Graphics, circle, circle.Width / 2, fill, fill);
+            using var brush = new SolidBrush(ink);
+            if (glyph is null)
+            {
+                var center = circle.Width / 2f;
+                var dot = circle.Width * .13f;
+                e.Graphics.FillEllipse(brush, center - dot / 2, circle.Height * .23f, dot, dot);
+                using var stem = new Pen(ink, circle.Width * .095f);
+                stem.StartCap = stem.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                e.Graphics.DrawLine(stem, center, circle.Height * .49f, center, circle.Height * .77f);
+                return;
+            }
             // The glyph is an outline path centred on its own drawn bounds (text metrics left it off-centre),
             // filled and stroked so it reads heavier than the bold font alone.
             using var path = new System.Drawing.Drawing2D.GraphicsPath();
@@ -302,7 +313,6 @@ internal static class AppMessage
                 move.Translate(circle.X + (circle.Width - drawn.Width) / 2f - drawn.X, circle.Y + (circle.Height - drawn.Height) / 2f - drawn.Y);
                 path.Transform(move);
             }
-            using var brush = new SolidBrush(ink);
             using var stroke = new Pen(ink, Math.Max(1.4f, circle.Width * 0.05f)) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
             e.Graphics.FillPath(brush, path);
             e.Graphics.DrawPath(stroke, path);
