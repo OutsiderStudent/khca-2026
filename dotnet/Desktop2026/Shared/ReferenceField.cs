@@ -55,6 +55,9 @@ internal sealed class ReferenceField : TableLayoutPanel
 
     internal static ReferenceField Of(Control editor) => (ReferenceField)editor.Parent!.Parent!;
 
+    internal static Rectangle? FramedComboBounds(ComboBox combo) =>
+        combo.Parent is FieldFrame frame ? combo.RectangleToClient(frame.RectangleToScreen(frame.FrameBounds)) : null;
+
     private sealed class FieldFrame : Panel
     {
         private readonly Control editor;
@@ -139,7 +142,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             }
         }
 
-        private Rectangle FrameBounds => Rectangle.Inflate(ClientRectangle, -DesktopTheme.Px(this, 3), -DesktopTheme.Px(this, 3));
+        internal Rectangle FrameBounds => Rectangle.Inflate(ClientRectangle, -DesktopTheme.Px(this, 3), -DesktopTheme.Px(this, 3));
 
         private void FitComboClip()
         {

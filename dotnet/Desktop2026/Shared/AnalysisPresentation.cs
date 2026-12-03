@@ -335,9 +335,16 @@ internal sealed class ResultSidebar : Panel
                 var chipBounds = new Rectangle(Width - pad - chip, pad + (HeaderHeight - chip) / 2, chip, chip);
                 var color = DesktopTheme.GradeColor(grade) ?? surface;
                 DesktopTheme.Round(g, chipBounds, DesktopTheme.Px(this, 5), color, DesktopTheme.Blend(color, Color.Black, .25f));
-                using var bold = new Font(Font, FontStyle.Bold);
-                TextRenderer.DrawText(g, grade, bold, chipBounds, DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                using var letters = new System.Drawing.Drawing2D.GraphicsPath();
+                using var format = StringFormat.GenericTypographic;
+                letters.AddString(grade, Font.FontFamily, (int)FontStyle.Bold, Font.SizeInPoints * g.DpiY / 72f, PointF.Empty, format);
+                var visible = letters.GetBounds();
+                using var center = new System.Drawing.Drawing2D.Matrix();
+                center.Translate(chipBounds.X + (chipBounds.Width - visible.Width) / 2f - visible.X,
+                    chipBounds.Y + (chipBounds.Height - visible.Height) / 2f - visible.Y);
+                letters.Transform(center);
+                using var fillLetter = new SolidBrush(DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText);
+                g.FillPath(fillLetter, letters);
             }
             using (var heading = new Font(Font, FontStyle.Bold))
                 TextRenderer.DrawText(g, entry.Title, heading, new Rectangle(pad, pad, Width - 3 * pad - (entry.Grade is { Length: > 0 } ? chip : 0), HeaderHeight), ink,
