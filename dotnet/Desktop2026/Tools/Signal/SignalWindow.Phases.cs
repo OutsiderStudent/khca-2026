@@ -81,7 +81,7 @@ internal sealed partial class SignalWindow
     private void AddPhase()
     {
         if (phases.Rows.Count >= 12 || !phases.EndEdit()) return;
-        var row = AddStage(new());
+        var row = AddStage(new() { Green = 0, Yellow = 0 });
         phases.CurrentCell = phases[1, row];
         Changed();
         SetStatus($"{row + 1}현시 추가");
@@ -101,7 +101,8 @@ internal sealed partial class SignalWindow
     {
         var count = phases.Rows.Count;
         if (from == to || from < 0 || to < 0 || from >= count || to >= count || !phases.EndEdit()) return;
-        var rows = Enumerable.Range(0, count).Select(i => phases.Rows[i].Cells.Cast<DataGridViewCell>().Select(cell => cell.Value).ToArray()).ToList();
+        var rows = phases.Rows.Cast<DataGridViewRow>()
+            .Select(row => (Values: row.Cells.Cast<DataGridViewCell>().Select(cell => cell.Value).ToArray(), row.Tag)).ToList();
         var moved = rows[from];
         rows.RemoveAt(from);
         rows.Insert(to, moved);
@@ -109,8 +110,11 @@ internal sealed partial class SignalWindow
         try
         {
             for (var i = Math.Min(from, to); i <= Math.Max(from, to); i++)
+            {
                 for (var column = 1; column < phases.ColumnCount; column++)
-                    phases[column, i].Value = rows[i][column];
+                    phases[column, i].Value = rows[i].Values[column];
+                phases.Rows[i].Tag = rows[i].Tag;
+            }
         }
         finally { loading = false; }
         phases.CurrentCell = phases[1, to];
@@ -126,7 +130,7 @@ internal sealed partial class SignalWindow
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(4, 2, 4, 4) };
-        bar.Controls.Add(new Label { Text = "선택 현시의 이동 칸을 눌러 통행/정지를 바꾸세요.", AutoSize = true, Margin = new Padding(3, 6, 8, 3) });
+        bar.Controls.Add(new Label { Text = "이동 칸을 선택하세요. 전용신호 없는 우회전은 도면에 표시합니다.", AutoSize = true, Margin = new Padding(3, 6, 8, 3) });
         bar.Controls.Add(Legend("정지", Color.FromArgb(0xEE, 0xF0, 0xF3), Color.FromArgb(0x5B, 0x66, 0x75), null));
         bar.Controls.Add(Legend("통행", Color.FromArgb(0x13, 0x72, 0x56), Color.White, null));
         bar.Controls.Add(Legend("비보호 좌회전·우회전", Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00), null));
@@ -205,6 +209,8 @@ internal sealed partial class SignalWindow
         foreach (var direction in geometry.Keys)
         {
             var turns = PhaseTurn(row, 5 + (int)direction);
+            if (geometry[direction].Any(t => t.HasFlag(SignalTurn.Right)) && ShowConditionalRight(row, direction))
+                turns |= SignalTurn.Right;
             if (turns == SignalTurn.None) continue;
             var permissive = LeftMode(direction) == PermissiveLeft;
             var combined = LeftMode(direction) == CombinedLeft && turns.HasFlag(SignalTurn.Through);
@@ -292,27 +298,25 @@ internal sealed partial class SignalWindow
         SignalDirection.Northbound => "NB", SignalDirection.Southbound => "SB", SignalDirection.Eastbound => "EB", _ => "WB",
     };
 
-    // Movement table of the selected phase (the idea of the 2013 entry → exit table, in the KHCA 2026 look):
-    // rows are the approaches (entry), columns the direction of travel after the move, so the through movements
-    // run down the diagonal. Clicking a card toggles that movement in the phase's permission cell.
+    // Both axes name physical legs, clockwise from the north. The diagonal returns to the entry leg.
     private void RefreshMovementTable()
     {
         var geometry = Geometry();
-        var sources = Directions.Where(geometry.ContainsKey).ToArray();
+        var sources = Directions.Where(geometry.ContainsKey).OrderBy(SignalDrawingMap.CardinalClock).ToArray();
         var index = SelectedPhase;
         movementTable.SuspendLayout();
         while (movementTable.Controls.Count > 0) movementTable.Controls[0].Dispose();
         movementTable.ColumnStyles.Clear();
         movementTable.RowStyles.Clear();
-        movementTable.ColumnCount = Directions.Length + 1;
+        movementTable.ColumnCount = sources.Length + 1;
         movementTable.RowCount = sources.Length + 1;
         movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 76)));
-        foreach (var _ in Directions) movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        foreach (var _ in sources) movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / sources.Length));
         movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 26)));
         foreach (var _ in sources) movementTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / Math.Max(1, sources.Length)));
         movementTable.Controls.Add(Header("진입 → 진출", small: true), 0, 0);
-        for (var column = 0; column < Directions.Length; column++)
-            movementTable.Controls.Add(Header($"{Short(Directions[column])}로"), column + 1, 0);
+        for (var column = 0; column < sources.Length; column++)
+            movementTable.Controls.Add(Header(Short(sources[column])), column + 1, 0);
         if (index >= 0)
         {
             var row = phases.Rows[index];
@@ -320,9 +324,14 @@ internal sealed partial class SignalWindow
             {
                 var source = sources[r];
                 movementTable.Controls.Add(Header(Short(source)), 0, r + 1);
-                for (var column = 0; column < Directions.Length; column++)
-                    movementTable.Controls.Add(MovementCell(row, source, Directions[column], MovementInto(source, Directions[column]), geometry[source]),
-                        column + 1, r + 1);
+                for (var column = 0; column < sources.Length; column++)
+                {
+                    var exit = sources[column];
+                    var turn = MovementInto(source, Opposite(exit));
+                    var route = source == exit && !geometry[source].Any(lane => lane.HasFlag(SignalTurn.UTurn))
+                        ? Header(Short(source), small: true) : MovementCell(row, source, exit, turn, geometry[source]);
+                    movementTable.Controls.Add(route, column + 1, r + 1);
+                }
             }
         }
         movementTable.ResumeLayout();
@@ -339,7 +348,7 @@ internal sealed partial class SignalWindow
         SignalTurn.Left => "좌회전", SignalTurn.Through => "직진", SignalTurn.Right => "우회전", _ => "유턴",
     };
 
-    private Control MovementCell(DataGridViewRow row, SignalDirection source, SignalDirection heading, SignalTurn turn, SignalTurn[] lanes)
+    private Control MovementCell(DataGridViewRow row, SignalDirection source, SignalDirection exit, SignalTurn turn, SignalTurn[] lanes)
     {
         var column = 5 + (int)source;
         var cell = (DataGridViewComboBoxCell)row.Cells[column];
@@ -350,32 +359,52 @@ internal sealed partial class SignalWindow
         var leftModeEditable = turn == SignalTurn.Left && exists && !traffic[LeftModeColumn, (int)source].ReadOnly;
         // With "비보호 좌회전 설정" on, a left turn switches between permissive and protected and stays permitted.
         var switchesMode = permissiveMode.Checked && leftModeEditable;
-        var togglable = switchesMode || exists && Choice(target) is not null;
         var allowed = current.HasFlag(turn);
-        var withThrough = turn == SignalTurn.Right && !allowed && exists && current.HasFlag(SignalTurn.Through) && !UsesDedicatedRight(source);
+        var automaticRight = turn == SignalTurn.Right && !allowed && exists && !UsesDedicatedRight(source);
+        var withThrough = automaticRight && current.HasFlag(SignalTurn.Through);
+        var onRed = automaticRight && !withThrough && AllowsRightOnRed(source);
+        var conditionalRight = withThrough || onRed;
+        var highlightedRight = conditionalRight && ShowConditionalRight(row, source);
+        var togglable = switchesMode || conditionalRight || exists && Choice(target) is not null;
         var permissive = turn == SignalTurn.Left && LeftMode(source) == PermissiveLeft || turn == SignalTurn.Right && !UsesDedicatedRight(source);
         var combined = turn == SignalTurn.Left && LeftMode(source) == CombinedLeft && current.HasFlag(SignalTurn.Through);
         var state = !exists ? MovementTile.State.None
             : allowed ? (permissive ? MovementTile.State.Permissive : combined ? MovementTile.State.Combined : MovementTile.State.Allowed)
-            : withThrough ? MovementTile.State.WithThrough : MovementTile.State.Stopped;
+            : withThrough ? MovementTile.State.WithThrough : onRed ? MovementTile.State.OnRed : MovementTile.State.Stopped;
         var name = turn switch { SignalTurn.Left => "좌", SignalTurn.Through => "직", SignalTurn.Right => "우", _ => "유턴" };
-        var tile = new MovementTile(source, turn, state, MovementName(turn), togglable)
+        var tile = new MovementTile(source, turn, state, $"{Short(source)} → {Short(exit)}", togglable, highlightedRight)
         {
             AccessibleName = $"{Short(source)} {MovementName(turn)}",
             AccessibleDescription = state switch
             {
                 MovementTile.State.None => "차로 없음", MovementTile.State.Allowed => "허용", MovementTile.State.Permissive => "비보호 허용",
-                MovementTile.State.Combined => "보호·비보호 겸용 허용", MovementTile.State.WithThrough => "비보호 우회전 (직진과 함께)", _ => "정지",
+                MovementTile.State.Combined => "보호·비보호 겸용 허용",
+                MovementTile.State.WithThrough when highlightedRight => "비보호 우회전 (직진과 함께) · 도면 표시 선택",
+                MovementTile.State.WithThrough => "비보호 우회전 (직진과 함께)",
+                MovementTile.State.OnRed when highlightedRight => "적색 우회전 (조건부) · 도면 표시 선택",
+                MovementTile.State.OnRed => "적색 우회전 (조건부)", _ => "정지",
             },
         };
         var tips = new ToolTip();
         tile.Disposed += (_, _) => tips.Dispose();
         tips.SetToolTip(tile, !exists ? "이 이동의 차로가 없습니다." :
-            withThrough ? "우회전 신호가 없어 직진 녹색에 비보호로 우회전합니다. 우회전 신호는 교통량·기타 탭의 ‘우회전 운영’에서 전용신호로 지정합니다." :
+            withThrough ? "직진 녹색에 우회전합니다. 누르면 현시 카드에서 이 우회전을 표시 대상으로 선택하거나 해제합니다." :
+            onRed ? "누르면 도면의 적색 우회전 표시를 켜거나 끕니다. 분석은 우회전 운영과 보행신호를 적용합니다." :
             switchesMode ? "눌러서 비보호/보호 좌회전 (모든 현시에 적용)" :
             !togglable ? "이 접근로의 허용 이동 목록에 없는 조합입니다." : "눌러서 허용/정지 · 오른쪽 클릭으로 좌회전 방식");
         tile.Click += (_, _) =>
         {
+            if (conditionalRight)
+            {
+                var accessibleName = tile.AccessibleName;
+                var selected = (row.Tag as IReadOnlyList<SignalDirection> ?? []).ToList();
+                if (!selected.Remove(source)) selected.Add(source);
+                row.Tag = selected.Count == 0 ? null : selected.ToArray();
+                Changed();
+                SetStatus($"{row.Index + 1}현시 · {Short(source)} 조건부 우회전 표시 {(highlightedRight ? "선택 해제" : "선택")}");
+                movementTable.Controls.Cast<Control>().FirstOrDefault(control => control.AccessibleName == accessibleName)?.Focus();
+                return;
+            }
             if (switchesMode)
             {
                 if (!phases.EndEdit()) return;
@@ -408,6 +437,21 @@ internal sealed partial class SignalWindow
             tile.Disposed += (_, _) => menu.Dispose();
         }
         return tile;
+    }
+
+    private bool AllowsRightOnRed(SignalDirection direction) =>
+        Cell(rightTraffic.Rows[(int)direction], RightModeColumn) is RedRight or RedRightWithoutCrosswalk;
+
+    private bool ShowConditionalRight(DataGridViewRow row, SignalDirection direction) =>
+        row.Tag is IReadOnlyList<SignalDirection> selected && selected.Contains(direction) && !UsesDedicatedRight(direction) &&
+        (AllowsRightOnRed(direction) || PhaseTurn(row, 5 + (int)direction).HasFlag(SignalTurn.Through));
+
+    private static IReadOnlyList<SignalDirection>? ReadConditionalRights(DataGridViewRow row, List<SignalApproach> approaches)
+    {
+        if (row.Tag is not IReadOnlyList<SignalDirection> selected) return null;
+        var saved = approaches.Where(approach => selected.Contains(approach.Direction) &&
+            approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))).Select(approach => approach.Direction).ToArray();
+        return saved.Length == 0 ? null : saved;
     }
 
     private static SignalTurn ParseTurn(string item)
@@ -502,24 +546,26 @@ internal sealed partial class SignalWindow
     }
 
     // One card of the movement table: rounded card with the movement drawn as an arrow and its name. Green with a
-    // tick when permitted, amber (dashed arrow) for a permissive left turn, pale green for a right turn that moves
-    // with the through traffic, white when stopped, a dashed outline when the approach has no lane for it.
+    // tick when permitted, amber for permissive or conditional movement, white when stopped,
+    // and a dashed outline when the approach has no lane for it.
     private sealed class MovementTile : Control
     {
-        internal enum State { None, Stopped, Allowed, Permissive, Combined, WithThrough }
+        internal enum State { None, Stopped, Allowed, Permissive, Combined, WithThrough, OnRed }
 
         private readonly SignalDirection source;
         private readonly SignalTurn turn;
         private readonly State state;
         private readonly string name;
+        private readonly bool highlightedRight;
         private bool hovered;
 
-        internal MovementTile(SignalDirection source, SignalTurn turn, State state, string name, bool enabled)
+        internal MovementTile(SignalDirection source, SignalTurn turn, State state, string name, bool enabled, bool highlightedRight)
         {
             this.source = source;
             this.turn = turn;
             this.state = state;
             this.name = name;
+            this.highlightedRight = highlightedRight;
             Enabled = enabled;
             Dock = DockStyle.Fill;
             Margin = new Padding(2);
@@ -561,23 +607,24 @@ internal sealed partial class SignalWindow
                 State.Permissive => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
                 State.Combined => (Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A)),
                 // A right turn without its own signal is permissive: the permissive colour, outlined, not ticked.
-                State.WithThrough => (Color.White, Color.FromArgb(0x9A, 0x5B, 0x00)),
+                State.WithThrough or State.OnRed => (highlightedRight ? Color.FromArgb(0xFF, 0xF1, 0xD6) : Color.White,
+                    Color.FromArgb(0x9A, 0x5B, 0x00)),
                 _ => (Color.White, Color.FromArgb(0x5B, 0x66, 0x75)),
             };
             if (contrast) (fill, ink) = (state == State.Allowed ? SystemColors.Highlight : SystemColors.Window,
                 state == State.Allowed ? SystemColors.HighlightText : SystemColors.WindowText);
             var border = Focused || hovered && Enabled ? Color.FromArgb(0x6C, 0x47, 0xE8) : state == State.Stopped ? Color.FromArgb(0xD5, 0xD9, 0xE0)
-                : state == State.WithThrough ? Color.FromArgb(0xE6, 0xB8, 0x6A) : fill;
+                : state is State.WithThrough or State.OnRed ? Color.FromArgb(0xE6, 0xB8, 0x6A) : fill;
             RoundedChrome.Draw(graphics, card, DeviceDpi, fill, border);
             var textHeight = Font.Height;
             var art = Math.Min(Width - 8, Height - textHeight - 8);
             if (art > 10)
                 // DrawMove reaches its radius on both sides of the centre: keep the arrow above the name.
                 SignalWindow.DrawMove(graphics, new PointF(Width / 2f, 4 + art / 2f), art * 0.42f, source, turn, ink,
-                    dashed: state is State.Permissive or State.Combined or State.WithThrough);
+                    dashed: state is State.Permissive or State.Combined or State.WithThrough or State.OnRed);
             TextRenderer.DrawText(graphics, name, Font, new Rectangle(2, Height - textHeight - 3, Width - 4, textHeight), ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-            if (state is State.Allowed or State.Permissive or State.Combined)
+            if (highlightedRight || state is State.Allowed or State.Permissive or State.Combined)
             {
                 // Tick in the top-right corner.
                 var size = Math.Max(8, Font.Height * 0.6f);

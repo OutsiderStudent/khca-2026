@@ -13,13 +13,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private static readonly SignalDirection[] Directions =
         [SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound];
     private static readonly string[] TurnChoices = Enumerable.Range(0, 9).Select(x => SignalAnalysis.TurnName((SignalTurn)x)).ToArray();
-    // Order of the marking choices (user request 2026-11-30): 미지정, 좌, 좌·직, 직, 직·우, 우, 좌·직·우, 좌·우, 유, 유·좌.
+    // Keep the unassigned value for new lanes and existing files. The marking picker omits it.
     private static readonly SignalTurn[] LaneMarkings =
-        [SignalTurn.None, SignalTurn.Left, SignalTurn.Left | SignalTurn.Through, SignalTurn.Through,
-            SignalTurn.Through | SignalTurn.Right, SignalTurn.Right, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right,
+        [SignalTurn.None, SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn, SignalTurn.Left, SignalTurn.Through, SignalTurn.Right,
+            SignalTurn.Left | SignalTurn.Through, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right, SignalTurn.Through | SignalTurn.Right,
             // 좌·우 (별표 6 좌우회전): analysed with the 좌·직·우 procedure and no through traffic (편람 확장 적용).
-            SignalTurn.Left | SignalTurn.Right,
-            SignalTurn.UTurn, SignalTurn.UTurn | SignalTurn.Left];
+            SignalTurn.Left | SignalTurn.Right];
     private static readonly string[] LaneChoices = LaneMarkings.Select(SignalAnalysis.TurnName).ToArray();
     private const int ThroughQueueColumn = 5;
     private const int LeftModeColumn = 12;
@@ -41,7 +40,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private const string Channelized = "도류화";
     private const string NotChannelized = "없음";
     private const string RedRight = "적색 우회전";
-    private const string RedRightWithoutCrosswalk = "횡단보도 없음 · 적색 우회전";
+    private const string RedRightWithoutCrosswalk = "보행녹색 차단 없음 · 적색 우회전";
+    private const string RightSignalGreenLabel = "우회전 전용신호 녹색 (초)";
     private const string NoRedRight = "적색 우회전 금지";
     private const string DedicatedRight = "전용신호";
     private const int UTurnModeColumn = 3;
@@ -127,9 +127,17 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             var input = ReadInput();
             var hasGuidePaths = input.FiveLegGeometry?.GuidePaths is { Count: > 0 };
             var hasThroughQueues = input.Approaches.Any(approach => approach.Lanes.Any(lane => lane.ThroughQueue.HasValue));
+            var minimumGreens = input.Stages.Select((stage, index) => (stage.MinimumGreen, Number: index + 1))
+                .Where(phase => phase.MinimumGreen != 0)
+                .Select(phase => $"{phase.Number}현시 {F(phase.MinimumGreen)}초")
+                .ToArray();
             var omitted = new List<string>();
             if (hasGuidePaths) omitted.Add("차로별 유도선");
+            if (input.Approaches.Any(approach => approach.CrosswalkSignalized.HasValue))
+                omitted.Add("횡단보도 유무·보행신호 토글");
             if (hasThroughQueues) omitted.Add("공용차로의 직진 초기대기 관측값");
+            if (minimumGreens.Length > 0)
+                omitted.Add($"신호 최적화용 최소녹색 ({string.Join(", ", minimumGreens)})");
             if (input.AnalysisPeriod != SignalAnalysis.DefaultAnalysisPeriod) omitted.Add($"분석기간 {F(input.AnalysisPeriod)}시간 (KHCS 파일에는 항목이 없어 0.25시간으로 읽힙니다)");
             if (omitted.Count > 0 && AppMessage.Show(this,
                 $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
@@ -137,6 +145,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 != DialogResult.Yes) return;
             var exchangeInput = hasGuidePaths
                 ? input with { FiveLegGeometry = input.FiveLegGeometry! with { GuidePaths = null } } : input;
+            if (minimumGreens.Length > 0)
+                exchangeInput = exchangeInput with
+                {
+                    Stages = input.Stages.Select(stage => stage with { MinimumGreen = 0 }).ToArray(),
+                };
             if (hasThroughQueues)
                 exchangeInput = exchangeInput with
                 {
@@ -172,7 +185,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 SetStatus(string.Join(" · ", messages));
             }
         });
-        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.FourLegBlank(lanes: false), null); }),
+        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(NewSignalInput(), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             new ToolStripSeparator(), examples, run,
             optimizeButton, exportKhcs, sheetExport, batch]);
@@ -231,7 +244,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (!loading) RefreshLaneStrip();
         };
         phaseSketch = new SignalPlanSketch(Geometry, StagePreview, StorageForSketch, UsesDedicatedRight, PreviewPermissiveLeft, UTurnAuxiliaryForSketch)
-            { Dock = DockStyle.Fill, ShowGuidePaths = true };
+            { Dock = DockStyle.Fill, ShowGuidePaths = true,
+                ConditionalRightPreview = direction => phases.CurrentRow is { } row && ShowConditionalRight(row, direction) };
         ConfigureSketch(phaseSketch);
         // Traffic first: its tables hold the approach fields the lane tabs bind to.
         cardinalTrafficView = BuildTraffic();
@@ -295,7 +309,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             phaseSketch.Invalidate();
             if (!loading) RefreshPhaseBoard();
         };
-        LoadInput(SignalExamples.FourLegBlank(lanes: false), null);
+        LoadInput(NewSignalInput(), null);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 
@@ -487,7 +501,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         Column(rightTraffic, "우회전 버스");
         rightTraffic.Columns[RightBusColumn].DisplayIndex = rightTraffic.Columns[2].DisplayIndex + 1;
         Column(rightTraffic, "교통섬 대기공간 (m)");
-        Column(rightTraffic, "KHCS 우회전 녹색 (초)");
+        Column(rightTraffic, RightSignalGreenLabel);
         rightTraffic.Columns[KhcsRightGreenColumn].HeaderCell.ToolTipText =
             "KHCS 파일 교환용 값입니다. 공란이면 현시의 우회전 녹색을 사용합니다.";
         Column(rightTraffic, "부가차로 초기대기 (대)");
@@ -661,16 +675,21 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     Lanes = old.Lanes.Count == 0 ? approach.Lanes : old.Lanes.Select(lane =>
                         new SignalLane(FiveLegTurn(lane.Turns), lane.Width, lane.Queue)).ToArray(),
                     Left = old.Left, Through = old.Through, Right = old.Right, Phf = old.Phf, Grade = old.Grade,
-                    LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, CrosswalkMetres = old.CrosswalkMetres,
+                    LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, AutomaticOpposingLanes = old.AutomaticOpposingLanes,
+                    CrosswalkMetres = old.CrosswalkMetres, CrosswalkSignalized = old.CrosswalkSignalized,
                     GreenArrival = old.GreenArrival, UpstreamSaturation = old.UpstreamSaturation,
                 }
                 // Legs without lanes and the new leg: one lane without a marking (user decision 2026-12-01).
                 : approach with
                 {
                     Name = legs.Contains(approach.Direction) ? SignalDrawingMap.DirectionLabel(approach.Direction) : label,
+                    AutomaticOpposingLanes = true,
                     Lanes = [new SignalLane(SignalTurn.None)],
                 }).ToArray();
-        var converted = current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry };
+        var stages = current.Cycle == 0
+            ? plan.Stages.Select(stage => stage with { Green = 0, Yellow = 0 }).ToArray()
+            : plan.Stages;
+        var converted = current with { Approaches = approaches, Stages = stages, FiveLegGeometry = plan.FiveLegGeometry };
         LoadTopology(converted);
         Changed();
         SetStatus($"{label} 접근로 추가 · 5지 교차로는 편람 5·6지 절차(접근로별 단독현시)로 분석합니다. 현시를 확인하세요. " +
@@ -742,6 +761,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var cells = new List<object> { "", F(stage.Green), F(stage.Yellow), F(stage.AllRed), F(stage.MinimumGreen) };
         cells.AddRange(Directions.Select(dir => SignalAnalysis.TurnName(stage.For(dir) & (SignalTurn.Left | SignalTurn.Through))));
         var index = phases.Rows.Add(cells.ToArray());
+        phases.Rows[index].Tag = stage.HighlightedConditionalRights;
         var geometry = Geometry();
         foreach (var direction in Directions)
         {
@@ -794,18 +814,26 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private bool ChannelizedForSketch(SignalDirection direction) =>
         Cell(rightTraffic.Rows[(int)direction], RightChannelizedColumn) == Channelized;
 
-    // Entry deceleration lane: the right-turn auxiliary lane length (column 5), drawn whenever it has a length.
-    private double DecelerationForSketch(SignalDirection direction) =>
-        Math.Max(UsesDedicatedRight(direction) ? 0 : RightLength(direction, 5), RightLength(direction, DecelerationDrawingColumn));
+    // The visible field edits the applicable length. Keep legacy drawing-only lengths out of operational analysis.
+    private DataGridViewCell RightAuxiliaryLengthCell(SignalDirection direction) =>
+        rightTraffic[!UsesDedicatedRight(direction) &&
+            Geometry().GetValueOrDefault(direction)?.Contains(SignalTurn.Through | SignalTurn.Right) == true
+                ? 5 : DecelerationDrawingColumn, (int)direction];
 
-    private double AccelerationForSketch(SignalDirection direction) => RightLength(direction, ExitAccelerationColumn);
+    private double DecelerationForSketch(SignalDirection direction)
+    {
+        var row = rightTraffic.Rows[(int)direction];
+        return Cell(row, 5).Length > 0 && RightAuxiliaryLengthCell(direction).ColumnIndex == 5
+            ? RightLength(direction, 5)
+            : RightLength(direction, DecelerationDrawingColumn);
+    }
 
     // Saved only when it differs from what a file without it implies (no acceleration lane, channelised
     // exactly when there is an island wait space), so existing projects save byte for byte as before.
     private SignalApproachDrawing? DrawingFor(SignalDirection direction)
     {
         var channelized = ChannelizedForSketch(direction);
-        var acceleration = AccelerationForSketch(direction);
+        var acceleration = RightLength(direction, ExitAccelerationColumn);
         var implied = RightLength(direction, RightIslandColumn) > 0;
         var deceleration = RightLength(direction, DecelerationDrawingColumn);
         return channelized == implied && acceleration == 0 && deceleration == 0 ? null : new SignalApproachDrawing(channelized, acceleration, deceleration);
@@ -816,11 +844,27 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private void ConfigureSketch(SignalPlanSketch plan, bool editCrosswalk = true)
     {
         plan.Crosswalk = CrosswalkForSketch;
+        plan.HasCrosswalk = direction => CrosswalkEnabled(rightTraffic[CrosswalkColumn, (int)direction]);
         if (editCrosswalk) plan.CrosswalkEditRequested += direction => Guard(() => EditCrosswalk(direction));
         plan.Channelized = ChannelizedForSketch;
         plan.Deceleration = DecelerationForSketch;
-        plan.Acceleration = AccelerationForSketch;
+        plan.OppositeExitLaneOverride = direction => ManualOpposingLanes(traffic.Rows[(int)direction], 9);
     }
+
+    private static int? ManualOpposingLanes(DataGridViewRow row, int column) =>
+        double.TryParse(Cell(row, column), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var value) &&
+        value is >= 1 and <= 8 && value == Math.Truncate(value) ? (int)value : null;
+
+    private static int ReadOpposingLanes(DataGridViewRow row, int column, SignalPlanSketch sketch, SignalDirection direction, int fallback)
+    {
+        if (Cell(row, column).Length == 0) return sketch.OppositeExitLaneCount(direction) ?? fallback;
+        var manual = Whole(row, column);
+        if (manual is < 1 or > 8) throw new InvalidDataException("대향진출로 차로 수를 1~8로 입력하거나 비워 두세요.");
+        return manual;
+    }
+
+    private static void ShowAutomaticOpposingLanes(TextBox box, SignalPlanSketch sketch, SignalDirection direction, int fallback) =>
+        box.PlaceholderText = sketch.OppositeExitLaneCount(direction) is int count ? $"{count} (자동)" : $"{fallback} (기본값)";
 
     private double UTurnAuxiliaryForSketch(SignalDirection direction)
     {
@@ -1066,9 +1110,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             SignalRightTiming? timing = null;
             var dedicated = usesRight && UsesDedicatedRight(direction);
             var prohibitRightOnRed = usesRight && Cell(rightRow, RightModeColumn) == NoRedRight;
-            var noPedestrianConflict = usesRight && Cell(rightRow, RightModeColumn) == RedRightWithoutCrosswalk;
-            if (noPedestrianConflict && RightLength(direction, CrosswalkColumn) > 0)
-                throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(direction)}에 횡단보도가 있습니다. 우회전 운영과 보행녹색을 확인하세요.");
+            var crosswalkSignalized = rightRow.Cells[CrosswalkColumn].Tag as bool?;
+            var noPedestrianConflict = usesRight && !dedicated && !prohibitRightOnRed &&
+                (crosswalkSignalized == false || Cell(rightRow, RightModeColumn) == RedRightWithoutCrosswalk);
+            if (noPedestrianConflict && (crosswalkSignalized == true ||
+                (crosswalkSignalized != false && RightLength(direction, CrosswalkColumn) > 0)))
+                throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(direction)}의 우회전 운영과 보행신호 설정을 확인하세요.");
             var hasCrosswalk = !noPedestrianConflict && (Cell(rightRow, 3).Length > 0 || Cell(rightRow, 4).Length > 0);
             if (usesRight && !dedicated && (hasCrosswalk || prohibitRightOnRed || noPedestrianConflict))
             {
@@ -1100,7 +1147,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             approaches.Add(new()
             {
                 Drawing = DrawingFor(direction),
-                CrosswalkMetres = RightLength(direction, CrosswalkColumn),
+                CrosswalkMetres = RightLength(direction, CrosswalkColumn), CrosswalkSignalized = crosswalkSignalized,
                 Direction = direction, Name = Cell(row, 1), Lanes = approachLanes, Right = right, RightTiming = timing, DedicatedRightSignal = dedicated,
                 ProhibitRightOnRed = prohibitRightOnRed,
                 KhcsRightSignalGreen = dedicated && Cell(rightRow, KhcsRightGreenColumn).Length > 0 ? Value(rightRow, KhcsRightGreenColumn) : null,
@@ -1118,7 +1165,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     : null,
                 Left = new(Value(row, 2), Value(row, 3), Value(row, LeftBusColumn)),
                 Through = new(Value(row, 4), Value(row, 5), Value(row, ThroughBusColumn)),
-                Phf = Value(row, 6), Grade = Value(row, 7), LeftRadius = Value(row, 8), OpposingLanes = Whole(row, 9),
+                Phf = Value(row, 6), Grade = Value(row, 7), LeftRadius = Value(row, 8), OpposingLanes = ReadOpposingLanes(row, 9, sketch, direction, 2),
+                AutomaticOpposingLanes = Cell(row, 9).Length == 0,
                 UpstreamSaturation = Cell(row, 10).Length == 0 ? null : Value(row, 10),
                 GreenArrival = Cell(row, 11).Length == 0 ? null : Value(row, 11),
             });
@@ -1127,6 +1175,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var stages = phases.Rows.Cast<DataGridViewRow>().Select(row => new SignalStage
         {
             Green = Value(row, 1), Yellow = Value(row, 2), AllRed = Value(row, 3), MinimumGreen = Value(row, 4),
+            HighlightedConditionalRights = ReadConditionalRights(row, approaches),
             Permissions = approaches.Select(a => new SignalPermission(a.Direction, PhaseTurn(row, 5 + (int)a.Direction)))
                 .Where(p => p.Turns != SignalTurn.None).ToArray(),
         }).ToArray();
@@ -1181,6 +1230,16 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             : "";
         SetDate(surveyDate, input.SurveyDate);
         SetDate(analysisDate, input.AnalysisDate);
+    }
+
+    private static SignalInput NewSignalInput()
+    {
+        var input = SignalExamples.FourLegBlank(lanes: false);
+        return input with
+        {
+            Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true }).ToArray(),
+            Stages = input.Stages.Select(stage => stage with { Green = 0, Yellow = 0, AllRed = 0, MinimumGreen = 0 }).ToArray(),
+        };
     }
 
     private void LoadInput(SignalInput input, string? file)
@@ -1254,12 +1313,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             phases.Rows.Clear();
             foreach (var direction in Directions)
             {
-                var approach = input.Approaches.SingleOrDefault(a => a.Direction == direction) ?? new SignalApproach { Direction = direction };
+                var approach = input.Approaches.SingleOrDefault(a => a.Direction == direction) ?? new SignalApproach { Direction = direction, AutomaticOpposingLanes = true };
                 foreach (var lane in approach.Lanes) AddLane(direction, lane);
                 var row = traffic.Rows[(int)direction];
                 object?[] values = [approach.Name, approach.Left.Cars, approach.Left.Heavy, approach.Through.Cars, approach.Through.Heavy,
                     approach.Phf.ToString("0.00###############"), F(approach.Grade), F(approach.LeftRadius),
-                    approach.OpposingLanes, approach.UpstreamSaturation is double v ? F(v) : "",
+                    approach.AutomaticOpposingLanes ? "" : approach.OpposingLanes, approach.UpstreamSaturation is double v ? F(v) : "",
                     approach.GreenArrival is double arrival ? F(arrival) : ""];
                 for (var i = 0; i < values.Length; i++) row.Cells[i + 1].Value = values[i];
                 row.Cells[LeftModeColumn].Value = approach.CombinedLeft ? CombinedLeft : approach.PermissiveLeft ? PermissiveLeft : ProtectedLeft;
@@ -1296,6 +1355,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightRow.Cells[RightChannelizedColumn].Value = approach.Drawing?.Channelized ?? island > 0 ? Channelized : NotChannelized;
                 rightRow.Cells[ExitAccelerationColumn].Value = approach.Drawing is { AccelerationMetres: > 0 } drawn ? F(drawn.AccelerationMetres) : "";
                 rightRow.Cells[DecelerationDrawingColumn].Value = approach.Drawing is { DecelerationMetres: > 0 } slowed ? F(slowed.DecelerationMetres) : "";
+                rightRow.Cells[CrosswalkColumn].Tag = approach.CrosswalkSignalized;
                 rightRow.Cells[CrosswalkColumn].Value = approach.CrosswalkMetres > 0 ? F(approach.CrosswalkMetres) : "";
                 rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
                     approach.ProhibitRightOnRed ? NoRedRight :
@@ -1385,6 +1445,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             (row, column) => CalculationDialog.Show(this, ApproachExplanation(result.Approaches[row], column)));
         if (SignalAnalysis.HasSplitProtectedGreen(input))
             resultLayout.Controls.Add(Note("분리 보호녹색은 구간마다 출발손실과 진입연장을 적용하고 각 적색의 대기를 반영합니다. KHCS 베타와 용량·지체가 다를 수 있습니다."));
+        if (SignalAnalysis.UsesUnequalSharedLaneGreens(input))
+            resultLayout.Controls.Add(Note("좌·직 공용차로의 녹색이 다르면 KHCS 방식으로 좌회전·직진 교통량을 배분하고 각 이동의 녹색시간을 적용합니다. 표 8-37의 동시현시 조건을 확장한 계산입니다."));
+        if (SignalAnalysis.UsesRightDelayBySignal(input))
+            resultLayout.Controls.Add(Note("보행녹색으로 차단되지 않는 우회전 전용차로는 녹색·적색 이동류별로 지체를 산정합니다. 무신호 횡단보도의 보행자 양보 대기는 별도로 반영하지 않습니다."));
         if (SignalAnalysis.HasSplitSharedArrival(input))
             resultLayout.Controls.Add(Note("분리된 공통 녹색에서 좌회전과 직진에 같은 도착률을 적용하고, 표시 녹색과 그 밖의 시간에 각각 일정한 간격으로 도착하는 것으로 계산합니다."));
         else if (SignalAnalysis.HasSplitThroughArrival(input))
@@ -2517,9 +2581,57 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         {
             // An input error opens its phase and cell before the message (2013 behaviour).
             if (error is InvalidDataException) LocatePhaseError(error.Message);
-            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error is InvalidDataException ? DescribeInputError(error.Message) : error.Message,
+                "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (error is InvalidDataException && RightPedestrianWarningDirection(error.Message) is { } direction)
+                FocusRightPedestrianInput(direction);
             return false;
         }
+    }
+
+    private string DescribeInputError(string message)
+    {
+        var direction = RightPedestrianWarningDirection(message);
+        foreach (var candidate in Directions)
+            message = message.Replace(SignalAnalysis.DirectionName(candidate), SignalDrawingMap.DirectionLabel(candidate), StringComparison.Ordinal);
+        if (direction is not { } road) return message;
+        var label = fiveLegTemplate is null ? SignalDrawingMap.DirectionLabel(road) : SignalDrawingMap.LegDirectionLabel(FiveSketchClock(road));
+        var crosswalk = fiveLegTemplate is null ? RightLength(road, CrosswalkColumn) : FiveCrosswalk(road);
+        if (crosswalk <= 0 &&
+            message.EndsWith("보행녹색 시작과 지속시간을 입력하세요.", StringComparison.Ordinal))
+            return $"{label} 우회전에 적용할 보행녹색 정보가 없습니다.\n" +
+                $"• 횡단보도가 있으면 접근로·차로 → {label} → 횡단보도에서 길이를 입력해 자동 추정하세요.\n" +
+                $"• 조사한 시간이 있으면 교통량·기타 → {label} → 신호 운영에서 우회전 보행녹색 시작과 지속시간을 입력하세요.\n" +
+                $"• 횡단보도에 신호가 없으면 접근로·차로에서 보행신호를 끄세요. 횡단보도가 없으면 신호 운영에서 ‘{RedRightWithoutCrosswalk}’을 지정하세요.";
+        var enable = !CanEditSignalField("우회전 보행녹색 시작 (초)", crosswalk)
+            ? "\n먼저 기본 정보 → 특수 입력에서 ‘보행녹색 시작·지속시간 (우회전·유턴)’을 켜세요." : "";
+        return $"{message}\n교통량·기타 → {label} → 신호 운영에서 ‘우회전 보행녹색 시작’과 ‘우회전 보행녹색 지속시간’을 입력하세요.{enable}";
+    }
+
+    private static SignalDirection? RightPedestrianWarningDirection(string message) =>
+        Directions.Where(direction => message.StartsWith($"{SignalAnalysis.DirectionName(direction)} 우회전 차로 · 보행녹색",
+            StringComparison.Ordinal)).Select(direction => (SignalDirection?)direction).FirstOrDefault();
+
+    private void FocusRightPedestrianInput(SignalDirection direction)
+    {
+        const string field = "우회전 보행녹색 시작 (초)";
+        tabs.SelectedTab = trafficPage;
+        Control? editor;
+        if (fiveLegTemplate is null)
+        {
+            SelectTrafficDirection(direction);
+            editor = boundFields.FirstOrDefault(item => !item.LanePage && item.Label == field)?.Editor;
+        }
+        else
+        {
+            if (FiveRoadRow(direction) is not { } row || fiveTrafficTabs is null) return;
+            fiveTrafficTabs.SelectedTab = fiveTrafficTabs.TabPages.Cast<TabPage>().FirstOrDefault(page => Equals(page.Tag, LegId(row)));
+            editor = fiveFields.FirstOrDefault(item => !item.LanePage && item.Label == field).Editor;
+        }
+        if (editor?.Focus() == true) return;
+        if (specialChecks.GetValueOrDefault(Specials[0].Input) is not { Checked: false } check) return;
+        tabs.SelectedTab = inputPage;
+        check.Focus();
     }
     private void SetStatus(string message)
     {
@@ -2532,8 +2644,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     {
         if (SignalAnalysis.HasRightOnRedWithSeparateThroughGreens(input))
             return "적색 우회전이 있고 직진 녹색이 서로 떨어져 있어 편람 기준으로 계산할 수 없습니다. 직진 녹색을 이어지게 조정하세요.";
-        if (SignalAnalysis.HasUnequalLeftThroughGreen(input))
-            return "좌·직 공용차로의 이동별 녹색이 달라 편람 표 8-37의 적용 범위를 벗어납니다. 좌회전과 직진 녹색을 같게 조정하세요.";
+        if (SignalAnalysis.HasUnsupportedUnequalSharedLaneGreens(input))
+            return "이 차로 구성에서 이동별 녹색이 다른 좌·직 공용차로는 계산할 수 없습니다. 보호현시와 차로 구성을 확인하세요.";
         return null;
     }
 

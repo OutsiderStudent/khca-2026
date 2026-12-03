@@ -17,7 +17,8 @@ internal sealed partial class SignalWindow
     private const string FiveProtectedMode = "접근로별 보호 이동";
     private const int FiveLaneQueueColumn = 7;
     private const int FiveBranchQueueColumn = 8;
-    private const int FiveCrosswalkColumn = 21;
+    private const int FiveRightModeColumn = 11, FiveCrosswalkColumn = 21;
+    private const string FiveRedRight = "적색 우회전 허용";
     private const string BranchDemandNote = "KHCS 베타는 파일을 열 때 기종점 기록이 아닌 집계 교통량을 사용합니다.";
     private DataGridView fiveRoads = null!, fiveLanes = null!, fiveVolumes = null!, fivePhases = null!;
     private DataGridView fiveOd = null!;
@@ -79,8 +80,8 @@ internal sealed partial class SignalWindow
         fiveRoads.Columns[9].HeaderCell.ToolTipText = "공란은 균일도착입니다.";
         Column(fiveRoads, "상류 포화도");
         fiveRoads.Columns[10].HeaderCell.ToolTipText = "공란이면 접근로 포화도를 사용합니다. 직접 입력값은 편람 기준 분석과 .khcm26 프로젝트에 적용됩니다.";
-        ComboColumn(fiveRoads, "우회전 통행 방법", ["적색 우회전 허용", "적색 우회전 금지", "우회전 전용신호"]);
-        Column(fiveRoads, "KHCS 우회전 녹색 (초)");
+        ComboColumn(fiveRoads, "우회전 통행 방법", [FiveRedRight, RedRightWithoutCrosswalk, NoRedRight, DedicatedRight]);
+        Column(fiveRoads, RightSignalGreenLabel);
         fiveRoads.Columns[^1].HeaderCell.ToolTipText = "전용신호에 저장된 KHCS 녹색시간입니다. 공란이면 해당 접근로의 현시 녹색을 사용합니다.";
         Column(fiveRoads, "우회전 대기공간 (m)");
         Column(fiveRoads, "교통섬 대기공간 (m)");
@@ -154,18 +155,23 @@ internal sealed partial class SignalWindow
             if (!CompassClocks.Contains(leg.Clock) && fiveRoads.Columns[2] is DataGridViewComboBoxColumn bearings &&
                 !bearings.Items.Contains(ClockLabel(leg.Clock)))
                 bearings.Items.Add(ClockLabel(leg.Clock));
-            fiveRoads.Rows[fiveRoads.Rows.Add(LegLabel(leg.Id), a.Name, ClockLabel(leg.Clock), a.Phf.ToString("0.00###############"),
-                F(a.Grade), F(a.LeftRadius), a.OpposingLanes, a.RightTiming is { } crossing ? F(crossing.PedestrianGreenStart) : "",
-                a.RightTiming is { } pedestrian ? F(pedestrian.PedestrianGreenDuration) : "", a.GreenArrival is double arrival ? F(arrival) : "",
+            var road = fiveRoads.Rows[fiveRoads.Rows.Add(LegLabel(leg.Id), a.Name, ClockLabel(leg.Clock), a.Phf.ToString("0.00###############"),
+                F(a.Grade), F(a.LeftRadius), a.AutomaticOpposingLanes ? "" : a.OpposingLanes,
+                a.RightTiming is { NoPedestrianConflict: false } crossing ? F(crossing.PedestrianGreenStart) : "",
+                a.RightTiming is { NoPedestrianConflict: false } pedestrian ? F(pedestrian.PedestrianGreenDuration) : "",
+                a.GreenArrival is double arrival ? F(arrival) : "",
                 a.UpstreamSaturation is double upstream ? F(upstream) : "",
-                a.DedicatedRightSignal ? "우회전 전용신호" : a.ProhibitRightOnRed ? "적색 우회전 금지" : "적색 우회전 허용",
+                a.DedicatedRightSignal ? DedicatedRight : a.ProhibitRightOnRed ? NoRedRight :
+                    a.RightTiming?.NoPedestrianConflict == true ? RedRightWithoutCrosswalk : FiveRedRight,
                 a.KhcsRightSignalGreen is double rightGreen ? F(rightGreen) : "",
                 rightGeometry?.AuxiliaryMetres ?? a.KhcsExclusiveRightStorage?.AuxiliaryMetres ?? 0,
                 rightGeometry?.IslandMetres ?? a.KhcsExclusiveRightStorage?.IslandMetres ?? 0,
                 rightGeometry is { IslandMetres: > 0 } || a.KhcsExclusiveRightStorage is { HasIsland: true },
                 rightGeometry?.AuxiliaryLaneMetres, rightGeometry?.AuxiliaryLaneWidth,
                 rightGeometry?.AuxiliaryLaneMetres is null ? null : rightGeometry.AuxiliaryInitialQueue, leg.HasEntry, leg.HasExit,
-                a.CrosswalkMetres > 0 ? F(a.CrosswalkMetres) : "")].Tag = leg.Id;
+                a.CrosswalkMetres > 0 ? F(a.CrosswalkMetres) : "")];
+            road.Tag = leg.Id;
+            road.Cells[FiveCrosswalkColumn].Tag = a.CrosswalkSignalized;
             fiveVolumes.Rows[fiveVolumes.Rows.Add(LegLabel(leg.Id), a.Left.Cars, a.Left.Heavy, a.Through.Cars, a.Through.Heavy,
                 a.Right.Cars, a.Right.Heavy, a.BranchDemand is not null,
                 a.BranchDemand?.Left.Cars ?? 0, a.BranchDemand?.Left.Heavy ?? 0,
@@ -286,9 +292,9 @@ internal sealed partial class SignalWindow
             EditPhaseCards(() =>
             {
                 fiveProtected.Remove(number);
-                fivePhases.Rows.Insert(index, index + 1, from, "15", "3", "0", "", "", "", "", FiveProtectedMode,
+                fivePhases.Rows.Insert(index, index + 1, from, "0", "0", "0", "", "", "", "", FiveProtectedMode,
                     NoConcurrentBranch, NoConcurrentBranch);
-                fivePhases.Rows[index].Tag = (number, new SignalStage());
+                fivePhases.Rows[index].Tag = (number, new SignalStage { Green = 0, Yellow = 0 });
                 fivePhases.CurrentCell = fivePhases[2, index];
             });
         }
@@ -306,7 +312,9 @@ internal sealed partial class SignalWindow
         }
 
         fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 300 };
+        ConfigureFiveExitLanes(fiveSketch);
         fiveSketch.Crosswalk = FiveCrosswalk;
+        fiveSketch.HasCrosswalk = HasFiveCrosswalk;
         fiveSketch.CrosswalkEditRequested += direction => Guard(() => EditFiveCrosswalk(direction));
         if (geometry.Legs.Count == 5) fiveSketch.DiagonalAddRequested += clock => Guard(() => AddFiveLegDiagonal(clock));
         fiveSketch.ApproachRemoveRequested += direction => Guard(() => RemoveFiveLegApproach(direction));
@@ -317,9 +325,11 @@ internal sealed partial class SignalWindow
             dedicatedRight: direction => LegAt(direction) is int id && LegRow(fiveRoads, id) is { } road && Cell(road, 11) == "우회전 전용신호",
             legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { ShowGuidePaths = true, BranchGuidePaths = FiveBranchGuidePaths,
+                ConditionalRightPreview = direction => fivePhases.CurrentRow is { } phase && FiveRightHighlighted(phase, direction),
                 MainPhaseTurns = (direction, index, turns) => LegAt(direction) is int id && LaneRows(id).ElementAtOrDefault(index) is { } lane
                     ? FiveMainLaneTurns(lane) : turns,
                 GuideDestination = (direction, turn) => fivePhaseDestinations.TryGetValue((direction, turn), out var exit) ? exit : null };
+        ConfigureFiveExitLanes(fivePhaseSketch);
         fiveCycle = Note("");
         fiveCycle.Dock = DockStyle.Top;
         fivePhases.CurrentCellChanged += (_, _) => { if (!loading) RefreshFiveLegViews(); };
@@ -493,7 +503,8 @@ internal sealed partial class SignalWindow
         {
             var edited = current.Approaches.Single(approach => approach.Direction == leg.Direction);
             return before?.Approaches.FirstOrDefault(approach => approach.Direction == leg.Direction) is { } old
-                ? old with { Name = edited.Name, Lanes = edited.Lanes, Left = edited.Left, Through = edited.Through, Right = edited.Right }
+                ? old with { Name = edited.Name, Lanes = edited.Lanes, Left = edited.Left, Through = edited.Through, Right = edited.Right,
+                    OpposingLanes = edited.OpposingLanes, AutomaticOpposingLanes = edited.AutomaticOpposingLanes }
                 : edited with { BranchDemand = null };
         }).ToArray();
         var stages = (geometry.HasExplicitProtectedPlan ? current.Stages : before?.Stages ?? current.Stages).Select(stage => stage with
@@ -519,15 +530,15 @@ internal sealed partial class SignalWindow
                 ? old with
                 {
                     BranchDemand = null,
-                    RightTiming = geometry.HasExplicitProtectedPlan ? old.RightTiming :
+                    RightTiming = geometry.HasExplicitProtectedPlan || old.RightTiming?.NoPedestrianConflict == true ? old.RightTiming :
                         old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : approach.RightTiming,
                 }
-                : approach with { Name = label, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
+                : approach with { Name = label, AutomaticOpposingLanes = true, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
         var mainTimings = geometry.Phases.Zip(current.Stages).Where(pair => pair.First.BranchOnly == SignalThroughRoutes.None && !pair.First.RightOnly)
             .GroupBy(pair => geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction).ToDictionary(group => group.Key, group => group.First().Second);
         var stages = plan.Stages.Select(stage => mainTimings.TryGetValue(stage.Permissions[0].Direction, out var old)
             ? stage with { Green = old.Green, Yellow = old.Yellow, AllRed = old.AllRed, MinimumGreen = old.MinimumGreen }
-            : stage).ToArray();
+            : stage with { Green = 0, Yellow = 0 }).ToArray();
         var newGeometry = plan.FiveLegGeometry!;
         if (geometry.HasExplicitProtectedPlan)
         {
@@ -576,6 +587,12 @@ internal sealed partial class SignalWindow
 
     private int FiveSketchClock(SignalDirection direction) => fiveRoads.Rows.Cast<DataGridViewRow>()
         .Select(FiveClock).First(clock => clock >= 0 && SignalFiveLegGeometry.DirectionAt(clock) == direction);
+
+    private void ConfigureFiveExitLanes(SignalPlanSketch plan)
+    {
+        plan.OppositeExitLaneOverride = direction => FiveRoadRow(direction) is { } row ? ManualOpposingLanes(row, 6) : null;
+        plan.HasExit = direction => FiveRoadRow(direction)?.Cells[20].Value is true;
+    }
 
     private Dictionary<SignalDirection, SignalTurn[]> FiveSketchGeometry()
     {
@@ -919,8 +936,14 @@ internal sealed partial class SignalWindow
             var analyzeBranches = flow.Cells[7].Value is true;
             if (!analyzeBranches && (!branchLeft.IsEmpty() || !branchRight.IsEmpty()))
                 throw new InvalidDataException($"{LegLabel(leg.Id)}에서 분기별 분석을 선택하세요.");
-            var rightMode = Cell(row, 11);
-            var dedicatedRight = rightMode == "우회전 전용신호";
+            var rightMode = Cell(row, FiveRightModeColumn);
+            var dedicatedRight = rightMode == DedicatedRight;
+            var crosswalkSignalized = row.Cells[FiveCrosswalkColumn].Tag as bool?;
+            var noPedestrianConflict = rightMode == RedRightWithoutCrosswalk ||
+                (crosswalkSignalized == false && rightMode == FiveRedRight);
+            var crosswalk = Cell(row, FiveCrosswalkColumn).Length == 0 ? 0 : Value(row, FiveCrosswalkColumn);
+            if (noPedestrianConflict && (crosswalkSignalized == true || (crosswalkSignalized != false && crosswalk > 0)))
+                throw new InvalidDataException($"{LegLabel(leg.Id)}의 우회전 통행 방법과 보행신호 설정을 확인하세요.");
             var rightStorage = Cell(row, 13).Length == 0 ? 0 : Value(row, 13);
             var islandStorage = Cell(row, 14).Length == 0 ? 0 : Value(row, 14);
             var hasIsland = row.Cells[15].Value is true;
@@ -944,10 +967,12 @@ internal sealed partial class SignalWindow
             return template.Approaches.Single(a => a.Direction == original.Direction) with
             {
                 Direction = leg.Direction, Name = Cell(row, 1), Phf = Value(row, 3),
-                Grade = Value(row, 4), LeftRadius = Value(row, 5), OpposingLanes = Whole(row, 6),
-                RightTiming = rightGeometry is null && Cell(row, 7).Length == 0 && Cell(row, 8).Length == 0 ? null :
-                    new(Value(row, 7), Value(row, 8), rightGeometry?.StorageMetres ?? 0, rightGeometry),
-                ProhibitRightOnRed = rightMode == "적색 우회전 금지",
+                Grade = Value(row, 4), LeftRadius = Value(row, 5), OpposingLanes = ReadOpposingLanes(row, 6, fiveSketch, leg.Direction, 1),
+                AutomaticOpposingLanes = Cell(row, 6).Length == 0,
+                RightTiming = noPedestrianConflict ? new(0, 0, rightGeometry?.StorageMetres ?? 0, rightGeometry) { NoPedestrianConflict = true } :
+                    rightGeometry is null && Cell(row, 7).Length == 0 && Cell(row, 8).Length == 0 ? null :
+                        new(Value(row, 7), Value(row, 8), rightGeometry?.StorageMetres ?? 0, rightGeometry),
+                ProhibitRightOnRed = rightMode == NoRedRight,
                 DedicatedRightSignal = dedicatedRight,
                 KhcsRightSignalGreen = dedicatedRight && Cell(row, 12).Length > 0 ? Value(row, 12) : null,
                 KhcsExclusiveRightStorage = rightGeometry is null && (rightStorage != 0 || islandStorage != 0 || hasIsland)
@@ -957,7 +982,7 @@ internal sealed partial class SignalWindow
                 UnassignedInitialQueue = RemainingQueue(original.Direction, laneInput),
                 Lanes = laneInput, Left = Demand(1, 12), Through = Demand(3, 13), Right = Demand(5, 14),
                 BranchDemand = analyzeBranches ? new(branchLeft, branchRight) : null,
-                CrosswalkMetres = Cell(row, FiveCrosswalkColumn).Length == 0 ? 0 : Value(row, FiveCrosswalkColumn),
+                CrosswalkMetres = crosswalk, CrosswalkSignalized = crosswalkSignalized,
             };
         }).ToArray();
         var assigned = fivePhases.Rows.Cast<DataGridViewRow>().Select(row => legs.SingleOrDefault(leg => LegLabel(leg.Id) == Cell(row, 1))

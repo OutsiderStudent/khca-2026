@@ -11,9 +11,9 @@ internal sealed partial class SignalWindow
     private static readonly Special[] Specials =
     [
         new("보행녹색 시작·지속시간 (우회전·유턴)", "우회전·유턴 분석에 조사한 보행신호 시간을 사용할 때 켜세요. 보행녹색의 시작 시각과 지속시간을 입력합니다. 끄면 횡단보도 길이와 보행속도로 시간을 추정합니다.",
-            ["보행녹색 시작 (초)", "보행녹색 지속시간 (초)", "우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)"], _ => false),
-        new("우회전 전용신호·적색 우회전 금지", "전용신호가 있거나 적색 우회전을 금지할 때 켜세요. 3·4지에서 횡단보도가 없는 접근로의 적색 우회전을 분석할 때도 켭니다. 전용신호는 해당 현시에 ‘우’를 지정합니다.",
-            ["우회전 운영", "KHCS 우회전 녹색 (초)", "우회전 통행 방법"], a => a.DedicatedRightSignal || a.ProhibitRightOnRed || a.RightTiming?.NoPedestrianConflict == true),
+            ["우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)"], _ => false),
+        new("우회전 전용신호·적색 우회전 금지", "전용신호가 있거나 적색 우회전을 금지할 때 켜세요. 전용신호는 해당 현시에 ‘우’를 지정합니다.",
+            ["우회전 운영", RightSignalGreenLabel, "우회전 통행 방법"], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
         new("유턴 교통량·허용 신호", "3·4지에서 유턴을 허용하는 접근로가 있을 때 켜세요. 1차로를 ‘유’ 또는 ‘유·좌’로 지정하고 유턴 교통량, 허용 신호와 허용구간 길이를 입력합니다.",
             ["유턴 허용 신호", "유턴 허용구간 길이 (m)", "유턴 부가차로 길이 (m)"],
             a => a.UTurnTiming is not null || a.DedicatedUTurnSignal),
@@ -23,8 +23,8 @@ internal sealed partial class SignalWindow
             ["녹색신호 도착률"], a => a.GreenArrival.HasValue),
         new("상류 포화도", "상류 교차로의 포화도를 알고 있고, 그 영향으로 주기마다 달라지는 수요를 반영할 때 켜세요. 0~1로 입력하며 공란이면 분석 접근로의 포화도를 사용합니다.",
             ["상류 포화도"], a => a.UpstreamSaturation.HasValue),
-        new("대향진출로 곡선반경·차로 수", "현장 좌회전 곡선반경이나 대향진출로 차로 수를 반영할 때 켜세요. 곡선반경을 0으로 두면 대향진출로 차로 수를 적용합니다.",
-            ["대향진출로 곡선반경 (m)", "대향진출로 차로 수 (차로)", "좌회전 곡선반경 (m)", "대향 차로 수 (차로)"], a => a.LeftRadius > 0 || a.OpposingLanes != 2),
+        new("좌회전 곡선반경", "조사한 좌회전 곡선반경을 반영할 때 켜세요. 반경을 0으로 두면 대향진출로 차로 수를 적용합니다.",
+            ["대향진출로 곡선반경 (m)", "좌회전 곡선반경 (m)"], a => a.LeftRadius > 0),
     ];
 
     private readonly Dictionary<string, CheckBox> specialChecks = [];
@@ -115,9 +115,8 @@ internal sealed partial class SignalWindow
                 case "상류 포화도":
                     cells.Add((traffic[10, index], ""));
                     break;
-                case "대향진출로 곡선반경·차로 수":
+                case "좌회전 곡선반경":
                     cells.Add((traffic[8, index], "0"));
-                    cells.Add((traffic[9, index], 2));
                     break;
             }
         }
@@ -142,14 +141,14 @@ internal sealed partial class SignalWindow
             switch (special.Input)
             {
                 case "우회전 전용신호·적색 우회전 금지":
-                    cells.Add((row.Cells[11], "적색 우회전 허용"));
+                    if (Cell(row, FiveRightModeColumn) != RedRightWithoutCrosswalk)
+                        cells.Add((row.Cells[FiveRightModeColumn], FiveRedRight));
                     cells.Add((row.Cells[12], ""));
                     break;
                 case "녹색신호 도착률": cells.Add((row.Cells[9], "")); break;
                 case "상류 포화도": cells.Add((row.Cells[10], "")); break;
-                case "대향진출로 곡선반경·차로 수":
+                case "좌회전 곡선반경":
                     cells.Add((row.Cells[5], "0"));
-                    cells.Add((row.Cells[6], 2));
                     break;
             }
         }

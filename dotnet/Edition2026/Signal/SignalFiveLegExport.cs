@@ -331,6 +331,8 @@ public static partial class SignalFiles
     {
         if (geometry.HasExplicitProtectedPlan)
             throw new InvalidDataException("접근로별 보호 이동을 지정한 5·6지 현시는 .khcm26 형식으로 저장하세요. KHCS 교환 형식의 지원 범위에 포함되지 않습니다.");
+        if (input.Approaches.Any(approach => approach.RightTiming?.NoPedestrianConflict == true))
+            throw new InvalidDataException("보행녹색 차단 없는 적색 우회전이 포함된 5·6지 교차로는 .khcm26 형식으로 저장하세요.");
         if (input.Approaches.Any(approach => approach.Lanes.Any(lane => lane.BranchQueue is not null)))
             throw new InvalidDataException("KHCS 파일은 차로별 초기대기 합계만 저장합니다. 방향별 직진 초기대기는 .khcm26으로 저장하세요.");
         CheckStructure(input);
@@ -340,9 +342,10 @@ public static partial class SignalFiles
             throw new InvalidDataException("KHCS 기종점 기록은 분기별 버스 대수를 저장할 수 없습니다. .khcm26 형식으로 저장하세요.");
         if (input.StartupLoss == 0 || input.Extension == 0)
             throw new InvalidDataException("KHCS 베타는 출발손실시간 또는 진행연장시간이 0초이면 기본값을 적용합니다. 0초로 계산하려면 자체 형식으로 저장하세요.");
-        if (input.Stages.Any(stage => stage.MinimumGreen != 0) ||
-            input.Approaches.Any(approach => approach.UpstreamSaturation.HasValue))
-            throw new InvalidDataException("최소 녹색 또는 상류 포화도 직접 입력이 포함된 5·6지 프로젝트는 자체 형식으로 저장하세요.");
+        if (input.Approaches.Any(approach => approach.UpstreamSaturation.HasValue))
+            throw new InvalidDataException("KHCS 파일에는 상류 포화도 직접 입력을 저장할 수 없습니다. .khcm26 형식으로 저장하세요.");
+        if (input.Stages.Any(stage => stage.MinimumGreen != 0))
+            throw new InvalidDataException("KHCS 파일에는 신호 최적화용 최소녹색을 저장할 수 없습니다. .khcm26 형식으로 저장하세요.");
         if (input.Approaches.Any(approach => approach.GreenArrival is double arrival && arrival != Math.Round(arrival, 3)))
             throw new InvalidDataException("5·6지 KHCS 교환 파일은 녹색신호 도착률을 0.000~1.000 범위의 소수 셋째 자리까지 보존합니다. 정밀한 원래 값은 .khcm26에 저장할 수 있습니다.");
         foreach (var leg in geometry.Legs)

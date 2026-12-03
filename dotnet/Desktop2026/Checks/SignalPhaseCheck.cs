@@ -92,7 +92,16 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = phasePage;
             Pump();
             var newSignal = SignalExamples.FourLegBlank(lanes: false);
-            CheckCycleInLegend(cards, newSignal.Cycle, Check);
+            CheckCycleInLegend(cards, 0, Check);
+            Check(phases.Rows.Cast<DataGridViewRow>().All(row => Enumerable.Range(1, 4).All(column => Cell(row, column) == "0")),
+                "새 분석의 녹색·황색·전적색·최소녹색을 모두 0으로 시작");
+            var warning = (string)Call("DescribeInputError", "북향 우회전 차로 · 보행녹색 시작과 지속시간을 입력하세요.")!;
+            Check(warning.StartsWith("NB ", StringComparison.Ordinal) &&
+                warning.Contains("교통량·기타 → NB → 신호 운영", StringComparison.Ordinal) &&
+                warning.Contains("접근로·차로 → NB → 횡단보도", StringComparison.Ordinal) &&
+                warning.Contains("보행녹색 차단 없음 · 적색 우회전", StringComparison.Ordinal) &&
+                !warning.Contains("기본 정보 → 특수 입력", StringComparison.Ordinal),
+                "횡단보도 길이가 없는 NB의 보행녹색 입력 안내에 직접 입력 경로 표시");
             phases.Rows.Clear();
             cards.RefreshCards();
             Pump();
@@ -124,6 +133,7 @@ internal static class SignalPhaseCheck
             Check(new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound }.All(direction => LanesOf(direction) == 3), "4지 3차로 시작값 불러오기 · 접근로마다 3차로");
             // Crosswalk from the plan: WB leg 20 m; with ‘보행녹색’ unchecked the WB approach's own crosswalk gets
             // 7 + 20 / 1.0 = 27 s of pedestrian green from the first crossing (SB) through green after WB's green: 66 s (편람 표 8-10).
+            phases[5 + (int)SignalDirection.Southbound, 2].Value = "직";
             var crosswalkGrid = Field<DataGridView>("rightTraffic");
             var specialBoxes = Field<Dictionary<string, CheckBox>>("specialChecks");
             var keepCrosswalkAnswer = SignalWindow.CrosswalkAnswer;
@@ -163,14 +173,35 @@ internal static class SignalPhaseCheck
             {
                 shown.Show(window);
                 Pump();
+                var markingTiles = Descendants(shown).Where(control => control.AccessibleRole == AccessibleRole.PushButton &&
+                    control.AccessibleName is { Length: > 2 } label && char.IsAsciiDigit(label[0]) && label[1] == '.').ToArray();
+                Check(markingTiles.Select(tile => tile.AccessibleName).SequenceEqual(
+                        ["1. 유·좌", "2. 유", "3. 좌", "4. 직", "5. 우", "6. 좌·직", "7. 좌·직·우", "8. 직·우", "9. 좌·우", "0. 초기화"]) &&
+                    markingTiles.GroupBy(tile => tile.Top).Select(row => row.Count()).SequenceEqual([5, 5]),
+                    "노면표시 선택 · 두 줄에 5개씩 정렬하고 마지막에 초기화");
                 Save(shown, folder, "phase-0-marking-picker");
                 shown.Close();
+            }
+            var northRows = lanesGrid.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, SignalDirection.Northbound)).ToArray();
+            var originalMarkings = northRows.Select(row => Cell(row, 2)).ToArray();
+            using (var resetPicker = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
+                .Invoke(window, [SignalDirection.Northbound, 1, false])!)
+            {
+                typeof(LaneMarkingDialog).GetMethod("OnKeyDown", Private)!.Invoke(resetPicker, [new KeyEventArgs(Keys.D0)]);
+                Check(resetPicker.DialogResult == DialogResult.OK && Cell(northRows[1], 2) == SignalAnalysis.TurnName(SignalTurn.None) &&
+                    northRows.Where((_, index) => index != 1).Select(row => Cell(row, 2))
+                        .SequenceEqual(originalMarkings.Where((_, index) => index != 1)),
+                    "초기화 단축키 0은 선택 차로의 노면표시만 지움");
+                northRows[1].Cells[2].Value = originalMarkings[1];
+                Pump();
             }
             // Marking picker in batch mode: each choice sets a lane and moves on; it closes after the last lane.
             using (var picker2 = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
                 .Invoke(window, [SignalDirection.Eastbound, 0, true])!)
             {
-                foreach (var turn in new[] { SignalTurn.Left | SignalTurn.Through, SignalTurn.Through, SignalTurn.Right }) picker2.Pick(turn);
+                var keyDown = typeof(LaneMarkingDialog).GetMethod("OnKeyDown", Private)!;
+                foreach (var key in new[] { Keys.D6, Keys.NumPad4, Keys.D5 })
+                    keyDown.Invoke(picker2, [new KeyEventArgs(key)]);
                 Pump();
                 var marks = lanesGrid.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, SignalDirection.Eastbound))
                     .Select(row => Convert.ToString(row.Cells[2].Value)).ToArray();
@@ -259,6 +290,7 @@ internal static class SignalPhaseCheck
             fifthQueue.Text = "5";
             Check(fifthQueue.Enabled && Cell(fiveLaneGrid.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, sebLeg.Id)), 7) == "5",
                 "5지 차로에서 특수 입력 설정 없이 초기대기 직접 편집");
+            Check(LaneInputLegendAligned(legStepper), "5지 차로 구성 · 조절기 아래 왼쪽 범례와 입력행 정렬");
             legPlus.PerformClick();
             Pump();
             var twoLanes = SebLanes() == 2 && legMinus.Enabled;
@@ -315,6 +347,24 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-six-leg-crosswalk-1280");
+            var editSixCrosswalk = (Delegate)typeof(SignalPlanSketch).GetField("CrosswalkEditRequested", Private)!.GetValue(sixPlan)!;
+            try
+            {
+                SignalWindow.CrosswalkAnswer = _ => "0.0";
+                editSixCrosswalk.DynamicInvoke(SignalDirection.Southbound);
+                Pump();
+                var withoutCrosswalk = (SignalInput)Call("ReadInput")!;
+                var sixFile = Path.Combine(folder, "six-crosswalk-deleted.khcm26");
+                SignalFiles.Write(sixFile, withoutCrosswalk);
+                Check(sixPlan.Crosswalk?.Invoke(SignalDirection.Southbound) == 0 &&
+                    SignalFiles.Read(sixFile).Approaches.Single(a => a.Direction == SignalDirection.Southbound)
+                        is { CrosswalkMetres: 0, RightTiming: { NoPedestrianConflict: true, PedestrianGreenDuration: 0 } },
+                    "6지 횡단보도 삭제 시 도면과 보행녹색을 지우고 자체 파일에 횡단보도 없는 적색 우회전 보존");
+                SignalWindow.CrosswalkAnswer = _ => "15";
+                editSixCrosswalk.DynamicInvoke(SignalDirection.Southbound);
+                Pump();
+            }
+            finally { SignalWindow.CrosswalkAnswer = keepSixAnswer; }
             var swb = sixRead.FiveLegGeometry!.Legs.Single(leg => leg.Clock == 2);
             var sixPhaseGrid = Field<DataGridView>("fivePhases");
             var sbMain = sixRead.FiveLegGeometry.Phases.ToList().FindIndex(phase =>
@@ -479,8 +529,8 @@ internal static class SignalPhaseCheck
             AddPhase();
             Pump();
             var added = phases.Rows[^1];
-            Check(phases.Rows.Count == before + 1 && Cell(added, 2) == "3" && Cell(added, 3) == "0",
-                $"새 현시 기본값 황색 {Cell(added, 2)}초, 전적색 {Cell(added, 3)}초 (기대 3, 0)");
+            Check(phases.Rows.Count == before + 1 && Cell(added, 2) == "0" && Cell(added, 3) == "0",
+                $"새 현시 기본값 황색 {Cell(added, 2)}초, 전적색 {Cell(added, 3)}초 (기대 0, 0)");
             Check(picker.Items.Count == phases.Rows.Count && cards.CardCount == phases.Rows.Count,
                 $"드롭다운 {picker.Items.Count}개 · 카드 {cards.CardCount}개 · 표 {phases.Rows.Count}행");
 
@@ -498,8 +548,11 @@ internal static class SignalPhaseCheck
             Check(phases.Rows.Count == 8 && cards.CardCount == 8, $"9현시 삭제 → 표 {phases.Rows.Count}행 · 카드 {cards.CardCount}");
             AddPhase();
             Pump();
-            // The cycle is drawn beside the cards; the line under them stays empty while the times are valid.
-            Check(cards.CardCount == 9 && cycle.Text.Length == 0, $"9현시 추가 · 카드 {cards.CardCount} · 요약 \"{cycle.Text}\"");
+            Check(cards.CardCount == 9 && phases.CurrentRow is { } addedPhase &&
+                Enumerable.Range(1, 4).All(column => Cell(addedPhase, column) == "0") &&
+                cycle.Text == "신호시간 입력 확인", $"9현시 추가 · 카드 {cards.CardCount} · 신규 시간 0초");
+            foreach (DataGridViewRow row in phases.Rows)
+                if (Cell(row, 1) == "0") row.Cells[1].Value = "30";
             Save(window, folder, "phase-2-nine-phases-1280");
 
             // Selection follows from each control.
@@ -821,7 +874,8 @@ internal static class SignalPhaseCheck
             var add = cards.Controls.Cast<Control>().Single(control => control.AccessibleName == "현시 추가");
             typeof(Control).GetMethod("OnClick", Private)!.Invoke(add, [EventArgs.Empty]);
             check(phases.Rows.Count == count + 1 && phases.CurrentRow?.Index == 1 &&
-                Cell(phases.CurrentRow, 9) == "접근로별 보호 이동",
+                Cell(phases.CurrentRow, 9) == "접근로별 보호 이동" &&
+                Enumerable.Range(2, 3).All(column => Cell(phases.CurrentRow, column) == "0"),
                 $"{count}지 카드 추가 시 새 현시 선택과 보호 이동 편집 준비");
             ((Delegate)typeof(PhaseCardStrip).GetField("RemoveRequested", Private)!.GetValue(cards)!).DynamicInvoke(1);
             check(phases.Rows.Count == count, $"{count}지 카드에서 추가한 현시 삭제");
@@ -1292,6 +1346,12 @@ internal static class SignalPhaseCheck
                 green.Text = "34";
                 check(focused && Cell(timeGrid.Rows[0], 1) == "34", "작업창에서 현시 카드에 키보드 포커스 및 녹색시간 입력");
                 green.Text = initialGreen;
+                var nextGreen = Descendants(phase).OfType<TextBox>().Single(box => box.AccessibleName == "2현시 녹색 (초)");
+                var dialogKey = green.Parent!.GetType().GetMethod("ProcessDialogKey", Private)!;
+                dialogKey.Invoke(green.Parent, [Keys.Tab]);
+                var movedRight = nextGreen.Focused;
+                dialogKey.Invoke(nextGreen.Parent, [Keys.Shift | Keys.Tab]);
+                check(movedRight && green.Focused, "Tab과 Shift+Tab은 옆 현시의 같은 시간 항목으로 이동");
                 SaveVisibleForm(workspace, folder, $"workspace-phase-input-{width}");
             }
             workspace.Size = new Size(1024, 740);
@@ -1322,14 +1382,20 @@ internal static class SignalPhaseCheck
             SaveVisibleForm(workspace, folder, "workspace-lane-input-card");
             var plusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
             var minusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 줄이기");
-            var stepper = plusLane.Parent!.Parent!;
-            check(Math.Abs(stepper.Top + stepper.Height / 2 - laneCount.Height / 2) <= 3 &&
-                plusLane.PointToScreen(Point.Empty).X < strip.PointToScreen(Point.Empty).X &&
-                widthField.Top - queueField.Top < DesktopTheme.Px(strip, 42), "왼쪽 스테퍼의 세로 중앙 정렬과 초기대기·폭 간격");
+            check(LaneInputLegendAligned(laneCount) && widthField.Top - queueField.Top <= DesktopTheme.Px(strip, 30),
+                "차로 수 조절기 상단 배치와 왼쪽 범례 · 초기대기와 폭 간격 축소");
             plusLane.PerformClick();
             Pump();
             var oneNewLane = laneGrid.Rows.Count == 2 && Descendants(laneCount).OfType<Label>()
                 .Any(label => label.AccessibleName == "현재 차로 수" && label.Text == "2");
+            var secondQueue = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "2차로 초기대기차량 (대)");
+            var secondWidth = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "2차로 폭 (m)");
+            bool TabTo(Control from, Control to, bool forward = true) =>
+                workspace.SelectNextControl(from, forward, tabStopOnly: true, nested: true, wrap: false) && to.Focused;
+            check(queueField.Focus() && TabTo(queueField, secondQueue) && TabTo(secondQueue, widthField) &&
+                TabTo(widthField, secondWidth) && TabTo(secondWidth, widthField, forward: false) &&
+                TabTo(widthField, secondQueue, forward: false) && TabTo(secondQueue, queueField, forward: false),
+                "차로 입력 Tab은 초기대기 행을 먼저, 폭 행을 다음으로 이동하고 Shift+Tab은 역순");
             minusLane.PerformClick();
             Pump();
             check(oneNewLane && laneGrid.Rows.Count == 1 && Convert.ToString(laneGrid[4, 0].Value) == "4" &&
@@ -1341,11 +1407,138 @@ internal static class SignalPhaseCheck
             Pump();
             check(laneGrid.Rows.Count == 8 && laneCount.Parent!.Height == initialCardHeight &&
                 strip.Parent is Panel { AutoScroll: true } viewport && strip.Width > viewport.ClientSize.Width &&
-                plusLane.PointToScreen(Point.Empty).X < viewport.PointToScreen(Point.Empty).X,
-                "좁은 창의 8차로에서 카드 높이, 좌측 스테퍼와 도면 가로 스크롤 유지");
+                LaneInputLegendAligned(laneCount),
+                "좁은 창의 8차로에서 카드 높이, 고정 범례와 도면 가로 스크롤 유지");
             SaveVisibleForm(workspace, folder, "workspace-lane-input-card-narrow");
+            var lastWidth = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "8차로 폭 (m)");
+            var fixedColumn = plusLane.PointToScreen(Point.Empty).X;
+            var receivesFocus = lastWidth.Focus();
+            Pump();
+            check(receivesFocus && lastWidth.Focused && strip.Parent is Panel scrolled &&
+                scrolled.HorizontalScroll.Value > 0 && plusLane.PointToScreen(Point.Empty).X == fixedColumn &&
+                LaneInputLegendAligned(laneCount), "8차로 폭 입력에 포커스하면 도면과 입력칸만 가로 이동");
             for (var i = 7; i > 0; i--) minusLane.PerformClick();
             workspace.Size = new Size(1024, 740);
+            var laneFields = Descendants(laneEdit).OfType<ReferenceField>().ToArray();
+            Control LaneField(string label) => laneFields.Single(field => field.FullLabel == label).EditorControl;
+            var opposing = (TextBox)LaneField("대향진출로 차로 수 (차로)");
+            var auxiliaryLength = (TextBox)LaneField("우회전 부가차로 길이 (m)");
+            var channelized = (ToggleSwitch)LaneField("우회전 도류화");
+            var crosswalk = (ToggleSwitch)LaneField("횡단보도 유무");
+            var crosswalkLength = (TextBox)LaneField("횡단보도 길이 (m)");
+            SignalApproach Southbound() => ((SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!)
+                .Approaches.Single(a => a.Direction == SignalDirection.Southbound);
+            laneGrid[2, 0].Value = "직";
+            Pump();
+            check(opposing.Enabled && opposing.Text.Length == 0 && opposing.PlaceholderText == "1 (자동)" &&
+                Southbound() is { OpposingLanes: 1, AutomaticOpposingLanes: true }, "새 분석 대향진출로 차로 수 자동 추정");
+            plusLane.PerformClick();
+            laneGrid[2, 1].Value = "직";
+            Pump();
+            check(opposing.PlaceholderText == "2 (자동)" && Southbound().OpposingLanes == 2, "직진 차로를 추가하면 대향진출로 차로 수 갱신");
+            opposing.Text = "4";
+            Pump();
+            check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 4 &&
+                Southbound() is { OpposingLanes: 4, AutomaticOpposingLanes: false }, "수동 대향진출 차로 수가 도면과 계산에 우선 적용");
+            opposing.Clear();
+            Pump();
+            check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 2 &&
+                Southbound() is { OpposingLanes: 2, AutomaticOpposingLanes: true }, "수동 차로 수를 지우면 자동 계산 복귀");
+            var exitDraft = Path.Combine(folder, "workspace-exit-lanes.khcm26");
+            var modifiedSignal = (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!;
+            SignalFiles.Write(exitDraft, modifiedSignal);
+            check(SignalFiles.Read(exitDraft).Approaches.Single() is { OpposingLanes: 2, AutomaticOpposingLanes: true },
+                "자체 파일에 자동 적용 여부와 산정된 대향진출 차로 수를 함께 저장");
+            laneGrid[2, 1].Value = "우";
+            Pump();
+            auxiliaryLength.Text = "27";
+            channelized.Checked = true;
+            Pump();
+            check(auxiliaryLength.Enabled && laneFields.All(field => field.FullLabel != "감속차로 길이 (m)") &&
+                drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 27 &&
+                Southbound().Drawing is { Channelized: true, DecelerationMetres: 27 },
+                "우회전 전용차로에서도 통합 길이 입력과 도류화 스위치가 도면 및 저장 자료에 반영");
+            laneGrid[2, 1].Value = "직·우";
+            Pump();
+            auxiliaryLength.Text = "35";
+            Pump();
+            check(drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 35 &&
+                Southbound().RightTiming?.Geometry?.AuxiliaryMetres == 35, "직·우 공용차로에서 통합 길이를 분석에도 적용");
+            check(!crosswalk.Checked && !crosswalkLength.Enabled, "횡단보도 없음이면 길이 입력을 비활성화");
+            crosswalk.Checked = true;
+            crosswalkLength.Text = "24";
+            Pump();
+            check(crosswalkLength.Enabled && Southbound().CrosswalkMetres == 24 &&
+                drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 24, "횡단보도 스위치와 길이가 도면에 반영");
+            var pedestrianSignal = (ToggleSwitch)LaneField("횡단보도 보행신호");
+            pedestrianSignal.Checked = false;
+            Pump();
+            check(crosswalk.Checked && crosswalkLength.Enabled &&
+                Southbound() is { CrosswalkMetres: 24, CrosswalkSignalized: false, RightTiming.NoPedestrianConflict: true } &&
+                drawing.HasCrosswalk?.Invoke(SignalDirection.Southbound) == true,
+                "무신호 횡단보도는 24m 도면을 보존하고 보행녹색 차단을 적용하지 않음");
+            crosswalk.Checked = false;
+            Pump();
+            check(!crosswalkLength.Enabled && Southbound() is
+                { CrosswalkMetres: 0, RightTiming: { NoPedestrianConflict: true, PedestrianGreenDuration: 0 } } &&
+                drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 0,
+                "횡단보도를 끄면 도면 표시를 지우고 보행녹색이 필요 없는 적색 우회전으로 전환");
+            var crossingFile = Path.Combine(folder, "workspace-crosswalk-deleted.khcm26");
+            SignalFiles.Write(crossingFile, (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!);
+            check(SignalFiles.Read(crossingFile).Approaches.Single().RightTiming?.NoPedestrianConflict == true,
+                "삭제한 횡단보도의 우회전 운영을 자체 파일에 보존");
+            crosswalk.Checked = true;
+            crosswalkLength.Text = "24";
+            Pump();
+            check(Southbound() is { CrosswalkMetres: 24 } restoredCrossing &&
+                restoredCrossing.RightTiming?.NoPedestrianConflict != true, "횡단보도를 다시 켜면 일반 적색 우회전으로 복귀");
+            var savedCrosswalkAnswer = SignalWindow.CrosswalkAnswer;
+            SignalWindow.CrosswalkAnswer = _ => "";
+            try
+            {
+                ((Delegate)typeof(SignalPlanSketch).GetField("CrosswalkEditRequested", Private)!.GetValue(drawing)!)
+                    .DynamicInvoke(SignalDirection.Southbound);
+            }
+            finally { SignalWindow.CrosswalkAnswer = savedCrosswalkAnswer; }
+            Pump();
+            check(!crosswalk.Checked && Southbound() is { CrosswalkMetres: 0, RightTiming.NoPedestrianConflict: true },
+                "도면 대화상자에서 횡단보도를 지워도 보행녹색 없는 적색 우회전으로 전환");
+            signalTabs.SelectedTab = phase;
+            typeof(SignalWindow).GetMethod("SelectPhase", Private)!.Invoke(signal, [0]);
+            Pump();
+            var movementTable = (TableLayoutPanel)typeof(SignalWindow).GetField("movementTable", Private)!.GetValue(signal)!;
+            Control RightTile() => movementTable.Controls.Cast<Control>().Single(tile => tile.AccessibleName == "SB 우회전");
+            var rightTile = RightTile();
+            var rightCell = movementTable.GetCellPosition(rightTile);
+            check(rightTile.Enabled && rightCell is { Column: 4, Row: 1 } &&
+                ((Label)movementTable.GetControlFromPosition(4, 0)!).Text == "EB", "SB 우회전은 SB 진입 행의 서쪽 EB 갈래에서 선택");
+            typeof(Control).GetMethod("OnClick", Private)!.Invoke(rightTile, [EventArgs.Empty]);
+            Pump();
+            var pickedRight = (SignalInput)readInput.Invoke(signal, null)!;
+            var phasePlan = (SignalPlanSketch)typeof(SignalWindow).GetField("phaseSketch", Private)!.GetValue(signal)!;
+            var previewFile = Path.Combine(folder, "workspace-conditional-right.khcm26");
+            SignalFiles.Write(previewFile, pickedRight);
+            check(RightTile().AccessibleDescription?.Contains("표시 선택", StringComparison.Ordinal) == true &&
+                phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) == true &&
+                !pickedRight.Stages[0].For(SignalDirection.Southbound).HasFlag(SignalTurn.Right) &&
+                SignalFiles.Read(previewFile).Stages[0].HighlightedConditionalRights?.SequenceEqual([SignalDirection.Southbound]) == true,
+                "조건부 우회전 선택은 도면과 자체 파일에 반영하고 전용신호 녹색으로 저장하지 않음");
+            typeof(Control).GetMethod("OnClick", Private)!.Invoke(RightTile(), [EventArgs.Empty]);
+            Pump();
+            check(phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) != true, "조건부 우회전을 다시 누르면 도면 선택 해제");
+            SaveVisibleForm(workspace, folder, "workspace-phase-origin-destination");
+            signalTabs.SelectedTab = MainPage("trafficPage");
+            Pump();
+            var rightOperation = (ComboBox)Descendants(signal).OfType<ReferenceField>()
+                .Single(field => field.FullLabel == "우회전 운영").EditorControl;
+            rightOperation.SelectedItem = "적색 우회전";
+            typeof(SignalWindow).GetMethod("FocusRightPedestrianInput", Private)!.Invoke(signal, [SignalDirection.Southbound]);
+            Pump();
+            var pedestrianStart = Descendants(signal).OfType<ReferenceField>()
+                .Single(field => field.FullLabel == "우회전 보행녹색 시작 (초)").EditorControl;
+            check(signalTabs.SelectedTab == MainPage("trafficPage") && pedestrianStart.Focused &&
+                pedestrianStart.Enabled && rightOperation.Enabled,
+                "횡단보도 길이 없이 보행녹색이 필요할 때 직접 입력과 우회전 운영을 열고 포커스");
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();
@@ -1541,6 +1734,21 @@ internal static class SignalPhaseCheck
     }
 
     private static string Cell(DataGridViewRow row, int column) => Convert.ToString(row.Cells[column].Value) ?? "";
+
+    private static bool LaneInputLegendAligned(LaneCountEditor laneCount)
+    {
+        var children = Descendants(laneCount).ToArray();
+        var queue = children.OfType<TextBox>().Single(box => box.AccessibleName == "1차로 초기대기차량 (대)");
+        var width = children.OfType<TextBox>().Single(box => box.AccessibleName == "1차로 폭 (m)");
+        var plus = children.OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
+        var strip = (LaneRoadStrip)queue.Parent!;
+        static int CenterY(Control control) => control.PointToScreen(new Point(0, control.Height / 2)).Y;
+        bool Aligned(string title, TextBox editor) => children.OfType<Label>().SingleOrDefault(label => label.Text == title) is { Visible: true } label &&
+            Math.Abs(CenterY(label) - CenterY(editor)) <= 2 &&
+            label.PointToScreen(new Point(label.Width, 0)).X <= strip.Parent!.PointToScreen(Point.Empty).X;
+        return Aligned("초기대기 (대)", queue) && Aligned("폭 (m)", width) &&
+            plus.PointToScreen(new Point(0, plus.Height)).Y <= strip.PointToScreen(new Point(0, strip.HeaderHeight)).Y;
+    }
 
     private static IEnumerable<Control> Descendants(Control root)
     {

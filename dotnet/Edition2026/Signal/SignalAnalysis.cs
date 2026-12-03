@@ -45,6 +45,9 @@ public sealed record SignalApproach
     public double? UnassignedInitialQueue { get; init; }
     public double LeftRadius { get; init; }
     public int OpposingLanes { get; init; } = 2;
+    // The desktop saves the resolved count with the mode so existing files and exchange formats keep their values.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutomaticOpposingLanes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SignalKhcsOpposingLaneCounts? KhcsOpposingLaneCounts { get; init; }
     public SignalVolume UTurn { get; init; } = new();
@@ -72,6 +75,9 @@ public sealed record SignalApproach
     // the estimated pedestrian green of the right turn that crosses it (SignalCrosswalk). Not written when 0.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double CrosswalkMetres { get; init; }
+    // Null retains the interpretation of older files. A boolean explicitly records a physical crossing.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CrosswalkSignalized { get; init; }
     public SignalVolume Volume(SignalTurn movement) => movement switch
     {
         SignalTurn.Left => Left, SignalTurn.Through => Through, SignalTurn.Right => Right, SignalTurn.UTurn => UTurn,
@@ -99,6 +105,9 @@ public sealed record SignalStage
     public IReadOnlyList<SignalBranchWindow>? ConcurrentLeftWindows { get; init; }
     public IReadOnlyList<SignalBranchWindow>? ConcurrentRightWindows { get; init; }
     public IReadOnlyList<SignalPermission> Permissions { get; init; } = [];
+    // Conditional turns highlighted in the plan. Protected signal permissions are stored separately.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SignalDirection>? HighlightedConditionalRights { get; init; }
     internal bool HasBranchWindows => ThroughLeftWindow is not null || ThroughRightWindow is not null ||
         AdditionalThroughLeftWindows is { Count: > 0 } || AdditionalThroughRightWindows is { Count: > 0 } ||
         ConcurrentLeftWindows is not null || ConcurrentRightWindows is not null;
@@ -555,6 +564,7 @@ public static partial class SignalAnalysis
             if (!double.IsFinite(approach.Grade) || (!allowUnusableSaturationFactors && GradeFactor(approach.Grade) <= 0))
                 throw new InvalidDataException($"{description} 접근로의 경사는 표 8-4의 보정계수가 0보다 커야 합니다.");
             var groups = approach.Lanes.Select(l => l.Turns).Distinct().ToArray();
+            var movementSpecificSharedGreen = UsesUnequalSharedLaneGreens(input, approach);
             if (groups.Contains(Lanes) && (input.FiveLegGeometry is not null || approach.Lanes.Count != 1 ||
                 approach.DedicatedRightSignal || approach.PermissiveLeft ||
                 approach.CombinedLeft || approach.RightTiming is { StorageMetres: > 0 }))
@@ -713,8 +723,8 @@ public static partial class SignalAnalysis
                     (arrivals < 1 && DisplayedGreen(input, approach.Direction, SignalTurn.Through) >= input.Cycle)))
                 throw new InvalidDataException($"{description} 녹색신호 도착률(0~1)과 직진 신호를 확인하세요.");
             if (approach.GreenArrival.HasValue && (groups.Contains(SignalTurn.Left) || groups.Contains(UTurnLeft) ||
-                allowExchangeOnlyPlans && groups.Contains(All)))
-                _ = LeftTiming(input, approach.Direction, beta: allowExchangeOnlyPlans);
+                (allowExchangeOnlyPlans || movementSpecificSharedGreen) && groups.Contains(All)))
+                _ = LeftTiming(input, approach.Direction, beta: allowExchangeOnlyPlans || movementSpecificSharedGreen);
 
             var splitProtectedAllocation = UsesLeftAllocation(approach) &&
                 groups.All(turns => turns is SignalTurn.Left or SignalTurn.Through or All ||
@@ -729,12 +739,12 @@ public static partial class SignalAnalysis
                 var served = input.Stages.Select(s => s.For(approach.Direction) & group).ToArray();
                 if (served.Any(m => m != SignalTurn.None && m != group))
                 {
-                    if (!allowExchangeOnlyPlans || group != All ||
+                    if ((!allowExchangeOnlyPlans && !movementSpecificSharedGreen) || group != All ||
                         approach.PermissiveLeft || approach.CombinedLeft)
                         throw new InvalidDataException(group == All
                             ? $"{description} 좌·직 공용차로는 편람 표 8-37에 따라 두 이동이 동시에 열려야 계산할 수 있습니다. 현시 입력은 파일에 저장할 수 있습니다."
                             : $"{description} {TurnName(group)} 공용차로의 이동은 모든 허용 현시에서 동시에 열려야 합니다.");
-                    // File exchange preserves each movement's green even when they never overlap.
+                    // A protected shared lane with separate movement greens needs service for both movements.
                     if (EffectiveGreen(input, approach.Direction, SignalTurn.Left) <= 0 ||
                         EffectiveGreen(input, approach.Direction, SignalTurn.Through) <= 0)
                         throw new InvalidDataException($"{description} 좌·직 공용차로는 두 이동에 각각 양의 유효녹색을 지정하세요.");
@@ -796,7 +806,7 @@ public static partial class SignalAnalysis
             (other.Turns.HasFlag(SignalTurn.Left) && Clockwise(exit) == other.Direction);
     }
 
-    private static SignalDirection Clockwise(SignalDirection direction) => direction switch
+    internal static SignalDirection Clockwise(SignalDirection direction) => direction switch
     {
         SignalDirection.Northbound => SignalDirection.Eastbound,
         SignalDirection.Eastbound => SignalDirection.Southbound,
@@ -863,6 +873,28 @@ public static partial class SignalAnalysis
     private static bool HasUnequalLeftThroughGreen(SignalInput input, SignalApproach approach) =>
         approach.Lanes.Any(lane => lane.Turns == All) &&
         input.Stages.Any(stage => (stage.For(approach.Direction) & All) is SignalTurn.Left or SignalTurn.Through);
+
+    public static bool HasUnsupportedUnequalSharedLaneGreens(SignalInput input) =>
+        input.Approaches.Any(approach => HasUnequalLeftThroughGreen(input, approach) && !UsesUnequalSharedLaneGreens(input, approach));
+
+    public static bool UsesUnequalSharedLaneGreens(SignalInput input) =>
+        input.Approaches.Any(approach => UsesUnequalSharedLaneGreens(input, approach));
+
+    private static bool UsesUnequalSharedLaneGreens(SignalInput input, SignalApproach approach) =>
+        SupportsCardinalMovementMethods(input) && !approach.PermissiveLeft && !approach.CombinedLeft &&
+        approach.Lanes.All(lane => lane.Turns is SignalTurn.Left or SignalTurn.Through or All or SignalTurn.Right) &&
+        HasUnequalLeftThroughGreen(input, approach);
+
+    public static bool UsesRightDelayBySignal(SignalInput input) =>
+        SupportsCardinalMovementMethods(input) && input.Approaches.Any(UsesRightDelayBySignal);
+
+    private static bool SupportsCardinalMovementMethods(SignalInput input) =>
+        input.FiveLegGeometry is null && input.Approaches.Count is 3 or 4;
+
+    private static bool UsesRightDelayBySignal(SignalApproach approach) =>
+        !approach.ProhibitRightOnRed && !approach.DedicatedRightSignal &&
+        approach.RightTiming is { NoPedestrianConflict: true } &&
+        approach.Lanes.Where(lane => lane.Turns.HasFlag(SignalTurn.Right)).ToArray() is [{ Turns: SignalTurn.Right }];
 
     private static double BetaLeftGreen(SignalInput input, SignalDirection direction)
     {
@@ -1205,7 +1237,10 @@ public static partial class SignalAnalysis
             var restrictedThroughLanes = mainGreenLanes?.Any(lane => lane.Routes != mainGreenRoutes) == true ? mainGreenLanes : null;
             bool IsSeparateThroughLane(int index) => separatelyAnalyzedBranches && index < approach.Lanes.Count &&
                 approach.Lanes[index].Turns == SignalTurn.Through;
-            var compareKhcsBeta = compareCardinalBeta || compareFiveLegBranchGreens && multiLegSharedRight;
+            // Table 8-37 assumes one common green. Where the protected movements have different greens,
+            // use the existing movement-specific allocation and delay procedure for this approach.
+            var compareKhcsBeta = compareCardinalBeta || compareFiveLegBranchGreens && multiLegSharedRight ||
+                UsesUnequalSharedLaneGreens(input, approach);
             if (compareCardinalBeta && AdjacentUTurnAndThrough(approach))
             {
                 approaches.Add(EvaluateBetaAdjacentUTurnAndThrough(input, approach));
@@ -2588,7 +2623,9 @@ public static partial class SignalAnalysis
                         permissive = permissive with { Combined = combinedLeft with { Protected = protectedLeft, Permissive = permittedLeft } };
                     }
                     var rightResult = row.Right;
-                    var compareRightOnRed = (compareKhcsBeta || compareFiveLegBranchGreens) && rightResult is { Dedicated: false, GreenOnly: false };
+                    var compareRightOnRed = rightResult is { Dedicated: false, GreenOnly: false } &&
+                        (compareKhcsBeta || compareFiveLegBranchGreens ||
+                            SupportsCardinalMovementMethods(input) && row.Turns == SignalTurn.Right && UsesRightDelayBySignal(approach));
                     if ((compareKhcsBeta || compareFiveLegBranchGreens) && rightResult is { GreenOnly: true })
                     {
                         var greenFactor = (betaUnusedMultilegRight || betaUnusedCardinalGreenRight && row.Demand == 0) &&

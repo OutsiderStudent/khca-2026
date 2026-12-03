@@ -108,17 +108,13 @@ internal sealed partial class SignalWindow
     private Control BuildFivePhaseMovements(out Action refresh)
     {
         var roads = fiveRoads.Rows.Cast<DataGridViewRow>().OrderBy(FiveClock).ToArray();
-        var table = new TableLayoutPanel { ColumnCount = 4, Dock = DockStyle.Top, AutoSize = true };
-        foreach (var width in new[] { 22f, 26f, 26f, 26f }) table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, width));
-        string[] headers = ["접근로", "주 직진", "보호 좌회전", "전용 우회전"];
-        for (var col = 0; col < headers.Length; col++)
-        {
-            var label = WrappedNote(headers[col]);
-            if (col > 0) label.TextAlign = ContentAlignment.MiddleCenter;
-            table.Controls.Add(label, col, 0);
-        }
-        var choices = new List<(DataGridViewRow Road, SignalTurn Turn, CheckBox Box)>();
-        var labels = new List<Label>();
+        var table = new TableLayoutPanel { ColumnCount = roads.Length + 1, RowCount = roads.Length + 1 };
+        var viewport = new Panel { AutoScroll = true, Dock = DockStyle.Top, Controls = { table } };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(table, 38)));
+        table.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(table, 22)));
+        table.Controls.Add(RouteHeading("진입 →"), 0, 0);
+        var labels = new List<(DataGridViewRow Road, Label Label)>();
+        var choices = new List<(DataGridViewRow Origin, DataGridViewRow Exit, FiveMovementTile Tile)>();
         var updating = false;
         int? selectedOrigin = null;
         var heading = Note("");
@@ -128,31 +124,87 @@ internal sealed partial class SignalWindow
             (fivePhases.CurrentRow is { } row && FivePhaseOwner(row) is { } owner ? LegId(owner) : null))));
         for (var index = 0; index < roads.Length; index++)
         {
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / roads.Length));
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(table, 52)));
             var road = roads[index];
-            var label = WrappedNote("");
-            labels.Add(label);
-            table.Controls.Add(label, 0, index + 1);
-            var turns = new[] { SignalTurn.Through, SignalTurn.Left, SignalTurn.Right };
-            for (var col = 0; col < turns.Length; col++)
+            var entry = RouteHeading("");
+            var exit = RouteHeading("");
+            labels.Add((road, entry));
+            labels.Add((road, exit));
+            table.Controls.Add(entry, 0, index + 1);
+            table.Controls.Add(exit, index + 1, 0);
+            for (var dest = 0; dest < roads.Length; dest++)
             {
-                var turn = turns[col];
-                var box = new CheckBox { AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(3, 6, 3, 6) };
-                choices.Add((road, turn, box));
-                table.Controls.Add(box, col + 1, index + 1);
-                box.CheckedChanged += (_, _) =>
+                var destination = roads[dest];
+                if (road == destination)
                 {
-                    if (updating || !fivePhases.EndEdit() || fivePhases.CurrentRow is not { Tag: ValueTuple<int, SignalStage> key } phase) return;
-                    var selected = choices.Where(choice => choice.Box.Checked && choice.Box.Enabled).GroupBy(choice => LegId(choice.Road))
-                        .ToDictionary(group => group.Key, group => group.Aggregate(SignalTurn.None, (value, choice) => value | choice.Turn));
+                    var diagonal = RouteHeading("");
+                    labels.Add((road, diagonal));
+                    table.Controls.Add(diagonal, dest + 1, index + 1);
+                    continue;
+                }
+                var tile = new FiveMovementTile();
+                choices.Add((road, destination, tile));
+                table.Controls.Add(tile, dest + 1, index + 1);
+                tile.CheckedChanged += (_, _) =>
+                {
+                    if (updating || tile.Turn == SignalTurn.None || tile.Conditional || !fivePhases.EndEdit() ||
+                        fivePhases.CurrentRow is not { Tag: ValueTuple<int, SignalStage> key } phase) return;
+                    var selected = choices.Where(choice => choice.Tile.Checked && choice.Tile.Enabled &&
+                            !choice.Tile.Conditional && choice.Tile.Turn != SignalTurn.None)
+                        .GroupBy(choice => LegId(choice.Origin))
+                        .ToDictionary(group => group.Key, group => group.Aggregate(SignalTurn.None, (value, choice) => value | choice.Tile.Turn));
                     selectedOrigin = LegId(road);
                     fiveProtected[key.Item1] = selected;
                     phase.Cells[9].Value = FiveProtectedMode;
                     Changed();
                 };
+                tile.Click += (_, _) =>
+                {
+                    if (fivePhases.CurrentRow is not { Tag: ValueTuple<int, SignalStage> key } phase) return;
+                    if (tile.Conditional)
+                    {
+                        var direction = SignalFiveLegGeometry.DirectionAt(FiveClock(road));
+                        var selected = (key.Item2.HighlightedConditionalRights ?? []).ToList();
+                        if (!selected.Remove(direction)) selected.Add(direction);
+                        phase.Tag = (key.Item1, key.Item2 with { HighlightedConditionalRights = selected.Count == 0 ? null : selected.ToArray() });
+                        Changed();
+                    }
+                    else if (tile.Branch != SignalThroughRoutes.None)
+                    {
+                        selectedOrigin = LegId(road);
+                        var name = Cell(road, 0);
+                        var column = tile.Branch == SignalThroughRoutes.Left ? 5 : 7;
+                        if (name != Cell(phase, 1))
+                        {
+                            var slots = Enumerable.Range(0, (fivePhases.ColumnCount - 10) / 6).Select(slot => 10 + 6 * slot).ToArray();
+                            var assigned = slots.FirstOrDefault(slot => Cell(phase, slot) == name);
+                            if (assigned > 0) column = assigned + (tile.Branch == SignalThroughRoutes.Left ? 2 : 4);
+                            else column = slots.FirstOrDefault(slot => Cell(phase, slot) is "" or NoConcurrentBranch, 10);
+                        }
+                        fivePhases.CurrentCell = phase.Cells[column];
+                        fivePhases.Focus();
+                    }
+                };
             }
         }
-        var help = WrappedNote("녹색을 받는 이동을 선택하세요. 도면의 접근로를 누르면 차로별 이동류를 편집합니다. 직진(좌·우) 분기와 녹색 구간은 아래 표에서 설정합니다.");
-        var editor = new RoundedGroupBox { Text = "선택 현시 이동류", Dock = DockStyle.Fill, Controls = { tools, table, help, heading } };
+        var help = WrappedNote("이동 카드를 눌러 녹색을 지정하세요. 직진 분기 카드는 아래 상세 입력으로 이동합니다.");
+        void FitMatrix()
+        {
+            var width = Math.Max(viewport.ClientSize.Width, DesktopTheme.Px(table, 38 + 65 * roads.Length));
+            var height = DesktopTheme.Px(table, 22 + 52 * roads.Length);
+            if (table.Size != new Size(width, height)) table.Size = new Size(width, height);
+            var needed = height + (width > viewport.ClientSize.Width ? SystemInformation.HorizontalScrollBarHeight : 0);
+            if (viewport.Height != needed) viewport.Height = needed;
+        }
+        viewport.ClientSizeChanged += (_, _) => FitMatrix();
+        FitMatrix();
+
+        static Label RouteHeading(string text) => new()
+        {
+            Text = text, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Fill, ForeColor = DesktopTheme.Muted,
+        };
+        var editor = new RoundedGroupBox { Text = "선택 현시 이동류", Dock = DockStyle.Fill, Controls = { tools, viewport, help, heading } };
         fivePhaseSketch.Dock = DockStyle.Fill;
         fivePhaseSketch.ApproachSelected += direction => Guard(() =>
         {
@@ -176,7 +228,7 @@ internal sealed partial class SignalWindow
         void FitMovementPanel()
         {
             var height = Math.Max(DesktopTheme.Px(panel, 320),
-                editor.DisplayRectangle.Top + editor.Padding.Bottom + heading.Height + help.Height + table.Height + tools.Height +
+                editor.DisplayRectangle.Top + editor.Padding.Bottom + heading.Height + help.Height + viewport.Height + tools.Height +
                 editor.Margin.Vertical + DesktopTheme.Px(panel, 8));
             if (panel.Height != height) panel.Height = height;
         }
@@ -197,22 +249,115 @@ internal sealed partial class SignalWindow
             updating = true;
             try
             {
-                for (var i = 0; i < roads.Length; i++)
+                foreach (var (road, label) in labels) label.Text = Cell(road, 2);
+                foreach (var (origin, exit, tile) in choices)
                 {
-                    var text = Cell(roads[i], 2);
-                    if (labels[i].Text != text) labels[i].Text = text;
+                    var from = FiveClock(origin);
+                    var to = FiveClock(exit);
+                    var label = $"{Cell(origin, 2)} → {Cell(exit, 2)}";
+                    if (from < 0 || to < 0 || origin.Cells[19].Value is not true || exit.Cells[20].Value is not true)
+                    {
+                        tile.SetRoute(label, from, to, SignalTurn.None, SignalThroughRoutes.None, false, false, false, "");
+                        continue;
+                    }
+                    var source = SignalFiveLegGeometry.DirectionAt(from);
+                    var destination = SignalFiveLegGeometry.DirectionAt(to);
+                    var turn = new[] { SignalTurn.Through, SignalTurn.Left, SignalTurn.Right }
+                        .FirstOrDefault(t => fivePhaseDestinations.TryGetValue((source, t), out var target) && target == destination);
+                    var branch = new[] { SignalThroughRoutes.Left, SignalThroughRoutes.Right }
+                        .FirstOrDefault(route => fiveBranchDestinations.TryGetValue((source, route), out var target) && target == destination);
+                    var permissions = phase is null ? SignalTurn.None : FivePhaseTurns(phase, origin);
+                    var conditional = turn == SignalTurn.Right && Cell(origin, 11) != "우회전 전용신호";
+                    var possible = LaneRowsForRoute(origin).Any(lane => FiveMainLaneTurns(lane).HasFlag(turn));
+                    var checkedRoute = branch != SignalThroughRoutes.None
+                        ? phase is not null && FiveBranchGuidePaths(phase, source).Any(path => path.Exit == destination)
+                        : conditional ? phase is not null && FiveRightHighlighted(phase, source)
+                        : turn != SignalTurn.None && permissions.HasFlag(turn);
+                    var enabled = branch != SignalThroughRoutes.None ? phase is not null :
+                        canEdit && turn != SignalTurn.None && (!conditional || possible &&
+                            (Cell(origin, FiveRightModeColumn) is FiveRedRight or RedRightWithoutCrosswalk || permissions.HasFlag(SignalTurn.Through)));
+                    var detail = branch != SignalThroughRoutes.None ? (branch == SignalThroughRoutes.Left ? "직진(좌) 분기" : "직진(우) 분기") :
+                        turn switch { SignalTurn.Through => "주 직진", SignalTurn.Left => "보호 좌회전",
+                            SignalTurn.Right when conditional => "조건부 우회전 표시", SignalTurn.Right => "전용 우회전", _ => "" };
+                    tile.SetRoute(label, from, to, turn, branch, conditional, checkedRoute, enabled,
+                        branch == SignalThroughRoutes.None && turn != SignalTurn.None ? $"{Cell(origin, 2)} {detail}" : $"{label} {detail}");
                 }
-                foreach (var (road, turn, box) in choices)
-                {
-                    var column = turn == SignalTurn.Through ? 1 : turn == SignalTurn.Left ? 2 : 3;
-                    box.AccessibleName = $"{Cell(road, 2)} {headers[column]}";
-                    box.Enabled = canEdit && road.Cells[19].Value is true &&
-                        (turn != SignalTurn.Right || Cell(road, 11) == "우회전 전용신호");
-                    box.Checked = phase is not null && FivePhaseTurns(phase, road).HasFlag(turn);
-                }
+
             }
             finally { updating = false; }
         };
         return panel;
+
+        IEnumerable<DataGridViewRow> LaneRowsForRoute(DataGridViewRow road) =>
+            fiveLanes.Rows.Cast<DataGridViewRow>().Where(lane => Equals(lane.Tag, LegId(road)));
+    }
+
+    private bool FiveRightHighlighted(DataGridViewRow phase, SignalDirection direction) =>
+        phase.Tag is ValueTuple<int, SignalStage> key && key.Item2.HighlightedConditionalRights?.Contains(direction) == true &&
+        FiveRoadRow(direction) is { } road && Cell(road, 11) != "우회전 전용신호" &&
+        (Cell(road, FiveRightModeColumn) is FiveRedRight or RedRightWithoutCrosswalk || FivePhaseTurns(phase, road).HasFlag(SignalTurn.Through));
+
+    private sealed class FiveMovementTile : CheckBox
+    {
+        private int from, to;
+        internal SignalTurn Turn { get; private set; }
+        internal SignalThroughRoutes Branch { get; private set; }
+        internal bool Conditional { get; private set; }
+
+        internal FiveMovementTile()
+        {
+            Dock = DockStyle.Fill;
+            Margin = new Padding(2);
+            AccessibleRole = AccessibleRole.CheckButton;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        internal void SetRoute(string label, int from, int to, SignalTurn turn, SignalThroughRoutes branch, bool conditional,
+            bool selected, bool enabled, string accessibleName)
+        {
+            this.from = from;
+            this.to = to;
+            Turn = turn;
+            Branch = branch;
+            Conditional = conditional;
+            AutoCheck = !conditional && branch == SignalThroughRoutes.None;
+            Enabled = TabStop = enabled;
+            Cursor = enabled ? Cursors.Hand : Cursors.Default;
+            Text = label;
+            AccessibleName = accessibleName;
+            Checked = selected;
+            Invalidate();
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var graphics = e.Graphics;
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            graphics.Clear(Parent?.BackColor ?? DesktopTheme.Background);
+            var available = Turn != SignalTurn.None || Branch != SignalThroughRoutes.None;
+            var fill = !available ? DesktopTheme.Background : !Checked ? DesktopTheme.Surface :
+                Conditional ? Color.FromArgb(0xFF, 0xF1, 0xD6) : ProtectedInk;
+            var ink = Conditional ? Color.FromArgb(0x9A, 0x5B, 0x00) : Checked ? Color.White : DesktopTheme.Text;
+            if (!DesktopTheme.CustomColors)
+                (fill, ink) = Checked ? (SystemColors.Highlight, SystemColors.HighlightText) : (SystemColors.Window, SystemColors.WindowText);
+            RoundedChrome.Draw(graphics, new Rectangle(0, 0, Width - 1, Height - 1), DeviceDpi, fill,
+                Focused ? DesktopTheme.Accent : DesktopTheme.Border);
+            if (!available) return;
+            var height = Font.Height + 2;
+            var radius = Math.Min(Width - 10, Height - height - 6) * .38f;
+            var center = new PointF(Width / 2f, (Height - height) / 2f);
+            var start = SignalDrawingMap.Outward(from);
+            var finish = SignalDrawingMap.Outward(to);
+            PointF At(PointF p, float r) => new(center.X + p.X * r, center.Y + p.Y * r);
+            using var cap = new System.Drawing.Drawing2D.AdjustableArrowCap(2.5f, 3);
+            using var pen = new Pen(ink, Math.Max(1.2f, DesktopTheme.Px(this, 2))) { CustomEndCap = cap };
+            if (Conditional) pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
+            graphics.DrawBezier(pen, At(start, radius), At(start, radius * .15f), At(finish, radius * .15f), At(finish, radius));
+            TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, Height - height - 2, Width - 2, height), ink,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        }
     }
 }

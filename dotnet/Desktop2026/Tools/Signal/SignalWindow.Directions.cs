@@ -63,14 +63,12 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "접근로 도로명", d => traffic[1, (int)d], lanePage: true);
         Bind(geometryFields, "접근 경사 (%)", d => traffic[7, (int)d], lanePage: true);
         Bind(geometryFields, "대향진출로 곡선반경 (m)", d => traffic[8, (int)d], lanePage: true);
-        Bind(geometryFields, "대향진출로 차로 수 (차로)", d => traffic[9, (int)d], lanePage: true);
-        Bind(geometryFields, "우회전 부가차로 길이 (m)", d => rightTraffic[5, (int)d], lanePage: true);
+        Bind(geometryFields, "대향진출로 차로 수 (차로)", d => traffic[9, (int)d], lanePage: true, always: true);
+        Bind(geometryFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true);
         Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 부가차로 초기대기 (대)", d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
         Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "진출 가속차로 길이 (m)", d => rightTraffic[ExitAccelerationColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "감속차로 길이 (m)", d => rightTraffic[DecelerationDrawingColumn, (int)d], lanePage: true);
+        Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
         Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
@@ -78,11 +76,12 @@ internal sealed partial class SignalWindow
         // pedestrian green serves right turns and U-turns on red alike (편람 표 8-10); while ‘보행녹색 시작·지속시간’ is
         // not checked the fields show the estimate (7초 + 길이/보행속도).
         var crosswalkFields = FieldFlow();
+        var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () =>
+            LaneTabDirection is { } direction && !syncingDirections ? rightTraffic[CrosswalkColumn, (int)direction] : null);
         Bind(crosswalkFields, "횡단보도 길이 (m)", d => rightTraffic[CrosswalkColumn, (int)d], lanePage: true, always: true);
-        Bind(crosswalkFields, "보행녹색 시작 (초)", d => rightTraffic[3, (int)d], lanePage: true, d => uTurnTraffic[4, (int)d], always: true);
-        Bind(crosswalkFields, "보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: true, d => uTurnTraffic[5, (int)d], always: true);
+        cardinalCrosswalkSwitch = hasCrosswalk;
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
-        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다. " +
+        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 차로 수가 공란이면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 우회전 도류화 표시는 평면도에 쓰입니다. " +
             "보행녹색은 특수 입력 ‘보행녹색 시작·지속시간’을 켜면 입력하고, 끄면 횡단보도 길이로 추정합니다. 시작은 1현시 시작부터의 경과 초입니다."));
         laneDirections.SelectedIndexChanged += (_, _) =>
         {
@@ -129,7 +128,7 @@ internal sealed partial class SignalWindow
         Bind(operation, "우회전 운영", d => rightTraffic[RightModeColumn, (int)d], lanePage: false);
         Bind(operation, "우회전 보행녹색 시작 (초)", d => rightTraffic[3, (int)d], lanePage: false);
         Bind(operation, "우회전 보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: false);
-        Bind(operation, "KHCS 우회전 녹색 (초)", d => rightTraffic[KhcsRightGreenColumn, (int)d], lanePage: false);
+        Bind(operation, RightSignalGreenLabel, d => rightTraffic[KhcsRightGreenColumn, (int)d], lanePage: false);
         Bind(operation, "유턴 허용 신호", d => uTurnTraffic[UTurnModeColumn, (int)d], lanePage: false);
         Bind(operation, "유턴 보행녹색 시작 (초)", d => uTurnTraffic[4, (int)d], lanePage: false);
         Bind(operation, "유턴 보행녹색 지속시간 (초)", d => uTurnTraffic[5, (int)d], lanePage: false);
@@ -233,12 +232,11 @@ internal sealed partial class SignalWindow
     }
 
     private void Bind(FlowLayoutPanel parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
-        Func<SignalDirection, DataGridViewCell>? mirror = null, bool always = false)
+        Func<SignalDirection, DataGridViewCell>? mirror = null, bool always = false, bool toggle = false)
     {
         var sample = cell(SignalDirection.Northbound);
-        Control editor = sample is DataGridViewComboBoxCell
-            ? new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }
-            : new TextBox();
+        Control editor = toggle ? new ToggleSwitch { Text = "사용", AutoSize = true } :
+            sample is DataGridViewComboBoxCell ? new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList } : new TextBox();
         var host = new ReferenceField(label, editor, boundFields.Count)
         {
             Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(parent, 196), 0), Margin = new Padding(0, 0, 12, 8),
@@ -251,11 +249,22 @@ internal sealed partial class SignalWindow
             if (syncingDirections || direction is not { } current) return;
             var target = cell(current);
             if (target.ReadOnly) return;
-            var value = editor is ComboBox combo ? combo.SelectedItem?.ToString() ?? "" : editor.Text.Trim();
-            if ((target.Value?.ToString() ?? "") != value) target.Value = value;
+            var value = editor switch
+            {
+                ToggleSwitch check => check.Checked ? Channelized : NotChannelized,
+                ComboBox combo => combo.SelectedItem?.ToString() ?? "",
+                _ => editor.Text.Trim(),
+            };
+            if ((target.Value?.ToString() ?? "") != value)
+            {
+                target.Value = value;
+                if (label == "우회전 부가차로 길이 (m)" && target.ColumnIndex == 5)
+                    rightTraffic[DecelerationDrawingColumn, (int)current].Value = "";
+            }
             if (mirror?.Invoke(current) is { ReadOnly: false } copy && (copy.Value?.ToString() ?? "") != value) copy.Value = value;
         }
         if (editor is ComboBox choice) choice.SelectedIndexChanged += (_, _) => Store();
+        else if (editor is ToggleSwitch check) check.CheckedChanged += (_, _) => Store();
         else editor.TextChanged += (_, _) => Store();
         boundFields.Add(field);
         parent.Controls.Add(host);
@@ -376,15 +385,25 @@ internal sealed partial class SignalWindow
         syncingDirections = true;
         try
         {
+            var crossing = rightTraffic[CrosswalkColumn, (int)direction];
+            var mode = Cell(crossing.OwningRow!, RightModeColumn);
+            if (lanePage && cardinalCrosswalkSwitch is { } hasCrosswalk)
+                RefreshCrosswalk(hasCrosswalk, crossing);
             foreach (var field in boundFields.Where(field => field.LanePage == lanePage))
             {
                 var cell = field.Cell(direction);
                 var shown = field.Always || cell.OwningColumn?.Visible != false && cell.OwningRow?.Visible != false;
+                if (field.Label.StartsWith("우회전 보행녹색", StringComparison.Ordinal))
+                    shown &= crossing.Tag is not false && mode is not (RedRightWithoutCrosswalk or DedicatedRight);
+                if (field.Label.StartsWith("유턴 보행녹색", StringComparison.Ordinal))
+                    shown &= crossing.Tag is not false;
+                if (field.Label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
                 field.Host.Visible = shown;
-                // Special inputs are editable only while checked on the basic tab (SignalWindow.Specials.cs).
-                field.Editor.Enabled = !cell.ReadOnly && SpecialAllows(field.Label);
+                field.Editor.Enabled = !cell.ReadOnly && CanEditSignalField(field.Label, RightLength(direction, CrosswalkColumn));
                 var value = cell.Value?.ToString() ?? "";
-                if (field.Editor is ComboBox combo && cell is DataGridViewComboBoxCell choices)
+                if (field.Label == "횡단보도 길이 (m)") field.Editor.Enabled &= CrosswalkEnabled(cell);
+                if (field.Editor is ToggleSwitch check) check.Checked = value == Channelized;
+                else if (field.Editor is ComboBox combo && cell is DataGridViewComboBoxCell choices)
                 {
                     var items = choices.Items.Cast<object>().Select(item => item.ToString() ?? "").ToArray();
                     if (!combo.Items.Cast<object>().Select(item => item.ToString() ?? "").SequenceEqual(items))
@@ -395,7 +414,21 @@ internal sealed partial class SignalWindow
                     var index = Array.IndexOf(items, value);
                     if (combo.SelectedIndex != index) combo.SelectedIndex = index;
                 }
-                else if (field.Editor.Text != value) field.Editor.Text = value;
+                else if (field.Editor is TextBox box)
+                {
+                    if (box.Text != value) box.Text = value;
+                    if (field.Label == RightSignalGreenLabel && shown)
+                    {
+                        var green = phases.Rows.Cast<DataGridViewRow>().Sum(row =>
+                            PhaseTurn(row, 5 + (int)direction).HasFlag(SignalTurn.Right) && TryTime(row, 1, out var seconds) ? seconds : 0);
+                        box.PlaceholderText = $"현시 {F(green)}";
+                    }
+                    if (field.Label == "대향진출로 차로 수 (차로)") ShowAutomaticOpposingLanes(box, sketch, direction, 2);
+                    if (field.Label == "우회전 부가차로 길이 (m)" && cell.ColumnIndex == 5)
+                        box.PlaceholderText = RightLength(direction, DecelerationDrawingColumn) is > 0 and var legacy
+                            ? $"{F(legacy)} (도면값)" : "";
+                    else if (field.Label == "우회전 부가차로 길이 (m)") box.PlaceholderText = "";
+                }
             }
         }
         finally { syncingDirections = false; }

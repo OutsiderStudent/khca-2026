@@ -6,7 +6,7 @@ namespace Khcm.Desktop;
 // Lane marking picker (user request 2026-11-30): the lane marking pictures (RoadMarkings, 별표 6 shapes) of the lane choices; a click sets the
 // marking and so the movements of the lane. One lane: the picker closes after the choice. All lanes of an
 // approach ("일괄 수정"): it starts at the first lane and moves on to the next lane after each choice, closing
-// after the last one. Number keys 1–9 pick the n-th marking; "이전 차로"/"다음 차로" move without changing.
+// after the last one. Number keys follow the displayed order; "이전 차로"/"다음 차로" move without changing.
 internal sealed class LaneMarkingDialog : ThemedDialog
 {
     private readonly string approach;
@@ -30,7 +30,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         this.approach = approach;
         this.count = count;
         this.batch = batch;
-        this.choices = choices;
+        this.choices = [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None];
         this.current = current;
         this.apply = apply;
         Lane = Math.Clamp(start, 0, Math.Max(0, count - 1));
@@ -38,9 +38,9 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         Body.Controls.Add(heading);
         Body.Controls.Add(progress);
         Body.Controls.Add(tiles);
-        for (var i = 0; i < choices.Length; i++)
+        for (var i = 0; i < this.choices.Length; i++)
         {
-            var tile = new Tile(choices[i], i + 1);
+            var tile = new Tile(this.choices[i], i + 1);
             tile.Click += (_, _) => Pick(tile.Turns);
             tiles.Controls.Add(tile);
         }
@@ -68,7 +68,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        var number = e.KeyCode is >= Keys.D1 and <= Keys.D9 ? e.KeyCode - Keys.D1 : e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 :
+        var number = e.KeyCode is >= Keys.D1 and <= Keys.D9 ? e.KeyCode - Keys.D1 :
+            e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 :
             e.KeyCode is Keys.D0 or Keys.NumPad0 ? 9 : -1;
         if (number >= 0 && number < choices.Length)
         {
@@ -100,17 +101,23 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private void ShowLane(bool focus)
     {
         heading.Text = $"{approach} 접근로 · {Lane + 1}차로 노면표시";
+        var shortcuts = choices.Length switch { 10 => "\n숫자 키 1~9, 0으로도 고를 수 있습니다.", 1 => "\n숫자 키 1로도 고를 수 있습니다.",
+            _ => $"\n숫자 키 1~{choices.Length}로도 고를 수 있습니다." };
         progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
             $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {Name(current(i))}")) +
-            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다. 숫자 키 1~9, 0으로도 고를 수 있습니다." : "\n숫자 키 1~9, 0으로도 고를 수 있습니다.");
+            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") + shortcuts;
         var now = current(Lane);
-        foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns == now;
+        foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns != SignalTurn.None && tile.Turns == now;
         previous.Enabled = Lane > 0;
         next.Enabled = Lane < count - 1;
         if (focus) FocusCurrent();
     }
 
-    private void FocusCurrent() => tiles.Controls.Cast<Tile>().FirstOrDefault(tile => tile.Selected)?.Focus();
+    private void FocusCurrent()
+    {
+        var available = tiles.Controls.Cast<Tile>();
+        (available.FirstOrDefault(tile => tile.Selected) ?? available.FirstOrDefault())?.Focus();
+    }
 
     private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
 
@@ -126,6 +133,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         private readonly int number;
 
         internal SignalTurn Turns { get; }
+        private string Caption => Turns == SignalTurn.None ? "초기화" : Name(Turns);
 
         internal bool Selected
         {
@@ -142,7 +150,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             TabStop = true;
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.PushButton;
-            AccessibleName = $"{number % 10}. {Name(turns)}";
+            AccessibleName = $"{number % 10}. {Caption}";
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         }
@@ -181,19 +189,37 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             var line = Font.Height + 2;
             // Lane: dark road with the marking pointing up (DrawMarking draws traffic running down, so turn it).
             var road = new RectangleF(Width * 0.3f, 8, Width * 0.4f, Height - line - 18);
-            using (var asphalt = new SolidBrush(Color.FromArgb(0x3A, 0x42, 0x4C)))
-                graphics.FillRectangle(asphalt, road);
-            if (Turns != SignalTurn.None)
+            if (Turns == SignalTurn.None)
+                DrawReset(graphics, road);
+            else
             {
+                using var asphalt = new SolidBrush(Color.FromArgb(0x3A, 0x42, 0x4C));
+                graphics.FillRectangle(asphalt, road);
                 var state = graphics.Save();
                 graphics.TranslateTransform(road.X + road.Width / 2, road.Y + road.Height / 2);
                 graphics.RotateTransform(180);
                 SignalPlanSketch.DrawMarking(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8));
                 graphics.Restore(state);
             }
-            TextRenderer.DrawText(graphics, $"{number % 10}  {Name(Turns)}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
+            TextRenderer.DrawText(graphics, $"{number % 10}  {Caption}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
                 selected ? DesktopTheme.AccentText : DesktopTheme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        }
+
+        private void DrawReset(Graphics graphics, RectangleF area)
+        {
+            var x = area.Left + area.Width / 2;
+            var y = area.Top + area.Height / 2;
+            var radius = area.Width * .3f;
+            var bounds = new RectangleF(x - radius, y - radius, 2 * radius, 2 * radius);
+            using var pen = new Pen(DesktopTheme.AccentText, DesktopTheme.Px(this, 2))
+            {
+                StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round,
+            };
+            graphics.DrawArc(pen, bounds, -90, 280);
+            var tip = new PointF(x - radius, y - radius * .18f);
+            graphics.DrawLines(pen, [new(tip.X - radius * .45f, tip.Y + radius * .4f),
+                tip, new(tip.X + radius * .55f, tip.Y + radius * .18f)]);
         }
     }
 }

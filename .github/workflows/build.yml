@@ -39,5 +39,55 @@ jobs:
       - name: 데스크톱 앱 빌드 (Release)
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release
 
+      - name: Windows 파일 연결과 쉘 열기 검증
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $classes = 'HKCU:\Software\Classes'
+          $existing = 'Test.ExistingKhcsApp'
+          New-Item -Path "$classes\.khcs" -Value $existing -Force | Out-Null
+
+          function Wait-ForTitle($process, $title) {
+            $deadline = (Get-Date).AddSeconds(25)
+            do {
+              $process.Refresh()
+              if ($process.HasExited) { throw "Application exited before opening $title" }
+              if ($process.MainWindowTitle.Contains($title)) { return }
+              Start-Sleep -Milliseconds 250
+            } while ((Get-Date) -lt $deadline)
+            throw "Expected window for $title. Actual title: $($process.MainWindowTitle)"
+          }
+
+          function Start-Khca {
+            $process = Start-Process -FilePath $app -PassThru
+            try { Wait-ForTitle $process 'KHCA 2026' }
+            finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
+          }
+
+          Start-Khca
+          if ((Get-Item -LiteralPath "$classes\.khcs").GetValue('') -ne $existing) { throw 'Existing KHCS association was changed' }
+          if ((Get-Item -LiteralPath "$classes\.khcs\OpenWithProgids").GetValueNames() -notcontains 'KHCA.2026.Exchange') {
+            throw 'KHCA is missing from the KHCS Open with choices'
+          }
+          $khcsKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\.khcs', $true)
+          try { $khcsKey.DeleteValue('') }
+          finally { $khcsKey.Dispose() }
+          Start-Khca
+
+          $folder = Join-Path $env:RUNNER_TEMP 'KHCA 연결 검증'
+          New-Item -ItemType Directory -Path $folder -Force | Out-Null
+          $project = Join-Path $folder '고속도로 분석.khcm26'
+          $exchange = Join-Path $folder '신호교차로 분석.khcs'
+          Copy-Item -LiteralPath 'samples/windows-beta/corridor.khcm26' -Destination $project
+          Copy-Item -LiteralPath 'dotnet/Verification2026/Fixtures/Cardinal/four-separate.khcs' -Destination $exchange
+          foreach ($file in $project, $exchange) {
+            # Invoke the default shell verb on the document itself, as Explorer does.
+            $process = Start-Process -FilePath $file -Verb Open -PassThru
+            # KHCS imports show the intersection name stored inside the file.
+            $title = if ($file -eq $exchange) { '4지 보호현시·적색 우회전' } else { [IO.Path]::GetFileName($file) }
+            try { Wait-ForTitle $process $title }
+            finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
+          }
+
       - name: 수치·파일 왕복 검증
         run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release

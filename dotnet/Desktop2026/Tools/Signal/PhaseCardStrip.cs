@@ -83,6 +83,17 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         card.FocusTime(field);
     }
 
+    private bool TabTime(Card card, int field, bool backwards)
+    {
+        var cards = count();
+        if (cards == 0) return false;
+        var next = field * cards + card.Index + (backwards ? -1 : 1);
+        if (next < 0) return card.Focus();
+        if (next >= cards * (minimumGreen ? 4 : 3)) return add.Focus();
+        FocusTime(next % cards, next / cards);
+        return true;
+    }
+
     internal Panel CreatePanel() => new()
     {
         Dock = DockStyle.Fill,
@@ -292,6 +303,14 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             if (times[field].Focus()) times[field].SelectAll();
         }
 
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            if (keyData is Keys.Tab or (Keys.Shift | Keys.Tab) &&
+                Array.FindIndex(times, box => box.Focused) is var field and >= 0)
+                return strip.TabTime(this, field, (keyData & Keys.Shift) != 0);
+            return base.ProcessDialogKey(keyData);
+        }
+
         internal Card(PhaseCardStrip strip, int index)
         {
             this.strip = strip;
@@ -311,7 +330,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 };
                 times[field] = new TextBox
                 {
-                    TextAlign = HorizontalAlignment.Center, BorderStyle = BorderStyle.FixedSingle,
+                    TextAlign = HorizontalAlignment.Center, BorderStyle = BorderStyle.None,
                     AccessibleName = $"{index + 1}현시 {TimeNames[field]} (초)",
                 };
                 times[field].TextChanged += (_, _) =>
@@ -319,6 +338,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                     if (!refreshing) strip.writeTime(Index, column, times[column].Text);
                 };
                 times[field].Enter += (_, _) => { if (strip.selected() != Index) strip.PhaseSelected?.Invoke(Index); };
+                times[field].GotFocus += (_, _) => Invalidate();
+                times[field].LostFocus += (_, _) => Invalidate();
                 Controls.Add(captions[field]);
                 Controls.Add(times[field]);
                 strip.Forward(captions[field]);
@@ -357,12 +378,14 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             // Layout runs while the constructor adds the boxes.
             if (times.Any(box => box is null) || captions.Any(caption => caption is null)) return;
             // One box per time under the diagram, in the rows of the legend, behind a small lamp of its colour.
-            var pad = LogicalToDeviceUnits(8);
+            var pad = LogicalToDeviceUnits(12);
             var lamp = LogicalToDeviceUnits(12);
             for (var field = 0; field < times.Length; field++)
             {
                 captions[field].Visible = false;
-                times[field].SetBounds(pad + lamp, RowTop(this, field), Width - 2 * pad - lamp, RowHeight(this) - LogicalToDeviceUnits(4));
+                var height = times[field].PreferredHeight;
+                var top = RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - height) / 2;
+                times[field].SetBounds(pad + lamp, top, Width - 2 * pad - lamp, height);
             }
         }
 
@@ -457,7 +480,11 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 if (!times[field].Visible) continue;
                 var size = LogicalToDeviceUnits(8);
                 using var fillLamp = new SolidBrush(TimeColors[field]);
-                graphics.FillEllipse(fillLamp, LogicalToDeviceUnits(6), RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - size) / 2f, size, size);
+                graphics.FillEllipse(fillLamp, LogicalToDeviceUnits(10), RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - size) / 2f, size, size);
+                var editor = times[field];
+                var fieldBounds = Rectangle.Inflate(editor.Bounds, LogicalToDeviceUnits(3), LogicalToDeviceUnits(3));
+                var fieldBorder = contrast ? SystemColors.WindowText : editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+                RoundedChrome.Draw(graphics, fieldBounds, DeviceDpi, editor.BackColor, fieldBorder);
             }
             if (diagramHeight > 12 && data.Diagram is { } diagram)
             {
