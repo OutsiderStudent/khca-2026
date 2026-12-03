@@ -31,7 +31,9 @@ var reportFixtureRoot = Path.Combine(AppContext.BaseDirectory, "Fixtures");
 var reportFivePath = Path.Combine(reportFixtureRoot, "FiveLeg", "ArrivalEndpoints", "five-unset.khcs");
 var reportFive = SignalFiles.ReadForAnalysis(reportFivePath);
 var reportFiveResult = SignalAnalysis.Calculate(reportFive);
-Near(reportFiveResult.Approaches.Sum(approach => approach.Demand), 3054, 1e-9, "분석지 5지 공통 녹색 기종점 수요");
+Near(reportFiveResult.Approaches.Sum(approach => approach.Demand), 2966, 1e-9, "분석지 5지 공통 녹색 기종점 수요");
+Near(reportFiveResult.Approaches.Single(approach => approach.Direction == SignalDirection.Southbound)
+    .Groups.Single(group => group.Turns == SignalTurn.Through).Demand, 588, 1e-9, "별도 녹색의 분기를 주 직진에 합산하지 않음");
 Near(SignalAnalysis.Calculate(SignalFiles.Read(reportFivePath)).Approaches.Sum(approach => approach.Demand),
     2539, 1e-9, "기존 5지 파일의 집계 수요 보존");
 
