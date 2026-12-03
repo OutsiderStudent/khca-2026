@@ -650,11 +650,20 @@ internal static class SignalPhaseCheck
                 Pump();
                 Sheet("5지 예제 · 교통량 및 페이지 검증", "sheet-five-leg-baseline");
             }
+            var improved = SignalExamples.ManualExample3(true);
+            var improvement = improved with
+            {
+                Approaches = improved.Approaches.Select(approach => approach.Direction == SignalDirection.Northbound &&
+                    approach.RightTiming is { StorageMetres: > 0 } timing
+                        ? approach with { RightTiming = timing with { Geometry = new SignalRightGeometry(timing.StorageMetres, 0, timing.StorageMetres) } }
+                        : approach).ToArray(),
+            };
             foreach (var (label, file, example) in new[]
             {
                 ("편람 예제 1", "sheet-example-1", SignalExamples.ManualIntersection()),
                 ("편람 예제 2", "sheet-example-2", SignalExamples.ManualCombinedLeft(true)),
-                ("편람 예제 3 개선", "sheet-example-3-improved", SignalExamples.ManualExample3(true)),
+                ("편람 예제 3 기존", "sheet-example-3-existing", SignalExamples.ManualExample3(false)),
+                ("편람 예제 3 개선", "sheet-example-3-improved", improvement),
             })
             {
                 typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
