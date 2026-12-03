@@ -59,7 +59,7 @@ internal sealed partial class SignalWindow
         laneEditor.Controls.Add(queueImportNote);
         laneEditor.Controls.Add(lanes);
         var geometryFields = FieldFlow();
-        Bind(geometryFields, "접근로 이름", d => traffic[1, (int)d], lanePage: true);
+        Bind(geometryFields, "접근로 도로명", d => traffic[1, (int)d], lanePage: true);
         Bind(geometryFields, "접근 경사 (%)", d => traffic[7, (int)d], lanePage: true);
         Bind(geometryFields, "대향진출로 곡선반경 (m)", d => traffic[8, (int)d], lanePage: true);
         Bind(geometryFields, "대향진출로 차로 수 (차로)", d => traffic[9, (int)d], lanePage: true);

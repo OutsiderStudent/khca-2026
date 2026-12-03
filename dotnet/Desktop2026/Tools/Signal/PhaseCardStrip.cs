@@ -75,6 +75,14 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
     internal const int HeaderHeight = 240;
 
+    internal void FocusTime(int index, int field)
+    {
+        var card = Controls.OfType<Card>().FirstOrDefault(card => card.Index == index);
+        if (card is null) return;
+        ScrollControlIntoView(card);
+        card.FocusTime(field);
+    }
+
     internal Panel CreatePanel() => new()
     {
         Dock = DockStyle.Fill,
@@ -279,6 +287,10 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         private Point? pressed;
 
         internal int Index { get; }
+        internal void FocusTime(int field)
+        {
+            if (times[field].Focus()) times[field].SelectAll();
+        }
 
         internal Card(PhaseCardStrip strip, int index)
         {

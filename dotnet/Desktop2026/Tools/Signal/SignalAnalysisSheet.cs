@@ -73,8 +73,7 @@ internal static class SignalAnalysisSheet
 
         Heading("1. 일반사항", 0);
         blocks.Add(new SheetFields([
-            ("교차로명", Entered(input.Name)), ("교차로도로", Entered(string.Join(" · ", new[] { input.CrossRoadA, input.CrossRoadB, input.CrossRoadC }
-                .Where(road => !string.IsNullOrWhiteSpace(road))))),
+            ("교차로명", Entered(input.Name)), ("교차로도로", IntersectionRoads(input)),
             ("조사원", Entered(input.Surveyor)), ("조사일시", Survey(input)),
             ("분석가", Entered(input.Analyst)), ("분석일시", timestamp),
             ("주기 C(초)", $"{result.Cycle:0.##}"),
@@ -335,6 +334,23 @@ internal static class SignalAnalysisSheet
     private const string NotCalculated = "미산정";
 
     private static string Entered(string value) => string.IsNullOrWhiteSpace(value) ? "미입력" : value;
+
+    private static string IntersectionRoads(SignalInput input)
+    {
+        var roads = input.Approaches.Select(approach =>
+        {
+            var name = approach.Name?.Trim() ?? "";
+            if (name == SignalAnalysis.DirectionName(approach.Direction) ||
+                name == SignalDrawingMap.DirectionLabel(approach.Direction)) return "";
+            var leg = input.FiveLegGeometry?.Legs.FirstOrDefault(leg => leg.Direction == approach.Direction);
+            if (leg is not null && (name == $"접근로 {leg.Id}" || name == $"갈래 {leg.Id}" ||
+                name == SignalDrawingMap.LegDirectionLabel(leg.Clock) || name == $"{(leg.Clock == 0 ? 12 : leg.Clock)}시")) return "";
+            return name;
+        }).Where(road => road.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        if (roads.Length > 0) return string.Join(" · ", roads);
+        return Entered(string.Join(" · ", new[] { input.CrossRoadA, input.CrossRoadB, input.CrossRoadC }
+            .Where(road => !string.IsNullOrWhiteSpace(road)).Select(road => road!.Trim()).Distinct(StringComparer.Ordinal)));
+    }
     private static SheetCell Status(string value) => new((object)value) { FitText = true };
     private static SheetCell Metric(double? value, bool applies, string format = "0.0") =>
         value.HasValue || applies ? N(value, format) : Status(NotApplicable);

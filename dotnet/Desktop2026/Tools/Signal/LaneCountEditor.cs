@@ -1,13 +1,12 @@
 namespace Khcm.Desktop;
 
-// Keeps the lane strip on one row. Put the stepper above it only where sharing that row would squeeze the lanes.
+// The stepper stays on the left while a long lane strip scrolls in place.
 internal sealed class LaneCountEditor : TableLayoutPanel
 {
     private readonly LaneRoadStrip strip;
-    private readonly TableLayoutPanel stepper;
+    private readonly Panel viewport = new() { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
     private readonly RoundedButton minus, plus;
     private readonly Label value;
-    private bool? stacked;
 
     internal LaneCountEditor(LaneRoadStrip strip, Action decrease, Action increase)
     {
@@ -15,16 +14,16 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         AutoSize = true;
         Dock = DockStyle.Top;
         GrowStyle = TableLayoutPanelGrowStyle.FixedSize;
-        ColumnCount = RowCount = 2;
+        ColumnCount = 2;
+        RowCount = 1;
         ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        RowStyles.Add(new RowStyle(SizeType.Absolute, strip.Height + ScrollbarSpace));
 
-        stepper = new TableLayoutPanel
+        var stepper = new TableLayoutPanel
         {
             ColumnCount = 1, AutoSize = true,
-            Anchor = AnchorStyles.Top | AnchorStyles.Left, Margin = new Padding(6, 4, 18, 8),
+            Anchor = AnchorStyles.None, Margin = new Padding(4, 0, 12, 0),
             AccessibleName = "차로 수 조정",
         };
         var title = new Label { Text = "차로 수", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, 5) };
@@ -40,8 +39,11 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         row.Controls.AddRange([minus, value, plus]);
         stepper.Controls.AddRange([title, row]);
         Controls.Add(stepper, 0, 0);
-        Controls.Add(strip, 1, 0);
-        SizeChanged += (_, _) => Fit();
+        strip.Dock = DockStyle.None;
+        viewport.Controls.Add(strip);
+        Controls.Add(viewport, 1, 0);
+        viewport.ClientSizeChanged += (_, _) => Fit();
+        strip.SizeChanged += (_, _) => Fit();
         DpiChangedAfterParent += (_, _) => Fit();
     }
 
@@ -54,8 +56,8 @@ internal sealed class LaneCountEditor : TableLayoutPanel
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        if (!DesktopTheme.CustomColors || !strip.Visible || stacked != false) return;
-        var x = GetColumnWidths()[0] - DesktopTheme.Px(this, 7);
+        if (!DesktopTheme.CustomColors || !strip.Visible) return;
+        var x = viewport.Left - DesktopTheme.Px(this, 2);
         using var divider = new Pen(DesktopTheme.Divider);
         e.Graphics.DrawLine(divider, x, DesktopTheme.Px(this, 4), x, Height - DesktopTheme.Px(this, 8));
     }
@@ -68,27 +70,15 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         Fit();
     }
 
+    private int ScrollbarSpace => Math.Max(SystemInformation.HorizontalScrollBarHeight, DesktopTheme.Px(this, 18));
+
     private void Fit()
     {
-        if (ClientSize.Width < 1) return;
-        var needsStack = stepper.PreferredSize.Width + stepper.Margin.Horizontal + strip.MinimumSize.Width +
-            strip.Margin.Horizontal > ClientSize.Width;
-        var inset = stepper.Margin;
-        var top = needsStack || strip.MinimumSize.Width <= DesktopTheme.Px(this, 16) ? DesktopTheme.Px(this, 4) :
-            Math.Max(DesktopTheme.Px(this, 4), (int)Math.Round(strip.RoadCenterY - stepper.PreferredSize.Height / 2f));
-        if (inset.Top != top) stepper.Margin = new Padding(inset.Left, top, inset.Right, inset.Bottom);
+        var height = strip.Height + ScrollbarSpace;
+        if (RowStyles[0].Height != height) RowStyles[0].Height = height;
+        var width = Math.Max(viewport.ClientSize.Width, strip.MinimumSize.Width);
+        if (width > 0 && strip.Width != width) strip.Width = width;
         Invalidate();
-        if (stacked == needsStack) return;
-        stacked = needsStack;
-        SuspendLayout();
-        try
-        {
-            SetColumnSpan(strip, 1);
-            SetCellPosition(strip, needsStack ? new TableLayoutPanelCellPosition(0, 1) : new TableLayoutPanelCellPosition(1, 0));
-            SetColumnSpan(stepper, needsStack ? 2 : 1);
-            if (needsStack) SetColumnSpan(strip, 2);
-        }
-        finally { ResumeLayout(true); }
     }
 
     private RoundedButton MakeButton(string text, string name, Action clicked)

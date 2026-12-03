@@ -40,6 +40,7 @@ internal static class SignalPhaseCheck
                 Pump();
                 CheckFiveLegLaneGuides(guideWindow, folder, Check);
                 CheckFiveProtectedEditor(guideWindow, folder, Check);
+                CheckApproachRoadNames(guideWindow, cardinalFile, fiveLegFile, Check);
             }
             using var window = new SignalWindow(windows, null) { StartPosition = FormStartPosition.Manual, Location = Point.Empty, Size = new Size(1280, 860) };
             window.Show();
@@ -51,7 +52,6 @@ internal static class SignalPhaseCheck
             var phases = Field<DataGridView>("phases");
             var picker = Field<ComboBox>("phasePicker");
             var cards = Field<PhaseCardStrip>("phaseCards");
-            var timeline = Field<SignalTimeline>("timeline");
             var cycle = Field<Label>("cycle");
 
             // Lanes added and removed on the plan (new analysis starts as a four-leg intersection).
@@ -461,7 +461,8 @@ internal static class SignalPhaseCheck
             Pump();
             tabs.SelectedTab = phasePage;
             Pump();
-            int TimelineSelected() => (int)typeof(SignalTimeline).GetField("selected", Private)!.GetValue(timeline)!;
+            Check(!phases.Visible && !Descendants(phasePage).OfType<SignalTimeline>().Any(),
+                "3·4지 현시 탭에서 중복 표·시간표 제거");
             Save(window, folder, "phase-1-example-1280");
             var plan = Field<Control>("phaseSketch");
             log.WriteLine($"평면도: 표시 {plan.Visible}, 위치 {plan.Bounds}, 부모 {plan.Parent?.GetType().Name} {plan.Parent?.Bounds}, " +
@@ -501,23 +502,21 @@ internal static class SignalPhaseCheck
             // Selection follows from each control.
             picker.SelectedIndex = 7;
             Pump();
-            Check(phases.CurrentRow?.Index == 7 && TimelineSelected() == 7, $"드롭다운 8현시 → 표 {phases.CurrentRow?.Index + 1} · 시간표 {TimelineSelected() + 1}");
+            Check(phases.CurrentRow?.Index == 7, $"8현시 선택 → 내부 현시 {phases.CurrentRow?.Index + 1}");
             cards.Controls[2].Focus();
             typeof(Control).GetMethod("OnClick", Private)!.Invoke(cards.Controls[2], [EventArgs.Empty]);
             Pump();
-            Check(phases.CurrentRow?.Index == 2 && picker.SelectedIndex == 2 && TimelineSelected() == 2,
-                $"카드 3현시 → 표 {phases.CurrentRow?.Index + 1} · 드롭다운 {picker.SelectedIndex + 1} · 시간표 {TimelineSelected() + 1}");
-            var raise = typeof(SignalTimeline).GetField("PhaseSelected", Private)!.GetValue(timeline) as Action<int>;
-            raise?.Invoke(5);
-            Pump();
-            Check(phases.CurrentRow?.Index == 5 && picker.SelectedIndex == 5, $"시간표 6현시 → 표 {phases.CurrentRow?.Index + 1} · 드롭다운 {picker.SelectedIndex + 1}");
+            Check(phases.CurrentRow?.Index == 2 && picker.SelectedIndex == 2,
+                $"카드 3현시 → 내부 현시 {phases.CurrentRow?.Index + 1}");
 
-            // Editing a time updates the card and the cycle.
-            phases[1, 5].Value = "41";
+            // Editing a time in the card updates the backing cell and the cycle.
+            var card = cards.Controls[5];
+            var greenField = card.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "6현시 녹색 (초)");
+            greenField.Text = "41";
             Pump();
-            var card = (Control)cards.Controls[5];
             using (var bitmap = new Bitmap(card.Width, card.Height)) card.DrawToBitmap(bitmap, new Rectangle(Point.Empty, card.Size));
-            Check(card.AccessibleName?.Contains("녹색 41", StringComparison.Ordinal) == true, $"6현시 카드 \"{card.AccessibleName}\"");
+            Check(Cell(phases.Rows[5], 1) == "41" && card.AccessibleName?.Contains("녹색 41", StringComparison.Ordinal) == true,
+                $"6현시 카드 직접 입력 → \"{card.AccessibleName}\"");
 
             // Movement table writes the phase cell.
             var movement = Field<TableLayoutPanel>("movementTable");
@@ -541,7 +540,8 @@ internal static class SignalPhaseCheck
             tabs.SelectedIndex = 0;
             Call("Run");
             Pump();
-            Check(tabs.SelectedTab == phasePage && phases.CurrentCell?.RowIndex == 4 && phases.CurrentCell?.ColumnIndex == 1,
+            Check(tabs.SelectedTab == phasePage && phases.CurrentCell?.RowIndex == 4 && phases.CurrentCell?.ColumnIndex == 1 &&
+                cards.Controls[4].Controls.OfType<TextBox>().Any(box => box.Focused && box.AccessibleName == "5현시 녹색 (초)"),
                 $"입력 오류 → 탭 {tabs.SelectedTab?.Text} · {phases.CurrentCell?.RowIndex + 1}현시 {phases.CurrentCell?.ColumnIndex}열");
             phases[1, 4].Value = "30";
             phases[4, 2].Value = "999";
@@ -1039,6 +1039,53 @@ internal static class SignalPhaseCheck
         check(ambiguous.Count == 0, "이동류별 교통량만으로 차로 배분이 불명확한 경우 공란 유지");
     }
 
+    private static void CheckApproachRoadNames(SignalWindow window, string cardinalFile, string fiveLegFile,
+        Action<bool, string> check)
+    {
+        var type = typeof(SignalWindow);
+        var load = type.GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!;
+        var read = type.GetMethod("ReadInput", Private)!;
+        var tabs = (TabControl)type.GetField("tabs", Private)!.GetValue(window)!;
+        var basic = (TabPage)type.GetField("inputPage", Private)!.GetValue(window)!;
+        var lanes = (TabPage)type.GetField("lanePage", Private)!.GetValue(window)!;
+        foreach (var source in new[] { cardinalFile, fiveLegFile })
+        {
+            var original = SignalFiles.Read(source);
+            var input = original with
+            {
+                CrossRoadA = "기존대로", CrossRoadB = "기존길", CrossRoadC = null,
+                Approaches = original.Approaches.Select(approach => approach with { Name = "" }).ToArray(),
+            };
+            load.Invoke(window, [input, null]);
+            tabs.SelectedTab = lanes;
+            Pump();
+            string ReportRoads(SignalInput value) => SignalAnalysisSheet.Build(value, SignalAnalysis.Calculate(value))
+                .Blocks.OfType<SheetFields>().Single().Items.Single(item => item.Label == "교차로도로").Value;
+            var editor = Descendants(lanes).OfType<TextBox>().Single(box => box.Visible && box.AccessibleName == "접근로 도로명");
+            check(!Descendants(basic).Any(control => control.AccessibleName is "교차로 도로 A" or "교차로 도로 B" or "교차로 도로 C") &&
+                ReportRoads(input) == "기존대로 · 기존길", "기본 정보 도로 항목 제거 및 기존 교차로 도로명 표시");
+            editor.Text = "가람대로";
+            var named = (SignalInput)read.Invoke(window, null)!;
+            var file = Path.Combine(Path.GetTempPath(), $"khca-road-{Guid.NewGuid():N}.khcm26");
+            var exchange = Path.ChangeExtension(file, ".khcs");
+            try
+            {
+                SignalFiles.Write(file, named);
+                SignalFiles.WriteOfficial(exchange, named);
+                check(ReportRoads(named) == "가람대로" && new[] { file, exchange }.Select(SignalFiles.Read).All(project =>
+                        project.Approaches.Any(approach => approach.Name == "가람대로") &&
+                        project.CrossRoadA == "기존대로" && project.CrossRoadB == "기존길"),
+                    $"{named.Approaches.Count}지 접근로 도로명 입력, 분석지 반영 및 자체·KHCS 저장 왕복");
+            }
+            finally
+            {
+                File.Delete(file);
+                File.Delete(exchange);
+            }
+        }
+        type.GetField("dirty", Private)!.SetValue(window, false);
+    }
+
     private static void CheckInitialToolChoice(string folder, Action<bool, string> check)
     {
         using var context = new AnalysisWindows();
@@ -1058,6 +1105,16 @@ internal static class SignalPhaseCheck
                 "시작 화면 새 분석 → 아코디언 분류 4개와 도구 14개");
             check(tools.Length == 14 && tools.Zip(expectedTools).All(pair => pair.First.Glyph is { } glyph && glyph == Glyphs.ForAnalysis(pair.Second.Name)),
                 "분석 도구 버튼의 픽토그램이 탐색 목록과 일치");
+            if (DesktopTheme.CustomColors)
+            {
+                var fills = new[] { DesktopTheme.Accent, DesktopTheme.Blend(DesktopTheme.Accent, DesktopTheme.AccentText, .45) };
+                check(headers.All(header =>
+                {
+                    using var image = new Bitmap(header.Width, header.Height);
+                    header.DrawToBitmap(image, header.ClientRectangle);
+                    return fills.Contains(image.GetPixel(image.Width / 2, image.Height / 2));
+                }), "상위 분류 4개에 보라색 배경 표시");
+            }
             var pickerBounds = dialog.RectangleToScreen(dialog.ClientRectangle);
             foreach (var header in headers.Skip(1).Append(headers[0]))
             {
@@ -1088,18 +1145,22 @@ internal static class SignalPhaseCheck
         }, () => processShortcut.Invoke(workspace, [Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero), Keys.Control | Keys.N]));
         check(workspace.ActiveAnalysis is UnsignalizedWindow, "시작 화면 Ctrl+N 및 Enter → 선택한 도구의 새 분석 탭");
         var active = workspace.ActiveAnalysis;
-        var toggle = Descendants(workspace).OfType<RoundedButton>().Single(button => button.AccessibleName == "분석 도구 접기");
         var navigation = Descendants(workspace).OfType<TreeView>().Single(tree => tree.AccessibleName == "분석 목록");
-        var before = active?.Width ?? 0;
-        toggle.PerformClick();
+        foreach (var width in new[] { 800, 1280 })
+        {
+            workspace.Size = new Size(width, 720);
+            Pump();
+            var hasToggle = Descendants(workspace).Any(control => control.AccessibleName is "분석 도구 접기" or "분석 도구 펼치기");
+            check(navigation.Visible && navigation.Width > 0 && !hasToggle && workspace.ActiveAnalysis == active,
+                $"{width}px 창에서 분석 목록과 현재 탭 표시, 접기 버튼 없음");
+            SaveVisibleForm(workspace, folder, $"workspace-navigation-{width}");
+        }
+        navigation.Focus();
+        navigation.SelectedNode = navigation.Nodes[0].Nodes[2];
+        typeof(Control).GetMethod("OnKeyDown", Private)!.Invoke(navigation, [new KeyEventArgs(Keys.Enter)]);
         Pump();
-        check(!navigation.Visible && toggle.Visible && toggle.AccessibleName == "분석 도구 펼치기" &&
-            workspace.ActiveAnalysis == active && active?.Width > before, "왼쪽 드로어 접기 → 현재 분석 작업 영역 확장");
-        SaveVisibleForm(workspace, folder, "workspace-navigation-collapsed");
-        toggle.PerformClick();
-        Pump();
-        check(navigation.Visible && toggle.AccessibleName == "분석 도구 접기" && workspace.ActiveAnalysis == active,
-            "왼쪽 드로어 펼치기 → 기존 분석 탭 유지");
+        check(workspace.ActiveAnalysis is RoundaboutWindow && !MotionClock.Enabled,
+            "분석 목록의 Enter 키로 회전교차로 열기, 목록 모션 꺼짐");
 
         void InspectPicker(Action<AnalysisToolDialog> inspect, Action command)
         {
@@ -1184,6 +1245,8 @@ internal static class SignalPhaseCheck
             var laneEdit = (TableLayoutPanel)typeof(SignalWindow).GetField("laneEditor", Private)!.GetValue(signal)!;
             check(directionTabs.SelectedTab?.Text == "SB" && VisibleDirectionEditor(directionTabs, laneEdit),
                 "작업창에서 새 분석 SB 편집 화면 바로 표시");
+            var laneCount = Descendants(laneEdit).OfType<LaneCountEditor>().Single();
+            var initialCardHeight = laneCount.Parent!.Height;
             var drawing = (SignalPlanSketch)typeof(SignalWindow).GetField("sketch", Private)!.GetValue(signal)!;
             ((Delegate)typeof(SignalPlanSketch).GetField("LaneAddRequested", Private)!.GetValue(drawing)!).DynamicInvoke(SignalDirection.Southbound);
             Pump();
@@ -1196,13 +1259,17 @@ internal static class SignalPhaseCheck
             check(queueField.Enabled && widthField.Top > queueField.Top && !laneGrid.Visible &&
                 Convert.ToString(laneGrid[3, 0].Value) == "3.5" && Convert.ToString(laneGrid[4, 0].Value) == "4",
                 "차로 그림 아래 초기대기·폭을 바로 편집하고 데이터 모델에 반영");
-            var laneCount = Descendants(laneEdit).OfType<LaneCountEditor>().Single();
             check(laneCount.Parent is RoundedGroupBox { Text: "차로 구성" } card &&
+                card.Height == initialCardHeight &&
                 card.RectangleToScreen(card.DisplayRectangle).Contains(strip.RectangleToScreen(strip.ClientRectangle)),
-                "차로 도면과 입력 필드를 차로 구성 카드 안에 표시");
+                "차로 추가 전후 카드 높이 유지 · 도면과 입력 필드 표시");
             SaveVisibleForm(workspace, folder, "workspace-lane-input-card");
             var plusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
             var minusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 줄이기");
+            var stepper = plusLane.Parent!.Parent!;
+            check(Math.Abs(stepper.Top + stepper.Height / 2 - laneCount.Height / 2) <= 3 &&
+                plusLane.PointToScreen(Point.Empty).X < strip.PointToScreen(Point.Empty).X &&
+                widthField.Top - queueField.Top < DesktopTheme.Px(strip, 42), "왼쪽 스테퍼의 세로 중앙 정렬과 초기대기·폭 간격");
             plusLane.PerformClick();
             Pump();
             var oneNewLane = laneGrid.Rows.Count == 2 && Descendants(laneCount).OfType<Label>()
@@ -1213,6 +1280,16 @@ internal static class SignalPhaseCheck
                 (plusLane.PointToScreen(Point.Empty).X < strip.PointToScreen(Point.Empty).X ||
                  plusLane.PointToScreen(Point.Empty).Y < strip.PointToScreen(Point.Empty).Y),
                 "4지 왼쪽 스테퍼가 바깥 차로를 추가·삭제하고 기존 차로 입력을 보존");
+            for (var i = 1; i < 8; i++) plusLane.PerformClick();
+            workspace.Size = new Size(800, 700);
+            Pump();
+            check(laneGrid.Rows.Count == 8 && laneCount.Parent!.Height == initialCardHeight &&
+                strip.Parent is Panel { AutoScroll: true } viewport && strip.Width > viewport.ClientSize.Width &&
+                plusLane.PointToScreen(Point.Empty).X < viewport.PointToScreen(Point.Empty).X,
+                "좁은 창의 8차로에서 카드 높이, 좌측 스테퍼와 도면 가로 스크롤 유지");
+            SaveVisibleForm(workspace, folder, "workspace-lane-input-card-narrow");
+            for (var i = 7; i > 0; i--) minusLane.PerformClick();
+            workspace.Size = new Size(1024, 740);
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();

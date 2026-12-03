@@ -8,6 +8,7 @@ namespace Khcm.Desktop;
 // Clicking a lane (or Enter on the focused strip) asks for its marking; the arrow keys move between lanes.
 internal sealed class LaneRoadStrip : Control
 {
+    private const int RoadAreaHeight = 102;
     // The plan's colours (user request 2026-12-01): asphalt, and the plan's selected-lane blue for the selected lane.
     private static readonly Color Asphalt = Color.FromArgb(52, 63, 72);
     private static readonly Color Selected = Color.FromArgb(37, 108, 137);
@@ -29,7 +30,7 @@ internal sealed class LaneRoadStrip : Control
         Cursor = Cursors.Hand;
         AccessibleRole = AccessibleRole.List;
         Dock = DockStyle.Top;
-        Height = DesktopTheme.Px(this, 112);
+        FitSize();
     }
 
     internal void SetLanes(SignalTurn[] markings, int current, string approach, DataGridViewRow[] source,
@@ -68,8 +69,7 @@ internal sealed class LaneRoadStrip : Control
                 editor.Through.Visible = hasThrough && !rows[i].Cells[through].ReadOnly;
                 if (hasThrough) Read(editor.Through, rows[i].Cells[through], $"{i + 1}차로 직진 초기대기차량 (대)");
             }
-            MinimumSize = new Size(DesktopTheme.Px(this, 55 * rows.Length + 16), 0);
-            Height = DesktopTheme.Px(this, 112 + (rows.Length == 0 ? 0 : hasThrough ? 144 : 96));
+            FitSize();
             AccessibleName = $"{approach} 접근로 · 차로 {markings.Length}개";
             AccessibleDescription = string.Join(", ", markings.Select((turns, i) => $"{i + 1}차로 {Name(turns)}"));
         }
@@ -115,7 +115,20 @@ internal sealed class LaneRoadStrip : Control
             box.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
     }
 
-    private int RowTop(int row) => DesktopTheme.Px(this, 112 + 48 * row);
+    private int InputRowHeight => Math.Max(DesktopTheme.Px(this, 34), 2 * Font.Height + DesktopTheme.Px(this, 6));
+    private int RowTop(int row) => DesktopTheme.Px(this, RoadAreaHeight) + row * InputRowHeight;
+
+    private void FitSize()
+    {
+        MinimumSize = new Size(DesktopTheme.Px(this, 55 * rows.Length + 16), 0);
+        Height = RowTop(hasThrough ? 3 : 2);
+    }
+
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        FitSize();
+    }
 
     protected override void OnLayout(LayoutEventArgs e)
     {
@@ -126,9 +139,10 @@ internal sealed class LaneRoadStrip : Control
             var left = (int)Math.Round(Road.Left + LaneWidth * i) + DesktopTheme.Px(this, 5);
             var width = Math.Max(1, (int)LaneWidth - DesktopTheme.Px(this, 10));
             var (queue, size, through) = editors[i];
-            queue.SetBounds(left, RowTop(0) + DesktopTheme.Px(this, 19), width, queue.PreferredHeight);
-            size.SetBounds(left, RowTop(1) + DesktopTheme.Px(this, 19), width, size.PreferredHeight);
-            through.SetBounds(left, RowTop(2) + DesktopTheme.Px(this, 19), width, through.PreferredHeight);
+            var inset = Font.Height + DesktopTheme.Px(this, 3);
+            queue.SetBounds(left, RowTop(0) + inset, width, queue.PreferredHeight);
+            size.SetBounds(left, RowTop(1) + inset, width, size.PreferredHeight);
+            through.SetBounds(left, RowTop(2) + inset, width, through.PreferredHeight);
         }
     }
 
@@ -141,16 +155,15 @@ internal sealed class LaneRoadStrip : Control
         get
         {
             var width = LaneWidth * lanes.Length;
-            return new RectangleF(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4), width, DesktopTheme.Px(this, 112 - 14) - Font.Height);
+            return new RectangleF(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4), width,
+                DesktopTheme.Px(this, RoadAreaHeight - 14) - Font.Height);
         }
     }
-
-    internal float RoadCenterY => Road.Top + Road.Height / 2;
 
     private int HitTest(Point point)
     {
         var road = Road;
-        if (lanes.Length == 0 || point.X < road.Left || point.X >= road.Right || point.Y >= DesktopTheme.Px(this, 112)) return -1;
+        if (lanes.Length == 0 || point.X < road.Left || point.X >= road.Right || point.Y >= RowTop(0)) return -1;
         return Math.Clamp((int)((point.X - road.Left) / LaneWidth), 0, lanes.Length - 1);
     }
 

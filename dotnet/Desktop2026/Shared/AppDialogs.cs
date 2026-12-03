@@ -10,7 +10,7 @@ namespace Khcm.Desktop;
 // High contrast keeps the Windows look (DesktopTheme.CustomColors is off there).
 
 // Main action of a dialog: accent fill and white text (DesktopTheme.PaintButton).
-internal sealed class AccentButton : RoundedButton;
+internal class AccentButton : RoundedButton;
 
 internal class ThemedDialog : Form
 {
