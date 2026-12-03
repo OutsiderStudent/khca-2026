@@ -615,6 +615,12 @@ internal static class SignalPhaseCheck
                 Check(sheet is not null, $"분석지 {label} · " + (sheet is null ? "결과 없음"
                     : $"{sheet.Blocks.Count}블록, 표 {sheet.Blocks.OfType<SheetTable>().Count()}개, 열 {sheet.Columns}"));
                 if (sheet is null) return;
+                var cells = sheet.Blocks.OfType<SheetTable>().SelectMany(table => table.Placed).Select(placed => placed.Cell).ToArray();
+                Check(cells.All(cell => !string.IsNullOrWhiteSpace(cell.Text)) &&
+                    sheet.Blocks.OfType<SheetFields>().SelectMany(fields => fields.Items).All(field => !string.IsNullOrWhiteSpace(field.Value)) &&
+                    cells.Any(cell => cell.Text == "해당 없음") &&
+                    cells.Any(cell => cell.IsNumber && cell.Text == "0.0"),
+                    $"분석지 {label} · 값이 없는 칸의 상태 표시와 숫자 0 확인");
                 var xlsx = Path.Combine(folder, file + ".xlsx");
                 var pdf = Path.Combine(folder, file + ".pdf");
                 AnalysisSheetExport.Write(sheet, xlsx);
@@ -629,6 +635,7 @@ internal static class SignalPhaseCheck
                         .Single(c => (string?)c.Attribute("r") == address).Element(ns + "is")?.Element(ns + "t")?.Value;
                     Check(bookReader.ReadToEnd().Contains("name=\"분석결과\"", StringComparison.Ordinal) &&
                         CellAt("A10") == "[1단계] 입력자료 보정" && CellAt("A12") == "방향" &&
+                        worksheet.Descendants(ns + "t").Any(text => text.Value == "해당 없음") &&
                         worksheet.Descendants(ns + "mergeCell").Count() > 100,
                         $"분석지 {label} xlsx · 분석결과 시트, 첫 단계 시작 위치, 병합 셀 확인");
                 }

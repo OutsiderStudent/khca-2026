@@ -282,7 +282,7 @@ internal static class SheetPages
         return rows;
     }
 
-    private static bool KeepTogether(SheetCell cell) => cell.IsNumber ||
+    private static bool KeepTogether(SheetCell cell) => cell.FitText || cell.IsNumber ||
         (cell.Text.Length > 0 && cell.Text.All(character => character is '\n' or >= '!' and <= '~'));
 
     private static float[] RowHeights(SheetTable table, Graphics g, SheetFonts fonts, float[] columnX)
