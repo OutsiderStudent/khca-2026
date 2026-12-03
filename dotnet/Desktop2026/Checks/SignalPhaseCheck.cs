@@ -642,7 +642,8 @@ internal static class SignalPhaseCheck
                     {
                         var auxiliaryCells = sheet.Blocks.OfType<SheetTable>()
                             .SelectMany(table => table.Rows)
-                            .Where(row => row.Count > 2 && row[1].Text == "RTOG-")
+                            // The turn label in the first column is shared with the preceding rows.
+                            .Where(row => row.Count > 2 && row[0].Text == "RTOG-")
                             .Select(row => row[^1])
                             .ToArray();
                         Check(auxiliaryCells.Length >= 5 &&
