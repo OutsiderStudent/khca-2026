@@ -342,9 +342,10 @@ public static partial class SignalFiles
             throw new InvalidDataException("KHCS 기종점 기록은 분기별 버스 대수를 저장할 수 없습니다. .khcm26 형식으로 저장하세요.");
         if (input.StartupLoss == 0 || input.Extension == 0)
             throw new InvalidDataException("KHCS 베타는 출발손실시간 또는 진행연장시간이 0초이면 기본값을 적용합니다. 0초로 계산하려면 자체 형식으로 저장하세요.");
-        if (input.Stages.Any(stage => stage.MinimumGreen != 0) ||
-            input.Approaches.Any(approach => approach.UpstreamSaturation.HasValue))
-            throw new InvalidDataException("최소 녹색 또는 상류 포화도 직접 입력이 포함된 5·6지 프로젝트는 자체 형식으로 저장하세요.");
+        if (input.Approaches.Any(approach => approach.UpstreamSaturation.HasValue))
+            throw new InvalidDataException("KHCS 파일에는 상류 포화도 직접 입력을 저장할 수 없습니다. .khcm26 형식으로 저장하세요.");
+        if (input.Stages.Any(stage => stage.MinimumGreen != 0))
+            throw new InvalidDataException("KHCS 파일에는 신호 최적화용 최소녹색을 저장할 수 없습니다. .khcm26 형식으로 저장하세요.");
         if (input.Approaches.Any(approach => approach.GreenArrival is double arrival && arrival != Math.Round(arrival, 3)))
             throw new InvalidDataException("5·6지 KHCS 교환 파일은 녹색신호 도착률을 0.000~1.000 범위의 소수 셋째 자리까지 보존합니다. 정밀한 원래 값은 .khcm26에 저장할 수 있습니다.");
         foreach (var leg in geometry.Legs)

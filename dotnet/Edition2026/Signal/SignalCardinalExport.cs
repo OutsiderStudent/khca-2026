@@ -68,9 +68,12 @@ public static partial class SignalFiles
         SignalAnalysis.Validate(input, requireVolume: false, allowUnassignedQueue: true, allowExchangeOnlyPlans: true);
         if (input.Approaches.Count is not (3 or 4))
             throw new InvalidDataException("KHCS 내보내기는 3지·4지 교차로와 5·6지 단독현시를 지원합니다.");
-        if (input.StartupLoss == 0 || input.Extension == 0 || input.Stages.Any(stage => stage.MinimumGreen != 0) ||
-            input.Approaches.Any(approach => approach.UpstreamSaturation.HasValue))
-            throw new InvalidDataException("상류 포화도 직접 입력과 최소 녹색은 자체 형식으로 저장하세요.");
+        if (input.StartupLoss == 0 || input.Extension == 0)
+            throw new InvalidDataException("KHCS 베타는 출발손실시간 또는 진행연장시간이 0초이면 기본값을 적용합니다. 0초로 계산하려면 자체 형식으로 저장하세요.");
+        if (input.Approaches.Any(approach => approach.UpstreamSaturation.HasValue))
+            throw new InvalidDataException("KHCS 파일에는 상류 포화도 직접 입력을 저장할 수 없습니다. .khcm26 형식으로 저장하세요.");
+        if (input.Stages.Any(stage => stage.MinimumGreen != 0))
+            throw new InvalidDataException("KHCS 파일에는 신호 최적화용 최소녹색을 저장할 수 없습니다. .khcm26 형식으로 저장하세요.");
         if (input.Approaches.Any(approach => approach.GreenArrival is double arrival && arrival != Math.Round(arrival, 3)))
             throw new InvalidDataException("KHCS 교환 파일은 녹색신호 도착률을 0.000~1.000 범위의 소수 셋째 자리까지 보존합니다. 정밀한 원래 값은 .khcm26에 저장할 수 있습니다.");
 
