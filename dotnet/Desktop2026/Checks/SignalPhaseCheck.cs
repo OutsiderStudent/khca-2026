@@ -1041,6 +1041,7 @@ internal static class SignalPhaseCheck
                 .Any(label => label.Visible && label.Text.Contains("새 분석 또는 파일 열기")), "마지막 탭을 닫은 뒤 빈 화면");
 
             workspace.WindowState = FormWindowState.Normal;
+            workspace.Location = Screen.FromControl(workspace).Bounds.Location;
             workspace.Size = new Size(1024, 740);
             context.ShowSignal();
             var signal = (SignalWindow)workspace.ActiveAnalysis!;
@@ -1173,6 +1174,17 @@ internal static class SignalPhaseCheck
                 AutoHideScroll.LayoutHost(existingEditor).Parent == originalHost;
             check(initial && advanced && reopenedAfterResize, $"기존 편람 예제 3 개선안 SB 차로 편집 · 열기 직후 {initial} · Ctrl+Tab으로 WB {advanced} · SB 복귀와 크기 변경 후 {reopenedAfterResize}");
             Save(workspace, folder, "workspace-example3-existing-sb");
+            var drawer = Descendants(workspace).OfType<RoundedButton>().Single(button => button.AccessibleName == "분석 도구 접기");
+            drawer.PerformClick();
+            workspace.SnapshotCommand("분석 실행")?.PerformClick();
+            Pump();
+            var sidebar = Descendants(workspace).OfType<ResultSidebar>().Single();
+            var resultCard = Descendants(sidebar).FirstOrDefault(control =>
+                control.AccessibleName?.Contains("서비스수준 C,", StringComparison.Ordinal) == true);
+            check(resultCard is { Visible: true }, "기존 편람 예제 3 개선안의 결과 카드에 서비스수준 C 표시");
+            if (resultCard is { Visible: true }) Save(resultCard, folder, "workspace-result-grade-c");
+            drawer.PerformClick();
+            existingPages.SelectedTab = Existing<TabPage>("lanePage");
             existingDirections.SelectedTab = existingDirections.TabPages.Cast<TabPage>().Single(page => page.Text == "NB");
             Pump();
             var geometryInputs = Descendants(existingEditor).OfType<ReferenceField>().ToArray();
