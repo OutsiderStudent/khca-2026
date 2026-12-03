@@ -8,6 +8,7 @@ internal static class PdfSheetWriter
 {
     internal static void Write(AnalysisSheet sheet, string path)
     {
+        sheet = sheet.ForPrint();
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
         var document = new SheetPdfDocument();
@@ -25,6 +26,7 @@ internal static class PdfSheetWriter
     // One page as an image (also used by the UI check to capture the PDF).
     internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110)
     {
+        sheet = sheet.ForPrint();
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
         return Draw(sheet, pages[Math.Clamp(page, 0, pages.Count - 1)], page + 1, pages.Count, fonts, dpi);
@@ -32,6 +34,7 @@ internal static class PdfSheetWriter
 
     internal static int PageCount(AnalysisSheet sheet)
     {
+        sheet = sheet.ForPrint();
         using var fonts = new SheetFonts(sheet);
         return SheetPages.Layout(sheet, fonts).Count;
     }
@@ -112,8 +115,8 @@ internal sealed class SheetFonts : IDisposable
         var family = Program.UiFontFamily ?? FontFamily.GenericSansSerif;
         Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
-        if (sheet.WideSignalReport) Scale = Math.Max(Scale, .9f);
-        TableWidth = sheet.WideSignalReport ? 733 : 733 * Scale;
+        if (sheet.SignalPrintLayout) Scale = 1;
+        TableWidth = 733 * Scale;
         Font Face(float ordinary, float report, FontStyle style) =>
             new Font(family, SignalReport ? report * Scale : ordinary, style, GraphicsUnit.Point);
         Title = Face(14, 10.5f, FontStyle.Bold);

@@ -8,6 +8,7 @@ namespace Khcm.Desktop;
 internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyList<SheetBlock> Blocks)
 {
     internal bool SignalReport { get; init; }
+    internal bool SignalPrintLayout { get; init; }
     internal string? Timestamp { get; init; }
     internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).
@@ -15,6 +16,55 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
         Blocks.OfType<SheetTable>().Select(table => table.Columns).DefaultIfEmpty(2).Max());
     internal bool WideSignalReport => SignalReport && Columns > 32;
     internal double ColumnWidth(int column) => ColumnWidths is { } widths && column <= widths.Count ? widths[column - 1] : 9.5;
+
+    internal AnalysisSheet ForPrint()
+    {
+        if (!WideSignalReport) return this;
+        var blocks = new List<SheetBlock>();
+        foreach (var block in Blocks)
+        {
+            if (block is not SheetTable table || table.Columns <= 22)
+            {
+                blocks.Add(block);
+                continue;
+            }
+            var headers = table.Placed.Where(cell => cell.Row == 0).ToArray();
+            var labelColumns = headers[0].ColumnSpan;
+            var first = labelColumns;
+            var last = first;
+            foreach (var group in headers.Skip(1))
+            {
+                var end = group.Column + group.ColumnSpan;
+                if (last > first && end - first > 18)
+                {
+                    AddPanel(first, last);
+                    first = last;
+                }
+                last = end;
+            }
+            AddPanel(first, last);
+
+            void AddPanel(int from, int to)
+            {
+                var rows = table.Placed.GroupBy(cell => cell.Row).ToDictionary(group => group.Key);
+                var panel = Enumerable.Range(0, table.RowCount).Select(row =>
+                    (IReadOnlyList<SheetCell>)(rows.GetValueOrDefault(row) ?? Enumerable.Empty<SheetPlacedCell>())
+                    .Select(cell =>
+                    {
+                        var end = cell.Column + cell.ColumnSpan;
+                        var labels = Math.Max(0, Math.Min(labelColumns, end) - cell.Column);
+                        var data = Math.Max(0, Math.Min(to, end) - Math.Max(from, cell.Column));
+                        return cell.Cell with { ColumnSpan = labels + data };
+                    }).Where(cell => cell.ColumnSpan > 0).ToArray()).ToArray();
+                var names = headers.Where(cell => cell.Column >= from && cell.Column < to).Select(cell => cell.Cell.Text);
+                blocks.Add(new SheetHeading(string.Join(" · ", names), 2));
+                blocks.Add(new SheetTable(panel, table.HeaderRows));
+            }
+        }
+        var columns = blocks.OfType<SheetTable>().Max(table => table.Columns);
+        return this with { Blocks = blocks, SignalPrintLayout = true,
+            ColumnWidths = Enumerable.Range(1, columns).Select(column => column == 1 ? 23d : 8d).ToArray() };
+    }
 }
 
 internal abstract record SheetBlock;

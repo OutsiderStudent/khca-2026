@@ -915,20 +915,25 @@ internal static class SignalPhaseCheck
             }).ToArray(),
         };
         var sheet = SignalAnalysisSheet.Build(input, SignalAnalysis.Calculate(input));
-        using var fonts = new SheetFonts(sheet);
-        var pages = SheetPages.Layout(sheet, fonts);
+        var print = sheet.ForPrint();
+        using var fonts = new SheetFonts(print);
+        var pages = SheetPages.Layout(print, fonts);
         var tables = pages.SelectMany(page => page.Items).OfType<SheetPages.TableItem>().ToArray();
-        check(sheet.WideSignalReport && pages.Count > 1 &&
+        double[] NumericCells(AnalysisSheet report) => report.Blocks.OfType<SheetTable>()
+            .SelectMany(table => table.Placed).Select(placed => placed.Cell).Where(cell => cell.IsNumber)
+            .Select(cell => Convert.ToDouble(cell.Value)).Order().ToArray();
+        check(sheet.WideSignalReport && print.Columns <= 22 && pages.Count > 1 &&
+            NumericCells(sheet).SequenceEqual(NumericCells(print)) &&
             tables.All(table => table.ColumnX[^1] <= SheetPages.PageWidth - fonts.SideMargin &&
                 table.Y + table.Height <= SheetPages.PageHeight - 57 + .01f),
-            "6지 48차로 PDF · A4 가로 영역 내에 마지막 열과 모든 표 배치");
+            "6지 48차로 PDF · 접근로별 표 분할, 결과 수치 보존 및 A4 가로 영역 안에 배치");
 
         var xlsx = Path.Combine(folder, "sheet-six-leg-wide.xlsx");
         var pdf = Path.Combine(folder, "sheet-six-leg-wide.pdf");
         AnalysisSheetExport.Write(sheet, xlsx);
         AnalysisSheetExport.Write(sheet, pdf);
         using var zip = System.IO.Compression.ZipFile.OpenRead(xlsx);
-        using var worksheet = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        using var worksheet = zip.GetEntry("xl/worksheets/sheet2.xml")!.Open();
         using var workbook = zip.GetEntry("xl/workbook.xml")!.Open();
         var xml = System.Xml.Linq.XDocument.Load(worksheet);
         var book = System.Xml.Linq.XDocument.Load(workbook);
@@ -939,8 +944,10 @@ internal static class SignalPhaseCheck
             .Select(range => (First: RowNumber(range[0]), Last: RowNumber(range[^1]))).ToArray();
         check(breaks.Length > 0 && breaks.All(row => !merges.Any(merge => merge.First <= row && merge.Last > row)) &&
             book.Descendants(ns + "definedName").Any(element => (string?)element.Attribute("name") == "_xlnm.Print_Titles") &&
-            (int?)xml.Descendants(ns + "pageSetup").Single().Attribute("scale") is > 0 and < 100,
-            "6지 48차로 Excel · 인쇄 비율, 반복 제목과 병합 셀 바깥의 페이지 나눔");
+            book.Descendants(ns + "sheet").Select(element => (string?)element.Attribute("name"))
+                .SequenceEqual(["분석결과", "인쇄용"]) &&
+            (int?)xml.Descendants(ns + "pageSetup").Single().Attribute("scale") is >= 55 and <= 100,
+            "6지 48차로 Excel · 분석결과·인쇄용 시트, 인쇄 비율, 반복 제목과 병합 셀 바깥의 페이지 나눔");
     }
 
     private static void CheckFiveLegLaneGuides(SignalWindow window, string folder, Action<bool, string> check)

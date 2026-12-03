@@ -19,14 +19,24 @@ internal static class XlsxSheetWriter
         using (var file = File.Create(temporary))
         using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
         {
-            Entry(zip, "[Content_Types].xml", ContentTypes);
+            var contentTypes = ContentTypes;
             Entry(zip, "_rels/.rels", RootRelations);
             var workbook = sheet.SignalReport ? Workbook.Replace("분석지", "분석결과") : Workbook;
+            var relations = WorkbookRelations;
             if (sheet.WideSignalReport)
-                workbook = workbook.Replace("</workbook>",
-                    """<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'분석결과'!$1:$2</definedName></definedNames></workbook>""");
+            {
+                contentTypes = contentTypes.Replace("</Types>",
+                    """<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""");
+                relations = relations.Replace("</Relationships>",
+                    """<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>""");
+                workbook = workbook.Replace("</sheets>",
+                    """<sheet name="인쇄용" sheetId="2" r:id="rId3"/></sheets>""").Replace("</workbook>",
+                    """<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="1">'인쇄용'!$1:$2</definedName></definedNames></workbook>""");
+                Entry(zip, "xl/worksheets/sheet2.xml", Worksheet(sheet.ForPrint()));
+            }
+            Entry(zip, "[Content_Types].xml", contentTypes);
             Entry(zip, "xl/workbook.xml", workbook);
-            Entry(zip, "xl/_rels/workbook.xml.rels", WorkbookRelations);
+            Entry(zip, "xl/_rels/workbook.xml.rels", relations);
             Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : Styles);
             Entry(zip, "xl/worksheets/sheet1.xml", Worksheet(sheet));
         }
@@ -85,7 +95,7 @@ internal static class XlsxSheetWriter
         var followingHeading = false;
         foreach (var block in sheet.Blocks)
         {
-            if (sheet.WideSignalReport && !followingHeading)
+            if (sheet.SignalPrintLayout && !followingHeading)
                 grid.SafeBreaks.Add(grid.Row);
             followingHeading = block is SheetHeading;
             switch (block)
@@ -142,7 +152,7 @@ internal static class XlsxSheetWriter
                             placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
                         var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
                         if (!sheet.SignalReport && lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
-                        if (sheet.WideSignalReport && !placed.Cell.IsNumber)
+                        if (sheet.SignalPrintLayout && !placed.Cell.IsNumber)
                         {
                             var characters = Enumerable.Range(placed.Column + 1, placed.ColumnSpan).Sum(sheet.ColumnWidth) - 1;
                             var wrappedLines = placed.Cell.Text.Split('\n').Sum(line =>
@@ -150,7 +160,7 @@ internal static class XlsxSheetWriter
                             grid.Height(row, Math.Min(409, 3 + 13 * wrappedLines / placed.RowSpan));
                         }
                     }
-                    if (sheet.WideSignalReport)
+                    if (sheet.SignalPrintLayout)
                         for (var row = table.HeaderRows + 1; row < table.RowCount; row++)
                             if (table.CanBreakBefore(row)) grid.SafeBreaks.Add(grid.Row + row);
                     grid.Row += table.RowCount + (sheet.SignalReport ? 0 : 1);
@@ -161,7 +171,7 @@ internal static class XlsxSheetWriter
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         xml.Append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">""");
-        xml.Append(sheet.WideSignalReport ? """<sheetPr><pageSetUpPr fitToPage="0"/></sheetPr>"""
+        xml.Append(sheet.SignalPrintLayout ? """<sheetPr><pageSetUpPr fitToPage="0"/></sheetPr>"""
             : """<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""");
         xml.Append($"""<dimension ref="A1:{Reference(Math.Max(1, grid.Row - 1), last)}"/>""");
         xml.Append("""<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>""");
@@ -214,7 +224,7 @@ internal static class XlsxSheetWriter
             xml.Append("</mergeCells>");
         }
         if (!sheet.SignalReport) xml.Append("""<printOptions horizontalCentered="1"/>""");
-        if (sheet.WideSignalReport)
+        if (sheet.SignalPrintLayout)
         {
             xml.Append("""<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
             // Excel ignores manual page breaks in fit-to-page mode. Fit the width at a fixed
