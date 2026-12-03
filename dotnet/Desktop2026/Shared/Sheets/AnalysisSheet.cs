@@ -11,7 +11,8 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     internal string? Timestamp { get; init; }
     internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).
-    internal int Columns => Math.Max(2, Blocks.OfType<SheetTable>().Select(table => table.Columns).DefaultIfEmpty(2).Max());
+    internal int Columns => Math.Max(ColumnWidths?.Count ?? 2,
+        Blocks.OfType<SheetTable>().Select(table => table.Columns).DefaultIfEmpty(2).Max());
     internal double ColumnWidth(int column) => ColumnWidths is { } widths && column <= widths.Count ? widths[column - 1] : 9.5;
 }
 
