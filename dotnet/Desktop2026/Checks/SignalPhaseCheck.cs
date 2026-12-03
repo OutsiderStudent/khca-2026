@@ -638,6 +638,19 @@ internal static class SignalPhaseCheck
                         worksheet.Descendants(ns + "t").Any(text => text.Value == "해당 없음") &&
                         worksheet.Descendants(ns + "mergeCell").Count() > 100,
                         $"분석지 {label} xlsx · 분석결과 시트, 첫 단계 시작 위치, 병합 셀 확인");
+                    if (file == "sheet-example-3-improved")
+                    {
+                        var auxiliaryCells = sheet.Blocks.OfType<SheetTable>()
+                            .SelectMany(table => table.Rows)
+                            .Where(row => row.Count > 2 && row[1].Text == "RTOG-")
+                            .Select(row => row[^1])
+                            .ToArray();
+                        Check(auxiliaryCells.Length >= 5 &&
+                            auxiliaryCells[^5] is { IsNumber: true, Text: "397.8" } &&
+                            auxiliaryCells[^4] is { IsNumber: true, Text: "0.0" } &&
+                            auxiliaryCells.TakeLast(3).All(cell => cell.Text == "해당 없음"),
+                            "우회전 부가차로 · 잠재용량과 배정 0을 표시하고 미운영 용량·포화도·지체는 해당 없음");
+                    }
                 }
                 var pdfStructure = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf));
                 var pages = PdfSheetWriter.PageCount(sheet);

@@ -185,16 +185,22 @@ internal static class SignalAnalysisSheet
             .. MovementRows((a, m) => a.Lanes.Select(l => LaneMovementValue(a, l, m, a.MovementSaturation(l, m))))], 1);
         MovementTable("○ 이동류 승용차환산 잠재 용량 cpce (승용차/시)", (a, l, m) => LaneMovementValue(a, l, m, a.LaneMovement(l, m)?.Potential));
         MovementTable("○ 이동류 승용차환산 교통량 vpce (승용차/시)", (a, l, m) => LaneMovementValue(a, l, m, a.LaneMovement(l, m)?.Demand));
-        MovementTable("○ 이동류 승용차환산 용량 cpce (승용차/시)", (a, l, m) => LaneMovementValue(a, l, m, a.LaneMovement(l, m)?.Capacity));
+        SheetCell ActiveMovementValue(Approach approach, Lane lane, Movement movement, Func<Measures, double?> read)
+        {
+            var measures = approach.LaneMovement(lane, movement);
+            return measures is { NominalOnly: true } ? Status(NotApplicable) :
+                LaneMovementValue(approach, lane, movement, measures is { } value ? read(value) : null);
+        }
+        MovementTable("○ 이동류 승용차환산 용량 cpce (승용차/시)", (a, l, m) => ActiveMovementValue(a, l, m, v => v.Capacity));
         Heading("4.2 이동류 평균균일지체 산정");
         MovementTable("○ 이동류 포화도 X", (a, l, m) =>
         {
             var v = a.LaneMovement(l, m);
-            if (v is { Capacity: 0, Demand: 0 }) return Status(NotApplicable);
+            if (v is { Capacity: 0, Demand: 0 } or { NominalOnly: true }) return Status(NotApplicable);
             return LaneMovementValue(a, l, m,
                 v?.Capacity is > 0 && v.Demand is { } demand ? demand / v.Capacity.Value : null, "0.00");
         });
-        MovementTable("○ 이동류 평균균일지체 dU (초/대)", (a, l, m) => LaneMovementValue(a, l, m, a.LaneMovement(l, m)?.Uniform));
+        MovementTable("○ 이동류 평균균일지체 dU (초/대)", (a, l, m) => ActiveMovementValue(a, l, m, v => v.Uniform));
         void DirectionByLane(string section, string item, Func<Approach, Lane, SignalTurn, SheetCell> value)
         {
             Heading(section);
@@ -348,7 +354,8 @@ internal static class SignalAnalysisSheet
     }
     private sealed record Measures(double? Green = null, double? Cycle = null, double? Demand = null,
         double? Potential = null, double? Capacity = null, double? Uniform = null, double? Delay = null,
-        double? Progression = null, double? Incremental = null, double? Queue = null, double? Flow = null);
+        double? Progression = null, double? Incremental = null, double? Queue = null, double? Flow = null,
+        bool NominalOnly = false);
 
     private sealed record Lane(int Number, SignalLane? Input, SignalLaneDemand? Allocation, SignalLaneGroup? Group)
     {
@@ -489,7 +496,7 @@ internal static class SignalAnalysisSheet
         }
 
         // The auxiliary lane beside the shared through/right lane has a nominal green supply
-        // even when no arrivals are diverted to it. Only report its potential, not an actual flow.
+        // even when no arrivals are diverted to it. Its demand is zero; it has no separate operating result.
         private Measures? NominalBypass(Lane lane)
         {
             if (!HasPhysicalAuxiliaryLane || Input.DedicatedRightSignal || Input.ProhibitRightOnRed ||
@@ -498,7 +505,7 @@ internal static class SignalAnalysisSheet
                 Input.RightTiming?.Geometry is not { } geometry || lane.Input is not { } markedLane || cycle <= 0) return null;
             var width = geometry.AuxiliaryLaneWidth ?? markedLane.Width;
             var saturation = SignalAnalysis.ThroughLaneBaseSaturation(width, Input.Grade) / 1.2;
-            return new(green, green, Potential: saturation * green / cycle, Flow: saturation);
+            return new(green, green, Demand: 0, Potential: saturation * green / cycle, Flow: saturation, NominalOnly: true);
         }
 
         internal double? Equivalent(Lane lane, Movement movement)
