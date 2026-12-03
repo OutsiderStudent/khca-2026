@@ -127,9 +127,15 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             var input = ReadInput();
             var hasGuidePaths = input.FiveLegGeometry?.GuidePaths is { Count: > 0 };
             var hasThroughQueues = input.Approaches.Any(approach => approach.Lanes.Any(lane => lane.ThroughQueue.HasValue));
+            var minimumGreens = input.Stages.Select((stage, index) => (stage.MinimumGreen, Number: index + 1))
+                .Where(phase => phase.MinimumGreen != 0)
+                .Select(phase => $"{phase.Number}현시 {F(phase.MinimumGreen)}초")
+                .ToArray();
             var omitted = new List<string>();
             if (hasGuidePaths) omitted.Add("차로별 유도선");
             if (hasThroughQueues) omitted.Add("공용차로의 직진 초기대기 관측값");
+            if (minimumGreens.Length > 0)
+                omitted.Add($"신호 최적화용 최소녹색 ({string.Join(", ", minimumGreens)})");
             if (input.AnalysisPeriod != SignalAnalysis.DefaultAnalysisPeriod) omitted.Add($"분석기간 {F(input.AnalysisPeriod)}시간 (KHCS 파일에는 항목이 없어 0.25시간으로 읽힙니다)");
             if (omitted.Count > 0 && AppMessage.Show(this,
                 $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
@@ -137,6 +143,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 != DialogResult.Yes) return;
             var exchangeInput = hasGuidePaths
                 ? input with { FiveLegGeometry = input.FiveLegGeometry! with { GuidePaths = null } } : input;
+            if (minimumGreens.Length > 0)
+                exchangeInput = exchangeInput with
+                {
+                    Stages = input.Stages.Select(stage => stage with { MinimumGreen = 0 }).ToArray(),
+                };
             if (hasThroughQueues)
                 exchangeInput = exchangeInput with
                 {
