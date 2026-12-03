@@ -45,6 +45,9 @@ public sealed record SignalApproach
     public double? UnassignedInitialQueue { get; init; }
     public double LeftRadius { get; init; }
     public int OpposingLanes { get; init; } = 2;
+    // The desktop saves the resolved count with the mode so existing files and exchange formats keep their values.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutomaticOpposingLanes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SignalKhcsOpposingLaneCounts? KhcsOpposingLaneCounts { get; init; }
     public SignalVolume UTurn { get; init; } = new();

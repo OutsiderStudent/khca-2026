@@ -155,7 +155,7 @@ internal sealed partial class SignalWindow
                 !bearings.Items.Contains(ClockLabel(leg.Clock)))
                 bearings.Items.Add(ClockLabel(leg.Clock));
             fiveRoads.Rows[fiveRoads.Rows.Add(LegLabel(leg.Id), a.Name, ClockLabel(leg.Clock), a.Phf.ToString("0.00###############"),
-                F(a.Grade), F(a.LeftRadius), a.OpposingLanes, a.RightTiming is { } crossing ? F(crossing.PedestrianGreenStart) : "",
+                F(a.Grade), F(a.LeftRadius), a.AutomaticOpposingLanes ? "" : a.OpposingLanes, a.RightTiming is { } crossing ? F(crossing.PedestrianGreenStart) : "",
                 a.RightTiming is { } pedestrian ? F(pedestrian.PedestrianGreenDuration) : "", a.GreenArrival is double arrival ? F(arrival) : "",
                 a.UpstreamSaturation is double upstream ? F(upstream) : "",
                 a.DedicatedRightSignal ? "우회전 전용신호" : a.ProhibitRightOnRed ? "적색 우회전 금지" : "적색 우회전 허용",
@@ -306,6 +306,7 @@ internal sealed partial class SignalWindow
         }
 
         fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 300 };
+        ConfigureFiveExitLanes(fiveSketch);
         fiveSketch.Crosswalk = FiveCrosswalk;
         fiveSketch.CrosswalkEditRequested += direction => Guard(() => EditFiveCrosswalk(direction));
         if (geometry.Legs.Count == 5) fiveSketch.DiagonalAddRequested += clock => Guard(() => AddFiveLegDiagonal(clock));
@@ -320,6 +321,7 @@ internal sealed partial class SignalWindow
                 MainPhaseTurns = (direction, index, turns) => LegAt(direction) is int id && LaneRows(id).ElementAtOrDefault(index) is { } lane
                     ? FiveMainLaneTurns(lane) : turns,
                 GuideDestination = (direction, turn) => fivePhaseDestinations.TryGetValue((direction, turn), out var exit) ? exit : null };
+        ConfigureFiveExitLanes(fivePhaseSketch);
         fiveCycle = Note("");
         fiveCycle.Dock = DockStyle.Top;
         fivePhases.CurrentCellChanged += (_, _) => { if (!loading) RefreshFiveLegViews(); };
@@ -493,7 +495,8 @@ internal sealed partial class SignalWindow
         {
             var edited = current.Approaches.Single(approach => approach.Direction == leg.Direction);
             return before?.Approaches.FirstOrDefault(approach => approach.Direction == leg.Direction) is { } old
-                ? old with { Name = edited.Name, Lanes = edited.Lanes, Left = edited.Left, Through = edited.Through, Right = edited.Right }
+                ? old with { Name = edited.Name, Lanes = edited.Lanes, Left = edited.Left, Through = edited.Through, Right = edited.Right,
+                    OpposingLanes = edited.OpposingLanes, AutomaticOpposingLanes = edited.AutomaticOpposingLanes }
                 : edited with { BranchDemand = null };
         }).ToArray();
         var stages = (geometry.HasExplicitProtectedPlan ? current.Stages : before?.Stages ?? current.Stages).Select(stage => stage with
@@ -522,7 +525,7 @@ internal sealed partial class SignalWindow
                     RightTiming = geometry.HasExplicitProtectedPlan ? old.RightTiming :
                         old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : approach.RightTiming,
                 }
-                : approach with { Name = label, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
+                : approach with { Name = label, AutomaticOpposingLanes = true, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
         var mainTimings = geometry.Phases.Zip(current.Stages).Where(pair => pair.First.BranchOnly == SignalThroughRoutes.None && !pair.First.RightOnly)
             .GroupBy(pair => geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction).ToDictionary(group => group.Key, group => group.First().Second);
         var stages = plan.Stages.Select(stage => mainTimings.TryGetValue(stage.Permissions[0].Direction, out var old)
@@ -576,6 +579,12 @@ internal sealed partial class SignalWindow
 
     private int FiveSketchClock(SignalDirection direction) => fiveRoads.Rows.Cast<DataGridViewRow>()
         .Select(FiveClock).First(clock => clock >= 0 && SignalFiveLegGeometry.DirectionAt(clock) == direction);
+
+    private void ConfigureFiveExitLanes(SignalPlanSketch plan)
+    {
+        plan.OppositeExitLaneOverride = direction => FiveRoadRow(direction) is { } row ? ManualOpposingLanes(row, 6) : null;
+        plan.HasExit = direction => FiveRoadRow(direction)?.Cells[20].Value is true;
+    }
 
     private Dictionary<SignalDirection, SignalTurn[]> FiveSketchGeometry()
     {
@@ -944,7 +953,8 @@ internal sealed partial class SignalWindow
             return template.Approaches.Single(a => a.Direction == original.Direction) with
             {
                 Direction = leg.Direction, Name = Cell(row, 1), Phf = Value(row, 3),
-                Grade = Value(row, 4), LeftRadius = Value(row, 5), OpposingLanes = Whole(row, 6),
+                Grade = Value(row, 4), LeftRadius = Value(row, 5), OpposingLanes = ReadOpposingLanes(row, 6, fiveSketch, leg.Direction, 1),
+                AutomaticOpposingLanes = Cell(row, 6).Length == 0,
                 RightTiming = rightGeometry is null && Cell(row, 7).Length == 0 && Cell(row, 8).Length == 0 ? null :
                     new(Value(row, 7), Value(row, 8), rightGeometry?.StorageMetres ?? 0, rightGeometry),
                 ProhibitRightOnRed = rightMode == "적색 우회전 금지",

@@ -1373,6 +1373,56 @@ internal static class SignalPhaseCheck
                 LaneInputLegendAligned(laneCount), "8차로 폭 입력에 포커스하면 도면과 입력칸만 가로 이동");
             for (var i = 7; i > 0; i--) minusLane.PerformClick();
             workspace.Size = new Size(1024, 740);
+            var fields = Descendants(laneEdit).OfType<ReferenceField>().ToArray();
+            Control LaneField(string label) => fields.Single(field => field.FullLabel == label).EditorControl;
+            var opposing = (TextBox)LaneField("대향진출로 차로 수 (차로)");
+            var auxiliaryLength = (TextBox)LaneField("우회전 부가차로 길이 (m)");
+            var channelized = (ToggleSwitch)LaneField("우회전 도류화");
+            var crosswalk = (ToggleSwitch)LaneField("횡단보도 유무");
+            var crosswalkLength = (TextBox)LaneField("횡단보도 길이 (m)");
+            SignalApproach Southbound() => ((SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!)
+                .Approaches.Single(a => a.Direction == SignalDirection.Southbound);
+            laneGrid[2, 0].Value = "직";
+            Pump();
+            check(opposing.Enabled && opposing.Text.Length == 0 && opposing.PlaceholderText == "1 (자동)" &&
+                Southbound() is { OpposingLanes: 1, AutomaticOpposingLanes: true }, "새 분석 대향진출로 차로 수 자동 추정");
+            plusLane.PerformClick();
+            laneGrid[2, 1].Value = "직";
+            Pump();
+            check(opposing.PlaceholderText == "2 (자동)" && Southbound().OpposingLanes == 2, "직진 차로를 추가하면 대향진출로 차로 수 갱신");
+            opposing.Text = "4";
+            Pump();
+            check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 4 &&
+                Southbound() is { OpposingLanes: 4, AutomaticOpposingLanes: false }, "수동 대향진출 차로 수가 도면과 계산에 우선 적용");
+            opposing.Clear();
+            Pump();
+            check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 2 &&
+                Southbound() is { OpposingLanes: 2, AutomaticOpposingLanes: true }, "수동 차로 수를 지우면 자동 계산 복귀");
+            laneGrid[2, 1].Value = "우";
+            Pump();
+            auxiliaryLength.Text = "27";
+            channelized.Checked = true;
+            Pump();
+            check(auxiliaryLength.Enabled && fields.All(field => field.FullLabel != "감속차로 길이 (m)") &&
+                drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 27 &&
+                Southbound().Drawing is { Channelized: true, DecelerationMetres: 27 },
+                "우회전 전용차로에서도 통합 길이 입력과 도류화 스위치가 도면 및 저장 자료에 반영");
+            laneGrid[2, 1].Value = "직·우";
+            Pump();
+            auxiliaryLength.Text = "35";
+            Pump();
+            check(drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 35 &&
+                Southbound().RightTiming?.Geometry?.AuxiliaryMetres == 35, "직·우 공용차로에서 통합 길이를 분석에도 적용");
+            check(!crosswalk.Checked && !crosswalkLength.Enabled, "횡단보도 없음이면 길이 입력을 비활성화");
+            crosswalk.Checked = true;
+            crosswalkLength.Text = "24";
+            Pump();
+            check(crosswalkLength.Enabled && Southbound().CrosswalkMetres == 24 &&
+                drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 24, "횡단보도 스위치와 길이가 도면에 반영");
+            crosswalk.Checked = false;
+            Pump();
+            check(!crosswalkLength.Enabled && Southbound().CrosswalkMetres == 0 &&
+                drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 0, "횡단보도를 끄면 길이와 도면 표시 제거");
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();

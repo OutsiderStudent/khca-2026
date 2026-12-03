@@ -23,8 +23,8 @@ internal sealed partial class SignalWindow
             ["녹색신호 도착률"], a => a.GreenArrival.HasValue),
         new("상류 포화도", "상류 교차로의 포화도를 알고 있고, 그 영향으로 주기마다 달라지는 수요를 반영할 때 켜세요. 0~1로 입력하며 공란이면 분석 접근로의 포화도를 사용합니다.",
             ["상류 포화도"], a => a.UpstreamSaturation.HasValue),
-        new("대향진출로 곡선반경·차로 수", "현장 좌회전 곡선반경이나 대향진출로 차로 수를 반영할 때 켜세요. 곡선반경을 0으로 두면 대향진출로 차로 수를 적용합니다.",
-            ["대향진출로 곡선반경 (m)", "대향진출로 차로 수 (차로)", "좌회전 곡선반경 (m)", "대향 차로 수 (차로)"], a => a.LeftRadius > 0 || a.OpposingLanes != 2),
+        new("좌회전 곡선반경", "조사한 좌회전 곡선반경을 반영할 때 켜세요. 반경을 0으로 두면 대향진출로 차로 수를 적용합니다.",
+            ["대향진출로 곡선반경 (m)", "좌회전 곡선반경 (m)"], a => a.LeftRadius > 0),
     ];
 
     private readonly Dictionary<string, CheckBox> specialChecks = [];
@@ -115,9 +115,8 @@ internal sealed partial class SignalWindow
                 case "상류 포화도":
                     cells.Add((traffic[10, index], ""));
                     break;
-                case "대향진출로 곡선반경·차로 수":
+                case "좌회전 곡선반경":
                     cells.Add((traffic[8, index], "0"));
-                    cells.Add((traffic[9, index], 2));
                     break;
             }
         }
@@ -147,9 +146,8 @@ internal sealed partial class SignalWindow
                     break;
                 case "녹색신호 도착률": cells.Add((row.Cells[9], "")); break;
                 case "상류 포화도": cells.Add((row.Cells[10], "")); break;
-                case "대향진출로 곡선반경·차로 수":
+                case "좌회전 곡선반경":
                     cells.Add((row.Cells[5], "0"));
-                    cells.Add((row.Cells[6], 2));
                     break;
             }
         }

@@ -9,6 +9,29 @@ internal sealed partial class SignalWindow
 {
     internal static Func<string, string?>? CrosswalkAnswer { get; set; }
     private bool loadingFile;
+    private ToggleSwitch? cardinalCrosswalkSwitch;
+
+    private static bool CrosswalkEnabled(DataGridViewCell cell) =>
+        cell.Tag is true || double.TryParse(Convert.ToString(cell.Value, CultureInfo.CurrentCulture), out var length) && length > 0;
+
+    private ToggleSwitch AddCrosswalkSwitch(FlowLayoutPanel fields, Func<DataGridViewCell?> selectedCell)
+    {
+        var toggle = new ToggleSwitch { Text = "있음", AutoSize = true, AccessibleName = "횡단보도 유무" };
+        toggle.CheckedChanged += (_, _) =>
+        {
+            if (selectedCell() is not { } cell) return;
+            cell.Tag = toggle.Checked ? true : null;
+            if (!toggle.Checked && Convert.ToString(cell.Value, CultureInfo.CurrentCulture) is { Length: > 0 })
+                cell.Value = "";
+            else Changed();
+        };
+        fields.Controls.Add(new ReferenceField("횡단보도 유무", toggle, 0)
+        {
+            Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(fields, 196), 0), Margin = new Padding(0, 0, 12, 8),
+        });
+        toggle.AccessibleName = "횡단보도 유무";
+        return toggle;
+    }
 
     private void EditCrosswalk(SignalDirection direction)
     {
@@ -21,6 +44,7 @@ internal sealed partial class SignalWindow
         var text = answer.Trim();
         if (text.Length > 0 && (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var length) || length is < 0 or > 200))
             throw new InvalidDataException("횡단보도 길이는 0~200 m로 입력하세요. 비우면 횡단보도가 없습니다.");
+        cell.Tag = null;
         cell.Value = text == "0" ? "" : text;
         Changed();
         SetStatus(text.Length == 0 || text == "0" ? $"{name} 횡단보도 지움" : $"{name} 횡단보도 {text} m");
@@ -57,7 +81,10 @@ internal sealed partial class SignalWindow
         {
             explanation = new Label
             {
-                Text = $"{approach} 갈래를 가로지르는 횡단보도 길이 (m)\n비우면 횡단보도가 없습니다. 보행신호 조사값이 없으면 이 접근로의 보행녹색(적색 우회전·유턴)을 7초 + 길이 / 보행속도로 정합니다.",
+                Text = $"{approach} 갈래를 가로지르는 횡단보도 길이 (m)\n" +
+                    "비우면 횡단보도가 없습니다.\n" +
+                    "조사한 보행신호가 없으면 보행녹색을 추정합니다.\n" +
+                    "추정 보행녹색 = 7초 + 횡단보도 길이 / 보행속도",
                 AutoSize = true, Margin = new Padding(0, 0, 0, 10),
             };
             Body.Controls.Add(explanation);
@@ -75,9 +102,9 @@ internal sealed partial class SignalWindow
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            // Wrap at the dialog's own width (a fixed 420 px wrapped mid-line at higher scaling, user report 2026-12-01).
-            explanation.MaximumSize = new Size(Math.Max(DesktopTheme.Px(this, 240), Body.ClientSize.Width - Body.Padding.Horizontal - 4), 0);
-            FitHeight(DesktopTheme.Px(this, 460));
+            var width = DesktopTheme.Px(this, 460);
+            explanation.MaximumSize = new Size(width - Body.Padding.Horizontal - Padding.Horizontal - DesktopTheme.Px(this, 8), 0);
+            FitHeight(width);
         }
 
         internal static string? Ask(IWin32Window owner, string approach, string current)
@@ -107,8 +134,9 @@ internal sealed partial class SignalWindow
         var text = answer.Trim();
         if (text.Length > 0 && (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var length) || length is < 0 or > 200))
             throw new InvalidDataException("횡단보도 길이는 0~200 m로 입력하세요. 비우면 횡단보도가 없습니다.");
+        cell.Tag = null;
         cell.Value = text == "0" ? "" : text;
-        fiveSketch.Invalidate();
+        Changed();
         SetStatus(text.Length == 0 || text == "0" ? $"{name} 횡단보도 지움" : $"{name} 횡단보도 {text} m");
     }
 

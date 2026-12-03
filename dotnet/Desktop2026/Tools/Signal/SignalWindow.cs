@@ -171,7 +171,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 SetStatus(string.Join(" · ", messages));
             }
         });
-        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(SignalExamples.FourLegBlank(lanes: false), null); }),
+        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(NewSignalInput(), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             new ToolStripSeparator(), examples, run,
             optimizeButton, exportKhcs, sheetExport, batch]);
@@ -294,7 +294,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             phaseSketch.Invalidate();
             if (!loading) RefreshPhaseBoard();
         };
-        LoadInput(SignalExamples.FourLegBlank(lanes: false), null);
+        LoadInput(NewSignalInput(), null);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 
@@ -660,13 +660,15 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     Lanes = old.Lanes.Count == 0 ? approach.Lanes : old.Lanes.Select(lane =>
                         new SignalLane(FiveLegTurn(lane.Turns), lane.Width, lane.Queue)).ToArray(),
                     Left = old.Left, Through = old.Through, Right = old.Right, Phf = old.Phf, Grade = old.Grade,
-                    LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, CrosswalkMetres = old.CrosswalkMetres,
+                    LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, AutomaticOpposingLanes = old.AutomaticOpposingLanes,
+                    CrosswalkMetres = old.CrosswalkMetres,
                     GreenArrival = old.GreenArrival, UpstreamSaturation = old.UpstreamSaturation,
                 }
                 // Legs without lanes and the new leg: one lane without a marking (user decision 2026-12-01).
                 : approach with
                 {
                     Name = legs.Contains(approach.Direction) ? SignalDrawingMap.DirectionLabel(approach.Direction) : label,
+                    AutomaticOpposingLanes = true,
                     Lanes = [new SignalLane(SignalTurn.None)],
                 }).ToArray();
         var converted = current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry };
@@ -793,9 +795,19 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private bool ChannelizedForSketch(SignalDirection direction) =>
         Cell(rightTraffic.Rows[(int)direction], RightChannelizedColumn) == Channelized;
 
-    // Entry deceleration lane: the right-turn auxiliary lane length (column 5), drawn whenever it has a length.
-    private double DecelerationForSketch(SignalDirection direction) =>
-        Math.Max(UsesDedicatedRight(direction) ? 0 : RightLength(direction, 5), RightLength(direction, DecelerationDrawingColumn));
+    // The visible field edits the applicable length. Keep legacy drawing-only lengths out of operational analysis.
+    private DataGridViewCell RightAuxiliaryLengthCell(SignalDirection direction) =>
+        rightTraffic[!UsesDedicatedRight(direction) &&
+            Geometry().GetValueOrDefault(direction)?.Contains(SignalTurn.Through | SignalTurn.Right) == true
+                ? 5 : DecelerationDrawingColumn, (int)direction];
+
+    private double DecelerationForSketch(SignalDirection direction)
+    {
+        var row = rightTraffic.Rows[(int)direction];
+        return Cell(row, 5).Length > 0 && RightAuxiliaryLengthCell(direction).ColumnIndex == 5
+            ? RightLength(direction, 5)
+            : RightLength(direction, DecelerationDrawingColumn);
+    }
 
     private double AccelerationForSketch(SignalDirection direction) => RightLength(direction, ExitAccelerationColumn);
 
@@ -819,7 +831,23 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         plan.Channelized = ChannelizedForSketch;
         plan.Deceleration = DecelerationForSketch;
         plan.Acceleration = AccelerationForSketch;
+        plan.OppositeExitLaneOverride = direction => ManualOpposingLanes(traffic.Rows[(int)direction], 9);
     }
+
+    private static int? ManualOpposingLanes(DataGridViewRow row, int column) =>
+        double.TryParse(Cell(row, column), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var value) &&
+        value is >= 1 and <= 8 && value == Math.Truncate(value) ? (int)value : null;
+
+    private static int ReadOpposingLanes(DataGridViewRow row, int column, SignalPlanSketch sketch, SignalDirection direction, int fallback)
+    {
+        if (Cell(row, column).Length == 0) return sketch.OppositeExitLaneCount(direction) ?? fallback;
+        var manual = Whole(row, column);
+        if (manual is < 1 or > 8) throw new InvalidDataException("대향진출로 차로 수를 1~8로 입력하거나 비워 두세요.");
+        return manual;
+    }
+
+    private static void ShowAutomaticOpposingLanes(TextBox box, SignalPlanSketch sketch, SignalDirection direction, int fallback) =>
+        box.PlaceholderText = sketch.OppositeExitLaneCount(direction) is int count ? $"{count} (자동)" : $"{fallback} (기본값)";
 
     private double UTurnAuxiliaryForSketch(SignalDirection direction)
     {
@@ -1117,7 +1145,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     : null,
                 Left = new(Value(row, 2), Value(row, 3), Value(row, LeftBusColumn)),
                 Through = new(Value(row, 4), Value(row, 5), Value(row, ThroughBusColumn)),
-                Phf = Value(row, 6), Grade = Value(row, 7), LeftRadius = Value(row, 8), OpposingLanes = Whole(row, 9),
+                Phf = Value(row, 6), Grade = Value(row, 7), LeftRadius = Value(row, 8), OpposingLanes = ReadOpposingLanes(row, 9, sketch, direction, 2),
+                AutomaticOpposingLanes = Cell(row, 9).Length == 0,
                 UpstreamSaturation = Cell(row, 10).Length == 0 ? null : Value(row, 10),
                 GreenArrival = Cell(row, 11).Length == 0 ? null : Value(row, 11),
             });
@@ -1180,6 +1209,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             : "";
         SetDate(surveyDate, input.SurveyDate);
         SetDate(analysisDate, input.AnalysisDate);
+    }
+
+    private static SignalInput NewSignalInput()
+    {
+        var input = SignalExamples.FourLegBlank(lanes: false);
+        return input with { Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true }).ToArray() };
     }
 
     private void LoadInput(SignalInput input, string? file)
@@ -1253,12 +1288,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             phases.Rows.Clear();
             foreach (var direction in Directions)
             {
-                var approach = input.Approaches.SingleOrDefault(a => a.Direction == direction) ?? new SignalApproach { Direction = direction };
+                var approach = input.Approaches.SingleOrDefault(a => a.Direction == direction) ?? new SignalApproach { Direction = direction, AutomaticOpposingLanes = true };
                 foreach (var lane in approach.Lanes) AddLane(direction, lane);
                 var row = traffic.Rows[(int)direction];
                 object?[] values = [approach.Name, approach.Left.Cars, approach.Left.Heavy, approach.Through.Cars, approach.Through.Heavy,
                     approach.Phf.ToString("0.00###############"), F(approach.Grade), F(approach.LeftRadius),
-                    approach.OpposingLanes, approach.UpstreamSaturation is double v ? F(v) : "",
+                    approach.AutomaticOpposingLanes ? "" : approach.OpposingLanes, approach.UpstreamSaturation is double v ? F(v) : "",
                     approach.GreenArrival is double arrival ? F(arrival) : ""];
                 for (var i = 0; i < values.Length; i++) row.Cells[i + 1].Value = values[i];
                 row.Cells[LeftModeColumn].Value = approach.CombinedLeft ? CombinedLeft : approach.PermissiveLeft ? PermissiveLeft : ProtectedLeft;
@@ -1295,6 +1330,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightRow.Cells[RightChannelizedColumn].Value = approach.Drawing?.Channelized ?? island > 0 ? Channelized : NotChannelized;
                 rightRow.Cells[ExitAccelerationColumn].Value = approach.Drawing is { AccelerationMetres: > 0 } drawn ? F(drawn.AccelerationMetres) : "";
                 rightRow.Cells[DecelerationDrawingColumn].Value = approach.Drawing is { DecelerationMetres: > 0 } slowed ? F(slowed.DecelerationMetres) : "";
+                rightRow.Cells[CrosswalkColumn].Tag = null;
                 rightRow.Cells[CrosswalkColumn].Value = approach.CrosswalkMetres > 0 ? F(approach.CrosswalkMetres) : "";
                 rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
                     approach.ProhibitRightOnRed ? NoRedRight :
