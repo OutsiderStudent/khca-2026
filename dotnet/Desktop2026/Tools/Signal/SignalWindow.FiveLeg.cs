@@ -81,7 +81,7 @@ internal sealed partial class SignalWindow
         Column(fiveRoads, "상류 포화도");
         fiveRoads.Columns[10].HeaderCell.ToolTipText = "공란이면 접근로 포화도를 사용합니다. 직접 입력값은 편람 기준 분석과 .khcm26 프로젝트에 적용됩니다.";
         ComboColumn(fiveRoads, "우회전 통행 방법", [FiveRedRight, RedRightWithoutCrosswalk, NoRedRight, DedicatedRight]);
-        Column(fiveRoads, "KHCS 우회전 녹색 (초)");
+        Column(fiveRoads, RightSignalGreenLabel);
         fiveRoads.Columns[^1].HeaderCell.ToolTipText = "전용신호에 저장된 KHCS 녹색시간입니다. 공란이면 해당 접근로의 현시 녹색을 사용합니다.";
         Column(fiveRoads, "우회전 대기공간 (m)");
         Column(fiveRoads, "교통섬 대기공간 (m)");
@@ -155,7 +155,7 @@ internal sealed partial class SignalWindow
             if (!CompassClocks.Contains(leg.Clock) && fiveRoads.Columns[2] is DataGridViewComboBoxColumn bearings &&
                 !bearings.Items.Contains(ClockLabel(leg.Clock)))
                 bearings.Items.Add(ClockLabel(leg.Clock));
-            fiveRoads.Rows[fiveRoads.Rows.Add(LegLabel(leg.Id), a.Name, ClockLabel(leg.Clock), a.Phf.ToString("0.00###############"),
+            var road = fiveRoads.Rows[fiveRoads.Rows.Add(LegLabel(leg.Id), a.Name, ClockLabel(leg.Clock), a.Phf.ToString("0.00###############"),
                 F(a.Grade), F(a.LeftRadius), a.AutomaticOpposingLanes ? "" : a.OpposingLanes,
                 a.RightTiming is { NoPedestrianConflict: false } crossing ? F(crossing.PedestrianGreenStart) : "",
                 a.RightTiming is { NoPedestrianConflict: false } pedestrian ? F(pedestrian.PedestrianGreenDuration) : "",
@@ -169,7 +169,9 @@ internal sealed partial class SignalWindow
                 rightGeometry is { IslandMetres: > 0 } || a.KhcsExclusiveRightStorage is { HasIsland: true },
                 rightGeometry?.AuxiliaryLaneMetres, rightGeometry?.AuxiliaryLaneWidth,
                 rightGeometry?.AuxiliaryLaneMetres is null ? null : rightGeometry.AuxiliaryInitialQueue, leg.HasEntry, leg.HasExit,
-                a.CrosswalkMetres > 0 ? F(a.CrosswalkMetres) : "")].Tag = leg.Id;
+                a.CrosswalkMetres > 0 ? F(a.CrosswalkMetres) : "")];
+            road.Tag = leg.Id;
+            road.Cells[FiveCrosswalkColumn].Tag = a.CrosswalkSignalized;
             fiveVolumes.Rows[fiveVolumes.Rows.Add(LegLabel(leg.Id), a.Left.Cars, a.Left.Heavy, a.Through.Cars, a.Through.Heavy,
                 a.Right.Cars, a.Right.Heavy, a.BranchDemand is not null,
                 a.BranchDemand?.Left.Cars ?? 0, a.BranchDemand?.Left.Heavy ?? 0,
@@ -312,6 +314,7 @@ internal sealed partial class SignalWindow
         fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 300 };
         ConfigureFiveExitLanes(fiveSketch);
         fiveSketch.Crosswalk = FiveCrosswalk;
+        fiveSketch.HasCrosswalk = HasFiveCrosswalk;
         fiveSketch.CrosswalkEditRequested += direction => Guard(() => EditFiveCrosswalk(direction));
         if (geometry.Legs.Count == 5) fiveSketch.DiagonalAddRequested += clock => Guard(() => AddFiveLegDiagonal(clock));
         fiveSketch.ApproachRemoveRequested += direction => Guard(() => RemoveFiveLegApproach(direction));
@@ -935,10 +938,12 @@ internal sealed partial class SignalWindow
                 throw new InvalidDataException($"{LegLabel(leg.Id)}에서 분기별 분석을 선택하세요.");
             var rightMode = Cell(row, FiveRightModeColumn);
             var dedicatedRight = rightMode == DedicatedRight;
-            var noPedestrianConflict = rightMode == RedRightWithoutCrosswalk;
+            var crosswalkSignalized = row.Cells[FiveCrosswalkColumn].Tag as bool?;
+            var noPedestrianConflict = rightMode == RedRightWithoutCrosswalk ||
+                (crosswalkSignalized == false && rightMode == FiveRedRight);
             var crosswalk = Cell(row, FiveCrosswalkColumn).Length == 0 ? 0 : Value(row, FiveCrosswalkColumn);
-            if (noPedestrianConflict && crosswalk > 0)
-                throw new InvalidDataException($"{LegLabel(leg.Id)}에 횡단보도가 있습니다. 우회전 통행 방법과 보행녹색을 확인하세요.");
+            if (noPedestrianConflict && (crosswalkSignalized == true || (crosswalkSignalized != false && crosswalk > 0)))
+                throw new InvalidDataException($"{LegLabel(leg.Id)}의 우회전 통행 방법과 보행신호 설정을 확인하세요.");
             var rightStorage = Cell(row, 13).Length == 0 ? 0 : Value(row, 13);
             var islandStorage = Cell(row, 14).Length == 0 ? 0 : Value(row, 14);
             var hasIsland = row.Cells[15].Value is true;
@@ -977,7 +982,7 @@ internal sealed partial class SignalWindow
                 UnassignedInitialQueue = RemainingQueue(original.Direction, laneInput),
                 Lanes = laneInput, Left = Demand(1, 12), Through = Demand(3, 13), Right = Demand(5, 14),
                 BranchDemand = analyzeBranches ? new(branchLeft, branchRight) : null,
-                CrosswalkMetres = crosswalk,
+                CrosswalkMetres = crosswalk, CrosswalkSignalized = crosswalkSignalized,
             };
         }).ToArray();
         var assigned = fivePhases.Rows.Cast<DataGridViewRow>().Select(row => legs.SingleOrDefault(leg => LegLabel(leg.Id) == Cell(row, 1))

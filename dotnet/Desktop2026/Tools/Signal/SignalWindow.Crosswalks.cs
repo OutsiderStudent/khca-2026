@@ -9,32 +9,65 @@ internal sealed partial class SignalWindow
 {
     internal static Func<string, string?>? CrosswalkAnswer { get; set; }
     private bool loadingFile;
-    private ToggleSwitch? cardinalCrosswalkSwitch;
+    private CrosswalkControls? cardinalCrosswalkSwitch;
 
     private bool CanEditSignalField(string label, double crosswalkMetres) => SpecialAllows(label) ||
         crosswalkMetres <= 0 && label is "우회전 보행녹색 시작 (초)" or "우회전 보행녹색 지속시간 (초)" or
-            "보행녹색 시작 (초)" or "보행녹색 지속시간 (초)" or "우회전 운영" or "우회전 통행 방법";
+            "우회전 운영" or "우회전 통행 방법";
 
     private static bool CrosswalkEnabled(DataGridViewCell cell) =>
-        cell.Tag is true || double.TryParse(Convert.ToString(cell.Value, CultureInfo.CurrentCulture), out var length) && length > 0;
+        cell.Tag is bool || double.TryParse(Convert.ToString(cell.Value, CultureInfo.CurrentCulture), out var length) && length > 0;
 
-    private ToggleSwitch AddCrosswalkSwitch(FlowLayoutPanel fields, Func<DataGridViewCell?> selectedCell)
+    private sealed record CrosswalkControls(ToggleSwitch Present, ToggleSwitch Signal, Label Timing);
+
+    private CrosswalkControls AddCrosswalkSwitch(FlowLayoutPanel fields, Func<DataGridViewCell?> selectedCell)
     {
-        var toggle = new ToggleSwitch { Text = "있음", AutoSize = true, AccessibleName = "횡단보도 유무" };
-        toggle.CheckedChanged += (_, _) =>
+        ToggleSwitch AddToggle(string label, string text)
         {
-            if (selectedCell() is not { } cell) return;
-            SetCrosswalk(cell, toggle.Checked, toggle.Checked ? Cell(cell.OwningRow!, cell.ColumnIndex) : "");
-        };
-        fields.Controls.Add(new ReferenceField("횡단보도 유무", toggle, 0)
+            var toggle = new ToggleSwitch { Text = text, AutoSize = true };
+            fields.Controls.Add(new ReferenceField(label, toggle, 0)
+            {
+                Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(fields, 196), 0), Margin = new Padding(0, 0, 12, 8),
+            });
+            toggle.AccessibleName = label;
+            return toggle;
+        }
+
+        var present = AddToggle("횡단보도 유무", "있음");
+        var signal = AddToggle("횡단보도 보행신호", "신호 있음");
+        var timing = new Label { AutoSize = true };
+        fields.Controls.Add(new ReferenceField("보행녹색", timing, 0)
         {
             Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(fields, 196), 0), Margin = new Padding(0, 0, 12, 8),
         });
-        toggle.AccessibleName = "횡단보도 유무";
-        return toggle;
+        present.CheckedChanged += (_, _) =>
+        {
+            if (selectedCell() is not { } cell) return;
+            SetCrosswalk(cell, present.Checked ? true : null, present.Checked ? Cell(cell.OwningRow!, cell.ColumnIndex) : "");
+        };
+        signal.CheckedChanged += (_, _) =>
+        {
+            if (selectedCell() is not { } cell || !CrosswalkEnabled(cell)) return;
+            SetCrosswalk(cell, signal.Checked, Cell(cell.OwningRow!, cell.ColumnIndex));
+        };
+        return new(present, signal, timing);
     }
 
-    private void SetCrosswalk(DataGridViewCell cell, bool exists, string length)
+    private void RefreshCrosswalk(CrosswalkControls controls, DataGridViewCell cell)
+    {
+        controls.Present.Checked = CrosswalkEnabled(cell);
+        controls.Signal.Enabled = controls.Present.Checked;
+        controls.Signal.Checked = controls.Present.Checked && cell.Tag is not false;
+        var row = cell.OwningRow!;
+        var cardinal = row.DataGridView == rightTraffic;
+        var start = Cell(row, cardinal ? 3 : 7);
+        var duration = Cell(row, cardinal ? 4 : 8);
+        var source = specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked == true ? "조사값" : "자동 추정";
+        controls.Timing.Text = cell.Tag is false ? "무신호" : duration.Length == 0 ? "—" :
+            $"{source} · {start}초 시작 · {duration}초 지속";
+    }
+
+    private void SetCrosswalk(DataGridViewCell cell, bool? signalized, string length)
     {
         var right = cell.OwningRow!;
         var cardinal = right.DataGridView == rightTraffic;
@@ -44,17 +77,25 @@ internal sealed partial class SignalWindow
         loading = true;
         try
         {
-            cell.Tag = exists ? true : null;
+            cell.Tag = signalized;
             cell.Value = length;
             var mode = modeCell.Value as string;
-            if (exists && mode == RedRightWithoutCrosswalk)
+            if (signalized == true && mode == RedRightWithoutCrosswalk)
                 modeCell.Value = normal;
-            else if (!exists && mode == normal)
+            else if (signalized != true && mode == normal)
                 modeCell.Value = RedRightWithoutCrosswalk;
-            if (!exists)
+            if (signalized != true)
             {
                 right.Cells[cardinal ? 3 : 7].Value = "";
                 right.Cells[cardinal ? 4 : 8].Value = "";
+                if (cardinal)
+                {
+                    var uTurn = uTurnTraffic.Rows[right.Index];
+                    if (Cell(uTurn, UTurnModeColumn) is UTurnPedestrianGreen or UTurnBothGreens)
+                        uTurn.Cells[UTurnModeColumn].Value = UTurnLeftGreen;
+                    uTurn.Cells[4].Value = "";
+                    uTurn.Cells[5].Value = "";
+                }
             }
         }
         finally { loading = before; }
@@ -78,7 +119,7 @@ internal sealed partial class SignalWindow
         if (text.Length > 0 && (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out length) ||
             !double.IsFinite(length) || length is < 0 or > 200))
             throw new InvalidDataException("횡단보도 길이는 0~200 m로 입력하세요. 비우면 횡단보도가 없습니다.");
-        SetCrosswalk(cell, length > 0, length > 0 ? text : "");
+        SetCrosswalk(cell, length > 0 ? (cell.Tag as bool? ?? true) : null, length > 0 ? text : "");
         SetStatus(length == 0 ? $"{name} 횡단보도 지움" : $"{name} 횡단보도 {text} m");
     }
 
@@ -94,7 +135,7 @@ internal sealed partial class SignalWindow
         {
             // The approach's own crosswalk (편람 표 8-10): right turns on red avoid its 보행녹색, U-turns on red use it.
             var length = RightLength(direction, CrosswalkColumn);
-            if (length <= 0) continue;
+            if (length <= 0 || rightTraffic[CrosswalkColumn, (int)direction].Tag is false) continue;
             var estimate = SignalCrosswalk.EstimatedGreen(stages, direction, length, speed, yieldingLeft: (stage, origin) =>
                 LeftMode(origin) == PermissiveLeft || LeftMode(origin) == CombinedLeft && stage.For(origin).HasFlag(SignalTurn.Through));
             var start = estimate is { } green ? F(green.Start) : "";
@@ -159,6 +200,9 @@ internal sealed partial class SignalWindow
         double.TryParse(Cell(row, FiveCrosswalkColumn), NumberStyles.Float, CultureInfo.CurrentCulture, out var length) &&
         double.IsFinite(length) && length > 0 ? length : 0;
 
+    private bool HasFiveCrosswalk(SignalDirection direction) =>
+        FiveRoadRow(direction) is { } row && CrosswalkEnabled(row.Cells[FiveCrosswalkColumn]);
+
     private void EditFiveCrosswalk(SignalDirection direction)
     {
         if (FiveRoadRow(direction) is not { } row) return;
@@ -183,7 +227,7 @@ internal sealed partial class SignalWindow
             foreach (var approach in input.Approaches)
             {
                 var direction = approach.Direction;
-                if (FiveRoadRow(direction) is not { } row ||
+                if (approach.CrosswalkSignalized == false || FiveRoadRow(direction) is not { } row ||
                     SignalCrosswalk.EstimatedGreen(input.Stages, direction, approach.CrosswalkMetres, speed,
                         SignalCrosswalk.CrossingPredicate(input, direction),
                         useFirstRedFallback: input.FiveLegGeometry?.HasExplicitProtectedPlan != true) is not { } green)

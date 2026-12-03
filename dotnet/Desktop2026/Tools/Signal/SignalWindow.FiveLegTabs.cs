@@ -108,7 +108,7 @@ internal sealed partial class SignalWindow
                 syncingFive = true;
                 try
                 {
-                    hasCrosswalk.Checked = LegRow(fiveRoads, id) is { } road && CrosswalkEnabled(road.Cells[FiveCrosswalkColumn]);
+                    if (LegRow(fiveRoads, id) is { } road) RefreshCrosswalk(hasCrosswalk, road.Cells[FiveCrosswalkColumn]);
                 }
                 finally { syncingFive = false; }
                 RefreshFiveFields(id, lanePage: true);
@@ -169,7 +169,7 @@ internal sealed partial class SignalWindow
         BindFive(operation, "우회전 통행 방법", () => fiveRoads, 11, false);
         BindFive(operation, "우회전 보행녹색 시작 (초)", () => fiveRoads, 7, false);
         BindFive(operation, "우회전 보행녹색 지속시간 (초)", () => fiveRoads, 8, false);
-        BindFive(operation, "KHCS 우회전 녹색 (초)", () => fiveRoads, 12, false);
+        BindFive(operation, RightSignalGreenLabel, () => fiveRoads, 12, false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
         foreach (var note in traffic.OfType<Label>()) trafficEditor.Controls.Add(WrappedNote(note.Text));
         foreach (var leg in order.Where(leg => leg.HasEntry))
@@ -204,6 +204,7 @@ internal sealed partial class SignalWindow
         var trafficPlan = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock)
         {
             Crosswalk = FiveCrosswalk,
+            HasCrosswalk = HasFiveCrosswalk,
             SelectedTrafficMovement = () => FiveTrafficMovement(matrix),
         };
         ConfigureFiveExitLanes(trafficPlan);
@@ -272,7 +273,15 @@ internal sealed partial class SignalWindow
             {
                 if (LegRow(grid(), id) is not { } row) continue;
                 var cell = row.Cells[column];
-                host.Visible = grid().Columns[column].Visible;
+                var shown = grid().Columns[column].Visible;
+                if (!lanePage && grid() == fiveRoads)
+                {
+                    var mode = Cell(row, FiveRightModeColumn);
+                    if (column is 7 or 8)
+                        shown &= row.Cells[FiveCrosswalkColumn].Tag is not false && mode is not (RedRightWithoutCrosswalk or DedicatedRight);
+                    if (label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
+                }
+                host.Visible = shown;
                 var clock = FiveClock(LegRow(fiveRoads, id)!);
                 var crosswalk = clock >= 0 ? FiveCrosswalk(SignalFiveLegGeometry.DirectionAt(clock)) : 0;
                 editor.Enabled = !cell.ReadOnly && CanEditSignalField(label, crosswalk);
@@ -297,6 +306,12 @@ internal sealed partial class SignalWindow
                     default:
                         var value = cell.Value?.ToString() ?? "";
                         if (editor.Text != value) editor.Text = value;
+                        if (label == RightSignalGreenLabel && shown && editor is TextBox rightGreen)
+                        {
+                            var green = fivePhases.Rows.Cast<DataGridViewRow>().Sum(phase =>
+                                FivePhaseTurns(phase, row).HasFlag(SignalTurn.Right) && TryTime(phase, 2, out var seconds) ? seconds : 0);
+                            rightGreen.PlaceholderText = $"현시 {F(green)}";
+                        }
                         if (label == "대향진출로 차로 수 (차로)" && editor is TextBox box && clock >= 0)
                             ShowAutomaticOpposingLanes(box, fiveSketch, SignalFiveLegGeometry.DirectionAt(clock), 1);
                         break;

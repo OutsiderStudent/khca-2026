@@ -94,9 +94,10 @@ internal static class SignalRightTurn
             throw Error("도류화 대기공간은 0 이상의 길이(m)를 입력하세요.");
         if (timing.NoPedestrianConflict)
         {
-            if (approach.CrosswalkMetres > 0 || timing.PedestrianGreenDuration != 0)
-                throw Error("횡단보도 없음과 보행신호·횡단보도 길이를 함께 입력할 수 없습니다.");
-            // Without a conflicting crossing there is one continuous red window.
+            if (approach.CrosswalkSignalized == true ||
+                (approach.CrosswalkMetres > 0 && approach.CrosswalkSignalized != false) || timing.PedestrianGreenDuration != 0)
+                throw Error("보행녹색 차단이 없는 우회전과 신호 횡단보도를 함께 지정할 수 없습니다.");
+            // Without a pedestrian signal the model uses one continuous red window.
             var greenWithoutCrosswalk = starts.Length > 0
                 ? SignalAnalysis.EffectiveGreen(input, direction, SignalTurn.Through) : 0;
             return new(0, Math.Max(0, cycle - greenWithoutCrosswalk), greenWithoutCrosswalk, 0);

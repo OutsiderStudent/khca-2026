@@ -40,7 +40,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private const string Channelized = "도류화";
     private const string NotChannelized = "없음";
     private const string RedRight = "적색 우회전";
-    private const string RedRightWithoutCrosswalk = "횡단보도 없음 · 적색 우회전";
+    private const string RedRightWithoutCrosswalk = "보행녹색 차단 없음 · 적색 우회전";
+    private const string RightSignalGreenLabel = "우회전 전용신호 녹색 (초)";
     private const string NoRedRight = "적색 우회전 금지";
     private const string DedicatedRight = "전용신호";
     private const int UTurnModeColumn = 3;
@@ -128,6 +129,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             var hasThroughQueues = input.Approaches.Any(approach => approach.Lanes.Any(lane => lane.ThroughQueue.HasValue));
             var omitted = new List<string>();
             if (hasGuidePaths) omitted.Add("차로별 유도선");
+            if (input.Approaches.Any(approach => approach.CrosswalkSignalized.HasValue))
+                omitted.Add("횡단보도 유무·보행신호 토글");
             if (hasThroughQueues) omitted.Add("공용차로의 직진 초기대기 관측값");
             if (input.AnalysisPeriod != SignalAnalysis.DefaultAnalysisPeriod) omitted.Add($"분석기간 {F(input.AnalysisPeriod)}시간 (KHCS 파일에는 항목이 없어 0.25시간으로 읽힙니다)");
             if (omitted.Count > 0 && AppMessage.Show(this,
@@ -487,7 +490,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         Column(rightTraffic, "우회전 버스");
         rightTraffic.Columns[RightBusColumn].DisplayIndex = rightTraffic.Columns[2].DisplayIndex + 1;
         Column(rightTraffic, "교통섬 대기공간 (m)");
-        Column(rightTraffic, "KHCS 우회전 녹색 (초)");
+        Column(rightTraffic, RightSignalGreenLabel);
         rightTraffic.Columns[KhcsRightGreenColumn].HeaderCell.ToolTipText =
             "KHCS 파일 교환용 값입니다. 공란이면 현시의 우회전 녹색을 사용합니다.";
         Column(rightTraffic, "부가차로 초기대기 (대)");
@@ -662,7 +665,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                         new SignalLane(FiveLegTurn(lane.Turns), lane.Width, lane.Queue)).ToArray(),
                     Left = old.Left, Through = old.Through, Right = old.Right, Phf = old.Phf, Grade = old.Grade,
                     LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, AutomaticOpposingLanes = old.AutomaticOpposingLanes,
-                    CrosswalkMetres = old.CrosswalkMetres,
+                    CrosswalkMetres = old.CrosswalkMetres, CrosswalkSignalized = old.CrosswalkSignalized,
                     GreenArrival = old.GreenArrival, UpstreamSaturation = old.UpstreamSaturation,
                 }
                 // Legs without lanes and the new leg: one lane without a marking (user decision 2026-12-01).
@@ -830,6 +833,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private void ConfigureSketch(SignalPlanSketch plan, bool editCrosswalk = true)
     {
         plan.Crosswalk = CrosswalkForSketch;
+        plan.HasCrosswalk = direction => CrosswalkEnabled(rightTraffic[CrosswalkColumn, (int)direction]);
         if (editCrosswalk) plan.CrosswalkEditRequested += direction => Guard(() => EditCrosswalk(direction));
         plan.Channelized = ChannelizedForSketch;
         plan.Deceleration = DecelerationForSketch;
@@ -1095,9 +1099,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             SignalRightTiming? timing = null;
             var dedicated = usesRight && UsesDedicatedRight(direction);
             var prohibitRightOnRed = usesRight && Cell(rightRow, RightModeColumn) == NoRedRight;
-            var noPedestrianConflict = usesRight && Cell(rightRow, RightModeColumn) == RedRightWithoutCrosswalk;
-            if (noPedestrianConflict && RightLength(direction, CrosswalkColumn) > 0)
-                throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(direction)}에 횡단보도가 있습니다. 우회전 운영과 보행녹색을 확인하세요.");
+            var crosswalkSignalized = rightRow.Cells[CrosswalkColumn].Tag as bool?;
+            var noPedestrianConflict = usesRight && !dedicated && !prohibitRightOnRed &&
+                (crosswalkSignalized == false || Cell(rightRow, RightModeColumn) == RedRightWithoutCrosswalk);
+            if (noPedestrianConflict && (crosswalkSignalized == true ||
+                (crosswalkSignalized != false && RightLength(direction, CrosswalkColumn) > 0)))
+                throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(direction)}의 우회전 운영과 보행신호 설정을 확인하세요.");
             var hasCrosswalk = !noPedestrianConflict && (Cell(rightRow, 3).Length > 0 || Cell(rightRow, 4).Length > 0);
             if (usesRight && !dedicated && (hasCrosswalk || prohibitRightOnRed || noPedestrianConflict))
             {
@@ -1129,7 +1136,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             approaches.Add(new()
             {
                 Drawing = DrawingFor(direction),
-                CrosswalkMetres = RightLength(direction, CrosswalkColumn),
+                CrosswalkMetres = RightLength(direction, CrosswalkColumn), CrosswalkSignalized = crosswalkSignalized,
                 Direction = direction, Name = Cell(row, 1), Lanes = approachLanes, Right = right, RightTiming = timing, DedicatedRightSignal = dedicated,
                 ProhibitRightOnRed = prohibitRightOnRed,
                 KhcsRightSignalGreen = dedicated && Cell(rightRow, KhcsRightGreenColumn).Length > 0 ? Value(rightRow, KhcsRightGreenColumn) : null,
@@ -1337,7 +1344,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightRow.Cells[RightChannelizedColumn].Value = approach.Drawing?.Channelized ?? island > 0 ? Channelized : NotChannelized;
                 rightRow.Cells[ExitAccelerationColumn].Value = approach.Drawing is { AccelerationMetres: > 0 } drawn ? F(drawn.AccelerationMetres) : "";
                 rightRow.Cells[DecelerationDrawingColumn].Value = approach.Drawing is { DecelerationMetres: > 0 } slowed ? F(slowed.DecelerationMetres) : "";
-                rightRow.Cells[CrosswalkColumn].Tag = null;
+                rightRow.Cells[CrosswalkColumn].Tag = approach.CrosswalkSignalized;
                 rightRow.Cells[CrosswalkColumn].Value = approach.CrosswalkMetres > 0 ? F(approach.CrosswalkMetres) : "";
                 rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
                     approach.ProhibitRightOnRed ? NoRedRight :
@@ -1427,6 +1434,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             (row, column) => CalculationDialog.Show(this, ApproachExplanation(result.Approaches[row], column)));
         if (SignalAnalysis.HasSplitProtectedGreen(input))
             resultLayout.Controls.Add(Note("분리 보호녹색은 구간마다 출발손실과 진입연장을 적용하고 각 적색의 대기를 반영합니다. KHCS 베타와 용량·지체가 다를 수 있습니다."));
+        if (SignalAnalysis.UsesUnequalSharedLaneGreens(input))
+            resultLayout.Controls.Add(Note("좌·직 공용차로의 녹색이 다르면 KHCS 방식으로 좌회전·직진 교통량을 배분하고 각 이동의 녹색시간을 적용합니다. 표 8-37의 동시현시 조건을 확장한 계산입니다."));
+        if (SignalAnalysis.UsesRightDelayBySignal(input))
+            resultLayout.Controls.Add(Note("보행녹색으로 차단되지 않는 우회전 전용차로는 녹색·적색 이동류별로 지체를 산정합니다. 무신호 횡단보도의 보행자 양보 대기는 별도로 반영하지 않습니다."));
         if (SignalAnalysis.HasSplitSharedArrival(input))
             resultLayout.Controls.Add(Note("분리된 공통 녹색에서 좌회전과 직진에 같은 도착률을 적용하고, 표시 녹색과 그 밖의 시간에 각각 일정한 간격으로 도착하는 것으로 계산합니다."));
         else if (SignalAnalysis.HasSplitThroughArrival(input))
@@ -2580,7 +2591,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             return $"{label} 우회전에 적용할 보행녹색 정보가 없습니다.\n" +
                 $"• 횡단보도가 있으면 접근로·차로 → {label} → 횡단보도에서 길이를 입력해 자동 추정하세요.\n" +
                 $"• 조사한 시간이 있으면 교통량·기타 → {label} → 신호 운영에서 우회전 보행녹색 시작과 지속시간을 입력하세요.\n" +
-                $"• 횡단보도가 없으면 같은 신호 운영의 ‘{(fiveLegTemplate is null ? "우회전 운영" : "우회전 통행 방법")}’을 ‘횡단보도 없음 · 적색 우회전’으로 지정하세요.";
+                $"• 횡단보도에 신호가 없으면 접근로·차로에서 보행신호를 끄세요. 횡단보도가 없으면 신호 운영에서 ‘{RedRightWithoutCrosswalk}’을 지정하세요.";
         var enable = !CanEditSignalField("우회전 보행녹색 시작 (초)", crosswalk)
             ? "\n먼저 기본 정보 → 특수 입력에서 ‘보행녹색 시작·지속시간 (우회전·유턴)’을 켜세요." : "";
         return $"{message}\n교통량·기타 → {label} → 신호 운영에서 ‘우회전 보행녹색 시작’과 ‘우회전 보행녹색 지속시간’을 입력하세요.{enable}";
@@ -2622,8 +2633,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     {
         if (SignalAnalysis.HasRightOnRedWithSeparateThroughGreens(input))
             return "적색 우회전이 있고 직진 녹색이 서로 떨어져 있어 편람 기준으로 계산할 수 없습니다. 직진 녹색을 이어지게 조정하세요.";
-        if (SignalAnalysis.HasUnequalLeftThroughGreen(input))
-            return "좌·직 공용차로의 이동별 녹색이 달라 편람 표 8-37의 적용 범위를 벗어납니다. 좌회전과 직진 녹색을 같게 조정하세요.";
+        if (SignalAnalysis.HasUnsupportedUnequalSharedLaneGreens(input))
+            return "이 차로 구성에서 이동별 녹색이 다른 좌·직 공용차로는 계산할 수 없습니다. 보호현시와 차로 구성을 확인하세요.";
         return null;
     }
 

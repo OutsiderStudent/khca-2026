@@ -691,7 +691,9 @@ internal static class SignalDedicatedRightParityChecks
             }
             comparisonCount++;
 
-            var blockingReason = manualBlockingTable ??
+            var expectedBlockingTable = manualBlockingTable == "표 8-37" && SignalAnalysis.UsesUnequalSharedLaneGreens(input) &&
+                !SignalAnalysis.HasUnsupportedUnequalSharedLaneGreens(input) ? null : manualBlockingTable;
+            var blockingReason = expectedBlockingTable ??
                 (SignalAnalysis.HasRightOnRedWithSeparateThroughGreens(input) ? "표 8-40" : null);
             if (blockingReason is not null)
             {

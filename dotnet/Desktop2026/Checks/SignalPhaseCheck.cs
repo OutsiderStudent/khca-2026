@@ -99,7 +99,7 @@ internal static class SignalPhaseCheck
             Check(warning.StartsWith("NB ", StringComparison.Ordinal) &&
                 warning.Contains("교통량·기타 → NB → 신호 운영", StringComparison.Ordinal) &&
                 warning.Contains("접근로·차로 → NB → 횡단보도", StringComparison.Ordinal) &&
-                warning.Contains("횡단보도 없음 · 적색 우회전", StringComparison.Ordinal) &&
+                warning.Contains("보행녹색 차단 없음 · 적색 우회전", StringComparison.Ordinal) &&
                 !warning.Contains("기본 정보 → 특수 입력", StringComparison.Ordinal),
                 "횡단보도 길이가 없는 NB의 보행녹색 입력 안내에 직접 입력 경로 표시");
             phases.Rows.Clear();
@@ -1470,6 +1470,13 @@ internal static class SignalPhaseCheck
             Pump();
             check(crosswalkLength.Enabled && Southbound().CrosswalkMetres == 24 &&
                 drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 24, "횡단보도 스위치와 길이가 도면에 반영");
+            var pedestrianSignal = (ToggleSwitch)LaneField("횡단보도 보행신호");
+            pedestrianSignal.Checked = false;
+            Pump();
+            check(crosswalk.Checked && crosswalkLength.Enabled &&
+                Southbound() is { CrosswalkMetres: 24, CrosswalkSignalized: false, RightTiming.NoPedestrianConflict: true } &&
+                drawing.HasCrosswalk?.Invoke(SignalDirection.Southbound) == true,
+                "무신호 횡단보도는 24m 도면을 보존하고 보행녹색 차단을 적용하지 않음");
             crosswalk.Checked = false;
             Pump();
             check(!crosswalkLength.Enabled && Southbound() is
@@ -1520,12 +1527,15 @@ internal static class SignalPhaseCheck
             Pump();
             check(phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) != true, "조건부 우회전을 다시 누르면 도면 선택 해제");
             SaveVisibleForm(workspace, folder, "workspace-phase-origin-destination");
+            signalTabs.SelectedTab = MainPage("trafficPage");
+            Pump();
+            var rightOperation = (ComboBox)Descendants(signal).OfType<ReferenceField>()
+                .Single(field => field.FullLabel == "우회전 운영").EditorControl;
+            rightOperation.SelectedItem = "적색 우회전";
             typeof(SignalWindow).GetMethod("FocusRightPedestrianInput", Private)!.Invoke(signal, [SignalDirection.Southbound]);
             Pump();
             var pedestrianStart = Descendants(signal).OfType<ReferenceField>()
                 .Single(field => field.FullLabel == "우회전 보행녹색 시작 (초)").EditorControl;
-            var rightOperation = Descendants(signal).OfType<ReferenceField>()
-                .Single(field => field.FullLabel == "우회전 운영").EditorControl;
             check(signalTabs.SelectedTab == MainPage("trafficPage") && pedestrianStart.Focused &&
                 pedestrianStart.Enabled && rightOperation.Enabled,
                 "횡단보도 길이 없이 보행녹색이 필요할 때 직접 입력과 우회전 운영을 열고 포커스");

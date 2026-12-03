@@ -332,7 +332,7 @@ public static partial class SignalFiles
         if (geometry.HasExplicitProtectedPlan)
             throw new InvalidDataException("접근로별 보호 이동을 지정한 5·6지 현시는 .khcm26 형식으로 저장하세요. KHCS 교환 형식의 지원 범위에 포함되지 않습니다.");
         if (input.Approaches.Any(approach => approach.RightTiming?.NoPedestrianConflict == true))
-            throw new InvalidDataException("횡단보도 없는 적색 우회전이 포함된 5·6지 교차로는 .khcm26 형식으로 저장하세요.");
+            throw new InvalidDataException("보행녹색 차단 없는 적색 우회전이 포함된 5·6지 교차로는 .khcm26 형식으로 저장하세요.");
         if (input.Approaches.Any(approach => approach.Lanes.Any(lane => lane.BranchQueue is not null)))
             throw new InvalidDataException("KHCS 파일은 차로별 초기대기 합계만 저장합니다. 방향별 직진 초기대기는 .khcm26으로 저장하세요.");
         CheckStructure(input);
