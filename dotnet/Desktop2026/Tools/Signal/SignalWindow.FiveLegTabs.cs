@@ -49,7 +49,7 @@ internal sealed partial class SignalWindow
         var laneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var roadFields = FieldFlow();
-        BindFive(roadFields, "접근로 이름", () => fiveRoads, 1, true);
+        BindFive(roadFields, "접근로 도로명", () => fiveRoads, 1, true);
         BindFive(roadFields, "갈래 방위", () => fiveRoads, 2, true);
         BindFive(roadFields, "진입 허용", () => fiveRoads, 19, true);
         BindFive(roadFields, "진출 허용", () => fiveRoads, 20, true);

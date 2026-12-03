@@ -431,11 +431,31 @@ internal sealed class SignalPlanSketch : Control
         if (source < 0 || GuideCurve(source, movement.Turn, outward, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
             return;
         var width = Math.Max(DesktopTheme.Px(this, 3), legs[source].Arm.LaneWidth * .23f);
-        using var outline = new Pen(SystemInformation.HighContrast ? SystemColors.Window : Color.White, width + DesktopTheme.Px(this, 2));
-        using var head = new AdjustableArrowCap(3, 4);
-        using var arrow = new Pen(SystemInformation.HighContrast ? SystemColors.Highlight : DesktopTheme.Accent, width) { CustomEndCap = head };
+        var edge = DesktopTheme.CustomColors ? Color.White : SystemColors.Window;
+        var ink = DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight;
+        using var outline = new Pen(edge, width + DesktopTheme.Px(this, 2)) { StartCap = LineCap.Round };
+        using var arrow = new Pen(ink, width) { StartCap = LineCap.Round };
         graphics.DrawBeziers(outline, curve);
         graphics.DrawBeziers(arrow, curve);
+
+        var tip = curve[^1];
+        var dx = tip.X - curve[^2].X;
+        var dy = tip.Y - curve[^2].Y;
+        var tangent = MathF.Sqrt(dx * dx + dy * dy);
+        if (tangent <= 0) return;
+        dx /= tangent;
+        dy /= tangent;
+        var length = Math.Max(DesktopTheme.Px(this, 17), width * 4.5f);
+        var half = Math.Max(DesktopTheme.Px(this, 7), width * 1.8f);
+        var tipInset = Math.Min(width, DesktopTheme.Px(this, 3));
+        tip = new PointF(tip.X + dx * tipInset, tip.Y + dy * tipInset);
+        var shoulder = new PointF(tip.X - dx * length, tip.Y - dy * length);
+        PointF[] head = [tip, new(shoulder.X - dy * half, shoulder.Y + dx * half),
+            new(shoulder.X + dy * half, shoulder.Y - dx * half)];
+        using var fill = new SolidBrush(ink);
+        using var rim = new Pen(edge, DesktopTheme.Px(this, 2)) { LineJoin = LineJoin.Round };
+        graphics.DrawPolygon(rim, head);
+        graphics.FillPolygon(fill, head);
     }
 
     // A movement's path from the stop line of the lanes that serve it to the leg it leaves by.

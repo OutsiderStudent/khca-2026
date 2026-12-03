@@ -70,7 +70,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly ToolStripButton exportKhcs = new("KHCS 파일 내보내기");
     private SignalInput? fiveLegTemplate;
     private HashSet<SignalDirection> legacyBusApproaches = [];
-    private readonly TextBox roadA = new(), roadB = new(), roadC = new();
+    private (string? A, string? B, string? C) legacyCrossRoads;
     private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new(), period = new();
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
     private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{(h + 1) % 24:00}:00").ToArray());
@@ -95,8 +95,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly ToolStripButton sheetExport = new("분석지 내보내기") { Enabled = false, ToolTipText = "분석 과정 표를 Excel(xlsx) 또는 PDF로 저장합니다." };
     private readonly ToolStripButton batch = new("일괄 분석") { ToolTipText = "폴더 안의 신호교차로 파일(.khcm26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
     private readonly SignalPlanSketch sketch, phaseSketch;
-    private readonly Panel timelineView = new() { AutoScroll = true, Dock = DockStyle.Fill, Margin = new Padding(0, 7, 0, 0) };
-    private readonly SignalTimeline timeline = new() { Dock = DockStyle.Top };
     private string? path;
     private bool loading, dirty;
     private List<string[]>? csv;
@@ -273,7 +271,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         layout.Controls.Add(bar);
         Controls.Add(layout);
 
-        foreach (var control in new[] { name, surveyor, analyst, loss, extension, period, surveyStart, surveyEnd, roadA, roadB, roadC })
+        foreach (var control in new[] { name, surveyor, analyst, loss, extension, period, surveyStart, surveyEnd })
             control.TextChanged += (_, _) => Changed();
         separateSurvey.CheckedChanged += (_, _) =>
         {
@@ -295,13 +293,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         phases.CurrentCellChanged += (_, _) =>
         {
             phaseSketch.Invalidate();
-            timeline.SelectPhase(phases.CurrentRow?.Index ?? -1);
             if (!loading) RefreshPhaseBoard();
-        };
-        timeline.PhaseSelected += index =>
-        {
-            if (phases.CurrentRow?.Index != index && phases.EndEdit())
-                phases.CurrentCell = phases[1, index];
         };
         LoadInput(SignalExamples.FourLegBlank(lanes: false), null);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
@@ -340,9 +332,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         walkingSpeed.SelectedIndex = 0;
         walkingSpeed.SelectedIndexChanged += (_, _) => Changed();
         fields.Controls.Add(new ReferenceField("보행속도", walkingSpeed, inputs.Length + 1), 2, 3);
-        fields.Controls.Add(new ReferenceField("교차로 도로 A", roadA, inputs.Length + 2), 0, 4);
-        fields.Controls.Add(new ReferenceField("교차로 도로 B", roadB, inputs.Length + 3), 1, 4);
-        fields.Controls.Add(new ReferenceField("교차로 도로 C", roadC, inputs.Length + 4), 2, 4);
         walkingSpeed.AccessibleDescription = "보행녹색 추정에 사용합니다. 7초에 횡단보도 길이를 보행속도로 나눈 시간을 더합니다.";
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
@@ -477,7 +466,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private Control BuildTraffic()
     {
         Column(traffic, "접근로", true);
-        foreach (var title in new[] { "접근로 이름", "좌 승용차", "좌 화물차", "직 승용차", "직 화물차",
+        foreach (var title in new[] { "접근로 도로명", "좌 승용차", "좌 화물차", "직 승용차", "직 화물차",
             "PHF", "경사 (%)", "좌회전 반경 (m)", "좌회전 수용 차로 수", "상류 포화도", "녹색신호 도착률" }) Column(traffic, title);
         ComboColumn(traffic, "좌회전 운영", [ProtectedLeft, PermissiveLeft, CombinedLeft]);
         traffic.Columns[LeftModeColumn].DisplayIndex = 2;
@@ -564,17 +553,16 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             Text = "카드의 시간 칸에 바로 입력 · + 현시 추가 · 카드를 끌어 순서 변경 · 오른쪽 클릭이나 휴지통으로 삭제",
             AutoSize = true, Margin = new Padding(3, 10, 3, 3), ForeColor = DesktopTheme.Muted,
         });
-        // Phase input in the order of the KHCM 2013 phase tab (SignalWindow.Phases.cs): the cards of every phase
-        // at the top, then the phase to edit with its times, then the entry → exit movement table of that phase
-        // with its plan, and the phase table with the timeline at the bottom.
+        // The phase cards edit times and the selected phase's movement table edits permissions.
+        // The grid still provides the backing cells for both editors.
+        phases.Visible = false;
+        phasePage.Controls.Add(phases);
         var cards = BuildPhaseHeader();
         actions.WrapContents = true;
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, PhaseCardStrip.HeaderHeight)));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, 220)));
-        view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         // The movement table of the selected phase, large as in 2013, with the plan of that phase beside it.
         var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -586,21 +574,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         view.Controls.Add(cards, 0, 0);
         view.Controls.Add(actions, 0, 1);
         view.Controls.Add(editor, 0, 2);
-        timelineView.Controls.Add(timeline);
-        timelineView.SizeChanged += (_, _) => FitTimeline();
-        var below = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 6, 0, 0) };
-        below.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-        below.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-        phases.Margin = new Padding(0, 7, 6, 0);
-        below.Controls.Add(phases, 0, 0);
-        below.Controls.Add(timelineView, 1, 0);
-        view.Controls.Add(below, 0, 3);
-        view.Controls.Add(Note("현시 카드, 표나 시간표에서 현시를 고르면 모두 같은 현시를 보여 줍니다. 색이 없는 시간표 구간은 차량 이동을 허용하지 않는 구간입니다."), 0, 4);
         // Short windows scroll the page instead of squeezing the movement table away.
         // A docked view does not make its page scroll by its minimum size: the page's own scroll minimum does
         // (user report 2026-12-01: short windows could not reach the cards and the movement table).
         phasePage.AutoScroll = true;
-        phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 960));
+        phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 670));
         return view;
     }
 
@@ -1014,25 +992,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
         // The cycle is shown beside the cards (user request 2026-12-01); this line only flags invalid times.
         cycle.Text = valid ? "" : "신호시간 입력 확인";
-        timeline.SetPlan(draftStages, geometry.Select(kv =>
-        {
-            var direction = kv.Key;
-            var uTurn = uTurnTraffic.Rows[(int)direction];
-            var right = rightTraffic.Rows[(int)direction];
-            var uMode = Cell(uTurn, UTurnModeColumn);
-            TryTime(uTurn, 4, out var uStart);
-            TryTime(uTurn, 5, out var uDuration);
-            var rightWindow = Cell(right, RightModeColumn) == RedRightWithoutCrosswalk && RightLength(direction, CrosswalkColumn) == 0
-                ? new SignalRightTiming(0, 0) { NoPedestrianConflict = true }
-                : Cell(right, RightModeColumn) != NoRedRight && TryTime(right, 3, out var rightStart) && TryTime(right, 4, out var rightDuration)
-                ? new SignalRightTiming(rightStart, rightDuration) : null;
-            return new TimelineApproach(direction, kv.Value.Aggregate(SignalTurn.None, (mask, turn) => mask | turn),
-                LeftMode(direction) == PermissiveLeft, LeftMode(direction) == CombinedLeft,
-                UsesDedicatedRight(direction), UsesDedicatedUTurn(direction),
-                uMode is UTurnPedestrianGreen or UTurnBothGreens ? new(uStart, uDuration, uMode == UTurnBothGreens) : null, rightWindow);
-        }).ToArray(), valid);
-        FitTimeline();
-        timeline.SelectPhase(phases.CurrentRow?.Index ?? -1);
         sketch.Invalidate();
         phaseSketch.Invalidate();
         RefreshPhaseBoard();
@@ -1065,8 +1024,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     }
 
     private string? pendingStatus;
-
-    private void FitTimeline() => timeline.Height = Math.Max(timelineView.ClientSize.Height, timeline.ContentHeight);
 
     private void Changed()
     {
@@ -1176,9 +1133,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private SignalInput ReadBasic() => new()
     {
-        CrossRoadA = string.IsNullOrWhiteSpace(roadA.Text) ? null : roadA.Text,
-        CrossRoadB = string.IsNullOrWhiteSpace(roadB.Text) ? null : roadB.Text,
-        CrossRoadC = string.IsNullOrWhiteSpace(roadC.Text) ? null : roadC.Text,
+        CrossRoadA = legacyCrossRoads.A, CrossRoadB = legacyCrossRoads.B, CrossRoadC = legacyCrossRoads.C,
         Name = name.Text, Surveyor = surveyor.Text, Analyst = analyst.Text, Hour = hour.SelectedIndex,
         SurveyWindow = separateSurvey.Checked ? new(surveyStart.Text, surveyEnd.Text) : null,
         SinglePointSurveyTime = singlePointSurveyTime,
@@ -1205,9 +1160,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private void LoadBasic(SignalInput input)
     {
         name.Text = input.Name;
-        roadA.Text = input.CrossRoadA ?? "";
-        roadB.Text = input.CrossRoadB ?? "";
-        roadC.Text = input.CrossRoadC ?? "";
+        legacyCrossRoads = (input.CrossRoadA, input.CrossRoadB, input.CrossRoadC);
         analyst.Text = input.Analyst;
         surveyor.Text = input.Surveyor;
         loss.Text = F(input.StartupLoss);

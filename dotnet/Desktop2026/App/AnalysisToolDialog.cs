@@ -57,7 +57,7 @@ internal sealed class AnalysisToolDialog : ThemedDialog
         }
     }
 
-    internal sealed class AccordionHeader : RoundedButton
+    internal sealed class AccordionHeader : AccentButton
     {
         private bool expanded;
         internal bool Expanded
@@ -87,7 +87,7 @@ internal sealed class AnalysisToolDialog : ThemedDialog
             var center = new Point(Width - DesktopTheme.Px(this, 18), Height / 2);
             var half = DesktopTheme.Px(this, 4);
             var rise = expanded ? -half : half;
-            using var pen = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.ControlText,
+            using var pen = new Pen(DesktopTheme.CustomColors ? Color.White : SystemColors.ControlText,
                 Math.Max(1.2f, DesktopTheme.Px(this, 1)));
             e.Graphics.DrawLines(pen, new Point[]
             {

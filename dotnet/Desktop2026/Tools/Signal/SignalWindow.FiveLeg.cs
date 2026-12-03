@@ -67,7 +67,7 @@ internal sealed partial class SignalWindow
             return grid;
         }
 
-        fiveRoads = InputGrid("접근로", "접근로명");
+        fiveRoads = InputGrid("접근로", "접근로 도로명");
         ComboColumn(fiveRoads, "갈래 방위", CompassClocks.Select(ClockLabel).ToArray());
         Column(fiveRoads, "PHF");
         Column(fiveRoads, "경사 (%)");

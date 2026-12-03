@@ -88,10 +88,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     private readonly ToolTip workspaceTips = new();
     private TreeNode? hovered;
     private Font? navigationBold, navigationGroup;
-    private readonly RoundedButton navigationToggle = new() { Text = "‹" };
-    private Label? navigationHeader;
-    private bool? navigationDrawerOpen;
-    private bool navigationClosed;
+    private readonly Label navigationHeader;
     private bool switching, compactNavigation;
     private int expandedNavigationWidth;
 
@@ -160,9 +157,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             navigationGroup = new Font(navigation.Font.FontFamily, Math.Max(8f, navigation.Font.SizeInPoints - 1));
         }
 
-        var header = navigationHeader = new Label
+        navigationHeader = new Label
         {
-            Text = "분석 도구", Dock = DockStyle.Fill,
+            Text = "분석 도구", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 38),
             TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0),
             Font = new Font(Font, FontStyle.Bold),
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText,
@@ -191,7 +188,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             menu.BackColor = DesktopTheme.Surface;
             menu.Renderer = new MenuRenderer();
         }
-        menu.Items.AddRange([new ToolStripLabel(Program.ProductName) { Margin = new Padding(12, 0, 10, 0), Font = header.Font,
+        menu.Items.AddRange([new ToolStripLabel(Program.ProductName) { Margin = new Padding(12, 0, 10, 0), Font = navigationHeader.Font,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText },
             fileMenu, analysisMenu, resultMenu, helpMenu]);
         BuildHelpMenu();
@@ -236,22 +233,8 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             e.Handled = e.SuppressKeyPress = true;
             select();
         };
-        navigationToggle.Dock = DockStyle.Right;
-        navigationToggle.Width = DesktopTheme.Px(this, 34);
-        navigationToggle.AccessibleName = "분석 도구 접기";
-        workspaceTips.SetToolTip(navigationToggle, navigationToggle.AccessibleName);
-        navigationToggle.Click += (_, _) =>
-        {
-            navigationDrawerOpen = navigationClosed;
-            ResizeNavigation();
-        };
-        var navigationBar = new Panel
-        {
-            Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 38),
-            Controls = { header, navigationToggle },
-        };
         layout.Panel1.Controls.Add(navigation);
-        layout.Panel1.Controls.Add(navigationBar);
+        layout.Panel1.Controls.Add(navigationHeader);
         AutoHideScroll.Attach(navigation);
         layout.Panel2.Controls.Add(content);
         layout.Panel2.Controls.Add(summaryHost);
@@ -307,6 +290,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         }
         Controls.Add(frame);
         layout.SizeChanged += (_, _) => ResizeNavigation();
+        ResizeNavigation();
         content.ClientSizeChanged += (_, _) => SizeAnalysis();
         layout.Panel2.SizeChanged += (_, _) => UpdateSidebar();
         Shown += (_, _) =>
@@ -474,28 +458,17 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
 
     private void ResizeNavigation()
     {
-        var closed = navigationDrawerOpen == false;
-        var compact = navigationDrawerOpen is null && DesktopTheme.CustomColors &&
-            layout.ClientSize.Width < DesktopTheme.Px(this, 950);
-        var narrow = closed || compact;
-        var wasNarrow = compactNavigation || navigationClosed;
-        if (narrow && !wasNarrow) expandedNavigationWidth = layout.SplitterDistance;
-        var modeChanged = closed != navigationClosed || compact != compactNavigation;
-        navigationClosed = closed;
+        var compact = DesktopTheme.CustomColors && layout.ClientSize.Width < DesktopTheme.Px(this, 950);
+        var wasCompact = compactNavigation;
+        if (compact && !wasCompact) expandedNavigationWidth = layout.SplitterDistance;
         compactNavigation = compact;
-        var minimum = DesktopTheme.Px(this, closed ? 46 : compact ? 72 : 150);
-        SetNavigationWidth(minimum, narrow ? minimum : wasNarrow ? expandedNavigationWidth : layout.SplitterDistance);
-        if (!modeChanged) return;
+        var minimum = DesktopTheme.Px(this, compact ? 72 : 150);
+        SetNavigationWidth(minimum, compact ? minimum : wasCompact ? expandedNavigationWidth : layout.SplitterDistance);
+        if (compact == wasCompact) return;
 
-        layout.IsSplitterFixed = narrow;
-        // Leave the toggle available in the collapsed rail, even at narrow window widths.
-        navigation.Visible = !closed;
-        if (navigationHeader is not null) navigationHeader.Visible = !narrow;
-        navigationToggle.Dock = narrow ? DockStyle.Fill : DockStyle.Right;
-        navigationToggle.Text = closed ? "›" : "‹";
-        navigationToggle.AccessibleName = closed ? "분석 도구 펼치기" : "분석 도구 접기";
-        workspaceTips.SetToolTip(navigationToggle, navigationToggle.AccessibleName);
-        layout.Panel1.Padding = narrow ? new Padding(DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 2), DesktopTheme.Px(this, 8))
+        layout.IsSplitterFixed = compact;
+        navigationHeader.Visible = !compact;
+        layout.Panel1.Padding = compact ? new Padding(DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 2), DesktopTheme.Px(this, 8))
             : new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
         navigation.Invalidate();
     }

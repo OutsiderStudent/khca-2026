@@ -12,8 +12,8 @@ namespace Khcm.Desktop;
 //  - an entry → exit movement table for the selected phase (2013 PhaseMovementPlan), which writes the same
 //    permission cell of the phase table; right turns and U-turns follow the choices the table already offers;
 //    "비보호 좌회전" is the approach's left-turn mode in 2026 (it applies to every phase of that approach);
-//  - the drop-down, the cards, the table, the movement table, the timeline and the plan all show the same phase;
-//  - an input error moves to its phase and cell.
+//  - the cards, movement table and plan show the same phase;
+//  - an input error moves to the matching card or movement.
 // 2013's median bus signal has no 2026 counterpart (bus volumes are entered with the lane groups).
 internal sealed partial class SignalWindow
 {
@@ -24,8 +24,6 @@ internal sealed partial class SignalWindow
         Dock = DockStyle.Fill, AutoSize = false, Margin = new Padding(8, 0, 8, 0), AccessibleName = "진입 → 진출 이동 허용",
     };
     private bool syncingPhase;
-    private static readonly string[] PhaseTimeNames = ["녹색", "황색", "전적색", "최소 녹색"];
-    private readonly TextBox[] phaseTimes = new TextBox[4];
     private readonly CheckBox permissiveMode = new() { Text = "비보호 좌회전 설정", AutoSize = true, Margin = new Padding(12, 3, 3, 3),
         AccessibleDescription = "켜면 좌회전 칸을 눌러 비보호/보호 좌회전을 바꿉니다." };
 
@@ -173,14 +171,6 @@ internal sealed partial class SignalWindow
                 for (var i = 0; i < count; i++) phasePicker.Items.Add($"{i + 1}현시");
             }
             if (phasePicker.SelectedIndex != SelectedPhase) phasePicker.SelectedIndex = SelectedPhase;
-            for (var field = 0; field < phaseTimes.Length; field++)
-            {
-                var box = phaseTimes[field];
-                if (box is null) continue;
-                box.Enabled = SelectedPhase >= 0;
-                var text = SelectedPhase >= 0 ? Convert.ToString(phases[field + 1, SelectedPhase].Value) ?? "" : "";
-                if (box.Text != text) box.Text = text;
-            }
         }
         finally { syncingPhase = false; }
         phaseCards.RefreshCards();
@@ -190,7 +180,6 @@ internal sealed partial class SignalWindow
     private PhaseCardStrip.Content PhaseCard(int index)
     {
         var row = phases.Rows[index];
-        string Time(int column) => TryTime(row, column, out var value) && value >= 0 ? F(value) : "?";
         var valid = TryTime(row, 1, out var green) && green is >= .1 and <= 600 && TryTime(row, 2, out var yellow) && yellow is >= 0 and <= 20 &&
             TryTime(row, 3, out var red) && red is >= 0 and <= 30 && TryTime(row, 4, out var minimum) && minimum >= 0 && minimum <= green;
         return new($"{index + 1}현시", (graphics, box) => DrawPhaseArrows(graphics, box, row), valid);
@@ -468,7 +457,14 @@ internal sealed partial class SignalWindow
         if (!phases.Columns[column].Visible) column = 1;
         phases.CurrentCell = phases[column, index];
         RefreshPhaseBoard();
-        phases.Focus();
+        if (column >= 5)
+        {
+            var prefix = Short((SignalDirection)(column - 5)) + " ";
+            var tile = movementTable.Controls.OfType<MovementTile>().FirstOrDefault(tile =>
+                tile.Enabled && tile.AccessibleName?.StartsWith(prefix, StringComparison.Ordinal) == true);
+            if (tile?.Focus() == true) return;
+        }
+        phaseCards.FocusTime(index, column is >= 1 and <= 4 ? column - 1 : 0);
     }
 
     private static IEnumerable<Control> DescendantsOf(Control root)
