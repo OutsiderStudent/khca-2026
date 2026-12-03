@@ -42,6 +42,14 @@ public static partial class SignalFiles
         return project.Input;
     }
 
+    public static SignalInput ReadForAnalysis(string path)
+    {
+        var input = Read(path);
+        return Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase) &&
+            input.FiveLegGeometry is { HasExplicitProtectedPlan: false } geometry && geometry.HasRecordedBranchDemand()
+            ? input with { FiveLegGeometry = geometry with { IncludeCommonRecordedBranches = true } } : input;
+    }
+
     public static void Write(string path, SignalInput input)
     {
         if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khcm26 확장자로 저장하세요.");

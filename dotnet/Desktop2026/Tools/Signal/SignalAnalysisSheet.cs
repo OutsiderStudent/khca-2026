@@ -12,7 +12,7 @@ internal static class SignalAnalysisSheet
     internal static AnalysisSheet Build(SignalInput input, SignalResult result)
     {
         var approaches = result.Approaches.OrderBy(a => ReportOrder(a.Direction))
-            .Select(a => new Approach(input.Approaches.Single(i => i.Direction == a.Direction), a, result.Cycle)).ToArray();
+            .Select(a => new Approach(input.Approaches.Single(i => i.Direction == a.Direction), a, result.Cycle, input.FiveLegGeometry is not null)).ToArray();
         var turns = approaches.Any(a => a.Input.UTurn.Total > 0 || a.Lanes.Any(l => l.Turns.HasFlag(SignalTurn.UTurn)))
             ? AllTurns : BasicTurns;
         var codes = new List<Movement>();
@@ -20,6 +20,9 @@ internal static class SignalAnalysisSheet
         if (approaches.Any(a => a.Input.PermissiveLeft || a.Input.CombinedLeft)) codes.Add(new(SignalTurn.Left, "LTPM"));
         codes.Add(new(SignalTurn.Left, "LTOG"));
         codes.Add(new(SignalTurn.Through, "THOG"));
+        foreach (var (route, code) in new[] { (SignalThroughRoutes.Left, "THLOG"), (SignalThroughRoutes.Right, "THROG") })
+            if (approaches.Any(a => a.HasMovement(new(SignalTurn.Through, code, route))))
+                codes.Add(new(SignalTurn.Through, code, route));
         if (approaches.Any(a => !a.Input.ProhibitRightOnRed && !a.Input.DedicatedRightSignal))
             codes.AddRange([new(SignalTurn.Right, "RTOR1"), new(SignalTurn.Right, "RTOR2")]);
         if (approaches.Any(a => a.HasBypass)) codes.Add(new(SignalTurn.Right, "RTOG-"));
@@ -66,7 +69,8 @@ internal static class SignalAnalysisSheet
 
         Heading("1. 일반사항", 0);
         blocks.Add(new SheetFields([
-            ("교차로명", input.Name), ("교차로도로", ""),
+            ("교차로명", input.Name), ("교차로도로", string.Join(" · ", new[] { input.CrossRoadA, input.CrossRoadB, input.CrossRoadC }
+                .Where(road => !string.IsNullOrWhiteSpace(road)))),
             ("조사원", input.Surveyor), ("조사일시", Survey(input)),
             ("분석가", input.Analyst), ("분석일시", timestamp),
             ("주기 C(초)", $"{result.Cycle:0.##}"),
@@ -136,7 +140,7 @@ internal static class SignalAnalysisSheet
                 if (turn != SignalTurn.Right || !splitRight)
                 {
                     yield return [SignalAnalysis.TurnName(turn), .. approaches.SelectMany(a =>
-                        (SheetCell[])[N(a.Input.Volume(turn).Equivalent(a.Input.Phf)), .. a.Lanes.Select(l => N(a.AllocatedDemand(l, turn)))])];
+                        (SheetCell[])[N(a.DemandTotal(turn)), .. a.Lanes.Select(l => N(a.AllocatedDemand(l, turn)))])];
                     continue;
                 }
                 yield return ["우 (RTOG)", .. approaches.SelectMany(a => (SheetCell[])[
@@ -306,7 +310,11 @@ internal static class SignalAnalysisSheet
         ? new SheetCell(Math.Round(n, format == "0" ? 0 : format.Length - 2, MidpointRounding.AwayFromZero), Format: format) : "";
     private static SheetCell Positive(double? value) => N(value is > 0 ? value : null);
 
-    private sealed record Movement(SignalTurn Turn, string Code);
+    private sealed record Movement(SignalTurn Turn, string Code, SignalThroughRoutes Route = SignalThroughRoutes.None)
+    {
+        internal bool MatchesThrough(SignalLaneGroup group) => Route != SignalThroughRoutes.None
+            ? group.ThroughRoutes == Route : group.ThroughRoutes is not (SignalThroughRoutes.Left or SignalThroughRoutes.Right);
+    }
     private sealed record Measures(double? Green = null, double? Cycle = null, double? Demand = null,
         double? Potential = null, double? Capacity = null, double? Uniform = null, double? Delay = null,
         double? Progression = null, double? Incremental = null, double? Queue = null, double? Flow = null);
@@ -323,12 +331,14 @@ internal static class SignalAnalysisSheet
     private sealed class Approach
     {
         private readonly double cycle;
+        private readonly bool multiLeg;
 
-        internal Approach(SignalApproach input, SignalApproachResult result, double cycle)
+        internal Approach(SignalApproach input, SignalApproachResult result, double cycle, bool multiLeg)
         {
             Input = input;
             Result = result;
             this.cycle = cycle;
+            this.multiLeg = multiLeg;
             var allocations = result.LaneAllocation ?? [];
             var numbers = Enumerable.Range(1, input.Lanes.Count).Concat(allocations.Select(l => l.Lane))
                 .Concat(result.Groups.SelectMany(g => g.Lanes)).Distinct().Order().ToArray();
@@ -367,6 +377,8 @@ internal static class SignalAnalysisSheet
 
         internal bool HasMovement(Movement movement)
         {
+            if (movement.Route != SignalThroughRoutes.None)
+                return SupplyRows.Any(movement.MatchesThrough);
             if (movement.Code == "RTOG-") return HasBypass && !Input.ProhibitRightOnRed && !Input.DedicatedRightSignal;
             if (movement.Code == "LTPM") return Input.PermissiveLeft || Input.CombinedLeft;
             if (movement.Code == "LTOG" && Input.PermissiveLeft && !Input.CombinedLeft) return false;
@@ -378,11 +390,20 @@ internal static class SignalAnalysisSheet
 
         internal bool Assigned(Lane lane, Movement movement) =>
             lane.Turns.HasFlag(movement.Turn) && HasMovement(movement) &&
+            (movement.Turn != SignalTurn.Through || !multiLeg ||
+                SupplyRows.Any(group => group.Lanes.Contains(lane.Number) && movement.MatchesThrough(group))) &&
             (movement.Code != "RTOG-" || lane.Number == Input.Lanes.Count || lane.Allocation?.Auxiliary == true);
 
         internal double Queue(SignalLaneGroup group) =>
             Lanes.Where(l => ReferenceEquals(l.Group, group)).Sum(l =>
                 l.Input?.Queue ?? (l.Allocation?.Auxiliary == true ? Input.RightTiming?.Geometry?.AuxiliaryInitialQueue ?? 0 : 0));
+
+        internal double DemandTotal(SignalTurn turn)
+        {
+            var values = Lanes.Where(lane => lane.Turns.HasFlag(turn)).Select(lane => AllocatedDemand(lane, turn)).ToArray();
+            return turn == SignalTurn.Through && multiLeg && values.All(value => value.HasValue)
+                ? values.Sum(value => value.GetValueOrDefault()) : Input.Volume(turn).Equivalent(Input.Phf);
+        }
 
         internal double? AllocatedDemand(Lane lane, SignalTurn turn)
         {
@@ -439,7 +460,7 @@ internal static class SignalAnalysisSheet
         internal double? Equivalent(Lane lane, Movement movement)
         {
             if (!Assigned(lane, movement)) return null;
-            if (movement.Code is "THOG") return 1;
+            if (movement.Turn == SignalTurn.Through) return 1;
             if (movement.Code is "LTOG" && lane.Input is not null)
                 return SignalAnalysis.LeftTurnEquivalent(Input, lane.Number);
             if (movement.Code == "LTPM" && lane.Input is { } left && LaneMovement(lane, movement)?.Flow is double leftFlow && leftFlow > 0)
@@ -530,11 +551,21 @@ internal static class SignalAnalysisSheet
 
         private Measures? GroupMovement(SignalLaneGroup group, Movement movement)
         {
-            if (!group.Turns.HasFlag(movement.Turn) || !HasMovement(movement)) return null;
+            if (!group.Turns.HasFlag(movement.Turn) ||
+                (movement.Turn == SignalTurn.Through && !movement.MatchesThrough(group)) || !HasMovement(movement)) return null;
             if (movement.Code == "UT")
-                return Combine((group.UTurnMovements ?? []).Where(m => m.Turn == SignalTurn.UTurn)
-                    .Select(m => new Measures(m.EffectiveGreen, m.AnalysisCycle, m.Demand, m.Capacity,
-                        m.Capacity, m.UniformDelay, m.ControlDelay)), countSingleSupply: true);
+            {
+                var windows = (group.UTurnMovements ?? []).Where(m => m.Turn == SignalTurn.UTurn).ToArray();
+                var measures = Combine(windows.Select(m => new Measures(m.EffectiveGreen, m.AnalysisCycle, m.Demand, m.Capacity,
+                    m.Capacity, m.UniformDelay, m.ControlDelay)), countSingleSupply: true);
+                return group.SharedUTurn is not { } shared ? measures : (measures ?? new()) with
+                {
+                    Green = windows.Length > 0 ? windows.Sum(window => window.EffectiveGreen) : null,
+                    Demand = shared.UTurn.Demand,
+                    Capacity = shared.UTurn.Capacity,
+                    Delay = shared.UTurn.Delay,
+                };
+            }
             if (movement.Turn == SignalTurn.Left && Result.PermissiveLeft is { } left)
             {
                 if (left.Combined is { } combined)

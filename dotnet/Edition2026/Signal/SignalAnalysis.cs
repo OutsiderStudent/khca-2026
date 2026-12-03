@@ -119,6 +119,12 @@ public sealed record SignalInput
     internal const double DefaultExtension = 2;
 
     public string Name { get; init; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CrossRoadA { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CrossRoadB { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CrossRoadC { get; init; }
     public string Surveyor { get; init; } = "";
     public string Analyst { get; init; } = "";
     public DateOnly SurveyDate { get; init; } = DateOnly.FromDateTime(DateTime.Today);
@@ -210,6 +216,7 @@ public static partial class SignalAnalysis
         if (leftRight.Count > 0) input = AsThreeMovementLane(input, leftRight);
         Validate(input);
         input.FiveLegGeometry?.ValidateManualConcurrentPhases(input);
+        input = input.FiveLegGeometry?.ApplyCommonRecordedBranches(input) ?? input;
         var result = Evaluate(input);
         result = input.FiveLegGeometry is { } geometry ? result with { ImportedMovementResults = geometry.MovementResults(input, result) } : result;
         return leftRight.Count == 0 ? result : result with
@@ -661,7 +668,7 @@ public static partial class SignalAnalysis
                     throw new InvalidDataException($"{description} 우회전 교통량을 확인하세요.");
                 if (!approach.DedicatedRightSignal)
                 {
-                    if (input.FiveLegGeometry is null && !groups.Any(g => g.HasFlag(SignalTurn.Through)))
+                    if (input.FiveLegGeometry is null && approach.ProhibitRightOnRed && !groups.Any(g => g.HasFlag(SignalTurn.Through)))
                         throw new InvalidDataException($"{description} 적색 우회전 차량에 적용할 직진 차로를 지정하세요.");
                     if (!approach.ProhibitRightOnRed && exchangeRightTiming)
                         SignalRightTurn.ValidateSeparateThroughGreens(input, approach);

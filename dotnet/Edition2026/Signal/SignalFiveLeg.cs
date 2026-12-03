@@ -69,6 +69,52 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
         _ => approach.Through,
     };
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IncludeCommonRecordedBranches { get; init; }
+
+    // A legacy file can keep TL/TR outside the aggregate T count. Pool those flows only
+    // when they are additional arrivals on exactly the same lanes and signal window.
+    internal SignalInput ApplyCommonRecordedBranches(SignalInput input)
+    {
+        if (!IncludeCommonRecordedBranches || HasExplicitProtectedPlan) return input;
+        return input with { Approaches = input.Approaches.Select(IncludeBranches).ToArray() };
+
+        SignalApproach IncludeBranches(SignalApproach approach)
+        {
+            if (approach.BranchDemand is not null) return approach;
+            var leg = Legs.Single(item => item.Direction == approach.Direction);
+            if (!leg.HasEntry) return approach;
+            var records = Movements.Where(move => move.From == leg.Id && move.Active && !IsClosedExit(move.To)).ToArray();
+            if (records.Where(move => move.Kind == "T").Sum(move => move.Cars) != approach.Through.Cars ||
+                records.Where(move => move.Kind == "T").Sum(move => move.Heavy) != approach.Through.Heavy) return approach;
+            var main = BranchIntervals(input, leg.Id, SignalThroughRoutes.Main);
+            if (main.Length != 1 || approach.Lanes.All(lane => lane.Turns != SignalTurn.Through) ||
+                approach.Lanes.Any(lane => lane.Turns != SignalTurn.Through && lane.Turns.HasFlag(SignalTurn.Through))) return approach;
+            var eligible = records.Where(move => move.Kind is "TL" or "TR" && CanPool(move)).ToArray();
+            if (eligible.Length == 0) return approach;
+            return approach with { Through = approach.Through with
+            {
+                Cars = approach.Through.Cars + eligible.Sum(move => move.Cars),
+                Heavy = approach.Through.Heavy + eligible.Sum(move => move.Heavy),
+            } };
+
+            bool CanPool(SignalFileMovement move)
+            {
+                var left = move.Kind == "TL";
+                var route = left ? SignalThroughRoutes.Left : SignalThroughRoutes.Right;
+                var owner = Phases.Single(phase => phase.IsMain && phase.From == leg.Id);
+                if (!(left ? owner.LeftBranch : owner.RightBranch) || owner.KhcsUnservedMainBranches.HasFlag(route))
+                    return false;
+                var windows = BranchIntervals(input, leg.Id, route);
+                if (windows.Length > 0 && !windows.SequenceEqual(main)) return false;
+                var marked = Branches.Where(mark => mark.From == leg.Id).ToArray();
+                return marked.Length == 0 || approach.Lanes.Select((lane, i) => (lane, Number: i + 1))
+                    .Where(item => item.lane.Turns == SignalTurn.Through)
+                    .All(item => marked.Any(mark => mark.Lane == item.Number && mark.Routes.HasFlag(route)));
+            }
+        }
+    }
+
     public bool HasRecordedBranchDemand() => Movements.Any(move =>
         move.Active && move.Kind is "TL" or "TR" && (move.Cars > 0 || move.Heavy > 0));
 
@@ -1738,6 +1784,9 @@ public static partial class SignalFiles
             ? move with { Active = true } : move).ToArray();
         var input = new SignalInput
         {
+            CrossRoadA = OptionalRoadName(information.GetValueOrDefault("CrossRoadA")),
+            CrossRoadB = OptionalRoadName(information.GetValueOrDefault("CrossRoadB")),
+            CrossRoadC = OptionalRoadName(information.GetValueOrDefault("CrossRoadC")),
             Name = information.GetValueOrDefault("IntersectionName", ""), Surveyor = information.GetValueOrDefault("SurveyorName", ""),
             Analyst = information.GetValueOrDefault("AnalystName", ""), SurveyDate = OfficialDate(information.GetValueOrDefault("SurveyDate", "")),
             AnalysisDate = OfficialDate(information.GetValueOrDefault("AnalyzedAt", "")),

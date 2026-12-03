@@ -28,7 +28,7 @@ internal static class SignalBatch
             progress?.Invoke(i + 1, files.Count, Path.GetFileName(file));
             try
             {
-                var input = SignalFiles.Read(file);
+                var input = SignalFiles.ReadForAnalysis(file);
                 var result = SignalAnalysis.Calculate(input);
                 items.Add(new(file, input, result, null));
                 var sheet = SignalAnalysisSheet.Build(input, result);

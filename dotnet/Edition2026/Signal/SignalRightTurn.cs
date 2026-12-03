@@ -7,7 +7,11 @@ public sealed record SignalRightGeometry(double AuxiliaryMetres, double IslandMe
 }
 
 public sealed record SignalRightTiming(double PedestrianGreenStart, double PedestrianGreenDuration, double StorageMetres = 0,
-    SignalRightGeometry? Geometry = null);
+    SignalRightGeometry? Geometry = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoPedestrianConflict { get; init; }
+}
 public sealed record SignalKhcsExclusiveRightStorage(double AuxiliaryMetres, double IslandMetres, bool HasIsland);
 public sealed record SignalRightMovement(string Name, double EffectiveGreen, double Capacity, double Demand, double UniformDelay,
     SignalTurn Turn = SignalTurn.Right, double? AccessDelay = null, double? KhcsDisplayedCapacity = null,
@@ -86,13 +90,31 @@ internal static class SignalRightTurn
         var separateGreens = starts.Length > 1;
         if (separateGreens && !compareKhcsBeta)
             throw Error("편람 표 8-40의 적색 우회전 산정은 직진 녹색 한 구간을 전제로 합니다. 현시는 저장·교환할 수 있습니다.");
-        if (starts.Length == 0) throw Error("직진의 연속 녹색과 보행녹색을 배치할 적색 구간이 필요합니다.");
         if (!double.IsFinite(timing.StorageMetres) || timing.StorageMetres < 0)
             throw Error("도류화 대기공간은 0 이상의 길이(m)를 입력하세요.");
+        if (timing.NoPedestrianConflict)
+        {
+            if (approach.CrosswalkMetres > 0 || timing.PedestrianGreenDuration != 0)
+                throw Error("횡단보도 없음과 보행신호·횡단보도 길이를 함께 입력할 수 없습니다.");
+            // Without a conflicting crossing there is one continuous red window.
+            var greenWithoutCrosswalk = starts.Length > 0
+                ? SignalAnalysis.EffectiveGreen(input, direction, SignalTurn.Through) : 0;
+            return new(0, Math.Max(0, cycle - greenWithoutCrosswalk), greenWithoutCrosswalk, 0);
+        }
         if (!double.IsFinite(timing.PedestrianGreenStart) || timing.PedestrianGreenStart < 0 ||
             timing.PedestrianGreenStart >= cycle || !double.IsFinite(timing.PedestrianGreenDuration) ||
             timing.PedestrianGreenDuration <= 0)
             throw Error("보행녹색 시작은 주기 안의 초, 지속시간은 0보다 큰 값으로 입력하세요.");
+        if (starts.Length == 0)
+        {
+            if (input.FiveLegGeometry is not null || approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Through)) ||
+                timing.PedestrianGreenStart + timing.PedestrianGreenDuration > cycle + 1e-8)
+                throw Error("직진 녹색 또는 주기 내 보행녹색을 확인하세요.");
+            // With no vehicle green the pedestrian service and the available red window
+            // are the only two intervals. Apply the same start boundary correction.
+            return new(0, Math.Min(cycle, cycle - timing.PedestrianGreenDuration + input.StartupLoss),
+                0, timing.PedestrianGreenDuration);
+        }
         var stages = input.Stages;
         var last = starts[0];
         var displayedGreen = stages[last].Green;
@@ -171,6 +193,14 @@ internal static class SignalRightTurn
     internal static SignalRightResult Evaluate(double cycle, Times times, double demand, double redSaturation, double greenSaturation,
         bool dampGreenDemand = false, bool allocateFreeRightArrivalsOnRed = false)
     {
+        if (times.Green == 0)
+        {
+            var capacity = redSaturation * times.Late / cycle;
+            var delay = 5 + Uniform(cycle, times.Late, demand / capacity);
+            return new(demand <= capacity ? 1 : 3,
+                [new("후행 적색 우회전", times.Late, capacity, demand, delay)
+                { PotentialCapacity = capacity, AnalysisWindow = cycle, NominalSaturationFlow = redSaturation }]);
+        }
         var earlyCapacity = redSaturation * times.Early / cycle;
         var lateCapacity = redSaturation * times.Late / cycle;
         var greenCapacity = greenSaturation * times.Green / cycle;
