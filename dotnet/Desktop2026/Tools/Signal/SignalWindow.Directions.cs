@@ -55,7 +55,7 @@ internal sealed partial class SignalWindow
             addDirection.SelectedIndex = (int)direction;
             AddLane();
         });
-        laneEditor.Controls.Add(laneCountEditor);
+        laneEditor.Controls.Add(laneCountEditor.InCard());
         laneEditor.Controls.Add(queueImportNote);
         laneEditor.Controls.Add(lanes);
         var geometryFields = FieldFlow();

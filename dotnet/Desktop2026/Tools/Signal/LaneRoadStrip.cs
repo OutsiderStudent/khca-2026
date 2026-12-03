@@ -145,6 +145,8 @@ internal sealed class LaneRoadStrip : Control
         }
     }
 
+    internal float RoadCenterY => Road.Top + Road.Height / 2;
+
     private int HitTest(Point point)
     {
         var road = Road;

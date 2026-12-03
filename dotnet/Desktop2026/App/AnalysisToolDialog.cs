@@ -2,27 +2,27 @@ namespace Khcm.Desktop;
 
 internal sealed class AnalysisToolDialog : ThemedDialog
 {
-    private readonly RoundedButton? firstTool;
+    private readonly List<(AccordionHeader Header, Panel Body)> sections = [];
+    private int expanded = -1;
 
     internal Action? SelectedTool { get; private set; }
 
     internal AnalysisToolDialog(TreeNodeCollection groups) : base("분석 도구 선택")
     {
         ShowClose = true;
-        var grid = new TableLayoutPanel
+        var list = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+        list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        foreach (TreeNode group in groups)
         {
-            ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty,
-        };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        for (var i = 0; i < groups.Count; i++)
-        {
-            var group = groups[i];
-            var list = new TableLayoutPanel
+            var index = sections.Count;
+            var header = new AccordionHeader(group.Text);
+            header.Click += (_, _) => Expand(expanded == index ? -1 : index);
+            var tools = new TableLayoutPanel
             {
                 ColumnCount = 1, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty,
+                Padding = new Padding(18, 1, 0, 3),
             };
-            list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             foreach (TreeNode tool in group.Nodes)
             {
                 if (tool.Tag is not Action open) continue;
@@ -32,20 +32,70 @@ internal sealed class AnalysisToolDialog : ThemedDialog
                     SelectedTool = open;
                     DialogResult = DialogResult.OK;
                 };
-                firstTool ??= button;
-                list.Controls.Add(button);
+                tools.Controls.Add(button);
             }
-            grid.Controls.Add(new RoundedGroupBox
-            {
-                Text = group.Text, Dock = DockStyle.Fill, AutoSize = true,
-                Margin = new Padding(i % 2 == 0 ? 0 : 6, 0, i % 2 == 0 ? 6 : 0, 8),
-                Controls = { list },
-            }, i % 2, i / 2);
+            var area = new Panel { Dock = DockStyle.Top, AutoSize = true, Visible = false, Margin = Padding.Empty,
+                Controls = { tools } };
+            sections.Add((header, area));
+            list.Controls.Add(header);
+            list.Controls.Add(area);
         }
-        Body.Controls.Add(grid);
+        Body.Controls.Add(list);
         var cancel = DialogButton("취소", DialogResult.Cancel);
         Buttons.Controls.Add(cancel);
         CancelButton = cancel;
+    }
+
+    private void Expand(int index)
+    {
+        expanded = index;
+        for (var i = 0; i < sections.Count; i++)
+        {
+            var (header, body) = sections[i];
+            body.Visible = i == expanded;
+            header.Expanded = i == expanded;
+        }
+    }
+
+    internal sealed class AccordionHeader : RoundedButton
+    {
+        private bool expanded;
+        internal bool Expanded
+        {
+            get => expanded;
+            set
+            {
+                expanded = value;
+                AccessibleDescription = value ? "펼쳐짐. 누르면 접습니다." : "접힘. 누르면 펼칩니다.";
+                Invalidate();
+            }
+        }
+
+        internal AccordionHeader(string title)
+        {
+            Text = title;
+            TextAlign = ContentAlignment.MiddleLeft;
+            Padding = new Padding(8, 1, 26, 1);
+            Dock = DockStyle.Top;
+            Height = 36;
+            Margin = new Padding(0, 0, 0, 6);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var center = new Point(Width - DesktopTheme.Px(this, 18), Height / 2);
+            var half = DesktopTheme.Px(this, 4);
+            var rise = expanded ? -half : half;
+            using var pen = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.ControlText,
+                Math.Max(1.2f, DesktopTheme.Px(this, 1)));
+            e.Graphics.DrawLines(pen, new Point[]
+            {
+                new Point(center.X - half, center.Y - rise / 2),
+                new Point(center.X, center.Y + rise / 2),
+                new Point(center.X + half, center.Y - rise / 2),
+            });
+        }
     }
 
     internal sealed class ToolButton : RoundedButton
@@ -78,7 +128,11 @@ internal sealed class AnalysisToolDialog : ThemedDialog
         base.OnLoad(e);
         var area = Screen.FromControl(Owner ?? this).WorkingArea;
         var width = Math.Min(DesktopTheme.Px(this, 540), area.Width - DesktopTheme.Px(this, 24));
+        // Size for the longest section so switching between sections does not move the dialog.
+        var longest = Enumerable.Range(0, sections.Count).MaxBy(i => sections[i].Body.Controls[0].Controls.Count);
+        Expand(longest);
         FitHeight(width);
+        Expand(0);
         var availableHeight = area.Height - DesktopTheme.Px(this, 24);
         if (ClientSize.Height > availableHeight)
         {
@@ -86,6 +140,6 @@ internal sealed class AnalysisToolDialog : ThemedDialog
             Body.AutoSize = false;
             Body.AutoScroll = true;
         }
-        ActiveControl = firstTool;
+        ActiveControl = sections[0].Header;
     }
 }

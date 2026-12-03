@@ -920,16 +920,23 @@ internal static class SignalPhaseCheck
 
         InspectPicker(dialog =>
         {
-            var groups = Descendants(dialog).OfType<RoundedGroupBox>().ToArray();
-            var tools = groups.SelectMany(group => Descendants(group).OfType<AnalysisToolDialog.ToolButton>()).ToArray();
-            check(groups.Length == 4 && tools.Select(button => button.Text).SequenceEqual(expectedTools.Select(tool => tool.Title)),
-                "시작 화면 새 분석 → 도구 14개와 분류 4개");
-            check(tools.Zip(expectedTools).All(pair => pair.First.Glyph is { } glyph && glyph == Glyphs.ForAnalysis(pair.Second.Name)),
+            var headers = Descendants(dialog).OfType<AnalysisToolDialog.AccordionHeader>().ToArray();
+            var tools = Descendants(dialog).OfType<AnalysisToolDialog.ToolButton>().ToArray();
+            check(headers.Select(header => header.Text).SequenceEqual(new[] { "교차로", "고속도로", "일반도로", "기타시설" }) &&
+                tools.Select(button => button.Text).SequenceEqual(expectedTools.Select(tool => tool.Title)),
+                "시작 화면 새 분석 → 아코디언 분류 4개와 도구 14개");
+            check(tools.Length == 14 && tools.Zip(expectedTools).All(pair => pair.First.Glyph is { } glyph && glyph == Glyphs.ForAnalysis(pair.Second.Name)),
                 "분석 도구 버튼의 픽토그램이 탐색 목록과 일치");
             var pickerBounds = dialog.RectangleToScreen(dialog.ClientRectangle);
-            check(groups.SelectMany(group => Descendants(group).OfType<RoundedButton>()).All(button =>
-                button.Visible && button.Height > 0 && pickerBounds.Contains(button.RectangleToScreen(button.ClientRectangle))),
-                "분석 도구 선택 창에 버튼 14개 모두 표시");
+            foreach (var header in headers.Skip(1).Append(headers[0]))
+            {
+                header.PerformClick();
+                Pump();
+                check(header.Expanded && headers.Count(item => item.Expanded) == 1 &&
+                    tools.Any(button => button.Visible) && tools.Where(button => button.Visible).All(button =>
+                        button.Height > 0 && pickerBounds.Contains(button.RectangleToScreen(button.ClientRectangle))),
+                    $"{header.Text} 분류만 펼치고 해당 도구를 모두 표시");
+            }
             SaveVisibleForm(dialog, folder, "workspace-start-tool-picker");
             processDialogKey.Invoke(dialog, [Keys.Escape]);
         }, () => workspace.SnapshotCommand("새 분석")!.PerformClick());
@@ -939,8 +946,7 @@ internal static class SignalPhaseCheck
         Pump();
         InspectPicker(dialog =>
         {
-            var groupButtons = Descendants(dialog).OfType<RoundedGroupBox>()
-                .SelectMany(group => Descendants(group).OfType<RoundedButton>()).ToArray();
+            var groupButtons = Descendants(dialog).OfType<AnalysisToolDialog.ToolButton>().Where(button => button.Visible).ToArray();
             var first = groupButtons[0];
             var next = groupButtons[1];
             first.Focus();
@@ -950,6 +956,19 @@ internal static class SignalPhaseCheck
             processDialogKey.Invoke(dialog, [Keys.Enter]);
         }, () => processShortcut.Invoke(workspace, [Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero), Keys.Control | Keys.N]));
         check(workspace.ActiveAnalysis is UnsignalizedWindow, "시작 화면 Ctrl+N 및 Enter → 선택한 도구의 새 분석 탭");
+        var active = workspace.ActiveAnalysis;
+        var toggle = Descendants(workspace).OfType<RoundedButton>().Single(button => button.AccessibleName == "분석 도구 접기");
+        var navigation = Descendants(workspace).OfType<TreeView>().Single(tree => tree.AccessibleName == "분석 목록");
+        var before = active?.Width ?? 0;
+        toggle.PerformClick();
+        Pump();
+        check(!navigation.Visible && toggle.Visible && toggle.AccessibleName == "분석 도구 펼치기" &&
+            workspace.ActiveAnalysis == active && active?.Width > before, "왼쪽 드로어 접기 → 현재 분석 작업 영역 확장");
+        SaveVisibleForm(workspace, folder, "workspace-navigation-collapsed");
+        toggle.PerformClick();
+        Pump();
+        check(navigation.Visible && toggle.AccessibleName == "분석 도구 접기" && workspace.ActiveAnalysis == active,
+            "왼쪽 드로어 펼치기 → 기존 분석 탭 유지");
 
         void InspectPicker(Action<AnalysisToolDialog> inspect, Action command)
         {
@@ -1046,6 +1065,10 @@ internal static class SignalPhaseCheck
                 Convert.ToString(laneGrid[3, 0].Value) == "3.5" && Convert.ToString(laneGrid[4, 0].Value) == "4",
                 "차로 그림 아래 초기대기·폭을 바로 편집하고 데이터 모델에 반영");
             var laneCount = Descendants(laneEdit).OfType<LaneCountEditor>().Single();
+            check(laneCount.Parent is RoundedGroupBox { Text: "차로 구성" } card &&
+                card.RectangleToScreen(card.DisplayRectangle).Contains(strip.RectangleToScreen(strip.ClientRectangle)),
+                "차로 도면과 입력 필드를 차로 구성 카드 안에 표시");
+            SaveVisibleForm(workspace, folder, "workspace-lane-input-card");
             var plusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
             var minusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 줄이기");
             plusLane.PerformClick();
