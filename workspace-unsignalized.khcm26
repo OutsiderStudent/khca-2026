@@ -1,0 +1,103 @@
+{
+  "standardEdition": 2026,
+  "version": 1,
+  "facility": "unsignalized",
+  "input": {
+    "name": "",
+    "control": "TwoWayStop",
+    "missing": null,
+    "major": "EastWest",
+    "twoLaneMajor": false,
+    "majorRightTurnLane": false,
+    "minorExemptRightTurn": false,
+    "hours": 1,
+    "approaches": [
+      {
+        "lanes": "Shared",
+        "left": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        },
+        "through": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        },
+        "right": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        }
+      },
+      {
+        "lanes": "Shared",
+        "left": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        },
+        "through": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        },
+        "right": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        }
+      },
+      {
+        "lanes": "Shared",
+        "left": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        },
+        "through": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        },
+        "right": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        }
+      },
+      {
+        "lanes": "Shared",
+        "left": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        },
+        "through": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        },
+        "right": {
+          "light": 0,
+          "heavy": 0,
+          "observed": 0,
+          "adjusted": 0
+        }
+      }
+    ],
+    "khcsGeometry": null,
+    "hoursBlank": false
+  }
+}
