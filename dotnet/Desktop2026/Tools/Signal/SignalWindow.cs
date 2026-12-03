@@ -2561,26 +2561,49 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (error is InvalidDataException) LocatePhaseError(error.Message);
             AppMessage.Show(this, error is InvalidDataException ? DescribeInputError(error.Message) : error.Message,
                 "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (error is InvalidDataException && RightPedestrianWarningDirection(error.Message) is { } direction)
+                FocusRightPedestrianInput(direction);
             return false;
         }
     }
 
     private string DescribeInputError(string message)
     {
-        var direction = Directions.FirstOrDefault(candidate =>
-            message.StartsWith($"{SignalAnalysis.DirectionName(candidate)} ", StringComparison.Ordinal), (SignalDirection)(-1));
+        var direction = RightPedestrianWarningDirection(message);
         foreach (var candidate in Directions)
             message = message.Replace(SignalAnalysis.DirectionName(candidate), SignalDrawingMap.DirectionLabel(candidate), StringComparison.Ordinal);
-        if (!Directions.Contains(direction)) return message;
+        if (direction is not { } road) return message;
+        var label = fiveLegTemplate is null ? SignalDrawingMap.DirectionLabel(road) : SignalDrawingMap.LegDirectionLabel(FiveSketchClock(road));
+        var crosswalk = fiveLegTemplate is null ? RightLength(road, CrosswalkColumn) : FiveCrosswalk(road);
+        var enable = !CanEditSignalField("우회전 보행녹색 시작 (초)", crosswalk)
+            ? "\n먼저 기본 정보 → 특수 입력에서 ‘보행녹색 시작·지속시간 (우회전·유턴)’을 켜세요." : "";
+        return $"{message}\n교통량·기타 → {label} → 신호 운영에서 ‘우회전 보행녹색 시작’과 ‘우회전 보행녹색 지속시간’을 입력하세요.{enable}";
+    }
 
-        var label = SignalDrawingMap.DirectionLabel(direction);
-        if (message.StartsWith($"{label} 우회전 차로 · 보행녹색", StringComparison.Ordinal))
+    private static SignalDirection? RightPedestrianWarningDirection(string message) =>
+        Directions.Where(direction => message.StartsWith($"{SignalAnalysis.DirectionName(direction)} 우회전 차로 · 보행녹색",
+            StringComparison.Ordinal)).Select(direction => (SignalDirection?)direction).FirstOrDefault();
+
+    private void FocusRightPedestrianInput(SignalDirection direction)
+    {
+        const string field = "우회전 보행녹색 시작 (초)";
+        tabs.SelectedTab = trafficPage;
+        Control? editor;
+        if (fiveLegTemplate is null)
         {
-            var enable = specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked == false
-                ? "\n먼저 기본 정보 → 특수 입력에서 ‘보행녹색 시작·지속시간 (우회전·유턴)’을 켜세요." : "";
-            return $"{message}\n교통량·기타 → {label} → 신호 운영에서 ‘우회전 보행녹색 시작’과 ‘우회전 보행녹색 지속시간’을 입력하세요.{enable}";
+            SelectTrafficDirection(direction);
+            editor = boundFields.FirstOrDefault(item => !item.LanePage && item.Label == field)?.Editor;
         }
-        return message;
+        else
+        {
+            if (FiveRoadRow(direction) is not { } row || fiveTrafficTabs is null) return;
+            fiveTrafficTabs.SelectedTab = fiveTrafficTabs.TabPages.Cast<TabPage>().FirstOrDefault(page => Equals(page.Tag, LegId(row)));
+            editor = fiveFields.FirstOrDefault(item => !item.LanePage && item.Label == field).Editor;
+        }
+        if (editor?.Focus() == true) return;
+        if (specialChecks.GetValueOrDefault(Specials[0].Input) is not { Checked: false } check) return;
+        tabs.SelectedTab = inputPage;
+        check.Focus();
     }
     private void SetStatus(string message)
     {

@@ -11,6 +11,10 @@ internal sealed partial class SignalWindow
     private bool loadingFile;
     private ToggleSwitch? cardinalCrosswalkSwitch;
 
+    private bool CanEditSignalField(string label, double crosswalkMetres) => SpecialAllows(label) ||
+        crosswalkMetres <= 0 && label is "우회전 보행녹색 시작 (초)" or "우회전 보행녹색 지속시간 (초)" or
+            "보행녹색 시작 (초)" or "보행녹색 지속시간 (초)";
+
     private static bool CrosswalkEnabled(DataGridViewCell cell) =>
         cell.Tag is true || double.TryParse(Convert.ToString(cell.Value, CultureInfo.CurrentCulture), out var length) && length > 0;
 

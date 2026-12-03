@@ -98,8 +98,8 @@ internal static class SignalPhaseCheck
             var warning = (string)Call("DescribeInputError", "북향 우회전 차로 · 보행녹색 시작과 지속시간을 입력하세요.")!;
             Check(warning.StartsWith("NB ", StringComparison.Ordinal) &&
                 warning.Contains("교통량·기타 → NB → 신호 운영", StringComparison.Ordinal) &&
-                warning.Contains("기본 정보 → 특수 입력", StringComparison.Ordinal),
-                "우회전 보행녹색 입력 안내에 NB와 탭·항목 경로 표시");
+                !warning.Contains("기본 정보 → 특수 입력", StringComparison.Ordinal),
+                "횡단보도 길이가 없는 NB의 보행녹색 입력 안내에 직접 입력 경로 표시");
             phases.Rows.Clear();
             cards.RefreshCards();
             Pump();
@@ -508,8 +508,8 @@ internal static class SignalPhaseCheck
             AddPhase();
             Pump();
             var added = phases.Rows[^1];
-            Check(phases.Rows.Count == before + 1 && Cell(added, 2) == "3" && Cell(added, 3) == "0",
-                $"새 현시 기본값 황색 {Cell(added, 2)}초, 전적색 {Cell(added, 3)}초 (기대 3, 0)");
+            Check(phases.Rows.Count == before + 1 && Cell(added, 2) == "0" && Cell(added, 3) == "0",
+                $"새 현시 기본값 황색 {Cell(added, 2)}초, 전적색 {Cell(added, 3)}초 (기대 0, 0)");
             Check(picker.Items.Count == phases.Rows.Count && cards.CardCount == phases.Rows.Count,
                 $"드롭다운 {picker.Items.Count}개 · 카드 {cards.CardCount}개 · 표 {phases.Rows.Count}행");
 
@@ -1452,8 +1452,8 @@ internal static class SignalPhaseCheck
             Control RightTile() => movementTable.Controls.Cast<Control>().Single(tile => tile.AccessibleName == "SB 우회전");
             var rightTile = RightTile();
             var rightCell = movementTable.GetCellPosition(rightTile);
-            check(rightTile.Enabled && rightCell is { Column: 2, Row: 1 } &&
-                ((Label)movementTable.GetControlFromPosition(2, 0)!).Text == "WB", "SB 우회전은 SB 진입 행의 WB 진출 칸에서 선택");
+            check(rightTile.Enabled && rightCell is { Column: 4, Row: 1 } &&
+                ((Label)movementTable.GetControlFromPosition(4, 0)!).Text == "EB", "SB 우회전은 SB 진입 행의 서쪽 EB 갈래에서 선택");
             typeof(Control).GetMethod("OnClick", Private)!.Invoke(rightTile, [EventArgs.Empty]);
             Pump();
             var pickedRight = (SignalInput)readInput.Invoke(signal, null)!;
@@ -1469,6 +1469,12 @@ internal static class SignalPhaseCheck
             Pump();
             check(phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) != true, "조건부 우회전을 다시 누르면 도면 선택 해제");
             SaveVisibleForm(workspace, folder, "workspace-phase-origin-destination");
+            typeof(SignalWindow).GetMethod("FocusRightPedestrianInput", Private)!.Invoke(signal, [SignalDirection.Southbound]);
+            Pump();
+            var pedestrianStart = Descendants(signal).OfType<ReferenceField>()
+                .Single(field => field.FullLabel == "우회전 보행녹색 시작 (초)").EditorControl;
+            check(signalTabs.SelectedTab == MainPage("trafficPage") && pedestrianStart.Focused && pedestrianStart.Enabled,
+                "횡단보도 길이 없이 보행녹색이 필요할 때 직접 입력칸을 열고 포커스");
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();

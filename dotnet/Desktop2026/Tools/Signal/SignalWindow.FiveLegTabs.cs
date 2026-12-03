@@ -273,8 +273,9 @@ internal sealed partial class SignalWindow
                 if (LegRow(grid(), id) is not { } row) continue;
                 var cell = row.Cells[column];
                 host.Visible = grid().Columns[column].Visible;
-                // Special inputs are editable only while checked on the basic tab (user decision 2026-12-01: 5·6지 too).
-                editor.Enabled = !cell.ReadOnly && SpecialAllows(label);
+                var clock = FiveClock(LegRow(fiveRoads, id)!);
+                var crosswalk = clock >= 0 ? FiveCrosswalk(SignalFiveLegGeometry.DirectionAt(clock)) : 0;
+                editor.Enabled = !cell.ReadOnly && CanEditSignalField(label, crosswalk);
                 if (column == FiveCrosswalkColumn && grid() == fiveRoads) editor.Enabled &= CrosswalkEnabled(cell);
                 switch (editor)
                 {
@@ -296,7 +297,7 @@ internal sealed partial class SignalWindow
                     default:
                         var value = cell.Value?.ToString() ?? "";
                         if (editor.Text != value) editor.Text = value;
-                        if (label == "대향진출로 차로 수 (차로)" && editor is TextBox box && FiveClock(row) is var clock and >= 0)
+                        if (label == "대향진출로 차로 수 (차로)" && editor is TextBox box && clock >= 0)
                             ShowAutomaticOpposingLanes(box, fiveSketch, SignalFiveLegGeometry.DirectionAt(clock), 1);
                         break;
                 }

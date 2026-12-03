@@ -394,8 +394,7 @@ internal sealed partial class SignalWindow
                 var cell = field.Cell(direction);
                 var shown = field.Always || cell.OwningColumn?.Visible != false && cell.OwningRow?.Visible != false;
                 field.Host.Visible = shown;
-                // Special inputs are editable only while checked on the basic tab (SignalWindow.Specials.cs).
-                field.Editor.Enabled = !cell.ReadOnly && SpecialAllows(field.Label);
+                field.Editor.Enabled = !cell.ReadOnly && CanEditSignalField(field.Label, RightLength(direction, CrosswalkColumn));
                 var value = cell.Value?.ToString() ?? "";
                 if (field.Label == "횡단보도 길이 (m)") field.Editor.Enabled &= CrosswalkEnabled(cell);
                 if (field.Editor is ToggleSwitch check) check.Checked = value == Channelized;
