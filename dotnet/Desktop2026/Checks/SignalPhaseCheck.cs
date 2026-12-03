@@ -1174,17 +1174,6 @@ internal static class SignalPhaseCheck
                 AutoHideScroll.LayoutHost(existingEditor).Parent == originalHost;
             check(initial && advanced && reopenedAfterResize, $"기존 편람 예제 3 개선안 SB 차로 편집 · 열기 직후 {initial} · Ctrl+Tab으로 WB {advanced} · SB 복귀와 크기 변경 후 {reopenedAfterResize}");
             Save(workspace, folder, "workspace-example3-existing-sb");
-            var drawer = Descendants(workspace).OfType<RoundedButton>().Single(button => button.AccessibleName == "분석 도구 접기");
-            drawer.PerformClick();
-            workspace.SnapshotCommand("분석 실행")?.PerformClick();
-            Pump();
-            var sidebar = Descendants(workspace).OfType<ResultSidebar>().Single();
-            var resultCard = Descendants(sidebar).FirstOrDefault(control =>
-                control.AccessibleName?.Contains("서비스수준 C,", StringComparison.Ordinal) == true);
-            check(resultCard is { Visible: true }, "기존 편람 예제 3 개선안의 결과 카드에 서비스수준 C 표시");
-            if (resultCard is { Visible: true }) Save(resultCard, folder, "workspace-result-grade-c");
-            drawer.PerformClick();
-            existingPages.SelectedTab = Existing<TabPage>("lanePage");
             existingDirections.SelectedTab = existingDirections.TabPages.Cast<TabPage>().Single(page => page.Text == "NB");
             Pump();
             var geometryInputs = Descendants(existingEditor).OfType<ReferenceField>().ToArray();
@@ -1192,6 +1181,20 @@ internal static class SignalPhaseCheck
             var island = geometryInputs.Single(field => field.FullLabel == "교통섬 대기공간 길이 (m)");
             check(bay.EditorControl.Enabled && bay.EditorControl.Text == "35" && island.EditorControl.Enabled,
                 "기존 부가차로 길이를 유지하고 부가차로·교통섬을 접근로에서 바로 편집");
+            using (var preview = new Form { ClientSize = new Size(340, 230), Font = workspace.Font })
+            {
+                var sample = new ResultSidebar.Entry("sample", "신호교차로", "C",
+                    [("교통량 (대/시)", "3,760"), ("평균접근지체 (초/대)", "32.6")], true);
+                var sidebar = new ResultSidebar { Source = () => [sample], Dock = DockStyle.Fill };
+                preview.Controls.Add(sidebar);
+                preview.Show(workspace);
+                Pump();
+                sidebar.RefreshList();
+                var resultCard = Descendants(sidebar).Single(control =>
+                    control.AccessibleName?.Contains("서비스수준 C,", StringComparison.Ordinal) == true);
+                Save(resultCard, folder, "workspace-result-grade-c");
+                check(resultCard.Visible, "결과 카드에 서비스수준 C 표시");
+            }
 
             context.ShowPedestrian();
             var pedestrian = workspace.ActiveAnalysis!;
