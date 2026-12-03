@@ -59,7 +59,7 @@ try
     Near(right.Movements.Where(move => move.Name.Contains("적색", StringComparison.Ordinal)).Sum(move => move.EffectiveGreen),
         withoutCrossing.Cycle - right.Movements.Single(move => move.Name == "녹색 우회전").EffectiveGreen,
         1e-9, "횡단보도가 없는 우회전 적색 구간");
-    var queuedRight = withoutCrossing with
+    var queuedRightWithoutCrossing = withoutCrossing with
     {
         Approaches = withoutCrossing.Approaches.Select(approach => approach.Direction != SignalDirection.Eastbound ? approach : approach with
         {
@@ -68,8 +68,8 @@ try
     };
     SignalLaneGroup EastRight(SignalResult result) => result.Approaches.Single(a => a.Direction == SignalDirection.Eastbound)
         .Groups.Single(group => group.Turns == SignalTurn.Right);
-    var bySignal = EastRight(SignalAnalysis.Calculate(queuedRight));
-    var exchangeRight = EastRight(SignalAnalysis.CalculateKhcsBetaComparison(queuedRight));
+    var bySignal = EastRight(SignalAnalysis.Calculate(queuedRightWithoutCrossing));
+    var exchangeRight = EastRight(SignalAnalysis.CalculateKhcsBetaComparison(queuedRightWithoutCrossing));
     Near(bySignal.Delay, exchangeRight.Delay, 1e-9, "보행녹색 차단 없는 전용 우회전의 녹색·적색 이동류 가중 접근지체");
     Check(bySignal.RightTurn!.Movements.Where(move => move.Demand > 0).All(move => move.AccessDelay.HasValue),
         "녹색·적색 우회전의 상세 접근지체 보존");
