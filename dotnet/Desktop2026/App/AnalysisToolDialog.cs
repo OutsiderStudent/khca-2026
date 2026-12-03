@@ -113,6 +113,20 @@ internal sealed class AnalysisToolDialog : ThemedDialog
             Margin = new Padding(0, 0, 0, 5);
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            FitPadding();
+        }
+
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            FitPadding();
+        }
+
+        private void FitPadding() => Padding = new Padding(DesktopTheme.Px(this, 38), 1, DesktopTheme.Px(this, 5), 1);
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
