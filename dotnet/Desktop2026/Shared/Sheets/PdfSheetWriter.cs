@@ -277,7 +277,7 @@ internal static class SheetPages
                         if (start < table.RowCount)
                         {
                             NewPage();
-                            if (tableTitle is { } title)
+                            if ((table.ContinuationTitle ?? tableTitle) is { } title)
                                 Add(new TextItem(y, 22, title + " (계속)", TextKind.Section, tablePositions[0],
                                     tablePositions[^1] - tablePositions[0]));
                         }

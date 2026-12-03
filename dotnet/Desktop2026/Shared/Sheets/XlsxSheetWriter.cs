@@ -160,7 +160,8 @@ internal static class XlsxSheetWriter
                             grid.Height(row, Math.Min(409, 3 + 13 * wrappedLines / placed.RowSpan));
                         }
                     }
-                    if (sheet.SignalPrintLayout)
+                    if (sheet.SignalPrintLayout && Enumerable.Range(grid.Row, table.RowCount)
+                        .Sum(row => grid.Heights.GetValueOrDefault(row, 15)) > 460)
                         for (var row = table.HeaderRows + 1; row < table.RowCount; row++)
                             if (table.CanBreakBefore(row)) grid.SafeBreaks.Add(grid.Row + row);
                     grid.Row += table.RowCount + (sheet.SignalReport ? 0 : 1);

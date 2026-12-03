@@ -21,14 +21,17 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     {
         if (!WideSignalReport) return this;
         var blocks = new List<SheetBlock>();
+        string? tableTitle = null;
         foreach (var block in Blocks)
         {
+            if (block is SheetHeading heading) tableTitle = heading.Text;
             if (block is not SheetTable table || table.Columns <= 22)
             {
                 blocks.Add(block);
                 continue;
             }
             var headers = table.Placed.Where(cell => cell.Row == 0).ToArray();
+            var rows = table.Placed.ToLookup(cell => cell.Row);
             var labelColumns = headers[0].ColumnSpan;
             var first = labelColumns;
             var last = first;
@@ -46,9 +49,8 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
 
             void AddPanel(int from, int to)
             {
-                var rows = table.Placed.GroupBy(cell => cell.Row).ToDictionary(group => group.Key);
                 var panel = Enumerable.Range(0, table.RowCount).Select(row =>
-                    (IReadOnlyList<SheetCell>)(rows.GetValueOrDefault(row) ?? Enumerable.Empty<SheetPlacedCell>())
+                    (IReadOnlyList<SheetCell>)rows[row]
                     .Select(cell =>
                     {
                         var end = cell.Column + cell.ColumnSpan;
@@ -56,9 +58,13 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
                         var data = Math.Max(0, Math.Min(to, end) - Math.Max(from, cell.Column));
                         return cell.Cell with { ColumnSpan = labels + data };
                     }).Where(cell => cell.ColumnSpan > 0).ToArray()).ToArray();
-                var names = headers.Where(cell => cell.Column >= from && cell.Column < to).Select(cell => cell.Cell.Text);
-                blocks.Add(new SheetHeading(string.Join(" · ", names), 2));
-                blocks.Add(new SheetTable(panel, table.HeaderRows));
+                var names = string.Join(" · ", headers.Where(cell => cell.Column >= from && cell.Column < to)
+                    .Select(cell => cell.Cell.Text));
+                blocks.Add(new SheetHeading(names, 2));
+                blocks.Add(new SheetTable(panel, table.HeaderRows)
+                {
+                    ContinuationTitle = tableTitle is null ? names : $"{tableTitle} · {names}",
+                });
             }
         }
         var columns = blocks.OfType<SheetTable>().Max(table => table.Columns);
@@ -79,6 +85,7 @@ internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, 
     internal IReadOnlyList<SheetPlacedCell> Placed { get; } = SheetLayout.Place(Rows);
     internal int Columns => Placed.Count == 0 ? 1 : Placed.Max(cell => cell.Column + cell.ColumnSpan);
     internal int RowCount => Rows.Count;
+    internal string? ContinuationTitle { get; init; }
     internal bool CanBreakBefore(int row) => row > HeaderRows &&
         !Placed.Any(cell => cell.Row < row && cell.Row + cell.RowSpan > row);
 }
