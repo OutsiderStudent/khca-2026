@@ -894,12 +894,23 @@ internal static class SignalPhaseCheck
 
     private static void CheckTrafficArrow(SignalPlanSketch plan, Action<bool, string> check)
     {
+        var movement = plan.SelectedTrafficMovement;
+        using var without = new Bitmap(plan.Width, plan.Height);
+        try
+        {
+            plan.SelectedTrafficMovement = null;
+            plan.DrawToBitmap(without, new Rectangle(Point.Empty, without.Size));
+        }
+        finally { plan.SelectedTrafficMovement = movement; }
         using var bitmap = new Bitmap(plan.Width, plan.Height);
         plan.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
-        var accent = DesktopTheme.Accent.ToArgb();
-        var visible = Enumerable.Range(0, bitmap.Width).Any(x =>
-            Enumerable.Range(30, Math.Max(0, bitmap.Height - 30)).Any(y => bitmap.GetPixel(x, y).ToArgb() == accent));
-        check(visible, "교통량 도면에 보라색 유도선 렌더링");
+        var ink = (DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight).ToArgb();
+        var pixels = 0;
+        for (var y = 0; y < bitmap.Height; y++)
+            for (var x = 0; x < bitmap.Width; x++)
+                if (bitmap.GetPixel(x, y).ToArgb() == ink && without.GetPixel(x, y).ToArgb() != ink)
+                    pixels++;
+        check(pixels >= DesktopTheme.Px(plan, 35), "교통량 도면에 선택한 이동의 유도선과 화살촉 렌더링");
     }
 
     private static void CheckWideSignalSheet(string folder, Action<bool, string> check)
