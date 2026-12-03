@@ -83,7 +83,9 @@ jobs:
           foreach ($file in $project, $exchange) {
             # Invoke the default shell verb on the document itself, as Explorer does.
             $process = Start-Process -FilePath $file -Verb Open -PassThru
-            try { Wait-ForTitle $process ([IO.Path]::GetFileName($file)) }
+            # KHCS imports show the intersection name stored inside the file.
+            $title = if ($file -eq $exchange) { '4지 보호현시·적색 우회전' } else { [IO.Path]::GetFileName($file) }
+            try { Wait-ForTitle $process $title }
             finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
           }
 
