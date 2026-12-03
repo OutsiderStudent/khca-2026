@@ -194,7 +194,7 @@ internal static class SheetPages
         var pages = new List<Page> { new([]) };
         var top = fonts.SignalReport ? 36.85f : Top;
         var y = top;
-        var limit = PageHeight - (fonts.SignalReport ? 46 : Bottom);
+        var limit = PageHeight - (fonts.SignalReport ? 57 : Bottom);
 
         void NewPage() { pages.Add(new([])); y = top; }
         void Add(Item item) { pages[^1].Items.Add(item); y += item.Height; }
@@ -306,6 +306,8 @@ internal static class SheetPages
             var cellWidth = CellWidth(cell, columnX) - 4;
             var font = cell.Row < table.HeaderRows || cell.Cell.Header ? fonts.Bold : fonts.Body;
             var measured = g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height + (fonts.SignalReport ? 2 : 5);
+            if (fonts.SignalReport)
+                measured = Math.Max(measured, (18 + 13.5f * text.Count(character => character == '\n')) * fonts.Scale);
             heights[cell.Row] = Math.Max(heights[cell.Row], measured);
         }
         return heights;

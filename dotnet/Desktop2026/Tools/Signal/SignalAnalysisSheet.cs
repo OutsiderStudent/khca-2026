@@ -87,9 +87,9 @@ internal static class SignalAnalysisSheet
         ], 2);
         Heading("1.2 차로구성 보정 및 도류화시설 대기공간 산정");
         var geometryColumns = 2 + approaches.Sum(a => a.ConfiguredLaneCount);
-        SheetCell[] ConfiguredNumbers(bool adjusted) => [new("차로", 2), .. approaches.SelectMany(a =>
+        SheetCell[] ConfiguredNumbers(bool adjusted) => [new("차로", 2, Header: true), .. approaches.SelectMany(a =>
             Enumerable.Range(1, a.ConfiguredLaneCount).Select(number => adjusted && number > a.Input.Lanes.Count
-                ? (SheetCell)"" : new SheetCell(number)))];
+                ? new SheetCell("", Header: true) : new SheetCell(number, Header: true)))];
         IEnumerable<SheetCell[]> MarkingRows(string title, bool adjusted)
         {
             for (var i = 0; i < AllTurns.Length; i++)
@@ -97,7 +97,7 @@ internal static class SignalAnalysisSheet
                 var turn = AllTurns[i];
                 var lanes = approaches.SelectMany(a => Enumerable.Range(1, a.ConfiguredLaneCount).Select(number =>
                     (SheetCell)(a.ConfiguredMarking(number, adjusted).HasFlag(turn) ? "■" : "□")));
-                var label = new SheetCell(SignalAnalysis.TurnName(turn));
+                var label = new SheetCell(SignalAnalysis.TurnName(turn), Header: true);
                 yield return i == 0 ? [new(title, RowSpan: AllTurns.Length), label, .. lanes] : [label, .. lanes];
             }
         }
@@ -142,9 +142,10 @@ internal static class SignalAnalysisSheet
                 yield return ["우 (RTOG)", .. approaches.SelectMany(a => (SheetCell[])[
                     N(a.Input.Right.Equivalent(a.Input.Phf)) with { RowSpan = 2 },
                     .. a.Lanes.Select(l => N(a.HasBypass ? l.Allocation?.SharedGreenRight : a.AllocatedDemand(l, turn))
-                        with { RowSpan = a.HasBypass ? 1 : 2 })])];
-                yield return ["우 (RTOR)", .. approaches.Where(a => a.HasBypass).SelectMany(a => a.Lanes.Select(l =>
-                    N(l.Allocation?.SharedGreenRight is double green && l.Allocation.Right >= green ? l.Allocation.Right - green : null)))];
+                        with { RowSpan = !a.HasBypass && l.Turns.HasFlag(SignalTurn.Right) ? 2 : 1 })])];
+                yield return ["우 (RTOR)", .. approaches.SelectMany(a => a.Lanes
+                    .Where(l => a.HasBypass || !l.Turns.HasFlag(SignalTurn.Right)).Select(l =>
+                        N(l.Allocation?.SharedGreenRight is double green && l.Allocation.Right >= green ? l.Allocation.Right - green : null)))];
             }
         }
         Table([Header("접근로", approaches, a => 1 + a.Lanes.Length),
@@ -376,7 +377,8 @@ internal static class SignalAnalysisSheet
         }
 
         internal bool Assigned(Lane lane, Movement movement) =>
-            lane.Turns.HasFlag(movement.Turn) && HasMovement(movement);
+            lane.Turns.HasFlag(movement.Turn) && HasMovement(movement) &&
+            (movement.Code != "RTOG-" || lane.Number == Input.Lanes.Count || lane.Allocation?.Auxiliary == true);
 
         internal double Queue(SignalLaneGroup group) =>
             Lanes.Where(l => ReferenceEquals(l.Group, group)).Sum(l =>
@@ -397,8 +399,12 @@ internal static class SignalAnalysisSheet
                 ? Direction(turn)?.Demand ?? Input.Volume(turn).Equivalent(Input.Phf) : null;
         }
 
-        internal Measures? ApproachMovement(Movement movement) =>
-            Combine(SupplyRows.Select(g => GroupMovement(g, movement)), countSingleSupply: true);
+        internal Measures? ApproachMovement(Movement movement)
+        {
+            var measures = Combine(SupplyRows.Select(g => GroupMovement(g, movement)), countSingleSupply: true);
+            return measures ?? (movement.Code == "RTOG-"
+                ? Combine(Lanes.Select(lane => NominalBypass(lane)), countSingleSupply: true) : null);
+        }
 
         private IEnumerable<SignalLaneGroup> SupplyRows => Result.Groups.SelectMany(g => g.SupplyRows ?? [g]);
 
@@ -409,12 +415,25 @@ internal static class SignalAnalysisSheet
             if (lane.Supply is { } group)
             {
                 var data = GroupMovement(group, movement);
-                if (group.Lanes.Length == 1) return data;
+                if (group.Lanes.Length == 1) return data ?? (movement.Code == "RTOG-" ? NominalBypass(lane) : null);
                 // The lane allocation is resolved even when supply and delay are only available for the group.
                 if (movement.Code is "THOG" || movement.Code == "LTOG" && !Input.CombinedLeft)
                     return new(Demand: AllocatedDemand(lane, movement.Turn));
             }
             return null;
+        }
+
+        // The auxiliary lane beside the shared through/right lane has a nominal green supply
+        // even when no arrivals are diverted to it. Only report its potential, not an actual flow.
+        private Measures? NominalBypass(Lane lane)
+        {
+            if (!HasPhysicalAuxiliaryLane || Input.DedicatedRightSignal || Input.ProhibitRightOnRed ||
+                lane.Number != Input.Lanes.Count || lane.Supply is not { } group ||
+                GroupMovement(group, new(SignalTurn.Right, "RTOG"))?.Green is not double green ||
+                Input.RightTiming?.Geometry is not { } geometry || lane.Input is not { } markedLane || cycle <= 0) return null;
+            var width = geometry.AuxiliaryLaneWidth ?? markedLane.Width;
+            var saturation = SignalAnalysis.ThroughLaneBaseSaturation(width, Input.Grade) / 1.2;
+            return new(green, green, Potential: saturation * green / cycle, Flow: saturation);
         }
 
         internal double? Equivalent(Lane lane, Movement movement)
@@ -426,7 +445,10 @@ internal static class SignalAnalysisSheet
             if (movement.Code == "LTPM" && lane.Input is { } left && LaneMovement(lane, movement)?.Flow is double leftFlow && leftFlow > 0)
                 return SignalAnalysis.ThroughLaneBaseSaturation(left.Width, Input.Grade) / leftFlow;
             if (movement.Turn == SignalTurn.Right && lane.Input is { } input && LaneMovement(lane, movement)?.Flow is double flow && flow > 0)
-                return SignalAnalysis.ThroughLaneBaseSaturation(input.Width, Input.Grade) / flow;
+            {
+                var width = movement.Code == "RTOG-" ? Input.RightTiming?.Geometry?.AuxiliaryLaneWidth ?? input.Width : input.Width;
+                return SignalAnalysis.ThroughLaneBaseSaturation(width, Input.Grade) / flow;
+            }
             return null;
         }
 
@@ -518,14 +540,13 @@ internal static class SignalAnalysisSheet
                 if (left.Combined is { } combined)
                 {
                     var m = movement.Code == "LTPM" ? combined.Permissive : combined.Protected;
-                    return new(m.EffectiveGreen, m.AnalysisCycle, m.Demand,
-                        movement.Code == "LTPM" ? left.PotentialCapacity : m.Capacity, m.Capacity, m.UniformDelay,
+                    return new(m.EffectiveGreen, m.AnalysisCycle, m.Demand, m.Capacity, m.Capacity, m.UniformDelay,
                         m.ControlDelay, Incremental: m.IncrementalDelay, Queue: m.QueueDelay,
                         Flow: movement.Code == "LTPM" && group.Lanes.Length == 1 ? left.SaturationFlow : null);
                 }
                 if (movement.Code == "LTPM")
                     return new(left.EffectiveGreen, Demand: group.Turns == SignalTurn.Left ? group.Demand : null,
-                        Potential: left.PotentialCapacity, Capacity: left.Capacity,
+                        Potential: left.Capacity, Capacity: left.Capacity,
                         Uniform: group.Turns == SignalTurn.Left ? group.UniformDelay : null,
                         Flow: group.Lanes.Length == 1 ? left.SaturationFlow : null);
             }

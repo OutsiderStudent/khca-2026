@@ -708,7 +708,8 @@ internal static class SignalRightTurn
         [
             .. (left > 0 ? new[] { new SignalRightMovement("녹색 좌회전", times.Green, greenCapacity * left / greenTotal,
                 left, compareKhcsBeta ? Uniform(cycle, times.Green, greenSaturation) : throughDelay, SignalTurn.Left) } : []),
-            new("녹색 직진", times.Green, greenCapacity * through / greenTotal, through, throughDelay, SignalTurn.Through),
+            new SignalRightMovement("녹색 직진", times.Green, greenCapacity * through / greenTotal, through, throughDelay, SignalTurn.Through)
+                { PotentialCapacity = greenCapacity * through / greenTotal, AnalysisWindow = cycle },
             new SignalRightMovement("선행 적색 우회전", times.Early, early, early, earlyDelay,
                 KhcsDisplayedCapacity: compareKhcsBeta ? displayedRedSaturation * times.Early / cycle : null)
                 { PotentialCapacity = redSaturation * times.Early / cycle, AnalysisWindow = times.Early, NominalSaturationFlow = redSaturation },
@@ -719,7 +720,7 @@ internal static class SignalRightTurn
             new SignalRightMovement("녹색 우회전", times.Green, sharedGreenRightCapacity, green, greenDelay,
                 KhcsDisplayedCapacity: betaAuxiliarySaturation is double auxiliaryFlow
                     ? sharedGreenRightCapacity + auxiliaryFlow / 1.2 * times.Green / cycle : null)
-                { AnalysisWindow = times.Green },
+                { PotentialCapacity = sharedGreenRightCapacity, AnalysisWindow = times.Green, NominalSaturationFlow = baseSaturation / 1.2 },
         ], subcondition);
     }
 
