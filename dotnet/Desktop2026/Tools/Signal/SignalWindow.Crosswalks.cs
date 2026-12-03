@@ -13,7 +13,7 @@ internal sealed partial class SignalWindow
 
     private bool CanEditSignalField(string label, double crosswalkMetres) => SpecialAllows(label) ||
         crosswalkMetres <= 0 && label is "우회전 보행녹색 시작 (초)" or "우회전 보행녹색 지속시간 (초)" or
-            "보행녹색 시작 (초)" or "보행녹색 지속시간 (초)" or "우회전 운영";
+            "보행녹색 시작 (초)" or "보행녹색 지속시간 (초)" or "우회전 운영" or "우회전 통행 방법";
 
     private static bool CrosswalkEnabled(DataGridViewCell cell) =>
         cell.Tag is true || double.TryParse(Convert.ToString(cell.Value, CultureInfo.CurrentCulture), out var length) && length > 0;
@@ -24,10 +24,7 @@ internal sealed partial class SignalWindow
         toggle.CheckedChanged += (_, _) =>
         {
             if (selectedCell() is not { } cell) return;
-            cell.Tag = toggle.Checked ? true : null;
-            if (!toggle.Checked && Convert.ToString(cell.Value, CultureInfo.CurrentCulture) is { Length: > 0 })
-                cell.Value = "";
-            else Changed();
+            SetCrosswalk(cell, toggle.Checked, toggle.Checked ? Cell(cell.OwningRow!, cell.ColumnIndex) : "");
         };
         fields.Controls.Add(new ReferenceField("횡단보도 유무", toggle, 0)
         {
@@ -37,21 +34,52 @@ internal sealed partial class SignalWindow
         return toggle;
     }
 
+    private void SetCrosswalk(DataGridViewCell cell, bool exists, string length)
+    {
+        var right = cell.OwningRow!;
+        var cardinal = right.DataGridView == rightTraffic;
+        var modeCell = right.Cells[cardinal ? RightModeColumn : FiveRightModeColumn];
+        var normal = cardinal ? RedRight : FiveRedRight;
+        var before = loading;
+        loading = true;
+        try
+        {
+            cell.Tag = exists ? true : null;
+            cell.Value = length;
+            var mode = modeCell.Value as string;
+            if (exists && mode == RedRightWithoutCrosswalk)
+                modeCell.Value = normal;
+            else if (!exists && mode == normal)
+                modeCell.Value = RedRightWithoutCrosswalk;
+            if (!exists)
+            {
+                right.Cells[cardinal ? 3 : 7].Value = "";
+                right.Cells[cardinal ? 4 : 8].Value = "";
+            }
+        }
+        finally { loading = before; }
+        Changed();
+    }
+
     private void EditCrosswalk(SignalDirection direction)
     {
         if (fiveLegTemplate is not null) return;
         var cell = rightTraffic[CrosswalkColumn, (int)direction];
+        EditCrosswalkLength(cell, SignalDrawingMap.DirectionLabel(direction));
+    }
+
+    private void EditCrosswalkLength(DataGridViewCell cell, string name)
+    {
         var current = Convert.ToString(cell.Value, CultureInfo.CurrentCulture) ?? "";
-        var name = SignalDrawingMap.DirectionLabel(direction);
         var answer = CrosswalkAnswer is { } automatic ? automatic(current) : CrosswalkDialog.Ask(this, name, current);
         if (answer is null) return;
         var text = answer.Trim();
-        if (text.Length > 0 && (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var length) || length is < 0 or > 200))
+        var length = 0.0;
+        if (text.Length > 0 && (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out length) ||
+            !double.IsFinite(length) || length is < 0 or > 200))
             throw new InvalidDataException("횡단보도 길이는 0~200 m로 입력하세요. 비우면 횡단보도가 없습니다.");
-        cell.Tag = null;
-        cell.Value = text == "0" ? "" : text;
-        Changed();
-        SetStatus(text.Length == 0 || text == "0" ? $"{name} 횡단보도 지움" : $"{name} 횡단보도 {text} m");
+        SetCrosswalk(cell, length > 0, length > 0 ? text : "");
+        SetStatus(length == 0 ? $"{name} 횡단보도 지움" : $"{name} 횡단보도 {text} m");
     }
 
     // While ‘보행녹색 시작·지속시간’ is not checked: 7초 + 횡단보도 길이 / 보행속도 on the approach's own crosswalk, from
@@ -134,18 +162,8 @@ internal sealed partial class SignalWindow
     private void EditFiveCrosswalk(SignalDirection direction)
     {
         if (FiveRoadRow(direction) is not { } row) return;
-        var cell = row.Cells[FiveCrosswalkColumn];
-        var current = Convert.ToString(cell.Value, CultureInfo.CurrentCulture) ?? "";
         var name = Cell(row, 1).Length > 0 ? Cell(row, 1) : SignalDrawingMap.DirectionLabel(direction);
-        var answer = CrosswalkAnswer is { } automatic ? automatic(current) : CrosswalkDialog.Ask(this, name, current);
-        if (answer is null) return;
-        var text = answer.Trim();
-        if (text.Length > 0 && (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var length) || length is < 0 or > 200))
-            throw new InvalidDataException("횡단보도 길이는 0~200 m로 입력하세요. 비우면 횡단보도가 없습니다.");
-        cell.Tag = null;
-        cell.Value = text == "0" ? "" : text;
-        Changed();
-        SetStatus(text.Length == 0 || text == "0" ? $"{name} 횡단보도 지움" : $"{name} 횡단보도 {text} m");
+        EditCrosswalkLength(row.Cells[FiveCrosswalkColumn], name);
     }
 
     // 5·6 legs: each approach's own crosswalk, green from the first phase after its green in which another leg's through runs.

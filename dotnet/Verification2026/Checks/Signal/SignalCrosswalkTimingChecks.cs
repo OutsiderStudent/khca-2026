@@ -32,6 +32,20 @@ internal static class SignalCrosswalkTimingChecks
         SignalStage[] noCrossing = [stages[0], .. stages.Skip(3)];
         Check(SignalCrosswalk.EstimatedGreen(noCrossing, sb, 24, 1) is null,
             "보행 횡단과 상충하는 현시에는 보행녹색을 추정하지 않음");
+        foreach (var legs in new[] { 5, 6 })
+        {
+            var plan = SignalFiveLegGeometry.NewSingleApproachPlan(legs);
+            var noPedestrian = plan with
+            {
+                Approaches = plan.Approaches.Select(approach => approach with
+                {
+                    Right = new(40),
+                    RightTiming = new(0, 0) { NoPedestrianConflict = true },
+                }).ToArray(),
+            };
+            Check(SignalAnalysis.Calculate(noPedestrian).Delay is double delay && double.IsFinite(delay),
+                $"{legs}지에서 횡단보도 없는 적색 우회전을 보행녹색 없이 분석");
+        }
         Console.WriteLine("제8장 보행녹색 추정 · 시작 22초, 필요 31초, 연속 가용 34초");
     }
 

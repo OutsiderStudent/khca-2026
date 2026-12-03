@@ -275,7 +275,7 @@ internal sealed partial class SignalWindow
                         : turn != SignalTurn.None && permissions.HasFlag(turn);
                     var enabled = branch != SignalThroughRoutes.None ? phase is not null :
                         canEdit && turn != SignalTurn.None && (!conditional || possible &&
-                            (Cell(origin, 11) == "적색 우회전 허용" || permissions.HasFlag(SignalTurn.Through)));
+                            (Cell(origin, FiveRightModeColumn) is FiveRedRight or RedRightWithoutCrosswalk || permissions.HasFlag(SignalTurn.Through)));
                     var detail = branch != SignalThroughRoutes.None ? (branch == SignalThroughRoutes.Left ? "직진(좌) 분기" : "직진(우) 분기") :
                         turn switch { SignalTurn.Through => "주 직진", SignalTurn.Left => "보호 좌회전",
                             SignalTurn.Right when conditional => "조건부 우회전 표시", SignalTurn.Right => "전용 우회전", _ => "" };
@@ -295,7 +295,7 @@ internal sealed partial class SignalWindow
     private bool FiveRightHighlighted(DataGridViewRow phase, SignalDirection direction) =>
         phase.Tag is ValueTuple<int, SignalStage> key && key.Item2.HighlightedConditionalRights?.Contains(direction) == true &&
         FiveRoadRow(direction) is { } road && Cell(road, 11) != "우회전 전용신호" &&
-        (Cell(road, 11) == "적색 우회전 허용" || FivePhaseTurns(phase, road).HasFlag(SignalTurn.Through));
+        (Cell(road, FiveRightModeColumn) is FiveRedRight or RedRightWithoutCrosswalk || FivePhaseTurns(phase, road).HasFlag(SignalTurn.Through));
 
     private sealed class FiveMovementTile : CheckBox
     {

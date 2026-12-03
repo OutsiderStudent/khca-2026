@@ -180,7 +180,6 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
             input.Approaches.Count != Legs.Count || Phases.Count != input.Stages.Count ||
             Phases.Select(phase => phase.Number).Distinct().Count() != Phases.Count ||
             input.Approaches.Any(approach => approach.PermissiveLeft || approach.CombinedLeft || approach.UTurn.Total != 0 ||
-                !approach.DedicatedRightSignal && !approach.ProhibitRightOnRed && approach.RightTiming is null ||
                 approach.RightTiming is { StorageMetres: > 0 } &&
                     (approach.RightTiming.Geometry is null || approach.Lanes.LastOrDefault()?.Turns != (SignalTurn.Through | SignalTurn.Right)) ||
                 approach.Lanes.Any(lane => lane.Turns is not (SignalTurn.Left or SignalTurn.Through or SignalTurn.Right or (SignalTurn.Through | SignalTurn.Right))) ||

@@ -347,6 +347,24 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-six-leg-crosswalk-1280");
+            var editSixCrosswalk = (Delegate)typeof(SignalPlanSketch).GetField("CrosswalkEditRequested", Private)!.GetValue(sixPlan)!;
+            try
+            {
+                SignalWindow.CrosswalkAnswer = _ => "0.0";
+                editSixCrosswalk.DynamicInvoke(SignalDirection.Southbound);
+                Pump();
+                var withoutCrosswalk = (SignalInput)Call("ReadInput")!;
+                var sixFile = Path.Combine(folder, "six-crosswalk-deleted.khcm26");
+                SignalFiles.Write(sixFile, withoutCrosswalk);
+                Check(sixPlan.Crosswalk?.Invoke(SignalDirection.Southbound) == 0 &&
+                    SignalFiles.Read(sixFile).Approaches.Single(a => a.Direction == SignalDirection.Southbound)
+                        is { CrosswalkMetres: 0, RightTiming: { NoPedestrianConflict: true, PedestrianGreenDuration: 0 } },
+                    "6지 횡단보도 삭제 시 도면과 보행녹색을 지우고 자체 파일에 횡단보도 없는 적색 우회전 보존");
+                SignalWindow.CrosswalkAnswer = _ => "15";
+                editSixCrosswalk.DynamicInvoke(SignalDirection.Southbound);
+                Pump();
+            }
+            finally { SignalWindow.CrosswalkAnswer = keepSixAnswer; }
             var swb = sixRead.FiveLegGeometry!.Legs.Single(leg => leg.Clock == 2);
             var sixPhaseGrid = Field<DataGridView>("fivePhases");
             var sbMain = sixRead.FiveLegGeometry.Phases.ToList().FindIndex(phase =>
@@ -1454,8 +1472,30 @@ internal static class SignalPhaseCheck
                 drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 24, "횡단보도 스위치와 길이가 도면에 반영");
             crosswalk.Checked = false;
             Pump();
-            check(!crosswalkLength.Enabled && Southbound().CrosswalkMetres == 0 &&
-                drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 0, "횡단보도를 끄면 길이와 도면 표시 제거");
+            check(!crosswalkLength.Enabled && Southbound() is
+                { CrosswalkMetres: 0, RightTiming: { NoPedestrianConflict: true, PedestrianGreenDuration: 0 } } &&
+                drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 0,
+                "횡단보도를 끄면 도면 표시를 지우고 보행녹색이 필요 없는 적색 우회전으로 전환");
+            var crossingFile = Path.Combine(folder, "workspace-crosswalk-deleted.khcm26");
+            SignalFiles.Write(crossingFile, (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!);
+            check(SignalFiles.Read(crossingFile).Approaches.Single().RightTiming?.NoPedestrianConflict == true,
+                "삭제한 횡단보도의 우회전 운영을 자체 파일에 보존");
+            crosswalk.Checked = true;
+            crosswalkLength.Text = "24";
+            Pump();
+            check(Southbound() is { CrosswalkMetres: 24 } restoredCrossing &&
+                restoredCrossing.RightTiming?.NoPedestrianConflict != true, "횡단보도를 다시 켜면 일반 적색 우회전으로 복귀");
+            var savedCrosswalkAnswer = SignalWindow.CrosswalkAnswer;
+            SignalWindow.CrosswalkAnswer = _ => "";
+            try
+            {
+                ((Delegate)typeof(SignalPlanSketch).GetField("CrosswalkEditRequested", Private)!.GetValue(drawing)!)
+                    .DynamicInvoke(SignalDirection.Southbound);
+            }
+            finally { SignalWindow.CrosswalkAnswer = savedCrosswalkAnswer; }
+            Pump();
+            check(!crosswalk.Checked && Southbound() is { CrosswalkMetres: 0, RightTiming.NoPedestrianConflict: true },
+                "도면 대화상자에서 횡단보도를 지워도 보행녹색 없는 적색 우회전으로 전환");
             signalTabs.SelectedTab = phase;
             typeof(SignalWindow).GetMethod("SelectPhase", Private)!.Invoke(signal, [0]);
             Pump();
