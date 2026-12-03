@@ -1,33 +1,38 @@
-# KHCA 2026 Claude 인계
+# KHCA 2026 공동 작업 인계
 
-기존 프로젝트 루트는 `/workspace/khcm`입니다. 인계 ZIP을 푼 뒤에는 `dotnet/Desktop2026`이 보이는 폴더를 루트로 엽니다. 당시 원본 경로는 Git 저장소로 인식되지 않았습니다. 인계 ZIP을 기준으로 만든 이 저장소의 첫 커밋은 `f5698ed`입니다. 공동 작업 규칙은 [AGENTS.md](AGENTS.md), 최신 검증 상태는 [현재 상태](docs/PROJECT-STATUS.md)를 확인합니다.
+[AGENTS.md](AGENTS.md)의 공동 규칙을 따르고, [현재 상태](docs/PROJECT-STATUS.md)와 해당 PR에서 사용자가 결정한 범위와 검증 결과를 확인합니다. Claude의 진입점인 [CLAUDE.md](CLAUDE.md)도 같은 문서를 참조합니다.
 
-## 구성
+## 다음 작업 시작
 
-- `dotnet/`에 2013·2026 데스크톱 앱, 계산 엔진, 파일 처리, 검증 프로젝트와 회귀 검증 데이터를 포함했습니다.
-- `design-references/`에 원본 HTML 2개를 넣었습니다. `los-program-layout-reference.html`의 상단 주석과 `design-spec`부터 확인합니다.
-- `samples/windows-beta/`에는 Windows 베타 검증에 쓰던 `.khcs` 14개와 `corridor.khcm26` 1개가 있습니다. 신호교차로의 추가 예제와 예상 결과는 `dotnet/Verification2026/Fixtures/`에 있습니다.
-- `review-2026/`에는 검증 코드, 문서와 프로젝트용 픽스처를 포함했습니다. 원본 실행 로그와 별도로 수집한 `review-2026/evidence/`는 기존 작업 공간에 있습니다.
-- `bin/`, `obj/`, `publish/` 폴더는 ZIP에서 제외했습니다.
+1. 저장소 `OutsiderStudent/khca-2026`를 엽니다. 루트에서 `git status --short --branch`, `git fetch origin main --tags`, `git log -5 --oneline origin/main`, `gh pr list`로 최신 작업을 확인합니다. 환경마다 로컬 경로가 달라질 수 있습니다.
+2. 진행 중인 작업을 이어받으면 그 PR의 브랜치와 마지막 커밋을 기준으로 작업합니다. 새 요청은 최신 `origin/main`에서 작업 브랜치를 시작합니다.
+3. 작업을 넘길 때 PR에 사용자 결정, 변경한 코드 또는 문서, 재현 입력과 명령, 실행 환경과 결과 링크, 다음 확인 항목을 기록합니다. 결과가 실제 Windows인지, Windows CI인지, Wine인지 명시합니다.
 
-## 최신 베타를 실제로 만든 방법
+## 배포 기준점
 
-최신 Windows x64 배포본은 `KHCA-2026-beta-win-x64-navigation.zip`입니다. 2026년 11월 29일 배포했으며, SHA-256은 `9fde01fd65a7f03720bea8f0cf8872166a69935ec9d789f1acd3a51487710b92`입니다. 마지막 변경은 분석 도구 그룹과 실행 버튼·결과 카드의 그림자입니다.
+2026-12-03 신호교차로 검토 대상은 [`v0.1.0-beta.20` Windows x64 사전 배포](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.20)입니다. [PR #25](https://github.com/OutsiderStudent/khca-2026/pull/25)를 병합한 커밋 `71e10bd0be83c7cc1149107345dcda1c17c78192`에 태그를 달았습니다. [릴리스 워크플로](https://github.com/OutsiderStudent/khca-2026/actions/runs/47050512056)에서 Windows 자체 포함 게시를 마쳤으며, 공개 ZIP 재다운로드 후 SHA-256, 전체 항목 CRC, 실행파일의 x64 형식과 버전을 확인했습니다.
 
-기존 복원 결과를 사용해 아래 명령으로 빌드했습니다.
+- 파일명 `KHCA-2026-0.1.0-beta.20-win-x64.zip`
+- SHA-256 `d8eb878a9a30da18bf57e44a873da104c19e8cda88156b3a6ae645cac3853b61`
+- [릴리스 노트](docs/release-notes/0.1.0-beta.20.md) · [GitHub 배포 절차](docs/RELEASING.md) · [제8장 최종 대조와 재현 입력](docs/SIGNAL-VERIFICATION.md)
 
-```bash
-cd /workspace/khcm/dotnet/Desktop2026
-DOTNET_CLI_HOME=/tmp/khcm-dotnet-cli DOTNET_NOLOGO=1 /tmp/khcm-dotnet/dotnet build -c Release -r win-x64 --no-restore
-```
+### beta.20 변경을 다시 확인할 때
 
-이전 `KHCA-2026-beta-win-x64-layout.zip`에서 `KHCA-2026.dll`과 `KHCA-2026.pdb`만 교체했습니다. `Edition2026.dll`의 바이트가 동일한지 확인하고 새 ZIP의 CRC를 검사했습니다. 최신 배포 단계에는 별도의 `dotnet publish` 실행이 없었습니다. 아래 인계용 스크립트로 당시 인라인 Python 작업을 재현할 수 있습니다.
+- 새 3·4지 분석의 ‘현시 시간·이동’ 탭을 800px·1024px 작업창에서 열고 카드의 녹색시간을 편집합니다. `SignalWindow.BuildPhases`에서 숨은 데이터 그리드를 채움 도킹으로 두면 `AutoHideScroll`이 붙인 스크롤 패널이 카드를 덮을 수 있습니다.
+- 우회전 차로가 없는 접근로에 승용차·화물차·버스 우회전 교통량을 입력하고 자체 파일에 저장한 뒤 다시 엽니다. 분석 실행 시 대응 차로가 없으면 해당 접근로를 안내합니다. `SignalWindow.Directions.cs`와 `SignalWindow.cs`에서 편집, 저장, 실행 검사를 찾을 수 있습니다.
+- 업데이트 알림 제목은 ‘새 업데이트가 있습니다.’입니다. 정보와 경고 기호의 점·막대는 공통 대화상자에서 그립니다. [Windows 현시·저장·업데이트 제목 점검](https://github.com/OutsiderStudent/khca-2026/actions/runs/47049599127)
 
-```bash
-python3 scripts/repack-beta.py KHCA-2026-beta-win-x64-layout.zip KHCA-2026-beta-win-x64-navigation.zip
-```
+2026-11-29의 수동 ZIP 재패키징 기록은 최초 인계 시점의 [이전 문서](https://github.com/OutsiderStudent/khca-2026/blob/v0.1.0-beta.20/HANDOFF.md)에 있습니다.
 
-배포본에서 .NET 및 Windows Desktop Runtime 8.0.34 포함을 확인했습니다. 최초 런타임 패키지를 만들 때 사용한 전체 `dotnet publish` 명령은 확인 가능한 기록에 남아 있지 않습니다.
+## 코드와 검증 자료
+
+| 위치 | 내용 |
+| --- | --- |
+| `dotnet/Edition2026/Signal/` | 신호교차로 계산, 검증 조건, 자체 파일 및 KHCS 교환 |
+| `dotnet/Desktop2026/Tools/Signal/` | WinForms 입력, 도면, Excel·PDF 분석지 조립 |
+| `dotnet/Desktop2026/Checks/SignalPhaseCheck.cs` | 편집, 작업창, 저장·재열기, 출력 검증 |
+| `dotnet/Verification2026/Checks/Signal/`, `dotnet/Verification2026/Fixtures/` | 수치 검증과 공개 재현 입력 |
+| `design-references/` | UI 이식 기준과 원본 HTML |
 
 ## 소스에서 새 Windows x64 배포 폴더 만들기
 
@@ -53,8 +58,7 @@ dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
 dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release -- artifacts/verification-exports
 ```
 
-## 남은 항목
+## 작업 재개 시 확인할 항목
 
-- 최신 UI는 Wine에서 14개 분석 화면 전환과 넓고 좁은 창을 점검했습니다. 최신 ZIP의 실제 Windows와 화면 읽기 프로그램 검증은 남아 있습니다. ARM64는 동등성 검증 범위에서 제외했습니다.
-- 일부 신호교차로의 분리녹색·초기대기·적색 우회전 조합에서 편람 기준 기본 분석과 KHCS 베타의 지체 또는 LOS가 달랐습니다. 기본 분석과 비교 모드는 구분해 검증합니다.
-- 후속 UI 작업에서는 계산식, 편람 기준값, 파일 형식, 단축키와 입력·저장·열기 동작을 보존합니다. 결과는 요약과 표 중심으로 유지합니다.
+- 신호교차로의 일반 3·4지는 제8장 기본 산정식과 편람 예제를 기준으로 회귀 확인합니다. 5·6지의 사용자 지정 양방향 보호현시와 단일 좌·우 공용차로의 적용 근거, 입력 가정과 남은 실측 확인은 [최종 대조 기록](docs/SIGNAL-VERIFICATION.md)에 있습니다.
+- 실제 Windows PC의 고배율, 기존판에서의 업데이트·재시작, Microsoft Excel 인쇄 미리보기는 [현재 상태의 남은 확인](docs/PROJECT-STATUS.md#남은-확인)에 기록합니다.
