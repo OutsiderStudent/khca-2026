@@ -640,6 +640,16 @@ internal static class SignalPhaseCheck
                         image.Save(Path.Combine(folder, $"{file}-p{page + 1}.png"), System.Drawing.Imaging.ImageFormat.Png);
             }
             Sheet("5·6지 파일", "sheet-five-leg");
+            var baselineFiveLegPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fiveLegFile))!,
+                "ArrivalEndpoints", "five-unset.khcs");
+            if (File.Exists(baselineFiveLegPath))
+            {
+                typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
+                typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
+                    .Invoke(window, [SignalFiles.Read(baselineFiveLegPath), null]);
+                Pump();
+                Sheet("5지 예제 · 교통량 및 페이지 검증", "sheet-five-leg-baseline");
+            }
             foreach (var (label, file, example) in new[]
             {
                 ("편람 예제 1", "sheet-example-1", SignalExamples.ManualIntersection()),
