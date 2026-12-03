@@ -166,7 +166,7 @@ internal sealed class UpdateOfferForm : ThemedDialog
     {
         var headline = new Label
         {
-            AutoSize = true, Text = $"새 버전 {offer.Version}이 있습니다.", ForeColor = DesktopTheme.AccentText,
+            AutoSize = true, Text = "새 업데이트가 있습니다.", ForeColor = DesktopTheme.AccentText,
             Font = new Font(Font.FontFamily, Font.SizeInPoints + 4, FontStyle.Bold), Margin = new Padding(0, 0, 0, 8),
         };
         var versions = new Label

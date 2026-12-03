@@ -42,6 +42,9 @@ internal static class SignalPhaseCheck
                 CheckFiveProtectedEditor(guideWindow, folder, Check);
                 CheckApproachRoadNames(guideWindow, cardinalFile, fiveLegFile, Check);
             }
+            using (var update = new UpdateOfferForm(new(new ReleaseVersion(0, 1, 0, "beta.99"), "", "", "", "", ""), null))
+                Check(Descendants(update).OfType<Label>().Any(label => label.Text == "새 업데이트가 있습니다."),
+                    "업데이트 알림 제목 표시");
             using var window = new SignalWindow(windows, null) { StartPosition = FormStartPosition.Manual, Location = Point.Empty, Size = new Size(1280, 860) };
             window.Show();
             Pump();
@@ -1250,6 +1253,48 @@ internal static class SignalPhaseCheck
             var signal = (SignalWindow)workspace.ActiveAnalysis!;
             TabPage MainPage(string name) => (TabPage)typeof(SignalWindow).GetField(name, Private)!.GetValue(signal)!;
             var signalTabs = (TabControl)typeof(SignalWindow).GetField("tabs", Private)!.GetValue(signal)!;
+            signalTabs.SelectedTab = MainPage("trafficPage");
+            Pump();
+            var vehicles = (DataGridView)typeof(SignalWindow).GetField("volumeMatrix", Private)!.GetValue(signal)!;
+            check(Enumerable.Range(0, 3).All(row => !vehicles[3, row].ReadOnly),
+                "차로가 없는 새 분석의 우회전 승용차·버스·화물차 입력 가능");
+            vehicles[3, 0].Value = "27";
+            vehicles[3, 1].Value = "2";
+            vehicles[3, 2].Value = "4";
+            var readInput = typeof(SignalWindow).GetMethod("ReadInput", Private)!;
+            var draft = (SignalInput)readInput.Invoke(signal, null)!;
+            var rightDraft = Path.Combine(folder, "workspace-right-volume-draft.khcm26");
+            try
+            {
+                SignalFiles.Write(rightDraft, draft);
+                var reopened = SignalFiles.Read(rightDraft).Approaches.Single(approach => approach.Direction == SignalDirection.Southbound);
+                check(reopened.Lanes.Count == 0 && reopened.Right == new SignalVolume(27, 4, 2),
+                    "차로 지정 전 우회전 교통량 저장·재열기");
+                typeof(SignalWindow).GetMethod("Run", Private)!.Invoke(signal, null);
+                check(notice.Contains("우회전 차로") && notice.Contains("SB"), "우회전 차로 없이 분석하면 접근로와 조치 안내");
+            }
+            finally { File.Delete(rightDraft); }
+            for (var row = 0; row < 3; row++) vehicles[3, row].Value = "0";
+            var phase = MainPage("phasePage");
+            var timeGrid = (DataGridView)typeof(SignalWindow).GetField("phases", Private)!.GetValue(signal)!;
+            foreach (var width in new[] { 1024, 800 })
+            {
+                workspace.Size = new Size(width, 740);
+                signalTabs.SelectedTab = phase;
+                Pump();
+                var green = Descendants(phase).OfType<TextBox>().Single(box => box.AccessibleName == "1현시 녹색 (초)");
+                var center = phase.PointToClient(green.PointToScreen(new Point(green.Width / 2, green.Height / 2)));
+                var front = phase.GetChildAtPoint(center, GetChildAtPointSkip.Invisible);
+                check(green.Visible && phase.ClientRectangle.Contains(center) && front?.Contains(green) == true &&
+                    !timeGrid.Visible, $"{width}px 작업창 새 분석에서 현시 시간 입력칸이 가려지지 않음");
+                var initialGreen = green.Text;
+                var focused = green.Focus();
+                green.Text = "34";
+                check(focused && Cell(timeGrid.Rows[0], 1) == "34", "작업창에서 현시 카드에 키보드 포커스 및 녹색시간 입력");
+                green.Text = initialGreen;
+                SaveVisibleForm(workspace, folder, $"workspace-phase-input-{width}");
+            }
+            workspace.Size = new Size(1024, 740);
             signalTabs.SelectedTab = MainPage("lanePage");
             Pump();
             var directionTabs = (TabControl)typeof(SignalWindow).GetField("laneDirections", Private)!.GetValue(signal)!;
