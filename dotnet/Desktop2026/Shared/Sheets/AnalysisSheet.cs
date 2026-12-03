@@ -13,6 +13,7 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     // Grid columns used by the widest table (column 0 is the row label column).
     internal int Columns => Math.Max(ColumnWidths?.Count ?? 2,
         Blocks.OfType<SheetTable>().Select(table => table.Columns).DefaultIfEmpty(2).Max());
+    internal bool WideSignalReport => SignalReport && Columns > 32;
     internal double ColumnWidth(int column) => ColumnWidths is { } widths && column <= widths.Count ? widths[column - 1] : 9.5;
 }
 
@@ -28,6 +29,8 @@ internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, 
     internal IReadOnlyList<SheetPlacedCell> Placed { get; } = SheetLayout.Place(Rows);
     internal int Columns => Placed.Count == 0 ? 1 : Placed.Max(cell => cell.Column + cell.ColumnSpan);
     internal int RowCount => Rows.Count;
+    internal bool CanBreakBefore(int row) => row > HeaderRows &&
+        !Placed.Any(cell => cell.Row < row && cell.Row + cell.RowSpan > row);
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.

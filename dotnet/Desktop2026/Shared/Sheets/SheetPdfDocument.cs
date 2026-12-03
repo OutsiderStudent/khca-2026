@@ -108,7 +108,7 @@ internal sealed class SheetPdfDocument
                 lines = lines.SelectMany(line => Wrap(line, box.Width / size, face)).ToArray();
 
             var lineHeight = size * 1.18f;
-            if (fit && lineHeight * lines.Length > box.Height && box.Height > 0)
+            if (lineHeight * lines.Length > box.Height && box.Height > 0)
             {
                 lineHeight = box.Height / lines.Length;
                 size = lineHeight / 1.18f;

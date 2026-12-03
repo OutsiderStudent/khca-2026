@@ -170,14 +170,14 @@ internal sealed class SignalGuidePathDialog : Form
         var approach = input.Approaches.Single(a => a.Direction == leg.Direction);
         return geometry.GuideDestinations(leg.Id, 1).Where(move =>
         {
-            var records = geometry.Movements.Where(row => row.From == leg.Id && row.To == move.To &&
-                FiveLegLaneMovement.MovementKinds.Contains(row.Kind)).ToArray();
-            if (records.Length > 0) return records.Any(row => row.Active && (row.Cars > 0 || row.Heavy > 0));
-            return (move.Kind switch
+            var demand = move.Kind switch
             {
                 "L" => approach.Left, "T" => approach.Through, "R" => approach.Right,
                 "TL" => approach.BranchDemand?.Left, "TR" => approach.BranchDemand?.Right, _ => null,
-            }) is { Total: > 0 };
+            };
+            return demand is { Total: > 0 } || geometry.Movements.Any(row =>
+                row.From == move.From && row.To == move.To && row.Kind == move.Kind &&
+                row.Active && (row.Cars > 0 || row.Heavy > 0));
         }).Select(move => move.Kind).ToArray();
     }
 
