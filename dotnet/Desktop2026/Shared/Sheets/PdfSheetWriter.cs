@@ -1,28 +1,25 @@
 using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Drawing.Text;
-using System.Globalization;
-using System.Text;
 
 namespace Khcm.Desktop;
 
-// The analysis sheet as an A4 landscape PDF. Pages are drawn with GDI+ in the program font (so Korean text needs no
-// font embedding) and stored as JPEG images, one per page, in a small hand-written PDF 1.4 file. Tables split
-// between rows that no merged cell spans; the header rows repeat on the next page.
+// One layout feeds the on-screen preview and a searchable vector PDF.
 internal static class PdfSheetWriter
 {
-    private const float Dpi = 170;
-
     internal static void Write(AnalysisSheet sheet, string path)
     {
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
-        var images = new List<(byte[] Jpeg, int Width, int Height)>();
+        var document = new SheetPdfDocument();
         for (var i = 0; i < pages.Count; i++)
-            images.Add(Render(sheet, pages[i], i + 1, pages.Count, fonts));
+            Draw(sheet, pages[i], i + 1, pages.Count, fonts, document.AddPage());
         var temporary = path + ".tmp";
-        WritePdf(temporary, sheet.Title, images);
-        File.Move(temporary, path, overwrite: true);
+        try
+        {
+            document.Write(temporary, sheet.Title);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
     }
 
     // One page as an image (also used by the UI check to capture the PDF).
@@ -39,17 +36,6 @@ internal static class PdfSheetWriter
         return SheetPages.Layout(sheet, fonts).Count;
     }
 
-    private static (byte[], int, int) Render(AnalysisSheet sheet, SheetPages.Page page, int number, int count, SheetFonts fonts)
-    {
-        using var bitmap = Draw(sheet, page, number, count, fonts, Dpi);
-        using var stream = new MemoryStream();
-        var codec = ImageCodecInfo.GetImageEncoders().First(codec => codec.FormatID == ImageFormat.Jpeg.Guid);
-        using var parameters = new EncoderParameters(1);
-        parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
-        bitmap.Save(stream, codec, parameters);
-        return (stream.ToArray(), bitmap.Width, bitmap.Height);
-    }
-
     private static Bitmap Draw(AnalysisSheet sheet, SheetPages.Page page, int number, int count, SheetFonts fonts, float dpi)
     {
         var bitmap = new Bitmap((int)Math.Round(SheetPages.PageWidth * dpi / 72), (int)Math.Round(SheetPages.PageHeight * dpi / 72));
@@ -57,61 +43,62 @@ internal static class PdfSheetWriter
         using var g = Graphics.FromImage(bitmap);
         g.Clear(Color.White);
         SheetPages.Prepare(g);
-        foreach (var item in page.Items) item.Draw(g, fonts);
-        using var footer = new SolidBrush(SheetPages.Muted);
-        var y = SheetPages.PageHeight - SheetPages.Bottom + (sheet.SignalReport ? -2 : 14);
-        var caption = sheet.SignalReport ? $"{sheet.Title}   ·   한국도로용량편람 2026 · {Program.ProductName}"
-            : $"{sheet.Title} · {Program.ProductName}";
-        g.DrawString(caption, fonts.Small, footer, fonts.SideMargin, y);
-        using var right = new StringFormat { Alignment = StringAlignment.Far };
-        var pagination = sheet.SignalReport ? $"분석 일시 {sheet.Timestamp}     {number} / {count}" : $"{number} / {count}";
-        g.DrawString(pagination, fonts.Small, footer, SheetPages.PageWidth - fonts.SideMargin, y, right);
+        Draw(sheet, page, number, count, fonts, new GraphicsSheetCanvas(g));
         return bitmap;
     }
 
-    private static void WritePdf(string path, string title, IReadOnlyList<(byte[] Jpeg, int Width, int Height)> images)
+    private static void Draw(AnalysisSheet sheet, SheetPages.Page page, int number, int count, SheetFonts fonts, SheetCanvas canvas)
     {
-        using var file = File.Create(path);
-        var offsets = new List<long>();
-        void Text(string text) { var bytes = Encoding.ASCII.GetBytes(text); file.Write(bytes); }
-        void Begin(int id) { while (offsets.Count < id) offsets.Add(0); offsets[id - 1] = file.Position; Text($"{id} 0 obj\n"); }
-        string N(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+        foreach (var item in page.Items) item.Draw(canvas, fonts);
+        var y = SheetPages.PageHeight - SheetPages.Bottom + (sheet.SignalReport ? -2 : 14);
+        var caption = sheet.SignalReport ? $"{sheet.Title}   ·   한국도로용량편람 2026 · {Program.ProductName}"
+            : $"{sheet.Title} · {Program.ProductName}";
+        var width = SheetPages.PageWidth - 2 * fonts.SideMargin;
+        var box = new RectangleF(fonts.SideMargin, y, width, 22);
+        canvas.Text(caption, fonts.Small, SheetPages.Muted, box, vertical: StringAlignment.Near);
+        var pagination = sheet.SignalReport ? $"분석 일시 {sheet.Timestamp}     {number} / {count}" : $"{number} / {count}";
+        canvas.Text(pagination, fonts.Small, SheetPages.Muted, box, StringAlignment.Far, StringAlignment.Near);
+    }
+}
 
-        Text("%PDF-1.4\n");
-        file.Write([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]);
-        // 1 catalog, 2 pages, 3 info, then per page: page, content, image.
-        var pageIds = Enumerable.Range(0, images.Count).Select(i => 4 + i * 3).ToArray();
-        Begin(1); Text("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-        Begin(2); Text($"<< /Type /Pages /Count {images.Count} /Kids [{string.Join(" ", pageIds.Select(id => $"{id} 0 R"))}] >>\nendobj\n");
-        Begin(3); Text($"<< /Title {PdfString(title)} /Producer {PdfString(Program.ProductName)} /CreationDate (D:{DateTime.Now:yyyyMMddHHmmss}) >>\nendobj\n");
-        for (var i = 0; i < images.Count; i++)
+internal abstract class SheetCanvas
+{
+    internal abstract void Rectangle(RectangleF box, Color? fill, Color? line = null, float stroke = .5f);
+    internal abstract void Text(string text, Font font, Color ink, RectangleF box,
+        StringAlignment horizontal = StringAlignment.Near, StringAlignment vertical = StringAlignment.Center, bool fit = false);
+}
+
+internal sealed class GraphicsSheetCanvas(Graphics graphics) : SheetCanvas
+{
+    internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
+    {
+        if (fill is { } color)
         {
-            var (jpeg, width, height) = images[i];
-            var id = pageIds[i];
-            var content = $"q {N(SheetPages.PageWidth)} 0 0 {N(SheetPages.PageHeight)} 0 0 cm /Im0 Do Q\n";
-            Begin(id);
-            Text($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {N(SheetPages.PageWidth)} {N(SheetPages.PageHeight)}] " +
-                $"/Resources << /XObject << /Im0 {id + 2} 0 R >> >> /Contents {id + 1} 0 R >>\nendobj\n");
-            Begin(id + 1);
-            Text($"<< /Length {content.Length} >>\nstream\n{content}endstream\nendobj\n");
-            Begin(id + 2);
-            Text($"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceRGB " +
-                $"/BitsPerComponent 8 /Filter /DCTDecode /Length {jpeg.Length} >>\nstream\n");
-            file.Write(jpeg);
-            Text("\nendstream\nendobj\n");
+            using var brush = new SolidBrush(color);
+            graphics.FillRectangle(brush, box);
         }
-        var xref = file.Position;
-        Text($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n");
-        foreach (var offset in offsets) Text($"{offset:D10} 00000 n \n");
-        Text($"trailer\n<< /Size {offsets.Count + 1} /Root 1 0 R /Info 3 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        if (line is { } outline)
+        {
+            using var pen = new Pen(outline, stroke);
+            graphics.DrawRectangle(pen, box.X, box.Y, box.Width, box.Height);
+        }
     }
 
-    // Text string in UTF-16BE with a byte order mark, as hex (PDF 1.4 §3.8.1), so Korean titles survive.
-    private static string PdfString(string text)
+    internal override void Text(string text, Font font, Color ink, RectangleF box,
+        StringAlignment horizontal, StringAlignment vertical, bool fit)
     {
-        var hex = new StringBuilder("<FEFF");
-        foreach (var b in Encoding.BigEndianUnicode.GetBytes(text)) hex.Append(b.ToString("X2", CultureInfo.InvariantCulture));
-        return hex.Append('>').ToString();
+        using var brush = new SolidBrush(ink);
+        using var format = new StringFormat { Alignment = horizontal, LineAlignment = vertical };
+        if (!fit)
+        {
+            graphics.DrawString(text, font, brush, box, format);
+            return;
+        }
+        format.FormatFlags |= StringFormatFlags.NoWrap;
+        var measured = graphics.MeasureString(text, font, PointF.Empty, format).Width;
+        using var resized = measured > box.Width && box.Width > 0
+            ? new Font(font.FontFamily, font.Size * box.Width / measured, font.Style, GraphicsUnit.Point) : null;
+        graphics.DrawString(text, resized ?? font, brush, box, format);
     }
 }
 
@@ -123,9 +110,8 @@ internal sealed class SheetFonts : IDisposable
         var family = Program.UiFontFamily ?? FontFamily.GenericSansSerif;
         Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
-        Font Face(float ordinary, float report, FontStyle style) => SignalReport
-            ? new Font("Malgun Gothic", report * Scale, style, GraphicsUnit.Point)
-            : new Font(family, ordinary, style, GraphicsUnit.Point);
+        Font Face(float ordinary, float report, FontStyle style) =>
+            new Font(family, SignalReport ? report * Scale : ordinary, style, GraphicsUnit.Point);
         Title = Face(14, 10.5f, FontStyle.Bold);
         Band = Face(9, 9.5f, FontStyle.Bold);
         Section = Face(8, 9, FontStyle.Bold);
@@ -167,7 +153,7 @@ internal static class SheetPages
 
     internal abstract record Item(float Y, float Height)
     {
-        internal abstract void Draw(Graphics g, SheetFonts fonts);
+        internal abstract void Draw(SheetCanvas canvas, SheetFonts fonts);
     }
 
     internal static void Prepare(Graphics g)
@@ -296,6 +282,9 @@ internal static class SheetPages
         return rows;
     }
 
+    private static bool KeepTogether(SheetCell cell) => cell.IsNumber ||
+        (cell.Text.Length > 0 && cell.Text.All(character => character is '\n' or >= '!' and <= '~'));
+
     private static float[] RowHeights(SheetTable table, Graphics g, SheetFonts fonts, float[] columnX)
     {
         var heights = Enumerable.Repeat(fonts.SignalReport ? 18 * fonts.Scale : 15f, table.RowCount).ToArray();
@@ -305,7 +294,8 @@ internal static class SheetPages
             if (text.Length == 0) continue;
             var cellWidth = CellWidth(cell, columnX) - 4;
             var font = cell.Row < table.HeaderRows || cell.Cell.Header ? fonts.Bold : fonts.Body;
-            var measured = g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height + (fonts.SignalReport ? 2 : 5);
+            var measured = (KeepTogether(cell.Cell) ? g.MeasureString(text, font).Height
+                : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + (fonts.SignalReport ? 2 : 5);
             if (fonts.SignalReport)
                 measured = Math.Max(measured, (18 + 13.5f * text.Count(character => character == '\n')) * fonts.Scale);
             heights[cell.Row] = Math.Max(heights[cell.Row], measured);
@@ -323,30 +313,24 @@ internal static class SheetPages
 
     internal sealed record TextItem(float Y, float Height, string Text, TextKind Kind, float X, float Width) : Item(Y, Height)
     {
-        internal override void Draw(Graphics g, SheetFonts fonts)
+        internal override void Draw(SheetCanvas canvas, SheetFonts fonts)
         {
             var box = new RectangleF(X, Y, Width, Height);
-            using var ink = new SolidBrush(Ink);
-            using var muted = new SolidBrush(Muted);
-            using var left = new StringFormat { LineAlignment = StringAlignment.Center };
             switch (Kind)
             {
-                case TextKind.Title: g.DrawString(Text, fonts.Title, ink, box, left); break;
-                case TextKind.Subtitle: g.DrawString(Text, fonts.Small, muted, box, left); break;
+                case TextKind.Title: canvas.Text(Text, fonts.Title, Ink, box); break;
+                case TextKind.Subtitle: canvas.Text(Text, fonts.Small, Muted, box); break;
                 case TextKind.Band:
-                    using (var fill = new SolidBrush(fonts.SignalReport ? Color.FromArgb(120, 130, 140) : BandFill))
-                        g.FillRectangle(fill, X, fonts.SignalReport ? Y : Y + 2, Width, fonts.SignalReport ? Height : Height - 4);
-                    g.DrawString(Text, fonts.Band, Brushes.White, new RectangleF(X + 6, Y, Width - 6, Height), left);
+                    canvas.Rectangle(new RectangleF(X, fonts.SignalReport ? Y : Y + 2, Width, fonts.SignalReport ? Height : Height - 4),
+                        fonts.SignalReport ? Color.FromArgb(120, 130, 140) : BandFill);
+                    canvas.Text(Text, fonts.Band, Color.White, new RectangleF(X + 6, Y, Width - 6, Height));
                     break;
-                case TextKind.Section: g.DrawString(Text, fonts.Section, ink, box, left); break;
-                case TextKind.Item: g.DrawString(Text, fonts.Body, ink, new RectangleF(X + 4, Y, Width - 4, Height), left); break;
-                case TextKind.Note: g.DrawString(Text, fonts.Small, muted, box); break;
+                case TextKind.Section: canvas.Text(Text, fonts.Section, Ink, box); break;
+                case TextKind.Item: canvas.Text(Text, fonts.Body, Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
+                case TextKind.Note: canvas.Text(Text, fonts.Small, Muted, box, vertical: StringAlignment.Near); break;
                 case TextKind.Result:
-                    using (var fill = new SolidBrush(fonts.SignalReport ? Color.FromArgb(234, 242, 251) : HeaderFill)) g.FillRectangle(fill, box);
-                    using (var line = new Pen(Line, 0.6f)) g.DrawRectangle(line, X, Y, Width, Height);
-                    using (var accent = new SolidBrush(Accent))
-                    using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                        g.DrawString(Text, fonts.Result, accent, box, center);
+                    canvas.Rectangle(box, fonts.SignalReport ? Color.FromArgb(234, 242, 251) : HeaderFill, Line, .6f);
+                    canvas.Text(Text, fonts.Result, Accent, box, StringAlignment.Center);
                     break;
             }
         }
@@ -354,15 +338,17 @@ internal static class SheetPages
 
     internal sealed record FieldsItem(float Y, float Height, SheetFields Fields, float X, float Width) : Item(Y, Height)
     {
-        internal override void Draw(Graphics g, SheetFonts fonts)
+        internal override void Draw(SheetCanvas canvas, SheetFonts fonts)
         {
-            using var ink = new SolidBrush(Ink);
             for (var i = 0; i < Fields.Items.Count; i++)
             {
                 var x = X + (i % 2) * Width / 2;
-                var y = Y + (i / 2) * (fonts.SignalReport ? 18 * fonts.Scale : 14);
-                g.DrawString(Fields.Items[i].Label, fonts.Bold, ink, x, y + 2);
-                g.DrawString(Fields.Items[i].Value, fonts.Body, ink, x + (fonts.SignalReport ? 58 * fonts.Scale : 80), y + 2);
+                var rowHeight = fonts.SignalReport ? 18 * fonts.Scale : 14;
+                var y = Y + (i / 2) * rowHeight;
+                var labelWidth = fonts.SignalReport ? 58 * fonts.Scale : 80;
+                canvas.Text(Fields.Items[i].Label, fonts.Bold, Ink, new(x, y, labelWidth, rowHeight), fit: true);
+                canvas.Text(Fields.Items[i].Value, fonts.Body, Ink,
+                    new(x + labelWidth, y, Width / 2 - labelWidth - 4, rowHeight), fit: true);
             }
         }
     }
@@ -370,18 +356,14 @@ internal static class SheetPages
     internal sealed record TableItem(float Y, float Height, SheetTable Table, int Start, int End, float[] Heights, float[] ColumnX)
         : Item(Y, Height)
     {
-        internal override void Draw(Graphics g, SheetFonts fonts)
+        internal override void Draw(SheetCanvas canvas, SheetFonts fonts)
         {
             // Row tops for the header rows followed by rows Start..End-1.
             var tops = new Dictionary<int, float>();
             var y = Y;
             for (var r = 0; r < Table.HeaderRows; r++) { tops[r] = y; y += Heights[r]; }
             for (var r = Start; r < End; r++) { tops[r] = y; y += Heights[r]; }
-            using var ink = new SolidBrush(Ink);
-            using var header = new SolidBrush(fonts.SignalReport ? Color.FromArgb(232, 241, 250) : HeaderFill);
-            using var label = new SolidBrush(LabelFill);
-            using var line = new Pen(Line, 0.5f);
-            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            var header = fonts.SignalReport ? Color.FromArgb(232, 241, 250) : HeaderFill;
             foreach (var cell in Table.Placed)
             {
                 if (!tops.TryGetValue(cell.Row, out var top)) continue;
@@ -389,12 +371,10 @@ internal static class SheetPages
                 var x = ColumnX[Math.Min(cell.Column, ColumnX.Length - 1)];
                 var box = new RectangleF(x, top, CellWidth(cell, ColumnX), height);
                 var isHeader = cell.Row < Table.HeaderRows || cell.Cell.Header;
-                if (isHeader) g.FillRectangle(header, box);
-                else if (cell.Column == 0 && !fonts.SignalReport) g.FillRectangle(label, box);
-                g.DrawRectangle(line, box.X, box.Y, box.Width, box.Height);
-                var text = cell.Cell.Text;
-                if (text.Length > 0)
-                    g.DrawString(text, isHeader ? fonts.Bold : fonts.Body, ink, RectangleF.Inflate(box, -2, -1), center);
+                canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport ? LabelFill : null, Line);
+                if (cell.Cell.Text.Length > 0)
+                    canvas.Text(cell.Cell.Text, isHeader ? fonts.Bold : fonts.Body, Ink, RectangleF.Inflate(box, -2, -1),
+                        StringAlignment.Center, fit: KeepTogether(cell.Cell));
             }
         }
     }

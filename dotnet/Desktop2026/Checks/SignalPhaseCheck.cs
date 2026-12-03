@@ -632,9 +632,13 @@ internal static class SignalPhaseCheck
                         worksheet.Descendants(ns + "mergeCell").Count() > 100,
                         $"분석지 {label} xlsx · 분석결과 시트, 첫 단계 시작 위치, 병합 셀 확인");
                 }
-                var head = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf).Take(5).ToArray());
+                var pdfStructure = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf));
                 var pages = PdfSheetWriter.PageCount(sheet);
-                Check(head == "%PDF-" && pages > 0, $"분석지 {label} pdf {pages}쪽 {new FileInfo(pdf).Length:N0}바이트");
+                Check(pdfStructure.StartsWith("%PDF-", StringComparison.Ordinal) && pages > 0 &&
+                    pdfStructure.Contains("/ToUnicode ", StringComparison.Ordinal) &&
+                    pdfStructure.Contains("/FontFile2 ", StringComparison.Ordinal) &&
+                    !pdfStructure.Contains("/Subtype /Image ", StringComparison.Ordinal),
+                    $"분석지 {label} 벡터 PDF {pages}쪽 · 텍스트 글꼴과 유니코드 매핑 확인");
                 for (var page = 0; page < Math.Min(pages, 12); page++)
                     using (var image = PdfSheetWriter.RenderPage(sheet, page))
                         image.Save(Path.Combine(folder, $"{file}-p{page + 1}.png"), System.Drawing.Imaging.ImageFormat.Png);
