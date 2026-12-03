@@ -70,7 +70,7 @@ internal sealed partial class SignalWindow
         var laneCount = new LaneCountEditor(strip,
             () => { if (FiveLegTab(fiveLegTabs) is int id) changeCount(id, -1); },
             () => { if (FiveLegTab(fiveLegTabs) is int id) changeCount(id, 1); });
-        laneEditor.Controls.Add(laneCount);
+        laneEditor.Controls.Add(laneCount.InCard());
         laneEditor.Controls.Add(lanesBar);
         if (fiveQueueImportNote is not null) laneEditor.Controls.Add(fiveQueueImportNote);
         laneEditor.Controls.Add(fiveLanes);

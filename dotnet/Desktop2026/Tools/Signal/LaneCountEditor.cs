@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 internal sealed class LaneCountEditor : TableLayoutPanel
 {
     private readonly LaneRoadStrip strip;
-    private readonly FlowLayoutPanel stepper;
+    private readonly TableLayoutPanel stepper;
     private readonly RoundedButton minus, plus;
     private readonly Label value;
     private bool? stacked;
@@ -21,14 +21,14 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        stepper = new FlowLayoutPanel
+        stepper = new TableLayoutPanel
         {
-            AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.TopDown,
-            Anchor = AnchorStyles.Top | AnchorStyles.Left, Margin = new Padding(3, 2, 10, 5),
+            ColumnCount = 1, AutoSize = true,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left, Margin = new Padding(6, 4, 18, 8),
             AccessibleName = "차로 수 조정",
         };
-        var title = new Label { Text = "차로 수", AutoSize = true, Margin = new Padding(3, 0, 0, 3) };
-        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        var title = new Label { Text = "차로 수", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, 5) };
+        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.None, Margin = Padding.Empty };
         minus = MakeButton("−", "차로 수 줄이기", decrease);
         plus = MakeButton("+", "차로 수 늘리기", increase);
         minus.AccessibleDescription = "가장 바깥쪽 차로를 삭제합니다.";
@@ -45,6 +45,21 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         DpiChangedAfterParent += (_, _) => Fit();
     }
 
+    internal RoundedGroupBox InCard() => new()
+    {
+        Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true,
+        Padding = new Padding(8, 4, 8, 6), Margin = new Padding(0, 0, 0, 10), Controls = { this },
+    };
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (!DesktopTheme.CustomColors || !strip.Visible || stacked != false) return;
+        var x = GetColumnWidths()[0] - DesktopTheme.Px(this, 7);
+        using var divider = new Pen(DesktopTheme.Divider);
+        e.Graphics.DrawLine(divider, x, DesktopTheme.Px(this, 4), x, Height - DesktopTheme.Px(this, 8));
+    }
+
     internal void SetCount(int count, int minimum, bool available = true)
     {
         value.Text = count.ToString();
@@ -58,6 +73,11 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         if (ClientSize.Width < 1) return;
         var needsStack = stepper.PreferredSize.Width + stepper.Margin.Horizontal + strip.MinimumSize.Width +
             strip.Margin.Horizontal > ClientSize.Width;
+        var inset = stepper.Margin;
+        var top = needsStack || strip.MinimumSize.Width <= DesktopTheme.Px(this, 16) ? DesktopTheme.Px(this, 4) :
+            Math.Max(DesktopTheme.Px(this, 4), (int)Math.Round(strip.RoadCenterY - stepper.PreferredSize.Height / 2f));
+        if (inset.Top != top) stepper.Margin = new Padding(inset.Left, top, inset.Right, inset.Bottom);
+        Invalidate();
         if (stacked == needsStack) return;
         stacked = needsStack;
         SuspendLayout();

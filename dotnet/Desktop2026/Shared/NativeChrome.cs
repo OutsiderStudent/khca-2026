@@ -261,10 +261,17 @@ internal static class NativeChrome
                 }
                 var inset = DesktopTheme.Px(combo, framed ? 2 : 8);
                 var textRight = button.Width > 0 ? button.Left : combo.Width - DesktopTheme.Px(combo, 20);
-                var text = Rectangle.FromLTRB(inset, 0, Math.Max(inset + 1, textRight - 2), combo.Height);
+                // A clipped native combo's outer height and button rectangle can differ from the painted field.
+                var fieldBounds = ReferenceField.FramedComboBounds(combo) ?? new Rectangle(0, 0, combo.Width, combo.Height);
+                var text = Rectangle.FromLTRB(inset, fieldBounds.Top, Math.Max(inset + 1, textRight - 2), fieldBounds.Bottom);
                 TextRenderer.DrawText(graphics, combo.Text, combo.Font, text, ink,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 if (button.Width <= 0) button = Rectangle.FromLTRB(textRight, 0, combo.Width, combo.Height);
+                if (framed)
+                {
+                    button.Y = fieldBounds.Y;
+                    button.Height = fieldBounds.Height;
+                }
             }
             else if (button.Width > 0)
             {

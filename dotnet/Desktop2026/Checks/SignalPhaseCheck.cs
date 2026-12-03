@@ -956,17 +956,27 @@ internal static class SignalPhaseCheck
         Pump();
         var processDialogKey = typeof(Form).GetMethod("ProcessDialogKey", Private)!;
         var processShortcut = typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!;
-        var expectedTools = workspace.SnapshotTargets().Select(tool => tool.Title).ToArray();
+        var expectedTools = workspace.SnapshotTargets().ToArray();
 
         InspectPicker(dialog =>
         {
-            var groups = Descendants(dialog).OfType<RoundedGroupBox>().ToArray();
-            var tools = groups.SelectMany(group => Descendants(group).OfType<RoundedButton>()).Select(button => button.Text);
-            check(groups.Length == 4 && tools.SequenceEqual(expectedTools), "시작 화면 새 분석 → 도구 14개와 분류 4개");
+            var headers = Descendants(dialog).OfType<AnalysisToolDialog.AccordionHeader>().ToArray();
+            var tools = Descendants(dialog).OfType<AnalysisToolDialog.ToolButton>().ToArray();
+            check(headers.Select(header => header.Text).SequenceEqual(new[] { "교차로", "고속도로", "일반도로", "기타시설" }) &&
+                tools.Select(button => button.Text).SequenceEqual(expectedTools.Select(tool => tool.Title)),
+                "시작 화면 새 분석 → 아코디언 분류 4개와 도구 14개");
+            check(tools.Length == 14 && tools.Zip(expectedTools).All(pair => pair.First.Glyph is { } glyph && glyph == Glyphs.ForAnalysis(pair.Second.Name)),
+                "분석 도구 버튼의 픽토그램이 탐색 목록과 일치");
             var pickerBounds = dialog.RectangleToScreen(dialog.ClientRectangle);
-            check(groups.SelectMany(group => Descendants(group).OfType<RoundedButton>()).All(button =>
-                button.Visible && button.Height > 0 && pickerBounds.Contains(button.RectangleToScreen(button.ClientRectangle))),
-                "분석 도구 선택 창에 버튼 14개 모두 표시");
+            foreach (var header in headers.Skip(1).Append(headers[0]))
+            {
+                header.PerformClick();
+                Pump();
+                check(header.Expanded && headers.Count(item => item.Expanded) == 1 &&
+                    tools.Any(button => button.Visible) && tools.Where(button => button.Visible).All(button =>
+                        button.Height > 0 && pickerBounds.Contains(button.RectangleToScreen(button.ClientRectangle))),
+                    $"{header.Text} 분류만 펼치고 해당 도구를 모두 표시");
+            }
             SaveVisibleForm(dialog, folder, "workspace-start-tool-picker");
             processDialogKey.Invoke(dialog, [Keys.Escape]);
         }, () => workspace.SnapshotCommand("새 분석")!.PerformClick());
@@ -976,8 +986,7 @@ internal static class SignalPhaseCheck
         Pump();
         InspectPicker(dialog =>
         {
-            var groupButtons = Descendants(dialog).OfType<RoundedGroupBox>()
-                .SelectMany(group => Descendants(group).OfType<RoundedButton>()).ToArray();
+            var groupButtons = Descendants(dialog).OfType<AnalysisToolDialog.ToolButton>().Where(button => button.Visible).ToArray();
             var first = groupButtons[0];
             var next = groupButtons[1];
             first.Focus();
@@ -987,6 +996,19 @@ internal static class SignalPhaseCheck
             processDialogKey.Invoke(dialog, [Keys.Enter]);
         }, () => processShortcut.Invoke(workspace, [Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero), Keys.Control | Keys.N]));
         check(workspace.ActiveAnalysis is UnsignalizedWindow, "시작 화면 Ctrl+N 및 Enter → 선택한 도구의 새 분석 탭");
+        var active = workspace.ActiveAnalysis;
+        var toggle = Descendants(workspace).OfType<RoundedButton>().Single(button => button.AccessibleName == "분석 도구 접기");
+        var navigation = Descendants(workspace).OfType<TreeView>().Single(tree => tree.AccessibleName == "분석 목록");
+        var before = active?.Width ?? 0;
+        toggle.PerformClick();
+        Pump();
+        check(!navigation.Visible && toggle.Visible && toggle.AccessibleName == "분석 도구 펼치기" &&
+            workspace.ActiveAnalysis == active && active?.Width > before, "왼쪽 드로어 접기 → 현재 분석 작업 영역 확장");
+        SaveVisibleForm(workspace, folder, "workspace-navigation-collapsed");
+        toggle.PerformClick();
+        Pump();
+        check(navigation.Visible && toggle.AccessibleName == "분석 도구 접기" && workspace.ActiveAnalysis == active,
+            "왼쪽 드로어 펼치기 → 기존 분석 탭 유지");
 
         void InspectPicker(Action<AnalysisToolDialog> inspect, Action command)
         {
@@ -1059,6 +1081,7 @@ internal static class SignalPhaseCheck
                 .Any(label => label.Visible && label.Text.Contains("새 분석 또는 파일 열기")), "마지막 탭을 닫은 뒤 빈 화면");
 
             workspace.WindowState = FormWindowState.Normal;
+            workspace.Location = Screen.FromControl(workspace).Bounds.Location;
             workspace.Size = new Size(1024, 740);
             context.ShowSignal();
             var signal = (SignalWindow)workspace.ActiveAnalysis!;
@@ -1083,6 +1106,10 @@ internal static class SignalPhaseCheck
                 Convert.ToString(laneGrid[3, 0].Value) == "3.5" && Convert.ToString(laneGrid[4, 0].Value) == "4",
                 "차로 그림 아래 초기대기·폭을 바로 편집하고 데이터 모델에 반영");
             var laneCount = Descendants(laneEdit).OfType<LaneCountEditor>().Single();
+            check(laneCount.Parent is RoundedGroupBox { Text: "차로 구성" } card &&
+                card.RectangleToScreen(card.DisplayRectangle).Contains(strip.RectangleToScreen(strip.ClientRectangle)),
+                "차로 도면과 입력 필드를 차로 구성 카드 안에 표시");
+            SaveVisibleForm(workspace, folder, "workspace-lane-input-card");
             var plusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
             var minusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 줄이기");
             plusLane.PerformClick();
@@ -1119,6 +1146,7 @@ internal static class SignalPhaseCheck
             Pump();
             check(ComboPreservesFrame(hours) && ComboPreservesFrame((ComboBox)speed.EditorControl),
                 "분석시간대 포커스 상태와 보행속도 기본 상태의 드롭다운 테두리 보존");
+            SaveVisibleForm(workspace, folder, "workspace-basic-input-alignment");
             var height = hourField.RowStyles[1].Height;
             hourField.RowStyles[1].Height = DesktopTheme.Px(hours, 23);
             hourField.PerformLayout();
@@ -1193,6 +1221,20 @@ internal static class SignalPhaseCheck
             var island = geometryInputs.Single(field => field.FullLabel == "교통섬 대기공간 길이 (m)");
             check(bay.EditorControl.Enabled && bay.EditorControl.Text == "35" && island.EditorControl.Enabled,
                 "기존 부가차로 길이를 유지하고 부가차로·교통섬을 접근로에서 바로 편집");
+            using (var preview = new Form { ClientSize = new Size(340, 230), Font = workspace.Font })
+            {
+                var sample = new ResultSidebar.Entry("sample", "신호교차로", "C",
+                    [("교통량 (대/시)", "3,760"), ("평균접근지체 (초/대)", "32.6")], true);
+                var sidebar = new ResultSidebar { Source = () => [sample], Dock = DockStyle.Fill };
+                preview.Controls.Add(sidebar);
+                preview.Show(workspace);
+                Pump();
+                sidebar.RefreshList();
+                var resultCard = Descendants(sidebar).Single(control =>
+                    control.AccessibleName?.Contains("서비스수준 C,", StringComparison.Ordinal) == true);
+                Save(resultCard, folder, "workspace-result-grade-c");
+                check(resultCard.Visible, "결과 카드에 서비스수준 C 표시");
+            }
 
             context.ShowPedestrian();
             var pedestrian = workspace.ActiveAnalysis!;
