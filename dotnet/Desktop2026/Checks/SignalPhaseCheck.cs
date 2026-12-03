@@ -98,6 +98,8 @@ internal static class SignalPhaseCheck
             var warning = (string)Call("DescribeInputError", "북향 우회전 차로 · 보행녹색 시작과 지속시간을 입력하세요.")!;
             Check(warning.StartsWith("NB ", StringComparison.Ordinal) &&
                 warning.Contains("교통량·기타 → NB → 신호 운영", StringComparison.Ordinal) &&
+                warning.Contains("접근로·차로 → NB → 횡단보도", StringComparison.Ordinal) &&
+                warning.Contains("횡단보도 없음 · 적색 우회전", StringComparison.Ordinal) &&
                 !warning.Contains("기본 정보 → 특수 입력", StringComparison.Ordinal),
                 "횡단보도 길이가 없는 NB의 보행녹색 입력 안내에 직접 입력 경로 표시");
             phases.Rows.Clear();
@@ -1473,8 +1475,11 @@ internal static class SignalPhaseCheck
             Pump();
             var pedestrianStart = Descendants(signal).OfType<ReferenceField>()
                 .Single(field => field.FullLabel == "우회전 보행녹색 시작 (초)").EditorControl;
-            check(signalTabs.SelectedTab == MainPage("trafficPage") && pedestrianStart.Focused && pedestrianStart.Enabled,
-                "횡단보도 길이 없이 보행녹색이 필요할 때 직접 입력칸을 열고 포커스");
+            var rightOperation = Descendants(signal).OfType<ReferenceField>()
+                .Single(field => field.FullLabel == "우회전 운영").EditorControl;
+            check(signalTabs.SelectedTab == MainPage("trafficPage") && pedestrianStart.Focused &&
+                pedestrianStart.Enabled && rightOperation.Enabled,
+                "횡단보도 길이 없이 보행녹색이 필요할 때 직접 입력과 우회전 운영을 열고 포커스");
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();

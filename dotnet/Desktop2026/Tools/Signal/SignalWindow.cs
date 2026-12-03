@@ -2575,6 +2575,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         if (direction is not { } road) return message;
         var label = fiveLegTemplate is null ? SignalDrawingMap.DirectionLabel(road) : SignalDrawingMap.LegDirectionLabel(FiveSketchClock(road));
         var crosswalk = fiveLegTemplate is null ? RightLength(road, CrosswalkColumn) : FiveCrosswalk(road);
+        if (crosswalk <= 0 && fiveLegTemplate is null &&
+            message.EndsWith("보행녹색 시작과 지속시간을 입력하세요.", StringComparison.Ordinal))
+            return $"{label} 우회전에 적용할 보행녹색 정보가 없습니다.\n" +
+                $"• 횡단보도가 있으면 접근로·차로 → {label} → 횡단보도에서 길이를 입력해 자동 추정하세요.\n" +
+                $"• 조사한 시간이 있으면 교통량·기타 → {label} → 신호 운영에서 우회전 보행녹색 시작과 지속시간을 입력하세요.\n" +
+                $"• 횡단보도가 없으면 같은 신호 운영의 ‘우회전 운영’을 ‘횡단보도 없음 · 적색 우회전’으로 지정하세요.";
         var enable = !CanEditSignalField("우회전 보행녹색 시작 (초)", crosswalk)
             ? "\n먼저 기본 정보 → 특수 입력에서 ‘보행녹색 시작·지속시간 (우회전·유턴)’을 켜세요." : "";
         return $"{message}\n교통량·기타 → {label} → 신호 운영에서 ‘우회전 보행녹색 시작’과 ‘우회전 보행녹색 지속시간’을 입력하세요.{enable}";
