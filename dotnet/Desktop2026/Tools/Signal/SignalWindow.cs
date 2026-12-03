@@ -1385,6 +1385,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             (row, column) => CalculationDialog.Show(this, ApproachExplanation(result.Approaches[row], column)));
         if (SignalAnalysis.HasSplitProtectedGreen(input))
             resultLayout.Controls.Add(Note("분리 보호녹색은 구간마다 출발손실과 진입연장을 적용하고 각 적색의 대기를 반영합니다. KHCS 베타와 용량·지체가 다를 수 있습니다."));
+        if (SignalAnalysis.UsesUnequalSharedLaneGreens(input))
+            resultLayout.Controls.Add(Note("좌·직 공용차로의 녹색이 다르면 KHCS 방식으로 좌회전·직진 교통량을 배분하고 각 이동의 녹색시간을 적용합니다. 표 8-37의 동시현시 조건을 확장한 계산입니다."));
+        if (SignalAnalysis.UsesRightDelayBySignal(input))
+            resultLayout.Controls.Add(Note("보행녹색으로 차단되지 않는 우회전 전용차로는 녹색·적색 이동류별로 지체를 산정합니다. 무신호 횡단보도의 보행자 양보 대기는 별도로 반영하지 않습니다."));
         if (SignalAnalysis.HasSplitSharedArrival(input))
             resultLayout.Controls.Add(Note("분리된 공통 녹색에서 좌회전과 직진에 같은 도착률을 적용하고, 표시 녹색과 그 밖의 시간에 각각 일정한 간격으로 도착하는 것으로 계산합니다."));
         else if (SignalAnalysis.HasSplitThroughArrival(input))
@@ -2532,8 +2536,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     {
         if (SignalAnalysis.HasRightOnRedWithSeparateThroughGreens(input))
             return "적색 우회전이 있고 직진 녹색이 서로 떨어져 있어 편람 기준으로 계산할 수 없습니다. 직진 녹색을 이어지게 조정하세요.";
-        if (SignalAnalysis.HasUnequalLeftThroughGreen(input))
-            return "좌·직 공용차로의 이동별 녹색이 달라 편람 표 8-37의 적용 범위를 벗어납니다. 좌회전과 직진 녹색을 같게 조정하세요.";
+        if (SignalAnalysis.HasUnsupportedUnequalSharedLaneGreens(input))
+            return "이 차로 구성에서 이동별 녹색이 다른 좌·직 공용차로는 계산할 수 없습니다. 보호현시와 차로 구성을 확인하세요.";
         return null;
     }
 
