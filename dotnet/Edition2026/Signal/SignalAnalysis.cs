@@ -872,12 +872,15 @@ public static partial class SignalAnalysis
         input.Approaches.Any(approach => UsesUnequalSharedLaneGreens(input, approach));
 
     private static bool UsesUnequalSharedLaneGreens(SignalInput input, SignalApproach approach) =>
-        input.FiveLegGeometry is null && !approach.PermissiveLeft && !approach.CombinedLeft &&
+        SupportsCardinalMovementMethods(input) && !approach.PermissiveLeft && !approach.CombinedLeft &&
         approach.Lanes.All(lane => lane.Turns is SignalTurn.Left or SignalTurn.Through or All or SignalTurn.Right) &&
         HasUnequalLeftThroughGreen(input, approach);
 
     public static bool UsesRightDelayBySignal(SignalInput input) =>
-        input.FiveLegGeometry is null && input.Approaches.Any(UsesRightDelayBySignal);
+        SupportsCardinalMovementMethods(input) && input.Approaches.Any(UsesRightDelayBySignal);
+
+    private static bool SupportsCardinalMovementMethods(SignalInput input) =>
+        input.FiveLegGeometry is null && input.Approaches.Count is 3 or 4;
 
     private static bool UsesRightDelayBySignal(SignalApproach approach) =>
         !approach.ProhibitRightOnRed && !approach.DedicatedRightSignal &&
@@ -2613,7 +2616,7 @@ public static partial class SignalAnalysis
                     var rightResult = row.Right;
                     var compareRightOnRed = rightResult is { Dedicated: false, GreenOnly: false } &&
                         (compareKhcsBeta || compareFiveLegBranchGreens ||
-                            geometry is null && row.Turns == SignalTurn.Right && UsesRightDelayBySignal(approach));
+                            SupportsCardinalMovementMethods(input) && row.Turns == SignalTurn.Right && UsesRightDelayBySignal(approach));
                     if ((compareKhcsBeta || compareFiveLegBranchGreens) && rightResult is { GreenOnly: true })
                     {
                         var greenFactor = (betaUnusedMultilegRight || betaUnusedCardinalGreenRight && row.Demand == 0) &&
