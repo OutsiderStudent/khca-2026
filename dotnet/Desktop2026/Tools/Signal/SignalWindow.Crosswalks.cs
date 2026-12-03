@@ -66,12 +66,16 @@ internal sealed partial class SignalWindow
         {
             // The approach's own crosswalk (편람 표 8-10): right turns on red avoid its 보행녹색, U-turns on red use it.
             var length = RightLength(direction, CrosswalkColumn);
-            if (SignalCrosswalk.EstimatedGreen(stages, direction, length, speed) is not { } green) continue;
+            if (length <= 0) continue;
+            var estimate = SignalCrosswalk.EstimatedGreen(stages, direction, length, speed, yieldingLeft: (stage, origin) =>
+                LeftMode(origin) == PermissiveLeft || LeftMode(origin) == CombinedLeft && stage.For(origin).HasFlag(SignalTurn.Through));
+            var start = estimate is { } green ? F(green.Start) : "";
+            var duration = estimate is { } interval ? F(interval.Duration) : "";
             foreach (var (grid, startColumn, durationColumn) in new[] { (rightTraffic, 3, 4), (uTurnTraffic, 4, 5) })
             {
                 var row = grid.Rows[(int)direction];
-                if (Cell(row, startColumn) != F(green.Start)) row.Cells[startColumn].Value = F(green.Start);
-                if (Cell(row, durationColumn) != F(green.Duration)) row.Cells[durationColumn].Value = F(green.Duration);
+                if (Cell(row, startColumn) != start) row.Cells[startColumn].Value = start;
+                if (Cell(row, durationColumn) != duration) row.Cells[durationColumn].Value = duration;
             }
         }
     }

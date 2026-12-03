@@ -802,7 +802,7 @@ public static partial class SignalAnalysis
             (other.Turns.HasFlag(SignalTurn.Left) && Clockwise(exit) == other.Direction);
     }
 
-    private static SignalDirection Clockwise(SignalDirection direction) => direction switch
+    internal static SignalDirection Clockwise(SignalDirection direction) => direction switch
     {
         SignalDirection.Northbound => SignalDirection.Eastbound,
         SignalDirection.Eastbound => SignalDirection.Southbound,

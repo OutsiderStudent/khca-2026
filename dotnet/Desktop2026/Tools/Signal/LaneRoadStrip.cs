@@ -63,6 +63,9 @@ internal sealed class LaneRoadStrip : Control
             for (var i = 0; i < rows.Length; i++)
             {
                 var editor = editors[i];
+                editor.Queue.TabIndex = i;
+                editor.Width.TabIndex = rows.Length + i;
+                editor.Through.TabIndex = 2 * rows.Length + i;
                 Read(editor.Queue, rows[i].Cells[queue], $"{i + 1}차로 초기대기차량 (대)");
                 editor.Queue.AccessibleDescription = "분석 시작 시 대기 중인 차량의 승용차 환산 대수를 입력합니다.";
                 Read(editor.Width, rows[i].Cells[width], $"{i + 1}차로 폭 (m)");

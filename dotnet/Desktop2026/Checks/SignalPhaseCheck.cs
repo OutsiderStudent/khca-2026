@@ -133,6 +133,7 @@ internal static class SignalPhaseCheck
             Check(new[] { SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound }.All(direction => LanesOf(direction) == 3), "4지 3차로 시작값 불러오기 · 접근로마다 3차로");
             // Crosswalk from the plan: WB leg 20 m; with ‘보행녹색’ unchecked the WB approach's own crosswalk gets
             // 7 + 20 / 1.0 = 27 s of pedestrian green from the first crossing (SB) through green after WB's green: 66 s (편람 표 8-10).
+            phases[5 + (int)SignalDirection.Southbound, 2].Value = "직";
             var crosswalkGrid = Field<DataGridView>("rightTraffic");
             var specialBoxes = Field<Dictionary<string, CheckBox>>("specialChecks");
             var keepCrosswalkAnswer = SignalWindow.CrosswalkAnswer;
@@ -1369,6 +1370,14 @@ internal static class SignalPhaseCheck
             Pump();
             var oneNewLane = laneGrid.Rows.Count == 2 && Descendants(laneCount).OfType<Label>()
                 .Any(label => label.AccessibleName == "현재 차로 수" && label.Text == "2");
+            var secondQueue = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "2차로 초기대기차량 (대)");
+            var secondWidth = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "2차로 폭 (m)");
+            bool TabTo(Control from, Control to, bool forward = true) =>
+                workspace.SelectNextControl(from, forward, tabStopOnly: true, nested: true, wrap: false) && to.Focused;
+            check(queueField.Focus() && TabTo(queueField, secondQueue) && TabTo(secondQueue, widthField) &&
+                TabTo(widthField, secondWidth) && TabTo(secondWidth, widthField, forward: false) &&
+                TabTo(widthField, secondQueue, forward: false) && TabTo(secondQueue, queueField, forward: false),
+                "차로 입력 Tab은 초기대기 행을 먼저, 폭 행을 다음으로 이동하고 Shift+Tab은 역순");
             minusLane.PerformClick();
             Pump();
             check(oneNewLane && laneGrid.Rows.Count == 1 && Convert.ToString(laneGrid[4, 0].Value) == "4" &&
