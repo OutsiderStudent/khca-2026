@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 // Clicking a lane (or Enter on the focused strip) asks for its marking; the arrow keys move between lanes.
 internal sealed class LaneRoadStrip : Control
 {
-    private const int RoadAreaHeight = 102;
+    private const int RoadAreaHeight = 90;
     // The plan's colours (user request 2026-12-01): asphalt, and the plan's selected-lane blue for the selected lane.
     private static readonly Color Asphalt = Color.FromArgb(52, 63, 72);
     private static readonly Color Selected = Color.FromArgb(37, 108, 137);
@@ -115,8 +115,10 @@ internal sealed class LaneRoadStrip : Control
             box.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
     }
 
-    private int InputRowHeight => Math.Max(DesktopTheme.Px(this, 34), 2 * Font.Height + DesktopTheme.Px(this, 6));
-    private int RowTop(int row) => DesktopTheme.Px(this, RoadAreaHeight) + row * InputRowHeight;
+    internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
+    internal int InputRowHeight => Math.Max(DesktopTheme.Px(this, 24), Font.Height + DesktopTheme.Px(this, 8));
+    internal bool HasThroughInput => hasThrough;
+    private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 
     private void FitSize()
     {
@@ -139,10 +141,15 @@ internal sealed class LaneRoadStrip : Control
             var left = (int)Math.Round(Road.Left + LaneWidth * i) + DesktopTheme.Px(this, 5);
             var width = Math.Max(1, (int)LaneWidth - DesktopTheme.Px(this, 10));
             var (queue, size, through) = editors[i];
-            var inset = Font.Height + DesktopTheme.Px(this, 3);
-            queue.SetBounds(left, RowTop(0) + inset, width, queue.PreferredHeight);
-            size.SetBounds(left, RowTop(1) + inset, width, size.PreferredHeight);
-            through.SetBounds(left, RowTop(2) + inset, width, through.PreferredHeight);
+            PlaceInput(queue, 0);
+            PlaceInput(size, 1);
+            PlaceInput(through, 2);
+
+            void PlaceInput(TextBox editor, int row)
+            {
+                var height = editor.PreferredHeight;
+                editor.SetBounds(left, RowTop(row) + (InputRowHeight - height) / 2, width, height);
+            }
         }
     }
 
@@ -233,15 +240,12 @@ internal sealed class LaneRoadStrip : Control
             TextRenderer.DrawText(graphics, $"{i + 1}차로", Font, caption, i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
             var (queue, width, through) = editors[i];
-            DrawInput(queue, "초기대기", row: 0);
-            DrawInput(width, "폭 (m)", row: 1);
-            if (hasThrough && through.Visible) DrawInput(through, "직진 대기", row: 2);
+            DrawInput(queue);
+            DrawInput(width);
+            if (hasThrough && through.Visible) DrawInput(through);
 
-            void DrawInput(TextBox editor, string title, int row)
+            void DrawInput(TextBox editor)
             {
-                var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
-                TextRenderer.DrawText(graphics, title, Font, new Rectangle(caption.X, RowTop(row), caption.Width, Font.Height),
-                    DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText, flags);
                 var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, 1), DesktopTheme.Px(this, 3));
                 var border = DesktopTheme.CustomColors ? (editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder) : SystemColors.WindowText;
                 DesktopTheme.Round(graphics, boxBounds, DesktopTheme.Px(this, DesktopTheme.Radius), editor.BackColor, border);

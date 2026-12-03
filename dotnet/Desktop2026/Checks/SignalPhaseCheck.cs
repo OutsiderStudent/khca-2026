@@ -163,6 +163,12 @@ internal static class SignalPhaseCheck
             {
                 shown.Show(window);
                 Pump();
+                var markingTiles = Descendants(shown).Where(control => control.AccessibleRole == AccessibleRole.PushButton &&
+                    control.AccessibleName is { Length: > 2 } label && char.IsAsciiDigit(label[0]) && label[1] == '.').ToArray();
+                Check(markingTiles.Select(tile => tile.AccessibleName).SequenceEqual(
+                        ["1. 유·좌", "2. 유", "3. 좌", "4. 직", "5. 우", "6. 좌·직", "7. 좌·직·우", "8. 직·우", "9. 좌·우"]) &&
+                    markingTiles.GroupBy(tile => tile.Top).Select(row => row.Count()).SequenceEqual([5, 4]),
+                    "노면표시 선택 · 미지정 없이 5개와 4개 두 줄로 정렬");
                 Save(shown, folder, "phase-0-marking-picker");
                 shown.Close();
             }
@@ -170,7 +176,9 @@ internal static class SignalPhaseCheck
             using (var picker2 = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
                 .Invoke(window, [SignalDirection.Eastbound, 0, true])!)
             {
-                foreach (var turn in new[] { SignalTurn.Left | SignalTurn.Through, SignalTurn.Through, SignalTurn.Right }) picker2.Pick(turn);
+                var keyDown = typeof(LaneMarkingDialog).GetMethod("OnKeyDown", Private)!;
+                foreach (var key in new[] { Keys.D6, Keys.NumPad4, Keys.D5 })
+                    keyDown.Invoke(picker2, [new KeyEventArgs(key)]);
                 Pump();
                 var marks = lanesGrid.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, SignalDirection.Eastbound))
                     .Select(row => Convert.ToString(row.Cells[2].Value)).ToArray();
@@ -259,6 +267,7 @@ internal static class SignalPhaseCheck
             fifthQueue.Text = "5";
             Check(fifthQueue.Enabled && Cell(fiveLaneGrid.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, sebLeg.Id)), 7) == "5",
                 "5지 차로에서 특수 입력 설정 없이 초기대기 직접 편집");
+            Check(LaneInputLegendAligned(legStepper), "5지 차로 구성 · 조절기 아래 왼쪽 범례와 입력행 정렬");
             legPlus.PerformClick();
             Pump();
             var twoLanes = SebLanes() == 2 && legMinus.Enabled;
@@ -1322,10 +1331,8 @@ internal static class SignalPhaseCheck
             SaveVisibleForm(workspace, folder, "workspace-lane-input-card");
             var plusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
             var minusLane = Descendants(laneCount).OfType<Button>().Single(button => button.AccessibleName == "차로 수 줄이기");
-            var stepper = plusLane.Parent!.Parent!;
-            check(Math.Abs(stepper.Top + stepper.Height / 2 - laneCount.Height / 2) <= 3 &&
-                plusLane.PointToScreen(Point.Empty).X < strip.PointToScreen(Point.Empty).X &&
-                widthField.Top - queueField.Top < DesktopTheme.Px(strip, 42), "왼쪽 스테퍼의 세로 중앙 정렬과 초기대기·폭 간격");
+            check(LaneInputLegendAligned(laneCount) && widthField.Top - queueField.Top <= DesktopTheme.Px(strip, 30),
+                "차로 수 조절기 상단 배치와 왼쪽 범례 · 초기대기와 폭 간격 축소");
             plusLane.PerformClick();
             Pump();
             var oneNewLane = laneGrid.Rows.Count == 2 && Descendants(laneCount).OfType<Label>()
@@ -1341,9 +1348,16 @@ internal static class SignalPhaseCheck
             Pump();
             check(laneGrid.Rows.Count == 8 && laneCount.Parent!.Height == initialCardHeight &&
                 strip.Parent is Panel { AutoScroll: true } viewport && strip.Width > viewport.ClientSize.Width &&
-                plusLane.PointToScreen(Point.Empty).X < viewport.PointToScreen(Point.Empty).X,
-                "좁은 창의 8차로에서 카드 높이, 좌측 스테퍼와 도면 가로 스크롤 유지");
+                LaneInputLegendAligned(laneCount),
+                "좁은 창의 8차로에서 카드 높이, 고정 범례와 도면 가로 스크롤 유지");
             SaveVisibleForm(workspace, folder, "workspace-lane-input-card-narrow");
+            var lastWidth = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "8차로 폭 (m)");
+            var fixedColumn = plusLane.PointToScreen(Point.Empty).X;
+            var receivesFocus = lastWidth.Focus();
+            Pump();
+            check(receivesFocus && lastWidth.Focused && strip.Parent is Panel scrolled &&
+                scrolled.HorizontalScroll.Value > 0 && plusLane.PointToScreen(Point.Empty).X == fixedColumn &&
+                LaneInputLegendAligned(laneCount), "8차로 폭 입력에 포커스하면 도면과 입력칸만 가로 이동");
             for (var i = 7; i > 0; i--) minusLane.PerformClick();
             workspace.Size = new Size(1024, 740);
             signalTabs.SelectedTab = MainPage("inputPage");
@@ -1541,6 +1555,21 @@ internal static class SignalPhaseCheck
     }
 
     private static string Cell(DataGridViewRow row, int column) => Convert.ToString(row.Cells[column].Value) ?? "";
+
+    private static bool LaneInputLegendAligned(LaneCountEditor laneCount)
+    {
+        var children = Descendants(laneCount).ToArray();
+        var queue = children.OfType<TextBox>().Single(box => box.AccessibleName == "1차로 초기대기차량 (대)");
+        var width = children.OfType<TextBox>().Single(box => box.AccessibleName == "1차로 폭 (m)");
+        var plus = children.OfType<Button>().Single(button => button.AccessibleName == "차로 수 늘리기");
+        var strip = (LaneRoadStrip)queue.Parent!;
+        static int CenterY(Control control) => control.PointToScreen(new Point(0, control.Height / 2)).Y;
+        bool Aligned(string title, TextBox editor) => children.OfType<Label>().SingleOrDefault(label => label.Text == title) is { Visible: true } label &&
+            Math.Abs(CenterY(label) - CenterY(editor)) <= 2 &&
+            label.PointToScreen(new Point(label.Width, 0)).X <= strip.Parent!.PointToScreen(Point.Empty).X;
+        return Aligned("초기대기 (대)", queue) && Aligned("폭 (m)", width) &&
+            plus.PointToScreen(new Point(0, plus.Height)).Y <= strip.PointToScreen(new Point(0, strip.HeaderHeight)).Y;
+    }
 
     private static IEnumerable<Control> Descendants(Control root)
     {

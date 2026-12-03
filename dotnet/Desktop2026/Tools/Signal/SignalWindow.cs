@@ -13,13 +13,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private static readonly SignalDirection[] Directions =
         [SignalDirection.Northbound, SignalDirection.Southbound, SignalDirection.Eastbound, SignalDirection.Westbound];
     private static readonly string[] TurnChoices = Enumerable.Range(0, 9).Select(x => SignalAnalysis.TurnName((SignalTurn)x)).ToArray();
-    // Order of the marking choices (user request 2026-11-30): 미지정, 좌, 좌·직, 직, 직·우, 우, 좌·직·우, 좌·우, 유, 유·좌.
+    // Keep the unassigned value for new lanes and existing files. The marking picker omits it.
     private static readonly SignalTurn[] LaneMarkings =
-        [SignalTurn.None, SignalTurn.Left, SignalTurn.Left | SignalTurn.Through, SignalTurn.Through,
-            SignalTurn.Through | SignalTurn.Right, SignalTurn.Right, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right,
+        [SignalTurn.None, SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn, SignalTurn.Left, SignalTurn.Through, SignalTurn.Right,
+            SignalTurn.Left | SignalTurn.Through, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right, SignalTurn.Through | SignalTurn.Right,
             // 좌·우 (별표 6 좌우회전): analysed with the 좌·직·우 procedure and no through traffic (편람 확장 적용).
-            SignalTurn.Left | SignalTurn.Right,
-            SignalTurn.UTurn, SignalTurn.UTurn | SignalTurn.Left];
+            SignalTurn.Left | SignalTurn.Right];
     private static readonly string[] LaneChoices = LaneMarkings.Select(SignalAnalysis.TurnName).ToArray();
     private const int ThroughQueueColumn = 5;
     private const int LeftModeColumn = 12;

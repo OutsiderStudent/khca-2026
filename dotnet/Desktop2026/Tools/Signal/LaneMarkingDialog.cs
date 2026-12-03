@@ -30,7 +30,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         this.approach = approach;
         this.count = count;
         this.batch = batch;
-        this.choices = choices;
+        this.choices = choices.Where(turns => turns != SignalTurn.None).ToArray();
         this.current = current;
         this.apply = apply;
         Lane = Math.Clamp(start, 0, Math.Max(0, count - 1));
@@ -38,9 +38,9 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         Body.Controls.Add(heading);
         Body.Controls.Add(progress);
         Body.Controls.Add(tiles);
-        for (var i = 0; i < choices.Length; i++)
+        for (var i = 0; i < this.choices.Length; i++)
         {
-            var tile = new Tile(choices[i], i + 1);
+            var tile = new Tile(this.choices[i], i + 1);
             tile.Click += (_, _) => Pick(tile.Turns);
             tiles.Controls.Add(tile);
         }
@@ -68,8 +68,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        var number = e.KeyCode is >= Keys.D1 and <= Keys.D9 ? e.KeyCode - Keys.D1 : e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 :
-            e.KeyCode is Keys.D0 or Keys.NumPad0 ? 9 : -1;
+        var number = e.KeyCode is >= Keys.D1 and <= Keys.D9 ? e.KeyCode - Keys.D1 :
+            e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 : -1;
         if (number >= 0 && number < choices.Length)
         {
             Pick(choices[number]);
@@ -100,9 +100,11 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private void ShowLane(bool focus)
     {
         heading.Text = $"{approach} 접근로 · {Lane + 1}차로 노면표시";
+        var shortcuts = choices.Length switch { 0 => "", 1 => "\n숫자 키 1로도 고를 수 있습니다.",
+            _ => $"\n숫자 키 1~{choices.Length}로도 고를 수 있습니다." };
         progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
             $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {Name(current(i))}")) +
-            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다. 숫자 키 1~9, 0으로도 고를 수 있습니다." : "\n숫자 키 1~9, 0으로도 고를 수 있습니다.");
+            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") + shortcuts;
         var now = current(Lane);
         foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns == now;
         previous.Enabled = Lane > 0;
@@ -110,7 +112,11 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         if (focus) FocusCurrent();
     }
 
-    private void FocusCurrent() => tiles.Controls.Cast<Tile>().FirstOrDefault(tile => tile.Selected)?.Focus();
+    private void FocusCurrent()
+    {
+        var available = tiles.Controls.Cast<Tile>();
+        (available.FirstOrDefault(tile => tile.Selected) ?? available.FirstOrDefault())?.Focus();
+    }
 
     private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
 
@@ -142,7 +148,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             TabStop = true;
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.PushButton;
-            AccessibleName = $"{number % 10}. {Name(turns)}";
+            AccessibleName = $"{number}. {Name(turns)}";
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         }
@@ -191,7 +197,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
                 SignalPlanSketch.DrawMarking(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8));
                 graphics.Restore(state);
             }
-            TextRenderer.DrawText(graphics, $"{number % 10}  {Name(Turns)}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
+            TextRenderer.DrawText(graphics, $"{number}  {Name(Turns)}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
                 selected ? DesktopTheme.AccentText : DesktopTheme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }

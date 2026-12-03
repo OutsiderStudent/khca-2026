@@ -1,12 +1,13 @@
 namespace Khcm.Desktop;
 
-// The stepper stays on the left while a long lane strip scrolls in place.
+// The lane count and row labels stay on the left while a long strip scrolls in place.
 internal sealed class LaneCountEditor : TableLayoutPanel
 {
     private readonly LaneRoadStrip strip;
     private readonly Panel viewport = new() { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
     private readonly RoundedButton minus, plus;
     private readonly Label value;
+    private readonly Label queueLabel, widthLabel, throughLabel;
 
     internal LaneCountEditor(LaneRoadStrip strip, Action decrease, Action increase)
     {
@@ -15,10 +16,10 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         Dock = DockStyle.Top;
         GrowStyle = TableLayoutPanelGrowStyle.FixedSize;
         ColumnCount = 2;
-        RowCount = 1;
+        RowCount = 5;
         ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        RowStyles.Add(new RowStyle(SizeType.Absolute, strip.Height + ScrollbarSpace));
+        for (var i = 0; i < RowCount; i++) RowStyles.Add(new RowStyle(SizeType.Absolute));
 
         var stepper = new TableLayoutPanel
         {
@@ -26,7 +27,7 @@ internal sealed class LaneCountEditor : TableLayoutPanel
             Anchor = AnchorStyles.None, Margin = new Padding(4, 0, 12, 0),
             AccessibleName = "차로 수 조정",
         };
-        var title = new Label { Text = "차로 수", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, 5) };
+        var title = new Label { Text = "차로 수", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, 3) };
         var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.None, Margin = Padding.Empty };
         minus = MakeButton("−", "차로 수 줄이기", decrease);
         plus = MakeButton("+", "차로 수 늘리기", increase);
@@ -39,12 +40,17 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         row.Controls.AddRange([minus, value, plus]);
         stepper.Controls.AddRange([title, row]);
         Controls.Add(stepper, 0, 0);
+        queueLabel = AddLabel("초기대기 (대)", 1);
+        widthLabel = AddLabel("폭 (m)", 2);
+        throughLabel = AddLabel("직진 대기 (대)", 3);
         strip.Dock = DockStyle.None;
         viewport.Controls.Add(strip);
         Controls.Add(viewport, 1, 0);
+        SetRowSpan(viewport, RowCount);
         viewport.ClientSizeChanged += (_, _) => Fit();
         strip.SizeChanged += (_, _) => Fit();
         DpiChangedAfterParent += (_, _) => Fit();
+        Fit();
     }
 
     internal RoundedGroupBox InCard() => new()
@@ -67,6 +73,8 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         value.Text = count.ToString();
         minus.Enabled = available && count > minimum;
         plus.Enabled = available && count < 8;
+        queueLabel.Visible = widthLabel.Visible = count > 0;
+        throughLabel.Visible = strip.HasThroughInput;
         Fit();
     }
 
@@ -74,11 +82,31 @@ internal sealed class LaneCountEditor : TableLayoutPanel
 
     private void Fit()
     {
-        var height = strip.Height + ScrollbarSpace;
-        if (RowStyles[0].Height != height) RowStyles[0].Height = height;
+        SetRowHeight(0, strip.HeaderHeight);
+        SetRowHeight(1, strip.InputRowHeight);
+        SetRowHeight(2, strip.InputRowHeight);
+        SetRowHeight(3, strip.HasThroughInput ? strip.InputRowHeight : 0);
+        SetRowHeight(4, ScrollbarSpace);
         var width = Math.Max(viewport.ClientSize.Width, strip.MinimumSize.Width);
         if (width > 0 && strip.Width != width) strip.Width = width;
         Invalidate();
+    }
+
+    private void SetRowHeight(int row, int height)
+    {
+        if (RowStyles[row].Height != height) RowStyles[row].Height = height;
+    }
+
+    private Label AddLabel(string text, int row)
+    {
+        var label = new Label
+        {
+            Text = text, AutoSize = true, Anchor = AnchorStyles.None,
+            Margin = new Padding(4, 0, 12, 0),
+            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
+        };
+        Controls.Add(label, 0, row);
+        return label;
     }
 
     private RoundedButton MakeButton(string text, string name, Action clicked)
