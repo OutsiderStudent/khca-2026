@@ -7,8 +7,13 @@ namespace Khcm.Desktop;
 // handbook's 분석 과정; tools build them from their own results (e.g. SignalAnalysisSheet).
 internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyList<SheetBlock> Blocks)
 {
+    internal bool SignalReport { get; init; }
+    internal string? Timestamp { get; init; }
+    internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).
-    internal int Columns => Math.Max(2, Blocks.OfType<SheetTable>().Select(table => table.Columns).DefaultIfEmpty(2).Max());
+    internal int Columns => Math.Max(ColumnWidths?.Count ?? 2,
+        Blocks.OfType<SheetTable>().Select(table => table.Columns).DefaultIfEmpty(2).Max());
+    internal double ColumnWidth(int column) => ColumnWidths is { } widths && column <= widths.Count ? widths[column - 1] : 9.5;
 }
 
 internal abstract record SheetBlock;
@@ -26,8 +31,9 @@ internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, 
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.
-internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan = 1, string Format = "0.0")
+internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan = 1, string Format = "0.0", bool Header = false)
 {
+    internal bool FitText { get; init; }
     internal string Text => Value switch
     {
         null => "",

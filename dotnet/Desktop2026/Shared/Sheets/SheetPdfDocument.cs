@@ -1,0 +1,270 @@
+using System.Buffers.Binary;
+using System.Drawing;
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+
+namespace Khcm.Desktop;
+
+internal sealed class SheetPdfDocument
+{
+    private readonly PdfFont regular = new("KHCASquare-Regular");
+    private readonly PdfFont bold = new("KHCASquare-Bold");
+    private readonly List<StringBuilder> pages = [];
+
+    internal SheetCanvas AddPage()
+    {
+        var content = new StringBuilder();
+        pages.Add(content);
+        return new PageCanvas(content, regular, bold);
+    }
+
+    internal void Write(string path, string title)
+    {
+        using var file = File.Create(path);
+        var offsets = new List<long> { 0 };
+        void Text(string text) => file.Write(Encoding.ASCII.GetBytes(text));
+        void Begin()
+        {
+            offsets.Add(file.Position);
+            Text($"{offsets.Count - 1} 0 obj\n");
+        }
+        void Object(string value)
+        {
+            Begin();
+            Text(value + "\nendobj\n");
+        }
+        void Stream(byte[] raw, string entries = "")
+        {
+            using var compressed = new MemoryStream();
+            using (var encoder = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+                encoder.Write(raw);
+            Begin();
+            Text($"<< /Length {compressed.Length} /Filter /FlateDecode {entries} >>\nstream\n");
+            compressed.WriteTo(file);
+            Text("\nendstream\nendobj\n");
+        }
+
+        Text("%PDF-1.4\n");
+        file.Write([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]);
+        Object("<< /Type /Catalog /Pages 2 0 R >>");
+        Object($"<< /Type /Pages /Count {pages.Count} /Kids [{string.Join(' ', Enumerable.Range(0, pages.Count).Select(i => $"{16 + 2 * i} 0 R"))}] >>");
+        Object($"<< /Title <FEFF{Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(title))}> >>");
+        WriteFont(regular, 4);
+        WriteFont(bold, 10);
+        foreach (var page in pages)
+        {
+            var id = offsets.Count;
+            Object($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {N(SheetPages.PageWidth)} {N(SheetPages.PageHeight)}] " +
+                $"/Resources << /Font << /R 4 0 R /B 10 0 R >> >> /Contents {id + 1} 0 R >>");
+            Stream(Encoding.ASCII.GetBytes(page.ToString()));
+        }
+        var xref = file.Position;
+        Text($"xref\n0 {offsets.Count}\n0000000000 65535 f \n");
+        foreach (var offset in offsets.Skip(1)) Text($"{offset:D10} 00000 n \n");
+        Text($"trailer\n<< /Size {offsets.Count} /Root 1 0 R /Info 3 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+
+        void WriteFont(PdfFont font, int id)
+        {
+            Object($"<< /Type /Font /Subtype /Type0 /BaseFont /{font.Name} /Encoding /Identity-H " +
+                $"/DescendantFonts [{id + 1} 0 R] /ToUnicode {id + 5} 0 R >>");
+            var widths = font.Widths.Length > 0 ? $" /W [1 [{font.Widths}]]" : "";
+            Object($"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{font.Name} /CIDSystemInfo " +
+                $"<< /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {id + 2} 0 R " +
+                $"/CIDToGIDMap {id + 4} 0 R{widths} >>");
+            Object($"<< /Type /FontDescriptor /FontName /{font.Name} /Flags 4 /FontBBox [{font.Bounds}] " +
+                $"/ItalicAngle 0 /Ascent {font.Ascent} /Descent {font.Descent} /CapHeight {font.Ascent} /StemV 80 /FontFile2 {id + 3} 0 R >>");
+            Stream(font.Data, $"/Length1 {font.Data.Length}");
+            Stream(font.GlyphMap());
+            Stream(Encoding.ASCII.GetBytes(font.UnicodeMap()));
+        }
+    }
+
+    private static string N(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Rgb(Color color) => $"{N(color.R / 255f)} {N(color.G / 255f)} {N(color.B / 255f)}";
+
+    private sealed class PageCanvas(StringBuilder content, PdfFont regular, PdfFont bold) : SheetCanvas
+    {
+        internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
+        {
+            var rect = $"{N(box.X)} {N(SheetPages.PageHeight - box.Bottom)} {N(box.Width)} {N(box.Height)} re";
+            if (fill is { } color) content.AppendLine($"{Rgb(color)} rg {rect} f");
+            if (line is { } outline) content.AppendLine($"{Rgb(outline)} RG {N(stroke)} w {rect} S");
+        }
+
+        internal override void Text(string text, Font font, Color ink, RectangleF box,
+            StringAlignment horizontal, StringAlignment vertical, bool fit)
+        {
+            if (text.Length == 0 || box.Width <= 0) return;
+            var face = font.Bold ? bold : regular;
+            var size = font.SizeInPoints;
+            var lines = text.Replace("\r", "").Split('\n');
+            if (fit)
+            {
+                var widest = lines.Max(line => face.Measure(line)) * size;
+                if (widest > box.Width) size *= box.Width / widest;
+            }
+            else
+                lines = lines.SelectMany(line => Wrap(line, box.Width / size, face)).ToArray();
+
+            var lineHeight = size * 1.18f;
+            if (fit && lineHeight * lines.Length > box.Height && box.Height > 0)
+            {
+                lineHeight = box.Height / lines.Length;
+                size = lineHeight / 1.18f;
+            }
+            var top = vertical == StringAlignment.Center ? box.Y + (box.Height - lineHeight * lines.Length) / 2 : box.Y;
+            foreach (var line in lines)
+            {
+                var remaining = box.Width - face.Measure(line) * size;
+                var x = box.X + (horizontal == StringAlignment.Center ? remaining / 2 : horizontal == StringAlignment.Far ? remaining : 0);
+                var baseline = SheetPages.PageHeight - top - size * .91f;
+                content.AppendLine($"BT /{(font.Bold ? "B" : "R")} {N(size)} Tf {Rgb(ink)} rg 1 0 0 1 {N(x)} {N(baseline)} Tm <{face.Encode(line)}> Tj ET");
+                top += lineHeight;
+            }
+        }
+
+        private static IEnumerable<string> Wrap(string line, float width, PdfFont font)
+        {
+            while (line.Length > 1 && font.Measure(line) > width)
+            {
+                var length = 0;
+                var lastSpace = 0;
+                var used = 0f;
+                foreach (var rune in line.EnumerateRunes())
+                {
+                    var advance = font.Advance(rune);
+                    if (length > 0 && used + advance > width) break;
+                    used += advance;
+                    length += rune.Utf16SequenceLength;
+                    if (rune.Value == ' ') lastSpace = length;
+                }
+                var end = lastSpace > 0 ? lastSpace : length;
+                yield return line[..end].TrimEnd();
+                line = line[end..].TrimStart();
+            }
+            yield return line;
+        }
+    }
+
+    // The bundled OFL TrueType faces have a Unicode BMP format-4 cmap. PDF CIDs
+    // identify Unicode characters independently of glyph IDs, including fallback glyphs.
+    private sealed class PdfFont
+    {
+        private readonly Dictionary<Rune, ushort> cids = [];
+        private readonly List<(Rune Unicode, ushort Glyph, int Width)> chars = [];
+        private readonly int cmap, hmtx, units, metrics;
+
+        internal PdfFont(string name)
+        {
+            Name = name;
+            using var source = typeof(SheetPdfDocument).Assembly.GetManifestResourceStream(name + ".ttf")
+                ?? throw new InvalidOperationException($"Missing PDF font {name}.");
+            using var buffer = new MemoryStream();
+            source.CopyTo(buffer);
+            Data = buffer.ToArray();
+            var head = Table("head");
+            var hhea = Table("hhea");
+            units = U16(head + 18);
+            metrics = U16(hhea + 34);
+            hmtx = Table("hmtx");
+            var maps = Table("cmap");
+            cmap = Enumerable.Range(0, U16(maps + 2)).Select(i => maps + (int)U32(maps + 8 + i * 8))
+                .First(offset => U16(offset) == 4);
+            Bounds = string.Join(' ', Enumerable.Range(0, 4).Select(i => Scale(I16(head + 36 + 2 * i))));
+            Ascent = Scale(I16(hhea + 4));
+            Descent = Scale(I16(hhea + 6));
+        }
+
+        internal string Name { get; }
+        internal byte[] Data { get; }
+        internal string Bounds { get; }
+        internal int Ascent { get; }
+        internal int Descent { get; }
+        internal string Widths => string.Join(' ', chars.Select(c => c.Width));
+
+        internal string Encode(string line)
+        {
+            var hex = new StringBuilder();
+            foreach (var rune in line.EnumerateRunes())
+            {
+                if (!cids.TryGetValue(rune, out var cid))
+                {
+                    var glyph = Glyph(rune);
+                    chars.Add((rune, glyph, Width(glyph)));
+                    cid = checked((ushort)chars.Count);
+                    cids.Add(rune, cid);
+                }
+                hex.Append(cid.ToString("X4", CultureInfo.InvariantCulture));
+            }
+            return hex.ToString();
+        }
+
+        internal float Measure(string line) => line.EnumerateRunes().Sum(Advance);
+        internal float Advance(Rune rune) => Width(Glyph(rune)) / 1000f;
+        private int Width(ushort glyph) => Scale(U16(hmtx + 4 * Math.Min(glyph, metrics - 1)));
+        private int Scale(int value) => (int)Math.Round(value * 1000d / units);
+
+        internal byte[] GlyphMap()
+        {
+            var map = new byte[(chars.Count + 1) * 2];
+            for (var i = 0; i < chars.Count; i++) BinaryPrimitives.WriteUInt16BigEndian(map.AsSpan((i + 1) * 2), chars[i].Glyph);
+            return map;
+        }
+
+        internal string UnicodeMap()
+        {
+            var map = new StringBuilder("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n" +
+                "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n" +
+                "/CMapName /KHCAUnicode def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+            for (var start = 0; start < chars.Count; start += 100)
+            {
+                var end = Math.Min(start + 100, chars.Count);
+                map.AppendLine($"{end - start} beginbfchar");
+                for (var i = start; i < end; i++)
+                    map.AppendLine($"<{i + 1:X4}> <{Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(chars[i].Unicode.ToString()))}>");
+                map.AppendLine("endbfchar");
+            }
+            return map.Append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n").ToString();
+        }
+
+        private ushort Glyph(Rune rune)
+        {
+            var code = rune.Value;
+            var segments = U16(cmap + 6) / 2;
+            var end = cmap + 14;
+            var lo = 0;
+            var hi = segments;
+            while (lo < hi)
+            {
+                var mid = (lo + hi) / 2;
+                if (U16(end + 2 * mid) < code) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo == segments) return 0;
+            var start = end + 2 * segments + 2;
+            var first = U16(start + lo * 2);
+            if (code < first) return 0;
+            var delta = I16(start + 2 * (segments + lo));
+            var range = start + 4 * segments + lo * 2;
+            var shift = U16(range);
+            if (shift == 0) return unchecked((ushort)(code + delta));
+            var glyph = U16(range + shift + (code - first) * 2);
+            return glyph == 0 ? (ushort)0 : unchecked((ushort)(glyph + delta));
+        }
+
+        private int Table(string name)
+        {
+            for (var i = 0; i < U16(4); i++)
+            {
+                var record = 12 + i * 16;
+                if (Encoding.ASCII.GetString(Data, record, 4) == name) return (int)U32(record + 8);
+            }
+            throw new InvalidDataException($"Missing TrueType table {name}.");
+        }
+
+        private ushort U16(int offset) => BinaryPrimitives.ReadUInt16BigEndian(Data.AsSpan(offset));
+        private short I16(int offset) => BinaryPrimitives.ReadInt16BigEndian(Data.AsSpan(offset));
+        private uint U32(int offset) => BinaryPrimitives.ReadUInt32BigEndian(Data.AsSpan(offset));
+    }
+}

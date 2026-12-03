@@ -41,6 +41,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private const string Channelized = "도류화";
     private const string NotChannelized = "없음";
     private const string RedRight = "적색 우회전";
+    private const string RedRightWithoutCrosswalk = "횡단보도 없음 · 적색 우회전";
     private const string NoRedRight = "적색 우회전 금지";
     private const string DedicatedRight = "전용신호";
     private const int UTurnModeColumn = 3;
@@ -69,6 +70,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly ToolStripButton exportKhcs = new("KHCS 파일 내보내기");
     private SignalInput? fiveLegTemplate;
     private HashSet<SignalDirection> legacyBusApproaches = [];
+    private readonly TextBox roadA = new(), roadB = new(), roadC = new();
     private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new(), period = new();
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
     private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{(h + 1) % 24:00}:00").ToArray());
@@ -271,7 +273,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         layout.Controls.Add(bar);
         Controls.Add(layout);
 
-        foreach (var control in new[] { name, surveyor, analyst, loss, extension, period, surveyStart, surveyEnd })
+        foreach (var control in new[] { name, surveyor, analyst, loss, extension, period, surveyStart, surveyEnd, roadA, roadB, roadC })
             control.TextChanged += (_, _) => Changed();
         separateSurvey.CheckedChanged += (_, _) =>
         {
@@ -338,6 +340,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         walkingSpeed.SelectedIndex = 0;
         walkingSpeed.SelectedIndexChanged += (_, _) => Changed();
         fields.Controls.Add(new ReferenceField("보행속도", walkingSpeed, inputs.Length + 1), 2, 3);
+        fields.Controls.Add(new ReferenceField("교차로 도로 A", roadA, inputs.Length + 2), 0, 4);
+        fields.Controls.Add(new ReferenceField("교차로 도로 B", roadB, inputs.Length + 3), 1, 4);
+        fields.Controls.Add(new ReferenceField("교차로 도로 C", roadC, inputs.Length + 4), 2, 4);
         walkingSpeed.AccessibleDescription = "보행녹색 추정에 사용합니다. 7초에 횡단보도 길이를 보행속도로 나눈 시간을 더합니다.";
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
@@ -488,7 +493,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         }
         Column(rightTraffic, "접근로", true);
         foreach (var title in new[] { "우회전 승용차", "우회전 화물차", "보행녹색 시작 (초)", "보행녹색 지속시간 (초)", "우회전 부가차로 (m)" }) Column(rightTraffic, title);
-        ComboColumn(rightTraffic, "우회전 운영", [RedRight, NoRedRight, DedicatedRight]);
+        ComboColumn(rightTraffic, "우회전 운영", [RedRight, RedRightWithoutCrosswalk, NoRedRight, DedicatedRight]);
         rightTraffic.Columns[RightModeColumn].DisplayIndex = 1;
         Column(rightTraffic, "우회전 버스");
         rightTraffic.Columns[RightBusColumn].DisplayIndex = rightTraffic.Columns[2].DisplayIndex + 1;
@@ -1017,7 +1022,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             var uMode = Cell(uTurn, UTurnModeColumn);
             TryTime(uTurn, 4, out var uStart);
             TryTime(uTurn, 5, out var uDuration);
-            var rightWindow = TryTime(right, 3, out var rightStart) && TryTime(right, 4, out var rightDuration)
+            var rightWindow = Cell(right, RightModeColumn) == RedRightWithoutCrosswalk && RightLength(direction, CrosswalkColumn) == 0
+                ? new SignalRightTiming(0, 0) { NoPedestrianConflict = true }
+                : Cell(right, RightModeColumn) != NoRedRight && TryTime(right, 3, out var rightStart) && TryTime(right, 4, out var rightDuration)
                 ? new SignalRightTiming(rightStart, rightDuration) : null;
             return new TimelineApproach(direction, kv.Value.Aggregate(SignalTurn.None, (mask, turn) => mask | turn),
                 LeftMode(direction) == PermissiveLeft, LeftMode(direction) == CombinedLeft,
@@ -1100,8 +1107,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             SignalRightTiming? timing = null;
             var dedicated = usesRight && UsesDedicatedRight(direction);
             var prohibitRightOnRed = usesRight && Cell(rightRow, RightModeColumn) == NoRedRight;
-            var hasCrosswalk = Cell(rightRow, 3).Length > 0 || Cell(rightRow, 4).Length > 0;
-            if (usesRight && !dedicated && (hasCrosswalk || prohibitRightOnRed))
+            var noPedestrianConflict = usesRight && Cell(rightRow, RightModeColumn) == RedRightWithoutCrosswalk;
+            if (noPedestrianConflict && RightLength(direction, CrosswalkColumn) > 0)
+                throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(direction)}에 횡단보도가 있습니다. 우회전 운영과 보행녹색을 확인하세요.");
+            var hasCrosswalk = !noPedestrianConflict && (Cell(rightRow, 3).Length > 0 || Cell(rightRow, 4).Length > 0);
+            if (usesRight && !dedicated && (hasCrosswalk || prohibitRightOnRed || noPedestrianConflict))
             {
                 SignalRightGeometry? geometry = null;
                 if (approachLanes.Any(l => l.Turns == (SignalTurn.Through | SignalTurn.Right)))
@@ -1124,9 +1134,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                         geometry = new(auxiliary, island, laneLength, throughMarking, auxiliaryQueue, auxiliaryWidth);
                     }
                 }
-                if (hasCrosswalk || geometry is not null)
+                if (hasCrosswalk || geometry is not null || noPedestrianConflict)
                     timing = new(hasCrosswalk ? Value(rightRow, 3) : 0, hasCrosswalk ? Value(rightRow, 4) : 0,
-                        geometry?.StorageMetres ?? 0, geometry);
+                        geometry?.StorageMetres ?? 0, geometry) { NoPedestrianConflict = noPedestrianConflict };
             }
             approaches.Add(new()
             {
@@ -1166,6 +1176,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private SignalInput ReadBasic() => new()
     {
+        CrossRoadA = string.IsNullOrWhiteSpace(roadA.Text) ? null : roadA.Text,
+        CrossRoadB = string.IsNullOrWhiteSpace(roadB.Text) ? null : roadB.Text,
+        CrossRoadC = string.IsNullOrWhiteSpace(roadC.Text) ? null : roadC.Text,
         Name = name.Text, Surveyor = surveyor.Text, Analyst = analyst.Text, Hour = hour.SelectedIndex,
         SurveyWindow = separateSurvey.Checked ? new(surveyStart.Text, surveyEnd.Text) : null,
         SinglePointSurveyTime = singlePointSurveyTime,
@@ -1192,6 +1205,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private void LoadBasic(SignalInput input)
     {
         name.Text = input.Name;
+        roadA.Text = input.CrossRoadA ?? "";
+        roadB.Text = input.CrossRoadB ?? "";
+        roadC.Text = input.CrossRoadC ?? "";
         analyst.Text = input.Analyst;
         surveyor.Text = input.Surveyor;
         loss.Text = F(input.StartupLoss);
@@ -1327,7 +1343,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightRow.Cells[DecelerationDrawingColumn].Value = approach.Drawing is { DecelerationMetres: > 0 } slowed ? F(slowed.DecelerationMetres) : "";
                 rightRow.Cells[CrosswalkColumn].Value = approach.CrosswalkMetres > 0 ? F(approach.CrosswalkMetres) : "";
                 rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
-                    approach.ProhibitRightOnRed ? NoRedRight : RedRight;
+                    approach.ProhibitRightOnRed ? NoRedRight :
+                    approach.RightTiming?.NoPedestrianConflict == true ? RedRightWithoutCrosswalk : RedRight;
                 rightRow.Cells[KhcsRightGreenColumn].Value = approach.KhcsRightSignalGreen is double green ? F(green) : "";
             }
             foreach (var stage in input.Stages) AddStage(stage);
@@ -1423,7 +1440,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             resultLayout.Controls.Add(Note("복수 좌·직 공용차로의 평형 해가 여러 개이면 차로마다 좌회전 환산부하의 비율을 같게 배분합니다."));
         if (input.FiveLegGeometry is { } geometry && result.ImportedMovementResults is { } movements)
         {
-            if (geometry.HasRecordedDemand(input.Approaches)) resultLayout.Controls.Add(Note(BranchDemandNote));
+            if (geometry.HasRecordedDemand(input.Approaches)) resultLayout.Controls.Add(Note(
+                geometry.IncludeCommonRecordedBranches && !geometry.HasExplicitProtectedPlan
+                    ? "기종점의 직진 분기 중 주 직진과 같은 녹색·차로를 사용하는 수요를 계산에 포함합니다. 다른 시간이나 차로를 쓰는 분기는 분기별 분석에서 지정하세요."
+                    : BranchDemandNote));
             if (geometry.Phases.Any(phase => phase.BranchOnly != SignalThroughRoutes.None &&
                 input.Approaches.Single(approach => approach.Direction == geometry.Legs.Single(leg => leg.Id == phase.From).Direction)
                     .BranchDemand is null))
@@ -1747,7 +1767,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             foreach (var approach in input.Approaches.Where(approach => approach.DedicatedRightSignal))
                 rightTraffic[KhcsRightGreenColumn, (int)approach.Direction].Value =
                     approach.KhcsRightSignalGreen is double green ? F(green) : "";
-            foreach (var approach in input.Approaches.Where(approach => approach.RightTiming is not null))
+            foreach (var approach in input.Approaches.Where(approach => approach.RightTiming is { NoPedestrianConflict: false }))
             {
                 var timing = approach.RightTiming!;
                 rightTraffic[3, (int)approach.Direction].Value = F(timing.PedestrianGreenStart);
@@ -2398,7 +2418,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 return;
             }
             if (!SignalFiles.IsSignal(file)) { windows.Start(file); return; }
-            var input = SignalFiles.Read(file);
+            var input = SignalFiles.ReadForAnalysis(file);
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(input, imported ? null : file);
@@ -2477,7 +2497,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     }
 
     internal AnalysisSheet? BuildAnalysisSheet() => explainedInput is { } input && explainedResult is { } result && sheetExport.Enabled
-        ? SignalAnalysisSheet.Build(input, result, ApproachName, TabOrder) : null;
+        ? SignalAnalysisSheet.Build(input, result) : null;
 
     private void RunBatch()
     {

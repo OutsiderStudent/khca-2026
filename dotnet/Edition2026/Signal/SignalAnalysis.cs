@@ -119,6 +119,12 @@ public sealed record SignalInput
     internal const double DefaultExtension = 2;
 
     public string Name { get; init; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CrossRoadA { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CrossRoadB { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CrossRoadC { get; init; }
     public string Surveyor { get; init; } = "";
     public string Analyst { get; init; } = "";
     public DateOnly SurveyDate { get; init; } = DateOnly.FromDateTime(DateTime.Today);
@@ -140,6 +146,8 @@ public sealed record SignalInput
 }
 
 public sealed record SignalTurnDelay(double? Through, double? Right);
+public sealed record SignalDirectionComponents(SignalTurn Turn, double Demand, double Capacity, double UniformDelay,
+    double IncrementalDelay, double QueueDelay, double Delay, double ProgressionFactor);
 
 public sealed record SignalLaneGroup(SignalTurn Turns, int[] Lanes, double Volume, double Demand, double Green,
     double SaturationFlow, double Capacity, double Saturation, double UniformDelay, double IncrementalDelay,
@@ -147,6 +155,9 @@ public sealed record SignalLaneGroup(SignalTurn Turns, int[] Lanes, double Volum
     SignalTurnDelay? SharedDelay = null, IReadOnlyList<SignalUTurnMovement>? UTurnMovements = null,
     SignalSharedUTurnResult? SharedUTurn = null, SignalThroughRoutes ThroughRoutes = SignalThroughRoutes.None)
 {
+    // The reported delay group may contain several supply rows with different lane assignments.
+    public IReadOnlyList<SignalLaneGroup>? SupplyRows { get; init; }
+    public IReadOnlyList<SignalDirectionComponents>? DirectionComponents { get; init; }
     internal IReadOnlyDictionary<SignalThroughRoutes, double>? BetaBranchDelays { get; init; }
     internal double? BetaEmptyMainThroughDelay { get; init; }
     internal SignalDirectionResult? MixedThrough { get; init; }
@@ -205,6 +216,7 @@ public static partial class SignalAnalysis
         if (leftRight.Count > 0) input = AsThreeMovementLane(input, leftRight);
         Validate(input);
         input.FiveLegGeometry?.ValidateManualConcurrentPhases(input);
+        input = input.FiveLegGeometry?.ApplyCommonRecordedBranches(input) ?? input;
         var result = Evaluate(input);
         result = input.FiveLegGeometry is { } geometry ? result with { ImportedMovementResults = geometry.MovementResults(input, result) } : result;
         return leftRight.Count == 0 ? result : result with
@@ -656,7 +668,7 @@ public static partial class SignalAnalysis
                     throw new InvalidDataException($"{description} 우회전 교통량을 확인하세요.");
                 if (!approach.DedicatedRightSignal)
                 {
-                    if (input.FiveLegGeometry is null && !groups.Any(g => g.HasFlag(SignalTurn.Through)))
+                    if (input.FiveLegGeometry is null && approach.ProhibitRightOnRed && !groups.Any(g => g.HasFlag(SignalTurn.Through)))
                         throw new InvalidDataException($"{description} 적색 우회전 차량에 적용할 직진 차로를 지정하세요.");
                     if (!approach.ProhibitRightOnRed && exchangeRightTiming)
                         SignalRightTurn.ValidateSeparateThroughGreens(input, approach);
@@ -2445,6 +2457,7 @@ public static partial class SignalAnalysis
                 var sharedUTurnDelayGroup = adjacentLeft && component.Any(row => row.SharedUTurn is not null);
                 foreach (var row in component)
                 {
+                    List<SignalDirectionComponents>? reportDirections = null;
                     var throughGroup = delayGroup.Turns == SignalTurn.Through ||
                         multiLegSharedRight && compareFiveLegBranchGreens && delayGroup.Turns == ThroughRight;
                     var delayDemand = delayGroupDemand + (throughGroup ? branchDemand : 0);
@@ -2727,6 +2740,9 @@ public static partial class SignalAnalysis
                             }
                             directionResults!.Add(new(flow.Turn, flow.Demand, flow.Capacity, flowDelay,
                                 approach.GreenArrival.HasValue ? pf : null));
+                            if (!compareKhcsBeta && !compareRightOnRed)
+                                (reportDirections ??= []).Add(new(flow.Turn, flow.Demand, flow.Capacity, flow.Uniform,
+                                    incremental, queueDelay, flowDelay, pf));
                             weightedDelay += flow.Demand * flowDelay;
                             weightedFactor += flow.Demand * pf;
                         }
@@ -2847,7 +2863,8 @@ public static partial class SignalAnalysis
                         uniform, incremental, queueDelay, delay, row.Demand > 0 || compareKhcsBeta && approach.GreenArrival.HasValue
                             ? Los(delay) : null, factor, rightResult, directional,
                         uTurnWindows, sharedUResult, row.ThroughRoutes)
-                        { BetaBranchDelays = betaBranchDelays, BetaEmptyMainThroughDelay = emptyMainDelay });
+                        { BetaBranchDelays = betaBranchDelays, BetaEmptyMainThroughDelay = emptyMainDelay,
+                            DirectionComponents = reportDirections });
                 }
                 var representative = laneResults.FirstOrDefault(g => g.RightTurn is not null) ?? laneResults[0];
                 var groupDelay = Weighted(laneResults, g => g.Delay);
@@ -2917,6 +2934,7 @@ public static partial class SignalAnalysis
                     Los = delayGroup.Demand > 0 || compareKhcsBeta && approach.GreenArrival.HasValue ? Los(groupDelay) : null,
                     MixedThrough = mixedThrough,
                     BetaBranchDelays = groupBranchDelays,
+                    SupplyRows = !compareKhcsBeta && laneResults.Count > 1 ? laneResults.ToArray() : null,
                 });
                 if (betaProtectedAdjacent && delayGroup.Turns == UTurnLeft)
                     groups[^1] = groups[^1] with { Turns = approach.Left.IsEmpty() ? SignalTurn.UTurn :
@@ -3225,6 +3243,10 @@ public static partial class SignalAnalysis
     }
 
     public static double LeftTurnEquivalent(SignalApproach approach, int laneIndex) => LeftEquivalent(approach, laneIndex);
+    public static double SaturationWidthFactor(double width) => LaneWidthFactor(width);
+    public static double SaturationGradeFactor(double grade) => GradeFactor(grade);
+    public static double ThroughLaneBaseSaturation(double width, double grade) => BaseSaturation(width, grade);
+    public static double RightTurnStorageVehicles(double metres) => SignalRightTurn.StorageVehicles(metres);
 
     private static double LeftEquivalent(SignalApproach approach, int laneIndex) =>
         approach.LeftRadius > 0 ? approach.LeftRadius switch { <= 13 => 1.11, <= 16 => 1.08, <= 19 => 1.05, _ => 1 }

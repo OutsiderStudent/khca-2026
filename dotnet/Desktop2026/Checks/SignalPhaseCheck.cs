@@ -615,26 +615,66 @@ internal static class SignalPhaseCheck
                 Check(sheet is not null, $"분석지 {label} · " + (sheet is null ? "결과 없음"
                     : $"{sheet.Blocks.Count}블록, 표 {sheet.Blocks.OfType<SheetTable>().Count()}개, 열 {sheet.Columns}"));
                 if (sheet is null) return;
+                var cells = sheet.Blocks.OfType<SheetTable>().SelectMany(table => table.Placed).Select(placed => placed.Cell).ToArray();
+                Check(cells.All(cell => !string.IsNullOrWhiteSpace(cell.Text)) &&
+                    sheet.Blocks.OfType<SheetFields>().SelectMany(fields => fields.Items).All(field => !string.IsNullOrWhiteSpace(field.Value)) &&
+                    cells.Any(cell => cell.Text == "해당 없음") &&
+                    cells.Any(cell => cell.IsNumber && cell.Text == "0.0"),
+                    $"분석지 {label} · 값이 없는 칸의 상태 표시와 숫자 0 확인");
                 var xlsx = Path.Combine(folder, file + ".xlsx");
                 var pdf = Path.Combine(folder, file + ".pdf");
                 AnalysisSheetExport.Write(sheet, xlsx);
                 AnalysisSheetExport.Write(sheet, pdf);
                 using (var zip = System.IO.Compression.ZipFile.OpenRead(xlsx))
-                    Check(zip.GetEntry("xl/worksheets/sheet1.xml") is not null && zip.GetEntry("xl/styles.xml") is not null,
-                        $"분석지 {label} xlsx {new FileInfo(xlsx).Length:N0}바이트");
-                var head = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf).Take(5).ToArray());
+                {
+                    using var bookReader = new StreamReader(zip.GetEntry("xl/workbook.xml")!.Open());
+                    using var rowsReader = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+                    var worksheet = System.Xml.Linq.XDocument.Load(rowsReader);
+                    var ns = worksheet.Root!.Name.Namespace;
+                    string? CellAt(string address) => worksheet.Descendants(ns + "c")
+                        .Single(c => (string?)c.Attribute("r") == address).Element(ns + "is")?.Element(ns + "t")?.Value;
+                    Check(bookReader.ReadToEnd().Contains("name=\"분석결과\"", StringComparison.Ordinal) &&
+                        CellAt("A10") == "[1단계] 입력자료 보정" && CellAt("A12") == "방향" &&
+                        worksheet.Descendants(ns + "t").Any(text => text.Value == "해당 없음") &&
+                        worksheet.Descendants(ns + "mergeCell").Count() > 100,
+                        $"분석지 {label} xlsx · 분석결과 시트, 첫 단계 시작 위치, 병합 셀 확인");
+                }
+                var pdfStructure = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf));
                 var pages = PdfSheetWriter.PageCount(sheet);
-                Check(head == "%PDF-" && pages > 0, $"분석지 {label} pdf {pages}쪽 {new FileInfo(pdf).Length:N0}바이트");
+                Check(pdfStructure.StartsWith("%PDF-", StringComparison.Ordinal) && pages > 0 &&
+                    pdfStructure.Contains("/ToUnicode ", StringComparison.Ordinal) &&
+                    pdfStructure.Contains("/FontFile2 ", StringComparison.Ordinal) &&
+                    !pdfStructure.Contains("/Subtype /Image ", StringComparison.Ordinal),
+                    $"분석지 {label} 벡터 PDF {pages}쪽 · 텍스트 글꼴과 유니코드 매핑 확인");
                 for (var page = 0; page < Math.Min(pages, 12); page++)
                     using (var image = PdfSheetWriter.RenderPage(sheet, page))
                         image.Save(Path.Combine(folder, $"{file}-p{page + 1}.png"), System.Drawing.Imaging.ImageFormat.Png);
             }
             Sheet("5·6지 파일", "sheet-five-leg");
+            var baselineFiveLegPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fiveLegFile))!,
+                "ArrivalEndpoints", "five-unset.khcs");
+            if (File.Exists(baselineFiveLegPath))
+            {
+                typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
+                typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
+                    .Invoke(window, [SignalFiles.Read(baselineFiveLegPath), null]);
+                Pump();
+                Sheet("5지 예제 · 교통량 및 페이지 검증", "sheet-five-leg-baseline");
+            }
+            var improved = SignalExamples.ManualExample3(true);
+            var improvement = improved with
+            {
+                Approaches = improved.Approaches.Select(approach => approach.Direction == SignalDirection.Northbound &&
+                    approach.RightTiming is { StorageMetres: > 0 } timing
+                        ? approach with { RightTiming = timing with { Geometry = new SignalRightGeometry(timing.StorageMetres, 0, timing.StorageMetres) } }
+                        : approach).ToArray(),
+            };
             foreach (var (label, file, example) in new[]
             {
                 ("편람 예제 1", "sheet-example-1", SignalExamples.ManualIntersection()),
                 ("편람 예제 2", "sheet-example-2", SignalExamples.ManualCombinedLeft(true)),
-                ("편람 예제 3 개선", "sheet-example-3-improved", SignalExamples.ManualExample3(true)),
+                ("편람 예제 3 기존", "sheet-example-3-existing", SignalExamples.ManualExample3(false)),
+                ("편람 예제 3 개선", "sheet-example-3-improved", improvement),
             })
             {
                 typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);

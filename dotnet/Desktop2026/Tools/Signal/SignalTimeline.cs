@@ -91,7 +91,7 @@ internal sealed class SignalTimeline : Control
                             spans.Add(new(end, yellowEnd, continued ? Indication.Green : Indication.Yellow));
                         }
                     }
-                    else if (turn == SignalTurn.Right && !approach.DedicatedRight && rightPedestrian.Length > 0)
+                    else if (turn == SignalTurn.Right && !approach.DedicatedRight && (rightPedestrian.Length > 0 || approach.Right?.NoPedestrianConflict == true))
                     {
                         var cursor = start;
                         foreach (var (from, to) in rightPedestrian)

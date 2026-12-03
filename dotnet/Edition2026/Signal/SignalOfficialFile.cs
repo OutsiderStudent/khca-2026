@@ -187,16 +187,18 @@ public static partial class SignalFiles
                 {
                     var hasRightCrosswalk = Flag(row[6]) && Flag(row[26]) &&
                         NumberAt(row, 24) > 0 && row[25].Length > 0 && Number(row[25]) >= 0;
-                    if (rightType != 1 || (!prohibitRightOnRed && !hasRightCrosswalk))
+                    var noPedestrianConflict = !Flag(row[6]) && !Flag(row[26]) && NumberAt(row, 24) <= 0;
+                    if (rightType != 1 || (!prohibitRightOnRed && !hasRightCrosswalk && !noPedestrianConflict))
                         throw Bad("적색 우회전은 보행녹색 시작·지속시간이 명시된 경우에만 가져올 수 있습니다.");
                     throughGreenRight.Add(id);
                     var geometry = effectiveStorage > 0
                         ? new SignalRightGeometry(auxiliaryLength, islandLength, auxiliaryId > 0 ? auxiliaryLaneLength : null,
                             throughMarking, auxiliaryQueue, auxiliaryWidth)
                         : null;
-                    if (hasRightCrosswalk || geometry is not null)
+                    if (hasRightCrosswalk || geometry is not null || noPedestrianConflict && !prohibitRightOnRed)
                         rightApproaches[id] = new(hasRightCrosswalk ? Number(row[25]) : 0,
-                            hasRightCrosswalk ? Number(row[24]) : 0, effectiveStorage, geometry);
+                            hasRightCrosswalk ? Number(row[24]) : 0, effectiveStorage, geometry)
+                        { NoPedestrianConflict = noPedestrianConflict && !prohibitRightOnRed };
                 }
                 else if (AnyNonzero(flow, 10, 11, 12)) throw Bad("우회전 교통량에 대응하는 차로가 없습니다.");
             }
@@ -280,6 +282,9 @@ public static partial class SignalFiles
         var survey = OfficialSurvey(information);
         var merged = new SignalInput
         {
+            CrossRoadA = OptionalRoadName(information.GetValueOrDefault("CrossRoadA")),
+            CrossRoadB = OptionalRoadName(information.GetValueOrDefault("CrossRoadB")),
+            CrossRoadC = OptionalRoadName(information.GetValueOrDefault("CrossRoadC")),
             Name = information.GetValueOrDefault("IntersectionName", ""),
             Surveyor = information.GetValueOrDefault("SurveyorName", ""),
             Analyst = information.GetValueOrDefault("AnalystName", ""),

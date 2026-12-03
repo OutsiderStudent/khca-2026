@@ -12,8 +12,8 @@ internal sealed partial class SignalWindow
     [
         new("보행녹색 시작·지속시간 (우회전·유턴)", "우회전·유턴 분석에 조사한 보행신호 시간을 사용할 때 켜세요. 보행녹색의 시작 시각과 지속시간을 입력합니다. 끄면 횡단보도 길이와 보행속도로 시간을 추정합니다.",
             ["보행녹색 시작 (초)", "보행녹색 지속시간 (초)", "우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)"], _ => false),
-        new("우회전 전용신호·적색 우회전 금지", "우회전 전용신호가 있거나 적색 우회전을 금지하는 접근로가 있을 때 켜세요. 우회전 통행 방법을 고르고, 전용신호는 해당 현시에 ‘우’를 지정합니다.",
-            ["우회전 운영", "KHCS 우회전 녹색 (초)", "우회전 통행 방법"], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
+        new("우회전 전용신호·적색 우회전 금지", "전용신호가 있거나 적색 우회전을 금지할 때 켜세요. 3·4지에서 횡단보도가 없는 접근로의 적색 우회전을 분석할 때도 켭니다. 전용신호는 해당 현시에 ‘우’를 지정합니다.",
+            ["우회전 운영", "KHCS 우회전 녹색 (초)", "우회전 통행 방법"], a => a.DedicatedRightSignal || a.ProhibitRightOnRed || a.RightTiming?.NoPedestrianConflict == true),
         new("유턴 교통량·허용 신호", "3·4지에서 유턴을 허용하는 접근로가 있을 때 켜세요. 1차로를 ‘유’ 또는 ‘유·좌’로 지정하고 유턴 교통량, 허용 신호와 허용구간 길이를 입력합니다.",
             ["유턴 허용 신호", "유턴 허용구간 길이 (m)", "유턴 부가차로 길이 (m)"],
             a => a.UTurnTiming is not null || a.DedicatedUTurnSignal),
@@ -98,7 +98,8 @@ internal sealed partial class SignalWindow
             switch (special.Input)
             {
                 case "우회전 전용신호·적색 우회전 금지":
-                    cells.Add((rightTraffic[RightModeColumn, index], RedRight));
+                    if (Cell(rightTraffic.Rows[index], RightModeColumn) != RedRightWithoutCrosswalk)
+                        cells.Add((rightTraffic[RightModeColumn, index], RedRight));
                     cells.Add((rightTraffic[KhcsRightGreenColumn, index], ""));
                     break;
                 case "유턴 교통량·허용 신호":
