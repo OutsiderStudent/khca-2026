@@ -400,9 +400,9 @@ internal static class SignalAnalysisSheet
 
         internal double DemandTotal(SignalTurn turn)
         {
-            var values = Lanes.Where(lane => lane.Turns.HasFlag(turn)).Select(lane => AllocatedDemand(lane, turn)).ToArray();
-            return turn == SignalTurn.Through && multiLeg && values.All(value => value.HasValue)
-                ? values.Sum(value => value.GetValueOrDefault()) : Input.Volume(turn).Equivalent(Input.Phf);
+            if (turn == SignalTurn.Through && multiLeg && Direction(turn)?.Demand is double demand)
+                return demand;
+            return Input.Volume(turn).Equivalent(Input.Phf);
         }
 
         internal double? AllocatedDemand(Lane lane, SignalTurn turn)
@@ -414,7 +414,12 @@ internal static class SignalAnalysisSheet
                     SignalTurn.Left => allocation.Left, SignalTurn.Through => allocation.Through,
                     SignalTurn.Right => allocation.Right, _ => SingleLaneDemand(),
                 };
-            return turn == SignalTurn.Through ? ExclusiveThroughLane(lane)?.Demand ?? SingleLaneDemand() : SingleLaneDemand();
+            if (turn == SignalTurn.Through)
+            {
+                if (lane.Supply is { Turns: SignalTurn.Through, Lanes.Length: 1 } through) return through.Demand;
+                return ExclusiveThroughLane(lane)?.Demand ?? SingleLaneDemand();
+            }
+            return SingleLaneDemand();
 
             double? SingleLaneDemand() => Lanes.Count(l => l.Turns.HasFlag(turn)) == 1
                 ? Direction(turn)?.Demand ?? Input.Volume(turn).Equivalent(Input.Phf) : null;
