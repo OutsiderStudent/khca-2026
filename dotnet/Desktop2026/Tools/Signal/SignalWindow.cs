@@ -2477,7 +2477,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     }
 
     internal AnalysisSheet? BuildAnalysisSheet() => explainedInput is { } input && explainedResult is { } result && sheetExport.Enabled
-        ? SignalAnalysisSheet.Build(input, result, ApproachName, TabOrder) : null;
+        ? SignalAnalysisSheet.Build(input, result) : null;
 
     private void RunBatch()
     {

@@ -3225,6 +3225,10 @@ public static partial class SignalAnalysis
     }
 
     public static double LeftTurnEquivalent(SignalApproach approach, int laneIndex) => LeftEquivalent(approach, laneIndex);
+    public static double SaturationWidthFactor(double width) => LaneWidthFactor(width);
+    public static double SaturationGradeFactor(double grade) => GradeFactor(grade);
+    public static double ThroughLaneBaseSaturation(double width, double grade) => BaseSaturation(width, grade);
+    public static double RightTurnStorageVehicles(SignalRightGeometry geometry) => SignalRightTurn.StorageVehicles(geometry.StorageMetres);
 
     private static double LeftEquivalent(SignalApproach approach, int laneIndex) =>
         approach.LeftRadius > 0 ? approach.LeftRadius switch { <= 13 => 1.11, <= 16 => 1.08, <= 19 => 1.05, _ => 1 }

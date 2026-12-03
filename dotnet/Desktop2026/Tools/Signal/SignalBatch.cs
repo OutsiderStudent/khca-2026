@@ -31,7 +31,7 @@ internal static class SignalBatch
                 var input = SignalFiles.Read(file);
                 var result = SignalAnalysis.Calculate(input);
                 items.Add(new(file, input, result, null));
-                var sheet = SignalAnalysisSheet.Build(input, result, SignalWindow.ApproachLabel, SignalWindow.ApproachOrder);
+                var sheet = SignalAnalysisSheet.Build(input, result);
                 var name = Path.GetFileNameWithoutExtension(file);
                 XlsxSheetWriter.Write(sheet, Path.Combine(output, name + " 분석지.xlsx"));
                 if (pdf) PdfSheetWriter.Write(sheet, Path.Combine(output, name + " 분석지.pdf"));

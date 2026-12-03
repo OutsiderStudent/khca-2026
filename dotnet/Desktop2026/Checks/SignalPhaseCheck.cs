@@ -620,8 +620,18 @@ internal static class SignalPhaseCheck
                 AnalysisSheetExport.Write(sheet, xlsx);
                 AnalysisSheetExport.Write(sheet, pdf);
                 using (var zip = System.IO.Compression.ZipFile.OpenRead(xlsx))
-                    Check(zip.GetEntry("xl/worksheets/sheet1.xml") is not null && zip.GetEntry("xl/styles.xml") is not null,
-                        $"분석지 {label} xlsx {new FileInfo(xlsx).Length:N0}바이트");
+                {
+                    using var bookReader = new StreamReader(zip.GetEntry("xl/workbook.xml")!.Open());
+                    using var rowsReader = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+                    var worksheet = System.Xml.Linq.XDocument.Load(rowsReader);
+                    var ns = worksheet.Root!.Name.Namespace;
+                    string? CellAt(string address) => worksheet.Descendants(ns + "c")
+                        .Single(c => (string?)c.Attribute("r") == address).Element(ns + "is")?.Element(ns + "t")?.Value;
+                    Check(bookReader.ReadToEnd().Contains("name=\"분석결과\"", StringComparison.Ordinal) &&
+                        CellAt("A10") == "[1단계] 입력자료 보정" && CellAt("A12") == "방향" &&
+                        worksheet.Descendants(ns + "mergeCell").Count() > 100,
+                        $"분석지 {label} xlsx · 분석결과 시트, 첫 단계 시작 위치, 병합 셀 확인");
+                }
                 var head = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf).Take(5).ToArray());
                 var pages = PdfSheetWriter.PageCount(sheet);
                 Check(head == "%PDF-" && pages > 0, $"분석지 {label} pdf {pages}쪽 {new FileInfo(pdf).Length:N0}바이트");
