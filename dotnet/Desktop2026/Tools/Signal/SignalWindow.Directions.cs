@@ -69,7 +69,6 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "우회전 부가차로 초기대기 (대)", d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
         Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
-        Bind(geometryFields, "진출 가속차로 길이 (m)", d => rightTraffic[ExitAccelerationColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
@@ -84,7 +83,7 @@ internal sealed partial class SignalWindow
         Bind(crosswalkFields, "보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: true, d => uTurnTraffic[5, (int)d], always: true);
         cardinalCrosswalkSwitch = hasCrosswalk;
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
-        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 차로 수가 공란이면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 도류화와 진출 가속차로는 평면도에만 쓰입니다. " +
+        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 차로 수가 공란이면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 우회전 도류화 표시는 평면도에 쓰입니다. " +
             "보행녹색은 특수 입력 ‘보행녹색 시작·지속시간’을 켜면 입력하고, 끄면 횡단보도 길이로 추정합니다. 시작은 1현시 시작부터의 경과 초입니다."));
         laneDirections.SelectedIndexChanged += (_, _) =>
         {

@@ -92,7 +92,14 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = phasePage;
             Pump();
             var newSignal = SignalExamples.FourLegBlank(lanes: false);
-            CheckCycleInLegend(cards, newSignal.Cycle, Check);
+            CheckCycleInLegend(cards, 0, Check);
+            Check(phases.Rows.Cast<DataGridViewRow>().All(row => Enumerable.Range(1, 4).All(column => Cell(row, column) == "0")),
+                "새 분석의 녹색·황색·전적색·최소녹색을 모두 0으로 시작");
+            var warning = (string)Call("DescribeInputError", "북향 우회전 차로 · 보행녹색 시작과 지속시간을 입력하세요.")!;
+            Check(warning.StartsWith("NB ", StringComparison.Ordinal) &&
+                warning.Contains("교통량·기타 → NB → 신호 운영", StringComparison.Ordinal) &&
+                warning.Contains("기본 정보 → 특수 입력", StringComparison.Ordinal),
+                "우회전 보행녹색 입력 안내에 NB와 탭·항목 경로 표시");
             phases.Rows.Clear();
             cards.RefreshCards();
             Pump();
@@ -520,8 +527,11 @@ internal static class SignalPhaseCheck
             Check(phases.Rows.Count == 8 && cards.CardCount == 8, $"9현시 삭제 → 표 {phases.Rows.Count}행 · 카드 {cards.CardCount}");
             AddPhase();
             Pump();
-            // The cycle is drawn beside the cards; the line under them stays empty while the times are valid.
-            Check(cards.CardCount == 9 && cycle.Text.Length == 0, $"9현시 추가 · 카드 {cards.CardCount} · 요약 \"{cycle.Text}\"");
+            Check(cards.CardCount == 9 && phases.CurrentRow is { } addedPhase &&
+                Enumerable.Range(1, 4).All(column => Cell(addedPhase, column) == "0") &&
+                cycle.Text == "신호시간 입력 확인", $"9현시 추가 · 카드 {cards.CardCount} · 신규 시간 0초");
+            foreach (DataGridViewRow row in phases.Rows)
+                if (Cell(row, 1) == "0") row.Cells[1].Value = "30";
             Save(window, folder, "phase-2-nine-phases-1280");
 
             // Selection follows from each control.
@@ -843,7 +853,8 @@ internal static class SignalPhaseCheck
             var add = cards.Controls.Cast<Control>().Single(control => control.AccessibleName == "현시 추가");
             typeof(Control).GetMethod("OnClick", Private)!.Invoke(add, [EventArgs.Empty]);
             check(phases.Rows.Count == count + 1 && phases.CurrentRow?.Index == 1 &&
-                Cell(phases.CurrentRow, 9) == "접근로별 보호 이동",
+                Cell(phases.CurrentRow, 9) == "접근로별 보호 이동" &&
+                Enumerable.Range(2, 3).All(column => Cell(phases.CurrentRow, column) == "0"),
                 $"{count}지 카드 추가 시 새 현시 선택과 보호 이동 편집 준비");
             ((Delegate)typeof(PhaseCardStrip).GetField("RemoveRequested", Private)!.GetValue(cards)!).DynamicInvoke(1);
             check(phases.Rows.Count == count, $"{count}지 카드에서 추가한 현시 삭제");
@@ -1314,6 +1325,12 @@ internal static class SignalPhaseCheck
                 green.Text = "34";
                 check(focused && Cell(timeGrid.Rows[0], 1) == "34", "작업창에서 현시 카드에 키보드 포커스 및 녹색시간 입력");
                 green.Text = initialGreen;
+                var nextGreen = Descendants(phase).OfType<TextBox>().Single(box => box.AccessibleName == "2현시 녹색 (초)");
+                var dialogKey = green.Parent!.GetType().GetMethod("ProcessDialogKey", Private)!;
+                dialogKey.Invoke(green.Parent, [Keys.Tab]);
+                var movedRight = nextGreen.Focused;
+                dialogKey.Invoke(nextGreen.Parent, [Keys.Shift | Keys.Tab]);
+                check(movedRight && green.Focused, "Tab과 Shift+Tab은 옆 현시의 같은 시간 항목으로 이동");
                 SaveVisibleForm(workspace, folder, $"workspace-phase-input-{width}");
             }
             workspace.Size = new Size(1024, 740);
@@ -1428,6 +1445,30 @@ internal static class SignalPhaseCheck
             Pump();
             check(!crosswalkLength.Enabled && Southbound().CrosswalkMetres == 0 &&
                 drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 0, "횡단보도를 끄면 길이와 도면 표시 제거");
+            signalTabs.SelectedTab = phase;
+            typeof(SignalWindow).GetMethod("SelectPhase", Private)!.Invoke(signal, [0]);
+            Pump();
+            var movementTable = (TableLayoutPanel)typeof(SignalWindow).GetField("movementTable", Private)!.GetValue(signal)!;
+            Control RightTile() => movementTable.Controls.Cast<Control>().Single(tile => tile.AccessibleName == "SB 우회전");
+            var rightTile = RightTile();
+            var rightCell = movementTable.GetCellPosition(rightTile);
+            check(rightTile.Enabled && rightCell is { Column: 2, Row: 1 } &&
+                ((Label)movementTable.GetControlFromPosition(2, 0)!).Text == "WB", "SB 우회전은 SB 진입 행의 WB 진출 칸에서 선택");
+            typeof(Control).GetMethod("OnClick", Private)!.Invoke(rightTile, [EventArgs.Empty]);
+            Pump();
+            var pickedRight = (SignalInput)readInput.Invoke(signal, null)!;
+            var phasePlan = (SignalPlanSketch)typeof(SignalWindow).GetField("phaseSketch", Private)!.GetValue(signal)!;
+            var previewFile = Path.Combine(folder, "workspace-conditional-right.khcm26");
+            SignalFiles.Write(previewFile, pickedRight);
+            check(RightTile().AccessibleDescription?.Contains("표시 선택", StringComparison.Ordinal) == true &&
+                phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) == true &&
+                !pickedRight.Stages[0].For(SignalDirection.Southbound).HasFlag(SignalTurn.Right) &&
+                SignalFiles.Read(previewFile).Stages[0].HighlightedConditionalRights?.SequenceEqual([SignalDirection.Southbound]) == true,
+                "조건부 우회전 선택은 도면과 자체 파일에 반영하고 전용신호 녹색으로 저장하지 않음");
+            typeof(Control).GetMethod("OnClick", Private)!.Invoke(RightTile(), [EventArgs.Empty]);
+            Pump();
+            check(phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) != true, "조건부 우회전을 다시 누르면 도면 선택 해제");
+            SaveVisibleForm(workspace, folder, "workspace-phase-origin-destination");
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();

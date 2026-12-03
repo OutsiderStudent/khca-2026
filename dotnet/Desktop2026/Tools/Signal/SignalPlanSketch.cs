@@ -65,6 +65,7 @@ internal sealed class SignalPlanSketch : Control
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
     internal bool ShowGuidePaths { get; set; }
     internal Func<SignalDirection, int, SignalTurn, SignalTurn>? MainPhaseTurns { get; set; }
+    internal Func<SignalDirection, bool>? ConditionalRightPreview { get; set; }
     internal Func<SignalDirection, IEnumerable<(int Lane, SignalDirection Exit)>>? BranchGuidePaths { get; set; }
     internal Func<SignalDirection, SignalTurn, SignalDirection?>? GuideDestination { get; set; }
 
@@ -418,7 +419,8 @@ internal sealed class SignalPlanSketch : Control
             {
                 var moves = turns.HasFlag(turn) ||
                     // Without a right-turn signal the right turn goes with the through traffic.
-                    turn == SignalTurn.Right && hasRight && !dedicated && turns.HasFlag(SignalTurn.Through);
+                    turn == SignalTurn.Right && hasRight && !dedicated &&
+                    (turns.HasFlag(SignalTurn.Through) || ConditionalRightPreview?.Invoke(leg.Direction) == true);
                 if (!moves || !leg.Lanes.Any(lane => lane.HasFlag(turn))) continue;
                 var permissive = turn == SignalTurn.Left && permissiveLeft?.Invoke(leg.Direction) == true ||
                     turn == SignalTurn.Right && !dedicated;

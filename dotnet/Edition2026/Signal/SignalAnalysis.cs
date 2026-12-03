@@ -102,6 +102,9 @@ public sealed record SignalStage
     public IReadOnlyList<SignalBranchWindow>? ConcurrentLeftWindows { get; init; }
     public IReadOnlyList<SignalBranchWindow>? ConcurrentRightWindows { get; init; }
     public IReadOnlyList<SignalPermission> Permissions { get; init; } = [];
+    // Conditional turns highlighted in the plan. Protected signal permissions are stored separately.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SignalDirection>? HighlightedConditionalRights { get; init; }
     internal bool HasBranchWindows => ThroughLeftWindow is not null || ThroughRightWindow is not null ||
         AdditionalThroughLeftWindows is { Count: > 0 } || AdditionalThroughRightWindows is { Count: > 0 } ||
         ConcurrentLeftWindows is not null || ConcurrentRightWindows is not null;

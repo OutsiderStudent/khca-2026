@@ -230,7 +230,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (!loading) RefreshLaneStrip();
         };
         phaseSketch = new SignalPlanSketch(Geometry, StagePreview, StorageForSketch, UsesDedicatedRight, PreviewPermissiveLeft, UTurnAuxiliaryForSketch)
-            { Dock = DockStyle.Fill, ShowGuidePaths = true };
+            { Dock = DockStyle.Fill, ShowGuidePaths = true,
+                ConditionalRightPreview = direction => phases.CurrentRow is { } row && ShowConditionalRight(row, direction) };
         ConfigureSketch(phaseSketch);
         // Traffic first: its tables hold the approach fields the lane tabs bind to.
         cardinalTrafficView = BuildTraffic();
@@ -671,7 +672,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     AutomaticOpposingLanes = true,
                     Lanes = [new SignalLane(SignalTurn.None)],
                 }).ToArray();
-        var converted = current with { Approaches = approaches, Stages = plan.Stages, FiveLegGeometry = plan.FiveLegGeometry };
+        var stages = current.Cycle == 0
+            ? plan.Stages.Select(stage => stage with { Green = 0, Yellow = 0 }).ToArray()
+            : plan.Stages;
+        var converted = current with { Approaches = approaches, Stages = stages, FiveLegGeometry = plan.FiveLegGeometry };
         LoadTopology(converted);
         Changed();
         SetStatus($"{label} 접근로 추가 · 5지 교차로는 편람 5·6지 절차(접근로별 단독현시)로 분석합니다. 현시를 확인하세요. " +
@@ -743,6 +747,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var cells = new List<object> { "", F(stage.Green), F(stage.Yellow), F(stage.AllRed), F(stage.MinimumGreen) };
         cells.AddRange(Directions.Select(dir => SignalAnalysis.TurnName(stage.For(dir) & (SignalTurn.Left | SignalTurn.Through))));
         var index = phases.Rows.Add(cells.ToArray());
+        phases.Rows[index].Tag = stage.HighlightedConditionalRights;
         var geometry = Geometry();
         foreach (var direction in Directions)
         {
@@ -809,14 +814,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             : RightLength(direction, DecelerationDrawingColumn);
     }
 
-    private double AccelerationForSketch(SignalDirection direction) => RightLength(direction, ExitAccelerationColumn);
-
     // Saved only when it differs from what a file without it implies (no acceleration lane, channelised
     // exactly when there is an island wait space), so existing projects save byte for byte as before.
     private SignalApproachDrawing? DrawingFor(SignalDirection direction)
     {
         var channelized = ChannelizedForSketch(direction);
-        var acceleration = AccelerationForSketch(direction);
+        var acceleration = RightLength(direction, ExitAccelerationColumn);
         var implied = RightLength(direction, RightIslandColumn) > 0;
         var deceleration = RightLength(direction, DecelerationDrawingColumn);
         return channelized == implied && acceleration == 0 && deceleration == 0 ? null : new SignalApproachDrawing(channelized, acceleration, deceleration);
@@ -830,7 +833,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         if (editCrosswalk) plan.CrosswalkEditRequested += direction => Guard(() => EditCrosswalk(direction));
         plan.Channelized = ChannelizedForSketch;
         plan.Deceleration = DecelerationForSketch;
-        plan.Acceleration = AccelerationForSketch;
         plan.OppositeExitLaneOverride = direction => ManualOpposingLanes(traffic.Rows[(int)direction], 9);
     }
 
@@ -1155,6 +1157,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var stages = phases.Rows.Cast<DataGridViewRow>().Select(row => new SignalStage
         {
             Green = Value(row, 1), Yellow = Value(row, 2), AllRed = Value(row, 3), MinimumGreen = Value(row, 4),
+            HighlightedConditionalRights = ReadConditionalRights(row, approaches),
             Permissions = approaches.Select(a => new SignalPermission(a.Direction, PhaseTurn(row, 5 + (int)a.Direction)))
                 .Where(p => p.Turns != SignalTurn.None).ToArray(),
         }).ToArray();
@@ -1214,7 +1217,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private static SignalInput NewSignalInput()
     {
         var input = SignalExamples.FourLegBlank(lanes: false);
-        return input with { Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true }).ToArray() };
+        return input with
+        {
+            Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true }).ToArray(),
+            Stages = input.Stages.Select(stage => stage with { Green = 0, Yellow = 0, AllRed = 0, MinimumGreen = 0 }).ToArray(),
+        };
     }
 
     private void LoadInput(SignalInput input, string? file)
@@ -2552,9 +2559,28 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         {
             // An input error opens its phase and cell before the message (2013 behaviour).
             if (error is InvalidDataException) LocatePhaseError(error.Message);
-            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            AppMessage.Show(this, error is InvalidDataException ? DescribeInputError(error.Message) : error.Message,
+                "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
+    }
+
+    private string DescribeInputError(string message)
+    {
+        var direction = Directions.FirstOrDefault(candidate =>
+            message.StartsWith($"{SignalAnalysis.DirectionName(candidate)} ", StringComparison.Ordinal), (SignalDirection)(-1));
+        foreach (var candidate in Directions)
+            message = message.Replace(SignalAnalysis.DirectionName(candidate), SignalDrawingMap.DirectionLabel(candidate), StringComparison.Ordinal);
+        if (!Directions.Contains(direction)) return message;
+
+        var label = SignalDrawingMap.DirectionLabel(direction);
+        if (message.StartsWith($"{label} 우회전 차로 · 보행녹색", StringComparison.Ordinal))
+        {
+            var enable = specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked == false
+                ? "\n먼저 기본 정보 → 특수 입력에서 ‘보행녹색 시작·지속시간 (우회전·유턴)’을 켜세요." : "";
+            return $"{message}\n교통량·기타 → {label} → 신호 운영에서 ‘우회전 보행녹색 시작’과 ‘우회전 보행녹색 지속시간’을 입력하세요.{enable}";
+        }
+        return message;
     }
     private void SetStatus(string message)
     {

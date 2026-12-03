@@ -286,9 +286,9 @@ internal sealed partial class SignalWindow
             EditPhaseCards(() =>
             {
                 fiveProtected.Remove(number);
-                fivePhases.Rows.Insert(index, index + 1, from, "15", "3", "0", "", "", "", "", FiveProtectedMode,
+                fivePhases.Rows.Insert(index, index + 1, from, "0", "0", "0", "", "", "", "", FiveProtectedMode,
                     NoConcurrentBranch, NoConcurrentBranch);
-                fivePhases.Rows[index].Tag = (number, new SignalStage());
+                fivePhases.Rows[index].Tag = (number, new SignalStage { Green = 0, Yellow = 0 });
                 fivePhases.CurrentCell = fivePhases[2, index];
             });
         }
@@ -318,6 +318,7 @@ internal sealed partial class SignalWindow
             dedicatedRight: direction => LegAt(direction) is int id && LegRow(fiveRoads, id) is { } road && Cell(road, 11) == "우회전 전용신호",
             legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { ShowGuidePaths = true, BranchGuidePaths = FiveBranchGuidePaths,
+                ConditionalRightPreview = direction => fivePhases.CurrentRow is { } phase && FiveRightHighlighted(phase, direction),
                 MainPhaseTurns = (direction, index, turns) => LegAt(direction) is int id && LaneRows(id).ElementAtOrDefault(index) is { } lane
                     ? FiveMainLaneTurns(lane) : turns,
                 GuideDestination = (direction, turn) => fivePhaseDestinations.TryGetValue((direction, turn), out var exit) ? exit : null };
@@ -530,7 +531,7 @@ internal sealed partial class SignalWindow
             .GroupBy(pair => geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction).ToDictionary(group => group.Key, group => group.First().Second);
         var stages = plan.Stages.Select(stage => mainTimings.TryGetValue(stage.Permissions[0].Direction, out var old)
             ? stage with { Green = old.Green, Yellow = old.Yellow, AllRed = old.AllRed, MinimumGreen = old.MinimumGreen }
-            : stage).ToArray();
+            : stage with { Green = 0, Yellow = 0 }).ToArray();
         var newGeometry = plan.FiveLegGeometry!;
         if (geometry.HasExplicitProtectedPlan)
         {
