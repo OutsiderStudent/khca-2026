@@ -1373,8 +1373,8 @@ internal static class SignalPhaseCheck
                 LaneInputLegendAligned(laneCount), "8차로 폭 입력에 포커스하면 도면과 입력칸만 가로 이동");
             for (var i = 7; i > 0; i--) minusLane.PerformClick();
             workspace.Size = new Size(1024, 740);
-            var fields = Descendants(laneEdit).OfType<ReferenceField>().ToArray();
-            Control LaneField(string label) => fields.Single(field => field.FullLabel == label).EditorControl;
+            var laneFields = Descendants(laneEdit).OfType<ReferenceField>().ToArray();
+            Control LaneField(string label) => laneFields.Single(field => field.FullLabel == label).EditorControl;
             var opposing = (TextBox)LaneField("대향진출로 차로 수 (차로)");
             var auxiliaryLength = (TextBox)LaneField("우회전 부가차로 길이 (m)");
             var channelized = (ToggleSwitch)LaneField("우회전 도류화");
@@ -1398,12 +1398,17 @@ internal static class SignalPhaseCheck
             Pump();
             check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 2 &&
                 Southbound() is { OpposingLanes: 2, AutomaticOpposingLanes: true }, "수동 차로 수를 지우면 자동 계산 복귀");
+            var exitDraft = Path.Combine(folder, "workspace-exit-lanes.khcm26");
+            var modifiedSignal = (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!;
+            SignalFiles.Write(exitDraft, modifiedSignal);
+            check(SignalFiles.Read(exitDraft).Approaches.Single() is { OpposingLanes: 2, AutomaticOpposingLanes: true },
+                "자체 파일에 자동 적용 여부와 산정된 대향진출 차로 수를 함께 저장");
             laneGrid[2, 1].Value = "우";
             Pump();
             auxiliaryLength.Text = "27";
             channelized.Checked = true;
             Pump();
-            check(auxiliaryLength.Enabled && fields.All(field => field.FullLabel != "감속차로 길이 (m)") &&
+            check(auxiliaryLength.Enabled && laneFields.All(field => field.FullLabel != "감속차로 길이 (m)") &&
                 drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 27 &&
                 Southbound().Drawing is { Channelized: true, DecelerationMetres: 27 },
                 "우회전 전용차로에서도 통합 길이 입력과 도류화 스위치가 도면 및 저장 자료에 반영");

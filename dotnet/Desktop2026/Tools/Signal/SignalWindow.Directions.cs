@@ -258,7 +258,12 @@ internal sealed partial class SignalWindow
                 ComboBox combo => combo.SelectedItem?.ToString() ?? "",
                 _ => editor.Text.Trim(),
             };
-            if ((target.Value?.ToString() ?? "") != value) target.Value = value;
+            if ((target.Value?.ToString() ?? "") != value)
+            {
+                target.Value = value;
+                if (label == "우회전 부가차로 길이 (m)" && target.ColumnIndex == 5)
+                    rightTraffic[DecelerationDrawingColumn, (int)current].Value = "";
+            }
             if (mirror?.Invoke(current) is { ReadOnly: false } copy && (copy.Value?.ToString() ?? "") != value) copy.Value = value;
         }
         if (editor is ComboBox choice) choice.SelectedIndexChanged += (_, _) => Store();
@@ -410,6 +415,10 @@ internal sealed partial class SignalWindow
                 {
                     if (box.Text != value) box.Text = value;
                     if (field.Label == "대향진출로 차로 수 (차로)") ShowAutomaticOpposingLanes(box, sketch, direction, 2);
+                    if (field.Label == "우회전 부가차로 길이 (m)" && cell.ColumnIndex == 5)
+                        box.PlaceholderText = RightLength(direction, DecelerationDrawingColumn) is > 0 and var legacy
+                            ? $"{F(legacy)} (도면값)" : "";
+                    else if (field.Label == "우회전 부가차로 길이 (m)") box.PlaceholderText = "";
                 }
             }
         }
