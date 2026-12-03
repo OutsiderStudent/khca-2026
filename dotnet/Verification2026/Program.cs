@@ -59,6 +59,20 @@ try
     Near(right.Movements.Where(move => move.Name.Contains("적색", StringComparison.Ordinal)).Sum(move => move.EffectiveGreen),
         withoutCrossing.Cycle - right.Movements.Single(move => move.Name == "녹색 우회전").EffectiveGreen,
         1e-9, "횡단보도가 없는 우회전 적색 구간");
+    var queuedRightWithoutCrossing = withoutCrossing with
+    {
+        Approaches = withoutCrossing.Approaches.Select(approach => approach.Direction != SignalDirection.Eastbound ? approach : approach with
+        {
+            Lanes = approach.Lanes.Select(lane => lane.Turns == SignalTurn.Right ? lane with { Queue = 7 } : lane).ToArray(),
+        }).ToArray(),
+    };
+    SignalLaneGroup EastRight(SignalResult result) => result.Approaches.Single(a => a.Direction == SignalDirection.Eastbound)
+        .Groups.Single(group => group.Turns == SignalTurn.Right);
+    var bySignal = EastRight(SignalAnalysis.Calculate(queuedRightWithoutCrossing));
+    var exchangeRight = EastRight(SignalAnalysis.CalculateKhcsBetaComparison(queuedRightWithoutCrossing));
+    Near(bySignal.Delay, exchangeRight.Delay, 1e-9, "보행녹색 차단 없는 전용 우회전의 녹색·적색 이동류 가중 접근지체");
+    Check(bySignal.RightTurn!.Movements.Where(move => move.Demand > 0).All(move => move.AccessDelay.HasValue),
+        "녹색·적색 우회전의 상세 접근지체 보존");
     SignalFiles.Write(project, withoutCrossing);
     var exchange = Path.Combine(reportFolder.FullName, "report.khcs");
     SignalFiles.WriteOfficial(exchange, SignalFiles.Read(project));
@@ -5057,12 +5071,11 @@ try
             Stages = reopened.Stages.Select((stage, index) => index == 0
                 ? stage with { Permissions = [new(SignalDirection.Westbound, SignalTurn.Through)] } : stage).ToArray(),
         };
-        try
-        {
-            SignalAnalysis.Calculate(mismatched);
-            throw new Exception($"{sample} 다른 녹색을 쓰는 공용차로 계산을 허용함");
-        }
-        catch (InvalidDataException error) when (error.Message.Contains("동시에 열려야")) { }
+        var mismatchedResult = SignalAnalysis.Calculate(mismatched);
+        var mismatchedWest = mismatchedResult.Approaches.Single(a => a.Direction == SignalDirection.Westbound);
+        var exchangeWest = SignalAnalysis.CalculateKhcsBetaComparison(mismatched)
+            .Approaches.Single(a => a.Direction == SignalDirection.Westbound);
+        Near(mismatchedWest.Delay, exchangeWest.Delay!.Value, 1e-9, $"{sample} 이동별 녹색이 다른 좌·직 공용차로 접근지체");
     }
     foreach (var line in File.ReadLines(Path.Combine(fixtureDirectory, "split-allocated-beta.csv")).Skip(1))
     {
@@ -5352,12 +5365,11 @@ try
             Check(westboundApproach.Lanes.Select(lane => lane.Turns).SequenceEqual([sharedTurns, sharedTurns]) &&
                 westboundApproach.Left == new SignalVolume(157, 20) && westboundApproach.Through == new SignalVolume(390, 40),
                 $"{sample} 공용차로·교통량 보존");
-            try
-            {
-                SignalAnalysis.Calculate(offsetPlan);
-                throw new Exception($"{sample} 편람 적용 범위를 벗어난 현시의 자체판 계산을 허용함");
-            }
-            catch (InvalidDataException error) when (error.Message.Contains("표 8-37")) { }
+            var actual = SignalAnalysis.Calculate(offsetPlan).Approaches.Single(a => a.Direction == westbound);
+            var comparison = SignalAnalysis.CalculateKhcsBetaComparison(offsetPlan).Approaches.Single(a => a.Direction == westbound);
+            Check(SignalAnalysis.UsesUnequalSharedLaneGreens(offsetPlan) &&
+                actual.LaneAllocation!.SequenceEqual(comparison.LaneAllocation!), $"{sample} 좌·직 이동별 차로 배분");
+            Near(actual.Delay, comparison.Delay!.Value, 1e-9, $"{sample} 좌·직 이동별 녹색 접근지체");
         }
     }
 }
