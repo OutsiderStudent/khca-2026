@@ -83,13 +83,13 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
             Button("파일 열기", () => Open()), Button("저장", () => Save()), Button("다른 이름으로 저장", () => Save(true)),
-            Button("KHCS 내보내기", () => Guard(() =>
+            Button(Program.ConvertKhcsCommand, () => Guard(() =>
             {
                 var input = ReadInput();
                 if (Program.ExportKhcs(this, path, file => ConnectorFiles.WriteOfficial(file, input)))
                     SetStatus(input.HasAdjacentRamp && input.Distance > ConnectorInput.AdjacentDistanceLimit
-                        ? "KHCS 파일 내보내기 완료 · 파일에 연속 분류–합류 지정을 유지했습니다."
-                        : "KHCS 파일 내보내기 완료");
+                        ? "KHCS 파일 변환 완료 · 파일에 연속 분류–합류 지정을 유지했습니다."
+                        : "KHCS 파일 변환 완료");
             })),
             new ToolStripSeparator(), samples, run, export]);
         export.Click += (_, _) => Export();

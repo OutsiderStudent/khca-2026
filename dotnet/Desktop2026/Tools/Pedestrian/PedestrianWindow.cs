@@ -125,7 +125,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         Command("새 분석", () => LoadInput(new()));
         Command("파일 열기", () => Open());
         Command("저장", Save);
-        Command("KHCS 내보내기", () =>
+        Command(Program.ConvertKhcsCommand, () =>
         {
             var input = ReadInput();
             if (Program.ExportKhcs(this, path, file => PedestrianFiles.WriteOfficial(file, input)))

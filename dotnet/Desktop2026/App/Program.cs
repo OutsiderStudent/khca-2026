@@ -8,6 +8,7 @@ namespace Khcm.Desktop;
 internal static class Program
 {
     internal const string ProductName = "KHCA 2026";
+    internal const string ConvertKhcsCommand = "KHCS 파일로 변환하기";
     internal const string OpenProjectFilter = ProductName + " 및 KHCS 분석 파일|*.khcm26;*.khcs";
     internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khcm26";
     // Program font (user decision 2026-11-29): NAVER NanumSquare, bundled as "KHCA Square" (Fonts/README.md).
@@ -142,6 +143,11 @@ internal static class Program
         if (args.Length >= 4 && args[0] == "--check-signal-phases")
         {
             Environment.ExitCode = SignalPhaseCheck.Run(args[1], args[2], args[3]);
+            return;
+        }
+        if (args.Length >= 2 && args[0] == "--check-unsignalized")
+        {
+            Environment.ExitCode = UnsignalizedScreenCheck.Run(args[1]);
             return;
         }
         ProjectFileAssociations.Register();

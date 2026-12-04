@@ -108,7 +108,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         toolbar.Items.AddRange([Command("새 분석", () => NewProject()), Command("파일 열기", () => Open()),
             Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
-            Command("KHCS 파일 내보내기", () => ExportKhcs()),
+            Command(Program.ConvertKhcsCommand, () => ExportKhcs()),
             new ToolStripSeparator(), sample, calculate, export]);
         foreach (ToolStripItem item in toolbar.Items)
             if (item is ToolStripButton) { item.Padding = new Padding(7, 3, 7, 3); item.Margin = new Padding(2); }
@@ -293,8 +293,10 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
     private static void SetTrafficCellEnabled(DataGridViewCell cell, bool enabled)
     {
         cell.ReadOnly = !enabled;
-        cell.Style.BackColor = enabled ? SystemColors.Window : SystemColors.Control;
-        cell.Style.ForeColor = enabled ? SystemColors.WindowText : SystemColors.GrayText;
+        cell.Style.BackColor = enabled ? SystemColors.Window
+            : DesktopTheme.CustomColors ? DesktopTheme.DisabledFill : SystemColors.Control;
+        cell.Style.ForeColor = enabled ? SystemColors.WindowText
+            : DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText;
     }
 
     private void LoadInput(UnsignalizedInput input, string? savedPath, bool imported)
@@ -542,12 +544,12 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
             var omitObservations = input.Approaches.Any(approach => approach.RightmostThrough is not null);
             if (omitObservations && AppMessage.Show(this,
                     "KHCS 파일은 오른쪽 차로 직진 관측값을 저장할 수 없습니다. 관측값을 제외하고 내보낼까요? 관측값은 .khcm26으로 저장할 수 있습니다.",
-                    "KHCS 파일 내보내기", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+                    Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
                 return;
             using var dialog = new SaveFileDialog { Filter = "2026 KHCS 분석 프로젝트|*.khcs", DefaultExt = "khcs" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             UnsignalizedFiles.WriteOfficial(dialog.FileName, input, omitRightmostThrough: omitObservations);
-            var message = omitObservations ? "KHCS 파일 내보내기 완료 · 오른쪽 차로 관측값 제외" : "KHCS 파일 내보내기 완료";
+            var message = omitObservations ? "KHCS 파일 변환 완료 · 오른쪽 차로 관측값 제외" : "KHCS 파일 변환 완료";
             if (UnsignalizedFiles.KhcsGeometryNotice(input) is { } geometryNotice) message += " · " + geometryNotice;
             UpdateTitle(message);
         });

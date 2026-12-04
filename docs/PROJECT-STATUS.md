@@ -11,7 +11,7 @@
 | 실무 공유 범위 | 신호교차로 분석 도구를 실무 공유 대상으로 지정했습니다. 나머지 도구는 탐색 목록·새 분석 선택·최근 파일 목록에 `(검증 전)`을 표시하며, 새 분석을 시작하거나 해당 파일을 열 때 미완성·미검증 안내를 표시합니다. |
 | 계산 및 파일 왕복 | 2026 수치·파일 왕복 검증 프로젝트를 인계 ZIP을 푼 소스에서 실행해 정상 종료했습니다. 빌드 시 기존 nullable 경고 2건이 나왔습니다. |
 | 배포 확인 | .NET SDK 8.0.428로 Windows x64 자체 포함 게시를 실행했습니다. 앱 DLL과 계산 엔진 DLL이 기존 베타와 바이트 단위로 일치했습니다. |
-| 자동 빌드·검증 | GitHub Actions(`windows-latest`, .NET SDK 8.0.428)가 PR과 `main` 푸시마다 `Desktop2026` Release 빌드와 `Verification2026`을 실행합니다(`.github/workflows/build.yml`). 첫 실행(PR #1)에서 `Desktop2026` 빌드는 경고·오류 0건이었고, `Verification2026`은 기존 nullable 경고 2건과 함께 정상 종료했습니다. 컴파일과 수치·파일 왕복만 확인하며 화면 동작은 확인하지 않습니다. |
+| 자동 빌드·검증 | GitHub Actions(`windows-latest`, .NET SDK 8.0.428)가 PR과 `main` 푸시마다 `Desktop2026` Release 빌드와 `Verification2026`을 실행합니다(`.github/workflows/build.yml`). 첫 실행(PR #1)에서 `Desktop2026` 빌드는 경고·오류 0건이었고, `Verification2026`은 기존 nullable 경고 2건과 함께 정상 종료했습니다. Windows 실행기에서 비신호교차로 화면 확인 모드(`--check-unsignalized`)로 편람 예제 1~3의 화면·요약값, KHCS 변환 메뉴, 800px 창과 F5를 검사합니다. |
 | 배포와 업데이트 | 배포본은 저장소에 커밋하지 않고 이 저장소의 GitHub 릴리스로 올립니다. 버전 태그(`v*`)를 푸시하면 `.github/workflows/release.yml`이 검증, 자체 포함 게시, ZIP·SHA-256 생성을 하고 릴리스를 올립니다. 프로그램은 시작할 때와 도움말 메뉴에서 새 버전을 확인합니다. 절차는 [배포 절차](RELEASING.md)에 있습니다. 실제 Windows에서 업데이트 설치를 확인하지 않았습니다. |
 | KHCS 비교 범위 | 일부 신호교차로 분리녹색·초기대기·적색 우회전 조합에서 편람 기준 기본 분석과 KHCS 베타의 지체 또는 LOS 차이가 기록돼 있습니다. ARM64는 동등성 검증 범위에서 제외했습니다. |
 | 삽도 | 기타시설 삽도(`Desktop2026/Shared/FacilityDiagram.cs`)와 입력표 간 연동을 유지합니다. 2013판 재현 앱(`dotnet/Desktop`)은 저작권 점검에 따라 삭제했습니다. |

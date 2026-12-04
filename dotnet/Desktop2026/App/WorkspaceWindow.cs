@@ -196,7 +196,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             fileMenu, analysisMenu, resultMenu, helpMenu]);
         BuildHelpMenu();
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
-            item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || item.Text == "KHCS 파일로 변환하기");
+            item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || item.Text is Program.ConvertKhcsCommand or "KHCS 환산 조건 내보내기" or "KHCS 운영 입력 내보내기");
         fileMenu.DropDownOpening += (_, _) => AddRecentMenu();
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
@@ -754,10 +754,16 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
 
     private const string ValidationSuffix = "(검증 전)";
 
+    private sealed class ToolNode(string title, bool verified) : TreeNode(verified ? title : title + ValidationSuffix)
+    {
+        internal string Title { get; } = title;
+    }
+
     private static TreeNode Item<T>(string title, Action select) where T : Form
     {
-        var label = typeof(T) == typeof(SignalWindow) ? title : title + ValidationSuffix;
-        return new TreeNode(label) { Name = typeof(T).Name, Tag = select, ToolTipText = label };
+        var node = new ToolNode(title, typeof(T) == typeof(SignalWindow)) { Name = typeof(T).Name, Tag = select };
+        node.ToolTipText = node.Text;
+        return node;
     }
 
     internal void ShowValidationNotice(Type tool)
@@ -1008,8 +1014,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         UpdateSidebar();
     }
 
-    private string ToolTitle(Type tool) =>
-        navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault()?.Text ?? Program.ProductName;
+    internal string ToolTitle(Type tool) =>
+        navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault() is ToolNode node
+            ? node.Title : Program.ProductName;
 
     // Replaces a window's own command with one handled here (the window's button stays, hidden).
     private static void Redirect(ToolStrip toolbar, string text, Action action)
