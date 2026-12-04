@@ -87,6 +87,8 @@ internal static class SignalDrawingRender
                     plan.Size = new Size(width, height);
                     Save(plan, Path.Combine(folder, $"plan-{test.Name}-{width}.png"));
                 });
+        failures += Guard(log, "넓은·좁은 도면에서 현시·교통량 우회전 유도선이 도류화 차로 중앙을 통과",
+            () => CheckChannelizedGuide(four, folder));
         failures += OtherIntersections(log, folder);
         failures += Guard(log, "업데이트 창", () => CaptureUpdateDialog(folder));
         var clickErrors = 0;
@@ -237,6 +239,45 @@ internal static class SignalDrawingRender
         if (test.Preview is null) plan.LaneSelected += (_, _) => { };
         plan.CreateControl();
         return plan;
+    }
+
+    private static void CheckChannelizedGuide(Dictionary<SignalDirection, SignalTurn[]> lanes, string folder)
+    {
+        foreach (var size in new[] { new Size(640, 520), new Size(360, 300) })
+        {
+            using var plan = Sketch(new("도류화 유도선", lanes, d => d == S,
+                Deceleration: d => d == S ? 60 : 0, Acceleration: d => d == E ? 50 : 0,
+                Preview: d => d == S ? R : SignalTurn.None));
+            plan.Size = size;
+            plan.ShowGuidePaths = true;
+            using var bitmap = new Bitmap(size.Width, size.Height);
+            var bounds = new Rectangle(Point.Empty, size);
+            plan.DrawToBitmap(bitmap, bounds);
+            var legs = (Array)typeof(SignalPlanSketch).GetField("legs", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(plan)!;
+            RoadArm Arm(SignalDirection direction)
+            {
+                var leg = legs.Cast<object>().Single(item => Equals(item.GetType().GetProperty("Direction")!.GetValue(item), direction));
+                return (RoadArm)leg.GetType().GetProperty("Arm")!.GetValue(leg)!;
+            }
+            var source = Arm(S);
+            var curve = RoadPlanGeometry.RightTurn(source, Arm(E), 60, 50).Curve;
+            var middle = Point.Round(new((curve[0].X + 3 * curve[1].X + 3 * curve[2].X + curve[3].X) / 8,
+                (curve[0].Y + 3 * curve[1].Y + 3 * curve[2].Y + curve[3].Y) / 8));
+            var radius = (int)Math.Ceiling(source.LaneWidth * .5f);
+            bool GuideAtMiddle(Func<Color, bool> isInk) =>
+                Enumerable.Range(middle.Y - radius, radius * 2 + 1).Any(y =>
+                    Enumerable.Range(middle.X - radius, radius * 2 + 1).Any(x => isInk(bitmap.GetPixel(x, y))));
+            if (!GuideAtMiddle(color => color.R >= 210 && color.G is >= 110 and <= 170 && color.B < 70))
+                throw new InvalidOperationException($"{size.Width}px 현시 우회전 유도선이 도류화 차로 중앙에 없습니다.");
+            bitmap.Save(Path.Combine(folder, $"plan-channelized-right-guide-{size.Width}.png"));
+
+            plan.ShowGuidePaths = false;
+            plan.SelectedTrafficMovement = () => new(S, R, E);
+            plan.DrawToBitmap(bitmap, bounds);
+            var ink = (DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight).ToArgb();
+            if (!GuideAtMiddle(color => color.ToArgb() == ink))
+                throw new InvalidOperationException($"{size.Width}px 교통량 우회전 유도선이 도류화 차로 중앙에 없습니다.");
+        }
     }
 
     // Clicks the middle of every inbound lane and every leg name and compares what the plan reports.
