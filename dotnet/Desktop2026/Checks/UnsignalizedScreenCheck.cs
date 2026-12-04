@@ -155,7 +155,8 @@ internal static class UnsignalizedScreenCheck
             // The format-loss prompt lets both conversion entry points be verified without opening a save dialog.
             examples.DropDownItems[1].PerformClick();
             tabs.SelectedIndex = 0;
-            traffic.Rows[(int)Approach.East].Cells[8].Value = "1";
+            DesktopTheme.Descendants(tabs.TabPages[0]).OfType<TextBox>()
+                .Single(box => box.AccessibleName == "조사일시").Text = "2026-11-23 08:30";
             var convert = toolbar.Items.OfType<ToolStripButton>().Single(item => item.Text == Program.ConvertKhcsCommand);
             messages.Clear();
             convert.PerformClick();
@@ -166,7 +167,7 @@ internal static class UnsignalizedScreenCheck
             menuConvert.PerformClick();
             fileMenu.HideDropDown();
             Require(messages.Count == 2 && messages.All(message => message.Buttons == MessageBoxButtons.OKCancel &&
-                message.Text.Contains("오른쪽 차로 직진 관측값", StringComparison.Ordinal)),
+                message.Text.Contains("조사일시", StringComparison.Ordinal)),
                 "툴바와 파일 메뉴 모두 실제 KHCS 변환 명령 실행");
 
             examples.DropDownItems[1].PerformClick();
@@ -239,7 +240,7 @@ internal static class UnsignalizedScreenCheck
                     Hours = 0, HoursBlank = true, TwoLaneMajor = true,
                     Approaches = Enum.GetValues<Approach>().Select(approach => new ApproachInput(
                         LanePlan.LeftExclusive, new Traffic((int)approach % 2 == 1 ? 40 : 2),
-                        new Traffic(60), new Traffic(20))).ToArray(),
+                        new Traffic(60), new Traffic(20)) { RightmostThrough = new Traffic(100) }).ToArray(),
                     KhcsGeometry = new UnsignalizedKhcsGeometry(MajorWidth: ""),
                 };
                 UnsignalizedFiles.Write(path, model);
@@ -256,7 +257,7 @@ internal static class UnsignalizedScreenCheck
                     $"{label} 실제 접근로만 방향 탭에 표시");
                 require((sketch.CanToggleMajorAxis?.Invoke() == true) == stop &&
                     sketch.DisplayedMajorAxis?.Invoke() == (stop ? model.Major : null) && hours.Enabled == stop &&
-                    traffic.Columns[1].Visible == stop && traffic.Columns[8].Visible == stop,
+                    traffic.Columns[1].Visible == stop,
                     $"{label} 운영 유형별 입력 표시");
                 name.Focus();
                 junction.SelectNextControl(name, forward: true, tabStopOnly: true, nested: true, wrap: false);
@@ -384,9 +385,8 @@ internal static class UnsignalizedScreenCheck
         var original = Model();
         var center = FindPoint(point => hitMajorAxis.Invoke(sketch, [point]) is true);
         Click(center);
-        require(Model().Major == MajorAxis.NorthSouth && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.NorthSouth &&
-            !traffic.Rows[0].Cells[8].ReadOnly && traffic.Rows[1].Cells[8].ReadOnly,
-            "중앙 화살표를 눌러 남북축으로 변경하고 주도로 차로 입력을 갱신");
+        require(Model().Major == MajorAxis.NorthSouth && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.NorthSouth,
+            "중앙 화살표를 눌러 남북축으로 변경");
         Click(center);
         sketch.Refresh();
         require(Model().Major == MajorAxis.EastWest && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.EastWest,
@@ -400,21 +400,21 @@ internal static class UnsignalizedScreenCheck
 
         var main = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "주도로 편도 기본 차로");
         main.DropDownItems[0].PerformClick();
-        require(!Model().TwoLaneMajor && !traffic.Columns[8].Visible, "도면 메뉴로 1×1 전환");
+        require(!Model().TwoLaneMajor, "도면 메뉴로 1×1 전환");
         sketch.Refresh();
         var plus = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
         Click(plus);
         require(Model().Approaches[1].Lanes == LanePlan.AllExclusive, "도면 + 버튼으로 접근로 차로 추가");
         sketch.Refresh();
         Click(FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));
-        require(Model().TwoLaneMajor && Model().Approaches[1].Lanes == LanePlan.AllExclusive && traffic.Columns[8].Visible,
+        require(Model().TwoLaneMajor && Model().Approaches[1].Lanes == LanePlan.AllExclusive,
             "주도로 3차로에서 + 버튼으로 2×1 전환과 4차로 구성");
         sketch.Refresh();
         var minus = FindPoint(point => minusTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
         Click(minus);
         require(Model().Approaches[1].Lanes is LanePlan.LeftExclusive or LanePlan.RightExclusive, "도면 − 버튼으로 접근로 차로 삭제");
         main.DropDownItems[1].PerformClick();
-        require(Model().TwoLaneMajor && traffic.Columns[8].Visible, "도면 메뉴로 2×1 전환 시 오른쪽 차로의 직진 입력 표시");
+        require(Model().TwoLaneMajor && volumes.ColumnCount == 3, "2×1 전환 후에도 좌회전·직진·우회전만 입력");
 
         var remove = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "WB 접근로 삭제");
         remove.PerformClick();

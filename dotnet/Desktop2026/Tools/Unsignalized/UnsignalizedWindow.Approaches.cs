@@ -8,7 +8,6 @@ internal sealed partial class UnsignalizedWindow
     private readonly LaneRoadStrip approachStrip = new(showLaneInputs: false);
     private readonly ComboBox approachLayout = Select(LaneLabels);
     private readonly DataGridView approachVolumes = Grid(readOnly: false);
-    private readonly Label rightmostNote = Caption("오른쪽 차로 직진 두 칸을 비우면 전체 직진의 절반을 적용합니다.");
     private LaneCountEditor approachLaneCount = null!;
     private Approach? selectedApproach;
     private bool syncingApproach;
@@ -40,7 +39,7 @@ internal sealed partial class UnsignalizedWindow
         approachVolumes.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
         approachVolumes.ScrollBars = ScrollBars.None;
         approachVolumes.AccessibleName = "접근로별 첨두 교통량 입력표";
-        Columns(approachVolumes, "좌회전 (대/시)", "직진 (대/시)", "우회전 (대/시)", "오른쪽 차로 직진 (대/시)");
+        Columns(approachVolumes, "좌회전 (대/시)", "직진 (대/시)", "우회전 (대/시)");
         foreach (var label in new[] { "소형", "대형" })
             approachVolumes.Rows[approachVolumes.Rows.Add()].HeaderCell.Value = label;
         void FitVolumes() => approachVolumes.Height = approachVolumes.ColumnHeadersHeight +
@@ -63,9 +62,8 @@ internal sealed partial class UnsignalizedWindow
         var volumes = new RoundedGroupBox
         {
             Text = "교통량", Dock = DockStyle.Top, AutoSize = true,
-            Controls = { rightmostNote, approachVolumes },
+            Controls = { approachVolumes },
         };
-        rightmostNote.Dock = DockStyle.Top;
         var stack = Stack();
         stack.Dock = DockStyle.Top;
         stack.AutoSize = true;
@@ -133,10 +131,6 @@ internal sealed partial class UnsignalizedWindow
             approachLayout.Enabled = IsStop;
             approachLayout.SelectedIndex = Math.Max(0, Array.IndexOf(LaneLabels, source.Cells[1].Value as string));
 
-            var rightmost = !source.Cells[RightmostLightColumn].ReadOnly;
-            if (!rightmost && approachVolumes.CurrentCell?.ColumnIndex == 3) approachVolumes.CurrentCell = null;
-            approachVolumes.Columns[3].Visible = rightmost;
-            rightmostNote.Visible = rightmost;
             for (var column = 0; column < approachVolumes.ColumnCount; column++)
                 for (var row = 0; row < approachVolumes.RowCount; row++)
                 {

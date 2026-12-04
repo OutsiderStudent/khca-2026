@@ -10,8 +10,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
 
-    private const int RightmostLightColumn = 8;
-    private const int RightmostHeavyColumn = 9;
+    private readonly Traffic?[] legacyRightmostThrough = new Traffic?[4];
     private static readonly Approach[] Approaches = Enum.GetValues<Approach>();
     private static readonly Turn[] Turns = Enum.GetValues<Turn>();
     private static readonly string[] LaneLabels = ["좌·직·우 공용", "좌회전 전용", "우회전 전용", "좌·직·우 전용"];
@@ -215,13 +214,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             traffic.Columns.Add($"{turn}Light", $"{title}\n소형");
             traffic.Columns.Add($"{turn}Heavy", $"{title}\n대형");
         }
-        traffic.Columns.Add("RightmostThroughLight", "오른쪽 차로 직진\n소형");
-        traffic.Columns.Add("RightmostThroughHeavy", "오른쪽 차로 직진\n대형");
-        foreach (var column in new[] { traffic.Columns[RightmostLightColumn], traffic.Columns[RightmostHeavyColumn] })
-        {
-            column.FillWeight = 130;
-            column.ToolTipText = "주도로 오른쪽 차로에서 관측한 직진 교통량입니다. 두 칸 모두 비우면 전체 직진의 절반을 적용합니다.";
-        }
         foreach (var approach in Approaches)
             traffic.Rows.Add(IntersectionPlan.ApproachLabel(approach), LaneLabels[0], 0, 0, 0, 0, 0, 0);
 
@@ -317,10 +309,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private void UpdateInputs()
     {
         majorRight.Enabled = minorRight.Enabled = hours.Enabled = IsStop;
-        var showRightmost = IsStop && twoLaneMajor;
         if (traffic.CurrentCell is { } cell &&
-            (cell.RowIndex == (int?)missingArm || !IsStop && cell.ColumnIndex == 1 ||
-                !showRightmost && cell.ColumnIndex >= RightmostLightColumn))
+            (cell.RowIndex == (int?)missingArm || !IsStop && cell.ColumnIndex == 1))
             traffic.CurrentCell = null;
         foreach (var approach in Approaches)
         {
@@ -334,14 +324,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 for (var column = index; column <= index + 1; column++)
                     SetTrafficCellEnabled(row.Cells[column], !disabled);
             }
-            var editRightmost = showRightmost && UnsignalizedAnalysis.IsMajor(approach, currentAxis) &&
-                approach != missingArm && UnsignalizedInput.Exit(approach, Turn.Through) != missingArm;
-            SetTrafficCellEnabled(row.Cells[RightmostLightColumn], editRightmost);
-            SetTrafficCellEnabled(row.Cells[RightmostHeavyColumn], editRightmost);
         }
         traffic.Columns[1].Visible = IsStop;
-        traffic.Columns[RightmostLightColumn].Visible = showRightmost;
-        traffic.Columns[RightmostHeavyColumn].Visible = showRightmost;
         RefreshApproachTabs();
         plan.Invalidate();
     }
@@ -389,8 +373,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                     cells[position].Value = volume.Light;
                     cells[position + 1].Value = volume.Heavy;
                 }
-                cells[RightmostLightColumn].Value = item.RightmostThrough?.Light;
-                cells[RightmostHeavyColumn].Value = item.RightmostThrough?.Heavy;
+                legacyRightmostThrough[(int)approach] = item.RightmostThrough;
             }
             ClearResult();
             UpdateInputs();
@@ -439,11 +422,9 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 return new Traffic(Read(index) ?? 0, Read(index + 1) ?? 0);
             }
             var lane = Array.IndexOf(LaneLabels, cells[1].Value as string);
-            var light = Read(RightmostLightColumn);
-            var heavy = Read(RightmostHeavyColumn);
             records[(int)approach] = new ApproachInput((LanePlan)Math.Max(0, lane), Volume(Turn.Left), Volume(Turn.Through), Volume(Turn.Right))
             {
-                RightmostThrough = light is null && heavy is null ? null : new Traffic(light ?? 0, heavy ?? 0),
+                RightmostThrough = legacyRightmostThrough[(int)approach],
             };
         }
         var geometry = new UnsignalizedKhcsGeometry(GeometryValue(majorWidth), GeometryValue(majorShoulder), GeometryValue(majorSpeed),
@@ -645,9 +626,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         {
             var input = ReadInput();
             input.Validate();
-            var omitObservations = input.Approaches.Any(approach => approach.RightmostThrough is not null);
             var omitted = new List<string>();
-            if (omitObservations) omitted.Add("오른쪽 차로 직진 관측값");
             if (input.SurveyedAt.HasValue) omitted.Add("조사일시");
             if (omitted.Count > 0 && AppMessage.Show(this,
                     $"KHCS 파일 형식에 저장할 수 없는 항목은 .khcm26 프로젝트에 보관할 수 있습니다. 다음 항목을 제외하고 내보낼까요?\n\n{string.Join("· ", omitted)}",
@@ -655,7 +634,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 return;
             using var dialog = new SaveFileDialog { Filter = "2026 KHCS 분석 프로젝트|*.khcs", DefaultExt = "khcs" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            UnsignalizedFiles.WriteOfficial(dialog.FileName, input, omitRightmostThrough: omitObservations);
+            UnsignalizedFiles.WriteOfficial(dialog.FileName, input);
             var message = omitted.Count > 0 ? $"KHCS 파일 변환 완료 · {string.Join("· ", omitted)} 제외" : "KHCS 파일 변환 완료";
             if (UnsignalizedFiles.KhcsGeometryNotice(input) is { } geometryNotice) message += " · " + geometryNotice;
             UpdateTitle(message);

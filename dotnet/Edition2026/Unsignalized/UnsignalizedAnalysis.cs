@@ -114,11 +114,7 @@ public static class UnsignalizedAnalysis
     {
         var notices = new List<string>();
         if (betaComparison)
-        {
             notices.Add("KHCS 베타 비교 · 베타의 우회전 상충 처리, 저항계수와 운영지체 계산 순서를 적용했습니다.");
-            if (Approaches.Any(source => input.UsesRightmostThrough(source) && input.Approaches[(int)source].RightmostThrough is not null))
-                notices.Add("KHCS 형식에서는 오른쪽 차로 직진을 별도로 입력할 수 없어 전체 직진 교통량의 절반을 적용했습니다.");
-        }
         var estimatedLanes = new List<string>();
         if (input.Hours == 0) notices.Add("분석시간이 공란 또는 0이어서 운영지체 계산에 1시간을 적용했습니다.");
         var hours = input.EffectiveHours;
@@ -163,9 +159,8 @@ public static class UnsignalizedAnalysis
                 var rightmostThrough = 2 * VolumeTenths(near, Turn.Through);
                 if (turn == Turn.Right && input.UsesRightmostThrough(near))
                 {
-                    var observed = betaComparison ? null : input.Approaches[(int)near].RightmostThrough;
-                    rightmostThrough = observed is null ? VolumeTenths(near, Turn.Through) : 2 * observed.AdjustedTenths;
-                    if (!betaComparison && observed is null && rightmostThrough > 0 && movement.Demand.Observed > 0)
+                    rightmostThrough = VolumeTenths(near, Turn.Through);
+                    if (rightmostThrough > 0 && movement.Demand.Observed > 0)
                         estimatedLanes.Add(ApproachName(near) + "측");
                 }
                 conflictTwentieths = turn switch
@@ -197,7 +192,7 @@ public static class UnsignalizedAnalysis
             });
         }
         if (estimatedLanes.Count > 0)
-            notices.Add($"{string.Join("·", estimatedLanes)} 주도로 오른쪽 차로의 직진 관측값이 비어 있어 전체 직진 교통량의 절반을 적용했습니다.");
+            notices.Add($"{string.Join("·", estimatedLanes)} 주도로 오른쪽 차로에 전체 직진 교통량의 절반을 적용했습니다.");
 
         AppliedResistance? FactorFor(Approach source, Turn turn) =>
             analyzed.GetValueOrDefault((source, turn))?.Impedance is double value ? new(source, turn, value) : null;
