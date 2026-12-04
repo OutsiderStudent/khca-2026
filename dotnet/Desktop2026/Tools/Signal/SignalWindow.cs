@@ -1847,9 +1847,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         SetStatus("신호 현시 적용 완료 · 저장할 수 있습니다.");
     }
 
-    private static Form BuildTimingComparison(SignalInput input, SignalTimingResult timing, int selectedPhase)
+    private Form BuildTimingComparison(SignalInput input, SignalTimingResult timing, int selectedPhase)
     {
-        var dialog = new Form { Text = "신호 최적화 · 현시 비교", ClientSize = new Size(870, 630),
+        var dialog = new Form { Text = "신호 최적화 · 현시 비교", Icon = Program.AppIcon, ClientSize = new Size(870, 660),
             MinimumSize = new Size(740, 535), StartPosition = FormStartPosition.CenterParent, MinimizeBox = false };
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         content.RowStyles.Add(new(SizeType.AutoSize));
@@ -1857,9 +1857,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         content.RowStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
         var searchOptions = Stack();
-        content.Controls.Add(searchOptions);
+        content.Controls.Add(ComparisonCard("최적화 조건", searchOptions));
         var cycleBar = Bar();
-        var changeCycle = new CheckBox { Name = "changeCycle", Text = "검토 주기 지정", AutoSize = true,
+        var changeCycle = new ToggleSwitch { Name = "changeCycle", Text = "검토 주기 지정", AutoSize = true,
             Margin = new Padding(6, 8, 4, 4) };
         var requestedCycle = new NumericUpDown { Name = "requestedCycle", AccessibleName = "검토 주기 (초)", DecimalPlaces = 1,
             Increment = 1, Minimum = 0, Maximum = decimal.MaxValue, Value = (decimal)input.Cycle, Width = 82,
@@ -1869,7 +1869,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         cycleBar.Controls.Add(Note("초"));
         searchOptions.Controls.Add(cycleBar);
         var limitBar = Bar();
-        var restrict = new CheckBox { Name = "limitApproachDelay", Text = "접근로별 지체 증가 제한", AutoSize = true,
+        var restrict = new ToggleSwitch { Name = "limitApproachDelay", Text = "접근로별 지체 증가 제한", AutoSize = true,
             Margin = new Padding(6, 8, 4, 4) };
         var maximum = new NumericUpDown { Name = "maxApproachDelayIncrease", AccessibleName = "공통 지체 증가 한도 (초/대)",
             DecimalPlaces = 1, Increment = 1, Minimum = 0, Maximum = decimal.MaxValue, Value = 5m, Width = 82,
@@ -1920,54 +1920,67 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         };
         limitBar.Controls.Add(editIndividuals);
 
-        var changes = ResultGrid(["현시", "현재 녹색 (초)", "최적화 녹색 (초)", "증감 (초)", "최소 녹색 (초)"],
-            input.Stages.Select((stage, i) =>
-                new[] { $"{i + 1}현시", F(stage.Green), "", "", F(stage.MinimumGreen) }).ToArray());
-        changes.Name = "phaseChanges";
-        changes.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        var planChoice = Choose(["현재안 시간표", "최적화안 시간표"]);
-        planChoice.Name = "timingPlanChoice";
-        planChoice.AccessibleName = "비교할 신호시간표";
-        planChoice.Width = 180;
-        var phaseBar = Bar();
-        phaseBar.Controls.Add(planChoice);
-        var chart = new SignalTimeline { Name = "comparisonTimeline", Dock = DockStyle.Top };
-        var chartView = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
-        chartView.Controls.Add(chart);
-        var phaseLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(6) };
-        phaseLayout.RowStyles.Add(new(SizeType.Absolute, 100));
-        phaseLayout.RowStyles.Add(new(SizeType.AutoSize));
-        phaseLayout.RowStyles.Add(new(SizeType.Percent, 100));
-        phaseLayout.Controls.Add(changes);
-        phaseLayout.Controls.Add(phaseBar);
-        phaseLayout.Controls.Add(chartView);
-        phaseComparison.Controls.Add(phaseLayout);
+        var phaseContent = Stack();
+        var cards = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true };
+        var phaseCardsView = new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(dialog, 158), Controls = { cards } };
+        phaseContent.Controls.Add(ComparisonCard("현시별 녹색시간", phaseCardsView));
+        var candidateLabels = new List<Label>();
+        var drawings = new List<Control>();
+        for (var i = 0; i < input.Stages.Count; i++)
+        {
+            var index = i;
+            var phase = input.FiveLegGeometry is null ? PhaseCard(index) : FivePhaseCard(index);
+            var drawing = new Panel { Dock = DockStyle.Top, Height = 59, AccessibleName = $"{index + 1}현시 이동 그림" };
+            drawing.Paint += (_, e) =>
+            {
+                var size = Math.Min(drawing.ClientSize.Width, drawing.ClientSize.Height);
+                phase.Diagram?.Invoke(e.Graphics, new RectangleF((drawing.ClientSize.Width - size) / 2f, 0, size, size));
+            };
+            var original = TimingCaption($"기존 현시  {F(input.Stages[index].Green)}초");
+            var candidate = TimingCaption("변경 현시");
+            candidate.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText;
+            var card = new RoundedGroupBox
+            {
+                Text = phase.Title, Size = new Size(124, 138), Margin = new Padding(0, 0, 6, 2),
+                BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window,
+            };
+            card.Controls.AddRange([candidate, original, drawing]);
+            cards.Controls.Add(card);
+            drawings.Add(card);
+            candidateLabels.Add(candidate);
+        }
 
-        var roads = input.Approaches.Select(a => new TimelineApproach(a.Direction,
-            a.Lanes.Aggregate(SignalTurn.None, (mask, lane) => mask | lane.Turns),
-            a.PermissiveLeft, a.CombinedLeft, a.DedicatedRightSignal, a.DedicatedUTurnSignal, a.UTurnTiming, a.RightTiming)).ToArray();
-        void FitChart() => chart.Height = Math.Max(chartView.ClientSize.Height, chart.ContentHeight);
-        void FitChanges()
+        var originalChart = new SignalTimeline { Name = "originalTimingTimeline", Dock = DockStyle.Top, AccessibleName = "기존 현시 시간표" };
+        var candidateChart = new SignalTimeline { Name = "candidateTimingTimeline", Dock = DockStyle.Top, AccessibleName = "변경 현시 시간표" };
+        phaseContent.Controls.Add(ComparisonCard("기존 현시 시간표", originalChart));
+        var candidateChartCard = ComparisonCard("변경 현시 시간표", candidateChart);
+        phaseContent.Controls.Add(candidateChartCard);
+        phaseComparison.Controls.Add(new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(6), Controls = { phaseContent } });
+
+        static Label TimingCaption(string text) => new()
         {
-            var needed = changes.ColumnHeadersHeight + changes.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + changes.Margin.Vertical + 3;
-            var height = Math.Min(needed, Math.Max(80, phaseLayout.ClientSize.Height * 42 / 100));
-            if (phaseLayout.RowStyles[0].Height != height) phaseLayout.RowStyles[0].Height = height;
-        }
-        void LoadChart()
+            Text = text, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Top, Height = 20,
+        };
+        static RoundedGroupBox ComparisonCard(string title, Control child) => new()
         {
-            chart.SetPlan(planChoice.SelectedIndex == 1 ? timing.Input.Stages : input.Stages, roads, true,
-                Math.Max(input.Cycle, timing.Input.Cycle));
-            chart.SelectPhase(changes.CurrentRow?.Index ?? selectedPhase);
-            FitChart();
+            Text = title, Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window,
+            Padding = new Padding(8, 4, 8, 3), Controls = { child },
+        };
+
+        static TimelineApproach[] Roads(SignalInput plan) => plan.Approaches.Select(approach => new TimelineApproach(approach.Direction,
+            approach.Lanes.Aggregate(SignalTurn.None, (mask, lane) => mask | lane.Turns),
+            approach.PermissiveLeft, approach.CombinedLeft, approach.DedicatedRightSignal, approach.DedicatedUTurnSignal,
+            approach.UTurnTiming, approach.RightTiming)).ToArray();
+        void SelectComparisonPhase(int index)
+        {
+            selectedPhase = index;
+            originalChart.SelectPhase(index);
+            candidateChart.SelectPhase(index);
+            if (index >= 0 && index < drawings.Count) cards.ScrollControlIntoView(drawings[index]);
         }
-        changes.CurrentCell = changes[0, selectedPhase];
-        changes.CurrentCellChanged += (_, _) => chart.SelectPhase(changes.CurrentRow?.Index ?? -1);
-        chart.PhaseSelected += index => changes.CurrentCell = changes[0, index];
-        planChoice.SelectedIndexChanged += (_, _) => LoadChart();
-        chartView.SizeChanged += (_, _) => FitChart();
-        phaseLayout.SizeChanged += (_, _) => FitChanges();
-        changes.ColumnHeadersHeightChanged += (_, _) => FitChanges();
-        FitChanges();
+        originalChart.PhaseSelected += SelectComparisonPhase;
+        candidateChart.PhaseSelected += SelectComparisonPhase;
 
         double? comparedLimit = null;
         double? comparedCycle = null;
@@ -2006,13 +2019,16 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             cycle != comparedCycle || limit != comparedLimit || individuals.Count != comparedIndividuals.Count ||
             individuals.Any(entry => !comparedIndividuals.TryGetValue(entry.Key, out var previous) || previous != entry.Value);
         var buttons = Bar();
-        var apply = Button(buttons, "신호 현시 적용", () =>
+        buttons.FlowDirection = FlowDirection.RightToLeft;
+        var apply = new AccentButton { Text = "최적화 신호 적용", Size = new Size(180, 40), Margin = new Padding(4) };
+        buttons.Controls.Add(apply);
+        apply.Click += (_, _) =>
         {
             if (!approachGrid.EndEdit() || ReadSettings(out var cycle, out var entered, out var individuals) is not null ||
                 HasNewSettings(cycle, entered, individuals) || ReferenceEquals(input, timing.Input)) return;
             dialog.Tag = timing;
             dialog.DialogResult = DialogResult.OK;
-        });
+        };
         dialog.CancelButton = Button(buttons, "닫기", () => dialog.DialogResult = DialogResult.Cancel);
         var comparisonStatus = Note("");
         comparisonStatus.Name = "timingComparisonStatus";
@@ -2103,14 +2119,17 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 approachGrid[5, i].Value = CompareLos(before.Los, available ? after.Los : null);
             }
             for (var i = 0; i < input.Stages.Count; i++)
+                candidateLabels[i].Text = available ? $"변경 현시  {F(timing.Input.Stages[i].Green)}초" : "변경 현시  —";
+            var axis = Math.Max(input.Cycle, timing.Input.Cycle);
+            originalChart.SetPlan(input.Stages, Roads(input), true, axis);
+            originalChart.Height = originalChart.ContentHeight;
+            candidateChartCard.Visible = available;
+            if (available)
             {
-                var candidate = timing.Input.Stages[i].Green;
-                changes[2, i].Value = available ? F(candidate) : "—";
-                changes[3, i].Value = DisplayDifference(input.Stages[i].Green, available ? candidate : null);
+                candidateChart.SetPlan(timing.Input.Stages, Roads(timing.Input), true, axis);
+                candidateChart.Height = candidateChart.ContentHeight;
             }
-            planChoice.Enabled = changed;
-            planChoice.SelectedIndex = changed ? 1 : 0;
-            LoadChart();
+            SelectComparisonPhase(selectedPhase);
             RefreshButtons();
         }
         void SettingsEdited()
@@ -2143,13 +2162,13 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         approachGrid.CellValueChanged += (_, e) => { if (e.ColumnIndex == individualColumn.Index) SettingsEdited(); };
         approachGrid.CellEndEdit += (_, _) => SettingsEdited();
         RefreshComparison();
-        dialog.ClientSize = new Size(870, Math.Clamp(changes.Rows.Count * 23 + chart.ContentHeight + 290, 530, 670));
+        dialog.ClientSize = new Size(870, Math.Clamp(Screen.FromControl(this).WorkingArea.Height - 100, 530, 720));
         return dialog;
     }
 
     private static Form BuildCycleSearch(SignalInput input, double? limit, IReadOnlyDictionary<SignalDirection, double> individuals)
     {
-        var dialog = new Form { Text = "신호 최적화 · 주기 범위 검색", ClientSize = new Size(820, 565),
+        var dialog = new Form { Text = "신호 최적화 · 주기 범위 검색", Icon = Program.AppIcon, ClientSize = new Size(820, 565),
             MinimumSize = new Size(710, 475), StartPosition = FormStartPosition.CenterParent, MinimizeBox = false };
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         content.RowStyles.Add(new(SizeType.AutoSize));

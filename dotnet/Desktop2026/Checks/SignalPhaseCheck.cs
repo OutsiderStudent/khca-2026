@@ -1269,7 +1269,12 @@ internal static class SignalPhaseCheck
             shown = true;
             if (!applyCandidate) { dialog.DialogResult = DialogResult.Cancel; return; }
             SaveVisibleForm(dialog, folder, "signal-optimization-comparison");
-            var apply = Descendants(dialog).OfType<Button>().Single(button => button.Text == "신호 현시 적용");
+            var apply = Descendants(dialog).OfType<AccentButton>().Single(button => button.Text == "최적화 신호 적용");
+            var charts = Descendants(dialog).OfType<SignalTimeline>().ToArray();
+            check(dialog.Icon == Program.AppIcon && apply.Height >= 36 &&
+                charts.Select(chart => chart.AccessibleName).SequenceEqual(new[] { "기존 현시 시간표", "변경 현시 시간표" }) &&
+                Descendants(dialog).OfType<Label>().Count(label => label.Text.StartsWith("변경 현시  ", StringComparison.Ordinal)) == input.Stages.Count,
+                "최적화 비교에 앱 아이콘·두 시간표·현시별 비교·큰 적용 버튼 표시");
             if (apply.Enabled) apply.PerformClick();
             if (dialog.DialogResult == DialogResult.None) dialog.DialogResult = DialogResult.Cancel;
             selected = dialog.Tag as SignalTimingResult;
