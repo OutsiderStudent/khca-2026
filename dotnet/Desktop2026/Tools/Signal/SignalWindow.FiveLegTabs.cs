@@ -161,7 +161,7 @@ internal sealed partial class SignalWindow
         {
             Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { matrix, branchFields },
         });
-        var conditions = FieldFlow();
+        var conditions = TrafficConditionRow();
         BindFive(conditions, "첨두시간계수 (PHF)", () => fiveRoads, 3, false);
         BindFive(conditions, "녹색신호 도착률", () => fiveRoads, 9, false);
         BindFive(conditions, "상류 포화도", () => fiveRoads, 10, false);

@@ -145,7 +145,7 @@ internal sealed partial class SignalWindow
         {
             Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { volumeMatrix },
         });
-        var conditions = FieldFlow();
+        var conditions = TrafficConditionRow();
         Bind(conditions, "첨두시간계수 (PHF)", d => traffic[6, (int)d], lanePage: false);
         Bind(conditions, "녹색신호 도착률", d => traffic[11, (int)d], lanePage: false);
         Bind(conditions, "상류 포화도", d => traffic[10, (int)d], lanePage: false);
@@ -240,6 +240,20 @@ internal sealed partial class SignalWindow
         note.FontChanged += (_, _) => Fit();
         note.TextChanged += (_, _) => Fit();
         return note;
+    }
+
+    private static TableLayoutPanel TrafficConditionRow()
+    {
+        var row = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 3, RowCount = 1, GrowStyle = TableLayoutPanelGrowStyle.FixedSize,
+            Padding = new Padding(8, 6, 0, 0),
+        };
+        for (var column = 0; column < row.ColumnCount; column++)
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / row.ColumnCount));
+        row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        return row;
     }
 
     // Fields wrap to the width; the height follows the wrapped rows (an auto-sized flow panel keeps one row).
