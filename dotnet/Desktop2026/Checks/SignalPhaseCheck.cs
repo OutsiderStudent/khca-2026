@@ -1377,6 +1377,28 @@ internal static class SignalPhaseCheck
         check(accepted && panel.AutoScrollPosition == new Point(-25, -(100 + expected)),
             "결과 표 위에서 휠 이동량에 Windows 설정을 적용하고 기존 가로 위치 유지");
 
+        var selection = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Left = 40, Top = 1050 };
+        selection.Items.AddRange(["첫 번째", "두 번째"]);
+        selection.SelectedIndex = 0;
+        var last = new Label { Text = "마지막 입력 항목", Left = 40, Top = 1175 };
+        panel.Controls.AddRange([selection, last]);
+        panel.AutoScrollPosition = new Point(25, int.MaxValue);
+        var bottom = -panel.AutoScrollPosition.Y;
+        panel.AutoScrollPosition = new Point(25, bottom - 15);
+        check(bottom > 15 && selection.Focus(), "스크롤 끝 근처 콤보에 포커스");
+        var pointer = selection.PointToScreen(new Point(2, 2));
+        var wheelLocation = new IntPtr((pointer.X & 0xFFFF) | ((pointer.Y & 0xFFFF) << 16));
+        var wheelOverSelection = Message.Create(selection.Handle, 0x020A, delta, wheelLocation);
+        check(wheel.PreFilterMessage(ref wheelOverSelection), "닫힌 콤보 위의 세로 휠을 페이지에 전달");
+        deadline = Environment.TickCount64 + 500;
+        while (-panel.AutoScrollPosition.Y != bottom && Environment.TickCount64 < deadline)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        check(panel.AutoScrollPosition == new Point(-25, -bottom) && last.Bottom <= panel.ClientSize.Height &&
+            selection.SelectedIndex == 0, "가로 위치와 콤보 입력을 유지하고 마지막 항목까지 세로 스크롤");
+
         var modifiedWheel = Message.Create(summary.Handle, 0x020A, new IntPtr(delta.ToInt64() | 0x0004), IntPtr.Zero);
         check(!wheel.PreFilterMessage(ref modifiedWheel), "Shift+휠은 원래 컨트롤로 전달");
     }

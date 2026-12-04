@@ -22,17 +22,27 @@ internal sealed class PanelWheelScroll : IMessageFilter, IDisposable
         if (message.Msg != MouseWheel || (message.WParam.ToInt64() & 0x000C) != 0) return false;
         var delta = unchecked((short)(message.WParam.ToInt64() >> 16));
         if (delta == 0) return false;
-        for (var control = Control.FromChildHandle(message.HWnd); control is not null; control = control.Parent)
+        var source = Control.FromChildHandle(message.HWnd);
+        if (source is null) return false;
+        var screenPosition = message.LParam.ToInt64();
+        var pointer = new Point(unchecked((short)screenPosition), unchecked((short)(screenPosition >> 16)));
+        var hovered = Control.FromChildHandle(WindowFromPoint(pointer));
+        var target = hovered?.TopLevelControl == source.TopLevelControl ? hovered : source;
+        for (var control = target; control is not null; control = control.Parent)
         {
-            // These editors have native wheel behaviour, including selection and row-based scrolling.
-            if (control is ListControl or TreeView or UpDownBase or TextBoxBase { Multiline: true } ||
-                control is DataGridView grid && (grid.IsCurrentCellInEditMode || grid.Controls.OfType<VScrollBar>().Any(bar => bar.Visible)))
+            if (control is ComboBox { DroppedDown: true } or ListBox or TreeView or TextBoxBase { Multiline: true })
+                return false;
+            if (control is DataGridView grid &&
+                grid.Controls.OfType<VScrollBar>().FirstOrDefault(bar => bar.Visible) is { } rows &&
+                (delta < 0 ? rows.Value < LastPosition(rows.Maximum, rows.LargeChange) : rows.Value > rows.Minimum))
                 return false;
             if (control is ScrollableControl { AutoScroll: true } scroll && scroll.VerticalScroll.Visible && Move(scroll, delta))
                 return true;
         }
         return false;
     }
+
+    internal static int LastPosition(int maximum, int pageSize) => Math.Max(0, maximum - Math.Max(1, pageSize) + 1);
 
     private bool Move(ScrollableControl scroll, int delta)
     {
@@ -41,7 +51,7 @@ internal sealed class PanelWheelScroll : IMessageFilter, IDisposable
         var current = -scroll.AutoScrollPosition.Y;
         var page = scroll.ClientSize.Height;
         var distance = lines < 0 ? page : scroll.LogicalToDeviceUnits(16) * (double)lines;
-        var maximum = Math.Max(0, scroll.DisplayRectangle.Height - page);
+        var maximum = LastPosition(scroll.VerticalScroll.Maximum, scroll.VerticalScroll.LargeChange);
         var previous = panel == scroll && timer.Enabled && current == lastApplied ? destination : current;
         var next = Math.Clamp(previous - delta * distance / WheelDelta, 0, maximum);
         if (next == previous) return panel == scroll && timer.Enabled;
@@ -89,6 +99,9 @@ internal sealed class PanelWheelScroll : IMessageFilter, IDisposable
     }
 
     public void Dispose() => timer.Dispose();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(Point point);
 
     [DllImport("user32.dll")]
     private static extern bool SystemParametersInfo(uint action, uint parameter, out int value, uint flags);
