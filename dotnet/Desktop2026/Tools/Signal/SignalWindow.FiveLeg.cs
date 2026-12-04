@@ -172,7 +172,7 @@ internal sealed partial class SignalWindow
                 a.CrosswalkMetres > 0 ? F(a.CrosswalkMetres) : "")];
             road.Tag = leg.Id;
             road.Cells[FiveCrosswalkColumn].Tag = a.CrosswalkSignalized;
-            LoadSurveyedCrosswalk(road, a.SurveyedCrosswalkTiming);
+            LoadSurveyedCrosswalk(road, a.SurveyedCrosswalkTiming, a.PedestrianPhasesUnassigned);
             fiveVolumes.Rows[fiveVolumes.Rows.Add(LegLabel(leg.Id), a.Left.Cars, a.Left.Heavy, a.Through.Cars, a.Through.Heavy,
                 a.Right.Cars, a.Right.Heavy, a.BranchDemand is not null,
                 a.BranchDemand?.Left.Cars ?? 0, a.BranchDemand?.Left.Heavy ?? 0,
@@ -389,6 +389,7 @@ internal sealed partial class SignalWindow
             }, minimumGreen: false) { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
         fiveCards.Dock = DockStyle.Fill;
         fiveCards.ReadPedestrianGreens = () => PhasePedestrianGreens(true);
+        fiveCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, true);
         var fiveCardRow = fiveCards.CreatePanel();
         fiveCardRow.Dock = DockStyle.Top;
         fiveCardRow.Controls.Add(fivePicker);
@@ -606,9 +607,13 @@ internal sealed partial class SignalWindow
         {
             var clock = FiveClock(row);
             if (clock < 0) continue;
-            var markings = fiveLanes.Rows.Cast<DataGridViewRow>().Where(lane => lane.Tag is int id && id == LegId(row))
-                .Select(FiveLaneTurn).ToArray();
-            if (markings.Length > 0) result.TryAdd(SignalFiveLegGeometry.DirectionAt(clock), markings);
+            var hasEntry = row.Cells[19].Value is true;
+            var markings = hasEntry
+                ? fiveLanes.Rows.Cast<DataGridViewRow>().Where(lane => lane.Tag is int id && id == LegId(row))
+                    .Select(FiveLaneTurn).ToArray()
+                : [];
+            if (markings.Length > 0 || row.Cells[20].Value is true)
+                result.TryAdd(SignalFiveLegGeometry.DirectionAt(clock), markings);
         }
         return result;
     }
@@ -733,6 +738,7 @@ internal sealed partial class SignalWindow
         foreach (DataGridViewRow row in fivePhases.Rows)
             for (var column = 2; column <= 4; column++)
                 if (TryTime(row, column, out var time) && time >= 0) seconds += time;
+        RefreshSelectedPedestrianTimes(true);
         EstimateFiveCrossingGreens();
         refreshFiveBoard?.Invoke();
         fiveCycle.Text = $"분기 시작은 본 현시의 녹색 시작을 기준으로 입력하세요. 구간이 여러 개면 시작과 녹색시간을 각각 /로 구분하세요.\n분기 전용 현시가 있으면 본 현시의 분기 녹색은 입력한 경우에만 사용합니다. 현시 변경 후 보행녹색을 확인하세요.";
@@ -762,7 +768,9 @@ internal sealed partial class SignalWindow
         var row = fivePhases.Rows[index];
         var valid = TryTime(row, 2, out var green) && green > 0 && TryTime(row, 3, out var yellow) && yellow >= 0 &&
             TryTime(row, 4, out var red) && red >= 0 && (Cell(row, 9) != FiveProtectedMode || FiveProtectedTurns(row).Count > 0);
-        return new($"{index + 1}현시", (graphics, box) => DrawFivePhaseArrows(graphics, box, row), valid);
+        return new($"{index + 1}현시", (graphics, box) =>
+            DrawPhaseCardDiagram(graphics, box, row.Index, five: true,
+                (canvas, vehicleBox) => DrawFivePhaseArrows(canvas, vehicleBox, row)), valid);
     }
 
     private static string FormatWindowTimes(SignalBranchWindow? first, IReadOnlyList<SignalBranchWindow>? additional,
@@ -989,6 +997,7 @@ internal sealed partial class SignalWindow
                 BranchDemand = analyzeBranches ? new(branchLeft, branchRight) : null,
                 CrosswalkMetres = crosswalk, CrosswalkSignalized = crosswalkSignalized,
                 SurveyedCrosswalkTiming = ReadSurveyedCrosswalk(row),
+                PedestrianPhasesUnassigned = PedestrianPhasesAreUnassigned(row),
             };
         }).ToArray();
         var assigned = fivePhases.Rows.Cast<DataGridViewRow>().Select(row => legs.SingleOrDefault(leg => LegLabel(leg.Id) == Cell(row, 1))
@@ -1053,6 +1062,9 @@ internal sealed partial class SignalWindow
                 !phases.Any(phase => phase.RightOnly && phase.From == assigned[index].Id);
             return ((ValueTuple<int, SignalStage>)row.Tag!).Item2 with
             {
+                PedestrianCrossings = ReadPhaseCrossings(row, true)?.Where(crossing =>
+                    approaches.Any(approach => approach.Direction == crossing && HasFiveCrosswalk(crossing) &&
+                        approach.CrosswalkSignalized != false)).ToArray(),
                 Green = Value(row, 2), Yellow = Value(row, 3), AllRed = Value(row, 4),
                 ThroughLeftWindow = left.FirstOrDefault(), ThroughRightWindow = right.FirstOrDefault(),
                 AdditionalThroughLeftWindows = left.Length > 1 ? left[1..] : null,

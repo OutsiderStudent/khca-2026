@@ -9,19 +9,29 @@ internal sealed partial class SignalWindow
     private (int Start, int Duration) PedestrianColumns(DataGridViewRow row) =>
         row.DataGridView == rightTraffic ? (3, 4) : (7, 8);
 
-    private bool HasSurveyedCrosswalk(DataGridViewRow row) => row.Cells[PedestrianColumns(row).Start].Tag is true;
+    private const string PhaseSelectedCrosswalk = "PhaseCrossings", UnassignedCrosswalk = "UnassignedPhaseCrossings";
+    private bool HasSurveyedCrosswalk(DataGridViewRow row) =>
+        row.Cells[PedestrianColumns(row).Start].Tag is true or PhaseSelectedCrosswalk or UnassignedCrosswalk;
+
+    private bool PedestrianPhasesAreUnassigned(DataGridViewRow row) =>
+        row.Cells[PedestrianColumns(row).Start].Tag is UnassignedCrosswalk;
 
     private SignalCrosswalkTiming? ReadSurveyedCrosswalk(DataGridViewRow row)
     {
-        if (!HasSurveyedCrosswalk(row)) return null;
         var (start, duration) = PedestrianColumns(row);
+        if (row.Cells[start].Tag is not true) return null;
         return new(Value(row, start), Value(row, duration));
     }
 
-    private void LoadSurveyedCrosswalk(DataGridViewRow row, SignalCrosswalkTiming? timing)
+    private void LoadSurveyedCrosswalk(DataGridViewRow row, SignalCrosswalkTiming? timing, bool unassigned = false)
     {
         var (start, duration) = PedestrianColumns(row);
-        row.Cells[start].Tag = timing is null ? null : true;
+        row.Cells[start].Tag = unassigned ? UnassignedCrosswalk : timing is null ? null : (object)true;
+        if (unassigned)
+        {
+            row.Cells[start].Value = row.Cells[duration].Value = "";
+            return;
+        }
         if (timing is null) return;
         row.Cells[start].Value = F(timing.Start);
         row.Cells[duration].Value = F(timing.Duration);
@@ -58,6 +68,58 @@ internal sealed partial class SignalWindow
         return windows;
     }
 
+    private static IReadOnlyList<SignalDirection>? ReadPhaseCrossings(DataGridViewRow row, bool five) =>
+        (five && row.Tag is ValueTuple<int, SignalStage> phase ? phase.Item2 : row.Tag as SignalStage)?.PedestrianCrossings;
+
+    private int[] SelectedPedestrianPhases(SignalDirection direction, bool five) =>
+        (five ? fivePhases : phases).Rows.Cast<DataGridViewRow>()
+        .Where(row => ReadPhaseCrossings(row, five)?.Contains(direction) == true).Select(row => row.Index).ToArray();
+
+    private void SetPedestrianPhases(SignalDirection direction, bool five, IReadOnlyList<int> selected)
+    {
+        foreach (DataGridViewRow row in (five ? fivePhases : phases).Rows)
+        {
+            var (number, stage) = five ? ((int, SignalStage))row.Tag! : (0, (SignalStage)row.Tag!);
+            var crossings = (stage.PedestrianCrossings ?? []).Where(item => item != direction).ToList();
+            if (selected.Contains(row.Index)) crossings.Add(direction);
+            stage = stage with { PedestrianCrossings = crossings.Count > 0 ? crossings.ToArray() : null };
+            row.Tag = five ? (number, stage) : (object)stage;
+        }
+    }
+
+    private void RefreshSelectedPedestrianTimes(bool five)
+    {
+        var windows = PhaseWindows(five);
+        if (windows.Length == 0) return;
+        foreach (DataGridViewRow row in (five ? fiveRoads : rightTraffic).Rows)
+        {
+            var clock = five ? FiveClock(row) : -1;
+            if (five && clock < 0) continue;
+            var direction = five ? SignalFiveLegGeometry.DirectionAt(clock) : (SignalDirection)row.Index;
+            var crossing = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
+            var selected = CrosswalkEnabled(crossing) && crossing.Tag is not false ? SelectedPedestrianPhases(direction, five) : [];
+            var (start, duration) = PedestrianColumns(row);
+            if (selected.Length == 0 && row.Cells[start].Tag is not PhaseSelectedCrosswalk) continue;
+            var first = selected.FirstOrDefault();
+            if (!five && selected.Length > 1)
+            {
+                var lastThrough = phases.Rows.Cast<DataGridViewRow>()
+                    .LastOrDefault(phase => PhaseTurn(phase, 5 + (int)direction).HasFlag(SignalTurn.Through));
+                if (lastThrough is not null) first = selected.FirstOrDefault(index => index > lastThrough.Index, first);
+            }
+            row.Cells[start].Tag = selected.Length > 0 ? PhaseSelectedCrosswalk : UnassignedCrosswalk;
+            var begin = selected.Length > 0 ? F(windows[first].Start) : "";
+            var span = selected.Length > 0 ? F(selected.Sum(index => windows[index].Green)) : "";
+            if (Cell(row, start) != begin) row.Cells[start].Value = begin;
+            if (Cell(row, duration) != span) row.Cells[duration].Value = span;
+            if (!five)
+            {
+                uTurnTraffic[4, row.Index].Value = begin;
+                uTurnTraffic[5, row.Index].Value = span;
+            }
+        }
+    }
+
     private IReadOnlyList<PhaseCardStrip.PedestrianGreen> PhasePedestrianGreens(bool five)
     {
         var windows = PhaseWindows(five);
@@ -80,38 +142,149 @@ internal sealed partial class SignalWindow
             // A card shows the complete interval under the phase in which it starts.
             var index = timing is { Start: var start } && start < cycle ? Array.FindLastIndex(windows, phase => phase.Start <= start) : 0;
             var name = five ? SignalDrawingMap.LegDirectionLabel(clock) : SignalDrawingMap.DirectionLabel(direction);
+            var selected = SelectedPedestrianPhases(direction, five);
+            if (selected.Length > 0)
+            {
+                var summary = string.Join(", ", selected.Select(phase => phase + 1));
+                foreach (var phase in selected)
+                    entries.Add(new(phase, name, "현시 지정", $"{name} 보행녹색 {summary}현시",
+                        () => EditPhasePedestrianGreen(row, name, direction, five)));
+                continue;
+            }
             var source = timing is null ? "미설정" : UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row) ? "조사" : "자동";
-            var text = timing is null ? source : $"{timing.Start:0.##}초 시작 · {timing.Duration:0.##}초간 ({source})";
+            var text = timing is null ? source : $"{timing.Start:0.##} · {timing.Duration:0.##} {source}";
             var description = timing is null ? $"{name} 보행녹색 미설정" :
                 $"{name} 보행녹색 {source}, 주기 시작 후 {F(timing.Start)}초에 시작, {F(timing.Duration)}초 지속";
-            entries.Add(new(index, name, text, description, () => EditPhasePedestrianGreen(row, name, timing, cycle)));
+            entries.Add(new(index, name, text, description, () => EditPhasePedestrianGreen(row, name, direction, five)));
         }
         return entries;
     }
 
     private bool IsPedestrianGreen(SignalDirection direction, bool five)
     {
-        var row = five ? FiveRoadRow(direction) : rightTraffic.Rows[(int)direction];
-        if (row is null || row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn].Tag is false ||
-            CurrentCrosswalkTiming(row) is not { } timing) return false;
-        var windows = PhaseWindows(five);
         var index = five ? fivePhases.CurrentRow?.Index ?? -1 : SelectedPhase;
-        if (index < 0 || index >= windows.Length || timing.Start >= windows[^1].End) return false;
+        return IsPedestrianGreen(direction, five, index, PhaseWindows(five));
+    }
+
+    private bool IsPedestrianGreen(SignalDirection direction, bool five, int index,
+        (double Start, double Green, double End)[] windows)
+    {
+        if (index < 0 || index >= windows.Length) return false;
+        var row = five ? FiveRoadRow(direction) : rightTraffic.Rows[(int)direction];
+        if (row is null) return false;
+        var crossing = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
+        if (!CrosswalkEnabled(crossing) || crossing.Tag is false || PedestrianPhasesAreUnassigned(row)) return false;
+        var selected = SelectedPedestrianPhases(direction, five);
+        if (selected.Length > 0) return selected.Contains(index);
+        if (CurrentCrosswalkTiming(row) is not { } timing || timing.Start >= windows[^1].End) return false;
         var (start, green, _) = windows[index];
         var end = timing.Start + timing.Duration;
         return timing.Start < start + green && end > start || end - windows[^1].End > start;
     }
 
-    private void EditPhasePedestrianGreen(DataGridViewRow row, string name, SignalCrosswalkTiming? current, double cycle)
+    private sealed record PhasePedestrianEdge(SignalDirection Direction, DataGridViewRow Row, PointF Center, PointF Tangent, float Reach)
     {
-        using var dialog = new PhasePedestrianDialog(name, current, cycle,
+        internal PointF At(float lateral, float depth = 0) => new(
+            Center.X + Tangent.X * lateral + Tangent.Y * depth,
+            Center.Y + Tangent.Y * lateral - Tangent.X * depth);
+
+        internal float Distance(Point point)
+        {
+            var x = point.X - Center.X;
+            var y = point.Y - Center.Y;
+            var lateral = Math.Abs(x * Tangent.X + y * Tangent.Y);
+            var depth = x * Tangent.Y - y * Tangent.X;
+            var pastEnd = Math.Max(0, lateral - Reach);
+            return MathF.Sqrt(pastEnd * pastEnd + depth * depth);
+        }
+    }
+
+    private IEnumerable<PhasePedestrianEdge> PhasePedestrianEdges(RectangleF box, bool five)
+    {
+        var radius = Math.Min(box.Width, box.Height) / 2 - 3;
+        if (radius < 4) yield break;
+        var center = new PointF(box.X + box.Width / 2, box.Y + box.Height / 2);
+        var arms = (five ? FiveSketchGeometry() : Geometry()).Keys.Select(direction =>
+            (Direction: direction, Outward: SignalDrawingMap.Outward(five ? FiveSketchClock(direction) : SignalDrawingMap.CardinalClock(direction))))
+            .ToArray();
+        foreach (var (direction, outward) in arms)
+        {
+            var row = five ? FiveRoadRow(direction) : rightTraffic.Rows[(int)direction];
+            if (row is null) continue;
+            var cell = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
+            if (!CrosswalkEnabled(cell) || cell.Tag is false) continue;
+            var nearest = arms.Where(arm => arm.Direction != direction)
+                .Select(arm => outward.X * arm.Outward.X + outward.Y * arm.Outward.Y).DefaultIfEmpty(0).Max();
+            var reach = radius * Math.Min(.60f, .74f * MathF.Sqrt((1 - nearest) / (1 + Math.Max(nearest, -.95f))));
+            yield return new(direction, row, new(center.X + outward.X * radius * .88f, center.Y + outward.Y * radius * .88f),
+                new(-outward.Y, outward.X), reach);
+        }
+    }
+
+    private Action? PhasePedestrianEdgeAt(int index, RectangleF box, Point position, bool five)
+    {
+        if (!box.Contains(position)) return null;
+        var windows = PhaseWindows(five);
+        if (index < 0 || index >= windows.Length) return null;
+        var edge = PhasePedestrianEdges(box, five).OrderBy(item => item.Distance(position)).FirstOrDefault();
+        if (edge is null || edge.Distance(position) > DesktopTheme.Px(this, 5)) return null;
+        return () =>
+        {
+            var selected = Enumerable.Range(0, windows.Length)
+                .Where(phase => IsPedestrianGreen(edge.Direction, five, phase, windows)).ToList();
+            if (!selected.Remove(index)) selected.Add(index);
+            SetPedestrianPhases(edge.Direction, five, selected);
+            SetPhasePedestrianGreen(edge.Row, null, unassigned: selected.Count == 0);
+        };
+    }
+
+    private void DrawPhaseCardDiagram(Graphics graphics, RectangleF box, int index, bool five,
+        Action<Graphics, RectangleF> drawVehicles)
+    {
+        var edges = PhasePedestrianEdges(box, five).ToArray();
+        if (edges.Length == 0)
+        {
+            drawVehicles(graphics, box);
+            return;
+        }
+        var radius = Math.Min(box.Width, box.Height) / 2 - 3;
+        var margin = radius * .32f + 2;
+        drawVehicles(graphics, RectangleF.Inflate(box, -margin, -margin));
+        var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;
+        using var inactive = new Pen(DesktopTheme.CustomColors ? Color.FromArgb(0x46, 0x71, 0xAC) : SystemColors.WindowText);
+        var stroke = Math.Max(1.6f, radius * .075f);
+        using var shaft = new Pen(ink, stroke) { DashPattern = [2.2f, 1.45f] };
+        using var head = new Pen(ink, stroke) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
+        var windows = PhaseWindows(five);
+        foreach (var edge in edges)
+        {
+            var reach = edge.Reach;
+            if (!IsPedestrianGreen(edge.Direction, five, index, windows))
+            {
+                graphics.DrawLine(inactive, edge.At(-reach), edge.At(reach));
+                continue;
+            }
+            var tip = Math.Min(reach / 2, radius * .12f);
+            graphics.DrawLine(shaft, edge.At(-reach + tip / 2), edge.At(reach - tip / 2));
+            graphics.DrawLines(head, new PointF[] { edge.At(-reach + tip, -tip), edge.At(-reach), edge.At(-reach + tip, tip) });
+            graphics.DrawLines(head, new PointF[] { edge.At(reach - tip, -tip), edge.At(reach), edge.At(reach - tip, tip) });
+        }
+    }
+
+    private void EditPhasePedestrianGreen(DataGridViewRow row, string name, SignalDirection direction, bool five)
+    {
+        var windows = PhaseWindows(five);
+        if (windows.Length == 0) return;
+        using var dialog = new PhasePedestrianDialog(name, CurrentCrosswalkTiming(row), windows[^1].End,
+            windows.Select(phase => phase.Green).ToArray(), SelectedPedestrianPhases(direction, five),
             !UsesSurveyedPedestrianGreens && HasSurveyedCrosswalk(row));
         var answer = dialog.ShowDialog(this);
         if (answer is not (DialogResult.OK or DialogResult.Retry)) return;
+        SetPedestrianPhases(direction, five, dialog.SelectedPhases);
         SetPhasePedestrianGreen(row, dialog.Timing);
     }
 
-    private void SetPhasePedestrianGreen(DataGridViewRow row, SignalCrosswalkTiming? timing)
+    private void SetPhasePedestrianGreen(DataGridViewRow row, SignalCrosswalkTiming? timing, bool unassigned = false)
     {
         var before = loading;
         loading = true;
@@ -120,7 +293,7 @@ internal sealed partial class SignalWindow
             var (start, duration) = PedestrianColumns(row);
             row.Cells[start].Value = "";
             row.Cells[duration].Value = "";
-            LoadSurveyedCrosswalk(row, timing);
+            LoadSurveyedCrosswalk(row, timing, unassigned);
             if (row.DataGridView == rightTraffic)
             {
                 var uTurn = uTurnTraffic.Rows[row.Index];
@@ -134,14 +307,34 @@ internal sealed partial class SignalWindow
 
     private sealed class PhasePedestrianDialog : ThemedDialog
     {
+        private const int DialogWidth = 340;
         private readonly TextBox start = new(), duration = new();
         private readonly Label validation = new() { AutoSize = true };
+        internal int[] SelectedPhases { get; private set; } = [];
         internal SignalCrosswalkTiming? Timing { get; private set; }
 
-        internal PhasePedestrianDialog(string name, SignalCrosswalkTiming? current, double cycle, bool canReset)
+        internal PhasePedestrianDialog(string name, SignalCrosswalkTiming? current, double cycle,
+            IReadOnlyList<double> greenTimes, IReadOnlyList<int> selected, bool canReset)
             : base($"{name} 횡단보도 보행녹색")
         {
-            Body.Controls.Add(new Label { AutoSize = true, Text = $"주기 {F(cycle)}초 · 시작은 1현시 시작부터의 경과 시간" });
+            Body.Controls.Add(new Label { AutoSize = true, Text = "보행 가능한 현시 · 각 현시의 녹색 전체 적용" });
+            var phases = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top };
+            var checks = greenTimes.Select((green, index) => new CheckBox
+            {
+                AutoSize = true, Text = $"{index + 1}현시 ({F(green)}초)", Checked = selected.Contains(index),
+            }).ToArray();
+            foreach (var check in checks) phases.Controls.Add(check);
+            Body.Controls.Add(phases);
+            var applyPhases = DialogButton("선택 현시 적용", DialogResult.None);
+            applyPhases.AutoSize = true;
+            Body.Controls.Add(applyPhases);
+            applyPhases.Enabled = checks.Any(check => check.Checked);
+            applyPhases.Click += (_, _) =>
+            {
+                SelectedPhases = Enumerable.Range(0, checks.Length).Where(index => checks[index].Checked).ToArray();
+                DialogResult = DialogResult.OK;
+            };
+            Body.Controls.Add(new Label { AutoSize = true, Text = $"주기 {F(cycle)}초 · 시작은 1현시 시작 기준" });
             start.Text = current is null ? "" : F(current.Start);
             duration.Text = current is null ? "" : F(current.Duration);
             Body.Controls.Add(new ReferenceField("보행녹색 시작 (초)", start, 0));
@@ -152,7 +345,15 @@ internal sealed partial class SignalWindow
             Buttons.Controls.Add(cancel);
             Buttons.Controls.Add(save);
             if (canReset) LeftButtons.Controls.Add(DialogButton("자동 추정", DialogResult.Retry));
-            AcceptButton = save;
+            AcceptButton = applyPhases.Enabled ? applyPhases : save;
+            foreach (var check in checks)
+                check.CheckedChanged += (_, _) =>
+                {
+                    applyPhases.Enabled = checks.Any(item => item.Checked);
+                    AcceptButton = applyPhases.Enabled ? applyPhases : save;
+                };
+            start.Enter += (_, _) => AcceptButton = save;
+            duration.Enter += (_, _) => AcceptButton = save;
             CancelButton = cancel;
             save.Click += (_, _) =>
             {
@@ -160,19 +361,25 @@ internal sealed partial class SignalWindow
                     !double.TryParse(duration.Text, out var span) || !(span > 0 && span < cycle))
                 {
                     validation.Text = "시작은 0 이상, 지속시간은 0보다 크게 입력하세요. 두 값 모두 주기보다 작아야 합니다.";
-                    FitHeight(DesktopTheme.Px(this, 520));
+                    FitHeight(DesktopTheme.Px(this, DialogWidth));
                     return;
                 }
                 Timing = new(seconds, span);
                 DialogResult = DialogResult.OK;
             };
-            Shown += (_, _) => { start.Focus(); start.SelectAll(); };
+            Shown += (_, _) =>
+            {
+                if (selected.Count > 0) checks[selected[0]].Focus();
+                else { start.Focus(); start.SelectAll(); }
+            };
         }
 
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            FitHeight(DesktopTheme.Px(this, 520));
+            validation.MaximumSize = new Size(DesktopTheme.Px(this, DialogWidth) -
+                Padding.Horizontal - Body.Padding.Horizontal - validation.Margin.Horizontal, 0);
+            FitHeight(DesktopTheme.Px(this, DialogWidth));
         }
     }
 }

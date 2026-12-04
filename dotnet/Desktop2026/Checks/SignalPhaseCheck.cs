@@ -32,6 +32,7 @@ internal static class SignalPhaseCheck
         try
         {
             var windows = new AnalysisWindows();
+            CheckPanelWheelScroll(Check);
             CheckInitialToolChoice(folder, Check);
             CheckSaveConfirmation(windows, cardinalFile, folder, Check);
             CheckPhasePedestrians(windows, folder, Check);
@@ -643,6 +644,24 @@ internal static class SignalPhaseCheck
             Check(tabs.TabPages.Cast<TabPage>().Select(page => page.Text).SequenceEqual(["기본 정보", "접근로·차로", "현시 시간·이동", "교통량·기타", "분석 결과"]) &&
                     legTabs.TabPages.Count == five.FiveLegGeometry!.Legs.Count,
                 $"5·6지 탭 {string.Join("/", tabs.TabPages.Cast<TabPage>().Select(page => page.Text))} · 갈래 탭 {string.Join("/", legTabs.TabPages.Cast<TabPage>().Select(page => page.Text))}");
+            var selectedLeg = five.FiveLegGeometry!.Legs.Single(leg => Equals(leg.Id, legTabs.SelectedTab!.Tag));
+            var exitCountField = Descendants(legTabs.SelectedTab!).OfType<ReferenceField>()
+                .Single(field => field.FullLabel == "대향진출로 차로 수 (차로)");
+            var exitCount = (ComboBox)exitCountField.EditorControl;
+            var previousExitCount = exitCount.SelectedIndex;
+            exitCount.SelectedItem = "8";
+            Pump();
+            var manualExitCount = ((SignalInput)Call("ReadInput")!).Approaches.Single(a => a.Direction == selectedLeg.Direction);
+            exitCount.SelectedIndex = 0;
+            Pump();
+            var automaticExitCount = ((SignalInput)Call("ReadInput")!).Approaches.Single(a => a.Direction == selectedLeg.Direction);
+            var expectedExitCount = Field<SignalPlanSketch>("fiveSketch").OppositeExitLaneCount(selectedLeg.Direction) ?? 1;
+            Check(manualExitCount is { OpposingLanes: 8, AutomaticOpposingLanes: false } && automaticExitCount.AutomaticOpposingLanes &&
+                automaticExitCount.OpposingLanes == expectedExitCount && exitCount.Text.StartsWith("자동", StringComparison.Ordinal),
+                "5·6지 기존 파일에서 대향진출로 직접값을 자동 산정값으로 전환");
+            Save(window, folder, "workspace-opposing-lanes-auto");
+            exitCount.SelectedIndex = previousExitCount;
+            Pump();
             Save(window, folder, "phase-6-five-leg-lanes-1280");
             tabs.SelectedTab = Field<TabPage>("trafficPage");
             Pump();
@@ -965,6 +984,19 @@ internal static class SignalPhaseCheck
                 sketch.PedestrianGreenPreview?.Invoke(sb) == true &&
                 sketch.PedestrianGreenPreview?.Invoke(eb) != true,
                 $"{count}지 보행녹색 자동 추정은 현시 카드와 횡단보도 도면에 표시");
+            bool HasPedestrianArrow(int phase)
+            {
+                var green = Descendants(strip).OfType<TextBox>()
+                    .Single(box => box.AccessibleName == $"{phase}현시 녹색 (초)");
+                var card = green.Parent!;
+                using var bitmap = new Bitmap(card.Width, card.Height);
+                card.DrawToBitmap(bitmap, card.ClientRectangle);
+                var ink = (DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight).ToArgb();
+                return Enumerable.Range(0, green.Top).Any(y => Enumerable.Range(0, bitmap.Width).Any(x =>
+                    bitmap.GetPixel(x, y).ToArgb() == ink));
+            }
+            check(HasPedestrianArrow(count == 4 ? 1 : 2) && !HasPedestrianArrow(count == 4 ? 2 : 1),
+                $"{count}지 현시 카드의 보행녹색 구간에만 도면과 같은 선홍색 보행 화살표 표시");
             if (count == 4)
             {
                 foreach (var width in new[] { 1024, 800 })
@@ -974,19 +1006,31 @@ internal static class SignalPhaseCheck
                     var pedestrian = Descendants(strip).OfType<Button>().Single(button =>
                         button.AccessibleName?.Contains("자동, 주기 시작 후 0초에 시작, 31초 지속", StringComparison.Ordinal) == true);
                     var card = pedestrian.Parent!;
+                    var add = strip.Controls.Cast<Control>().Single(control => control.AccessibleName == "현시 추가");
+                    check(add.Top == card.Top && add.Bottom == card.Bottom && add.Width == DesktopTheme.Px(add, 40),
+                        $"{width}px 창에서 폭 40px인 현시 추가 카드의 아래 끝을 보행시간이 있는 카드와 정렬");
                     var direction = card.Controls.OfType<ComboBox>().Single();
                     var green = card.Controls.OfType<TextBox>().First();
                     var frame = Rectangle.Inflate(green.Bounds, DesktopTheme.Px(card, 3), DesktopTheme.Px(card, 3));
                     using var cardImage = new Bitmap(card.Width, card.Height);
                     card.DrawToBitmap(cardImage, card.ClientRectangle);
+                    var pedestrianInk = SignalPlanSketch.PedestrianGuideInk.ToArgb();
+                    var cardOutline = SignalPlanSketch.PedestrianGuideOutline.ToArgb();
+                    var pixels = Enumerable.Range(0, green.Top).SelectMany(y =>
+                        Enumerable.Range(0, cardImage.Width).Select(x => cardImage.GetPixel(x, y).ToArgb())).ToHashSet();
+                    check(pixels.Contains(pedestrianInk) && !pixels.Contains(cardOutline),
+                        $"{width}px 창에서 현시 카드의 보행 화살표를 테두리 없이 표시");
                     var divider = DesktopTheme.CustomColors ? DesktopTheme.InputBorder : SystemColors.WindowText;
                     var dividerY = pedestrian.Top - DesktopTheme.Px(card, 4);
                     check(direction.Left == frame.Left && pedestrian.Right == frame.Right &&
                         direction.Right < pedestrian.Left && direction.Top == pedestrian.Top &&
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
                             cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
-                        Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0초 시작 · 31초간 (자동)",
-                        $"{width}px 창에서 보행녹색 방향과 시간을 한 줄에 표시하고 가로선으로 구분");
+                        Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0 · 31 자동" &&
+                        card.Width <= DesktopTheme.Px(card, 152) &&
+                        TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width <=
+                            pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2,
+                        $"{width}px 창에서 좁은 카드 안에 방향·보행시간을 한 줄로 표시하고 가로선으로 구분");
                     using var planImage = new Bitmap(sketch.Width, sketch.Height);
                     sketch.DrawToBitmap(planImage, sketch.ClientRectangle);
                     var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;
@@ -1031,7 +1075,188 @@ internal static class SignalPhaseCheck
                 Descendants(reopenedStrip).OfType<Button>().Any(button =>
                     button.AccessibleName?.Contains("조사", StringComparison.Ordinal) == true),
                 $"{count}지에서 현시 카드 조사값 편집·저장·재열기");
+
+            CheckPedestrianCardEdge(window, reopenedStrip, sb, count, count == 4 ? 1 : 0, folder, check);
         }
+
+        var fullPhaseFile = Path.Combine(folder, "횡단보도 길이 없이 보행현시 입력.khcm26");
+        SignalFiles.Write(fullPhaseFile, four with
+        {
+            Name = "횡단보도 길이 없이 보행현시 입력",
+            AutomaticPedestrianGreen = true,
+            Approaches = four.Approaches.Select(a => a.Direction == sb ? a with { CrosswalkSignalized = true } : a).ToArray(),
+        });
+        using var fullPhaseWindow = new SignalWindow(windows, null) { Size = new Size(1024, 740) };
+        fullPhaseWindow.Show();
+        fullPhaseWindow.Open(fullPhaseFile);
+        var fullPhaseTabs = (TabControl)typeof(SignalWindow).GetField("tabs", Private)!.GetValue(fullPhaseWindow)!;
+        fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
+        Pump();
+        var unset = Descendants(fullPhaseWindow).OfType<Button>()
+            .Single(button => button.Visible && button.AccessibleName == "SB 보행녹색 미설정 편집");
+        using var fillTimes = new System.Windows.Forms.Timer { Interval = 100 };
+        fillTimes.Tick += (_, _) =>
+        {
+            if (Form.ActiveForm is not ThemedDialog dialog ||
+                !dialog.Text.EndsWith("횡단보도 보행녹색", StringComparison.Ordinal)) return;
+            fillTimes.Stop();
+            var inputs = Descendants(dialog).OfType<TextBox>().ToArray();
+            var dialogKey = typeof(Form).GetMethod("ProcessDialogKey", Private)!;
+            inputs[0].Text = "0";
+            inputs[1].Text = "33";
+            inputs[1].Focus();
+            SaveVisibleForm(dialog, folder, "phase-pedestrian-whole-green-settings");
+            inputs[1].Text = "0";
+            dialogKey.Invoke(dialog, [Keys.Enter]);
+            var error = Descendants(dialog).OfType<Label>().Single(label => label.Text.StartsWith("시작은 0 이상", StringComparison.Ordinal));
+            var errorBounds = dialog.RectangleToClient(error.Parent!.RectangleToScreen(error.Bounds));
+            check(dialog.ClientSize.Width == DesktopTheme.Px(dialog, 340) &&
+                dialog.ClientRectangle.Contains(errorBounds) && error.Height > error.Font.Height,
+                "좁은 보행녹색 편집창에서 Enter 키로 입력을 검증하고 오류 안내를 줄바꿈");
+            inputs[1].Text = "33";
+            dialogKey.Invoke(dialog, [Keys.Enter]);
+        };
+        fillTimes.Start();
+        unset.PerformClick();
+        var savedFullPhase = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(fullPhaseWindow, [false]) is true;
+        var fullPhaseApproach = SignalFiles.Read(fullPhaseFile).Approaches.Single(a => a.Direction == sb);
+        check(savedFullPhase && fullPhaseApproach is { CrosswalkMetres: 0, SurveyedCrosswalkTiming: { Start: 0, Duration: 33 } },
+            "횡단보도 길이 없이 1현시 녹색 전체를 보행녹색으로 저장");
+
+        var split = SignalFiles.Read(fullPhaseFile);
+        SignalFiles.Write(fullPhaseFile, split with
+        {
+            Stages = [split.Stages[0], split.Stages[0] with { Green = 8 }, split.Stages[0] with { Green = 10 }, split.Stages[1]],
+        });
+        fullPhaseWindow.Open(fullPhaseFile);
+        fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
+        Pump();
+        using var choosePhases = new System.Windows.Forms.Timer { Interval = 100 };
+        choosePhases.Tick += (_, _) =>
+        {
+            if (Form.ActiveForm is not ThemedDialog dialog ||
+                !dialog.Text.EndsWith("횡단보도 보행녹색", StringComparison.Ordinal)) return;
+            choosePhases.Stop();
+            var choices = Descendants(dialog).OfType<CheckBox>().ToArray();
+            choices[0].Checked = choices[2].Checked = true;
+            SaveVisibleForm(dialog, folder, "phase-pedestrian-select-phases");
+            typeof(Form).GetMethod("ProcessDialogKey", Private)!.Invoke(dialog, [Keys.Enter]);
+        };
+        choosePhases.Start();
+        Descendants(fullPhaseWindow).OfType<Button>().Single(button =>
+            button.Visible && button.AccessibleName?.StartsWith("SB 보행녹색 조사", StringComparison.Ordinal) == true).PerformClick();
+        var splitSaved = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(fullPhaseWindow, [false]) is true;
+        var splitResult = SignalFiles.Read(fullPhaseFile);
+        var selectedPhases = splitResult.Stages.Select((stage, index) => (stage, index))
+            .Where(item => item.stage.PedestrianCrossings?.Contains(sb) == true).Select(item => item.index);
+        check(splitSaved && selectedPhases.SequenceEqual(new[] { 0, 2 }) &&
+            splitResult.Approaches.Single(a => a.Direction == sb).RightTiming is { PedestrianGreenStart: 0, PedestrianGreenDuration: 43 },
+            "길이 없이 떨어진 1·3현시를 저장하고 두 녹색의 합 43초만 우회전에 적용");
+        fullPhaseWindow.Open(fullPhaseFile);
+        fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
+        Pump();
+        check(Descendants(fullPhaseWindow).OfType<Button>().Count(button =>
+                button.Visible && button.AccessibleName == "SB 보행녹색 1, 3현시 편집") == 2,
+            "재열기 후 선택한 두 현시 카드에만 보행 현시 지정 표시");
+
+        var threePath = Path.Combine(folder, "3지 보행 현시.khcm26");
+        SignalFiles.Write(threePath, four with
+        {
+            Name = "3지 보행 현시",
+            Approaches = four.Approaches.Where(approach => approach.Direction != wb).Select(approach =>
+                approach.Direction == sb ? approach with { CrosswalkSignalized = true } : approach).ToArray(),
+            Stages = four.Stages.Select(phase => phase with
+            {
+                Permissions = phase.Permissions.Where(permission => permission.Direction != wb).ToArray(),
+            }).ToArray(),
+        });
+        fullPhaseWindow.Open(threePath);
+        fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
+        Pump();
+        var threeStrip = (PhaseCardStrip)typeof(SignalWindow).GetField("phaseCards", Private)!.GetValue(fullPhaseWindow)!;
+        CheckPedestrianCardEdge(fullPhaseWindow, threeStrip, sb, 3, 0, folder, check);
+        var threeSaved = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(fullPhaseWindow, [false]) is true;
+        var three = SignalFiles.Read(threePath);
+        check(threeSaved && three.Approaches.Single(approach => approach.Direction == sb).PedestrianPhasesUnassigned &&
+            three.Stages.All(phase => phase.PedestrianCrossings?.Contains(sb) != true),
+            "3지의 마지막 보행현시를 끈 상태를 저장");
+    }
+
+    private static void CheckPedestrianCardEdge(SignalWindow window, PhaseCardStrip strip, SignalDirection direction,
+        int count, int edgePhase, string folder, Action<bool, string> check)
+    {
+        var target = Descendants(strip).OfType<TextBox>()
+            .Single(box => box.AccessibleName == $"{edgePhase + 1}현시 녹색 (초)").Parent!;
+        var diagram = (RectangleF)target.GetType().GetMethod("DiagramBounds", Private)!.Invoke(target, null)!;
+        var edges = (System.Collections.IEnumerable)typeof(SignalWindow).GetMethod("PhasePedestrianEdges", Private)!
+            .Invoke(window, [diagram, count > 4])!;
+        var edge = edges.Cast<object>().Single(item =>
+            (SignalDirection)item.GetType().GetProperty("Direction")!.GetValue(item)! == direction);
+        var point = Point.Round((PointF)edge.GetType().GetProperty("Center")!.GetValue(edge)!);
+        var inactiveInk = Color.FromArgb(0x46, 0x71, 0xAC);
+        var activeInk = SignalPlanSketch.PedestrianGuideInk;
+        bool HasInk(Color ink)
+        {
+            using var image = new Bitmap(target.Width, target.Height);
+            target.DrawToBitmap(image, target.ClientRectangle);
+            return Enumerable.Range(point.Y - 4, 9).Any(y =>
+                Enumerable.Range(point.X - 4, 9).Any(x =>
+                {
+                    var pixel = image.GetPixel(x, y);
+                    return Math.Abs(pixel.R - ink.R) + Math.Abs(pixel.G - ink.G) + Math.Abs(pixel.B - ink.B) < 110;
+                }));
+        }
+        void ClickEdge()
+        {
+            var mouse = new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0);
+            target.GetType().GetMethod("OnMouseDown", Private)!.Invoke(target, [mouse]);
+            target.GetType().GetMethod("OnMouseUp", Private)!.Invoke(target, [mouse]);
+            Pump();
+        }
+        var beforeEdge = HasInk(inactiveInk);
+        ClickEdge();
+        var activeEdge = HasInk(activeInk);
+        Save(window, folder, $"phase-pedestrian-edge-{count}");
+        ClickEdge();
+        check(beforeEdge && activeEdge && HasInk(inactiveInk),
+            $"{count}지에서 현시 카드의 횡단보도 선을 클릭해 보행 화살표로 전환하고 다시 클릭해 해제");
+    }
+
+    private static void CheckPanelWheelScroll(Action<bool, string> check)
+    {
+        using var form = new Form { ClientSize = new Size(440, 260) };
+        var panel = new Panel { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(650, 1200) };
+        var summary = new Label { Text = "분석 결과" };
+        var table = new DataGridView { ReadOnly = true, Height = 100, Top = 30, AllowUserToAddRows = false };
+        table.Columns.Add("result", "결과");
+        table.Rows.Add("통과");
+        panel.Controls.Add(summary);
+        panel.Controls.Add(table);
+        form.Controls.Add(panel);
+        form.Show();
+        Pump();
+        panel.AutoScrollPosition = new Point(25, 100);
+
+        using var wheel = new PanelWheelScroll();
+        var delta = new IntPtr(-120 << 16);
+        var message = Message.Create(table.Handle, 0x020A, delta, IntPtr.Zero);
+        var accepted = wheel.PreFilterMessage(ref message);
+        var deadline = Environment.TickCount64 + 500;
+        var expected = SystemInformation.MouseWheelScrollLines switch
+        {
+            < 0 => panel.ClientSize.Height,
+            var lines => panel.LogicalToDeviceUnits(16) * lines,
+        };
+        while (-panel.AutoScrollPosition.Y != 100 + expected && Environment.TickCount64 < deadline)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        check(accepted && panel.AutoScrollPosition == new Point(-25, -(100 + expected)),
+            "결과 표 위에서 휠 이동량에 Windows 설정을 적용하고 기존 가로 위치 유지");
+
+        var modifiedWheel = Message.Create(summary.Handle, 0x020A, new IntPtr(delta.ToInt64() | 0x0004), IntPtr.Zero);
+        check(!wheel.PreFilterMessage(ref modifiedWheel), "Shift+휠은 원래 컨트롤로 전달");
     }
 
     private static void CheckSaveConfirmation(AnalysisWindows windows, string source, string folder, Action<bool, string> check)
@@ -1613,7 +1838,7 @@ internal static class SignalPhaseCheck
             workspace.Size = new Size(1024, 740);
             var laneFields = Descendants(laneEdit).OfType<ReferenceField>().ToArray();
             Control LaneField(string label) => laneFields.Single(field => field.FullLabel == label).EditorControl;
-            var opposing = (TextBox)LaneField("대향진출로 차로 수 (차로)");
+            var opposing = (ComboBox)LaneField("대향진출로 차로 수 (차로)");
             var auxiliaryLength = (TextBox)LaneField("우회전 부가차로 길이 (m)");
             var channelized = (ToggleSwitch)LaneField("우회전 도류화");
             var islandLength = LaneField("교통섬 대기공간 길이 (m)");
@@ -1624,20 +1849,20 @@ internal static class SignalPhaseCheck
                 .Approaches.Single(a => a.Direction == SignalDirection.Southbound);
             laneGrid[2, 0].Value = "직";
             Pump();
-            check(opposing.Enabled && opposing.Text.Length == 0 && opposing.PlaceholderText == "1 (자동)" &&
+            check(opposing.Enabled && opposing.SelectedIndex == 0 && opposing.Text == "자동 (1)" &&
                 Southbound() is { OpposingLanes: 1, AutomaticOpposingLanes: true }, "새 분석 대향진출로 차로 수 자동 추정");
             plusLane.PerformClick();
             laneGrid[2, 1].Value = "직";
             Pump();
-            check(opposing.PlaceholderText == "2 (자동)" && Southbound().OpposingLanes == 2, "직진 차로를 추가하면 대향진출로 차로 수 갱신");
-            opposing.Text = "4";
+            check(opposing.Text == "자동 (2)" && Southbound().OpposingLanes == 2, "직진 차로를 추가하면 대향진출로 차로 수 갱신");
+            opposing.SelectedItem = "4";
             Pump();
-            check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 4 &&
-                Southbound() is { OpposingLanes: 4, AutomaticOpposingLanes: false }, "수동 대향진출 차로 수가 도면과 계산에 우선 적용");
-            opposing.Clear();
+            check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 4 && Equals(opposing.Items[0], "자동 (2)") &&
+                Southbound() is { OpposingLanes: 4, AutomaticOpposingLanes: false }, "직접 입력은 도면·계산에 적용하고 자동 선택지에는 도면 산정값 표시");
+            opposing.SelectedIndex = 0;
             Pump();
             check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 2 &&
-                Southbound() is { OpposingLanes: 2, AutomaticOpposingLanes: true }, "수동 차로 수를 지우면 자동 계산 복귀");
+                Southbound() is { OpposingLanes: 2, AutomaticOpposingLanes: true }, "자동 차로 수를 선택하면 도면 산정값으로 복귀");
             var exitDraft = Path.Combine(folder, "workspace-exit-lanes.khcm26");
             var modifiedSignal = (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!;
             SignalFiles.Write(exitDraft, modifiedSignal);

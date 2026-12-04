@@ -13,6 +13,7 @@ internal sealed partial class SignalWindow
     private static readonly string[] VehicleRows = ["승용차", "버스", "화물차"];
     private static readonly string[] MovementColumns = ["유턴", "좌회전", "직진", "우회전"];
     private const int RightVolumeMovement = 3;
+    private const string OpposingLanesLabel = "대향진출로 차로 수 (차로)";
 
     private readonly TabControl laneDirections = new() { Dock = DockStyle.Fill };
     private readonly TabControl trafficDirections = new() { Dock = DockStyle.Fill };
@@ -22,6 +23,31 @@ internal sealed partial class SignalWindow
     private LaneCountEditor? laneCountEditor;
     private readonly List<BoundField> boundFields = [];
     private bool syncingDirections, rebuildingDirectionTabs;
+
+    private sealed class OpposingLanesEditor : ComboBox
+    {
+        internal OpposingLanesEditor()
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList;
+            Items.Add("자동");
+            Items.AddRange(Enumerable.Range(1, 8).Select(count => (object)count.ToString()).ToArray());
+        }
+
+        internal string StoredValue => SelectedIndex > 0 ? (string)SelectedItem! : "";
+
+        internal void ShowValue(string value, int? estimated, int fallback)
+        {
+            var automatic = estimated is int count ? $"자동 ({count})" : $"자동 (기본 {fallback})";
+            if (!Equals(Items[0], automatic)) Items[0] = automatic;
+
+            // Imported files may contain a count outside the supported range. Keep it visible for correction.
+            const int extraIndex = 9;
+            if (Items.Count > extraIndex && !Equals(Items[extraIndex], value)) Items.RemoveAt(extraIndex);
+            var index = value.Length == 0 ? 0 : Items.IndexOf(value);
+            if (index < 0) index = Items.Add(value);
+            if (SelectedIndex != index) SelectedIndex = index;
+        }
+    }
 
     // A field of one approach, stored in a cell of one of the tables.
     private sealed record BoundField(Control Editor, ReferenceField Host, Func<SignalDirection, DataGridViewCell> Cell, bool LanePage, string Label,
@@ -63,7 +89,7 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "접근로 도로명", d => traffic[1, (int)d], lanePage: true);
         Bind(geometryFields, "접근 경사 (%)", d => traffic[7, (int)d], lanePage: true);
         Bind(geometryFields, "대향진출로 곡선반경 (m)", d => traffic[8, (int)d], lanePage: true);
-        Bind(geometryFields, "대향진출로 차로 수 (차로)", d => traffic[9, (int)d], lanePage: true, always: true);
+        Bind(geometryFields, OpposingLanesLabel, d => traffic[9, (int)d], lanePage: true, always: true);
         Bind(geometryFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true);
         Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 부가차로 초기대기 (대)", d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
@@ -82,7 +108,7 @@ internal sealed partial class SignalWindow
         Bind(crosswalkFields, "횡단보도 길이 (m)", d => rightTraffic[CrosswalkColumn, (int)d], lanePage: true, always: true);
         cardinalCrosswalkSwitch = hasCrosswalk;
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
-        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 차로 수가 공란이면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 우회전 도류화 표시는 평면도에 쓰입니다. " +
+        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 차로 수에서 자동을 선택하면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 우회전 도류화 표시는 평면도에 쓰입니다. " +
             "보행녹색은 특수 입력 ‘보행녹색 시작·지속시간’을 켜면 입력하고, 끄면 횡단보도 길이로 추정합니다. 시작은 1현시 시작부터의 경과 초입니다."));
         laneDirections.SelectedIndexChanged += (_, _) =>
         {
@@ -266,7 +292,8 @@ internal sealed partial class SignalWindow
         Func<SignalDirection, DataGridViewCell>? mirror = null, bool always = false, bool toggle = false)
     {
         var sample = cell(SignalDirection.Northbound);
-        Control editor = toggle ? new ToggleSwitch { Text = "사용", AutoSize = true } :
+        Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() :
+            toggle ? new ToggleSwitch { Text = "사용", AutoSize = true } :
             sample is DataGridViewComboBoxCell ? new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList } : new TextBox();
         var host = new ReferenceField(label, editor, boundFields.Count)
         {
@@ -285,6 +312,7 @@ internal sealed partial class SignalWindow
             var value = editor switch
             {
                 ToggleSwitch check => check.Checked ? Channelized : NotChannelized,
+                OpposingLanesEditor opposing => opposing.StoredValue,
                 ComboBox combo => combo.SelectedItem?.ToString() ?? "",
                 _ => editor.Text.Trim(),
             };
@@ -438,6 +466,8 @@ internal sealed partial class SignalWindow
                 var value = cell.Value?.ToString() ?? "";
                 if (field.Label == "횡단보도 길이 (m)") field.Editor.Enabled &= CrosswalkEnabled(cell);
                 if (field.Editor is ToggleSwitch check) check.Checked = value == Channelized;
+                else if (field.Editor is OpposingLanesEditor opposing)
+                    opposing.ShowValue(value, sketch.OppositeExitLaneCount(direction, includeOverride: false), 2);
                 else if (field.Editor is ComboBox combo && cell is DataGridViewComboBoxCell choices)
                 {
                     var items = choices.Items.Cast<object>().Select(item => item.ToString() ?? "").ToArray();
@@ -458,7 +488,6 @@ internal sealed partial class SignalWindow
                             PhaseTurn(row, 5 + (int)direction).HasFlag(SignalTurn.Right) && TryTime(row, 1, out var seconds) ? seconds : 0);
                         box.PlaceholderText = $"현시 {F(green)}";
                     }
-                    if (field.Label == "대향진출로 차로 수 (차로)") ShowAutomaticOpposingLanes(box, sketch, direction, 2);
                     if (field.Label == "우회전 부가차로 길이 (m)" && cell.ColumnIndex == 5)
                         box.PlaceholderText = RightLength(direction, DecelerationDrawingColumn) is > 0 and var legacy
                             ? $"{F(legacy)} (도면값)" : "";

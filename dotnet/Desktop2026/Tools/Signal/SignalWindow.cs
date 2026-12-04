@@ -769,7 +769,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var cells = new List<object> { "", F(stage.Green), F(stage.Yellow), F(stage.AllRed), F(stage.MinimumGreen) };
         cells.AddRange(Directions.Select(dir => SignalAnalysis.TurnName(stage.For(dir) & (SignalTurn.Left | SignalTurn.Through))));
         var index = phases.Rows.Add(cells.ToArray());
-        phases.Rows[index].Tag = stage.HighlightedConditionalRights;
+        phases.Rows[index].Tag = stage;
         var geometry = Geometry();
         foreach (var direction in Directions)
         {
@@ -870,9 +870,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         if (manual is < 1 or > 8) throw new InvalidDataException("대향진출로 차로 수를 1~8로 입력하거나 비워 두세요.");
         return manual;
     }
-
-    private static void ShowAutomaticOpposingLanes(TextBox box, SignalPlanSketch sketch, SignalDirection direction, int fallback) =>
-        box.PlaceholderText = sketch.OppositeExitLaneCount(direction) is int count ? $"{count} (자동)" : $"{fallback} (기본값)";
 
     private double UTurnAuxiliaryForSketch(SignalDirection direction)
     {
@@ -1040,6 +1037,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         }
         var total = draftStages.Sum(s => s.Green + s.Yellow + s.AllRed);
         valid &= double.IsFinite(total);
+        if (valid) RefreshSelectedPedestrianTimes(false);
         if (valid) MoveCrossingGreens(draftStages);
         if (valid) EstimateCrossingGreens(draftStages);
         // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
@@ -1157,6 +1155,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 Drawing = DrawingFor(direction),
                 CrosswalkMetres = RightLength(direction, CrosswalkColumn), CrosswalkSignalized = crosswalkSignalized,
                 SurveyedCrosswalkTiming = ReadSurveyedCrosswalk(rightRow),
+                PedestrianPhasesUnassigned = PedestrianPhasesAreUnassigned(rightRow),
                 Direction = direction, Name = Cell(row, 1), Lanes = approachLanes, Right = right, RightTiming = timing, DedicatedRightSignal = dedicated,
                 ProhibitRightOnRed = prohibitRightOnRed,
                 KhcsRightSignalGreen = dedicated && Cell(rightRow, KhcsRightGreenColumn).Length > 0 ? Value(rightRow, KhcsRightGreenColumn) : null,
@@ -1185,6 +1184,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         {
             Green = Value(row, 1), Yellow = Value(row, 2), AllRed = Value(row, 3), MinimumGreen = Value(row, 4),
             HighlightedConditionalRights = ReadConditionalRights(row, approaches),
+            PedestrianCrossings = ReadPhaseCrossings(row, false)?.Where(direction =>
+                approaches.Any(approach => approach.Direction == direction &&
+                    CrosswalkEnabled(rightTraffic[CrosswalkColumn, (int)direction]) && approach.CrosswalkSignalized != false)).ToArray(),
             Permissions = approaches.Select(a => new SignalPermission(a.Direction, PhaseTurn(row, 5 + (int)a.Direction)))
                 .Where(p => p.Turns != SignalTurn.None).ToArray(),
         }).ToArray();
@@ -1360,7 +1362,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightRow.Cells[RightBusColumn].Value = approach.Right.Buses;
                 rightRow.Cells[3].Value = approach.RightTiming is { PedestrianGreenDuration: > 0 } timing ? F(timing.PedestrianGreenStart) : "";
                 rightRow.Cells[4].Value = approach.RightTiming is { PedestrianGreenDuration: > 0 } plan ? F(plan.PedestrianGreenDuration) : "";
-                LoadSurveyedCrosswalk(rightRow, approach.SurveyedCrosswalkTiming);
+                LoadSurveyedCrosswalk(rightRow, approach.SurveyedCrosswalkTiming, approach.PedestrianPhasesUnassigned);
                 var auxiliary = approach.RightTiming?.Geometry?.AuxiliaryMetres ?? approach.RightTiming?.StorageMetres ?? 0;
                 var island = approach.RightTiming?.Geometry?.IslandMetres ?? 0;
                 rightRow.Cells[5].Value = auxiliary != 0 ? F(auxiliary) : "";

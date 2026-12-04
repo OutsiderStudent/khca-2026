@@ -73,6 +73,7 @@ internal sealed partial class SignalWindow
                 if (Convert.ToString(cell.Value) != text) cell.Value = text;
             }) { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
         phaseCards.ReadPedestrianGreens = () => PhasePedestrianGreens(false);
+        phaseCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, false);
         phaseCards.PhaseSelected += SelectPhase;
         phaseCards.AddRequested += () => Guard(AddPhase);
         phaseCards.RemoveRequested += index => Guard(() => RemovePhase(index));
@@ -188,7 +189,9 @@ internal sealed partial class SignalWindow
         var row = phases.Rows[index];
         var valid = TryTime(row, 1, out var green) && green is >= .1 and <= 600 && TryTime(row, 2, out var yellow) && yellow is >= 0 and <= 20 &&
             TryTime(row, 3, out var red) && red is >= 0 and <= 30 && TryTime(row, 4, out var minimum) && minimum >= 0 && minimum <= green;
-        return new($"{index + 1}현시", (graphics, box) => DrawPhaseArrows(graphics, box, row), valid);
+        return new($"{index + 1}현시", (graphics, box) =>
+            DrawPhaseCardDiagram(graphics, box, row.Index, five: false,
+                (canvas, vehicleBox) => DrawPhaseArrows(canvas, vehicleBox, row)), valid);
     }
 
     // Arrows of the permitted movements of a phase on a small cross, like the 2013 phase preview.
@@ -399,9 +402,10 @@ internal sealed partial class SignalWindow
             if (conditionalRight)
             {
                 var accessibleName = tile.AccessibleName;
-                var selected = (row.Tag as IReadOnlyList<SignalDirection> ?? []).ToList();
+                var stage = (SignalStage)row.Tag!;
+                var selected = (stage.HighlightedConditionalRights ?? []).ToList();
                 if (!selected.Remove(source)) selected.Add(source);
-                row.Tag = selected.Count == 0 ? null : selected.ToArray();
+                row.Tag = stage with { HighlightedConditionalRights = selected.Count == 0 ? null : selected.ToArray() };
                 Changed();
                 SetStatus($"{row.Index + 1}현시 · {Short(source)} 조건부 우회전 표시 {(highlightedRight ? "선택 해제" : "선택")}");
                 movementTable.Controls.Cast<Control>().FirstOrDefault(control => control.AccessibleName == accessibleName)?.Focus();
@@ -445,12 +449,12 @@ internal sealed partial class SignalWindow
         Cell(rightTraffic.Rows[(int)direction], RightModeColumn) is RedRight or RedRightWithoutCrosswalk;
 
     private bool ShowConditionalRight(DataGridViewRow row, SignalDirection direction) =>
-        row.Tag is IReadOnlyList<SignalDirection> selected && selected.Contains(direction) && !UsesDedicatedRight(direction) &&
+        row.Tag is SignalStage { HighlightedConditionalRights: { } selected } && selected.Contains(direction) && !UsesDedicatedRight(direction) &&
         (AllowsRightOnRed(direction) || PhaseTurn(row, 5 + (int)direction).HasFlag(SignalTurn.Through));
 
     private static IReadOnlyList<SignalDirection>? ReadConditionalRights(DataGridViewRow row, List<SignalApproach> approaches)
     {
-        if (row.Tag is not IReadOnlyList<SignalDirection> selected) return null;
+        if (row.Tag is not SignalStage { HighlightedConditionalRights: { } selected }) return null;
         var saved = approaches.Where(approach => selected.Contains(approach.Direction) &&
             approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))).Select(approach => approach.Direction).ToArray();
         return saved.Length == 0 ? null : saved;

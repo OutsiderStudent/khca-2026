@@ -57,6 +57,8 @@ public static partial class SignalFiles
 
     public static void WriteOfficial(string path, SignalInput input)
     {
+        if (input.Stages.SelectMany(stage => stage.PedestrianCrossings ?? []).GroupBy(direction => direction).Any(group => group.Count() > 1))
+            throw new InvalidDataException("여러 현시에 지정한 보행녹색을 보존하려면 .khcm26 형식으로 저장하세요.");
         if (input.FiveLegGeometry is not null)
         {
             WriteOfficialFiveLeg(path, input);

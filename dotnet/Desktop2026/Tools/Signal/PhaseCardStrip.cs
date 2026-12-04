@@ -43,8 +43,12 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private int dropAt = -1;
     private bool hasPedestrianGreens;
     private const int PedestrianRowHeight = 30;
+    private const int PedestrianDirectionWidth = 44;
+    private int pedestrianTextWidth;
+    private readonly ToolTip pedestrianHelp = new();
 
     internal Func<IReadOnlyList<PedestrianGreen>>? ReadPedestrianGreens { get; set; }
+    internal Func<int, RectangleF, Point, Action?>? PedestrianEdgeAt { get; set; }
     internal event Action? HeaderHeightChanged;
     internal int PreferredHeaderHeight => LogicalToDeviceUnits(HeaderHeight) + PedestrianHeight;
     private int PedestrianHeight => hasPedestrianGreens ? LogicalToDeviceUnits(PedestrianRowHeight + 6) : 0;
@@ -79,6 +83,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         cycleSummary.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText;
         cycleSummary.Disposed += (_, _) => cycleFont.Dispose();
         legend.Controls.Add(cycleSummary);
+        Disposed += (_, _) => pedestrianHelp.Dispose();
     }
 
     internal const int HeaderHeight = 240;
@@ -169,7 +174,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var captionX = LogicalToDeviceUnits(18);
             var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideOutline : SystemColors.WindowText;
             Glyphs.Draw(graphics, "walk", new RectangleF(1, pedestrianTop + 1, icon, icon), ink);
-            TextRenderer.DrawText(graphics, "보행녹색\n시작/지속 (초)", Font,
+            TextRenderer.DrawText(graphics, "보행녹색\n시작·지속 (초)", Font,
                 new Rectangle(captionX, pedestrianTop, Width - captionX, strip.PedestrianHeight),
                 SystemInformation.HighContrast ? SystemColors.WindowText : DesktopTheme.Text,
                 TextFormatFlags.Left | TextFormatFlags.NoPadding);
@@ -187,6 +192,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         var greens = (ReadPedestrianGreens?.Invoke() ?? []).ToLookup(green => green.Phase);
         var heightChanged = hasPedestrianGreens != (greens.Count > 0);
         hasPedestrianGreens = greens.Count > 0;
+        pedestrianTextWidth = greens.SelectMany(group => group)
+            .Select(green => TextRenderer.MeasureText(green.Text, Font).Width)
+            .DefaultIfEmpty(0).Max();
         SuspendLayout();
         var cards = Controls.OfType<Card>().ToList();
         while (cards.Count > wanted)
@@ -230,12 +238,17 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         var cards = Controls.OfType<Card>().ToArray();
         var gap = LogicalToDeviceUnits(8);
         var height = LogicalToDeviceUnits(CardHeight);
-        var addWidth = LogicalToDeviceUnits(56);
-        add.Size = new Size(addWidth, height);
+        var addWidth = LogicalToDeviceUnits(40);
+        add.Size = new Size(addWidth, height + PedestrianHeight);
         add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
         if (cards.Length == 0) return;
-        var minimum = LogicalToDeviceUnits(hasPedestrianGreens ? 246 : 100);
-        var maximum = LogicalToDeviceUnits(hasPedestrianGreens ? 270 : 180);
+        var minimum = LogicalToDeviceUnits(100);
+        if (hasPedestrianGreens)
+        {
+            // The remaining width covers the inset of the timing fields, the gap and the rounded button padding.
+            minimum = Math.Max(minimum, pedestrianTextWidth + LogicalToDeviceUnits(PedestrianDirectionWidth + 42));
+        }
+        var maximum = Math.Max(minimum, LogicalToDeviceUnits(146));
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
         width = Math.Clamp(width, minimum, maximum);
         foreach (var card in cards)
@@ -385,11 +398,13 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             {
                 pedestrianTime.Text = "";
                 pedestrianTime.AccessibleName = null;
+                strip.pedestrianHelp.SetToolTip(pedestrianTime, null);
                 return;
             }
             var entry = pedestrianGreens[pedestrianDirection.SelectedIndex];
             pedestrianTime.Text = entry.Text;
             pedestrianTime.AccessibleName = entry.AccessibleText + " 편집";
+            strip.pedestrianHelp.SetToolTip(pedestrianTime, entry.AccessibleText);
         }
 
         internal Card(PhaseCardStrip strip, int index)
@@ -469,7 +484,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             // Layout runs while the constructor adds the boxes.
             if (times.Any(box => box is null) || captions.Any(caption => caption is null)) return;
             // One box per time under the diagram, in the rows of the legend, behind a small lamp of its colour.
-            var pad = LogicalToDeviceUnits(12);
+            var pad = LogicalToDeviceUnits(9);
             var lamp = LogicalToDeviceUnits(12);
             for (var field = 0; field < times.Length; field++)
             {
@@ -479,12 +494,19 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 times[field].SetBounds(pad + lamp, top, Width - 2 * pad - lamp, height);
             }
             var timeBounds = TimeFrameBounds(times[0]);
-            var directionWidth = LogicalToDeviceUnits(56);
+            var directionWidth = LogicalToDeviceUnits(PedestrianDirectionWidth);
             var gap = LogicalToDeviceUnits(4);
             var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight + 3);
             pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, pedestrianDirection.PreferredHeight);
             pedestrianTime.SetBounds(timeBounds.Left + directionWidth + gap, topOfPedestrianRow,
                 Math.Max(1, timeBounds.Width - directionWidth - gap), pedestrianDirection.Height);
+        }
+
+        private RectangleF DiagramBounds()
+        {
+            var top = 7 + Font.Height;
+            var side = Math.Min(Width - 16, RowTop(this, 0) - top - LogicalToDeviceUnits(4));
+            return new RectangleF((Width - side) / 2f, top, side, side);
         }
 
         private Rectangle TimeFrameBounds(TextBox editor) =>
@@ -504,6 +526,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            Cursor = strip.PedestrianEdgeAt?.Invoke(Index, DiagramBounds(), e.Location) is not null ? Cursors.Hand : Cursors.Default;
             if (pressed is not { } start || e.Button != MouseButtons.Left) return;
             var size = SystemInformation.DragSize;
             if (Math.Abs(e.X - start.X) < size.Width && Math.Abs(e.Y - start.Y) < size.Height) return;
@@ -516,8 +539,10 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             base.OnMouseUp(e);
             if (pressed is null || e.Button != MouseButtons.Left) return;
             pressed = null;
+            var action = strip.PedestrianEdgeAt?.Invoke(Index, DiagramBounds(), e.Location);
             Focus();
             strip.PhaseSelected?.Invoke(Index);
+            action?.Invoke();
         }
 
         protected override void OnClick(EventArgs e)
@@ -574,8 +599,6 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var line = Font.Height + 1;
             TextRenderer.DrawText(graphics, data.Title, bold, new Rectangle(4, 4, Width - 8, line),
                 picked && !contrast ? Color.FromArgb(0x4B, 0x2F, 0xB8) : ink, flags);
-            var diagramTop = 6 + line;
-            var diagramHeight = RowTop(this, 0) - diagramTop - LogicalToDeviceUnits(4);
             for (var field = 0; field < times.Length; field++)
             {
                 if (!times[field].Visible) continue;
@@ -597,11 +620,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 graphics.DrawLine(rule, bounds.Left, y, bounds.Right - 1, y);
                 graphics.SmoothingMode = smoothing;
             }
-            if (diagramHeight > 12 && data.Diagram is { } diagram)
-            {
-                var side = Math.Min(Width - 16, diagramHeight);
-                diagram(graphics, new RectangleF((Width - side) / 2f, diagramTop, side, side));
-            }
+            var diagramBounds = DiagramBounds();
+            if (diagramBounds.Height > 12) data.Diagram?.Invoke(graphics, diagramBounds);
             if (Focused && ShowFocusCues)
                 ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(ClientRectangle, -4, -4));
         }

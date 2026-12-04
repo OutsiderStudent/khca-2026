@@ -80,6 +80,8 @@ public sealed record SignalApproach
     public bool? CrosswalkSignalized { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SignalCrosswalkTiming? SurveyedCrosswalkTiming { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PedestrianPhasesUnassigned { get; init; }
     public SignalVolume Volume(SignalTurn movement) => movement switch
     {
         SignalTurn.Left => Left, SignalTurn.Through => Through, SignalTurn.Right => Right, SignalTurn.UTurn => UTurn,
@@ -110,6 +112,8 @@ public sealed record SignalStage
     // Conditional turns highlighted in the plan. Protected signal permissions are stored separately.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SignalDirection>? HighlightedConditionalRights { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SignalDirection>? PedestrianCrossings { get; init; }
     internal bool HasBranchWindows => ThroughLeftWindow is not null || ThroughRightWindow is not null ||
         AdditionalThroughLeftWindows is { Count: > 0 } || AdditionalThroughRightWindows is { Count: > 0 } ||
         ConcurrentLeftWindows is not null || ConcurrentRightWindows is not null;
