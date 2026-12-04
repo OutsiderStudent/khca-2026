@@ -28,6 +28,7 @@ internal sealed partial class SignalWindow
         AccessibleDescription = "켜면 좌회전 칸을 눌러 비보호/보호 좌회전을 바꿉니다." };
 
     private int SelectedPhase => phases.CurrentRow?.Index ?? (phases.Rows.Count > 0 ? 0 : -1);
+    private DataGridViewRow? SelectedPhaseRow => SelectedPhase is >= 0 and var index ? phases.Rows[index] : null;
 
     private static readonly Dictionary<SignalDirection, PointF> FromSide = new()
     {

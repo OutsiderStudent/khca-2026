@@ -277,6 +277,7 @@ internal static class SignalDrawingRender
             var ink = (DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight).ToArgb();
             if (!GuideAtMiddle(color => color.ToArgb() == ink))
                 throw new InvalidOperationException($"{size.Width}px 교통량 우회전 유도선이 도류화 차로 중앙에 없습니다.");
+            bitmap.Save(Path.Combine(folder, $"plan-channelized-right-traffic-{size.Width}.png"));
         }
     }
 

@@ -467,10 +467,13 @@ internal sealed class SignalPlanSketch : Control
         var source = Array.FindIndex(legs, leg => leg.Direction == movement.Origin);
         if (source < 0 || GuideCurve(source, movement.Turn, outward, slipLanes, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
             return;
-        var width = Math.Max(DesktopTheme.Px(this, 3), legs[source].Arm.LaneWidth * .23f);
+        var laneWidth = legs[source].Arm.LaneWidth;
+        var inSlipLane = slipLanes.Values.Any(lane => lane.Curve == curve);
+        var width = Math.Max(inSlipLane ? 1.2f : DesktopTheme.Px(this, 3), laneWidth * .23f);
+        var border = inSlipLane ? Math.Max(1, laneWidth * .12f) : DesktopTheme.Px(this, 2);
         var edge = DesktopTheme.CustomColors ? Color.White : SystemColors.Window;
         var ink = DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight;
-        using var outline = new Pen(edge, width + DesktopTheme.Px(this, 2)) { StartCap = LineCap.Round };
+        using var outline = new Pen(edge, width + border) { StartCap = LineCap.Round };
         using var arrow = new Pen(ink, width) { StartCap = LineCap.Round };
         graphics.DrawBeziers(outline, curve);
         graphics.DrawBeziers(arrow, curve);
@@ -482,15 +485,15 @@ internal sealed class SignalPlanSketch : Control
         if (tangent <= 0) return;
         dx /= tangent;
         dy /= tangent;
-        var length = Math.Max(DesktopTheme.Px(this, 17), width * 4.5f);
-        var half = Math.Max(DesktopTheme.Px(this, 7), width * 1.8f);
-        var tipInset = Math.Min(width, DesktopTheme.Px(this, 3));
+        var length = inSlipLane ? laneWidth * .9f : Math.Max(DesktopTheme.Px(this, 17), width * 4.5f);
+        var half = inSlipLane ? laneWidth * .34f : Math.Max(DesktopTheme.Px(this, 7), width * 1.8f);
+        var tipInset = inSlipLane ? 0 : Math.Min(width, DesktopTheme.Px(this, 3));
         tip = new PointF(tip.X + dx * tipInset, tip.Y + dy * tipInset);
         var shoulder = new PointF(tip.X - dx * length, tip.Y - dy * length);
         PointF[] head = [tip, new(shoulder.X - dy * half, shoulder.Y + dx * half),
             new(shoulder.X + dy * half, shoulder.Y - dx * half)];
         using var fill = new SolidBrush(ink);
-        using var rim = new Pen(edge, DesktopTheme.Px(this, 2)) { LineJoin = LineJoin.Round };
+        using var rim = new Pen(edge, border) { LineJoin = LineJoin.Round };
         graphics.DrawPolygon(rim, head);
         graphics.FillPolygon(fill, head);
     }
