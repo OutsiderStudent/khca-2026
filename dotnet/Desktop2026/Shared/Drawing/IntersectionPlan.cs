@@ -20,6 +20,8 @@ internal sealed class IntersectionPlan : Control
     private readonly SignalPlanSketch sketch;
 
     internal event Action<Approach>? ApproachSelected;
+    internal event Action<Approach>? LanePlanSelected;
+    internal event Action<Approach?>? MissingApproachChanged;
     internal Func<Approach?>? ActiveApproach { get; set; }
     // Lane plan of an approach (UnsignalizedWindow.LaneLabels order) and the road options; null = 공용.
     internal Func<Approach, LanePlan>? LanePlanOf { get; set; }
@@ -40,9 +42,23 @@ internal sealed class IntersectionPlan : Control
             SelectedApproach = direction => ActiveApproach?.Invoke() == Of(direction),
         };
         sketch.ApproachSelected += direction => ApproachSelected?.Invoke(Of(direction));
-        // A lane click also opens its approach: the lane plan is set per approach.
-        sketch.LaneSelected += (direction, _) => ApproachSelected?.Invoke(Of(direction));
+        sketch.LaneSelected += (direction, _) =>
+        {
+            var approach = Of(direction);
+            ApproachSelected?.Invoke(approach);
+            LanePlanSelected?.Invoke(approach);
+        };
         Controls.Add(sketch);
+    }
+
+    internal void EnableEditing()
+    {
+        sketch.Caption = "차로 클릭 · 차로 구성 / 접근로 우클릭 · 3지 전환";
+        sketch.AccessibleName = "접근로 도면. 차로를 눌러 차로 구성을 선택하고 접근로를 오른쪽 버튼으로 눌러 3지로 전환합니다.";
+        sketch.ApproachCanRemove = _ => missing() is null;
+        sketch.ApproachRemoveLabel = name => $"{name.Split(' ')[0]} 접근로 숨기기 (3지)";
+        sketch.ApproachRemoveRequested += direction => MissingApproachChanged?.Invoke(Of(direction));
+        sketch.MissingApproachRestoreRequested += _ => MissingApproachChanged?.Invoke(null);
     }
 
     protected override void OnInvalidated(InvalidateEventArgs e)
