@@ -1137,16 +1137,16 @@ internal static class SignalPhaseCheck
             var choices = Descendants(dialog).OfType<CheckBox>().ToArray();
             choices[0].Checked = choices[2].Checked = true;
             SaveVisibleForm(dialog, folder, "phase-pedestrian-select-phases");
-            Descendants(dialog).OfType<Button>().Single(button => button.Text == "선택 현시 적용").PerformClick();
+            typeof(Form).GetMethod("ProcessDialogKey", Private)!.Invoke(dialog, [Keys.Enter]);
         };
         choosePhases.Start();
         Descendants(fullPhaseWindow).OfType<Button>().Single(button =>
             button.Visible && button.AccessibleName?.StartsWith("SB 보행녹색 조사", StringComparison.Ordinal) == true).PerformClick();
         var splitSaved = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(fullPhaseWindow, [false]) is true;
         var splitResult = SignalFiles.Read(fullPhaseFile);
-        var selected = splitResult.Stages.Select((stage, index) => (stage, index))
+        var selectedPhases = splitResult.Stages.Select((stage, index) => (stage, index))
             .Where(item => item.stage.PedestrianCrossings?.Contains(sb) == true).Select(item => item.index);
-        check(splitSaved && selected.SequenceEqual(new[] { 0, 2 }) &&
+        check(splitSaved && selectedPhases.SequenceEqual(new[] { 0, 2 }) &&
             splitResult.Approaches.Single(a => a.Direction == sb).RightTiming is { PedestrianGreenStart: 0, PedestrianGreenDuration: 43 },
             "길이 없이 떨어진 1·3현시를 저장하고 두 녹색의 합 43초만 우회전에 적용");
         fullPhaseWindow.Open(fullPhaseFile);
