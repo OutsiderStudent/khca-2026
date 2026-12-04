@@ -92,7 +92,7 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, OpposingLanesLabel, d => traffic[9, (int)d], lanePage: true, always: true);
         Bind(geometryFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true);
         Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "우회전 부가차로 초기대기 (대)", d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
+        Bind(geometryFields, AuxiliaryQueueLabel, d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
         var islandFields = FieldPair(geometryFields);
         Bind(islandFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
         Bind(islandFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
@@ -473,7 +473,14 @@ internal sealed partial class SignalWindow
                 if (field.Label.StartsWith("유턴 보행녹색", StringComparison.Ordinal))
                     shown &= crossing.Tag is not false;
                 if (field.Label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
-                if (lanePage && cell.OwningRow?.DataGridView == rightTraffic && cell.ColumnIndex == RightAuxiliaryQueueColumn)
+                if (lanePage && cell.OwningRow?.DataGridView == rightTraffic)
+                {
+                    if (cell.ColumnIndex == RightAuxiliaryWidthColumn) shown &= !cell.ReadOnly;
+                    if (cell.ColumnIndex == RightIslandColumn)
+                        shown &= !cell.ReadOnly && (ChannelizedForSketch(direction) || Cell(cell.OwningRow, RightIslandColumn).Length > 0);
+                    if (cell.ColumnIndex == RightAuxiliaryQueueColumn) shown &= ShowDetailedQueues && !cell.ReadOnly;
+                }
+                if (cell.OwningRow?.DataGridView == uTurnTraffic && cell.ColumnIndex is 4 or 5 or UTurnZoneColumn or UTurnAuxColumn)
                     shown &= !cell.ReadOnly;
                 field.Host.Visible = shown;
                 field.Editor.Enabled = !cell.ReadOnly && CanEditSignalField(field.Label, RightLength(direction, CrosswalkColumn));
