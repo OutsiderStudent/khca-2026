@@ -67,7 +67,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly ToolStripMenuItem pedestrianMinimum = new("보행 최소녹색 확보 (횡단보도 길이 기준)") { CheckOnClick = true, Checked = true,
         ToolTipText = "끄면 횡단보도 보행시간을 무시하고 최적화합니다. 이때 결과와 분석지에 보행시간 부족이 표시됩니다." };
     private readonly ToolStripMenuItem optimizeDelay = new("지체 최소화");
-    private readonly ToolStripButton exportKhcs = new("KHCS 파일로 변환하기");
+    private readonly ToolStripButton exportKhcs = new(Program.ConvertKhcsCommand);
     private SignalInput? fiveLegTemplate;
     private HashSet<SignalDirection> legacyBusApproaches = [];
     private (string? A, string? B, string? C) legacyCrossRoads;
@@ -146,7 +146,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (input.AnalysisPeriod != SignalAnalysis.DefaultAnalysisPeriod) omitted.Add($"분석기간 {F(input.AnalysisPeriod)}시간 (KHCS 파일에는 항목이 없어 0.25시간으로 읽힙니다)");
             if (omitted.Count > 0 && AppMessage.Show(this,
                 $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
-                "KHCS 파일 내보내기", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
+                Program.ConvertKhcsCommand, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
                 != DialogResult.Yes) return;
             var exchangeInput = hasGuidePaths
                 ? input with { FiveLegGeometry = input.FiveLegGeometry! with { GuidePaths = null } } : input;

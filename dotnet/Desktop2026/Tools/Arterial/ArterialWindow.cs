@@ -96,13 +96,13 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
         Add("저장", Save);
-        Add("KHCS 내보내기", () =>
+        Add(Program.ConvertKhcsCommand, () =>
         {
             Program.ExportKhcs(this, path, file =>
             {
                 var input = ReadInput();
                 ArterialFiles.WriteOfficial(file, input);
-                var notices = new List<string> { "KHCS 파일 내보내기 완료" };
+                var notices = new List<string> { "KHCS 파일 변환 완료" };
                 if (input.Direction != ArterialFiles.OfficialDirection(input.Direction))
                     notices.Add("사용자 지정 진행 방향을 KHCS 기본값인 시점 → 종점으로 내보냈습니다.");
                 if (input.Samples.Any(sample => sample.TravelSpeed > 0)) notices.Add("조사 속도를 등가 통행시간으로 저장했습니다.");

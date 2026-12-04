@@ -59,7 +59,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
         Add("저장", Save);
-        Add("KHCS 파일 내보내기", ExportKhcs);
+        Add(Program.ConvertKhcsCommand, ExportKhcs);
         toolbar.Items.Add(calculate);
         Add("편람 예제 1~6", () => LoadInput(TransitExamples.Load()));
         var strip = new StatusStrip();
@@ -392,7 +392,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
     private void ExportKhcs()
     {
         if (Program.ExportKhcs(this, path, destination => TransitFiles.WriteOfficial(destination, ReadInput())))
-            status.Text = "KHCS 파일 내보내기 완료";
+            status.Text = "KHCS 파일 변환 완료";
     }
 
     private void Guard(Action action)

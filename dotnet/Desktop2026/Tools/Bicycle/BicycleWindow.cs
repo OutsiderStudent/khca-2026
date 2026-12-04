@@ -87,13 +87,13 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         AddCommand("새 분석", () => LoadInput(new()));
         AddCommand("파일 열기", () => Open());
         AddCommand("저장", Save);
-        AddCommand("KHCS 내보내기", () =>
+        AddCommand(Program.ConvertKhcsCommand, () =>
         {
             var input = ReadInput();
             if (Program.ExportKhcs(this, path, file => BicycleFiles.WriteOfficial(file, input)))
                 status.Text = input.Mode == BicycleMode.Urban && input.Signals.Count == 0
                     ? "KHCS 저장 완료 · 베타 분석에는 신호교차로 1개 이상이 필요합니다."
-                    : "KHCS 파일 내보내기 완료";
+                    : "KHCS 파일 변환 완료";
         });
         toolbar.Items.Add(calculate);
         var examples = new ToolStripDropDownButton("편람 예제");

@@ -52,7 +52,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         Command("새 분석", () => LoadInput(DiamondExamples.Blank()));
         Command("파일 열기", () => Open());
         Command("저장", Save);
-        Command("KHCS 파일 내보내기", ExportKhcs);
+        Command(Program.ConvertKhcsCommand, ExportKhcs);
         Command("차로군 갱신", RefreshTimings);
         toolbar.Items.Add(calculate);
         var examples = new ToolStripDropDownButton("편람 예제");
@@ -449,11 +449,11 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         var useBetaPrecision = changes.Count > 0;
         if (useBetaPrecision && AppMessage.Show(this,
                 $"KHCS 베타에 맞춰 다음 항목의 소수 자릿수를 줄여 내보낼까요?\n{string.Join(", ", changes)}\n원래 입력은 .khcm26 프로젝트로 저장할 수 있습니다.",
-                "KHCS 파일 내보내기", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+                Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
             return;
         if (Program.ExportKhcs(this, path, destination => DiamondFiles.WriteOfficial(destination, input, useBetaPrecision)))
         {
-            var message = useBetaPrecision ? "베타 입력 정밀도로 KHCS 파일 내보내기 완료" : "KHCS 파일 내보내기 완료";
+            var message = useBetaPrecision ? "베타 입력 정밀도로 KHCS 파일 변환 완료" : "KHCS 파일 변환 완료";
             if (input.OriginDestinationDemand is not null)
                 message += " · 기종점 교통량을 회전교통량으로 변환했습니다.";
             status.Text = DiamondFiles.KhcsTrimsMetadata(input)

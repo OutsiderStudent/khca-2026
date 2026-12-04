@@ -137,7 +137,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         Button("새 분석", () => LoadInput(RoundaboutExamples.Blank()));
         Button("파일 열기", () => Open());
         Button("저장", Save);
-        Button("KHCS 파일 내보내기", ExportKhcs);
+        Button(Program.ConvertKhcsCommand, ExportKhcs);
         toolbar.Items.Add(run);
         var examples = new ToolStripDropDownButton("편람 예제");
         examples.DropDownItems.Add("예제 1", null, (_, _) => Guard(() => { LoadInput(RoundaboutExamples.Load(1)); Run(); }));
@@ -382,7 +382,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         if (Program.ExportKhcs(this, path, destination => RoundaboutFiles.WriteOfficial(destination, input)))
         {
             var notice = RoundaboutFiles.KhcsNameNotice(input);
-            status.Text = notice is null ? "KHCS 파일 내보내기 완료" : $"KHCS 파일 내보내기 완료 · {notice}";
+            status.Text = notice is null ? "KHCS 파일 변환 완료" : $"KHCS 파일 변환 완료 · {notice}";
         }
     }
 

@@ -94,10 +94,10 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
             Button("파일 열기", () => Open()), Button("저장", () => Save()), Button("다른 이름으로 저장", () => Save(true)),
-            Button("KHCS 내보내기", () => Guard(() =>
+            Button(Program.ConvertKhcsCommand, () => Guard(() =>
             {
                 if (Program.ExportKhcs(this, path, file => HighwayFiles.WriteOfficial(file, ReadInput())))
-                    UpdateTitle("KHCS 파일 내보내기 완료");
+                    UpdateTitle("KHCS 파일 변환 완료");
             })),
             new ToolStripSeparator(), examples, calculate, export]);
         export.Click += (_, _) => Export();
