@@ -33,6 +33,7 @@ internal static class SignalPhaseCheck
         {
             var windows = new AnalysisWindows();
             CheckInitialToolChoice(folder, Check);
+            CheckSaveConfirmation(windows, cardinalFile, folder, Check);
             CheckOpposingLeftArrows(folder, Check);
             using (var guideWindow = new SignalWindow(windows, null))
             {
@@ -906,6 +907,58 @@ internal static class SignalPhaseCheck
             legendBounds.Right <= cardBounds.Left && legendBounds.Contains(cycle.RectangleToScreen(cycle.ClientRectangle)) &&
             cycle.Bottom < DesktopTheme.Px(cards, 100),
             $"주기 {seconds:0.#}초가 현시 카드 왼쪽 범례 위에 표시");
+    }
+
+    private static void CheckSaveConfirmation(AnalysisWindows windows, string source, string folder, Action<bool, string> check)
+    {
+        const string name = "저장 확인 검증";
+        var file = Path.Combine(folder, name + ".khcm26");
+        SignalFiles.Write(file, SignalFiles.ReadForAnalysis(source) with { Name = name });
+        using var window = new SignalWindow(windows, null) { StartPosition = FormStartPosition.Manual, Location = Point.Empty };
+        window.Show();
+        window.Open(file);
+        var surveyor = (TextBox)typeof(SignalWindow).GetField("surveyor", Private)!.GetValue(window)!;
+        var confirmLeave = typeof(SignalWindow).GetMethod("ConfirmLeave", Private)!;
+        var automatic = AppMessage.Automatic;
+
+        try
+        {
+            foreach (var ownerWidth in new[] { 1280, 800 })
+            {
+                window.Size = new Size(ownerWidth, 740);
+                var changed = $"조사자 {ownerWidth}";
+                surveyor.Text = changed;
+                AppMessage.Automatic = (text, buttons) =>
+                {
+                    if (buttons != MessageBoxButtons.YesNoCancel)
+                    {
+                        check(false, text);
+                        return DialogResult.Cancel;
+                    }
+
+                    using var dialog = new AppMessage.MessageDialog(text, Program.ProductName, buttons,
+                        MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+                    dialog.Shown += (_, _) =>
+                    {
+                        var choices = Descendants(dialog).OfType<Button>().OrderBy(button => button.PointToScreen(Point.Empty).X).ToArray();
+                        var yes = choices.FirstOrDefault(button => button.DialogResult == DialogResult.Yes);
+                        check(choices.Select(button => button.Text).SequenceEqual(["예", "아니요", "취소"]) &&
+                            choices.All(button => button.Visible && button.Enabled &&
+                                button.Parent!.RectangleToScreen(button.Parent.ClientRectangle)
+                                    .Contains(button.RectangleToScreen(button.ClientRectangle))) &&
+                            yes == dialog.AcceptButton && dialog.CancelButton is Button { DialogResult: DialogResult.Cancel },
+                            $"{ownerWidth}px 창의 저장 확인에서 예·아니요·취소가 모두 표시되고 기본 응답은 예");
+                        Save(dialog, folder, $"save-confirmation-{ownerWidth}");
+                        if (yes is null) dialog.Close();
+                        else yes.PerformClick();
+                    };
+                    return dialog.ShowDialog(window);
+                };
+                check(confirmLeave.Invoke(window, null) is true && SignalFiles.Read(file).Surveyor == changed,
+                    $"{ownerWidth}px 창의 저장 확인에서 예를 누르면 수정한 값이 파일에 저장");
+            }
+        }
+        finally { AppMessage.Automatic = automatic; }
     }
 
     private static void CheckFiveTrafficGuide(SignalWindow window, TabControl tabs, SignalFiveLegGeometry geometry,

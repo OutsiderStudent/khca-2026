@@ -88,8 +88,8 @@ internal class ThemedDialog : Form
         Body.Padding = new Padding(Inset, 4, Inset, 8);
         Body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         footer.Padding = new Padding(Inset, 8, Inset, 18);
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         footer.Controls.Add(LeftButtons, 0, 0);
         footer.Controls.Add(Buttons, 1, 0);
         // Docking runs from the back: header first (top), then the buttons (bottom), then the body.
@@ -149,6 +149,8 @@ internal class ThemedDialog : Form
     // Fits the window to its body for the given client width.
     protected void FitHeight(int width)
     {
+        var buttonWidth = LeftButtons.PreferredSize.Width + Buttons.PreferredSize.Width;
+        width = Math.Max(width, buttonWidth + footer.Padding.Horizontal + Padding.Horizontal);
         var bodyWidth = width - Padding.Horizontal;
         var bodyHeight = Body.GetPreferredSize(new Size(bodyWidth, 0)).Height;
         var buttonsHeight = footer.GetPreferredSize(new Size(bodyWidth, 0)).Height;
