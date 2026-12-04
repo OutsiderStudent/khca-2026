@@ -223,6 +223,7 @@ internal sealed partial class SignalWindow
 
     private Action? PhasePedestrianEdgeAt(int index, RectangleF box, Point position, bool five)
     {
+        if (!box.Contains(position)) return null;
         var windows = PhaseWindows(five);
         if (index < 0 || index >= windows.Length) return null;
         var edge = PhasePedestrianEdges(box, five).OrderBy(item => item.Distance(position)).FirstOrDefault();

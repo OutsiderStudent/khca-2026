@@ -1075,6 +1075,39 @@ internal static class SignalPhaseCheck
                 Descendants(reopenedStrip).OfType<Button>().Any(button =>
                     button.AccessibleName?.Contains("조사", StringComparison.Ordinal) == true),
                 $"{count}지에서 현시 카드 조사값 편집·저장·재열기");
+
+            var edgePhase = count == 4 ? 1 : 0;
+            var target = Descendants(reopenedStrip).OfType<TextBox>()
+                .Single(box => box.AccessibleName == $"{edgePhase + 1}현시 녹색 (초)").Parent!;
+            var diagram = (RectangleF)target.GetType().GetMethod("DiagramBounds", Private)!.Invoke(target, null)!;
+            var edges = (System.Collections.IEnumerable)typeof(SignalWindow).GetMethod("PhasePedestrianEdges", Private)!
+                .Invoke(window, [diagram, count != 4])!;
+            var edge = edges.Cast<object>().Single(item =>
+                (SignalDirection)item.GetType().GetProperty("Direction")!.GetValue(item)! == sb);
+            var point = Point.Round((PointF)edge.GetType().GetProperty("Center")!.GetValue(edge)!);
+            var inactiveInk = Color.FromArgb(0x46, 0x71, 0xAC).ToArgb();
+            var activeInk = SignalPlanSketch.PedestrianGuideInk.ToArgb();
+            bool HasInk(int ink)
+            {
+                using var image = new Bitmap(target.Width, target.Height);
+                target.DrawToBitmap(image, target.ClientRectangle);
+                return Enumerable.Range(point.Y - 4, 9).Any(y =>
+                    Enumerable.Range(point.X - 4, 9).Any(x => image.GetPixel(x, y).ToArgb() == ink));
+            }
+            void ClickEdge()
+            {
+                var mouse = new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0);
+                target.GetType().GetMethod("OnMouseDown", Private)!.Invoke(target, [mouse]);
+                target.GetType().GetMethod("OnMouseUp", Private)!.Invoke(target, [mouse]);
+                Pump();
+            }
+            var beforeEdge = HasInk(inactiveInk);
+            ClickEdge();
+            var activeEdge = HasInk(activeInk);
+            Save(window, folder, $"phase-pedestrian-edge-{count}");
+            ClickEdge();
+            check(beforeEdge && activeEdge && HasInk(inactiveInk),
+                $"{count}지에서 현시 카드의 횡단보도 선을 클릭해 보행 화살표로 전환하고 다시 클릭해 해제");
         }
 
         var fullPhaseFile = Path.Combine(folder, "횡단보도 길이 없이 보행현시 입력.khcm26");
