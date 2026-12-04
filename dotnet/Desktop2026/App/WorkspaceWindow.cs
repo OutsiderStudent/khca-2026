@@ -114,7 +114,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
         ClientSize = new Size(Math.Min(1440, workArea.Width - 24), Math.Min(900, workArea.Height - 54));
-        MinimumSize = new Size(900, 640);
+        MinimumSize = new Size(1024, 680);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
 

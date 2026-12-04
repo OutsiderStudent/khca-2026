@@ -6,6 +6,8 @@ internal sealed class ToggleSwitch : CheckBox
     private const TextFormatFlags CaptionFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
         TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
 
+    internal int CaptionInset => DesktopTheme.Px(this, 44);
+
     internal ToggleSwitch()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
@@ -15,7 +17,7 @@ internal sealed class ToggleSwitch : CheckBox
     public override Size GetPreferredSize(Size proposedSize)
     {
         var caption = TextRenderer.MeasureText(Text, Font, Size.Empty, CaptionFlags);
-        return new Size(DesktopTheme.Px(this, 44) + caption.Width, Math.Max(caption.Height, DesktopTheme.Px(this, 22)));
+        return new Size(CaptionInset + caption.Width, Math.Max(caption.Height, DesktopTheme.Px(this, 22)));
     }
 
     protected override void OnCheckedChanged(EventArgs e)
@@ -44,7 +46,7 @@ internal sealed class ToggleSwitch : CheckBox
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         e.Graphics.FillEllipse(thumb, x, track.Top + inset, diameter, diameter);
 
-        var caption = Rectangle.FromLTRB(DesktopTheme.Px(this, 44), 0, Width, Height);
+        var caption = Rectangle.FromLTRB(CaptionInset, 0, Width, Height);
         var ink = Enabled ? (custom ? DesktopTheme.Text : SystemColors.WindowText) : SystemColors.GrayText;
         TextRenderer.DrawText(e.Graphics, Text, Font, caption, ink, CaptionFlags);
         if (Focused && ShowFocusCues)

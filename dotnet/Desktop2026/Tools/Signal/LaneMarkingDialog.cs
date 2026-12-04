@@ -12,7 +12,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly string approach;
     private readonly int count;
     private readonly bool batch;
-    private readonly SignalTurn[] choices;
+    private SignalTurn[] choices;
+    private readonly Func<int, SignalTurn[]>? choicesForLane;
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
     private readonly string? instructions;
@@ -25,7 +26,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     internal int Lane { get; private set; }
 
     internal LaneMarkingDialog(string approach, int count, int start, bool batch, SignalTurn[] choices,
-        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, bool includeReset = true, string? instructions = null)
+        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, bool includeReset = true, string? instructions = null,
+        Func<int, SignalTurn[]>? choicesForLane = null)
         : base(batch ? "노면표시 일괄 수정" : "차로 노면표시")
     {
         this.approach = approach;
@@ -33,6 +35,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         this.batch = batch;
         this.choices = includeReset ? [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None] : choices;
         this.instructions = instructions;
+        this.choicesForLane = choicesForLane;
         this.current = current;
         this.apply = apply;
         Lane = Math.Clamp(start, 0, Math.Max(0, count - 1));
@@ -40,12 +43,6 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         Body.Controls.Add(heading);
         Body.Controls.Add(progress);
         Body.Controls.Add(tiles);
-        for (var i = 0; i < this.choices.Length; i++)
-        {
-            var tile = new Tile(this.choices[i], i + 1);
-            tile.Click += (_, _) => Pick(tile.Turns);
-            tiles.Controls.Add(tile);
-        }
         var close = DialogButton("닫기", DialogResult.Cancel);
         Buttons.Controls.Add(close);
         CancelButton = close;
@@ -83,6 +80,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     // Sets the marking of the current lane; in batch mode goes on to the next lane, after the last one closes.
     internal void Pick(SignalTurn turns)
     {
+        if (!choices.Contains(turns)) return;
         apply(Lane, turns);
         if (batch && Lane < count - 1)
         {
@@ -102,6 +100,19 @@ internal sealed class LaneMarkingDialog : ThemedDialog
 
     private void ShowLane(bool focus)
     {
+        if (choicesForLane is not null) choices = choicesForLane(Lane);
+        if (tiles.Controls.Count == 0 || choicesForLane is not null)
+        {
+            tiles.SuspendLayout();
+            foreach (var oldTile in tiles.Controls.Cast<Control>().ToArray()) oldTile.Dispose();
+            for (var i = 0; i < choices.Length; i++)
+            {
+                var tile = new Tile(choices[i], i + 1);
+                tile.Click += (_, _) => Pick(tile.Turns);
+                tiles.Controls.Add(tile);
+            }
+            tiles.ResumeLayout();
+        }
         heading.Text = $"{approach} 접근로 · {Lane + 1}차로 노면표시";
         var shortcuts = choices.Length switch { 10 => "\n숫자 키 1~9, 0으로도 고를 수 있습니다.", 1 => "\n숫자 키 1로도 고를 수 있습니다.",
             _ => $"\n숫자 키 1~{choices.Length}로도 고를 수 있습니다." };

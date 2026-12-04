@@ -8,6 +8,10 @@ internal static class SpecialInputCard
         if (!stacked) guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var background = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Control;
+        guide.EnabledChanged += (_, _) =>
+        {
+            if (DesktopTheme.CustomColors) guide.BackColor = guide.Enabled ? background : DesktopTheme.DisabledFill;
+        };
         var descriptions = new List<Label>(rows.Length);
         var switchFont = new Font(font, FontStyle.Bold);
         guide.Disposed += (_, _) => switchFont.Dispose();
@@ -21,8 +25,11 @@ internal static class SpecialInputCard
                 : new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8));
             var description = new Label
             {
-                Text = when, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Anchor = AnchorStyles.Left,
-                Margin = stacked ? new Padding(4, 2, 4, 8)
+                Text = when, AutoSize = !stacked, AutoEllipsis = stacked,
+                MaximumSize = stacked ? Size.Empty : new Size(DesktopTheme.Px(guide, 680), 0),
+                Anchor = stacked ? AnchorStyles.Left | AnchorStyles.Right : AnchorStyles.Left,
+                Height = font.Height + DesktopTheme.Px(guide, 3),
+                Margin = stacked ? new Padding(4 + toggle.CaptionInset, 2, 4, 8)
                     : new Padding(0, DesktopTheme.Px(guide, 8), 0, DesktopTheme.Px(guide, 8)),
             };
             description.Click += (_, _) =>
@@ -35,9 +42,9 @@ internal static class SpecialInputCard
 
             void UpdateRow()
             {
-                toggle.BackColor = description.BackColor = toggle.Checked && toggle.Enabled
-                    ? DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.ControlLight
-                    : background;
+                toggle.BackColor = description.BackColor = DesktopTheme.CustomColors
+                    ? !toggle.Enabled ? DesktopTheme.DisabledFill : toggle.Checked ? DesktopTheme.AccentTint : background
+                    : toggle.Checked && toggle.Enabled ? SystemColors.ControlLight : background;
                 guide.Invalidate();
             }
             toggle.CheckedChanged += (_, _) => UpdateRow();
@@ -60,14 +67,17 @@ internal static class SpecialInputCard
         void FitDescriptions()
         {
             if (wrapping || guide.GetColumnWidths() is not { Length: > 0 } widths) return;
-            var width = Math.Max(DesktopTheme.Px(guide, 100), widths[^1] - (stacked ? 8 : 2));
+            var width = Math.Max(DesktopTheme.Px(guide, 100), widths[^1] - 2);
             if (descriptions.All(label => label.MaximumSize.Width == width)) return;
             wrapping = true;
             try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
             finally { wrapping = false; }
         }
-        guide.SizeChanged += (_, _) => FitDescriptions();
-        guide.Layout += (_, _) => FitDescriptions();
+        if (!stacked)
+        {
+            guide.SizeChanged += (_, _) => FitDescriptions();
+            guide.Layout += (_, _) => FitDescriptions();
+        }
         return new RoundedGroupBox { Text = "특수 입력", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } };
     }
 }

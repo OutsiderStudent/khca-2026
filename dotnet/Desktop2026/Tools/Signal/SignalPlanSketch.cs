@@ -66,10 +66,8 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, int?>? OppositeExitLaneOverride { get; set; }
     internal Func<SignalDirection, bool>? HasExit { get; set; }
 
-    // Other intersection analyses reuse this plan (비신호교차로): their own leg names, stop lines only where
-    // traffic stops, and their own caption.
+    // Other intersection views can supply their own leg names and caption.
     internal Func<SignalDirection, string>? LegLabel { get; set; }
-    internal Func<SignalDirection, bool>? StopLine { get; set; }
     internal string? Caption { get; set; }
     internal Func<MajorAxis?>? DisplayedMajorAxis { get; set; }
     internal Func<bool>? CanToggleMajorAxis { get; set; }
@@ -787,7 +785,7 @@ internal sealed class SignalPlanSketch : Control
         }
         else graphics.DrawLine(centerline, 0, far, 0, stop);
         using var stopLine = new Pen(Color.WhiteSmoke, Math.Max(1.4f, arm.LaneWidth * 0.17f));
-        if (StopLine?.Invoke(leg.Direction) != false) graphics.DrawLine(stopLine, left, stop, 0, stop);
+        graphics.DrawLine(stopLine, left, stop, 0, stop);
         DrawExitLines(near - band);
         for (var lane = 0; lane < arm.LaneCount; lane++)
         {

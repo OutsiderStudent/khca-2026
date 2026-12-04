@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 
 // 비신호교차로 plan in the KHCM 2013 drawing style, drawn by the signal plan (SignalPlanSketch) with this
 // analysis's legs: lanes come from each approach's lane plan, the two-lane major road option and the major
-// right-turn lane option; stop-controlled approaches get a stop line and "정지" on their name tag.
+// right-turn lane option. The road drawing shows a line at each approach entrance in either control mode.
 // Approach mapping: the 북측 approach (traffic from the north) is the 2026 Southbound leg at 12 o'clock, and so on.
 internal sealed class IntersectionPlan : Control
 {
@@ -26,6 +26,7 @@ internal sealed class IntersectionPlan : Control
     internal Func<MajorAxis?>? AnalyzedMajorAxis { get; set; }
     internal event Action<Approach?>? MissingApproachChanged;
     internal Func<Approach?>? ActiveApproach { get; set; }
+    internal Func<(Approach Origin, Turn Turn)?>? SelectedTrafficMovement { get; set; }
     // Lane plan of an approach (UnsignalizedWindow.LaneLabels order) and the road options; null = 공용.
     internal Func<Approach, LanePlan>? LanePlanOf { get; set; }
     internal Func<bool>? TwoLaneMajor { get; set; }
@@ -40,8 +41,10 @@ internal sealed class IntersectionPlan : Control
         {
             Dock = DockStyle.Fill,
             Caption = "접근로를 누르면 그 접근로의 교통량 입력으로 이동합니다.",
-            StopLine = direction => IsStop(Of(direction)),
             SelectedApproach = direction => ActiveApproach?.Invoke() == Of(direction),
+            SelectedTrafficMovement = () => SelectedTrafficMovement?.Invoke() is { } movement
+                ? new(Legs[movement.Origin], DrawingTurn(movement.Turn), Legs[UnsignalizedInput.Exit(movement.Origin, movement.Turn)])
+                : null,
         };
         sketch.ApproachSelected += direction => ApproachSelected?.Invoke(Of(direction));
         Controls.Add(sketch);
@@ -178,7 +181,10 @@ internal sealed class IntersectionPlan : Control
 
     private static Approach Of(SignalDirection direction) => Legs.Single(pair => pair.Value == direction).Key;
 
-    private bool IsStop(Approach approach) => stopped() && !UnsignalizedAnalysis.IsMajor(approach, axis());
+    private static SignalTurn DrawingTurn(Turn turn) => turn switch
+    {
+        Turn.Left => SignalTurn.Left, Turn.Right => SignalTurn.Right, _ => SignalTurn.Through,
+    };
 
     private Dictionary<SignalDirection, SignalTurn[]> Geometry()
     {

@@ -151,9 +151,10 @@ internal static class UiSnapshot
                     examples.DropDownItems[1].PerformClick();
                     await Task.Delay(350);
                     Save(workspace, folder, $"unsignalized-result-summary-{size.Width}", log);
-                    var results = DesktopTheme.Descendants(unsignalized).OfType<TabControl>()
-                        .Single(tab => tab.AccessibleName == "비신호교차로 결과 보기");
-                    results.SelectedIndex = 1;
+                    var details = DesktopTheme.Descendants(unsignalized).OfType<RoundedGroupBox>()
+                        .Single(card => card.Text == "이동류 상세");
+                    DesktopTheme.Descendants(unsignalized).OfType<Panel>()
+                        .Single(control => control.AutoScroll && control.Contains(details)).ScrollControlIntoView(details);
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-result-movements-{size.Width}", log);
                     var editors = DesktopTheme.Descendants(unsignalized).OfType<TabControl>().ToArray();
@@ -172,6 +173,8 @@ internal static class UiSnapshot
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-special-input-{size.Width}", log);
                     scroll.ScrollControlIntoView(grid);
+                    grid.CurrentCell = grid[2, 0];
+                    grid.Focus();
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-approaches-editor-{size.Width}", log);
                     var geometry = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "도로 제원");
