@@ -48,6 +48,37 @@ jobs:
               [DllImport("user32.dll")]
               private static extern int DisplayConfigSetDeviceInfo(ref ScaleSetting setting);
 
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+              private static extern bool EnumDisplaySettings(string deviceName, int index, IntPtr mode);
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+              private static extern int ChangeDisplaySettings(IntPtr mode, uint flags);
+
+              public static void Expand() {
+                  const int modeSize = 220;
+                  IntPtr current = Marshal.AllocHGlobal(modeSize);
+                  IntPtr best = Marshal.AllocHGlobal(modeSize);
+                  long area = 0;
+                  try {
+                      for (int index = 0; ; index++) {
+                          Marshal.WriteInt16(current, 68, modeSize);
+                          if (!EnumDisplaySettings(null, index, current)) break;
+                          int width = Marshal.ReadInt32(current, 172);
+                          int height = Marshal.ReadInt32(current, 176);
+                          if (width < 1440 || height < 900 || (long)width * height <= area) continue;
+                          area = (long)width * height;
+                          var raw = new byte[modeSize];
+                          Marshal.Copy(current, raw, 0, modeSize);
+                          Marshal.Copy(raw, 0, best, modeSize);
+                      }
+                      if (area == 0) throw new InvalidOperationException("No display mode of at least 1440x900 was advertised");
+                      int code = ChangeDisplaySettings(best, 0);
+                      if (code != 0) throw new InvalidOperationException("Display expansion failed: " + code);
+                  } finally {
+                      Marshal.FreeHGlobal(current);
+                      Marshal.FreeHGlobal(best);
+                  }
+              }
+
               public static void Set(int offsetFrom100) {
                   const uint onlyActive = 2;
                   uint paths, modes;
@@ -84,6 +115,7 @@ jobs:
           '@
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
           foreach ($case in @(@{Offset=1; Dpi=120}, @{Offset=2; Dpi=144})) {
+            if ($case.Dpi -eq 144) { [DisplayScaling]::Expand() }
             [DisplayScaling]::Set($case.Offset)
             $out = Join-Path $PWD "artifacts/dpi-$($case.Dpi)"
             $process = Start-Process -FilePath $app -ArgumentList '--check-unsignalized', "`"$out`"" -PassThru
