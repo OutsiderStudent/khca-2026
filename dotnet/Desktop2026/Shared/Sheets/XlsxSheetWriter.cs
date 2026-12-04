@@ -11,7 +11,8 @@ namespace Khcm.Desktop;
 internal static class XlsxSheetWriter
 {
     private const int Title = 1, Subtitle = 2, Band = 3, Section = 4, Item = 5, Header = 6, Label = 7, Text = 8,
-        Number0 = 9, Number1 = 10, Number2 = 11, Number3 = 12, Note = 13, Result = 14, FieldLabel = 15, FieldValue = 16;
+        Number0 = 9, Number1 = 10, Number2 = 11, Number3 = 12, Note = 13, Result = 14, FieldLabel = 15, FieldValue = 16,
+        FieldInteger = 17, FieldDecimal = 18, Thousands1 = 19;
 
     internal static void Write(AnalysisSheet sheet, string path)
     {
@@ -111,13 +112,13 @@ internal static class XlsxSheetWriter
                     else
                         grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, heading.Text);
                     break;
-                case SheetNote note:
+                case SheetNote { IncludeInExcel: true } note:
                     grid.Span(grid.Row, 0, last, Note, note.Text);
                     grid.Height(grid.Row++, 15 * (1 + note.Text.Count(c => c == '\n')));
                     break;
                 case SheetResult result:
                     if (!sheet.SignalReport) grid.Row++;
-                    grid.Span(grid.Row, 0, last, Result, result.Text);
+                    grid.Span(grid.Row, 0, last, Result, result.BlankInExcel ? null : result.Text);
                     grid.Height(grid.Row++, sheet.SignalReport ? 27 : 26);
                     break;
                 case SheetFields fields:
@@ -129,15 +130,16 @@ internal static class XlsxSheetWriter
                         if (sheet.SignalReport && !paired)
                         {
                             var value = fields.Items[i].Value;
-                            grid.Span(grid.Row, 1, last, FieldValue,
-                                double.TryParse(value, out var number) ? number : value);
+                            if (double.TryParse(value, out var number))
+                                grid.Span(grid.Row, 1, last, number == Math.Truncate(number) ? FieldInteger : FieldDecimal, number);
+                            else grid.Span(grid.Row, 1, last, FieldValue, FieldText(value));
                         }
-                        else grid.Span(grid.Row, 1, middle - 1, FieldValue, fields.Items[i].Value);
+                        else grid.Span(grid.Row, 1, middle - 1, FieldValue, FieldText(fields.Items[i].Value));
                         if (paired)
                         {
                             var labelEnd = Math.Min(last, middle + (sheet.SignalReport ? 1 : 0));
                             grid.Span(grid.Row, middle, labelEnd, FieldLabel, fields.Items[i + 1].Label);
-                            if (labelEnd < last) grid.Span(grid.Row, labelEnd + 1, last, FieldValue, fields.Items[i + 1].Value);
+                            if (labelEnd < last) grid.Span(grid.Row, labelEnd + 1, last, FieldValue, FieldText(fields.Items[i + 1].Value));
                         }
                         grid.Row++;
                     }
@@ -146,10 +148,13 @@ internal static class XlsxSheetWriter
                     foreach (var placed in table.Placed)
                     {
                         var header = placed.Row < table.HeaderRows || placed.Cell.Header;
-                        var style = header ? Header : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
+                        var value = placed.Cell;
+                        var blank = value.BlankInExcel;
+                        var style = header ? Header : !sheet.SignalReport && placed.Column == 0 ? Label :
+                            blank ? Text : StyleFor(value, sheet.SignalReport);
                         var row = grid.Row + placed.Row;
                         grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
-                            placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
+                            blank ? null : value.IsNumber ? value.Value : value.Text, placed.RowSpan);
                         var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
                         if (!sheet.SignalReport && lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
                         if (sheet.SignalPrintLayout && !placed.Cell.IsNumber)
@@ -240,12 +245,16 @@ internal static class XlsxSheetWriter
         {
             xml.Append(sheet.SignalReport ? """<pageMargins left="0.75" right="0.75" top="0.75" bottom="0.5" header="0.5" footer="0.75"/>"""
                 : """<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
-            xml.Append("""<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>""");
+            xml.Append(sheet.SignalReport
+                ? """<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0" pageOrder="downThenOver"/>"""
+                : """<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>""");
         }
         if (!sheet.SignalReport)
             xml.Append($"""<headerFooter><oddFooter>&amp;L&amp;8{Escape(sheet.Title)} · {Escape(Program.ProductName)}&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
         xml.Append("</worksheet>");
         return xml.ToString();
+
+        string FieldText(string value) => sheet.SignalReport && value == "미입력" ? "" : value;
     }
 
     private static void AppendPrintBreaks(StringBuilder xml, Grid grid, int scale)
@@ -270,12 +279,12 @@ internal static class XlsxSheetWriter
         xml.Append("</rowBreaks>");
     }
 
-    private static int StyleFor(SheetCell cell) => !cell.IsNumber ? Text : cell.Value is int ? Number0 : cell.Format switch
+    private static int StyleFor(SheetCell cell, bool signal) => !cell.IsNumber ? Text : cell.Value is int ? Number0 : cell.Format switch
     {
         "0" => Number0,
         "0.00" => Number2,
         "0.000" => Number3,
-        _ => Number1,
+        _ => signal && cell.Value is double number && Math.Abs(number) >= 1000 ? Thousands1 : Number1,
     };
 
     private static string Escape(string text) => SecurityElement.Escape(text.Replace("\r", ""));
@@ -328,8 +337,20 @@ internal static class XlsxSheetWriter
         .Replace("""<sz val="9"/><color rgb="FF7C8A9C"/>""", """<sz val="8.5"/><color rgb="FF7C8A9C"/>""")
         .Replace("""<sz val="10"/><color rgb="FFFFFFFF"/>""", """<sz val="9.5"/><color rgb="FFFFFFFF"/>""")
         .Replace("""<sz val="12"/><color rgb="FF1F3864"/>""", """<sz val="10.5"/><color rgb="FF1F3864"/>""")
-        .Replace("""horizontal="center" vertical="center"/>""", """horizontal="center" vertical="center" shrinkToFit="1"/>""")
-        .Replace("formatCode=\"0.0\"", "formatCode=\"#,##0.0\"");
+        .Replace("""<numFmts count="2">""", """<numFmts count="3"><numFmt numFmtId="166" formatCode="#,##0.0"/>""")
+        .Replace("""<fonts count="7">""", """<fonts count="8">""")
+        .Replace("</fonts>", """<font><b/><sz val="9"/><color rgb="FF1F3864"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font></fonts>""")
+        .Replace("""<fills count="5">""", """<fills count="6">""")
+        .Replace("</fills>", """<fill><patternFill patternType="solid"><fgColor rgb="FFEAF2FB"/><bgColor indexed="64"/></patternFill></fill></fills>""")
+        .Replace("""fontId="4" fillId="3" """, """fontId="7" fillId="3" """)
+        .Replace("""fontId="6" fillId="3" """, """fontId="6" fillId="5" """)
+        .Replace("""<cellXfs count="17">""", """<cellXfs count="20">""")
+        .Replace("</cellXfs>", """
+            <xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf>
+            <xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf>
+            <xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+            </cellXfs>
+            """);
 
     // Fonts: 0 body, 1 title, 2 subtitle, 3 band, 4 bold, 5 note, 6 result. Fills: 2 band, 3 header, 4 label.
     // Number formats: 1 "0", 2 "0.00", 164 "0.0", 165 "0.000".

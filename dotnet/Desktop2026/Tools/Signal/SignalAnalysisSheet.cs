@@ -37,12 +37,14 @@ internal static class SignalAnalysisSheet
             [label, .. approaches.SelectMany(a => a.Lanes.Select(lane => value(a, lane)))];
         SheetCell[] DirectionRow(string label, Func<Approach, SignalTurn, SheetCell> value) =>
             [label, .. approaches.SelectMany(a => turns.Select(turn => value(a, turn)))];
-        SheetCell DirectionValue(Approach a, SignalTurn t, Func<Measures, double?> field, string format = "0.0") =>
-            Metric(a.Direction(t) is { } direction ? field(direction) : null, a.HasTurn(t), format);
+        SheetCell DirectionValue(Approach a, SignalTurn t, Func<Measures, double?> field, bool blankZero = false) =>
+            Metric(a.Direction(t) is { } direction ? field(direction) : null, a.HasTurn(t), blankZero: blankZero);
         SheetCell LaneMovementValue(Approach a, Lane lane, Movement movement, double? value, string format = "0.0") =>
             Metric(value, a.Assigned(lane, movement), format);
         SheetCell[] DirectionHead(string label) => Header(label, approaches, _ => turns.Length);
-        SheetCell[] DirectionLabels(string label = "진행방향") => DirectionRow(label, (_, t) => SignalAnalysis.TurnName(t));
+        SheetCell[] DirectionLabels(string label = "진행방향", bool blankInExcel = false) =>
+            [new SheetCell(label) { BlankInExcel = blankInExcel }, .. approaches.SelectMany(_ => turns.Select(t =>
+                (SheetCell)SignalAnalysis.TurnName(t)))];
         SheetCell[] LaneHead(string label, int offset = 1) => Header(label, approaches, a => a.Lanes.Length, offset);
         SheetCell[] LaneNumbers(int offset = 1) => LaneRow(new("차로", offset), (_, lane) => lane.Label);
         SheetCell[] LaneMarkings(int offset = 1) => LaneRow(new("진행방향", offset), (_, lane) => SignalAnalysis.TurnName(lane.Turns));
@@ -82,13 +84,13 @@ internal static class SignalAnalysisSheet
         Heading("[1단계] 입력자료 보정", 0);
         Heading("1.1 교통량 보정");
         Table([
-            DirectionHead("방향"), DirectionLabels(),
+            DirectionHead("방향"), DirectionLabels(blankInExcel: true),
             DirectionRow("교통량 VD\n승용차", (a, t) => N(a.Input.Volume(t).Cars, "0")),
-            DirectionRow("교통량 VD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)), "0")),
+            DirectionRow("교통량 VD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)), "0", blankZero: true)),
             DirectionRow("첨두시간계수\nPHF", (a, _) => N(a.Input.Phf)),
             DirectionRow("교통류율 vD\n승용차", (a, t) => N(a.Input.Volume(t).Cars / a.Input.Phf)),
-            DirectionRow("교통류율 vD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)) / a.Input.Phf)),
-            DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000")),
+            DirectionRow("교통류율 vD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)) / a.Input.Phf, blankZero: true)),
+            DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000", blankZero: true)),
             DirectionRow("중차량 승용차환산계수\nEHV", (_, _) => N(1.8)),
             DirectionRow("승용차환산\nvpce", (a, t) => N(a.Input.Volume(t).Equivalent(a.Input.Phf))),
         ], 2);
@@ -125,8 +127,9 @@ internal static class SignalAnalysisSheet
                 return labels.Length > 0 ? string.Join("\n", labels) : Status(NotApplicable);
             }, _ => 2))], 1);
         Heading("2.2 이동류 유효신호시간");
-        Table([(SheetCell[])[new("진행방향", RowSpan: 2), new("이동류", RowSpan: 2), .. approaches.Select(a => new SheetCell(a.Name, 2))],
-            approaches.SelectMany(_ => new SheetCell[] { "진입", "분석주기" }).ToArray(),
+        Table([(SheetCell[])["진행방향", "이동류", .. approaches.Select(a => new SheetCell(a.Name, 2))],
+            (SheetCell[])[new SheetCell("") { BlankInExcel = true }, new SheetCell("") { BlankInExcel = true },
+                .. approaches.SelectMany(_ => new SheetCell[] { "진입", "분석주기" })],
             .. MovementRows((a, m) =>
             {
                 var move = a.ApproachMovement(m);
@@ -173,11 +176,11 @@ internal static class SignalAnalysisSheet
         Heading("○ 승용차환산 포화교통류율", 2);
         var width = 2 + approaches.Sum(a => a.Lanes.Length);
         Table([LaneHead("접근로", 2),
-            ApproachRow("접근경사 (%)", a => N(a.Input.Grade, "0.00"), a => a.Lanes.Length, 2),
-            ApproachRow("경사 보정계수 fG", a => N(SignalAnalysis.SaturationGradeFactor(a.Input.Grade), "0.000"), a => a.Lanes.Length, 2),
+            ApproachRow("접근경사 (%)", a => N(a.Input.Grade), a => a.Lanes.Length, 2),
+            ApproachRow("경사 보정계수 fG", a => N(SignalAnalysis.SaturationGradeFactor(a.Input.Grade), "0.00"), a => a.Lanes.Length, 2),
             LaneNumbers(2), LaneRow(new("차로폭 (m)", 2), (a, l) => N(a.LaneWidth(l))),
             LaneRow(new("차로폭 보정계수 fw", 2), (a, l) => N(a.LaneWidth(l) is double laneWidth
-                ? SignalAnalysis.SaturationWidthFactor(laneWidth) : null, "0.000")),
+                ? SignalAnalysis.SaturationWidthFactor(laneWidth) : null, "0.00")),
             LaneMarkings(2), new SheetCell[] { new("이동류 직진환산계수 EM", width, Header: true) },
             .. MovementRows((a, m) => a.Lanes.Select(l => LaneMovementValue(a, l, m, a.Equivalent(l, m), "0.00"))),
             new SheetCell[] { new("이동류 승용차환산 포화교통류율 (승용차/시/차로)", width, Header: true) },
@@ -235,43 +238,50 @@ internal static class SignalAnalysisSheet
             LaneTotal(a => N(a.Result.Capacity)),
             GroupValue("포화도", (_, g) => N(g.Saturation, "0.00")),
             ApproachRow("접근로 포화도", a => N(a.Result.Capacity > 0 ? a.Result.Demand / a.Result.Capacity : null, "0.00"), a => a.Lanes.Length),
-            GroupValue("평균증분지체", (_, g) => N(g.IncrementalDelay)),
-            GroupValue("초기대기행렬", (a, g) => N(a.Queue(g))),
-            GroupValue("평균대기행렬지체", (_, g) => N(g.QueueDelay)),
+            GroupValue("평균증분지체", (_, g) => N(g.IncrementalDelay, blankZero: true)),
+            GroupValue("초기대기행렬", (a, g) =>
+            {
+                var queue = a.QueuePerLane(g);
+                return N(queue, queue == Math.Truncate(queue) ? "0" : "0.0", blankZero: true);
+            }),
+            GroupValue("평균대기행렬지체", (_, g) => N(g.QueueDelay, blankZero: true)),
         ], 2);
         Heading("5.3 방향/접근로/교차로 용량 산정");
         SheetCell[] DirectionTotal(string label, Func<Approach, SheetCell> f) => ApproachRow(label, f, _ => turns.Length);
         double? VehicleCapacity(Approach a, SignalTurn t) => a.Direction(t)?.Capacity / (1 + .8 * HeavyRatio(a.Input.Volume(t)));
-        Table([DirectionHead("접근로/진행방향"), DirectionLabels(),
+        Table([DirectionHead("접근로/진행방향"), DirectionLabels(blankInExcel: true),
             DirectionRow("승용차환산 용량\ncpce", (a, t) => DirectionValue(a, t, d => d.Capacity)),
             DirectionTotal("접근로 승용차환산 용량\ncDpce = ΣD cpce", a => N(a.Result.Capacity)),
-            DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000")),
+            DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000", blankZero: true)),
             DirectionRow("용량(대/시)", (a, t) => Metric(VehicleCapacity(a, t), a.HasTurn(t))),
             DirectionTotal("접근로 용량(대/시)\nc = ΣD cD", a =>
                 N(turns.All(t => !a.Input.Volume(t).IsEmpty() ? VehicleCapacity(a, t).HasValue : true)
                     ? turns.Sum(t => VehicleCapacity(a, t) ?? 0) : null)),
         ], 2);
         Heading("5.4 방향/접근로/교차로 평균접근지체 산정, 서비스수준 판정");
-        Table([DirectionHead("구분"), DirectionLabels(),
+        Table([DirectionHead("구분"), DirectionLabels(blankInExcel: true),
             DirectionRow("교통류율\nvpce", (a, t) => N(a.Direction(t)?.Demand ?? a.Input.Volume(t).Equivalent(a.Input.Phf))),
             DirectionRow("평균균일지체\ndU", (a, t) => DirectionValue(a, t, d => d.Uniform)),
             DirectionRow("연동보정계수\nPF", (a, t) => a.HasTurn(t)
-                ? N(a.Input.GreenArrival.HasValue ? a.Direction(t)?.Progression : 1, "0.000") : Status(NotApplicable)),
-            DirectionRow("평균증분지체\ndI", (a, t) => DirectionValue(a, t, d => d.Incremental)),
-            DirectionRow("평균대기행렬지체\ndQ", (a, t) => DirectionValue(a, t, d => d.Queue)),
+                ? N(a.Input.GreenArrival.HasValue ? a.Direction(t)?.Progression : 1, "0.000") with
+                    { BlankInExcel = !a.Input.GreenArrival.HasValue } : Status(NotApplicable)),
+            DirectionRow("평균증분지체\ndI", (a, t) => DirectionValue(a, t, d => d.Incremental, blankZero: true)),
+            DirectionRow("평균대기행렬지체\ndQ", (a, t) => DirectionValue(a, t, d => d.Queue, blankZero: true)),
             DirectionRow("평균접근지체\nd", (a, t) => DirectionValue(a, t, d => d.Delay)),
             DirectionRow("서비스수준", (a, t) => a.Direction(t)?.Delay is double delay
                 ? SignalAnalysis.Los(delay) : Status(a.HasTurn(t) ? NotCalculated : NotApplicable)),
             DirectionTotal("접근로\n평균접근지체 d", a => a.Result.Delay is double delay
                 ? $"{N(delay).Text} ({a.Result.Los})" : Status(NotCalculated)),
-            new SheetCell[] { "교차로 전체\n평균접근지체 d", new(result.Delay is double total ?
-                $"{N(total).Text} 초/대 (LOS {result.Los})" : NotCalculated, approaches.Length * turns.Length) },
+            new SheetCell[] { "교차로 전체\n평균접근지체 d", result.Delay is double total
+                ? new($"{N(total).Text} 초/대 (LOS {result.Los})", approaches.Length * turns.Length)
+                : Status(NotCalculated) with { ColumnSpan = approaches.Length * turns.Length } },
         ], 2);
         Heading("결과", 0);
         blocks.Add(new SheetResult(result.Delay is double average
             ? $"교차로 평균접근지체 {N(average).Text} 초/대   ·   서비스수준 (LOS) {result.Los}"
-            : "교차로 평균접근지체를 산정할 수 없습니다"));
-        blocks.Add(new SheetNote("해당 없음: 적용 대상 없음 · 미입력: 기본 정보 미등록\n미산정: 해당 단위의 결과 없음 · 차로군 참조: 같은 차로군의 앞 열 참조"));
+            : "교차로 평균접근지체를 산정할 수 없습니다") { BlankInExcel = result.Delay is null });
+        blocks.Add(new SheetNote("해당 없음: 적용 대상 없음 · 미입력: 기본 정보 미등록\n미산정: 해당 단위의 결과 없음 · 차로군 참조: 같은 차로군의 앞 열 참조",
+            IncludeInExcel: false));
         var columns = Math.Max(blocks.OfType<SheetTable>().Max(t => t.Columns), geometryColumns - 1 + approaches.Length);
         var columnWidths = Enumerable.Range(1, columns).Select(i => i switch
         {
@@ -351,14 +361,16 @@ internal static class SignalAnalysisSheet
         return Entered(string.Join(" · ", new[] { input.CrossRoadA, input.CrossRoadB, input.CrossRoadC }
             .Where(road => !string.IsNullOrWhiteSpace(road)).Select(road => road!.Trim()).Distinct(StringComparer.Ordinal)));
     }
-    private static SheetCell Status(string value) => new((object)value) { FitText = true };
-    private static SheetCell Metric(double? value, bool applies, string format = "0.0") =>
-        value.HasValue || applies ? N(value, format) : Status(NotApplicable);
+    private static SheetCell Status(string value) => new((object)value)
+        { FitText = true, BlankInExcel = value is NotApplicable or NotCalculated or "차로군 참조" };
+    private static SheetCell Metric(double? value, bool applies, string format = "0.0", bool blankZero = false) =>
+        value.HasValue || applies ? N(value, format, blankZero) : Status(NotApplicable);
 
-    private static SheetCell N(double? value, string format = "0.0") => value switch
+    private static SheetCell N(double? value, string format = "0.0", bool blankZero = false) => value switch
     {
         double n when double.IsFinite(n) =>
-            new SheetCell(Math.Round(n, format == "0" ? 0 : format.Length - 2, MidpointRounding.AwayFromZero), Format: format),
+            new SheetCell(Math.Round(n, format == "0" ? 0 : format.Length - 2, MidpointRounding.AwayFromZero), Format: format)
+                { BlankInExcel = blankZero && n == 0 },
         double n when double.IsPositiveInfinity(n) => Status("처리 불가"),
         _ => Status(NotCalculated),
     };
@@ -422,7 +434,7 @@ internal static class SignalAnalysisSheet
             { AuxiliaryMetres: > 0 } g => $"우회전부가차로 {N(g.AuxiliaryMetres, "0").Text}m",
             { IslandMetres: > 0 } g => $"교통섬 {N(g.IslandMetres).Text}m",
             _ => Input.RightTiming is { StorageMetres: > 0 } legacy ? $"대기공간 {N(legacy.StorageMetres).Text}m"
-                : Input.Drawing?.Channelized == true ? "교통섬" : "없음",
+                : "없음",
         };
 
         internal SheetCell Storage => Input.RightTiming is { StorageMetres: > 0 } timing
@@ -456,8 +468,8 @@ internal static class SignalAnalysisSheet
         internal double? LaneWidth(Lane lane) => lane.Input?.Width ?? (lane.Allocation?.Auxiliary == true
             ? Input.RightTiming?.Geometry?.AuxiliaryLaneWidth ?? Input.Lanes.LastOrDefault()?.Width : null);
 
-        internal double Queue(SignalLaneGroup group) =>
-            Lanes.Where(l => ReferenceEquals(l.Group, group)).Sum(l =>
+        internal double QueuePerLane(SignalLaneGroup group) =>
+            Lanes.Where(l => ReferenceEquals(l.Group, group)).Average(l =>
                 l.Input?.Queue ?? (l.Allocation?.Auxiliary == true ? Input.RightTiming?.Geometry?.AuxiliaryInitialQueue ?? 0 : 0));
 
         internal double DemandTotal(SignalTurn turn)
