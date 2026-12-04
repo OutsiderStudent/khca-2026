@@ -1260,15 +1260,19 @@ internal static class SignalPhaseCheck
 
         SignalTimingResult? selected = null;
         var applyCandidate = false;
+        var shown = false;
         using var timer = new System.Windows.Forms.Timer { Interval = 100 };
         timer.Tick += (_, _) =>
         {
             if (Form.ActiveForm is not { } dialog || dialog.Text != "신호 최적화 · 현시 비교") return;
             timer.Stop();
-            selected = dialog.Tag as SignalTimingResult;
+            shown = true;
             if (!applyCandidate) { dialog.DialogResult = DialogResult.Cancel; return; }
             SaveVisibleForm(dialog, folder, "signal-optimization-comparison");
-            Descendants(dialog).OfType<Button>().Single(button => button.Text == "신호 현시 적용").PerformClick();
+            var apply = Descendants(dialog).OfType<Button>().Single(button => button.Text == "신호 현시 적용");
+            if (apply.Enabled) apply.PerformClick();
+            if (dialog.DialogResult == DialogResult.None) dialog.DialogResult = DialogResult.Cancel;
+            selected = dialog.Tag as SignalTimingResult;
         };
         var greenBefore = input.Stages.Select(stage => stage.Green);
         var read = typeof(SignalWindow).GetMethod("ReadInput", Private)!;
@@ -1276,7 +1280,7 @@ internal static class SignalPhaseCheck
         Field<ToolStripMenuItem>("optimizeDelay").PerformClick();
         timer.Stop();
         var cancelled = (SignalInput)read.Invoke(window, null)!;
-        check(selected is not null && cancelled.Stages.Select(stage => stage.Green).SequenceEqual(greenBefore),
+        check(shown && cancelled.Stages.Select(stage => stage.Green).SequenceEqual(greenBefore),
             "지체 최소화 비교 창을 취소하면 입력 현시 유지");
         selected = null;
         applyCandidate = true;
