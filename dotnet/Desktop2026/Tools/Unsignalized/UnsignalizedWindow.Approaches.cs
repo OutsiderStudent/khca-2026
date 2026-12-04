@@ -94,7 +94,7 @@ internal sealed partial class UnsignalizedWindow
                 markings[index] = marking;
                 ApplyApproachMarkings(approach, markings);
             }, instructions: "초기화는 선택한 차로의 노면표시를 지웁니다.\n편람 기본 조합에 없는 표시는 도면에 저장됩니다.",
-            compact: true);
+            columns: 4);
     }
 
     private void ApplyApproachMarkings(Approach approach, SignalTurn[] markings)

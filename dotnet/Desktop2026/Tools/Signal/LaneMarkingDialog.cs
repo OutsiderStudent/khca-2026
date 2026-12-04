@@ -17,28 +17,27 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly string approach;
     private readonly int count;
     private readonly bool batch;
-    private readonly bool compact;
-    private const int CompactColumns = 4;
+    private readonly int columns;
     private readonly SignalTurn[] choices;
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
     private readonly string? instructions;
     private readonly Label heading = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
     private readonly Label progress = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 12), ForeColor = DesktopTheme.Muted };
-    private readonly FlowLayoutPanel tiles = new() { AutoSize = true, WrapContents = true, Margin = Padding.Empty, MaximumSize = new Size(560, 0) };
+    private readonly FlowLayoutPanel tiles = new() { AutoSize = true, WrapContents = true, Margin = Padding.Empty };
     private readonly RoundedButton previous, next;
     private Font? bold;
 
     internal int Lane { get; private set; }
 
     internal LaneMarkingDialog(string approach, int count, int start, bool batch, SignalTurn[] choices,
-        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, string? instructions = null, bool compact = false)
+        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, string? instructions = null, int columns = 5)
         : base(batch ? "노면표시 일괄 수정" : "차로 노면표시")
     {
         this.approach = approach;
         this.count = count;
         this.batch = batch;
-        this.compact = compact;
+        this.columns = columns;
         this.choices = [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None];
         this.instructions = instructions;
         this.current = current;
@@ -65,14 +64,13 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         base.OnLoad(e);
         bold = new Font(Font, FontStyle.Bold);
         heading.Font = bold;
-        if (compact) FitCompact();
-        else FitHeight(Math.Max(DesktopTheme.Px(this, 520), tiles.GetPreferredSize(Size.Empty).Width + 2 * Inset + Padding.Horizontal));
+        FitToCards();
         FocusCurrent();
     }
 
-    private void FitCompact()
+    private void FitToCards()
     {
-        var rowWidth = tiles.Controls.Cast<Control>().Take(CompactColumns).Sum(tile => tile.Width + tile.Margin.Horizontal);
+        var rowWidth = tiles.Controls.Cast<Control>().Take(columns).Sum(tile => tile.Width + tile.Margin.Horizontal);
         tiles.MaximumSize = new Size(rowWidth, 0);
         progress.MaximumSize = new Size(rowWidth, 0);
         FitHeight(rowWidth + Body.Padding.Horizontal + Padding.Horizontal);
@@ -122,7 +120,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
                 var tile = new Tile(choices[i], i + 1);
                 tile.Click += (_, _) => Pick(tile.Turns);
                 tiles.Controls.Add(tile);
-                if (compact && (i + 1) % CompactColumns == 0)
+                if ((i + 1) % columns == 0 || i + 1 == choices.Length)
                 {
                     tile.Margin = new Padding(0, 0, 0, tile.Margin.Bottom);
                     tiles.SetFlowBreak(tile, true);
@@ -143,7 +141,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         next.Enabled = Lane < count - 1;
         if (focus)
         {
-            if (compact) FitCompact();
+            FitToCards();
             FocusCurrent();
         }
     }

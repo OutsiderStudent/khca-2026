@@ -219,6 +219,9 @@ internal static class SignalPhaseCheck
                         ["1. 유·좌", "2. 유", "3. 좌", "4. 직", "5. 우", "6. 좌·직", "7. 좌·직·우", "8. 직·우", "9. 좌·우", "0. 초기화"]) &&
                     markingTiles.GroupBy(tile => tile.Top).Select(row => row.Count()).SequenceEqual([5, 5]),
                     "노면표시 선택 · 두 줄에 5개씩 정렬하고 마지막에 초기화");
+                var cardRight = markingTiles.Max(tile => shown.PointToClient(tile.PointToScreen(new Point(tile.Width, 0))).X);
+                Check(shown.ClientSize.Width - cardRight is > 0 and var margin && margin <= DesktopTheme.Px(shown, 30),
+                    "신호교차로 노면표시 창 너비를 카드 5열에 맞춤");
                 Save(shown, folder, "phase-0-marking-picker");
                 shown.Close();
             }
