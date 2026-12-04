@@ -29,6 +29,7 @@ internal static class UnsignalizedScreenCheck
             using var context = new AnalysisWindows();
             context.ShowUnsignalized();
             var workspace = (WorkspaceWindow)context.MainForm!;
+            log.WriteLine($"Windows DPI {workspace.DeviceDpi}");
             var junction = (UnsignalizedWindow)workspace.ActiveAnalysis!;
             var fileMenu = workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "파일");
             var toolbar = workspace.SnapshotToolbar()!;
