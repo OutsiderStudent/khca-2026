@@ -12,6 +12,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
     private readonly Traffic?[] legacyRightmostThrough = new Traffic?[4];
     private readonly int[] additionalLanes = new int[4];
+    private readonly SignalTurn[]?[] customLaneMarkings = new SignalTurn[]?[4];
     private static readonly Approach[] Approaches = Enum.GetValues<Approach>();
     private static readonly Turn[] Turns = Enum.GetValues<Turn>();
     private static readonly string[] LaneLabels = ["좌·직·우 공용", "좌회전 전용", "우회전 전용", "좌·직·우 전용"];
@@ -99,6 +100,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 LanePlanOf = approach => !IsStop || traffic.Rows.Count <= (int)approach ? LanePlan.Shared
                 : (LanePlan)Math.Max(0, Array.IndexOf(LaneLabels, traffic.Rows[(int)approach].Cells[1].Value as string)),
             AdditionalLanesOf = approach => additionalLanes[(int)approach],
+            CustomLaneMarkingsOf = approach => customLaneMarkings[(int)approach],
             TwoLaneMajor = () => IsStop && twoLaneMajor,
             MajorRightTurnLane = () => IsStop && majorRight.Checked,
         };
@@ -140,12 +142,16 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             Changed();
             UpdateTitle(count > 0 ? "추가 차로 · 도면 표시 전용" : "차로 구성 변경");
         };
+        plan.MarkingsChanged += ApplyApproachMarkings;
         plan.LanePlanChanged += (approach, layout) =>
         {
             var row = traffic.Rows[(int)approach];
             if (!IsStop || !row.Visible || !EndTrafficEdit()) return;
+            customLaneMarkings[(int)approach] = null;
             SelectApproach(approach);
             row.Cells[1].Value = LaneLabels[(int)layout];
+            RefreshApproachEditor();
+            Changed();
         };
         var calculate = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
         calculate.Click += (_, _) => Run();
@@ -459,6 +465,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 var cells = traffic.Rows[(int)approach].Cells;
                 var item = input.Approaches[(int)approach];
                 additionalLanes[(int)approach] = item.AdditionalLanes;
+                customLaneMarkings[(int)approach] = item.CustomLaneMarkings;
                 cells[1].Value = LaneLabels[(int)item.Lanes];
                 foreach (var turn in Turns)
                 {
@@ -520,6 +527,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             {
                 RightmostThrough = legacyRightmostThrough[(int)approach],
                 AdditionalLanes = additionalLanes[(int)approach],
+                CustomLaneMarkings = customLaneMarkings[(int)approach],
             };
         }
         var geometry = new UnsignalizedKhcsGeometry(GeometryValue(majorWidth), GeometryValue(majorShoulder), GeometryValue(majorSpeed),

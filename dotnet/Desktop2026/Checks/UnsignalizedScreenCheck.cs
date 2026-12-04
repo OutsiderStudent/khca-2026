@@ -521,36 +521,65 @@ internal static class UnsignalizedScreenCheck
         var layoutCell = traffic.Rows[1].Cells[1];
         var previousLayout = layoutCell.Value;
         layoutCell.Value = "좌·직·우 전용";
+        const SignalTurn left = SignalTurn.Left, through = SignalTurn.Through, right = SignalTurn.Right;
         var pickerShown = false;
         junction.BeginInvoke(() =>
         {
             var dialog = Application.OpenForms.OfType<LaneMarkingDialog>().SingleOrDefault();
             if (dialog is null) return;
             pickerShown = true;
-            try { dialog.Pick(SignalTurn.Left | SignalTurn.Through); }
+            try { dialog.Pick(left | through); }
             finally { if (dialog.Visible) dialog.Close(); }
         });
         typeof(LaneRoadStrip).GetMethod("OnKeyDown", flags)!.Invoke(strip, [new KeyEventArgs(Keys.Enter)]);
-        require(pickerShown && Model().Approaches[1].Lanes == LanePlan.Shared,
-            "차로 그림에서 Enter로 노면표시 카드 열기 및 도면·분석 입력에 적용");
-        var minorLayout = traffic.Rows[0].Cells[1];
-        var previousMinorLayout = minorLayout.Value;
-        minorLayout.Value = "좌·직·우 전용";
+        require(pickerShown && Model().Approaches[1].CustomLaneMarkings is { Length: 4 } first &&
+            first.SequenceEqual([left | through, through, through, right]),
+            "Enter로 노면표시를 열어 1차로만 좌·직으로 변경하고 4차로 유지");
         var picker = typeof(UnsignalizedWindow).GetMethod("CreateApproachMarkingDialog", flags)!;
-        using (var markings = (LaneMarkingDialog)picker.Invoke(junction, [Approach.North, 0])!)
+        LaneMarkingDialog Picker(int lane) => (LaneMarkingDialog)picker.Invoke(junction, [Approach.East, lane])!;
+        static bool HasChoice(LaneMarkingDialog dialog, string marking) => DesktopTheme.Descendants(dialog).Any(control =>
+            control.AccessibleName?.EndsWith(". " + marking, StringComparison.Ordinal) == true);
+        using (var second = Picker(1))
+            require(HasChoice(second, "직") && !HasChoice(second, "좌") && !HasChoice(second, "좌·직"),
+                "1차로가 좌·직이면 2차로에서 좌회전과 좌·직 제외");
+        using (var inner = Picker(0)) inner.Pick(left);
+        require(Model().Approaches[1].CustomLaneMarkings is null && Model().Approaches[1].Lanes == LanePlan.AllExclusive,
+            "기존 4차로 조합으로 되돌리면 편람 기본 차로 구성 복원");
+        using (var third = Picker(2))
+            require(HasChoice(third, "직") && !HasChoice(third, "좌") && !HasChoice(third, "좌·직"),
+                "2차로가 직진이면 3차로에서 좌회전 계열 제외");
+        using (var second = Picker(1))
         {
-            bool HasChoice(string marking) => DesktopTheme.Descendants(markings).Any(control =>
-                control.AccessibleName?.EndsWith(". " + marking, StringComparison.Ordinal) == true);
-            require(!HasChoice("좌·직·우") && HasChoice("좌·직"), "3차로의 안쪽 차로에 단일 공용차로 선택지 제외");
-            var move = typeof(LaneMarkingDialog).GetMethod("Move", flags)!;
-            move.Invoke(markings, [1]);
-            require(HasChoice("좌·직"), "중간 직진차로의 노면표시에서 좌·직 제공");
-            move.Invoke(markings, [1]);
-            require(HasChoice("직·우") && !HasChoice("좌·직"), "바깥쪽 차로의 노면표시에서 직·우 제공");
-            markings.Pick(SignalTurn.Through | SignalTurn.Right);
-            require(Model().Approaches[0].Lanes == LanePlan.LeftExclusive, "직·우 선택을 좌회전 전용과 직·우 공용 구성으로 반영");
+            require(HasChoice(second, "좌") && HasChoice(second, "좌·직") && HasChoice(second, "직"),
+                "1차로가 좌회전이면 2차로에서 좌회전·좌직·직진 제공");
+            second.Pick(left);
         }
-        minorLayout.Value = previousMinorLayout;
+        using (var third = Picker(2))
+        {
+            require(HasChoice(third, "좌") && HasChoice(third, "좌·직") && HasChoice(third, "직"),
+                "안쪽 두 차로가 좌회전이면 3차로에서도 좌회전 계열 제공");
+            third.Pick(left | through);
+        }
+        using (var outer = Picker(3))
+        {
+            require(HasChoice(outer, "직·우") && HasChoice(outer, "우") && !HasChoice(outer, "좌·직"),
+                "4차로에서는 직·우와 우회전만 제공");
+            outer.Pick(through | right);
+        }
+        var marked = Model();
+        require(marked.Approaches[1].CustomLaneMarkings!.SequenceEqual([left, left, left | through, through | right]),
+            "네 차로의 노면표시를 각각 보존");
+        var markingsProject = Path.Combine(Path.GetTempPath(), $"khca-markings-{Guid.NewGuid():N}.khcm26");
+        try
+        {
+            UnsignalizedFiles.Write(markingsProject, marked);
+            require(UnsignalizedFiles.Read(markingsProject).Approaches[1].CustomLaneMarkings!.SequenceEqual(
+                marked.Approaches[1].CustomLaneMarkings!), "사용자 지정 노면표시 저장·재열기");
+        }
+        finally { File.Delete(markingsProject); }
+        using (var outer = Picker(3)) outer.Pick(right);
+        using (var third = Picker(2)) third.Pick(through);
+        using (var second = Picker(1)) second.Pick(through);
         layoutCell.Value = previousLayout;
         sketch.Refresh();
 

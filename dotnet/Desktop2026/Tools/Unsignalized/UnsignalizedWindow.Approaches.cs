@@ -83,37 +83,35 @@ internal sealed partial class UnsignalizedWindow
     private LaneMarkingDialog? CreateApproachMarkingDialog(Approach approach, int lane)
     {
         if (!IsStop || approach == missingArm) return null;
-        var layoutCell = traffic.Rows[(int)approach].Cells[1];
-        var current = (LanePlan)Math.Max(0, Array.IndexOf(LaneLabels, layoutCell.Value as string));
-        var markings = plan.LaneMarkings(approach, current);
+        var markings = plan.LaneMarkings(approach);
         if (lane < 0 || lane >= markings.Length) return null;
 
-        var choices = Enumerable.Range(0, markings.Length).Select(Options).ToArray();
+        var allowed = plan.AllowedMarkings(approach);
+        SignalTurn[] Options(int index) => UnsignalizedLaneMarkings.Choices(markings, index, allowed);
         return new LaneMarkingDialog(IntersectionPlan.ApproachLabel(approach), markings.Length, lane, batch: false,
-            choices[lane].Keys.ToArray(), index => markings[index],
-            (index, marking) => layoutCell.Value = LaneLabels[(int)choices[index][marking]], includeReset: false,
-            instructions: "선택한 노면표시에 맞춰 접근로의 차로 구성과 차로 수를 바꿉니다.",
-            choicesForLane: index => choices[index].Keys.ToArray());
-
-        Dictionary<SignalTurn, LanePlan> Options(int index)
-        {
-            var options = new Dictionary<SignalTurn, LanePlan> { [markings[index]] = current };
-            foreach (var option in Enum.GetValues<LanePlan>())
+            Options(lane), index => markings[index],
+            (index, marking) =>
             {
-                var alternative = plan.LaneMarkings(approach, option);
-                if (markings.Length > 1 && alternative.Length == 1) continue;
-                if (markings.Length > 1 && index == markings.Length - 1)
-                    options.TryAdd(alternative[^1], option);
-                else
-                {
-                    if (index < alternative.Length) options.TryAdd(alternative[index], option);
-                    if (index == 0) continue;
-                    foreach (var marking in alternative.Where(marking => marking.HasFlag(markings[index])))
-                        options.TryAdd(marking, option);
-                }
-            }
-            return options;
-        }
+                if (markings[index] == marking) return;
+                markings[index] = marking;
+                ApplyApproachMarkings(approach, markings);
+            }, includeReset: false,
+            instructions: "옆 차로의 진행 경로와 교차하는 노면표시는 선택할 수 없습니다.\n편람 기본 조합에 없는 표시는 도면에 저장됩니다.",
+            choicesForLane: Options);
+    }
+
+    private void ApplyApproachMarkings(Approach approach, SignalTurn[] markings)
+    {
+        if (!UnsignalizedLaneMarkings.IsCompatible(markings) || !EndTrafficEdit()) return;
+        var supported = Enum.GetValues<LanePlan>().Where(layout => plan.LaneMarkings(approach, layout).SequenceEqual(markings))
+            .Select(layout => (LanePlan?)layout).FirstOrDefault();
+        customLaneMarkings[(int)approach] = supported.HasValue ? null : markings;
+        if (supported is { } layout)
+            traffic.Rows[(int)approach].Cells[1].Value = LaneLabels[(int)layout];
+        SelectApproach(approach);
+        RefreshApproachEditor();
+        Changed();
+        if (!supported.HasValue) UpdateTitle("사용자 지정 노면표시 · 도면 표시 전용");
     }
 
     private bool EndTrafficEdit() => approachVolumes.EndEdit() && traffic.EndEdit();
