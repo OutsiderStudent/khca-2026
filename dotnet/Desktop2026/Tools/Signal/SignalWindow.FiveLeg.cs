@@ -606,9 +606,13 @@ internal sealed partial class SignalWindow
         {
             var clock = FiveClock(row);
             if (clock < 0) continue;
-            var markings = fiveLanes.Rows.Cast<DataGridViewRow>().Where(lane => lane.Tag is int id && id == LegId(row))
-                .Select(FiveLaneTurn).ToArray();
-            if (markings.Length > 0) result.TryAdd(SignalFiveLegGeometry.DirectionAt(clock), markings);
+            var hasEntry = row.Cells[19].Value is true;
+            var markings = hasEntry
+                ? fiveLanes.Rows.Cast<DataGridViewRow>().Where(lane => lane.Tag is int id && id == LegId(row))
+                    .Select(FiveLaneTurn).ToArray()
+                : [];
+            if (markings.Length > 0 || row.Cells[20].Value is true)
+                result.TryAdd(SignalFiveLegGeometry.DirectionAt(clock), markings);
         }
         return result;
     }

@@ -55,7 +55,7 @@ internal sealed partial class SignalWindow
         BindFive(roadFields, "진출 허용", () => fiveRoads, 20, true);
         BindFive(roadFields, "접근 경사 (%)", () => fiveRoads, 4, true);
         BindFive(roadFields, "좌회전 곡선반경 (m)", () => fiveRoads, 5, true);
-        BindFive(roadFields, "대향진출로 차로 수 (차로)", () => fiveRoads, 6, true);
+        BindFive(roadFields, OpposingLanesLabel, () => fiveRoads, 6, true);
         BindFive(roadFields, "우회전 대기공간 (m)", () => fiveRoads, 13, true);
         var islandFields = FieldPair(roadFields);
         BindFive(islandFields, "교통섬", () => fiveRoads, 15, true);
@@ -80,7 +80,7 @@ internal sealed partial class SignalWindow
         laneEditor.Controls.Add(fiveLanes);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "갈래 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { roadFields } });
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
-        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 대향진출로 차로 수는 공란이면 도면에서 추정합니다. 진입을 끄면 갈래는 진출로로만 남고, 진출을 끄면 그 갈래로 나가는 이동류는 계산에서 빠집니다."));
+        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 대향진출로 차로 수에서 자동을 선택하면 도면에서 추정합니다. 진입을 끄면 갈래는 진출로로만 남고, 진출을 끄면 그 갈래로 나가는 이동류는 계산에서 빠집니다."));
         foreach (var leg in order)
             fiveLegTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(6) });
         var showingLeg = false;
@@ -230,7 +230,7 @@ internal sealed partial class SignalWindow
     private void BindFive(Control parent, string label, Func<DataGridView> grid, int column, bool lanePage)
     {
         var sample = grid().Columns[column];
-        Control editor = sample switch
+        Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() : sample switch
         {
             DataGridViewComboBoxColumn => new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList },
             DataGridViewCheckBoxColumn => new ToggleSwitch { Text = label == "교통섬" ? "있음" : "사용", AutoSize = true },
@@ -252,6 +252,7 @@ internal sealed partial class SignalWindow
             object value = editor switch
             {
                 CheckBox check => check.Checked,
+                OpposingLanesEditor opposing => opposing.StoredValue,
                 ComboBox combo => combo.SelectedItem?.ToString() ?? "",
                 _ => editor.Text.Trim(),
             };
@@ -297,6 +298,12 @@ internal sealed partial class SignalWindow
                         var on = cell.Value is true || cell.Value is string text && bool.TryParse(text, out var parsed) && parsed;
                         if (check.Checked != on) check.Checked = on;
                         break;
+                    case OpposingLanesEditor opposing:
+                        var estimated = clock >= 0
+                            ? fiveSketch.OppositeExitLaneCount(SignalFiveLegGeometry.DirectionAt(clock), includeOverride: false)
+                            : null;
+                        opposing.ShowValue(cell.Value?.ToString() ?? "", estimated, 1);
+                        break;
                     case ComboBox combo when cell is DataGridViewComboBoxCell choices:
                         var items = (choices.Items.Count > 0 ? choices.Items : ((DataGridViewComboBoxColumn)grid().Columns[column]).Items)
                             .Cast<object>().Select(item => item.ToString() ?? "").ToArray();
@@ -317,8 +324,6 @@ internal sealed partial class SignalWindow
                                 FivePhaseTurns(phase, row).HasFlag(SignalTurn.Right) && TryTime(phase, 2, out var seconds) ? seconds : 0);
                             rightGreen.PlaceholderText = $"현시 {F(green)}";
                         }
-                        if (label == "대향진출로 차로 수 (차로)" && editor is TextBox box && clock >= 0)
-                            ShowAutomaticOpposingLanes(box, fiveSketch, SignalFiveLegGeometry.DirectionAt(clock), 1);
                         break;
                 }
             }

@@ -643,6 +643,24 @@ internal static class SignalPhaseCheck
             Check(tabs.TabPages.Cast<TabPage>().Select(page => page.Text).SequenceEqual(["기본 정보", "접근로·차로", "현시 시간·이동", "교통량·기타", "분석 결과"]) &&
                     legTabs.TabPages.Count == five.FiveLegGeometry!.Legs.Count,
                 $"5·6지 탭 {string.Join("/", tabs.TabPages.Cast<TabPage>().Select(page => page.Text))} · 갈래 탭 {string.Join("/", legTabs.TabPages.Cast<TabPage>().Select(page => page.Text))}");
+            var selectedLeg = five.FiveLegGeometry!.Legs.Single(leg => Equals(leg.Id, legTabs.SelectedTab!.Tag));
+            var exitCountField = Descendants(legTabs.SelectedTab!).OfType<ReferenceField>()
+                .Single(field => field.FullLabel == "대향진출로 차로 수 (차로)");
+            var exitCount = (ComboBox)exitCountField.EditorControl;
+            var previousExitCount = exitCount.SelectedIndex;
+            exitCount.SelectedItem = "8";
+            Pump();
+            var manualExitCount = ((SignalInput)Call("ReadInput")!).Approaches.Single(a => a.Direction == selectedLeg.Direction);
+            exitCount.SelectedIndex = 0;
+            Pump();
+            var automaticExitCount = ((SignalInput)Call("ReadInput")!).Approaches.Single(a => a.Direction == selectedLeg.Direction);
+            var expectedExitCount = Field<SignalPlanSketch>("fiveSketch").OppositeExitLaneCount(selectedLeg.Direction) ?? 1;
+            Check(manualExitCount is { OpposingLanes: 8, AutomaticOpposingLanes: false } && automaticExitCount.AutomaticOpposingLanes &&
+                automaticExitCount.OpposingLanes == expectedExitCount && exitCount.Text.StartsWith("자동", StringComparison.Ordinal),
+                "5·6지 기존 파일에서 대향진출로 직접값을 자동 산정값으로 전환");
+            Save(window, folder, "workspace-opposing-lanes-auto");
+            exitCount.SelectedIndex = previousExitCount;
+            Pump();
             Save(window, folder, "phase-6-five-leg-lanes-1280");
             tabs.SelectedTab = Field<TabPage>("trafficPage");
             Pump();
@@ -1616,7 +1634,7 @@ internal static class SignalPhaseCheck
             workspace.Size = new Size(1024, 740);
             var laneFields = Descendants(laneEdit).OfType<ReferenceField>().ToArray();
             Control LaneField(string label) => laneFields.Single(field => field.FullLabel == label).EditorControl;
-            var opposing = (TextBox)LaneField("대향진출로 차로 수 (차로)");
+            var opposing = (ComboBox)LaneField("대향진출로 차로 수 (차로)");
             var auxiliaryLength = (TextBox)LaneField("우회전 부가차로 길이 (m)");
             var channelized = (ToggleSwitch)LaneField("우회전 도류화");
             var islandLength = LaneField("교통섬 대기공간 길이 (m)");
@@ -1627,20 +1645,20 @@ internal static class SignalPhaseCheck
                 .Approaches.Single(a => a.Direction == SignalDirection.Southbound);
             laneGrid[2, 0].Value = "직";
             Pump();
-            check(opposing.Enabled && opposing.Text.Length == 0 && opposing.PlaceholderText == "1 (자동)" &&
+            check(opposing.Enabled && opposing.SelectedIndex == 0 && opposing.Text == "자동 (1)" &&
                 Southbound() is { OpposingLanes: 1, AutomaticOpposingLanes: true }, "새 분석 대향진출로 차로 수 자동 추정");
             plusLane.PerformClick();
             laneGrid[2, 1].Value = "직";
             Pump();
-            check(opposing.PlaceholderText == "2 (자동)" && Southbound().OpposingLanes == 2, "직진 차로를 추가하면 대향진출로 차로 수 갱신");
-            opposing.Text = "4";
+            check(opposing.Text == "자동 (2)" && Southbound().OpposingLanes == 2, "직진 차로를 추가하면 대향진출로 차로 수 갱신");
+            opposing.SelectedItem = "4";
             Pump();
-            check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 4 &&
-                Southbound() is { OpposingLanes: 4, AutomaticOpposingLanes: false }, "수동 대향진출 차로 수가 도면과 계산에 우선 적용");
-            opposing.Clear();
+            check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 4 && Equals(opposing.Items[0], "자동 (2)") &&
+                Southbound() is { OpposingLanes: 4, AutomaticOpposingLanes: false }, "직접 입력은 도면·계산에 적용하고 자동 선택지에는 도면 산정값 표시");
+            opposing.SelectedIndex = 0;
             Pump();
             check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 2 &&
-                Southbound() is { OpposingLanes: 2, AutomaticOpposingLanes: true }, "수동 차로 수를 지우면 자동 계산 복귀");
+                Southbound() is { OpposingLanes: 2, AutomaticOpposingLanes: true }, "자동 차로 수를 선택하면 도면 산정값으로 복귀");
             var exitDraft = Path.Combine(folder, "workspace-exit-lanes.khcm26");
             var modifiedSignal = (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!;
             SignalFiles.Write(exitDraft, modifiedSignal);

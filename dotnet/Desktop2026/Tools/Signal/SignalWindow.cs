@@ -871,9 +871,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         return manual;
     }
 
-    private static void ShowAutomaticOpposingLanes(TextBox box, SignalPlanSketch sketch, SignalDirection direction, int fallback) =>
-        box.PlaceholderText = sketch.OppositeExitLaneCount(direction) is int count ? $"{count} (자동)" : $"{fallback} (기본값)";
-
     private double UTurnAuxiliaryForSketch(SignalDirection direction)
     {
         var row = uTurnTraffic.Rows[(int)direction];

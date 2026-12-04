@@ -124,14 +124,16 @@ internal sealed class SignalPlanSketch : Control
     private static int OppositeRoad(PlanRoad[] roads, int index) =>
         Array.FindIndex(roads, other => other.Clock == (roads[index].Clock + 6) % 12);
 
-    internal int? OppositeExitLaneCount(SignalDirection direction)
+    internal int? OppositeExitLaneCount(SignalDirection direction, bool includeOverride = true)
     {
         var roads = Roads();
         var origin = Array.FindIndex(roads, road => road.Direction == direction);
         if (origin < 0) return null;
         var exit = OppositeRoad(roads, origin);
         if (exit < 0 || HasExit?.Invoke(roads[exit].Direction) == false) return null;
-        return ReceivingLaneCounts(roads, roads.Select(road => SignalDrawingMap.Outward(road.Clock)).ToArray())[exit];
+        if (includeOverride && OppositeExitLaneOverride?.Invoke(direction) is int manual) return manual;
+        var outward = roads.Select(road => SignalDrawingMap.Outward(road.Clock)).ToArray();
+        return SignalDrawingMap.ReceivingLaneCounts(outward, roads.Select(road => road.Lanes).ToArray())[exit];
     }
 
     private int[] ReceivingLaneCounts(PlanRoad[] roads, PointF[] outward)
