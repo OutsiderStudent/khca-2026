@@ -1537,6 +1537,8 @@ internal static class SignalPhaseCheck
                 Southbound().RightTiming?.Geometry?.AuxiliaryMetres == 35, "직·우 공용차로의 부가차로에서는 초기대기 입력과 길이를 분석에 적용");
             var channelizedField = ReferenceField.Of(channelized);
             var islandField = ReferenceField.Of(islandLength);
+            var roadNameField = ReferenceField.Of(LaneField("접근로 도로명"));
+            var gradeField = ReferenceField.Of(LaneField("접근 경사 (%)"));
             foreach (var width in new[] { 1280, 800 })
             {
                 workspace.Size = new Size(width, 740);
@@ -1545,6 +1547,11 @@ internal static class SignalPhaseCheck
                     islandField.Top == channelizedField.Top && islandField.Left >= channelizedField.Right &&
                     islandField.Right <= islandField.Parent!.ClientSize.Width,
                     $"{width}px 창에서 교통섬 대기공간을 도류화 토글 오른쪽에 표시");
+                check(channelizedField.PointToScreen(Point.Empty).X == roadNameField.PointToScreen(Point.Empty).X &&
+                    (roadNameField.Top != gradeField.Top ||
+                        islandField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X &&
+                        channelizedField.Width == roadNameField.Width && islandField.Width == gradeField.Width),
+                    $"{width}px 창에서 도류화와 대기공간 입력을 위쪽 열에 정렬");
             }
             check(channelized.Focus() &&
                 workspace.SelectNextControl(channelized, forward: true, tabStopOnly: true, nested: true, wrap: false) &&
@@ -1610,6 +1617,10 @@ internal static class SignalPhaseCheck
                 !pickedRight.Stages[0].For(SignalDirection.Southbound).HasFlag(SignalTurn.Right) &&
                 SignalFiles.Read(previewFile).Stages[0].HighlightedConditionalRights?.SequenceEqual([SignalDirection.Southbound]) == true,
                 "조건부 우회전 선택은 도면과 자체 파일에 반영하고 전용신호 녹색으로 저장하지 않음");
+            timeGrid.CurrentCell = null;
+            Pump();
+            check(phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) == true,
+                "숨겨진 현시 표에 선택 셀이 없어도 1현시의 조건부 우회전 유도선 표시");
             typeof(Control).GetMethod("OnClick", Private)!.Invoke(RightTile(), [EventArgs.Empty]);
             Pump();
             check(phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) != true, "조건부 우회전을 다시 누르면 도면 선택 해제");

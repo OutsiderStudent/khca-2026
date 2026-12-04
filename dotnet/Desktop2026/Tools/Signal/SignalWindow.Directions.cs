@@ -234,20 +234,28 @@ internal sealed partial class SignalWindow
 
     private static TableLayoutPanel FieldPair(FlowLayoutPanel parent)
     {
-        var pair = new TableLayoutPanel
-        {
-            ColumnCount = 2, RowCount = 1, Margin = Padding.Empty,
-        };
-        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        var columns = parent.Controls.OfType<ReferenceField>().Take(2).ToArray();
+        var pair = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute));
+        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute));
+        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         void Fit()
         {
-            var width = Math.Max(1, Math.Min(DesktopTheme.Px(parent, 416), parent.ClientSize.Width - parent.Padding.Horizontal));
+            var width = Math.Max(1, parent.ClientSize.Width - parent.Padding.Horizontal);
+            var first = columns[0].Width + columns[0].Margin.Horizontal;
+            var second = columns[1].Width + columns[1].Margin.Horizontal;
+            var scale = Math.Min(1f, (float)width / (first + second));
+            SetColumnWidth(0, (int)Math.Round(first * scale));
+            SetColumnWidth(1, (int)Math.Floor(second * scale));
             var size = new Size(width, pair.GetPreferredSize(new Size(width, 0)).Height);
             if (pair.Size != size) pair.Size = size;
         }
-        // Constrain the pair before the outer flow measures it, including when space is tight.
-        parent.ClientSizeChanged += (_, _) => Fit();
+        void SetColumnWidth(int index, int width)
+        {
+            if (pair.ColumnStyles[index].Width != width) pair.ColumnStyles[index].Width = width;
+        }
+        // A full-width row starts at the left edge. Its two fields use the same widths as the rows above.
+        parent.Layout += (_, _) => Fit();
         pair.Layout += (_, _) => Fit();
         parent.Controls.Add(pair);
         Fit();

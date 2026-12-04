@@ -245,7 +245,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         };
         phaseSketch = new SignalPlanSketch(Geometry, StagePreview, StorageForSketch, UsesDedicatedRight, PreviewPermissiveLeft, UTurnAuxiliaryForSketch)
             { Dock = DockStyle.Fill, ShowGuidePaths = true,
-                ConditionalRightPreview = direction => phases.CurrentRow is { } row && ShowConditionalRight(row, direction) };
+                ConditionalRightPreview = direction => SelectedPhaseRow is { } row && ShowConditionalRight(row, direction) };
         ConfigureSketch(phaseSketch);
         // Traffic first: its tables hold the approach fields the lane tabs bind to.
         cardinalTrafficView = BuildTraffic();
@@ -875,7 +875,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private SignalTurn StagePreview(SignalDirection direction)
     {
-        if (phases.CurrentRow is not { } row) return SignalTurn.None;
+        if (SelectedPhaseRow is not { } row) return SignalTurn.None;
         var turns = PhaseTurn(row, 5 + (int)direction);
         if (!Geometry().TryGetValue(direction, out var markings) || !markings.Any(marking => marking.HasFlag(SignalTurn.UTurn))) return turns;
         var uTurn = uTurnTraffic.Rows[(int)direction];
