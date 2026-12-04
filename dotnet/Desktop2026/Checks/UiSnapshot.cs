@@ -78,6 +78,10 @@ internal static class UiSnapshot
             {
                 open();
                 await Task.Delay(1100);
+                var workflowTabs = DesktopTheme.Descendants(workspace.ActiveAnalysis!).OfType<TabControl>().First();
+                if (workflowTabs.TabPages[workflowTabs.TabCount - 1].Text != "분석 결과")
+                    throw new InvalidOperationException($"{title}: 마지막 탭에 분석 결과를 배치해야 합니다.");
+                log.AppendLine($"{title}: 마지막 분석 결과 탭 확인");
                 Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-input", log);
                 // One open drop-down list per analysis at the wide size, to check the list rows.
                 if (size == sizes[0] && workspace.ActiveAnalysis is { } active &&
@@ -145,6 +149,13 @@ internal static class UiSnapshot
                 {
                     if (size == sizes[0]) SaveValidationNotice(workspace, folder, log);
                     examples.DropDownItems[1].PerformClick();
+                    await Task.Delay(350);
+                    Save(workspace, folder, $"unsignalized-result-summary-{size.Width}", log);
+                    var results = DesktopTheme.Descendants(unsignalized).OfType<TabControl>()
+                        .Single(tab => tab.AccessibleName == "비신호교차로 결과 보기");
+                    results.SelectedIndex = 1;
+                    await Task.Delay(150);
+                    Save(workspace, folder, $"unsignalized-result-movements-{size.Width}", log);
                     var editors = DesktopTheme.Descendants(unsignalized).OfType<TabControl>().ToArray();
                     var main = editors.Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
                     main.SelectedIndex = 0;

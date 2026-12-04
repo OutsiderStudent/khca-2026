@@ -63,6 +63,14 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(bounds, -6, -4));
     }
 
+    internal static ToolStripDropDownButton HandbookExamples()
+    {
+        var button = new ToolStripDropDownButton("편람 예제");
+        if (DesktopTheme.CustomColors)
+            button.DropDown = new ToolStripDropDownMenu { Renderer = new MenuRenderer() };
+        return button;
+    }
+
     internal static void Prepare(ToolStrip strip)
     {
         strip.AccessibleName = "분석 명령";
@@ -87,8 +95,6 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             }
             item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
             item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
-            if (item is ToolStripDropDownItem { Text: "편람 예제" } examples)
-                examples.DropDown.Renderer = new MenuRenderer();
             var primaryItem = strip.Renderer is AnalysisToolbarRenderer { Primary: { } main } && item == main;
             if (Glyphs.ForCommand(item.Text) is { } glyph && item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton)
             {

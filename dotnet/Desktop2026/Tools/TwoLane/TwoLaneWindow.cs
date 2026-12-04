@@ -54,7 +54,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
 
         var run = Command("분석 실행", () => Run());
         run.ToolTipText = "F5";
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var number in Enumerable.Range(1, 7))
         {
             var sample = TwoLaneExamples.Load(number);

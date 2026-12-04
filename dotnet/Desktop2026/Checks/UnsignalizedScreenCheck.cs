@@ -44,7 +44,7 @@ internal static class UnsignalizedScreenCheck
 
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = Point.Empty;
-            foreach (var size in new[] { new Size(1024, 720), new Size(800, 600) })
+            foreach (var size in new[] { new Size(1024, 720), workspace.MinimumSize })
             {
                 workspace.Size = size;
                 for (var i = 0; i < Examples.Length; i++)
@@ -70,6 +70,13 @@ internal static class UnsignalizedScreenCheck
                             summary.Metrics[2] == ("교통량 기준 서비스수준", "C") &&
                             !figures.AccessibleName!.Contains("상충횟수", StringComparison.Ordinal),
                             $"{size.Width}px 무통제는 교통량 기준을 앞에 표시하고 상충횟수는 참고 지표");
+                    var views = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<TabControl>().Single();
+                    Require(views.SelectedTab?.Text == "요약" && views.TabPages[1].Text == "이동류 상세",
+                        "분석 실행 후 결과 요약을 먼저 표시하고 이동류 상세는 결과 안에 배치");
+                    views.SelectedIndex = 1;
+                    Require(DesktopTheme.Descendants(views.SelectedTab!).OfType<DataGridView>().Single().Rows.Count > 0,
+                        "이동류 상세 탭에서 방향별 교통량 확인");
+                    views.SelectedIndex = 0;
                     Save(workspace, folder, $"unsignalized-example-{i + 1}-{size.Width}");
                 }
 
@@ -213,7 +220,7 @@ internal static class UnsignalizedScreenCheck
         string[] roadFieldNames = ["주도로 차로폭 (m)", "주도로 길어깨 폭 (m)", "주도로 속도 (km/h)",
             "부도로 차로폭 (m)", "부도로 길어깨 폭 (m)", "부도로 속도 (km/h)"];
         var roadFields = roadFieldNames.Select(field => editors.OfType<TextBox>().Single(box => box.AccessibleName == field)).ToArray();
-        require(tabs.TabPages.Cast<TabPage>().Select(tab => tab.Text).SequenceEqual(["입력", "분석 결과", "이동류 상세"]) &&
+        require(tabs.TabPages.Cast<TabPage>().Select(tab => tab.Text).SequenceEqual(["입력", "분석 결과"]) &&
             roadFields.All(tabs.TabPages[0].Contains), "입력 탭에 주·부도로 제원 여섯 항목을 모두 표시");
         string[] labels = ["SB", "WB", "NB", "EB"];
         var directory = Path.Combine(Path.GetTempPath(), $"khca-unsignalized-{Guid.NewGuid():N}");

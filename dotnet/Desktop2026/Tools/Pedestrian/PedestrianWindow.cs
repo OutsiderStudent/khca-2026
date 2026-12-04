@@ -137,7 +137,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             }
         });
         toolbar.Items.Add(run);
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         for (var i = 1; i <= 6; i++)
         {
             var number = i;

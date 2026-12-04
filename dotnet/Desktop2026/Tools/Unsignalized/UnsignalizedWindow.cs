@@ -34,10 +34,14 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly TextBox minorSpeed = new() { Width = 100 };
     private readonly DataGridView traffic = Grid(readOnly: false);
     private readonly Label trafficCaption = Caption("접근로별 첨두 교통량 (대/시)");
-    private readonly DataGridView groups = Grid();
     private readonly DataGridView movements = Grid();
-    private readonly Label notice = new() { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(8) };
-    private readonly Panel metrics = new() { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+    private readonly Label resultPrompt = new()
+    {
+        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(12),
+        Text = "입력값을 확인하고 분석 실행(F5)을 누르세요.",
+    };
+    private readonly TableLayoutPanel resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
+    private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill, Visible = false, AccessibleName = "비신호교차로 결과 보기" };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage resultPage = new("분석 결과");
     private readonly ToolStripStatusLabel status = new();
@@ -121,7 +125,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         };
         var calculate = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
         calculate.Click += (_, _) => Run();
-        var sample = new ToolStripDropDownButton("편람 예제");
+        var sample = AnalysisToolbarRenderer.HandbookExamples();
         for (var number = 1; number <= 3; number++)
         {
             var selected = number;
@@ -143,9 +147,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             if (item is ToolStripButton) { item.Padding = new Padding(7, 3, 7, 3); item.Margin = new Padding(2); }
 
         tabs.TabPages.Add(new TabPage("입력") { Controls = { BuildInput() } });
-        resultPage.Controls.Add(BuildResults());
+        BuildResults();
         tabs.TabPages.Add(resultPage);
-        tabs.TabPages.Add(new TabPage("이동류 상세") { Controls = { movements } });
         var statusStrip = new StatusStrip { Dock = DockStyle.Fill };
         statusStrip.Items.Add(status);
         var layout = Stack();
@@ -284,22 +287,29 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         }
     }
 
-    private Control BuildResults()
+    private void BuildResults()
     {
-        Columns(groups, "접근로", "차로군", "수요 (pcph)", "차로군 용량 (pcph)", "잔여용량 (pcph)", "운영지체 (초/대)", "서비스수준");
         Columns(movements, "접근로", "이동류", "관측 (대/시)", "보정 (pcph)", "상충 (pcph)", "임계간격 (초)",
             "추종시간 (초)", "잠재용량 (pcph)", "저항계수", "이동용량 (pcph)", "이동류 지체 (초/대)", "서비스수준", "우선순위 유형", "수요/잠재용량", "적용 저항계수");
-        var outcome = Stack();
-        outcome.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        outcome.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        outcome.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        outcome.Controls.Add(metrics);
-        var notes = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Height = 130 };
-        notice.Dock = DockStyle.Top;
-        notes.Controls.Add(notice);
-        outcome.Controls.Add(notes);
-        outcome.Controls.Add(groups);
-        return outcome;
+        foreach (DataGridViewColumn column in movements.Columns) column.MinimumWidth = 72;
+        movements.Columns[^1].MinimumWidth = 200;
+        var details = new RoundedGroupBox { Text = "방향별 교통량과 계산 근거", Dock = DockStyle.Fill, Controls = { movements } };
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Controls = { resultSummary } };
+        resultSummary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        void FitSummary()
+        {
+            var width = Math.Max(1, resultPage.ClientSize.Width - scroll.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
+            var limit = new Size(width, 0);
+            if (resultSummary.MaximumSize == limit) return;
+            resultSummary.MaximumSize = resultSummary.MinimumSize = limit;
+        }
+        resultPage.ClientSizeChanged += (_, _) => FitSummary();
+        resultPage.VisibleChanged += (_, _) => { if (resultPage.Visible) FitSummary(); };
+        resultTabs.TabPages.AddRange([
+            new("요약") { Controls = { scroll } },
+            new("이동류 상세") { Padding = new Padding(12), Controls = { details } },
+        ]);
+        resultPage.Controls.AddRange([resultTabs, resultPrompt]);
     }
 
     private void UpdateInputs()
@@ -483,25 +493,43 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 ("교통량 기준 서비스수준", result.Grade ?? NotCalculated),
                 ("상충횟수 (회/시)", Number(result.Conflicts)),
                 ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"))];
-        metrics.Controls.Add(new KeyFigures(summary));
+        resultSummary.Controls.Add(new KeyFigures(summary));
         var notes = new List<string> { IsStop || result.MajorShare is not null
             ? $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 {AxisLabels[(int)result.Major]}."
             : $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 미산정." };
-        if (result.WeightedDelay is { } average)
+        if (IsStop)
         {
-            var delay = double.IsFinite(average) ? $"{Number(average)}초/대" : Number(average);
-            notes.Add($"수요 가중 평균 운영지체 {delay}. 요약의 서비스수준은 최대 운영지체 차로군 기준입니다.");
+            notes.Add("서비스수준은 최대 운영지체 차로군 기준입니다. 수요 가중 평균 운영지체는 참고값입니다.");
         }
         if (result.MajorShare is { } share)
             notes.Add($"주도로 교통량 {Number(result.MajorVolume)} pcph · 주도로 비율 {Number(share * 100)}% · 상충계수 {result.ConflictCoefficient:0.0000} · 상충횟수 기준 등급 {result.ConflictGrade}.");
         if (UnsignalizedExamples.Comparison(input) is { } comparison) notes.Add(comparison);
         notes.AddRange(result.Notices);
-        notice.Text = string.Join(Environment.NewLine, notes);
-        foreach (var group in result.LaneGroups)
-            groups.Rows.Add(IntersectionPlan.ApproachLabel(group.Source),
-                string.Join("·", group.Turns.Select(UnsignalizedAnalysis.TurnName)) +
-                (group.Delay == result.WorstDelay ? " (판정 기준)" : ""),
-                Number(group.Demand), Number(group.Capacity), Number(group.ReserveCapacity), Number(group.Delay), group.Grade);
+        var volume = $"{result.Observed:N0}\n보정 {Number(result.Adjusted)} pcph";
+        if (IsStop)
+        {
+            resultSummary.Controls.Add(AnalysisResultTable.Card("교차로 요약",
+                ["교통량 (대/시)", "최대 운영지체 (초/대)", "수요 가중 평균 운영지체 (초/대)", "서비스수준"],
+                [[volume, Number(result.WorstDelay), Number(result.WeightedDelay), result.Grade ?? NotCalculated]]));
+            resultSummary.Controls.Add(AnalysisResultTable.Card("접근로·차로군별 결과",
+                ["접근로", "차로군", "수요 (pcph)", "차로군 용량 (pcph)", "잔여용량 (pcph)", "운영지체 (초/대)", "서비스수준"],
+                result.LaneGroups.Select(group => new[]
+                {
+                    IntersectionPlan.ApproachLabel(group.Source),
+                    string.Join("·", group.Turns.Select(UnsignalizedAnalysis.TurnName)) +
+                        (group.Delay == result.WorstDelay ? " (판정 기준)" : ""),
+                    Number(group.Demand), Number(group.Capacity), Number(group.ReserveCapacity), Number(group.Delay), group.Grade,
+                }).ToArray()));
+        }
+        else
+        {
+            resultSummary.Controls.Add(AnalysisResultTable.Card("교차로 요약",
+                ["교통량 (대/시)", "주도로 비율 (%)", "상충횟수 (회/시)", "교통량 기준 서비스수준"],
+                [[volume, Number(result.MajorShare * 100), Number(result.Conflicts), result.Grade ?? NotCalculated]]));
+        }
+        var notice = Caption(string.Join(Environment.NewLine, notes));
+        notice.Padding = new Padding(6, 7, 6, 7);
+        resultSummary.Controls.Add(notice);
         foreach (var movement in result.Movements)
         {
             var missing = !IsStop || UnsignalizedAnalysis.IsMajor(movement.Source, result.Major) && movement.Turn != Turn.Left
@@ -514,8 +542,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 movement.PriorityType.HasValue ? UnsignalizedAnalysisSheet.ResistanceText(result, movement) : missing);
         }
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summary);
+        resultPrompt.Hide();
+        resultTabs.Show();
         tabs.SelectedTab = resultPage;
-        groups.Visible = IsStop;
+        resultTabs.SelectedIndex = 0;
         export.Enabled = true;
         UpdateTitle("분석 완료");
     });
@@ -526,10 +556,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         plan.Invalidate();
         export.Enabled = false;
         AnalysisPresentation.Clear(this);
-        while (metrics.Controls.Count > 0) metrics.Controls[0].Dispose();
-        groups.Rows.Clear();
+        while (resultSummary.Controls.Count > 0) resultSummary.Controls[0].Dispose();
         movements.Rows.Clear();
-        notice.Text = "입력 탭에서 조건을 확인하고 분석을 실행하세요.";
+        resultTabs.Hide();
+        resultPrompt.Show();
     }
 
     private void Changed()
