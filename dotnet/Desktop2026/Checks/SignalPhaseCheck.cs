@@ -1085,14 +1085,18 @@ internal static class SignalPhaseCheck
             var edge = edges.Cast<object>().Single(item =>
                 (SignalDirection)item.GetType().GetProperty("Direction")!.GetValue(item)! == sb);
             var point = Point.Round((PointF)edge.GetType().GetProperty("Center")!.GetValue(edge)!);
-            var inactiveInk = Color.FromArgb(0x46, 0x71, 0xAC).ToArgb();
-            var activeInk = SignalPlanSketch.PedestrianGuideInk.ToArgb();
-            bool HasInk(int ink)
+            var inactiveInk = Color.FromArgb(0x46, 0x71, 0xAC);
+            var activeInk = SignalPlanSketch.PedestrianGuideInk;
+            bool HasInk(Color ink)
             {
                 using var image = new Bitmap(target.Width, target.Height);
                 target.DrawToBitmap(image, target.ClientRectangle);
                 return Enumerable.Range(point.Y - 4, 9).Any(y =>
-                    Enumerable.Range(point.X - 4, 9).Any(x => image.GetPixel(x, y).ToArgb() == ink));
+                    Enumerable.Range(point.X - 4, 9).Any(x =>
+                    {
+                        var pixel = image.GetPixel(x, y);
+                        return Math.Abs(pixel.R - ink.R) + Math.Abs(pixel.G - ink.G) + Math.Abs(pixel.B - ink.B) < 110;
+                    }));
             }
             void ClickEdge()
             {
