@@ -17,6 +17,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly string approach;
     private readonly int count;
     private readonly bool batch;
+    private readonly bool compact;
+    private const int CompactColumns = 4;
     private readonly SignalTurn[] choices;
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
@@ -30,12 +32,13 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     internal int Lane { get; private set; }
 
     internal LaneMarkingDialog(string approach, int count, int start, bool batch, SignalTurn[] choices,
-        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, string? instructions = null)
+        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, string? instructions = null, bool compact = false)
         : base(batch ? "노면표시 일괄 수정" : "차로 노면표시")
     {
         this.approach = approach;
         this.count = count;
         this.batch = batch;
+        this.compact = compact;
         this.choices = [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None];
         this.instructions = instructions;
         this.current = current;
@@ -62,8 +65,17 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         base.OnLoad(e);
         bold = new Font(Font, FontStyle.Bold);
         heading.Font = bold;
-        FitHeight(Math.Max(DesktopTheme.Px(this, 520), tiles.GetPreferredSize(Size.Empty).Width + 2 * Inset + Padding.Horizontal));
+        if (compact) FitCompact();
+        else FitHeight(Math.Max(DesktopTheme.Px(this, 520), tiles.GetPreferredSize(Size.Empty).Width + 2 * Inset + Padding.Horizontal));
         FocusCurrent();
+    }
+
+    private void FitCompact()
+    {
+        var rowWidth = tiles.Controls.Cast<Control>().Take(CompactColumns).Sum(tile => tile.Width + tile.Margin.Horizontal);
+        tiles.MaximumSize = new Size(rowWidth, 0);
+        progress.MaximumSize = new Size(rowWidth, 0);
+        FitHeight(rowWidth + Body.Padding.Horizontal + Padding.Horizontal);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -110,6 +122,11 @@ internal sealed class LaneMarkingDialog : ThemedDialog
                 var tile = new Tile(choices[i], i + 1);
                 tile.Click += (_, _) => Pick(tile.Turns);
                 tiles.Controls.Add(tile);
+                if (compact && (i + 1) % CompactColumns == 0)
+                {
+                    tile.Margin = new Padding(0, 0, 0, tile.Margin.Bottom);
+                    tiles.SetFlowBreak(tile, true);
+                }
             }
             tiles.ResumeLayout();
         }
@@ -124,7 +141,11 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns != SignalTurn.None && tile.Turns == now;
         previous.Enabled = Lane > 0;
         next.Enabled = Lane < count - 1;
-        if (focus) FocusCurrent();
+        if (focus)
+        {
+            if (compact) FitCompact();
+            FocusCurrent();
+        }
     }
 
     private void FocusCurrent()

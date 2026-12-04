@@ -255,7 +255,7 @@ internal static class UnsignalizedScreenCheck
                 Require(toggles[0].Focus() && junction.SelectNextControl(toggles[0], true, true, true, false) &&
                     toggles[1].Focused, $"{width}px 창에서 Tab으로 두 특수 입력 스위치 사이 이동");
                 scroll.AutoScrollPosition = Point.Empty;
-                CheckPlanEditing(junction, tabs, traffic, Require);
+                CheckPlanEditing(junction, tabs, traffic, folder, Require);
                 Save(workspace, folder, $"unsignalized-plan-editing-{width}");
             }
 
@@ -503,7 +503,7 @@ internal static class UnsignalizedScreenCheck
     }
 
     private static void CheckPlanEditing(UnsignalizedWindow junction, TabControl tabs,
-        DataGridView traffic, Action<bool, string> require)
+        DataGridView traffic, string folder, Action<bool, string> require)
     {
         tabs.SelectedIndex = 0;
         Application.DoEvents();
@@ -563,15 +563,29 @@ internal static class UnsignalizedScreenCheck
         layoutCell.Value = "좌·직·우 전용";
         const SignalTurn left = SignalTurn.Left, through = SignalTurn.Through, right = SignalTurn.Right;
         var pickerShown = false;
+        var compactRows = false;
+        var fittedWidth = false;
         junction.BeginInvoke(() =>
         {
             var dialog = Application.OpenForms.OfType<LaneMarkingDialog>().SingleOrDefault();
             if (dialog is null) return;
             pickerShown = true;
-            try { dialog.Pick(left | through); }
+            try
+            {
+                var cards = DesktopTheme.Descendants(dialog).Where(control => control.AccessibleRole == AccessibleRole.PushButton &&
+                    control.AccessibleName is { Length: > 2 } label && char.IsAsciiDigit(label[0]) && label[1] == '.').ToArray();
+                var rows = cards.GroupBy(card => card.Top).OrderBy(row => row.Key).ToArray();
+                compactRows = rows.Select(row => row.Count()).SequenceEqual([4, 4]);
+                var rightEdge = cards.Max(card => dialog.PointToClient(card.PointToScreen(new Point(card.Width, 0))).X);
+                var remaining = dialog.ClientSize.Width - rightEdge;
+                fittedWidth = remaining > 0 && remaining <= DesktopTheme.Px(dialog, 30);
+                Save(dialog, folder, $"unsignalized-lane-markings-2x4-{junction.Width}");
+                dialog.Pick(left | through);
+            }
             finally { if (dialog.Visible) dialog.Close(); }
         });
         typeof(LaneRoadStrip).GetMethod("OnKeyDown", flags)!.Invoke(strip, [new KeyEventArgs(Keys.Enter)]);
+        require(compactRows && fittedWidth, "비신호교차로 노면표시를 한 줄에 4개씩 배치하고 창 너비를 카드에 맞춤");
         require(pickerShown && Model().Approaches[1].CustomLaneMarkings is { Length: 4 } first &&
             first.SequenceEqual([left | through, through, through, right]),
             "Enter로 노면표시를 열어 1차로만 좌·직으로 변경하고 4차로 유지");
