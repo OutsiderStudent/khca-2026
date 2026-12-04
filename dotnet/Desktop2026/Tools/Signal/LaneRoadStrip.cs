@@ -33,6 +33,9 @@ internal sealed class LaneRoadStrip : Control
         FitSize();
     }
 
+    internal void SetMarkings(SignalTurn[] markings, string approach) =>
+        SetLanes(markings, -1, approach, [], -1, -1);
+
     internal void SetLanes(SignalTurn[] markings, int current, string approach, DataGridViewRow[] source,
         int queue, int width, int through = -1)
     {
@@ -100,10 +103,9 @@ internal sealed class LaneRoadStrip : Control
 
     private void SelectLane(int lane)
     {
-        if (lane < 0 || lane >= rows.Length) return;
+        if (lane < 0 || lane >= lanes.Length) return;
         selected = lane;
-        var row = rows[lane];
-        if (row.Visible && row.DataGridView is { } grid && grid.CurrentRow != row)
+        if (lane < rows.Length && rows[lane] is { Visible: true, DataGridView: { } grid } row && grid.CurrentRow != row)
             grid.CurrentCell = row.Cells[widthColumn];
         Invalidate();
     }
@@ -120,13 +122,14 @@ internal sealed class LaneRoadStrip : Control
 
     internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
     internal int InputRowHeight => Math.Max(DesktopTheme.Px(this, 24), Font.Height + DesktopTheme.Px(this, 8));
+    internal bool HasLaneInputs => rows.Length > 0;
     internal bool HasThroughInput => hasThrough;
     private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 
     private void FitSize()
     {
-        MinimumSize = new Size(DesktopTheme.Px(this, 55 * rows.Length + 16), 0);
-        Height = RowTop(hasThrough ? 3 : 2);
+        MinimumSize = new Size(DesktopTheme.Px(this, 55 * lanes.Length + 16), 0);
+        Height = RowTop(HasLaneInputs ? (hasThrough ? 3 : 2) : 0);
     }
 
     protected override void OnDpiChangedAfterParent(EventArgs e)
@@ -242,6 +245,7 @@ internal sealed class LaneRoadStrip : Control
             var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4);
             TextRenderer.DrawText(graphics, $"{i + 1}차로", Font, caption, i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
+            if (i >= editors.Count) continue;
             var (queue, width, through) = editors[i];
             DrawInput(queue);
             DrawInput(width);

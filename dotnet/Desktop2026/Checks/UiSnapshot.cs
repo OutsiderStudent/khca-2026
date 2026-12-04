@@ -128,6 +128,19 @@ internal static class UiSnapshot
                     else log.AppendLine($"{title}: 오른쪽 결과 없음");
                 }
                 else log.AppendLine($"{title}: 분석 실행 버튼 없음 또는 비활성");
+                if (workspace.ActiveAnalysis is UnsignalizedWindow unsignalized &&
+                    workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 1 } examples)
+                {
+                    examples.DropDownItems[1].PerformClick();
+                    var editors = DesktopTheme.Descendants(unsignalized).OfType<TabControl>().ToArray();
+                    var main = editors.Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
+                    main.SelectedIndex = 0;
+                    var directions = editors.Single(tab => tab.AccessibleName == "교통량 입력 접근로");
+                    directions.SelectedTab = directions.TabPages.Cast<TabPage>().Single(tab => tab.Text == "WB");
+                    await Task.Delay(350);
+                    Save(workspace, folder, $"unsignalized-approaches-{size.Width}", log);
+                }
+
             }
         }
     }

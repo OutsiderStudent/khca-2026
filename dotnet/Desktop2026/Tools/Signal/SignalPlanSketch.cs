@@ -174,7 +174,12 @@ internal sealed class SignalPlanSketch : Control
         // 2013 used side / 40 on a full-size drawing; the 2026 plan sits beside inputs, so lanes are wider
         // and shrink only as far as the widest leg needs.
         var width = Math.Min(side / 22, side * 0.44f / (largest * 2 + 4));
-        var reach = side * 0.405f;
+        var reach = planReach;
+        if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false && outward.Any(direction => direction.Y < -.7f))
+        {
+            var clearance = center.Y - DesktopTheme.Px(this, 26) - 1.5f * BadgeHeight(width) - 1.8f * width;
+            reach = planReach = Math.Min(reach, Math.Max(side * .25f, clearance));
+        }
         // Neighbouring legs must not overlap: a leg's receiving side faces its clockwise neighbour's
         // approach side. For an angle θ between them the junction needs (nB + nA·cosθ) / sinθ lane widths.
         var needed = Math.Max(2.7f, largest + 1);
@@ -279,9 +284,9 @@ internal sealed class SignalPlanSketch : Control
         if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false)
             foreach (var leg in legs)
             {
-                DrawAddPill(graphics, PlusBounds(leg), "+", ghost: !CanChangeLaneCount(leg, 1));
+                DrawLaneStepper(graphics, PlusBounds(leg), "+", CanChangeLaneCount(leg, 1));
                 // "−" beside the "+" removes the last lane; with one lane left it does nothing (user decision 2026-11-30).
-                if (LaneRemoveRequested is not null && !leg.Empty) DrawAddPill(graphics, MinusBounds(leg), "−", ghost: !CanChangeLaneCount(leg, -1));
+                if (LaneRemoveRequested is not null && !leg.Empty) DrawLaneStepper(graphics, MinusBounds(leg), "−", CanChangeLaneCount(leg, -1));
             }
     }
 
@@ -392,6 +397,15 @@ internal sealed class SignalPlanSketch : Control
 
     private int? DiagonalTarget(Point point) =>
         DiagonalApproaches().Where(item => item.Bounds.Contains(point)).Select(item => (int?)item.Clock).FirstOrDefault();
+
+    private void DrawLaneStepper(Graphics graphics, RectangleF bounds, string text, bool enabled)
+    {
+        var box = Rectangle.Round(bounds);
+        var fill = enabled ? DesktopTheme.Accent : DesktopTheme.AccentTint;
+        RoundedChrome.Draw(graphics, box, DeviceDpi, fill, fill);
+        TextRenderer.DrawText(graphics, text, Font, box, enabled ? Color.White : DesktopTheme.Muted,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+    }
 
     private void DrawAddPill(Graphics graphics, RectangleF bounds, string text, bool ghost)
     {
@@ -910,13 +924,15 @@ internal sealed class SignalPlanSketch : Control
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
+    private float BadgeHeight(float laneWidth) => Math.Max(Font.Height + 4, Math.Clamp(laneWidth * 1.5f, 17, 24));
+
     private RectangleF BadgeBounds(Leg leg)
     {
         var arm = leg.Arm;
         var point = arm.Map(0, arm.End + arm.LaneWidth * 1.8f);
         var width = Math.Max(Math.Clamp(arm.LaneWidth * 3.1f, 22, 48),
             TextRenderer.MeasureText(LegName(leg), Font, Size.Empty, TextFormatFlags.NoPadding).Width + 10);
-        var height = Math.Max(Font.Height + 4, Math.Clamp(arm.LaneWidth * 1.5f, 17, 24));
+        var height = BadgeHeight(arm.LaneWidth);
         var left = Math.Clamp(point.X - width / 2, 0, Math.Max(0, ClientSize.Width - width));
         var top = Math.Clamp(point.Y - height / 2, 0, Math.Max(0, ClientSize.Height - height));
         return new RectangleF(left, top, width, height);

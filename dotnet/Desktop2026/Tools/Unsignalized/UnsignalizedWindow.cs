@@ -5,7 +5,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
@@ -85,19 +85,13 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         traffic.CellValueChanged += (_, e) => { if (e.ColumnIndex == 1) plan.Invalidate(); };
         majorRight.CheckedChanged += (_, _) => plan.Invalidate();
         plan.AccessibleName = "비신호교차로 접근로 도면";
-        plan.ActiveApproach = () => traffic.CurrentRow is { } current ? Approaches[current.Index] : null;
-        plan.ApproachSelected += approach =>
-        {
-            var row = traffic.Rows[Array.IndexOf(Approaches, approach)];
-            if (!row.Visible || !traffic.EndEdit()) return;
-            traffic.CurrentCell = row.Cells.Cast<DataGridViewCell>().First(cell => cell.Visible && !cell.ReadOnly && cell.ColumnIndex >= 2);
-            traffic.Focus();
-        };
+        plan.ActiveApproach = () => selectedApproach;
+        plan.ApproachSelected += SelectApproach;
         plan.EnableEditing(LaneLabels);
         plan.AnalyzedMajorAxis = () => result is { MajorShare: not null } analysis ? analysis.Major : null;
         plan.MajorAxisChanged += major =>
         {
-            if (!IsStop || currentAxis == major || !traffic.EndEdit()) return;
+            if (!IsStop || currentAxis == major || !EndTrafficEdit()) return;
             currentAxis = major;
             UpdateInputs();
             Changed();
@@ -105,14 +99,14 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         };
         plan.MissingApproachChanged += arm =>
         {
-            if (missingArm == arm || (missingArm is not null && arm is not null) || !traffic.EndEdit()) return;
+            if (missingArm == arm || (missingArm is not null && arm is not null) || !EndTrafficEdit()) return;
             missingArm = arm;
             UpdateInputs();
             Changed();
         };
         plan.MajorLaneCountChanged += twoLanes =>
         {
-            if (!IsStop || twoLaneMajor == twoLanes || !traffic.EndEdit()) return;
+            if (!IsStop || twoLaneMajor == twoLanes || !EndTrafficEdit()) return;
             twoLaneMajor = twoLanes;
             UpdateInputs();
             Changed();
@@ -121,12 +115,10 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         plan.LanePlanChanged += (approach, layout) =>
         {
             var row = traffic.Rows[(int)approach];
-            if (!IsStop || !row.Visible || !traffic.EndEdit()) return;
-            var cell = row.Cells[1];
-            traffic.CurrentCell = cell;
-            cell.Value = LaneLabels[(int)layout];
+            if (!IsStop || !row.Visible || !EndTrafficEdit()) return;
+            SelectApproach(approach);
+            row.Cells[1].Value = LaneLabels[(int)layout];
         };
-        traffic.CurrentCellChanged += (_, _) => plan.Invalidate();
         var calculate = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
         calculate.Click += (_, _) => Run();
         var sample = new ToolStripDropDownButton("편람 예제");
@@ -189,7 +181,11 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         majorRight.CheckedChanged += (_, _) => Changed();
         minorRight.CheckedChanged += (_, _) => Changed();
         control.SelectedIndexChanged += (_, _) => { UpdateInputs(); Changed(); };
-        traffic.CellValueChanged += (_, _) => Changed();
+        traffic.CellValueChanged += (_, _) =>
+        {
+            if (!loading && !syncingApproach) RefreshApproachEditor();
+            Changed();
+        };
         traffic.CurrentCellDirtyStateChanged += (_, _) =>
         {
             if (traffic.IsCurrentCellDirty && traffic.CurrentCell is DataGridViewComboBoxCell)
@@ -250,11 +246,15 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         var layout = Stack();
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Dock = DockStyle.Top;
+        layout.AutoSize = true;
         layout.Controls.Add(top);
         layout.Controls.Add(trafficCaption);
+        layout.Controls.Add(BuildApproachEditor());
+        traffic.Visible = false;
         layout.Controls.Add(traffic);
-        return layout;
+        return new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { layout } };
     }
 
     private Control BuildRoadGeometry()
@@ -326,9 +326,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         traffic.Columns[1].Visible = IsStop;
         traffic.Columns[RightmostLightColumn].Visible = showRightmost;
         traffic.Columns[RightmostHeavyColumn].Visible = showRightmost;
-        trafficCaption.Text = showRightmost
-            ? "접근로별 첨두 교통량 (대/시) · 오른쪽 차로 직진 두 칸을 비우면 전체 직진의 절반을 적용합니다."
-            : "접근로별 첨두 교통량 (대/시)";
+        RefreshApproachTabs();
         plan.Invalidate();
     }
 
@@ -406,7 +404,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
 
     private UnsignalizedInput ReadInput()
     {
-        if (!traffic.EndEdit()) throw new InvalidDataException("교통량 입력값을 확인하세요.");
+        if (!EndTrafficEdit()) throw new InvalidDataException("교통량 입력값을 확인하세요.");
         var records = new ApproachInput[4];
         foreach (var approach in Approaches)
         {

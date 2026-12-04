@@ -40,7 +40,6 @@ internal sealed class IntersectionPlan : Control
         {
             Dock = DockStyle.Fill,
             Caption = "접근로를 누르면 그 접근로의 교통량 입력으로 이동합니다.",
-            LegLabel = direction => SignalDrawingMap.DirectionLabel(direction) + (Of(direction) != missing() && IsStop(Of(direction)) ? " · 정지" : ""),
             StopLine = direction => IsStop(Of(direction)),
             SelectedApproach = direction => ActiveApproach?.Invoke() == Of(direction),
         };
@@ -60,9 +59,9 @@ internal sealed class IntersectionPlan : Control
         sketch.TabStop = true;
         sketch.ShowLaneCountControls = stopped;
         sketch.LaneCountChangeAllowed = (direction, delta) =>
-            NextLanePlan(Of(direction), delta).HasValue || CanStepMajorLaneCount(Of(direction), delta);
-        sketch.LaneAddRequested += direction => ChangeLaneCount(direction, 1);
-        sketch.LaneRemoveRequested += (direction, _) => ChangeLaneCount(direction, -1);
+            CanChangeLaneCount(Of(direction), delta);
+        sketch.LaneAddRequested += direction => ChangeLaneCount(Of(direction), 1);
+        sketch.LaneRemoveRequested += (direction, _) => ChangeLaneCount(Of(direction), -1);
         sketch.ApproachRemoveRequested += direction => MissingApproachChanged?.Invoke(Of(direction));
         sketch.MissingApproachRestoreRequested += _ => MissingApproachChanged?.Invoke(null);
         sketch.EditApproachMenu = (menu, direction) => AddApproachCommands(menu.Items, Of(direction));
@@ -132,14 +131,16 @@ internal sealed class IntersectionPlan : Control
         }
     }
 
-    private void ChangeLaneCount(SignalDirection direction, int delta)
+    internal void ChangeLaneCount(Approach approach, int delta)
     {
-        var approach = Of(direction);
         if (NextLanePlan(approach, delta) is { } layout)
             LanePlanChanged?.Invoke(approach, layout);
         else if (CanStepMajorLaneCount(approach, delta))
             MajorLaneCountChanged?.Invoke(delta > 0);
     }
+
+    internal bool CanChangeLaneCount(Approach approach, int delta) =>
+        NextLanePlan(approach, delta).HasValue || CanStepMajorLaneCount(approach, delta);
 
     private LanePlan? NextLanePlan(Approach approach, int delta)
     {
@@ -189,6 +190,9 @@ internal sealed class IntersectionPlan : Control
         }
         return result;
     }
+
+    internal SignalTurn[] LaneMarkings(Approach approach) =>
+        ApproachLanes(approach, LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
 
     private SignalTurn[] ApproachLanes(Approach approach, LanePlan layout, bool? twoLaneMajor = null)
     {

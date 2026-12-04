@@ -34,8 +34,8 @@ internal static class UnsignalizedScreenCheck
             var fileMenu = workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "파일");
             var toolbar = workspace.SnapshotToolbar()!;
             var examples = toolbar.Items.OfType<ToolStripDropDownButton>().Single(item => item.Text == "편람 예제");
-            var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().Single();
-            var traffic = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<DataGridView>().Single();
+            var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
+            var traffic = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<DataGridView>().Single(grid => grid.Columns.Contains("direction"));
             Require(messages.Count == 1 && messages[0].Text.Contains("완성 및 검증이 끝나지 않았습니다.", StringComparison.Ordinal),
                 "비신호교차로를 열면 검증 안내 표시");
             Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로(검증 전)",
@@ -237,6 +237,9 @@ internal static class UnsignalizedScreenCheck
                         Enum.GetValues<Turn>().All(turn => new[] { 2 + 2 * (int)turn, 3 + 2 * (int)turn }.All(column =>
                             row.Cells[column].ReadOnly == (UnsignalizedInput.Exit((Approach)row.Index, turn) == absent)))),
                     $"{label} 접근로 방향과 빠진 갈래의 이동류 비활성화");
+                var directionTabs = editors.OfType<TabControl>().Single(tab => tab.AccessibleName == "교통량 입력 접근로");
+                require(directionTabs.TabPages.Cast<TabPage>().Select(tab => tab.Text).SequenceEqual(visibleRows.Select(row => labels[row.Index])),
+                    $"{label} 실제 접근로만 방향 탭에 표시");
                 require((sketch.CanToggleMajorAxis?.Invoke() == true) == stop &&
                     sketch.DisplayedMajorAxis?.Invoke() == (stop ? model.Major : null) && hours.Enabled == stop &&
                     traffic.Columns[1].Visible == stop && traffic.Columns[8].Visible == stop,
@@ -336,6 +339,20 @@ internal static class UnsignalizedScreenCheck
 
         var eastLane = FindPoint(point => hitTest.Invoke(sketch, [point]) is ValueTuple<SignalDirection, int?> hit &&
             hit.Item1 == SignalDirection.Westbound && hit.Item2.HasValue);
+        var directionTabs = DesktopTheme.Descendants(junction).OfType<TabControl>()
+            .Single(tab => tab.AccessibleName == "교통량 입력 접근로");
+        var volumes = DesktopTheme.Descendants(junction).OfType<DataGridView>()
+            .Single(grid => grid.AccessibleName == "접근로별 첨두 교통량 입력표");
+        var approachSelected = typeof(SignalPlanSketch).GetField("ApproachSelected", flags)!;
+        ((Action<SignalDirection>)approachSelected.GetValue(sketch)!).Invoke(SignalDirection.Westbound);
+        require(directionTabs.SelectedTab?.Text == "WB" &&
+            Convert.ToString(volumes[0, 0].Value) == Convert.ToString(traffic.Rows[1].Cells[2].Value),
+            "도면 접근로에서 해당 방향 탭과 교통량으로 이동");
+        var previous = volumes[0, 0].Value;
+        volumes[0, 0].Value = 73;
+        require(Model().Approaches[1].Left.Light == 73, "접근로 탭 교통량 편집을 분석에 적용");
+        volumes[0, 0].Value = previous;
+
         var original = Model();
         var center = FindPoint(point => hitMajorAxis.Invoke(sketch, [point]) is true);
         Click(center);
