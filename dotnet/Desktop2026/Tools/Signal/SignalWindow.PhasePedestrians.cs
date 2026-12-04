@@ -272,8 +272,6 @@ internal sealed partial class SignalWindow
             applyPhases.AutoSize = true;
             Body.Controls.Add(applyPhases);
             applyPhases.Enabled = checks.Any(check => check.Checked);
-            foreach (var check in checks)
-                check.CheckedChanged += (_, _) => applyPhases.Enabled = checks.Any(item => item.Checked);
             applyPhases.Click += (_, _) =>
             {
                 SelectedPhases = Enumerable.Range(0, checks.Length).Where(index => checks[index].Checked).ToArray();
@@ -290,7 +288,15 @@ internal sealed partial class SignalWindow
             Buttons.Controls.Add(cancel);
             Buttons.Controls.Add(save);
             if (canReset) LeftButtons.Controls.Add(DialogButton("자동 추정", DialogResult.Retry));
-            AcceptButton = selected.Count > 0 ? applyPhases : save;
+            AcceptButton = applyPhases.Enabled ? applyPhases : save;
+            foreach (var check in checks)
+                check.CheckedChanged += (_, _) =>
+                {
+                    applyPhases.Enabled = checks.Any(item => item.Checked);
+                    AcceptButton = applyPhases.Enabled ? applyPhases : save;
+                };
+            start.Enter += (_, _) => AcceptButton = save;
+            duration.Enter += (_, _) => AcceptButton = save;
             CancelButton = cancel;
             save.Click += (_, _) =>
             {
@@ -304,7 +310,11 @@ internal sealed partial class SignalWindow
                 Timing = new(seconds, span);
                 DialogResult = DialogResult.OK;
             };
-            Shown += (_, _) => { start.Focus(); start.SelectAll(); };
+            Shown += (_, _) =>
+            {
+                if (selected.Count > 0) checks[selected[0]].Focus();
+                else { start.Focus(); start.SelectAll(); }
+            };
         }
 
         protected override void OnLoad(EventArgs e)
