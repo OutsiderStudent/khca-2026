@@ -318,15 +318,19 @@ internal static class UnsignalizedScreenCheck
         Click(plus);
         require(Model().Approaches[1].Lanes == LanePlan.AllExclusive, "도면 + 버튼으로 접근로 차로 추가");
         sketch.Refresh();
+        Click(FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));
+        require(Model().TwoLaneMajor && Model().Approaches[1].Lanes == LanePlan.AllExclusive && traffic.Columns[8].Visible,
+            "주도로 3차로에서 + 버튼으로 2×1 전환과 4차로 구성");
+        sketch.Refresh();
         var minus = FindPoint(point => minusTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
         Click(minus);
         require(Model().Approaches[1].Lanes is LanePlan.LeftExclusive or LanePlan.RightExclusive, "도면 − 버튼으로 접근로 차로 삭제");
         main.DropDownItems[1].PerformClick();
         require(Model().TwoLaneMajor && traffic.Columns[8].Visible, "도면 메뉴로 2×1 전환 시 오른쪽 차로의 직진 입력 표시");
 
-        var hide = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "WB 접근로 숨기기 (3지)");
-        hide.PerformClick();
-        require(Model().Missing == Approach.East && !traffic.Rows[1].Visible, "도면 메뉴로 WB 갈래를 숨겨 3지 전환");
+        var remove = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "WB 접근로 삭제");
+        remove.PerformClick();
+        require(Model().Missing == Approach.East && !traffic.Rows[1].Visible, "도면 메뉴로 WB 접근로를 삭제해 3지 전환");
         sketch.Refresh();
         var restore = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
         Click(restore);

@@ -109,6 +109,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
             twoLaneMajor = twoLanes;
             UpdateInputs();
             Changed();
+            UpdateTitle($"주도로 양방향 편도 기본 차로 · {(twoLanes ? "2차로 (2×1)" : "1차로 (1×1)")}");
         };
         plan.LanePlanChanged += (approach, layout) =>
         {

@@ -41,7 +41,7 @@ internal sealed class SignalPlanSketch : Control
     // Right-click on a leg (its name or its road): remove the whole approach (user request 2026-11-30).
     internal event Action<SignalDirection>? ApproachRemoveRequested;
     internal event Action<SignalDirection>? MissingApproachRestoreRequested;
-    internal Func<string, string>? ApproachRemoveLabel { get; set; }
+    internal static string ApproachRemoveText(string name) => $"{name} 접근로 삭제";
     internal Func<SignalDirection, bool>? ApproachCanRemove { get; set; }
     // Crosswalk across a leg (user request 2026-12-01): drawn where its length is above 0; edited from the leg's menu.
     internal Func<SignalDirection, double>? Crosswalk { get; set; }
@@ -981,7 +981,7 @@ internal sealed class SignalPlanSketch : Control
         }
         if (leg is not null && ApproachRemoveRequested is not null)
         {
-            var remove = menu.Items.Add(ApproachRemoveLabel?.Invoke(name) ?? $"{name} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
+            var remove = menu.Items.Add(ApproachRemoveText(name), null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
             remove.Enabled = ApproachCanRemove?.Invoke(direction) != false;
         }
         DesktopTheme.Apply(menu);
