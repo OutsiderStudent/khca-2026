@@ -89,6 +89,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly DataGridView lanes = Grid(), traffic = Grid(), phases = Grid(), rightTraffic = Grid(), uTurnTraffic = Grid();
     private readonly Label cycle = new() { AutoSize = true };
     private readonly TableLayoutPanel resultLayout = Stack();
+    private readonly Panel resultScroll = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Visible = false };
     private readonly Label resultPrompt = new()
     {
         Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(12),
@@ -267,11 +268,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         phasePage.Controls.AddRange([cardinalPhaseView, fivePhaseView]);
         // Tables as wide as the page: headings wrap instead of the tables running off the right edge (user request 2026-11-30).
         resultLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Controls = { resultLayout } };
+        resultScroll.Controls.Add(resultLayout);
         void FitResults()
         {
             // Use the page viewport, even when the scroll panel is widened to hide its native bar.
-            var width = Math.Max(1, resultPage.ClientSize.Width - scroll.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
+            var width = Math.Max(1, resultPage.ClientSize.Width - resultScroll.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
             var limit = new Size(width, 0);
             if (resultLayout.MaximumSize == limit) return;
             resultLayout.MaximumSize = limit;
@@ -279,9 +280,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         }
         resultPage.ClientSizeChanged += (_, _) => FitResults();
         resultPage.VisibleChanged += (_, _) => { if (resultPage.Visible) FitResults(); };
-        resultPage.Controls.Add(scroll);
+        resultPage.Controls.Add(resultScroll);
         resultPage.Controls.Add(resultPrompt);
-        resultPrompt.BringToFront();
         tabs.TabPages.AddRange([inputPage, lanePage, phasePage, trafficPage, resultPage]);
         var bar = new StatusStrip { Dock = DockStyle.Fill };
         bar.Items.Add(status);
@@ -1453,11 +1453,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         export.Enabled = false;
         sheetExport.Enabled = false;
         EmptyResults();
+        resultScroll.Hide();
         resultPrompt.Show();
     }
     private void EmptyResults()
     {
-        resultPrompt.Hide();
         while (resultLayout.Controls.Count > 0) resultLayout.Controls[0].Dispose();
     }
 
@@ -1473,6 +1473,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private void ShowResult(SignalInput input, SignalResult result)
     {
+        resultPrompt.Hide();
+        resultScroll.Show();
         EmptyResults();
         csv = [[input.Name]];
         (string Label, string Value)[] metrics = [
