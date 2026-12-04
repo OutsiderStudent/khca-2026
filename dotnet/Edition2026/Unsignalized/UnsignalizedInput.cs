@@ -41,6 +41,8 @@ public sealed record UnsignalizedInput(
 {
     public UnsignalizedKhcsGeometry? KhcsGeometry { get; init; }
     public bool HoursBlank { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? SurveyedAt { get; init; }
     internal double EffectiveHours => Hours > 0 ? Hours : 1;
 
     public static UnsignalizedInput Empty() => new("", ControlType.TwoWayStop, null, MajorAxis.EastWest,

@@ -1,11 +1,20 @@
 namespace Khcm.Edition2026;
 
+public sealed record AppliedResistance(Approach Source, Turn Turn, double Factor);
+
 public sealed record Movement(
     Approach Source, Turn Turn, Traffic Demand, double? Conflict = null, double? Critical = null,
     double? FollowUp = null, double? Potential = null, double? Impedance = null, double? Capacity = null,
-    double? Delay = null, string? Grade = null);
+    double? Delay = null, string? Grade = null)
+{
+    public int? PriorityType { get; init; }
+    public double? PotentialDemandRatio => Potential is > 0 ? Demand.Adjusted / Potential : null;
+}
 
-public sealed record LaneGroup(Approach Source, Turn[] Turns, double Demand, double Capacity, double Delay, string Grade);
+public sealed record LaneGroup(Approach Source, Turn[] Turns, double Demand, double Capacity, double Delay, string Grade)
+{
+    public double ReserveCapacity => Capacity - Demand;
+}
 
 public sealed record UnsignalizedResult(
     long Observed, double Adjusted, string? Grade, MajorAxis Major, double? MajorShare,
@@ -13,6 +22,14 @@ public sealed record UnsignalizedResult(
     Movement[] Movements, LaneGroup[] LaneGroups, string[] Notices)
 {
     public double? ConflictCoefficient { get; init; }
+    public double? MajorVolume => MajorShare * Adjusted;
+    public int? VolumeBand { get; init; }
+    internal IReadOnlyDictionary<(Approach, Turn), AppliedResistance[]> ResistanceByMovement { get; init; } =
+        new Dictionary<(Approach, Turn), AppliedResistance[]>();
+
+    public IReadOnlyList<AppliedResistance> AppliedFactors(Approach approach, Turn turn) =>
+        ResistanceByMovement.GetValueOrDefault((approach, turn)) ?? [];
+
 }
 
 public static class UnsignalizedAnalysis
@@ -23,6 +40,9 @@ public static class UnsignalizedAnalysis
     private static readonly double[] ConflictLimits = [60, 120, 180, 240, 300];
     private static readonly double[][] VolumeLimits =
         [[320, 640, 960, 1280, 1600], [360, 720, 1080, 1440, 1800], [400, 800, 1200, 1600, 2000]];
+    public static IReadOnlyList<double> UncontrolledVolumeLimits(int band) => Array.AsReadOnly(VolumeLimits[band]);
+    public static IReadOnlyList<double> UncontrolledConflictLimits { get; } = Array.AsReadOnly(ConflictLimits);
+
     // Figure 10-9, page 588. Samples at V/cp = 0, 0.05, …, 1, read to two decimal places.
     private static readonly double[] Resistance =
         [1, .97, .94, .90, .86, .82, .77, .72, .67, .63, .58, .53, .48, .43, .37, .31, .25, .20, .14, .07, 0];
@@ -86,7 +106,7 @@ public static class UnsignalizedAnalysis
         return result with
         {
             Major = axis, Adjusted = adjusted, MajorShare = share, Conflicts = conflicts, ConflictCoefficient = slope,
-            ConflictGrade = byConflict, Grade = byVolume, Notices = notices.ToArray(),
+            ConflictGrade = byConflict, Grade = byVolume, VolumeBand = band, Notices = notices.ToArray(),
         };
     }
 
@@ -170,6 +190,7 @@ public static class UnsignalizedAnalysis
                 conflict * Math.Exp(-conflict * gap.Critical / 3600) / (1 - Math.Exp(-conflict * gap.FollowUp / 3600));
             analyzed.Add((source, turn), movement with
             {
+                PriorityType = major ? 2 : turn switch { Turn.Right => 1, Turn.Through => 3, _ => 4 },
                 Conflict = conflict, Critical = gap.Critical, FollowUp = gap.FollowUp, Potential = potential,
                 Impedance = betaComparison ? EquationPassageResistance(movement.Demand.Adjusted, potential) :
                     PassageResistance(movement.Demand.Adjusted, potential),
@@ -178,20 +199,32 @@ public static class UnsignalizedAnalysis
         if (estimatedLanes.Count > 0)
             notices.Add($"{string.Join("·", estimatedLanes)} 주도로 오른쪽 차로의 직진 관측값이 비어 있어 전체 직진 교통량의 절반을 적용했습니다.");
 
-        double Impedance(Approach source, Turn turn) => analyzed.GetValueOrDefault((source, turn))?.Impedance ?? 1;
-        var majorResistance = Approaches.Where(source => IsMajor(source, input.Major))
-            .Aggregate(1d, (value, source) => value * Impedance(source, Turn.Left));
+        AppliedResistance? FactorFor(Approach source, Turn turn) =>
+            analyzed.GetValueOrDefault((source, turn))?.Impedance is double value ? new(source, turn, value) : null;
+        var majorFactors = Approaches.Where(source => IsMajor(source, input.Major))
+            .Select(source => FactorFor(source, Turn.Left)).OfType<AppliedResistance>().ToArray();
+        var majorResistance = majorFactors.Aggregate(1d, (value, factor) => value * factor.Factor);
+        var resistanceTrace = new Dictionary<(Approach, Turn), AppliedResistance[]>();
         var final = result.Movements.Select(original =>
         {
             if (!analyzed.TryGetValue((original.Source, original.Turn), out var movement)) return original;
             var opposing = UnsignalizedInput.Exit(movement.Source, Turn.Through);
-            var adjustment = IsMajor(movement.Source, input.Major) || movement.Turn == Turn.Right ? 1 : majorResistance;
-            if (!IsMajor(movement.Source, input.Major) && movement.Turn == Turn.Left)
-                adjustment *= Impedance(opposing, Turn.Through) * Impedance(opposing, Turn.Right);
+            var usesMajorResistance = !IsMajor(movement.Source, input.Major) && movement.Turn != Turn.Right;
+            AppliedResistance[] factors = usesMajorResistance ? majorFactors : [];
+            var adjustment = usesMajorResistance ? majorResistance : 1;
+            if (usesMajorResistance && movement.Turn == Turn.Left)
+            {
+                var through = FactorFor(opposing, Turn.Through);
+                var right = FactorFor(opposing, Turn.Right);
+                adjustment *= (through?.Factor ?? 1) * (right?.Factor ?? 1);
+                factors = [.. majorFactors, .. new[] { through, right }.OfType<AppliedResistance>()];
+            }
             var capacity = movement.Potential!.Value * adjustment;
-            if (betaComparison ? capacity <= 0 : movement.Demand.Observed == 0) return movement with { Capacity = capacity };
+            if (factors.Length > 0) resistanceTrace[(movement.Source, movement.Turn)] = factors;
+            var applied = movement with { Capacity = capacity };
+            if (betaComparison ? capacity <= 0 : movement.Demand.Observed == 0) return applied;
             var delay = Delay(capacity, movement.Demand.Adjusted);
-            return movement with { Capacity = capacity, Delay = delay, Grade = Grade(delay, DelayLimits, allowRoundoff: !betaComparison) };
+            return applied with { Delay = delay, Grade = Grade(delay, DelayLimits, allowRoundoff: !betaComparison) };
         }).ToArray();
 
         var groups = new List<LaneGroup>();
@@ -217,6 +250,7 @@ public static class UnsignalizedAnalysis
         var worst = groups.MaxBy(group => group.Delay);
         return result with
         {
+            ResistanceByMovement = resistanceTrace,
             Movements = final, LaneGroups = groups.ToArray(), WorstDelay = worst?.Delay, Grade = worst?.Grade,
             WeightedDelay = worst is null ? null : groups.Sum(group => group.Delay * group.Demand) / groups.Sum(group => group.Demand),
             Notices = notices.ToArray(),

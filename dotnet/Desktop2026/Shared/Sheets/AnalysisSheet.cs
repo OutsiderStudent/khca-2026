@@ -9,6 +9,7 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
 {
     internal bool SignalReport { get; init; }
     internal bool SignalPrintLayout { get; init; }
+    internal bool CompactPdfTables { get; init; }
     internal string? Timestamp { get; init; }
     internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).
@@ -75,7 +76,10 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
 
 internal abstract record SheetBlock;
 // Level 0: step band ("[1단계] 입력자료 보정"), 1: section ("1.1 교통량 보정"), 2: item ("○ 차로군 용량").
-internal sealed record SheetHeading(string Text, int Level) : SheetBlock;
+internal sealed record SheetHeading(string Text, int Level) : SheetBlock
+{
+    internal bool StartsPdfPage { get; init; }
+}
 internal sealed record SheetNote(string Text) : SheetBlock;
 internal sealed record SheetResult(string Text) : SheetBlock;
 // Label/value pairs, two per line (일반사항).

@@ -93,11 +93,32 @@ internal static class UnsignalizedScreenCheck
             {
                 examples.DropDownItems[i].PerformClick();
                 var report = junction.BuildAnalysisSheet();
-                var figures = Examples[i];
-                var table = report.Blocks.OfType<SheetTable>().Last();
-                Require(table.Rows.Any(row => row[0].Text + $" ({row[2].Text})" == figures.Label &&
-                    row[1].IsNumber && row[1].Text == figures.Value),
-                    $"예제 {i + 1} 분석지에 화면 지표를 숫자와 단위로 기록");
+                var bands = report.Blocks.OfType<SheetHeading>().Select(heading => heading.Text).ToArray();
+                var tables = report.Blocks.OfType<SheetTable>().ToArray();
+                var result = UnsignalizedAnalysis.Calculate(UnsignalizedExamples.Load(i + 1));
+                Require(bands.Length == (i == 2 ? 7 : 8) && bands[0] == "1. 일반사항" && bands[1] == "2. 자료입력 과정" &&
+                    bands[^1] == "결과" && report.Blocks.OfType<SheetResult>().Single().Text.EndsWith($"(LOS) {result.Grade}", StringComparison.Ordinal),
+                    $"예제 {i + 1} KHCS 분석지의 섹션 순서와 결과");
+                Require(tables[0].Rows[1][0].Text.StartsWith(i == 0 ? "AP2" : "AP1", StringComparison.Ordinal) &&
+                    Math.Abs(tables[0].Rows.Skip(1).Sum(row => (double)row[4].Value!) - result.Adjusted) < 1e-8,
+                    $"예제 {i + 1} 접근로별 보정교통량 및 합계");
+                if (i < 2)
+                {
+                    var movement = result.Movements.First(m => result.AppliedFactors(m.Source, m.Turn).Count > 0 && m.Demand.Observed > 0);
+                    var worst = result.LaneGroups.MaxBy(group => group.Delay)!;
+                    Require(tables[2].Rows.Skip(1).Any(row => row[3].IsNumber && row[4].IsNumber) &&
+                        tables[3].Rows.Any(row => row[2].Text == UnsignalizedAnalysisSheet.ResistanceText(result, movement)) &&
+                        tables[4].Rows.Any(row => row[0].Text.EndsWith("◀", StringComparison.Ordinal) &&
+                            Equals(row[3].Value, worst.ReserveCapacity) && Equals(row[4].Value, worst.Delay)),
+                        $"예제 {i + 1} 수요비·적용 저항계수·잔여용량·운영지체 연결");
+                }
+                else
+                {
+                    Require(tables[1].Rows[0][1].Text == "0.1508" && tables[2].Rows[3][0].Text == "C ◀" &&
+                        tables[2].Rows[3][1].Text.Contains("960", StringComparison.Ordinal) &&
+                        report.Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("주도로 교통량", "394.4 pcph"))),
+                        "예제 3 주도로 교통량·네 자리 회귀계수·적용 등급표 연결");
+                }
                 var xlsx = Path.Combine(folder, $"unsignalized-example-{i + 1}.xlsx");
                 var pdf = Path.Combine(folder, $"unsignalized-example-{i + 1}.pdf");
                 AnalysisSheetExport.Write(report, xlsx);
@@ -108,12 +129,17 @@ internal static class UnsignalizedScreenCheck
                 var numeric = xml.Descendants().Where(cell => cell.Name.LocalName == "c" &&
                     (string?)cell.Attribute("t") != "inlineStr")
                     .SelectMany(cell => cell.Elements().Where(value => value.Name.LocalName == "v")).Select(cell => cell.Value).ToArray();
+                var exportedValue = i == 2 ? result.ConflictCoefficient!.Value : result.WorstDelay!.Value;
                 Require(numeric.Any(value => double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
-                    x == double.Parse(figures.Value, System.Globalization.CultureInfo.InvariantCulture)) &&
-                    numeric.Any(value => value == "0"),
+                    Math.Abs(x - exportedValue) < 1e-8) && (i != 0 || numeric.Any(value => value == "0")),
                     $"예제 {i + 1} XLSX 숫자 셀과 실제 0");
-                Require(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf)).Contains("/ToUnicode ", StringComparison.Ordinal),
-                    $"예제 {i + 1} PDF 텍스트 인코딩");
+                using var reportFonts = new SheetFonts(report);
+                var pages = SheetPages.Layout(report, reportFonts);
+                var firstHeadingOnSecondPage = pages[1].Items.OfType<SheetPages.TextItem>().First().Text;
+                Require(pages.Count == (i == 1 ? 3 : 2) &&
+                    firstHeadingOnSecondPage.StartsWith(i == 2 ? "6. 분석 로그" : "4. 저항계수", StringComparison.Ordinal) &&
+                    System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf)).Contains("/ToUnicode ", StringComparison.Ordinal),
+                    $"예제 {i + 1} PDF 페이지 구성과 텍스트 인코딩");
             }
 
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
@@ -136,7 +162,12 @@ internal static class UnsignalizedScreenCheck
                 "툴바와 파일 메뉴 모두 실제 KHCS 변환 명령 실행");
 
             examples.DropDownItems[1].PerformClick();
-            CheckPlanEditing(junction, tabs, traffic, Require);
+            foreach (var width in new[] { 1024, 800 })
+            {
+                workspace.Size = new Size(width, 720);
+                CheckPlanEditing(junction, tabs, traffic, Require);
+                Save(workspace, folder, $"unsignalized-plan-editing-{width}");
+            }
 
             junction.Close();
             Application.DoEvents();
@@ -168,10 +199,12 @@ internal static class UnsignalizedScreenCheck
         var editors = DesktopTheme.Descendants(junction).ToArray();
         var name = editors.OfType<TextBox>().Single(box => box.AccessibleName == "교차로명");
         var control = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "운영 유형");
-        var missing = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "접근로 수");
+        require(!editors.OfType<ComboBox>().Any(box => box.AccessibleName is "접근로 수" or "주·부도로 편도 차로"),
+            "접근로 수와 차로 형태는 도면에서만 설정");
         var axis = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "주도로");
         var autoAxis = editors.OfType<TextBox>().Single(box => box.AccessibleName == "자동 판정 주도로");
         var hours = editors.OfType<TextBox>().Single(box => box.AccessibleName == "분석시간 (시간)");
+        var survey = editors.OfType<TextBox>().Single(box => box.AccessibleName == "조사일시");
         var width = editors.OfType<TextBox>().Single(box => box.AccessibleName == "주도로 차로폭 (m)");
         string[] labels = ["SB", "WB", "NB", "EB"];
         var directory = Path.Combine(Path.GetTempPath(), $"khca-unsignalized-{Guid.NewGuid():N}");
@@ -208,8 +241,6 @@ internal static class UnsignalizedScreenCheck
                 name.Focus();
                 junction.SelectNextControl(name, forward: true, tabStopOnly: true, nested: true, wrap: false);
                 require(control.Focused, $"{label} 교차로명에서 운영 유형으로 Tab 이동");
-                junction.SelectNextControl(control, forward: true, tabStopOnly: true, nested: true, wrap: false);
-                require(missing.Focused, $"{label} 접근로 수로 Tab 이동");
 
                 if (!stop)
                 {
@@ -221,16 +252,20 @@ internal static class UnsignalizedScreenCheck
                         $"{label} 분석 결과의 주도로를 입력 화면에 표시");
                 }
 
+                survey.Text = "2026-11-23 08:30";
+                junction.HandleShortcut(Keys.F5);
+                require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23 08:30")),
+                    $"{label} 조사일시를 분석지에 반영");
                 tabs.SelectedIndex = 1;
                 width.Text = "3.75";
                 require(junction.HandleShortcut(Keys.Control | Keys.S), $"{label} Ctrl+S 저장");
                 var saved = UnsignalizedFiles.Read(path);
                 require(saved.Major == model.Major && saved.Control == mode && saved.Missing == absent &&
                     saved.Approaches.SequenceEqual(model.Approaches) && saved.HoursBlank &&
-                    saved.KhcsGeometry?.MajorWidth == "3.75",
+                    saved.KhcsGeometry?.MajorWidth == "3.75" && saved.SurveyedAt == new DateTime(2026, 11, 23, 8, 30, 0),
                     $"{label} 저장 시 방향·자동 판정과 수동값·공란·도로 제원 유지");
                 junction.Open(path);
-                require(name.Text == label && width.Text == "3.75" && hours.Text.Length == 0,
+                require(name.Text == label && width.Text == "3.75" && hours.Text.Length == 0 && survey.Text == "2026-11-23 08:30",
                     $"{label} 프로젝트 재열기");
                 Save(workspace, folder, $"unsignalized-input-{mode}-{absent?.ToString() ?? "four"}");
             }
@@ -248,10 +283,12 @@ internal static class UnsignalizedScreenCheck
         tabs.SelectedIndex = 0;
         Application.DoEvents();
         var sketch = DesktopTheme.Descendants(junction).OfType<SignalPlanSketch>().Single();
-        var missing = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "접근로 수");
         const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var hitTest = typeof(SignalPlanSketch).GetMethod("HitTest", flags)!;
         var addTarget = typeof(SignalPlanSketch).GetMethod("AddTarget", flags)!;
+        var minusTarget = typeof(SignalPlanSketch).GetMethod("MinusTarget", flags)!;
+        var read = typeof(UnsignalizedWindow).GetMethod("ReadInput", flags)!;
+        UnsignalizedInput Model() => (UnsignalizedInput)read.Invoke(junction, null)!;
         var mouseUp = typeof(SignalPlanSketch).GetMethod("OnMouseUp", flags)!;
 
         Point FindPoint(Func<Point, bool> test)
@@ -265,26 +302,37 @@ internal static class UnsignalizedScreenCheck
 
         var eastLane = FindPoint(point => hitTest.Invoke(sketch, [point]) is ValueTuple<SignalDirection, int?> hit &&
             hit.Item1 == SignalDirection.Westbound && hit.Item2.HasValue);
-        Click(eastLane);
-        Application.DoEvents();
-        require(traffic.CurrentCell is { RowIndex: 1, ColumnIndex: 1 } &&
-            traffic.EditingControl is DataGridViewComboBoxEditingControl picker && picker.Items.Count == 4,
-            "도면 차로를 눌러 실제 차로 구성 선택 열기");
-        var editor = (DataGridViewComboBoxEditingControl)traffic.EditingControl!;
-        editor.DroppedDown = false;
-        editor.SelectedIndex = 2;
-        require(traffic.EndEdit() && Convert.ToString(traffic.Rows[1].Cells[1].Value) == "우회전 전용",
-            "도면에서 선택한 차로 구성이 입력 표에 반영");
-
-        var oldVolume = traffic.Rows[1].Cells[2].Value;
+        var original = Model();
+        require(sketch.TabStop && sketch.Focus(), "키보드로 도면 편집에 포커스");
         using var menu = sketch.BuildLaneMenu(eastLane)!;
+        var layout = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "차로 구성");
+        layout.DropDownItems.OfType<ToolStripMenuItem>().Single(item => item.Text.StartsWith("우회전 전용", StringComparison.Ordinal)).PerformClick();
+        require(Model().Approaches[1].Lanes == LanePlan.RightExclusive &&
+            Equals(traffic.Rows[1].Cells[1].Value, "우회전 전용"), "도면 메뉴의 차로 구성이 교통량 표와 저장 입력에 반영");
+
+        var main = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "주도로 편도 기본 차로");
+        main.DropDownItems[0].PerformClick();
+        require(!Model().TwoLaneMajor && !traffic.Columns[8].Visible, "도면 메뉴로 1×1 전환");
+        sketch.Refresh();
+        var plus = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
+        Click(plus);
+        require(Model().Approaches[1].Lanes == LanePlan.AllExclusive, "도면 + 버튼으로 접근로 차로 추가");
+        sketch.Refresh();
+        var minus = FindPoint(point => minusTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
+        Click(minus);
+        require(Model().Approaches[1].Lanes is LanePlan.LeftExclusive or LanePlan.RightExclusive, "도면 − 버튼으로 접근로 차로 삭제");
+        main.DropDownItems[1].PerformClick();
+        require(Model().TwoLaneMajor && traffic.Columns[8].Visible, "도면 메뉴로 2×1 전환 시 오른쪽 차로의 직진 입력 표시");
+
         var hide = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "WB 접근로 숨기기 (3지)");
         hide.PerformClick();
-        require(missing.SelectedIndex == 2 && !traffic.Rows[1].Visible, "도면 메뉴로 WB 갈래를 숨겨 3지 전환");
+        require(Model().Missing == Approach.East && !traffic.Rows[1].Visible, "도면 메뉴로 WB 갈래를 숨겨 3지 전환");
         sketch.Refresh();
         var restore = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
         Click(restore);
-        require(missing.SelectedIndex == 0 && traffic.Rows[1].Visible && Equals(oldVolume, traffic.Rows[1].Cells[2].Value),
+        var restored = Model();
+        require(restored.Missing is null && traffic.Rows[1].Visible && restored.Approaches[1].Left == original.Approaches[1].Left &&
+            restored.Approaches[1].Through == original.Approaches[1].Through && restored.Approaches[1].Right == original.Approaches[1].Right,
             "도면 버튼으로 4지 복원 및 기존 교통량 보존");
     }
 
