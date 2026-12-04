@@ -34,6 +34,7 @@ internal static class SignalPhaseCheck
             var windows = new AnalysisWindows();
             CheckPanelWheelScroll(Check);
             CheckInitialToolChoice(folder, Check);
+            CheckRecentTools(folder, cardinalFile, Check);
             CheckOptimizationMenuAndApply(windows, folder, Check);
             CheckSaveConfirmation(windows, cardinalFile, folder, Check);
             CheckPhasePedestrians(windows, folder, Check);
@@ -1699,7 +1700,7 @@ internal static class SignalPhaseCheck
             var next = groupButtons[1];
             first.Focus();
             dialog.SelectNextControl(first, forward: true, tabStopOnly: true, nested: true, wrap: false);
-            check(next.Text == "비신호교차로" && next.Focused, "좁은 창에서 Tab으로 분석 도구 이동");
+            check(next.Text == "비신호교차로(검증 전)" && next.Focused, "좁은 창에서 Tab으로 분석 도구 이동");
             SaveVisibleForm(dialog, folder, "workspace-start-tool-picker-800");
             processDialogKey.Invoke(dialog, [Keys.Enter]);
         }, () => processShortcut.Invoke(workspace, [Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero), Keys.Control | Keys.N]));
@@ -1737,6 +1738,62 @@ internal static class SignalPhaseCheck
             command();
             Pump();
             check(shown, "시작 화면 명령으로 분석 도구 선택 창 표시");
+        }
+    }
+
+    private static void CheckRecentTools(string folder, string cardinalFile, Action<bool, string> check)
+    {
+        var before = RecentFiles.Items.ToArray();
+        var automatic = AppMessage.Automatic;
+        var signal = Path.Combine(folder, "최근 신호 예제.khcs");
+        var unsignal = Path.Combine(folder, "최근 비신호 예제.khcm26");
+        try
+        {
+            File.Copy(cardinalFile, signal, overwrite: true);
+            UnsignalizedFiles.Write(unsignal, UnsignalizedExamples.Load(1));
+            RecentFiles.Clear();
+            RecentFiles.Add(signal);
+            RecentFiles.Add(unsignal);
+            using var context = new AnalysisWindows();
+            context.Start(null);
+            var workspace = (WorkspaceWindow)context.MainForm!;
+            var messages = new List<string>();
+            AppMessage.Automatic = (message, _) => { messages.Add(message); return DialogResult.OK; };
+
+            Button[] RecentButtons() => Descendants(workspace).OfType<Button>()
+                .Where(button => button.AccessibleName?.StartsWith("최근 파일 ", StringComparison.Ordinal) == true).ToArray();
+            foreach (var width in new[] { 1280, 800 })
+            {
+                workspace.Size = new Size(width, 650);
+                Pump();
+                var buttons = RecentButtons();
+                check(buttons.Length == 2 && buttons[0].Parent?.AccessibleName == "신호교차로" &&
+                    buttons[1].Parent?.AccessibleName == "비신호교차로(검증 전)" &&
+                    buttons[1].Parent!.Left > buttons[0].Parent!.Left &&
+                    buttons.All(button => button.Visible && button.CanSelect && button.Width > 0),
+                    $"{width}px 시작 화면에서 최근 분석 파일을 도구별 두 열에 표시");
+                SaveVisibleForm(workspace, folder, $"workspace-recent-{width}");
+            }
+            var recentSignal = RecentButtons().First(button => button.Parent?.AccessibleName == "신호교차로");
+            recentSignal.Focus();
+            var activated = recentSignal.Focused;
+            typeof(Button).GetMethod("ProcessDialogKey", Private)!.Invoke(recentSignal, [Keys.Enter]);
+            Pump();
+            check(activated && workspace.ActiveAnalysis is SignalWindow && messages.Count == 0,
+                "최근 신호교차로 파일 Enter 열기, 검증 전 안내 없음");
+            context.Start(unsignal);
+            Pump();
+            check(workspace.ActiveAnalysis is UnsignalizedWindow && messages.Count == 1 &&
+                messages[0].Contains("완성 및 검증이 끝나지 않았습니다.", StringComparison.Ordinal),
+                "비신호교차로 파일 열기 전에 검증 전 안내");
+        }
+        finally
+        {
+            AppMessage.Automatic = automatic;
+            RecentFiles.Clear();
+            foreach (var path in before.Reverse()) RecentFiles.Add(path);
+            File.Delete(signal);
+            File.Delete(unsignal);
         }
     }
 
