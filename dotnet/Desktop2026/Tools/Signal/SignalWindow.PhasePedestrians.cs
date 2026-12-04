@@ -317,8 +317,14 @@ internal sealed partial class SignalWindow
             IReadOnlyList<double> greenTimes, IReadOnlyList<int> selected, bool canReset)
             : base($"{name} 횡단보도 보행녹색")
         {
-            Body.Controls.Add(new Label { AutoSize = true, Text = "보행 가능한 현시 · 각 현시의 녹색 전체 적용" });
-            var phases = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top };
+            Body.Controls.Add(new Label
+            {
+                AutoSize = true, Margin = new Padding(0, 0, 0, 6), Text = "보행 가능한 현시 · 각 현시의 녹색 전체 적용",
+            });
+            var phases = new TableLayoutPanel
+            {
+                ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 8),
+            };
             var checks = greenTimes.Select((green, index) => new CheckBox
             {
                 AutoSize = true, Text = $"{index + 1}현시 ({F(green)}초)", Checked = selected.Contains(index),
@@ -327,6 +333,7 @@ internal sealed partial class SignalWindow
             Body.Controls.Add(phases);
             var applyPhases = DialogButton("선택 현시 적용", DialogResult.None);
             applyPhases.AutoSize = true;
+            applyPhases.Margin = new Padding(0, 0, 0, 16);
             Body.Controls.Add(applyPhases);
             applyPhases.Enabled = checks.Any(check => check.Checked);
             applyPhases.Click += (_, _) =>
@@ -334,7 +341,10 @@ internal sealed partial class SignalWindow
                 SelectedPhases = Enumerable.Range(0, checks.Length).Where(index => checks[index].Checked).ToArray();
                 DialogResult = DialogResult.OK;
             };
-            Body.Controls.Add(new Label { AutoSize = true, Text = $"주기 {F(cycle)}초 · 시작은 1현시 시작 기준" });
+            Body.Controls.Add(new Label
+            {
+                AutoSize = true, Margin = new Padding(0, 0, 0, 8), Text = $"주기 {F(cycle)}초 · 시작은 1현시 시작 기준",
+            });
             start.Text = current is null ? "" : F(current.Start);
             duration.Text = current is null ? "" : F(current.Duration);
             Body.Controls.Add(new ReferenceField("보행녹색 시작 (초)", start, 0));

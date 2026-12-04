@@ -576,9 +576,13 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var cards = BuildPhaseHeader();
         actions.WrapContents = true;
         var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
-        view.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(view, PhaseCardStrip.HeaderHeight)));
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var timingSection = PhaseSection(DockStyle.Top);
+        timingSection.Margin = new Padding(0, 0, 0, 10);
+        cards.Dock = DockStyle.Top;
+        timingSection.Controls.AddRange([actions, cards]);
+        var movementSection = PhaseSection(DockStyle.Fill);
         // The movement table of the selected phase, large as in 2013, with the plan of that phase beside it.
         var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -587,20 +591,19 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         phaseSketch.Margin = new Padding(6, 0, 0, 0);
         editor.Controls.Add(BuildMovementPanel(), 0, 0);
         editor.Controls.Add(phaseSketch, 1, 0);
-        view.Controls.Add(cards, 0, 0);
+        movementSection.Controls.Add(editor);
+        view.Controls.Add(timingSection, 0, 0);
+        view.Controls.Add(movementSection, 0, 1);
         phaseCards.HeaderHeightChanged += () =>
         {
-            view.RowStyles[0].Height = phaseCards.PreferredHeaderHeight;
-            phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 670) +
+            phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 716) +
                 phaseCards.PreferredHeaderHeight - DesktopTheme.Px(view, PhaseCardStrip.HeaderHeight));
         };
-        view.Controls.Add(actions, 0, 1);
-        view.Controls.Add(editor, 0, 2);
         // Short windows scroll the page instead of squeezing the movement table away.
         // A docked view does not make its page scroll by its minimum size: the page's own scroll minimum does
         // (user report 2026-12-01: short windows could not reach the cards and the movement table).
         phasePage.AutoScroll = true;
-        phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 670));
+        phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 716));
         return view;
     }
 
