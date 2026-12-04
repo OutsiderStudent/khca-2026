@@ -152,16 +152,26 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 var lamp = LogicalToDeviceUnits(10);
                 using (var fill = new SolidBrush(TimeColors[field]))
                     graphics.FillEllipse(fill, row.Left + LogicalToDeviceUnits(2), row.Top + (row.Height - lamp) / 2f, lamp, lamp);
-                TextRenderer.DrawText(graphics, TimeNames[field], Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom),
+                var label = strip.pedestrianRows > 0 && field == count - 1 ? TimeNames[field] + " (초)" : TimeNames[field];
+                TextRenderer.DrawText(graphics, label, Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom),
                     Color.FromArgb(0x1B, 0x24, 0x30), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
             }
-            TextRenderer.DrawText(graphics, "(초)", Font, new Rectangle(0, cardTop + cardHeight + LogicalToDeviceUnits(2), Width, Font.Height + 4),
-                Color.FromArgb(0x5B, 0x66, 0x75), TextFormatFlags.Left | TextFormatFlags.NoPadding);
-            if (strip.pedestrianRows > 0)
-                TextRenderer.DrawText(graphics, "보행녹색\n시작/지속 (초)", Font,
-                    new Rectangle(0, cardTop + cardHeight + LogicalToDeviceUnits(19), Width, strip.PedestrianHeight),
-                    SystemInformation.HighContrast ? SystemColors.WindowText : DesktopTheme.Text,
-                    TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            if (strip.pedestrianRows == 0)
+            {
+                TextRenderer.DrawText(graphics, "(초)", Font, new Rectangle(0, cardTop + cardHeight + LogicalToDeviceUnits(2), Width, Font.Height + 4),
+                    Color.FromArgb(0x5B, 0x66, 0x75), TextFormatFlags.Left | TextFormatFlags.NoPadding);
+                return;
+            }
+
+            var pedestrianTop = cardTop + cardHeight + strip.LogicalToDeviceUnits(3);
+            var icon = LogicalToDeviceUnits(14);
+            var captionX = LogicalToDeviceUnits(18);
+            var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideOutline : SystemColors.WindowText;
+            Glyphs.Draw(graphics, "walk", new RectangleF(1, pedestrianTop + 1, icon, icon), ink);
+            TextRenderer.DrawText(graphics, "보행녹색\n시작/지속 (초)", Font,
+                new Rectangle(captionX, pedestrianTop, Width - captionX, strip.PedestrianHeight),
+                SystemInformation.HighContrast ? SystemColors.WindowText : DesktopTheme.Text,
+                TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
     }
 
@@ -199,6 +209,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             card.Refresh();
             card.SetPedestrianGreens(greens[card.Index]);
         }
+        legend.AccessibleName = pedestrianRows == 0
+            ? "현시 시간 항목 (초)"
+            : "현시 시간 항목 (초) · 보행녹색 시작과 지속시간 (초)";
         legend.Invalidate();
         if (heightChanged) HeaderHeightChanged?.Invoke();
         var current = selected();
@@ -221,7 +234,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         add.Size = new Size(addWidth, height);
         add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
         if (cards.Length == 0) return;
-        var minimum = LogicalToDeviceUnits(100);
+        var minimum = LogicalToDeviceUnits(pedestrianRows > 0 ? 128 : 100);
         var maximum = LogicalToDeviceUnits(180);
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
         width = Math.Clamp(width, minimum, maximum);
@@ -448,10 +461,14 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 var top = RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - height) / 2;
                 times[field].SetBounds(pad + lamp, top, Width - 2 * pad - lamp, height);
             }
+            var timeBounds = TimeFrameBounds(times[0]);
             for (var i = 0; i < pedestrianButtons.Count; i++)
-                pedestrianButtons[i].SetBounds(LogicalToDeviceUnits(4), LogicalToDeviceUnits(CardHeight + 3 + i * 25),
-                    Math.Max(1, Width - LogicalToDeviceUnits(8)), LogicalToDeviceUnits(22));
+                pedestrianButtons[i].SetBounds(timeBounds.Left, LogicalToDeviceUnits(CardHeight + 3 + i * 25),
+                    Math.Max(1, timeBounds.Width), LogicalToDeviceUnits(22));
         }
+
+        private Rectangle TimeFrameBounds(TextBox editor) =>
+            Rectangle.Inflate(editor.Bounds, LogicalToDeviceUnits(3), LogicalToDeviceUnits(3));
 
         protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
@@ -546,9 +563,19 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 using var fillLamp = new SolidBrush(TimeColors[field]);
                 graphics.FillEllipse(fillLamp, LogicalToDeviceUnits(10), RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - size) / 2f, size, size);
                 var editor = times[field];
-                var fieldBounds = Rectangle.Inflate(editor.Bounds, LogicalToDeviceUnits(3), LogicalToDeviceUnits(3));
+                var fieldBounds = TimeFrameBounds(editor);
                 var fieldBorder = contrast ? SystemColors.WindowText : editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
                 RoundedChrome.Draw(graphics, fieldBounds, DeviceDpi, editor.BackColor, fieldBorder);
+            }
+            if (HasPedestrianGreens)
+            {
+                var bounds = TimeFrameBounds(times[0]);
+                var y = LogicalToDeviceUnits(CardHeight - 1);
+                var smoothing = graphics.SmoothingMode;
+                graphics.SmoothingMode = SmoothingMode.None;
+                using var rule = new Pen(contrast ? SystemColors.WindowText : DesktopTheme.InputBorder);
+                graphics.DrawLine(rule, bounds.Left, y, bounds.Right - 1, y);
+                graphics.SmoothingMode = smoothing;
             }
             if (diagramHeight > 12 && data.Diagram is { } diagram)
             {

@@ -42,6 +42,8 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, double>? Crosswalk { get; set; }
     internal Func<SignalDirection, bool>? HasCrosswalk { get; set; }
     internal Func<SignalDirection, bool>? PedestrianGreenPreview { get; set; }
+    internal static readonly Color PedestrianGuideInk = Color.FromArgb(248, 83, 192);
+    internal static readonly Color PedestrianGuideOutline = Color.FromArgb(84, 28, 72);
     internal event Action<SignalDirection>? CrosswalkEditRequested;
     internal static string DiagonalLabel(int clock) => clock switch { 2 => "SWB", 4 => "NWB", 8 => "NEB", _ => "SEB" };
     private PointF planCenter;
@@ -746,9 +748,19 @@ internal sealed class SignalPlanSketch : Control
                 graphics.FillRectangle(zebra, x, near - band * 0.95f, bar, band * 0.85f);
             if (PedestrianGreenPreview?.Invoke(leg.Direction) == true)
             {
-                using var pedestrian = new Pen(DesktopTheme.CustomColors ? Color.FromArgb(19, 114, 86) : SystemColors.Highlight,
-                    Math.Max(2, arm.LaneWidth * .29f)) { DashStyle = DashStyle.Dash };
-                graphics.DrawLine(pedestrian, left, near - band * .5f, right, near - band * .5f);
+                // The casing stays visible on the white zebra stripes while the pink core stands out on asphalt.
+                var ink = DesktopTheme.CustomColors ? PedestrianGuideInk : SystemColors.Highlight;
+                var edge = DesktopTheme.CustomColors ? PedestrianGuideOutline : SystemColors.WindowText;
+                var stroke = Math.Max(2.5f, arm.LaneWidth * .38f);
+                var dash = Math.Max(5, arm.LaneWidth * .75f);
+                var gap = Math.Max(4, arm.LaneWidth * .40f);
+                using var casing = Dash(edge, stroke + Math.Max(2, arm.LaneWidth * .20f));
+                using var pedestrian = Dash(ink, stroke);
+                var y = near - band * .5f;
+                graphics.DrawLine(casing, left, y, right, y);
+                graphics.DrawLine(pedestrian, left, y, right, y);
+
+                Pen Dash(Color color, float width) => new(color, width) { DashPattern = [dash / width, gap / width] };
             }
         }
         graphics.Restore(state);

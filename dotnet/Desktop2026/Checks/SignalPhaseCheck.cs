@@ -954,7 +954,36 @@ internal static class SignalPhaseCheck
                 sketch.PedestrianGreenPreview?.Invoke(sb) == true &&
                 sketch.PedestrianGreenPreview?.Invoke(eb) != true,
                 $"{count}지 보행녹색 자동 추정은 현시 카드와 횡단보도 도면에 표시");
-            if (count == 4) Save(window, folder, "phase-pedestrian-auto-1024");
+            if (count == 4)
+            {
+                foreach (var width in new[] { 1024, 800 })
+                {
+                    window.Size = new Size(width, 740);
+                    Pump();
+                    var pedestrian = Descendants(strip).OfType<Button>().Single(button =>
+                        button.AccessibleName?.Contains("자동, 주기 시작 후 0초에 시작, 31초 지속", StringComparison.Ordinal) == true);
+                    var card = pedestrian.Parent!;
+                    var green = card.Controls.OfType<TextBox>().First();
+                    var frame = Rectangle.Inflate(green.Bounds, DesktopTheme.Px(card, 3), DesktopTheme.Px(card, 3));
+                    using var cardImage = new Bitmap(card.Width, card.Height);
+                    card.DrawToBitmap(cardImage, card.ClientRectangle);
+                    var divider = DesktopTheme.CustomColors ? DesktopTheme.InputBorder : SystemColors.WindowText;
+                    var dividerY = pedestrian.Top - DesktopTheme.Px(card, 4);
+                    check(pedestrian.Left == frame.Left && pedestrian.Width == frame.Width &&
+                        Enumerable.Range(dividerY - 1, 3).Any(y =>
+                            cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()),
+                        $"{width}px 창에서 보행시간 입력 폭을 차량 시간에 맞추고 가로 구분선 표시");
+                    using var planImage = new Bitmap(sketch.Width, sketch.Height);
+                    sketch.DrawToBitmap(planImage, sketch.ClientRectangle);
+                    var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;
+                    check(Enumerable.Range(0, planImage.Height).Any(y => Enumerable.Range(0, planImage.Width)
+                        .Any(x => planImage.GetPixel(x, y).ToArgb() == ink.ToArgb())),
+                        $"{width}px 창의 횡단보도에서 대비가 큰 보행 점선 렌더링");
+                    Save(window, folder, $"phase-pedestrian-styled-{width}");
+                }
+                window.Size = new Size(1024, 740);
+                Pump();
+            }
             var timer = new System.Windows.Forms.Timer { Interval = 100 };
             using (timer)
             {
