@@ -125,6 +125,42 @@ jobs:
             if ($log -notcontains "Windows DPI $($case.Dpi)") { throw "App did not observe DPI $($case.Dpi)." }
             if ($process.ExitCode -ne 0) { exit $process.ExitCode }
           }
+      - name: High contrast UI checks
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Contrast {
+              [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+              private struct Settings {
+                  public int Size;
+                  public int Flags;
+                  public IntPtr Scheme;
+              }
+              [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+              private static extern bool SystemParametersInfo(uint action, int size, ref Settings settings, uint update);
+              public static void Enable() {
+                  var settings = new Settings { Size = Marshal.SizeOf(typeof(Settings)) };
+                  if (!SystemParametersInfo(0x42, settings.Size, ref settings, 0))
+                      throw new InvalidOperationException("Cannot read contrast: " + Marshal.GetLastWin32Error());
+                  settings.Flags |= 1;
+                  if (!SystemParametersInfo(0x43, settings.Size, ref settings, 3) ||
+                      !SystemParametersInfo(0x42, settings.Size, ref settings, 0) ||
+                      (settings.Flags & 1) == 0)
+                      throw new InvalidOperationException("Cannot enable high contrast: " + Marshal.GetLastWin32Error());
+              }
+          }
+          '@
+          [Contrast]::Enable()
+          'High contrast active'
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/high-contrast'
+          $process = Start-Process -FilePath $app -ArgumentList '--check-unsignalized', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'UI verification timed out.' }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
