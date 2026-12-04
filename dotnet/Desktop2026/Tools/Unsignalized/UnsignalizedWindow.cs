@@ -22,7 +22,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
     private Approach? missingArm;
     private bool twoLaneMajor;
     private readonly TextBox surveyedAt = new() { PlaceholderText = "YYYY-MM-DD HH:mm" };
-    private readonly TextBox hours = new() { PlaceholderText = "1 (기본값)" };
+    private readonly TextBox hours = new() { PlaceholderText = "1.00 (기본값)" };
     private readonly TextBox automaticAxis = new() { ReadOnly = true, TabStop = false };
     private ReferenceField manualAxisField = null!;
     private ReferenceField automaticAxisField = null!;
@@ -47,7 +47,8 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
     private readonly IntersectionPlan plan;
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly AnalysisWindows? windows;
-    private bool loading, dirty;
+    private bool loading, dirty, formattingHours;
+    private string? exactHoursText;
     private string? path;
     private UnsignalizedResult? result;
     private DateTime analyzedAt;
@@ -165,7 +166,19 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         name.TextChanged += (_, _) => Changed();
         foreach (var field in new[] { majorWidth, majorShoulder, majorSpeed, minorWidth, minorShoulder, minorSpeed })
             field.TextChanged += (_, _) => Changed();
-        hours.TextChanged += (_, _) => Changed();
+        hours.TextChanged += (_, _) =>
+        {
+            if (formattingHours) return;
+            exactHoursText = null;
+            Changed();
+        };
+        hours.Enter += (_, _) =>
+        {
+            if (exactHoursText is { } exact && TryReadHours(exact, out var value) &&
+                TryReadHours(hours.Text, out var displayed) && value != displayed)
+                DisplayHours(exact);
+        };
+        hours.Leave += (_, _) => FormatHours(exactHoursText ?? hours.Text);
         surveyedAt.TextChanged += (_, _) => Changed();
         majorRight.CheckedChanged += (_, _) => Changed();
         minorRight.CheckedChanged += (_, _) => Changed();
@@ -231,7 +244,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         fields.SetColumnSpan(minorRight, 2);
         inputTips.SetToolTip(automaticAxis, "무통제 교차로의 보정교통량으로 분석 실행 시 주도로를 판정합니다.");
         inputTips.SetToolTip(surveyedAt, "현장 조사일시를 입력하세요. 모르면 비워 둘 수 있습니다.");
-        inputTips.SetToolTip(hours, "기본값은 1시간입니다. 공란이나 0도 운영지체 계산에 1시간을 적용합니다.");
+        inputTips.SetToolTip(hours, "기본값은 1.00시간입니다. 공란이나 0도 운영지체 계산에 1.00시간을 적용합니다.");
         var top = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
@@ -346,7 +359,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
             missingArm = input.Missing;
             axis.SelectedIndex = (int)input.Major;
             twoLaneMajor = input.TwoLaneMajor;
-            hours.Text = input.HoursBlank && input.Hours == 0 ? "" : input.Hours.ToString("R", CultureInfo.CurrentCulture);
+            FormatHours(input.HoursBlank && input.Hours == 0 ? "" : input.Hours.ToString("R", CultureInfo.CurrentCulture));
             majorRight.Checked = input.MajorRightTurnLane;
             minorRight.Checked = input.MinorExemptRightTurn;
             var geometry = input.KhcsGeometry ?? new UnsignalizedKhcsGeometry();
@@ -380,6 +393,23 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         finally { loading = false; }
     }
 
+    private static bool TryReadHours(string text, out double duration) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out duration) &&
+        double.IsFinite(duration) && duration >= 0;
+
+    private void FormatHours(string text)
+    {
+        exactHoursText = text;
+        DisplayHours(TryReadHours(text, out var duration) ? duration.ToString("0.00", CultureInfo.CurrentCulture) : text);
+    }
+
+    private void DisplayHours(string text)
+    {
+        formattingHours = true;
+        try { hours.Text = text; }
+        finally { formattingHours = false; }
+    }
+
     private UnsignalizedInput ReadInput()
     {
         if (!traffic.EndEdit()) throw new InvalidDataException("교통량 입력값을 확인하세요.");
@@ -410,10 +440,10 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         }
         var geometry = new UnsignalizedKhcsGeometry(GeometryValue(majorWidth), GeometryValue(majorShoulder), GeometryValue(majorSpeed),
             GeometryValue(minorWidth), GeometryValue(minorShoulder), GeometryValue(minorSpeed));
-        var hoursBlank = string.IsNullOrWhiteSpace(hours.Text);
+        var hoursText = exactHoursText ?? hours.Text;
+        var hoursBlank = string.IsNullOrWhiteSpace(hoursText);
         var duration = 0d;
-        if (!hoursBlank && (!double.TryParse(hours.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out duration) ||
-            !double.IsFinite(duration) || duration < 0))
+        if (!hoursBlank && !TryReadHours(hoursText, out duration))
             throw new InvalidDataException("분석시간(시간)에 0 이상인 숫자를 입력하세요.");
         DateTime? survey = null;
         if (!string.IsNullOrWhiteSpace(surveyedAt.Text))

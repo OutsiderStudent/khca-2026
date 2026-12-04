@@ -13,7 +13,7 @@ internal static class UnsignalizedAnalysisSheet
         var heading = stop ? "양방향정지 교차로" : "무통제 교차로";
         var timestamp = analyzedAt.ToString(DateFormat, CultureInfo.InvariantCulture);
         var axis = result.Major == MajorAxis.NorthSouth ? "AP1 · AP3 (남북)" : "AP2 · AP4 (동서)";
-        var hours = Quantity(input.Hours > 0 ? input.Hours : 1, "시", "0.#########");
+        var hours = Quantity(input.Hours > 0 ? input.Hours : 1, "시", "0.00");
         var blocks = new List<SheetBlock>
         {
             Band("1. 일반사항"),

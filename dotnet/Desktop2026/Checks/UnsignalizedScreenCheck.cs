@@ -143,6 +143,7 @@ internal static class UnsignalizedScreenCheck
             }
 
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
+            CheckHoursDisplay(junction, tabs, examples, Require);
 
             // The format-loss prompt lets both conversion entry points be verified without opening a save dialog.
             examples.DropDownItems[1].PerformClick();
@@ -275,6 +276,36 @@ internal static class UnsignalizedScreenCheck
             RecentFiles.Remove(Path.Combine(directory, "입력 확인.khcm26"));
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    private static void CheckHoursDisplay(UnsignalizedWindow junction, TabControl tabs, ToolStripDropDownButton examples,
+        Action<bool, string> require)
+    {
+        examples.DropDownItems[0].PerformClick();
+        tabs.SelectedIndex = 0;
+        var inputs = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<TextBox>().ToArray();
+        var hours = inputs.Single(box => box.AccessibleName == "분석시간 (시간)");
+        var name = inputs.Single(box => box.AccessibleName == "교차로명");
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        require(hours.Text == 1d.ToString("0.00", culture), "양방향정지 기본 분석시간을 소수 둘째 자리로 표시");
+
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var read = typeof(UnsignalizedWindow).GetMethod("ReadInput", flags)!;
+        UnsignalizedInput Model() => (UnsignalizedInput)read.Invoke(junction, null)!;
+        const double precise = 0.123456789;
+        hours.Focus();
+        hours.Text = precise.ToString("R", culture);
+        name.Focus();
+        require(hours.Text == precise.ToString("0.00", culture) && Model().Hours == precise,
+            "두 자리 표시에서 정밀 분석시간 입력값 보존");
+        hours.Focus();
+        require(hours.Text == precise.ToString("R", culture), "분석시간 편집 시 정밀 원래 값 표시");
+        hours.Text = 0.25.ToString("R", culture);
+        name.Focus();
+        require(hours.Text == 0.25.ToString("0.00", culture) && Model().Hours == 0.25 &&
+            junction.HandleShortcut(Keys.F5) &&
+            junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("분석 시간 주기 T", "0.25 시"))),
+            "15분 분석시간을 입력하고 분석지에 0.25 시로 표시");
     }
 
     private static void CheckPlanEditing(UnsignalizedWindow junction, TabControl tabs,
