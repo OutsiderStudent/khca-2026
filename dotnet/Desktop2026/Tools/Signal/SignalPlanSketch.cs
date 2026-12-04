@@ -177,7 +177,7 @@ internal sealed class SignalPlanSketch : Control
         var reach = planReach;
         if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false && outward.Any(direction => direction.Y < -.7f))
         {
-            var clearance = center.Y - DesktopTheme.Px(this, 26) - 1.5f * BadgeHeight(width) - 1.8f * width;
+            var clearance = center.Y - DesktopTheme.Px(this, 29) - 1.5f * BadgeHeight(width) - 1.8f * width;
             reach = planReach = Math.Min(reach, Math.Max(side * .25f, clearance));
         }
         // Neighbouring legs must not overlap: a leg's receiving side faces its clockwise neighbour's
