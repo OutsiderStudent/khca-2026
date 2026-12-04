@@ -61,13 +61,13 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly Panel fiveLaneView = new() { Dock = DockStyle.Fill, Visible = false },
         fivePhaseView = new() { Dock = DockStyle.Fill, Visible = false },
         fiveTrafficView = new() { Dock = DockStyle.Fill, Visible = false };
-    private readonly ToolStripDropDownButton optimizeButton = new("신호 최적화");
+    private readonly ToolStripDropDownButton optimizeButton = new("신호 최적화") { AutoToolTip = false };
     // On: the optimised phases give every crosswalk 7초 + 길이/보행속도. Off reproduces the common practice of
     // optimising without it (user note 2026-12-01: unrealistic, so the result then reports the shortfall).
     private readonly ToolStripMenuItem pedestrianMinimum = new("보행 최소녹색 확보 (횡단보도 길이 기준)") { CheckOnClick = true, Checked = true,
         ToolTipText = "끄면 횡단보도 보행시간을 무시하고 최적화합니다. 이때 결과와 분석지에 보행시간 부족이 표시됩니다." };
     private readonly ToolStripMenuItem optimizeDelay = new("지체 최소화");
-    private readonly ToolStripButton exportKhcs = new("KHCS 파일 내보내기");
+    private readonly ToolStripButton exportKhcs = new("KHCS 파일로 변환하기");
     private SignalInput? fiveLegTemplate;
     private HashSet<SignalDirection> legacyBusApproaches = [];
     private (string? A, string? B, string? C) legacyCrossRoads;
@@ -122,6 +122,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         optimizeButton.DropDownItems.Add(optimizeDelay);
         optimizeButton.DropDownItems.Add(new ToolStripSeparator());
         optimizeButton.DropDownItems.Add(pedestrianMinimum);
+        if (DesktopTheme.CustomColors) optimizeButton.DropDown.Renderer = new MenuRenderer();
         exportKhcs.Click += (_, _) => Guard(() =>
         {
             var input = ReadInput();
@@ -1782,6 +1783,14 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private void Optimize() => Guard(() =>
     {
         var input = ReadInput();
+        if (input.FiveLegGeometry is not null)
+        {
+            // The 5·6-leg cards have no per-phase minimum-green editor.
+            input = input with
+            {
+                Stages = input.Stages.Select(stage => stage.MinimumGreen == 0 ? stage with { MinimumGreen = .1 } : stage).ToArray(),
+            };
+        }
         if (pedestrianMinimum.Checked)
         {
             // Crosswalk minimums as phase minimum greens (the optimiser keeps every phase at or above them, but not above
@@ -1823,6 +1832,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightTraffic[3, (int)approach.Direction].Value = F(timing.PedestrianGreenStart);
                 rightTraffic[4, (int)approach.Direction].Value = F(timing.PedestrianGreenDuration);
             }
+            foreach (var approach in input.Approaches.Where(approach => approach.SurveyedCrosswalkTiming is not null))
+                LoadSurveyedCrosswalk(rightTraffic.Rows[(int)approach.Direction], approach.SurveyedCrosswalkTiming);
             foreach (var approach in input.Approaches.Where(approach => approach.UTurnTiming is not null))
             {
                 var timing = approach.UTurnTiming!;

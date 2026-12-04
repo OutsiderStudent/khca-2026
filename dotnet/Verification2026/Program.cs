@@ -8124,6 +8124,36 @@ Check(timingCheck.Input.Stages.Zip(optimizable.Stages).All(x =>
     x.First.Yellow == x.Second.Yellow && x.First.AllRed == x.Second.AllRed &&
     x.First.Green >= x.Second.MinimumGreen && x.First.Permissions.SequenceEqual(x.Second.Permissions)),
     "신호 최적화 제약 유지");
+var planWithoutWalkSignal = optimizable with
+{
+    Approaches = optimizable.Approaches.Select((approach, index) => index == 0 ? approach with
+    {
+        Lanes = [new(SignalTurn.Through), new(SignalTurn.Right)], Right = new(45),
+        CrosswalkSignalized = false, RightTiming = new SignalRightTiming(0, 0) { NoPedestrianConflict = true },
+    } : approach).ToArray(),
+};
+var noWalkTrial = SignalAnalysis.Optimize(planWithoutWalkSignal, null, null, 70);
+Check(noWalkTrial.RequestedCycleFound && noWalkTrial.Input.Approaches[0].RightTiming is
+    { NoPedestrianConflict: true, PedestrianGreenDuration: 0 }, "무신호 횡단보도를 유지한 신호 최적화");
+Near(noWalkTrial.Candidate.Cycle, 70, 1e-9, "무신호 횡단보도의 검토 주기");
+Near(SignalAnalysis.Calculate(noWalkTrial.Input).Delay, noWalkTrial.Candidate.Delay!.Value, 1e-9, "무신호 횡단보도 최적화안의 재계산");
+
+var manualWalkStages = planWithoutWalkSignal.Stages.ToArray();
+manualWalkStages[1] = manualWalkStages[1] with { PedestrianCrossings = [SignalDirection.Eastbound] };
+var manualWalkPlan = planWithoutWalkSignal with
+{
+    Stages = manualWalkStages,
+    Approaches = [planWithoutWalkSignal.Approaches[0] with { CrosswalkSignalized = true, RightTiming = new(33, 30) },
+        planWithoutWalkSignal.Approaches[1]],
+};
+var manualWalkTrial = SignalAnalysis.Optimize(manualWalkPlan, null, null, 70);
+Check(manualWalkTrial.RequestedCycleFound && manualWalkTrial.Input.Stages[1].PedestrianCrossings!.Contains(SignalDirection.Eastbound),
+    "수동 보행현시를 유지한 신호 최적화");
+Near(manualWalkTrial.Input.Approaches[0].RightTiming!.PedestrianGreenStart,
+    manualWalkTrial.Input.Stages[0].Green + manualWalkTrial.Input.Stages[0].Yellow, 1e-9, "선택 보행현시 시작 재산정");
+Near(manualWalkTrial.Input.Approaches[0].RightTiming!.PedestrianGreenDuration,
+    manualWalkTrial.Input.Stages[1].Green, 1e-9, "선택 보행현시 지속시간 재산정");
+
 var limitedTiming = SignalAnalysis.Optimize(optimizable, 5);
 Check(limitedTiming.Input.Stages.Select(s => s.Green).SequenceEqual(new[] { 36d, 24d }) &&
     limitedTiming.Candidate.Cycle == timingCheck.Original.Cycle, "접근로별 5초/대 한도로 녹색 배분");
