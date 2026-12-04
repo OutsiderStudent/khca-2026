@@ -106,10 +106,20 @@ public static class UnsignalizedFiles
         FacilityProject.WriteOfficial(path, lines);
     }
 
+    public static bool IsUnsignalized(string path)
+    {
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, "unsignalized");
+        if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
+        using var reader = File.OpenText(path);
+        return IsOfficialHeader(reader.ReadLine());
+    }
+
+    private static bool IsOfficialHeader(string? header) => header?.Trim().ToUpperInvariant() is
+        "2026KHCS-UNSIGNAL|V1" or "2026KHCS-NONSIGNAL|V1" or "2026KHCS-NONCONTROLINTERSECTION|V1";
+
     private static UnsignalizedInput ReadOfficial(TextReader reader)
     {
-        var header = reader.ReadLine()?.Trim().ToUpperInvariant();
-        if (header is not ("2026KHCS-UNSIGNAL|V1" or "2026KHCS-NONSIGNAL|V1" or "2026KHCS-NONCONTROLINTERSECTION|V1"))
+        if (!IsOfficialHeader(reader.ReadLine()))
             throw new InvalidDataException("공식 2026KHCS 비신호교차로 v1 파일인지 확인하세요.");
 
         var entries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
