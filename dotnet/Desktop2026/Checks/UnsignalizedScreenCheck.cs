@@ -41,6 +41,8 @@ internal static class UnsignalizedScreenCheck
             Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로(검증 전)",
                 "탐색 목록에는 검증 전 표시");
             Require(!MotionClock.Enabled, "화면 전환 모션 꺼짐");
+            var newDate = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<SurveyDateEditor>().Single();
+            Require(newDate.TryGetDate(out var today) && today == DateOnly.FromDateTime(DateTime.Today), "새 분석의 조사일자는 오늘 날짜");
 
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = Point.Empty;
@@ -169,9 +171,8 @@ internal static class UnsignalizedScreenCheck
             examples.DropDownItems[1].PerformClick();
             tabs.SelectedIndex = 0;
             var surveyEditors = DesktopTheme.Descendants(tabs.TabPages[0]).ToArray();
-            var exportDate = surveyEditors.OfType<DateTimePicker>().Single(box => box.AccessibleName == "조사일자");
-            exportDate.Value = new DateTime(2026, 11, 23);
-            exportDate.Checked = true;
+            var exportDate = surveyEditors.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
+            exportDate.SetDate(new DateOnly(2026, 11, 23));
             surveyEditors.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대").Text = "08:30";
             var convert = toolbar.Items.OfType<ToolStripButton>().Single(item => item.Text == Program.ConvertKhcsCommand);
             messages.Clear();
@@ -224,11 +225,30 @@ internal static class UnsignalizedScreenCheck
                     toggles.All(toggle => toggle.AccessibleDescription is { Length: > 0 } text &&
                         tips.GetToolTip(toggle) == text && tips.GetToolTip(toggle.Parent!) == text),
                     $"{width}px 창에서 특수 입력 설명을 스위치·행의 마우스 안내로 제공");
-                var dateField = ReferenceField.Of(inputs.OfType<DateTimePicker>().Single(box => box.AccessibleName == "조사일자"));
-                var timeField = ReferenceField.Of(inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대"));
+                var dateEditor = inputs.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
+                var dateField = ReferenceField.Of(dateEditor);
+                var timeEditor = inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                var timeField = ReferenceField.Of(timeEditor);
                 Require(dateField.Parent == timeField.Parent && dateField.Top == timeField.Top && dateField.Right < timeField.Left &&
                     dateField.Height <= DesktopTheme.Px(dateField, 70) && timeField.Height <= DesktopTheme.Px(timeField, 70),
                     $"{width}px 창에서 조사일자와 조사시간대를 한 줄에 나란히 표시");
+                Require(timeEditor.Focus() && timeEditor.ContainsFocus && timeEditor.DropDownStyle == ComboBoxStyle.DropDown &&
+                    (!DesktopTheme.CustomColors || timeEditor.Region is not null),
+                    $"{width}px 창에서 조사시간대가 입력 포커스에서도 필드 안에 맞고 직접 입력 가능");
+                var savedDateText = dateEditor.Text;
+                var calendarButton = dateEditor.Controls.OfType<Button>().Single();
+                calendarButton.PerformClick();
+                var popup = (ToolStripDropDown)typeof(SurveyDateEditor).GetField("popup",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(dateEditor)!;
+                Require(popup.Visible && !dateEditor.Controls.OfType<CheckBox>().Any(),
+                    $"{width}px 창에서 체크박스 없이 달력 열기");
+                var calendar = (MonthCalendar)((ToolStripControlHost)popup.Items[0]).Control;
+                var chosen = new DateTime(2026, 11, 23);
+                typeof(MonthCalendar).GetMethod("OnDateSelected",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(calendar, [new DateRangeEventArgs(chosen, chosen)]);
+                Require(!popup.Visible && dateEditor.Text == "2026-11-23", $"{width}px 창에서 달력 선택을 날짜 입력에 반영");
+                dateEditor.Text = savedDateText;
                 Require(toggles[0].Focus() && junction.SelectNextControl(toggles[0], true, true, true, false) &&
                     toggles[1].Focused, $"{width}px 창에서 Tab으로 두 특수 입력 스위치 사이 이동");
                 scroll.AutoScrollPosition = Point.Empty;
@@ -317,7 +337,7 @@ internal static class UnsignalizedScreenCheck
         var hours = editors.OfType<TextBox>().Single(box => box.AccessibleName == "분석시간 (시간)");
         var majorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "주도로 우회전 전용차로");
         var minorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "부도로 우회전 광폭·양보 조건");
-        var surveyDate = editors.OfType<DateTimePicker>().Single(box => box.AccessibleName == "조사일자");
+        var surveyDate = editors.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
         var surveyTime = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
         foreach (var (control, glyph) in new (Control, string)[] { (surveyDate, "calendar"), (surveyTime, "clock") })
         {
@@ -368,14 +388,14 @@ internal static class UnsignalizedScreenCheck
                     $"{label} 운영 유형별 입력 표시");
                 name.Focus();
                 junction.SelectNextControl(name, forward: true, tabStopOnly: true, nested: true, wrap: false);
-                require(surveyDate.Focused, $"{label} 교차로명에서 조사일자로 Tab 이동");
-                junction.SelectNextControl(surveyDate, forward: true, tabStopOnly: true, nested: true, wrap: false);
+                require(surveyDate.TextInput.Focused, $"{label} 교차로명에서 조사일자로 Tab 이동");
+                junction.SelectNextControl(surveyDate.TextInput, forward: true, tabStopOnly: true, nested: true, wrap: false);
                 require(surveyTime.ContainsFocus, $"{label} 조사일자에서 조사시간대로 Tab 이동");
                 junction.SelectNextControl(surveyTime, forward: true, tabStopOnly: true, nested: true, wrap: false);
                 var selectedMode = stop ? stopCard : uncontrolledCard;
                 require(selectedMode.Focused && selectedMode.Checked,
                     $"{label} 조사시간대에서 선택된 운영 유형 카드로 Tab 이동");
-                require(!surveyDate.Checked && surveyTime.Text.Length == 0, $"{label} 저장된 조사일시가 없으면 두 입력을 비움");
+                require(surveyDate.Text.Length == 0 && surveyTime.Text.Length == 0, $"{label} 저장된 조사일시가 없으면 두 입력을 비움");
 
                 if (!stop)
                 {
@@ -395,8 +415,17 @@ internal static class UnsignalizedScreenCheck
                     majorRight.Checked = false;
                     minorRight.Checked = true;
                 }
-                surveyDate.Value = new DateTime(2026, 11, 23);
-                surveyDate.Checked = true;
+                surveyDate.Text = "2026-11-23";
+                if (stop && absent is null)
+                {
+                    junction.HandleShortcut(Keys.F5);
+                    require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23")),
+                        "조사시간대를 비워도 분석하고 분석지에 날짜만 표시");
+                    require(junction.HandleShortcut(Keys.Control | Keys.S), "조사일자만 저장");
+                    junction.Open(path);
+                    require(surveyDate.Text == "2026-11-23" && surveyTime.Text.Length == 0 &&
+                        UnsignalizedFiles.Read(path).SurveyDate == new DateOnly(2026, 11, 23), "조사일자만 저장한 프로젝트 재열기");
+                }
                 surveyTime.Text = "08:30";
                 junction.HandleShortcut(Keys.F5);
                 require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23 08:30")),
@@ -414,7 +443,7 @@ internal static class UnsignalizedScreenCheck
                     $"{label} 저장 시 방향·자동 판정과 수동값·공란·도로 제원 유지");
                 junction.Open(path);
                 require(name.Text == label && roadFields.Select(field => field.Text).SequenceEqual(roadValues) &&
-                        hours.Text.Length == 0 && surveyDate.Checked && surveyDate.Value.Date == new DateTime(2026, 11, 23) &&
+                        hours.Text.Length == 0 && surveyDate.Text == "2026-11-23" &&
                         surveyTime.Text == "08:30" &&
                         !majorRight.Checked && minorRight.Checked == stop,
                     $"{label} 프로젝트 재열기");
@@ -517,49 +546,82 @@ internal static class UnsignalizedScreenCheck
         var layoutCell = traffic.Rows[1].Cells[1];
         var previousLayout = layoutCell.Value;
         layoutCell.Value = "좌·직·우 전용";
+        const SignalTurn left = SignalTurn.Left, through = SignalTurn.Through, right = SignalTurn.Right;
         var pickerShown = false;
         junction.BeginInvoke(() =>
         {
             var dialog = Application.OpenForms.OfType<LaneMarkingDialog>().SingleOrDefault();
             if (dialog is null) return;
             pickerShown = true;
-            try { dialog.Pick(SignalTurn.Left | SignalTurn.Through); }
+            try { dialog.Pick(left | through); }
             finally { if (dialog.Visible) dialog.Close(); }
         });
         typeof(LaneRoadStrip).GetMethod("OnKeyDown", flags)!.Invoke(strip, [new KeyEventArgs(Keys.Enter)]);
-        require(pickerShown && Model().Approaches[1].Lanes == LanePlan.Shared,
-            "차로 그림에서 Enter로 노면표시 카드 열기 및 도면·분석 입력에 적용");
-        var minorLayout = traffic.Rows[0].Cells[1];
-        var previousMinorLayout = minorLayout.Value;
-        minorLayout.Value = "좌·직·우 전용";
+        require(pickerShown && Model().Approaches[1].CustomLaneMarkings is { Length: 4 } first &&
+            first.SequenceEqual([left | through, through, through, right]),
+            "Enter로 노면표시를 열어 1차로만 좌·직으로 변경하고 4차로 유지");
         var picker = typeof(UnsignalizedWindow).GetMethod("CreateApproachMarkingDialog", flags)!;
-        using (var markings = (LaneMarkingDialog)picker.Invoke(junction, [Approach.North, 0])!)
+        LaneMarkingDialog Picker(int lane) => (LaneMarkingDialog)picker.Invoke(junction, [Approach.East, lane])!;
+        static bool HasChoice(LaneMarkingDialog dialog, string marking) => DesktopTheme.Descendants(dialog).Any(control =>
+            control.AccessibleName?.EndsWith(". " + marking, StringComparison.Ordinal) == true);
+        using (var second = Picker(1))
+            require(HasChoice(second, "직") && !HasChoice(second, "좌") && !HasChoice(second, "좌·직"),
+                "1차로가 좌·직이면 2차로에서 좌회전과 좌·직 제외");
+        using (var inner = Picker(0)) inner.Pick(left);
+        require(Model().Approaches[1].CustomLaneMarkings is null && Model().Approaches[1].Lanes == LanePlan.AllExclusive,
+            "기존 4차로 조합으로 되돌리면 편람 기본 차로 구성 복원");
+        using (var third = Picker(2))
+            require(HasChoice(third, "직") && !HasChoice(third, "좌") && !HasChoice(third, "좌·직"),
+                "2차로가 직진이면 3차로에서 좌회전 계열 제외");
+        using (var second = Picker(1))
         {
-            bool HasChoice(string marking) => DesktopTheme.Descendants(markings).Any(control =>
-                control.AccessibleName?.EndsWith(". " + marking, StringComparison.Ordinal) == true);
-            require(!HasChoice("좌·직·우") && HasChoice("좌·직"), "3차로의 안쪽 차로에 단일 공용차로 선택지 제외");
-            var move = typeof(LaneMarkingDialog).GetMethod("Move", flags)!;
-            move.Invoke(markings, [1]);
-            require(HasChoice("좌·직"), "중간 직진차로의 노면표시에서 좌·직 제공");
-            move.Invoke(markings, [1]);
-            require(HasChoice("직·우") && !HasChoice("좌·직"), "바깥쪽 차로의 노면표시에서 직·우 제공");
-            markings.Pick(SignalTurn.Through | SignalTurn.Right);
-            require(Model().Approaches[0].Lanes == LanePlan.LeftExclusive, "직·우 선택을 좌회전 전용과 직·우 공용 구성으로 반영");
+            require(HasChoice(second, "좌") && HasChoice(second, "좌·직") && HasChoice(second, "직"),
+                "1차로가 좌회전이면 2차로에서 좌회전·좌직·직진 제공");
+            second.Pick(left);
         }
-        minorLayout.Value = previousMinorLayout;
+        using (var third = Picker(2))
+        {
+            require(HasChoice(third, "좌") && HasChoice(third, "좌·직") && HasChoice(third, "직"),
+                "안쪽 두 차로가 좌회전이면 3차로에서도 좌회전 계열 제공");
+            third.Pick(left | through);
+        }
+        using (var outer = Picker(3))
+        {
+            require(HasChoice(outer, "직·우") && HasChoice(outer, "우") && !HasChoice(outer, "좌·직"),
+                "4차로에서는 직·우와 우회전만 제공");
+            outer.Pick(through | right);
+        }
+        var marked = Model();
+        require(marked.Approaches[1].CustomLaneMarkings!.SequenceEqual([left, left, left | through, through | right]),
+            "네 차로의 노면표시를 각각 보존");
+        var markingsProject = Path.Combine(Path.GetTempPath(), $"khca-markings-{Guid.NewGuid():N}.khcm26");
+        try
+        {
+            UnsignalizedFiles.Write(markingsProject, marked);
+            require(UnsignalizedFiles.Read(markingsProject).Approaches[1].CustomLaneMarkings!.SequenceEqual(
+                marked.Approaches[1].CustomLaneMarkings!), "사용자 지정 노면표시 저장·재열기");
+        }
+        finally { File.Delete(markingsProject); }
+        using (var outer = Picker(3)) outer.Pick(right);
+        using (var third = Picker(2)) third.Pick(through);
+        using (var second = Picker(1)) second.Pick(through);
         layoutCell.Value = previousLayout;
         sketch.Refresh();
 
         var legs = (Array)typeof(SignalPlanSketch).GetField("legs", flags)!.GetValue(sketch)!;
-        var north = legs.Cast<object>().Single(leg =>
-            Equals(leg.GetType().GetProperty("Direction")!.GetValue(leg), SignalDirection.Southbound));
-        RectangleF NorthBounds(string method) =>
-            (RectangleF)typeof(SignalPlanSketch).GetMethod(method, flags)!.Invoke(sketch, [north])!;
-        var northLabel = NorthBounds("BadgeBounds");
-        var northMinus = NorthBounds("MinusBounds");
-        var northPlus = NorthBounds("PlusBounds");
-        require(northMinus.Bottom <= northLabel.Top && northPlus.Bottom <= northLabel.Top && northMinus.Right < northPlus.Left,
-            "북쪽 접근로에서 신호교차로처럼 방향 이름표 위에 차로 −/+ 표시");
+        foreach (var direction in new[] { SignalDirection.Southbound, SignalDirection.Northbound })
+        {
+            var leg = legs.Cast<object>().Single(item => Equals(item.GetType().GetProperty("Direction")!.GetValue(item), direction));
+            RectangleF Bounds(string method) =>
+                (RectangleF)typeof(SignalPlanSketch).GetMethod(method, flags)!.Invoke(sketch, [leg])!;
+            var badge = Bounds("BadgeBounds");
+            var minusButton = Bounds("MinusBounds");
+            var plusButton = Bounds("PlusBounds");
+            require(minusButton.Right < plusButton.Left && (direction == SignalDirection.Southbound
+                    ? minusButton.Bottom <= badge.Top && plusButton.Bottom <= badge.Top
+                    : minusButton.Top >= badge.Bottom && plusButton.Top >= badge.Bottom && plusButton.Bottom <= sketch.ClientSize.Height),
+                $"{direction} 접근로에서 신호교차로처럼 이름표 바깥에 차로 −/+ 표시");
+        }
 
         var original = Model();
         var center = FindPoint(point => hitMajorAxis.Invoke(sketch, [point]) is true);
@@ -601,9 +663,13 @@ internal static class UnsignalizedScreenCheck
         cardPlus.PerformClick();
         require(Model().TwoLaneMajor && DesktopTheme.Descendants(laneCard).OfType<Label>()
             .Single(label => label.AccessibleName == "현재 차로 수").Text == "4", "주도로 차로 구성 카드에서 4차로 표시");
-        for (var count = 4; count < UnsignalizedInput.MaxApproachLanes; count++) cardPlus.PerformClick();
+        for (var count = 4; count < UnsignalizedInput.MaxApproachLanes; count++)
+        {
+            sketch.Refresh();
+            Click(FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));
+        }
         require(countLabel.Text == "10" && !cardPlus.Enabled && Model().Approaches[1].AdditionalLanes == 6,
-            "차로 구성 카드에서 접근로별 최대 10차로까지 그리고 더하기 비활성화");
+            "도면에서 접근로별 최대 10차로까지 그리고 차로 구성 카드와 동기화");
         var design = Model();
         var projectDirectory = Directory.CreateTempSubdirectory("khca-lanes-");
         try

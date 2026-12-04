@@ -23,6 +23,7 @@ internal sealed class IntersectionPlan : Control
     internal event Action<Approach, LanePlan>? LanePlanChanged;
     internal event Action<bool>? MajorLaneCountChanged;
     internal event Action<Approach, int>? AdditionalLanesChanged;
+    internal event Action<Approach, SignalTurn[]>? MarkingsChanged;
     internal event Action<MajorAxis>? MajorAxisChanged;
     internal Func<MajorAxis?>? AnalyzedMajorAxis { get; set; }
     internal event Action<Approach?>? MissingApproachChanged;
@@ -31,6 +32,7 @@ internal sealed class IntersectionPlan : Control
     // Lane plan of an approach (UnsignalizedWindow.LaneLabels order) and the road options; null = 공용.
     internal Func<Approach, LanePlan>? LanePlanOf { get; set; }
     internal Func<Approach, int>? AdditionalLanesOf { get; set; }
+    internal Func<Approach, SignalTurn[]?>? CustomLaneMarkingsOf { get; set; }
     internal Func<bool>? TwoLaneMajor { get; set; }
     internal Func<bool>? MajorRightTurnLane { get; set; }
 
@@ -115,7 +117,7 @@ internal sealed class IntersectionPlan : Control
                 {
                     var count = ApproachLanes(approach, option).Length;
                     var item = new ToolStripMenuItem($"{laneLabels[(int)option]} ({count}차로)", null,
-                        (_, _) => LanePlanChanged?.Invoke(approach, option)) { Checked = option == current };
+                        (_, _) => LanePlanChanged?.Invoke(approach, option)) { Checked = option == current && CustomLaneMarkingsOf?.Invoke(approach) is null };
                     layouts.DropDownItems.Add(item);
                 }
                 items.Add(layouts);
@@ -139,6 +141,31 @@ internal sealed class IntersectionPlan : Control
     internal void ChangeLaneCount(Approach approach, int delta)
     {
         if (!CanChangeLaneCount(approach, delta)) return;
+        if (CustomLaneMarkingsOf?.Invoke(approach) is not null)
+        {
+            var current = LaneMarkings(approach);
+            if (delta < 0)
+            {
+                var next = current.Length == 2 ? new[] { current[0] | current[1] }
+                    : (current[^1] & SignalTurn.Right) != 0 ? [.. current[..^2], current[^1]] : current[..^1];
+                MarkingsChanged?.Invoke(approach, next);
+            }
+            else
+            {
+                var outward = (current[^1] & SignalTurn.Right) != 0;
+                var insert = outward ? current.Length - 1 : current.Length;
+                var marking = (AllowedMarkings(approach) & SignalTurn.Through) != 0 ? SignalTurn.Through :
+                    insert > 0 ? current[insert - 1] : current[0];
+                if (current.Length == 1 && (current[0] & SignalTurn.Right) != 0)
+                {
+                    var inner = current[0] & ~SignalTurn.Right;
+                    MarkingsChanged?.Invoke(approach, [inner == SignalTurn.None ? marking : inner, current[0] & (SignalTurn.Through | SignalTurn.Right)]);
+                }
+                else
+                    MarkingsChanged?.Invoke(approach, [.. current[..insert], marking, .. current[insert..]]);
+            }
+            return;
+        }
         var additional = AdditionalLaneCount(approach);
         if (additional == 0 && NextLanePlan(approach, delta) is { } layout)
             LanePlanChanged?.Invoke(approach, layout);
@@ -155,7 +182,8 @@ internal sealed class IntersectionPlan : Control
     internal bool CanChangeLaneCount(Approach approach, int delta) =>
         stopped() && approach != missing() && (delta > 0
             ? LaneMarkings(approach).Length < UnsignalizedInput.MaxApproachLanes
-            : AdditionalLaneCount(approach) > 0 || NextLanePlan(approach, delta).HasValue || CanStepMajorLaneCount(approach, delta));
+            : CustomLaneMarkingsOf?.Invoke(approach) is not null ? LaneMarkings(approach).Length > 1
+                : AdditionalLaneCount(approach) > 0 || NextLanePlan(approach, delta).HasValue || CanStepMajorLaneCount(approach, delta));
 
     private int AdditionalLaneCount(Approach approach) => stopped() ? AdditionalLanesOf?.Invoke(approach) ?? 0 : 0;
 
@@ -213,6 +241,8 @@ internal sealed class IntersectionPlan : Control
 
     internal SignalTurn[] LaneMarkings(Approach approach, LanePlan? layout = null)
     {
+        if (stopped() && layout is null && CustomLaneMarkingsOf?.Invoke(approach) is { } custom)
+            return AvailableLanes(custom, AllowedMarkings(approach));
         var markings = ApproachLanes(approach, layout ?? LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
         var additional = Math.Min(AdditionalLaneCount(approach), UnsignalizedInput.MaxApproachLanes - markings.Length);
         if (additional == 0) return markings;
@@ -227,9 +257,19 @@ internal sealed class IntersectionPlan : Control
         var major = UnsignalizedAnalysis.IsMajor(approach, axis());
         var twoThrough = twoLaneMajor ?? (TwoLaneMajor?.Invoke() == true);
         var lanes = Lanes(layout, major && twoThrough, major && MajorRightTurnLane?.Invoke() == true);
+        return AvailableLanes(lanes, AllowedMarkings(approach));
+    }
+
+    internal SignalTurn AllowedMarkings(Approach approach)
+    {
         var allowed = SignalTurn.None;
         foreach (var (turn, flag) in new[] { (Turn.Left, SignalTurn.Left), (Turn.Through, SignalTurn.Through), (Turn.Right, SignalTurn.Right) })
             if (UnsignalizedInput.Exit(approach, turn) != missing()) allowed |= flag;
+        return allowed;
+    }
+
+    private static SignalTurn[] AvailableLanes(SignalTurn[] lanes, SignalTurn allowed)
+    {
         var kept = lanes.Select(lane => lane & allowed).Where(lane => lane != SignalTurn.None).ToArray();
         return kept.Length > 0 ? kept : [allowed];
     }

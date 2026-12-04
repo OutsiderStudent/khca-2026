@@ -20,7 +20,8 @@ internal static class UnsignalizedAnalysisSheet
             Band("1. 일반사항"),
             new SheetFields(
             [
-                ("교차로명", input.Name), ("조사일시", input.SurveyedAt?.ToString(DateFormat, CultureInfo.InvariantCulture) ?? ""),
+                ("교차로명", input.Name), ("조사일시", input.SurveyedAt?.ToString(DateFormat, CultureInfo.InvariantCulture) ??
+                    input.SurveyDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""),
                 ("운영 유형", heading), ("가지 수", input.Missing is null ? "4지" : "3지"),
             ]),
         };

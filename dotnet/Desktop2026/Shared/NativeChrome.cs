@@ -197,11 +197,25 @@ internal static class NativeChrome
         {
             _ = SetWindowTheme(combo.Handle, "", "");
             if (combo.Parent?.Parent is not ReferenceField) return;
-            const int exStyle = -20, clientEdge = 0x200;
-            var style = GetWindowLong(combo.Handle, exStyle);
-            if ((style & clientEdge) == 0) return;
-            _ = SetWindowLong(combo.Handle, exStyle, style & ~clientEdge);
-            _ = SetWindowPos(combo.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0027); // frame changed, preserve size and position
+            var editable = combo.DropDownStyle == ComboBoxStyle.DropDown;
+            RemoveBorder(combo.Handle, editable);
+            if (!editable) return;
+
+            var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf<COMBOBOXINFO>() };
+            if (GetComboBoxInfo(combo.Handle, ref info) && info.hwndItem != IntPtr.Zero && info.hwndItem != combo.Handle)
+                RemoveBorder(info.hwndItem, true);
+        }
+
+        private static void RemoveBorder(IntPtr window, bool removeBorderStyle)
+        {
+            const int exStyleIndex = -20, styleIndex = -16, clientEdge = 0x200, border = 0x00800000;
+            var exStyle = GetWindowLong(window, exStyleIndex);
+            var style = GetWindowLong(window, styleIndex);
+            var hasBorder = removeBorderStyle && (style & border) != 0;
+            if ((exStyle & clientEdge) == 0 && !hasBorder) return;
+            if ((exStyle & clientEdge) != 0) _ = SetWindowLong(window, exStyleIndex, exStyle & ~clientEdge);
+            if (hasBorder) _ = SetWindowLong(window, styleIndex, style & ~border);
+            _ = SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0, 0x0027); // frame changed, preserve size and position
         }
 
         protected override void WndProc(ref Message m)
@@ -276,7 +290,20 @@ internal static class NativeChrome
             else if (button.Width > 0)
             {
                 using var brush = new SolidBrush(fill);
-                graphics.FillRectangle(brush, button);
+                if (framed)
+                {
+                    // Paint the space around the edit window, leaving its native text, selection and caret intact.
+                    var state = graphics.Save();
+                    graphics.ExcludeClip(Rectangle.FromLTRB(info.rcItem.Left, info.rcItem.Top, info.rcItem.Right, info.rcItem.Bottom));
+                    graphics.FillRectangle(brush, combo.ClientRectangle);
+                    graphics.Restore(state);
+                    if (ReferenceField.FramedComboBounds(combo) is { } field)
+                    {
+                        button.Y = field.Y;
+                        button.Height = field.Height;
+                    }
+                }
+                else graphics.FillRectangle(brush, button);
             }
             if (button.Width > 0) DrawChevron(graphics, combo, button, combo.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText);
         }

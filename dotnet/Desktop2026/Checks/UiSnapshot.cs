@@ -61,6 +61,14 @@ internal static class UiSnapshot
 
     private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool)
     {
+        if (tool is null)
+        {
+            using var splash = new StartupSplash();
+            using var preview = new Bitmap(splash.ClientSize.Width, splash.ClientSize.Height);
+            using var frame = Graphics.FromImage(preview);
+            splash.DrawFrame(frame, StartupSplash.Duration);
+            preview.Save(Path.Combine(folder, "startup-splash.png"));
+        }
         var targets = workspace.SnapshotTargets().Where(target => tool is null || target.Name == tool).ToArray();
         if (targets.Length == 0) throw new ArgumentException($"캡처할 분석 도구를 확인하세요. {tool}");
         log.AppendLine($"DPI {workspace.DeviceDpi}, 화면 {Screen.PrimaryScreen?.Bounds.Size}, 글꼴 {workspace.Font.Name} {workspace.Font.SizeInPoints}pt");
@@ -168,6 +176,10 @@ internal static class UiSnapshot
                     scroll.AutoScrollPosition = Point.Empty;
                     await Task.Delay(350);
                     Save(workspace, folder, $"unsignalized-approaches-{size.Width}", log);
+                    var surveyTime = inputs.OfType<ComboBox>().Single(control => control.AccessibleName == "조사시간대");
+                    surveyTime.Focus();
+                    await Task.Delay(200);
+                    Save(workspace, folder, $"unsignalized-survey-focus-{size.Width}", log);
                     var specialInputs = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "특수 입력");
                     scroll.ScrollControlIntoView(specialInputs);
                     await Task.Delay(150);

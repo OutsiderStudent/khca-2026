@@ -125,7 +125,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             // 2026-11-30: it sat above the middle).
             unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2));
             var width = Math.Max(1, Width - left - inset - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
-            var framedCombo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: ComboBoxStyle.DropDownList };
+            var framedCombo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple };
             var height = framedCombo ? ((ComboBox)editor).PreferredHeight :
                 Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
             // Typed text sits a little above the middle of its line box (measured 1.5–2px); lower it to look centred.
@@ -146,7 +146,7 @@ internal sealed class ReferenceField : TableLayoutPanel
 
         private void FitComboClip()
         {
-            // A native list combo can be taller than the painted field, especially after DPI scaling.
+            // A native combo can be taller than the painted field, especially after DPI scaling.
             // Clip the closed child window inside the outline. Its popup is a separate native window.
             var bounds = Rectangle.Inflate(FrameBounds, -2, -2);
             bounds.Offset(-editor.Left, -editor.Top);
@@ -167,7 +167,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         // Several controls in one field ("조사시간": check box, start and end boxes) keep their own fields and
         // start on the caption's line; an outer field around them was hidden behind them except at its left end
         // and touched the check box (user request 2026-11-30).
-        private bool Grouped => editor is Panel or UserControl;
+        private bool Grouped => editor is Panel and not SurveyDateEditor or UserControl;
 
         protected override void OnVisibleChanged(EventArgs e)
         {

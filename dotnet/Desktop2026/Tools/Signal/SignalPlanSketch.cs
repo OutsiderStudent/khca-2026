@@ -173,10 +173,15 @@ internal sealed class SignalPlanSketch : Control
         // and shrink only as far as the widest leg needs.
         var width = Math.Min(side / 22, side * 0.44f / (largest * 2 + 4));
         var reach = planReach;
-        if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false && outward.Any(direction => direction.Y < -.7f))
+        if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false)
         {
-            var clearance = center.Y - DesktopTheme.Px(this, 29) - 1.5f * BadgeHeight(width) - 1.8f * width;
-            reach = planReach = Math.Min(reach, Math.Max(side * .25f, clearance));
+            // Keep vertical steppers beyond their badges even on short canvases.
+            var clearance = 1.5f * BadgeHeight(width) + 1.8f * width;
+            if (outward.Any(direction => direction.Y < -.7f))
+                reach = Math.Min(reach, Math.Max(side * .25f, center.Y - DesktopTheme.Px(this, 29) - clearance));
+            if (outward.Any(direction => direction.Y > .7f))
+                reach = Math.Min(reach, Math.Max(side * .25f, ClientSize.Height - center.Y - DesktopTheme.Px(this, 7) - clearance));
+            planReach = reach;
         }
         // Neighbouring legs must not overlap: a leg's receiving side faces its clockwise neighbour's
         // approach side. For an angle θ between them the junction needs (nB + nA·cosθ) / sinθ lane widths.
@@ -444,8 +449,8 @@ internal sealed class SignalPlanSketch : Control
     }
 
     private bool CanChangeLaneCount(Leg leg, int delta) =>
-        ShowLaneCountControls?.Invoke() != false && (delta > 0 ? leg.Lanes.Length < 8 : leg.Lanes.Length > 1) &&
-        LaneCountChangeAllowed?.Invoke(leg.Direction, delta) != false;
+        ShowLaneCountControls?.Invoke() != false &&
+        (LaneCountChangeAllowed?.Invoke(leg.Direction, delta) ?? (delta > 0 ? leg.Lanes.Length < 8 : leg.Lanes.Length > 1));
 
     private bool IsSelected(Leg leg) => SelectedApproach?.Invoke(leg.Direction) == true;
 
@@ -968,7 +973,7 @@ internal sealed class SignalPlanSketch : Control
         {
             if (MissingApproachRestoreRequested is { } restore && legs.All(leg => leg.Direction != adding))
                 restore(adding);
-            else if (legs.FirstOrDefault(leg => leg.Direction == adding)?.Lanes.Length is not >= 8)
+            else
                 LaneAddRequested?.Invoke(adding);
             return;
         }

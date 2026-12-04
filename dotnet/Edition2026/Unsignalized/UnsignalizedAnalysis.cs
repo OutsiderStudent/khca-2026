@@ -63,6 +63,9 @@ public static class UnsignalizedAnalysis
     {
         input.Validate();
         if (input.Control == ControlType.TwoWayStop && Approaches.Any(approach =>
+                approach != input.Missing && input.Approaches[(int)approach].CustomLaneMarkings is not null))
+            throw new InvalidDataException("사용자 지정 노면표시는 도면에 보존됩니다. 이 조합의 용량을 계산하려면 접근로 메뉴의 차로 구성에서 편람 기본 조합을 선택하세요.");
+        if (input.Control == ControlType.TwoWayStop && Approaches.Any(approach =>
                 approach != input.Missing && input.Approaches[(int)approach].AdditionalLanes > 0))
             throw new InvalidDataException("추가 차로는 도면에 표시됩니다. 양방향정지 분석을 실행하려면 편람 표 10-1의 주도로 편도 1·2차로 및 부도로 편도 1차로에 해당하는 차로 구성으로 맞추세요.");
         var movements = (from approach in Approaches
