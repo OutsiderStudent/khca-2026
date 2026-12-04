@@ -15,6 +15,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly SignalTurn[] choices;
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
+    private readonly string? instructions;
     private readonly Label heading = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
     private readonly Label progress = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 12), ForeColor = DesktopTheme.Muted };
     private readonly FlowLayoutPanel tiles = new() { AutoSize = true, WrapContents = true, Margin = Padding.Empty, MaximumSize = new Size(560, 0) };
@@ -24,13 +25,14 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     internal int Lane { get; private set; }
 
     internal LaneMarkingDialog(string approach, int count, int start, bool batch, SignalTurn[] choices,
-        Func<int, SignalTurn> current, Action<int, SignalTurn> apply)
+        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, bool includeReset = true, string? instructions = null)
         : base(batch ? "노면표시 일괄 수정" : "차로 노면표시")
     {
         this.approach = approach;
         this.count = count;
         this.batch = batch;
-        this.choices = [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None];
+        this.choices = includeReset ? [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None] : choices;
+        this.instructions = instructions;
         this.current = current;
         this.apply = apply;
         Lane = Math.Clamp(start, 0, Math.Max(0, count - 1));
@@ -105,7 +107,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             _ => $"\n숫자 키 1~{choices.Length}로도 고를 수 있습니다." };
         progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
             $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {Name(current(i))}")) +
-            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") + shortcuts;
+            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") +
+            (instructions is null ? "" : $"\n{instructions}") + shortcuts;
         var now = current(Lane);
         foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns != SignalTurn.None && tile.Turns == now;
         previous.Enabled = Lane > 0;

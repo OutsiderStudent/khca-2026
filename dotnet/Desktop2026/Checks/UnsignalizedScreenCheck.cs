@@ -178,7 +178,21 @@ internal static class UnsignalizedScreenCheck
             {
                 workspace.Size = new Size(width, 720);
                 tabs.SelectedIndex = 0;
-                var card = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<RoundedGroupBox>().Single(group => group.Text == "특수 입력");
+                var inputs = DesktopTheme.Descendants(tabs.TabPages[0]).ToArray();
+                var card = inputs.OfType<RoundedGroupBox>().Single(group => group.Text == "특수 입력");
+                var modeCards = inputs.OfType<RadioButton>().ToArray();
+                var stopCard = modeCards.Single(button => button.Text == "양방향정지");
+                var uncontrolledCard = modeCards.Single(button => button.Text == "무통제");
+                var sketch = inputs.OfType<SignalPlanSketch>().Single();
+                uncontrolledCard.PerformClick();
+                Require(uncontrolledCard.Checked && !stopCard.Checked &&
+                    DesktopTheme.Descendants(card).OfType<ToggleSwitch>().All(toggle => !toggle.Enabled),
+                    $"{width}px 창에서 무통제 카드 선택 및 양방향정지 전용 입력 비활성화");
+                stopCard.PerformClick();
+                Require(stopCard.Checked && !uncontrolledCard.Checked &&
+                    card.RectangleToScreen(card.ClientRectangle).Right < sketch.RectangleToScreen(sketch.ClientRectangle).Left &&
+                    card.RectangleToScreen(card.ClientRectangle).Bottom <= sketch.RectangleToScreen(sketch.ClientRectangle).Bottom,
+                    $"{width}px 창에서 왼쪽 특수 입력과 오른쪽 도면을 나란히 표시");
                 var scroll = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<ScrollableControl>()
                     .First(container => container.AutoScroll && container.Contains(card));
                 scroll.ScrollControlIntoView(card);
@@ -228,7 +242,8 @@ internal static class UnsignalizedScreenCheck
     {
         var editors = DesktopTheme.Descendants(junction).ToArray();
         var name = editors.OfType<TextBox>().Single(box => box.AccessibleName == "교차로명");
-        var control = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "운영 유형");
+        var stopCard = editors.OfType<RadioButton>().Single(button => button.AccessibleName == "양방향정지");
+        var uncontrolledCard = editors.OfType<RadioButton>().Single(button => button.AccessibleName == "무통제");
         require(!editors.OfType<ComboBox>().Any(box => box.AccessibleName is "접근로 수" or "주·부도로 편도 차로"),
             "접근로 수와 차로 형태는 도면에서만 설정");
         var sketch = editors.OfType<SignalPlanSketch>().Single();
@@ -238,6 +253,9 @@ internal static class UnsignalizedScreenCheck
         var majorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "주도로 우회전 전용차로");
         var minorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "부도로 우회전 광폭·양보 조건");
         var survey = editors.OfType<TextBox>().Single(box => box.AccessibleName == "조사일시");
+        var surveyCaption = ReferenceField.Of(survey).Controls.OfType<Label>().Single(label => label.Text == "조사일시");
+        require(Glyphs.ForQuantity(surveyCaption.Text) == "calendar" &&
+            (!DesktopTheme.CustomColors || surveyCaption.Padding.Left > 0), "조사일시 제목에 공용 달력 픽토그램 표시");
         string[] roadFieldNames = ["주도로 차로폭 (m)", "주도로 길어깨 폭 (m)", "주도로 속도 (km/h)",
             "부도로 차로폭 (m)", "부도로 길어깨 폭 (m)", "부도로 속도 (km/h)"];
         var roadFields = roadFieldNames.Select(field => editors.OfType<TextBox>().Single(box => box.AccessibleName == field)).ToArray();
@@ -281,7 +299,11 @@ internal static class UnsignalizedScreenCheck
                     $"{label} 운영 유형별 입력 표시");
                 name.Focus();
                 junction.SelectNextControl(name, forward: true, tabStopOnly: true, nested: true, wrap: false);
-                require(control.Focused, $"{label} 교차로명에서 운영 유형으로 Tab 이동");
+                require(survey.Focused, $"{label} 교차로명에서 조사일시로 Tab 이동");
+                junction.SelectNextControl(survey, forward: true, tabStopOnly: true, nested: true, wrap: false);
+                var selectedMode = stop ? stopCard : uncontrolledCard;
+                require(selectedMode.Focused && selectedMode.Checked,
+                    $"{label} 조사일시에서 선택된 운영 유형 카드로 Tab 이동");
 
                 if (!stop)
                 {
@@ -400,6 +422,28 @@ internal static class UnsignalizedScreenCheck
         volumes[0, 0].Value = 73;
         require(Model().Approaches[1].Left.Light == 73, "접근로 탭 교통량 편집을 분석에 적용");
         volumes[0, 0].Value = previous;
+
+        var strip = DesktopTheme.Descendants(junction).OfType<LaneRoadStrip>().Single();
+        var laneCard = DesktopTheme.Descendants(junction).OfType<RoundedGroupBox>().Single(card => card.Text == "차로 구성");
+        require(volumes.Parent!.Parent == laneCard.Parent && laneCard.Right < volumes.Parent.Left,
+            "차로 구성 카드 오른쪽에 교통량 입력 표 배치");
+        var layoutCell = traffic.Rows[1].Cells[1];
+        var previousLayout = layoutCell.Value;
+        layoutCell.Value = "좌·직·우 전용";
+        var pickerShown = false;
+        junction.BeginInvoke(() =>
+        {
+            var dialog = Application.OpenForms.OfType<LaneMarkingDialog>().SingleOrDefault();
+            if (dialog is null) return;
+            pickerShown = true;
+            try { dialog.Pick(SignalTurn.Left | SignalTurn.Through); }
+            finally { if (dialog.Visible) dialog.Close(); }
+        });
+        typeof(LaneRoadStrip).GetMethod("OnKeyDown", flags)!.Invoke(strip, [new KeyEventArgs(Keys.Enter)]);
+        require(pickerShown && Model().Approaches[1].Lanes == LanePlan.Shared,
+            "차로 그림에서 Enter로 노면표시 카드 열기 및 도면·분석 입력에 적용");
+        layoutCell.Value = previousLayout;
+        sketch.Refresh();
 
         var legs = (Array)typeof(SignalPlanSketch).GetField("legs", flags)!.GetValue(sketch)!;
         var north = legs.Cast<object>().Single(leg =>
