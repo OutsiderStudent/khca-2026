@@ -7,7 +7,7 @@ namespace Khcm.Desktop;
 internal sealed class PanelWheelScroll : IMessageFilter, IDisposable
 {
     private const int MouseWheel = 0x020A, LeftButtonDown = 0x0201, KeyDown = 0x0100;
-    private const int WheelDelta = 120, Duration = 110;
+    private const int WheelDelta = 120, Duration = 110, GetClientAreaAnimation = 0x1042;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
     private ScrollableControl? panel;
     private double start, destination;
@@ -25,7 +25,8 @@ internal sealed class PanelWheelScroll : IMessageFilter, IDisposable
         for (var control = Control.FromChildHandle(message.HWnd); control is not null; control = control.Parent)
         {
             // These editors have native wheel behaviour, including selection and row-based scrolling.
-            if (control is ListControl or TreeView or DataGridView or UpDownBase or TextBoxBase { Multiline: true })
+            if (control is ListControl or TreeView or UpDownBase or TextBoxBase { Multiline: true } ||
+                control is DataGridView grid && (grid.IsCurrentCellInEditMode || grid.Controls.OfType<VScrollBar>().Any(bar => bar.Visible)))
                 return false;
             if (control is ScrollableControl { AutoScroll: true } scroll && scroll.VerticalScroll.Visible && Move(scroll, delta))
                 return true;
@@ -50,7 +51,7 @@ internal sealed class PanelWheelScroll : IMessageFilter, IDisposable
         destination = next;
         started = Environment.TickCount64;
         // Respect the Windows accessibility preference for client-area animation.
-        if (SystemParametersInfo(0x1042, 0, out var animate, 0) && animate != 0)
+        if (SystemParametersInfo(GetClientAreaAnimation, 0, out var animate, 0) && animate != 0)
             timer.Start();
         else
         {

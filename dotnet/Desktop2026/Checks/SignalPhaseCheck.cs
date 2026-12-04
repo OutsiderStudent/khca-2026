@@ -32,6 +32,7 @@ internal static class SignalPhaseCheck
         try
         {
             var windows = new AnalysisWindows();
+            CheckPanelWheelScroll(Check);
             CheckInitialToolChoice(folder, Check);
             CheckSaveConfirmation(windows, cardinalFile, folder, Check);
             CheckPhasePedestrians(windows, folder, Check);
@@ -1155,6 +1156,43 @@ internal static class SignalPhaseCheck
         check(Descendants(fullPhaseWindow).OfType<Button>().Count(button =>
                 button.Visible && button.AccessibleName == "SB 보행녹색 1, 3현시 편집") == 2,
             "재열기 후 선택한 두 현시 카드에만 보행 현시 지정 표시");
+    }
+
+    private static void CheckPanelWheelScroll(Action<bool, string> check)
+    {
+        using var form = new Form { ClientSize = new Size(440, 260) };
+        var panel = new Panel { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(650, 1200) };
+        var summary = new Label { Text = "분석 결과" };
+        var table = new DataGridView { ReadOnly = true, Height = 100, Top = 30, AllowUserToAddRows = false };
+        table.Columns.Add("result", "결과");
+        table.Rows.Add("통과");
+        panel.Controls.Add(summary);
+        panel.Controls.Add(table);
+        form.Controls.Add(panel);
+        form.Show();
+        Pump();
+        panel.AutoScrollPosition = new Point(25, 100);
+
+        using var wheel = new PanelWheelScroll();
+        var delta = new IntPtr(-120 << 16);
+        var message = Message.Create(table.Handle, 0x020A, delta, IntPtr.Zero);
+        var accepted = wheel.PreFilterMessage(ref message);
+        var deadline = Environment.TickCount64 + 500;
+        var expected = SystemInformation.MouseWheelScrollLines switch
+        {
+            < 0 => panel.ClientSize.Height,
+            var lines => panel.LogicalToDeviceUnits(16) * lines,
+        };
+        while (-panel.AutoScrollPosition.Y != 100 + expected && Environment.TickCount64 < deadline)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        check(accepted && panel.AutoScrollPosition == new Point(-25, -(100 + expected)),
+            "결과 표 위에서 휠 이동량에 Windows 설정을 적용하고 기존 가로 위치 유지");
+
+        var modifiedWheel = Message.Create(summary.Handle, 0x020A, new IntPtr(delta.ToInt64() | 0x0004), IntPtr.Zero);
+        check(!wheel.PreFilterMessage(ref modifiedWheel), "Shift+휠은 원래 컨트롤로 전달");
     }
 
     private static void CheckSaveConfirmation(AnalysisWindows windows, string source, string folder, Action<bool, string> check)
