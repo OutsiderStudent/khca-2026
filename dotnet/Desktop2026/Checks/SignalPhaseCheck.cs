@@ -1235,7 +1235,7 @@ internal static class SignalPhaseCheck
     private static void CheckOptimizationMenuAndApply(AnalysisWindows windows, string folder, Action<bool, string> check)
     {
         var file = Path.Combine(folder, "signal-optimize-menu.khcm26");
-        var input = SignalExamples.Protected();
+        var input = SignalExamples.Protected() with { Name = Path.GetFileNameWithoutExtension(file) };
         SignalFiles.Write(file, input);
         using var window = new SignalWindow(windows, null) { Size = new Size(1100, 800) };
         window.Show();
@@ -1271,7 +1271,7 @@ internal static class SignalPhaseCheck
             SaveVisibleForm(dialog, folder, "signal-optimization-comparison");
             var apply = Descendants(dialog).OfType<AccentButton>().Single(button => button.Text == "최적화 신호 적용");
             var charts = Descendants(dialog).OfType<SignalTimeline>().ToArray();
-            check(dialog.Icon == Program.AppIcon && apply.Height >= 36 &&
+            check(dialog.Icon?.Handle == Program.AppIcon?.Handle && apply.Height >= 36 &&
                 charts.Select(chart => chart.AccessibleName).SequenceEqual(new[] { "기존 현시 시간표", "변경 현시 시간표" }) &&
                 Descendants(dialog).OfType<Label>().Count(label => label.Text.StartsWith("변경 현시  ", StringComparison.Ordinal)) == input.Stages.Count,
                 "최적화 비교에 앱 아이콘·두 시간표·현시별 비교·큰 적용 버튼 표시");

@@ -119,10 +119,14 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
         optimizeDelay.Click += (_, _) => Optimize();
+        if (DesktopTheme.CustomColors)
+        {
+            optimizeButton.DropDown = new ToolStripDropDownMenu { Renderer = new MenuRenderer() };
+            optimizeDelay.Image = Glyphs.Bitmap("tune", DesktopTheme.Px(tools, 16), DesktopTheme.Muted);
+        }
         optimizeButton.DropDownItems.Add(optimizeDelay);
         optimizeButton.DropDownItems.Add(new ToolStripSeparator());
         optimizeButton.DropDownItems.Add(pedestrianMinimum);
-        if (DesktopTheme.CustomColors) optimizeButton.DropDown.Renderer = new MenuRenderer();
         exportKhcs.Click += (_, _) => Guard(() =>
         {
             var input = ReadInput();
@@ -1801,7 +1805,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 Stages = input.Stages.Select((stage, i) => minimums[i] > stage.MinimumGreen ? stage with { MinimumGreen = Math.Min(stage.Green, minimums[i]) } : stage).ToArray(),
             };
         }
-        using var dialog = BuildTimingComparison(input, SignalAnalysis.Optimize(input), phases.CurrentRow?.Index ?? 0);
+        var selectedPhase = (input.FiveLegGeometry is null ? phases : fivePhases).CurrentRow?.Index ?? 0;
+        using var dialog = BuildTimingComparison(input, SignalAnalysis.Optimize(input), selectedPhase);
         DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Tag is not SignalTimingResult timing) return;
         ApplySignalTiming(timing.Input, timing.Candidate);
