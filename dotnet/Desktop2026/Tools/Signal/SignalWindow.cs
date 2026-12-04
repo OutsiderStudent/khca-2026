@@ -15,10 +15,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private static readonly string[] TurnChoices = Enumerable.Range(0, 9).Select(x => SignalAnalysis.TurnName((SignalTurn)x)).ToArray();
     // Keep the unassigned value for new lanes and existing files. The marking picker omits it.
     private static readonly SignalTurn[] LaneMarkings =
-        [SignalTurn.None, SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn, SignalTurn.Left, SignalTurn.Through, SignalTurn.Right,
-            SignalTurn.Left | SignalTurn.Through, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right, SignalTurn.Through | SignalTurn.Right,
-            // 좌·우 (별표 6 좌우회전): analysed with the 좌·직·우 procedure and no through traffic (편람 확장 적용).
-            SignalTurn.Left | SignalTurn.Right];
+        [SignalTurn.None, SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn, .. LaneMarkingDialog.StandardChoices];
     private static readonly string[] LaneChoices = LaneMarkings.Select(SignalAnalysis.TurnName).ToArray();
     private const int ThroughQueueColumn = 5;
     private const int LeftModeColumn = 12;

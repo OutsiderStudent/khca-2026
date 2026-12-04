@@ -66,8 +66,17 @@ internal static class UiSnapshot
             using var splash = new StartupSplash();
             using var preview = new Bitmap(splash.ClientSize.Width, splash.ClientSize.Height);
             using var frame = Graphics.FromImage(preview);
-            splash.DrawFrame(frame, StartupSplash.Duration);
-            preview.Save(Path.Combine(folder, "startup-splash.png"));
+            foreach (var (name, time) in new[]
+            {
+                ("startup-splash-stagger", StartupSplash.SubtitleDelay / 2),
+                ("startup-splash-blur", StartupSplash.SubtitleDelay + StartupSplash.SubtitleDuration / 3),
+                ("startup-splash-shine", StartupSplash.ShineDelay + StartupSplash.ShineDuration / 2),
+                ("startup-splash", StartupSplash.Duration),
+            })
+            {
+                splash.DrawFrame(frame, time);
+                preview.Save(Path.Combine(folder, name + ".png"));
+            }
         }
         var targets = workspace.SnapshotTargets().Where(target => tool is null || target.Name == tool).ToArray();
         if (targets.Length == 0) throw new ArgumentException($"캡처할 분석 도구를 확인하세요. {tool}");

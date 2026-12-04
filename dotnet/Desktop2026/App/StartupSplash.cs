@@ -5,15 +5,21 @@ namespace Khcm.Desktop;
 
 internal sealed class StartupSplash : Form
 {
-    internal const int Duration = 680;
-    private const int LetterDelay = 53;
-    private const int RevealDuration = 180;
-    private const int SubtitleDelay = 425;
+    private const int LetterDelay = 90;
+    private const int RevealDuration = 280;
+    internal const int SubtitleDelay = 960;
+    internal const int SubtitleDuration = 400;
+    internal const int ShineDelay = 1450;
+    internal const int ShineDuration = 540;
+    private const int HoldDuration = 660;
+    internal const int Duration = ShineDelay + ShineDuration + HoldDuration;
     private const string Title = "KHCA2026";
     private const string Subtitle = "Korea Highway Capacity Analyzer";
     private readonly Stopwatch elapsed = new();
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
     private readonly Font titleFont = new(FontFamily.GenericSansSerif, 39, FontStyle.Bold);
+    private readonly Font versionFont = new(FontFamily.GenericSansSerif, 8.25f);
+    private readonly string version = $"v{UpdateService.Current}";
 
     internal StartupSplash()
     {
@@ -71,10 +77,12 @@ internal sealed class StartupSplash : Form
         var x = left - leftEdge;
         var y = top - titleTop;
 
+        var shining = milliseconds >= ShineDelay && milliseconds < ShineDelay + ShineDuration;
+        using var titleAndSubtitle = shining ? new GraphicsPath(FillMode.Winding) : null;
         for (var i = 0; i < letters.Length; i++)
         {
             if (i == 4) x += wordGap;
-            var reveal = RevealAt(milliseconds - i * LetterDelay);
+            var reveal = RevealAt(milliseconds - i * LetterDelay, RevealDuration);
             if (reveal > 0)
             {
                 var color = i >= 4 ? DesktopTheme.Accent : Color.Black;
@@ -82,20 +90,73 @@ internal sealed class StartupSplash : Form
                 using var letter = CreateOutline(letters[i], FontStyle.Bold, emSize, new PointF(x, y + offset), format);
                 using var ink = new SolidBrush(DesktopTheme.Blend(BackColor, color, reveal));
                 graphics.FillPath(ink, letter);
+                titleAndSubtitle?.AddPath(letter, connect: false);
             }
             x += widths[i];
         }
 
-        var subtitleReveal = RevealAt(milliseconds - SubtitleDelay);
+        var subtitleProgress = Math.Clamp((milliseconds - SubtitleDelay) / SubtitleDuration, 0, 1);
+        var subtitleReveal = RevealAt(milliseconds - SubtitleDelay, SubtitleDuration);
         if (subtitleReveal > 0)
         {
             var scale = lineWidth / subtitleBounds.Width;
             using var position = new Matrix(scale, 0, 0, 1,
                 left - subtitleBounds.Left * scale, y + titleBottom + lineGap - subtitleBounds.Top);
             subtitle.Transform(position);
-            using var ink = new SolidBrush(DesktopTheme.Blend(BackColor, Color.Black, subtitleReveal));
-            graphics.FillPath(ink, subtitle);
+            DrawSubtitle(graphics, subtitle, subtitleProgress, subtitleReveal);
+            titleAndSubtitle?.AddPath(subtitle, connect: false);
         }
+
+        if (titleAndSubtitle is not null)
+            DrawShine(graphics, titleAndSubtitle, (float)((milliseconds - ShineDelay) / ShineDuration));
+        DrawVersion(graphics);
+    }
+
+    private void DrawSubtitle(Graphics graphics, GraphicsPath subtitle, double progress, double reveal)
+    {
+        // Feather the edges with increasingly faint strokes, then bring the solid outline into focus.
+        var blur = (float)(1 - progress) * DesktopTheme.Px(this, 6);
+        var opacity = (int)Math.Round(20 * Math.Sin(Math.PI * progress));
+        if (opacity > 0)
+        {
+            using var feather = new Pen(Color.FromArgb(opacity, Color.Black), blur) { LineJoin = LineJoin.Round };
+            for (var layer = 3; layer > 0; layer--)
+            {
+                feather.Width = blur * layer / 3;
+                graphics.DrawPath(feather, subtitle);
+            }
+        }
+        using var ink = new SolidBrush(DesktopTheme.Blend(BackColor, Color.Black, reveal * reveal));
+        graphics.FillPath(ink, subtitle);
+    }
+
+    private void DrawShine(Graphics graphics, GraphicsPath text, float progress)
+    {
+        var bounds = text.GetBounds();
+        var width = Math.Max(1, DesktopTheme.Px(this, 52));
+        var center = bounds.Left - width + (bounds.Width + width * 2) * progress;
+        var band = new RectangleF(center - width, bounds.Top, width * 2, bounds.Height);
+        using var shine = new LinearGradientBrush(band, Color.Transparent, Color.Transparent, LinearGradientMode.Horizontal)
+        {
+            InterpolationColors = new ColorBlend
+            {
+                Colors = [Color.FromArgb(0, Color.White), Color.FromArgb(185, Color.White), Color.FromArgb(0, Color.White)],
+                Positions = [0f, .5f, 1f],
+            },
+        };
+        var saved = graphics.Save();
+        graphics.SetClip(band, CombineMode.Intersect);
+        graphics.FillPath(shine, text);
+        graphics.Restore(saved);
+    }
+
+    private void DrawVersion(Graphics graphics)
+    {
+        var inset = DesktopTheme.Px(this, 14);
+        var bounds = Rectangle.Inflate(ClientRectangle, -inset, -inset);
+        using var format = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Far };
+        using var ink = new SolidBrush(Color.FromArgb(111, 118, 128));
+        graphics.DrawString(version, versionFont, ink, bounds, format);
     }
 
     private GraphicsPath CreateOutline(string text, FontStyle style, float size, PointF origin, StringFormat format)
@@ -105,9 +166,9 @@ internal sealed class StartupSplash : Form
         return outline;
     }
 
-    private static double RevealAt(double milliseconds)
+    private static double RevealAt(double milliseconds, int duration)
     {
-        var progress = Math.Clamp(milliseconds / RevealDuration, 0, 1);
+        var progress = Math.Clamp(milliseconds / duration, 0, 1);
         return 1 - Math.Pow(1 - progress, 2);
     }
 
@@ -117,6 +178,7 @@ internal sealed class StartupSplash : Form
         {
             timer.Dispose();
             titleFont.Dispose();
+            versionFont.Dispose();
         }
         base.Dispose(disposing);
     }

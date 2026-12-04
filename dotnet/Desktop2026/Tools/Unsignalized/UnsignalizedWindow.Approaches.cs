@@ -86,23 +86,19 @@ internal sealed partial class UnsignalizedWindow
         var markings = plan.LaneMarkings(approach);
         if (lane < 0 || lane >= markings.Length) return null;
 
-        var allowed = plan.AllowedMarkings(approach);
-        SignalTurn[] Options(int index) => UnsignalizedLaneMarkings.Choices(markings, index, allowed);
         return new LaneMarkingDialog(IntersectionPlan.ApproachLabel(approach), markings.Length, lane, batch: false,
-            Options(lane), index => markings[index],
+            LaneMarkingDialog.StandardChoices, index => markings[index],
             (index, marking) =>
             {
                 if (markings[index] == marking) return;
                 markings[index] = marking;
                 ApplyApproachMarkings(approach, markings);
-            }, includeReset: false,
-            instructions: "옆 차로의 진행 경로와 교차하는 노면표시는 선택할 수 없습니다.\n편람 기본 조합에 없는 표시는 도면에 저장됩니다.",
-            choicesForLane: Options);
+            }, instructions: "초기화는 선택한 차로의 노면표시를 지웁니다.\n편람 기본 조합에 없는 표시는 도면에 저장됩니다.");
     }
 
     private void ApplyApproachMarkings(Approach approach, SignalTurn[] markings)
     {
-        if (!UnsignalizedLaneMarkings.IsCompatible(markings) || !EndTrafficEdit()) return;
+        if (!UnsignalizedLaneMarkings.IsValid(markings) || !EndTrafficEdit()) return;
         var supported = Enum.GetValues<LanePlan>().Where(layout => plan.LaneMarkings(approach, layout).SequenceEqual(markings))
             .Select(layout => (LanePlan?)layout).FirstOrDefault();
         customLaneMarkings[(int)approach] = supported.HasValue ? null : markings;
