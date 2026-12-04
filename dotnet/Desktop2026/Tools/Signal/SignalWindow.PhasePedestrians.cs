@@ -9,9 +9,12 @@ internal sealed partial class SignalWindow
     private (int Start, int Duration) PedestrianColumns(DataGridViewRow row) =>
         row.DataGridView == rightTraffic ? (3, 4) : (7, 8);
 
-    private const string PhaseSelectedCrosswalk = "PhaseCrossings";
+    private const string PhaseSelectedCrosswalk = "PhaseCrossings", UnassignedCrosswalk = "UnassignedPhaseCrossings";
     private bool HasSurveyedCrosswalk(DataGridViewRow row) =>
-        row.Cells[PedestrianColumns(row).Start].Tag is true or PhaseSelectedCrosswalk;
+        row.Cells[PedestrianColumns(row).Start].Tag is true or PhaseSelectedCrosswalk or UnassignedCrosswalk;
+
+    private bool PedestrianPhasesAreUnassigned(DataGridViewRow row) =>
+        row.Cells[PedestrianColumns(row).Start].Tag is UnassignedCrosswalk;
 
     private SignalCrosswalkTiming? ReadSurveyedCrosswalk(DataGridViewRow row)
     {
@@ -20,10 +23,15 @@ internal sealed partial class SignalWindow
         return new(Value(row, start), Value(row, duration));
     }
 
-    private void LoadSurveyedCrosswalk(DataGridViewRow row, SignalCrosswalkTiming? timing)
+    private void LoadSurveyedCrosswalk(DataGridViewRow row, SignalCrosswalkTiming? timing, bool unassigned = false)
     {
         var (start, duration) = PedestrianColumns(row);
-        row.Cells[start].Tag = timing is null ? null : true;
+        row.Cells[start].Tag = unassigned ? UnassignedCrosswalk : timing is null ? null : (object)true;
+        if (unassigned)
+        {
+            row.Cells[start].Value = row.Cells[duration].Value = "";
+            return;
+        }
         if (timing is null) return;
         row.Cells[start].Value = F(timing.Start);
         row.Cells[duration].Value = F(timing.Duration);
@@ -99,7 +107,7 @@ internal sealed partial class SignalWindow
                     .LastOrDefault(phase => PhaseTurn(phase, 5 + (int)direction).HasFlag(SignalTurn.Through));
                 if (lastThrough is not null) first = selected.FirstOrDefault(index => index > lastThrough.Index, first);
             }
-            row.Cells[start].Tag = selected.Length > 0 ? PhaseSelectedCrosswalk : null;
+            row.Cells[start].Tag = selected.Length > 0 ? PhaseSelectedCrosswalk : UnassignedCrosswalk;
             var begin = selected.Length > 0 ? F(windows[first].Start) : "";
             var span = selected.Length > 0 ? F(selected.Sum(index => windows[index].Green)) : "";
             if (Cell(row, start) != begin) row.Cells[start].Value = begin;
@@ -165,7 +173,7 @@ internal sealed partial class SignalWindow
         var row = five ? FiveRoadRow(direction) : rightTraffic.Rows[(int)direction];
         if (row is null) return false;
         var crossing = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
-        if (!CrosswalkEnabled(crossing) || crossing.Tag is false) return false;
+        if (!CrosswalkEnabled(crossing) || crossing.Tag is false || PedestrianPhasesAreUnassigned(row)) return false;
         var selected = SelectedPedestrianPhases(direction, five);
         if (selected.Length > 0) return selected.Contains(index);
         if (CurrentCrosswalkTiming(row) is not { } timing || timing.Start >= windows[^1].End) return false;
@@ -174,43 +182,91 @@ internal sealed partial class SignalWindow
         return timing.Start < start + green && end > start || end - windows[^1].End > start;
     }
 
+    private sealed record PhasePedestrianEdge(SignalDirection Direction, DataGridViewRow Row, PointF Center, PointF Tangent, float Reach)
+    {
+        internal PointF At(float lateral, float depth = 0) => new(
+            Center.X + Tangent.X * lateral + Tangent.Y * depth,
+            Center.Y + Tangent.Y * lateral - Tangent.X * depth);
+
+        internal float Distance(Point point)
+        {
+            var x = point.X - Center.X;
+            var y = point.Y - Center.Y;
+            var lateral = Math.Abs(x * Tangent.X + y * Tangent.Y);
+            var depth = x * Tangent.Y - y * Tangent.X;
+            var pastEnd = Math.Max(0, lateral - Reach);
+            return MathF.Sqrt(pastEnd * pastEnd + depth * depth);
+        }
+    }
+
+    private IEnumerable<PhasePedestrianEdge> PhasePedestrianEdges(RectangleF box, bool five)
+    {
+        var radius = Math.Min(box.Width, box.Height) / 2 - 3;
+        if (radius < 4) yield break;
+        var center = new PointF(box.X + box.Width / 2, box.Y + box.Height / 2);
+        var arms = (five ? FiveSketchGeometry() : Geometry()).Keys.Select(direction =>
+            (Direction: direction, Outward: SignalDrawingMap.Outward(five ? FiveSketchClock(direction) : SignalDrawingMap.CardinalClock(direction))))
+            .ToArray();
+        foreach (var (direction, outward) in arms)
+        {
+            var row = five ? FiveRoadRow(direction) : rightTraffic.Rows[(int)direction];
+            if (row is null) continue;
+            var cell = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
+            if (!CrosswalkEnabled(cell) || cell.Tag is false) continue;
+            var nearest = arms.Where(arm => arm.Direction != direction)
+                .Select(arm => outward.X * arm.Outward.X + outward.Y * arm.Outward.Y).DefaultIfEmpty(0).Max();
+            var reach = radius * Math.Min(.60f, .74f * MathF.Sqrt((1 - nearest) / (1 + Math.Max(nearest, -.95f))));
+            yield return new(direction, row, new(center.X + outward.X * radius * .88f, center.Y + outward.Y * radius * .88f),
+                new(-outward.Y, outward.X), reach);
+        }
+    }
+
+    private Action? PhasePedestrianEdgeAt(int index, RectangleF box, Point position, bool five)
+    {
+        var windows = PhaseWindows(five);
+        if (index < 0 || index >= windows.Length) return null;
+        var edge = PhasePedestrianEdges(box, five).OrderBy(item => item.Distance(position)).FirstOrDefault();
+        if (edge is null || edge.Distance(position) > DesktopTheme.Px(this, 5)) return null;
+        return () =>
+        {
+            var selected = Enumerable.Range(0, windows.Length)
+                .Where(phase => IsPedestrianGreen(edge.Direction, five, phase, windows)).ToList();
+            if (!selected.Remove(index)) selected.Add(index);
+            SetPedestrianPhases(edge.Direction, five, selected);
+            SetPhasePedestrianGreen(edge.Row, null, unassigned: selected.Count == 0);
+        };
+    }
+
     private void DrawPhaseCardDiagram(Graphics graphics, RectangleF box, int index, bool five,
         Action<Graphics, RectangleF> drawVehicles)
     {
-        var windows = PhaseWindows(five);
-        var radius = Math.Min(box.Width, box.Height) / 2 - 3;
-        var directions = (five ? FiveSketchGeometry() : Geometry()).Keys
-            .Where(direction => IsPedestrianGreen(direction, five, index, windows)).ToArray();
-        if (directions.Length == 0 || radius < 4)
+        var edges = PhasePedestrianEdges(box, five).ToArray();
+        if (edges.Length == 0)
         {
             drawVehicles(graphics, box);
             return;
         }
-
-        // Keep the vehicle arrowheads inside the outer band reserved for crossing arrows.
+        var radius = Math.Min(box.Width, box.Height) / 2 - 3;
         var margin = radius * .32f + 2;
         drawVehicles(graphics, RectangleF.Inflate(box, -margin, -margin));
-        var center = new PointF(box.X + box.Width / 2, box.Y + box.Height / 2);
         var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;
+        using var inactive = new Pen(DesktopTheme.CustomColors ? Color.FromArgb(0x46, 0x71, 0xAC) : SystemColors.WindowText);
         var stroke = Math.Max(1.6f, radius * .075f);
         using var shaft = new Pen(ink, stroke) { DashPattern = [2.2f, 1.45f] };
         using var head = new Pen(ink, stroke) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
-        foreach (var direction in directions)
+        var windows = PhaseWindows(five);
+        foreach (var edge in edges)
         {
-            var outward = SignalDrawingMap.Outward(five ? FiveSketchClock(direction) : SignalDrawingMap.CardinalClock(direction));
-            var tangent = new PointF(-outward.Y, outward.X);
-            PointF Across(float lateral, float depth = 0) => new(
-                center.X + outward.X * (radius * .88f + depth) + tangent.X * lateral,
-                center.Y + outward.Y * (radius * .88f + depth) + tangent.Y * lateral);
-            var reach = radius * .40f;
-            var tip = radius * .12f;
-            var lineStart = Across(-reach + tip / 2);
-            var lineEnd = Across(reach - tip / 2);
-            PointF[] firstHead = [Across(-reach + tip, -tip), Across(-reach), Across(-reach + tip, tip)];
-            PointF[] secondHead = [Across(reach - tip, -tip), Across(reach), Across(reach - tip, tip)];
-            graphics.DrawLine(shaft, lineStart, lineEnd);
-            graphics.DrawLines(head, firstHead);
-            graphics.DrawLines(head, secondHead);
+            var reach = edge.Reach;
+            if (!IsPedestrianGreen(edge.Direction, five, index, windows))
+            {
+                graphics.DrawLine(inactive, edge.At(-reach), edge.At(reach));
+                continue;
+            }
+            var tip = Math.Min(reach / 2, radius * .12f);
+            graphics.DrawLine(shaft, edge.At(-reach + tip / 2), edge.At(reach - tip / 2));
+            graphics.DrawLines(head, new PointF[] { edge.At(-reach + tip, -tip), edge.At(-reach), edge.At(-reach + tip, tip) });
+            graphics.DrawLines(head, new PointF[] { edge.At(reach - tip, -tip), edge.At(reach), edge.At(reach - tip, tip) });
         }
     }
 
@@ -227,7 +283,7 @@ internal sealed partial class SignalWindow
         SetPhasePedestrianGreen(row, dialog.Timing);
     }
 
-    private void SetPhasePedestrianGreen(DataGridViewRow row, SignalCrosswalkTiming? timing)
+    private void SetPhasePedestrianGreen(DataGridViewRow row, SignalCrosswalkTiming? timing, bool unassigned = false)
     {
         var before = loading;
         loading = true;
@@ -236,7 +292,7 @@ internal sealed partial class SignalWindow
             var (start, duration) = PedestrianColumns(row);
             row.Cells[start].Value = "";
             row.Cells[duration].Value = "";
-            LoadSurveyedCrosswalk(row, timing);
+            LoadSurveyedCrosswalk(row, timing, unassigned);
             if (row.DataGridView == rightTraffic)
             {
                 var uTurn = uTurnTraffic.Rows[row.Index];

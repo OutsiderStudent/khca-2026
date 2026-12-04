@@ -1155,6 +1155,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 Drawing = DrawingFor(direction),
                 CrosswalkMetres = RightLength(direction, CrosswalkColumn), CrosswalkSignalized = crosswalkSignalized,
                 SurveyedCrosswalkTiming = ReadSurveyedCrosswalk(rightRow),
+                PedestrianPhasesUnassigned = PedestrianPhasesAreUnassigned(rightRow),
                 Direction = direction, Name = Cell(row, 1), Lanes = approachLanes, Right = right, RightTiming = timing, DedicatedRightSignal = dedicated,
                 ProhibitRightOnRed = prohibitRightOnRed,
                 KhcsRightSignalGreen = dedicated && Cell(rightRow, KhcsRightGreenColumn).Length > 0 ? Value(rightRow, KhcsRightGreenColumn) : null,
@@ -1361,7 +1362,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightRow.Cells[RightBusColumn].Value = approach.Right.Buses;
                 rightRow.Cells[3].Value = approach.RightTiming is { PedestrianGreenDuration: > 0 } timing ? F(timing.PedestrianGreenStart) : "";
                 rightRow.Cells[4].Value = approach.RightTiming is { PedestrianGreenDuration: > 0 } plan ? F(plan.PedestrianGreenDuration) : "";
-                LoadSurveyedCrosswalk(rightRow, approach.SurveyedCrosswalkTiming);
+                LoadSurveyedCrosswalk(rightRow, approach.SurveyedCrosswalkTiming, approach.PedestrianPhasesUnassigned);
                 var auxiliary = approach.RightTiming?.Geometry?.AuxiliaryMetres ?? approach.RightTiming?.StorageMetres ?? 0;
                 var island = approach.RightTiming?.Geometry?.IslandMetres ?? 0;
                 rightRow.Cells[5].Value = auxiliary != 0 ? F(auxiliary) : "";

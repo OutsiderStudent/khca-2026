@@ -48,6 +48,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private readonly ToolTip pedestrianHelp = new();
 
     internal Func<IReadOnlyList<PedestrianGreen>>? ReadPedestrianGreens { get; set; }
+    internal Func<int, RectangleF, Point, Action?>? PedestrianEdgeAt { get; set; }
     internal event Action? HeaderHeightChanged;
     internal int PreferredHeaderHeight => LogicalToDeviceUnits(HeaderHeight) + PedestrianHeight;
     private int PedestrianHeight => hasPedestrianGreens ? LogicalToDeviceUnits(PedestrianRowHeight + 6) : 0;
@@ -501,6 +502,13 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 Math.Max(1, timeBounds.Width - directionWidth - gap), pedestrianDirection.Height);
         }
 
+        private RectangleF DiagramBounds()
+        {
+            var top = 7 + Font.Height;
+            var side = Math.Min(Width - 16, RowTop(this, 0) - top - LogicalToDeviceUnits(4));
+            return new RectangleF((Width - side) / 2f, top, side, side);
+        }
+
         private Rectangle TimeFrameBounds(TextBox editor) =>
             Rectangle.Inflate(editor.Bounds, LogicalToDeviceUnits(3), LogicalToDeviceUnits(3));
 
@@ -518,6 +526,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            Cursor = strip.PedestrianEdgeAt?.Invoke(Index, DiagramBounds(), e.Location) is not null ? Cursors.Hand : Cursors.Default;
             if (pressed is not { } start || e.Button != MouseButtons.Left) return;
             var size = SystemInformation.DragSize;
             if (Math.Abs(e.X - start.X) < size.Width && Math.Abs(e.Y - start.Y) < size.Height) return;
@@ -530,8 +539,10 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             base.OnMouseUp(e);
             if (pressed is null || e.Button != MouseButtons.Left) return;
             pressed = null;
+            var action = strip.PedestrianEdgeAt?.Invoke(Index, DiagramBounds(), e.Location);
             Focus();
             strip.PhaseSelected?.Invoke(Index);
+            action?.Invoke();
         }
 
         protected override void OnClick(EventArgs e)
@@ -588,8 +599,6 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var line = Font.Height + 1;
             TextRenderer.DrawText(graphics, data.Title, bold, new Rectangle(4, 4, Width - 8, line),
                 picked && !contrast ? Color.FromArgb(0x4B, 0x2F, 0xB8) : ink, flags);
-            var diagramTop = 6 + line;
-            var diagramHeight = RowTop(this, 0) - diagramTop - LogicalToDeviceUnits(4);
             for (var field = 0; field < times.Length; field++)
             {
                 if (!times[field].Visible) continue;
@@ -611,11 +620,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 graphics.DrawLine(rule, bounds.Left, y, bounds.Right - 1, y);
                 graphics.SmoothingMode = smoothing;
             }
-            if (diagramHeight > 12 && data.Diagram is { } diagram)
-            {
-                var side = Math.Min(Width - 16, diagramHeight);
-                diagram(graphics, new RectangleF((Width - side) / 2f, diagramTop, side, side));
-            }
+            var diagramBounds = DiagramBounds();
+            if (diagramBounds.Height > 12) data.Diagram?.Invoke(graphics, diagramBounds);
             if (Focused && ShowFocusCues)
                 ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(ClientRectangle, -4, -4));
         }

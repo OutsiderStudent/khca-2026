@@ -172,7 +172,7 @@ internal sealed partial class SignalWindow
                 a.CrosswalkMetres > 0 ? F(a.CrosswalkMetres) : "")];
             road.Tag = leg.Id;
             road.Cells[FiveCrosswalkColumn].Tag = a.CrosswalkSignalized;
-            LoadSurveyedCrosswalk(road, a.SurveyedCrosswalkTiming);
+            LoadSurveyedCrosswalk(road, a.SurveyedCrosswalkTiming, a.PedestrianPhasesUnassigned);
             fiveVolumes.Rows[fiveVolumes.Rows.Add(LegLabel(leg.Id), a.Left.Cars, a.Left.Heavy, a.Through.Cars, a.Through.Heavy,
                 a.Right.Cars, a.Right.Heavy, a.BranchDemand is not null,
                 a.BranchDemand?.Left.Cars ?? 0, a.BranchDemand?.Left.Heavy ?? 0,
@@ -389,6 +389,7 @@ internal sealed partial class SignalWindow
             }, minimumGreen: false) { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
         fiveCards.Dock = DockStyle.Fill;
         fiveCards.ReadPedestrianGreens = () => PhasePedestrianGreens(true);
+        fiveCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, true);
         var fiveCardRow = fiveCards.CreatePanel();
         fiveCardRow.Dock = DockStyle.Top;
         fiveCardRow.Controls.Add(fivePicker);
@@ -996,6 +997,7 @@ internal sealed partial class SignalWindow
                 BranchDemand = analyzeBranches ? new(branchLeft, branchRight) : null,
                 CrosswalkMetres = crosswalk, CrosswalkSignalized = crosswalkSignalized,
                 SurveyedCrosswalkTiming = ReadSurveyedCrosswalk(row),
+                PedestrianPhasesUnassigned = PedestrianPhasesAreUnassigned(row),
             };
         }).ToArray();
         var assigned = fivePhases.Rows.Cast<DataGridViewRow>().Select(row => legs.SingleOrDefault(leg => LegLabel(leg.Id) == Cell(row, 1))
