@@ -110,7 +110,7 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("resultPage");
             Pump();
             var resultPrompt = Field<Label>("resultPrompt");
-            Check(resultPrompt.Visible && !Field<Panel>("resultScroll").Visible && resultPrompt.TextAlign == ContentAlignment.MiddleCenter &&
+            Check(resultPrompt.Visible && !Field<Panel>("resultView").Visible && resultPrompt.TextAlign == ContentAlignment.MiddleCenter &&
                 resultPrompt.Bounds == tabs.SelectedTab!.ClientRectangle, "분석 전 결과 안내를 실제 결과 영역 중앙에 표시");
             SaveVisibleForm(window, folder, "signal-result-prompt-centered");
             tabs.SelectedTab = phasePage;
