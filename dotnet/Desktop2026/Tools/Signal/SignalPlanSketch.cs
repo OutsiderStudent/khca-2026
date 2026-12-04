@@ -33,6 +33,9 @@ internal sealed class SignalPlanSketch : Control
     // add a lane; the right-click menu adds a lane to a leg or removes the lane under the pointer.
     internal event Action<SignalDirection>? LaneAddRequested;
     internal event Action<SignalDirection, int>? LaneRemoveRequested;
+    internal Func<bool>? ShowLaneCountControls { get; set; }
+    internal Func<SignalDirection, int, bool>? LaneCountChangeAllowed { get; set; }
+    internal Action<ContextMenuStrip, SignalDirection>? EditApproachMenu { get; set; }
     // A four-leg plan offers diagonal legs (clock 2, 4, 8, 10) that turn it into a 5-leg intersection.
     internal event Action<int>? DiagonalAddRequested;
     // Right-click on a leg (its name or its road): remove the whole approach (user request 2026-11-30).
@@ -269,12 +272,12 @@ internal sealed class SignalPlanSketch : Control
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
         if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
         foreach (var leg in legs) DrawBadge(graphics, leg);
-        if (LaneAddRequested is not null)
+        if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false)
             foreach (var leg in legs)
             {
-                DrawAddPill(graphics, PlusBounds(leg), "+", ghost: leg.Lanes.Length >= 8);
+                DrawAddPill(graphics, PlusBounds(leg), "+", ghost: !CanChangeLaneCount(leg, 1));
                 // "−" beside the "+" removes the last lane; with one lane left it does nothing (user decision 2026-11-30).
-                if (LaneRemoveRequested is not null && !leg.Empty) DrawAddPill(graphics, MinusBounds(leg), "−", ghost: leg.Lanes.Length <= 1);
+                if (LaneRemoveRequested is not null && !leg.Empty) DrawAddPill(graphics, MinusBounds(leg), "−", ghost: !CanChangeLaneCount(leg, -1));
             }
     }
 
@@ -312,7 +315,7 @@ internal sealed class SignalPlanSketch : Control
     {
         if (LaneAddRequested is null || LaneRemoveRequested is null) return null;
         foreach (var leg in legs)
-            if (!leg.Empty && MinusBounds(leg).Contains(point)) return leg.Direction;
+            if (!leg.Empty && CanChangeLaneCount(leg, -1) && MinusBounds(leg).Contains(point)) return leg.Direction;
         return null;
     }
 
@@ -389,10 +392,14 @@ internal sealed class SignalPlanSketch : Control
         foreach (var (direction, bounds) in MissingApproaches())
             if (bounds.Contains(point)) return direction;
         if (LaneAddRequested is null) return null;
-        foreach (var leg in legs.Where(leg => leg.Lanes.Length < 8))
+        foreach (var leg in legs.Where(leg => CanChangeLaneCount(leg, 1)))
             if (PlusBounds(leg).Contains(point)) return leg.Direction;
         return null;
     }
+
+    private bool CanChangeLaneCount(Leg leg, int delta) =>
+        ShowLaneCountControls?.Invoke() != false && (delta > 0 ? leg.Lanes.Length < 8 : leg.Lanes.Length > 1) &&
+        LaneCountChangeAllowed?.Invoke(leg.Direction, delta) != false;
 
     private bool IsSelected(Leg leg) => SelectedApproach?.Invoke(leg.Direction) == true;
 
@@ -929,7 +936,8 @@ internal sealed class SignalPlanSketch : Control
             return;
         }
         if (e.Button != MouseButtons.Left || HitTest(e.Location) is not { } hit) return;
-        if (hit.Lane is int lane && LaneSelected is not null) LaneSelected(hit.Direction, lane);
+        if (hit.Lane is not null && EditApproachMenu is not null) ShowLaneMenu(e.Location);
+        else if (hit.Lane is int lane && LaneSelected is not null) LaneSelected(hit.Direction, lane);
         else ApproachSelected?.Invoke(hit.Direction);
     }
 
@@ -947,11 +955,17 @@ internal sealed class SignalPlanSketch : Control
         if (target is not { } direction) return null;
         var menu = new ContextMenuStrip();
         var leg = legs.FirstOrDefault(item => item.Direction == direction);
+        if (leg is not null && EditApproachMenu is { } edit)
+        {
+            edit(menu, direction);
+            DesktopTheme.Apply(menu);
+            return menu;
+        }
         var name = leg is null ? DirectionName(direction) : LegName(leg);
         var count = leg?.Lanes.Length ?? 0;
         if (leg is null && MissingApproachRestoreRequested is { } restore)
             menu.Items.Add($"{name} 접근로 복원 (4지)", null, (_, _) => restore(direction));
-        if (LaneAddRequested is not null)
+        if (LaneAddRequested is not null && (leg is not null || EditApproachMenu is null))
         {
             var add = menu.Items.Add($"{name} 차로 추가", null, (_, _) => LaneAddRequested?.Invoke(direction));
             add.Enabled = count < 8;

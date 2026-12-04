@@ -20,7 +20,8 @@ internal sealed class IntersectionPlan : Control
     private readonly SignalPlanSketch sketch;
 
     internal event Action<Approach>? ApproachSelected;
-    internal event Action<Approach>? LanePlanSelected;
+    internal event Action<Approach, LanePlan>? LanePlanChanged;
+    internal event Action<bool>? MajorLaneCountChanged;
     internal event Action<Approach?>? MissingApproachChanged;
     internal Func<Approach?>? ActiveApproach { get; set; }
     // Lane plan of an approach (UnsignalizedWindow.LaneLabels order) and the road options; null = 공용.
@@ -37,28 +38,99 @@ internal sealed class IntersectionPlan : Control
         {
             Dock = DockStyle.Fill,
             Caption = "접근로를 누르면 그 접근로의 교통량 입력으로 이동합니다.",
-            LegLabel = direction => SignalDrawingMap.DirectionLabel(direction) + (IsStop(Of(direction)) ? " · 정지" : ""),
+            LegLabel = direction => SignalDrawingMap.DirectionLabel(direction) + (Of(direction) != missing() && IsStop(Of(direction)) ? " · 정지" : ""),
             StopLine = direction => IsStop(Of(direction)),
             SelectedApproach = direction => ActiveApproach?.Invoke() == Of(direction),
         };
         sketch.ApproachSelected += direction => ApproachSelected?.Invoke(Of(direction));
-        sketch.LaneSelected += (direction, _) =>
-        {
-            var approach = Of(direction);
-            ApproachSelected?.Invoke(approach);
-            LanePlanSelected?.Invoke(approach);
-        };
         Controls.Add(sketch);
     }
 
-    internal void EnableEditing()
+    internal void EnableEditing(IReadOnlyList<string> laneLabels)
     {
-        sketch.Caption = "차로 클릭 · 차로 구성 / 접근로 우클릭 · 3지 전환";
-        sketch.AccessibleName = "접근로 도면. 차로를 눌러 차로 구성을 선택하고 접근로를 오른쪽 버튼으로 눌러 3지로 전환합니다.";
-        sketch.ApproachCanRemove = _ => missing() is null;
-        sketch.ApproachRemoveLabel = name => $"{name.Split(' ')[0]} 접근로 숨기기 (3지)";
+        sketch.Caption = "−/+ 차로 · 차로 클릭 / 접근로 우클릭";
+        sketch.AccessibleName = "비신호교차로 도면 편집";
+        sketch.AccessibleDescription = "스페이스 또는 Enter로 접근로와 차로 편집 메뉴를 엽니다.";
+        sketch.TabStop = true;
+        sketch.ShowLaneCountControls = stopped;
+        sketch.LaneCountChangeAllowed = (direction, delta) => NextLanePlan(Of(direction), delta).HasValue;
+        sketch.LaneAddRequested += direction => ChangeLaneCount(direction, 1);
+        sketch.LaneRemoveRequested += (direction, _) => ChangeLaneCount(direction, -1);
         sketch.ApproachRemoveRequested += direction => MissingApproachChanged?.Invoke(Of(direction));
         sketch.MissingApproachRestoreRequested += _ => MissingApproachChanged?.Invoke(null);
+        sketch.EditApproachMenu = (menu, direction) => AddApproachCommands(menu.Items, Of(direction));
+        sketch.PreviewKeyDown += (_, e) =>
+        {
+            if (e.KeyCode is Keys.Enter or Keys.Space or Keys.Apps) e.IsInputKey = true;
+        };
+        sketch.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode is not (Keys.Enter or Keys.Space or Keys.Apps)) return;
+            e.SuppressKeyPress = true;
+            var menu = new ContextMenuStrip();
+            foreach (var approach in Legs.Keys)
+            {
+                var item = new ToolStripMenuItem(ApproachLabel(approach));
+                AddApproachCommands(item.DropDownItems, approach);
+                menu.Items.Add(item);
+            }
+            DesktopTheme.Apply(menu);
+            menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+            menu.Show(sketch, new Point(8, 24));
+        };
+
+        void AddApproachCommands(ToolStripItemCollection items, Approach approach)
+        {
+            var name = ApproachLabel(approach);
+            if (approach == missing())
+            {
+                items.Add($"{name} 접근로 복원 (4지)", null, (_, _) => MissingApproachChanged?.Invoke(null));
+                return;
+            }
+            if (stopped())
+            {
+                var current = LanePlanOf?.Invoke(approach) ?? LanePlan.Shared;
+                var layouts = new ToolStripMenuItem("차로 구성");
+                var options = Enum.GetValues<LanePlan>();
+                foreach (var option in options)
+                {
+                    var count = ApproachLanes(approach, option).Length;
+                    var item = new ToolStripMenuItem($"{laneLabels[(int)option]} ({count}차로)", null,
+                        (_, _) => LanePlanChanged?.Invoke(approach, option)) { Checked = option == current };
+                    layouts.DropDownItems.Add(item);
+                }
+                items.Add(layouts);
+                if (UnsignalizedAnalysis.IsMajor(approach, axis()))
+                {
+                    var twoLanes = TwoLaneMajor?.Invoke() == true;
+                    var main = new ToolStripMenuItem("주도로 편도 기본 차로");
+                    main.DropDownItems.Add(new ToolStripMenuItem("1차로 (1×1)", null,
+                        (_, _) => MajorLaneCountChanged?.Invoke(false)) { Checked = !twoLanes });
+                    main.DropDownItems.Add(new ToolStripMenuItem("2차로 (2×1)", null,
+                        (_, _) => MajorLaneCountChanged?.Invoke(true)) { Checked = twoLanes });
+                    items.Add(main);
+                }
+                items.Add(new ToolStripSeparator());
+            }
+            items.Add(new ToolStripMenuItem($"{name} 접근로 숨기기 (3지)", null,
+                (_, _) => MissingApproachChanged?.Invoke(approach)) { Enabled = missing() is null });
+        }
+    }
+
+    private void ChangeLaneCount(SignalDirection direction, int delta)
+    {
+        var approach = Of(direction);
+        if (NextLanePlan(approach, delta) is { } layout) LanePlanChanged?.Invoke(approach, layout);
+    }
+
+    private LanePlan? NextLanePlan(Approach approach, int delta)
+    {
+        if (!stopped() || approach == missing()) return null;
+        var current = LanePlanOf?.Invoke(approach) ?? LanePlan.Shared;
+        var count = ApproachLanes(approach, current).Length + delta;
+        foreach (var option in Enum.GetValues<LanePlan>())
+            if (ApproachLanes(approach, option).Length == count) return option;
+        return null;
     }
 
     protected override void OnInvalidated(InvalidateEventArgs e)
@@ -79,17 +151,20 @@ internal sealed class IntersectionPlan : Control
         foreach (var approach in Enum.GetValues<Approach>())
         {
             if (approach == missing()) continue;
-            var major = UnsignalizedAnalysis.IsMajor(approach, axis());
-            var lanes = Lanes(LanePlanOf?.Invoke(approach) ?? LanePlan.Shared, major && TwoLaneMajor?.Invoke() == true,
-                major && MajorRightTurnLane?.Invoke() == true);
-            // Turns into the missing leg of a 3-leg intersection do not exist.
-            var allowed = SignalTurn.None;
-            foreach (var (turn, flag) in new[] { (Turn.Left, SignalTurn.Left), (Turn.Through, SignalTurn.Through), (Turn.Right, SignalTurn.Right) })
-                if (UnsignalizedInput.Exit(approach, turn) != missing()) allowed |= flag;
-            var kept = lanes.Select(lane => lane & allowed).Where(lane => lane != SignalTurn.None).ToArray();
-            result[Legs[approach]] = kept.Length > 0 ? kept : [allowed];
+            result[Legs[approach]] = ApproachLanes(approach, LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
         }
         return result;
+    }
+
+    private SignalTurn[] ApproachLanes(Approach approach, LanePlan layout)
+    {
+        var major = UnsignalizedAnalysis.IsMajor(approach, axis());
+        var lanes = Lanes(layout, major && TwoLaneMajor?.Invoke() == true, major && MajorRightTurnLane?.Invoke() == true);
+        var allowed = SignalTurn.None;
+        foreach (var (turn, flag) in new[] { (Turn.Left, SignalTurn.Left), (Turn.Through, SignalTurn.Through), (Turn.Right, SignalTurn.Right) })
+            if (UnsignalizedInput.Exit(approach, turn) != missing()) allowed |= flag;
+        var kept = lanes.Select(lane => lane & allowed).Where(lane => lane != SignalTurn.None).ToArray();
+        return kept.Length > 0 ? kept : [allowed];
     }
 
     // Lanes from the left of the direction of travel.
