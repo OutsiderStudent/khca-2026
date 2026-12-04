@@ -73,7 +73,7 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         value.Text = count.ToString();
         minus.Enabled = available && (canDecrease ?? count > minimum);
         plus.Enabled = available && (canIncrease ?? count < 8);
-        queueLabel.Visible = widthLabel.Visible = strip.HasLaneInputs;
+        queueLabel.Visible = widthLabel.Visible = strip.ShowsLaneInputs && count > 0;
         throughLabel.Visible = strip.HasThroughInput;
         Fit();
     }
@@ -83,8 +83,8 @@ internal sealed class LaneCountEditor : TableLayoutPanel
     private void Fit()
     {
         SetRowHeight(0, strip.HeaderHeight);
-        SetRowHeight(1, strip.HasLaneInputs ? strip.InputRowHeight : 0);
-        SetRowHeight(2, strip.HasLaneInputs ? strip.InputRowHeight : 0);
+        SetRowHeight(1, strip.ShowsLaneInputs ? strip.InputRowHeight : 0);
+        SetRowHeight(2, strip.ShowsLaneInputs ? strip.InputRowHeight : 0);
         SetRowHeight(3, strip.HasThroughInput ? strip.InputRowHeight : 0);
         SetRowHeight(4, ScrollbarSpace);
         var width = Math.Max(viewport.ClientSize.Width, strip.MinimumSize.Width);

@@ -22,8 +22,9 @@ internal sealed class LaneRoadStrip : Control
 
     internal event Action<int>? LaneClicked;
 
-    internal LaneRoadStrip()
+    internal LaneRoadStrip(bool showLaneInputs = true)
     {
+        ShowsLaneInputs = showLaneInputs;
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         TabStop = true;
@@ -122,14 +123,14 @@ internal sealed class LaneRoadStrip : Control
 
     internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
     internal int InputRowHeight => Math.Max(DesktopTheme.Px(this, 24), Font.Height + DesktopTheme.Px(this, 8));
-    internal bool HasLaneInputs => rows.Length > 0;
+    internal bool ShowsLaneInputs { get; }
     internal bool HasThroughInput => hasThrough;
     private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 
     private void FitSize()
     {
         MinimumSize = new Size(DesktopTheme.Px(this, 55 * lanes.Length + 16), 0);
-        Height = RowTop(HasLaneInputs ? (hasThrough ? 3 : 2) : 0);
+        Height = RowTop(ShowsLaneInputs ? (hasThrough ? 3 : 2) : 0);
     }
 
     protected override void OnDpiChangedAfterParent(EventArgs e)

@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 internal sealed partial class UnsignalizedWindow
 {
     private readonly TabControl approachTabs = new() { Dock = DockStyle.Top, Height = 35, AccessibleName = "교통량 입력 접근로" };
-    private readonly LaneRoadStrip approachStrip = new();
+    private readonly LaneRoadStrip approachStrip = new(showLaneInputs: false);
     private readonly ComboBox approachLayout = Select(LaneLabels);
     private readonly DataGridView approachVolumes = Grid(readOnly: false);
     private readonly Label rightmostNote = Caption("오른쪽 차로 직진 두 칸을 비우면 전체 직진의 절반을 적용합니다.");
