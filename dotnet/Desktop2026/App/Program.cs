@@ -120,6 +120,8 @@ internal static class Program
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("ko-KR");
         ApplicationConfiguration.Initialize();
+        using var wheelScroll = new PanelWheelScroll();
+        Application.AddMessageFilter(wheelScroll);
         ConfigureDefaultFont();
         if (DesktopTheme.CustomColors)
         {
