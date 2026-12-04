@@ -41,6 +41,7 @@ internal sealed class SignalPlanSketch : Control
     // Crosswalk across a leg (user request 2026-12-01): drawn where its length is above 0; edited from the leg's menu.
     internal Func<SignalDirection, double>? Crosswalk { get; set; }
     internal Func<SignalDirection, bool>? HasCrosswalk { get; set; }
+    internal Func<SignalDirection, bool>? PedestrianGreenPreview { get; set; }
     internal event Action<SignalDirection>? CrosswalkEditRequested;
     internal static string DiagonalLabel(int clock) => clock switch { 2 => "SWB", 4 => "NWB", 8 => "NEB", _ => "SEB" };
     private PointF planCenter;
@@ -743,6 +744,12 @@ internal sealed class SignalPlanSketch : Control
             var right = arm.OutboundWidth;
             for (var x = left + bar * 0.5f; x + bar <= right; x += bar * 2)
                 graphics.FillRectangle(zebra, x, near - band * 0.95f, bar, band * 0.85f);
+            if (PedestrianGreenPreview?.Invoke(leg.Direction) == true)
+            {
+                using var pedestrian = new Pen(DesktopTheme.CustomColors ? Color.FromArgb(19, 114, 86) : SystemColors.Highlight,
+                    Math.Max(2, arm.LaneWidth * .29f)) { DashStyle = DashStyle.Dash };
+                graphics.DrawLine(pedestrian, left, near - band * .5f, right, near - band * .5f);
+            }
         }
         graphics.Restore(state);
     }

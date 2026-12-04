@@ -34,6 +34,7 @@ internal static class SignalPhaseCheck
             var windows = new AnalysisWindows();
             CheckInitialToolChoice(folder, Check);
             CheckSaveConfirmation(windows, cardinalFile, folder, Check);
+            CheckPhasePedestrians(windows, folder, Check);
             CheckOpposingLeftArrows(folder, Check);
             using (var guideWindow = new SignalWindow(windows, null))
             {
@@ -907,6 +908,82 @@ internal static class SignalPhaseCheck
             legendBounds.Right <= cardBounds.Left && legendBounds.Contains(cycle.RectangleToScreen(cycle.ClientRectangle)) &&
             cycle.Bottom < DesktopTheme.Px(cards, 100),
             $"주기 {seconds:0.#}초가 현시 카드 왼쪽 범례 위에 표시");
+    }
+
+    private static void CheckPhasePedestrians(AnalysisWindows windows, string folder, Action<bool, string> check)
+    {
+        const SignalDirection sb = SignalDirection.Southbound, nb = SignalDirection.Northbound;
+        const SignalDirection eb = SignalDirection.Eastbound, wb = SignalDirection.Westbound;
+        const SignalTurn through = SignalTurn.Through;
+        var four = new SignalInput
+        {
+            Approaches = new[] { sb, wb, nb, eb }.Select(direction => new SignalApproach
+            {
+                Direction = direction, Lanes = [new(through), new(SignalTurn.Right)],
+            }).ToArray(),
+            Stages =
+            [
+                new() { Green = 33, Yellow = 3, Permissions = [new(eb, through), new(wb, through)] },
+                new() { Green = 30, Yellow = 3, Permissions = [new(sb, through), new(nb, through)] },
+            ],
+        };
+        foreach (var count in new[] { 4, 5, 6 })
+        {
+            var plan = count == 4 ? four : SignalFiveLegGeometry.NewSingleApproachPlan(count);
+            var name = $"{count}지 보행 현시";
+            var file = Path.Combine(folder, name + ".khcm26");
+            SignalFiles.Write(file, plan with
+            {
+                Name = name, AutomaticPedestrianGreen = true,
+                Approaches = plan.Approaches.Select(a => a.Direction == sb
+                    ? a with { CrosswalkMetres = 24, CrosswalkSignalized = true } : a).ToArray(),
+            });
+            using var window = new SignalWindow(windows, null) { Size = new Size(1024, 740) };
+            T Field<T>(string field) => (T)typeof(SignalWindow).GetField(field, Private)!.GetValue(window)!;
+            window.Show();
+            window.Open(file);
+            Field<TabControl>("tabs").SelectedTab = Field<TabPage>("phasePage");
+            var phaseTable = Field<DataGridView>(count == 4 ? "phases" : "fivePhases");
+            phaseTable.CurrentCell = phaseTable[count == 4 ? 1 : 2, count == 4 ? 0 : 1];
+            var strip = Field<PhaseCardStrip>(count == 4 ? "phaseCards" : "fiveCards");
+            var sketch = Field<SignalPlanSketch>(count == 4 ? "phaseSketch" : "fivePhaseSketch");
+            Pump();
+            var selected = count == 4 ? "0" : "33";
+            check(Descendants(strip).OfType<Button>().Any(button =>
+                    button.AccessibleName?.Contains($"자동, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true) &&
+                sketch.PedestrianGreenPreview?.Invoke(sb) == true &&
+                sketch.PedestrianGreenPreview?.Invoke(eb) != true,
+                $"{count}지 보행녹색 자동 추정은 현시 카드와 횡단보도 도면에 표시");
+            if (count == 4) Save(window, folder, "phase-pedestrian-auto-1024");
+            var timer = new System.Windows.Forms.Timer { Interval = 100 };
+            using (timer)
+            {
+                timer.Tick += (_, _) =>
+                {
+                    if (Form.ActiveForm is not ThemedDialog dialog || !dialog.Text.EndsWith("횡단보도 보행녹색", StringComparison.Ordinal)) return;
+                    timer.Stop();
+                    var inputs = Descendants(dialog).OfType<TextBox>().ToArray();
+                    inputs[0].Text = count == 4 ? "4" : "35";
+                    inputs[1].Text = "18";
+                    Descendants(dialog).OfType<Button>().Single(button => button.Text == "조사값 적용").PerformClick();
+                };
+                var edit = Descendants(strip).OfType<Button>().FirstOrDefault(button =>
+                    button.AccessibleName?.Contains($"자동, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true);
+                if (edit is not null)
+                {
+                    timer.Start();
+                    edit.PerformClick();
+                }
+            }
+            var stored = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(window, [false]) is true;
+            window.Open(file);
+            var saved = SignalFiles.Read(file).Approaches.Single(a => a.Direction == sb);
+            check(stored && saved.SurveyedCrosswalkTiming == new SignalCrosswalkTiming(count == 4 ? 4 : 35, 18) &&
+                saved.RightTiming?.PedestrianGreenDuration == 18 &&
+                Descendants(Field<PhaseCardStrip>(count == 4 ? "phaseCards" : "fiveCards")).OfType<Button>().Any(button =>
+                    button.AccessibleName?.Contains("조사", StringComparison.Ordinal) == true),
+                $"{count}지에서 현시 카드 조사값 편집·저장·재열기");
+        }
     }
 
     private static void CheckSaveConfirmation(AnalysisWindows windows, string source, string folder, Action<bool, string> check)

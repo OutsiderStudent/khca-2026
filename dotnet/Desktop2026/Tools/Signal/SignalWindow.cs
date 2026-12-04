@@ -247,6 +247,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             { Dock = DockStyle.Fill, ShowGuidePaths = true,
                 ConditionalRightPreview = direction => SelectedPhaseRow is { } row && ShowConditionalRight(row, direction) };
         ConfigureSketch(phaseSketch);
+        phaseSketch.PedestrianGreenPreview = direction => IsPedestrianGreen(direction, false);
         // Traffic first: its tables hold the approach fields the lane tabs bind to.
         cardinalTrafficView = BuildTraffic();
         cardinalLaneView = BuildLanes();
@@ -587,6 +588,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         editor.Controls.Add(BuildMovementPanel(), 0, 0);
         editor.Controls.Add(phaseSketch, 1, 0);
         view.Controls.Add(cards, 0, 0);
+        phaseCards.HeaderHeightChanged += () =>
+        {
+            view.RowStyles[0].Height = phaseCards.PreferredHeaderHeight;
+            phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 670) +
+                phaseCards.PreferredHeaderHeight - DesktopTheme.Px(view, PhaseCardStrip.HeaderHeight));
+        };
         view.Controls.Add(actions, 0, 1);
         view.Controls.Add(editor, 0, 2);
         // Short windows scroll the page instead of squeezing the movement table away.
@@ -677,6 +684,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     Left = old.Left, Through = old.Through, Right = old.Right, Phf = old.Phf, Grade = old.Grade,
                     LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, AutomaticOpposingLanes = old.AutomaticOpposingLanes,
                     CrosswalkMetres = old.CrosswalkMetres, CrosswalkSignalized = old.CrosswalkSignalized,
+                    SurveyedCrosswalkTiming = old.SurveyedCrosswalkTiming,
                     GreenArrival = old.GreenArrival, UpstreamSaturation = old.UpstreamSaturation,
                 }
                 // Legs without lanes and the new leg: one lane without a marking (user decision 2026-12-01).
@@ -1059,7 +1067,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         foreach (var direction in Directions)
         {
             var row = (int)direction;
-            if (!TryTime(rightTraffic.Rows[row], 3, out var start) || !TryTime(rightTraffic.Rows[row], 4, out var duration) ||
+            if (HasSurveyedCrosswalk(rightTraffic.Rows[row]) || !TryTime(rightTraffic.Rows[row], 3, out var start) || !TryTime(rightTraffic.Rows[row], 4, out var duration) ||
                 SignalAnalysis.MovePedestrianGreen(before, stages, direction, start, duration) is not double next ||
                 Math.Abs(next - start) < 1e-9) continue;
             rightTraffic[3, row].Value = F(next);
@@ -1148,6 +1156,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             {
                 Drawing = DrawingFor(direction),
                 CrosswalkMetres = RightLength(direction, CrosswalkColumn), CrosswalkSignalized = crosswalkSignalized,
+                SurveyedCrosswalkTiming = ReadSurveyedCrosswalk(rightRow),
                 Direction = direction, Name = Cell(row, 1), Lanes = approachLanes, Right = right, RightTiming = timing, DedicatedRightSignal = dedicated,
                 ProhibitRightOnRed = prohibitRightOnRed,
                 KhcsRightSignalGreen = dedicated && Cell(rightRow, KhcsRightGreenColumn).Length > 0 ? Value(rightRow, KhcsRightGreenColumn) : null,
@@ -1179,10 +1188,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             Permissions = approaches.Select(a => new SignalPermission(a.Direction, PhaseTurn(row, 5 + (int)a.Direction)))
                 .Where(p => p.Turns != SignalTurn.None).ToArray(),
         }).ToArray();
-        return ReadBasic() with { Approaches = approaches, Stages = stages };
+        return ReadBasic(approaches) with { Stages = stages };
     }
 
-    private SignalInput ReadBasic() => new()
+    private SignalInput ReadBasic(IReadOnlyList<SignalApproach> approaches) => new()
     {
         CrossRoadA = legacyCrossRoads.A, CrossRoadB = legacyCrossRoads.B, CrossRoadC = legacyCrossRoads.C,
         Name = name.Text, Surveyor = surveyor.Text, Analyst = analyst.Text, Hour = hour.SelectedIndex,
@@ -1192,6 +1201,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         StartupLoss = Parse(loss.Text, loss.AccessibleName!), Extension = Parse(extension.Text, extension.AccessibleName!),
         AnalysisPeriod = Parse(period.Text, period.AccessibleName!),
         PedestrianWalkingSpeed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : null,
+        Approaches = approaches,
+        AutomaticPedestrianGreen = !UsesSurveyedPedestrianGreens && approaches.Any(approach =>
+            approach.CrosswalkSignalized != false && (approach.CrosswalkMetres > 0 || approach.CrosswalkSignalized == true)),
     };
 
     private double? RemainingQueue(SignalDirection direction, IReadOnlyList<SignalLane> approachLanes, double auxiliaryQueue = 0) =>
@@ -1298,6 +1310,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 ShowFiveLegInput(input);
                 SetTopologyViews(multiLeg: true);
                 LoadSpecials(input);
+                if (input.AutomaticPedestrianGreen)
+                {
+                    loadingFile = false;
+                    RefreshFiveLegViews();
+                }
                 path = file;
                 dirty = false;
                 ClearResult();
@@ -1343,6 +1360,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightRow.Cells[RightBusColumn].Value = approach.Right.Buses;
                 rightRow.Cells[3].Value = approach.RightTiming is { PedestrianGreenDuration: > 0 } timing ? F(timing.PedestrianGreenStart) : "";
                 rightRow.Cells[4].Value = approach.RightTiming is { PedestrianGreenDuration: > 0 } plan ? F(plan.PedestrianGreenDuration) : "";
+                LoadSurveyedCrosswalk(rightRow, approach.SurveyedCrosswalkTiming);
                 var auxiliary = approach.RightTiming?.Geometry?.AuxiliaryMetres ?? approach.RightTiming?.StorageMetres ?? 0;
                 var island = approach.RightTiming?.Geometry?.IslandMetres ?? 0;
                 rightRow.Cells[5].Value = auxiliary != 0 ? F(auxiliary) : "";
@@ -1365,6 +1383,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             foreach (var stage in input.Stages) AddStage(stage);
             RefreshViews();
             LoadSpecials(input);
+            if (input.AutomaticPedestrianGreen)
+            {
+                loadingFile = false;
+                RefreshViews();
+            }
             path = file;
             dirty = false;
             ClearResult();

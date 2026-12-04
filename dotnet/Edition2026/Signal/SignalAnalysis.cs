@@ -78,6 +78,8 @@ public sealed record SignalApproach
     // Null retains the interpretation of older files. A boolean explicitly records a physical crossing.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? CrosswalkSignalized { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SignalCrosswalkTiming? SurveyedCrosswalkTiming { get; init; }
     public SignalVolume Volume(SignalTurn movement) => movement switch
     {
         SignalTurn.Left => Left, SignalTurn.Through => Through, SignalTurn.Right => Right, SignalTurn.UTurn => UTurn,
@@ -121,6 +123,7 @@ public sealed record SignalStage
     }
     public SignalTurn For(SignalDirection direction) => Permissions.FirstOrDefault(p => p.Direction == direction)?.Turns ?? SignalTurn.None;
 }
+public sealed record SignalCrosswalkTiming(double Start, double Duration);
 public sealed record SignalSurveyWindow(string Start, string End);
 public sealed record SignalInput
 {
@@ -148,6 +151,8 @@ public sealed record SignalInput
     // Walking speed (m/s) for estimated pedestrian greens; null is the general 1.0 m/s.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? PedestrianWalkingSpeed { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutomaticPedestrianGreen { get; init; }
     public IReadOnlyList<SignalApproach> Approaches { get; init; } = [];
     public IReadOnlyList<SignalStage> Stages { get; init; } = [];
     public SignalFiveLegGeometry? FiveLegGeometry { get; init; }

@@ -62,7 +62,7 @@ internal sealed partial class SignalWindow
         var cardinal = row.DataGridView == rightTraffic;
         var start = Cell(row, cardinal ? 3 : 7);
         var duration = Cell(row, cardinal ? 4 : 8);
-        var source = specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked == true ? "조사값" : "자동 추정";
+        var source = UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row) ? "조사값" : "자동 추정";
         controls.Timing.Text = cell.Tag is false ? "무신호" : duration.Length == 0 ? "—" :
             $"{source} · {start}초 시작 · {duration}초 지속";
     }
@@ -86,6 +86,7 @@ internal sealed partial class SignalWindow
                 modeCell.Value = RedRightWithoutCrosswalk;
             if (signalized != true)
             {
+                right.Cells[cardinal ? 3 : 7].Tag = null;
                 right.Cells[cardinal ? 3 : 7].Value = "";
                 right.Cells[cardinal ? 4 : 8].Value = "";
                 if (cardinal)
@@ -135,7 +136,8 @@ internal sealed partial class SignalWindow
         {
             // The approach's own crosswalk (편람 표 8-10): right turns on red avoid its 보행녹색, U-turns on red use it.
             var length = RightLength(direction, CrosswalkColumn);
-            if (length <= 0 || rightTraffic[CrosswalkColumn, (int)direction].Tag is false) continue;
+            if (length <= 0 || rightTraffic[CrosswalkColumn, (int)direction].Tag is false ||
+                HasSurveyedCrosswalk(rightTraffic.Rows[(int)direction])) continue;
             var estimate = SignalCrosswalk.EstimatedGreen(stages, direction, length, speed, yieldingLeft: (stage, origin) =>
                 LeftMode(origin) == PermissiveLeft || LeftMode(origin) == CombinedLeft && stage.For(origin).HasFlag(SignalTurn.Through));
             var start = estimate is { } green ? F(green.Start) : "";
@@ -227,13 +229,15 @@ internal sealed partial class SignalWindow
             foreach (var approach in input.Approaches)
             {
                 var direction = approach.Direction;
-                if (approach.CrosswalkSignalized == false || FiveRoadRow(direction) is not { } row ||
-                    SignalCrosswalk.EstimatedGreen(input.Stages, direction, approach.CrosswalkMetres, speed,
-                        SignalCrosswalk.CrossingPredicate(input, direction),
-                        useFirstRedFallback: input.FiveLegGeometry?.HasExplicitProtectedPlan != true) is not { } green)
-                    continue;
-                if (Cell(row, 7) != F(green.Start)) row.Cells[7].Value = F(green.Start);
-                if (Cell(row, 8) != F(green.Duration)) row.Cells[8].Value = F(green.Duration);
+                if (approach.CrosswalkSignalized == false || approach.CrosswalkMetres <= 0 ||
+                    FiveRoadRow(direction) is not { } row || HasSurveyedCrosswalk(row)) continue;
+                var estimate = SignalCrosswalk.EstimatedGreen(input.Stages, direction, approach.CrosswalkMetres, speed,
+                    SignalCrosswalk.CrossingPredicate(input, direction),
+                    useFirstRedFallback: input.FiveLegGeometry?.HasExplicitProtectedPlan != true);
+                var start = estimate is { } green ? F(green.Start) : "";
+                var duration = estimate is { } interval ? F(interval.Duration) : "";
+                if (Cell(row, 7) != start) row.Cells[7].Value = start;
+                if (Cell(row, 8) != duration) row.Cells[8].Value = duration;
             }
         }
         finally { estimatingFive = false; }

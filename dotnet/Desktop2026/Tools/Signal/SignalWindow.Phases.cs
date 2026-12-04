@@ -72,6 +72,7 @@ internal sealed partial class SignalWindow
                 var cell = phases[field + 1, index];
                 if (Convert.ToString(cell.Value) != text) cell.Value = text;
             }) { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
+        phaseCards.ReadPedestrianGreens = () => PhasePedestrianGreens(false);
         phaseCards.PhaseSelected += SelectPhase;
         phaseCards.AddRequested += () => Guard(AddPhase);
         phaseCards.RemoveRequested += index => Guard(() => RemovePhase(index));
