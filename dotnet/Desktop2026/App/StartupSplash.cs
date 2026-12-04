@@ -8,7 +8,7 @@ internal sealed class StartupSplash : Form
     internal const int Duration = 680;
     private const int LetterDelay = 53;
     private const int RevealDuration = 180;
-    private const string Title = "KHCM2026";
+    private const string Title = "KHCA2026";
     private readonly Stopwatch elapsed = new();
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
     private readonly Font titleFont = new(FontFamily.GenericSansSerif, 39, FontStyle.Bold);
