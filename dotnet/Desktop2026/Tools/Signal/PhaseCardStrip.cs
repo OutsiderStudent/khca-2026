@@ -43,7 +43,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private int dropAt = -1;
     private bool hasPedestrianGreens;
     private const int PedestrianRowHeight = 30;
-    private const int PedestrianDirectionWidth = 48;
+    private const int PedestrianDirectionWidth = 44;
     private int pedestrianTextWidth;
     private readonly ToolTip pedestrianHelp = new();
 
@@ -237,17 +237,17 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         var cards = Controls.OfType<Card>().ToArray();
         var gap = LogicalToDeviceUnits(8);
         var height = LogicalToDeviceUnits(CardHeight);
-        var addWidth = LogicalToDeviceUnits(56);
+        var addWidth = LogicalToDeviceUnits(40);
         add.Size = new Size(addWidth, height + PedestrianHeight);
         add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
         if (cards.Length == 0) return;
-        var minimum = LogicalToDeviceUnits(hasPedestrianGreens ? 168 : 100);
+        var minimum = LogicalToDeviceUnits(100);
         if (hasPedestrianGreens)
         {
             // The remaining width covers the inset of the timing fields, the gap and the rounded button padding.
-            minimum = Math.Max(minimum, pedestrianTextWidth + LogicalToDeviceUnits(PedestrianDirectionWidth + 48));
+            minimum = Math.Max(minimum, pedestrianTextWidth + LogicalToDeviceUnits(PedestrianDirectionWidth + 42));
         }
-        var maximum = Math.Max(minimum, LogicalToDeviceUnits(180));
+        var maximum = Math.Max(minimum, LogicalToDeviceUnits(146));
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
         width = Math.Clamp(width, minimum, maximum);
         foreach (var card in cards)
@@ -483,7 +483,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             // Layout runs while the constructor adds the boxes.
             if (times.Any(box => box is null) || captions.Any(caption => caption is null)) return;
             // One box per time under the diagram, in the rows of the legend, behind a small lamp of its colour.
-            var pad = LogicalToDeviceUnits(12);
+            var pad = LogicalToDeviceUnits(9);
             var lamp = LogicalToDeviceUnits(12);
             for (var field = 0; field < times.Length; field++)
             {

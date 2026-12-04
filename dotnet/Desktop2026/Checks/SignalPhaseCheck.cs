@@ -1006,8 +1006,8 @@ internal static class SignalPhaseCheck
                         button.AccessibleName?.Contains("자동, 주기 시작 후 0초에 시작, 31초 지속", StringComparison.Ordinal) == true);
                     var card = pedestrian.Parent!;
                     var add = strip.Controls.Cast<Control>().Single(control => control.AccessibleName == "현시 추가");
-                    check(add.Top == card.Top && add.Bottom == card.Bottom,
-                        $"{width}px 창에서 현시 추가 카드의 아래 끝을 보행시간이 있는 카드와 정렬");
+                    check(add.Top == card.Top && add.Bottom == card.Bottom && add.Width == DesktopTheme.Px(add, 40),
+                        $"{width}px 창에서 폭 40px인 현시 추가 카드의 아래 끝을 보행시간이 있는 카드와 정렬");
                     var direction = card.Controls.OfType<ComboBox>().Single();
                     var green = card.Controls.OfType<TextBox>().First();
                     var frame = Rectangle.Inflate(green.Bounds, DesktopTheme.Px(card, 3), DesktopTheme.Px(card, 3));
@@ -1026,7 +1026,7 @@ internal static class SignalPhaseCheck
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
                             cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
                         Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0 · 31 자동" &&
-                        card.Width <= DesktopTheme.Px(card, 180) &&
+                        card.Width <= DesktopTheme.Px(card, 146) &&
                         TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width <=
                             pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2,
                         $"{width}px 창에서 좁은 카드 안에 방향·보행시간을 한 줄로 표시하고 가로선으로 구분");
@@ -1098,10 +1098,20 @@ internal static class SignalPhaseCheck
                 !dialog.Text.EndsWith("횡단보도 보행녹색", StringComparison.Ordinal)) return;
             fillTimes.Stop();
             var inputs = Descendants(dialog).OfType<TextBox>().ToArray();
+            var dialogKey = typeof(Form).GetMethod("ProcessDialogKey", Private)!;
             inputs[0].Text = "0";
             inputs[1].Text = "33";
+            inputs[1].Focus();
             SaveVisibleForm(dialog, folder, "phase-pedestrian-whole-green-settings");
-            Descendants(dialog).OfType<Button>().Single(button => button.Text == "조사값 적용").PerformClick();
+            inputs[1].Text = "0";
+            dialogKey.Invoke(dialog, [Keys.Enter]);
+            var error = Descendants(dialog).OfType<Label>().Single(label => label.Text.StartsWith("시작은 0 이상", StringComparison.Ordinal));
+            var errorBounds = dialog.RectangleToClient(error.Parent!.RectangleToScreen(error.Bounds));
+            check(dialog.ClientSize.Width == DesktopTheme.Px(dialog, 340) &&
+                dialog.ClientRectangle.Contains(errorBounds) && error.Height > error.Font.Height,
+                "좁은 보행녹색 편집창에서 Enter 키로 입력을 검증하고 오류 안내를 줄바꿈");
+            inputs[1].Text = "33";
+            dialogKey.Invoke(dialog, [Keys.Enter]);
         };
         fillTimes.Start();
         unset.PerformClick();

@@ -181,6 +181,7 @@ internal sealed partial class SignalWindow
 
     private sealed class PhasePedestrianDialog : ThemedDialog
     {
+        private const int DialogWidth = 340;
         private readonly TextBox start = new(), duration = new();
         private readonly Label validation = new() { AutoSize = true };
         internal SignalCrosswalkTiming? Timing { get; private set; }
@@ -188,7 +189,7 @@ internal sealed partial class SignalWindow
         internal PhasePedestrianDialog(string name, SignalCrosswalkTiming? current, double cycle, bool canReset)
             : base($"{name} 횡단보도 보행녹색")
         {
-            Body.Controls.Add(new Label { AutoSize = true, Text = $"주기 {F(cycle)}초 · 시작은 1현시 시작부터의 경과 시간" });
+            Body.Controls.Add(new Label { AutoSize = true, Text = $"주기 {F(cycle)}초 · 시작은 1현시 시작 기준" });
             start.Text = current is null ? "" : F(current.Start);
             duration.Text = current is null ? "" : F(current.Duration);
             Body.Controls.Add(new ReferenceField("보행녹색 시작 (초)", start, 0));
@@ -207,7 +208,7 @@ internal sealed partial class SignalWindow
                     !double.TryParse(duration.Text, out var span) || !(span > 0 && span < cycle))
                 {
                     validation.Text = "시작은 0 이상, 지속시간은 0보다 크게 입력하세요. 두 값 모두 주기보다 작아야 합니다.";
-                    FitHeight(DesktopTheme.Px(this, 520));
+                    FitHeight(DesktopTheme.Px(this, DialogWidth));
                     return;
                 }
                 Timing = new(seconds, span);
@@ -219,7 +220,9 @@ internal sealed partial class SignalWindow
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            FitHeight(DesktopTheme.Px(this, 520));
+            validation.MaximumSize = new Size(DesktopTheme.Px(this, DialogWidth) -
+                Padding.Horizontal - Body.Padding.Horizontal - validation.Margin.Horizontal, 0);
+            FitHeight(DesktopTheme.Px(this, DialogWidth));
         }
     }
 }
