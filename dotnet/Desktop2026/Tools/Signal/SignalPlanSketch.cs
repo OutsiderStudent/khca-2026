@@ -750,11 +750,11 @@ internal sealed class SignalPlanSketch : Control
             {
                 // The casing stays visible on the white zebra stripes while the pink core stands out on asphalt.
                 var ink = DesktopTheme.CustomColors ? PedestrianGuideInk : SystemColors.Highlight;
-                var edge = DesktopTheme.CustomColors ? PedestrianGuideOutline : SystemColors.WindowText;
+                var casingColor = DesktopTheme.CustomColors ? PedestrianGuideOutline : SystemColors.WindowText;
                 var stroke = Math.Max(2.5f, arm.LaneWidth * .38f);
                 var dash = Math.Max(5, arm.LaneWidth * .75f);
                 var gap = Math.Max(4, arm.LaneWidth * .40f);
-                using var casing = Dash(edge, stroke + Math.Max(2, arm.LaneWidth * .20f));
+                using var casing = Dash(casingColor, stroke + Math.Max(2, arm.LaneWidth * .20f));
                 using var pedestrian = Dash(ink, stroke);
                 var y = near - band * .5f;
                 graphics.DrawLine(casing, left, y, right, y);

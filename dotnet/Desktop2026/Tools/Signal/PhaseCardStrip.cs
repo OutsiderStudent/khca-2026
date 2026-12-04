@@ -209,9 +209,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             card.Refresh();
             card.SetPedestrianGreens(greens[card.Index]);
         }
-        legend.AccessibleName = pedestrianRows == 0
-            ? "현시 시간 항목 (초)"
-            : "현시 시간 항목 (초) · 보행녹색 시작과 지속시간 (초)";
+        var timeLabels = string.Join(", ", TimeNames.Take(minimumGreen ? 4 : 3));
+        legend.AccessibleName = $"현시 시간 항목: {timeLabels} (초)" +
+            (pedestrianRows == 0 ? "" : " · 보행녹색 시작과 지속시간 (초)");
         legend.Invalidate();
         if (heightChanged) HeaderHeightChanged?.Invoke();
         var current = selected();
