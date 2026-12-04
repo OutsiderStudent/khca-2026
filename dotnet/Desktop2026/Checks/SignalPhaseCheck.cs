@@ -1394,7 +1394,9 @@ internal static class SignalPhaseCheck
             {
                 using var bitmap = new Bitmap(strip.Width, strip.Height);
                 strip.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
-                var x = (queueField.Right + secondQueue.Left) / 2;
+                // Re-adding a lane creates a new editor for the second column.
+                var adjacent = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "2차로 초기대기차량 (대)");
+                var x = (queueField.Right + adjacent.Left) / 2;
                 var ink = (DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.WindowText).ToArgb();
                 return Enumerable.Range(x - 1, 3).Any(column =>
                     bitmap.GetPixel(column, queueField.Top + queueField.Height / 2).ToArgb() == ink &&
