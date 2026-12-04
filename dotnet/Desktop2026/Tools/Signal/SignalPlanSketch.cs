@@ -203,7 +203,7 @@ internal sealed class SignalPlanSketch : Control
         var outward = legs.Select(leg => leg.Arm.Outward).ToArray();
         var entryJoins = new float?[legs.Length];
         var exitJoins = new float?[legs.Length];
-        var turns = new List<(int Source, ChannelizedTurn Plan)>();
+        var slipLanes = new Dictionary<(int Source, int Destination), ChannelizedTurn>();
         for (var i = 0; i < legs.Length; i++)
         {
             if (!IsChannelized(legs[i].Direction) || SignalDrawingMap.RightTurnDestination(outward, i) is not int destination) continue;
@@ -211,7 +211,7 @@ internal sealed class SignalPlanSketch : Control
                 (decimal)Accel(legs[destination].Direction));
             entryJoins[i] = plan.EntryJoin;
             exitJoins[destination] = Math.Max(exitJoins[destination] ?? 0, plan.ExitJoin);
-            turns.Add((i, plan));
+            slipLanes.Add((i, destination), plan);
         }
 
         using var strip = new Pen(EdgeStrip, Math.Max(3.4f, legs[0].Arm.LaneWidth * 0.31f)) { LineJoin = LineJoin.Round };
@@ -221,7 +221,7 @@ internal sealed class SignalPlanSketch : Control
             graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, true, (decimal)Decel(legs[i].Direction), entryJoins[i]));
             graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, false, (decimal)Accel(legs[i].Direction), exitJoins[i]));
         }
-        foreach (var (_, plan) in turns) graphics.DrawLines(strip, plan.OuterKerb);
+        foreach (var plan in slipLanes.Values) graphics.DrawLines(strip, plan.OuterKerb);
 
         // Without channelisation, deceleration and acceleration lanes widen the junction mouth itself.
         var widened = new List<PointF>();
@@ -253,12 +253,12 @@ internal sealed class SignalPlanSketch : Control
             DrawAuxiliaryLane(graphics, legs[i], true, Decel(legs[i].Direction), entryJoins[i]);
             DrawAuxiliaryLane(graphics, legs[i], false, Accel(legs[i].Direction), exitJoins[i]);
         }
-        foreach (var (source, plan) in turns) DrawChannelizedTurn(graphics, legs[source], plan);
+        foreach (var (route, plan) in slipLanes) DrawChannelizedTurn(graphics, legs[route.Source], plan);
         for (var i = 0; i < legs.Length; i++) DrawRoad(graphics, legs[i], entryJoins[i], exitJoins[i]);
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
-        if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward);
-        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, movement);
+        if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
+        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null)
             foreach (var leg in legs)
@@ -407,7 +407,8 @@ internal sealed class SignalPlanSketch : Control
     // Guide paths of the movements of the previewed phase: blue dashed arrows, red where two protected
     // movements cross or merge, amber for permissive movements (permissive left turns and right turns without
     // their own signal) whether or not they cross (user decisions 2026-11-30).
-    private void DrawGuidePaths(Graphics graphics, PointF[] outward)
+    private void DrawGuidePaths(Graphics graphics, PointF[] outward,
+        IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes)
     {
         var paths = new List<(int Source, PointF[] Curve, PathKind Kind)>();
         for (var i = 0; i < legs.Length; i++)
@@ -425,12 +426,12 @@ internal sealed class SignalPlanSketch : Control
                 if (!moves || !leg.Lanes.Any(lane => lane.HasFlag(turn))) continue;
                 var permissive = turn == SignalTurn.Left && permissiveLeft?.Invoke(leg.Direction) == true ||
                     turn == SignalTurn.Right && !dedicated;
-                if (GuideCurve(i, turn, outward) is { } curve)
+                if (GuideCurve(i, turn, outward, slipLanes) is { } curve)
                     paths.Add((i, curve, permissive ? PathKind.Permissive : PathKind.Protected));
             }
             if (BranchGuidePaths is { } branches)
                 foreach (var (lane, exit) in branches(leg.Direction))
-                    if (GuideCurve(i, SignalTurn.Through, outward, lane, exit) is { } curve)
+                    if (GuideCurve(i, SignalTurn.Through, outward, slipLanes, lane, exit) is { } curve)
                         paths.Add((i, curve, PathKind.Protected));
         }
         var flattened = paths.Select(path => Flatten(path.Curve)).ToArray();
@@ -460,10 +461,11 @@ internal sealed class SignalPlanSketch : Control
         }
     }
 
-    private void DrawTrafficGuide(Graphics graphics, PointF[] outward, TrafficMovement movement)
+    private void DrawTrafficGuide(Graphics graphics, PointF[] outward,
+        IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes, TrafficMovement movement)
     {
         var source = Array.FindIndex(legs, leg => leg.Direction == movement.Origin);
-        if (source < 0 || GuideCurve(source, movement.Turn, outward, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
+        if (source < 0 || GuideCurve(source, movement.Turn, outward, slipLanes, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
             return;
         var width = Math.Max(DesktopTheme.Px(this, 3), legs[source].Arm.LaneWidth * .23f);
         var edge = DesktopTheme.CustomColors ? Color.White : SystemColors.Window;
@@ -494,7 +496,9 @@ internal sealed class SignalPlanSketch : Control
     }
 
     // A movement's path from the stop line of the lanes that serve it to the leg it leaves by.
-    private PointF[]? GuideCurve(int source, SignalTurn turn, PointF[] outward, int? branchLane = null, SignalDirection? branchExit = null, bool traffic = false)
+    private PointF[]? GuideCurve(int source, SignalTurn turn, PointF[] outward,
+        IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes,
+        int? branchLane = null, SignalDirection? branchExit = null, bool traffic = false)
     {
         var leg = legs[source];
         var arm = leg.Arm;
@@ -535,6 +539,9 @@ internal sealed class SignalPlanSketch : Control
                 _ => target.OutboundWidth / 2,
             };
         }
+        // Use the same centreline as the painted slip lane, including its entry and exit lane offsets.
+        if (turn == SignalTurn.Right && slipLanes.TryGetValue((source, destination), out var slipLane))
+            return slipLane.Curve;
         var to = legs[destination].Arm;
         var endAt = traffic ? Math.Min(to.End, to.Junction + 2.5f * to.LaneWidth) : to.Junction + .6f * to.LaneWidth;
         var end = to.Map(exit, endAt);
