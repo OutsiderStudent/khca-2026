@@ -67,8 +67,9 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true);
         Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 부가차로 초기대기 (대)", d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
+        var islandFields = FieldPair(geometryFields);
+        Bind(islandFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
+        Bind(islandFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
@@ -231,7 +232,29 @@ internal sealed partial class SignalWindow
         return flow;
     }
 
-    private void Bind(FlowLayoutPanel parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
+    private static TableLayoutPanel FieldPair(FlowLayoutPanel parent)
+    {
+        var pair = new TableLayoutPanel
+        {
+            ColumnCount = 2, RowCount = 1, Margin = Padding.Empty,
+        };
+        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        void Fit()
+        {
+            var width = Math.Max(1, Math.Min(DesktopTheme.Px(parent, 416), parent.ClientSize.Width - parent.Padding.Horizontal));
+            var size = new Size(width, pair.GetPreferredSize(new Size(width, 0)).Height);
+            if (pair.Size != size) pair.Size = size;
+        }
+        // Constrain the pair before the outer flow measures it, including when space is tight.
+        parent.ClientSizeChanged += (_, _) => Fit();
+        pair.Layout += (_, _) => Fit();
+        parent.Controls.Add(pair);
+        Fit();
+        return pair;
+    }
+
+    private void Bind(Control parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
         Func<SignalDirection, DataGridViewCell>? mirror = null, bool always = false, bool toggle = false)
     {
         var sample = cell(SignalDirection.Northbound);
@@ -239,7 +262,9 @@ internal sealed partial class SignalWindow
             sample is DataGridViewComboBoxCell ? new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList } : new TextBox();
         var host = new ReferenceField(label, editor, boundFields.Count)
         {
-            Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(parent, 196), 0), Margin = new Padding(0, 0, 12, 8),
+            Dock = parent is TableLayoutPanel ? DockStyle.Fill : DockStyle.None,
+            MinimumSize = parent is TableLayoutPanel ? Size.Empty : new Size(DesktopTheme.Px(parent, 196), 0),
+            Margin = new Padding(0, 0, 12, 8),
         };
         if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
         var field = new BoundField(editor, host, cell, lanePage, label, always);
@@ -398,6 +423,8 @@ internal sealed partial class SignalWindow
                 if (field.Label.StartsWith("유턴 보행녹색", StringComparison.Ordinal))
                     shown &= crossing.Tag is not false;
                 if (field.Label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
+                if (lanePage && cell.OwningRow?.DataGridView == rightTraffic && cell.ColumnIndex == RightAuxiliaryQueueColumn)
+                    shown &= !cell.ReadOnly;
                 field.Host.Visible = shown;
                 field.Editor.Enabled = !cell.ReadOnly && CanEditSignalField(field.Label, RightLength(direction, CrosswalkColumn));
                 var value = cell.Value?.ToString() ?? "";

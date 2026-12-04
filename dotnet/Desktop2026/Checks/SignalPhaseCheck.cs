@@ -1424,6 +1424,8 @@ internal static class SignalPhaseCheck
             var opposing = (TextBox)LaneField("대향진출로 차로 수 (차로)");
             var auxiliaryLength = (TextBox)LaneField("우회전 부가차로 길이 (m)");
             var channelized = (ToggleSwitch)LaneField("우회전 도류화");
+            var islandLength = LaneField("교통섬 대기공간 길이 (m)");
+            var auxiliaryQueue = LaneField("우회전 부가차로 초기대기 (대)");
             var crosswalk = (ToggleSwitch)LaneField("횡단보도 유무");
             var crosswalkLength = (TextBox)LaneField("횡단보도 길이 (m)");
             SignalApproach Southbound() => ((SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!)
@@ -1454,7 +1456,8 @@ internal static class SignalPhaseCheck
             auxiliaryLength.Text = "27";
             channelized.Checked = true;
             Pump();
-            check(auxiliaryLength.Enabled && laneFields.All(field => field.FullLabel != "감속차로 길이 (m)") &&
+            check(!auxiliaryQueue.Visible && auxiliaryLength.Enabled &&
+                laneFields.All(field => field.FullLabel != "감속차로 길이 (m)") &&
                 drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 27 &&
                 Southbound().Drawing is { Channelized: true, DecelerationMetres: 27 },
                 "우회전 전용차로에서도 통합 길이 입력과 도류화 스위치가 도면 및 저장 자료에 반영");
@@ -1462,8 +1465,25 @@ internal static class SignalPhaseCheck
             Pump();
             auxiliaryLength.Text = "35";
             Pump();
-            check(drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 35 &&
-                Southbound().RightTiming?.Geometry?.AuxiliaryMetres == 35, "직·우 공용차로에서 통합 길이를 분석에도 적용");
+            check(auxiliaryQueue.Visible && auxiliaryQueue.Enabled &&
+                drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 35 &&
+                Southbound().RightTiming?.Geometry?.AuxiliaryMetres == 35, "직·우 공용차로의 부가차로에서는 초기대기 입력과 길이를 분석에 적용");
+            var channelizedField = ReferenceField.Of(channelized);
+            var islandField = ReferenceField.Of(islandLength);
+            foreach (var width in new[] { 1280, 800 })
+            {
+                workspace.Size = new Size(width, 740);
+                Pump();
+                check(islandField.Visible && islandField.Parent == channelizedField.Parent &&
+                    islandField.Top == channelizedField.Top && islandField.Left >= channelizedField.Right &&
+                    islandField.Right <= islandField.Parent!.ClientSize.Width,
+                    $"{width}px 창에서 교통섬 대기공간을 도류화 토글 오른쪽에 표시");
+            }
+            check(channelized.Focus() &&
+                workspace.SelectNextControl(channelized, forward: true, tabStopOnly: true, nested: true, wrap: false) &&
+                islandLength.Focused, "도류화 토글에서 Tab으로 교통섬 대기공간으로 이동");
+            workspace.Size = new Size(1024, 740);
+            Pump();
             check(!crosswalk.Checked && !crosswalkLength.Enabled, "횡단보도 없음이면 길이 입력을 비활성화");
             crosswalk.Checked = true;
             crosswalkLength.Text = "24";

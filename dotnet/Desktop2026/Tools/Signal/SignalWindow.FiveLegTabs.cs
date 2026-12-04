@@ -57,8 +57,9 @@ internal sealed partial class SignalWindow
         BindFive(roadFields, "좌회전 곡선반경 (m)", () => fiveRoads, 5, true);
         BindFive(roadFields, "대향진출로 차로 수 (차로)", () => fiveRoads, 6, true);
         BindFive(roadFields, "우회전 대기공간 (m)", () => fiveRoads, 13, true);
-        BindFive(roadFields, "교통섬", () => fiveRoads, 15, true);
-        BindFive(roadFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
+        var islandFields = FieldPair(roadFields);
+        BindFive(islandFields, "교통섬", () => fiveRoads, 15, true);
+        BindFive(islandFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
         BindFive(roadFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
         BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true);
         BindFive(roadFields, "우회전 부가차로 초기대기 (대)", () => fiveRoads, 18, true);
@@ -226,7 +227,7 @@ internal sealed partial class SignalWindow
     private Action<int>? selectFiveLeg;
     private Action? refreshFiveTabs;
 
-    private void BindFive(FlowLayoutPanel parent, string label, Func<DataGridView> grid, int column, bool lanePage)
+    private void BindFive(Control parent, string label, Func<DataGridView> grid, int column, bool lanePage)
     {
         var sample = grid().Columns[column];
         Control editor = sample switch
@@ -237,7 +238,9 @@ internal sealed partial class SignalWindow
         };
         var host = new ReferenceField(label, editor, fiveFields.Count)
         {
-            Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(parent, 196), 0), Margin = new Padding(0, 0, 12, 8),
+            Dock = parent is TableLayoutPanel ? DockStyle.Fill : DockStyle.None,
+            MinimumSize = parent is TableLayoutPanel ? Size.Empty : new Size(DesktopTheme.Px(parent, 196), 0),
+            Margin = new Padding(0, 0, 12, 8),
         };
         if (sample.HeaderCell.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
         if (editor is ToggleSwitch) editor.AccessibleName = label;
@@ -281,6 +284,8 @@ internal sealed partial class SignalWindow
                         shown &= row.Cells[FiveCrosswalkColumn].Tag is not false && mode is not (RedRightWithoutCrosswalk or DedicatedRight);
                     if (label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
                 }
+                if (lanePage && grid() == fiveRoads && column == 18)
+                    shown &= Cell(row, 16).Length > 0 || Cell(row, 18) is not ("" or "0");
                 host.Visible = shown;
                 var clock = FiveClock(LegRow(fiveRoads, id)!);
                 var crosswalk = clock >= 0 ? FiveCrosswalk(SignalFiveLegGeometry.DirectionAt(clock)) : 0;
