@@ -985,8 +985,11 @@ internal static class SignalPhaseCheck
                         direction.Right < pedestrian.Left && direction.Top == pedestrian.Top &&
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
                             cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
-                        Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0초 시작 · 31초간 (자동)",
-                        $"{width}px 창에서 보행녹색 방향과 시간을 한 줄에 표시하고 가로선으로 구분");
+                        Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0 · 31 자동" &&
+                        card.Width <= DesktopTheme.Px(card, 180) &&
+                        TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width <=
+                            pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2,
+                        $"{width}px 창에서 좁은 카드 안에 방향·보행시간을 한 줄로 표시하고 가로선으로 구분");
                     using var planImage = new Bitmap(sketch.Width, sketch.Height);
                     sketch.DrawToBitmap(planImage, sketch.ClientRectangle);
                     var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;

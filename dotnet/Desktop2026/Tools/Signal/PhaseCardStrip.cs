@@ -43,6 +43,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private int dropAt = -1;
     private bool hasPedestrianGreens;
     private const int PedestrianRowHeight = 30;
+    private const int PedestrianDirectionWidth = 48;
+    private int pedestrianTextWidth;
+    private readonly ToolTip pedestrianHelp = new();
 
     internal Func<IReadOnlyList<PedestrianGreen>>? ReadPedestrianGreens { get; set; }
     internal event Action? HeaderHeightChanged;
@@ -79,6 +82,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         cycleSummary.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText;
         cycleSummary.Disposed += (_, _) => cycleFont.Dispose();
         legend.Controls.Add(cycleSummary);
+        Disposed += (_, _) => pedestrianHelp.Dispose();
     }
 
     internal const int HeaderHeight = 240;
@@ -169,7 +173,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var captionX = LogicalToDeviceUnits(18);
             var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideOutline : SystemColors.WindowText;
             Glyphs.Draw(graphics, "walk", new RectangleF(1, pedestrianTop + 1, icon, icon), ink);
-            TextRenderer.DrawText(graphics, "보행녹색\n시작/지속 (초)", Font,
+            TextRenderer.DrawText(graphics, "보행녹색\n시작·지속 (초)", Font,
                 new Rectangle(captionX, pedestrianTop, Width - captionX, strip.PedestrianHeight),
                 SystemInformation.HighContrast ? SystemColors.WindowText : DesktopTheme.Text,
                 TextFormatFlags.Left | TextFormatFlags.NoPadding);
@@ -187,6 +191,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         var greens = (ReadPedestrianGreens?.Invoke() ?? []).ToLookup(green => green.Phase);
         var heightChanged = hasPedestrianGreens != (greens.Count > 0);
         hasPedestrianGreens = greens.Count > 0;
+        pedestrianTextWidth = greens.SelectMany(group => group)
+            .Select(green => TextRenderer.MeasureText(green.Text, Font).Width)
+            .DefaultIfEmpty(0).Max();
         SuspendLayout();
         var cards = Controls.OfType<Card>().ToList();
         while (cards.Count > wanted)
@@ -234,8 +241,13 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         add.Size = new Size(addWidth, height);
         add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
         if (cards.Length == 0) return;
-        var minimum = LogicalToDeviceUnits(hasPedestrianGreens ? 246 : 100);
-        var maximum = LogicalToDeviceUnits(hasPedestrianGreens ? 270 : 180);
+        var minimum = LogicalToDeviceUnits(hasPedestrianGreens ? 168 : 100);
+        if (hasPedestrianGreens)
+        {
+            // The remaining width covers the inset of the timing fields, the gap and the rounded button padding.
+            minimum = Math.Max(minimum, pedestrianTextWidth + LogicalToDeviceUnits(PedestrianDirectionWidth + 48));
+        }
+        var maximum = Math.Max(minimum, LogicalToDeviceUnits(180));
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
         width = Math.Clamp(width, minimum, maximum);
         foreach (var card in cards)
@@ -385,11 +397,13 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             {
                 pedestrianTime.Text = "";
                 pedestrianTime.AccessibleName = null;
+                strip.pedestrianHelp.SetToolTip(pedestrianTime, null);
                 return;
             }
             var entry = pedestrianGreens[pedestrianDirection.SelectedIndex];
             pedestrianTime.Text = entry.Text;
             pedestrianTime.AccessibleName = entry.AccessibleText + " 편집";
+            strip.pedestrianHelp.SetToolTip(pedestrianTime, entry.AccessibleText);
         }
 
         internal Card(PhaseCardStrip strip, int index)
@@ -479,7 +493,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 times[field].SetBounds(pad + lamp, top, Width - 2 * pad - lamp, height);
             }
             var timeBounds = TimeFrameBounds(times[0]);
-            var directionWidth = LogicalToDeviceUnits(56);
+            var directionWidth = LogicalToDeviceUnits(PedestrianDirectionWidth);
             var gap = LogicalToDeviceUnits(4);
             var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight + 3);
             pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, pedestrianDirection.PreferredHeight);
