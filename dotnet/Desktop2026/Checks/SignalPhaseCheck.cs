@@ -1855,6 +1855,38 @@ internal static class SignalPhaseCheck
                     control.AccessibleName?.Contains("서비스수준 C,", StringComparison.Ordinal) == true);
                 Save(resultCard, folder, "workspace-result-grade-c");
                 check(resultCard.Visible, "결과 카드에 서비스수준 C 표시");
+
+                AnalysisPresentation.Set(preview, "C", "2026 도로용량편람", sample.Metrics);
+                var state = AnalysisPresentation.Get(preview)!;
+                var export = Descendants(sidebar).OfType<RoundedButton>().Single(button => button.Text == "분석지 내보내기");
+                sidebar.Update(state, resultsTab: false, canExport: true);
+                var hiddenOnInput = !export.Visible;
+                sidebar.Update(state, resultsTab: true, canExport: false);
+                check(hiddenOnInput && !export.Visible, "분석지 내보내기는 내보낼 수 있는 결과 탭에서만 표시");
+                sidebar.Update(state, resultsTab: true, canExport: true);
+                var title = Descendants(sidebar).OfType<Label>().Single(label => label.Text == "결과 및 내보내기");
+                foreach (var width in new[] { 340, 280 })
+                {
+                    preview.ClientSize = new Size(width, 230);
+                    Pump();
+                    var buttonBounds = export.RectangleToScreen(export.ClientRectangle);
+                    var titleBounds = title.RectangleToScreen(title.ClientRectangle);
+                    var cardBounds = resultCard.RectangleToScreen(resultCard.ClientRectangle);
+                    check(export.Visible && buttonBounds.Left >= titleBounds.Right &&
+                        buttonBounds.Top < titleBounds.Bottom && buttonBounds.Bottom > titleBounds.Top &&
+                        buttonBounds.Bottom < cardBounds.Top &&
+                        buttonBounds.Right <= sidebar.RectangleToScreen(sidebar.ClientRectangle).Right,
+                        $"결과 패널 {width}px · 분석지 내보내기 버튼을 제목 오른쪽에 표시");
+                    Save(sidebar, folder, $"workspace-result-export-{width}");
+                }
+                var exportRequests = 0;
+                sidebar.ExportRequested += (_, _) => exportRequests++;
+                var focused = sidebar.SelectNextControl(null, forward: true, tabStopOnly: true, nested: true, wrap: false) &&
+                    export.Focused;
+                preview.AcceptButton = export;
+                var enter = Message.Create(preview.Handle, 0, IntPtr.Zero, IntPtr.Zero);
+                typeof(Form).GetMethod("ProcessDialogKey", Private)!.Invoke(preview, [Keys.Enter]);
+                check(focused && exportRequests == 1, "결과 패널의 Tab과 Enter로 분석지 내보내기 요청");
             }
 
             context.ShowPedestrian();

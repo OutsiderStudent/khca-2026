@@ -129,12 +129,12 @@ internal sealed class AnalysisPresentation
 internal sealed class ResultSidebar : Panel
 {
     private readonly TableLayoutPanel body = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-    private readonly Label title = new() { Dock = DockStyle.Top, AutoSize = true, Text = "분석 결과" };
+    private readonly Label title = new() { Anchor = AnchorStyles.Left, AutoSize = true, Text = "분석 결과" };
     private readonly Label status = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly LosBadge badge = new();
     private readonly FlowLayoutPanel grades = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
     private readonly TableLayoutPanel metrics = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-    private readonly RoundedButton export = new() { Text = "분석지 내보내기", AutoSize = true };
+    private readonly RoundedButton export = new() { Text = "분석지 내보내기", AutoSize = true, Anchor = AnchorStyles.Right, Visible = false };
     // One card per open analysis of the tool, in tab order (user decision 2026-12-01), then the files of a batch run.
     private readonly FlowLayoutPanel list = new() { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
     private string listSignature = "";
@@ -157,12 +157,20 @@ internal sealed class ResultSidebar : Panel
         Padding = new Padding(20);
         headingFont = new Font(Font, FontStyle.Bold);
         title.Font = headingFont;
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty,
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        export.Margin = new Padding(8, 0, 0, 0);
+        header.Controls.Add(title, 0, 0);
+        header.Controls.Add(export, 1, 0);
         status.Margin = new Padding(0, 7, 0, 13);
-        export.Margin = new Padding(0, 13, 0, 0);
         export.Click += (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty);
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-        foreach (var control in new Control[] { title, status, list, badge, grades, metrics, export }) body.Controls.Add(control);
+        foreach (var control in new Control[] { header, status, list, badge, grades, metrics }) body.Controls.Add(control);
         list.Margin = new Padding(0, 0, 0, 6);
         Controls.Add(body);
         motion = new MotionClock(Animate);
