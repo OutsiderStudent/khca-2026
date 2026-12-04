@@ -163,7 +163,10 @@ internal static class UnsignalizedScreenCheck
                 "툴바와 파일 메뉴 모두 실제 KHCS 변환 명령 실행");
 
             examples.DropDownItems[1].PerformClick();
-            foreach (var width in new[] { 1024, 800 })
+            var minimum = workspace.MinimumSize;
+            workspace.Size = new Size(minimum.Width - 100, minimum.Height - 100);
+            Require(workspace.Size == minimum, "메인 창을 최소 크기보다 작게 줄일 수 없음");
+            foreach (var width in new[] { 1024, minimum.Width })
             {
                 workspace.Size = new Size(width, 720);
                 CheckPlanEditing(junction, tabs, traffic, Require);
@@ -207,7 +210,11 @@ internal static class UnsignalizedScreenCheck
             "별도 주도로 입력란을 제거하고 도면에 표시");
         var hours = editors.OfType<TextBox>().Single(box => box.AccessibleName == "분석시간 (시간)");
         var survey = editors.OfType<TextBox>().Single(box => box.AccessibleName == "조사일시");
-        var width = editors.OfType<TextBox>().Single(box => box.AccessibleName == "주도로 차로폭 (m)");
+        string[] roadFieldNames = ["주도로 차로폭 (m)", "주도로 길어깨 폭 (m)", "주도로 속도 (km/h)",
+            "부도로 차로폭 (m)", "부도로 길어깨 폭 (m)", "부도로 속도 (km/h)"];
+        var roadFields = roadFieldNames.Select(field => editors.OfType<TextBox>().Single(box => box.AccessibleName == field)).ToArray();
+        require(tabs.TabPages.Cast<TabPage>().Select(tab => tab.Text).SequenceEqual(["입력", "분석 결과", "이동류 상세"]) &&
+            roadFields.All(tabs.TabPages[0].Contains), "입력 탭에 주·부도로 제원 여섯 항목을 모두 표시");
         string[] labels = ["SB", "WB", "NB", "EB"];
         var directory = Path.Combine(Path.GetTempPath(), $"khca-unsignalized-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -262,16 +269,19 @@ internal static class UnsignalizedScreenCheck
                 junction.HandleShortcut(Keys.F5);
                 require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23 08:30")),
                     $"{label} 조사일시를 분석지에 반영");
-                tabs.SelectedIndex = 1;
-                width.Text = "3.75";
+                tabs.SelectedIndex = 0;
+                string[] roadValues = ["3.75", "0.80", "55", "3.10", "0.25", "35"];
+                var expectedGeometry = new UnsignalizedKhcsGeometry("3.75", "0.80", "55", "3.10", "0.25", "35");
+                for (var field = 0; field < roadFields.Length; field++) roadFields[field].Text = roadValues[field];
                 require(junction.HandleShortcut(Keys.Control | Keys.S), $"{label} Ctrl+S 저장");
                 var saved = UnsignalizedFiles.Read(path);
                 require(saved.Major == model.Major && saved.Control == mode && saved.Missing == absent &&
                     saved.Approaches.SequenceEqual(model.Approaches) && saved.HoursBlank &&
-                    saved.KhcsGeometry?.MajorWidth == "3.75" && saved.SurveyedAt == new DateTime(2026, 11, 23, 8, 30, 0),
+                    saved.KhcsGeometry == expectedGeometry && saved.SurveyedAt == new DateTime(2026, 11, 23, 8, 30, 0),
                     $"{label} 저장 시 방향·자동 판정과 수동값·공란·도로 제원 유지");
                 junction.Open(path);
-                require(name.Text == label && width.Text == "3.75" && hours.Text.Length == 0 && survey.Text == "2026-11-23 08:30",
+                require(name.Text == label && roadFields.Select(field => field.Text).SequenceEqual(roadValues) &&
+                        hours.Text.Length == 0 && survey.Text == "2026-11-23 08:30",
                     $"{label} 프로젝트 재열기");
                 Save(workspace, folder, $"unsignalized-input-{mode}-{absent?.ToString() ?? "four"}");
             }

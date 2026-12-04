@@ -143,7 +143,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             if (item is ToolStripButton) { item.Padding = new Padding(7, 3, 7, 3); item.Margin = new Padding(2); }
 
         tabs.TabPages.Add(new TabPage("입력") { Controls = { BuildInput() } });
-        tabs.TabPages.Add(new TabPage("도로 제원") { Controls = { BuildRoadGeometry() } });
         resultPage.Controls.Add(BuildResults());
         tabs.TabPages.Add(resultPage);
         tabs.TabPages.Add(new TabPage("이동류 상세") { Controls = { movements } });
@@ -252,6 +251,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         layout.Controls.Add(top);
         layout.Controls.Add(trafficCaption);
         layout.Controls.Add(BuildApproachEditor());
+        layout.Controls.Add(BuildRoadGeometry());
         traffic.Visible = false;
         layout.Controls.Add(traffic);
         return new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { layout } };
@@ -264,10 +264,14 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / fields.ColumnCount));
         AddRoad("주도로", 0, majorWidth, majorShoulder, majorSpeed);
         AddRoad("부도로", 2, minorWidth, minorShoulder, minorSpeed);
-        var note = Caption("도로 제원은 KHCS 파일 교환에 사용합니다. 양방향정지의 상충교통량 계산은 입력 탭의 차로 구성과 우회전 조건을 사용합니다.");
+        var note = Caption("도로 제원은 KHCS 파일 교환에 사용합니다. 양방향정지의 상충교통량 계산에는 차로 구성과 우회전 조건이 적용됩니다.");
         fields.Controls.Add(note, 0, 4);
         fields.SetColumnSpan(note, fields.ColumnCount);
-        return new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { fields } };
+        return new RoundedGroupBox
+        {
+            Text = "도로 제원", Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(11, 0, 11, 10),
+            Controls = { fields },
+        };
 
         void AddRoad(string road, int row, TextBox width, TextBox shoulder, TextBox speed)
         {

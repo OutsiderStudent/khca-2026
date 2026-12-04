@@ -9,9 +9,6 @@ namespace Khcm.Desktop;
 // answered with Cancel/No/OK and their text is written to log.txt. Not used in normal runs.
 internal static class UiSnapshot
 {
-    // The CI screen is 1024x768, so the wide size is what fits on it.
-    private static readonly Size[] Sizes = [new(1024, 740), new(800, 600)];
-
     internal static bool TryRun(string[] args)
     {
         if (args.Length < 2 || args[0] != "--ui-snapshot") return false;
@@ -68,7 +65,9 @@ internal static class UiSnapshot
         if (targets.Length == 0) throw new ArgumentException($"캡처할 분석 도구를 확인하세요. {tool}");
         log.AppendLine($"DPI {workspace.DeviceDpi}, 화면 {Screen.PrimaryScreen?.Bounds.Size}, 글꼴 {workspace.Font.Name} {workspace.Font.SizeInPoints}pt");
         var index = 0;
-        foreach (var size in Sizes)
+        // Capture a full CI screen and the smallest workspace the user can resize to.
+        Size[] sizes = [new(1024, 740), workspace.MinimumSize];
+        foreach (var size in sizes)
         {
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = Point.Empty;
@@ -81,7 +80,7 @@ internal static class UiSnapshot
                 await Task.Delay(1100);
                 Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-input", log);
                 // One open drop-down list per analysis at the wide size, to check the list rows.
-                if (size == Sizes[0] && workspace.ActiveAnalysis is { } active &&
+                if (size == sizes[0] && workspace.ActiveAnalysis is { } active &&
                     DesktopTheme.Descendants(active).OfType<ComboBox>().FirstOrDefault(box => box.Visible && box.Enabled && box.Items.Count > 1) is { } combo)
                 {
                     combo.Focus();
@@ -114,7 +113,7 @@ internal static class UiSnapshot
                     {
                         log.AppendLine($"{title}: 오른쪽 결과 · {state.Basis ?? "기준 없음"} · 등급 {state.Grade ?? "없음"} · " +
                             string.Join(", ", state.Metrics.Select(metric => $"{metric.Label} {metric.Value}")));
-                        if (size == Sizes[0])
+                        if (size == sizes[0])
                         {
                             using var panel = new ResultSidebar { Size = new Size(DesktopTheme.Px(workspace, DesktopTheme.SummaryWidth), 620) };
                             panel.CreateControl();
@@ -131,7 +130,7 @@ internal static class UiSnapshot
                 if (workspace.ActiveAnalysis is UnsignalizedWindow unsignalized &&
                     workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 1 } examples)
                 {
-                    if (size == Sizes[0]) SaveValidationNotice(workspace, folder, log);
+                    if (size == sizes[0]) SaveValidationNotice(workspace, folder, log);
                     examples.DropDownItems[1].PerformClick();
                     var editors = DesktopTheme.Descendants(unsignalized).OfType<TabControl>().ToArray();
                     var main = editors.Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
@@ -146,6 +145,10 @@ internal static class UiSnapshot
                     scroll.ScrollControlIntoView(grid);
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-approaches-editor-{size.Width}", log);
+                    var geometry = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "도로 제원");
+                    scroll.ScrollControlIntoView(geometry);
+                    await Task.Delay(150);
+                    Save(workspace, folder, $"unsignalized-road-geometry-{size.Width}", log);
                 }
 
             }
