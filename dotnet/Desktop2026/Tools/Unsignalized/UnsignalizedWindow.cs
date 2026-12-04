@@ -159,10 +159,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         foreach (ToolStripItem item in toolbar.Items)
             if (item is ToolStripButton) { item.Padding = new Padding(7, 3, 7, 3); item.Margin = new Padding(2); }
 
-        specialInputs = SpecialInputCard.Build(Font, [
-            (majorRight, "전용차로가 있으면 켜세요."),
-            (minorRight, "반경이 넓거나 정지·양보 시 켜세요."),
-        ], stacked: true);
+        specialInputs = SpecialInputCard.BuildWithToolTips(Font, [
+            (majorRight, "양방향정지에서 주도로에 우회전 전용차로가 있으면 켜세요."),
+            (minorRight, "양방향정지에서 부도로 우회전 반경이 넓거나 우회전 차량이 정지·양보 통제를 받으면 켜세요."),
+        ], inputTips);
         tabs.TabPages.Add(new TabPage("입력") { Controls = { BuildInput() } });
         BuildResults();
         tabs.TabPages.Add(resultPage);
@@ -386,7 +386,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
     private void UpdateInputs()
     {
-        specialInputs.Enabled = hours.Enabled = IsStop;
+        majorRight.Enabled = minorRight.Enabled = hours.Enabled = IsStop;
+        specialInputs.SetDimmed(!IsStop);
         if (traffic.CurrentCell is { } cell &&
             (cell.RowIndex == (int?)missingArm || !IsStop && cell.ColumnIndex == 1))
             traffic.CurrentCell = null;

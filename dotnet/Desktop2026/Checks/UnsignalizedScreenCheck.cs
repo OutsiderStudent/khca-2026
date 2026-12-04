@@ -204,7 +204,7 @@ internal static class UnsignalizedScreenCheck
                 var sketch = inputs.OfType<SignalPlanSketch>().Single();
                 uncontrolledCard.PerformClick();
                 Require(uncontrolledCard.Checked && !stopCard.Checked &&
-                    !card.Enabled && DesktopTheme.Descendants(card).OfType<ToggleSwitch>().All(toggle =>
+                    card.Dimmed && DesktopTheme.Descendants(card).OfType<ToggleSwitch>().All(toggle =>
                         !toggle.Enabled && (!DesktopTheme.CustomColors || toggle.BackColor == DesktopTheme.DisabledFill)),
                     $"{width}px 창에서 무통제 카드 선택 및 양방향정지 전용 입력 비활성화");
                 Require(HasApproachLines(sketch), $"{width}px 창에서 무통제 교차로 네 방향에 정지선 표시");
@@ -218,13 +218,12 @@ internal static class UnsignalizedScreenCheck
                 scroll.ScrollControlIntoView(card);
                 Application.DoEvents();
                 var toggles = DesktopTheme.Descendants(card).OfType<ToggleSwitch>().ToArray();
-                var descriptions = DesktopTheme.Descendants(card).OfType<Label>().ToArray();
-                Require(toggles.Length == 2 && descriptions.Length == 2 && descriptions.Zip(toggles).All(pair =>
-                    pair.First.Left == pair.Second.Left + pair.Second.CaptionInset &&
-                    TextRenderer.MeasureText(pair.First.Text, pair.First.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width <= pair.First.Width),
-                    $"{width}px 창에서 특수 입력 설명 한 줄과 스위치 제목 정렬 · " +
-                    string.Join(", ", descriptions.Zip(toggles).Select(pair => $"{pair.First.Left}/{pair.Second.Left + pair.Second.CaptionInset}, " +
-                        $"{TextRenderer.MeasureText(pair.First.Text, pair.First.Font).Width}/{pair.First.Width}")));
+                var tips = (ToolTip)typeof(UnsignalizedWindow).GetField("inputTips",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(junction)!;
+                Require(toggles.Length == 2 && !card.Dimmed && !DesktopTheme.Descendants(card).OfType<Label>().Any() &&
+                    toggles.All(toggle => toggle.AccessibleDescription is { Length: > 0 } text &&
+                        tips.GetToolTip(toggle) == text && tips.GetToolTip(toggle.Parent!) == text),
+                    $"{width}px 창에서 특수 입력 설명을 스위치·행의 마우스 안내로 제공");
                 var dateField = ReferenceField.Of(inputs.OfType<DateTimePicker>().Single(box => box.AccessibleName == "조사일자"));
                 var timeField = ReferenceField.Of(inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대"));
                 Require(dateField.Parent == timeField.Parent && dateField.Top == timeField.Top && dateField.Right < timeField.Left &&
