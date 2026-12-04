@@ -178,6 +178,21 @@ internal static class UiSnapshot
                     scroll.ScrollControlIntoView(geometry);
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-road-geometry-{size.Width}", log);
+                    if (size == sizes[0])
+                    {
+                        var normalItemSize = directions.ItemSize;
+                        workspace.WindowState = FormWindowState.Maximized;
+                        directions.ItemSize = new Size(normalItemSize.Width, (int)Math.Round(normalItemSize.Height * 1.5));
+                        directions.PerformLayout();
+                        scroll.ScrollControlIntoView(directions);
+                        await Task.Delay(150);
+                        Save(workspace, folder, "unsignalized-tabs-maximized-enlarged", log);
+                        directions.ItemSize = normalItemSize;
+                        directions.PerformLayout();
+                        workspace.WindowState = FormWindowState.Normal;
+                        workspace.Location = Point.Empty;
+                        workspace.Size = size;
+                    }
                 }
 
             }
