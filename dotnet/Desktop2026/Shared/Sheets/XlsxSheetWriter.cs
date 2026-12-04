@@ -11,7 +11,7 @@ namespace Khcm.Desktop;
 internal static class XlsxSheetWriter
 {
     private const int Title = 1, Subtitle = 2, Band = 3, Section = 4, Item = 5, Header = 6, Label = 7, Text = 8,
-        Number0 = 9, Number1 = 10, Number2 = 11, Number3 = 12, Note = 13, Result = 14, FieldLabel = 15, FieldValue = 16, Number4 = 17;
+        Number0 = 9, Number1 = 10, Number2 = 11, Number3 = 12, Note = 13, Result = 14, FieldLabel = 15, FieldValue = 16, Number4 = 17, Number5 = 18, NumberScientific4 = 19;
 
     internal static void Write(AnalysisSheet sheet, string path)
     {
@@ -276,6 +276,8 @@ internal static class XlsxSheetWriter
         "0.00" => Number2,
         "0.000" => Number3,
         "0.0000" => Number4,
+        "0.00000" => Number5,
+        "0.0000E+0" => NumberScientific4,
         _ => Number1,
     };
 
@@ -337,7 +339,7 @@ internal static class XlsxSheetWriter
     private const string Styles = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
         <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-        <numFmts count="3"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.000"/><numFmt numFmtId="166" formatCode="0.0000"/></numFmts>
+        <numFmts count="5"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.000"/><numFmt numFmtId="166" formatCode="0.0000"/><numFmt numFmtId="167" formatCode="0.00000"/><numFmt numFmtId="168" formatCode="0.0000E+0"/></numFmts>
         <fonts count="7">
         <font><sz val="9"/><color rgb="FF1F2430"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
         <font><b/><sz val="14"/><color rgb="FF1F2430"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>
@@ -359,7 +361,7 @@ internal static class XlsxSheetWriter
         <border><left style="thin"><color rgb="FFC9CDD6"/></left><right style="thin"><color rgb="FFC9CDD6"/></right><top style="thin"><color rgb="FFC9CDD6"/></top><bottom style="thin"><color rgb="FFC9CDD6"/></bottom><diagonal/></border>
         </borders>
         <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-        <cellXfs count="18">
+        <cellXfs count="20">
         <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
         <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="center"/></xf>
         <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
@@ -378,6 +380,8 @@ internal static class XlsxSheetWriter
         <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>
         <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>
         <xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="167" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+        <xf numFmtId="168" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
         </cellXfs>
         <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
         </styleSheet>
