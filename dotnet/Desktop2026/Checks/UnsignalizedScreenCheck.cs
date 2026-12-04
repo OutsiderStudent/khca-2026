@@ -88,6 +88,33 @@ internal static class UnsignalizedScreenCheck
             var sheet = GenericAnalysisSheet.Build(junction, workspace.ToolTitle(typeof(UnsignalizedWindow)), "");
             Require(sheet.Title == "비신호교차로 분석", "범용 분석지 제목에서 검증 상태 분리");
 
+            for (var i = 0; i < Examples.Length; i++)
+            {
+                examples.DropDownItems[i].PerformClick();
+                var report = junction.BuildAnalysisSheet();
+                var figures = Examples[i];
+                var table = report.Blocks.OfType<SheetTable>().Last();
+                Require(table.Rows.Any(row => row[0].Text + $" ({row[2].Text})" == figures.Label &&
+                    row[1].IsNumber && row[1].Text == figures.Value),
+                    $"예제 {i + 1} 분석지에 화면 지표를 숫자와 단위로 기록");
+                var xlsx = Path.Combine(folder, $"unsignalized-example-{i + 1}.xlsx");
+                var pdf = Path.Combine(folder, $"unsignalized-example-{i + 1}.pdf");
+                AnalysisSheetExport.Write(report, xlsx);
+                AnalysisSheetExport.Write(report, pdf);
+                using var book = System.IO.Compression.ZipFile.OpenRead(xlsx);
+                using var reader = new StreamReader(book.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+                var xml = System.Xml.Linq.XDocument.Load(reader);
+                var numeric = xml.Descendants().Where(cell => cell.Name.LocalName == "c" &&
+                    (string?)cell.Attribute("t") != "inlineStr")
+                    .SelectMany(cell => cell.Elements().Where(value => value.Name.LocalName == "v")).Select(cell => cell.Value).ToArray();
+                Require(numeric.Any(value => double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
+                    x == double.Parse(figures.Value, System.Globalization.CultureInfo.InvariantCulture)) &&
+                    numeric.Any(value => value == "0"),
+                    $"예제 {i + 1} XLSX 숫자 셀과 실제 0");
+                Require(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf)).Contains("/ToUnicode ", StringComparison.Ordinal),
+                    $"예제 {i + 1} PDF 텍스트 인코딩");
+            }
+
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
 
             // The format-loss prompt lets both conversion entry points be verified without opening a save dialog.

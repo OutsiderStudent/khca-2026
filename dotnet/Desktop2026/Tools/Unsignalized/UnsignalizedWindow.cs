@@ -5,7 +5,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
+internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
@@ -570,6 +570,13 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
             if (UnsignalizedFiles.KhcsGeometryNotice(input) is { } geometryNotice) message += " · " + geometryNotice;
             UpdateTitle(message);
         });
+    }
+
+    public AnalysisSheet BuildAnalysisSheet()
+    {
+        var input = ReadInput();
+        return UnsignalizedAnalysisSheet.Build(input,
+            result ?? throw new InvalidDataException("분석을 실행한 뒤 분석지를 내보내세요."));
     }
 
     private void Export()
