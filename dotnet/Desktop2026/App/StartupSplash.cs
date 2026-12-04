@@ -5,10 +5,11 @@ namespace Khcm.Desktop;
 
 internal sealed class StartupSplash : Form
 {
-    internal const int Duration = 680;
-    private const int LetterDelay = 53;
-    private const int RevealDuration = 180;
-    private const int SubtitleDelay = 425;
+    private const int LetterDelay = 90;
+    private const int RevealDuration = 280;
+    private const int SubtitleDelay = 700;
+    private const int HoldDuration = 820;
+    internal const int Duration = SubtitleDelay + RevealDuration + HoldDuration;
     private const string Title = "KHCA2026";
     private const string Subtitle = "Korea Highway Capacity Analyzer";
     private readonly Stopwatch elapsed = new();
