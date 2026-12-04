@@ -104,10 +104,10 @@ internal static class UnsignalizedScreenCheck
                     $"예제 {i + 1} 접근로별 보정교통량 및 합계");
                 if (i < 2)
                 {
-                    var movement = result.Movements.First(m => m.AppliedResistance.Count > 0 && m.Demand.Observed > 0);
+                    var movement = result.Movements.First(m => result.AppliedFactors(m.Source, m.Turn).Count > 0 && m.Demand.Observed > 0);
                     var worst = result.LaneGroups.MaxBy(group => group.Delay)!;
                     Require(tables[2].Rows.Skip(1).Any(row => row[3].IsNumber && row[4].IsNumber) &&
-                        tables[3].Rows.Any(row => row[2].Text == UnsignalizedAnalysisSheet.ResistanceText(movement)) &&
+                        tables[3].Rows.Any(row => row[2].Text == UnsignalizedAnalysisSheet.ResistanceText(result, movement)) &&
                         tables[4].Rows.Any(row => row[0].Text.EndsWith("◀", StringComparison.Ordinal) &&
                             Equals(row[3].Value, worst.ReserveCapacity) && Equals(row[4].Value, worst.Delay)),
                         $"예제 {i + 1} 수요비·적용 저항계수·잔여용량·운영지체 연결");

@@ -71,7 +71,7 @@ internal static class UnsignalizedAnalysisSheet
         blocks.Add(Band("5. 이동용량 cm,x  〈그림 10-8〉"));
         blocks.Add(Table(["이동류", "cp,x (pcph)", new("적용 저항계수", 3), "cm,x (pcph)"],
             movements.Select(m => new SheetCell[] { MovementName(m.Source, m.Turn), N(m.Potential, "0"),
-                new(ResistanceText(m), 3) { FitText = true }, N(m.Capacity, "0") })));
+                new(ResistanceText(result, m), 3) { FitText = true }, N(m.Capacity, "0") })));
 
         var worst = result.LaneGroups.MaxBy(group => group.Delay);
         blocks.Add(Band("6. 차로배분 용량 cSH · 운영지체 d · 서비스수준  〈식 10-4〉 · 〈식 10-5〉 · 〈표 10-2〉"));
@@ -132,10 +132,11 @@ internal static class UnsignalizedAnalysisSheet
             blocks.Add(new SheetResult($"시간당 상충횟수 {conflicts}   ·   서비스수준 (LOS) {gradeResult}"));
     }
 
-    internal static string ResistanceText(Movement movement)
+    internal static string ResistanceText(UnsignalizedResult result, Movement movement)
     {
-        if (movement.AppliedResistance.Count > 0)
-            return string.Join(" × ", movement.AppliedResistance.Select(factor =>
+        var factors = result.AppliedFactors(movement.Source, movement.Turn);
+        if (factors.Count > 0)
+            return string.Join(" × ", factors.Select(factor =>
                 $"P({MovementName(factor.Source, factor.Turn)})={factor.Factor:0.00}"));
         return movement.PriorityType == 1 ? "통행우선순위 1 (cm,x = cp,x)" : "저항 없음 (cm,x = cp,x)";
     }

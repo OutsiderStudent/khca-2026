@@ -484,7 +484,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
                 Number(movement.FollowUp, missing), Number(movement.Potential, missing), movement.Impedance?.ToString("0.000") ?? missing,
                 Number(movement.Capacity, missing), Number(movement.Delay, missing), movement.Grade ?? missing,
                 movement.PriorityType?.ToString() ?? missing, movement.PotentialDemandRatio?.ToString("0.000") ?? missing,
-                movement.PriorityType.HasValue ? UnsignalizedAnalysisSheet.ResistanceText(movement) : missing);
+                movement.PriorityType.HasValue ? UnsignalizedAnalysisSheet.ResistanceText(result, movement) : missing);
         }
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summary);
         tabs.SelectedTab = resultPage;
