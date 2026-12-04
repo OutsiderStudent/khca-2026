@@ -365,7 +365,8 @@ internal sealed class SignalPlanSketch : Control
         {
             if (legs.Any(leg => leg.Direction == direction)) continue;
             var outward = SignalDrawingMap.Outward(SignalDrawingMap.CardinalClock(direction));
-            var point = new PointF(planCenter.X + outward.X * planReach * 0.72f, planCenter.Y + outward.Y * planReach * 0.72f);
+            var distance = planReach * (MissingApproachRestoreRequested is null ? .72f : .9f);
+            var point = new PointF(planCenter.X + outward.X * distance, planCenter.Y + outward.Y * distance);
             var text = $"+ {DirectionName(direction)} 접근로";
             var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
             var height = Font.Height + DesktopTheme.Px(this, 10);
@@ -960,11 +961,6 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (e.Button == MouseButtons.Left && HitMajorAxis(e.Location))
-        {
-            MajorAxisToggleRequested?.Invoke();
-            return;
-        }
         if (e.Button == MouseButtons.Left && DiagonalTarget(e.Location) is { } diagonal)
         {
             DiagonalAddRequested?.Invoke(diagonal);
@@ -982,6 +978,11 @@ internal sealed class SignalPlanSketch : Control
         {
             if (legs.FirstOrDefault(leg => leg.Direction == removing) is { Lanes.Length: > 1 } leg)
                 LaneRemoveRequested?.Invoke(removing, leg.Lanes.Length - 1);
+            return;
+        }
+        if (e.Button == MouseButtons.Left && HitMajorAxis(e.Location))
+        {
+            MajorAxisToggleRequested?.Invoke();
             return;
         }
         if (e.Button == MouseButtons.Right && (LaneAddRequested is not null || ApproachRemoveRequested is not null))

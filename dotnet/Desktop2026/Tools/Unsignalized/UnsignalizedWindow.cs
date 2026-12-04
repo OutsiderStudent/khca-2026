@@ -76,7 +76,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
         plan = new IntersectionPlan(() => missingArm, () => currentAxis, () => control.SelectedIndex == 0)
         {
-            Dock = DockStyle.Fill, MinimumSize = new Size(0, 280), TabStop = false,
+            Dock = DockStyle.Fill, MinimumSize = new Size(0, 252), TabStop = false,
                 LanePlanOf = approach => !IsStop || traffic.Rows.Count <= (int)approach ? LanePlan.Shared
                 : (LanePlan)Math.Max(0, Array.IndexOf(LaneLabels, traffic.Rows[(int)approach].Cells[1].Value as string)),
             TwoLaneMajor = () => IsStop && twoLaneMajor,

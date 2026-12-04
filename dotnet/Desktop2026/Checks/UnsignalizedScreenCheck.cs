@@ -353,6 +353,17 @@ internal static class UnsignalizedScreenCheck
         require(Model().Approaches[1].Left.Light == 73, "접근로 탭 교통량 편집을 분석에 적용");
         volumes[0, 0].Value = previous;
 
+        var legs = (Array)typeof(SignalPlanSketch).GetField("legs", flags)!.GetValue(sketch)!;
+        var north = legs.Cast<object>().Single(leg =>
+            Equals(leg.GetType().GetProperty("Direction")!.GetValue(leg), SignalDirection.Southbound));
+        RectangleF NorthBounds(string method) =>
+            (RectangleF)typeof(SignalPlanSketch).GetMethod(method, flags)!.Invoke(sketch, [north])!;
+        var northLabel = NorthBounds("BadgeBounds");
+        var northMinus = NorthBounds("MinusBounds");
+        var northPlus = NorthBounds("PlusBounds");
+        require(northMinus.Bottom <= northLabel.Top && northPlus.Bottom <= northLabel.Top && northMinus.Right < northPlus.Left,
+            "북쪽 접근로에서 신호교차로처럼 방향 이름표 위에 차로 −/+ 표시");
+
         var original = Model();
         var center = FindPoint(point => hitMajorAxis.Invoke(sketch, [point]) is true);
         Click(center);

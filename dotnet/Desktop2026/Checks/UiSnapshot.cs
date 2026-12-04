@@ -139,6 +139,12 @@ internal static class UiSnapshot
                     directions.SelectedTab = directions.TabPages.Cast<TabPage>().Single(tab => tab.Text == "WB");
                     await Task.Delay(350);
                     Save(workspace, folder, $"unsignalized-approaches-{size.Width}", log);
+                    var inputs = DesktopTheme.Descendants(main.TabPages[0]).ToArray();
+                    var grid = inputs.OfType<DataGridView>().Single(control => control.AccessibleName == "접근로별 첨두 교통량 입력표");
+                    var scroll = main.TabPages[0].Controls.OfType<Panel>().Single();
+                    scroll.ScrollControlIntoView(grid);
+                    await Task.Delay(150);
+                    Save(workspace, folder, $"unsignalized-approaches-editor-{size.Width}", log);
                 }
 
             }
