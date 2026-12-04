@@ -16,6 +16,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private static readonly Turn[] Turns = Enum.GetValues<Turn>();
     private static readonly string[] LaneLabels = ["좌·직·우 공용", "좌회전 전용", "우회전 전용", "좌·직·우 전용"];
     private static readonly string[] AxisLabels = ["남북축 (SB·NB)", "동서축 (WB·EB)"];
+    private static readonly string[] LaneGroupHeaders =
+        ["접근로", "차로군", "수요 (pcph)", "차로군 용량 (pcph)", "잔여용량 (pcph)", "운영지체 (초/대)", "서비스수준"];
     private readonly TextBox name = new() { Dock = DockStyle.Fill, MaxLength = 300, AccessibleName = "교차로명" };
     private readonly ComboBox control = Select("양방향정지", "무통제");
     private MajorAxis currentAxis = MajorAxis.EastWest;
@@ -511,15 +513,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             resultSummary.Controls.Add(AnalysisResultTable.Card("교차로 요약",
                 ["교통량 (대/시)", "최대 운영지체 (초/대)", "수요 가중 평균 운영지체 (초/대)", "서비스수준"],
                 [[volume, Number(result.WorstDelay), Number(result.WeightedDelay), result.Grade ?? NotCalculated]]));
-            resultSummary.Controls.Add(AnalysisResultTable.Card("접근로·차로군별 결과",
-                ["접근로", "차로군", "수요 (pcph)", "차로군 용량 (pcph)", "잔여용량 (pcph)", "운영지체 (초/대)", "서비스수준"],
-                result.LaneGroups.Select(group => new[]
-                {
-                    IntersectionPlan.ApproachLabel(group.Source),
-                    string.Join("·", group.Turns.Select(UnsignalizedAnalysis.TurnName)) +
-                        (group.Delay == result.WorstDelay ? " (판정 기준)" : ""),
-                    Number(group.Demand), Number(group.Capacity), Number(group.ReserveCapacity), Number(group.Delay), group.Grade,
-                }).ToArray()));
+            resultSummary.Controls.Add(AnalysisResultTable.Card("접근로·차로군별 결과", LaneGroupHeaders, LaneGroupRows(result).ToArray()));
         }
         else
         {
@@ -697,13 +691,15 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             }
             output.WriteLine($"서비스수준,{result.Grade}");
             output.WriteLine();
-            foreach (var grid in new[] { groups, movements })
-            {
-                output.WriteLine(string.Join(',', grid.Columns.Cast<DataGridViewColumn>().Select(column => Csv(column.HeaderText.Replace('\n', ' ')))));
-                foreach (DataGridViewRow row in grid.Rows)
-                    output.WriteLine(string.Join(',', row.Cells.Cast<DataGridViewCell>().Select(cell => Csv(cell.Value?.ToString() ?? ""))));
-                output.WriteLine();
-            }
+            WriteRow(LaneGroupHeaders);
+            foreach (var row in LaneGroupRows(result)) WriteRow(row);
+            output.WriteLine();
+            WriteRow(movements.Columns.Cast<DataGridViewColumn>().Select(column => column.HeaderText));
+            foreach (DataGridViewRow row in movements.Rows)
+                WriteRow(row.Cells.Cast<DataGridViewCell>().Select(cell => cell.Value?.ToString() ?? ""));
+            output.WriteLine();
+
+            void WriteRow(IEnumerable<string> values) => output.WriteLine(string.Join(',', values.Select(Csv)));
             UpdateTitle("결과 CSV 저장 완료");
         });
     }
@@ -739,6 +735,15 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             default: return false;
         }
     }
+
+    private static IEnumerable<string[]> LaneGroupRows(UnsignalizedResult analysis) =>
+        analysis.LaneGroups.Select(group => new[]
+        {
+            IntersectionPlan.ApproachLabel(group.Source),
+            string.Join("·", group.Turns.Select(UnsignalizedAnalysis.TurnName)) +
+                (group.Delay == analysis.WorstDelay ? " (판정 기준)" : ""),
+            Number(group.Demand), Number(group.Capacity), Number(group.ReserveCapacity), Number(group.Delay), group.Grade,
+        });
 
     private static string Csv(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
     private static ToolStripButton Command(string title, Action action)
