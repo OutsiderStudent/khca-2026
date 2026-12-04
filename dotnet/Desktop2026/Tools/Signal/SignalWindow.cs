@@ -1742,20 +1742,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         csv.AddRange(rows.Select(row => row.Select(cell => cell.Replace('\n', ' ')).ToArray()));
         var table = AnalysisResultTable.Card(title, headers, rows);
         if (explain is not null && table.Controls.OfType<DataGridView>().FirstOrDefault() is { } grid)
-        {
-            grid.Cursor = Cursors.Hand;
-            grid.CellClick += (_, e) =>
-            {
-                if (e.RowIndex >= 0 && e.ColumnIndex >= 0) explain(e.RowIndex, grid.Columns[e.ColumnIndex].HeaderText);
-            };
-            grid.KeyDown += (_, e) =>
-            {
-                if (e.KeyCode != Keys.Enter || grid.CurrentCell is not { } cell) return;
-                explain(cell.RowIndex, grid.Columns[cell.ColumnIndex].HeaderText);
-                e.Handled = true;
-            };
-            new ToolTip().SetToolTip(grid, "숫자를 누르면 계산 과정을 봅니다");
-        }
+            CalculationDialog.Bind(grid, explain);
         resultLayout.Controls.Add(table);
         return table.Controls.OfType<DataGridView>().FirstOrDefault();
     }

@@ -1,6 +1,7 @@
 namespace Khcm.Edition2026;
 
 public sealed record AppliedResistance(Approach Source, Turn Turn, double Factor);
+public sealed record ConflictingFlow(Approach Source, Turn Turn, double Adjusted, double Weight);
 
 public sealed record Movement(
     Approach Source, Turn Turn, Traffic Demand, double? Conflict = null, double? Critical = null,
@@ -27,6 +28,12 @@ public sealed record UnsignalizedResult(
     internal IReadOnlyDictionary<(Approach, Turn), AppliedResistance[]> ResistanceByMovement { get; init; } =
         new Dictionary<(Approach, Turn), AppliedResistance[]>();
 
+    internal IReadOnlyDictionary<(Approach, Turn), ConflictingFlow[]> ConflictByMovement { get; init; } =
+        new Dictionary<(Approach, Turn), ConflictingFlow[]>();
+
+    public IReadOnlyList<ConflictingFlow> ConflictingFlows(Approach approach, Turn turn) =>
+        ConflictByMovement.GetValueOrDefault((approach, turn)) ?? [];
+
     public IReadOnlyList<AppliedResistance> AppliedFactors(Approach approach, Turn turn) =>
         ResistanceByMovement.GetValueOrDefault((approach, turn)) ?? [];
 
@@ -40,6 +47,7 @@ public static class UnsignalizedAnalysis
     private static readonly double[] ConflictLimits = [60, 120, 180, 240, 300];
     private static readonly double[][] VolumeLimits =
         [[320, 640, 960, 1280, 1600], [360, 720, 1080, 1440, 1800], [400, 800, 1200, 1600, 2000]];
+    public static IReadOnlyList<double> TwoWayStopDelayLimits { get; } = Array.AsReadOnly(DelayLimits);
     public static IReadOnlyList<double> UncontrolledVolumeLimits(int band) => Array.AsReadOnly(VolumeLimits[band]);
     public static IReadOnlyList<double> UncontrolledConflictLimits { get; } = Array.AsReadOnly(ConflictLimits);
 
@@ -124,6 +132,7 @@ public static class UnsignalizedAnalysis
         var demand = result.Movements.ToDictionary(m => (m.Source, m.Turn), m => m.Demand.AdjustedTenths);
         long VolumeTenths(Approach source, Turn turn) => demand.GetValueOrDefault((source, turn));
         var analyzed = new Dictionary<(Approach, Turn), Movement>();
+        var conflictTrace = new Dictionary<(Approach, Turn), ConflictingFlow[]>();
 
         foreach (var movement in result.Movements)
         {
@@ -131,16 +140,18 @@ public static class UnsignalizedAnalysis
             var major = IsMajor(source, input.Major);
             if (major && turn != Turn.Left) continue;
 
-            // Use twentieths of a passenger car to retain exact sums of full and half flows.
-            long conflictTwentieths;
+            // Count full movements twice and half movements once to retain exact sums in twentieths.
+            var terms = new List<(Approach Source, Turn Turn, int Weight)>();
+            void Include(Approach approach, Turn movementTurn, int weight = 2) => terms.Add((approach, movementTurn, weight));
+
             (double Critical, double FollowUp) gap;
             if (major)
             {
                 var opposite = UnsignalizedInput.Exit(source, Turn.Through);
                 // Figure 10-5 marks the wide/yield exemption. The beta uses the major-road lane switch.
                 var excludeRight = betaComparison ? input.MajorRightTurnLane : input.MinorExemptRightTurn;
-                conflictTwentieths = 2 * (VolumeTenths(opposite, Turn.Through) +
-                    (excludeRight ? 0 : VolumeTenths(opposite, Turn.Right)));
+                Include(opposite, Turn.Through);
+                if (!excludeRight) Include(opposite, Turn.Right);
                 gap = (input.TwoLaneMajor ? 4.9 : 4.2, 2.5);
             }
             else
@@ -148,29 +159,35 @@ public static class UnsignalizedAnalysis
                 var near = UnsignalizedInput.Exit(source, Turn.Left);
                 var far = UnsignalizedInput.Exit(near, Turn.Through);
                 var opposite = UnsignalizedInput.Exit(source, Turn.Through);
-                var halfNearRight = input.MajorRightTurnLane ? 0 : VolumeTenths(near, Turn.Right);
-                var farRight = betaComparison && input.MajorRightTurnLane ? 0 : 2 * VolumeTenths(far, Turn.Right);
-                var majorThroughAndLeft = 2 * (VolumeTenths(near, Turn.Through) + VolumeTenths(near, Turn.Left) +
-                    VolumeTenths(far, Turn.Through) + VolumeTenths(far, Turn.Left));
-                // Figure 10-5 applies the far-side removal to type 4, not type 3.
-                var minorLeftRightConflicts = halfNearRight + farRight;
-                if (!betaComparison)
-                    minorLeftRightConflicts = input.MinorExemptRightTurn ? 0 : halfNearRight + (input.TwoLaneMajor ? 0 : farRight);
-                var rightmostThrough = 2 * VolumeTenths(near, Turn.Through);
-                if (turn == Turn.Right && input.UsesRightmostThrough(near))
+                var includeNearRight = !input.MajorRightTurnLane;
+                var includeFarRight = !betaComparison || !input.MajorRightTurnLane;
+                if (turn == Turn.Right)
                 {
-                    rightmostThrough = VolumeTenths(near, Turn.Through);
-                    if (rightmostThrough > 0 && movement.Demand.Observed > 0)
+                    var rightmostOnly = input.UsesRightmostThrough(near);
+                    Include(near, Turn.Through, rightmostOnly ? 1 : 2);
+                    if (rightmostOnly && VolumeTenths(near, Turn.Through) > 0 && movement.Demand.Observed > 0)
                         estimatedLanes.Add(ApproachName(near) + "측");
+                    if (includeNearRight) Include(near, Turn.Right, 1);
                 }
-                conflictTwentieths = turn switch
+                else
                 {
-                    Turn.Right => halfNearRight + rightmostThrough,
-                    Turn.Through => majorThroughAndLeft + halfNearRight + farRight,
-                    _ => majorThroughAndLeft + minorLeftRightConflicts +
-                        2 * (VolumeTenths(opposite, Turn.Through) +
-                            (betaComparison && input.MinorExemptRightTurn ? 0 : VolumeTenths(opposite, Turn.Right))),
-                };
+                    Include(near, Turn.Through);
+                    Include(near, Turn.Left);
+                    Include(far, Turn.Through);
+                    Include(far, Turn.Left);
+                    // Figure 10-5 applies the far-side removal to type 4, not type 3.
+                    if (turn == Turn.Through || betaComparison || !input.MinorExemptRightTurn)
+                    {
+                        if (includeNearRight) Include(near, Turn.Right, 1);
+                        if (includeFarRight && (turn == Turn.Through || betaComparison || !input.TwoLaneMajor))
+                            Include(far, Turn.Right);
+                    }
+                    if (turn == Turn.Left)
+                    {
+                        Include(opposite, Turn.Through);
+                        if (!betaComparison || !input.MinorExemptRightTurn) Include(opposite, Turn.Right);
+                    }
+                }
                 gap = turn switch
                 {
                     Turn.Left => (input.TwoLaneMajor ? 5.2 : 4.6, 3),
@@ -180,9 +197,11 @@ public static class UnsignalizedAnalysis
             }
 
             // Chapter 10, equation 10-1. At zero conflicting volume use its limit.
-            var conflict = conflictTwentieths / 20d;
+            var conflict = terms.Sum(term => term.Weight * VolumeTenths(term.Source, term.Turn)) / 20d;
             var potential = conflict == 0 ? 3600 / gap.FollowUp :
                 conflict * Math.Exp(-conflict * gap.Critical / 3600) / (1 - Math.Exp(-conflict * gap.FollowUp / 3600));
+            conflictTrace[(source, turn)] = terms.Where(term => demand.ContainsKey((term.Source, term.Turn))).Select(term =>
+                new ConflictingFlow(term.Source, term.Turn, VolumeTenths(term.Source, term.Turn) / 10d, term.Weight / 2d)).ToArray();
             analyzed.Add((source, turn), movement with
             {
                 PriorityType = major ? 2 : turn switch { Turn.Right => 1, Turn.Through => 3, _ => 4 },
@@ -245,7 +264,7 @@ public static class UnsignalizedAnalysis
         var worst = groups.MaxBy(group => group.Delay);
         return result with
         {
-            ResistanceByMovement = resistanceTrace,
+            ResistanceByMovement = resistanceTrace, ConflictByMovement = conflictTrace,
             Movements = final, LaneGroups = groups.ToArray(), WorstDelay = worst?.Delay, Grade = worst?.Grade,
             WeightedDelay = worst is null ? null : groups.Sum(group => group.Delay * group.Demand) / groups.Sum(group => group.Demand),
             Notices = notices.ToArray(),

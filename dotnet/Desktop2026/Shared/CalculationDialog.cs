@@ -68,6 +68,25 @@ internal sealed class CalculationDialog : ThemedDialog
         inner.ShowDialog(this);
     }
 
+    internal static void Bind(DataGridView grid, Action<int, string> open)
+    {
+        grid.Cursor = Cursors.Hand;
+        var tip = new ToolTip();
+        tip.SetToolTip(grid, "값을 누르거나 Enter를 눌러 계산 과정을 봅니다.");
+        grid.Disposed += (_, _) => tip.Dispose();
+        grid.CellClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex >= 0)
+                open(e.RowIndex, grid.Columns[e.ColumnIndex].HeaderText);
+        };
+        grid.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter || grid.CurrentCell is not { } cell) return;
+            e.Handled = e.SuppressKeyPress = true;
+            open(cell.RowIndex, grid.Columns[cell.ColumnIndex].HeaderText);
+        };
+    }
+
     internal static void Show(IWin32Window owner, Explanation explanation)
     {
         using var dialog = new CalculationDialog(explanation);

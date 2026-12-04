@@ -74,8 +74,22 @@ internal static class UnsignalizedScreenCheck
                     var details = cards.Single(card => card.Text == "이동류 상세");
                     var preceding = cards.Single(card => card.Text == (i == 2 ? "교차로 요약" : "접근로·차로군별 결과"));
                     Require(!DesktopTheme.Descendants(tabs.SelectedTab!).OfType<TabControl>().Any() &&
-                        details.Top >= preceding.Bottom && details.Controls.OfType<DataGridView>().Single().Rows.Count > 0,
+                        details.PointToScreen(Point.Empty).Y >= preceding.PointToScreen(new Point(0, preceding.Height)).Y && details.Controls.OfType<DataGridView>().Single().Rows.Count > 0,
                         "이동류 상세를 요약·차로군별 결과 아래에 별도 탭 없이 표시");
+                    if (size == workspace.MinimumSize)
+                    {
+                        var summaryGrid = cards.Single(card => card.Text == "교차로 요약").Controls.OfType<DataGridView>().Single();
+                        VerifyCalculation(summaryGrid, i == 2 ? 2 : 3, i == 2 ? "식 10-6" : "표 10-2");
+                        if (i != 2)
+                        {
+                            var groups = preceding.Controls.OfType<DataGridView>().Single();
+                            VerifyCalculation(groups, 5, "식 10-5");
+                            var movementGrid = details.Controls.OfType<DataGridView>().Single();
+                            var analyzedRow = movementGrid.Rows.Cast<DataGridViewRow>().First(row => row.Cells[12].Value is string type &&
+                                int.TryParse(type, out _));
+                            VerifyCalculation(movementGrid, 7, "식 10-1", analyzedRow.Index);
+                        }
+                    }
                     Save(workspace, folder, $"unsignalized-example-{i + 1}-{size.Width}");
                 }
 
@@ -257,6 +271,26 @@ internal static class UnsignalizedScreenCheck
         finally
         {
             AppMessage.Automatic = originalAnswer;
+        }
+
+        void VerifyCalculation(DataGridView grid, int column, string formula, int row = 0)
+        {
+            var found = false;
+            grid.BeginInvoke(() =>
+            {
+                var dialog = Application.OpenForms.OfType<CalculationDialog>().SingleOrDefault();
+                if (dialog is null) return;
+                try
+                {
+                    var steps = DesktopTheme.Descendants(dialog).OfType<DataGridView>().Single();
+                    found = steps.Rows.Cast<DataGridViewRow>().Any(item =>
+                        Convert.ToString(item.Cells[1].Value)?.Contains(formula, StringComparison.Ordinal) == true);
+                }
+                finally { dialog.Close(); }
+            });
+            typeof(DataGridView).GetMethod("OnCellClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(grid, [new DataGridViewCellEventArgs(column, row)]);
+            Require(found, $"계산값 클릭 시 {formula} 및 대입 과정을 표시");
         }
 
         void Require(bool condition, string description)
@@ -544,6 +578,17 @@ internal static class UnsignalizedScreenCheck
         var main = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "주도로 편도 기본 차로");
         main.DropDownItems[0].PerformClick();
         require(!Model().TwoLaneMajor, "도면 메뉴로 1×1 전환");
+        var majorRight = DesktopTheme.Descendants(junction).OfType<ToggleSwitch>().Single(toggle => toggle.Text == "주도로 우회전 전용차로");
+        var countLabel = DesktopTheme.Descendants(laneCard).OfType<Label>().Single(label => label.AccessibleName == "현재 차로 수");
+        var editedLayout = layoutCell.Value;
+        var rightTurnLane = majorRight.Checked;
+        layoutCell.Value = "좌·직·우 공용";
+        majorRight.Checked = true;
+        require(countLabel.Text == "2", "주도로 우회전 전용차로를 켜면 차로 수 2로 갱신");
+        majorRight.Checked = false;
+        require(countLabel.Text == "1", "주도로 우회전 전용차로를 끄면 원래 차로 수 1로 복원");
+        layoutCell.Value = editedLayout;
+        majorRight.Checked = rightTurnLane;
         sketch.Refresh();
         var plus = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
         Click(plus);

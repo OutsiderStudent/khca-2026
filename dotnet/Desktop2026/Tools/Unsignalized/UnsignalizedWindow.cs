@@ -48,6 +48,11 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         Text = "입력값을 확인하고 분석 실행(F5)을 누르세요.",
     };
     private readonly TableLayoutPanel resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
+    private readonly TableLayoutPanel resultOverview = new()
+    {
+        Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Margin = Padding.Empty,
+    };
+    private readonly Label resultNotice = new() { AutoSize = true, Padding = new Padding(6, 7, 6, 7) };
     private readonly Panel resultScroll = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Visible = false };
     private readonly RoundedGroupBox resultDetails = new() { Text = "이동류 상세", Dock = DockStyle.Top, AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
@@ -60,6 +65,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private string? exactHoursText;
     private string? path;
     private UnsignalizedResult? result;
+    private UnsignalizedInput? analyzedInput;
     private DateTime analyzedAt;
 
     public UnsignalizedWindow(string? startupPath, AnalysisWindows? windows = null)
@@ -95,7 +101,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             MajorRightTurnLane = () => IsStop && majorRight.Checked,
         };
         traffic.CellValueChanged += (_, e) => { if (e.ColumnIndex == 1) plan.Invalidate(); };
-        majorRight.CheckedChanged += (_, _) => plan.Invalidate();
         plan.AccessibleName = "비신호교차로 접근로 도면";
         plan.ActiveApproach = () => selectedApproach;
         plan.ApproachSelected += SelectApproach;
@@ -197,7 +202,11 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             Changed();
         };
         surveyTime.TextChanged += (_, _) => Changed();
-        majorRight.CheckedChanged += (_, _) => Changed();
+        majorRight.CheckedChanged += (_, _) =>
+        {
+            if (!loading) RefreshApproachEditor();
+            Changed();
+        };
         minorRight.CheckedChanged += (_, _) => Changed();
         twoWayStop.CheckedChanged += (_, _) => { UpdateInputs(); Changed(); };
         traffic.CellValueChanged += (_, _) =>
@@ -354,8 +363,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         movements.RowsAdded += (_, _) => FitMovements();
         movements.RowsRemoved += (_, _) => FitMovements();
         resultDetails.Controls.Add(movements);
-        // Keep the reusable grid in the control tree so the workspace theme is applied when it is hosted.
-        resultSummary.Controls.Add(resultDetails);
+        resultOverview.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        resultSummary.Controls.AddRange([resultOverview, resultDetails, resultNotice]);
         resultScroll.Controls.Add(resultSummary);
         resultSummary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         void FitSummary()
@@ -367,11 +376,12 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         }
         resultPage.ClientSizeChanged += (_, _) => FitSummary();
         resultPage.VisibleChanged += (_, _) => { if (resultPage.Visible) FitSummary(); };
-        resultTabs.TabPages.AddRange([
-            new("요약") { Controls = { scroll } },
-            new("이동류 상세") { Padding = new Padding(12), Controls = { details } },
-        ]);
-        resultPage.Controls.AddRange([resultTabs, resultPrompt]);
+        CalculationDialog.Bind(movements, (row, column) =>
+        {
+            if (analyzedInput is { } input && result is { } analysis && row < analysis.Movements.Length)
+                CalculationDialog.Show(this, MovementExplanation(input, analysis, analysis.Movements[row], column));
+        });
+        resultPage.Controls.AddRange([resultScroll, resultPrompt]);
     }
 
     private void UpdateInputs()
@@ -536,6 +546,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var calculation = UnsignalizedAnalysis.Calculate(input);
         ClearResult();
         result = calculation;
+        analyzedInput = input;
         analyzedAt = DateTime.Now;
         plan.Invalidate();
         (string Label, string Value)[] summary = IsStop
@@ -548,7 +559,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 ("교통량 기준 서비스수준", result.Grade ?? NotCalculated),
                 ("상충횟수 (회/시)", Number(result.Conflicts)),
                 ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"))];
-        resultSummary.Controls.Add(new KeyFigures(summary));
+        resultOverview.Controls.Add(new KeyFigures(summary)
+        {
+            OpenCalculation = index => CalculationDialog.Show(this, IntersectionExplanation(input, calculation, summary[index].Label)),
+        });
         var notes = new List<string> { IsStop || result.MajorShare is not null
             ? $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 {AxisLabels[(int)result.Major]}."
             : $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 미산정." };
@@ -563,19 +577,21 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var volume = $"{result.Observed:N0}\n보정 {Number(result.Adjusted)} pcph";
         if (IsStop)
         {
-            resultSummary.Controls.Add(AnalysisResultTable.Card("교차로 요약",
+            AddExplainedResult("교차로 요약",
                 ["교통량 (대/시)", "최대 운영지체 (초/대)", "수요 가중 평균 운영지체 (초/대)", "서비스수준"],
-                [[volume, Number(result.WorstDelay), Number(result.WeightedDelay), result.Grade ?? NotCalculated]]));
-            resultSummary.Controls.Add(AnalysisResultTable.Card("접근로·차로군별 결과", LaneGroupHeaders, LaneGroupRows(result).ToArray()));
+                [[volume, Number(result.WorstDelay), Number(result.WeightedDelay), result.Grade ?? NotCalculated]],
+                (_, column) => IntersectionExplanation(input, calculation, column));
+            AddExplainedResult("접근로·차로군별 결과", LaneGroupHeaders, LaneGroupRows(result).ToArray(),
+                (row, column) => GroupExplanation(input, calculation, calculation.LaneGroups[row], column));
         }
         else
         {
-            resultSummary.Controls.Add(AnalysisResultTable.Card("교차로 요약",
+            AddExplainedResult("교차로 요약",
                 ["교통량 (대/시)", "주도로 비율 (%)", "상충횟수 (회/시)", "교통량 기준 서비스수준"],
-                [[volume, Number(result.MajorShare * 100), Number(result.Conflicts), result.Grade ?? NotCalculated]]));
+                [[volume, Number(result.MajorShare * 100), Number(result.Conflicts), result.Grade ?? NotCalculated]],
+                (_, column) => IntersectionExplanation(input, calculation, column));
         }
-        var notice = Caption(string.Join(Environment.NewLine, notes));
-        notice.Padding = new Padding(6, 7, 6, 7);
+        resultNotice.Text = string.Join(Environment.NewLine, notes);
         foreach (var movement in result.Movements)
         {
             var missing = !IsStop || UnsignalizedAnalysis.IsMajor(movement.Source, result.Major) && movement.Turn != Turn.Left
@@ -587,8 +603,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 movement.PriorityType?.ToString() ?? missing, movement.PotentialDemandRatio?.ToString("0.000") ?? missing,
                 movement.PriorityType.HasValue ? UnsignalizedAnalysisSheet.ResistanceText(result, movement) : missing);
         }
-        resultSummary.Controls.Add(resultDetails);
-        resultSummary.Controls.Add(notice);
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summary);
         resultPrompt.Hide();
         resultScroll.Show();
@@ -601,11 +615,12 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private void ClearResult()
     {
         result = null;
+        analyzedInput = null;
         plan.Invalidate();
         export.Enabled = false;
         AnalysisPresentation.Clear(this);
-        resultSummary.Controls.Remove(resultDetails);
-        while (resultSummary.Controls.Count > 0) resultSummary.Controls[0].Dispose();
+        while (resultOverview.Controls.Count > 0) resultOverview.Controls[0].Dispose();
+        resultNotice.Text = "";
         movements.Rows.Clear();
         resultScroll.Hide();
         resultPrompt.Show();
