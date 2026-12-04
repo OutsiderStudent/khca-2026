@@ -58,9 +58,17 @@ internal static class UnsignalizedScreenCheck
                         summary.Metrics.Contains(("보정교통량 (pcph)", expected.Adjusted)),
                         $"{size.Width}px 예제 {i + 1}의 보정교통량·판정 지표·서비스수준");
                     var labels = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<Label>().ToArray();
-                    Require(tabs.SelectedTab!.Text == "분석 결과" && labels.Any(label => label.Text == expected.Value) &&
+                    var figures = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<KeyFigures>().Single();
+                    Require(tabs.SelectedTab!.Text == "분석 결과" &&
+                        figures.AccessibleName!.Contains(i == 2 ? expected.Adjusted : expected.Value, StringComparison.Ordinal) &&
                         labels.Any(label => label.Text.Contains(expected.Notice, StringComparison.Ordinal)),
                         $"{size.Width}px 예제 {i + 1}의 결과 카드와 안내 문구");
+                    if (i == 2)
+                        Require(summary.Metrics[0] == ("보정교통량 (pcph)", expected.Adjusted) &&
+                            summary.Metrics[1].Label == "주도로 비율 (%)" &&
+                            summary.Metrics[2] == ("교통량 기준 서비스수준", "C") &&
+                            !figures.AccessibleName!.Contains("상충횟수", StringComparison.Ordinal),
+                            $"{size.Width}px 무통제는 교통량 기준을 앞에 표시하고 상충횟수는 참고 지표");
                     Save(workspace, folder, $"unsignalized-example-{i + 1}-{size.Width}");
                 }
 
