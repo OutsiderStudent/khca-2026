@@ -76,7 +76,7 @@ public sealed record UnsignalizedInput(
         {
             var entry = Approaches[index];
             if (entry is null || !Enum.IsDefined(entry.Lanes) || entry.AdditionalLanes is < 0 or >= MaxApproachLanes ||
-                entry.CustomLaneMarkings is { } markings && !UnsignalizedLaneMarkings.IsCompatible(markings) ||
+                entry.CustomLaneMarkings is { } markings && !UnsignalizedLaneMarkings.IsValid(markings) ||
                 new[] { entry.Left, entry.Through, entry.Right }.Any(value => value is null || value.Light < 0 || value.Heavy < 0))
                 throw new InvalidDataException("접근로 차로 구성과 교통량을 확인하세요.");
         }

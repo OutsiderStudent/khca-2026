@@ -242,7 +242,7 @@ internal sealed class IntersectionPlan : Control
     internal SignalTurn[] LaneMarkings(Approach approach, LanePlan? layout = null)
     {
         if (stopped() && layout is null && CustomLaneMarkingsOf?.Invoke(approach) is { } custom)
-            return AvailableLanes(custom, AllowedMarkings(approach));
+            return (SignalTurn[])custom.Clone();
         var markings = ApproachLanes(approach, layout ?? LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
         var additional = Math.Min(AdditionalLaneCount(approach), UnsignalizedInput.MaxApproachLanes - markings.Length);
         if (additional == 0) return markings;

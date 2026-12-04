@@ -9,11 +9,15 @@ namespace Khcm.Desktop;
 // after the last one. Number keys follow the displayed order; "이전 차로"/"다음 차로" move without changing.
 internal sealed class LaneMarkingDialog : ThemedDialog
 {
+    internal static readonly SignalTurn[] StandardChoices =
+        [SignalTurn.Left, SignalTurn.Through, SignalTurn.Right, SignalTurn.Left | SignalTurn.Through,
+            SignalTurn.Left | SignalTurn.Through | SignalTurn.Right, SignalTurn.Through | SignalTurn.Right,
+            SignalTurn.Left | SignalTurn.Right];
+
     private readonly string approach;
     private readonly int count;
     private readonly bool batch;
-    private SignalTurn[] choices;
-    private readonly Func<int, SignalTurn[]>? choicesForLane;
+    private readonly SignalTurn[] choices;
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
     private readonly string? instructions;
@@ -26,16 +30,14 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     internal int Lane { get; private set; }
 
     internal LaneMarkingDialog(string approach, int count, int start, bool batch, SignalTurn[] choices,
-        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, bool includeReset = true, string? instructions = null,
-        Func<int, SignalTurn[]>? choicesForLane = null)
+        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, string? instructions = null)
         : base(batch ? "노면표시 일괄 수정" : "차로 노면표시")
     {
         this.approach = approach;
         this.count = count;
         this.batch = batch;
-        this.choices = includeReset ? [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None] : choices;
+        this.choices = [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None];
         this.instructions = instructions;
-        this.choicesForLane = choicesForLane;
         this.current = current;
         this.apply = apply;
         Lane = Math.Clamp(start, 0, Math.Max(0, count - 1));
@@ -100,11 +102,9 @@ internal sealed class LaneMarkingDialog : ThemedDialog
 
     private void ShowLane(bool focus)
     {
-        if (choicesForLane is not null) choices = choicesForLane(Lane);
-        if (tiles.Controls.Count == 0 || choicesForLane is not null)
+        if (tiles.Controls.Count == 0)
         {
             tiles.SuspendLayout();
-            foreach (var oldTile in tiles.Controls.Cast<Control>().ToArray()) oldTile.Dispose();
             for (var i = 0; i < choices.Length; i++)
             {
                 var tile = new Tile(choices[i], i + 1);
