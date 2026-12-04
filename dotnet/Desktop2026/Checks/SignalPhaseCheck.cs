@@ -1076,42 +1076,7 @@ internal static class SignalPhaseCheck
                     button.AccessibleName?.Contains("조사", StringComparison.Ordinal) == true),
                 $"{count}지에서 현시 카드 조사값 편집·저장·재열기");
 
-            var edgePhase = count == 4 ? 1 : 0;
-            var target = Descendants(reopenedStrip).OfType<TextBox>()
-                .Single(box => box.AccessibleName == $"{edgePhase + 1}현시 녹색 (초)").Parent!;
-            var diagram = (RectangleF)target.GetType().GetMethod("DiagramBounds", Private)!.Invoke(target, null)!;
-            var edges = (System.Collections.IEnumerable)typeof(SignalWindow).GetMethod("PhasePedestrianEdges", Private)!
-                .Invoke(window, [diagram, count != 4])!;
-            var edge = edges.Cast<object>().Single(item =>
-                (SignalDirection)item.GetType().GetProperty("Direction")!.GetValue(item)! == sb);
-            var point = Point.Round((PointF)edge.GetType().GetProperty("Center")!.GetValue(edge)!);
-            var inactiveInk = Color.FromArgb(0x46, 0x71, 0xAC);
-            var activeInk = SignalPlanSketch.PedestrianGuideInk;
-            bool HasInk(Color ink)
-            {
-                using var image = new Bitmap(target.Width, target.Height);
-                target.DrawToBitmap(image, target.ClientRectangle);
-                return Enumerable.Range(point.Y - 4, 9).Any(y =>
-                    Enumerable.Range(point.X - 4, 9).Any(x =>
-                    {
-                        var pixel = image.GetPixel(x, y);
-                        return Math.Abs(pixel.R - ink.R) + Math.Abs(pixel.G - ink.G) + Math.Abs(pixel.B - ink.B) < 110;
-                    }));
-            }
-            void ClickEdge()
-            {
-                var mouse = new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0);
-                target.GetType().GetMethod("OnMouseDown", Private)!.Invoke(target, [mouse]);
-                target.GetType().GetMethod("OnMouseUp", Private)!.Invoke(target, [mouse]);
-                Pump();
-            }
-            var beforeEdge = HasInk(inactiveInk);
-            ClickEdge();
-            var activeEdge = HasInk(activeInk);
-            Save(window, folder, $"phase-pedestrian-edge-{count}");
-            ClickEdge();
-            check(beforeEdge && activeEdge && HasInk(inactiveInk),
-                $"{count}지에서 현시 카드의 횡단보도 선을 클릭해 보행 화살표로 전환하고 다시 클릭해 해제");
+            CheckPedestrianCardEdge(window, reopenedStrip, sb, count, count == 4 ? 1 : 0, folder, check);
         }
 
         var fullPhaseFile = Path.Combine(folder, "횡단보도 길이 없이 보행현시 입력.khcm26");
@@ -1193,6 +1158,68 @@ internal static class SignalPhaseCheck
         check(Descendants(fullPhaseWindow).OfType<Button>().Count(button =>
                 button.Visible && button.AccessibleName == "SB 보행녹색 1, 3현시 편집") == 2,
             "재열기 후 선택한 두 현시 카드에만 보행 현시 지정 표시");
+
+        var threePath = Path.Combine(folder, "3지 보행 현시.khcm26");
+        SignalFiles.Write(threePath, four with
+        {
+            Name = "3지 보행 현시",
+            Approaches = four.Approaches.Where(approach => approach.Direction != wb).Select(approach =>
+                approach.Direction == sb ? approach with { CrosswalkSignalized = true } : approach).ToArray(),
+            Stages = four.Stages.Select(phase => phase with
+            {
+                Permissions = phase.Permissions.Where(permission => permission.Direction != wb).ToArray(),
+            }).ToArray(),
+        });
+        fullPhaseWindow.Open(threePath);
+        fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
+        Pump();
+        var threeStrip = (PhaseCardStrip)typeof(SignalWindow).GetField("phaseCards", Private)!.GetValue(fullPhaseWindow)!;
+        CheckPedestrianCardEdge(fullPhaseWindow, threeStrip, sb, 3, 0, folder, check);
+        var threeSaved = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(fullPhaseWindow, [false]) is true;
+        var three = SignalFiles.Read(threePath);
+        check(threeSaved && three.Approaches.Single(approach => approach.Direction == sb).PedestrianPhasesUnassigned &&
+            three.Stages.All(phase => phase.PedestrianCrossings?.Contains(sb) != true),
+            "3지의 마지막 보행현시를 끈 상태를 저장");
+    }
+
+    private static void CheckPedestrianCardEdge(SignalWindow window, PhaseCardStrip strip, SignalDirection direction,
+        int count, int edgePhase, string folder, Action<bool, string> check)
+    {
+        var target = Descendants(strip).OfType<TextBox>()
+            .Single(box => box.AccessibleName == $"{edgePhase + 1}현시 녹색 (초)").Parent!;
+        var diagram = (RectangleF)target.GetType().GetMethod("DiagramBounds", Private)!.Invoke(target, null)!;
+        var edges = (System.Collections.IEnumerable)typeof(SignalWindow).GetMethod("PhasePedestrianEdges", Private)!
+            .Invoke(window, [diagram, count > 4])!;
+        var edge = edges.Cast<object>().Single(item =>
+            (SignalDirection)item.GetType().GetProperty("Direction")!.GetValue(item)! == direction);
+        var point = Point.Round((PointF)edge.GetType().GetProperty("Center")!.GetValue(edge)!);
+        var inactiveInk = Color.FromArgb(0x46, 0x71, 0xAC);
+        var activeInk = SignalPlanSketch.PedestrianGuideInk;
+        bool HasInk(Color ink)
+        {
+            using var image = new Bitmap(target.Width, target.Height);
+            target.DrawToBitmap(image, target.ClientRectangle);
+            return Enumerable.Range(point.Y - 4, 9).Any(y =>
+                Enumerable.Range(point.X - 4, 9).Any(x =>
+                {
+                    var pixel = image.GetPixel(x, y);
+                    return Math.Abs(pixel.R - ink.R) + Math.Abs(pixel.G - ink.G) + Math.Abs(pixel.B - ink.B) < 110;
+                }));
+        }
+        void ClickEdge()
+        {
+            var mouse = new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0);
+            target.GetType().GetMethod("OnMouseDown", Private)!.Invoke(target, [mouse]);
+            target.GetType().GetMethod("OnMouseUp", Private)!.Invoke(target, [mouse]);
+            Pump();
+        }
+        var beforeEdge = HasInk(inactiveInk);
+        ClickEdge();
+        var activeEdge = HasInk(activeInk);
+        Save(window, folder, $"phase-pedestrian-edge-{count}");
+        ClickEdge();
+        check(beforeEdge && activeEdge && HasInk(inactiveInk),
+            $"{count}지에서 현시 카드의 횡단보도 선을 클릭해 보행 화살표로 전환하고 다시 클릭해 해제");
     }
 
     private static void CheckPanelWheelScroll(Action<bool, string> check)
