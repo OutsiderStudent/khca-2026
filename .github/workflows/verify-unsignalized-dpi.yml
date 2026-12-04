@@ -1,0 +1,101 @@
+name: Windows DPI verification
+on:
+  push:
+    branches: [codex/verify-unsignalized-dpi]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release
+      - name: 125% and 150% UI checks
+        shell: pwsh
+        run: |
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class DisplayScaling {
+              [StructLayout(LayoutKind.Sequential, Pack = 4)]
+              private struct Source {
+                  public int Type;
+                  public int Size;
+                  public uint AdapterLow;
+                  public int AdapterHigh;
+                  public uint Id;
+              }
+              [StructLayout(LayoutKind.Sequential, Pack = 4)]
+              private struct ScaleRange {
+                  public Source Source;
+                  public int Min, Current, Max;
+              }
+              [StructLayout(LayoutKind.Sequential, Pack = 4)]
+              private struct ScaleSetting {
+                  public Source Source;
+                  public int Relative;
+              }
+              [DllImport("user32.dll")]
+              private static extern int GetDisplayConfigBufferSizes(uint flags, out uint pathCount, out uint modeCount);
+              [DllImport("user32.dll")]
+              private static extern int QueryDisplayConfig(uint flags, ref uint pathCount, IntPtr paths, ref uint modeCount, IntPtr modes, IntPtr topology);
+              [DllImport("user32.dll")]
+              private static extern int DisplayConfigGetDeviceInfo(ref ScaleRange range);
+              [DllImport("user32.dll")]
+              private static extern int DisplayConfigSetDeviceInfo(ref ScaleSetting setting);
+
+              public static void Set(int offsetFrom100) {
+                  const uint onlyActive = 2;
+                  uint paths, modes;
+                  int code = GetDisplayConfigBufferSizes(onlyActive, out paths, out modes);
+                  if (code != 0 || paths == 0)
+                      throw new InvalidOperationException("No active display: " + code);
+                  IntPtr pathData = Marshal.AllocHGlobal((int)paths * 256);
+                  IntPtr modeData = Marshal.AllocHGlobal((int)modes * 128);
+                  try {
+                      code = QueryDisplayConfig(onlyActive, ref paths, pathData, ref modes, modeData, IntPtr.Zero);
+                      if (code != 0) throw new InvalidOperationException("Display query: " + code);
+                      var source = new Source {
+                          Type = -3, Size = Marshal.SizeOf(typeof(ScaleRange)),
+                          AdapterLow = unchecked((uint)Marshal.ReadInt32(pathData, 0)),
+                          AdapterHigh = Marshal.ReadInt32(pathData, 4),
+                          Id = unchecked((uint)Marshal.ReadInt32(pathData, 8))
+                      };
+                      var range = new ScaleRange { Source = source };
+                      code = DisplayConfigGetDeviceInfo(ref range);
+                      if (code != 0) throw new InvalidOperationException("DPI range unavailable: " + code);
+                      int relative = range.Min + offsetFrom100;
+                      if (relative > range.Max) throw new InvalidOperationException("DPI outside the active display range");
+                      source.Type = -4;
+                      source.Size = Marshal.SizeOf(typeof(ScaleSetting));
+                      var setting = new ScaleSetting { Source = source, Relative = relative };
+                      code = DisplayConfigSetDeviceInfo(ref setting);
+                      if (code != 0) throw new InvalidOperationException("DPI change failed: " + code);
+                  } finally {
+                      Marshal.FreeHGlobal(pathData);
+                      Marshal.FreeHGlobal(modeData);
+                  }
+              }
+          }
+          '@
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          foreach ($case in @(@{Offset=1; Dpi=120}, @{Offset=2; Dpi=144})) {
+            [DisplayScaling]::Set($case.Offset)
+            $out = Join-Path $PWD "artifacts/dpi-$($case.Dpi)"
+            $process = Start-Process -FilePath $app -ArgumentList '--check-unsignalized', "`"$out`"" -PassThru
+            if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'UI verification timed out.' }
+            $log = Get-Content (Join-Path $out 'log.txt')
+            $log
+            if ($log -notcontains "Windows DPI $($case.Dpi)") { throw "App did not observe DPI $($case.Dpi)." }
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unsignalized-dpi
+          path: artifacts
+          if-no-files-found: ignore
