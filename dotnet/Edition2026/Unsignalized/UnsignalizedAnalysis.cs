@@ -116,6 +116,12 @@ public static class UnsignalizedAnalysis
         var conflicts = slope * adjusted;
         var byVolume = Grade(adjusted, VolumeLimits[band]);
         var byConflict = Grade(conflicts, ConflictLimits);
+        if (!betaComparison && (major * 10 == adjustedTenths * 6 || major * 10 == adjustedTenths * 7))
+        {
+            var boundary = band == 1 ? 60 : 70;
+            var range = band == 1 ? "60% 이상 70% 미만" : "70% 이상";
+            notices.Add($"주도로 교통량 비율이 정확히 {boundary}%이므로 표 10-3·10-4의 {range} 구간을 적용했습니다.");
+        }
         if (byVolume != byConflict) notices.Add("교통량과 상충횟수 판정이 달라 표 10-4의 교통량 기준을 적용했습니다.");
         return result with
         {
@@ -258,11 +264,19 @@ public static class UnsignalizedAnalysis
                 var volume = used.Sum(m => m.Demand.Adjusted);
                 if (volume == 0) continue;
                 // A blocked movement with positive demand also blocks its shared lane under equation 10-4.
-                var capacity = used.Any(m => m.Capacity == 0) ? 0 :
+                var blocked = used.Where(m => m.Capacity == 0).ToArray();
+                var capacity = blocked.Length > 0 ? 0 :
                     volume / used.Sum(m => m.Demand.Adjusted / m.Capacity!.Value);
                 var delay = Delay(capacity, volume);
-                if (capacity == 0)
-                    notices.Add($"{ApproachName(source)}측 {string.Join("·", turns.Select(TurnName))} 차로군의 실제용량이 0입니다. 지체를 유한값으로 산정할 수 없어 서비스수준 F로 판정했습니다.");
+                if (blocked.Length > 0)
+                {
+                    var blockedTurns = string.Join("·", blocked.Select(movement => TurnName(movement.Turn)));
+                    var factors = blocked.SelectMany(movement => resistanceTrace.GetValueOrDefault((source, movement.Turn)) ?? [])
+                        .Where(factor => factor.Factor == 0).Distinct()
+                        .Select(factor => $"{ApproachName(factor.Source)}측 {TurnName(factor.Turn)}").ToArray();
+                    var reason = factors.Length == 0 ? "" : $" 적용한 {string.Join("·", factors)}의 저항계수가 0입니다.";
+                    notices.Add($"{ApproachName(source)}측 {blockedTurns}의 실제용량이 0입니다.{reason} 해당 차로군은 유한한 지체를 산정할 수 없어 서비스수준 F로 판정했습니다.");
+                }
                 groups.Add(new LaneGroup(source, eligible.Select(m => m.Turn).ToArray(), volume, capacity, delay,
                     Grade(delay, DelayLimits, allowRoundoff: !betaComparison)));
             }

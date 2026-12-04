@@ -31,7 +31,7 @@ internal sealed partial class UnsignalizedWindow
             {
                 steps.Add(new("최대 운영지체", "차로군별 운영지체 중 최대값",
                     $"{GroupLabel(worst)} · max({string.Join(", ", analysis.LaneGroups.Select(group => Number(group.Delay)))})",
-                    Quantity(analysis.WorstDelay, "초/대"), () => GroupExplanation(input, analysis, worst, "운영지체")));
+                    DelayValue(analysis.WorstDelay, analysis.Grade), () => GroupExplanation(input, analysis, worst, "운영지체")));
                 steps.Add(new("수요 가중 평균 운영지체", "Σ(차로군 수요 × 지체) / Σ(차로군 수요)",
                     $"({string.Join(" + ", analysis.LaneGroups.Select(group => $"{N(group.Demand)} × {Number(group.Delay)}"))}) / {N(analysis.LaneGroups.Sum(group => group.Demand))}",
                     Quantity(analysis.WeightedDelay, "초/대")));
@@ -47,7 +47,7 @@ internal sealed partial class UnsignalizedWindow
             steps.Add(new("상충횟수", "식 10-6 · 회귀계수 a × 교차로 총보정교통량 (a는 표 10-3)",
                 $"{analysis.ConflictCoefficient:0.0000} × {N(analysis.Adjusted)}", Quantity(analysis.Conflicts, "회/시")));
             steps.Add(new("교통량 기준 서비스수준", $"표 10-4 · {Thresholds(UnsignalizedAnalysis.UncontrolledVolumeLimits(band))}",
-                $"주도로 비율 {analysis.MajorShare * 100:0.##}% · 보정교통량 {N(analysis.Adjusted)} pcph", analysis.Grade ?? NotCalculated));
+                $"적용 구간 {UnsignalizedAnalysisSheet.VolumeBandLabel(band)} · 보정교통량 {N(analysis.Adjusted)} pcph", analysis.Grade ?? NotCalculated));
             steps.Add(new("상충횟수 기준 서비스수준 (참고)", $"표 10-4 · {Thresholds(UnsignalizedAnalysis.UncontrolledConflictLimits)}",
                 Quantity(analysis.Conflicts, "회/시"), analysis.ConflictGrade ?? NotCalculated));
         }
@@ -70,11 +70,11 @@ internal sealed partial class UnsignalizedWindow
             steps.Add(new(MovementLabel(movement), "그림 10-8 · 이동류별 용량", $"보정교통량 {N(movement.Demand.Adjusted)} pcph",
                 Quantity(movement.Capacity, "pcph"), () => MovementExplanation(input, analysis, movement, "이동용량")));
         steps.Add(new("차로군 용량", "식 10-4 · cSH = ΣVᵢ / Σ(Vᵢ / cᵢ)",
-            group.Capacity == 0 ? "교통량이 있는 이동류 중 용량이 0인 이동류가 있어 차로군 용량은 0입니다."
+            group.Capacity == 0 ? $"용량이 0인 이동류: {string.Join("·", movements.Where(m => m.Capacity == 0).Select(MovementLabel))}."
                 : $"{N(group.Demand)} / ({string.Join(" + ", movements.Select(m => $"{N(m.Demand.Adjusted)} / {N(m.Capacity)}"))})",
             Quantity(group.Capacity, "pcph")));
         steps.Add(new("잔여용량", "차로군 용량 − 수요", $"{N(group.Capacity)} − {N(group.Demand)}", Quantity(group.ReserveCapacity, "pcph")));
-        steps.Add(DelayStep("운영지체", input, group.Capacity, group.Demand, group.Delay));
+        steps.Add(DelayStep("운영지체", input, group.Capacity, group.Demand, group.Delay, group.Grade));
         steps.Add(DelayGrade(group.Delay, group.Grade));
         return Explain(GroupLabel(group), steps, column);
     }
@@ -115,22 +115,22 @@ internal sealed partial class UnsignalizedWindow
             N(factors.Aggregate(1d, (product, factor) => product * factor.Factor))));
         steps.Add(new("이동용량", "그림 10-8 · cₘ = cₚ × 적용 저항계수",
             $"{N(movement.Potential)} × {string.Join(" × ", factors.Select(factor => N(factor.Factor)).DefaultIfEmpty("1"))}", Quantity(movement.Capacity, "pcph")));
-        steps.Add(DelayStep("이동류 지체", input, movement.Capacity, demand.Adjusted, movement.Delay));
+        steps.Add(DelayStep("이동류 지체", input, movement.Capacity, demand.Adjusted, movement.Delay, movement.Grade));
         steps.Add(DelayGrade(movement.Delay, movement.Grade));
         return Explain(MovementLabel(movement), steps, column);
     }
 
-    private static Step DelayStep(string label, UnsignalizedInput input, double? capacity, double volume, double? delay) =>
+    private static Step DelayStep(string label, UnsignalizedInput input, double? capacity, double volume, double? delay, string? grade) =>
         new(label, "식 10-5 · d = 3600/c + 900T × [(V/c − 1) + √((V/c − 1)² + 8V/(T·c²))] + 5",
             delay is null ? "관측 교통량이 0으로 운영지체 산정 대상에서 제외합니다."
                 : capacity == 0 ? "수요가 있지만 용량이 0이므로 유한한 지체를 산정할 수 없습니다."
                 : $"V = {N(volume)} pcph, c = {N(capacity)} pcph, T = {N(input.Hours > 0 ? input.Hours : 1)}시간",
-            Quantity(delay, "초/대"));
+            DelayValue(delay, grade));
 
     private static Step DelayGrade(double? delay, string? grade) =>
         new("서비스수준", $"표 10-2 · {Thresholds(UnsignalizedAnalysis.TwoWayStopDelayLimits)} (초/대)",
             delay == double.PositiveInfinity ? "용량 0인 수요 차로군 또는 이동류를 KHCA에서 F로 판정"
-                : $"d = {Quantity(delay, "초/대")}", grade ?? NotCalculated);
+                : $"d = {DelayValue(delay, grade)}", grade ?? NotCalculated);
 
     private static Explanation Explain(string title, List<Step> steps, string column, string? note = null)
     {
@@ -146,6 +146,8 @@ internal sealed partial class UnsignalizedWindow
         $"{IntersectionPlan.ApproachLabel(movement.Source)} {UnsignalizedAnalysis.TurnName(movement.Turn)}";
     private static string N(double? value) => value is { } number && double.IsFinite(number) ? number.ToString("0.######") : Number(value);
     private static string Quantity(double? value, string unit) => value is { } number && double.IsFinite(number) ? $"{Number(value)} {unit}" : Number(value);
+    private static string DelayValue(double? value, string? grade) => value is double delay && double.IsFinite(delay)
+        ? $"{UnsignalizedAnalysisSheet.DelayDisplay(value, grade)} 초/대" : Number(value);
     private static string Sum(IEnumerable<double> items) => string.Join(" + ", items.Select(value => N(value)));
     private static string Thresholds(IReadOnlyList<double> limits) =>
         string.Join(", ", limits.Select((limit, index) => $"{(char)('A' + index)} ≤ {limit:N0}")) + $", F > {limits[^1]:N0}";

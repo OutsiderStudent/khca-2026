@@ -7,7 +7,7 @@ internal static class UnsignalizedScreenCheck
     // The screen rounds down to one decimal place. Verification2026 checks the underlying values.
     private static readonly (string Adjusted, string Label, string Value, string Grade, string Notice)[] Examples =
     [
-        ("929.6", "최대 운영지체 (초/대)", "10.0", "B", "최대 운영지체 차로군 기준"),
+        ("929.6", "최대 운영지체 (초/대)", "10.08", "B", "최대 운영지체 차로군 기준"),
         ("1,222.2", "최대 운영지체 (초/대)", "15.4", "C", "최대 운영지체 차로군 기준"),
         ("775.8", "상충횟수 (회/시)", "116.9", "C", "상충횟수 기준 등급 B"),
     ];

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Khcm.Edition2026;
+using static Khcm.Desktop.AnalysisResultDisplay;
 
 namespace Khcm.Desktop;
 
@@ -68,7 +69,7 @@ internal static class UnsignalizedAnalysisSheet
         blocks.Add(Band("4. 저항계수 p  〈식 10-2〉 · 〈식 10-3〉 · 〈그림 10-9〉", startsPdfPage: movements.Length > 0));
         blocks.Add(Table(["이동류", "V (pcph)", "cp,x (pcph)", "x = Vi/cp,i", new("p", 2)],
             movements.Select(m => new SheetCell[] { MovementName(m.Source, m.Turn), N(m.Demand.Adjusted),
-                N(m.Potential, "0"), N(m.PotentialDemandRatio, "0.000"), new(m.Impedance, 2, Format: "0.00") })));
+                N(m.Potential, "0"), N(m.PotentialDemandRatio, "0.000"), new(m.Impedance, 2, Format: ResistanceFormat(m.Impedance)) })));
 
         blocks.Add(Band("5. 이동용량 cm,x  〈그림 10-8〉"));
         blocks.Add(Table(["이동류", "cp,x (pcph)", new("적용 저항계수", 3), "cm,x (pcph)"],
@@ -81,12 +82,14 @@ internal static class UnsignalizedAnalysisSheet
             startsPdfPage: movements.Length >= 8));
         blocks.Add(Table(["차로군", "V (pcph)", "cSH (pcph)", "cR = cSH − V", "d (초/대)", "LOS"],
             result.LaneGroups.Select(group => new SheetCell[] { GroupName(group) + (ReferenceEquals(group, worst) ? " ◀" : ""),
-                N(group.Demand), N(group.Capacity, "0"), N(group.ReserveCapacity, "0"), N(group.Delay), group.Grade })));
+                N(group.Demand), N(group.Capacity, "0"), N(group.ReserveCapacity, "0"), N(group.Delay, DelayFormat(group.Delay, group.Grade)), group.Grade })));
         blocks.Add(new SheetFields([("분석 시간 주기 T", hours)]));
         AddLog(blocks, 7, [$"분석 시간 주기 T = {hours}", .. result.Notices]);
 
         blocks.Add(Band("결과"));
-        var delay = Quantity(result.WorstDelay, "초/대");
+        var delay = result.WorstDelay is double value && double.IsFinite(value)
+            ? $"{(DelayDigits(value, result.Grade) == 5 ? DelayDisplay(value, result.Grade) : value.ToString(DelayFormat(value, result.Grade), CultureInfo.InvariantCulture))} 초/대"
+            : Quantity(result.WorstDelay, "초/대");
         blocks.Add(new SheetFields(
         [
             ("최악 차로군", worst is null ? "" : GroupName(worst)), ("운영지체 d", delay),
@@ -113,7 +116,7 @@ internal static class UnsignalizedAnalysisSheet
         blocks.Add(Band("5. 서비스수준 판정  〈표 10-4〉"));
         if (result.VolumeBand is int band)
         {
-            string bandLabel = band switch { 0 => "＜ 60%", 1 => "60% 이상 70% 미만", _ => "≥ 70%" };
+            var bandLabel = VolumeBandLabel(band);
             var volumes = UnsignalizedAnalysis.UncontrolledVolumeLimits(band);
             var conflictLimits = UnsignalizedAnalysis.UncontrolledConflictLimits;
             blocks.Add(Table(
@@ -136,14 +139,42 @@ internal static class UnsignalizedAnalysisSheet
             blocks.Add(new SheetResult($"시간당 상충횟수 {conflicts}   ·   서비스수준 (LOS) {gradeResult}"));
     }
 
+    internal static string VolumeBandLabel(int band) => band switch
+    {
+        0 => "60% 미만", 1 => "60% 이상 70% 미만", _ => "70% 이상",
+    };
+
+    private static int DelayDigits(double? delay, string? grade)
+    {
+        if (delay is not double value || !double.IsFinite(value) || grade is not { Length: 1 } ||
+            grade[0] is < 'B' or > 'F') return 1;
+        var lowerBound = UnsignalizedAnalysis.TwoWayStopDelayLimits[grade[0] - 'B'];
+        for (var digits = 1; digits <= 4; digits++)
+            if (RoundDown(value, digits) > lowerBound) return digits;
+        return 5;
+    }
+
+    private static string DelayFormat(double? delay, string? grade) => "0." + new string('0', DelayDigits(delay, grade));
+
+    internal static string DelayDisplay(double? delay, string? grade, string missing = NotCalculated)
+    {
+        var digits = DelayDigits(delay, grade);
+        if (digits == 1) return Number(delay, missing);
+        if (digits == 5)
+            return $"> {UnsignalizedAnalysis.TwoWayStopDelayLimits[grade![0] - 'B']:N1}";
+        return RoundDown(delay!.Value, digits).ToString($"N{digits}");
+    }
+
     internal static string ResistanceText(UnsignalizedResult result, Movement movement)
     {
         var factors = result.AppliedFactors(movement.Source, movement.Turn);
         if (factors.Count > 0)
             return string.Join(" × ", factors.Select(factor =>
-                $"P({MovementName(factor.Source, factor.Turn)})={factor.Factor:0.00}"));
+                $"P({MovementName(factor.Source, factor.Turn)})={factor.Factor.ToString(ResistanceFormat(factor.Factor))}"));
         return movement.PriorityType == 1 ? "통행우선순위 1 (cm,x = cp,x)" : "저항 없음 (cm,x = cp,x)";
     }
+
+    private static string ResistanceFormat(double? value) => value is > 0 and < .005 ? "0.0000E+0" : "0.00";
 
     private static void AddLog(List<SheetBlock> blocks, int section, IEnumerable<string> notices, bool startsPdfPage = false)
     {

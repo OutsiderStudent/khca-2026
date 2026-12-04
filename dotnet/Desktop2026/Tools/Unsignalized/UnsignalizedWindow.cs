@@ -572,7 +572,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         plan.Invalidate();
         (string Label, string Value)[] summary = IsStop
             ? [("전체 관측 교통량 (대/시)", result.Observed.ToString("N0")),
-                ("최대 운영지체 (초/대)", Number(result.WorstDelay)),
+                ("최대 운영지체 (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade)),
                 ("서비스수준", result.Grade ?? NotCalculated),
                 ("보정교통량 (pcph)", Number(result.Adjusted))]
             : [("보정교통량 (pcph)", Number(result.Adjusted)),
@@ -600,7 +600,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         {
             AddExplainedResult("교차로 요약",
                 ["교통량 (대/시)", "최대 운영지체 (초/대)", "수요 가중 평균 운영지체 (초/대)", "서비스수준"],
-                [[volume, Number(result.WorstDelay), Number(result.WeightedDelay), result.Grade ?? NotCalculated]],
+                [[volume, UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade), Number(result.WeightedDelay), result.Grade ?? NotCalculated]],
                 (_, column) => IntersectionExplanation(input, calculation, column));
             AddExplainedResult("접근로·차로군별 결과", LaneGroupHeaders, LaneGroupRows(result).ToArray(),
                 (row, column) => GroupExplanation(input, calculation, calculation.LaneGroups[row], column));
@@ -620,7 +620,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             movements.Rows.Add(IntersectionPlan.ApproachLabel(movement.Source), UnsignalizedAnalysis.TurnName(movement.Turn),
                 movement.Demand.Observed, Number(movement.Demand.Adjusted), Number(movement.Conflict, missing), Number(movement.Critical, missing),
                 Number(movement.FollowUp, missing), Number(movement.Potential, missing), movement.Impedance?.ToString("0.000") ?? missing,
-                Number(movement.Capacity, missing), Number(movement.Delay, missing), movement.Grade ?? missing,
+                Number(movement.Capacity, missing), UnsignalizedAnalysisSheet.DelayDisplay(movement.Delay, movement.Grade, missing), movement.Grade ?? missing,
                 movement.PriorityType?.ToString() ?? missing, movement.PotentialDemandRatio?.ToString("0.000") ?? missing,
                 movement.PriorityType.HasValue ? UnsignalizedAnalysisSheet.ResistanceText(result, movement) : missing);
         }
@@ -776,7 +776,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             output.WriteLine("계산 기준,2026 도로용량편람");
             output.WriteLine($"전체 관측 교통량 (대/시),{result.Observed}");
             output.WriteLine($"보정교통량 (pcph),{Csv(Number(result.Adjusted))}");
-            output.WriteLine($"최대 운영지체 (초/대),{Csv(Number(result.WorstDelay))}");
+            output.WriteLine($"최대 운영지체 (초/대),{Csv(UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))}");
             output.WriteLine($"상충횟수 (회/시),{Csv(Number(result.Conflicts))}");
             if (result.MajorShare is { } share)
             {
@@ -837,7 +837,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             IntersectionPlan.ApproachLabel(group.Source),
             string.Join("·", group.Turns.Select(UnsignalizedAnalysis.TurnName)) +
                 (group.Delay == analysis.WorstDelay ? " (판정 기준)" : ""),
-            Number(group.Demand), Number(group.Capacity), Number(group.ReserveCapacity), Number(group.Delay), group.Grade,
+            Number(group.Demand), Number(group.Capacity), Number(group.ReserveCapacity), UnsignalizedAnalysisSheet.DelayDisplay(group.Delay, group.Grade), group.Grade,
         });
 
     private static string Csv(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
