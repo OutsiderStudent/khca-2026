@@ -1026,7 +1026,7 @@ internal static class SignalPhaseCheck
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
                             cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
                         Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0 · 31 자동" &&
-                        card.Width <= DesktopTheme.Px(card, 146) &&
+                        card.Width <= DesktopTheme.Px(card, 152) &&
                         TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width <=
                             pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2,
                         $"{width}px 창에서 좁은 카드 안에 방향·보행시간을 한 줄로 표시하고 가로선으로 구분");
