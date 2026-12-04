@@ -97,6 +97,19 @@ internal static class UiSnapshot
                     var first = example is ToolStripDropDownItem { HasDropDownItems: true } menu
                         ? menu.DropDownItems.Cast<ToolStripItem>().FirstOrDefault(item => item is not ToolStripSeparator && item.Enabled)
                         : example;
+                    if (size == sizes[0] && example is ToolStripDropDownItem { Text: "편람 예제" } handbook)
+                    {
+                        if (DesktopTheme.CustomColors && handbook.DropDown.Renderer is not MenuRenderer)
+                            throw new InvalidOperationException($"{title}: 편람 예제 메뉴 디자인");
+                        log.AppendLine($"{title}: 편람 예제 메뉴 디자인 확인");
+                        if (handbook.Placement == ToolStripItemPlacement.Main && workspace.ActiveAnalysis is SignalWindow or UnsignalizedWindow)
+                        {
+                            handbook.ShowDropDown();
+                            await Task.Delay(200);
+                            Save(workspace, folder, $"handbook-menu-{name}", log, includePopups: true);
+                            handbook.HideDropDown();
+                        }
+                    }
                     log.AppendLine($"{title}: {first?.Text} 불러오기");
                     first?.PerformClick();
                     await Task.Delay(900);

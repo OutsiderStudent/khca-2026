@@ -87,6 +87,8 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             }
             item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
             item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
+            if (item is ToolStripDropDownItem { Text: "편람 예제" } examples)
+                examples.DropDown.Renderer = new MenuRenderer();
             var primaryItem = strip.Renderer is AnalysisToolbarRenderer { Primary: { } main } && item == main;
             if (Glyphs.ForCommand(item.Text) is { } glyph && item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton)
             {
