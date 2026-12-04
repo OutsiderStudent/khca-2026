@@ -89,6 +89,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly DataGridView lanes = Grid(), traffic = Grid(), phases = Grid(), rightTraffic = Grid(), uTurnTraffic = Grid();
     private readonly Label cycle = new() { AutoSize = true };
     private readonly TableLayoutPanel resultLayout = Stack();
+    private readonly Label resultPrompt = new()
+    {
+        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(12),
+        Text = "차로·교통량·현시를 확인하고 분석 실행(F5)을 누르세요.",
+    };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     // 분석지 (xlsx·pdf) in the order of the handbook's 분석 과정 (user request #33, 2026-12-01).
@@ -275,6 +280,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         resultPage.ClientSizeChanged += (_, _) => FitResults();
         resultPage.VisibleChanged += (_, _) => { if (resultPage.Visible) FitResults(); };
         resultPage.Controls.Add(scroll);
+        resultPage.Controls.Add(resultPrompt);
+        resultPrompt.BringToFront();
         tabs.TabPages.AddRange([inputPage, lanePage, phasePage, trafficPage, resultPage]);
         var bar = new StatusStrip { Dock = DockStyle.Fill };
         bar.Items.Add(status);
@@ -692,6 +699,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     Left = old.Left, Through = old.Through, Right = old.Right, Phf = old.Phf, Grade = old.Grade,
                     LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, AutomaticOpposingLanes = old.AutomaticOpposingLanes,
                     CrosswalkMetres = old.CrosswalkMetres, CrosswalkSignalized = old.CrosswalkSignalized,
+                    RightTiming = old.RightTiming,
                     SurveyedCrosswalkTiming = old.SurveyedCrosswalkTiming,
                     GreenArrival = old.GreenArrival, UpstreamSaturation = old.UpstreamSaturation,
                 }
@@ -700,6 +708,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 {
                     Name = legs.Contains(approach.Direction) ? SignalDrawingMap.DirectionLabel(approach.Direction) : label,
                     AutomaticOpposingLanes = true,
+                    RightTiming = null,
                     Lanes = [new SignalLane(SignalTurn.None)],
                 }).ToArray();
         var stages = current.Cycle == 0
@@ -1050,7 +1059,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         if (valid) EstimateCrossingGreens(draftStages);
         // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
         // The cycle is shown beside the cards (user request 2026-12-01); this line only flags invalid times.
-        cycle.Text = valid ? "" : "신호시간 입력 확인";
+        cycle.Text = valid ? "" : phases.Rows.Cast<DataGridViewRow>().All(row => IsUnenteredPhase(row, 1, 4))
+            ? "현시별 녹색시간을 입력하세요." : "신호시간 입력 확인";
         sketch.Invalidate();
         phaseSketch.Invalidate();
         RefreshPhaseBoard();
@@ -1131,7 +1141,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 (crosswalkSignalized != false && RightLength(direction, CrosswalkColumn) > 0)))
                 throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(direction)}의 우회전 운영과 보행신호 설정을 확인하세요.");
             var hasCrosswalk = !noPedestrianConflict && (Cell(rightRow, 3).Length > 0 || Cell(rightRow, 4).Length > 0);
-            if (usesRight && !dedicated && (hasCrosswalk || prohibitRightOnRed || noPedestrianConflict))
+            if (usesRight && !dedicated)
             {
                 SignalRightGeometry? geometry = null;
                 if (approachLanes.Any(l => l.Turns == (SignalTurn.Through | SignalTurn.Right)))
@@ -1259,7 +1269,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var input = SignalExamples.FourLegBlank(lanes: false);
         return input with
         {
-            Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true }).ToArray(),
+            Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true, RightTiming = null }).ToArray(),
             Stages = input.Stages.Select(stage => stage with { Green = 0, Yellow = 0, AllRed = 0, MinimumGreen = 0 }).ToArray(),
         };
     }
@@ -1272,20 +1282,45 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private void LoadTopology(SignalInput input)
     {
-        var selectedPage = tabs.SelectedTab;
+        const int setRedraw = 0x000B;
+        var selectedPage = tabs.SelectedTab ?? lanePage;
         var direction = fiveLegTemplate?.FiveLegGeometry is { } old
             ? old.Legs.FirstOrDefault(leg => leg.Id == FiveLegTab(fiveLegTabs))?.Direction
             : LaneTabDirection;
-        ApplyInput(input, path, selectedPage ?? lanePage);
-        if (input.FiveLegGeometry is null) fourLegBeforeDiagonal = null;
-        if (direction is not { } selected) return;
-        if (input.FiveLegGeometry is { } geometry)
+        var previousEditor = fiveLegTemplate is null ? laneEditor : fiveLaneEditor;
+        var offset = previousEditor?.AutoScrollPosition ?? Point.Empty;
+        var tabHandle = tabs.IsHandleCreated && tabs.Visible ? tabs.Handle : IntPtr.Zero;
+        if (tabHandle != IntPtr.Zero) SendTabMessage(tabHandle, setRedraw, IntPtr.Zero, IntPtr.Zero);
+        tabs.SuspendLayout();
+        try
         {
-            if (geometry.Legs.FirstOrDefault(leg => leg.Direction == selected) is { } surviving)
-                selectFiveLeg?.Invoke(surviving.Id);
+            ApplyInput(input, path, selectedPage);
+            if (input.FiveLegGeometry is null) fourLegBeforeDiagonal = null;
+            if (direction is { } selected)
+            {
+                if (input.FiveLegGeometry is { } geometry)
+                {
+                    if (geometry.Legs.FirstOrDefault(leg => leg.Direction == selected) is { } surviving)
+                        selectFiveLeg?.Invoke(surviving.Id);
+                }
+                else SelectLaneDirection(selected);
+            }
         }
-        else SelectLaneDirection(selected);
+        finally
+        {
+            tabs.ResumeLayout(performLayout: true);
+            if (selectedPage == lanePage && (fiveLegTemplate is null ? laneEditor : fiveLaneEditor) is { } editor)
+                editor.AutoScrollPosition = new Point(-offset.X, -offset.Y);
+            if (tabHandle != IntPtr.Zero && tabs.IsHandleCreated && tabs.Handle == tabHandle)
+            {
+                SendTabMessage(tabHandle, setRedraw, (IntPtr)1, IntPtr.Zero);
+                tabs.Invalidate(invalidateChildren: true);
+            }
+        }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendTabMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     private void SetTopologyViews(bool multiLeg)
     {
@@ -1412,16 +1447,17 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private void ClearResult()
     {
-        if (csv is null && resultLayout.Controls.Count != 0) return;
+        if (csv is null && resultPrompt.Visible) return;
         csv = null;
         AnalysisPresentation.Set(this, null, null);
         export.Enabled = false;
         sheetExport.Enabled = false;
         EmptyResults();
-        resultLayout.Controls.Add(Note("차로·교통량·현시를 확인하고 분석 실행(F5)을 누르세요."));
+        resultPrompt.Show();
     }
     private void EmptyResults()
     {
+        resultPrompt.Hide();
         while (resultLayout.Controls.Count > 0) resultLayout.Controls[0].Dispose();
     }
 

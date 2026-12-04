@@ -15,7 +15,7 @@ namespace Khcm.Desktop;
 //    on it.
 internal sealed class PhaseCardStrip : FlowLayoutPanel
 {
-    internal sealed record Content(string Title, Action<Graphics, RectangleF>? Diagram, bool Valid);
+    internal sealed record Content(string Title, Action<Graphics, RectangleF>? Diagram, bool Valid, bool Pending = false);
     internal sealed record PedestrianGreen(int Phase, string Direction, string Text, string AccessibleText, Action Edit);
 
     internal static readonly string[] TimeNames = ["녹색", "황색", "전적색", "최소녹색"];
@@ -591,7 +591,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var contrast = SystemInformation.HighContrast;
             var fill = contrast ? SystemColors.Window : picked ? Color.FromArgb(0xEF, 0xEA, 0xFD) : hovered ? Color.FromArgb(0xF8, 0xF7, 0xFD) : Color.White;
             var border = contrast ? (picked ? SystemColors.Highlight : SystemColors.WindowText)
-                : picked ? Color.FromArgb(0x6C, 0x47, 0xE8) : !data.Valid ? Color.FromArgb(0xC2, 0x2B, 0x36) : Color.FromArgb(0xD5, 0xD9, 0xE0);
+                : picked ? Color.FromArgb(0x6C, 0x47, 0xE8) : !data.Valid && !data.Pending ? Color.FromArgb(0xC2, 0x2B, 0x36) : Color.FromArgb(0xD5, 0xD9, 0xE0);
             RoundedChrome.Draw(graphics, new Rectangle(0, 0, Width - 1, Height - 1), DeviceDpi, fill, border);
             if (picked && !contrast)
             {

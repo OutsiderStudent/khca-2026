@@ -100,6 +100,21 @@ internal static class SignalPhaseCheck
             CheckCycleInLegend(cards, 0, Check);
             Check(phases.Rows.Cast<DataGridViewRow>().All(row => Enumerable.Range(1, 4).All(column => Cell(row, column) == "0")),
                 "새 분석의 녹색·황색·전적색·최소녹색을 모두 0으로 시작");
+            var rightDraft = Field<DataGridView>("rightTraffic");
+            Check(rightDraft.Rows.Cast<DataGridViewRow>().All(row => Cell(row, 3) == "" && Cell(row, 4) == ""),
+                "새 분석 우회전 보행녹색에 예제값이 남지 않음");
+            Check(cycle.Text == "현시별 녹색시간을 입력하세요." &&
+                ((PhaseCardStrip.Content)Call("PhaseCard", 1)!) is { Pending: true, Valid: false },
+                "새 현시의 0초는 입력 대기 상태로 표시");
+            SaveVisibleForm(window, folder, "signal-blank-phase-times");
+            tabs.SelectedTab = Field<TabPage>("resultPage");
+            Pump();
+            var resultPrompt = Field<Label>("resultPrompt");
+            Check(resultPrompt.Visible && resultPrompt.TextAlign == ContentAlignment.MiddleCenter &&
+                resultPrompt.Bounds == tabs.SelectedTab!.ClientRectangle, "분석 전 결과 안내를 실제 결과 영역 중앙에 표시");
+            SaveVisibleForm(window, folder, "signal-result-prompt-centered");
+            tabs.SelectedTab = phasePage;
+            Pump();
             var warning = (string)Call("DescribeInputError", "북향 우회전 차로 · 보행녹색 시작과 지속시간을 입력하세요.")!;
             Check(warning.StartsWith("NB ", StringComparison.Ordinal) &&
                 warning.Contains("교통량·기타 → NB → 신호 운영", StringComparison.Ordinal) &&
@@ -320,8 +335,16 @@ internal static class SignalPhaseCheck
             Pump();
             AppMessage.Automatic = (_, _) => DialogResult.OK;
             var fivePlan = Field<SignalPlanSketch>("fiveSketch");
+            var originalPage = tabs.SelectedTab;
+            var originalLeg = Field<TabControl>("fiveLegTabs").SelectedTab?.Text;
+            var scrollingLane = Field<TableLayoutPanel>("fiveLaneEditor");
+            scrollingLane.AutoScrollPosition = new Point(0, 80);
+            var originalPosition = scrollingLane.AutoScrollPosition;
             ((Delegate?)typeof(SignalPlanSketch).GetField("DiagonalAddRequested", Private)!.GetValue(fivePlan))?.DynamicInvoke(2);
             Pump();
+            Check(tabs.SelectedTab == originalPage && Field<TabControl>("fiveLegTabs").SelectedTab?.Text == originalLeg &&
+                Field<TableLayoutPanel>("fiveLaneEditor").AutoScrollPosition == originalPosition,
+                "5지에서 6지로 전환해도 열린 화면, 선택 접근로와 편집 영역 스크롤을 유지");
             AppMessage.Automatic = previousAnswer;
             foreach (var row in Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().Where(row => Cell(row, 2) is "" or "—"))
                 row.Cells[2].Value = "직";
@@ -1752,13 +1775,30 @@ internal static class SignalPhaseCheck
             File.Copy(cardinalFile, signal, overwrite: true);
             UnsignalizedFiles.Write(unsignal, UnsignalizedExamples.Load(1));
             RecentFiles.Clear();
-            RecentFiles.Add(signal);
-            RecentFiles.Add(unsignal);
             using var context = new AnalysisWindows();
             context.Start(null);
             var workspace = (WorkspaceWindow)context.MainForm!;
             var messages = new List<string>();
             AppMessage.Automatic = (message, _) => { messages.Add(message); return DialogResult.OK; };
+
+            var title = Descendants(workspace).OfType<Label>().Single(label => label.Text == "분석을 시작하세요");
+            var body = title.Parent!;
+            var viewport = body.Parent!;
+            void CheckCentered(int width, string state)
+            {
+                var block = body.Bounds;
+                check(Math.Abs(block.Left + block.Width / 2 - viewport.ClientSize.Width / 2) <= 2 &&
+                    Math.Abs(block.Top + block.Height / 2 - viewport.ClientSize.Height / 2) <= 2 &&
+                    Math.Abs(title.Left + title.Width / 2 - block.Width / 2) <= 2,
+                    $"{width}px 시작 화면 {state} 안내 영역 가로·세로 중앙 · {block} / {viewport.ClientSize}");
+            }
+            workspace.Size = new Size(1280, 650);
+            Pump();
+            CheckCentered(1280, "최근 파일 없음");
+            SaveVisibleForm(workspace, folder, "workspace-start-centered-empty");
+            RecentFiles.Add(signal);
+            RecentFiles.Add(unsignal);
+            Pump();
 
             Button[] RecentButtons() => Descendants(workspace).OfType<Button>()
                 .Where(button => button.AccessibleName?.StartsWith("최근 파일 ", StringComparison.Ordinal) == true).ToArray();
@@ -1770,8 +1810,10 @@ internal static class SignalPhaseCheck
                 check(buttons.Length == 2 && buttons[0].Parent?.AccessibleName == "신호교차로" &&
                     buttons[1].Parent?.AccessibleName == "비신호교차로(검증 전)" &&
                     buttons[1].Parent!.Left > buttons[0].Parent!.Left &&
-                    buttons.All(button => button.Visible && button.CanSelect && button.Width > 0),
+                    buttons.All(button => button.Visible && button.CanSelect && button.Width > 0 &&
+                        button.Parent!.Controls.OfType<Label>().Single().Padding.Left > 0),
                     $"{width}px 시작 화면에서 최근 분석 파일을 도구별 두 열에 표시");
+                CheckCentered(width, "최근 파일 표시");
                 SaveVisibleForm(workspace, folder, $"workspace-recent-{width}");
             }
             var recentSignal = RecentButtons().First(button => button.Parent?.AccessibleName == "신호교차로");

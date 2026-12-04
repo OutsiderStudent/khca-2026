@@ -9,6 +9,7 @@ namespace Khcm.Desktop;
 internal sealed partial class SignalWindow
 {
     private TabControl? fiveLegTabs, fiveTrafficTabs;
+    private TableLayoutPanel? fiveLaneEditor;
     private readonly List<(Control Editor, ReferenceField Host, Func<DataGridView> Grid, int Column, bool LanePage, string Label)> fiveFields = [];
     private DataGridView? fiveVolumeMatrix;
     private bool syncingFive;
@@ -46,7 +47,7 @@ internal sealed partial class SignalWindow
 
         // 접근로·차로: plan | leg tabs (leg fields and lanes).
         fiveLegTabs = new TabControl { Dock = DockStyle.Fill };
-        var laneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
+        var laneEditor = fiveLaneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var roadFields = FieldFlow();
         BindFive(roadFields, "접근로 도로명", () => fiveRoads, 1, true);

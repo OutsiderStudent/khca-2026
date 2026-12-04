@@ -85,7 +85,14 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
         Margin = Padding.Empty, AccessibleName = "도구별 최근 분석 파일",
     };
-    private readonly Label recentEmpty = new() { Text = "최근에 열거나 저장한 분석 파일이 없습니다.", AutoSize = true };
+    private readonly Label recentEmpty = new()
+    {
+        Text = "최근에 열거나 저장한 분석 파일이 없습니다.", AutoSize = true, Anchor = AnchorStyles.None,
+    };
+    private readonly TableLayoutPanel startLayout = new()
+    {
+        Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 3,
+    };
     private readonly List<TableLayoutPanel> recentGroups = [];
     private int recentColumnCount;
     private readonly ToolTip workspaceTips = new();
@@ -260,29 +267,38 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         var inset = DesktopTheme.Px(this, 24);
         var emptyHint = new TableLayoutPanel
         {
-            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(inset),
+            Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Padding = new Padding(inset),
+            Margin = Padding.Empty,
         };
         emptyHint.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var startTitle = new Label { Text = "분석을 시작하세요", AutoSize = true };
+        var startTitle = new Label { Text = "분석을 시작하세요", AutoSize = true, Anchor = AnchorStyles.None };
         DesktopTheme.StyleTitle(startTitle, 12);
+        startTitle.Padding = new Padding(0, 8, 0, 5);
         emptyHint.Controls.Add(startTitle);
         emptyHint.Controls.Add(new Label
         {
             Text = "새 분석 (Ctrl+N) 또는 파일 열기 (Ctrl+O) · 파일을 이 창에 끌어놓아도 됩니다.",
-            AutoSize = true,
+            AutoSize = true, Anchor = AnchorStyles.None, TextAlign = ContentAlignment.MiddleCenter,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
         });
         var recentTitle = new Label
         {
-            Text = "최근 분석 파일", AutoSize = true, Margin = new Padding(3, inset, 0, 8),
+            Text = "최근 분석 파일", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, inset, 0, 8),
         };
         DesktopTheme.StyleTitle(recentTitle, 11);
+        recentTitle.Padding = new Padding(0, 8, 0, 5);
         emptyHint.Controls.Add(recentTitle);
         recentEmpty.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText;
         emptyHint.Controls.Add(recentEmpty);
         emptyHint.Controls.Add(recentPanel);
         recentPanel.SizeChanged += (_, _) => LayoutRecentColumns();
-        emptyPage.Controls.Add(emptyHint);
+        startLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        startLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        startLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        startLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        startLayout.Controls.Add(emptyHint, 0, 1);
+        emptyPage.Controls.Add(startLayout);
+        emptyPage.ClientSizeChanged += (_, _) => CenterStartContent();
         RecentFiles.Changed += OnRecentChanged;
         RefreshRecent();
         content.Controls.Add(emptyPage);
@@ -329,16 +345,28 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         var filesByTool = RecentFiles.Items.ToLookup(file => AnalysisWindows.FileToolName(file) ?? "");
         var tools = navigation.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>());
         foreach (var tool in tools)
-            AddRecentGroup(tool.Text, filesByTool[tool.Name]);
+            AddRecentGroup(tool.Text, filesByTool[tool.Name], Glyphs.ForAnalysis(tool.Name));
         AddRecentGroup("도구 미확인", filesByTool[""]);
 
         recentEmpty.Visible = recentGroups.Count == 0;
         recentPanel.Visible = recentGroups.Count > 0;
         recentColumnCount = 0;
+        CenterStartContent();
         LayoutRecentColumns();
     }
 
-    private void AddRecentGroup(string title, IEnumerable<string> files)
+    private void CenterStartContent()
+    {
+        var viewport = emptyPage.ClientSize;
+        var width = DesktopTheme.Px(this, Math.Max(490, Math.Min(recentGroups.Count, 4) * 290 + 48));
+        var left = Math.Max(0, (viewport.Width - width) / 2);
+        var padding = new Padding(left, 0, left, 0);
+        if (startLayout.Padding != padding) startLayout.Padding = padding;
+        var minimum = new Size(0, viewport.Height);
+        if (startLayout.MinimumSize != minimum) startLayout.MinimumSize = minimum;
+    }
+
+    private void AddRecentGroup(string title, IEnumerable<string> files, string? glyph = null)
     {
         var paths = files.ToArray();
         if (paths.Length == 0) return;
@@ -350,12 +378,22 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             AccessibleName = title,
         };
         group.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        group.Controls.Add(new Label
+        var heading = new Label
         {
             Text = title, AutoEllipsis = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
             Height = DesktopTheme.Px(this, 32), Margin = Padding.Empty, AccessibleName = title,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText,
-        });
+        };
+        if (glyph is not null)
+        {
+            heading.Padding = new Padding(DesktopTheme.Px(this, 23), 0, 0, 0);
+            heading.Paint += (_, e) =>
+            {
+                var size = DesktopTheme.Px(heading, 16);
+                Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (heading.Height - size) / 2f, size, size), heading.ForeColor);
+            };
+        }
+        group.Controls.Add(heading);
 
         for (var i = 0; i < paths.Length; i++)
         {

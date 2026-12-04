@@ -542,9 +542,10 @@ internal sealed partial class SignalWindow
                 {
                     BranchDemand = null,
                     RightTiming = geometry.HasExplicitProtectedPlan || old.RightTiming?.NoPedestrianConflict == true ? old.RightTiming :
-                        old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : approach.RightTiming,
+                        old.RightTiming is { PedestrianGreenDuration: > 0 } timing
+                            ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : old.RightTiming,
                 }
-                : approach with { Name = label, AutomaticOpposingLanes = true, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
+                : approach with { Name = label, AutomaticOpposingLanes = true, RightTiming = null, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
         var mainTimings = geometry.Phases.Zip(current.Stages).Where(pair => pair.First.BranchOnly == SignalThroughRoutes.None && !pair.First.RightOnly)
             .GroupBy(pair => geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction).ToDictionary(group => group.Key, group => group.First().Second);
         var stages = plan.Stages.Select(stage => mainTimings.TryGetValue(stage.Permissions[0].Direction, out var old)
@@ -775,7 +776,7 @@ internal sealed partial class SignalWindow
             TryTime(row, 4, out var red) && red >= 0 && (Cell(row, 9) != FiveProtectedMode || FiveProtectedTurns(row).Count > 0);
         return new($"{index + 1}현시", (graphics, box) =>
             DrawPhaseCardDiagram(graphics, box, row.Index, five: true,
-                (canvas, vehicleBox) => DrawFivePhaseArrows(canvas, vehicleBox, row)), valid);
+                (canvas, vehicleBox) => DrawFivePhaseArrows(canvas, vehicleBox, row)), valid, IsUnenteredPhase(row, 2, 3));
     }
 
     private static string FormatWindowTimes(SignalBranchWindow? first, IReadOnlyList<SignalBranchWindow>? additional,
