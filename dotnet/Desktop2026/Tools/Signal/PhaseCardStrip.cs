@@ -592,7 +592,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 using var outline = Rounded(new RectangleF(1, 1, Width - 3, Height - 3), LogicalToDeviceUnits(10));
                 graphics.DrawPath(accent, outline);
             }
-            foreach (var caption in captions) caption.BackColor = fill;
+            // The button and native combo paint their rounded corners over the parent background.
+            if (BackColor != fill) BackColor = fill;
             var ink = contrast ? SystemColors.WindowText : Color.FromArgb(0x1B, 0x24, 0x30);
             using var bold = new Font(Font, FontStyle.Bold);
             var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;

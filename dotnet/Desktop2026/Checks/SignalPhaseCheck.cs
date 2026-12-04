@@ -1364,7 +1364,7 @@ internal static class SignalPhaseCheck
         finally { plan.SelectedTrafficMovement = movement; }
         using var bitmap = new Bitmap(plan.Width, plan.Height);
         plan.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
-        var ink = (DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight).ToArgb();
+        var ink = (DesktopTheme.CustomColors ? SignalPlanSketch.TrafficGuideInk : SystemColors.Highlight).ToArgb();
         var pixels = 0;
         for (var y = 0; y < bitmap.Height; y++)
             for (var x = 0; x < bitmap.Width; x++)

@@ -58,6 +58,16 @@ internal sealed partial class SignalWindow
     // Phase cards with their times (user requests 2026-11-30): each card carries its green, yellow, all-red and
     // minimum green; "+" adds a phase, right-click or the bin removes one, dragging reorders. The drop-down of
     // the phase to edit is gone from the page (cards select the phase); it stays as a hidden mirror of the selection.
+    private static RoundedGroupBox PhaseSection(DockStyle dock) => new()
+    {
+        Dock = dock,
+        AutoSize = dock == DockStyle.Top,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window,
+        Padding = new Padding(10, 8, 10, 3),
+        Margin = Padding.Empty,
+    };
+
     private Control BuildPhaseHeader()
     {
         phasePicker.SelectedIndexChanged += (_, _) =>

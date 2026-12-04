@@ -43,6 +43,7 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, bool>? HasCrosswalk { get; set; }
     internal Func<SignalDirection, bool>? PedestrianGreenPreview { get; set; }
     internal static readonly Color ThroughGuideInk = Color.FromArgb(62, 209, 123);
+    internal static readonly Color TrafficGuideInk = Color.FromArgb(255, 230, 78);
     internal static readonly Color PedestrianGuideInk = Color.FromArgb(248, 83, 192);
     internal static readonly Color PedestrianGuideOutline = Color.FromArgb(84, 28, 72);
     internal event Action<SignalDirection>? CrosswalkEditRequested;
@@ -478,8 +479,8 @@ internal sealed class SignalPlanSketch : Control
         var inSlipLane = slipLanes.Values.Any(lane => lane.Curve == curve);
         var width = Math.Max(inSlipLane ? 1.2f : DesktopTheme.Px(this, 3), laneWidth * .23f);
         var border = inSlipLane ? Math.Max(1, laneWidth * .12f) : DesktopTheme.Px(this, 2);
-        var edge = DesktopTheme.CustomColors ? Color.White : SystemColors.Window;
-        var ink = DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight;
+        var edge = DesktopTheme.CustomColors ? Color.FromArgb(47, 38, 18) : SystemColors.Window;
+        var ink = DesktopTheme.CustomColors ? TrafficGuideInk : SystemColors.Highlight;
         using var outline = new Pen(edge, width + border) { StartCap = LineCap.Round };
         using var arrow = new Pen(ink, width) { StartCap = LineCap.Round };
         graphics.DrawBeziers(outline, curve);

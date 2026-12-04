@@ -259,7 +259,7 @@ internal static class NativeChrome
                     var border = combo.Focused || combo.DroppedDown ? DesktopTheme.Accent : DesktopTheme.InputBorder;
                     DesktopTheme.Round(graphics, field, DesktopTheme.Px(combo, DesktopTheme.Radius), fill, border);
                 }
-                var inset = DesktopTheme.Px(combo, framed ? 2 : 8);
+                var inset = DesktopTheme.Px(combo, framed ? 2 : combo.Width < DesktopTheme.Px(combo, 56) ? 4 : 8);
                 var textRight = button.Width > 0 ? button.Left : combo.Width - DesktopTheme.Px(combo, 20);
                 // A clipped native combo's outer height and button rectangle can differ from the painted field.
                 var fieldBounds = ReferenceField.FramedComboBounds(combo) ?? new Rectangle(0, 0, combo.Width, combo.Height);

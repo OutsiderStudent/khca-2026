@@ -430,7 +430,12 @@ internal sealed partial class SignalWindow
         fivePhases.Dock = DockStyle.Top;
         fivePhases.Height = 245;
         var phasePageContent = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(8) };
-        phasePageContent.Controls.AddRange([fivePhases, fiveCycle, movements, fiveCardRow]);
+        var timingSection = PhaseSection(DockStyle.Top);
+        timingSection.Controls.Add(fiveCardRow);
+        var movementSection = PhaseSection(DockStyle.Top);
+        movementSection.Controls.AddRange([fivePhases, fiveCycle, movements]);
+        var gap = new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(phasePageContent, 10) };
+        phasePageContent.Controls.AddRange([movementSection, gap, timingSection]);
         sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { phasePageContent } });
         fiveOd = InputGrid("출발 접근로", "진출 갈래", "이동류", "승용차 (대/시)", "중차량 (대/시)");
         fiveOd.Columns[1].ReadOnly = true;
