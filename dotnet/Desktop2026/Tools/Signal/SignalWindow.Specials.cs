@@ -10,7 +10,7 @@ internal sealed partial class SignalWindow
 
     private static readonly Special[] Specials =
     [
-        new("보행녹색 시작·지속시간 (우회전·유턴)", "우회전·유턴 분석에 조사한 보행신호 시간을 사용할 때 켜세요. 보행녹색의 시작 시각과 지속시간을 입력합니다. 끄면 횡단보도 길이와 보행속도로 시간을 추정합니다.",
+        new("보행녹색 시작·지속시간 (우회전·유턴)", "우회전·유턴 분석에 조사한 보행신호 시간을 사용할 때 켜세요. 보행녹색의 시작 시각과 지속시간을 입력합니다. 끄면 횡단보도 길이와 보행속도로 추정하고, 현시 카드에서 지정한 조사값을 사용합니다.",
             ["우회전 보행녹색 시작 (초)", "우회전 보행녹색 지속시간 (초)", "유턴 보행녹색 시작 (초)", "유턴 보행녹색 지속시간 (초)"], _ => false),
         new("우회전 전용신호·적색 우회전 금지", "전용신호가 있거나 적색 우회전을 금지할 때 켜세요. 전용신호는 해당 현시에 ‘우’를 지정합니다.",
             ["우회전 운영", RightSignalGreenLabel, "우회전 통행 방법"], a => a.DedicatedRightSignal || a.ProhibitRightOnRed),
@@ -45,11 +45,13 @@ internal sealed partial class SignalWindow
                 if (specialChecks.TryGetValue(special.Input, out var check))
                     // The pedestrian greens of a file or example are its own; a new analysis takes them from the phases.
                     check.Checked = !blank && (special == Specials[0]
-                        ? input.Approaches.Any(a => a.RightTiming is { PedestrianGreenDuration: > 0 } && !a.DedicatedRightSignal || a.UTurnTiming is not null)
+                        ? !input.AutomaticPedestrianGreen && input.Approaches.Any(a => a.RightTiming is { PedestrianGreenDuration: > 0 } && !a.DedicatedRightSignal || a.UTurnTiming is not null)
                         : input.Approaches.Any(special.Used));
         }
         finally { settingSpecials = false; }
         RefreshSpecialFields();
+        if (fiveLegTemplate is null) phaseCards.RefreshCards();
+        else fiveCards?.RefreshCards();
     }
 
     private void SpecialToggled(Special special, CheckBox check)
@@ -66,8 +68,12 @@ internal sealed partial class SignalWindow
         // Unchecking the pedestrian greens recomputes them from the crosswalks.
         if (!check.Checked && special == Specials[0])
         {
-            if (fiveLegTemplate is null) Changed();
-            else EstimateFiveCrossingGreens();
+            Changed();
+        }
+        if (special == Specials[0])
+        {
+            phaseCards.RefreshCards();
+            fiveCards?.RefreshCards();
         }
         SetStatus(check.Checked ? $"{special.Input} 입력을 켰습니다." : $"{special.Input} 입력을 껐습니다.");
     }

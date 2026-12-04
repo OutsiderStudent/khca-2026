@@ -41,6 +41,10 @@ internal sealed class SignalPlanSketch : Control
     // Crosswalk across a leg (user request 2026-12-01): drawn where its length is above 0; edited from the leg's menu.
     internal Func<SignalDirection, double>? Crosswalk { get; set; }
     internal Func<SignalDirection, bool>? HasCrosswalk { get; set; }
+    internal Func<SignalDirection, bool>? PedestrianGreenPreview { get; set; }
+    internal static readonly Color ThroughGuideInk = Color.FromArgb(62, 209, 123);
+    internal static readonly Color PedestrianGuideInk = Color.FromArgb(248, 83, 192);
+    internal static readonly Color PedestrianGuideOutline = Color.FromArgb(84, 28, 72);
     internal event Action<SignalDirection>? CrosswalkEditRequested;
     internal static string DiagonalLabel(int clock) => clock switch { 2 => "SWB", 4 => "NWB", 8 => "NEB", _ => "SEB" };
     private PointF planCenter;
@@ -410,7 +414,7 @@ internal sealed class SignalPlanSketch : Control
     private void DrawGuidePaths(Graphics graphics, PointF[] outward,
         IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes)
     {
-        var paths = new List<(int Source, PointF[] Curve, PathKind Kind)>();
+        var paths = new List<(int Source, PointF[] Curve, PathKind Kind, SignalTurn Turn)>();
         for (var i = 0; i < legs.Length; i++)
         {
             var leg = legs[i];
@@ -427,12 +431,12 @@ internal sealed class SignalPlanSketch : Control
                 var permissive = turn == SignalTurn.Left && permissiveLeft?.Invoke(leg.Direction) == true ||
                     turn == SignalTurn.Right && !dedicated;
                 if (GuideCurve(i, turn, outward, slipLanes) is { } curve)
-                    paths.Add((i, curve, permissive ? PathKind.Permissive : PathKind.Protected));
+                    paths.Add((i, curve, permissive ? PathKind.Permissive : PathKind.Protected, turn));
             }
             if (BranchGuidePaths is { } branches)
                 foreach (var (lane, exit) in branches(leg.Direction))
                     if (GuideCurve(i, SignalTurn.Through, outward, slipLanes, lane, exit) is { } curve)
-                        paths.Add((i, curve, PathKind.Protected));
+                        paths.Add((i, curve, PathKind.Protected, SignalTurn.Through));
         }
         var flattened = paths.Select(path => Flatten(path.Curve)).ToArray();
         for (var a = 0; a < paths.Count; a++)
@@ -447,12 +451,13 @@ internal sealed class SignalPlanSketch : Control
             }
         }
         var width = Math.Max(1.6f, legs[0].Arm.LaneWidth * 0.16f);
-        foreach (var (_, curve, kind) in paths.OrderBy(path => path.Kind == PathKind.Conflict))
+        foreach (var (_, curve, kind, turn) in paths.OrderBy(path => path.Kind == PathKind.Conflict))
         {
             var color = kind switch
             {
                 PathKind.Conflict => Color.FromArgb(0xD6, 0x2C, 0x3A),
                 PathKind.Permissive => Color.FromArgb(0xF0, 0x9A, 0x1A),
+                _ when turn == SignalTurn.Through => ThroughGuideInk,
                 _ => Color.FromArgb(0x2F, 0x7B, 0xE0),
             };
             using var cap = new AdjustableArrowCap(3.2f, 3.6f);
@@ -743,6 +748,22 @@ internal sealed class SignalPlanSketch : Control
             var right = arm.OutboundWidth;
             for (var x = left + bar * 0.5f; x + bar <= right; x += bar * 2)
                 graphics.FillRectangle(zebra, x, near - band * 0.95f, bar, band * 0.85f);
+            if (PedestrianGreenPreview?.Invoke(leg.Direction) == true)
+            {
+                // The casing stays visible on the white zebra stripes while the pink core stands out on asphalt.
+                var ink = DesktopTheme.CustomColors ? PedestrianGuideInk : SystemColors.Highlight;
+                var casingColor = DesktopTheme.CustomColors ? PedestrianGuideOutline : SystemColors.WindowText;
+                var stroke = Math.Max(2.5f, arm.LaneWidth * .38f);
+                var dash = Math.Max(5, arm.LaneWidth * .75f);
+                var gap = Math.Max(4, arm.LaneWidth * .40f);
+                using var casing = Dash(casingColor, stroke + Math.Max(2, arm.LaneWidth * .20f));
+                using var pedestrian = Dash(ink, stroke);
+                var y = near - band * .5f;
+                graphics.DrawLine(casing, left, y, right, y);
+                graphics.DrawLine(pedestrian, left, y, right, y);
+
+                Pen Dash(Color color, float width) => new(color, width) { DashPattern = [dash / width, gap / width] };
+            }
         }
         graphics.Restore(state);
     }

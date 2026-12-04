@@ -129,16 +129,18 @@ internal sealed class AnalysisPresentation
 internal sealed class ResultSidebar : Panel
 {
     private readonly TableLayoutPanel body = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-    private readonly Label title = new() { Dock = DockStyle.Top, AutoSize = true, Text = "분석 결과" };
+    private readonly Label title = new() { Anchor = AnchorStyles.Left, AutoSize = true, Text = "분석 결과" };
     private readonly Label status = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly LosBadge badge = new();
     private readonly FlowLayoutPanel grades = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
     private readonly TableLayoutPanel metrics = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-    private readonly RoundedButton export = new() { Text = "분석지 내보내기", AutoSize = true };
+    private readonly RoundedButton export = new() { Text = "분석지 내보내기", AutoSize = true, Anchor = AnchorStyles.Right, Visible = false };
     // One card per open analysis of the tool, in tab order (user decision 2026-12-01), then the files of a batch run.
     private readonly FlowLayoutPanel list = new() { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
     private string listSignature = "";
     private bool hasGradeState;
+    private static int ScrollbarGutter => SystemInformation.VerticalScrollBarWidth;
+    private int ResultCardWidth => Math.Max(DesktopTheme.Px(this, 180), ClientSize.Width - Padding.Horizontal - ScrollbarGutter);
     internal sealed record Entry(object Key, string Title, string? Grade, (string Label, string Value)[] Metrics, bool Active, bool Batch = false);
     internal Func<IReadOnlyList<Entry>>? Source { get; set; }
     internal event Action<object>? EntryClicked;
@@ -157,12 +159,21 @@ internal sealed class ResultSidebar : Panel
         Padding = new Padding(20);
         headingFont = new Font(Font, FontStyle.Bold);
         title.Font = headingFont;
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 1,
+            Margin = new Padding(0, 0, ScrollbarGutter, 0),
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        export.Margin = new Padding(8, 0, 0, 0);
+        header.Controls.Add(title, 0, 0);
+        header.Controls.Add(export, 1, 0);
         status.Margin = new Padding(0, 7, 0, 13);
-        export.Margin = new Padding(0, 13, 0, 0);
         export.Click += (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty);
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-        foreach (var control in new Control[] { title, status, list, badge, grades, metrics, export }) body.Controls.Add(control);
+        foreach (var control in new Control[] { header, status, list, badge, grades, metrics }) body.Controls.Add(control);
         list.Margin = new Padding(0, 0, 0, 6);
         Controls.Add(body);
         motion = new MotionClock(Animate);
@@ -181,6 +192,7 @@ internal sealed class ResultSidebar : Panel
         var inset = DesktopTheme.Px(this, 20);
         var offset = (int)(DesktopTheme.Px(this, 32) * (1 - motion.At(500, 150, MotionClock.Sheet)));
         Padding = new Padding(inset + offset, inset, inset, inset);
+        ResizeCards();
     }
 
     internal void Update(AnalysisPresentation state, bool resultsTab, bool canExport)
@@ -239,7 +251,7 @@ internal sealed class ResultSidebar : Panel
         listSignature = signature;
         body.SuspendLayout();
         foreach (Control old in list.Controls.Cast<Control>().ToArray()) old.Dispose();
-        var width = Math.Max(DesktopTheme.Px(this, 180), ClientSize.Width - Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
+        var width = ResultCardWidth;
         var batchHeading = false;
         foreach (var entry in entries)
         {
@@ -259,8 +271,13 @@ internal sealed class ResultSidebar : Panel
     protected override void OnClientSizeChanged(EventArgs e)
     {
         base.OnClientSizeChanged(e);
-        var width = Math.Max(DesktopTheme.Px(this, 180), ClientSize.Width - Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
-        foreach (Control card in list.Controls) if (card is ResultCard) card.Width = width;
+        ResizeCards();
+    }
+
+    private void ResizeCards()
+    {
+        var width = ResultCardWidth;
+        foreach (var card in list.Controls.OfType<ResultCard>()) card.Width = width;
     }
 
     // Every document card shows traffic volume, delay, and level of service when available.

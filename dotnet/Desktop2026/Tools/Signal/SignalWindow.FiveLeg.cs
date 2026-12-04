@@ -172,6 +172,7 @@ internal sealed partial class SignalWindow
                 a.CrosswalkMetres > 0 ? F(a.CrosswalkMetres) : "")];
             road.Tag = leg.Id;
             road.Cells[FiveCrosswalkColumn].Tag = a.CrosswalkSignalized;
+            LoadSurveyedCrosswalk(road, a.SurveyedCrosswalkTiming);
             fiveVolumes.Rows[fiveVolumes.Rows.Add(LegLabel(leg.Id), a.Left.Cars, a.Left.Heavy, a.Through.Cars, a.Through.Heavy,
                 a.Right.Cars, a.Right.Heavy, a.BranchDemand is not null,
                 a.BranchDemand?.Left.Cars ?? 0, a.BranchDemand?.Left.Heavy ?? 0,
@@ -330,6 +331,9 @@ internal sealed partial class SignalWindow
                     ? FiveMainLaneTurns(lane) : turns,
                 GuideDestination = (direction, turn) => fivePhaseDestinations.TryGetValue((direction, turn), out var exit) ? exit : null };
         ConfigureFiveExitLanes(fivePhaseSketch);
+        fivePhaseSketch.Crosswalk = FiveCrosswalk;
+        fivePhaseSketch.HasCrosswalk = HasFiveCrosswalk;
+        fivePhaseSketch.PedestrianGreenPreview = direction => IsPedestrianGreen(direction, true);
         fiveCycle = Note("");
         fiveCycle.Dock = DockStyle.Top;
         fivePhases.CurrentCellChanged += (_, _) => { if (!loading) RefreshFiveLegViews(); };
@@ -384,6 +388,7 @@ internal sealed partial class SignalWindow
                 if (Convert.ToString(cell.Value) != text) cell.Value = text;
             }, minimumGreen: false) { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
         fiveCards.Dock = DockStyle.Fill;
+        fiveCards.ReadPedestrianGreens = () => PhasePedestrianGreens(true);
         var fiveCardRow = fiveCards.CreatePanel();
         fiveCardRow.Dock = DockStyle.Top;
         fiveCardRow.Controls.Add(fivePicker);
@@ -728,8 +733,8 @@ internal sealed partial class SignalWindow
         foreach (DataGridViewRow row in fivePhases.Rows)
             for (var column = 2; column <= 4; column++)
                 if (TryTime(row, column, out var time) && time >= 0) seconds += time;
-        refreshFiveBoard?.Invoke();
         EstimateFiveCrossingGreens();
+        refreshFiveBoard?.Invoke();
         fiveCycle.Text = $"분기 시작은 본 현시의 녹색 시작을 기준으로 입력하세요. 구간이 여러 개면 시작과 녹색시간을 각각 /로 구분하세요.\n분기 전용 현시가 있으면 본 현시의 분기 녹색은 입력한 경우에만 사용합니다. 현시 변경 후 보행녹색을 확인하세요.";
         if (fivePhases.CurrentRow is { } selectedPhase && FiveBranchOnly(selectedPhase) != SignalThroughRoutes.None)
         {
@@ -983,6 +988,7 @@ internal sealed partial class SignalWindow
                 Lanes = laneInput, Left = Demand(1, 12), Through = Demand(3, 13), Right = Demand(5, 14),
                 BranchDemand = analyzeBranches ? new(branchLeft, branchRight) : null,
                 CrosswalkMetres = crosswalk, CrosswalkSignalized = crosswalkSignalized,
+                SurveyedCrosswalkTiming = ReadSurveyedCrosswalk(row),
             };
         }).ToArray();
         var assigned = fivePhases.Rows.Cast<DataGridViewRow>().Select(row => legs.SingleOrDefault(leg => LegLabel(leg.Id) == Cell(row, 1))
@@ -1059,7 +1065,7 @@ internal sealed partial class SignalWindow
                     ? [new(direction, SignalTurn.Left | SignalTurn.Through | (mainRight ? SignalTurn.Right : SignalTurn.None))] : [],
             };
         }).ToArray();
-        return ReadBasic() with { Approaches = approaches, Stages = stages, FiveLegGeometry = geometry with
+        return ReadBasic(approaches) with { Stages = stages, FiveLegGeometry = geometry with
             { Legs = legs, Branches = branches, Phases = phases, Movements = movements, GuidePaths = fiveGuidePaths } };
     }
 }
