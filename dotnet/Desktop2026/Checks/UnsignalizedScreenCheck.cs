@@ -188,6 +188,10 @@ internal static class UnsignalizedScreenCheck
                 Require(toggles.Length == 2 && descriptions.Length == 2 && descriptions.All(label =>
                     label.GetPreferredSize(new Size(label.MaximumSize.Width, 0)).Height <= label.Height + 1),
                     $"{width}px 창에서 특수 입력 스위치와 켜는 조건을 모두 표시");
+                var survey = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<TextBox>()
+                    .Single(box => box.AccessibleName == "조사일시");
+                Require(ReferenceField.Of(survey).Height <= DesktopTheme.Px(survey, 70),
+                    $"{width}px 창에서 조사일시 입력을 한 줄 높이로 유지");
                 Require(toggles[0].Focus() && junction.SelectNextControl(toggles[0], true, true, true, false) &&
                     toggles[1].Focused, $"{width}px 창에서 Tab으로 두 특수 입력 스위치 사이 이동");
                 scroll.AutoScrollPosition = Point.Empty;
