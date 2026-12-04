@@ -9,6 +9,7 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
 {
     internal bool SignalReport { get; init; }
     internal bool SignalPrintLayout { get; init; }
+    internal bool CompactPdfTables { get; init; }
     internal string? Timestamp { get; init; }
     internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).

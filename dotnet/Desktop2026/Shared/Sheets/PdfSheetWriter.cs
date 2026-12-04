@@ -112,6 +112,7 @@ internal sealed class SheetFonts : IDisposable
     internal SheetFonts(AnalysisSheet sheet)
     {
         SignalReport = sheet.SignalReport;
+        CompactTables = sheet.CompactPdfTables;
         var family = Program.UiFontFamily ?? FontFamily.GenericSansSerif;
         Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
@@ -129,6 +130,9 @@ internal sealed class SheetFonts : IDisposable
     }
 
     internal bool SignalReport { get; }
+    private bool CompactTables { get; }
+    internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : 15;
+    internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
     internal float Scale { get; }
     internal float SideMargin => SignalReport ? 42.52f : SheetPages.Left;
     internal float TableWidth { get; }
@@ -243,7 +247,7 @@ internal static class SheetPages
                     Add(new TextItem(y, resultHeight, result.Text, TextKind.Result, titleLeft, fonts.SignalReport ? fonts.TableWidth : width));
                     break;
                 case SheetFields fields:
-                    var fieldsHeight = (fonts.SignalReport ? 18 * fonts.Scale : 14f) * ((fields.Items.Count + 1) / 2) + 4;
+                    var fieldsHeight = fonts.FieldRowHeight * ((fields.Items.Count + 1) / 2) + 4;
                     if (!Fits(fieldsHeight)) NewPage();
                     Add(new FieldsItem(y, fieldsHeight, fields, fonts.SignalReport ? fonts.TableLeft : margin,
                         fonts.SignalReport ? fonts.TableWidth : width));
@@ -310,7 +314,7 @@ internal static class SheetPages
 
     private static float[] RowHeights(SheetTable table, Graphics g, SheetFonts fonts, float[] columnX)
     {
-        var heights = Enumerable.Repeat(fonts.SignalReport ? 18 * fonts.Scale : 15f, table.RowCount).ToArray();
+        var heights = Enumerable.Repeat(fonts.TableRowHeight, table.RowCount).ToArray();
         foreach (var cell in table.Placed.OrderBy(cell => cell.RowSpan))
         {
             var text = cell.Cell.Text;
@@ -320,7 +324,7 @@ internal static class SheetPages
             var measured = (KeepTogether(cell.Cell) ? g.MeasureString(text, font).Height
                 : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + (fonts.SignalReport ? 2 : 5);
             if (fonts.SignalReport)
-                measured = Math.Max(measured, (18 + 13.5f * text.Count(character => character == '\n')) * fonts.Scale);
+                measured = Math.Max(measured, fonts.TableRowHeight + 13.5f * text.Count(character => character == '\n') * fonts.Scale);
             var available = 0f;
             for (var row = cell.Row; row < cell.Row + cell.RowSpan; row++) available += heights[row];
             if (measured > available) heights[cell.Row + cell.RowSpan - 1] += measured - available;
@@ -368,7 +372,7 @@ internal static class SheetPages
             for (var i = 0; i < Fields.Items.Count; i++)
             {
                 var x = X + (i % 2) * Width / 2;
-                var rowHeight = fonts.SignalReport ? 18 * fonts.Scale : 14;
+                var rowHeight = fonts.FieldRowHeight;
                 var y = Y + (i / 2) * rowHeight;
                 var labelWidth = fonts.SignalReport ? 58 * fonts.Scale : 80;
                 canvas.Text(Fields.Items[i].Label, fonts.Bold, Ink, new(x, y, labelWidth, rowHeight), fit: true);

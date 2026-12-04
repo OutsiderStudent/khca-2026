@@ -50,6 +50,7 @@ internal static class UnsignalizedAnalysisSheet
             $"한국도로용량편람 2026 · {Program.ProductName}   ·   {input.Name}   ·   분석 일시 {timestamp}", blocks)
         {
             SignalReport = true,
+            CompactPdfTables = true,
             Timestamp = timestamp,
             ColumnWidths = stop ? [16.7, 12.8, 12.8, 14.8, 13.7, 24.7] : [12.7, 11.4, 9.4, 11.4, 13.7, 23.7],
         };
