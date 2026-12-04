@@ -151,6 +151,7 @@ internal static class Program
             return;
         }
         ProjectFileAssociations.Register();
+        using (var intro = new StartupSplash()) intro.ShowDialog();
         using var windows = new AnalysisWindows();
         windows.Start(args.FirstOrDefault());
         Application.Run(windows);

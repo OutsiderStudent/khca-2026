@@ -973,7 +973,7 @@ internal sealed class SignalPlanSketch : Control
         {
             if (MissingApproachRestoreRequested is { } restore && legs.All(leg => leg.Direction != adding))
                 restore(adding);
-            else if (legs.FirstOrDefault(leg => leg.Direction == adding)?.Lanes.Length is not >= 8)
+            else
                 LaneAddRequested?.Invoke(adding);
             return;
         }
