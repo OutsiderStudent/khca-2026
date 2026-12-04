@@ -100,7 +100,9 @@ internal sealed partial class SignalWindow
     {
         if (index < 0 || index >= windows.Length) return false;
         var row = five ? FiveRoadRow(direction) : rightTraffic.Rows[(int)direction];
-        if (row is null || row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn].Tag is false ||
+        if (row is null) return false;
+        var crossing = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
+        if (!CrosswalkEnabled(crossing) || crossing.Tag is false ||
             CurrentCrosswalkTiming(row) is not { } timing || timing.Start >= windows[^1].End) return false;
         var (start, green, _) = windows[index];
         var end = timing.Start + timing.Duration;
