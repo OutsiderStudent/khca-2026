@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 
 internal sealed partial class UnsignalizedWindow
 {
-    private readonly TabControl approachTabs = new() { Dock = DockStyle.Top, Height = 35, AccessibleName = "교통량 입력 접근로" };
+    private readonly TabControl approachTabs = new() { Dock = DockStyle.Top, AccessibleName = "교통량 입력 접근로" };
     private readonly LaneRoadStrip approachStrip = new(showLaneInputs: false);
     private readonly DataGridView approachVolumes = Grid(readOnly: false);
     private LaneCountEditor approachLaneCount = null!;
@@ -64,6 +64,7 @@ internal sealed partial class UnsignalizedWindow
         stack.AutoSize = true;
         stack.Padding = new Padding(8, 0, 8, 10);
         stack.Controls.AddRange([approachTabs, cards]);
+        TabHeader.FitToContent(approachTabs);
         return stack;
 
         void Step(int delta)

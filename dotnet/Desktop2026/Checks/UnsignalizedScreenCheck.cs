@@ -213,6 +213,28 @@ internal static class UnsignalizedScreenCheck
                 Save(workspace, folder, $"unsignalized-plan-editing-{width}");
             }
 
+            var approachTabs = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<TabControl>()
+                .Single(tab => tab.AccessibleName == "교통량 입력 접근로");
+            var laneCard = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<RoundedGroupBox>()
+                .Single(card => card.Text == "차로 구성");
+            var normalItemSize = approachTabs.ItemSize;
+            foreach (var state in new[] { FormWindowState.Normal, FormWindowState.Maximized })
+            {
+                workspace.WindowState = state;
+                foreach (var scale in new[] { 1.0, 1.25, 1.5 })
+                {
+                    var height = (int)Math.Round(normalItemSize.Height * scale);
+                    approachTabs.ItemSize = new Size(normalItemSize.Width, height);
+                    approachTabs.PerformLayout();
+                    Application.DoEvents();
+                    var tabBottom = Enumerable.Range(0, approachTabs.TabCount).Max(i => approachTabs.GetTabRect(i).Bottom);
+                    Require(tabBottom <= approachTabs.ClientSize.Height &&
+                        approachTabs.PointToScreen(new Point(0, tabBottom)).Y <= laneCard.PointToScreen(Point.Empty).Y,
+                        $"{state} 창에서 {scale:P0} 모의 탭 높이의 접근로 탭과 차로 구성 카드가 겹치지 않음");
+                }
+            }
+            approachTabs.ItemSize = normalItemSize;
+            workspace.WindowState = FormWindowState.Normal;
             junction.Close();
             Application.DoEvents();
             Require(DesktopTheme.Descendants(workspace).OfType<Label>().Any(label =>

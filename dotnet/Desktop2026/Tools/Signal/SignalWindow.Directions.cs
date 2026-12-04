@@ -191,23 +191,12 @@ internal sealed partial class SignalWindow
         var editorHost = new DirectionEditorHost(tabs) { Dock = DockStyle.Fill, Padding = new Padding(6), TabIndex = 1, Controls = { editor } };
         tabs.TabIndex = 0;
         tabs.Dock = DockStyle.Top;
-        tabs.Height = DesktopTheme.Px(tabs, 36);
         var view = new Panel { Dock = DockStyle.Fill, Controls = { editorHost, tabs } };
-        void FitHeader()
-        {
-            if (!tabs.IsHandleCreated) return;
-            var rowHeight = tabs.TabCount == 0 ? DesktopTheme.Px(tabs, 36) :
-                Math.Max(tabs.DisplayRectangle.Top, tabs.GetTabRect(0).Bottom);
-            if (rowHeight > 0 && tabs.Height != rowHeight) tabs.Height = rowHeight;
-            editorHost.Visible = tabs.TabCount > 0;
-        }
-        tabs.Resize += (_, _) => FitHeader();
-        tabs.VisibleChanged += (_, _) => FitHeader();
-        tabs.SelectedIndexChanged += (_, _) => FitHeader();
-        tabs.ControlAdded += (_, _) => FitHeader();
-        tabs.ControlRemoved += (_, _) => FitHeader();
-        tabs.HandleCreated += (_, _) => tabs.BeginInvoke(FitHeader);
-        tabs.DpiChangedAfterParent += (_, _) => FitHeader();
+        TabHeader.FitToContent(tabs);
+        void SetEditorVisibility() => editorHost.Visible = tabs.TabCount > 0;
+        tabs.ControlAdded += (_, _) => SetEditorVisibility();
+        tabs.ControlRemoved += (_, _) => SetEditorVisibility();
+        SetEditorVisibility();
         return view;
     }
 
