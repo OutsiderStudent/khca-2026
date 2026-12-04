@@ -36,10 +36,9 @@ internal static class UnsignalizedScreenCheck
             var examples = toolbar.Items.OfType<ToolStripDropDownButton>().Single(item => item.Text == "편람 예제");
             var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
             var traffic = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<DataGridView>().Single(grid => grid.Columns.Contains("direction"));
-            Require(messages.Count == 1 && messages[0].Text.Contains("완성 및 검증이 끝나지 않았습니다.", StringComparison.Ordinal),
-                "비신호교차로를 열면 검증 안내 표시");
-            Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로(검증 전)",
-                "탐색 목록에는 검증 전 표시");
+            Require(messages.Count == 0, "비신호교차로를 검증 안내 없이 열기");
+            Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로",
+                "탐색 목록에 비신호교차로 표시");
             Require(!MotionClock.Enabled, "화면 전환 모션 꺼짐");
             var newDate = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<SurveyDateEditor>().Single();
             Require(newDate.TryGetDate(out var today) && today == DateOnly.FromDateTime(DateTime.Today), "새 분석의 조사일자는 오늘 날짜");
