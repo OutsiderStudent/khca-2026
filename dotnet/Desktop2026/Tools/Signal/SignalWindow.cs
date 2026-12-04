@@ -363,66 +363,14 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         walkingSpeed.AccessibleDescription = "보행녹색 추정에 사용합니다. 7초에 횡단보도 길이를 보행속도로 나눈 시간을 더합니다.";
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
-        // Each special input uses one centred switch row. The switch state also gates editing in the other tabs.
-        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 2, 8, 2) };
-        guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var rowBackground = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Control;
-        var descriptions = new List<Label>();
-        var rowChecks = new List<CheckBox>();
-        var switchFont = new Font(Font, FontStyle.Bold);
-        guide.Disposed += (_, _) => switchFont.Dispose();
-        foreach (var special in Specials)
+        var specialRows = Specials.Select(special =>
         {
-            var check = new ToggleSwitch
-            {
-                Text = special.Input, AutoSize = true, Font = switchFont, Tag = special.Input, Anchor = AnchorStyles.Left,
-                Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8)), BackColor = rowBackground,
-            };
-            specialChecks[special.Input] = check;
-            rowChecks.Add(check);
-            guide.Controls.Add(check);
-            var description = new Label
-            {
-                Text = special.When, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), BackColor = rowBackground,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(0, DesktopTheme.Px(guide, 8), 0, DesktopTheme.Px(guide, 8)),
-            };
-            description.Click += (_, _) => check.Checked = !check.Checked;
-            descriptions.Add(description);
-            guide.Controls.Add(description);
-            check.CheckedChanged += (_, _) =>
-            {
-                SpecialToggled(special, check);
-                check.BackColor = description.BackColor = check.Checked
-                    ? DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.ControlLight
-                    : rowBackground;
-                guide.Invalidate();
-            };
-        }
-        guide.CellPaint += (_, e) =>
-        {
-            if (e.Row >= rowChecks.Count) return;
-            if (rowChecks[e.Row].Checked)
-                using (var tint = new SolidBrush(rowChecks[e.Row].BackColor)) e.Graphics.FillRectangle(tint, e.CellBounds);
-            using var line = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.ControlDark);
-            e.Graphics.DrawLine(line, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
-        };
-        // The descriptions wrap at the width their column really has. A fixed wrap width wider than the column made
-        // the text wrap again inside a label sized for fewer lines, cutting off its last line (user report 2026-12-01).
-        var wrapping = false;
-        void FitDescriptions()
-        {
-            if (wrapping || guide.GetColumnWidths() is not { Length: 2 } widths) return;
-            var width = Math.Max(DesktopTheme.Px(guide, 100), widths[1] - 2);
-            if (descriptions.All(label => label.MaximumSize.Width == width)) return;
-            wrapping = true;
-            try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
-            finally { wrapping = false; }
-        }
-        guide.SizeChanged += (_, _) => FitDescriptions();
-        guide.Layout += (_, _) => FitDescriptions();
-        panel.Controls.Add(new RoundedGroupBox { Text = "특수 입력", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } });
+            var toggle = new ToggleSwitch { Text = special.Input, Tag = special.Input };
+            specialChecks[special.Input] = toggle;
+            toggle.CheckedChanged += (_, _) => SpecialToggled(special, toggle);
+            return (toggle, special.When);
+        }).ToArray();
+        panel.Controls.Add(SpecialInputCard.Build(Font, specialRows));
         // Analysis order and when the special inputs are needed (user request 2026-11-30).
         var flow = new AnalysisFlowChart(
             ("기본 정보", "분석기간 · 출발손실\n진입연장"),

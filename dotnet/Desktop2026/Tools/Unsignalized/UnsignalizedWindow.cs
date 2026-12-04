@@ -25,8 +25,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly TextBox surveyedAt = new() { PlaceholderText = "YYYY-MM-DD HH:mm" };
     private readonly TextBox hours = new() { PlaceholderText = "1.00 (기본값)" };
     private readonly ToolTip inputTips = new();
-    private readonly CheckBox majorRight = new() { Text = "주도로 우회전 전용차로", AutoSize = true };
-    private readonly CheckBox minorRight = new() { Text = "부도로 우회전 광폭·양보 조건", AutoSize = true };
+    private readonly ToggleSwitch majorRight = new() { Text = "주도로 우회전 전용차로" };
+    private readonly ToggleSwitch minorRight = new() { Text = "부도로 우회전 광폭·양보 조건" };
     private readonly TextBox majorWidth = new() { Width = 100 };
     private readonly TextBox majorShoulder = new() { Width = 100 };
     private readonly TextBox majorSpeed = new() { Width = 100 };
@@ -227,10 +227,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
         fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 3), 1, 1);
         fields.Controls.Add(new ReferenceField("조사일시", surveyedAt, 4), 0, 2);
-        fields.Controls.Add(majorRight, 0, 3);
-        fields.SetColumnSpan(majorRight, 2);
-        fields.Controls.Add(minorRight, 0, 4);
-        fields.SetColumnSpan(minorRight, 2);
         inputTips.SetToolTip(surveyedAt, "현장 조사일시를 입력하세요. 모르면 비워 둘 수 있습니다.");
         inputTips.SetToolTip(hours, "기본값은 1.00시간입니다. 공란이나 0도 운영지체 계산에 1.00시간을 적용합니다.");
         var top = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
@@ -246,6 +242,11 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         layout.Dock = DockStyle.Top;
         layout.AutoSize = true;
         layout.Controls.Add(top);
+        var specialInputs = SpecialInputCard.Build(Font,
+            (majorRight, "양방향정지에서 주도로에 우회전 전용차로가 있으면 켜세요."),
+            (minorRight, "양방향정지에서 부도로의 우회전 반경이 넓거나 우회전 차량이 정지·양보 통제를 받으면 켜세요."));
+        specialInputs.Margin = new Padding(11, 8, 11, 10);
+        layout.Controls.Add(specialInputs);
         layout.Controls.Add(trafficCaption);
         layout.Controls.Add(BuildApproachEditor());
         layout.Controls.Add(BuildRoadGeometry());

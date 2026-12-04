@@ -177,6 +177,20 @@ internal static class UnsignalizedScreenCheck
             foreach (var width in new[] { 1024, minimum.Width })
             {
                 workspace.Size = new Size(width, 720);
+                tabs.SelectedIndex = 0;
+                var card = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<RoundedGroupBox>().Single(group => group.Text == "특수 입력");
+                var scroll = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<ScrollableControl>()
+                    .First(container => container.AutoScroll && container.Contains(card));
+                scroll.ScrollControlIntoView(card);
+                Application.DoEvents();
+                var toggles = DesktopTheme.Descendants(card).OfType<ToggleSwitch>().ToArray();
+                var descriptions = DesktopTheme.Descendants(card).OfType<Label>().ToArray();
+                Require(toggles.Length == 2 && descriptions.Length == 2 && descriptions.All(label =>
+                    label.GetPreferredSize(new Size(label.MaximumSize.Width, 0)).Height <= label.Height + 1),
+                    $"{width}px 창에서 특수 입력 스위치와 켜는 조건을 모두 표시");
+                Require(toggles[0].Focus() && junction.SelectNextControl(toggles[0], true, true, true, false) &&
+                    toggles[1].Focused, $"{width}px 창에서 Tab으로 두 특수 입력 스위치 사이 이동");
+                scroll.AutoScrollPosition = Point.Empty;
                 CheckPlanEditing(junction, tabs, traffic, Require);
                 Save(workspace, folder, $"unsignalized-plan-editing-{width}");
             }
@@ -217,6 +231,8 @@ internal static class UnsignalizedScreenCheck
         require(!editors.Any(editor => editor.AccessibleName is "주도로" or "자동 판정 주도로"),
             "별도 주도로 입력란을 제거하고 도면에 표시");
         var hours = editors.OfType<TextBox>().Single(box => box.AccessibleName == "분석시간 (시간)");
+        var majorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "주도로 우회전 전용차로");
+        var minorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "부도로 우회전 광폭·양보 조건");
         var survey = editors.OfType<TextBox>().Single(box => box.AccessibleName == "조사일시");
         string[] roadFieldNames = ["주도로 차로폭 (m)", "주도로 길어깨 폭 (m)", "주도로 속도 (km/h)",
             "부도로 차로폭 (m)", "부도로 길어깨 폭 (m)", "부도로 속도 (km/h)"];
@@ -237,7 +253,7 @@ internal static class UnsignalizedScreenCheck
                 var model = UnsignalizedInput.Empty() with
                 {
                     Name = label, Control = mode, Missing = absent, Major = MajorAxis.NorthSouth,
-                    Hours = 0, HoursBlank = true, TwoLaneMajor = true,
+                    Hours = 0, HoursBlank = true, TwoLaneMajor = true, MajorRightTurnLane = stop,
                     Approaches = Enum.GetValues<Approach>().Select(approach => new ApproachInput(
                         LanePlan.LeftExclusive, new Traffic((int)approach % 2 == 1 ? 40 : 2),
                         new Traffic(60), new Traffic(20)) { RightmostThrough = new Traffic(100) }).ToArray(),
@@ -273,6 +289,14 @@ internal static class UnsignalizedScreenCheck
                         $"{label} 자동 판정한 주도로를 도면에 표시하고 수동 전환 비활성");
                 }
 
+                require(majorRight.Enabled == stop && minorRight.Enabled == stop &&
+                    majorRight.Checked == model.MajorRightTurnLane && !minorRight.Checked,
+                    $"{label} 특수 입력의 운영 유형별 활성 상태와 저장값");
+                if (stop)
+                {
+                    majorRight.Checked = false;
+                    minorRight.Checked = true;
+                }
                 survey.Text = "2026-11-23 08:30";
                 junction.HandleShortcut(Keys.F5);
                 require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23 08:30")),
@@ -285,11 +309,13 @@ internal static class UnsignalizedScreenCheck
                 var saved = UnsignalizedFiles.Read(path);
                 require(saved.Major == model.Major && saved.Control == mode && saved.Missing == absent &&
                     saved.Approaches.SequenceEqual(model.Approaches) && saved.HoursBlank &&
+                    !saved.MajorRightTurnLane && saved.MinorExemptRightTurn == stop &&
                     saved.KhcsGeometry == expectedGeometry && saved.SurveyedAt == new DateTime(2026, 11, 23, 8, 30, 0),
                     $"{label} 저장 시 방향·자동 판정과 수동값·공란·도로 제원 유지");
                 junction.Open(path);
                 require(name.Text == label && roadFields.Select(field => field.Text).SequenceEqual(roadValues) &&
-                        hours.Text.Length == 0 && survey.Text == "2026-11-23 08:30",
+                        hours.Text.Length == 0 && survey.Text == "2026-11-23 08:30" &&
+                        !majorRight.Checked && minorRight.Checked == stop,
                     $"{label} 프로젝트 재열기");
                 Save(workspace, folder, $"unsignalized-input-{mode}-{absent?.ToString() ?? "four"}");
             }

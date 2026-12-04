@@ -166,6 +166,14 @@ internal static class UiSnapshot
                     var inputs = DesktopTheme.Descendants(main.TabPages[0]).ToArray();
                     var grid = inputs.OfType<DataGridView>().Single(control => control.AccessibleName == "접근로별 첨두 교통량 입력표");
                     var scroll = inputs.OfType<ScrollableControl>().First(control => control.AutoScroll && control.Contains(grid));
+                    var specialInputs = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "특수 입력");
+                    var switches = DesktopTheme.Descendants(specialInputs).OfType<ToggleSwitch>().ToArray();
+                    var checkedStates = switches.Select(toggle => toggle.Checked).ToArray();
+                    foreach (var toggle in switches) toggle.Checked = true;
+                    scroll.ScrollControlIntoView(specialInputs);
+                    await Task.Delay(150);
+                    Save(workspace, folder, $"unsignalized-special-input-{size.Width}", log);
+                    for (var i = 0; i < switches.Length; i++) switches[i].Checked = checkedStates[i];
                     scroll.ScrollControlIntoView(grid);
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-approaches-editor-{size.Width}", log);
