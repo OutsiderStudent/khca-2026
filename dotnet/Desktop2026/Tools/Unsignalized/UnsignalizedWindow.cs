@@ -14,13 +14,17 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
     private static readonly Approach[] Approaches = Enum.GetValues<Approach>();
     private static readonly Turn[] Turns = Enum.GetValues<Turn>();
     private static readonly string[] LaneLabels = ["좌·직·우 공용", "좌회전 전용", "우회전 전용", "좌·직·우 전용"];
-    private static readonly string[] AxisLabels = ["남북축", "동서축"];
+    private static readonly string[] AxisLabels = ["남북축 (SB·NB)", "동서축 (WB·EB)"];
     private readonly TextBox name = new() { Dock = DockStyle.Fill, MaxLength = 300, AccessibleName = "교차로명" };
     private readonly ComboBox control = Select("양방향정지", "무통제");
-    private readonly ComboBox missing = Select("4지 · 부재 없음", "3지 · 북측 없음", "3지 · 동측 없음", "3지 · 남측 없음", "3지 · 서측 없음");
+    private readonly ComboBox missing = Select(["4지", .. Approaches.Select(arm => $"3지 · {IntersectionPlan.ApproachLabel(arm)} 없음")]);
     private readonly ComboBox axis = Select(AxisLabels);
     private readonly ComboBox laneFormat = Select("1×1", "2×1");
-    private readonly TextBox hours = new() { Width = 160, AccessibleName = "분석시간 (시간)" };
+    private readonly TextBox hours = new() { PlaceholderText = "1 (기본값)" };
+    private readonly TextBox automaticAxis = new() { ReadOnly = true, TabStop = false };
+    private ReferenceField manualAxisField = null!;
+    private ReferenceField automaticAxisField = null!;
+    private readonly ToolTip inputTips = new();
     private readonly CheckBox majorRight = new() { Text = "주도로 우회전 전용차로", AutoSize = true };
     private readonly CheckBox minorRight = new() { Text = "부도로 우회전 광폭·양보 조건", AutoSize = true };
     private readonly TextBox majorWidth = new() { Width = 100 };
@@ -48,6 +52,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
     public UnsignalizedWindow(string? startupPath, AnalysisWindows? windows = null)
     {
         this.windows = windows;
+        Disposed += (_, _) => inputTips.Dispose();
         Text = Program.ProductName;
         ClientSize = new Size(1060, 740);
         MinimumSize = new Size(860, 620);
@@ -72,10 +77,10 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
         {
             Dock = DockStyle.Fill, MinimumSize = new Size(0, 280),
             // Lanes for the 2013-style plan: lane plan per approach and the major road options.
-            LanePlanOf = approach => traffic.Rows.Count <= (int)approach ? LanePlan.Shared
+            LanePlanOf = approach => !IsStop || traffic.Rows.Count <= (int)approach ? LanePlan.Shared
                 : (LanePlan)Math.Max(0, Array.IndexOf(LaneLabels, traffic.Rows[(int)approach].Cells[1].Value as string)),
-            TwoLaneMajor = () => laneFormat.SelectedIndex == 1,
-            MajorRightTurnLane = () => majorRight.Checked,
+            TwoLaneMajor = () => IsStop && laneFormat.SelectedIndex == 1,
+            MajorRightTurnLane = () => IsStop && majorRight.Checked,
         };
         traffic.CellValueChanged += (_, e) => { if (e.ColumnIndex == 1) plan.Invalidate(); };
         laneFormat.SelectedIndexChanged += (_, _) => plan.Invalidate();
@@ -86,7 +91,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
         {
             var row = traffic.Rows[Array.IndexOf(Approaches, approach)];
             if (!row.Visible || !traffic.EndEdit()) return;
-            traffic.CurrentCell = row.Cells[2];
+            traffic.CurrentCell = row.Cells.Cast<DataGridViewCell>().First(cell => cell.Visible && !cell.ReadOnly && cell.ColumnIndex >= 2);
             traffic.Focus();
         };
         traffic.CurrentCellChanged += (_, _) => plan.Invalidate();
@@ -176,26 +181,32 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
             column.ToolTipText = "주도로 오른쪽 차로에서 관측한 직진 교통량입니다. 두 칸 모두 비우면 전체 직진의 절반을 적용합니다.";
         }
         foreach (var approach in Approaches)
-            traffic.Rows.Add(UnsignalizedAnalysis.ApproachName(approach), LaneLabels[0], 0, 0, 0, 0, 0, 0);
+            traffic.Rows.Add(IntersectionPlan.ApproachLabel(approach), LaneLabels[0], 0, 0, 0, 0, 0, 0);
 
         var fields = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true, Padding = new Padding(8) };
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        name.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        fields.Controls.Add(Caption("교차로명"), 0, 0);
-        fields.Controls.Add(name, 1, 0);
-        fields.Controls.Add(Caption("운영 유형"), 0, 1);
-        fields.Controls.Add(control, 1, 1);
-        fields.Controls.Add(Caption("접근로 수"), 0, 2);
-        fields.Controls.Add(missing, 1, 2);
-        fields.Controls.Add(Caption("주도로"), 0, 3);
-        fields.Controls.Add(axis, 1, 3);
-        fields.Controls.Add(Caption("주·부도로 편도 차로"), 0, 4);
-        fields.Controls.Add(laneFormat, 1, 4);
-        fields.Controls.Add(Caption("분석시간 (시간)"), 0, 5);
-        fields.Controls.Add(hours, 1, 5);
-        fields.Controls.Add(majorRight, 1, 6);
-        fields.Controls.Add(minorRight, 1, 7);
+        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        var nameField = new ReferenceField("교차로명", name, 0);
+        fields.Controls.Add(nameField, 0, 0);
+        fields.SetColumnSpan(nameField, 2);
+        fields.Controls.Add(new ReferenceField("운영 유형", control, 1), 0, 1);
+        fields.Controls.Add(new ReferenceField("접근로 수", missing, 2), 1, 1);
+
+        manualAxisField = new ReferenceField("주도로", axis, 3);
+        automaticAxisField = new ReferenceField("자동 판정 주도로", automaticAxis, 3) { Visible = false };
+        var roadAxis = Stack();
+        roadAxis.AutoSize = true;
+        roadAxis.Controls.Add(manualAxisField);
+        roadAxis.Controls.Add(automaticAxisField);
+        fields.Controls.Add(roadAxis, 0, 2);
+        fields.Controls.Add(new ReferenceField("주·부도로 편도 차로", laneFormat, 4), 1, 2);
+        fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 5), 0, 3);
+        fields.Controls.Add(majorRight, 0, 4);
+        fields.SetColumnSpan(majorRight, 2);
+        fields.Controls.Add(minorRight, 0, 5);
+        fields.SetColumnSpan(minorRight, 2);
+        inputTips.SetToolTip(automaticAxis, "무통제 교차로의 보정교통량으로 분석 실행 시 주도로를 판정합니다.");
+        inputTips.SetToolTip(hours, "기본값은 1시간입니다. 공란이나 0도 운영지체 계산에 1시간을 적용합니다.");
         var top = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
@@ -214,27 +225,24 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
 
     private Control BuildRoadGeometry()
     {
-        var fields = new TableLayoutPanel { AutoSize = true, ColumnCount = 4, Dock = DockStyle.Top, Padding = new Padding(8) };
-        fields.Controls.Add(Caption("도로"), 0, 0);
-        fields.Controls.Add(Caption("차로폭 (m)"), 1, 0);
-        fields.Controls.Add(Caption("길어깨 폭 (m)"), 2, 0);
-        fields.Controls.Add(Caption("속도 (km/h)"), 3, 0);
-        AddRoad("주도로", 1, majorWidth, majorShoulder, majorSpeed);
+        var fields = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Dock = DockStyle.Top, Padding = new Padding(8) };
+        for (var column = 0; column < fields.ColumnCount; column++)
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / fields.ColumnCount));
+        AddRoad("주도로", 0, majorWidth, majorShoulder, majorSpeed);
         AddRoad("부도로", 2, minorWidth, minorShoulder, minorSpeed);
-        var note = Caption("양방향 정지의 상충교통량 계산은 입력 탭의 차로 구성과 우회전 조건을 사용합니다.");
-        fields.Controls.Add(note, 0, 3);
-        fields.SetColumnSpan(note, 4);
+        var note = Caption("도로 제원은 KHCS 파일 교환에 사용합니다. 양방향정지의 상충교통량 계산은 입력 탭의 차로 구성과 우회전 조건을 사용합니다.");
+        fields.Controls.Add(note, 0, 4);
+        fields.SetColumnSpan(note, fields.ColumnCount);
         return new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { fields } };
 
         void AddRoad(string road, int row, TextBox width, TextBox shoulder, TextBox speed)
         {
-            fields.Controls.Add(Caption(road), 0, row);
-            width.AccessibleName = road + " 차로폭 (m)";
-            shoulder.AccessibleName = road + " 길어깨 폭 (m)";
-            speed.AccessibleName = road + " 속도 (km/h)";
-            fields.Controls.Add(width, 1, row);
-            fields.Controls.Add(shoulder, 2, row);
-            fields.Controls.Add(speed, 3, row);
+            var heading = Caption(road);
+            fields.Controls.Add(heading, 0, row);
+            fields.SetColumnSpan(heading, fields.ColumnCount);
+            fields.Controls.Add(new ReferenceField($"{road} 차로폭 (m)", width, row * 3), 0, row + 1);
+            fields.Controls.Add(new ReferenceField($"{road} 길어깨 폭 (m)", shoulder, row * 3 + 1), 1, row + 1);
+            fields.Controls.Add(new ReferenceField($"{road} 속도 (km/h)", speed, row * 3 + 2), 2, row + 1);
         }
     }
 
@@ -259,6 +267,8 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
     private void UpdateInputs()
     {
         axis.Enabled = laneFormat.Enabled = majorRight.Enabled = minorRight.Enabled = hours.Enabled = IsStop;
+        manualAxisField.Visible = IsStop;
+        automaticAxisField.Visible = !IsStop;
         var showRightmost = IsStop && laneFormat.SelectedIndex == 1;
         if (traffic.CurrentCell is { } cell &&
             (cell.RowIndex == (int?)MissingArm || !IsStop && cell.ColumnIndex == 1 ||
@@ -400,10 +410,13 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
         var calculation = UnsignalizedAnalysis.Calculate(input);
         ClearResult();
         result = calculation;
+        automaticAxis.Text = calculation.MajorShare is not null ? AxisLabels[(int)calculation.Major] : "유효 교통량 없음";
         AddMetric("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"));
         AddMetric(IsStop ? "최대 운영지체 (초/대)" : "상충횟수 (회/시)", Number(IsStop ? result.WorstDelay : result.Conflicts));
         AddMetric("서비스수준", result.Grade ?? "—");
-        var notes = new List<string> { $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 {AxisLabels[(int)result.Major]}." };
+        var notes = new List<string> { IsStop || result.MajorShare is not null
+            ? $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 {AxisLabels[(int)result.Major]}."
+            : $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 미산정." };
         if (result.WeightedDelay is { } average)
         {
             var delay = double.IsFinite(average) ? $"{Number(average)}초/대" : Number(average);
@@ -415,12 +428,12 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
         notes.AddRange(result.Notices);
         notice.Text = string.Join(Environment.NewLine, notes);
         foreach (var group in result.LaneGroups)
-            groups.Rows.Add(UnsignalizedAnalysis.ApproachName(group.Source),
+            groups.Rows.Add(IntersectionPlan.ApproachLabel(group.Source),
                 string.Join("·", group.Turns.Select(UnsignalizedAnalysis.TurnName)) +
                 (group.Delay == result.WorstDelay ? " (판정 기준)" : ""),
                 Number(group.Demand), Number(group.Capacity), Number(group.Delay), group.Grade);
         foreach (var movement in result.Movements)
-            movements.Rows.Add(UnsignalizedAnalysis.ApproachName(movement.Source), UnsignalizedAnalysis.TurnName(movement.Turn),
+            movements.Rows.Add(IntersectionPlan.ApproachLabel(movement.Source), UnsignalizedAnalysis.TurnName(movement.Turn),
                 movement.Demand.Observed, Number(movement.Demand.Adjusted), Number(movement.Conflict), Number(movement.Critical),
                 Number(movement.FollowUp), Number(movement.Potential), movement.Impedance?.ToString("0.000") ?? "—",
                 Number(movement.Capacity), Number(movement.Delay), movement.Grade ?? "—");
@@ -444,6 +457,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
     private void ClearResult()
     {
         result = null;
+        automaticAxis.Text = "분석 실행 시 판정";
         export.Enabled = false;
         AnalysisPresentation.Clear(this);
         while (metrics.Controls.Count > 0) metrics.Controls[0].Dispose();
