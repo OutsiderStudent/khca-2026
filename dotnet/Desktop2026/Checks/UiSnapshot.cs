@@ -168,6 +168,10 @@ internal static class UiSnapshot
                     scroll.AutoScrollPosition = Point.Empty;
                     await Task.Delay(350);
                     Save(workspace, folder, $"unsignalized-approaches-{size.Width}", log);
+                    var surveyTime = inputs.OfType<ComboBox>().Single(control => control.AccessibleName == "조사시간대");
+                    surveyTime.Focus();
+                    await Task.Delay(200);
+                    Save(workspace, folder, $"unsignalized-survey-focus-{size.Width}", log);
                     var specialInputs = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "특수 입력");
                     scroll.ScrollControlIntoView(specialInputs);
                     await Task.Delay(150);

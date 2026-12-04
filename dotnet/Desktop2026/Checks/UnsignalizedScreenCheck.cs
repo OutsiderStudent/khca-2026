@@ -225,10 +225,14 @@ internal static class UnsignalizedScreenCheck
                         tips.GetToolTip(toggle) == text && tips.GetToolTip(toggle.Parent!) == text),
                     $"{width}px 창에서 특수 입력 설명을 스위치·행의 마우스 안내로 제공");
                 var dateField = ReferenceField.Of(inputs.OfType<DateTimePicker>().Single(box => box.AccessibleName == "조사일자"));
-                var timeField = ReferenceField.Of(inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대"));
+                var timeEditor = inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                var timeField = ReferenceField.Of(timeEditor);
                 Require(dateField.Parent == timeField.Parent && dateField.Top == timeField.Top && dateField.Right < timeField.Left &&
                     dateField.Height <= DesktopTheme.Px(dateField, 70) && timeField.Height <= DesktopTheme.Px(timeField, 70),
                     $"{width}px 창에서 조사일자와 조사시간대를 한 줄에 나란히 표시");
+                Require(timeEditor.Focus() && timeEditor.ContainsFocus && timeEditor.DropDownStyle == ComboBoxStyle.DropDown &&
+                    (!DesktopTheme.CustomColors || timeEditor.Region is not null),
+                    $"{width}px 창에서 조사시간대가 입력 포커스에서도 필드 안에 맞고 직접 입력 가능");
                 Require(toggles[0].Focus() && junction.SelectNextControl(toggles[0], true, true, true, false) &&
                     toggles[1].Focused, $"{width}px 창에서 Tab으로 두 특수 입력 스위치 사이 이동");
                 scroll.AutoScrollPosition = Point.Empty;
