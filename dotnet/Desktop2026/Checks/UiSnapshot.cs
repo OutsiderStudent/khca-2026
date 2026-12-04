@@ -9,9 +9,6 @@ namespace Khcm.Desktop;
 // answered with Cancel/No/OK and their text is written to log.txt. Not used in normal runs.
 internal static class UiSnapshot
 {
-    // The CI screen is 1024x768, so the wide size is what fits on it.
-    private static readonly Size[] Sizes = [new(1024, 740), new(800, 600)];
-
     internal static bool TryRun(string[] args)
     {
         if (args.Length < 2 || args[0] != "--ui-snapshot") return false;
@@ -68,7 +65,9 @@ internal static class UiSnapshot
         if (targets.Length == 0) throw new ArgumentException($"캡처할 분석 도구를 확인하세요. {tool}");
         log.AppendLine($"DPI {workspace.DeviceDpi}, 화면 {Screen.PrimaryScreen?.Bounds.Size}, 글꼴 {workspace.Font.Name} {workspace.Font.SizeInPoints}pt");
         var index = 0;
-        foreach (var size in Sizes)
+        // Capture a full CI screen and the smallest workspace the user can resize to.
+        Size[] sizes = [new(1024, 740), workspace.MinimumSize];
+        foreach (var size in sizes)
         {
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = Point.Empty;
@@ -79,9 +78,13 @@ internal static class UiSnapshot
             {
                 open();
                 await Task.Delay(1100);
+                var workflowTabs = DesktopTheme.Descendants(workspace.ActiveAnalysis!).OfType<TabControl>().First();
+                if (workflowTabs.TabPages[workflowTabs.TabCount - 1].Text != "분석 결과")
+                    throw new InvalidOperationException($"{title}: 마지막 탭에 분석 결과를 배치해야 합니다.");
+                log.AppendLine($"{title}: 마지막 분석 결과 탭 확인");
                 Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-input", log);
                 // One open drop-down list per analysis at the wide size, to check the list rows.
-                if (size == Sizes[0] && workspace.ActiveAnalysis is { } active &&
+                if (size == sizes[0] && workspace.ActiveAnalysis is { } active &&
                     DesktopTheme.Descendants(active).OfType<ComboBox>().FirstOrDefault(box => box.Visible && box.Enabled && box.Items.Count > 1) is { } combo)
                 {
                     combo.Focus();
@@ -98,6 +101,19 @@ internal static class UiSnapshot
                     var first = example is ToolStripDropDownItem { HasDropDownItems: true } menu
                         ? menu.DropDownItems.Cast<ToolStripItem>().FirstOrDefault(item => item is not ToolStripSeparator && item.Enabled)
                         : example;
+                    if (size == sizes[0] && example is ToolStripDropDownItem { Text: "편람 예제" } handbook)
+                    {
+                        if (DesktopTheme.CustomColors && handbook.DropDown.Renderer is not MenuRenderer)
+                            throw new InvalidOperationException($"{title}: 편람 예제 메뉴 디자인");
+                        log.AppendLine($"{title}: 편람 예제 메뉴 디자인 확인");
+                        if (handbook.Placement == ToolStripItemPlacement.Main && workspace.ActiveAnalysis is SignalWindow or UnsignalizedWindow)
+                        {
+                            handbook.ShowDropDown();
+                            await Task.Delay(200);
+                            Save(workspace, folder, $"handbook-menu-{name}", log, includePopups: true);
+                            handbook.HideDropDown();
+                        }
+                    }
                     log.AppendLine($"{title}: {first?.Text} 불러오기");
                     first?.PerformClick();
                     await Task.Delay(900);
@@ -114,7 +130,7 @@ internal static class UiSnapshot
                     {
                         log.AppendLine($"{title}: 오른쪽 결과 · {state.Basis ?? "기준 없음"} · 등급 {state.Grade ?? "없음"} · " +
                             string.Join(", ", state.Metrics.Select(metric => $"{metric.Label} {metric.Value}")));
-                        if (size == Sizes[0])
+                        if (size == sizes[0])
                         {
                             using var panel = new ResultSidebar { Size = new Size(DesktopTheme.Px(workspace, DesktopTheme.SummaryWidth), 620) };
                             panel.CreateControl();
@@ -128,8 +144,64 @@ internal static class UiSnapshot
                     else log.AppendLine($"{title}: 오른쪽 결과 없음");
                 }
                 else log.AppendLine($"{title}: 분석 실행 버튼 없음 또는 비활성");
+                if (workspace.ActiveAnalysis is UnsignalizedWindow unsignalized &&
+                    workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 1 } examples)
+                {
+                    if (size == sizes[0]) SaveValidationNotice(workspace, folder, log);
+                    examples.DropDownItems[1].PerformClick();
+                    await Task.Delay(350);
+                    Save(workspace, folder, $"unsignalized-result-summary-{size.Width}", log);
+                    var results = DesktopTheme.Descendants(unsignalized).OfType<TabControl>()
+                        .Single(tab => tab.AccessibleName == "비신호교차로 결과 보기");
+                    results.SelectedIndex = 1;
+                    await Task.Delay(150);
+                    Save(workspace, folder, $"unsignalized-result-movements-{size.Width}", log);
+                    var editors = DesktopTheme.Descendants(unsignalized).OfType<TabControl>().ToArray();
+                    var main = editors.Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
+                    main.SelectedIndex = 0;
+                    var directions = editors.Single(tab => tab.AccessibleName == "교통량 입력 접근로");
+                    directions.SelectedTab = directions.TabPages.Cast<TabPage>().Single(tab => tab.Text == "WB");
+                    await Task.Delay(350);
+                    Save(workspace, folder, $"unsignalized-approaches-{size.Width}", log);
+                    var inputs = DesktopTheme.Descendants(main.TabPages[0]).ToArray();
+                    var grid = inputs.OfType<DataGridView>().Single(control => control.AccessibleName == "접근로별 첨두 교통량 입력표");
+                    var scroll = inputs.OfType<ScrollableControl>().First(control => control.AutoScroll && control.Contains(grid));
+                    var specialInputs = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "특수 입력");
+                    scroll.ScrollControlIntoView(specialInputs);
+                    await Task.Delay(150);
+                    Save(workspace, folder, $"unsignalized-special-input-{size.Width}", log);
+                    scroll.ScrollControlIntoView(grid);
+                    await Task.Delay(150);
+                    Save(workspace, folder, $"unsignalized-approaches-editor-{size.Width}", log);
+                    var geometry = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "도로 제원");
+                    scroll.ScrollControlIntoView(geometry);
+                    await Task.Delay(150);
+                    Save(workspace, folder, $"unsignalized-road-geometry-{size.Width}", log);
+                }
+
             }
         }
+    }
+
+    private static void SaveValidationNotice(WorkspaceWindow workspace, string folder, StringBuilder log)
+    {
+        var automatic = AppMessage.Automatic;
+        using var capture = new System.Windows.Forms.Timer { Interval = 250 };
+        capture.Tick += (_, _) =>
+        {
+            var dialog = Application.OpenForms.OfType<AppMessage.MessageDialog>().SingleOrDefault();
+            if (dialog is null) return;
+            capture.Stop();
+            try { Save(dialog, folder, "unsignalized-validation-notice", log); }
+            finally { dialog.Close(); }
+        };
+        AppMessage.Automatic = null;
+        try
+        {
+            capture.Start();
+            workspace.ShowValidationNotice(typeof(UnsignalizedWindow));
+        }
+        finally { AppMessage.Automatic = automatic; }
     }
 
     private static void Save(Form form, string folder, string name, StringBuilder log, bool includePopups = false)

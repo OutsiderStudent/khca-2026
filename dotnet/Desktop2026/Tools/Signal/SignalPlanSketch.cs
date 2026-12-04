@@ -41,7 +41,7 @@ internal sealed class SignalPlanSketch : Control
     // Right-click on a leg (its name or its road): remove the whole approach (user request 2026-11-30).
     internal event Action<SignalDirection>? ApproachRemoveRequested;
     internal event Action<SignalDirection>? MissingApproachRestoreRequested;
-    internal Func<string, string>? ApproachRemoveLabel { get; set; }
+    internal static string ApproachRemoveText(string name) => $"{name} 접근로 삭제";
     internal Func<SignalDirection, bool>? ApproachCanRemove { get; set; }
     // Crosswalk across a leg (user request 2026-12-01): drawn where its length is above 0; edited from the leg's menu.
     internal Func<SignalDirection, double>? Crosswalk { get; set; }
@@ -71,6 +71,9 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, string>? LegLabel { get; set; }
     internal Func<SignalDirection, bool>? StopLine { get; set; }
     internal string? Caption { get; set; }
+    internal Func<MajorAxis?>? DisplayedMajorAxis { get; set; }
+    internal Func<bool>? CanToggleMajorAxis { get; set; }
+    internal event Action? MajorAxisToggleRequested;
     internal readonly record struct TrafficMovement(SignalDirection Origin, SignalTurn Turn, SignalDirection? Exit = null, int? EntryLane = null);
     internal Func<TrafficMovement?>? SelectedTrafficMovement { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
@@ -171,7 +174,12 @@ internal sealed class SignalPlanSketch : Control
         // 2013 used side / 40 on a full-size drawing; the 2026 plan sits beside inputs, so lanes are wider
         // and shrink only as far as the widest leg needs.
         var width = Math.Min(side / 22, side * 0.44f / (largest * 2 + 4));
-        var reach = side * 0.405f;
+        var reach = planReach;
+        if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false && outward.Any(direction => direction.Y < -.7f))
+        {
+            var clearance = center.Y - DesktopTheme.Px(this, 29) - 1.5f * BadgeHeight(width) - 1.8f * width;
+            reach = planReach = Math.Min(reach, Math.Max(side * .25f, clearance));
+        }
         // Neighbouring legs must not overlap: a leg's receiving side faces its clockwise neighbour's
         // approach side. For an angle θ between them the junction needs (nB + nA·cosθ) / sinθ lane widths.
         var needed = Math.Max(2.7f, largest + 1);
@@ -271,14 +279,44 @@ internal sealed class SignalPlanSketch : Control
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
         if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
+        if (DisplayedMajorAxis?.Invoke() is { } axis) DrawMajorAxis(graphics, axis);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false)
             foreach (var leg in legs)
             {
-                DrawAddPill(graphics, PlusBounds(leg), "+", ghost: !CanChangeLaneCount(leg, 1));
+                DrawLaneStepper(graphics, PlusBounds(leg), "+", CanChangeLaneCount(leg, 1));
                 // "−" beside the "+" removes the last lane; with one lane left it does nothing (user decision 2026-11-30).
-                if (LaneRemoveRequested is not null && !leg.Empty) DrawAddPill(graphics, MinusBounds(leg), "−", ghost: !CanChangeLaneCount(leg, -1));
+                if (LaneRemoveRequested is not null && !leg.Empty) DrawLaneStepper(graphics, MinusBounds(leg), "−", CanChangeLaneCount(leg, -1));
             }
+    }
+
+    private RectangleF MajorAxisBounds()
+    {
+        var radius = DesktopTheme.Px(this, 24);
+        return new RectangleF(planCenter.X - radius, planCenter.Y - radius, radius * 2, radius * 2);
+    }
+
+    private bool HitMajorAxis(Point location) => planReach > 0 && CanToggleMajorAxis?.Invoke() == true &&
+        DisplayedMajorAxis?.Invoke() is not null && MajorAxisBounds().Contains(location);
+
+    private void DrawMajorAxis(Graphics graphics, MajorAxis axis)
+    {
+        using var pen = new Pen(SystemInformation.HighContrast ? Color.White : Color.FromArgb(255, 164, 82),
+            DesktopTheme.Px(this, 2)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var length = DesktopTheme.Px(this, 17);
+        var gap = DesktopTheme.Px(this, 6);
+        var head = DesktopTheme.Px(this, 6);
+        var height = DesktopTheme.Px(this, 4);
+        PointF Map(float along, float across) => axis == MajorAxis.EastWest
+            ? new(planCenter.X + along, planCenter.Y + across)
+            : new(planCenter.X - across, planCenter.Y + along);
+        foreach (var sign in new[] { -1, 1 })
+        {
+            var tip = Map(sign * length, sign * gap);
+            graphics.DrawLine(pen, Map(-sign * length, sign * gap), tip);
+            graphics.DrawLines(pen, [Map(sign * (length - head), sign * gap - height), tip,
+                Map(sign * (length - head), sign * gap + height)]);
+        }
     }
 
     private string DirectionName(SignalDirection direction) => LegLabel?.Invoke(direction) ?? SignalDrawingMap.DirectionLabel(direction);
@@ -327,7 +365,8 @@ internal sealed class SignalPlanSketch : Control
         {
             if (legs.Any(leg => leg.Direction == direction)) continue;
             var outward = SignalDrawingMap.Outward(SignalDrawingMap.CardinalClock(direction));
-            var point = new PointF(planCenter.X + outward.X * planReach * 0.72f, planCenter.Y + outward.Y * planReach * 0.72f);
+            var distance = planReach * (MissingApproachRestoreRequested is null ? .72f : .9f);
+            var point = new PointF(planCenter.X + outward.X * distance, planCenter.Y + outward.Y * distance);
             var text = $"+ {DirectionName(direction)} 접근로";
             var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
             var height = Font.Height + DesktopTheme.Px(this, 10);
@@ -359,6 +398,15 @@ internal sealed class SignalPlanSketch : Control
 
     private int? DiagonalTarget(Point point) =>
         DiagonalApproaches().Where(item => item.Bounds.Contains(point)).Select(item => (int?)item.Clock).FirstOrDefault();
+
+    private void DrawLaneStepper(Graphics graphics, RectangleF bounds, string text, bool enabled)
+    {
+        var box = Rectangle.Round(bounds);
+        var fill = enabled ? DesktopTheme.Accent : DesktopTheme.AccentTint;
+        RoundedChrome.Draw(graphics, box, DeviceDpi, fill, fill);
+        TextRenderer.DrawText(graphics, text, Font, box, enabled ? Color.White : DesktopTheme.Muted,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+    }
 
     private void DrawAddPill(Graphics graphics, RectangleF bounds, string text, bool ghost)
     {
@@ -877,13 +925,15 @@ internal sealed class SignalPlanSketch : Control
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
+    private float BadgeHeight(float laneWidth) => Math.Max(Font.Height + 4, Math.Clamp(laneWidth * 1.5f, 17, 24));
+
     private RectangleF BadgeBounds(Leg leg)
     {
         var arm = leg.Arm;
         var point = arm.Map(0, arm.End + arm.LaneWidth * 1.8f);
         var width = Math.Max(Math.Clamp(arm.LaneWidth * 3.1f, 22, 48),
             TextRenderer.MeasureText(LegName(leg), Font, Size.Empty, TextFormatFlags.NoPadding).Width + 10);
-        var height = Math.Max(Font.Height + 4, Math.Clamp(arm.LaneWidth * 1.5f, 17, 24));
+        var height = BadgeHeight(arm.LaneWidth);
         var left = Math.Clamp(point.X - width / 2, 0, Math.Max(0, ClientSize.Width - width));
         var top = Math.Clamp(point.Y - height / 2, 0, Math.Max(0, ClientSize.Height - height));
         return new RectangleF(left, top, width, height);
@@ -904,7 +954,7 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        Cursor = AddTarget(e.Location) is not null || MinusTarget(e.Location) is not null || DiagonalTarget(e.Location) is not null ||
+        Cursor = HitMajorAxis(e.Location) || AddTarget(e.Location) is not null || MinusTarget(e.Location) is not null || DiagonalTarget(e.Location) is not null ||
             (LaneSelected is not null || ApproachSelected is not null) && HitTest(e.Location) is not null ? Cursors.Hand : Cursors.Default;
     }
 
@@ -928,6 +978,11 @@ internal sealed class SignalPlanSketch : Control
         {
             if (legs.FirstOrDefault(leg => leg.Direction == removing) is { Lanes.Length: > 1 } leg)
                 LaneRemoveRequested?.Invoke(removing, leg.Lanes.Length - 1);
+            return;
+        }
+        if (e.Button == MouseButtons.Left && HitMajorAxis(e.Location))
+        {
+            MajorAxisToggleRequested?.Invoke();
             return;
         }
         if (e.Button == MouseButtons.Right && (LaneAddRequested is not null || ApproachRemoveRequested is not null))
@@ -981,7 +1036,7 @@ internal sealed class SignalPlanSketch : Control
         }
         if (leg is not null && ApproachRemoveRequested is not null)
         {
-            var remove = menu.Items.Add(ApproachRemoveLabel?.Invoke(name) ?? $"{name} 접근로 삭제", null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
+            var remove = menu.Items.Add(ApproachRemoveText(name), null, (_, _) => ApproachRemoveRequested?.Invoke(direction));
             remove.Enabled = ApproachCanRemove?.Invoke(direction) != false;
         }
         DesktopTheme.Apply(menu);

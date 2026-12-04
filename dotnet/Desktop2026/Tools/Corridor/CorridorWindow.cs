@@ -55,7 +55,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument
 
         var run = Command("분석 실행", Run);
         run.ToolTipText = "F5";
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var index in new[] { 1, 3, 2 })
         {
             var sample = CorridorExamples.Load(index);

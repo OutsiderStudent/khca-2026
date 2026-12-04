@@ -139,7 +139,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         Button("저장", Save);
         Button(Program.ConvertKhcsCommand, ExportKhcs);
         toolbar.Items.Add(run);
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         examples.DropDownItems.Add("예제 1", null, (_, _) => Guard(() => { LoadInput(RoundaboutExamples.Load(1)); Run(); }));
         examples.DropDownItems.Add("예제 2", null, (_, _) => Guard(() => { LoadInput(RoundaboutExamples.Load(2)); Run(); }));
         toolbar.Items.Add(examples);

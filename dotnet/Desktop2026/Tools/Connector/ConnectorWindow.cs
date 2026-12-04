@@ -73,7 +73,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
         var run = Button("분석 실행", Run);
         run.ToolTipText = "F5";
-        var samples = new ToolStripDropDownButton("편람 예제");
+        var samples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 5))
         {
             var sample = ConnectorExamples.Load(n);

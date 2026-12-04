@@ -79,7 +79,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument
 
         var calculate = Button("분석 실행", Run);
         calculate.ToolTipText = "F5";
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 6))
         {
             var example = HighwayExamples.Load(n);

@@ -96,7 +96,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
                     : "KHCS 파일 변환 완료";
         });
         toolbar.Items.Add(calculate);
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         for (var i = 1; i <= 6; i++)
         {
             var index = i;

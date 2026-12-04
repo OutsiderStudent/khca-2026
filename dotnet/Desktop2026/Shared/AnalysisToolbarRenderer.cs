@@ -63,6 +63,14 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(bounds, -6, -4));
     }
 
+    internal static ToolStripDropDownButton HandbookExamples()
+    {
+        var button = new ToolStripDropDownButton("편람 예제");
+        if (DesktopTheme.CustomColors)
+            button.DropDown = new ToolStripDropDownMenu { Renderer = new MenuRenderer() };
+        return button;
+    }
+
     internal static void Prepare(ToolStrip strip)
     {
         strip.AccessibleName = "분석 명령";

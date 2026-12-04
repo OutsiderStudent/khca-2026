@@ -22,6 +22,8 @@ internal sealed class IntersectionPlan : Control
     internal event Action<Approach>? ApproachSelected;
     internal event Action<Approach, LanePlan>? LanePlanChanged;
     internal event Action<bool>? MajorLaneCountChanged;
+    internal event Action<MajorAxis>? MajorAxisChanged;
+    internal Func<MajorAxis?>? AnalyzedMajorAxis { get; set; }
     internal event Action<Approach?>? MissingApproachChanged;
     internal Func<Approach?>? ActiveApproach { get; set; }
     // Lane plan of an approach (UnsignalizedWindow.LaneLabels order) and the road options; null = 공용.
@@ -38,7 +40,6 @@ internal sealed class IntersectionPlan : Control
         {
             Dock = DockStyle.Fill,
             Caption = "접근로를 누르면 그 접근로의 교통량 입력으로 이동합니다.",
-            LegLabel = direction => SignalDrawingMap.DirectionLabel(direction) + (Of(direction) != missing() && IsStop(Of(direction)) ? " · 정지" : ""),
             StopLine = direction => IsStop(Of(direction)),
             SelectedApproach = direction => ActiveApproach?.Invoke() == Of(direction),
         };
@@ -48,14 +49,19 @@ internal sealed class IntersectionPlan : Control
 
     internal void EnableEditing(IReadOnlyList<string> laneLabels)
     {
-        sketch.Caption = "−/+ 차로 · 차로 클릭 / 접근로 우클릭";
+        sketch.Caption = "중앙 화살표 · 주도로 / 우클릭 · 접근로 삭제";
+        sketch.DisplayedMajorAxis = () => stopped() ? axis() : AnalyzedMajorAxis?.Invoke();
+        sketch.CanToggleMajorAxis = stopped;
+        sketch.MajorAxisToggleRequested += () =>
+            MajorAxisChanged?.Invoke(axis() == MajorAxis.EastWest ? MajorAxis.NorthSouth : MajorAxis.EastWest);
         sketch.AccessibleName = "비신호교차로 도면 편집";
-        sketch.AccessibleDescription = "스페이스 또는 Enter로 접근로와 차로 편집 메뉴를 엽니다.";
+        sketch.AccessibleDescription = "스페이스 또는 Enter로 주도로와 접근로 편집 메뉴를 엽니다.";
         sketch.TabStop = true;
         sketch.ShowLaneCountControls = stopped;
-        sketch.LaneCountChangeAllowed = (direction, delta) => NextLanePlan(Of(direction), delta).HasValue;
-        sketch.LaneAddRequested += direction => ChangeLaneCount(direction, 1);
-        sketch.LaneRemoveRequested += (direction, _) => ChangeLaneCount(direction, -1);
+        sketch.LaneCountChangeAllowed = (direction, delta) =>
+            CanChangeLaneCount(Of(direction), delta);
+        sketch.LaneAddRequested += direction => ChangeLaneCount(Of(direction), 1);
+        sketch.LaneRemoveRequested += (direction, _) => ChangeLaneCount(Of(direction), -1);
         sketch.ApproachRemoveRequested += direction => MissingApproachChanged?.Invoke(Of(direction));
         sketch.MissingApproachRestoreRequested += _ => MissingApproachChanged?.Invoke(null);
         sketch.EditApproachMenu = (menu, direction) => AddApproachCommands(menu.Items, Of(direction));
@@ -68,6 +74,14 @@ internal sealed class IntersectionPlan : Control
             if (e.KeyCode is not (Keys.Enter or Keys.Space or Keys.Apps)) return;
             e.SuppressKeyPress = true;
             var menu = new ContextMenuStrip();
+            if (stopped())
+            {
+                menu.Items.Add(new ToolStripMenuItem("주도로 · 동서축", null,
+                    (_, _) => MajorAxisChanged?.Invoke(MajorAxis.EastWest)) { Checked = axis() == MajorAxis.EastWest });
+                menu.Items.Add(new ToolStripMenuItem("주도로 · 남북축", null,
+                    (_, _) => MajorAxisChanged?.Invoke(MajorAxis.NorthSouth)) { Checked = axis() == MajorAxis.NorthSouth });
+                menu.Items.Add(new ToolStripSeparator());
+            }
             foreach (var approach in Legs.Keys)
             {
                 var item = new ToolStripMenuItem(ApproachLabel(approach));
@@ -112,16 +126,21 @@ internal sealed class IntersectionPlan : Control
                 }
                 items.Add(new ToolStripSeparator());
             }
-            items.Add(new ToolStripMenuItem($"{name} 접근로 숨기기 (3지)", null,
+            items.Add(new ToolStripMenuItem(SignalPlanSketch.ApproachRemoveText(name), null,
                 (_, _) => MissingApproachChanged?.Invoke(approach)) { Enabled = missing() is null });
         }
     }
 
-    private void ChangeLaneCount(SignalDirection direction, int delta)
+    internal void ChangeLaneCount(Approach approach, int delta)
     {
-        var approach = Of(direction);
-        if (NextLanePlan(approach, delta) is { } layout) LanePlanChanged?.Invoke(approach, layout);
+        if (NextLanePlan(approach, delta) is { } layout)
+            LanePlanChanged?.Invoke(approach, layout);
+        else if (CanStepMajorLaneCount(approach, delta))
+            MajorLaneCountChanged?.Invoke(delta > 0);
     }
+
+    internal bool CanChangeLaneCount(Approach approach, int delta) =>
+        NextLanePlan(approach, delta).HasValue || CanStepMajorLaneCount(approach, delta);
 
     private LanePlan? NextLanePlan(Approach approach, int delta)
     {
@@ -133,10 +152,26 @@ internal sealed class IntersectionPlan : Control
         return null;
     }
 
+    private bool CanStepMajorLaneCount(Approach approach, int delta)
+    {
+        var nextTwoLaneMajor = delta > 0;
+        if (!stopped() || approach == missing() || !UnsignalizedAnalysis.IsMajor(approach, axis()) ||
+            nextTwoLaneMajor == (TwoLaneMajor?.Invoke() == true)) return false;
+        var layout = LanePlanOf?.Invoke(approach) ?? LanePlan.Shared;
+        return ApproachLanes(approach, layout, nextTwoLaneMajor).Length == ApproachLanes(approach, layout).Length + delta;
+    }
+
     protected override void OnInvalidated(InvalidateEventArgs e)
     {
         base.OnInvalidated(e);
-        sketch?.Invalidate();
+        if (sketch is not { } drawing) return;
+        if (drawing.DisplayedMajorAxis is not null)
+        {
+            drawing.Caption = stopped() ? "중앙 화살표 클릭 · 주도로 변경 / 우클릭 · 접근로 삭제"
+                : AnalyzedMajorAxis?.Invoke() is not null ? "중앙 화살표 · 판정된 주도로 / 우클릭 · 접근로 삭제"
+                : "분석 실행 후 주도로 표시 / 우클릭 · 접근로 삭제";
+        }
+        drawing.Invalidate();
     }
 
     internal static string ApproachLabel(Approach approach) => SignalDrawingMap.DirectionLabel(Legs[approach]);
@@ -156,10 +191,14 @@ internal sealed class IntersectionPlan : Control
         return result;
     }
 
-    private SignalTurn[] ApproachLanes(Approach approach, LanePlan layout)
+    internal SignalTurn[] LaneMarkings(Approach approach) =>
+        ApproachLanes(approach, LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
+
+    private SignalTurn[] ApproachLanes(Approach approach, LanePlan layout, bool? twoLaneMajor = null)
     {
         var major = UnsignalizedAnalysis.IsMajor(approach, axis());
-        var lanes = Lanes(layout, major && TwoLaneMajor?.Invoke() == true, major && MajorRightTurnLane?.Invoke() == true);
+        var twoThrough = twoLaneMajor ?? (TwoLaneMajor?.Invoke() == true);
+        var lanes = Lanes(layout, major && twoThrough, major && MajorRightTurnLane?.Invoke() == true);
         var allowed = SignalTurn.None;
         foreach (var (turn, flag) in new[] { (Turn.Left, SignalTurn.Left), (Turn.Through, SignalTurn.Through), (Turn.Right, SignalTurn.Right) })
             if (UnsignalizedInput.Exit(approach, turn) != missing()) allowed |= flag;

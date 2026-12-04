@@ -69,13 +69,11 @@ public static class UnsignalizedFiles
         }
     }
 
-    public static void WriteOfficial(string path, UnsignalizedInput input, bool omitRightmostThrough = false)
+    public static void WriteOfficial(string path, UnsignalizedInput input)
     {
         if (!string.Equals(Path.GetExtension(path), ".khcs", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("KHCS 파일은 .khcs 확장자로 저장하세요.");
         input.Validate();
-        if (!omitRightmostThrough && input.Approaches.Any(approach => approach.RightmostThrough is not null))
-            throw new InvalidDataException("KHCS 파일에는 오른쪽 차로 직진 관측값을 저장할 수 없습니다. 관측값은 .khcm26 프로젝트에 저장하세요.");
         var geometry = input.KhcsGeometry ?? new UnsignalizedKhcsGeometry();
         string[] strings = [input.Name, geometry.MajorWidth, geometry.MajorShoulder, geometry.MajorSpeed,
             geometry.MinorWidth, geometry.MinorShoulder, geometry.MinorSpeed];

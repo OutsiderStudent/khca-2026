@@ -34,8 +34,8 @@ internal static class UnsignalizedScreenCheck
             var fileMenu = workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "파일");
             var toolbar = workspace.SnapshotToolbar()!;
             var examples = toolbar.Items.OfType<ToolStripDropDownButton>().Single(item => item.Text == "편람 예제");
-            var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().Single();
-            var traffic = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<DataGridView>().Single();
+            var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
+            var traffic = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<DataGridView>().Single(grid => grid.Columns.Contains("direction"));
             Require(messages.Count == 1 && messages[0].Text.Contains("완성 및 검증이 끝나지 않았습니다.", StringComparison.Ordinal),
                 "비신호교차로를 열면 검증 안내 표시");
             Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로(검증 전)",
@@ -44,7 +44,7 @@ internal static class UnsignalizedScreenCheck
 
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = Point.Empty;
-            foreach (var size in new[] { new Size(1024, 720), new Size(800, 600) })
+            foreach (var size in new[] { new Size(1024, 720), workspace.MinimumSize })
             {
                 workspace.Size = size;
                 for (var i = 0; i < Examples.Length; i++)
@@ -70,6 +70,13 @@ internal static class UnsignalizedScreenCheck
                             summary.Metrics[2] == ("교통량 기준 서비스수준", "C") &&
                             !figures.AccessibleName!.Contains("상충횟수", StringComparison.Ordinal),
                             $"{size.Width}px 무통제는 교통량 기준을 앞에 표시하고 상충횟수는 참고 지표");
+                    var views = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<TabControl>().Single();
+                    Require(views.SelectedTab?.Text == "요약" && views.TabPages[1].Text == "이동류 상세",
+                        "분석 실행 후 결과 요약을 먼저 표시하고 이동류 상세는 결과 안에 배치");
+                    views.SelectedIndex = 1;
+                    Require(DesktopTheme.Descendants(views.SelectedTab!).OfType<DataGridView>().Single().Rows.Count > 0,
+                        "이동류 상세 탭에서 방향별 교통량 확인");
+                    views.SelectedIndex = 0;
                     Save(workspace, folder, $"unsignalized-example-{i + 1}-{size.Width}");
                 }
 
@@ -143,11 +150,13 @@ internal static class UnsignalizedScreenCheck
             }
 
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
+            CheckHoursDisplay(junction, tabs, examples, Require);
 
             // The format-loss prompt lets both conversion entry points be verified without opening a save dialog.
             examples.DropDownItems[1].PerformClick();
             tabs.SelectedIndex = 0;
-            traffic.Rows[(int)Approach.East].Cells[8].Value = "1";
+            DesktopTheme.Descendants(tabs.TabPages[0]).OfType<TextBox>()
+                .Single(box => box.AccessibleName == "조사일시").Text = "2026-11-23 08:30";
             var convert = toolbar.Items.OfType<ToolStripButton>().Single(item => item.Text == Program.ConvertKhcsCommand);
             messages.Clear();
             convert.PerformClick();
@@ -158,13 +167,34 @@ internal static class UnsignalizedScreenCheck
             menuConvert.PerformClick();
             fileMenu.HideDropDown();
             Require(messages.Count == 2 && messages.All(message => message.Buttons == MessageBoxButtons.OKCancel &&
-                message.Text.Contains("오른쪽 차로 직진 관측값", StringComparison.Ordinal)),
+                message.Text.Contains("조사일시", StringComparison.Ordinal)),
                 "툴바와 파일 메뉴 모두 실제 KHCS 변환 명령 실행");
 
             examples.DropDownItems[1].PerformClick();
-            foreach (var width in new[] { 1024, 800 })
+            var minimum = workspace.MinimumSize;
+            workspace.Size = new Size(minimum.Width - 100, minimum.Height - 100);
+            Require(workspace.Size == minimum, "메인 창을 최소 크기보다 작게 줄일 수 없음");
+            foreach (var width in new[] { 1024, minimum.Width })
             {
                 workspace.Size = new Size(width, 720);
+                tabs.SelectedIndex = 0;
+                var card = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<RoundedGroupBox>().Single(group => group.Text == "특수 입력");
+                var scroll = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<ScrollableControl>()
+                    .First(container => container.AutoScroll && container.Contains(card));
+                scroll.ScrollControlIntoView(card);
+                Application.DoEvents();
+                var toggles = DesktopTheme.Descendants(card).OfType<ToggleSwitch>().ToArray();
+                var descriptions = DesktopTheme.Descendants(card).OfType<Label>().ToArray();
+                Require(toggles.Length == 2 && descriptions.Length == 2 && descriptions.All(label =>
+                    label.GetPreferredSize(new Size(label.MaximumSize.Width, 0)).Height <= label.Height + 1),
+                    $"{width}px 창에서 특수 입력 스위치와 켜는 조건을 모두 표시");
+                var survey = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<TextBox>()
+                    .Single(box => box.AccessibleName == "조사일시");
+                Require(ReferenceField.Of(survey).Height <= DesktopTheme.Px(survey, 70),
+                    $"{width}px 창에서 조사일시 입력을 한 줄 높이로 유지");
+                Require(toggles[0].Focus() && junction.SelectNextControl(toggles[0], true, true, true, false) &&
+                    toggles[1].Focused, $"{width}px 창에서 Tab으로 두 특수 입력 스위치 사이 이동");
+                scroll.AutoScrollPosition = Point.Empty;
                 CheckPlanEditing(junction, tabs, traffic, Require);
                 Save(workspace, folder, $"unsignalized-plan-editing-{width}");
             }
@@ -201,11 +231,18 @@ internal static class UnsignalizedScreenCheck
         var control = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "운영 유형");
         require(!editors.OfType<ComboBox>().Any(box => box.AccessibleName is "접근로 수" or "주·부도로 편도 차로"),
             "접근로 수와 차로 형태는 도면에서만 설정");
-        var axis = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "주도로");
-        var autoAxis = editors.OfType<TextBox>().Single(box => box.AccessibleName == "자동 판정 주도로");
+        var sketch = editors.OfType<SignalPlanSketch>().Single();
+        require(!editors.Any(editor => editor.AccessibleName is "주도로" or "자동 판정 주도로"),
+            "별도 주도로 입력란을 제거하고 도면에 표시");
         var hours = editors.OfType<TextBox>().Single(box => box.AccessibleName == "분석시간 (시간)");
+        var majorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "주도로 우회전 전용차로");
+        var minorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "부도로 우회전 광폭·양보 조건");
         var survey = editors.OfType<TextBox>().Single(box => box.AccessibleName == "조사일시");
-        var width = editors.OfType<TextBox>().Single(box => box.AccessibleName == "주도로 차로폭 (m)");
+        string[] roadFieldNames = ["주도로 차로폭 (m)", "주도로 길어깨 폭 (m)", "주도로 속도 (km/h)",
+            "부도로 차로폭 (m)", "부도로 길어깨 폭 (m)", "부도로 속도 (km/h)"];
+        var roadFields = roadFieldNames.Select(field => editors.OfType<TextBox>().Single(box => box.AccessibleName == field)).ToArray();
+        require(tabs.TabPages.Cast<TabPage>().Select(tab => tab.Text).SequenceEqual(["입력", "분석 결과"]) &&
+            roadFields.All(tabs.TabPages[0].Contains), "입력 탭에 주·부도로 제원 여섯 항목을 모두 표시");
         string[] labels = ["SB", "WB", "NB", "EB"];
         var directory = Path.Combine(Path.GetTempPath(), $"khca-unsignalized-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -220,10 +257,10 @@ internal static class UnsignalizedScreenCheck
                 var model = UnsignalizedInput.Empty() with
                 {
                     Name = label, Control = mode, Missing = absent, Major = MajorAxis.NorthSouth,
-                    Hours = 0, HoursBlank = true, TwoLaneMajor = true,
+                    Hours = 0, HoursBlank = true, TwoLaneMajor = true, MajorRightTurnLane = stop,
                     Approaches = Enum.GetValues<Approach>().Select(approach => new ApproachInput(
                         LanePlan.LeftExclusive, new Traffic((int)approach % 2 == 1 ? 40 : 2),
-                        new Traffic(60), new Traffic(20))).ToArray(),
+                        new Traffic(60), new Traffic(20)) { RightmostThrough = new Traffic(100) }).ToArray(),
                     KhcsGeometry = new UnsignalizedKhcsGeometry(MajorWidth: ""),
                 };
                 UnsignalizedFiles.Write(path, model);
@@ -235,8 +272,12 @@ internal static class UnsignalizedScreenCheck
                         Enum.GetValues<Turn>().All(turn => new[] { 2 + 2 * (int)turn, 3 + 2 * (int)turn }.All(column =>
                             row.Cells[column].ReadOnly == (UnsignalizedInput.Exit((Approach)row.Index, turn) == absent)))),
                     $"{label} 접근로 방향과 빠진 갈래의 이동류 비활성화");
-                require(axis.Visible == stop && autoAxis.Visible != stop && hours.Enabled == stop &&
-                    traffic.Columns[1].Visible == stop && traffic.Columns[8].Visible == stop,
+                var directionTabs = editors.OfType<TabControl>().Single(tab => tab.AccessibleName == "교통량 입력 접근로");
+                require(directionTabs.TabPages.Cast<TabPage>().Select(tab => tab.Text).SequenceEqual(visibleRows.Select(row => labels[row.Index])),
+                    $"{label} 실제 접근로만 방향 탭에 표시");
+                require((sketch.CanToggleMajorAxis?.Invoke() == true) == stop &&
+                    sketch.DisplayedMajorAxis?.Invoke() == (stop ? model.Major : null) && hours.Enabled == stop &&
+                    traffic.Columns[1].Visible == stop,
                     $"{label} 운영 유형별 입력 표시");
                 name.Focus();
                 junction.SelectNextControl(name, forward: true, tabStopOnly: true, nested: true, wrap: false);
@@ -244,28 +285,41 @@ internal static class UnsignalizedScreenCheck
 
                 if (!stop)
                 {
-                    require(autoAxis.Text == "분석 실행 시 판정", $"{label} 분석 전 자동 판정 안내");
+                    require(sketch.DisplayedMajorAxis?.Invoke() is null, $"{label} 분석 전에는 주도로 화살표 표시 대기");
                     junction.HandleShortcut(Keys.F5);
                     tabs.SelectedIndex = 0;
                     var major = UnsignalizedAnalysis.Calculate(model).Major;
-                    require(autoAxis.Text == (major == MajorAxis.EastWest ? "동서축 (WB·EB)" : "남북축 (SB·NB)"),
-                        $"{label} 분석 결과의 주도로를 입력 화면에 표시");
+                    require(sketch.DisplayedMajorAxis?.Invoke() == major && sketch.CanToggleMajorAxis?.Invoke() == false,
+                        $"{label} 자동 판정한 주도로를 도면에 표시하고 수동 전환 비활성");
                 }
 
+                require(majorRight.Enabled == stop && minorRight.Enabled == stop &&
+                    majorRight.Checked == model.MajorRightTurnLane && !minorRight.Checked,
+                    $"{label} 특수 입력의 운영 유형별 활성 상태와 저장값");
+                if (stop)
+                {
+                    majorRight.Checked = false;
+                    minorRight.Checked = true;
+                }
                 survey.Text = "2026-11-23 08:30";
                 junction.HandleShortcut(Keys.F5);
                 require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23 08:30")),
                     $"{label} 조사일시를 분석지에 반영");
-                tabs.SelectedIndex = 1;
-                width.Text = "3.75";
+                tabs.SelectedIndex = 0;
+                string[] roadValues = ["3.75", "0.80", "55", "3.10", "0.25", "35"];
+                var expectedGeometry = new UnsignalizedKhcsGeometry("3.75", "0.80", "55", "3.10", "0.25", "35");
+                for (var field = 0; field < roadFields.Length; field++) roadFields[field].Text = roadValues[field];
                 require(junction.HandleShortcut(Keys.Control | Keys.S), $"{label} Ctrl+S 저장");
                 var saved = UnsignalizedFiles.Read(path);
                 require(saved.Major == model.Major && saved.Control == mode && saved.Missing == absent &&
                     saved.Approaches.SequenceEqual(model.Approaches) && saved.HoursBlank &&
-                    saved.KhcsGeometry?.MajorWidth == "3.75" && saved.SurveyedAt == new DateTime(2026, 11, 23, 8, 30, 0),
+                    !saved.MajorRightTurnLane && saved.MinorExemptRightTurn == stop &&
+                    saved.KhcsGeometry == expectedGeometry && saved.SurveyedAt == new DateTime(2026, 11, 23, 8, 30, 0),
                     $"{label} 저장 시 방향·자동 판정과 수동값·공란·도로 제원 유지");
                 junction.Open(path);
-                require(name.Text == label && width.Text == "3.75" && hours.Text.Length == 0 && survey.Text == "2026-11-23 08:30",
+                require(name.Text == label && roadFields.Select(field => field.Text).SequenceEqual(roadValues) &&
+                        hours.Text.Length == 0 && survey.Text == "2026-11-23 08:30" &&
+                        !majorRight.Checked && minorRight.Checked == stop,
                     $"{label} 프로젝트 재열기");
                 Save(workspace, folder, $"unsignalized-input-{mode}-{absent?.ToString() ?? "four"}");
             }
@@ -275,6 +329,36 @@ internal static class UnsignalizedScreenCheck
             RecentFiles.Remove(Path.Combine(directory, "입력 확인.khcm26"));
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    private static void CheckHoursDisplay(UnsignalizedWindow junction, TabControl tabs, ToolStripDropDownButton examples,
+        Action<bool, string> require)
+    {
+        examples.DropDownItems[0].PerformClick();
+        tabs.SelectedIndex = 0;
+        var inputs = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<TextBox>().ToArray();
+        var hours = inputs.Single(box => box.AccessibleName == "분석시간 (시간)");
+        var name = inputs.Single(box => box.AccessibleName == "교차로명");
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        require(hours.Text == 1d.ToString("0.00", culture), "양방향정지 기본 분석시간을 소수 둘째 자리로 표시");
+
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var read = typeof(UnsignalizedWindow).GetMethod("ReadInput", flags)!;
+        UnsignalizedInput Model() => (UnsignalizedInput)read.Invoke(junction, null)!;
+        const double precise = 0.123456789;
+        hours.Focus();
+        hours.Text = precise.ToString("R", culture);
+        name.Focus();
+        require(hours.Text == precise.ToString("0.00", culture) && Model().Hours == precise,
+            "두 자리 표시에서 정밀 분석시간 입력값 보존");
+        hours.Focus();
+        require(hours.Text == precise.ToString("R", culture), "분석시간 편집 시 정밀 원래 값 표시");
+        hours.Text = 0.25.ToString("R", culture);
+        name.Focus();
+        require(hours.Text == 0.25.ToString("0.00", culture) && Model().Hours == 0.25 &&
+            junction.HandleShortcut(Keys.F5) &&
+            junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("분석 시간 주기 T", "0.25 시"))),
+            "15분 분석시간을 입력하고 분석지에 0.25 시로 표시");
     }
 
     private static void CheckPlanEditing(UnsignalizedWindow junction, TabControl tabs,
@@ -287,6 +371,7 @@ internal static class UnsignalizedScreenCheck
         var hitTest = typeof(SignalPlanSketch).GetMethod("HitTest", flags)!;
         var addTarget = typeof(SignalPlanSketch).GetMethod("AddTarget", flags)!;
         var minusTarget = typeof(SignalPlanSketch).GetMethod("MinusTarget", flags)!;
+        var hitMajorAxis = typeof(SignalPlanSketch).GetMethod("HitMajorAxis", flags)!;
         var read = typeof(UnsignalizedWindow).GetMethod("ReadInput", flags)!;
         UnsignalizedInput Model() => (UnsignalizedInput)read.Invoke(junction, null)!;
         var mouseUp = typeof(SignalPlanSketch).GetMethod("OnMouseUp", flags)!;
@@ -302,7 +387,40 @@ internal static class UnsignalizedScreenCheck
 
         var eastLane = FindPoint(point => hitTest.Invoke(sketch, [point]) is ValueTuple<SignalDirection, int?> hit &&
             hit.Item1 == SignalDirection.Westbound && hit.Item2.HasValue);
+        var directionTabs = DesktopTheme.Descendants(junction).OfType<TabControl>()
+            .Single(tab => tab.AccessibleName == "교통량 입력 접근로");
+        var volumes = DesktopTheme.Descendants(junction).OfType<DataGridView>()
+            .Single(grid => grid.AccessibleName == "접근로별 첨두 교통량 입력표");
+        var approachSelected = typeof(SignalPlanSketch).GetField("ApproachSelected", flags)!;
+        ((Action<SignalDirection>)approachSelected.GetValue(sketch)!).Invoke(SignalDirection.Westbound);
+        require(directionTabs.SelectedTab?.Text == "WB" &&
+            Convert.ToString(volumes[0, 0].Value) == Convert.ToString(traffic.Rows[1].Cells[2].Value),
+            "도면 접근로에서 해당 방향 탭과 교통량으로 이동");
+        var previous = volumes[0, 0].Value;
+        volumes[0, 0].Value = 73;
+        require(Model().Approaches[1].Left.Light == 73, "접근로 탭 교통량 편집을 분석에 적용");
+        volumes[0, 0].Value = previous;
+
+        var legs = (Array)typeof(SignalPlanSketch).GetField("legs", flags)!.GetValue(sketch)!;
+        var north = legs.Cast<object>().Single(leg =>
+            Equals(leg.GetType().GetProperty("Direction")!.GetValue(leg), SignalDirection.Southbound));
+        RectangleF NorthBounds(string method) =>
+            (RectangleF)typeof(SignalPlanSketch).GetMethod(method, flags)!.Invoke(sketch, [north])!;
+        var northLabel = NorthBounds("BadgeBounds");
+        var northMinus = NorthBounds("MinusBounds");
+        var northPlus = NorthBounds("PlusBounds");
+        require(northMinus.Bottom <= northLabel.Top && northPlus.Bottom <= northLabel.Top && northMinus.Right < northPlus.Left,
+            "북쪽 접근로에서 신호교차로처럼 방향 이름표 위에 차로 −/+ 표시");
+
         var original = Model();
+        var center = FindPoint(point => hitMajorAxis.Invoke(sketch, [point]) is true);
+        Click(center);
+        require(Model().Major == MajorAxis.NorthSouth && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.NorthSouth,
+            "중앙 화살표를 눌러 남북축으로 변경");
+        Click(center);
+        sketch.Refresh();
+        require(Model().Major == MajorAxis.EastWest && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.EastWest,
+            "중앙 화살표를 다시 눌러 동서축으로 전환");
         require(sketch.TabStop && sketch.Focus(), "키보드로 도면 편집에 포커스");
         using var menu = sketch.BuildLaneMenu(eastLane)!;
         var layout = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "차로 구성");
@@ -312,21 +430,25 @@ internal static class UnsignalizedScreenCheck
 
         var main = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "주도로 편도 기본 차로");
         main.DropDownItems[0].PerformClick();
-        require(!Model().TwoLaneMajor && !traffic.Columns[8].Visible, "도면 메뉴로 1×1 전환");
+        require(!Model().TwoLaneMajor, "도면 메뉴로 1×1 전환");
         sketch.Refresh();
         var plus = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
         Click(plus);
         require(Model().Approaches[1].Lanes == LanePlan.AllExclusive, "도면 + 버튼으로 접근로 차로 추가");
         sketch.Refresh();
+        Click(FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));
+        require(Model().TwoLaneMajor && Model().Approaches[1].Lanes == LanePlan.AllExclusive,
+            "주도로 3차로에서 + 버튼으로 2×1 전환과 4차로 구성");
+        sketch.Refresh();
         var minus = FindPoint(point => minusTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
         Click(minus);
         require(Model().Approaches[1].Lanes is LanePlan.LeftExclusive or LanePlan.RightExclusive, "도면 − 버튼으로 접근로 차로 삭제");
         main.DropDownItems[1].PerformClick();
-        require(Model().TwoLaneMajor && traffic.Columns[8].Visible, "도면 메뉴로 2×1 전환 시 오른쪽 차로의 직진 입력 표시");
+        require(Model().TwoLaneMajor && volumes.ColumnCount == 3, "2×1 전환 후에도 좌회전·직진·우회전만 입력");
 
-        var hide = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "WB 접근로 숨기기 (3지)");
-        hide.PerformClick();
-        require(Model().Missing == Approach.East && !traffic.Rows[1].Visible, "도면 메뉴로 WB 갈래를 숨겨 3지 전환");
+        var remove = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "WB 접근로 삭제");
+        remove.PerformClick();
+        require(Model().Missing == Approach.East && !traffic.Rows[1].Visible, "도면 메뉴로 WB 접근로를 삭제해 3지 전환");
         sketch.Refresh();
         var restore = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
         Click(restore);

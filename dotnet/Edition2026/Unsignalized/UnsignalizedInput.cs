@@ -19,6 +19,7 @@ public sealed record ApproachInput(LanePlan Lanes, Traffic Left, Traffic Through
 {
     public static ApproachInput Empty { get; } = new(LanePlan.Shared, new(), new(), new());
 
+    // Keep observations from earlier .khcm26 files for project round-tripping.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Traffic? RightmostThrough { get; init; }
 
@@ -67,12 +68,6 @@ public sealed record UnsignalizedInput(
             if (entry is null || !Enum.IsDefined(entry.Lanes) ||
                 new[] { entry.Left, entry.Through, entry.Right }.Any(value => value is null || value.Light < 0 || value.Heavy < 0))
                 throw new InvalidDataException("접근로 차로 구성과 교통량을 확인하세요.");
-
-            if (entry.RightmostThrough is not { } observed) continue;
-            var source = (Approach)index;
-            if (observed.Light < 0 || observed.Heavy < 0 ||
-                UsesRightmostThrough(source) && (observed.Light > entry.Through.Light || observed.Heavy > entry.Through.Heavy))
-                throw new InvalidDataException($"{UnsignalizedAnalysis.ApproachName(source)}측 오른쪽 차로 직진 교통량은 차종별로 전체 직진 교통량 이내의 0 이상 값을 입력하세요.");
         }
     }
 }

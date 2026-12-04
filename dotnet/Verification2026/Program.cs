@@ -6405,16 +6405,13 @@ var unobservedLanes = observedLanes with
 var unobservedResults = UnsignalizedAnalysis.Calculate(unobservedLanes);
 double? RightConflict(UnsignalizedResult result, Approach approach) =>
     result.Movements.Single(m => m.Source == approach && m.Turn == Turn.Right).Conflict;
-Near(RightConflict(observedResults, Approach.North), 98, 1e-12, "오른쪽 차로 차종별 관측 교통량과 중차량 환산");
-Near(RightConflict(observedResults, Approach.South), 30, 1e-12, "관측값 0 적용");
-Near(RightConflict(unobservedResults, Approach.North), 138, 1e-12, "빈칸일 때 전체 직진의 절반");
-Near(RightConflict(unobservedResults, Approach.South), 230, 1e-12, "반대 접근로의 빈칸 기본값");
-Check(observedResults.Adjusted == unobservedResults.Adjusted &&
-    observedResults.Movements.Where(m => m.Turn != Turn.Right)
-        .Zip(unobservedResults.Movements.Where(m => m.Turn != Turn.Right))
-        .All(pair => pair.First.Conflict == pair.Second.Conflict), "관측 직진 교통량을 이동류 합계에 중복 반영하지 않음");
-Check(unobservedResults.Notices.Any(note => note.Contains("전체 직진 교통량의 절반")) &&
-    observedResults.Notices.All(note => !note.Contains("전체 직진 교통량의 절반")), "배분 안내 표시 조건");
+Near(RightConflict(observedResults, Approach.North), 138, 1e-12, "차종 환산 후 전체 직진의 절반과 우회전 상충을 합산");
+Near(RightConflict(observedResults, Approach.South), 230, 1e-12, "기존 관측값 0이 있어도 전체 직진의 절반");
+Check(observedResults.Movements.SequenceEqual(unobservedResults.Movements) &&
+    observedResults.Grade == unobservedResults.Grade && observedResults.WorstDelay == unobservedResults.WorstDelay &&
+    observedResults.Adjusted == unobservedResults.Adjusted, "기존 오른쪽 차로 관측값은 계산에 영향 없음");
+Check(observedResults.Notices.SequenceEqual(unobservedResults.Notices) &&
+    observedResults.Notices.Any(note => note.Contains("전체 직진 교통량의 절반")), "절반 배분 안내");
 Near(RightConflict(UnsignalizedAnalysis.Calculate(observedLanes with { TwoLaneMajor = false }), Approach.North),
     256, 1e-12, "1×1형에서 전체 주도로 직진 교통량 적용");
 
@@ -6550,26 +6547,9 @@ try
     UnsignalizedFiles.Write(saved, observedLanes);
     var observedReopened = UnsignalizedFiles.Read(saved);
     Check(observedReopened.Approaches.SequenceEqual(observedLanes.Approaches), "자체 프로젝트의 오른쪽 차로 관측값 저장·재열기");
-    Near(RightConflict(UnsignalizedAnalysis.Calculate(observedReopened), Approach.North), 98, 1e-12,
-        "관측값 재열기·계산");
-    var invalidLaneRows = (ApproachInput[])observedLaneRows.Clone();
-    invalidLaneRows[(int)Approach.East] = invalidLaneRows[(int)Approach.East] with { RightmostThrough = new Traffic(60, 21) };
-    try
-    {
-        UnsignalizedFiles.Write(saved, observedLanes with { Approaches = invalidLaneRows });
-        throw new Exception("대형차 관측값이 전체 직진 대형차 교통량을 초과한 입력 허용");
-    }
-    catch (InvalidDataException) { }
-    Check(UnsignalizedFiles.Read(saved).Approaches.SequenceEqual(observedLanes.Approaches), "잘못된 관측값이 저장된 프로젝트를 덮어쓰지 않음");
-    var previousExchange = File.ReadAllBytes(exchange);
-    try
-    {
-        UnsignalizedFiles.WriteOfficial(exchange, observedReopened);
-        throw new Exception("오른쪽 차로 관측값 있는 프로젝트를 그대로 KHCS에 내보냄");
-    }
-    catch (InvalidDataException) { }
-    Check(previousExchange.SequenceEqual(File.ReadAllBytes(exchange)), "비호환 내보내기로 기존 KHCS 파일이 변경되지 않음");
-    UnsignalizedFiles.WriteOfficial(exchange, observedReopened, omitRightmostThrough: true);
+    Near(RightConflict(UnsignalizedAnalysis.Calculate(observedReopened), Approach.North), 138, 1e-12,
+        "기존 관측값을 재열기해도 절반 배분");
+    UnsignalizedFiles.WriteOfficial(exchange, observedReopened);
     var observedExchange = UnsignalizedFiles.Read(exchange);
     Check(observedExchange.Approaches.SequenceEqual(unobservedLanes.Approaches),
         "관측값 제외 KHCS 교환에서 전체 직진 교통량 유지");
@@ -6640,7 +6620,7 @@ try
 }
 finally { temporary.Delete(true); }
 
-Console.WriteLine("제10장 예제 3건 · 그림 10-5 상충 및 오른쪽 차로 직진 관측 · 그림 10-9와 용량 0 · 표 10-3·10-4 경계 · 3지 방위별 8건 · 파일 왕복 검증 통과");
+Console.WriteLine("제10장 예제 3건 · 그림 10-5 상충 및 오른쪽 차로 직진 절반 배분 · 그림 10-9와 용량 0 · 표 10-3·10-4 경계 · 3지 방위별 8건 · 파일 왕복 검증 통과");
 
 var highwayCases = new (int Number, double OfficialCapacity, double OfficialDensity, string Los, double ManualCapacity, double RoundedFactor)[]
 {

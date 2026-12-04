@@ -116,7 +116,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         var run = Command("분석 실행", Run);
         run.ToolTipText = "F5";
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         // Only the examples of the handbook (제8장 4. 예제, 표 8-87; user request 2026-12-01). The other cases stay
         // in Verification2026.
         foreach (var sample in new[] { SignalExamples.ManualIntersection(), SignalExamples.ManualCombinedLeft(true),
@@ -363,66 +363,14 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         walkingSpeed.AccessibleDescription = "보행녹색 추정에 사용합니다. 7초에 횡단보도 길이를 보행속도로 나눈 시간을 더합니다.";
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
-        // Each special input uses one centred switch row. The switch state also gates editing in the other tabs.
-        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 2, 8, 2) };
-        guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var rowBackground = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Control;
-        var descriptions = new List<Label>();
-        var rowChecks = new List<CheckBox>();
-        var switchFont = new Font(Font, FontStyle.Bold);
-        guide.Disposed += (_, _) => switchFont.Dispose();
-        foreach (var special in Specials)
+        var specialRows = Specials.Select(special =>
         {
-            var check = new ToggleSwitch
-            {
-                Text = special.Input, AutoSize = true, Font = switchFont, Tag = special.Input, Anchor = AnchorStyles.Left,
-                Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8)), BackColor = rowBackground,
-            };
-            specialChecks[special.Input] = check;
-            rowChecks.Add(check);
-            guide.Controls.Add(check);
-            var description = new Label
-            {
-                Text = special.When, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), BackColor = rowBackground,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(0, DesktopTheme.Px(guide, 8), 0, DesktopTheme.Px(guide, 8)),
-            };
-            description.Click += (_, _) => check.Checked = !check.Checked;
-            descriptions.Add(description);
-            guide.Controls.Add(description);
-            check.CheckedChanged += (_, _) =>
-            {
-                SpecialToggled(special, check);
-                check.BackColor = description.BackColor = check.Checked
-                    ? DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.ControlLight
-                    : rowBackground;
-                guide.Invalidate();
-            };
-        }
-        guide.CellPaint += (_, e) =>
-        {
-            if (e.Row >= rowChecks.Count) return;
-            if (rowChecks[e.Row].Checked)
-                using (var tint = new SolidBrush(rowChecks[e.Row].BackColor)) e.Graphics.FillRectangle(tint, e.CellBounds);
-            using var line = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.ControlDark);
-            e.Graphics.DrawLine(line, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
-        };
-        // The descriptions wrap at the width their column really has. A fixed wrap width wider than the column made
-        // the text wrap again inside a label sized for fewer lines, cutting off its last line (user report 2026-12-01).
-        var wrapping = false;
-        void FitDescriptions()
-        {
-            if (wrapping || guide.GetColumnWidths() is not { Length: 2 } widths) return;
-            var width = Math.Max(DesktopTheme.Px(guide, 100), widths[1] - 2);
-            if (descriptions.All(label => label.MaximumSize.Width == width)) return;
-            wrapping = true;
-            try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
-            finally { wrapping = false; }
-        }
-        guide.SizeChanged += (_, _) => FitDescriptions();
-        guide.Layout += (_, _) => FitDescriptions();
-        panel.Controls.Add(new RoundedGroupBox { Text = "특수 입력", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } });
+            var toggle = new ToggleSwitch { Text = special.Input, Tag = special.Input };
+            specialChecks[special.Input] = toggle;
+            toggle.CheckedChanged += (_, _) => SpecialToggled(special, toggle);
+            return (toggle, special.When);
+        }).ToArray();
+        panel.Controls.Add(SpecialInputCard.Build(Font, specialRows));
         // Analysis order and when the special inputs are needed (user request 2026-11-30).
         var flow = new AnalysisFlowChart(
             ("기본 정보", "분석기간 · 출발손실\n진입연장"),
@@ -1792,7 +1740,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         csv!.Add([title]);
         csv.Add(headers);
         csv.AddRange(rows.Select(row => row.Select(cell => cell.Replace('\n', ' ')).ToArray()));
-        var table = ResultTable(title, headers, rows);
+        var table = AnalysisResultTable.Card(title, headers, rows);
         if (explain is not null && table.Controls.OfType<DataGridView>().FirstOrDefault() is { } grid)
         {
             grid.Cursor = Cursors.Hand;
@@ -1923,7 +1871,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         limitBar.Controls.Add(maximum);
         limitBar.Controls.Add(Note("초/대"));
         searchOptions.Controls.Add(limitBar);
-        var summary = ResultTable("교차로 비교", ["평균접근지체 (초/대)", "증감 (초/대)", "서비스수준", "신호 주기 (초)"],
+        var summary = AnalysisResultTable.Card("교차로 비교", ["평균접근지체 (초/대)", "증감 (초/대)", "서비스수준", "신호 주기 (초)"],
             [["", "", "", ""]]);
         content.Controls.Add(summary);
         var summaryValues = summary.Controls.OfType<DataGridView>().Single().Rows[0];
@@ -1934,7 +1882,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         comparison.TabPages.AddRange([phaseComparison, approachComparison]);
         content.Controls.Add(comparison);
 
-        var approachDetail = ResultTable("접근로별 평균접근지체", ["접근로", "교통량 (대/시)", "현재 (초/대)", "최적화안 (초/대)",
+        var approachDetail = AnalysisResultTable.Card("접근로별 평균접근지체", ["접근로", "교통량 (대/시)", "현재 (초/대)", "최적화안 (초/대)",
             "증감 (초/대)", "서비스수준", "개별 한도 (초/대)"], timing.Original.Approaches.Select(before =>
                 new[] { ApproachName(before), Volume(before.Volume), Display(before.Delay), "", "", "", "" }).ToArray());
         var approachGrid = approachDetail.Controls.OfType<DataGridView>().Single();
@@ -2249,7 +2197,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var boundText = $"{minimum:0.######}~{maximum:0.######}초";
         content.Controls.Add(Note($"현재 {F(input.Cycle)}초 · 입력 가능 범위 {boundText} · {limitText}"));
 
-        var grid = ResultGrid(["주기 (초)", "평균접근지체 (초/대)", "현재 대비 (초/대)", "서비스수준", "검토 결과",
+        var grid = AnalysisResultTable.Grid(["주기 (초)", "평균접근지체 (초/대)", "현재 대비 (초/대)", "서비스수준", "검토 결과",
             "고정 대비 (초/대)"], []);
         grid.Name = "cycleTrials";
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
@@ -2258,7 +2206,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         referenceColumn.Visible = false;
         referenceColumn.ToolTipText = "각 후보의 평균접근지체에서 고정 후보의 평균접근지체를 뺀 값입니다.";
         content.Controls.Add(grid);
-        var approachTable = ResultTable("선택 주기의 접근로별 지체 (초/대)",
+        var approachTable = AnalysisResultTable.Card("선택 주기의 접근로별 지체 (초/대)",
             ["접근로", "현재", "후보", "증감", "적용 한도", "한도 여유", "고정 후보", "고정 대비"],
             input.Approaches.Select(_ => new[] { "", "", "", "", "", "", "", "" }).ToArray());
         var approachGrid = approachTable.Controls.OfType<DataGridView>().Single();
@@ -2267,7 +2215,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         approachGrid.Columns[5].ToolTipText = "적용 한도에서 현재안 대비 지체 증감을 뺀 값입니다.";
         approachGrid.Columns[6].Visible = approachGrid.Columns[7].Visible = false;
         approachGrid.Columns[7].ToolTipText = "선택 후보 지체에서 고정 후보 지체를 뺀 값입니다.";
-        var phaseGrid = ResultGrid(["현시", "현재안", "고정 후보", "선택 후보", "증감", "최소 녹색", "황색", "전적색"], []);
+        var phaseGrid = AnalysisResultTable.Grid(["현시", "현재안", "고정 후보", "선택 후보", "증감", "최소 녹색", "황색", "전적색"], []);
         phaseGrid.Name = "cyclePhases";
         phaseGrid.Columns[0].FillWeight = 120;
         phaseGrid.Columns[2].Visible = false;
@@ -2825,49 +2773,5 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var column = new DataGridViewComboBoxColumn { HeaderText = title, FlatStyle = FlatStyle.Flat, SortMode = DataGridViewColumnSortMode.NotSortable };
         column.Items.AddRange(values);
         table.Columns.Add(column);
-    }
-    private static DataGridView ResultGrid(string[] headers, string[][] rows)
-    {
-        var grid = Grid();
-        grid.ReadOnly = true;
-        foreach (var text in headers) Column(grid, text);
-        // A second line in a cell is a small, muted note under the value (보정교통량 under 교통량, user request 2026-11-30).
-        if (rows.Any(row => row.Any(cell => cell.Contains('\n'))))
-        {
-            grid.RowTemplate.Height = (int)(grid.Font.Height * 2.4);
-            grid.CellPainting += (_, e) =>
-            {
-                if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.Graphics is null || e.FormattedValue is not string text || !text.Contains('\n')) return;
-                e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
-                var lines = text.Split('\n', 2);
-                var selected = (e.State & DataGridViewElementStates.Selected) != 0;
-                var font = e.CellStyle?.Font ?? grid.Font;
-                using var small = new Font(font.FontFamily, font.Size * .82f);
-                var top = new Rectangle(e.CellBounds.X + 2, e.CellBounds.Y + 2, e.CellBounds.Width - 4, e.CellBounds.Height / 2 + 2);
-                var bottom = new Rectangle(e.CellBounds.X + 2, top.Bottom - 2, e.CellBounds.Width - 4, e.CellBounds.Height - top.Height - 2);
-                TextRenderer.DrawText(e.Graphics, lines[0], font, top, selected ? e.CellStyle!.SelectionForeColor : e.CellStyle?.ForeColor ?? grid.ForeColor,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.NoPrefix);
-                TextRenderer.DrawText(e.Graphics, lines[1], small, bottom, selected ? e.CellStyle!.SelectionForeColor : DesktopTheme.Muted,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix);
-                e.Handled = true;
-            };
-        }
-        foreach (var row in rows) grid.Rows.Add(row);
-        return grid;
-    }
-
-    private static GroupBox ResultTable(string title, string[] headers, string[][] rows)
-    {
-        var grid = ResultGrid(headers, rows);
-        grid.Dock = DockStyle.Top;
-        grid.ScrollBars = ScrollBars.None;
-        grid.BorderStyle = BorderStyle.None;
-        void Fit() => grid.Height = grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
-        grid.ColumnHeadersHeightChanged += (_, _) => Fit();
-        Fit();
-        var group = new RoundedGroupBox { Text = title, AutoSize = true, Dock = DockStyle.Top, Controls = { grid } };
-        // Result tables are made after the window was themed: centred cells, unit lines under headings.
-        DesktopTheme.Apply(group);
-        return group;
     }
 }

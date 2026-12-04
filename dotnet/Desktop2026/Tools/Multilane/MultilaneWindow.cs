@@ -62,7 +62,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument
         };
         var run = Command("분석 실행", () => Run());
         run.ToolTipText = "F5";
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 4))
         {
             var sample = MultilaneExamples.Load(n);
