@@ -161,6 +161,11 @@ internal sealed class UpdateOfferForm : ThemedDialog
     };
     private readonly Panel notesCard = new() { Dock = DockStyle.Fill, Visible = false, Margin = new Padding(0, 6, 0, 2) };
     private readonly RoundedButton details = new() { Text = "업데이트 내용 보기", AutoSize = false };
+    private readonly Label message = new()
+    {
+        AutoSize = true, Margin = new Padding(0, 0, 0, 4), ForeColor = DesktopTheme.Text,
+        AccessibleName = "업데이트 안내",
+    };
 
     internal UpdateOfferForm(UpdateOffer offer, string? cannotInstall) : base($"{Program.ProductName} 업데이트")
     {
@@ -174,13 +179,9 @@ internal sealed class UpdateOfferForm : ThemedDialog
             AutoSize = true, Text = $"사용 중 {UpdateService.Current}   →   새 버전 {offer.Version}", ForeColor = DesktopTheme.Muted,
             Margin = new Padding(0, 0, 0, 6),
         };
-        var message = new Label
-        {
-            AutoSize = true, MaximumSize = new Size(500, 0), Margin = new Padding(0, 0, 0, 4), ForeColor = DesktopTheme.Text,
-            Text = cannotInstall is null
-                ? "지금 업데이트하면 내려받은 뒤 프로그램을 다시 시작합니다. 저장하지 않은 입력이 있으면 먼저 저장할지 묻습니다."
-                : $"자동으로 설치할 수 없습니다. {cannotInstall} 배포 페이지에서 직접 내려받으세요.",
-        };
+        message.Text = cannotInstall is null
+            ? "다운로드가 끝나면 프로그램을 다시 시작합니다.\n저장하지 않은 작업이 있으면 먼저 저장 여부를 묻습니다."
+            : $"자동 업데이트를 설치할 수 없습니다.\n{cannotInstall}\n배포 페이지에서 내려받아 설치하세요.";
         var text = UpdateFlow.PlainNotes(offer.Notes);
         notes.Text = text.Length > 0 ? text : "이 버전에는 업데이트 내용이 기록되어 있지 않습니다.";
         notes.BackColor = DesktopTheme.HeaderFill;
@@ -239,6 +240,8 @@ internal sealed class UpdateOfferForm : ThemedDialog
     private void SizeFor(bool open)
     {
         var width = DesktopTheme.Px(this, open ? 600 : 540);
+        var textWidth = width - Padding.Horizontal - Body.Padding.Horizontal - message.Margin.Horizontal;
+        message.MaximumSize = new Size(Math.Max(1, textWidth), 0);
         if (!open)
         {
             FitHeight(width);

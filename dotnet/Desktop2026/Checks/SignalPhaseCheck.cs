@@ -47,9 +47,29 @@ internal static class SignalPhaseCheck
                 CheckFiveProtectedEditor(guideWindow, folder, Check);
                 CheckApproachRoadNames(guideWindow, cardinalFile, fiveLegFile, Check);
             }
-            using (var update = new UpdateOfferForm(new(new ReleaseVersion(0, 1, 0, "beta.99"), "", "", "", "", ""), null))
+            var updateOffer = new UpdateOffer(new ReleaseVersion(0, 1, 0, "beta.99"), "- 업데이트 알림 문구 정리", "", "", "", "");
+            using (var update = new UpdateOfferForm(updateOffer, null))
+            {
+                update.Show();
+                Pump();
                 Check(Descendants(update).OfType<Label>().Any(label => label.Text == "새 업데이트가 있습니다."),
                     "업데이트 알림 제목 표시");
+                var message = Descendants(update).OfType<Label>().Single(label => label.AccessibleName == "업데이트 안내");
+                Check(message.Text.Split('\n') is [var restart, var save] &&
+                    restart.EndsWith("다시 시작합니다.", StringComparison.Ordinal) &&
+                    save.StartsWith("저장하지 않은 작업", StringComparison.Ordinal) && message.Visible &&
+                    message.Text.Split('\n').All(line => TextRenderer.MeasureText(line, message.Font).Width <= message.MaximumSize.Width),
+                    "접힌 업데이트 창에서 다시 시작 안내와 저장 안내를 각 한 줄로 표시");
+                SaveVisibleForm(update, folder, "update-offer-closed");
+                var originalWidth = message.MaximumSize.Width;
+                var details = Descendants(update).OfType<Button>().Single(button => button.Text == "업데이트 내용 보기");
+                details.PerformClick();
+                Pump();
+                Check(message.MaximumSize.Width > originalWidth &&
+                    Descendants(update).OfType<TextBox>().Any(box => box.AccessibleName == "업데이트 내용" && box.Visible),
+                    "업데이트 내용을 펼치면 안내 폭이 창 너비에 맞게 늘어남");
+                SaveVisibleForm(update, folder, "update-offer-notes");
+            }
             using var window = new SignalWindow(windows, null) { StartPosition = FormStartPosition.Manual, Location = Point.Empty, Size = new Size(1280, 860) };
             window.Show();
             Pump();
