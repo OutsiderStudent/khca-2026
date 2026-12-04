@@ -990,12 +990,12 @@ internal static class SignalPhaseCheck
                 var card = green.Parent!;
                 using var bitmap = new Bitmap(card.Width, card.Height);
                 card.DrawToBitmap(bitmap, card.ClientRectangle);
-                var blue = SignalWindow.PhasePedestrianInk.ToArgb();
+                var ink = (DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight).ToArgb();
                 return Enumerable.Range(0, green.Top).Any(y => Enumerable.Range(0, bitmap.Width).Any(x =>
-                    bitmap.GetPixel(x, y).ToArgb() == blue));
+                    bitmap.GetPixel(x, y).ToArgb() == ink));
             }
             check(HasPedestrianArrow(count == 4 ? 1 : 2) && !HasPedestrianArrow(count == 4 ? 2 : 1),
-                $"{count}지 현시 카드의 보행녹색 구간에만 파란 보행 화살표 표시");
+                $"{count}지 현시 카드의 보행녹색 구간에만 도면과 같은 선홍색 보행 화살표 표시");
             if (count == 4)
             {
                 foreach (var width in new[] { 1024, 800 })

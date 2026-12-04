@@ -107,8 +107,6 @@ internal sealed partial class SignalWindow
         return timing.Start < start + green && end > start || end - windows[^1].End > start;
     }
 
-    internal static readonly Color PhasePedestrianInk = Color.FromArgb(0x00, 0x78, 0xBC);
-
     private void DrawPhasePedestrians(Graphics graphics, RectangleF box, int index, bool five)
     {
         var windows = PhaseWindows(five);
@@ -117,9 +115,13 @@ internal sealed partial class SignalWindow
         if (radius < 4) return;
         var center = new PointF(box.X + box.Width / 2, box.Y + box.Height / 2);
         var directions = (five ? FiveSketchGeometry() : Geometry()).Keys;
-        var ink = DesktopTheme.CustomColors ? PhasePedestrianInk : SystemColors.WindowText;
-        using var shaft = new Pen(ink, Math.Max(1.5f, radius * .065f)) { DashPattern = [2.2f, 1.45f] };
-        using var head = new Pen(ink, shaft.Width) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
+        var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;
+        var outline = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideOutline : SystemColors.WindowText;
+        var stroke = Math.Max(1.5f, radius * .065f);
+        using var shaft = Dashed(ink, stroke);
+        using var shaftOutline = Dashed(outline, stroke + 1.4f);
+        using var head = Head(ink, stroke);
+        using var headOutline = Head(outline, shaftOutline.Width);
         foreach (var direction in directions)
         {
             if (!IsPedestrianGreen(direction, five, index, windows)) continue;
@@ -130,10 +132,20 @@ internal sealed partial class SignalWindow
                 center.Y + outward.Y * (radius * .69f + depth) + tangent.Y * lateral);
             var reach = radius * .40f;
             var tip = radius * .14f;
-            graphics.DrawLine(shaft, Across(-reach + tip / 2), Across(reach - tip / 2));
-            graphics.DrawLines(head, [Across(-reach + tip, -tip), Across(-reach), Across(-reach + tip, tip)]);
-            graphics.DrawLines(head, [Across(reach - tip, -tip), Across(reach), Across(reach - tip, tip)]);
+            var lineStart = Across(-reach + tip / 2);
+            var lineEnd = Across(reach - tip / 2);
+            PointF[] firstHead = [Across(-reach + tip, -tip), Across(-reach), Across(-reach + tip, tip)];
+            PointF[] secondHead = [Across(reach - tip, -tip), Across(reach), Across(reach - tip, tip)];
+            graphics.DrawLine(shaftOutline, lineStart, lineEnd);
+            graphics.DrawLines(headOutline, firstHead);
+            graphics.DrawLines(headOutline, secondHead);
+            graphics.DrawLine(shaft, lineStart, lineEnd);
+            graphics.DrawLines(head, firstHead);
+            graphics.DrawLines(head, secondHead);
         }
+
+        Pen Dashed(Color color, float width) => new(color, width) { DashPattern = [2.2f * stroke / width, 1.45f * stroke / width] };
+        static Pen Head(Color color, float width) => new(color, width) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
     }
 
     private void EditPhasePedestrianGreen(DataGridViewRow row, string name, SignalCrosswalkTiming? current, double cycle)
