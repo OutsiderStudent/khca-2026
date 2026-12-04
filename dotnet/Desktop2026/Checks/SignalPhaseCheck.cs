@@ -935,8 +935,8 @@ internal static class SignalPhaseCheck
             SignalFiles.Write(file, plan with
             {
                 Name = name, AutomaticPedestrianGreen = true,
-                Approaches = plan.Approaches.Select(a => a.Direction == sb
-                    ? a with { CrosswalkMetres = 24, CrosswalkSignalized = true } : a).ToArray(),
+                Approaches = plan.Approaches.Select(a => a.Direction == sb || count == 4 && a.Direction == nb
+                    ? a with { CrosswalkMetres = a.Direction == sb ? 24 : 19, CrosswalkSignalized = true } : a).ToArray(),
             });
             using var window = new SignalWindow(windows, null) { Size = new Size(1024, 740) };
             T Field<T>(string field) => (T)typeof(SignalWindow).GetField(field, Private)!.GetValue(window)!;
@@ -948,6 +948,17 @@ internal static class SignalPhaseCheck
             var strip = Field<PhaseCardStrip>(count == 4 ? "phaseCards" : "fiveCards");
             var sketch = Field<SignalPlanSketch>(count == 4 ? "phaseSketch" : "fivePhaseSketch");
             Pump();
+            if (count == 4)
+            {
+                var directions = Descendants(strip).OfType<ComboBox>().Single(combo => combo.Items.Contains("SB"));
+                directions.SelectedItem = "NB";
+                var northbound = directions.Parent!.Controls.OfType<RoundedButton>().Single();
+                check(directions.Items.Contains("SB") && northbound.AccessibleName?.StartsWith("NB ", StringComparison.Ordinal) == true,
+                    "보행녹색 드롭다운에서 같은 현시의 다른 접근로를 선택");
+                strip.RefreshCards();
+                check(Equals(directions.SelectedItem, "NB"), "현시를 새로 고쳐도 보행녹색 접근로 선택 유지");
+                directions.SelectedItem = "SB";
+            }
             var selected = count == 4 ? "0" : "33";
             check(Descendants(strip).OfType<Button>().Any(button =>
                     button.AccessibleName?.Contains($"자동, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true) &&
@@ -963,17 +974,19 @@ internal static class SignalPhaseCheck
                     var pedestrian = Descendants(strip).OfType<Button>().Single(button =>
                         button.AccessibleName?.Contains("자동, 주기 시작 후 0초에 시작, 31초 지속", StringComparison.Ordinal) == true);
                     var card = pedestrian.Parent!;
+                    var direction = card.Controls.OfType<ComboBox>().Single();
                     var green = card.Controls.OfType<TextBox>().First();
                     var frame = Rectangle.Inflate(green.Bounds, DesktopTheme.Px(card, 3), DesktopTheme.Px(card, 3));
                     using var cardImage = new Bitmap(card.Width, card.Height);
                     card.DrawToBitmap(cardImage, card.ClientRectangle);
                     var divider = DesktopTheme.CustomColors ? DesktopTheme.InputBorder : SystemColors.WindowText;
                     var dividerY = pedestrian.Top - DesktopTheme.Px(card, 4);
-                    check(pedestrian.Left == frame.Left && pedestrian.Width == frame.Width &&
+                    check(direction.Left == frame.Left && pedestrian.Right == frame.Right &&
+                        direction.Right < pedestrian.Left && direction.Top == pedestrian.Top &&
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
                             cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
-                        pedestrian.Text == "SB · 자동\n시작 0초 · 31초간",
-                        $"{width}px 창에서 보행시간 두 줄 표기, 입력 폭 정렬과 가로 구분선 표시");
+                        Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0초 시작 · 31초간 (자동)",
+                        $"{width}px 창에서 보행녹색 방향과 시간을 한 줄에 표시하고 가로선으로 구분");
                     using var planImage = new Bitmap(sketch.Width, sketch.Height);
                     sketch.DrawToBitmap(planImage, sketch.ClientRectangle);
                     var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;
@@ -1010,10 +1023,12 @@ internal static class SignalPhaseCheck
             }
             var stored = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(window, [false]) is true;
             window.Open(file);
+            var reopenedStrip = Field<PhaseCardStrip>(count == 4 ? "phaseCards" : "fiveCards");
+            Descendants(reopenedStrip).OfType<ComboBox>().Single(combo => combo.Items.Contains("SB")).SelectedItem = "SB";
             var saved = SignalFiles.Read(file).Approaches.Single(a => a.Direction == sb);
             check(stored && saved.SurveyedCrosswalkTiming == new SignalCrosswalkTiming(count == 4 ? 4 : 35, 18) &&
                 saved.RightTiming?.PedestrianGreenDuration == 18 &&
-                Descendants(Field<PhaseCardStrip>(count == 4 ? "phaseCards" : "fiveCards")).OfType<Button>().Any(button =>
+                Descendants(reopenedStrip).OfType<Button>().Any(button =>
                     button.AccessibleName?.Contains("조사", StringComparison.Ordinal) == true),
                 $"{count}지에서 현시 카드 조사값 편집·저장·재열기");
         }

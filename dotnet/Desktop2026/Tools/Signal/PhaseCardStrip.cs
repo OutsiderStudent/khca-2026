@@ -16,7 +16,7 @@ namespace Khcm.Desktop;
 internal sealed class PhaseCardStrip : FlowLayoutPanel
 {
     internal sealed record Content(string Title, Action<Graphics, RectangleF>? Diagram, bool Valid);
-    internal sealed record PedestrianGreen(int Phase, string Text, string AccessibleText, Action Edit);
+    internal sealed record PedestrianGreen(int Phase, string Direction, string Text, string AccessibleText, Action Edit);
 
     internal static readonly string[] TimeNames = ["녹색", "황색", "전적색", "최소녹색"];
     internal static readonly Color[] TimeColors =
@@ -41,13 +41,13 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private readonly AddCard add;
     private readonly bool minimumGreen;
     private int dropAt = -1;
-    private int pedestrianRows;
-    private const int PedestrianRowHeight = 37;
+    private bool hasPedestrianGreens;
+    private const int PedestrianRowHeight = 30;
 
     internal Func<IReadOnlyList<PedestrianGreen>>? ReadPedestrianGreens { get; set; }
     internal event Action? HeaderHeightChanged;
     internal int PreferredHeaderHeight => LogicalToDeviceUnits(HeaderHeight) + PedestrianHeight;
-    private int PedestrianHeight => pedestrianRows == 0 ? 0 : LogicalToDeviceUnits(6 + PedestrianRowHeight * pedestrianRows);
+    private int PedestrianHeight => hasPedestrianGreens ? LogicalToDeviceUnits(PedestrianRowHeight + 6) : 0;
 
     internal event Action<int>? PhaseSelected;
     internal event Action? AddRequested;
@@ -153,11 +153,11 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 var lamp = LogicalToDeviceUnits(10);
                 using (var fill = new SolidBrush(TimeColors[field]))
                     graphics.FillEllipse(fill, row.Left + LogicalToDeviceUnits(2), row.Top + (row.Height - lamp) / 2f, lamp, lamp);
-                var label = strip.pedestrianRows > 0 && field == count - 1 ? TimeNames[field] + " (초)" : TimeNames[field];
+                var label = strip.hasPedestrianGreens && field == count - 1 ? TimeNames[field] + " (초)" : TimeNames[field];
                 TextRenderer.DrawText(graphics, label, Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom),
                     Color.FromArgb(0x1B, 0x24, 0x30), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
             }
-            if (strip.pedestrianRows == 0)
+            if (!strip.hasPedestrianGreens)
             {
                 TextRenderer.DrawText(graphics, "(초)", Font, new Rectangle(0, cardTop + cardHeight + LogicalToDeviceUnits(2), Width, Font.Height + 4),
                     Color.FromArgb(0x5B, 0x66, 0x75), TextFormatFlags.Left | TextFormatFlags.NoPadding);
@@ -185,9 +185,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         RefreshCycle();
         var wanted = Math.Max(0, count());
         var greens = (ReadPedestrianGreens?.Invoke() ?? []).ToLookup(green => green.Phase);
-        var rows = greens.Select(group => group.Count()).DefaultIfEmpty(0).Max();
-        var heightChanged = pedestrianRows != rows;
-        pedestrianRows = rows;
+        var heightChanged = hasPedestrianGreens != (greens.Count > 0);
+        hasPedestrianGreens = greens.Count > 0;
         SuspendLayout();
         var cards = Controls.OfType<Card>().ToList();
         while (cards.Count > wanted)
@@ -212,7 +211,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         }
         var timeLabels = string.Join(", ", TimeNames.Take(minimumGreen ? 4 : 3));
         legend.AccessibleName = $"현시 시간 항목: {timeLabels} (초)" +
-            (pedestrianRows == 0 ? "" : " · 보행녹색 시작과 지속시간 (초)");
+            (hasPedestrianGreens ? " · 보행녹색 시작과 지속시간 (초)" : "");
         legend.Invalidate();
         if (heightChanged) HeaderHeightChanged?.Invoke();
         var current = selected();
@@ -235,8 +234,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         add.Size = new Size(addWidth, height);
         add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
         if (cards.Length == 0) return;
-        var minimum = LogicalToDeviceUnits(pedestrianRows > 0 ? 160 : 100);
-        var maximum = LogicalToDeviceUnits(180);
+        var minimum = LogicalToDeviceUnits(hasPedestrianGreens ? 246 : 100);
+        var maximum = LogicalToDeviceUnits(hasPedestrianGreens ? 270 : 180);
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
         width = Math.Clamp(width, minimum, maximum);
         foreach (var card in cards)
@@ -351,39 +350,46 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             return base.ProcessDialogKey(keyData);
         }
 
-        private readonly List<RoundedButton> pedestrianButtons = [];
+        private readonly ComboBox pedestrianDirection = new()
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, Visible = false, TabIndex = 10,
+        };
+        private readonly RoundedButton pedestrianTime = new()
+        {
+            UseMnemonic = false, Visible = false, TabIndex = 11, Padding = new Padding(2, 1, 2, 1),
+        };
+        private PedestrianGreen[] pedestrianGreens = [];
 
-        internal bool HasPedestrianGreens => pedestrianButtons.Count > 0;
-        internal bool FocusPedestrianGreen() => pedestrianButtons[0].Focus();
+        internal bool HasPedestrianGreens => pedestrianGreens.Length != 0;
+        internal bool FocusPedestrianGreen() => pedestrianDirection.Focus();
 
         internal void SetPedestrianGreens(IEnumerable<PedestrianGreen> greens)
         {
-            var entries = greens.ToArray();
-            SuspendLayout();
-            try
+            pedestrianGreens = greens.ToArray();
+            var selection = pedestrianDirection.SelectedItem as string;
+            var directions = pedestrianGreens.Select(entry => entry.Direction).ToArray();
+            if (!pedestrianDirection.Items.Cast<string>().SequenceEqual(directions))
             {
-                while (pedestrianButtons.Count > entries.Length)
-                {
-                    pedestrianButtons[^1].Dispose();
-                    pedestrianButtons.RemoveAt(pedestrianButtons.Count - 1);
-                }
-                while (pedestrianButtons.Count < entries.Length)
-                {
-                    var button = new RoundedButton { UseMnemonic = false, TabIndex = 10 + pedestrianButtons.Count, Padding = new Padding(2, 1, 2, 1) };
-                    button.Click += (_, _) => ((PedestrianGreen)button.Tag!).Edit();
-                    pedestrianButtons.Add(button);
-                    Controls.Add(button);
-                }
-                for (var index = 0; index < entries.Length; index++)
-                {
-                    var button = pedestrianButtons[index];
-                    var entry = entries[index];
-                    button.Tag = entry;
-                    button.Text = entry.Text;
-                    button.AccessibleName = entry.AccessibleText + " 편집";
-                }
+                pedestrianDirection.Items.Clear();
+                pedestrianDirection.Items.AddRange(directions);
+                if (HasPedestrianGreens)
+                    pedestrianDirection.SelectedIndex = Math.Max(0, Array.IndexOf(directions, selection));
             }
-            finally { ResumeLayout(performLayout: true); }
+            pedestrianDirection.Visible = pedestrianTime.Visible = HasPedestrianGreens;
+            ShowSelectedPedestrianGreen();
+        }
+
+        private void ShowSelectedPedestrianGreen()
+        {
+            if (pedestrianDirection.SelectedIndex < 0)
+            {
+                pedestrianTime.Text = "";
+                pedestrianTime.AccessibleName = null;
+                return;
+            }
+            var entry = pedestrianGreens[pedestrianDirection.SelectedIndex];
+            pedestrianTime.Text = entry.Text;
+            pedestrianTime.AccessibleName = entry.AccessibleText + " 편집";
         }
 
         internal Card(PhaseCardStrip strip, int index)
@@ -420,6 +426,16 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 strip.Forward(captions[field]);
                 strip.Forward(times[field]);
             }
+            pedestrianDirection.AccessibleName = $"{index + 1}현시 보행녹색 접근로 방향";
+            pedestrianDirection.SelectedIndexChanged += (_, _) => ShowSelectedPedestrianGreen();
+            pedestrianDirection.Enter += (_, _) => { if (strip.selected() != Index) strip.PhaseSelected?.Invoke(Index); };
+            pedestrianTime.Click += (_, _) =>
+            {
+                if (pedestrianDirection.SelectedIndex >= 0)
+                    pedestrianGreens[pedestrianDirection.SelectedIndex].Edit();
+            };
+            Controls.Add(pedestrianDirection);
+            Controls.Add(pedestrianTime);
             strip.Forward(this);
             // 5·6-leg phases have no minimum green of their own.
             times[3].Visible = strip.minimumGreen;
@@ -463,9 +479,12 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 times[field].SetBounds(pad + lamp, top, Width - 2 * pad - lamp, height);
             }
             var timeBounds = TimeFrameBounds(times[0]);
-            for (var i = 0; i < pedestrianButtons.Count; i++)
-                pedestrianButtons[i].SetBounds(timeBounds.Left, LogicalToDeviceUnits(CardHeight + 3 + i * PedestrianRowHeight),
-                    Math.Max(1, timeBounds.Width), LogicalToDeviceUnits(PedestrianRowHeight - 3));
+            var directionWidth = LogicalToDeviceUnits(56);
+            var gap = LogicalToDeviceUnits(4);
+            var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight + 3);
+            pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, pedestrianDirection.PreferredHeight);
+            pedestrianTime.SetBounds(timeBounds.Left + directionWidth + gap, topOfPedestrianRow,
+                Math.Max(1, timeBounds.Width - directionWidth - gap), pedestrianDirection.Height);
         }
 
         private Rectangle TimeFrameBounds(TextBox editor) =>
