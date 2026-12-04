@@ -105,6 +105,8 @@ internal static class UnsignalizedScreenCheck
                     $"{size.Width}px 3지 교통량 비활성 칸의 공통 테마");
                 Require(junction.HandleShortcut(Keys.F5) && tabs.SelectedTab!.Text == "분석 결과",
                     $"{size.Width}px F5 분석 실행");
+                var detail = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedGroupBox>().Single(group => group.Text == "이동류 상세");
+                CheckPageEnd(tabs.SelectedTab!, detail, $"{size.Width}px 결과 이동류 상세", Require);
             }
 
             var sheet = GenericAnalysisSheet.Build(junction, workspace.ToolTitle(typeof(UnsignalizedWindow)), "");
@@ -197,6 +199,8 @@ internal static class UnsignalizedScreenCheck
                 var width = size.Width;
                 tabs.SelectedIndex = 0;
                 var inputs = DesktopTheme.Descendants(tabs.TabPages[0]).ToArray();
+                var roadGeometry = inputs.OfType<RoundedGroupBox>().Single(group => group.Text == "도로 제원");
+                CheckPageEnd(tabs.TabPages[0], roadGeometry, $"{width}px 입력 도로 제원", Require);
                 var card = inputs.OfType<RoundedGroupBox>().Single(group => group.Text == "특수 입력");
                 var modeCards = inputs.OfType<RadioButton>().ToArray();
                 var stopCard = modeCards.Single(button => button.Text == "양방향정지");
@@ -319,6 +323,18 @@ internal static class UnsignalizedScreenCheck
             if (!condition) throw new InvalidOperationException(description);
             log.WriteLine($"통과: {description}");
         }
+    }
+
+    private static void CheckPageEnd(TabPage page, Control last, string name, Action<bool, string> require)
+    {
+        var scroll = DesktopTheme.Descendants(page).OfType<ScrollableControl>()
+            .First(container => container.AutoScroll && container.Contains(last));
+        scroll.AutoScrollPosition = new Point(0, int.MaxValue);
+        Application.DoEvents();
+        var view = scroll.RectangleToScreen(scroll.ClientRectangle);
+        var item = last.RectangleToScreen(last.ClientRectangle);
+        require(view.Bottom >= item.Bottom, $"{name} 마지막 줄까지 스크롤 · 화면 {view.Bottom}, 내용 {item.Bottom}");
+        scroll.AutoScrollPosition = Point.Empty;
     }
 
     private static void CheckInputModes(WorkspaceWindow workspace, UnsignalizedWindow junction, TabControl tabs,

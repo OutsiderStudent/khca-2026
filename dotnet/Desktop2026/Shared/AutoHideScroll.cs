@@ -143,8 +143,8 @@ internal static class AutoHideScroll
                     return bar.Visible;
                 case ScrollableControl scroll:
                     position = -scroll.AutoScrollPosition.Y;
-                    page = Math.Max(1, scroll.ClientSize.Height);
-                    maximum = Math.Max(page, scroll.DisplayRectangle.Height);
+                    page = Math.Max(1, scroll.VerticalScroll.LargeChange);
+                    maximum = Math.Max(page, scroll.VerticalScroll.Maximum + 1);
                     return scroll.VerticalScroll.Visible;
                 case TreeView:
                     var info = new SCROLLINFO { cbSize = Marshal.SizeOf<SCROLLINFO>(), fMask = SIF_ALL };
