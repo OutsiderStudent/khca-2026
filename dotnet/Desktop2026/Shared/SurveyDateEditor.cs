@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace Khcm.Desktop;
 
-internal sealed class SurveyDateEditor : ContainerControl
+internal sealed class SurveyDateEditor : Panel
 {
     private const string DateFormat = "yyyy-MM-dd";
     private readonly MonthCalendar calendar = new() { MaxSelectionCount = 1 };

@@ -167,7 +167,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         // Several controls in one field ("조사시간": check box, start and end boxes) keep their own fields and
         // start on the caption's line; an outer field around them was hidden behind them except at its left end
         // and touched the check box (user request 2026-11-30).
-        private bool Grouped => editor is Panel or UserControl;
+        private bool Grouped => editor is Panel and not SurveyDateEditor or UserControl;
 
         protected override void OnVisibleChanged(EventArgs e)
         {
