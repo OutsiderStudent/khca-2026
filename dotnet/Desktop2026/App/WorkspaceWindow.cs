@@ -795,21 +795,23 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     private sealed class ToolNode(string title, bool verified) : TreeNode(verified ? title : title + ValidationSuffix)
     {
         internal string Title { get; } = title;
+        internal bool Verified { get; } = verified;
     }
 
     private static TreeNode Item<T>(string title, Action select) where T : Form
     {
-        var node = new ToolNode(title, typeof(T) == typeof(SignalWindow)) { Name = typeof(T).Name, Tag = select };
+        var tool = typeof(T);
+        var verified = tool == typeof(SignalWindow) || tool == typeof(UnsignalizedWindow);
+        var node = new ToolNode(title, verified) { Name = tool.Name, Tag = select };
         node.ToolTipText = node.Text;
         return node;
     }
 
     internal void ShowValidationNotice(Type tool)
     {
-        if (tool == typeof(SignalWindow)) return;
-        var title = navigation.Nodes.Find(tool.Name, searchAllChildren: true)[0].Text;
+        if (navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault() is not ToolNode { Verified: false } node) return;
         AppMessage.Show(this, "이 분석 도구는 아직 완성 및 검증이 끝나지 않았습니다. 결과는 기능 확인에만 사용해 주세요.",
-            title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            node.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void AddGroup(string title, params TreeNode[] items)

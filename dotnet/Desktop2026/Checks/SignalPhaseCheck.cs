@@ -1743,7 +1743,7 @@ internal static class SignalPhaseCheck
             var next = groupButtons[1];
             first.Focus();
             dialog.SelectNextControl(first, forward: true, tabStopOnly: true, nested: true, wrap: false);
-            check(next.Text == "비신호교차로(검증 전)" && next.Focused, "좁은 창에서 Tab으로 분석 도구 이동");
+            check(next.Text == "비신호교차로" && next.Focused, "좁은 창에서 Tab으로 분석 도구 이동");
             SaveVisibleForm(dialog, folder, "workspace-start-tool-picker-800");
             processDialogKey.Invoke(dialog, [Keys.Enter]);
         }, () => processShortcut.Invoke(workspace, [Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero), Keys.Control | Keys.N]));
@@ -1828,7 +1828,7 @@ internal static class SignalPhaseCheck
                 Pump();
                 var buttons = RecentButtons();
                 check(buttons.Length == 2 && buttons[0].Parent?.AccessibleName == "신호교차로" &&
-                    buttons[1].Parent?.AccessibleName == "비신호교차로(검증 전)" &&
+                    buttons[1].Parent?.AccessibleName == "비신호교차로" &&
                     buttons[1].Parent!.Left > buttons[0].Parent!.Left &&
                     buttons.All(button => button.Visible && button.CanSelect && button.Width > 0 &&
                         button.Parent!.Controls.OfType<Label>().Single().Padding.Left > 0),
@@ -1845,9 +1845,8 @@ internal static class SignalPhaseCheck
                 "최근 신호교차로 파일 Enter 열기, 검증 전 안내 없음");
             context.Start(unsignal);
             Pump();
-            check(workspace.ActiveAnalysis is UnsignalizedWindow && messages.Count == 1 &&
-                messages[0].Contains("완성 및 검증이 끝나지 않았습니다.", StringComparison.Ordinal),
-                "비신호교차로 파일 열기 전에 검증 전 안내");
+            check(workspace.ActiveAnalysis is UnsignalizedWindow && messages.Count == 0,
+                "비신호교차로 파일을 검증 전 안내 없이 열기");
         }
         finally
         {
