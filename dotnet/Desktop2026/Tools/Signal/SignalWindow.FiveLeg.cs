@@ -542,7 +542,8 @@ internal sealed partial class SignalWindow
                 {
                     BranchDemand = null,
                     RightTiming = geometry.HasExplicitProtectedPlan || old.RightTiming?.NoPedestrianConflict == true ? old.RightTiming :
-                        old.RightTiming is { } timing ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : null,
+                        old.RightTiming is { PedestrianGreenDuration: > 0 } timing
+                            ? timing with { PedestrianGreenStart = approach.RightTiming!.PedestrianGreenStart } : old.RightTiming,
                 }
                 : approach with { Name = label, AutomaticOpposingLanes = true, RightTiming = null, Lanes = [new SignalLane(SignalTurn.None)] }).ToArray();
         var mainTimings = geometry.Phases.Zip(current.Stages).Where(pair => pair.First.BranchOnly == SignalThroughRoutes.None && !pair.First.RightOnly)

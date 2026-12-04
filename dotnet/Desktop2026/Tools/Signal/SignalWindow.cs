@@ -699,7 +699,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     Left = old.Left, Through = old.Through, Right = old.Right, Phf = old.Phf, Grade = old.Grade,
                     LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, AutomaticOpposingLanes = old.AutomaticOpposingLanes,
                     CrosswalkMetres = old.CrosswalkMetres, CrosswalkSignalized = old.CrosswalkSignalized,
-                    RightTiming = old.RightTiming is null ? null : approach.RightTiming,
+                    RightTiming = old.RightTiming,
                     SurveyedCrosswalkTiming = old.SurveyedCrosswalkTiming,
                     GreenArrival = old.GreenArrival, UpstreamSaturation = old.UpstreamSaturation,
                 }
@@ -1141,7 +1141,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 (crosswalkSignalized != false && RightLength(direction, CrosswalkColumn) > 0)))
                 throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(direction)}의 우회전 운영과 보행신호 설정을 확인하세요.");
             var hasCrosswalk = !noPedestrianConflict && (Cell(rightRow, 3).Length > 0 || Cell(rightRow, 4).Length > 0);
-            if (usesRight && !dedicated && (hasCrosswalk || prohibitRightOnRed || noPedestrianConflict))
+            if (usesRight && !dedicated)
             {
                 SignalRightGeometry? geometry = null;
                 if (approachLanes.Any(l => l.Turns == (SignalTurn.Through | SignalTurn.Right)))
