@@ -521,7 +521,6 @@ internal static class NativeChrome
                     graphics.DrawRectangle(frame, i, i, client.Width - 1 - 2 * i, client.Height - 1 - 2 * i);
             using (var outer = new Pen(line))
                 graphics.DrawRectangle(outer, 0, 0, client.Width - 1, client.Height - 1);
-            if (framed && picker.ShowCheckBox) PaintCheckBox(graphics, info.rcCheck, inside);
             var size = Math.Min(DesktopTheme.Px(picker, 12), Math.Min(button.Width, button.Height) - 4);
             var glyph = new Rectangle(button.X + (button.Width - size) / 2, button.Y + (button.Height - size) / 2, size, size);
             var ink = picker.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText;
@@ -529,27 +528,6 @@ internal static class NativeChrome
             DesktopTheme.Round(graphics, glyph, DesktopTheme.Px(picker, 2), Color.Transparent, ink, pen.Width);
             graphics.DrawLine(pen, glyph.Left, glyph.Top + size / 3, glyph.Right, glyph.Top + size / 3);
         }
-
-        private void PaintCheckBox(Graphics graphics, RECT rect, Color background)
-        {
-            var area = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
-            var size = Math.Min(DesktopTheme.Px(picker, 12), Math.Min(area.Width, area.Height) - 1);
-            if (size < 5) return;
-
-            using (var fill = new SolidBrush(background)) graphics.FillRectangle(fill, area);
-            var box = new Rectangle(area.Left + (area.Width - size) / 2, (picker.ClientSize.Height - size) / 2, size, size);
-            var selected = picker.Checked && picker.Enabled;
-            DesktopTheme.Round(graphics, box, DesktopTheme.Px(picker, 2),
-                selected ? DesktopTheme.Accent : background, selected ? DesktopTheme.Accent : DesktopTheme.InputBorder);
-            if (!picker.Checked) return;
-            using var pen = new Pen(selected ? Color.White : DesktopTheme.DisabledText, Math.Max(1, DesktopTheme.Px(picker, 1)));
-            graphics.DrawLines(pen, new Point[] {
-                new Point(box.Left + size / 4, box.Top + size / 2),
-                new Point(box.Left + size * 2 / 5, box.Top + size * 7 / 10),
-                new Point(box.Left + size * 3 / 4, box.Top + size * 3 / 10),
-            });
-        }
-
     }
 
     private const int WM_PAINT = 0x000F;

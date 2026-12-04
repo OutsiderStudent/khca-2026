@@ -25,10 +25,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private MajorAxis currentAxis = MajorAxis.EastWest;
     private Approach? missingArm;
     private bool twoLaneMajor;
-    private readonly DateTimePicker surveyDate = new()
-    {
-        Format = DateTimePickerFormat.Custom, CustomFormat = "'YYYY-MM-DD'", ShowCheckBox = true, Checked = false,
-    };
+    private readonly SurveyDateEditor surveyDate = new();
     private readonly ComboBox surveyTime = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 5, MaxDropDownItems = 8 };
     private readonly TextBox hours = new() { PlaceholderText = "1.00 (기본값)" };
     private readonly ToolTip inputTips = new();
@@ -213,11 +210,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 DisplayHours(exact);
         };
         hours.Leave += (_, _) => FormatHours(exactHoursText ?? hours.Text);
-        surveyDate.ValueChanged += (_, _) =>
-        {
-            surveyDate.CustomFormat = surveyDate.Checked ? "yyyy-MM-dd" : "'YYYY-MM-DD'";
-            Changed();
-        };
+        surveyDate.TextChanged += (_, _) => Changed();
         surveyTime.TextChanged += (_, _) => Changed();
         majorRight.CheckedChanged += (_, _) =>
         {
@@ -237,7 +230,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 traffic.CommitEdit(DataGridViewDataErrorContexts.Commit);
         };
         traffic.DataError += (_, e) => { e.ThrowException = false; };
-        LoadInput(UnsignalizedInput.Empty(), null, false);
+        LoadInput(NewInput(), null, false);
         if (!string.IsNullOrEmpty(startupPath)) Shown += (_, _) => Open(startupPath);
     }
 
@@ -314,8 +307,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         specialInputs.Margin = new Padding(0, 0, 12, 0);
         fields.Controls.Add(specialInputs);
 
-        inputTips.SetToolTip(surveyDate, "조사일자를 선택하세요. 조사일시가 없으면 날짜와 시간대를 모두 비워 둘 수 있습니다.");
-        inputTips.SetToolTip(surveyTime, "조사 시작 시각을 선택하거나 HH:mm 형식으로 입력하세요.");
+        inputTips.SetToolTip(surveyDate.TextInput, "날짜를 입력하거나 달력에서 선택하세요. 조사일시가 없으면 날짜와 시간대를 모두 비워 둘 수 있습니다.");
+        inputTips.SetToolTip(surveyTime, "조사 시작 시각을 선택하거나 HH:mm 형식으로 입력하세요. 시간을 모르면 비워 둘 수 있습니다.");
         inputTips.SetToolTip(hours, "기본값은 1.00시간입니다. 공란이나 0도 운영지체 계산에 1.00시간을 적용합니다.");
         var top = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
@@ -442,9 +435,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         {
             path = savedPath;
             name.Text = input.Name;
-            surveyDate.Value = input.SurveyedAt?.Date ?? DateTime.Today;
-            surveyDate.Checked = input.SurveyedAt.HasValue;
-            surveyDate.CustomFormat = surveyDate.Checked ? "yyyy-MM-dd" : "'YYYY-MM-DD'";
+            surveyDate.SetDate(input.SurveyedAt is { } surveyed ? DateOnly.FromDateTime(surveyed) : input.SurveyDate);
             surveyTime.Text = input.SurveyedAt?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
             (input.Control == ControlType.TwoWayStop ? twoWayStop : uncontrolled).Checked = true;
             missingArm = input.Missing;
@@ -537,14 +528,21 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var duration = 0d;
         if (!hoursBlank && !TryReadHours(hoursText, out duration))
             throw new InvalidDataException("분석시간(시간)에 0 이상인 숫자를 입력하세요.");
-        DateTime? survey = null;
-        if (surveyDate.Checked || !string.IsNullOrWhiteSpace(surveyTime.Text))
+        DateOnly? day = null;
+        if (!string.IsNullOrWhiteSpace(surveyDate.Text))
         {
-            if (!surveyDate.Checked) throw new InvalidDataException("조사일자를 선택하세요.");
+            if (!surveyDate.TryGetDate(out var date))
+                throw new InvalidDataException("조사일자를 YYYY-MM-DD 형식으로 입력하거나 달력에서 선택하세요.");
+            day = date;
+        }
+        DateTime? survey = null;
+        if (!string.IsNullOrWhiteSpace(surveyTime.Text))
+        {
+            if (day is not { } surveyDay) throw new InvalidDataException("조사시간대를 사용하려면 조사일자도 입력하세요.");
             if (!TimeOnly.TryParseExact(surveyTime.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture,
                     DateTimeStyles.None, out var time))
                 throw new InvalidDataException("조사시간대를 HH:mm 형식으로 입력하세요.");
-            survey = surveyDate.Value.Date.Add(time.ToTimeSpan());
+            survey = surveyDay.ToDateTime(time);
         }
         return new UnsignalizedInput(name.Text, IsStop ? ControlType.TwoWayStop : ControlType.Uncontrolled, missingArm, currentAxis, twoLaneMajor,
             majorRight.Checked, minorRight.Checked, duration, records)
@@ -552,6 +550,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             KhcsGeometry = geometry == new UnsignalizedKhcsGeometry() ? null : geometry,
             HoursBlank = hoursBlank,
             SurveyedAt = survey,
+            SurveyDate = survey.HasValue ? null : day,
         };
 
         static string GeometryValue(TextBox field)
@@ -663,9 +662,14 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         status.Text = message;
     }
 
+    private static UnsignalizedInput NewInput() => UnsignalizedInput.Empty() with
+    {
+        SurveyDate = DateOnly.FromDateTime(DateTime.Today),
+    };
+
     private void NewProject()
     {
-        if (ConfirmLeave()) LoadInput(UnsignalizedInput.Empty(), null, false);
+        if (ConfirmLeave()) LoadInput(NewInput(), null, false);
     }
 
     internal void Open(string? requested = null)
@@ -739,7 +743,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             UnsignalizedFiles.CheckKhcsLaneCounts(input);
             input.Validate();
             var omitted = new List<string>();
-            if (input.SurveyedAt.HasValue) omitted.Add("조사일시");
+            if (input.SurveyedAt.HasValue || input.SurveyDate.HasValue) omitted.Add("조사일시");
             if (omitted.Count > 0 && AppMessage.Show(this,
                     $"KHCS 파일 형식에 저장할 수 없는 항목은 .khcm26 프로젝트에 보관할 수 있습니다. 다음 항목을 제외하고 내보낼까요?\n\n{string.Join("· ", omitted)}",
                     Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)

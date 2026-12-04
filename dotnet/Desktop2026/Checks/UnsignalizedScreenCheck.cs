@@ -41,6 +41,8 @@ internal static class UnsignalizedScreenCheck
             Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로(검증 전)",
                 "탐색 목록에는 검증 전 표시");
             Require(!MotionClock.Enabled, "화면 전환 모션 꺼짐");
+            var newDate = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<SurveyDateEditor>().Single();
+            Require(newDate.TryGetDate(out var today) && today == DateOnly.FromDateTime(DateTime.Today), "새 분석의 조사일자는 오늘 날짜");
 
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = Point.Empty;
@@ -169,9 +171,8 @@ internal static class UnsignalizedScreenCheck
             examples.DropDownItems[1].PerformClick();
             tabs.SelectedIndex = 0;
             var surveyEditors = DesktopTheme.Descendants(tabs.TabPages[0]).ToArray();
-            var exportDate = surveyEditors.OfType<DateTimePicker>().Single(box => box.AccessibleName == "조사일자");
-            exportDate.Value = new DateTime(2026, 11, 23);
-            exportDate.Checked = true;
+            var exportDate = surveyEditors.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
+            exportDate.SetDate(new DateOnly(2026, 11, 23));
             surveyEditors.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대").Text = "08:30";
             var convert = toolbar.Items.OfType<ToolStripButton>().Single(item => item.Text == Program.ConvertKhcsCommand);
             messages.Clear();
@@ -224,7 +225,8 @@ internal static class UnsignalizedScreenCheck
                     toggles.All(toggle => toggle.AccessibleDescription is { Length: > 0 } text &&
                         tips.GetToolTip(toggle) == text && tips.GetToolTip(toggle.Parent!) == text),
                     $"{width}px 창에서 특수 입력 설명을 스위치·행의 마우스 안내로 제공");
-                var dateField = ReferenceField.Of(inputs.OfType<DateTimePicker>().Single(box => box.AccessibleName == "조사일자"));
+                var dateEditor = inputs.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
+                var dateField = ReferenceField.Of(dateEditor);
                 var timeEditor = inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
                 var timeField = ReferenceField.Of(timeEditor);
                 Require(dateField.Parent == timeField.Parent && dateField.Top == timeField.Top && dateField.Right < timeField.Left &&
@@ -233,6 +235,20 @@ internal static class UnsignalizedScreenCheck
                 Require(timeEditor.Focus() && timeEditor.ContainsFocus && timeEditor.DropDownStyle == ComboBoxStyle.DropDown &&
                     (!DesktopTheme.CustomColors || timeEditor.Region is not null),
                     $"{width}px 창에서 조사시간대가 입력 포커스에서도 필드 안에 맞고 직접 입력 가능");
+                var savedDateText = dateEditor.Text;
+                var calendarButton = dateEditor.Controls.OfType<Button>().Single();
+                calendarButton.PerformClick();
+                var popup = (ToolStripDropDown)typeof(SurveyDateEditor).GetField("popup",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(dateEditor)!;
+                Require(popup.Visible && !dateEditor.Controls.OfType<CheckBox>().Any(),
+                    $"{width}px 창에서 체크박스 없이 달력 열기");
+                var calendar = (MonthCalendar)((ToolStripControlHost)popup.Items[0]).Control;
+                var chosen = new DateTime(2026, 11, 23);
+                typeof(MonthCalendar).GetMethod("OnDateSelected",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(calendar, [new DateRangeEventArgs(chosen, chosen)]);
+                Require(!popup.Visible && dateEditor.Text == "2026-11-23", $"{width}px 창에서 달력 선택을 날짜 입력에 반영");
+                dateEditor.Text = savedDateText;
                 Require(toggles[0].Focus() && junction.SelectNextControl(toggles[0], true, true, true, false) &&
                     toggles[1].Focused, $"{width}px 창에서 Tab으로 두 특수 입력 스위치 사이 이동");
                 scroll.AutoScrollPosition = Point.Empty;
@@ -321,7 +337,7 @@ internal static class UnsignalizedScreenCheck
         var hours = editors.OfType<TextBox>().Single(box => box.AccessibleName == "분석시간 (시간)");
         var majorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "주도로 우회전 전용차로");
         var minorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "부도로 우회전 광폭·양보 조건");
-        var surveyDate = editors.OfType<DateTimePicker>().Single(box => box.AccessibleName == "조사일자");
+        var surveyDate = editors.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
         var surveyTime = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
         foreach (var (control, glyph) in new (Control, string)[] { (surveyDate, "calendar"), (surveyTime, "clock") })
         {
@@ -372,14 +388,14 @@ internal static class UnsignalizedScreenCheck
                     $"{label} 운영 유형별 입력 표시");
                 name.Focus();
                 junction.SelectNextControl(name, forward: true, tabStopOnly: true, nested: true, wrap: false);
-                require(surveyDate.Focused, $"{label} 교차로명에서 조사일자로 Tab 이동");
-                junction.SelectNextControl(surveyDate, forward: true, tabStopOnly: true, nested: true, wrap: false);
+                require(surveyDate.TextInput.Focused, $"{label} 교차로명에서 조사일자로 Tab 이동");
+                junction.SelectNextControl(surveyDate.TextInput, forward: true, tabStopOnly: true, nested: true, wrap: false);
                 require(surveyTime.ContainsFocus, $"{label} 조사일자에서 조사시간대로 Tab 이동");
                 junction.SelectNextControl(surveyTime, forward: true, tabStopOnly: true, nested: true, wrap: false);
                 var selectedMode = stop ? stopCard : uncontrolledCard;
                 require(selectedMode.Focused && selectedMode.Checked,
                     $"{label} 조사시간대에서 선택된 운영 유형 카드로 Tab 이동");
-                require(!surveyDate.Checked && surveyTime.Text.Length == 0, $"{label} 저장된 조사일시가 없으면 두 입력을 비움");
+                require(surveyDate.Text.Length == 0 && surveyTime.Text.Length == 0, $"{label} 저장된 조사일시가 없으면 두 입력을 비움");
 
                 if (!stop)
                 {
@@ -399,8 +415,17 @@ internal static class UnsignalizedScreenCheck
                     majorRight.Checked = false;
                     minorRight.Checked = true;
                 }
-                surveyDate.Value = new DateTime(2026, 11, 23);
-                surveyDate.Checked = true;
+                surveyDate.Text = "2026-11-23";
+                if (stop && absent is null)
+                {
+                    junction.HandleShortcut(Keys.F5);
+                    require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23")),
+                        "조사시간대를 비워도 분석하고 분석지에 날짜만 표시");
+                    require(junction.HandleShortcut(Keys.Control | Keys.S), "조사일자만 저장");
+                    junction.Open(path);
+                    require(surveyDate.Text == "2026-11-23" && surveyTime.Text.Length == 0 &&
+                        UnsignalizedFiles.Read(path).SurveyDate == new DateOnly(2026, 11, 23), "조사일자만 저장한 프로젝트 재열기");
+                }
                 surveyTime.Text = "08:30";
                 junction.HandleShortcut(Keys.F5);
                 require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23 08:30")),
@@ -418,7 +443,7 @@ internal static class UnsignalizedScreenCheck
                     $"{label} 저장 시 방향·자동 판정과 수동값·공란·도로 제원 유지");
                 junction.Open(path);
                 require(name.Text == label && roadFields.Select(field => field.Text).SequenceEqual(roadValues) &&
-                        hours.Text.Length == 0 && surveyDate.Checked && surveyDate.Value.Date == new DateTime(2026, 11, 23) &&
+                        hours.Text.Length == 0 && surveyDate.Text == "2026-11-23" &&
                         surveyTime.Text == "08:30" &&
                         !majorRight.Checked && minorRight.Checked == stop,
                     $"{label} 프로젝트 재열기");
