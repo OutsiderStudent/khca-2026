@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using static Khcm.Desktop.AnalysisResultDisplay;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -38,7 +39,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
     private readonly DataGridView groups = Grid();
     private readonly DataGridView movements = Grid();
     private readonly Label notice = new() { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(8) };
-    private readonly FlowLayoutPanel metrics = new() { Dock = DockStyle.Fill, AutoSize = true };
+    private readonly Panel metrics = new() { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage resultPage = new("분석 결과");
     private readonly ToolStripStatusLabel status = new();
@@ -411,9 +412,17 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
         ClearResult();
         result = calculation;
         automaticAxis.Text = calculation.MajorShare is not null ? AxisLabels[(int)calculation.Major] : "유효 교통량 없음";
-        AddMetric("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"));
-        AddMetric(IsStop ? "최대 운영지체 (초/대)" : "상충횟수 (회/시)", Number(IsStop ? result.WorstDelay : result.Conflicts));
-        AddMetric("서비스수준", result.Grade ?? "—");
+        (string Label, string Value)[] summary = IsStop
+            ? [("전체 관측 교통량 (대/시)", result.Observed.ToString("N0")),
+                ("최대 운영지체 (초/대)", Number(result.WorstDelay)),
+                ("서비스수준", result.Grade ?? NotCalculated),
+                ("보정교통량 (pcph)", Number(result.Adjusted))]
+            : [("보정교통량 (pcph)", Number(result.Adjusted)),
+                ("주도로 비율 (%)", Number(result.MajorShare * 100)),
+                ("교통량 기준 서비스수준", result.Grade ?? NotCalculated),
+                ("상충횟수 (회/시)", Number(result.Conflicts)),
+                ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"))];
+        metrics.Controls.Add(new KeyFigures(summary));
         var notes = new List<string> { IsStop || result.MajorShare is not null
             ? $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 {AxisLabels[(int)result.Major]}."
             : $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 미산정." };
@@ -433,26 +442,20 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
                 (group.Delay == result.WorstDelay ? " (판정 기준)" : ""),
                 Number(group.Demand), Number(group.Capacity), Number(group.Delay), group.Grade);
         foreach (var movement in result.Movements)
+        {
+            var missing = !IsStop || UnsignalizedAnalysis.IsMajor(movement.Source, result.Major) && movement.Turn != Turn.Left
+                ? NotApplicable : NotCalculated;
             movements.Rows.Add(IntersectionPlan.ApproachLabel(movement.Source), UnsignalizedAnalysis.TurnName(movement.Turn),
-                movement.Demand.Observed, Number(movement.Demand.Adjusted), Number(movement.Conflict), Number(movement.Critical),
-                Number(movement.FollowUp), Number(movement.Potential), movement.Impedance?.ToString("0.000") ?? "—",
-                Number(movement.Capacity), Number(movement.Delay), movement.Grade ?? "—");
-        AnalysisPresentation.Publish(this, "2026 도로용량편람",
-            ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0")),
-            (IsStop ? "최대 운영지체 (초/대)" : "상충횟수 (회/시)", Number(IsStop ? result.WorstDelay : result.Conflicts)),
-            ("서비스수준", result.Grade ?? "—"), ("보정교통량 (pcph)", Number(result.Adjusted)));
+                movement.Demand.Observed, Number(movement.Demand.Adjusted), Number(movement.Conflict, missing), Number(movement.Critical, missing),
+                Number(movement.FollowUp, missing), Number(movement.Potential, missing), movement.Impedance?.ToString("0.000") ?? missing,
+                Number(movement.Capacity, missing), Number(movement.Delay, missing), movement.Grade ?? missing);
+        }
+        AnalysisPresentation.Publish(this, "2026 도로용량편람", summary);
         tabs.SelectedTab = resultPage;
         groups.Visible = IsStop;
         export.Enabled = true;
         UpdateTitle("분석 완료");
     });
-
-    private void AddMetric(string label, string value)
-    {
-        var card = new RoundedGroupBox { Text = label, Width = 195, Height = 64, Padding = new Padding(8) };
-        card.Controls.Add(new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter });
-        metrics.Controls.Add(card);
-    }
 
     private void ClearResult()
     {
@@ -634,12 +637,6 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument
         }
     }
 
-    private static string Number(double? value) => value switch
-    {
-        null => "—",
-        double.PositiveInfinity => "산정 불가",
-        double number => Math.Round(number, 1, MidpointRounding.ToNegativeInfinity).ToString("N1"),
-    };
     private static string Csv(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
     private static ToolStripButton Command(string title, Action action)
     {
