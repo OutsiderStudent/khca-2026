@@ -171,7 +171,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var pedestrianTop = cardTop + cardHeight + strip.LogicalToDeviceUnits(3);
             var icon = LogicalToDeviceUnits(14);
             var captionX = LogicalToDeviceUnits(18);
-            var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideOutline : SystemColors.WindowText;
+            var ink = DesktopTheme.CustomColors ? SignalWindow.PhasePedestrianInk : SystemColors.WindowText;
             Glyphs.Draw(graphics, "walk", new RectangleF(1, pedestrianTop + 1, icon, icon), ink);
             TextRenderer.DrawText(graphics, "보행녹색\n시작·지속 (초)", Font,
                 new Rectangle(captionX, pedestrianTop, Width - captionX, strip.PedestrianHeight),

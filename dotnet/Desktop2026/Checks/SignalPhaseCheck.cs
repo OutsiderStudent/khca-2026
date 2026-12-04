@@ -983,6 +983,22 @@ internal static class SignalPhaseCheck
                 sketch.PedestrianGreenPreview?.Invoke(sb) == true &&
                 sketch.PedestrianGreenPreview?.Invoke(eb) != true,
                 $"{count}지 보행녹색 자동 추정은 현시 카드와 횡단보도 도면에 표시");
+            bool HasPedestrianArrow(int phase)
+            {
+                var green = Descendants(strip).OfType<TextBox>()
+                    .Single(box => box.AccessibleName == $"{phase}현시 녹색 (초)");
+                var card = green.Parent!;
+                using var bitmap = new Bitmap(card.Width, card.Height);
+                card.DrawToBitmap(bitmap, card.ClientRectangle);
+                var blue = SignalWindow.PhasePedestrianInk;
+                return Enumerable.Range(0, green.Top).Any(y => Enumerable.Range(0, bitmap.Width).Any(x =>
+                {
+                    var pixel = bitmap.GetPixel(x, y);
+                    return Math.Abs(pixel.R - blue.R) < 35 && Math.Abs(pixel.G - blue.G) < 25 && Math.Abs(pixel.B - blue.B) < 25;
+                }));
+            }
+            check(HasPedestrianArrow(count == 4 ? 1 : 2) && !HasPedestrianArrow(count == 4 ? 2 : 1),
+                $"{count}지 현시 카드의 보행녹색 구간에만 파란 보행 화살표 표시");
             if (count == 4)
             {
                 foreach (var width in new[] { 1024, 800 })
