@@ -971,14 +971,18 @@ internal static class SignalPhaseCheck
                     var dividerY = pedestrian.Top - DesktopTheme.Px(card, 4);
                     check(pedestrian.Left == frame.Left && pedestrian.Width == frame.Width &&
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
-                            cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()),
-                        $"{width}px 창에서 보행시간 입력 폭을 차량 시간에 맞추고 가로 구분선 표시");
+                            cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
+                        pedestrian.Text == "SB · 자동\n시작 0초 · 31초간",
+                        $"{width}px 창에서 보행시간 두 줄 표기, 입력 폭 정렬과 가로 구분선 표시");
                     using var planImage = new Bitmap(sketch.Width, sketch.Height);
                     sketch.DrawToBitmap(planImage, sketch.ClientRectangle);
                     var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;
                     check(Enumerable.Range(0, planImage.Height).Any(y => Enumerable.Range(0, planImage.Width)
                         .Any(x => planImage.GetPixel(x, y).ToArgb() == ink.ToArgb())),
                         $"{width}px 창의 횡단보도에서 대비가 큰 보행 점선 렌더링");
+                    check(Enumerable.Range(0, planImage.Height).Any(y => Enumerable.Range(0, planImage.Width)
+                        .Any(x => planImage.GetPixel(x, y).ToArgb() == SignalPlanSketch.ThroughGuideInk.ToArgb())),
+                        $"{width}px 창에서 직진 유도선을 초록색으로 렌더링");
                     Save(window, folder, $"phase-pedestrian-styled-{width}");
                 }
                 window.Size = new Size(1024, 740);

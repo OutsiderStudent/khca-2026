@@ -42,11 +42,12 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private readonly bool minimumGreen;
     private int dropAt = -1;
     private int pedestrianRows;
+    private const int PedestrianRowHeight = 37;
 
     internal Func<IReadOnlyList<PedestrianGreen>>? ReadPedestrianGreens { get; set; }
     internal event Action? HeaderHeightChanged;
     internal int PreferredHeaderHeight => LogicalToDeviceUnits(HeaderHeight) + PedestrianHeight;
-    private int PedestrianHeight => pedestrianRows == 0 ? 0 : LogicalToDeviceUnits(6 + 25 * pedestrianRows);
+    private int PedestrianHeight => pedestrianRows == 0 ? 0 : LogicalToDeviceUnits(6 + PedestrianRowHeight * pedestrianRows);
 
     internal event Action<int>? PhaseSelected;
     internal event Action? AddRequested;
@@ -234,7 +235,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         add.Size = new Size(addWidth, height);
         add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
         if (cards.Length == 0) return;
-        var minimum = LogicalToDeviceUnits(pedestrianRows > 0 ? 128 : 100);
+        var minimum = LogicalToDeviceUnits(pedestrianRows > 0 ? 160 : 100);
         var maximum = LogicalToDeviceUnits(180);
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
         width = Math.Clamp(width, minimum, maximum);
@@ -368,7 +369,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 }
                 while (pedestrianButtons.Count < entries.Length)
                 {
-                    var button = new RoundedButton { UseMnemonic = false, TabIndex = 10 + pedestrianButtons.Count };
+                    var button = new RoundedButton { UseMnemonic = false, TabIndex = 10 + pedestrianButtons.Count, Padding = new Padding(2, 1, 2, 1) };
                     button.Click += (_, _) => ((PedestrianGreen)button.Tag!).Edit();
                     pedestrianButtons.Add(button);
                     Controls.Add(button);
@@ -463,8 +464,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             }
             var timeBounds = TimeFrameBounds(times[0]);
             for (var i = 0; i < pedestrianButtons.Count; i++)
-                pedestrianButtons[i].SetBounds(timeBounds.Left, LogicalToDeviceUnits(CardHeight + 3 + i * 25),
-                    Math.Max(1, timeBounds.Width), LogicalToDeviceUnits(22));
+                pedestrianButtons[i].SetBounds(timeBounds.Left, LogicalToDeviceUnits(CardHeight + 3 + i * PedestrianRowHeight),
+                    Math.Max(1, timeBounds.Width), LogicalToDeviceUnits(PedestrianRowHeight - 3));
         }
 
         private Rectangle TimeFrameBounds(TextBox editor) =>

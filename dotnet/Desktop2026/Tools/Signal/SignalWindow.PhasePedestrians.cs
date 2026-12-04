@@ -81,7 +81,8 @@ internal sealed partial class SignalWindow
             var index = timing is { Start: var start } && start < cycle ? Array.FindLastIndex(windows, phase => phase.Start <= start) : 0;
             var name = five ? SignalDrawingMap.LegDirectionLabel(clock) : SignalDrawingMap.DirectionLabel(direction);
             var source = timing is null ? "미설정" : UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row) ? "조사" : "자동";
-            var text = timing is null ? $"{name} {source}" : $"{name} {timing.Start:0.##}/{timing.Duration:0.##} {source}";
+            var text = timing is null ? $"{name} · {source}" :
+                $"{name} · {source}\n시작 {timing.Start:0.##}초 · {timing.Duration:0.##}초간";
             var description = timing is null ? $"{name} 보행녹색 미설정" :
                 $"{name} 보행녹색 {source}, 주기 시작 후 {F(timing.Start)}초에 시작, {F(timing.Duration)}초 지속";
             entries.Add(new(index, text, description, () => EditPhasePedestrianGreen(row, name, timing, cycle)));
