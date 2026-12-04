@@ -22,6 +22,8 @@ internal sealed class IntersectionPlan : Control
     internal event Action<Approach>? ApproachSelected;
     internal event Action<Approach, LanePlan>? LanePlanChanged;
     internal event Action<bool>? MajorLaneCountChanged;
+    internal event Action<MajorAxis>? MajorAxisChanged;
+    internal Func<MajorAxis?>? AnalyzedMajorAxis { get; set; }
     internal event Action<Approach?>? MissingApproachChanged;
     internal Func<Approach?>? ActiveApproach { get; set; }
     // Lane plan of an approach (UnsignalizedWindow.LaneLabels order) and the road options; null = 공용.
@@ -48,9 +50,13 @@ internal sealed class IntersectionPlan : Control
 
     internal void EnableEditing(IReadOnlyList<string> laneLabels)
     {
-        sketch.Caption = "−/+ 차로 · 우클릭 접근로 삭제";
+        sketch.Caption = "중앙 화살표 · 주도로 / 우클릭 · 접근로 삭제";
+        sketch.DisplayedMajorAxis = () => stopped() ? axis() : AnalyzedMajorAxis?.Invoke();
+        sketch.CanToggleMajorAxis = stopped;
+        sketch.MajorAxisToggleRequested += () =>
+            MajorAxisChanged?.Invoke(axis() == MajorAxis.EastWest ? MajorAxis.NorthSouth : MajorAxis.EastWest);
         sketch.AccessibleName = "비신호교차로 도면 편집";
-        sketch.AccessibleDescription = "스페이스 또는 Enter로 접근로와 차로 편집 메뉴를 엽니다.";
+        sketch.AccessibleDescription = "스페이스 또는 Enter로 주도로와 접근로 편집 메뉴를 엽니다.";
         sketch.TabStop = true;
         sketch.ShowLaneCountControls = stopped;
         sketch.LaneCountChangeAllowed = (direction, delta) =>
@@ -69,6 +75,14 @@ internal sealed class IntersectionPlan : Control
             if (e.KeyCode is not (Keys.Enter or Keys.Space or Keys.Apps)) return;
             e.SuppressKeyPress = true;
             var menu = new ContextMenuStrip();
+            if (stopped())
+            {
+                menu.Items.Add(new ToolStripMenuItem("주도로 · 동서축", null,
+                    (_, _) => MajorAxisChanged?.Invoke(MajorAxis.EastWest)) { Checked = axis() == MajorAxis.EastWest });
+                menu.Items.Add(new ToolStripMenuItem("주도로 · 남북축", null,
+                    (_, _) => MajorAxisChanged?.Invoke(MajorAxis.NorthSouth)) { Checked = axis() == MajorAxis.NorthSouth });
+                menu.Items.Add(new ToolStripSeparator());
+            }
             foreach (var approach in Legs.Keys)
             {
                 var item = new ToolStripMenuItem(ApproachLabel(approach));
@@ -149,7 +163,14 @@ internal sealed class IntersectionPlan : Control
     protected override void OnInvalidated(InvalidateEventArgs e)
     {
         base.OnInvalidated(e);
-        sketch?.Invalidate();
+        if (sketch is not { } drawing) return;
+        if (drawing.DisplayedMajorAxis is not null)
+        {
+            drawing.Caption = stopped() ? "중앙 화살표 클릭 · 주도로 변경 / 우클릭 · 접근로 삭제"
+                : AnalyzedMajorAxis?.Invoke() is not null ? "중앙 화살표 · 판정된 주도로 / 우클릭 · 접근로 삭제"
+                : "분석 실행 후 주도로 표시 / 우클릭 · 접근로 삭제";
+        }
+        drawing.Invalidate();
     }
 
     internal static string ApproachLabel(Approach approach) => SignalDrawingMap.DirectionLabel(Legs[approach]);

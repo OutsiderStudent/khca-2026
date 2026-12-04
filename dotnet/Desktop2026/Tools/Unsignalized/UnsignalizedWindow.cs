@@ -18,14 +18,11 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
     private static readonly string[] AxisLabels = ["남북축 (SB·NB)", "동서축 (WB·EB)"];
     private readonly TextBox name = new() { Dock = DockStyle.Fill, MaxLength = 300, AccessibleName = "교차로명" };
     private readonly ComboBox control = Select("양방향정지", "무통제");
-    private readonly ComboBox axis = Select(AxisLabels);
+    private MajorAxis currentAxis = MajorAxis.EastWest;
     private Approach? missingArm;
     private bool twoLaneMajor;
     private readonly TextBox surveyedAt = new() { PlaceholderText = "YYYY-MM-DD HH:mm" };
     private readonly TextBox hours = new() { PlaceholderText = "1.00 (기본값)" };
-    private readonly TextBox automaticAxis = new() { ReadOnly = true, TabStop = false };
-    private ReferenceField manualAxisField = null!;
-    private ReferenceField automaticAxisField = null!;
     private readonly ToolTip inputTips = new();
     private readonly CheckBox majorRight = new() { Text = "주도로 우회전 전용차로", AutoSize = true };
     private readonly CheckBox minorRight = new() { Text = "부도로 우회전 광폭·양보 조건", AutoSize = true };
@@ -77,7 +74,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
 
-        plan = new IntersectionPlan(() => missingArm, () => CurrentAxis, () => control.SelectedIndex == 0)
+        plan = new IntersectionPlan(() => missingArm, () => currentAxis, () => control.SelectedIndex == 0)
         {
             Dock = DockStyle.Fill, MinimumSize = new Size(0, 280), TabStop = false,
                 LanePlanOf = approach => !IsStop || traffic.Rows.Count <= (int)approach ? LanePlan.Shared
@@ -97,6 +94,15 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
             traffic.Focus();
         };
         plan.EnableEditing(LaneLabels);
+        plan.AnalyzedMajorAxis = () => result is { MajorShare: not null } analysis ? analysis.Major : null;
+        plan.MajorAxisChanged += major =>
+        {
+            if (!IsStop || currentAxis == major || !traffic.EndEdit()) return;
+            currentAxis = major;
+            UpdateInputs();
+            Changed();
+            UpdateTitle($"주도로 · {AxisLabels[(int)major]}");
+        };
         plan.MissingApproachChanged += arm =>
         {
             if (missingArm == arm || (missingArm is not null && arm is not null) || !traffic.EndEdit()) return;
@@ -182,8 +188,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         surveyedAt.TextChanged += (_, _) => Changed();
         majorRight.CheckedChanged += (_, _) => Changed();
         minorRight.CheckedChanged += (_, _) => Changed();
-        foreach (var combo in new[] { control, axis })
-            combo.SelectedIndexChanged += (_, _) => { UpdateInputs(); Changed(); };
+        control.SelectedIndexChanged += (_, _) => { UpdateInputs(); Changed(); };
         traffic.CellValueChanged += (_, _) => Changed();
         traffic.CurrentCellDirtyStateChanged += (_, _) =>
         {
@@ -195,7 +200,6 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         if (!string.IsNullOrEmpty(startupPath)) Shown += (_, _) => Open(startupPath);
     }
 
-    private MajorAxis CurrentAxis => axis.SelectedIndex == 0 ? MajorAxis.NorthSouth : MajorAxis.EastWest;
     private bool IsStop => control.SelectedIndex == 0;
 
     private Control BuildInput()
@@ -229,20 +233,12 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         fields.SetColumnSpan(nameField, 2);
         fields.Controls.Add(new ReferenceField("운영 유형", control, 1), 0, 1);
 
-        manualAxisField = new ReferenceField("주도로", axis, 3);
-        automaticAxisField = new ReferenceField("자동 판정 주도로", automaticAxis, 3) { Visible = false };
-        var roadAxis = Stack();
-        roadAxis.AutoSize = true;
-        roadAxis.Controls.Add(manualAxisField);
-        roadAxis.Controls.Add(automaticAxisField);
-        fields.Controls.Add(roadAxis, 1, 1);
-        fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 4), 0, 2);
-        fields.Controls.Add(new ReferenceField("조사일시", surveyedAt, 5), 1, 2);
+        fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 3), 1, 1);
+        fields.Controls.Add(new ReferenceField("조사일시", surveyedAt, 4), 0, 2);
         fields.Controls.Add(majorRight, 0, 3);
         fields.SetColumnSpan(majorRight, 2);
         fields.Controls.Add(minorRight, 0, 4);
         fields.SetColumnSpan(minorRight, 2);
-        inputTips.SetToolTip(automaticAxis, "무통제 교차로의 보정교통량으로 분석 실행 시 주도로를 판정합니다.");
         inputTips.SetToolTip(surveyedAt, "현장 조사일시를 입력하세요. 모르면 비워 둘 수 있습니다.");
         inputTips.SetToolTip(hours, "기본값은 1.00시간입니다. 공란이나 0도 운영지체 계산에 1.00시간을 적용합니다.");
         var top = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
@@ -304,9 +300,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
 
     private void UpdateInputs()
     {
-        axis.Enabled = majorRight.Enabled = minorRight.Enabled = hours.Enabled = IsStop;
-        manualAxisField.Visible = IsStop;
-        automaticAxisField.Visible = !IsStop;
+        majorRight.Enabled = minorRight.Enabled = hours.Enabled = IsStop;
         var showRightmost = IsStop && twoLaneMajor;
         if (traffic.CurrentCell is { } cell &&
             (cell.RowIndex == (int?)missingArm || !IsStop && cell.ColumnIndex == 1 ||
@@ -324,7 +318,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
                 for (var column = index; column <= index + 1; column++)
                     SetTrafficCellEnabled(row.Cells[column], !disabled);
             }
-            var editRightmost = showRightmost && UnsignalizedAnalysis.IsMajor(approach, CurrentAxis) &&
+            var editRightmost = showRightmost && UnsignalizedAnalysis.IsMajor(approach, currentAxis) &&
                 approach != missingArm && UnsignalizedInput.Exit(approach, Turn.Through) != missingArm;
             SetTrafficCellEnabled(row.Cells[RightmostLightColumn], editRightmost);
             SetTrafficCellEnabled(row.Cells[RightmostHeavyColumn], editRightmost);
@@ -357,7 +351,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
             surveyedAt.Text = input.SurveyedAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "";
             control.SelectedIndex = (int)input.Control;
             missingArm = input.Missing;
-            axis.SelectedIndex = (int)input.Major;
+            currentAxis = input.Major;
             twoLaneMajor = input.TwoLaneMajor;
             FormatHours(input.HoursBlank && input.Hours == 0 ? "" : input.Hours.ToString("R", CultureInfo.CurrentCulture));
             majorRight.Checked = input.MajorRightTurnLane;
@@ -453,7 +447,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
                 throw new InvalidDataException("조사일시를 YYYY-MM-DD HH:mm 형식으로 입력하세요.");
             survey = date;
         }
-        return new UnsignalizedInput(name.Text, (ControlType)control.SelectedIndex, missingArm, CurrentAxis, twoLaneMajor,
+        return new UnsignalizedInput(name.Text, (ControlType)control.SelectedIndex, missingArm, currentAxis, twoLaneMajor,
             majorRight.Checked, minorRight.Checked, duration, records)
         {
             KhcsGeometry = geometry == new UnsignalizedKhcsGeometry() ? null : geometry,
@@ -476,7 +470,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
         ClearResult();
         result = calculation;
         analyzedAt = DateTime.Now;
-        automaticAxis.Text = calculation.MajorShare is not null ? AxisLabels[(int)calculation.Major] : "유효 교통량 없음";
+        plan.Invalidate();
         (string Label, string Value)[] summary = IsStop
             ? [("전체 관측 교통량 (대/시)", result.Observed.ToString("N0")),
                 ("최대 운영지체 (초/대)", Number(result.WorstDelay)),
@@ -527,7 +521,7 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
     private void ClearResult()
     {
         result = null;
-        automaticAxis.Text = "분석 실행 시 판정";
+        plan.Invalidate();
         export.Enabled = false;
         AnalysisPresentation.Clear(this);
         while (metrics.Controls.Count > 0) metrics.Controls[0].Dispose();

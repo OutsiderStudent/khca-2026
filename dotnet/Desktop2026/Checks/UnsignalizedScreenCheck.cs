@@ -202,8 +202,9 @@ internal static class UnsignalizedScreenCheck
         var control = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "운영 유형");
         require(!editors.OfType<ComboBox>().Any(box => box.AccessibleName is "접근로 수" or "주·부도로 편도 차로"),
             "접근로 수와 차로 형태는 도면에서만 설정");
-        var axis = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "주도로");
-        var autoAxis = editors.OfType<TextBox>().Single(box => box.AccessibleName == "자동 판정 주도로");
+        var sketch = editors.OfType<SignalPlanSketch>().Single();
+        require(!editors.Any(editor => editor.AccessibleName is "주도로" or "자동 판정 주도로"),
+            "별도 주도로 입력란을 제거하고 도면에 표시");
         var hours = editors.OfType<TextBox>().Single(box => box.AccessibleName == "분석시간 (시간)");
         var survey = editors.OfType<TextBox>().Single(box => box.AccessibleName == "조사일시");
         var width = editors.OfType<TextBox>().Single(box => box.AccessibleName == "주도로 차로폭 (m)");
@@ -236,7 +237,8 @@ internal static class UnsignalizedScreenCheck
                         Enum.GetValues<Turn>().All(turn => new[] { 2 + 2 * (int)turn, 3 + 2 * (int)turn }.All(column =>
                             row.Cells[column].ReadOnly == (UnsignalizedInput.Exit((Approach)row.Index, turn) == absent)))),
                     $"{label} 접근로 방향과 빠진 갈래의 이동류 비활성화");
-                require(axis.Visible == stop && autoAxis.Visible != stop && hours.Enabled == stop &&
+                require((sketch.CanToggleMajorAxis?.Invoke() == true) == stop &&
+                    sketch.DisplayedMajorAxis?.Invoke() == (stop ? model.Major : null) && hours.Enabled == stop &&
                     traffic.Columns[1].Visible == stop && traffic.Columns[8].Visible == stop,
                     $"{label} 운영 유형별 입력 표시");
                 name.Focus();
@@ -245,12 +247,12 @@ internal static class UnsignalizedScreenCheck
 
                 if (!stop)
                 {
-                    require(autoAxis.Text == "분석 실행 시 판정", $"{label} 분석 전 자동 판정 안내");
+                    require(sketch.DisplayedMajorAxis?.Invoke() is null, $"{label} 분석 전에는 주도로 화살표 표시 대기");
                     junction.HandleShortcut(Keys.F5);
                     tabs.SelectedIndex = 0;
                     var major = UnsignalizedAnalysis.Calculate(model).Major;
-                    require(autoAxis.Text == (major == MajorAxis.EastWest ? "동서축 (WB·EB)" : "남북축 (SB·NB)"),
-                        $"{label} 분석 결과의 주도로를 입력 화면에 표시");
+                    require(sketch.DisplayedMajorAxis?.Invoke() == major && sketch.CanToggleMajorAxis?.Invoke() == false,
+                        $"{label} 자동 판정한 주도로를 도면에 표시하고 수동 전환 비활성");
                 }
 
                 survey.Text = "2026-11-23 08:30";
@@ -318,6 +320,7 @@ internal static class UnsignalizedScreenCheck
         var hitTest = typeof(SignalPlanSketch).GetMethod("HitTest", flags)!;
         var addTarget = typeof(SignalPlanSketch).GetMethod("AddTarget", flags)!;
         var minusTarget = typeof(SignalPlanSketch).GetMethod("MinusTarget", flags)!;
+        var hitMajorAxis = typeof(SignalPlanSketch).GetMethod("HitMajorAxis", flags)!;
         var read = typeof(UnsignalizedWindow).GetMethod("ReadInput", flags)!;
         UnsignalizedInput Model() => (UnsignalizedInput)read.Invoke(junction, null)!;
         var mouseUp = typeof(SignalPlanSketch).GetMethod("OnMouseUp", flags)!;
@@ -334,6 +337,15 @@ internal static class UnsignalizedScreenCheck
         var eastLane = FindPoint(point => hitTest.Invoke(sketch, [point]) is ValueTuple<SignalDirection, int?> hit &&
             hit.Item1 == SignalDirection.Westbound && hit.Item2.HasValue);
         var original = Model();
+        var center = FindPoint(point => hitMajorAxis.Invoke(sketch, [point]) is true);
+        Click(center);
+        require(Model().Major == MajorAxis.NorthSouth && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.NorthSouth &&
+            !traffic.Rows[0].Cells[8].ReadOnly && traffic.Rows[1].Cells[8].ReadOnly,
+            "중앙 화살표를 눌러 남북축으로 변경하고 주도로 차로 입력을 갱신");
+        Click(center);
+        sketch.Refresh();
+        require(Model().Major == MajorAxis.EastWest && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.EastWest,
+            "중앙 화살표를 다시 눌러 동서축으로 전환");
         require(sketch.TabStop && sketch.Focus(), "키보드로 도면 편집에 포커스");
         using var menu = sketch.BuildLaneMenu(eastLane)!;
         var layout = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "차로 구성");

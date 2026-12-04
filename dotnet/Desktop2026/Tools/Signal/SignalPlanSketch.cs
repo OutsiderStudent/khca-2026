@@ -71,6 +71,9 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, string>? LegLabel { get; set; }
     internal Func<SignalDirection, bool>? StopLine { get; set; }
     internal string? Caption { get; set; }
+    internal Func<MajorAxis?>? DisplayedMajorAxis { get; set; }
+    internal Func<bool>? CanToggleMajorAxis { get; set; }
+    internal event Action? MajorAxisToggleRequested;
     internal readonly record struct TrafficMovement(SignalDirection Origin, SignalTurn Turn, SignalDirection? Exit = null, int? EntryLane = null);
     internal Func<TrafficMovement?>? SelectedTrafficMovement { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
@@ -271,6 +274,7 @@ internal sealed class SignalPlanSketch : Control
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
         if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
+        if (DisplayedMajorAxis?.Invoke() is { } axis) DrawMajorAxis(graphics, axis);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false)
             foreach (var leg in legs)
@@ -279,6 +283,35 @@ internal sealed class SignalPlanSketch : Control
                 // "−" beside the "+" removes the last lane; with one lane left it does nothing (user decision 2026-11-30).
                 if (LaneRemoveRequested is not null && !leg.Empty) DrawAddPill(graphics, MinusBounds(leg), "−", ghost: !CanChangeLaneCount(leg, -1));
             }
+    }
+
+    private RectangleF MajorAxisBounds()
+    {
+        var radius = DesktopTheme.Px(this, 24);
+        return new RectangleF(planCenter.X - radius, planCenter.Y - radius, radius * 2, radius * 2);
+    }
+
+    private bool HitMajorAxis(Point location) => planReach > 0 && CanToggleMajorAxis?.Invoke() == true &&
+        DisplayedMajorAxis?.Invoke() is not null && MajorAxisBounds().Contains(location);
+
+    private void DrawMajorAxis(Graphics graphics, MajorAxis axis)
+    {
+        using var pen = new Pen(SystemInformation.HighContrast ? Color.White : Color.FromArgb(255, 164, 82),
+            DesktopTheme.Px(this, 2)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var length = DesktopTheme.Px(this, 17);
+        var gap = DesktopTheme.Px(this, 6);
+        var head = DesktopTheme.Px(this, 6);
+        var height = DesktopTheme.Px(this, 4);
+        PointF Map(float along, float across) => axis == MajorAxis.EastWest
+            ? new(planCenter.X + along, planCenter.Y + across)
+            : new(planCenter.X - across, planCenter.Y + along);
+        foreach (var sign in new[] { -1, 1 })
+        {
+            var tip = Map(sign * length, sign * gap);
+            graphics.DrawLine(pen, Map(-sign * length, sign * gap), tip);
+            graphics.DrawLines(pen, [Map(sign * (length - head), sign * gap - height), tip,
+                Map(sign * (length - head), sign * gap + height)]);
+        }
     }
 
     private string DirectionName(SignalDirection direction) => LegLabel?.Invoke(direction) ?? SignalDrawingMap.DirectionLabel(direction);
@@ -904,13 +937,18 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        Cursor = AddTarget(e.Location) is not null || MinusTarget(e.Location) is not null || DiagonalTarget(e.Location) is not null ||
+        Cursor = HitMajorAxis(e.Location) || AddTarget(e.Location) is not null || MinusTarget(e.Location) is not null || DiagonalTarget(e.Location) is not null ||
             (LaneSelected is not null || ApproachSelected is not null) && HitTest(e.Location) is not null ? Cursors.Hand : Cursors.Default;
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (e.Button == MouseButtons.Left && HitMajorAxis(e.Location))
+        {
+            MajorAxisToggleRequested?.Invoke();
+            return;
+        }
         if (e.Button == MouseButtons.Left && DiagonalTarget(e.Location) is { } diagonal)
         {
             DiagonalAddRequested?.Invoke(diagonal);
