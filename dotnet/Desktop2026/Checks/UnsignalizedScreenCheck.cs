@@ -601,6 +601,38 @@ internal static class UnsignalizedScreenCheck
         cardPlus.PerformClick();
         require(Model().TwoLaneMajor && DesktopTheme.Descendants(laneCard).OfType<Label>()
             .Single(label => label.AccessibleName == "현재 차로 수").Text == "4", "주도로 차로 구성 카드에서 4차로 표시");
+        for (var count = 4; count < UnsignalizedInput.MaxApproachLanes; count++) cardPlus.PerformClick();
+        require(countLabel.Text == "10" && !cardPlus.Enabled && Model().Approaches[1].AdditionalLanes == 6,
+            "차로 구성 카드에서 접근로별 최대 10차로까지 그리고 더하기 비활성화");
+        var design = Model();
+        var projectDirectory = Directory.CreateTempSubdirectory("khca-lanes-");
+        try
+        {
+            var project = Path.Combine(projectDirectory.FullName, "10차로.khcm26");
+            UnsignalizedFiles.Write(project, design);
+            require(UnsignalizedFiles.Read(project).Approaches[1].AdditionalLanes == 6, "10차로 도면의 KHCA 프로젝트 저장·재열기");
+            Reject(() => UnsignalizedAnalysis.Calculate(design), "추가 차로를 편람 분석 범위로 계산하지 않음");
+            Reject(() => UnsignalizedFiles.WriteOfficial(Path.ChangeExtension(project, ".khcs"), design), "추가 차로를 누락하는 KHCS 변환 차단");
+        }
+        finally { projectDirectory.Delete(recursive: true); }
+        for (var count = UnsignalizedInput.MaxApproachLanes; count > 4; count--)
+        {
+            sketch.Refresh();
+            Click(FindPoint(point => minusTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));
+        }
+        require(countLabel.Text == "4" && Model().Approaches[1].AdditionalLanes == 0, "도면에서 추가 차로를 제거하면 편람 차로 구성으로 복원");
+
+        void Reject(Action test, string description)
+        {
+            try { test(); }
+            catch (InvalidDataException error)
+            {
+                require(error.Message.Contains("추가 차로", StringComparison.Ordinal), description);
+                return;
+            }
+            require(false, description);
+        }
+
         main.DropDownItems[0].PerformClick();
         sketch.Refresh();
         Click(FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));

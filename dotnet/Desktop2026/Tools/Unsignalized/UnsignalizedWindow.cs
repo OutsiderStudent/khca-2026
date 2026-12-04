@@ -11,6 +11,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     bool IAnalysisDocument.IsDirty => dirty;
 
     private readonly Traffic?[] legacyRightmostThrough = new Traffic?[4];
+    private readonly int[] additionalLanes = new int[4];
     private static readonly Approach[] Approaches = Enum.GetValues<Approach>();
     private static readonly Turn[] Turns = Enum.GetValues<Turn>();
     private static readonly string[] LaneLabels = ["좌·직·우 공용", "좌회전 전용", "우회전 전용", "좌·직·우 전용"];
@@ -97,6 +98,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             Dock = DockStyle.Fill, MinimumSize = new Size(0, 252), TabStop = false,
                 LanePlanOf = approach => !IsStop || traffic.Rows.Count <= (int)approach ? LanePlan.Shared
                 : (LanePlan)Math.Max(0, Array.IndexOf(LaneLabels, traffic.Rows[(int)approach].Cells[1].Value as string)),
+            AdditionalLanesOf = approach => additionalLanes[(int)approach],
             TwoLaneMajor = () => IsStop && twoLaneMajor,
             MajorRightTurnLane = () => IsStop && majorRight.Checked,
         };
@@ -128,6 +130,15 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             UpdateInputs();
             Changed();
             UpdateTitle($"주도로 양방향 편도 기본 차로 · {(twoLanes ? "2차로 (2×1)" : "1차로 (1×1)")}");
+        };
+        plan.AdditionalLanesChanged += (approach, count) =>
+        {
+            if (!EndTrafficEdit()) return;
+            additionalLanes[(int)approach] = count;
+            SelectApproach(approach);
+            RefreshApproachEditor();
+            Changed();
+            UpdateTitle(count > 0 ? "추가 차로 · 도면 표시 전용" : "차로 구성 변경");
         };
         plan.LanePlanChanged += (approach, layout) =>
         {
@@ -447,6 +458,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             {
                 var cells = traffic.Rows[(int)approach].Cells;
                 var item = input.Approaches[(int)approach];
+                additionalLanes[(int)approach] = item.AdditionalLanes;
                 cells[1].Value = LaneLabels[(int)item.Lanes];
                 foreach (var turn in Turns)
                 {
@@ -507,6 +519,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             records[(int)approach] = new ApproachInput((LanePlan)Math.Max(0, lane), Volume(Turn.Left), Volume(Turn.Through), Volume(Turn.Right))
             {
                 RightmostThrough = legacyRightmostThrough[(int)approach],
+                AdditionalLanes = additionalLanes[(int)approach],
             };
         }
         var geometry = new UnsignalizedKhcsGeometry(GeometryValue(majorWidth), GeometryValue(majorShoulder), GeometryValue(majorSpeed),
@@ -715,6 +728,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         Guard(() =>
         {
             var input = ReadInput();
+            UnsignalizedFiles.CheckKhcsLaneCounts(input);
             input.Validate();
             var omitted = new List<string>();
             if (input.SurveyedAt.HasValue) omitted.Add("조사일시");

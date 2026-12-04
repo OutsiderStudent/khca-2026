@@ -22,6 +22,7 @@ internal sealed class IntersectionPlan : Control
     internal event Action<Approach>? ApproachSelected;
     internal event Action<Approach, LanePlan>? LanePlanChanged;
     internal event Action<bool>? MajorLaneCountChanged;
+    internal event Action<Approach, int>? AdditionalLanesChanged;
     internal event Action<MajorAxis>? MajorAxisChanged;
     internal Func<MajorAxis?>? AnalyzedMajorAxis { get; set; }
     internal event Action<Approach?>? MissingApproachChanged;
@@ -29,6 +30,7 @@ internal sealed class IntersectionPlan : Control
     internal Func<(Approach Origin, Turn Turn)?>? SelectedTrafficMovement { get; set; }
     // Lane plan of an approach (UnsignalizedWindow.LaneLabels order) and the road options; null = 공용.
     internal Func<Approach, LanePlan>? LanePlanOf { get; set; }
+    internal Func<Approach, int>? AdditionalLanesOf { get; set; }
     internal Func<bool>? TwoLaneMajor { get; set; }
     internal Func<bool>? MajorRightTurnLane { get; set; }
 
@@ -136,14 +138,26 @@ internal sealed class IntersectionPlan : Control
 
     internal void ChangeLaneCount(Approach approach, int delta)
     {
-        if (NextLanePlan(approach, delta) is { } layout)
+        if (!CanChangeLaneCount(approach, delta)) return;
+        var additional = AdditionalLaneCount(approach);
+        if (additional == 0 && NextLanePlan(approach, delta) is { } layout)
             LanePlanChanged?.Invoke(approach, layout);
-        else if (CanStepMajorLaneCount(approach, delta))
+        else if (additional == 0 && CanStepMajorLaneCount(approach, delta))
             MajorLaneCountChanged?.Invoke(delta > 0);
+        else
+        {
+            var current = LaneMarkings(approach).Length;
+            var basic = ApproachLanes(approach, LanePlanOf?.Invoke(approach) ?? LanePlan.Shared).Length;
+            AdditionalLanesChanged?.Invoke(approach, current + delta - basic);
+        }
     }
 
     internal bool CanChangeLaneCount(Approach approach, int delta) =>
-        NextLanePlan(approach, delta).HasValue || CanStepMajorLaneCount(approach, delta);
+        stopped() && approach != missing() && (delta > 0
+            ? LaneMarkings(approach).Length < UnsignalizedInput.MaxApproachLanes
+            : AdditionalLaneCount(approach) > 0 || NextLanePlan(approach, delta).HasValue || CanStepMajorLaneCount(approach, delta));
+
+    private int AdditionalLaneCount(Approach approach) => stopped() ? AdditionalLanesOf?.Invoke(approach) ?? 0 : 0;
 
     private LanePlan? NextLanePlan(Approach approach, int delta)
     {
@@ -192,13 +206,21 @@ internal sealed class IntersectionPlan : Control
         foreach (var approach in Enum.GetValues<Approach>())
         {
             if (approach == missing()) continue;
-            result[Legs[approach]] = ApproachLanes(approach, LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
+            result[Legs[approach]] = LaneMarkings(approach);
         }
         return result;
     }
 
-    internal SignalTurn[] LaneMarkings(Approach approach, LanePlan? layout = null) =>
-        ApproachLanes(approach, layout ?? LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
+    internal SignalTurn[] LaneMarkings(Approach approach, LanePlan? layout = null)
+    {
+        var markings = ApproachLanes(approach, layout ?? LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
+        var additional = Math.Min(AdditionalLaneCount(approach), UnsignalizedInput.MaxApproachLanes - markings.Length);
+        if (additional == 0) return markings;
+        var position = Array.FindIndex(markings, marking => marking.HasFlag(SignalTurn.Through));
+        var marking = position < 0 ? markings[0] : SignalTurn.Through;
+        position = Math.Max(0, position);
+        return [.. markings[..position], .. Enumerable.Repeat(marking, additional), .. markings[position..]];
+    }
 
     private SignalTurn[] ApproachLanes(Approach approach, LanePlan layout, bool? twoLaneMajor = null)
     {

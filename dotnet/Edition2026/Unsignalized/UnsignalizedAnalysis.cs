@@ -62,6 +62,9 @@ public static class UnsignalizedAnalysis
     private static UnsignalizedResult Calculate(UnsignalizedInput input, bool betaComparison)
     {
         input.Validate();
+        if (input.Control == ControlType.TwoWayStop && Approaches.Any(approach =>
+                approach != input.Missing && input.Approaches[(int)approach].AdditionalLanes > 0))
+            throw new InvalidDataException("추가 차로는 도면에 표시됩니다. 양방향정지 분석을 실행하려면 편람 표 10-1의 주도로 편도 1·2차로 및 부도로 편도 1차로에 해당하는 차로 구성으로 맞추세요.");
         var movements = (from approach in Approaches
                          from turn in Turns
                          where input.Exists(approach, turn)
