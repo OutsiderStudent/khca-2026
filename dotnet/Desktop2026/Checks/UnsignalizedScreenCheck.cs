@@ -423,6 +423,28 @@ internal static class UnsignalizedScreenCheck
         require(Model().Approaches[1].Left.Light == 73, "접근로 탭 교통량 편집을 분석에 적용");
         volumes[0, 0].Value = previous;
 
+        var strip = DesktopTheme.Descendants(junction).OfType<LaneRoadStrip>().Single();
+        var laneCard = DesktopTheme.Descendants(junction).OfType<RoundedGroupBox>().Single(card => card.Text == "차로 구성");
+        require(volumes.Parent!.Parent == laneCard.Parent && laneCard.Right < volumes.Parent.Left,
+            "차로 구성 카드 오른쪽에 교통량 입력 표 배치");
+        var layoutCell = traffic.Rows[1].Cells[1];
+        var previousLayout = layoutCell.Value;
+        layoutCell.Value = "좌·직·우 전용";
+        var pickerShown = false;
+        junction.BeginInvoke(() =>
+        {
+            var dialog = Application.OpenForms.OfType<LaneMarkingDialog>().SingleOrDefault();
+            if (dialog is null) return;
+            pickerShown = true;
+            try { dialog.Pick(SignalTurn.Left | SignalTurn.Through); }
+            finally { if (dialog.Visible) dialog.Close(); }
+        });
+        typeof(LaneRoadStrip).GetMethod("OnKeyDown", flags)!.Invoke(strip, [new KeyEventArgs(Keys.Enter)]);
+        require(pickerShown && Model().Approaches[1].Lanes == LanePlan.Shared,
+            "차로 그림에서 Enter로 노면표시 카드 열기 및 도면·분석 입력에 적용");
+        layoutCell.Value = previousLayout;
+        sketch.Refresh();
+
         var legs = (Array)typeof(SignalPlanSketch).GetField("legs", flags)!.GetValue(sketch)!;
         var north = legs.Cast<object>().Single(leg =>
             Equals(leg.GetType().GetProperty("Direction")!.GetValue(leg), SignalDirection.Southbound));

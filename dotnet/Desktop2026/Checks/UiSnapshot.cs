@@ -161,11 +161,12 @@ internal static class UiSnapshot
                     main.SelectedIndex = 0;
                     var directions = editors.Single(tab => tab.AccessibleName == "교통량 입력 접근로");
                     directions.SelectedTab = directions.TabPages.Cast<TabPage>().Single(tab => tab.Text == "WB");
-                    await Task.Delay(350);
-                    Save(workspace, folder, $"unsignalized-approaches-{size.Width}", log);
                     var inputs = DesktopTheme.Descendants(main.TabPages[0]).ToArray();
                     var grid = inputs.OfType<DataGridView>().Single(control => control.AccessibleName == "접근로별 첨두 교통량 입력표");
                     var scroll = inputs.OfType<ScrollableControl>().First(control => control.AutoScroll && control.Contains(grid));
+                    scroll.AutoScrollPosition = Point.Empty;
+                    await Task.Delay(350);
+                    Save(workspace, folder, $"unsignalized-approaches-{size.Width}", log);
                     var specialInputs = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "특수 입력");
                     scroll.ScrollControlIntoView(specialInputs);
                     await Task.Delay(150);

@@ -191,8 +191,8 @@ internal sealed class IntersectionPlan : Control
         return result;
     }
 
-    internal SignalTurn[] LaneMarkings(Approach approach) =>
-        ApproachLanes(approach, LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
+    internal SignalTurn[] LaneMarkings(Approach approach, LanePlan? layout = null) =>
+        ApproachLanes(approach, layout ?? LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
 
     private SignalTurn[] ApproachLanes(Approach approach, LanePlan layout, bool? twoLaneMajor = null)
     {
