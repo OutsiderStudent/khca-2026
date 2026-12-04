@@ -18,7 +18,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private static readonly string[] LaneGroupHeaders =
         ["접근로", "차로군", "수요 (pcph)", "차로군 용량 (pcph)", "잔여용량 (pcph)", "운영지체 (초/대)", "서비스수준"];
     private readonly TextBox name = new() { Dock = DockStyle.Fill, MaxLength = 300, AccessibleName = "교차로명" };
-    private readonly ComboBox control = Select("양방향정지", "무통제");
+    private readonly RadioButton twoWayStop = ModeCard("양방향정지");
+    private readonly RadioButton uncontrolled = ModeCard("무통제");
     private MajorAxis currentAxis = MajorAxis.EastWest;
     private Approach? missingArm;
     private bool twoLaneMajor;
@@ -79,7 +80,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
 
-        plan = new IntersectionPlan(() => missingArm, () => currentAxis, () => control.SelectedIndex == 0)
+        plan = new IntersectionPlan(() => missingArm, () => currentAxis, () => IsStop)
         {
             Dock = DockStyle.Fill, MinimumSize = new Size(0, 252), TabStop = false,
                 LanePlanOf = approach => !IsStop || traffic.Rows.Count <= (int)approach ? LanePlan.Shared
@@ -183,7 +184,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         surveyedAt.TextChanged += (_, _) => Changed();
         majorRight.CheckedChanged += (_, _) => Changed();
         minorRight.CheckedChanged += (_, _) => Changed();
-        control.SelectedIndexChanged += (_, _) => { UpdateInputs(); Changed(); };
+        twoWayStop.CheckedChanged += (_, _) => { UpdateInputs(); Changed(); };
         traffic.CellValueChanged += (_, _) =>
         {
             if (!loading && !syncingApproach) RefreshApproachEditor();
@@ -199,7 +200,29 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         if (!string.IsNullOrEmpty(startupPath)) Shown += (_, _) => Open(startupPath);
     }
 
-    private bool IsStop => control.SelectedIndex == 0;
+    private bool IsStop => twoWayStop.Checked;
+
+    private static RadioButton ModeCard(string label)
+    {
+        var button = new RadioButton
+        {
+            Appearance = Appearance.Button, FlatStyle = FlatStyle.Flat, Text = label,
+            AccessibleName = label, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 8, 0), BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Control,
+        };
+        if (DesktopTheme.CustomColors)
+        {
+            button.FlatAppearance.BorderColor = DesktopTheme.InputBorder;
+            button.FlatAppearance.CheckedBackColor = DesktopTheme.AccentTint;
+            button.FlatAppearance.MouseOverBackColor = DesktopTheme.Hover;
+            button.CheckedChanged += (_, _) =>
+            {
+                button.ForeColor = button.Checked ? DesktopTheme.AccentText : DesktopTheme.Text;
+                button.FlatAppearance.BorderColor = button.Checked ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            };
+        }
+        return button;
+    }
 
     private Control BuildInput()
     {
@@ -217,21 +240,38 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         foreach (var approach in Approaches)
             traffic.Rows.Add(IntersectionPlan.ApproachLabel(approach), LaneLabels[0], 0, 0, 0, 0, 0, 0);
 
-        var fields = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true, Padding = new Padding(8) };
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        var nameField = new ReferenceField("교차로명", name, 0);
-        fields.Controls.Add(nameField, 0, 0);
-        fields.SetColumnSpan(nameField, 2);
-        fields.Controls.Add(new ReferenceField("운영 유형", control, 1), 0, 1);
+        var fields = Stack();
+        fields.Dock = DockStyle.Top;
+        fields.AutoSize = true;
+        fields.Padding = new Padding(8, 6, 0, 4);
+        fields.Controls.Add(new ReferenceField("교차로명", name, 0));
+        fields.Controls.Add(new ReferenceField("조사일시", surveyedAt, 1));
+        fields.Controls.Add(Caption("운영 유형"));
 
-        fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 3), 1, 1);
-        fields.Controls.Add(new ReferenceField("조사일시", surveyedAt, 4), 0, 2);
+        var modes = new TableLayoutPanel
+        {
+            AccessibleName = "운영 유형", AccessibleRole = AccessibleRole.Grouping,
+            ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 58), Margin = new Padding(0, 0, 4, 10),
+        };
+        modes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        modes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        modes.Controls.Add(twoWayStop, 0, 0);
+        modes.Controls.Add(uncontrolled, 1, 0);
+        fields.Controls.Add(modes);
+        fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 3));
+
+        var specialInputs = SpecialInputCard.Build(Font, [
+            (majorRight, "주도로에 우회전 전용차로가 있으면 켜세요."),
+            (minorRight, "부도로의 우회전 반경이 넓거나 우회전 차량이 정지·양보 통제를 받으면 켜세요."),
+        ], stacked: true);
+        specialInputs.Margin = new Padding(0, 0, 12, 0);
+        fields.Controls.Add(specialInputs);
+
         inputTips.SetToolTip(surveyedAt, "현장 조사일시를 입력하세요. 모르면 비워 둘 수 있습니다.");
         inputTips.SetToolTip(hours, "기본값은 1.00시간입니다. 공란이나 0도 운영지체 계산에 1.00시간을 적용합니다.");
-        var top = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2 };
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        var top = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
         top.Controls.Add(fields, 0, 0);
         top.Controls.Add(plan, 1, 0);
 
@@ -242,11 +282,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         layout.Dock = DockStyle.Top;
         layout.AutoSize = true;
         layout.Controls.Add(top);
-        var specialInputs = SpecialInputCard.Build(Font,
-            (majorRight, "양방향정지에서 주도로에 우회전 전용차로가 있으면 켜세요."),
-            (minorRight, "양방향정지에서 부도로의 우회전 반경이 넓거나 우회전 차량이 정지·양보 통제를 받으면 켜세요."));
-        specialInputs.Margin = new Padding(11, 8, 11, 10);
-        layout.Controls.Add(specialInputs);
         layout.Controls.Add(trafficCaption);
         layout.Controls.Add(BuildApproachEditor());
         layout.Controls.Add(BuildRoadGeometry());
@@ -348,7 +383,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             path = savedPath;
             name.Text = input.Name;
             surveyedAt.Text = input.SurveyedAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "";
-            control.SelectedIndex = (int)input.Control;
+            (input.Control == ControlType.TwoWayStop ? twoWayStop : uncontrolled).Checked = true;
             missingArm = input.Missing;
             currentAxis = input.Major;
             twoLaneMajor = input.TwoLaneMajor;
@@ -443,7 +478,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 throw new InvalidDataException("조사일시를 YYYY-MM-DD HH:mm 형식으로 입력하세요.");
             survey = date;
         }
-        return new UnsignalizedInput(name.Text, (ControlType)control.SelectedIndex, missingArm, currentAxis, twoLaneMajor,
+        return new UnsignalizedInput(name.Text, IsStop ? ControlType.TwoWayStop : ControlType.Uncontrolled, missingArm, currentAxis, twoLaneMajor,
             majorRight.Checked, minorRight.Checked, duration, records)
         {
             KhcsGeometry = geometry == new UnsignalizedKhcsGeometry() ? null : geometry,
