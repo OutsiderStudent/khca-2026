@@ -1752,13 +1752,30 @@ internal static class SignalPhaseCheck
             File.Copy(cardinalFile, signal, overwrite: true);
             UnsignalizedFiles.Write(unsignal, UnsignalizedExamples.Load(1));
             RecentFiles.Clear();
-            RecentFiles.Add(signal);
-            RecentFiles.Add(unsignal);
             using var context = new AnalysisWindows();
             context.Start(null);
             var workspace = (WorkspaceWindow)context.MainForm!;
             var messages = new List<string>();
             AppMessage.Automatic = (message, _) => { messages.Add(message); return DialogResult.OK; };
+
+            var title = Descendants(workspace).OfType<Label>().Single(label => label.Text == "분석을 시작하세요");
+            var body = title.Parent!;
+            var viewport = body.Parent!;
+            void CheckCentered(int width, string state)
+            {
+                var block = body.Bounds;
+                check(Math.Abs(block.Left + block.Width / 2 - viewport.ClientSize.Width / 2) <= 2 &&
+                    Math.Abs(block.Top + block.Height / 2 - viewport.ClientSize.Height / 2) <= 2 &&
+                    Math.Abs(title.Left + title.Width / 2 - block.Width / 2) <= 2,
+                    $"{width}px 시작 화면 {state} 안내 영역 가로·세로 중앙");
+            }
+            workspace.Size = new Size(1280, 650);
+            Pump();
+            CheckCentered(1280, "최근 파일 없음");
+            SaveVisibleForm(workspace, folder, "workspace-start-centered-empty");
+            RecentFiles.Add(signal);
+            RecentFiles.Add(unsignal);
+            Pump();
 
             Button[] RecentButtons() => Descendants(workspace).OfType<Button>()
                 .Where(button => button.AccessibleName?.StartsWith("최근 파일 ", StringComparison.Ordinal) == true).ToArray();
@@ -1772,6 +1789,7 @@ internal static class SignalPhaseCheck
                     buttons[1].Parent!.Left > buttons[0].Parent!.Left &&
                     buttons.All(button => button.Visible && button.CanSelect && button.Width > 0),
                     $"{width}px 시작 화면에서 최근 분석 파일을 도구별 두 열에 표시");
+                CheckCentered(width, "최근 파일 표시");
                 SaveVisibleForm(workspace, folder, $"workspace-recent-{width}");
             }
             var recentSignal = RecentButtons().First(button => button.Parent?.AccessibleName == "신호교차로");
