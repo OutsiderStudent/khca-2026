@@ -1150,6 +1150,7 @@ internal static class SignalPhaseCheck
             splitResult.Approaches.Single(a => a.Direction == sb).RightTiming is { PedestrianGreenStart: 0, PedestrianGreenDuration: 43 },
             "길이 없이 떨어진 1·3현시를 저장하고 두 녹색의 합 43초만 우회전에 적용");
         fullPhaseWindow.Open(fullPhaseFile);
+        fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
         Pump();
         check(Descendants(fullPhaseWindow).OfType<Button>().Count(button =>
                 button.Visible && button.AccessibleName == "SB 보행녹색 1, 3현시 편집") == 2,
