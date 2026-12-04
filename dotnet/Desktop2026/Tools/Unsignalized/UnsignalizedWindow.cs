@@ -95,6 +95,16 @@ internal sealed class UnsignalizedWindow : Form, IAnalysisDocument, IAnalysisShe
             traffic.CurrentCell = row.Cells.Cast<DataGridViewCell>().First(cell => cell.Visible && !cell.ReadOnly && cell.ColumnIndex >= 2);
             traffic.Focus();
         };
+        plan.EnableEditing();
+        plan.MissingApproachChanged += arm => missing.SelectedIndex = arm is { } approach ? (int)approach + 1 : 0;
+        plan.LanePlanSelected += approach =>
+        {
+            if (!IsStop || !traffic.EndEdit()) return;
+            traffic.CurrentCell = traffic.Rows[(int)approach].Cells[1];
+            traffic.Focus();
+            if (traffic.BeginEdit(true) && traffic.EditingControl is DataGridViewComboBoxEditingControl picker)
+                picker.DroppedDown = true;
+        };
         traffic.CurrentCellChanged += (_, _) => plan.Invalidate();
         var calculate = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
         calculate.Click += (_, _) => Run();

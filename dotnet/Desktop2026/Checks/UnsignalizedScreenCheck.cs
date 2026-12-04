@@ -134,6 +134,9 @@ internal static class UnsignalizedScreenCheck
                 message.Text.Contains("오른쪽 차로 직진 관측값", StringComparison.Ordinal)),
                 "툴바와 파일 메뉴 모두 실제 KHCS 변환 명령 실행");
 
+            examples.DropDownItems[1].PerformClick();
+            CheckPlanEditing(junction, tabs, traffic, Require);
+
             junction.Close();
             Application.DoEvents();
             Require(DesktopTheme.Descendants(workspace).OfType<Label>().Any(label =>
@@ -236,6 +239,52 @@ internal static class UnsignalizedScreenCheck
             RecentFiles.Remove(Path.Combine(directory, "입력 확인.khcm26"));
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    private static void CheckPlanEditing(UnsignalizedWindow junction, TabControl tabs,
+        DataGridView traffic, Action<bool, string> require)
+    {
+        tabs.SelectedIndex = 0;
+        Application.DoEvents();
+        var sketch = DesktopTheme.Descendants(junction).OfType<SignalPlanSketch>().Single();
+        var missing = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "접근로 수");
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hitTest = typeof(SignalPlanSketch).GetMethod("HitTest", flags)!;
+        var addTarget = typeof(SignalPlanSketch).GetMethod("AddTarget", flags)!;
+        var mouseUp = typeof(SignalPlanSketch).GetMethod("OnMouseUp", flags)!;
+
+        Point FindPoint(Func<Point, bool> test)
+        {
+            for (var y = 0; y < sketch.Height; y += 3)
+                for (var x = 0; x < sketch.Width; x += 3)
+                    if (test(new Point(x, y))) return new Point(x, y);
+            throw new InvalidOperationException("도면에서 편집 위치를 찾지 못했습니다.");
+        }
+        void Click(Point point) => mouseUp.Invoke(sketch, [new MouseEventArgs(MouseButtons.Left, 1, point.X, point.Y, 0)]);
+
+        var eastLane = FindPoint(point => hitTest.Invoke(sketch, [point]) is ValueTuple<SignalDirection, int?> hit &&
+            hit.Item1 == SignalDirection.Westbound && hit.Item2.HasValue);
+        Click(eastLane);
+        Application.DoEvents();
+        require(traffic.CurrentCell is { RowIndex: 1, ColumnIndex: 1 } &&
+            traffic.EditingControl is DataGridViewComboBoxEditingControl picker && picker.Items.Count == 4,
+            "도면 차로를 눌러 실제 차로 구성 선택 열기");
+        var editor = (DataGridViewComboBoxEditingControl)traffic.EditingControl!;
+        editor.DroppedDown = false;
+        editor.SelectedIndex = 2;
+        require(traffic.EndEdit() && Convert.ToString(traffic.Rows[1].Cells[1].Value) == "우회전 전용",
+            "도면에서 선택한 차로 구성이 입력 표에 반영");
+
+        var oldVolume = traffic.Rows[1].Cells[2].Value;
+        using var menu = sketch.BuildLaneMenu(eastLane)!;
+        var hide = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "WB 접근로 숨기기 (3지)");
+        hide.PerformClick();
+        require(missing.SelectedIndex == 2 && !traffic.Rows[1].Visible, "도면 메뉴로 WB 갈래를 숨겨 3지 전환");
+        sketch.Refresh();
+        var restore = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
+        Click(restore);
+        require(missing.SelectedIndex == 0 && traffic.Rows[1].Visible && Equals(oldVolume, traffic.Rows[1].Cells[2].Value),
+            "도면 버튼으로 4지 복원 및 기존 교통량 보존");
     }
 
     private static void Save(Form workspace, string folder, string name)
