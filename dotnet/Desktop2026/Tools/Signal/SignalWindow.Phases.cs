@@ -401,9 +401,10 @@ internal sealed partial class SignalWindow
             if (conditionalRight)
             {
                 var accessibleName = tile.AccessibleName;
-                var selected = (row.Tag as IReadOnlyList<SignalDirection> ?? []).ToList();
+                var stage = (SignalStage)row.Tag!;
+                var selected = (stage.HighlightedConditionalRights ?? []).ToList();
                 if (!selected.Remove(source)) selected.Add(source);
-                row.Tag = selected.Count == 0 ? null : selected.ToArray();
+                row.Tag = stage with { HighlightedConditionalRights = selected.Count == 0 ? null : selected.ToArray() };
                 Changed();
                 SetStatus($"{row.Index + 1}현시 · {Short(source)} 조건부 우회전 표시 {(highlightedRight ? "선택 해제" : "선택")}");
                 movementTable.Controls.Cast<Control>().FirstOrDefault(control => control.AccessibleName == accessibleName)?.Focus();
@@ -447,12 +448,12 @@ internal sealed partial class SignalWindow
         Cell(rightTraffic.Rows[(int)direction], RightModeColumn) is RedRight or RedRightWithoutCrosswalk;
 
     private bool ShowConditionalRight(DataGridViewRow row, SignalDirection direction) =>
-        row.Tag is IReadOnlyList<SignalDirection> selected && selected.Contains(direction) && !UsesDedicatedRight(direction) &&
+        row.Tag is SignalStage { HighlightedConditionalRights: { } selected } && selected.Contains(direction) && !UsesDedicatedRight(direction) &&
         (AllowsRightOnRed(direction) || PhaseTurn(row, 5 + (int)direction).HasFlag(SignalTurn.Through));
 
     private static IReadOnlyList<SignalDirection>? ReadConditionalRights(DataGridViewRow row, List<SignalApproach> approaches)
     {
-        if (row.Tag is not IReadOnlyList<SignalDirection> selected) return null;
+        if (row.Tag is not SignalStage { HighlightedConditionalRights: { } selected }) return null;
         var saved = approaches.Where(approach => selected.Contains(approach.Direction) &&
             approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))).Select(approach => approach.Direction).ToArray();
         return saved.Length == 0 ? null : saved;

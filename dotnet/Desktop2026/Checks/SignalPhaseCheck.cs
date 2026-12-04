@@ -1119,6 +1119,41 @@ internal static class SignalPhaseCheck
         var fullPhaseApproach = SignalFiles.Read(fullPhaseFile).Approaches.Single(a => a.Direction == sb);
         check(savedFullPhase && fullPhaseApproach is { CrosswalkMetres: 0, SurveyedCrosswalkTiming: { Start: 0, Duration: 33 } },
             "횡단보도 길이 없이 1현시 녹색 전체를 보행녹색으로 저장");
+
+        var split = SignalFiles.Read(fullPhaseFile);
+        SignalFiles.Write(fullPhaseFile, split with
+        {
+            Stages = [split.Stages[0], split.Stages[0] with { Green = 8 }, split.Stages[0] with { Green = 10 }, split.Stages[1]],
+        });
+        fullPhaseWindow.Open(fullPhaseFile);
+        fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
+        Pump();
+        using var choosePhases = new System.Windows.Forms.Timer { Interval = 100 };
+        choosePhases.Tick += (_, _) =>
+        {
+            if (Form.ActiveForm is not ThemedDialog dialog ||
+                !dialog.Text.EndsWith("횡단보도 보행녹색", StringComparison.Ordinal)) return;
+            choosePhases.Stop();
+            var choices = Descendants(dialog).OfType<CheckBox>().ToArray();
+            choices[0].Checked = choices[2].Checked = true;
+            SaveVisibleForm(dialog, folder, "phase-pedestrian-select-phases");
+            Descendants(dialog).OfType<Button>().Single(button => button.Text == "선택 현시 적용").PerformClick();
+        };
+        choosePhases.Start();
+        Descendants(fullPhaseWindow).OfType<Button>().Single(button =>
+            button.Visible && button.AccessibleName?.StartsWith("SB 보행녹색 조사", StringComparison.Ordinal) == true).PerformClick();
+        var splitSaved = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(fullPhaseWindow, [false]) is true;
+        var splitResult = SignalFiles.Read(fullPhaseFile);
+        var selected = splitResult.Stages.Select((stage, index) => (stage, index))
+            .Where(item => item.stage.PedestrianCrossings?.Contains(sb) == true).Select(item => item.index);
+        check(splitSaved && selected.SequenceEqual(new[] { 0, 2 }) &&
+            splitResult.Approaches.Single(a => a.Direction == sb).RightTiming is { PedestrianGreenStart: 0, PedestrianGreenDuration: 43 },
+            "길이 없이 떨어진 1·3현시를 저장하고 두 녹색의 합 43초만 우회전에 적용");
+        fullPhaseWindow.Open(fullPhaseFile);
+        Pump();
+        check(Descendants(fullPhaseWindow).OfType<Button>().Count(button =>
+                button.Visible && button.AccessibleName == "SB 보행녹색 1, 3현시 편집") == 2,
+            "재열기 후 선택한 두 현시 카드에만 보행 현시 지정 표시");
     }
 
     private static void CheckSaveConfirmation(AnalysisWindows windows, string source, string folder, Action<bool, string> check)

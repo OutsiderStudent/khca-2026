@@ -737,6 +737,7 @@ internal sealed partial class SignalWindow
         foreach (DataGridViewRow row in fivePhases.Rows)
             for (var column = 2; column <= 4; column++)
                 if (TryTime(row, column, out var time) && time >= 0) seconds += time;
+        RefreshSelectedPedestrianTimes(true);
         EstimateFiveCrossingGreens();
         refreshFiveBoard?.Invoke();
         fiveCycle.Text = $"분기 시작은 본 현시의 녹색 시작을 기준으로 입력하세요. 구간이 여러 개면 시작과 녹색시간을 각각 /로 구분하세요.\n분기 전용 현시가 있으면 본 현시의 분기 녹색은 입력한 경우에만 사용합니다. 현시 변경 후 보행녹색을 확인하세요.";
@@ -1059,6 +1060,9 @@ internal sealed partial class SignalWindow
                 !phases.Any(phase => phase.RightOnly && phase.From == assigned[index].Id);
             return ((ValueTuple<int, SignalStage>)row.Tag!).Item2 with
             {
+                PedestrianCrossings = ReadPhaseCrossings(row, true)?.Where(crossing =>
+                    approaches.Any(approach => approach.Direction == crossing && HasFiveCrosswalk(crossing) &&
+                        approach.CrosswalkSignalized != false)).ToArray(),
                 Green = Value(row, 2), Yellow = Value(row, 3), AllRed = Value(row, 4),
                 ThroughLeftWindow = left.FirstOrDefault(), ThroughRightWindow = right.FirstOrDefault(),
                 AdditionalThroughLeftWindows = left.Length > 1 ? left[1..] : null,

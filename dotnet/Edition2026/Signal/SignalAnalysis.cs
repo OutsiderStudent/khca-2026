@@ -110,6 +110,8 @@ public sealed record SignalStage
     // Conditional turns highlighted in the plan. Protected signal permissions are stored separately.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SignalDirection>? HighlightedConditionalRights { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SignalDirection>? PedestrianCrossings { get; init; }
     internal bool HasBranchWindows => ThroughLeftWindow is not null || ThroughRightWindow is not null ||
         AdditionalThroughLeftWindows is { Count: > 0 } || AdditionalThroughRightWindows is { Count: > 0 } ||
         ConcurrentLeftWindows is not null || ConcurrentRightWindows is not null;

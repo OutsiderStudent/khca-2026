@@ -769,7 +769,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var cells = new List<object> { "", F(stage.Green), F(stage.Yellow), F(stage.AllRed), F(stage.MinimumGreen) };
         cells.AddRange(Directions.Select(dir => SignalAnalysis.TurnName(stage.For(dir) & (SignalTurn.Left | SignalTurn.Through))));
         var index = phases.Rows.Add(cells.ToArray());
-        phases.Rows[index].Tag = stage.HighlightedConditionalRights;
+        phases.Rows[index].Tag = stage;
         var geometry = Geometry();
         foreach (var direction in Directions)
         {
@@ -1037,6 +1037,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         }
         var total = draftStages.Sum(s => s.Green + s.Yellow + s.AllRed);
         valid &= double.IsFinite(total);
+        if (valid) RefreshSelectedPedestrianTimes(false);
         if (valid) MoveCrossingGreens(draftStages);
         if (valid) EstimateCrossingGreens(draftStages);
         // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
@@ -1182,6 +1183,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         {
             Green = Value(row, 1), Yellow = Value(row, 2), AllRed = Value(row, 3), MinimumGreen = Value(row, 4),
             HighlightedConditionalRights = ReadConditionalRights(row, approaches),
+            PedestrianCrossings = ReadPhaseCrossings(row, false)?.Where(direction =>
+                approaches.Any(approach => approach.Direction == direction &&
+                    CrosswalkEnabled(rightTraffic[CrosswalkColumn, (int)direction]) && approach.CrosswalkSignalized != false)).ToArray(),
             Permissions = approaches.Select(a => new SignalPermission(a.Direction, PhaseTurn(row, 5 + (int)a.Direction)))
                 .Where(p => p.Turns != SignalTurn.None).ToArray(),
         }).ToArray();
