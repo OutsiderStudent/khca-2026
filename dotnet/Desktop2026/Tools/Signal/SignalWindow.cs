@@ -89,6 +89,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly DataGridView lanes = Grid(), traffic = Grid(), phases = Grid(), rightTraffic = Grid(), uTurnTraffic = Grid();
     private readonly Label cycle = new() { AutoSize = true };
     private readonly TableLayoutPanel resultLayout = Stack();
+    private readonly Label resultPrompt = new()
+    {
+        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(12),
+        Text = "차로·교통량·현시를 확인하고 분석 실행(F5)을 누르세요.",
+    };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     // 분석지 (xlsx·pdf) in the order of the handbook's 분석 과정 (user request #33, 2026-12-01).
@@ -275,6 +280,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         resultPage.ClientSizeChanged += (_, _) => FitResults();
         resultPage.VisibleChanged += (_, _) => { if (resultPage.Visible) FitResults(); };
         resultPage.Controls.Add(scroll);
+        resultPage.Controls.Add(resultPrompt);
+        resultPrompt.BringToFront();
         tabs.TabPages.AddRange([inputPage, lanePage, phasePage, trafficPage, resultPage]);
         var bar = new StatusStrip { Dock = DockStyle.Fill };
         bar.Items.Add(status);
@@ -1050,7 +1057,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         if (valid) EstimateCrossingGreens(draftStages);
         // Cycle = green + yellow + all-red of every phase in use (all rows of the table are in use).
         // The cycle is shown beside the cards (user request 2026-12-01); this line only flags invalid times.
-        cycle.Text = valid ? "" : "신호시간 입력 확인";
+        cycle.Text = valid ? "" : phases.Rows.Cast<DataGridViewRow>().All(row => IsUnenteredPhase(row, 1, 4))
+            ? "현시별 녹색시간을 입력하세요." : "신호시간 입력 확인";
         sketch.Invalidate();
         phaseSketch.Invalidate();
         RefreshPhaseBoard();
@@ -1259,7 +1267,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var input = SignalExamples.FourLegBlank(lanes: false);
         return input with
         {
-            Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true }).ToArray(),
+            Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true, RightTiming = null }).ToArray(),
             Stages = input.Stages.Select(stage => stage with { Green = 0, Yellow = 0, AllRed = 0, MinimumGreen = 0 }).ToArray(),
         };
     }
@@ -1412,16 +1420,17 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private void ClearResult()
     {
-        if (csv is null && resultLayout.Controls.Count != 0) return;
+        if (csv is null && resultPrompt.Visible) return;
         csv = null;
         AnalysisPresentation.Set(this, null, null);
         export.Enabled = false;
         sheetExport.Enabled = false;
         EmptyResults();
-        resultLayout.Controls.Add(Note("차로·교통량·현시를 확인하고 분석 실행(F5)을 누르세요."));
+        resultPrompt.Show();
     }
     private void EmptyResults()
     {
+        resultPrompt.Hide();
         while (resultLayout.Controls.Count > 0) resultLayout.Controls[0].Dispose();
     }
 

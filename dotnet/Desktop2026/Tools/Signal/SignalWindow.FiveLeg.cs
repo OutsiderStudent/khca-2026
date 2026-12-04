@@ -775,7 +775,7 @@ internal sealed partial class SignalWindow
             TryTime(row, 4, out var red) && red >= 0 && (Cell(row, 9) != FiveProtectedMode || FiveProtectedTurns(row).Count > 0);
         return new($"{index + 1}현시", (graphics, box) =>
             DrawPhaseCardDiagram(graphics, box, row.Index, five: true,
-                (canvas, vehicleBox) => DrawFivePhaseArrows(canvas, vehicleBox, row)), valid);
+                (canvas, vehicleBox) => DrawFivePhaseArrows(canvas, vehicleBox, row)), valid, IsUnenteredPhase(row, 2, 3));
     }
 
     private static string FormatWindowTimes(SignalBranchWindow? first, IReadOnlyList<SignalBranchWindow>? additional,

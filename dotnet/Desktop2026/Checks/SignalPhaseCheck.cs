@@ -100,6 +100,21 @@ internal static class SignalPhaseCheck
             CheckCycleInLegend(cards, 0, Check);
             Check(phases.Rows.Cast<DataGridViewRow>().All(row => Enumerable.Range(1, 4).All(column => Cell(row, column) == "0")),
                 "새 분석의 녹색·황색·전적색·최소녹색을 모두 0으로 시작");
+            var rightDraft = Field<DataGridView>("rightTraffic");
+            Check(rightDraft.Rows.Cast<DataGridViewRow>().All(row => Cell(row, 3) == "" && Cell(row, 4) == ""),
+                "새 분석 우회전 보행녹색에 예제값이 남지 않음");
+            Check(cycle.Text == "현시별 녹색시간을 입력하세요." &&
+                ((PhaseCardStrip.Content)Call("PhaseCard", 1)!) is { Pending: true, Valid: false },
+                "새 현시의 0초는 입력 대기 상태로 표시");
+            SaveVisibleForm(window, folder, "signal-blank-phase-times");
+            tabs.SelectedTab = Field<TabPage>("resultPage");
+            Pump();
+            var resultPrompt = Field<Label>("resultPrompt");
+            Check(resultPrompt.Visible && resultPrompt.TextAlign == ContentAlignment.MiddleCenter &&
+                resultPrompt.Bounds == tabs.SelectedTab!.ClientRectangle, "분석 전 결과 안내를 실제 결과 영역 중앙에 표시");
+            SaveVisibleForm(window, folder, "signal-result-prompt-centered");
+            tabs.SelectedTab = phasePage;
+            Pump();
             var warning = (string)Call("DescribeInputError", "북향 우회전 차로 · 보행녹색 시작과 지속시간을 입력하세요.")!;
             Check(warning.StartsWith("NB ", StringComparison.Ordinal) &&
                 warning.Contains("교통량·기타 → NB → 신호 운영", StringComparison.Ordinal) &&
@@ -1767,7 +1782,7 @@ internal static class SignalPhaseCheck
                 check(Math.Abs(block.Left + block.Width / 2 - viewport.ClientSize.Width / 2) <= 2 &&
                     Math.Abs(block.Top + block.Height / 2 - viewport.ClientSize.Height / 2) <= 2 &&
                     Math.Abs(title.Left + title.Width / 2 - block.Width / 2) <= 2,
-                    $"{width}px 시작 화면 {state} 안내 영역 가로·세로 중앙");
+                    $"{width}px 시작 화면 {state} 안내 영역 가로·세로 중앙 · {block} / {viewport.ClientSize}");
             }
             workspace.Size = new Size(1280, 650);
             Pump();

@@ -215,10 +215,14 @@ internal sealed partial class SignalWindow
         var row = phases.Rows[index];
         var valid = TryTime(row, 1, out var green) && green is >= .1 and <= 600 && TryTime(row, 2, out var yellow) && yellow is >= 0 and <= 20 &&
             TryTime(row, 3, out var red) && red is >= 0 and <= 30 && TryTime(row, 4, out var minimum) && minimum >= 0 && minimum <= green;
+        var pending = IsUnenteredPhase(row, 1, 4);
         return new($"{index + 1}현시", (graphics, box) =>
             DrawPhaseCardDiagram(graphics, box, row.Index, five: false,
-                (canvas, vehicleBox) => DrawPhaseArrows(canvas, vehicleBox, row)), valid);
+                (canvas, vehicleBox) => DrawPhaseArrows(canvas, vehicleBox, row)), valid, pending);
     }
+
+    private static bool IsUnenteredPhase(DataGridViewRow row, int first, int count) =>
+        Enumerable.Range(first, count).All(column => TryTime(row, column, out var time) && time == 0);
 
     // Arrows of the permitted movements of a phase on a small cross, like the 2013 phase preview.
     private void DrawPhaseArrows(Graphics graphics, RectangleF box, DataGridViewRow row)

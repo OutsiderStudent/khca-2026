@@ -89,9 +89,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     {
         Text = "최근에 열거나 저장한 분석 파일이 없습니다.", AutoSize = true, Anchor = AnchorStyles.None,
     };
-    private readonly TableLayoutPanel emptyHint = new()
+    private readonly TableLayoutPanel startLayout = new()
     {
-        Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1,
+        Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 3,
     };
     private readonly List<TableLayoutPanel> recentGroups = [];
     private int recentColumnCount;
@@ -265,7 +265,11 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             else if (key is string file) owner.Start(file);
         };
         var inset = DesktopTheme.Px(this, 24);
-        emptyHint.Padding = new Padding(inset);
+        var emptyHint = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Padding = new Padding(inset),
+            Margin = Padding.Empty,
+        };
         emptyHint.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var startTitle = new Label { Text = "분석을 시작하세요", AutoSize = true, Anchor = AnchorStyles.None };
         DesktopTheme.StyleTitle(startTitle, 12);
@@ -288,9 +292,13 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         emptyHint.Controls.Add(recentEmpty);
         emptyHint.Controls.Add(recentPanel);
         recentPanel.SizeChanged += (_, _) => LayoutRecentColumns();
-        emptyPage.Controls.Add(emptyHint);
+        startLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        startLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        startLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        startLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        startLayout.Controls.Add(emptyHint, 0, 1);
+        emptyPage.Controls.Add(startLayout);
         emptyPage.ClientSizeChanged += (_, _) => CenterStartContent();
-        emptyHint.SizeChanged += (_, _) => CenterStartContent();
         RecentFiles.Changed += OnRecentChanged;
         RefreshRecent();
         content.Controls.Add(emptyPage);
@@ -352,9 +360,10 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         var viewport = emptyPage.ClientSize;
         var width = DesktopTheme.Px(this, Math.Max(490, Math.Min(recentGroups.Count, 4) * 290 + 48));
         var left = Math.Max(0, (viewport.Width - width) / 2);
-        var top = Math.Max(0, (viewport.Height - emptyHint.Height) / 2);
-        var padding = new Padding(left, top, left, 0);
-        if (emptyPage.Padding != padding) emptyPage.Padding = padding;
+        var padding = new Padding(left, 0, left, 0);
+        if (startLayout.Padding != padding) startLayout.Padding = padding;
+        var minimum = new Size(0, viewport.Height);
+        if (startLayout.MinimumSize != minimum) startLayout.MinimumSize = minimum;
     }
 
     private void AddRecentGroup(string title, IEnumerable<string> files)
