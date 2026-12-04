@@ -214,6 +214,7 @@ internal static class SheetPages
             switch (blocks[b])
             {
                 case SheetHeading heading:
+                    if (heading.StartsPdfPage && y > top) NewPage();
                     var height = HeadingHeight(heading);
                     if (b == 0 || blocks[b - 1] is not SheetHeading)
                     {

@@ -63,7 +63,7 @@ internal static class UnsignalizedAnalysisSheet
             movements.Select(m => new SheetCell[] { $"{MovementName(m.Source, m.Turn)} (유형{m.PriorityType})",
                 N(m.Demand.Adjusted), N(m.Conflict), N(m.Critical), N(m.FollowUp), N(m.Potential, "0") })));
 
-        blocks.Add(Band("4. 저항계수 p  〈식 10-2〉 · 〈식 10-3〉 · 〈그림 10-9〉"));
+        blocks.Add(Band("4. 저항계수 p  〈식 10-2〉 · 〈식 10-3〉 · 〈그림 10-9〉", startsPdfPage: movements.Length > 0));
         blocks.Add(Table(["이동류", "V (pcph)", "cp,x (pcph)", "x = Vi/cp,i", new("p", 2)],
             movements.Select(m => new SheetCell[] { MovementName(m.Source, m.Turn), N(m.Demand.Adjusted),
                 N(m.Potential, "0"), N(m.PotentialDemandRatio, "0.000"), new(m.Impedance, 2, Format: "0.00") })));
@@ -74,7 +74,9 @@ internal static class UnsignalizedAnalysisSheet
                 new(ResistanceText(result, m), 3) { FitText = true }, N(m.Capacity, "0") })));
 
         var worst = result.LaneGroups.MaxBy(group => group.Delay);
-        blocks.Add(Band("6. 차로배분 용량 cSH · 운영지체 d · 서비스수준  〈식 10-4〉 · 〈식 10-5〉 · 〈표 10-2〉"));
+        // Allow one page for the resistance and capacity schedules on a full four-leg report.
+        blocks.Add(Band("6. 차로배분 용량 cSH · 운영지체 d · 서비스수준  〈식 10-4〉 · 〈식 10-5〉 · 〈표 10-2〉",
+            startsPdfPage: movements.Length >= 8));
         blocks.Add(Table(["차로군", "V (pcph)", "cSH (pcph)", "cR = cSH − V", "d (초/대)", "LOS"],
             result.LaneGroups.Select(group => new SheetCell[] { GroupName(group) + (ReferenceEquals(group, worst) ? " ◀" : ""),
                 N(group.Demand), N(group.Capacity, "0"), N(group.ReserveCapacity, "0"), N(group.Delay), group.Grade })));
@@ -125,7 +127,7 @@ internal static class UnsignalizedAnalysisSheet
         }
         blocks.Add(new SheetFields(
             [("교통량 기준 판정 (편람 우선)", result.Grade ?? ""), ("상충횟수 기준 판정 (참고)", result.ConflictGrade ?? "")]));
-        AddLog(blocks, 6, result.Notices);
+        AddLog(blocks, 6, result.Notices, startsPdfPage: result.Grade is not null);
         blocks.Add(Band("결과"));
         blocks.Add(new SheetFields([("교차로 총교통량", adjusted), ("시간당 상충횟수", conflicts)]));
         if (result.Grade is { } gradeResult)
@@ -141,13 +143,13 @@ internal static class UnsignalizedAnalysisSheet
         return movement.PriorityType == 1 ? "통행우선순위 1 (cm,x = cp,x)" : "저항 없음 (cm,x = cp,x)";
     }
 
-    private static void AddLog(List<SheetBlock> blocks, int section, IEnumerable<string> notices)
+    private static void AddLog(List<SheetBlock> blocks, int section, IEnumerable<string> notices, bool startsPdfPage = false)
     {
-        blocks.Add(Band($"{section}. 분석 로그"));
+        blocks.Add(Band($"{section}. 분석 로그", startsPdfPage));
         foreach (var notice in notices) blocks.Add(new SheetNote($"· {notice}"));
     }
 
-    private static SheetHeading Band(string text) => new(text, 0);
+    private static SheetHeading Band(string text, bool startsPdfPage = false) => new(text, 0) { StartsPdfPage = startsPdfPage };
     private static SheetTable Table(SheetCell[] header, IEnumerable<SheetCell[]> rows) => new([header, .. rows], 1);
     private static SheetTable TableWithoutHeader(SheetCell[] row) => new([row], 0);
     private static SheetCell N(double? value, string format = "0.0") => new(value, Format: format);

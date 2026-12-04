@@ -75,7 +75,10 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
 
 internal abstract record SheetBlock;
 // Level 0: step band ("[1단계] 입력자료 보정"), 1: section ("1.1 교통량 보정"), 2: item ("○ 차로군 용량").
-internal sealed record SheetHeading(string Text, int Level) : SheetBlock;
+internal sealed record SheetHeading(string Text, int Level) : SheetBlock
+{
+    internal bool StartsPdfPage { get; init; }
+}
 internal sealed record SheetNote(string Text) : SheetBlock;
 internal sealed record SheetResult(string Text) : SheetBlock;
 // Label/value pairs, two per line (일반사항).

@@ -133,8 +133,13 @@ internal static class UnsignalizedScreenCheck
                 Require(numeric.Any(value => double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
                     Math.Abs(x - exportedValue) < 1e-8) && (i != 0 || numeric.Any(value => value == "0")),
                     $"예제 {i + 1} XLSX 숫자 셀과 실제 0");
-                Require(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf)).Contains("/ToUnicode ", StringComparison.Ordinal),
-                    $"예제 {i + 1} PDF 텍스트 인코딩");
+                using var reportFonts = new SheetFonts(report);
+                var pages = SheetPages.Layout(report, reportFonts);
+                var firstHeadingOnSecondPage = pages[1].Items.OfType<SheetPages.TextItem>().First().Text;
+                Require(pages.Count == (i == 1 ? 3 : 2) &&
+                    firstHeadingOnSecondPage.StartsWith(i == 2 ? "6. 분석 로그" : "4. 저항계수", StringComparison.Ordinal) &&
+                    System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf)).Contains("/ToUnicode ", StringComparison.Ordinal),
+                    $"예제 {i + 1} PDF 페이지 구성과 텍스트 인코딩");
             }
 
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
