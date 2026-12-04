@@ -1874,9 +1874,8 @@ internal static class SignalPhaseCheck
                     var cardBounds = resultCard.RectangleToScreen(resultCard.ClientRectangle);
                     check(export.Visible && buttonBounds.Left >= titleBounds.Right &&
                         buttonBounds.Top < titleBounds.Bottom && buttonBounds.Bottom > titleBounds.Top &&
-                        buttonBounds.Bottom < cardBounds.Top &&
-                        buttonBounds.Right <= sidebar.RectangleToScreen(sidebar.ClientRectangle).Right,
-                        $"결과 패널 {width}px · 분석지 내보내기 버튼을 제목 오른쪽에 표시");
+                        buttonBounds.Bottom < cardBounds.Top && buttonBounds.Right == cardBounds.Right,
+                        $"결과 패널 {width}px · 분석지 내보내기 버튼과 결과 카드의 오른쪽 끝 일치");
                     Save(sidebar, folder, $"workspace-result-export-{width}");
                 }
                 var exportRequests = 0;
