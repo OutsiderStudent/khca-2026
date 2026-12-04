@@ -63,7 +63,7 @@ internal sealed partial class SignalWindow
         BindFive(islandFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
         BindFive(roadFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
         BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true);
-        BindFive(roadFields, "우회전 부가차로 초기대기 (대)", () => fiveRoads, 18, true);
+        BindFive(roadFields, AuxiliaryQueueLabel, () => fiveRoads, 18, true);
         var crosswalkFields = FieldFlow();
         var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () => !syncingFive &&
             FiveLegTab(fiveLegTabs) is int id && LegRow(fiveRoads, id) is { } row ? row.Cells[FiveCrosswalkColumn] : null);
@@ -286,8 +286,12 @@ internal sealed partial class SignalWindow
                         shown &= row.Cells[FiveCrosswalkColumn].Tag is not false && mode is not (RedRightWithoutCrosswalk or DedicatedRight);
                     if (label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
                 }
-                if (lanePage && grid() == fiveRoads && column == 18)
-                    shown &= Cell(row, 16).Length > 0 || Cell(row, 18) is not ("" or "0");
+                if (lanePage && grid() == fiveRoads)
+                {
+                    if (column == 14) shown &= row.Cells[15].Value is true || Cell(row, 14).Length > 0;
+                    if (column == 17) shown &= Cell(row, 16).Length > 0 || Cell(row, 17).Length > 0;
+                    if (column == 18) shown &= ShowDetailedQueues && (Cell(row, 16).Length > 0 || Cell(row, 18) is not ("" or "0"));
+                }
                 host.Visible = shown;
                 var clock = FiveClock(LegRow(fiveRoads, id)!);
                 var crosswalk = clock >= 0 ? FiveCrosswalk(SignalFiveLegGeometry.DirectionAt(clock)) : 0;

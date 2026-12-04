@@ -8,6 +8,9 @@ internal sealed partial class SignalWindow
 {
     private sealed record Special(string Input, string When, string[] Fields, Func<SignalApproach, bool> Used);
 
+    internal const string DetailedQueueInput = "초기대기 상세 입력";
+    private const string AuxiliaryQueueLabel = "우회전 부가차로 초기대기 (대)";
+
     private static readonly Special[] Specials =
     [
         new("보행녹색 시작·지속시간 (우회전·유턴)", "우회전·유턴 분석에 조사한 보행신호 시간을 사용할 때 켜세요. 보행녹색의 시작 시각과 지속시간을 입력합니다. 끄면 횡단보도 길이와 보행속도로 추정하고, 현시 카드에서 지정한 조사값을 사용합니다.",
@@ -25,10 +28,14 @@ internal sealed partial class SignalWindow
             ["상류 포화도"], a => a.UpstreamSaturation.HasValue),
         new("좌회전 곡선반경", "조사한 좌회전 곡선반경을 반영할 때 켜세요. 반경을 0으로 두면 대향진출로 차로 수를 적용합니다.",
             ["대향진출로 곡선반경 (m)", "좌회전 곡선반경 (m)"], a => a.LeftRadius > 0),
+        new(DetailedQueueInput, "직·우 공용차로의 직진 대기나 우회전 부가차로의 초기대기를 따로 조사했을 때 켜세요. 끄면 입력칸을 숨기며 조사값은 유지합니다.",
+            [], a => a.Lanes.Any(lane => lane.ThroughQueue.HasValue) || a.RightTiming?.Geometry is { AuxiliaryInitialQueue: > 0 }),
     ];
 
     private readonly Dictionary<string, CheckBox> specialChecks = [];
     private bool settingSpecials;
+
+    private bool ShowDetailedQueues => specialChecks.GetValueOrDefault(DetailedQueueInput)?.Checked == true;
 
     private bool SpecialAllows(string field) =>
         Specials.FirstOrDefault(s => s.Fields.Contains(field)) is not { } special ||
@@ -95,7 +102,7 @@ internal sealed partial class SignalWindow
     // Puts the values of an unchecked special input back to the defaults. Returns false if the user keeps them.
     private bool ResetSpecial(Special special)
     {
-        if (special == Specials[0]) return true;
+        if (special == Specials[0] || special.Input == DetailedQueueInput) return true;
         if (fiveLegTemplate is not null) return ResetFiveSpecial(special);
         var cells = new List<(DataGridViewCell Cell, object? Default)>();
         foreach (var direction in Directions)
