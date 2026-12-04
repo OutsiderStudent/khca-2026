@@ -1746,13 +1746,11 @@ internal static class SignalPhaseCheck
         var before = RecentFiles.Items.ToArray();
         var automatic = AppMessage.Automatic;
         var signal = Path.Combine(folder, "최근 신호 예제.khcs");
-        var unsignal = Path.Combine(folder, "최근 비신호 예제.khcs");
-        var unsignalFixture = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(cardinalFile)!,
-            "..", "Unsignalized", "unsignalized-export-1.khcs"));
+        var unsignal = Path.Combine(folder, "최근 비신호 예제.khcm26");
         try
         {
             File.Copy(cardinalFile, signal, overwrite: true);
-            File.Copy(unsignalFixture, unsignal, overwrite: true);
+            UnsignalizedFiles.Write(unsignal, UnsignalizedExamples.Load(1));
             RecentFiles.Clear();
             RecentFiles.Add(signal);
             RecentFiles.Add(unsignal);
