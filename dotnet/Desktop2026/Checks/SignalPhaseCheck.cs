@@ -1005,6 +1005,9 @@ internal static class SignalPhaseCheck
                     var pedestrian = Descendants(strip).OfType<Button>().Single(button =>
                         button.AccessibleName?.Contains("자동, 주기 시작 후 0초에 시작, 31초 지속", StringComparison.Ordinal) == true);
                     var card = pedestrian.Parent!;
+                    var add = strip.Controls.Cast<Control>().Single(control => control.AccessibleName == "현시 추가");
+                    check(add.Top == card.Top && add.Bottom == card.Bottom,
+                        $"{width}px 창에서 현시 추가 카드의 아래 끝을 보행시간이 있는 카드와 정렬");
                     var direction = card.Controls.OfType<ComboBox>().Single();
                     var green = card.Controls.OfType<TextBox>().First();
                     var frame = Rectangle.Inflate(green.Bounds, DesktopTheme.Px(card, 3), DesktopTheme.Px(card, 3));

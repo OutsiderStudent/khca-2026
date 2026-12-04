@@ -238,7 +238,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         var gap = LogicalToDeviceUnits(8);
         var height = LogicalToDeviceUnits(CardHeight);
         var addWidth = LogicalToDeviceUnits(56);
-        add.Size = new Size(addWidth, height);
+        add.Size = new Size(addWidth, height + PedestrianHeight);
         add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
         if (cards.Length == 0) return;
         var minimum = LogicalToDeviceUnits(hasPedestrianGreens ? 168 : 100);
