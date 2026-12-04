@@ -80,12 +80,46 @@ jobs:
           $exchange = Join-Path $folder '신호교차로 분석.khcs'
           Copy-Item -LiteralPath 'samples/windows-beta/corridor.khcm26' -Destination $project
           Copy-Item -LiteralPath 'dotnet/Verification2026/Fixtures/Cardinal/four-separate.khcs' -Destination $exchange
+          # The unverified corridor opens with an owned informational dialog. Close that specific window,
+          # leaving other processes and the workspace window alone.
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class KhcaNoticeWindow {
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+              private static extern IntPtr FindWindow(string className, string title);
+              [DllImport("user32.dll")]
+              private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+              [DllImport("user32.dll")]
+              private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+              public static bool Close(string title, uint expectedProcessId) {
+                  var window = FindWindow(null, title);
+                  uint processId;
+                  return window != IntPtr.Zero &&
+                      GetWindowThreadProcessId(window, out processId) != 0 &&
+                      processId == expectedProcessId &&
+                      PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
+              }
+          }
+          '@
+
           foreach ($file in $project, $exchange) {
             # Invoke the default shell verb on the document itself, as Explorer does.
             $process = Start-Process -FilePath $file -Verb Open -PassThru
             # KHCS imports show the intersection name stored inside the file.
             $title = if ($file -eq $exchange) { '4지 보호현시·적색 우회전' } else { [IO.Path]::GetFileName($file) }
-            try { Wait-ForTitle $process $title }
+            try {
+              if ($file -eq $project) {
+                $deadline = (Get-Date).AddSeconds(15)
+                do {
+                  $closed = [KhcaNoticeWindow]::Close('고속도로 종합분석(검증 전)', $process.Id)
+                  if (-not $closed) { Start-Sleep -Milliseconds 250 }
+                } until ($closed -or (Get-Date) -ge $deadline)
+                if (-not $closed) { throw 'The corridor validation notice did not appear' }
+              }
+              Wait-ForTitle $process $title
+            }
             finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
           }
 
