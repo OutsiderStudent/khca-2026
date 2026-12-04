@@ -35,7 +35,7 @@ internal sealed class IntersectionPlan : Control
         {
             Dock = DockStyle.Fill,
             Caption = "접근로를 누르면 그 접근로의 교통량 입력으로 이동합니다.",
-            LegLabel = direction => UnsignalizedAnalysis.ApproachName(Of(direction)) + "측" + (IsStop(Of(direction)) ? " · 정지" : ""),
+            LegLabel = direction => SignalDrawingMap.DirectionLabel(direction) + (IsStop(Of(direction)) ? " · 정지" : ""),
             StopLine = direction => IsStop(Of(direction)),
             SelectedApproach = direction => ActiveApproach?.Invoke() == Of(direction),
         };
@@ -50,6 +50,8 @@ internal sealed class IntersectionPlan : Control
         base.OnInvalidated(e);
         sketch?.Invalidate();
     }
+
+    internal static string ApproachLabel(Approach approach) => SignalDrawingMap.DirectionLabel(Legs[approach]);
 
     private static Approach Of(SignalDirection direction) => Legs.Single(pair => pair.Value == direction).Key;
 

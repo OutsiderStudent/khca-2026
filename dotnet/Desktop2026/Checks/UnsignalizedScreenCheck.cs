@@ -80,6 +80,8 @@ internal static class UnsignalizedScreenCheck
             var sheet = GenericAnalysisSheet.Build(junction, workspace.ToolTitle(typeof(UnsignalizedWindow)), "");
             Require(sheet.Title == "비신호교차로 분석", "범용 분석지 제목에서 검증 상태 분리");
 
+            CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
+
             // The format-loss prompt lets both conversion entry points be verified without opening a save dialog.
             examples.DropDownItems[1].PerformClick();
             tabs.SelectedIndex = 0;
@@ -118,6 +120,86 @@ internal static class UnsignalizedScreenCheck
         {
             if (!condition) throw new InvalidOperationException(description);
             log.WriteLine($"통과: {description}");
+        }
+    }
+
+    private static void CheckInputModes(WorkspaceWindow workspace, UnsignalizedWindow junction, TabControl tabs,
+        DataGridView traffic, string folder, Action<bool, string> require)
+    {
+        var editors = DesktopTheme.Descendants(junction).ToArray();
+        var name = editors.OfType<TextBox>().Single(box => box.AccessibleName == "교차로명");
+        var control = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "운영 유형");
+        var missing = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "접근로 수");
+        var axis = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "주도로");
+        var autoAxis = editors.OfType<TextBox>().Single(box => box.AccessibleName == "자동 판정 주도로");
+        var hours = editors.OfType<TextBox>().Single(box => box.AccessibleName == "분석시간 (시간)");
+        var width = editors.OfType<TextBox>().Single(box => box.AccessibleName == "주도로 차로폭 (m)");
+        string[] labels = ["SB", "WB", "NB", "EB"];
+        var directory = Path.Combine(Path.GetTempPath(), $"khca-unsignalized-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, "입력 확인.khcm26");
+            foreach (var mode in Enum.GetValues<ControlType>())
+            foreach (var absent in new Approach?[] { null, Approach.North, Approach.East, Approach.South, Approach.West })
+            {
+                var stop = mode == ControlType.TwoWayStop;
+                var label = $"{(stop ? "양방향정지" : "무통제")} · {(absent is { } arm ? labels[(int)arm] + " 없음" : "4지")}";
+                var model = UnsignalizedInput.Empty() with
+                {
+                    Name = label, Control = mode, Missing = absent, Major = MajorAxis.NorthSouth,
+                    Hours = 0, HoursBlank = true, TwoLaneMajor = true,
+                    Approaches = Enum.GetValues<Approach>().Select(approach => new ApproachInput(
+                        LanePlan.LeftExclusive, new Traffic((int)approach % 2 == 1 ? 40 : 2),
+                        new Traffic(60), new Traffic(20))).ToArray(),
+                    KhcsGeometry = new UnsignalizedKhcsGeometry(MajorWidth: ""),
+                };
+                UnsignalizedFiles.Write(path, model);
+                junction.Open(path);
+                Application.DoEvents();
+                var visibleRows = traffic.Rows.Cast<DataGridViewRow>().Where(row => row.Visible).ToArray();
+                require(visibleRows.Length == (absent is null ? 4 : 3) && visibleRows.All(row =>
+                        labels[row.Index] == Convert.ToString(row.Cells[0].Value) &&
+                        Enum.GetValues<Turn>().All(turn => new[] { 2 + 2 * (int)turn, 3 + 2 * (int)turn }.All(column =>
+                            row.Cells[column].ReadOnly == (UnsignalizedInput.Exit((Approach)row.Index, turn) == absent)))),
+                    $"{label} 접근로 방향과 빠진 갈래의 이동류 비활성화");
+                require(axis.Visible == stop && autoAxis.Visible != stop && hours.Enabled == stop &&
+                    traffic.Columns[1].Visible == stop && traffic.Columns[8].Visible == stop,
+                    $"{label} 운영 유형별 입력 표시");
+                name.Focus();
+                junction.SelectNextControl(name, forward: true, tabStopOnly: true, nested: true, wrap: false);
+                require(control.Focused, $"{label} 교차로명에서 운영 유형으로 Tab 이동");
+                junction.SelectNextControl(control, forward: true, tabStopOnly: true, nested: true, wrap: false);
+                require(missing.Focused, $"{label} 접근로 수로 Tab 이동");
+
+                if (!stop)
+                {
+                    require(autoAxis.Text == "분석 실행 시 판정", $"{label} 분석 전 자동 판정 안내");
+                    junction.HandleShortcut(Keys.F5);
+                    tabs.SelectedIndex = 0;
+                    var major = UnsignalizedAnalysis.Calculate(model).Major;
+                    require(autoAxis.Text == (major == MajorAxis.EastWest ? "동서축 (WB·EB)" : "남북축 (SB·NB)"),
+                        $"{label} 분석 결과의 주도로를 입력 화면에 표시");
+                }
+
+                tabs.SelectedIndex = 1;
+                width.Text = "3.75";
+                require(junction.HandleShortcut(Keys.Control | Keys.S), $"{label} Ctrl+S 저장");
+                var saved = UnsignalizedFiles.Read(path);
+                require(saved.Major == model.Major && saved.Control == mode && saved.Missing == absent &&
+                    saved.Approaches.SequenceEqual(model.Approaches) && saved.HoursBlank &&
+                    saved.KhcsGeometry?.MajorWidth == "3.75",
+                    $"{label} 저장 시 방향·자동 판정과 수동값·공란·도로 제원 유지");
+                junction.Open(path);
+                require(name.Text == label && width.Text == "3.75" && hours.Text.Length == 0,
+                    $"{label} 프로젝트 재열기");
+                Save(workspace, folder, $"unsignalized-input-{mode}-{absent?.ToString() ?? "four"}");
+            }
+        }
+        finally
+        {
+            RecentFiles.Remove(Path.Combine(directory, "입력 확인.khcm26"));
+            Directory.Delete(directory, recursive: true);
         }
     }
 
