@@ -767,10 +767,8 @@ internal sealed partial class SignalWindow
         var valid = TryTime(row, 2, out var green) && green > 0 && TryTime(row, 3, out var yellow) && yellow >= 0 &&
             TryTime(row, 4, out var red) && red >= 0 && (Cell(row, 9) != FiveProtectedMode || FiveProtectedTurns(row).Count > 0);
         return new($"{index + 1}현시", (graphics, box) =>
-        {
-            DrawFivePhaseArrows(graphics, box, row);
-            DrawPhasePedestrians(graphics, box, row.Index, five: true);
-        }, valid);
+            DrawPhaseCardDiagram(graphics, box, row.Index, five: true,
+                (canvas, vehicleBox) => DrawFivePhaseArrows(canvas, vehicleBox, row)), valid);
     }
 
     private static string FormatWindowTimes(SignalBranchWindow? first, IReadOnlyList<SignalBranchWindow>? additional,

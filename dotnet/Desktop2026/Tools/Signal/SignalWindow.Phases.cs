@@ -189,10 +189,8 @@ internal sealed partial class SignalWindow
         var valid = TryTime(row, 1, out var green) && green is >= .1 and <= 600 && TryTime(row, 2, out var yellow) && yellow is >= 0 and <= 20 &&
             TryTime(row, 3, out var red) && red is >= 0 and <= 30 && TryTime(row, 4, out var minimum) && minimum >= 0 && minimum <= green;
         return new($"{index + 1}현시", (graphics, box) =>
-        {
-            DrawPhaseArrows(graphics, box, row);
-            DrawPhasePedestrians(graphics, box, row.Index, five: false);
-        }, valid);
+            DrawPhaseCardDiagram(graphics, box, row.Index, five: false,
+                (canvas, vehicleBox) => DrawPhaseArrows(canvas, vehicleBox, row)), valid);
     }
 
     // Arrows of the permitted movements of a phase on a small cross, like the 2013 phase preview.

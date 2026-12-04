@@ -1010,6 +1010,12 @@ internal static class SignalPhaseCheck
                     var frame = Rectangle.Inflate(green.Bounds, DesktopTheme.Px(card, 3), DesktopTheme.Px(card, 3));
                     using var cardImage = new Bitmap(card.Width, card.Height);
                     card.DrawToBitmap(cardImage, card.ClientRectangle);
+                    var pedestrianInk = SignalPlanSketch.PedestrianGuideInk.ToArgb();
+                    var cardOutline = SignalPlanSketch.PedestrianGuideOutline.ToArgb();
+                    var pixels = Enumerable.Range(0, green.Top).SelectMany(y =>
+                        Enumerable.Range(0, cardImage.Width).Select(x => cardImage.GetPixel(x, y).ToArgb())).ToHashSet();
+                    check(pixels.Contains(pedestrianInk) && !pixels.Contains(cardOutline),
+                        $"{width}px 창에서 현시 카드의 보행 화살표를 테두리 없이 표시");
                     var divider = DesktopTheme.CustomColors ? DesktopTheme.InputBorder : SystemColors.WindowText;
                     var dividerY = pedestrian.Top - DesktopTheme.Px(card, 4);
                     check(direction.Left == frame.Left && pedestrian.Right == frame.Right &&
@@ -1066,6 +1072,40 @@ internal static class SignalPhaseCheck
                     button.AccessibleName?.Contains("조사", StringComparison.Ordinal) == true),
                 $"{count}지에서 현시 카드 조사값 편집·저장·재열기");
         }
+
+        var fullPhaseFile = Path.Combine(folder, "횡단보도 길이 없이 보행현시 입력.khcm26");
+        SignalFiles.Write(fullPhaseFile, four with
+        {
+            Name = "횡단보도 길이 없이 보행현시 입력",
+            AutomaticPedestrianGreen = true,
+            Approaches = four.Approaches.Select(a => a.Direction == sb ? a with { CrosswalkSignalized = true } : a).ToArray(),
+        });
+        using var fullPhaseWindow = new SignalWindow(windows, null) { Size = new Size(1024, 740) };
+        fullPhaseWindow.Show();
+        fullPhaseWindow.Open(fullPhaseFile);
+        var fullPhaseTabs = (TabControl)typeof(SignalWindow).GetField("tabs", Private)!.GetValue(fullPhaseWindow)!;
+        fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
+        Pump();
+        var unset = Descendants(fullPhaseWindow).OfType<Button>()
+            .Single(button => button.Visible && button.AccessibleName == "SB 보행녹색 미설정 편집");
+        using var fillTimes = new System.Windows.Forms.Timer { Interval = 100 };
+        fillTimes.Tick += (_, _) =>
+        {
+            if (Form.ActiveForm is not ThemedDialog dialog ||
+                !dialog.Text.EndsWith("횡단보도 보행녹색", StringComparison.Ordinal)) return;
+            fillTimes.Stop();
+            var inputs = Descendants(dialog).OfType<TextBox>().ToArray();
+            inputs[0].Text = "0";
+            inputs[1].Text = "33";
+            SaveVisibleForm(dialog, folder, "phase-pedestrian-whole-green-settings");
+            Descendants(dialog).OfType<Button>().Single(button => button.Text == "조사값 적용").PerformClick();
+        };
+        fillTimes.Start();
+        unset.PerformClick();
+        var savedFullPhase = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(fullPhaseWindow, [false]) is true;
+        var fullPhaseApproach = SignalFiles.Read(fullPhaseFile).Approaches.Single(a => a.Direction == sb);
+        check(savedFullPhase && fullPhaseApproach is { CrosswalkMetres: 0, SurveyedCrosswalkTiming: { Start: 0, Duration: 33 } },
+            "횡단보도 길이 없이 1현시 녹색 전체를 보행녹색으로 저장");
     }
 
     private static void CheckSaveConfirmation(AnalysisWindows windows, string source, string folder, Action<bool, string> check)
