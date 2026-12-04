@@ -1390,6 +1390,17 @@ internal static class SignalPhaseCheck
                 .Any(label => label.AccessibleName == "현재 차로 수" && label.Text == "2");
             var secondQueue = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "2차로 초기대기차량 (대)");
             var secondWidth = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "2차로 폭 (m)");
+            bool HasLaneDivider()
+            {
+                using var bitmap = new Bitmap(strip.Width, strip.Height);
+                strip.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+                var x = (queueField.Right + secondQueue.Left) / 2;
+                var ink = (DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.WindowText).ToArgb();
+                return Enumerable.Range(x - 1, 3).Any(column =>
+                    bitmap.GetPixel(column, queueField.Top + queueField.Height / 2).ToArgb() == ink &&
+                    bitmap.GetPixel(column, widthField.Top + widthField.Height / 2).ToArgb() == ink);
+            }
+            check(HasLaneDivider(), "초기대기·폭 입력 사이에 차로 경계와 이어지는 세로선 표시");
             bool TabTo(Control from, Control to, bool forward = true) =>
                 workspace.SelectNextControl(from, forward, tabStopOnly: true, nested: true, wrap: false) && to.Focused;
             check(queueField.Focus() && TabTo(queueField, secondQueue) && TabTo(secondQueue, widthField) &&
@@ -1409,6 +1420,7 @@ internal static class SignalPhaseCheck
                 strip.Parent is Panel { AutoScroll: true } viewport && strip.Width > viewport.ClientSize.Width &&
                 LaneInputLegendAligned(laneCount),
                 "좁은 창의 8차로에서 카드 높이, 고정 범례와 도면 가로 스크롤 유지");
+            check(HasLaneDivider(), "좁은 창의 8차로에서도 초기대기·폭 입력 세로선 표시");
             SaveVisibleForm(workspace, folder, "workspace-lane-input-card-narrow");
             var lastWidth = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "8차로 폭 (m)");
             var fixedColumn = plusLane.PointToScreen(Point.Empty).X;

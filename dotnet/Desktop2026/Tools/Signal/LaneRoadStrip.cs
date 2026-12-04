@@ -254,6 +254,17 @@ internal sealed class LaneRoadStrip : Control
                 DesktopTheme.Round(graphics, boxBounds, DesktopTheme.Px(this, DesktopTheme.Radius), editor.BackColor, border);
             }
         }
+        // Continue each road lane boundary through its caption and input rows.
+        var lineState = graphics.Save();
+        graphics.SmoothingMode = SmoothingMode.None;
+        using (var divider = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.WindowText))
+            for (var i = 1; i < lanes.Length; i++)
+            {
+                var x = (int)Math.Round(road.Left + i * lane);
+                graphics.DrawLine(divider, x, (int)Math.Ceiling(road.Bottom), x, Height - 1);
+            }
+        graphics.Restore(lineState);
+
         // Centre line on the left (yellow), road edge on the right, dashed lane lines between.
         using (var centre = new Pen(Color.FromArgb(0xF2, 0xB1, 0x1F), DesktopTheme.Px(this, 3)))
             graphics.DrawLine(centre, road.Left + 1, road.Top, road.Left + 1, road.Bottom);
