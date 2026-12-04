@@ -13,6 +13,7 @@ internal sealed class KeyFigures : Control
     private readonly MotionClock motion;
     private readonly Font valueFont, rowValueFont, unitFont;
     private bool shown;
+    internal Action<int>? OpenCalculation { get; set; }
 
     internal KeyFigures(params (string Label, string Value)[] metrics)
     {
@@ -68,6 +69,36 @@ internal sealed class KeyFigures : Control
         motion.Start(600 + DesktopTheme.Stagger * figures.Length);
     }
 
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (OpenCalculation is not null) Cursor = CardAt(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (OpenCalculation is { } open && e.Button == MouseButtons.Left && CardAt(e.Location) is >= 0 and var index)
+            open(index);
+    }
+
+    private int CardAt(Point point)
+    {
+        for (var i = 0; i < figures.Length; i++)
+            if (CardBounds(i, Wide(Width)).Contains(point)) return i;
+        return -1;
+    }
+
+    private Rectangle CardBounds(int index, bool wide)
+    {
+        var arrow = DesktopTheme.Px(this, Arrow);
+        var width = (Width - arrow * (figures.Length - 1)) / figures.Length;
+        var rowHeight = DesktopTheme.Px(this, RowHeight);
+        return wide
+            ? new Rectangle(index * (width + arrow) + 1, 1, width - 2, Height - DesktopTheme.Px(this, 4) - 1)
+            : new Rectangle(1, index * (rowHeight + DesktopTheme.Px(this, RowGap)), Width - 3, rowHeight - 2);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -81,9 +112,6 @@ internal sealed class KeyFigures : Control
         var radius = DesktopTheme.Px(this, DesktopTheme.Radius);
         var wide = Wide(Width);
         var arrow = DesktopTheme.Px(this, Arrow);
-        var gap = DesktopTheme.Px(this, RowGap);
-        var rowHeight = DesktopTheme.Px(this, RowHeight);
-        var cardWidth = (Width - arrow * (figures.Length - 1)) / figures.Length;
         var inset = DesktopTheme.Px(this, 16);
 
         for (var i = 0; i < figures.Length; i++)
@@ -91,10 +119,7 @@ internal sealed class KeyFigures : Control
             var (label, unit, value) = figures[i];
             var progress = motion.At(600, i * DesktopTheme.Stagger, MotionClock.Spring);
             // Leave a few pixels around each card for its light shadow.
-            var shade = DesktopTheme.Px(this, 4);
-            var bounds = wide
-                ? new Rectangle(i * (cardWidth + arrow) + 1, 1, cardWidth - 2, Height - shade - 1)
-                : new Rectangle(1, i * (rowHeight + gap), Width - 3, rowHeight - 2);
+            var bounds = CardBounds(i, wide);
             bounds.Offset(0, (int)(DesktopTheme.Px(this, 12) * (1 - progress)));
             var fade = (Color c) => DesktopTheme.Blend(background, c, progress);
             if (custom)

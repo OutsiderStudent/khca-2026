@@ -23,6 +23,9 @@ public sealed record ApproachInput(LanePlan Lanes, Traffic Left, Traffic Through
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Traffic? RightmostThrough { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int AdditionalLanes { get; init; }
+
     public Traffic For(Turn turn) => turn switch
     {
         Turn.Left => Left,
@@ -40,6 +43,8 @@ public sealed record UnsignalizedInput(
     string Name, ControlType Control, Approach? Missing, MajorAxis Major, bool TwoLaneMajor,
     bool MajorRightTurnLane, bool MinorExemptRightTurn, double Hours, ApproachInput[] Approaches)
 {
+    public const int MaxApproachLanes = 10;
+
     public UnsignalizedKhcsGeometry? KhcsGeometry { get; init; }
     public bool HoursBlank { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -65,7 +70,7 @@ public sealed record UnsignalizedInput(
         for (var index = 0; index < Approaches.Length; index++)
         {
             var entry = Approaches[index];
-            if (entry is null || !Enum.IsDefined(entry.Lanes) ||
+            if (entry is null || !Enum.IsDefined(entry.Lanes) || entry.AdditionalLanes is < 0 or >= MaxApproachLanes ||
                 new[] { entry.Left, entry.Through, entry.Right }.Any(value => value is null || value.Light < 0 || value.Heavy < 0))
                 throw new InvalidDataException("접근로 차로 구성과 교통량을 확인하세요.");
         }

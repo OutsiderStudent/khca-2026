@@ -151,9 +151,10 @@ internal static class UiSnapshot
                     examples.DropDownItems[1].PerformClick();
                     await Task.Delay(350);
                     Save(workspace, folder, $"unsignalized-result-summary-{size.Width}", log);
-                    var results = DesktopTheme.Descendants(unsignalized).OfType<TabControl>()
-                        .Single(tab => tab.AccessibleName == "비신호교차로 결과 보기");
-                    results.SelectedIndex = 1;
+                    var details = DesktopTheme.Descendants(unsignalized).OfType<RoundedGroupBox>()
+                        .Single(card => card.Text == "이동류 상세");
+                    DesktopTheme.Descendants(unsignalized).OfType<Panel>()
+                        .Single(control => control.AutoScroll && control.Contains(details)).ScrollControlIntoView(details);
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-result-movements-{size.Width}", log);
                     var editors = DesktopTheme.Descendants(unsignalized).OfType<TabControl>().ToArray();
@@ -172,12 +173,29 @@ internal static class UiSnapshot
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-special-input-{size.Width}", log);
                     scroll.ScrollControlIntoView(grid);
+                    grid.CurrentCell = grid[2, 0];
+                    grid.Focus();
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-approaches-editor-{size.Width}", log);
                     var geometry = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "도로 제원");
                     scroll.ScrollControlIntoView(geometry);
                     await Task.Delay(150);
                     Save(workspace, folder, $"unsignalized-road-geometry-{size.Width}", log);
+                    if (size == sizes[0])
+                    {
+                        var normalItemSize = directions.ItemSize;
+                        workspace.WindowState = FormWindowState.Maximized;
+                        directions.ItemSize = new Size(normalItemSize.Width, (int)Math.Round(normalItemSize.Height * 1.5));
+                        directions.PerformLayout();
+                        scroll.ScrollControlIntoView(directions);
+                        await Task.Delay(150);
+                        Save(workspace, folder, "unsignalized-tabs-maximized-enlarged", log);
+                        directions.ItemSize = normalItemSize;
+                        directions.PerformLayout();
+                        workspace.WindowState = FormWindowState.Normal;
+                        workspace.Location = Point.Empty;
+                        workspace.Size = size;
+                    }
                 }
 
             }

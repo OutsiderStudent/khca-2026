@@ -11,6 +11,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     bool IAnalysisDocument.IsDirty => dirty;
 
     private readonly Traffic?[] legacyRightmostThrough = new Traffic?[4];
+    private readonly int[] additionalLanes = new int[4];
     private static readonly Approach[] Approaches = Enum.GetValues<Approach>();
     private static readonly Turn[] Turns = Enum.GetValues<Turn>();
     private static readonly string[] LaneLabels = ["좌·직·우 공용", "좌회전 전용", "우회전 전용", "좌·직·우 전용"];
@@ -23,11 +24,16 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private MajorAxis currentAxis = MajorAxis.EastWest;
     private Approach? missingArm;
     private bool twoLaneMajor;
-    private readonly TextBox surveyedAt = new() { PlaceholderText = "YYYY-MM-DD HH:mm" };
+    private readonly DateTimePicker surveyDate = new()
+    {
+        Format = DateTimePickerFormat.Custom, CustomFormat = "'YYYY-MM-DD'", ShowCheckBox = true, Checked = false,
+    };
+    private readonly ComboBox surveyTime = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 5, MaxDropDownItems = 8 };
     private readonly TextBox hours = new() { PlaceholderText = "1.00 (기본값)" };
     private readonly ToolTip inputTips = new();
     private readonly ToggleSwitch majorRight = new() { Text = "주도로 우회전 전용차로" };
     private readonly ToggleSwitch minorRight = new() { Text = "부도로 우회전 광폭·양보 조건" };
+    private readonly RoundedGroupBox specialInputs;
     private readonly TextBox majorWidth = new() { Width = 100 };
     private readonly TextBox majorShoulder = new() { Width = 100 };
     private readonly TextBox majorSpeed = new() { Width = 100 };
@@ -43,7 +49,13 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         Text = "입력값을 확인하고 분석 실행(F5)을 누르세요.",
     };
     private readonly TableLayoutPanel resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-    private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill, Visible = false, AccessibleName = "비신호교차로 결과 보기" };
+    private readonly TableLayoutPanel resultOverview = new()
+    {
+        Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Margin = Padding.Empty,
+    };
+    private readonly Label resultNotice = new() { AutoSize = true, Padding = new Padding(6, 7, 6, 7) };
+    private readonly Panel resultScroll = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Visible = false };
+    private readonly RoundedGroupBox resultDetails = new() { Text = "이동류 상세", Dock = DockStyle.Top, AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage resultPage = new("분석 결과");
     private readonly ToolStripStatusLabel status = new();
@@ -54,6 +66,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private string? exactHoursText;
     private string? path;
     private UnsignalizedResult? result;
+    private UnsignalizedInput? analyzedInput;
     private DateTime analyzedAt;
 
     public UnsignalizedWindow(string? startupPath, AnalysisWindows? windows = null)
@@ -85,11 +98,11 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             Dock = DockStyle.Fill, MinimumSize = new Size(0, 252), TabStop = false,
                 LanePlanOf = approach => !IsStop || traffic.Rows.Count <= (int)approach ? LanePlan.Shared
                 : (LanePlan)Math.Max(0, Array.IndexOf(LaneLabels, traffic.Rows[(int)approach].Cells[1].Value as string)),
+            AdditionalLanesOf = approach => additionalLanes[(int)approach],
             TwoLaneMajor = () => IsStop && twoLaneMajor,
             MajorRightTurnLane = () => IsStop && majorRight.Checked,
         };
         traffic.CellValueChanged += (_, e) => { if (e.ColumnIndex == 1) plan.Invalidate(); };
-        majorRight.CheckedChanged += (_, _) => plan.Invalidate();
         plan.AccessibleName = "비신호교차로 접근로 도면";
         plan.ActiveApproach = () => selectedApproach;
         plan.ApproachSelected += SelectApproach;
@@ -117,6 +130,15 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             UpdateInputs();
             Changed();
             UpdateTitle($"주도로 양방향 편도 기본 차로 · {(twoLanes ? "2차로 (2×1)" : "1차로 (1×1)")}");
+        };
+        plan.AdditionalLanesChanged += (approach, count) =>
+        {
+            if (!EndTrafficEdit()) return;
+            additionalLanes[(int)approach] = count;
+            SelectApproach(approach);
+            RefreshApproachEditor();
+            Changed();
+            UpdateTitle(count > 0 ? "추가 차로 · 도면 표시 전용" : "차로 구성 변경");
         };
         plan.LanePlanChanged += (approach, layout) =>
         {
@@ -148,6 +170,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         foreach (ToolStripItem item in toolbar.Items)
             if (item is ToolStripButton) { item.Padding = new Padding(7, 3, 7, 3); item.Margin = new Padding(2); }
 
+        specialInputs = SpecialInputCard.BuildWithToolTips(Font, [
+            (majorRight, "양방향정지에서 주도로에 우회전 전용차로가 있으면 켜세요."),
+            (minorRight, "양방향정지에서 부도로 우회전 반경이 넓거나 우회전 차량이 정지·양보 통제를 받으면 켜세요."),
+        ], inputTips);
         tabs.TabPages.Add(new TabPage("입력") { Controls = { BuildInput() } });
         BuildResults();
         tabs.TabPages.Add(resultPage);
@@ -181,8 +207,17 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 DisplayHours(exact);
         };
         hours.Leave += (_, _) => FormatHours(exactHoursText ?? hours.Text);
-        surveyedAt.TextChanged += (_, _) => Changed();
-        majorRight.CheckedChanged += (_, _) => Changed();
+        surveyDate.ValueChanged += (_, _) =>
+        {
+            surveyDate.CustomFormat = surveyDate.Checked ? "yyyy-MM-dd" : "'YYYY-MM-DD'";
+            Changed();
+        };
+        surveyTime.TextChanged += (_, _) => Changed();
+        majorRight.CheckedChanged += (_, _) =>
+        {
+            if (!loading) RefreshApproachEditor();
+            Changed();
+        };
         minorRight.CheckedChanged += (_, _) => Changed();
         twoWayStop.CheckedChanged += (_, _) => { UpdateInputs(); Changed(); };
         traffic.CellValueChanged += (_, _) =>
@@ -245,7 +280,17 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         fields.AutoSize = true;
         fields.Padding = new Padding(8, 6, 0, 4);
         fields.Controls.Add(new ReferenceField("교차로명", name, 0));
-        fields.Controls.Add(new ReferenceField("조사일시", surveyedAt, 1));
+        var survey = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty,
+        };
+        survey.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        survey.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        surveyTime.Items.Add("");
+        for (var hour = 0; hour < 24; hour++) surveyTime.Items.Add($"{hour:00}:00");
+        survey.Controls.Add(new ReferenceField("조사일자", surveyDate, 1), 0, 0);
+        survey.Controls.Add(new ReferenceField("조사시간대", surveyTime, 2), 1, 0);
+        fields.Controls.Add(survey);
         fields.Controls.Add(Caption("운영 유형"));
 
         var modes = new TableLayoutPanel
@@ -260,14 +305,11 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         fields.Controls.Add(modes);
         fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 3));
 
-        var specialInputs = SpecialInputCard.Build(Font, [
-            (majorRight, "주도로에 우회전 전용차로가 있으면 켜세요."),
-            (minorRight, "부도로의 우회전 반경이 넓거나 우회전 차량이 정지·양보 통제를 받으면 켜세요."),
-        ], stacked: true);
         specialInputs.Margin = new Padding(0, 0, 12, 0);
         fields.Controls.Add(specialInputs);
 
-        inputTips.SetToolTip(surveyedAt, "현장 조사일시를 입력하세요. 모르면 비워 둘 수 있습니다.");
+        inputTips.SetToolTip(surveyDate, "조사일자를 선택하세요. 조사일시가 없으면 날짜와 시간대를 모두 비워 둘 수 있습니다.");
+        inputTips.SetToolTip(surveyTime, "조사 시작 시각을 선택하거나 HH:mm 형식으로 입력하세요.");
         inputTips.SetToolTip(hours, "기본값은 1.00시간입니다. 공란이나 0도 운영지체 계산에 1.00시간을 적용합니다.");
         var top = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
@@ -323,28 +365,40 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             "추종시간 (초)", "잠재용량 (pcph)", "저항계수", "이동용량 (pcph)", "이동류 지체 (초/대)", "서비스수준", "우선순위 유형", "수요/잠재용량", "적용 저항계수");
         foreach (DataGridViewColumn column in movements.Columns) column.MinimumWidth = 72;
         movements.Columns[^1].MinimumWidth = 200;
-        var details = new RoundedGroupBox { Text = "방향별 교통량과 계산 근거", Dock = DockStyle.Fill, Controls = { movements } };
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Controls = { resultSummary } };
+        movements.Dock = DockStyle.Top;
+        movements.ScrollBars = ScrollBars.Horizontal;
+        void FitMovements() => movements.Height = movements.ColumnHeadersHeight +
+            movements.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + SystemInformation.HorizontalScrollBarHeight + 4;
+        movements.ColumnHeadersHeightChanged += (_, _) => FitMovements();
+        movements.RowHeightChanged += (_, _) => FitMovements();
+        movements.RowsAdded += (_, _) => FitMovements();
+        movements.RowsRemoved += (_, _) => FitMovements();
+        resultDetails.Controls.Add(movements);
+        resultOverview.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        resultSummary.Controls.AddRange([resultOverview, resultDetails, resultNotice]);
+        resultScroll.Controls.Add(resultSummary);
         resultSummary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         void FitSummary()
         {
-            var width = Math.Max(1, resultPage.ClientSize.Width - scroll.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
+            var width = Math.Max(1, resultPage.ClientSize.Width - resultScroll.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
             var limit = new Size(width, 0);
             if (resultSummary.MaximumSize == limit) return;
             resultSummary.MaximumSize = resultSummary.MinimumSize = limit;
         }
         resultPage.ClientSizeChanged += (_, _) => FitSummary();
         resultPage.VisibleChanged += (_, _) => { if (resultPage.Visible) FitSummary(); };
-        resultTabs.TabPages.AddRange([
-            new("요약") { Controls = { scroll } },
-            new("이동류 상세") { Padding = new Padding(12), Controls = { details } },
-        ]);
-        resultPage.Controls.AddRange([resultTabs, resultPrompt]);
+        CalculationDialog.Bind(movements, (row, column) =>
+        {
+            if (analyzedInput is { } input && result is { } analysis && row < analysis.Movements.Length)
+                CalculationDialog.Show(this, MovementExplanation(input, analysis, analysis.Movements[row], column));
+        });
+        resultPage.Controls.AddRange([resultScroll, resultPrompt]);
     }
 
     private void UpdateInputs()
     {
         majorRight.Enabled = minorRight.Enabled = hours.Enabled = IsStop;
+        specialInputs.SetDimmed(!IsStop);
         if (traffic.CurrentCell is { } cell &&
             (cell.RowIndex == (int?)missingArm || !IsStop && cell.ColumnIndex == 1))
             traffic.CurrentCell = null;
@@ -382,7 +436,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         {
             path = savedPath;
             name.Text = input.Name;
-            surveyedAt.Text = input.SurveyedAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "";
+            surveyDate.Value = input.SurveyedAt?.Date ?? DateTime.Today;
+            surveyDate.Checked = input.SurveyedAt.HasValue;
+            surveyDate.CustomFormat = surveyDate.Checked ? "yyyy-MM-dd" : "'YYYY-MM-DD'";
+            surveyTime.Text = input.SurveyedAt?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
             (input.Control == ControlType.TwoWayStop ? twoWayStop : uncontrolled).Checked = true;
             missingArm = input.Missing;
             currentAxis = input.Major;
@@ -401,6 +458,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             {
                 var cells = traffic.Rows[(int)approach].Cells;
                 var item = input.Approaches[(int)approach];
+                additionalLanes[(int)approach] = item.AdditionalLanes;
                 cells[1].Value = LaneLabels[(int)item.Lanes];
                 foreach (var turn in Turns)
                 {
@@ -461,6 +519,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             records[(int)approach] = new ApproachInput((LanePlan)Math.Max(0, lane), Volume(Turn.Left), Volume(Turn.Through), Volume(Turn.Right))
             {
                 RightmostThrough = legacyRightmostThrough[(int)approach],
+                AdditionalLanes = additionalLanes[(int)approach],
             };
         }
         var geometry = new UnsignalizedKhcsGeometry(GeometryValue(majorWidth), GeometryValue(majorShoulder), GeometryValue(majorSpeed),
@@ -471,12 +530,13 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         if (!hoursBlank && !TryReadHours(hoursText, out duration))
             throw new InvalidDataException("분석시간(시간)에 0 이상인 숫자를 입력하세요.");
         DateTime? survey = null;
-        if (!string.IsNullOrWhiteSpace(surveyedAt.Text))
+        if (surveyDate.Checked || !string.IsNullOrWhiteSpace(surveyTime.Text))
         {
-            if (!DateTime.TryParseExact(surveyedAt.Text.Trim(), "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var date))
-                throw new InvalidDataException("조사일시를 YYYY-MM-DD HH:mm 형식으로 입력하세요.");
-            survey = date;
+            if (!surveyDate.Checked) throw new InvalidDataException("조사일자를 선택하세요.");
+            if (!TimeOnly.TryParseExact(surveyTime.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var time))
+                throw new InvalidDataException("조사시간대를 HH:mm 형식으로 입력하세요.");
+            survey = surveyDate.Value.Date.Add(time.ToTimeSpan());
         }
         return new UnsignalizedInput(name.Text, IsStop ? ControlType.TwoWayStop : ControlType.Uncontrolled, missingArm, currentAxis, twoLaneMajor,
             majorRight.Checked, minorRight.Checked, duration, records)
@@ -500,6 +560,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var calculation = UnsignalizedAnalysis.Calculate(input);
         ClearResult();
         result = calculation;
+        analyzedInput = input;
         analyzedAt = DateTime.Now;
         plan.Invalidate();
         (string Label, string Value)[] summary = IsStop
@@ -512,7 +573,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 ("교통량 기준 서비스수준", result.Grade ?? NotCalculated),
                 ("상충횟수 (회/시)", Number(result.Conflicts)),
                 ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"))];
-        resultSummary.Controls.Add(new KeyFigures(summary));
+        resultOverview.Controls.Add(new KeyFigures(summary)
+        {
+            OpenCalculation = index => CalculationDialog.Show(this, IntersectionExplanation(input, calculation, summary[index].Label)),
+        });
         var notes = new List<string> { IsStop || result.MajorShare is not null
             ? $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 {AxisLabels[(int)result.Major]}."
             : $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 미산정." };
@@ -527,20 +591,21 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var volume = $"{result.Observed:N0}\n보정 {Number(result.Adjusted)} pcph";
         if (IsStop)
         {
-            resultSummary.Controls.Add(AnalysisResultTable.Card("교차로 요약",
+            AddExplainedResult("교차로 요약",
                 ["교통량 (대/시)", "최대 운영지체 (초/대)", "수요 가중 평균 운영지체 (초/대)", "서비스수준"],
-                [[volume, Number(result.WorstDelay), Number(result.WeightedDelay), result.Grade ?? NotCalculated]]));
-            resultSummary.Controls.Add(AnalysisResultTable.Card("접근로·차로군별 결과", LaneGroupHeaders, LaneGroupRows(result).ToArray()));
+                [[volume, Number(result.WorstDelay), Number(result.WeightedDelay), result.Grade ?? NotCalculated]],
+                (_, column) => IntersectionExplanation(input, calculation, column));
+            AddExplainedResult("접근로·차로군별 결과", LaneGroupHeaders, LaneGroupRows(result).ToArray(),
+                (row, column) => GroupExplanation(input, calculation, calculation.LaneGroups[row], column));
         }
         else
         {
-            resultSummary.Controls.Add(AnalysisResultTable.Card("교차로 요약",
+            AddExplainedResult("교차로 요약",
                 ["교통량 (대/시)", "주도로 비율 (%)", "상충횟수 (회/시)", "교통량 기준 서비스수준"],
-                [[volume, Number(result.MajorShare * 100), Number(result.Conflicts), result.Grade ?? NotCalculated]]));
+                [[volume, Number(result.MajorShare * 100), Number(result.Conflicts), result.Grade ?? NotCalculated]],
+                (_, column) => IntersectionExplanation(input, calculation, column));
         }
-        var notice = Caption(string.Join(Environment.NewLine, notes));
-        notice.Padding = new Padding(6, 7, 6, 7);
-        resultSummary.Controls.Add(notice);
+        resultNotice.Text = string.Join(Environment.NewLine, notes);
         foreach (var movement in result.Movements)
         {
             var missing = !IsStop || UnsignalizedAnalysis.IsMajor(movement.Source, result.Major) && movement.Turn != Turn.Left
@@ -554,9 +619,9 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         }
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summary);
         resultPrompt.Hide();
-        resultTabs.Show();
+        resultScroll.Show();
         tabs.SelectedTab = resultPage;
-        resultTabs.SelectedIndex = 0;
+        resultScroll.AutoScrollPosition = Point.Empty;
         export.Enabled = true;
         UpdateTitle("분석 완료");
     });
@@ -564,12 +629,14 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private void ClearResult()
     {
         result = null;
+        analyzedInput = null;
         plan.Invalidate();
         export.Enabled = false;
         AnalysisPresentation.Clear(this);
-        while (resultSummary.Controls.Count > 0) resultSummary.Controls[0].Dispose();
+        while (resultOverview.Controls.Count > 0) resultOverview.Controls[0].Dispose();
+        resultNotice.Text = "";
         movements.Rows.Clear();
-        resultTabs.Hide();
+        resultScroll.Hide();
         resultPrompt.Show();
     }
 
@@ -661,6 +728,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         Guard(() =>
         {
             var input = ReadInput();
+            UnsignalizedFiles.CheckKhcsLaneCounts(input);
             input.Validate();
             var omitted = new List<string>();
             if (input.SurveyedAt.HasValue) omitted.Add("조사일시");

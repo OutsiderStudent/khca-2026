@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 
 // 비신호교차로 plan in the KHCM 2013 drawing style, drawn by the signal plan (SignalPlanSketch) with this
 // analysis's legs: lanes come from each approach's lane plan, the two-lane major road option and the major
-// right-turn lane option; stop-controlled approaches get a stop line and "정지" on their name tag.
+// right-turn lane option. The road drawing shows a line at each approach entrance in either control mode.
 // Approach mapping: the 북측 approach (traffic from the north) is the 2026 Southbound leg at 12 o'clock, and so on.
 internal sealed class IntersectionPlan : Control
 {
@@ -22,12 +22,15 @@ internal sealed class IntersectionPlan : Control
     internal event Action<Approach>? ApproachSelected;
     internal event Action<Approach, LanePlan>? LanePlanChanged;
     internal event Action<bool>? MajorLaneCountChanged;
+    internal event Action<Approach, int>? AdditionalLanesChanged;
     internal event Action<MajorAxis>? MajorAxisChanged;
     internal Func<MajorAxis?>? AnalyzedMajorAxis { get; set; }
     internal event Action<Approach?>? MissingApproachChanged;
     internal Func<Approach?>? ActiveApproach { get; set; }
+    internal Func<(Approach Origin, Turn Turn)?>? SelectedTrafficMovement { get; set; }
     // Lane plan of an approach (UnsignalizedWindow.LaneLabels order) and the road options; null = 공용.
     internal Func<Approach, LanePlan>? LanePlanOf { get; set; }
+    internal Func<Approach, int>? AdditionalLanesOf { get; set; }
     internal Func<bool>? TwoLaneMajor { get; set; }
     internal Func<bool>? MajorRightTurnLane { get; set; }
 
@@ -40,8 +43,10 @@ internal sealed class IntersectionPlan : Control
         {
             Dock = DockStyle.Fill,
             Caption = "접근로를 누르면 그 접근로의 교통량 입력으로 이동합니다.",
-            StopLine = direction => IsStop(Of(direction)),
             SelectedApproach = direction => ActiveApproach?.Invoke() == Of(direction),
+            SelectedTrafficMovement = () => SelectedTrafficMovement?.Invoke() is { } movement
+                ? new(Legs[movement.Origin], DrawingTurn(movement.Turn), Legs[UnsignalizedInput.Exit(movement.Origin, movement.Turn)])
+                : null,
         };
         sketch.ApproachSelected += direction => ApproachSelected?.Invoke(Of(direction));
         Controls.Add(sketch);
@@ -133,14 +138,26 @@ internal sealed class IntersectionPlan : Control
 
     internal void ChangeLaneCount(Approach approach, int delta)
     {
-        if (NextLanePlan(approach, delta) is { } layout)
+        if (!CanChangeLaneCount(approach, delta)) return;
+        var additional = AdditionalLaneCount(approach);
+        if (additional == 0 && NextLanePlan(approach, delta) is { } layout)
             LanePlanChanged?.Invoke(approach, layout);
-        else if (CanStepMajorLaneCount(approach, delta))
+        else if (additional == 0 && CanStepMajorLaneCount(approach, delta))
             MajorLaneCountChanged?.Invoke(delta > 0);
+        else
+        {
+            var current = LaneMarkings(approach).Length;
+            var basic = ApproachLanes(approach, LanePlanOf?.Invoke(approach) ?? LanePlan.Shared).Length;
+            AdditionalLanesChanged?.Invoke(approach, current + delta - basic);
+        }
     }
 
     internal bool CanChangeLaneCount(Approach approach, int delta) =>
-        NextLanePlan(approach, delta).HasValue || CanStepMajorLaneCount(approach, delta);
+        stopped() && approach != missing() && (delta > 0
+            ? LaneMarkings(approach).Length < UnsignalizedInput.MaxApproachLanes
+            : AdditionalLaneCount(approach) > 0 || NextLanePlan(approach, delta).HasValue || CanStepMajorLaneCount(approach, delta));
+
+    private int AdditionalLaneCount(Approach approach) => stopped() ? AdditionalLanesOf?.Invoke(approach) ?? 0 : 0;
 
     private LanePlan? NextLanePlan(Approach approach, int delta)
     {
@@ -178,7 +195,10 @@ internal sealed class IntersectionPlan : Control
 
     private static Approach Of(SignalDirection direction) => Legs.Single(pair => pair.Value == direction).Key;
 
-    private bool IsStop(Approach approach) => stopped() && !UnsignalizedAnalysis.IsMajor(approach, axis());
+    private static SignalTurn DrawingTurn(Turn turn) => turn switch
+    {
+        Turn.Left => SignalTurn.Left, Turn.Right => SignalTurn.Right, _ => SignalTurn.Through,
+    };
 
     private Dictionary<SignalDirection, SignalTurn[]> Geometry()
     {
@@ -186,13 +206,21 @@ internal sealed class IntersectionPlan : Control
         foreach (var approach in Enum.GetValues<Approach>())
         {
             if (approach == missing()) continue;
-            result[Legs[approach]] = ApproachLanes(approach, LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
+            result[Legs[approach]] = LaneMarkings(approach);
         }
         return result;
     }
 
-    internal SignalTurn[] LaneMarkings(Approach approach, LanePlan? layout = null) =>
-        ApproachLanes(approach, layout ?? LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
+    internal SignalTurn[] LaneMarkings(Approach approach, LanePlan? layout = null)
+    {
+        var markings = ApproachLanes(approach, layout ?? LanePlanOf?.Invoke(approach) ?? LanePlan.Shared);
+        var additional = Math.Min(AdditionalLaneCount(approach), UnsignalizedInput.MaxApproachLanes - markings.Length);
+        if (additional == 0) return markings;
+        var position = Array.FindIndex(markings, marking => marking.HasFlag(SignalTurn.Through));
+        var marking = position < 0 ? markings[0] : SignalTurn.Through;
+        position = Math.Max(0, position);
+        return [.. markings[..position], .. Enumerable.Repeat(marking, additional), .. markings[position..]];
+    }
 
     private SignalTurn[] ApproachLanes(Approach approach, LanePlan layout, bool? twoLaneMajor = null)
     {

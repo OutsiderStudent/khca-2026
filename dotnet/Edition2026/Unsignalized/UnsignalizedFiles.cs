@@ -69,11 +69,18 @@ public static class UnsignalizedFiles
         }
     }
 
+    public static void CheckKhcsLaneCounts(UnsignalizedInput input)
+    {
+        if (input.Approaches.Any(approach => approach.AdditionalLanes > 0))
+            throw new InvalidDataException("KHCS 형식에 추가 차로를 저장할 수 없습니다. 추가한 차로가 있는 도면은 KHCA 프로젝트(.khcm26)로 저장하세요.");
+    }
+
     public static void WriteOfficial(string path, UnsignalizedInput input)
     {
         if (!string.Equals(Path.GetExtension(path), ".khcs", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("KHCS 파일은 .khcs 확장자로 저장하세요.");
         input.Validate();
+        CheckKhcsLaneCounts(input);
         var geometry = input.KhcsGeometry ?? new UnsignalizedKhcsGeometry();
         string[] strings = [input.Name, geometry.MajorWidth, geometry.MajorShoulder, geometry.MajorSpeed,
             geometry.MinorWidth, geometry.MinorShoulder, geometry.MinorSpeed];

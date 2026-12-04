@@ -66,10 +66,8 @@ internal sealed class SignalPlanSketch : Control
     internal Func<SignalDirection, int?>? OppositeExitLaneOverride { get; set; }
     internal Func<SignalDirection, bool>? HasExit { get; set; }
 
-    // Other intersection analyses reuse this plan (비신호교차로): their own leg names, stop lines only where
-    // traffic stops, and their own caption.
+    // Other intersection views can supply their own leg names and caption.
     internal Func<SignalDirection, string>? LegLabel { get; set; }
-    internal Func<SignalDirection, bool>? StopLine { get; set; }
     internal string? Caption { get; set; }
     internal Func<MajorAxis?>? DisplayedMajorAxis { get; set; }
     internal Func<bool>? CanToggleMajorAxis { get; set; }
@@ -278,8 +276,8 @@ internal sealed class SignalPlanSketch : Control
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
-        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
         if (DisplayedMajorAxis?.Invoke() is { } axis) DrawMajorAxis(graphics, axis);
+        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false)
             foreach (var leg in legs)
@@ -787,7 +785,7 @@ internal sealed class SignalPlanSketch : Control
         }
         else graphics.DrawLine(centerline, 0, far, 0, stop);
         using var stopLine = new Pen(Color.WhiteSmoke, Math.Max(1.4f, arm.LaneWidth * 0.17f));
-        if (StopLine?.Invoke(leg.Direction) != false) graphics.DrawLine(stopLine, left, stop, 0, stop);
+        graphics.DrawLine(stopLine, left, stop, 0, stop);
         DrawExitLines(near - band);
         for (var lane = 0; lane < arm.LaneCount; lane++)
         {

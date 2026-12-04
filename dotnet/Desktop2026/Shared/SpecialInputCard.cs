@@ -2,10 +2,10 @@ namespace Khcm.Desktop;
 
 internal static class SpecialInputCard
 {
-    internal static RoundedGroupBox Build(Font font, (ToggleSwitch Switch, string When)[] rows, bool stacked = false)
+    internal static RoundedGroupBox Build(Font font, (ToggleSwitch Switch, string When)[] rows)
     {
-        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = stacked ? 1 : 2, Padding = new Padding(8, 2, 8, 2) };
-        if (!stacked) guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 2, 8, 2) };
+        guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var background = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Control;
         var descriptions = new List<Label>(rows.Length);
@@ -17,13 +17,11 @@ internal static class SpecialInputCard
             toggle.Font = switchFont;
             toggle.Anchor = AnchorStyles.Left;
             toggle.AccessibleDescription = when;
-            toggle.Margin = stacked ? new Padding(4, 6, 0, 0)
-                : new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8));
+            toggle.Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8));
             var description = new Label
             {
                 Text = when, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Anchor = AnchorStyles.Left,
-                Margin = stacked ? new Padding(4, 2, 4, 8)
-                    : new Padding(0, DesktopTheme.Px(guide, 8), 0, DesktopTheme.Px(guide, 8)),
+                Margin = new Padding(0, DesktopTheme.Px(guide, 8), 0, DesktopTheme.Px(guide, 8)),
             };
             description.Click += (_, _) =>
             {
@@ -46,12 +44,11 @@ internal static class SpecialInputCard
         }
         guide.CellPaint += (_, e) =>
         {
-            var row = stacked ? e.Row / 2 : e.Row;
+            var row = e.Row;
             if (row >= rows.Length) return;
             var toggle = rows[row].Switch;
             if (toggle.Checked && toggle.Enabled)
                 using (var tint = new SolidBrush(toggle.BackColor)) e.Graphics.FillRectangle(tint, e.CellBounds);
-            if (stacked && e.Row % 2 == 0) return;
             using var line = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.ControlDark);
             e.Graphics.DrawLine(line, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
         };
@@ -60,7 +57,7 @@ internal static class SpecialInputCard
         void FitDescriptions()
         {
             if (wrapping || guide.GetColumnWidths() is not { Length: > 0 } widths) return;
-            var width = Math.Max(DesktopTheme.Px(guide, 100), widths[^1] - (stacked ? 8 : 2));
+            var width = Math.Max(DesktopTheme.Px(guide, 100), widths[^1] - 2);
             if (descriptions.All(label => label.MaximumSize.Width == width)) return;
             wrapping = true;
             try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
@@ -69,5 +66,41 @@ internal static class SpecialInputCard
         guide.SizeChanged += (_, _) => FitDescriptions();
         guide.Layout += (_, _) => FitDescriptions();
         return new RoundedGroupBox { Text = "특수 입력", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } };
+    }
+
+    internal static RoundedGroupBox BuildWithToolTips(Font font, (ToggleSwitch Switch, string When)[] rows, ToolTip tips)
+    {
+        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(8, 2, 8, 2) };
+        guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var switchFont = new Font(font, FontStyle.Bold);
+        guide.Disposed += (_, _) => switchFont.Dispose();
+        foreach (var (toggle, when) in rows)
+        {
+            var row = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Margin = Padding.Empty,
+            };
+            toggle.AutoSize = true;
+            toggle.Font = switchFont;
+            toggle.Margin = new Padding(4, 6, 4, 6);
+            toggle.AccessibleDescription = when;
+            row.Controls.Add(toggle);
+            guide.Controls.Add(row);
+            tips.SetToolTip(toggle, when);
+            tips.SetToolTip(row, when);
+
+            void UpdateRow()
+            {
+                row.BackColor = toggle.BackColor = DesktopTheme.CustomColors
+                    ? !toggle.Enabled ? DesktopTheme.DisabledFill : toggle.Checked ? DesktopTheme.AccentTint : DesktopTheme.Surface
+                    : SystemColors.Control;
+            }
+            toggle.CheckedChanged += (_, _) => UpdateRow();
+            toggle.EnabledChanged += (_, _) => UpdateRow();
+            UpdateRow();
+        }
+        var card = new RoundedGroupBox { Text = "특수 입력", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } };
+        card.BackColorChanged += (_, _) => guide.BackColor = card.BackColor;
+        return card;
     }
 }

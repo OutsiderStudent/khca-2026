@@ -22,7 +22,7 @@ internal static class NativeChrome
                 _ = new TabStripPainter(tabs);
                 break;
             case RoundedGroupBox rounded:
-                rounded.BackColor = DesktopTheme.Surface;
+                rounded.BackColor = rounded.Dimmed ? DesktopTheme.DisabledFill : DesktopTheme.Surface;
                 break;
             case GroupBox group:
                 group.BackColor = DesktopTheme.Surface;

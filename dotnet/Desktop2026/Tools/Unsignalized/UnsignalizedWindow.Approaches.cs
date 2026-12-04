@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 
 internal sealed partial class UnsignalizedWindow
 {
-    private readonly TabControl approachTabs = new() { Dock = DockStyle.Top, Height = 35, AccessibleName = "교통량 입력 접근로" };
+    private readonly TabControl approachTabs = new() { Dock = DockStyle.Top, AccessibleName = "교통량 입력 접근로" };
     private readonly LaneRoadStrip approachStrip = new(showLaneInputs: false);
     private readonly DataGridView approachVolumes = Grid(readOnly: false);
     private LaneCountEditor approachLaneCount = null!;
@@ -29,6 +29,13 @@ internal sealed partial class UnsignalizedWindow
         approachVolumes.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
         approachVolumes.ScrollBars = ScrollBars.None;
         approachVolumes.AccessibleName = "접근로별 첨두 교통량 입력표";
+        approachVolumes.AccessibleDescription = "교통량 입력칸을 선택하면 도면에 해당 이동류의 유도선이 표시됩니다.";
+        plan.SelectedTrafficMovement = () =>
+            approachVolumes.ContainsFocus && approachVolumes.CurrentCell is { Visible: true, ReadOnly: false } cell &&
+            selectedApproach is { } origin ? (origin, Turns[cell.ColumnIndex]) : null;
+        approachVolumes.CurrentCellChanged += (_, _) => plan.Invalidate();
+        approachVolumes.Enter += (_, _) => plan.Invalidate();
+        approachVolumes.Leave += (_, _) => plan.Invalidate();
         Columns(approachVolumes, "좌회전 (대/시)", "직진 (대/시)", "우회전 (대/시)");
         foreach (var label in new[] { "소형", "대형" })
             approachVolumes.Rows[approachVolumes.Rows.Add()].HeaderCell.Value = label;
@@ -64,6 +71,7 @@ internal sealed partial class UnsignalizedWindow
         stack.AutoSize = true;
         stack.Padding = new Padding(8, 0, 8, 10);
         stack.Controls.AddRange([approachTabs, cards]);
+        TabHeader.FitToContent(approachTabs);
         return stack;
 
         void Step(int delta)
@@ -80,16 +88,32 @@ internal sealed partial class UnsignalizedWindow
         var markings = plan.LaneMarkings(approach, current);
         if (lane < 0 || lane >= markings.Length) return null;
 
-        var options = new Dictionary<SignalTurn, LanePlan> { [markings[lane]] = current };
-        foreach (var option in Enum.GetValues<LanePlan>())
-        {
-            var alternative = plan.LaneMarkings(approach, option);
-            if (lane < alternative.Length) options.TryAdd(alternative[lane], option);
-        }
+        var choices = Enumerable.Range(0, markings.Length).Select(Options).ToArray();
         return new LaneMarkingDialog(IntersectionPlan.ApproachLabel(approach), markings.Length, lane, batch: false,
-            options.Keys.ToArray(), index => markings[index],
-            (_, marking) => layoutCell.Value = LaneLabels[(int)options[marking]], includeReset: false,
-            instructions: "선택한 노면표시에 맞춰 접근로의 차로 구성을 바꿉니다.");
+            choices[lane].Keys.ToArray(), index => markings[index],
+            (index, marking) => layoutCell.Value = LaneLabels[(int)choices[index][marking]], includeReset: false,
+            instructions: "선택한 노면표시에 맞춰 접근로의 차로 구성과 차로 수를 바꿉니다.",
+            choicesForLane: index => choices[index].Keys.ToArray());
+
+        Dictionary<SignalTurn, LanePlan> Options(int index)
+        {
+            var options = new Dictionary<SignalTurn, LanePlan> { [markings[index]] = current };
+            foreach (var option in Enum.GetValues<LanePlan>())
+            {
+                var alternative = plan.LaneMarkings(approach, option);
+                if (markings.Length > 1 && alternative.Length == 1) continue;
+                if (markings.Length > 1 && index == markings.Length - 1)
+                    options.TryAdd(alternative[^1], option);
+                else
+                {
+                    if (index < alternative.Length) options.TryAdd(alternative[index], option);
+                    if (index == 0) continue;
+                    foreach (var marking in alternative.Where(marking => marking.HasFlag(markings[index])))
+                        options.TryAdd(marking, option);
+                }
+            }
+            return options;
+        }
     }
 
     private bool EndTrafficEdit() => approachVolumes.EndEdit() && traffic.EndEdit();
