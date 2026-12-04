@@ -161,7 +161,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
         specialInputs = SpecialInputCard.Build(Font, [
             (majorRight, "전용차로가 있으면 켜세요."),
-            (minorRight, "우회전 반경이 넓거나 정지·양보 통제 시 켜세요."),
+            (minorRight, "반경이 넓거나 정지·양보 시 켜세요."),
         ], stacked: true);
         tabs.TabPages.Add(new TabPage("입력") { Controls = { BuildInput() } });
         BuildResults();

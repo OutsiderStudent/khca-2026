@@ -207,6 +207,7 @@ internal static class UnsignalizedScreenCheck
                     !card.Enabled && DesktopTheme.Descendants(card).OfType<ToggleSwitch>().All(toggle =>
                         !toggle.Enabled && (!DesktopTheme.CustomColors || toggle.BackColor == DesktopTheme.DisabledFill)),
                     $"{width}px 창에서 무통제 카드 선택 및 양방향정지 전용 입력 비활성화");
+                Require(HasApproachLines(sketch), $"{width}px 창에서 무통제 교차로 네 방향에 정지선 표시");
                 stopCard.PerformClick();
                 Require(stopCard.Checked && !uncontrolledCard.Checked &&
                     card.RectangleToScreen(card.ClientRectangle).Right < sketch.RectangleToScreen(sketch.ClientRectangle).Left &&
@@ -220,8 +221,10 @@ internal static class UnsignalizedScreenCheck
                 var descriptions = DesktopTheme.Descendants(card).OfType<Label>().ToArray();
                 Require(toggles.Length == 2 && descriptions.Length == 2 && descriptions.Zip(toggles).All(pair =>
                     pair.First.Left == pair.Second.Left + pair.Second.CaptionInset &&
-                    TextRenderer.MeasureText(pair.First.Text, pair.First.Font).Width <= pair.First.Width),
-                    $"{width}px 창에서 특수 입력 설명 한 줄과 스위치 제목 정렬");
+                    TextRenderer.MeasureText(pair.First.Text, pair.First.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width <= pair.First.Width),
+                    $"{width}px 창에서 특수 입력 설명 한 줄과 스위치 제목 정렬 · " +
+                    string.Join(", ", descriptions.Zip(toggles).Select(pair => $"{pair.First.Left}/{pair.Second.Left + pair.Second.CaptionInset}, " +
+                        $"{TextRenderer.MeasureText(pair.First.Text, pair.First.Font).Width}/{pair.First.Width}")));
                 var dateField = ReferenceField.Of(inputs.OfType<DateTimePicker>().Single(box => box.AccessibleName == "조사일자"));
                 var timeField = ReferenceField.Of(inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대"));
                 Require(dateField.Parent == timeField.Parent && dateField.Top == timeField.Top && dateField.Right < timeField.Left &&
@@ -562,12 +565,12 @@ internal static class UnsignalizedScreenCheck
         var original = Model();
         var center = FindPoint(point => hitMajorAxis.Invoke(sketch, [point]) is true);
         Click(center);
-        require(Model().Major == MajorAxis.NorthSouth && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.NorthSouth,
-            "중앙 화살표를 눌러 남북축으로 변경");
+        require(Model().Major == MajorAxis.NorthSouth && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.NorthSouth &&
+            HasApproachLines(sketch), "남북축 주도로로 전환해도 네 방향의 정지선 유지");
         Click(center);
         sketch.Refresh();
-        require(Model().Major == MajorAxis.EastWest && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.EastWest,
-            "중앙 화살표를 다시 눌러 동서축으로 전환");
+        require(Model().Major == MajorAxis.EastWest && sketch.DisplayedMajorAxis?.Invoke() == MajorAxis.EastWest &&
+            HasApproachLines(sketch), "동서축 주도로로 전환해도 네 방향의 정지선 유지");
         require(sketch.TabStop && sketch.Focus(), "키보드로 도면 편집에 포커스");
         using var menu = sketch.BuildLaneMenu(eastLane)!;
         var layout = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "차로 구성");
@@ -621,6 +624,27 @@ internal static class UnsignalizedScreenCheck
         require(restored.Missing is null && traffic.Rows[1].Visible && restored.Approaches[1].Left == original.Approaches[1].Left &&
             restored.Approaches[1].Through == original.Approaches[1].Through && restored.Approaches[1].Right == original.Approaches[1].Right,
             "도면 버튼으로 4지 복원 및 기존 교통량 보존");
+    }
+
+    private static bool HasApproachLines(SignalPlanSketch sketch)
+    {
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        using var bitmap = new Bitmap(sketch.Width, sketch.Height);
+        sketch.DrawToBitmap(bitmap, sketch.ClientRectangle);
+        var legs = (Array)typeof(SignalPlanSketch).GetField("legs", flags)!.GetValue(sketch)!;
+        return legs.Length == 4 && legs.Cast<object>().All(leg =>
+        {
+            var arm = (RoadArm)leg.GetType().GetProperty("Arm")!.GetValue(leg)!;
+            var outer = arm.Map(-arm.InboundWidth * .65f, arm.Junction + Math.Max(2, arm.LaneWidth * .3f));
+            var point = Point.Round(outer);
+            for (var y = point.Y - 1; y <= point.Y + 1; y++)
+                for (var x = point.X - 1; x <= point.X + 1; x++)
+                {
+                    var pixel = bitmap.GetPixel(x, y);
+                    if (pixel is { R: > 175, G: > 175, B: > 175 }) return true;
+                }
+            return false;
+        });
     }
 
     private static void Save(Form workspace, string folder, string name)

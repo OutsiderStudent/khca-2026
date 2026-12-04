@@ -276,8 +276,8 @@ internal sealed class SignalPlanSketch : Control
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
-        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
         if (DisplayedMajorAxis?.Invoke() is { } axis) DrawMajorAxis(graphics, axis);
+        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false)
             foreach (var leg in legs)
