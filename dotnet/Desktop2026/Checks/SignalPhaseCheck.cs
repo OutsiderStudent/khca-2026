@@ -335,8 +335,16 @@ internal static class SignalPhaseCheck
             Pump();
             AppMessage.Automatic = (_, _) => DialogResult.OK;
             var fivePlan = Field<SignalPlanSketch>("fiveSketch");
+            var originalPage = tabs.SelectedTab;
+            var originalLeg = Field<TabControl>("fiveLegTabs").SelectedTab?.Text;
+            var scrollingLane = Field<TableLayoutPanel>("fiveLaneEditor");
+            scrollingLane.AutoScrollPosition = new Point(0, 80);
+            var originalPosition = scrollingLane.AutoScrollPosition;
             ((Delegate?)typeof(SignalPlanSketch).GetField("DiagonalAddRequested", Private)!.GetValue(fivePlan))?.DynamicInvoke(2);
             Pump();
+            Check(tabs.SelectedTab == originalPage && Field<TabControl>("fiveLegTabs").SelectedTab?.Text == originalLeg &&
+                Field<TableLayoutPanel>("fiveLaneEditor").AutoScrollPosition == originalPosition,
+                "5지에서 6지로 전환해도 열린 화면, 선택 접근로와 편집 영역 스크롤을 유지");
             AppMessage.Automatic = previousAnswer;
             foreach (var row in Field<DataGridView>("fiveLanes").Rows.Cast<DataGridViewRow>().Where(row => Cell(row, 2) is "" or "—"))
                 row.Cells[2].Value = "직";
@@ -1802,7 +1810,8 @@ internal static class SignalPhaseCheck
                 check(buttons.Length == 2 && buttons[0].Parent?.AccessibleName == "신호교차로" &&
                     buttons[1].Parent?.AccessibleName == "비신호교차로(검증 전)" &&
                     buttons[1].Parent!.Left > buttons[0].Parent!.Left &&
-                    buttons.All(button => button.Visible && button.CanSelect && button.Width > 0),
+                    buttons.All(button => button.Visible && button.CanSelect && button.Width > 0 &&
+                        button.Parent!.Controls.OfType<Label>().Single().Padding.Left > 0),
                     $"{width}px 시작 화면에서 최근 분석 파일을 도구별 두 열에 표시");
                 CheckCentered(width, "최근 파일 표시");
                 SaveVisibleForm(workspace, folder, $"workspace-recent-{width}");

@@ -699,6 +699,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     Left = old.Left, Through = old.Through, Right = old.Right, Phf = old.Phf, Grade = old.Grade,
                     LeftRadius = old.LeftRadius, OpposingLanes = old.OpposingLanes, AutomaticOpposingLanes = old.AutomaticOpposingLanes,
                     CrosswalkMetres = old.CrosswalkMetres, CrosswalkSignalized = old.CrosswalkSignalized,
+                    RightTiming = old.RightTiming is null ? null : approach.RightTiming,
                     SurveyedCrosswalkTiming = old.SurveyedCrosswalkTiming,
                     GreenArrival = old.GreenArrival, UpstreamSaturation = old.UpstreamSaturation,
                 }
@@ -707,6 +708,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 {
                     Name = legs.Contains(approach.Direction) ? SignalDrawingMap.DirectionLabel(approach.Direction) : label,
                     AutomaticOpposingLanes = true,
+                    RightTiming = null,
                     Lanes = [new SignalLane(SignalTurn.None)],
                 }).ToArray();
         var stages = current.Cycle == 0
@@ -1280,20 +1282,45 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private void LoadTopology(SignalInput input)
     {
-        var selectedPage = tabs.SelectedTab;
+        const int setRedraw = 0x000B;
+        var selectedPage = tabs.SelectedTab ?? lanePage;
         var direction = fiveLegTemplate?.FiveLegGeometry is { } old
             ? old.Legs.FirstOrDefault(leg => leg.Id == FiveLegTab(fiveLegTabs))?.Direction
             : LaneTabDirection;
-        ApplyInput(input, path, selectedPage ?? lanePage);
-        if (input.FiveLegGeometry is null) fourLegBeforeDiagonal = null;
-        if (direction is not { } selected) return;
-        if (input.FiveLegGeometry is { } geometry)
+        var previousEditor = fiveLegTemplate is null ? laneEditor : fiveLaneEditor;
+        var offset = previousEditor?.AutoScrollPosition ?? Point.Empty;
+        var tabHandle = tabs.IsHandleCreated && tabs.Visible ? tabs.Handle : IntPtr.Zero;
+        if (tabHandle != IntPtr.Zero) SendTabMessage(tabHandle, setRedraw, IntPtr.Zero, IntPtr.Zero);
+        tabs.SuspendLayout();
+        try
         {
-            if (geometry.Legs.FirstOrDefault(leg => leg.Direction == selected) is { } surviving)
-                selectFiveLeg?.Invoke(surviving.Id);
+            ApplyInput(input, path, selectedPage);
+            if (input.FiveLegGeometry is null) fourLegBeforeDiagonal = null;
+            if (direction is { } selected)
+            {
+                if (input.FiveLegGeometry is { } geometry)
+                {
+                    if (geometry.Legs.FirstOrDefault(leg => leg.Direction == selected) is { } surviving)
+                        selectFiveLeg?.Invoke(surviving.Id);
+                }
+                else SelectLaneDirection(selected);
+            }
         }
-        else SelectLaneDirection(selected);
+        finally
+        {
+            tabs.ResumeLayout(performLayout: true);
+            if (selectedPage == lanePage && (fiveLegTemplate is null ? laneEditor : fiveLaneEditor) is { } editor)
+                editor.AutoScrollPosition = new Point(-offset.X, -offset.Y);
+            if (tabHandle != IntPtr.Zero && tabs.IsHandleCreated && tabs.Handle == tabHandle)
+            {
+                SendTabMessage(tabHandle, setRedraw, (IntPtr)1, IntPtr.Zero);
+                tabs.Invalidate(invalidateChildren: true);
+            }
+        }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendTabMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     private void SetTopologyViews(bool multiLeg)
     {

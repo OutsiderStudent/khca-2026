@@ -345,7 +345,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         var filesByTool = RecentFiles.Items.ToLookup(file => AnalysisWindows.FileToolName(file) ?? "");
         var tools = navigation.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>());
         foreach (var tool in tools)
-            AddRecentGroup(tool.Text, filesByTool[tool.Name]);
+            AddRecentGroup(tool.Text, filesByTool[tool.Name], Glyphs.ForAnalysis(tool.Name));
         AddRecentGroup("도구 미확인", filesByTool[""]);
 
         recentEmpty.Visible = recentGroups.Count == 0;
@@ -366,7 +366,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         if (startLayout.MinimumSize != minimum) startLayout.MinimumSize = minimum;
     }
 
-    private void AddRecentGroup(string title, IEnumerable<string> files)
+    private void AddRecentGroup(string title, IEnumerable<string> files, string? glyph = null)
     {
         var paths = files.ToArray();
         if (paths.Length == 0) return;
@@ -378,12 +378,22 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             AccessibleName = title,
         };
         group.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        group.Controls.Add(new Label
+        var heading = new Label
         {
             Text = title, AutoEllipsis = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
             Height = DesktopTheme.Px(this, 32), Margin = Padding.Empty, AccessibleName = title,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText,
-        });
+        };
+        if (glyph is not null)
+        {
+            heading.Padding = new Padding(DesktopTheme.Px(this, 23), 0, 0, 0);
+            heading.Paint += (_, e) =>
+            {
+                var size = DesktopTheme.Px(heading, 16);
+                Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (heading.Height - size) / 2f, size, size), heading.ForeColor);
+            };
+        }
+        group.Controls.Add(heading);
 
         for (var i = 0; i < paths.Length; i++)
         {
