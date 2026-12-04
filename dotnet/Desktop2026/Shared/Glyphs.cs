@@ -100,7 +100,7 @@ internal static class Glyphs
         ("계수", ""), ("PHF", ""),
         ("서비스수준", "level"), ("교통량", "car"), ("보행", "walk"), ("자전거", "bike"), ("버스", "bus"), ("정류장", "bus"),
         ("정차", "bus"), ("탑승", "bus"), ("지체", "delay"), ("속도", "speed"), ("주기", "signal"), ("녹색", "signal"),
-        ("황색", "signal"), ("현시", "signal"), ("신호", "signal"), ("일자", "calendar"), ("시간", "clock"), ("경사", "slope"),
+        ("황색", "signal"), ("현시", "signal"), ("신호", "signal"), ("조사일시", "calendar"), ("일자", "calendar"), ("시간", "clock"), ("경사", "slope"),
         ("차로 수", "lanes"), ("차로수", "lanes"), ("차로폭", "width"), ("폭", "width"), ("여유", "width"), ("거리", "width"),
         ("길이", "width"), ("구성비", "percent"), ("비율", "percent"), ("(%)", "percent"), ("밀도", "car"),
     ];

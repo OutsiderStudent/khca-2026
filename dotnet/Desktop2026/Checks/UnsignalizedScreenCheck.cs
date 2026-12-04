@@ -238,6 +238,9 @@ internal static class UnsignalizedScreenCheck
         var majorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "주도로 우회전 전용차로");
         var minorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "부도로 우회전 광폭·양보 조건");
         var survey = editors.OfType<TextBox>().Single(box => box.AccessibleName == "조사일시");
+        var surveyCaption = ReferenceField.Of(survey).Controls.OfType<Label>().Single(label => label.Text == "조사일시");
+        require(Glyphs.ForQuantity(surveyCaption.Text) == "calendar" &&
+            (!DesktopTheme.CustomColors || surveyCaption.Padding.Left > 0), "조사일시 제목에 공용 달력 픽토그램 표시");
         string[] roadFieldNames = ["주도로 차로폭 (m)", "주도로 길어깨 폭 (m)", "주도로 속도 (km/h)",
             "부도로 차로폭 (m)", "부도로 길어깨 폭 (m)", "부도로 속도 (km/h)"];
         var roadFields = roadFieldNames.Select(field => editors.OfType<TextBox>().Single(box => box.AccessibleName == field)).ToArray();
