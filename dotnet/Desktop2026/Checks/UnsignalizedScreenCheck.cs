@@ -615,11 +615,11 @@ internal static class UnsignalizedScreenCheck
             RectangleF Bounds(string method) =>
                 (RectangleF)typeof(SignalPlanSketch).GetMethod(method, flags)!.Invoke(sketch, [leg])!;
             var badge = Bounds("BadgeBounds");
-            var minus = Bounds("MinusBounds");
+            var minusButton = Bounds("MinusBounds");
             var plusButton = Bounds("PlusBounds");
-            require(minus.Right < plusButton.Left && (direction == SignalDirection.Southbound
-                    ? minus.Bottom <= badge.Top && plusButton.Bottom <= badge.Top
-                    : minus.Top >= badge.Bottom && plusButton.Top >= badge.Bottom && plusButton.Bottom <= sketch.ClientSize.Height),
+            require(minusButton.Right < plusButton.Left && (direction == SignalDirection.Southbound
+                    ? minusButton.Bottom <= badge.Top && plusButton.Bottom <= badge.Top
+                    : minusButton.Top >= badge.Bottom && plusButton.Top >= badge.Bottom && plusButton.Bottom <= sketch.ClientSize.Height),
                 $"{direction} 접근로에서 신호교차로처럼 이름표 바깥에 차로 −/+ 표시");
         }
 
