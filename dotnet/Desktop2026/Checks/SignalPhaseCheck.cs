@@ -695,7 +695,9 @@ internal static class SignalPhaseCheck
                     Check(bookReader.ReadToEnd().Contains("name=\"분석결과\"", StringComparison.Ordinal) &&
                         TextAt("A10") == "[1단계] 입력자료 보정" && TextAt("A12") == "방향" &&
                         CellAt("B8").Element(ns + "v") is not null && !CellAt("A13").HasElements &&
-                        !worksheet.Descendants(ns + "t").Any(text => text.Value == "해당 없음" || text.Value.StartsWith("해당 없음:", StringComparison.Ordinal)) &&
+                        !worksheet.Descendants(ns + "t").Any(text =>
+                            text.Value is "해당 없음" or "미산정" or "미입력" or "차로군 참조" ||
+                            text.Value.StartsWith("해당 없음:", StringComparison.Ordinal)) &&
                         worksheet.Descendants(ns + "mergeCell").Count() > 100 &&
                         (string?)worksheet.Descendants(ns + "pageSetup").Single().Attribute("pageOrder") == "downThenOver",
                         $"분석지 {label} xlsx · 분석결과 시트, 숫자 주기, 빈칸 표현, 병합 및 인쇄 순서 확인");

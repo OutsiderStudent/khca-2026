@@ -77,7 +77,10 @@ internal abstract record SheetBlock;
 // Level 0: step band ("[1단계] 입력자료 보정"), 1: section ("1.1 교통량 보정"), 2: item ("○ 차로군 용량").
 internal sealed record SheetHeading(string Text, int Level) : SheetBlock;
 internal sealed record SheetNote(string Text, bool IncludeInExcel = true) : SheetBlock;
-internal sealed record SheetResult(string Text) : SheetBlock;
+internal sealed record SheetResult(string Text) : SheetBlock
+{
+    internal bool BlankInExcel { get; init; }
+}
 // Label/value pairs, two per line (일반사항).
 internal sealed record SheetFields(IReadOnlyList<(string Label, string Value)> Items) : SheetBlock;
 internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, int HeaderRows) : SheetBlock

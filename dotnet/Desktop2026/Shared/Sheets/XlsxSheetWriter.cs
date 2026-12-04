@@ -118,7 +118,7 @@ internal static class XlsxSheetWriter
                     break;
                 case SheetResult result:
                     if (!sheet.SignalReport) grid.Row++;
-                    grid.Span(grid.Row, 0, last, Result, result.Text);
+                    grid.Span(grid.Row, 0, last, Result, result.BlankInExcel ? null : result.Text);
                     grid.Height(grid.Row++, sheet.SignalReport ? 27 : 26);
                     break;
                 case SheetFields fields:

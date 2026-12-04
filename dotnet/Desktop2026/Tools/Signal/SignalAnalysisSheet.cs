@@ -272,13 +272,14 @@ internal static class SignalAnalysisSheet
                 ? SignalAnalysis.Los(delay) : Status(a.HasTurn(t) ? NotCalculated : NotApplicable)),
             DirectionTotal("접근로\n평균접근지체 d", a => a.Result.Delay is double delay
                 ? $"{N(delay).Text} ({a.Result.Los})" : Status(NotCalculated)),
-            new SheetCell[] { "교차로 전체\n평균접근지체 d", new(result.Delay is double total ?
-                $"{N(total).Text} 초/대 (LOS {result.Los})" : NotCalculated, approaches.Length * turns.Length) },
+            new SheetCell[] { "교차로 전체\n평균접근지체 d", result.Delay is double total
+                ? new($"{N(total).Text} 초/대 (LOS {result.Los})", approaches.Length * turns.Length)
+                : Status(NotCalculated) with { ColumnSpan = approaches.Length * turns.Length } },
         ], 2);
         Heading("결과", 0);
         blocks.Add(new SheetResult(result.Delay is double average
             ? $"교차로 평균접근지체 {N(average).Text} 초/대   ·   서비스수준 (LOS) {result.Los}"
-            : "교차로 평균접근지체를 산정할 수 없습니다"));
+            : "교차로 평균접근지체를 산정할 수 없습니다") { BlankInExcel = result.Delay is null });
         blocks.Add(new SheetNote("해당 없음: 적용 대상 없음 · 미입력: 기본 정보 미등록\n미산정: 해당 단위의 결과 없음 · 차로군 참조: 같은 차로군의 앞 열 참조",
             IncludeInExcel: false));
         var columns = Math.Max(blocks.OfType<SheetTable>().Max(t => t.Columns), geometryColumns - 1 + approaches.Length);
@@ -361,7 +362,7 @@ internal static class SignalAnalysisSheet
             .Where(road => !string.IsNullOrWhiteSpace(road)).Select(road => road!.Trim()).Distinct(StringComparer.Ordinal)));
     }
     private static SheetCell Status(string value) => new((object)value)
-        { FitText = true, BlankInExcel = value is NotApplicable or "차로군 참조" };
+        { FitText = true, BlankInExcel = value is NotApplicable or NotCalculated or "차로군 참조" };
     private static SheetCell Metric(double? value, bool applies, string format = "0.0", bool blankZero = false) =>
         value.HasValue || applies ? N(value, format, blankZero) : Status(NotApplicable);
 
