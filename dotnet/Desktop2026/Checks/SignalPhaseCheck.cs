@@ -422,6 +422,7 @@ internal static class SignalPhaseCheck
             matrix[3, 1].Value = "12";
             Pump();
             Check(Cell(rightGrid.Rows[(int)SignalDirection.Southbound], 7) == "12", $"방향별 탭에서 SB 우회전 버스 입력 → 표 {Cell(rightGrid.Rows[(int)SignalDirection.Southbound], 7)}");
+            CheckTrafficConditions(tabs.SelectedTab!, Check);
             var trafficPlan = Descendants(tabs.SelectedTab!).OfType<SignalPlanSketch>().Single(sketch => sketch.Visible);
             matrix.CurrentCell = matrix[1, 0];
             matrix.Focus();
@@ -1024,6 +1025,7 @@ internal static class SignalPhaseCheck
                     var dividerY = pedestrian.Top - DesktopTheme.Px(card, 4);
                     check(direction.Left == frame.Left && pedestrian.Right == frame.Right &&
                         direction.Right < pedestrian.Left && direction.Top == pedestrian.Top &&
+                        card.ClientSize.Height - Math.Max(direction.Bottom, pedestrian.Bottom) >= DesktopTheme.Px(card, 8) &&
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
                             cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
                         Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0 · 31 자동" &&
@@ -1338,6 +1340,7 @@ internal static class SignalPhaseCheck
         window.Size = new Size(980, 740);
         Pump();
         check(plan.Visible && matrix.Visible && plan.Width > 100 && matrix.Width > plan.Width, "좁은 창에서 교통량 표와 유도선 도면 표시");
+        CheckTrafficConditions(traffic, check);
         Save(window, folder, $"traffic-guide-{geometry.Legs.Count}-980");
 
         type.GetMethod("AddMovementRows", Private)!.Invoke(window,
@@ -1350,6 +1353,16 @@ internal static class SignalPhaseCheck
         check(plan.SelectedTrafficMovement?.Invoke() is { } odMove && odMove.Origin == origin && odMove.Exit == destination,
             "기종점 교통량 칸 → 해당 행의 출발 접근로와 진출로 연결");
         window.Size = new Size(1280, 850);
+    }
+
+    private static void CheckTrafficConditions(TabPage page, Action<bool, string> check)
+    {
+        var group = Descendants(page).OfType<GroupBox>().Single(item => item.Text == "교통 조건");
+        var fields = Descendants(group).OfType<ReferenceField>().OrderBy(field => field.Left).ToArray();
+        check(fields.Select(field => field.FullLabel).SequenceEqual(new[] { "첨두시간계수 (PHF)", "녹색신호 도착률", "상류 포화도" }) &&
+            fields.All(field => field.Visible && field.Top == fields[0].Top && field.Width > 0) &&
+            fields[0].Right <= fields[1].Left && fields[1].Right <= fields[2].Left && fields[2].Right <= fields[2].Parent!.ClientSize.Width,
+            "교통 조건 세 입력칸을 한 줄에 배치");
     }
 
     private static void CheckTrafficArrow(SignalPlanSketch plan, Action<bool, string> check)

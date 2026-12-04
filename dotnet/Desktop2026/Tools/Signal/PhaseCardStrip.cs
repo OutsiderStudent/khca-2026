@@ -43,6 +43,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private int dropAt = -1;
     private bool hasPedestrianGreens;
     private const int PedestrianRowHeight = 30;
+    private const int PedestrianTopInset = 3;
+    private const int PedestrianBottomInset = 8;
     private const int PedestrianDirectionWidth = 44;
     private int pedestrianTextWidth;
     private readonly ToolTip pedestrianHelp = new();
@@ -51,7 +53,11 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     internal Func<int, RectangleF, Point, Action?>? PedestrianEdgeAt { get; set; }
     internal event Action? HeaderHeightChanged;
     internal int PreferredHeaderHeight => LogicalToDeviceUnits(HeaderHeight) + PedestrianHeight;
-    private int PedestrianHeight => hasPedestrianGreens ? LogicalToDeviceUnits(PedestrianRowHeight + 6) : 0;
+    private int PedestrianHeight => hasPedestrianGreens
+        ? Math.Max(LogicalToDeviceUnits(PedestrianRowHeight),
+            Controls.OfType<Card>().FirstOrDefault()?.PedestrianControlHeight ?? 0)
+            + LogicalToDeviceUnits(PedestrianTopInset) + LogicalToDeviceUnits(PedestrianBottomInset)
+        : 0;
 
     internal event Action<int>? PhaseSelected;
     internal event Action? AddRequested;
@@ -169,7 +175,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 return;
             }
 
-            var pedestrianTop = cardTop + cardHeight + strip.LogicalToDeviceUnits(3);
+            var pedestrianTop = cardTop + cardHeight + strip.LogicalToDeviceUnits(PedestrianTopInset);
             var icon = LogicalToDeviceUnits(14);
             var captionX = LogicalToDeviceUnits(18);
             var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideOutline : SystemColors.WindowText;
@@ -190,7 +196,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         RefreshCycle();
         var wanted = Math.Max(0, count());
         var greens = (ReadPedestrianGreens?.Invoke() ?? []).ToLookup(green => green.Phase);
-        var heightChanged = hasPedestrianGreens != (greens.Count > 0);
+        var previousHeight = PreferredHeaderHeight;
         hasPedestrianGreens = greens.Count > 0;
         pedestrianTextWidth = greens.SelectMany(group => group)
             .Select(green => TextRenderer.MeasureText(green.Text, Font).Width)
@@ -221,7 +227,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         legend.AccessibleName = $"현시 시간 항목: {timeLabels} (초)" +
             (hasPedestrianGreens ? " · 보행녹색 시작과 지속시간 (초)" : "");
         legend.Invalidate();
-        if (heightChanged) HeaderHeightChanged?.Invoke();
+        if (PreferredHeaderHeight != previousHeight) HeaderHeightChanged?.Invoke();
         var current = selected();
         if (current >= 0 && current < cards.Count) ScrollControlIntoView(cards[current]);
     }
@@ -375,6 +381,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
         internal bool HasPedestrianGreens => pedestrianGreens.Length != 0;
         internal bool FocusPedestrianGreen() => pedestrianDirection.Focus();
+        internal int PedestrianControlHeight => pedestrianDirection.PreferredHeight;
 
         internal void SetPedestrianGreens(IEnumerable<PedestrianGreen> greens)
         {
@@ -496,8 +503,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var timeBounds = TimeFrameBounds(times[0]);
             var directionWidth = LogicalToDeviceUnits(PedestrianDirectionWidth);
             var gap = LogicalToDeviceUnits(4);
-            var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight + 3);
-            pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, pedestrianDirection.PreferredHeight);
+            var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight) + LogicalToDeviceUnits(PedestrianTopInset);
+            pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, PedestrianControlHeight);
             pedestrianTime.SetBounds(timeBounds.Left + directionWidth + gap, topOfPedestrianRow,
                 Math.Max(1, timeBounds.Width - directionWidth - gap), pedestrianDirection.Height);
         }
