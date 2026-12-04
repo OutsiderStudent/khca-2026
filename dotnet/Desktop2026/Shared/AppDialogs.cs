@@ -71,11 +71,12 @@ internal class ThemedDialog : Form
         header.Controls.Add(close);
         header.Paint += (_, e) =>
         {
-            if (Icon is null) return;
+            if (Program.AppIcon is not { } appIcon) return;
             var size = DesktopTheme.Px(this, 18);
+            var bounds = new Rectangle(DesktopTheme.Px(this, 16), (header.Height - size) / 2, size, size);
+            using var image = appIcon.ToBitmap();
             e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-            using var small = new Icon(Icon, size, size);
-            e.Graphics.DrawIcon(small, new Rectangle(DesktopTheme.Px(this, 16), (header.Height - size) / 2, size, size));
+            e.Graphics.DrawImage(image, bounds, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel);
         };
         foreach (var part in new Control[] { header, title })
             part.MouseDown += (_, e) =>

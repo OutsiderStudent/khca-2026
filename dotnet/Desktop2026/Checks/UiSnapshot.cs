@@ -131,6 +131,7 @@ internal static class UiSnapshot
                 if (workspace.ActiveAnalysis is UnsignalizedWindow unsignalized &&
                     workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 1 } examples)
                 {
+                    if (size == Sizes[0]) SaveValidationNotice(workspace, folder, log);
                     examples.DropDownItems[1].PerformClick();
                     var editors = DesktopTheme.Descendants(unsignalized).OfType<TabControl>().ToArray();
                     var main = editors.Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
@@ -149,6 +150,27 @@ internal static class UiSnapshot
 
             }
         }
+    }
+
+    private static void SaveValidationNotice(WorkspaceWindow workspace, string folder, StringBuilder log)
+    {
+        var automatic = AppMessage.Automatic;
+        using var capture = new System.Windows.Forms.Timer { Interval = 250 };
+        capture.Tick += (_, _) =>
+        {
+            var dialog = Application.OpenForms.OfType<AppMessage.MessageDialog>().SingleOrDefault();
+            if (dialog is null) return;
+            capture.Stop();
+            try { Save(dialog, folder, "unsignalized-validation-notice", log); }
+            finally { dialog.Close(); }
+        };
+        AppMessage.Automatic = null;
+        try
+        {
+            capture.Start();
+            workspace.ShowValidationNotice(typeof(UnsignalizedWindow));
+        }
+        finally { AppMessage.Automatic = automatic; }
     }
 
     private static void Save(Form form, string folder, string name, StringBuilder log, bool includePopups = false)
