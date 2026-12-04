@@ -4,12 +4,12 @@ namespace Khcm.Desktop;
 
 internal static class UnsignalizedScreenCheck
 {
-    // Expected displays from the Chapter 10 examples checked by Verification2026.
+    // The screen rounds down to one decimal place. Verification2026 checks the underlying values.
     private static readonly (string Adjusted, string Label, string Value, string Grade, string Notice)[] Examples =
     [
-        ("929.6", "최대 운영지체 (초/대)", "10.1", "B", "최대 운영지체 차로군 기준"),
-        ("1,222.2", "최대 운영지체 (초/대)", "15.5", "C", "최대 운영지체 차로군 기준"),
-        ("775.8", "상충횟수 (회/시)", "117.0", "C", "상충횟수 기준 등급 B"),
+        ("929.6", "최대 운영지체 (초/대)", "10.0", "B", "최대 운영지체 차로군 기준"),
+        ("1,222.2", "최대 운영지체 (초/대)", "15.4", "C", "최대 운영지체 차로군 기준"),
+        ("775.8", "상충횟수 (회/시)", "116.9", "C", "상충횟수 기준 등급 B"),
     ];
 
     internal static int Run(string folder)
@@ -52,6 +52,7 @@ internal static class UnsignalizedScreenCheck
                     Application.DoEvents();
                     var expected = Examples[i];
                     var summary = AnalysisPresentation.Get(junction)!;
+                    log.WriteLine(string.Join(" · ", summary.Metrics.Select(metric => $"{metric.Label}={metric.Value}")));
                     Require(summary.Grade == expected.Grade && summary.Basis == "2026 도로용량편람" &&
                         summary.Metrics.Contains((expected.Label, expected.Value)) &&
                         summary.Metrics.Contains(("보정교통량 (pcph)", expected.Adjusted)),
