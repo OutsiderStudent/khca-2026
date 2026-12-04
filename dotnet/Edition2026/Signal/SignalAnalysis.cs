@@ -3533,7 +3533,8 @@ public static partial class SignalAnalysis
     }
 
     private static bool HasPedestrianTiming(SignalApproach approach) =>
-        approach.RightTiming is not null || approach.UTurnTiming is not null;
+        approach.RightTiming is { NoPedestrianConflict: false } || approach.UTurnTiming is not null ||
+        approach.SurveyedCrosswalkTiming is not null;
 
     private static SignalInput WithOptimizationStages(SignalInput input, IReadOnlyList<SignalStage> stages)
     {
@@ -3549,12 +3550,47 @@ public static partial class SignalAnalysis
             if (!HasPedestrianTiming(approach)) return approach;
             var right = approach.RightTiming;
             var uTurn = approach.UTurnTiming;
+            var surveyed = approach.SurveyedCrosswalkTiming;
+            var selected = Enumerable.Range(0, stages.Count).Where(index =>
+                stages[index].PedestrianCrossings?.Contains(approach.Direction) == true).ToArray();
+            SignalCrosswalkTiming? phaseTiming = null;
+            if (selected.Length > 0)
+            {
+                var first = selected[0];
+                if (candidate.FiveLegGeometry is null && selected.Length > 1)
+                {
+                    var lastThrough = Enumerable.Range(0, stages.Count).LastOrDefault(index =>
+                        stages[index].For(approach.Direction).HasFlag(SignalTurn.Through), -1);
+                    first = selected.FirstOrDefault(index => index > lastThrough, first);
+                }
+                phaseTiming = new(candidateParts[first * 3], selected.Sum(index => stages[index].Green));
+            }
+            else if (input.AutomaticPedestrianGreen && surveyed is null && approach.CrosswalkMetres > 0 &&
+                approach.CrosswalkSignalized != false && !approach.PedestrianPhasesUnassigned)
+            {
+                var crossing = SignalCrosswalk.CrossingPredicate(candidate, approach.Direction);
+                var estimate = SignalCrosswalk.EstimatedGreen(stages, approach.Direction, approach.CrosswalkMetres,
+                    input.PedestrianWalkingSpeed,
+                    crossing: input.FiveLegGeometry is null ? null : crossing,
+                    useFirstRedFallback: candidate.FiveLegGeometry?.HasExplicitProtectedPlan != true,
+                    yieldingLeft: (stage, origin) => candidate.Approaches.FirstOrDefault(item => item.Direction == origin) is { } from &&
+                        (from.PermissiveLeft || from.CombinedLeft && stage.For(origin).HasFlag(SignalTurn.Through)));
+                if (estimate is { } window) phaseTiming = new(window.Start, window.Duration);
+            }
             return approach with
             {
-                RightTiming = right is null ? null : right with
-                    { PedestrianGreenStart = RetimeStart(right.PedestrianGreenStart, right.PedestrianGreenDuration) },
+                RightTiming = right is null || right.NoPedestrianConflict ? right : right with
+                {
+                    PedestrianGreenStart = phaseTiming?.Start ?? RetimeStart(right.PedestrianGreenStart, right.PedestrianGreenDuration),
+                    PedestrianGreenDuration = phaseTiming?.Duration ?? right.PedestrianGreenDuration,
+                },
                 UTurnTiming = uTurn is null ? null : uTurn with
-                    { PedestrianGreenStart = RetimeStart(uTurn.PedestrianGreenStart, uTurn.PedestrianGreenDuration) },
+                {
+                    PedestrianGreenStart = phaseTiming?.Start ?? RetimeStart(uTurn.PedestrianGreenStart, uTurn.PedestrianGreenDuration),
+                    PedestrianGreenDuration = phaseTiming?.Duration ?? uTurn.PedestrianGreenDuration,
+                },
+                SurveyedCrosswalkTiming = surveyed is null ? null : surveyed with
+                    { Start = RetimeStart(surveyed.Start, surveyed.Duration) },
             };
 
             double RetimeStart(double originalStart, double duration)

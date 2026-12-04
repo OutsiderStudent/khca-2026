@@ -34,6 +34,7 @@ internal static class SignalPhaseCheck
             var windows = new AnalysisWindows();
             CheckPanelWheelScroll(Check);
             CheckInitialToolChoice(folder, Check);
+            CheckOptimizationMenuAndApply(windows, folder, Check);
             CheckSaveConfirmation(windows, cardinalFile, folder, Check);
             CheckPhasePedestrians(windows, folder, Check);
             CheckOpposingLeftArrows(folder, Check);
@@ -1229,6 +1230,74 @@ internal static class SignalPhaseCheck
         ClickEdge();
         check(beforeEdge && activeEdge && HasInk(inactiveInk),
             $"{count}지에서 현시 카드의 횡단보도 선을 클릭해 보행 화살표로 전환하고 다시 클릭해 해제");
+    }
+
+    private static void CheckOptimizationMenuAndApply(AnalysisWindows windows, string folder, Action<bool, string> check)
+    {
+        var file = Path.Combine(folder, "signal-optimize-menu.khcm26");
+        var input = SignalExamples.Protected() with { Name = Path.GetFileNameWithoutExtension(file) };
+        SignalFiles.Write(file, input);
+        using var window = new SignalWindow(windows, null) { Size = new Size(1100, 800) };
+        window.Show();
+        window.Open(file);
+        T Field<T>(string name) => (T)typeof(SignalWindow).GetField(name, Private)!.GetValue(window)!;
+        var menu = Field<ToolStripDropDownButton>("optimizeButton");
+        menu.ShowDropDown();
+        Pump();
+        var drop = menu.DropDown;
+        check(drop.Visible && (!DesktopTheme.CustomColors || drop.Renderer is MenuRenderer) &&
+            Field<ToolStripMenuItem>("pedestrianMinimum").Checked &&
+            Field<ToolStripButton>("exportKhcs").Text == "KHCS 파일로 변환하기",
+            "도움말과 같은 신호 최적화 메뉴, 보행 최소녹색 체크 표시와 KHCS 변환 이름");
+        if (drop.Visible && Screen.FromControl(drop).Bounds.Contains(drop.Bounds))
+        {
+            using var screenshot = new Bitmap(drop.Width, drop.Height);
+            using var graphics = Graphics.FromImage(screenshot);
+            graphics.CopyFromScreen(drop.Bounds.Location, Point.Empty, drop.Size);
+            screenshot.Save(Path.Combine(folder, "signal-optimization-menu.png"));
+        }
+        menu.HideDropDown();
+
+        SignalTimingResult? selected = null;
+        var applyCandidate = false;
+        var shown = false;
+        using var timer = new System.Windows.Forms.Timer { Interval = 100 };
+        timer.Tick += (_, _) =>
+        {
+            if (Form.ActiveForm is not { } dialog || dialog.Text != "신호 최적화 · 현시 비교") return;
+            timer.Stop();
+            shown = true;
+            if (!applyCandidate) { dialog.DialogResult = DialogResult.Cancel; return; }
+            SaveVisibleForm(dialog, folder, "signal-optimization-comparison");
+            var apply = Descendants(dialog).OfType<AccentButton>().Single(button => button.Text == "최적화 신호 적용");
+            var charts = Descendants(dialog).OfType<SignalTimeline>().ToArray();
+            check(dialog.Icon?.Handle == Program.AppIcon?.Handle && apply.Height >= 36 &&
+                charts.Select(chart => chart.AccessibleName).SequenceEqual(new[] { "기존 현시 시간표", "변경 현시 시간표" }) &&
+                Descendants(dialog).OfType<Label>().Count(label => label.Text.StartsWith("변경 현시  ", StringComparison.Ordinal)) == input.Stages.Count,
+                "최적화 비교에 앱 아이콘·두 시간표·현시별 비교·큰 적용 버튼 표시");
+            if (apply.Enabled) apply.PerformClick();
+            if (dialog.DialogResult == DialogResult.None) dialog.DialogResult = DialogResult.Cancel;
+            selected = dialog.Tag as SignalTimingResult;
+        };
+        var greenBefore = input.Stages.Select(stage => stage.Green);
+        var read = typeof(SignalWindow).GetMethod("ReadInput", Private)!;
+        timer.Start();
+        Field<ToolStripMenuItem>("optimizeDelay").PerformClick();
+        timer.Stop();
+        var cancelled = (SignalInput)read.Invoke(window, null)!;
+        check(shown && cancelled.Stages.Select(stage => stage.Green).SequenceEqual(greenBefore),
+            "지체 최소화 비교 창을 취소하면 입력 현시 유지");
+        selected = null;
+        applyCandidate = true;
+        timer.Start();
+        Field<ToolStripMenuItem>("optimizeDelay").PerformClick();
+        timer.Stop();
+        var applied = (SignalInput)read.Invoke(window, null)!;
+        var saved = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(window, [false]) is true;
+        check(selected is not null && saved && selected.Candidate.Delay < selected.Original.Delay &&
+            applied.Stages.Select(stage => stage.Green).SequenceEqual(selected.Input.Stages.Select(stage => stage.Green)) &&
+            SignalFiles.Read(file).Stages.Select(stage => stage.Green).SequenceEqual(applied.Stages.Select(stage => stage.Green)),
+            $"현시 적용·저장 후 녹색 재확인 · {selected?.Original.Delay:F2} → {selected?.Candidate.Delay:F2}초/대");
     }
 
     private static void CheckPanelWheelScroll(Action<bool, string> check)

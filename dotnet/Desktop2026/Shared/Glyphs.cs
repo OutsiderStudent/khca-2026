@@ -77,7 +77,7 @@ internal static class Glyphs
         _ when text.Contains("실행") => "run",
         _ when text.Contains("CSV") => "table",
         _ when text.Contains("예제") => "example",
-        _ when text.Contains("내보내기") => "export",
+        _ when text.Contains("내보내기") || text.Contains("KHCS 파일로 변환하기") => "export",
         _ when text.Contains("비교") || text.Contains("대조") => "compare",
         _ when text.Contains("최적화") => "tune",
         _ when text.Contains("갱신") => "refresh",

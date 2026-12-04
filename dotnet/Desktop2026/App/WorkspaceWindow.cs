@@ -193,7 +193,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             fileMenu, analysisMenu, resultMenu, helpMenu]);
         BuildHelpMenu();
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
-            item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || (item.Text ?? "").Contains("KHCS") && (item.Text ?? "").Contains("내보내기"));
+            item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || item.Text == "KHCS 파일로 변환하기");
         fileMenu.DropDownOpening += (_, _) => AddRecentMenu();
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
@@ -486,6 +486,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     {
         var item = new ToolStripMenuItem(source.Text) { Enabled = source.Enabled, Font = source.Owner?.Font ?? source.Font,
             ShortcutKeyDisplayString = ShortcutHint(source.Text) };
+        if (source is ToolStripMenuItem option) item.CheckState = option.CheckState;
         if (DesktopTheme.CustomColors && Glyphs.ForCommand(source.Text) is { } glyph)
             item.Image = Glyphs.Bitmap(glyph, (source.Owner?.DeviceDpi ?? 96) * 16 / 96, DesktopTheme.Muted);
         if (source is ToolStripDropDownItem { HasDropDownItems: true } dropDown)
