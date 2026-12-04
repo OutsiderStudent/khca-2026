@@ -609,15 +609,19 @@ internal static class UnsignalizedScreenCheck
         sketch.Refresh();
 
         var legs = (Array)typeof(SignalPlanSketch).GetField("legs", flags)!.GetValue(sketch)!;
-        var north = legs.Cast<object>().Single(leg =>
-            Equals(leg.GetType().GetProperty("Direction")!.GetValue(leg), SignalDirection.Southbound));
-        RectangleF NorthBounds(string method) =>
-            (RectangleF)typeof(SignalPlanSketch).GetMethod(method, flags)!.Invoke(sketch, [north])!;
-        var northLabel = NorthBounds("BadgeBounds");
-        var northMinus = NorthBounds("MinusBounds");
-        var northPlus = NorthBounds("PlusBounds");
-        require(northMinus.Bottom <= northLabel.Top && northPlus.Bottom <= northLabel.Top && northMinus.Right < northPlus.Left,
-            "북쪽 접근로에서 신호교차로처럼 방향 이름표 위에 차로 −/+ 표시");
+        foreach (var direction in new[] { SignalDirection.Southbound, SignalDirection.Northbound })
+        {
+            var leg = legs.Cast<object>().Single(item => Equals(item.GetType().GetProperty("Direction")!.GetValue(item), direction));
+            RectangleF Bounds(string method) =>
+                (RectangleF)typeof(SignalPlanSketch).GetMethod(method, flags)!.Invoke(sketch, [leg])!;
+            var badge = Bounds("BadgeBounds");
+            var minus = Bounds("MinusBounds");
+            var plusButton = Bounds("PlusBounds");
+            require(minus.Right < plusButton.Left && (direction == SignalDirection.Southbound
+                    ? minus.Bottom <= badge.Top && plusButton.Bottom <= badge.Top
+                    : minus.Top >= badge.Bottom && plusButton.Top >= badge.Bottom && plusButton.Bottom <= sketch.ClientSize.Height),
+                $"{direction} 접근로에서 신호교차로처럼 이름표 바깥에 차로 −/+ 표시");
+        }
 
         var original = Model();
         var center = FindPoint(point => hitMajorAxis.Invoke(sketch, [point]) is true);
@@ -659,9 +663,13 @@ internal static class UnsignalizedScreenCheck
         cardPlus.PerformClick();
         require(Model().TwoLaneMajor && DesktopTheme.Descendants(laneCard).OfType<Label>()
             .Single(label => label.AccessibleName == "현재 차로 수").Text == "4", "주도로 차로 구성 카드에서 4차로 표시");
-        for (var count = 4; count < UnsignalizedInput.MaxApproachLanes; count++) cardPlus.PerformClick();
+        for (var count = 4; count < UnsignalizedInput.MaxApproachLanes; count++)
+        {
+            sketch.Refresh();
+            Click(FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));
+        }
         require(countLabel.Text == "10" && !cardPlus.Enabled && Model().Approaches[1].AdditionalLanes == 6,
-            "차로 구성 카드에서 접근로별 최대 10차로까지 그리고 더하기 비활성화");
+            "도면에서 접근로별 최대 10차로까지 그리고 차로 구성 카드와 동기화");
         var design = Model();
         var projectDirectory = Directory.CreateTempSubdirectory("khca-lanes-");
         try
