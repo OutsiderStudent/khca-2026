@@ -26,6 +26,8 @@ internal sealed class RoundaboutPlan : Control
     private (RoadArm Entry, RoadArm Exit, Leg Leg)[] arms = [];
 
     internal event Action<int>? ApproachSelected;
+    internal event Action<int>? BypassSelected;
+    private readonly List<(int Index, PointF[] Polygon)> bypassPaths = [];
     internal event Action<int, int>? LaneSelected;
     internal event Action<int?, Point>? LegMenuRequested;
     internal string PlanHint { get; set; } = "접근로 선택 · 차로 클릭 시 노면표시 · 우클릭으로 편집";
@@ -97,6 +99,7 @@ internal sealed class RoundaboutPlan : Control
         TextRenderer.DrawText(graphics, hint, Font, textBounds, ink, TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(graphics, ClientRectangle);
         arms = [];
+        bypassPaths.Clear();
         if (rows.Length < 2 || ClientSize.Width < 120 || ClientSize.Height < 120) return;
         var (w, ring, inner, reach, gap, center) = Layout(rows);
         if (w < 1 || reach <= ring + w) return;
@@ -123,7 +126,9 @@ internal sealed class RoundaboutPlan : Control
                     SignalDrawingMap.RightTurnDestination(outwards, i) is not int destination) continue;
                 var free = arms[i].Leg.Bypass == RoundaboutBypass.Free;
                 var plan = RoadPlanGeometry.RightTurn(arms[i].Entry, arms[destination].Exit, 0, free ? 40 : 0);
-                graphics.FillPolygon(pavement, [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()]);
+                PointF[] polygon = [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()];
+                graphics.FillPolygon(pavement, polygon);
+                bypassPaths.Add((i, polygon));
                 graphics.DrawLines(kerb, plan.OuterKerb);
                 graphics.FillPolygon(islandFill, plan.Island);
                 graphics.DrawLines(kerb, [plan.Island[^2], plan.Island[^1], plan.Island[0]]);
@@ -131,6 +136,7 @@ internal sealed class RoundaboutPlan : Control
                 {
                     var added = RoadPlanGeometry.AuxiliaryLaneOutline(arms[destination].Exit, false, 40, plan.ExitJoin);
                     graphics.FillPolygon(pavement, added);
+                    bypassPaths.Add((i, added));
                     graphics.DrawLines(kerb, added[1..]);
                 }
                 else
@@ -354,6 +360,13 @@ internal sealed class RoundaboutPlan : Control
 
     private (int Approach, int? Lane)? HitTest(Point point)
     {
+        if (BypassSelected is not null)
+            foreach (var (index, polygon) in bypassPaths)
+            {
+                using var path = new GraphicsPath();
+                path.AddPolygon(polygon);
+                if (path.IsVisible(point)) return (index, -1);
+            }
         for (var i = 0; i < arms.Length; i++)
             if (BadgeBounds(i).Contains(point)) return (i, null);
         for (var i = 0; i < arms.Length; i++)
@@ -382,7 +395,8 @@ internal sealed class RoundaboutPlan : Control
         }
         if (e.Button != MouseButtons.Left || target is not { } hit) return;
         Focus();
-        if (hit.Lane is int lane && LaneSelected is not null) LaneSelected(hit.Approach, lane);
+        if (hit.Lane == -1 && BypassSelected is { } bypass) bypass(hit.Approach);
+        else if (hit.Lane is int lane && LaneSelected is not null) LaneSelected(hit.Approach, lane);
         else ApproachSelected?.Invoke(hit.Approach);
     }
     protected override bool IsInputKey(Keys keyData) =>

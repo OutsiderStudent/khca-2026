@@ -5,24 +5,31 @@ namespace Khcm.Desktop;
 internal sealed partial class RoundaboutWindow
 {
     private RoundaboutPlan resultPlan = null!;
-    private RoundaboutSplit resultSplit = null!;
     private bool resultPlanCurrent;
-    private const int HideResultPlan = 4;
+    private Action? refreshResultPlan;
+    private readonly Panel resultScroll = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly TableLayoutPanel resultContent = InputStack();
+    private readonly List<(DataGridView Grid, string[] Keys, ResultRow[] Rows)> resultTables = [];
+    private Control resultPlanCard = null!;
+    private KeyFigures? keyFigures;
+    private DataGridView? approachResults;
+    private bool resultFolded;
+
+    private sealed record ResultRow(int? Approach, RoundaboutLaneResult? Lane, string[] Cells);
 
     private Control BuildResultPlan()
     {
-        var view = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, AccessibleName = "도면 결과 표시" };
-        view.Items.AddRange(["서비스수준", "평균제어지체 (초/대)", "포화도", "보정 교통량 (대/시)", "숨기기"]);
+        var view = Choice(["서비스수준", "평균제어지체", "포화도", "보정 교통량"]);
+        view.Width = 175;
+        view.AccessibleName = "도면 결과 표시";
         view.SelectedIndex = 0;
         resultPlan = new RoundaboutPlan(PlanLegs,
             () => circulation.SelectedIndex == 0 ? (kind.SelectedIndex == 2 ? 2 : 1) : circulation.SelectedIndex,
             () => kind.SelectedIndex == 0,
-            () => resultPlanCurrent && output.CurrentRow is { Index: var row } && row < resultRows.Count
-                ? resultRows[row].Approach : null)
+            () => resultPlanCurrent ? approachResults?.CurrentRow?.Index : null)
         {
-            AccessibleName = "회전교차로 분석 결과 도면",
-            Dock = DockStyle.Fill,
-            PlanHint = "접근로를 선택하면 결과 표의 해당 행으로 이동합니다.",
+            AccessibleName = "회전교차로 분석 결과 도면", Dock = DockStyle.Top,
+            PlanHint = "접근로를 누르면 접근로별 결과 행으로 이동합니다.",
         };
         RoundaboutApproachResult? Value(int index) =>
             resultPlanCurrent && evaluated is { } result && index < result.Approaches.Count ? result.Approaches[index] : null;
@@ -35,86 +42,51 @@ internal sealed partial class RoundaboutWindow
                 0 => approach.Los,
                 1 => $"{Delay(approach.Delay)} 초/대",
                 2 => approach.Saturation.ToString("N3"),
-                3 => $"{Show(approach.Lanes.Sum(lane => lane.Vehicles) + (approach.Bypass?.Vehicles ?? 0))} 대/시",
+                3 => $"{Show(ResultLanes(approach).Sum(lane => lane.Demand))} pcph",
                 _ => null,
             };
         };
-        resultPlan.BadgeFill = index => view.SelectedIndex == 0
-            ? DesktopTheme.GradeColor(Value(index)?.Los ?? "") : null;
+        resultPlan.BadgeFill = index => view.SelectedIndex == 0 ? DesktopTheme.GradeColor(Value(index)?.Los) : null;
         resultPlan.ApproachSelected += index =>
         {
-            if (!resultPlanCurrent) return;
-            var row = resultRows.FindIndex(result => result.Approach == index);
-            if (row >= 0)
-            {
-                output.CurrentCell = output.Rows[row].Cells[0];
-                output.Focus();
-            }
+            if (approachResults is not { } grid || index >= grid.Rows.Count) return;
+            grid.CurrentCell = grid.Rows[index].Cells[0];
+            resultScroll.ScrollControlIntoView(grid);
+            grid.Focus();
         };
-        output.CurrentCellChanged += (_, _) => resultPlan.Invalidate();
-        var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 38),
-            WrapContents = false, Margin = Padding.Empty };
-        commands.Controls.Add(view);
         var fold = new RoundedButton { Text = "도면 접기", AutoSize = true };
-        commands.Controls.Add(fold);
-        var diagram = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Controls = { resultPlan, commands } };
-        var details = new RoundaboutDisclosure { Text = "상세 열 보기", AccessibleName = "상세 열 보기",
-            Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 29) };
-        int[] extraColumns = [4, 3, 8, 9];
-        void ToggleDetails()
-        {
-            if (!details.Expanded && output.CurrentCell is { } current && extraColumns.Contains(current.ColumnIndex))
-                output.CurrentCell = output.Rows[current.RowIndex].Cells[0];
-            foreach (var column in extraColumns) output.Columns[column].Visible = details.Expanded;
-            if (!details.Expanded) output.FirstDisplayedScrollingColumnIndex = 0;
-        }
-        details.Click += (_, _) => { details.Expanded = !details.Expanded; ToggleDetails(); };
-        ToggleDetails();
-        var table = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Controls = { output, details } };
-        var warningFill = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info;
-        var warningInk = DesktopTheme.CustomColors ? Color.FromArgb(0x87, 0x4E, 0) : SystemColors.InfoText;
-        var notice = new Panel
-        {
-            Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 37), BackColor = warningFill, Visible = false,
-        };
+        var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Controls = { view, fold } };
+        resultPlanCard = new RoundedGroupBox { Text = "서비스수준 도면", Dock = DockStyle.Top, AutoSize = true,
+            Controls = { resultPlan, commands } };
+        var notice = new Panel { Dock = DockStyle.Top, Height = 37, Visible = false,
+            BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info };
         var icon = new PictureBox { Dock = DockStyle.Left, Width = 32, SizeMode = PictureBoxSizeMode.CenterImage,
-            Image = SystemIcons.Warning.ToBitmap(), BackColor = warningFill };
+            Image = SystemIcons.Warning.ToBitmap() };
         icon.Disposed += (_, _) => icon.Image?.Dispose();
-        var rerun = new RoundedButton { Text = "다시 분석 (F5)", AccessibleName = "다시 분석 (F5)",
-            Dock = DockStyle.Right, AutoSize = true };
+        var rerun = new RoundedButton { Text = "다시 분석 (F5)", AccessibleName = "다시 분석 (F5)", Dock = DockStyle.Right, AutoSize = true };
         rerun.Click += (_, _) => Guard(Run);
-        var message = new Label
-        {
-            Text = "입력이 바뀌었습니다. F5로 다시 분석하세요",
-            AccessibleName = "결과 갱신 안내",
-            Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = warningInk,
-            BackColor = warningFill, AutoEllipsis = true,
-        };
-        notice.Controls.AddRange([message, icon, rerun]);
-        var folded = true;
-        bool ShowPlan() => view.SelectedIndex != HideResultPlan && (resultSplit.IsSplit || !folded);
-        var split = new RoundaboutSplit(diagram, table,
-            () => commands.Height + (view.SelectedIndex != HideResultPlan && !folded ? DesktopTheme.Px(this, 200) : 0),
-            summary, diagramFraction: .38, diagramMinimum: 320);
-        resultSplit = split;
-        var page = new Panel { Dock = DockStyle.Fill, Controls = { split, notice } };
+        notice.Controls.AddRange([new Label { Text = "입력이 바뀌었습니다. F5로 다시 분석하세요",
+            AccessibleName = "결과 갱신 안내", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, icon, rerun]);
+        resultContent.Padding = new Padding(8);
+        resultScroll.Controls.Add(resultContent);
+        var page = new Panel { Dock = DockStyle.Fill, Controls = { resultScroll, notice } };
+
         void Update()
         {
-            split.UpdateSplit();
-            fold.Visible = !split.IsSplit && view.SelectedIndex != HideResultPlan;
-            fold.Text = folded ? "도면 펼치기" : "도면 접기";
             var stale = evaluated is not null && !resultPlanCurrent;
             notice.Visible = stale;
+            if (keyFigures is not null) keyFigures.PreviousResult = stale;
             resultPlan.Stale = stale;
-            refreshResultCards?.Invoke(stale);
-            output.InvalidateColumn(7);
-            resultPlan.Visible = ShowPlan();
+            resultPlan.Height = DesktopTheme.Px(this, page.ClientSize.Width < DesktopTheme.Px(this, 850) ? 220 : 320);
+            resultPlan.Visible = !resultFolded;
+            fold.Text = resultFolded ? "도면 펼치기" : "도면 접기";
             resultPlan.Invalidate();
+            foreach (var (grid, _, _) in resultTables) grid.Invalidate();
         }
         refreshResultPlan = Update;
         view.SelectedIndexChanged += (_, _) => Update();
-        fold.Click += (_, _) => { folded = !folded; Update(); };
-        split.SizeChanged += (_, _) => Update();
+        fold.Click += (_, _) => { resultFolded = !resultFolded; Update(); };
+        page.SizeChanged += (_, _) => Update();
         edits.Changed += () =>
         {
             if (!resultPlanCurrent) return;
@@ -124,85 +96,129 @@ internal sealed partial class RoundaboutWindow
         return page;
     }
 
-    private Action? refreshResultPlan;
-    private Action<bool>? refreshResultCards;
-
-    private Color ResultGradeFill(Color grade) => DesktopTheme.CustomColors
-        ? evaluated is not null && !resultPlanCurrent ? DesktopTheme.DisabledFill : grade
-        : SystemColors.Window;
-
-    private Control RoundaboutResultCards((string Label, string Value)[] headline, Action<int> open)
+    private void ClearResultCards()
     {
-        var layout = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = headline.Length,
-            AccessibleName = "분석 요약", Margin = Padding.Empty };
-        var current = new Control[headline.Length];
-        var previous = new Control[headline.Length];
-        for (var i = 0; i < headline.Length; i++)
-        {
-            var index = i;
-            var (label, value) = headline[i];
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / headline.Length));
-            current[i] = new AnalysisPresentation.ResultCard(label, value, 0);
-            previous[i] = new RoundaboutPreviousResultCard(label, value);
-            foreach (var card in new[] { current[i], previous[i] })
-            {
-                card.Dock = DockStyle.Fill;
-                card.Margin = Padding.Empty;
-                card.Cursor = Cursors.Hand;
-                card.Click += (_, _) => open(index);
-            }
-            previous[i].Visible = false;
-            var holder = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Height = DesktopTheme.Px(this, 82) };
-            holder.Controls.AddRange([current[i], previous[i]]);
-            layout.Controls.Add(holder, i, 0);
-        }
-        refreshResultCards = stale =>
-        {
-            layout.SuspendLayout();
-            for (var i = 0; i < current.Length; i++)
-            {
-                current[i].Visible = !stale;
-                previous[i].Visible = stale;
-            }
-            layout.ResumeLayout(true);
-        };
-        return layout;
+        resultContent.Controls.Remove(resultPlanCard);
+        foreach (Control control in resultContent.Controls.Cast<Control>().ToArray()) control.Dispose();
+        resultTables.Clear();
+        keyFigures = null;
+        approachResults = null;
     }
 
-    private sealed class RoundaboutPreviousResultCard : Control
+    private static IEnumerable<RoundaboutLaneResult> ResultLanes(RoundaboutApproachResult approach) =>
+        approach.Bypass is { } bypass ? approach.Lanes.Append(bypass) : approach.Lanes;
+
+    private void PresentResults(RoundaboutInput input, RoundaboutResult result)
     {
-        private readonly string title, value;
-        private readonly Font valueFont;
-
-        internal RoundaboutPreviousResultCard(string label, string value)
+        ClearResultCards();
+        (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
+            ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
+        var title = new Label { Text = "회전교차로 · 2026 도로용량편람 제11장", AutoSize = true, Margin = new Padding(0, 4, 0, 8) };
+        DesktopTheme.StyleTitle(title);
+        resultContent.Controls.Add(title);
+        keyFigures = new KeyFigures(headline)
         {
-            title = $"{label} · 이전 결과";
-            this.value = value;
-            AccessibleName = $"{title}, {value}";
-            Size = new Size(212, 82);
-            valueFont = new Font(Font.FontFamily, 18, FontStyle.Bold);
-        }
+            OpenCalculation = i => ShowCalculation(new(null, null, []), new[] { "교차로 교통량", "평균제어지체", "서비스수준" }[i]),
+        };
+        keyFigures.EnableKeyboardCalculation();
+        resultContent.Controls.Add(keyFigures);
+        resultContent.Controls.Add(new Label { Text = "2026 도로용량편람", AutoSize = true, ForeColor = DesktopTheme.Muted });
 
-        protected override void OnPaint(PaintEventArgs e)
+        var adjusted = result.Approaches.SelectMany(ResultLanes).Sum(lane => lane.Demand);
+        AddResultTable("교차로 요약", ["교통량\n(대/시)", "평균제어지체\n(초/대)", "서비스수준"],
+            ["교차로 교통량", "평균제어지체", "서비스수준"],
+            [new(null, null, [$"{Show(result.Volume)}\n보정 {Show(adjusted)} pcph", Delay(result.Delay), RoundaboutAnalysis.LosText(result)])]);
+        resultContent.Controls.Add(resultPlanCard);
+        var approaches = new List<ResultRow>();
+        var laneRows = new List<ResultRow>();
+        var conflictRows = new List<ResultRow>();
+        for (var index = 0; index < result.Approaches.Count; index++)
         {
-            base.OnPaint(e);
-            var bounds = Rectangle.Inflate(ClientRectangle, -5, -5);
-            var fill = DesktopTheme.CustomColors ? DesktopTheme.DisabledFill : SystemColors.Control;
-            var border = DesktopTheme.CustomColors ? DesktopTheme.DisabledBorder : SystemColors.GrayText;
-            var text = DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText;
-            DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius), fill, border);
-            var inset = DesktopTheme.Px(this, 10);
-            var heading = new Rectangle(bounds.Left + inset, bounds.Top + 6, Math.Max(1, bounds.Width - inset * 2), bounds.Height / 2);
-            TextRenderer.DrawText(e.Graphics, title, Font, heading, text, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
-            var number = Rectangle.FromLTRB(heading.Left, heading.Bottom - 2, heading.Right, bounds.Bottom - 4);
-            TextRenderer.DrawText(e.Graphics, value, valueFont, number, text,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            var approach = result.Approaches[index];
+            var label = DisplayApproach(RoundaboutPlan.DirectionLabel(index, result.Approaches.Count), approach.Name);
+            var lanesOf = ResultLanes(approach).ToArray();
+            approaches.Add(new(index, null, [label, Show(lanesOf.Sum(lane => lane.Vehicles)),
+                approach.Saturation.ToString("N3"), Delay(approach.Delay), approach.Los]));
+            foreach (var lane in lanesOf)
+            {
+                var bypass = ReferenceEquals(lane, approach.Bypass);
+                laneRows.Add(new(index, lane, [label, lane.Lane, Show(lane.Vehicles), Show(lane.CapacityVehicles),
+                    lane.Saturation.ToString("N3"), Delay(lane.Delay), lane.Los]));
+                conflictRows.Add(new(index, lane, [label, lane.Lane, Show(bypass ? approach.InitialBypassConflict : approach.InitialConflict),
+                    Show(bypass ? approach.BypassCapacityConflict : approach.CapacityConflict),
+                    Show(bypass ? approach.BypassPedestrianFactor : approach.PedestrianFactor, "N3"), Show(lane.CapacityVehicles)]));
+            }
         }
+        approachResults = AddResultTable("접근로별 결과",
+            ["접근로", "교통량\n(대/시)", "최대 포화도", "평균제어지체\n(초/대)", "서비스수준"],
+            ["접근로 교통량", "접근로 교통량", "최대 포화도", "평균제어지체", "서비스수준"], approaches.ToArray(), 0);
+        approachResults.CurrentCellChanged += (_, _) => resultPlan.Invalidate();
+        AddResultTable("차로별 결과",
+            ["접근로", "차로", "교통량\n(대/시)", "용량\n(대/시)", "포화도", "평균제어지체\n(초/대)", "서비스수준"],
+            ["진입 또는 우회 수요", "진입 또는 우회 수요", "진입 또는 우회 수요", "용량 (대/시)", "포화도", "평균제어지체", "서비스수준"],
+            laneRows.ToArray(), 0);
+        AddResultTable("상충교통류·용량 상세",
+            ["접근로", "차로", "제한 전\n상충교통류율\n(pcph)", "적용 상충량\n(pcph)", "보행상충계수", "용량\n(대/시)"],
+            ["진입 또는 우회 수요", "진입 또는 우회 수요", "제한 전 상충교통류율", "용량에 적용한 상충량", "보행상충계수", "용량 (대/시)"],
+            conflictRows.ToArray(), 0);
+        var notes = new List<string> { "과포화인 경우 진입량을 용량으로 제한한 뒤 상충교통류율을 다시 계산합니다." };
+        if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))
+            notes.Add(RoundaboutAnalysisSheet.KhcsOperationNotice);
+        notes.AddRange(result.Notices);
+        var note = new Label { Text = string.Join(Environment.NewLine, notes.Distinct()), AutoSize = true, Padding = new Padding(6, 7, 6, 7) };
+        resultContent.Controls.Add(note);
+        note.MaximumSize = new Size(Math.Max(1, resultScroll.ClientSize.Width - 24), 0);
+        resultScroll.ClientSizeChanged += UpdateNote;
+        note.Disposed += (_, _) => resultScroll.ClientSizeChanged -= UpdateNote;
+        void UpdateNote(object? sender, EventArgs e) => note.MaximumSize = new Size(Math.Max(1, resultScroll.ClientSize.Width - 24), 0);
+        AnalysisPresentation.Publish(this, "2026 도로용량편람", headline);
+    }
 
-        protected override void Dispose(bool disposing)
+    private DataGridView AddResultTable(string title, string[] headers, string[] keys, ResultRow[] rows, int? wrap = null)
+    {
+        var card = AnalysisResultTable.Card(title, headers, rows.Select(row => row.Cells).ToArray(), wrap);
+        var grid = card.Controls.OfType<DataGridView>().Single();
+        grid.AccessibleName = title;
+        grid.CellFormatting += (_, e) =>
         {
-            if (disposing) valueFont.Dispose();
-            base.Dispose(disposing);
-        }
+            if (resultPlanCurrent || !DesktopTheme.CustomColors || e.ColumnIndex < 0 || keys[e.ColumnIndex] != "서비스수준" ||
+                DesktopTheme.GradeColor(e.Value as string) is null || e.CellStyle is null) return;
+            e.CellStyle.BackColor = e.CellStyle.SelectionBackColor = DesktopTheme.DisabledFill;
+            e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = DesktopTheme.DisabledText;
+        };
+        grid.CellClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex >= 0) ShowCalculation(rows[e.RowIndex], keys[e.ColumnIndex]);
+        };
+        grid.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter || grid.CurrentCell is not { } cell) return;
+            e.Handled = e.SuppressKeyPress = true;
+            ShowCalculation(rows[cell.RowIndex], keys[cell.ColumnIndex]);
+        };
+        resultTables.Add((grid, keys, rows));
+        resultContent.Controls.Add(card);
+        return grid;
+    }
+
+    private void ShowCalculation(ResultRow row, string key)
+    {
+        if (evaluatedInput is not { } input || evaluated is not { } result) return;
+        var explanation = Explain(input, result, row.Approach, row.Lane, key);
+        if (!resultPlanCurrent) explanation = explanation with { Title = explanation.Title + " · 이전 결과" };
+        CalculationDialog.Show(this, explanation);
+    }
+
+    internal IEnumerable<(string Table, string Key, string? SelectedStep)> ResultHighlights()
+    {
+        if (evaluatedInput is not { } input || evaluated is not { } result) yield break;
+        foreach (var (grid, keys, rows) in resultTables)
+            foreach (var key in keys)
+                if (rows.FirstOrDefault() is { } row)
+                {
+                    var explanation = Explain(input, result, row.Approach, row.Lane, key);
+                    yield return (grid.AccessibleName ?? "", key,
+                        explanation.Highlight >= 0 ? explanation.Steps[explanation.Highlight].Quantity : null);
+                }
     }
 }

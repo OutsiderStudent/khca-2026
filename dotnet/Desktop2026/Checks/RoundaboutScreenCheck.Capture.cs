@@ -5,8 +5,8 @@ namespace Khcm.Desktop;
 
 internal static partial class RoundaboutScreenCheck
 {
-    private static void ClickAccordion(Control root, string accessibleName) =>
-        DesktopTheme.Descendants(root).OfType<RoundedButton>().Single(button => button.AccessibleName == accessibleName).PerformClick();
+    private static void ClickAccordion(Control root, string name) =>
+        DesktopTheme.Descendants(root).OfType<RoundedButton>().Single(button => button.AccessibleName == name).PerformClick();
 
     private static void CheckCaptureScreens(AnalysisWindows context, string folder, TextWriter log, Action<bool, string> require)
     {
@@ -16,8 +16,7 @@ internal static partial class RoundaboutScreenCheck
             ("example-2", RoundaboutExamples.Load(2)),
             ("six-leg", new RoundaboutInput
             {
-                Name = "6지 회전교차로 합성 검증",
-                Form = RoundaboutForm.TwoLanes, Diameter = 45,
+                Name = "6지 회전교차로 합성 검증", Form = RoundaboutForm.TwoLanes, Diameter = 45,
                 Approaches = Enumerable.Range(0, 6).Select(i => new RoundaboutApproach(
                     $"접근로 {i + 1}", 2, 2, 0, RoundaboutBypass.None,
                     [new((i + 3) % 6, 90, 10), new((i + 5) % 6, 55, 5)])).ToArray(),
@@ -25,7 +24,7 @@ internal static partial class RoundaboutScreenCheck
         };
         var workspace = (WorkspaceWindow)context.MainForm!;
         var area = Screen.FromControl(workspace).WorkingArea;
-        log.WriteLine($"Windows 바탕화면 {Screen.FromControl(workspace).Bounds.Size}, 작업 영역 {area.Size}, DPI {workspace.DeviceDpi}");
+        log.WriteLine($"Windows 작업 영역 {area.Size}, DPI {workspace.DeviceDpi}");
         foreach (var size in new[] { new Size(1024, 720), new Size(1280, 800) })
         {
             var canCapture = area.Width >= size.Width && area.Height >= size.Height;
@@ -33,9 +32,9 @@ internal static partial class RoundaboutScreenCheck
             foreach (var (name, input) in inputs)
             {
                 var file = Path.Combine(folder, $"{name}-{size.Width}-review.khcm26");
-                var surveyDate = new DateOnly(2026, 12, 5);
-                var surveyClock = new TimeOnly(9, 15);
-                RoundaboutFiles.Write(file, input with { SurveyDate = surveyDate, SurveyTime = surveyClock });
+                var day = new DateOnly(2026, 12, 5);
+                var time = new TimeOnly(9, 15);
+                RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });
                 context.ShowRoundabout(file);
                 var junction = (RoundaboutWindow)workspace.ActiveAnalysis!;
                 workspace.WindowState = FormWindowState.Normal;
@@ -45,139 +44,227 @@ internal static partial class RoundaboutScreenCheck
 
                 var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().First();
                 var page = tabs.TabPages[0];
-                var split = DesktopTheme.Descendants(page).OfType<RoundaboutSplit>().Single();
                 var scroll = DesktopTheme.Descendants(page).OfType<Panel>().Single(panel => panel.Name == "roundaboutInputScroll");
                 var card = DesktopTheme.Descendants(page).OfType<TabControl>().Single();
                 var sketch = DesktopTheme.Descendants(page).OfType<RoundaboutPlan>().Single();
                 var traffic = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "기종점 교통량");
                 var laneGrid = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "차로별 허용 이동");
-                var fold = DesktopTheme.Descendants(page).OfType<RoundedButton>().Single(button => button.AccessibleName == "입력 도면 접기");
+                var picker = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "선택 접근로");
+                var strip = DesktopTheme.Descendants(page).OfType<LaneRoadStrip>().Single();
+                var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
 
-                void Capture(string state)
+                void Capture(string state) => CaptureDesktop(workspace, folder, size, name, state, canCapture);
+                void ScrollTo(Control control, bool top = false)
                 {
-                    if (!canCapture) return;
-                    for (var i = 0; i < 5; i++) { Application.DoEvents(); Thread.Sleep(25); }
-                    var bounds = workspace.Bounds;
-                    require(bounds.Size == size && area.Contains(bounds), $"{name} {size} 실제 창 캡처 범위");
-                    var destination = Path.Combine(folder, "windows-desktop", $"{size.Width}x{size.Height}", name);
-                    Directory.CreateDirectory(destination);
-                    using var bitmap = new Bitmap(bounds.Width, bounds.Height);
-                    using var graphics = Graphics.FromImage(bitmap);
-                    graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
-                    bitmap.Save(Path.Combine(destination, state + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                    Application.DoEvents();
+                    scroll.ScrollControlIntoView(control);
+                    if (top)
+                    {
+                        var delta = control.RectangleToScreen(control.ClientRectangle).Top - scroll.RectangleToScreen(scroll.ClientRectangle).Top;
+                        scroll.AutoScrollPosition = new Point(0, Math.Max(0, delta - scroll.AutoScrollPosition.Y));
+                    }
                 }
 
+                require(card.SelectedIndex == 1 && card.TabPages.Cast<TabPage>().Select(tab => tab.Text)
+                    .SequenceEqual(["교차로", "도로 조건", "기종점 교통량", "차로 구성"]), $"{name} 파일 시작은 도로 조건, 세그먼트 4개");
                 workspace.SnapshotCommand("저장")!.PerformClick();
                 junction.Open(file);
-                Application.DoEvents();
-                var dateEditor = DesktopTheme.Descendants(page).OfType<SurveyDateEditor>().Single();
-                var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
-                require(dateEditor.TryGetDate(out var restoredDate) && restoredDate == surveyDate && surveyTime.Text == "09:15",
-                    $"{name} 조사일시 입력 파일을 저장하고 다시 열기");
-                Capture("01-input");
-                var onKey = typeof(RoundaboutPlan).GetMethod("OnKeyDown", BindingFlags.Instance | BindingFlags.NonPublic)!;
-                sketch.Focus();
-                onKey.Invoke(sketch, [new KeyEventArgs(Keys.Enter)]);
-                Capture("04-approach-menu");
-                foreach (var menu in Application.OpenForms.Cast<Form>().SelectMany(form =>
-                    DesktopTheme.Descendants(form).Select(control => control.ContextMenuStrip)).Where(menu => menu is { Visible: true }))
-                    menu!.Close();
-                // The diagram handles Enter with a transient context menu, which closes on Escape.
-                SendKeys.SendWait("{ESC}");
-                Application.DoEvents();
-
-                if (!split.IsSplit) fold.PerformClick();
+                var restored = RoundaboutFiles.Read(file);
+                require(restored.SurveyDate == day && restored.SurveyTime == time && surveyTime.Text == "09:15",
+                    $"{name} 조사일시 저장·재열기");
+                card.SelectedIndex = 0;
+                require(!picker.Visible, "교차로 세그먼트에서 접근로 머리글 숨김");
+                Capture("01-intersection");
                 ClickAccordion(scroll, "분석 계수");
-                var phf = DesktopTheme.Descendants(scroll).OfType<TextBox>().Single(field => field.AccessibleName == "PHF");
-                scroll.ScrollControlIntoView(phf);
-                Capture("05a-coefficients");
-                ClickAccordion(scroll, "추가 제원");
-                var roadWidth = DesktopTheme.Descendants(scroll).OfType<TextBox>().Single(field => field.AccessibleName == "접근로 폭 (m)");
-                scroll.ScrollControlIntoView(roadWidth);
-                Capture("05b-extra-geometry");
+                Capture("01b-coefficients");
                 ClickAccordion(scroll, "분석 계수");
-                ClickAccordion(scroll, "추가 제원");
-                if (!split.IsSplit) fold.PerformClick();
-
                 card.SelectedIndex = 1;
-                require(traffic.Rows.Count >= input.Approaches.Count, $"{name} 접힌 개요와 독립적인 기본 출발 접근로");
-                var picker = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "선택 접근로");
-                require(picker.SelectedIndex == 0 && sketch.TabStop && picker.TabStop && traffic.TabStop,
-                    $"{name} 도면·접근로 카드·교통량으로 키보드 진입 가능");
+                Capture("02-road");
+                card.SelectedIndex = 2;
+                require(picker.Visible && traffic.Rows.Count >= input.Approaches.Count, "기종점의 고정 출발 접근로");
                 if (name == "example-1") CheckTabOrder(page, sketch, picker, card, traffic, log, require);
-                traffic.CurrentCell = traffic.Rows[Math.Min(3, traffic.Rows.Count - 1)].Cells[1];
+                traffic.CurrentCell = traffic[1, Math.Min(3, traffic.Rows.Count - 1)];
                 traffic.Focus();
                 traffic.BeginEdit(false);
-                scroll.ScrollControlIntoView(traffic);
-                var planBounds = sketch.RectangleToScreen(sketch.ClientRectangle);
-                require(workspace.ClientRectangle.Contains(workspace.RectangleToClient(planBounds)) &&
-                    sketch.TrafficMovement?.Invoke() is not null, $"{name} 교통량 셀 편집 중 도면과 경로");
-                Capture("02-traffic");
+                Capture("03-traffic");
                 traffic.EndEdit();
-                card.SelectedIndex = 2;
-                scroll.ScrollControlIntoView(laneGrid);
-                require(laneGrid.Rows.GetRowCount(DataGridViewElementStates.Visible) == input.Approaches[0].EntryLanes &&
-                    !scroll.HorizontalScroll.Visible, $"{name} 선택 접근로 차로만 표시하고 가로 스크롤 없음");
-                Capture("03-lanes");
-                ClickAccordion(scroll, "전체 접근로 보기");
-                var overview = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "전체 접근로");
-                scroll.AutoScrollPosition = new Point(0, int.MaxValue);
-                Application.DoEvents();
-                var viewport = AutoHideScroll.LayoutHost(scroll);
-                require(picker.Visible && picker.Bottom > 0 &&
-                    picker.RectangleToScreen(picker.ClientRectangle).Bottom <= viewport.RectangleToScreen(viewport.ClientRectangle).Top &&
-                    overview.RectangleToScreen(overview.ClientRectangle).Bottom <= viewport.RectangleToScreen(viewport.ClientRectangle).Bottom,
-                    $"{name} 차로 탭 맨 아래에서 고정 머리글과 개요 표 끝 표시");
-                Capture("08-lanes-bottom");
-                ClickAccordion(scroll, "전체 접근로 보기");
+                card.SelectedIndex = 3;
+                Capture("04-lanes");
+                ClickAccordion(scroll, "진출로별 상세");
+                ScrollTo(laneGrid);
+                Capture("04b-lane-destination");
+
                 if (name == "six-leg")
                 {
-                    var before = junction.Bounds;
+                    var oldConfirmation = AppMessage.Automatic;
+                    AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
                     try
                     {
-                        junction.Width += 850 - split.Width;
-                        Application.DoEvents();
-                        var tableWidth = laneGrid.Columns.GetColumnsWidth(DataGridViewElementStates.Visible);
-                        require(split.IsSplit && tableWidth <= laneGrid.ClientSize.Width &&
-                            laneGrid.Columns.Cast<DataGridViewColumn>().Count(column =>
-                                column.Index >= 4 && column.Visible && column.ToolTipText.Length > 0) == 5 && !laneGrid.Columns[4].Visible,
-                            $"850px 분할에서 유턴과 나머지 5개 진출 열 수용 · 열 {tableWidth}px, 표 {laneGrid.ClientSize.Width}px");
+                        var minus = DesktopTheme.Descendants(scroll).OfType<RoundedButton>().Single(button => button.AccessibleName == "차로 수 줄이기");
+                        var plus = DesktopTheme.Descendants(scroll).OfType<RoundedButton>().Single(button => button.AccessibleName == "차로 수 늘리기");
+                        minus.PerformClick();
+                        card.SelectedIndex = 1;
+                        var count = DesktopTheme.Descendants(scroll).OfType<ComboBox>().Single(box => box.AccessibleName == "진입 차로 수");
+                        require(count.SelectedIndex == 0, "차로 수 줄이기와 도로 조건 동기화");
+                        card.SelectedIndex = 3;
+                        plus.PerformClick();
+                        require(count.SelectedIndex == 1, "차로 수 늘리기와 도로 조건 동기화");
+                        WithDialog<LaneMarkingDialog>(() => Fire(strip, "OnMouseClick",
+                            new MouseEventArgs(MouseButtons.Left, 1, 20, 20, 0)), dialog => { dialog.Pick(SignalTurn.Through); return true; });
+                        var row = laneGrid.Rows.Cast<DataGridViewRow>().First(candidate => candidate.Visible);
+                        require(row.Cells[4 + 3].Value is true, "차로 클릭·노면표시가 상세 진출로에 반영");
+                        var sameTurn = Enumerable.Range(1, 5).GroupBy(exit => RoundaboutPlan.TurnForExit(0, exit, 6))
+                            .First(group => group.Count() > 1).ToArray();
+                        row.Cells[4 + sameTurn[0]].Value = true;
+                        row.Cells[4 + sameTurn[1]].Value = false;
+                        require(strip.Details[0] is not null, "6지 복수 진출방위 중 일부를 고르면 상세 표식");
+                        Capture("04c-lane-detail");
+                        workspace.SnapshotCommand("저장")!.PerformClick();
+                        junction.Open(file);
+                        require(RoundaboutFiles.Read(file).Approaches[0].Lanes![0].Destinations.Contains(3),
+                            "노면표시 저장·다시 열기");
                     }
-                    finally { junction.Bounds = before; }
+                    finally { AppMessage.Automatic = oldConfirmation; }
+                    RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });
+                    junction.Open(file);
                 }
-                workspace.SnapshotCommand("분석 실행")!.PerformClick();
-                var resultPage = tabs.TabPages[1];
-                var resultLayout = DesktopTheme.Descendants(resultPage).OfType<RoundaboutSplit>().Single();
-                var output = DesktopTheme.Descendants(resultPage).OfType<DataGridView>().Single();
-                var resultsPlan = DesktopTheme.Descendants(resultPage).OfType<RoundaboutPlan>().Single();
-                require(resultLayout.IsSplit || !resultsPlan.Visible, $"{name} 좁은 결과 도면의 기본 접힘");
-                if (size.Width == 1280 && canCapture)
+
+                var bypassApproach = input.Approaches.Select((road, i) => (road, i))
+                    .FirstOrDefault(item => item.road.Bypass != RoundaboutBypass.None).i;
+                picker.SelectedIndex = bypassApproach;
+                card.SelectedIndex = 3;
+                var toggle = DesktopTheme.Descendants(scroll).OfType<ToggleSwitch>().Single(button => button.AccessibleName == "차로 구성 우회전 우회로");
+                var type = DesktopTheme.Descendants(scroll).OfType<ComboBox>().Single(box => box.AccessibleName == "차로 구성 우회전 우회로 형식");
+                var old = AppMessage.Automatic;
+                var offWarning = false;
+                AppMessage.Automatic = (message, buttons) =>
                 {
-                    var grade = output.GetColumnDisplayRectangle(7, cutOverflow: false);
-                    require(resultLayout.IsSplit && grade.Right <= output.ClientSize.Width &&
-                        output.Columns.GetColumnsWidth(DataGridViewElementStates.Visible) <= output.ClientSize.Width,
-                        $"{name} 1280×800 서비스수준 끝 {grade.Right}px, 결과 표 {output.ClientSize.Width}px");
+                    if (buttons == MessageBoxButtons.YesNo && message.Contains("분석과 KHCS 변환이 중단", StringComparison.Ordinal)) offWarning = true;
+                    return buttons == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
+                };
+                try
+                {
+                    toggle.Checked = false;
+                    Capture("05-bypass-off");
+                    toggle.Checked = true;
+                    require(type.SelectedIndex == 0, "우회로를 켜면 양보형");
+                    Capture("06-bypass-yield");
+                    type.SelectedIndex = 1;
+                    Fire(type, "OnSelectionChangeCommitted", EventArgs.Empty);
+                    Capture("07-bypass-free");
+                    toggle.Checked = false;
+                    workspace.SnapshotCommand("저장")!.PerformClick();
+                    var disabled = RoundaboutFiles.Read(file).Approaches[bypassApproach];
+                    var savedMoves = input.Approaches[bypassApproach].Movements.Where(move => move.Bypass).ToArray();
+                    require(disabled.Bypass == RoundaboutBypass.None &&
+                        disabled.Movements.Where(move => move.Bypass).SequenceEqual(savedMoves) && (savedMoves.Length == 0 || offWarning),
+                        "우회로를 꺼도 교통량 보존 및 해당 행이 있으면 분석 중단 안내");
+                    junction.Open(file);
+                    picker.SelectedIndex = bypassApproach;
+                    card.SelectedIndex = 3;
+                    toggle.Checked = true;
+                    workspace.SnapshotCommand("저장")!.PerformClick();
+                    junction.Open(file);
+                    var enabled = RoundaboutFiles.Read(file).Approaches[bypassApproach];
+                    require(enabled.Bypass == RoundaboutBypass.Yield && enabled.Movements.Where(move => move.Bypass).SequenceEqual(savedMoves),
+                        "우회로를 다시 켜고 저장·열기 후 교통량 보존");
                 }
-                Capture("06-result");
-                ClickAccordion(resultPage, "상세 열 보기");
-                require(output.Columns[3].Visible && output.Columns[9].Visible, "상세 결과 열 펼치기");
-                Capture("09-result-details");
-                ClickAccordion(resultPage, "상세 열 보기");
+                finally { AppMessage.Automatic = old; }
+
+                RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });
+                junction.Open(file);
+                workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                require(tabs.SelectedTab == tabs.TabPages[1] && AnalysisPresentation.Get(junction)?.Grade ==
+                    RoundaboutAnalysis.Calculate(input).Los, "원래 편람·합성 입력 결과 복원");
+                var results = tabs.TabPages[1];
+                var resultScroll = DesktopTheme.Descendants(results).OfType<Panel>().Single(panel => panel.AutoScroll);
+                var resultGrids = DesktopTheme.Descendants(results).OfType<DataGridView>().ToArray();
+                Capture("08-result-top");
+                resultScroll.ScrollControlIntoView(resultGrids.Single(grid => grid.AccessibleName == "접근로별 결과"));
+                Capture("09-result-middle");
+                resultScroll.AutoScrollPosition = new Point(0, int.MaxValue);
+                Capture("10-result-bottom");
+                void ExplanationCapture(string gridName, int column, string state)
+                {
+                    var grid = resultGrids.Single(item => item.AccessibleName == gridName);
+                    resultScroll.ScrollControlIntoView(grid);
+                    grid.CurrentCell = grid[column, 0];
+                    WithDialog<CalculationDialog>(() => Fire(grid, "OnKeyDown", new KeyEventArgs(Keys.Enter)),
+                        _ => { Capture(state); return true; });
+                }
+                ExplanationCapture("상충교통류·용량 상세", 4, "12-calc-pedestrian");
+                ExplanationCapture("교차로 요약", 1, "13-calc-delay");
+                resultScroll.AutoScrollPosition = Point.Empty;
                 surveyTime.Text = "10:20";
-                Capture("07-stale-result");
+                Capture("11-result-stale");
             }
+            if (canCapture)
+                CaptureComparison(workspace, folder, size);
         }
     }
+
+    private static void CaptureComparison(WorkspaceWindow workspace, string folder, Size size)
+    {
+        foreach (var (_, name, open) in workspace.SnapshotTargets().Where(target =>
+            target.Name is nameof(SignalWindow) or nameof(UnsignalizedWindow)))
+        {
+            open();
+            Application.DoEvents();
+            workspace.Activate();
+            CaptureDesktop(workspace, folder, size, name, "input-after-shared-move", true);
+            var example = workspace.SnapshotToolbar()?.Items.OfType<ToolStripDropDownItem>()
+                .FirstOrDefault(item => item.Text == "편람 예제")?.DropDownItems.OfType<ToolStripMenuItem>().FirstOrDefault();
+            example?.PerformClick();
+            workspace.SnapshotCommand("분석 실행")?.PerformClick();
+            Application.DoEvents();
+            CaptureDesktop(workspace, folder, size, name, "result-comparison", true);
+        }
+    }
+
+    private static void Fire(Control control, string method, EventArgs e) =>
+        control.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(control, [e]);
+
+    private static void WithDialog<T>(Action open, Func<T, bool> use) where T : Form
+    {
+        var found = false;
+        using var timer = new System.Windows.Forms.Timer { Interval = 100 };
+        timer.Tick += (_, _) =>
+        {
+            if (Application.OpenForms.OfType<T>().FirstOrDefault() is not { } dialog) return;
+            timer.Stop();
+            try { found = use(dialog); }
+            finally { dialog.Close(); }
+        };
+        timer.Start();
+        open();
+        if (!found) throw new InvalidOperationException($"대화상자를 확인하지 못했습니다: {typeof(T).Name}");
+    }
+
+    private static void CaptureDesktop(Form workspace, string folder, Size size, string name, string state, bool enabled)
+    {
+        if (!enabled) return;
+        for (var i = 0; i < 4; i++) { Application.DoEvents(); Thread.Sleep(24); }
+        var bounds = workspace.Bounds;
+        if (bounds.Size != size || !Screen.FromControl(workspace).WorkingArea.Contains(bounds))
+            throw new InvalidOperationException($"캡처 범위: {bounds} / {size}");
+        var destination = Path.Combine(folder, "windows-desktop", $"{size.Width}x{size.Height}", name);
+        Directory.CreateDirectory(destination);
+        using var bitmap = new Bitmap(bounds.Width, bounds.Height);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        bitmap.Save(Path.Combine(destination, state + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+    }
+
     private static void CheckTabOrder(Control page, RoundaboutPlan plan, ComboBox picker, TabControl segments,
         DataGridView traffic, TextWriter log, Action<bool, string> require)
     {
         var command = DesktopTheme.Descendants(page).OfType<RoundedButton>()
             .First(button => button.AccessibleName == "접근로 추가" && button.Enabled);
-        var expected = new Control[] { command, plan, picker, segments, traffic };
+        var expected = new Control[] { command, plan, segments, picker, traffic };
         require(command.Focus(), "도면 명령에 키보드 포커스");
         var index = 1;
         var observed = new List<string> { command.AccessibleName! };
-        for (var press = 0; press < 35 && index < expected.Length; press++)
+        for (var press = 0; press < 42 && index < expected.Length; press++)
         {
             SendKeys.SendWait("{TAB}");
             Application.DoEvents();
@@ -186,7 +273,6 @@ internal static partial class RoundaboutScreenCheck
             index++;
         }
         log.WriteLine($"Tab 실제 순회: {string.Join(" → ", observed)}");
-        require(index == expected.Length, "도면 명령 → 도면 → 고정 머리글 → 세그먼트 → 편집 칸 Tab 순회");
+        require(index == expected.Length, "도면 명령 → 도면 → 세그먼트 → 접근로 선택 → 편집 칸 Tab 순회");
     }
-
 }

@@ -3,6 +3,14 @@ namespace Khcm.Desktop;
 internal sealed class RoundaboutDisclosure : RoundedButton
 {
     private bool expanded;
+    internal Control? Summary { get; set; }
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        base.OnLayout(levent);
+        if (Summary is not { } summary) return;
+        var width = Math.Min(Math.Max(0, Width - DesktopTheme.Px(this, 106)), summary.GetPreferredSize(Size.Empty).Width);
+        summary.Bounds = new Rectangle(Width - width - DesktopTheme.Px(this, 5), (Height - summary.Height) / 2, width, summary.Height);
+    }
 
     internal bool Expanded
     {
@@ -29,8 +37,11 @@ internal sealed class RoundaboutDisclosure : RoundedButton
             : [new(x - tip / 2, y - tip), new(x - tip / 2, y + tip), new(x + tip, y)];
         using var brush = new SolidBrush(ink);
         e.Graphics.FillPolygon(brush, arrow);
-        var label = Rectangle.FromLTRB(DesktopTheme.Px(this, 21), 0, Width - 2, Height);
+        if (Summary is { } summary) summary.BackColor = fill;
+        var label = Rectangle.FromLTRB(DesktopTheme.Px(this, 21), 0, Summary?.Left ?? Width - 2, Height);
         TextRenderer.DrawText(e.Graphics, Text, Font, label, ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -3, -3));
+        if (Focused && ShowFocusCues)
+            DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, 9), Color.Transparent,
+                DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight);
     }
 }

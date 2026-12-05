@@ -146,8 +146,9 @@ internal sealed partial class RoundaboutWindow
 
     private (int Origin, int Destination, bool Bypass, double Volume)? SelectedMovement()
     {
-        if (approachTabs.SelectedIndex != 1 || trafficOrigin is not int origin || traffic.CurrentRow?.Tag is not ValueTuple<int, bool> key ||
-            MovementExcluded(origin, key.Item1)) return null;
+        if (approachTabs.SelectedIndex != TrafficTab || trafficOrigin is not int origin || traffic.CurrentRow?.Tag is not ValueTuple<int, bool> key ||
+            MovementExcluded(origin, key.Item1) ||
+            key.Item2 && Equals(geometry.Rows[origin].Cells[4].Value, BypassTypes[0])) return null;
         var move = movements[origin].FirstOrDefault(entry => (entry.Destination, entry.Bypass) == key);
         return (origin, key.Item1, key.Item2, (move?.Passenger ?? 0) + (move?.Heavy ?? 0));
     }

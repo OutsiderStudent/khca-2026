@@ -30,7 +30,7 @@ internal sealed partial class RoundaboutWindow
             Add("이 접근로 편집", true, () =>
             {
                 if (!SelectApproach(index)) return;
-                approachTabs.SelectedIndex = 0;
+                approachTabs.SelectedIndex = RoadTab;
                 roadName.Focus();
             });
         }
@@ -176,18 +176,15 @@ internal sealed partial class RoundaboutWindow
         var input = ReadInput();
         var count = input.Approaches.Count;
         tabs.SelectedTab = inputPage;
-        approachTabs.SelectedIndex = 2;
-        var rows = lanes.Rows.Cast<DataGridViewRow>()
-            .Where(row => row.Tag is (DataGridViewRow source, int _) && source.Index == approach).ToArray();
+        approachTabs.SelectedIndex = LanesTab;
+        var rows = LanesFor(approach);
         if (lane >= rows.Length) return;
         lanes.CurrentCell = rows[lane].Cells[3];
         var exits = Enumerable.Range(0, count).Where(exit => exit != approach).ToArray();
         SignalTurn Turn(int exit) => RoundaboutPlan.TurnForExit(approach, exit, count);
-        SignalTurn Marking(int index) => exits.Where(exit => rows[index].Cells[4 + exit].Value is true)
-            .Aggregate(rows[index].Cells[3].Value is true ? SignalTurn.UTurn : SignalTurn.None, (mask, exit) => mask | Turn(exit));
         using var dialog = new LaneMarkingDialog(RoundaboutPlan.DirectionLabel(approach, count), rows.Length, lane, batch: false,
             [SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn, ..LaneMarkingDialog.StandardChoices],
-            Marking, (index, marking) =>
+            index => LaneMarking(approach, rows[index]), (index, marking) =>
             {
                 rows[index].Cells[3].Value = marking.HasFlag(SignalTurn.UTurn);
                 foreach (var exit in exits) rows[index].Cells[4 + exit].Value = marking.HasFlag(Turn(exit));

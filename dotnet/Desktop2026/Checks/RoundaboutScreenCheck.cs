@@ -63,7 +63,7 @@ internal static partial class RoundaboutScreenCheck
                         .Single(box => box.AccessibleName == "선택 접근로");
                     var flows = grids.Single(grid => grid.AccessibleName == "기종점 교통량");
                     var roads = overview;
-                    cardTabs.SelectedIndex = 1;
+                    cardTabs.SelectedIndex = 2;
                     var key = typeof(RoundaboutPlan).GetMethod("OnKeyDown",
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
                     selector.SelectedIndex = 0;
@@ -143,24 +143,19 @@ internal static partial class RoundaboutScreenCheck
                         .Single(box => box.AccessibleName == "도면 결과 표시");
                     var resultSketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
                     var grade = RoundaboutAnalysis.Calculate(input).Approaches[0].Los;
-                    var resultLayout = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutSplit>().Single();
-                    if (!resultLayout.IsSplit && !resultSketch.Visible)
-                        DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedButton>()
-                            .Single(button => button.Text == "도면 펼치기").PerformClick();
-                    Require(mode.SelectedIndex == 0 && resultSketch.Visible && resultSketch.BadgeValue?.Invoke(0) == grade &&
-                        (!DesktopTheme.CustomColors || resultSketch.BadgeFill?.Invoke(0) == DesktopTheme.GradeColor(grade)),
-                        $"{width}px 서비스수준 기본 보기와 배지 색");
+                    Require(mode.SelectedIndex == 0 && resultSketch.Visible && resultSketch.BadgeValue?.Invoke(0) == grade,
+                        $"{width}px 서비스수준 기본 보기");
                     mode.SelectedIndex = 1;
                     Require(resultSketch.BadgeFill?.Invoke(0) is null, $"{width}px 지체 보기에서 등급 색 제외");
-                    mode.SelectedIndex = 4;
-                    Require(!resultSketch.Visible, $"{width}px 결과 도면 숨기기");
                     mode.SelectedIndex = 0;
+                    var highlights = junction.ResultHighlights().ToArray();
+                    Require(highlights.Length == 21 && highlights.All(item => item.Key == item.SelectedStep), "결과 카드 전체 열의 지표 키 강조");
+                    foreach (var (table, metric, step) in highlights) log.WriteLine($"{table} | {metric} | {step}");
                     surveyTime.Text = "10:23";
                     Application.DoEvents();
                     Require(resultSketch.Stale && resultSketch.BadgeValue?.Invoke(0) is null &&
                         DesktopTheme.Descendants(tabs.SelectedTab!).Any(control => control.AccessibleName == "결과 갱신 안내" && control.Visible) &&
-                        DesktopTheme.Descendants(tabs.SelectedTab!).Count(control => control.Visible &&
-                            control.AccessibleName?.Contains("이전 결과", StringComparison.Ordinal) == true) == 3,
+                        DesktopTheme.Descendants(tabs.SelectedTab!).OfType<KeyFigures>().Single().PreviousResult,
                         $"{width}px 입력 변경 후 재분석 안내와 흐린 도면");
                     surveyTime.Text = "09:15";
                     DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedButton>()
@@ -302,11 +297,14 @@ internal static partial class RoundaboutScreenCheck
         require(!phfEditor.Visible && !from.Visible && controls.OfType<Label>().Any(label =>
             label.Text.Contains("PHF 0.87", StringComparison.Ordinal) && label.Font.Bold),
             "분석 계수를 접어도 기본값과 다른 PHF를 굵게 표시");
+        var segments = controls.OfType<TabControl>().Single(tab => tab.AccessibleName == "선택 접근로 편집");
+        segments.SelectedIndex = 0;
         ClickAccordion(junction, "분석 계수");
+        require(phfEditor.Visible && phfEditor.Text == "0.87", "분석 계수를 펼치면 기존 PHF 표시");
+        ClickAccordion(junction, "분석 계수");
+        segments.SelectedIndex = 1;
         ClickAccordion(junction, "추가 제원");
-        require(phfEditor.Visible && phfEditor.Text == "0.87" && from.Visible && from.Text == "시청",
-            "분석 계수·추가 제원 펼치기와 기존 값 표시");
-        ClickAccordion(junction, "분석 계수");
+        require(from.Visible && from.Text == "시청", "추가 제원을 펼치면 기존 출발 지점 표시");
         ClickAccordion(junction, "추가 제원");
         workspace.SnapshotCommand("저장")!.PerformClick();
         var saved = RoundaboutFiles.Read(file);

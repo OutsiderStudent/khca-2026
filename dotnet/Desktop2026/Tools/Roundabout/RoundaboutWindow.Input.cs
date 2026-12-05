@@ -11,6 +11,9 @@ internal sealed partial class RoundaboutWindow
     private TabControl approachTabs = null!;
     private RoundaboutSplit inputSplit = null!;
     private bool syncingRoad;
+    private int lastApproachTab = 1;
+    private readonly RoundedButton intersectionSummary = new() { Dock = DockStyle.Top, Height = 28, TextAlign = ContentAlignment.MiddleLeft };
+    private const int JunctionTab = 0, RoadTab = 1, TrafficTab = 2, LanesTab = 3;
 
     private Control BuildInput(RoundaboutPlan plan)
     {
@@ -19,15 +22,17 @@ internal sealed partial class RoundaboutWindow
         var basic = BuildFields(("교차로명", name), ("유형", kind),
             ("조사일자", surveyDate), ("조사시간대", surveyTime), ("내접원 (m)", diameter));
         basic.AccessibleName = "회전교차로 기본 정보";
-        body.Controls.Add(basic);
-        body.Controls.Add(BuildCoefficients());
-        var header = BuildApproachCard(body);
+        var intersection = InputStack();
+        intersection.Controls.Add(basic);
+        intersection.Controls.Add(BuildCoefficients());
+        var header = BuildApproachCard(body, intersection);
         ConfigureInputGrid(geometry, "전체 접근로");
         geometry.ReadOnly = true;
         geometry.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         geometry.MultiSelect = false;
         foreach (var col in new[] { 2, 6, 7, ApproachWidthColumn, SplitterIslandColumn }) geometry.Columns[col].Visible = false;
-        body.Controls.Add(Accordion("전체 접근로 보기", TightGrid(geometry)));
+        overviewDisclosure = Accordion("전체 접근로 보기", TightGrid(geometry));
+        body.Controls.Add(overviewDisclosure);
         var scroll = new Panel { Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true };
         scroll.Controls.Add(body);
 
@@ -98,7 +103,9 @@ internal sealed partial class RoundaboutWindow
         return Accordion("분석 계수", advanced, row);
     }
 
-    private Control BuildApproachCard(TableLayoutPanel body)
+    private Control? overviewDisclosure;
+
+    private Control BuildApproachCard(TableLayoutPanel body, Control intersection)
     {
         var header = InputStack();
         header.Padding = new Padding(8, 4, 8, 0);
@@ -120,12 +127,12 @@ internal sealed partial class RoundaboutWindow
         }
         AddDirection("◀", "카드 이전 접근로", -1, 1);
         AddDirection("▶", "카드 다음 접근로", 1, 2);
-        header.Controls.Add(selector);
+        selector.TabIndex = 1;
         approachTabs = new TabControl { Dock = DockStyle.Top, AccessibleName = "선택 접근로 편집",
-            Height = DesktopTheme.Px(this, 41), TabIndex = 1 };
+            Height = DesktopTheme.Px(this, 41), TabIndex = 0 };
         var road = InputStack();
         var pedestrian = new TextBox();
-        var bypass = Choice(BypassTypes);
+        var bypass = BypassEditor("도로 조건 우회전 우회로");
         var operation = Choice(Operations);
         var conflict = Choice(["1", "2"]);
         var from = new TextBox();
@@ -137,7 +144,7 @@ internal sealed partial class RoundaboutWindow
             ("우회로", bypass), ("운영 방식", operation)));
         road.Controls.Add(Accordion("추가 제원", BuildFields(("상충 차로", conflict), ("출발 지점", from),
             ("도착 지점", to), ("접근로 폭 (m)", width), ("분리섬", island))));
-        foreach (var (column, editor) in new (int, Control)[] { (0, roadName), (2, conflict), (3, pedestrian), (4, bypass),
+        foreach (var (column, editor) in new (int, Control)[] { (0, roadName), (2, conflict), (3, pedestrian),
             (5, operation), (6, from), (7, to), (8, width), (9, island) })
             BindRoadEditor(column, editor);
         entryLanes.SelectionChangeCommitted += (_, _) =>
@@ -152,14 +159,10 @@ internal sealed partial class RoundaboutWindow
         ConfigureInputGrid(lanes, "차로별 허용 이동");
         lanes.Columns[0].Visible = false;
         var markings = InputStack();
-        var marking = new RoundedButton { Text = "노면표시", AutoSize = true };
-        marking.Click += (_, _) =>
-        {
-            if (ApproachIndex is int index) Guard(() => OpenLaneMarking(index, lanes.CurrentRow?.Tag is (DataGridViewRow, int lane) ? lane : 0));
-        };
-        markings.Controls.Add(marking);
-        markings.Controls.Add(TightGrid(lanes));
-        var pages = new[] { ("도로 조건", road), ("기종점 교통량", volumes), ("차로·노면표시", markings) };
+        markings.Controls.Add(BuildLaneCard());
+        markings.Controls.Add(Accordion("진출로별 상세", TightGrid(lanes)));
+        var pages = new (string Label, Control Content)[] { ("교차로", intersection), ("도로 조건", road),
+            ("기종점 교통량", volumes), ("차로 구성", markings) };
         foreach (var (label, content) in pages)
         {
             approachTabs.TabPages.Add(new TabPage(label));
@@ -168,14 +171,26 @@ internal sealed partial class RoundaboutWindow
         void SelectTab()
         {
             body.SuspendLayout();
-            for (var i = 0; i < pages.Length; i++) pages[i].Item2.Visible = i == approachTabs.SelectedIndex;
+            var selected = approachTabs.SelectedIndex;
+            var approach = selected > JunctionTab;
+            if (approach) lastApproachTab = selected;
+            selector.Visible = intersectionSummary.Visible = approach;
+            if (overviewDisclosure is not null) overviewDisclosure.Visible = approach;
+            for (var i = 0; i < pages.Length; i++) pages[i].Content.Visible = i == selected;
             body.ResumeLayout(true);
             if (body.Parent is ScrollableControl panel) panel.AutoScrollPosition = Point.Empty;
             InputPlan.Invalidate();
         }
-        approachTabs.SelectedIndex = 0;
+        approachTabs.SelectedIndex = JunctionTab;
         approachTabs.SelectedIndexChanged += (_, _) => SelectTab();
         header.Controls.Add(approachTabs);
+        header.Controls.Add(selector);
+        intersectionSummary.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText;
+        intersectionSummary.Click += (_, _) => approachTabs.SelectedIndex = JunctionTab;
+        header.Controls.Add(intersectionSummary);
+        void Summarize() => intersectionSummary.Text =
+            $"{(name.Text.Length == 0 ? "교차로명 미입력" : name.Text)} · {kind.Text} · 내접원 {diameter.Text} m · PHF {phf.Text}";
+        foreach (var editor in new Control[] { name, kind, diameter, phf }) editor.TextChanged += (_, _) => Summarize();
         SelectTab();
         return header;
     }
@@ -217,6 +232,7 @@ internal sealed partial class RoundaboutWindow
             var count = Convert.ToInt32(row.Cells[1].Value);
             entryLanes.SelectedIndex = count is 1 or 2 ? count - 1 : -1;
             entryLanes.Enabled = count == 2 || kind.SelectedIndex == (int)RoundaboutForm.TwoLanes;
+            UpdateLaneCard();
         }
         finally { syncingRoad = false; }
     }
@@ -255,14 +271,8 @@ internal sealed partial class RoundaboutWindow
         stack.Controls.Add(header);
         if (summary is not null)
         {
-            var heading = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 2, Margin = Padding.Empty };
-            heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            header.Width = 90;
-            heading.Controls.Add(header, 0, 0);
-            heading.Controls.Add(summary, 1, 0);
-            stack.Controls.Remove(header);
-            stack.Controls.Add(heading, 0, 0);
+            header.Summary = summary;
+            header.Controls.Add(summary);
         }
         stack.Controls.Add(contents);
         return stack;
