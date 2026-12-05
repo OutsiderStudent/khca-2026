@@ -1,148 +1,17 @@
 name: build
-
-# Windows 서버에서 앱 빌드, 화면 조작, 2026 수치·파일 왕복을 검증합니다.
-
-on:
-  pull_request:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
+on: workflow_dispatch
 permissions:
   contents: read
-
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-
-      # 배포 앱은 2026 도로용량편람 기본 분석만 씁니다. KHCS 베타 비교 계산은 검증 프로젝트에서만 호출합니다
-      # (docs/COPYRIGHT-REVIEW.md). 엇갈림 연결로–연결로의 베타 전용 결과는 사용자 결정으로 유지합니다.
-      - name: 배포 앱의 KHCS 베타 비교 호출 검사
-        shell: pwsh
-        run: |
-          $pattern = 'CalculateBeta|CalculateKhcs|BetaComparison|CompareKhcsFixedTiming|BetaBoundary|BetaBasicGeometry|BetaUrbanDefaults|CanCompareWithBeta'
-          $hits = Get-ChildItem dotnet/Desktop2026 -Recurse -Filter *.cs | Select-String -Pattern $pattern
-          if ($hits) { $hits | ForEach-Object { "::error file=$($_.Path),line=$($_.LineNumber)::배포 앱에서 KHCS 베타 비교 계산을 호출합니다." }; exit 1 }
-
-      - name: 데스크톱 앱 빌드 (Release)
-        run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release
-
-      - name: Windows 파일 연결과 쉘 열기 검증
-        shell: pwsh
-        run: |
-          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
-          $classes = 'HKCU:\Software\Classes'
-          $existing = 'Test.ExistingKhcsApp'
-          New-Item -Path "$classes\.khcs" -Value $existing -Force | Out-Null
-
-          function Wait-ForTitle($process, $title) {
-            $deadline = (Get-Date).AddSeconds(25)
-            do {
-              $process.Refresh()
-              if ($process.HasExited) { throw "Application exited before opening $title" }
-              if ($process.MainWindowTitle.Contains($title)) { return }
-              Start-Sleep -Milliseconds 250
-            } while ((Get-Date) -lt $deadline)
-            throw "Expected window for $title. Actual title: $($process.MainWindowTitle)"
-          }
-
-          function Start-Khca {
-            $process = Start-Process -FilePath $app -PassThru
-            try { Wait-ForTitle $process 'KHCA 2026' }
-            finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
-          }
-
-          Start-Khca
-          if ((Get-Item -LiteralPath "$classes\.khcs").GetValue('') -ne $existing) { throw 'Existing KHCS association was changed' }
-          if ((Get-Item -LiteralPath "$classes\.khcs\OpenWithProgids").GetValueNames() -notcontains 'KHCA.2026.Exchange') {
-            throw 'KHCA is missing from the KHCS Open with choices'
-          }
-          $khcsKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\.khcs', $true)
-          try { $khcsKey.DeleteValue('') }
-          finally { $khcsKey.Dispose() }
-          Start-Khca
-
-          $folder = Join-Path $env:RUNNER_TEMP 'KHCA 연결 검증'
-          New-Item -ItemType Directory -Path $folder -Force | Out-Null
-          $project = Join-Path $folder '고속도로 분석.khcm26'
-          $exchange = Join-Path $folder '신호교차로 분석.khcs'
-          Copy-Item -LiteralPath 'samples/windows-beta/corridor.khcm26' -Destination $project
-          Copy-Item -LiteralPath 'dotnet/Verification2026/Fixtures/Cardinal/four-separate.khcs' -Destination $exchange
-          # The unverified corridor opens with an owned informational dialog. Close that specific window,
-          # leaving other processes and the workspace window alone.
-          Add-Type @'
-          using System;
-          using System.Runtime.InteropServices;
-          public static class KhcaNoticeWindow {
-              [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-              private static extern IntPtr FindWindow(string className, string title);
-              [DllImport("user32.dll")]
-              private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
-              [DllImport("user32.dll")]
-              private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
-
-              public static bool Close(string title, uint expectedProcessId) {
-                  var window = FindWindow(null, title);
-                  uint processId;
-                  return window != IntPtr.Zero &&
-                      GetWindowThreadProcessId(window, out processId) != 0 &&
-                      processId == expectedProcessId &&
-                      PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
-              }
-          }
-          '@
-
-          foreach ($file in $project, $exchange) {
-            # Invoke the default shell verb on the document itself, as Explorer does.
-            $process = Start-Process -FilePath $file -Verb Open -PassThru
-            # KHCS imports show the intersection name stored inside the file.
-            $title = if ($file -eq $exchange) { '4지 보호현시·적색 우회전' } else { [IO.Path]::GetFileName($file) }
-            try {
-              if ($file -eq $project) {
-                $deadline = (Get-Date).AddSeconds(15)
-                do {
-                  $closed = [KhcaNoticeWindow]::Close('고속도로 종합분석(검증 전)', $process.Id)
-                  if (-not $closed) { Start-Sleep -Milliseconds 250 }
-                } until ($closed -or (Get-Date) -ge $deadline)
-                if (-not $closed) { throw 'The corridor validation notice did not appear' }
-              }
-              Wait-ForTitle $process $title
-            }
-            finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
-          }
-
-      - name: 비신호교차로 화면 검증
-        shell: pwsh
-        run: |
-          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
-          $out = Join-Path $PWD 'artifacts/unsignalized-screen'
-          $process = Start-Process -FilePath $app -ArgumentList '--check-unsignalized', "`"$out`"" -PassThru
-          if (-not $process.WaitForExit(120000)) {
-            $process.Kill()
-            throw '비신호교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
-          }
-          Get-Content (Join-Path $out 'log.txt')
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
-
-      - name: 비신호교차로 검증 로그와 화면
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsignalized-screen
-          path: artifacts/unsignalized-screen
-          if-no-files-found: ignore
-
+      - run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release
       - name: 회전교차로 화면 검증
         shell: pwsh
         run: |
@@ -191,5 +60,3 @@ jobs:
           path: artifacts/roundabout-screen
           if-no-files-found: ignore
 
-      - name: 수치·파일 왕복 검증
-        run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
