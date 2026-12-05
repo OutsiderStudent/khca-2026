@@ -4,14 +4,14 @@ name: signal-drawings
 # 도류화 켜짐·꺼짐, 감속차로만, 가속차로만, 현시 미리보기의 평면도를 그리고, 4지·6차로 이상 평면도의
 # 모든 차로와 접근로 이름표를 눌러 선택 결과를 log.txt에 남깁니다. 이어서 승인된 검증 픽스처를
 # 신호교차로 창으로 열어 모든 탭을 넓은 창(1280)과 좁은 창(820)에서 캡처합니다.
-# 결과는 ui-snapshots/<브랜치>로 강제 푸시되어 git만으로 볼 수 있습니다. 실행기 화면은 100% DPI입니다.
+# 로그와 화면은 아티팩트로 저장합니다. 실행기 화면은 100% DPI입니다.
 on:
   pull_request:
     paths: ['dotnet/Desktop2026/**', 'dotnet/Edition2026/**', '.github/workflows/signal-drawings.yml']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: signal-drawings-${{ github.head_ref || github.ref_name }}
@@ -55,18 +55,10 @@ jobs:
           Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
           if ($finished -and $process.ExitCode -ne 0) { "::error::평면도 확인에서 오류 $($process.ExitCode)" }
 
-      - name: 결과를 ui-snapshots 브랜치로 올리기
+      - name: 검증 로그와 화면 저장
         if: always()
-        shell: pwsh
-        env:
-          TOKEN: ${{ github.token }}
-          TARGET: ui-snapshots/${{ github.head_ref || github.ref_name }}
-        run: |
-          Set-Location artifacts/snapshots
-          git init -q
-          git checkout -q -b snapshots
-          git add .
-          git -c user.name='github-actions' -c user.email='github-actions@users.noreply.github.com' commit -q -m "평면도 확인 $env:GITHUB_SHA"
-          $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:TOKEN"))
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push -q -f "https://github.com/$env:GITHUB_REPOSITORY" "snapshots:refs/heads/$env:TARGET"
-          "결과: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:TARGET" >> $env:GITHUB_STEP_SUMMARY
+        uses: actions/upload-artifact@v4
+        with:
+          name: signal-drawings
+          path: artifacts/snapshots
+          if-no-files-found: ignore

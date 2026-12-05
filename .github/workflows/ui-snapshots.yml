@@ -1,16 +1,15 @@
 name: ui-snapshots
 
 # Runs the desktop app on a Windows runner in screen-check mode (UiSnapshot.cs): the start page and
-# every analysis, before and after "분석 실행", at 1440x900 and 820x620. The PNGs and log.txt are
-# force-pushed to the branch ui-snapshots/<branch> so reviewers and agents can look at them with git
-# alone (Actions artifacts need a separate download host). The runner screen is 100% DPI.
+# every analysis, before and after "분석 실행", at 1440x900 and 820x620. The PNGs and log.txt
+# are saved as workflow artifacts. The runner screen is 100% DPI.
 on:
   pull_request:
     paths: ['dotnet/Desktop2026/**', '.github/workflows/ui-snapshots.yml']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ui-snapshots-${{ github.head_ref || github.ref_name }}
@@ -44,17 +43,10 @@ jobs:
           Get-ChildItem $out | Measure-Object | ForEach-Object { "캡처 파일 $($_.Count)개" }
           Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
 
-      - name: 캡처를 ui-snapshots 브랜치로 올리기
-        shell: pwsh
-        env:
-          TOKEN: ${{ github.token }}
-          TARGET: ui-snapshots/${{ github.head_ref || github.ref_name }}
-        run: |
-          Set-Location artifacts/snapshots
-          git init -q
-          git checkout -q -b snapshots
-          git add .
-          git -c user.name='github-actions' -c user.email='github-actions@users.noreply.github.com' commit -q -m "UI 캡처 $env:GITHUB_SHA"
-          $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:TOKEN"))
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push -q -f "https://github.com/$env:GITHUB_REPOSITORY" "snapshots:refs/heads/$env:TARGET"
-          "캡처: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:TARGET" >> $env:GITHUB_STEP_SUMMARY
+      - name: 검증 로그와 화면 저장
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-snapshots
+          path: artifacts/snapshots
+          if-no-files-found: ignore
