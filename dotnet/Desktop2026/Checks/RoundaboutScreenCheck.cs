@@ -113,6 +113,12 @@ internal static class RoundaboutScreenCheck
                     Math.Abs(delay - baseline.Delay) < 1e-8 &&
                     Value("C17") == "0" && Value("C23") is null,
                     $"예제 {number} Excel 범위·병합, 최종 지체 숫자, 실제 0과 미산정 빈칸");
+                var print = xml.Root.Element(ns + "pageSetup");
+                Require((string?)print?.Attribute("orientation") == "landscape" &&
+                    (string?)print.Attribute("paperSize") == "9" &&
+                    (string?)print.Attribute("fitToWidth") == "1" &&
+                    xml.Root.Element(ns + "rowBreaks") is null,
+                    $"예제 {number} Excel 가로 한 쪽 맞춤 인쇄 설정");
                 if (example1)
                     Require(Value("E62") is not null && Value("F62") is null,
                         "예제 1 우회 교통류율의 실제 접근로 열");

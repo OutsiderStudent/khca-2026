@@ -266,7 +266,6 @@ internal static class RoundaboutAnalysisSheet
         return new(title, subtitle, blocks)
         {
             Worksheet = new SheetTable(rows, 0),
-            WorksheetPageStarts = pageStarts,
             ColumnWidths = [twoLanes ? 40.71 : 26.71, twoLanes ? 16.71 : 14.71, .. indices.Select(_ => 9.71)],
             Timestamp = timestamp,
             CompactPdfTables = true,

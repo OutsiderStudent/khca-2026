@@ -11,7 +11,6 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     internal bool SignalPrintLayout { get; init; }
     internal bool CompactPdfTables { get; init; }
     internal SheetTable? Worksheet { get; init; }
-    internal IReadOnlyList<int> WorksheetPageStarts { get; init; } = [];
     internal string? Timestamp { get; init; }
     internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).
