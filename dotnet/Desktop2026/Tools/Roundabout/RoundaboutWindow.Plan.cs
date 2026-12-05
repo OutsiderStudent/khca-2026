@@ -123,7 +123,8 @@ internal sealed partial class RoundaboutWindow
     {
         var input = ReadInput();
         var count = input.Approaches.Count;
-        tabs.SelectedIndex = 2;
+        tabs.SelectedTab = inputPage;
+        FillLaneRows(input);
         var rows = lanes.Rows.Cast<DataGridViewRow>()
             .Where(row => row.Tag is (DataGridViewRow source, int _) && source.Index == approach).ToArray();
         if (lane >= rows.Length) return;
