@@ -105,7 +105,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             plan.Invalidate();
             if (!loadingInput) UpdateLaneCard();
         };
-        plan.CanChangeLanes = (index, delta) => !Equals(geometry.Rows[index].Cells[5].Value,
+        plan.CanChangeLanes = (index, delta) => index >= 0 && index < geometry.Rows.Count &&
+            !Equals(geometry.Rows[index].Cells[5].Value,
             Operations[(int)RoundaboutApproachOperation.ExitOnly]) &&
             (delta < 0 ? Convert.ToInt32(geometry.Rows[index].Cells[1].Value) == 2
                 : kind.SelectedIndex == (int)RoundaboutForm.TwoLanes &&
@@ -227,6 +228,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
                 !Enum.IsDefined(approach.Bypass) || !Enum.IsDefined(approach.Operation)))
             throw new InvalidDataException("회전교차로 유형, 회전차로 수, 우회로와 접근로 운영 방식을 확인하세요.");
         var bearings = RoundaboutPlan.ResolveBearings(input.Approaches);
+        InputPlan.RefreshLegs();
         if (!preserveUndo) removedLegs.Clear();
         path = source;
         surveyDate.SetDate(input.SurveyDate);

@@ -134,7 +134,7 @@ internal sealed partial class RoundaboutWindow
                 if (i == approachTabs.TabCount) approachTabs.TabPages.Add(new TabPage());
                 var page = approachTabs.TabPages[i];
                 page.Text = DirectionAt(i);
-                page.ToolTipText = ApproachLabel(i);
+                page.ToolTipText = ApproachLabel(i) + Environment.NewLine + BearingMeaning(BearingAt(i));
             }
             approachTabs.ShowToolTips = true;
             approachTabs.SelectedIndex = ApproachIndex ?? -1;

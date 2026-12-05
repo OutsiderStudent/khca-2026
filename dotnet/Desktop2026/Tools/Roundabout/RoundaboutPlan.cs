@@ -104,6 +104,13 @@ internal sealed class RoundaboutPlan : Control
         return (lane, ring, inner, side * 0.45f, lane * 0.9f, center);
     }
 
+    internal void RefreshLegs()
+    {
+        arms = [];
+        bypassPaths.Clear();
+        Invalidate();
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -394,14 +401,9 @@ internal sealed class RoundaboutPlan : Control
 
     private void DrawBadge(Graphics graphics, int index)
     {
-        var bounds = Rectangle.Round(BadgeBounds(index));
-        var picked = selected() == index;
         var grade = DesktopTheme.CustomColors ? BadgeFill?.Invoke(index) : null;
-        var fill = grade ?? (picked ? Color.FromArgb(29, 83, 114) : Color.White);
-        RoundedChrome.Draw(graphics, bounds, DeviceDpi, fill,
-            picked && grade.HasValue ? DesktopTheme.Accent : Color.FromArgb(115, 134, 127));
-        TextRenderer.DrawText(graphics, BadgeText(index), Font, bounds, picked && !grade.HasValue ? Color.White : Color.FromArgb(35, 56, 58),
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        ApproachPlanButtons.DrawBadge(this, graphics, BadgeBounds(index), BadgeText(index), selected() == index,
+            grade, TextFormatFlags.EndEllipsis);
     }
 
     private IEnumerable<(RoundaboutBearing Bearing, RectangleF Bounds)> AddButtons()

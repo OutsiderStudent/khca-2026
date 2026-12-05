@@ -70,12 +70,6 @@ internal sealed partial class RoundaboutWindow
         .Where(bearing => !geometry.Rows.Cast<DataGridViewRow>().Any(row => Equals(row.Tag, bearing)))
         .Where(bearing => geometry.Rows.Count == 3 || (int)bearing is 2 or 4 or 8 or 10);
 
-    private void AddApproach()
-    {
-        if (AvailableBearings().FirstOrDefault(bearing => CanInsert(bearing), (RoundaboutBearing)(-1)) is var bearing &&
-            Enum.IsDefined(bearing)) AddApproach(bearing);
-    }
-
     private bool CanInsert(RoundaboutBearing bearing)
     {
         var following = geometry.Rows.Cast<DataGridViewRow>().FirstOrDefault(row => BearingAt(row.Index) > bearing) ?? geometry.Rows[0];
@@ -105,6 +99,11 @@ internal sealed partial class RoundaboutWindow
     {
         var input = ReadInput();
         var before = input.Approaches;
+        if (before.Count <= 3 || index < 0 || index >= before.Count) return;
+        if (AppMessage.Show(this,
+            $"{ApproachLabel(index)}의 차로와 이 접근로를 오가는 교통량을 제외합니다. 도면에서 접근로를 복원할 수 있습니다.",
+            "접근로 삭제", MessageBoxButtons.OKCancel, MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
         removedLegs.Push((index, before));
         var approaches = before.Select((road, i) => (road, i)).Where(item => item.i != index)
             .Select(item =>

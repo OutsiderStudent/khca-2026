@@ -33,6 +33,18 @@ internal static class ApproachPlanButtons
         return new RectangleF(Math.Max(0, left), Math.Max(0, top), width, height);
     }
 
+    internal static void DrawBadge(Control owner, Graphics graphics, RectangleF bounds, string text, bool selected,
+        Color? grade = null, TextFormatFlags extraFlags = 0)
+    {
+        var box = Rectangle.Round(bounds);
+        var fill = grade ?? (selected ? Color.FromArgb(29, 83, 114) : Color.White);
+        var border = selected && grade.HasValue ? DesktopTheme.Accent : Color.FromArgb(115, 134, 127);
+        var ink = selected && !grade.HasValue ? Color.White : Color.FromArgb(35, 56, 58);
+        RoundedChrome.Draw(graphics, box, owner.DeviceDpi, fill, border);
+        TextRenderer.DrawText(graphics, text, owner.Font, box, ink,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | extraFlags);
+    }
+
     internal static void DrawLaneStepper(Control owner, Graphics graphics, RectangleF bounds, string text, bool enabled)
     {
         var box = Rectangle.Round(bounds);

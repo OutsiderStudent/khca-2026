@@ -82,7 +82,7 @@ internal static partial class RoundaboutScreenCheck
                 if (input.Approaches.Count == 4)
                 {
                     var previousAnswer = AppMessage.Automatic;
-                    AppMessage.Automatic = (_, _) => DialogResult.Yes;
+                    AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.OKCancel ? DialogResult.OK : DialogResult.Yes;
                     try
                     {
                         void Add(RoundaboutBearing bearing)
@@ -116,6 +116,11 @@ internal static partial class RoundaboutScreenCheck
                             "교통량이 없는 대각선을 추가해도 기존 갈래 상충량·용량·지체·LOS 보존");
                         var remove = typeof(RoundaboutWindow).GetMethod("RemoveApproach", BindingFlags.Instance | BindingFlags.NonPublic)!;
                         var restore = typeof(RoundaboutWindow).GetMethod("RestoreApproach", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                        var accept = AppMessage.Automatic;
+                        AppMessage.Automatic = (_, _) => DialogResult.Cancel;
+                        remove.Invoke(junction, [4]);
+                        require(card.TabCount == 6, "접근로 삭제 취소 시 6지 입력 유지");
+                        AppMessage.Automatic = accept;
                         remove.Invoke(junction, [4]);
                         remove.Invoke(junction, [1]);
                         Save();

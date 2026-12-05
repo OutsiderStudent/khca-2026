@@ -864,14 +864,8 @@ internal sealed class SignalPlanSketch : Control
         return same.Count > 1 ? $"{name}-{same.IndexOf(leg) + 1}" : name;
     }
 
-    private void DrawBadge(Graphics graphics, Leg leg)
-    {
-        var bounds = Rectangle.Round(BadgeBounds(leg));
-        var selected = IsSelected(leg);
-        RoundedChrome.Draw(graphics, bounds, DeviceDpi, selected ? Color.FromArgb(29, 83, 114) : Color.White, Color.FromArgb(115, 134, 127));
-        TextRenderer.DrawText(graphics, LegName(leg), Font, bounds, selected ? Color.White : Color.FromArgb(35, 56, 58),
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-    }
+    private void DrawBadge(Graphics graphics, Leg leg) =>
+        ApproachPlanButtons.DrawBadge(this, graphics, BadgeBounds(leg), LegName(leg), IsSelected(leg));
 
     private float BadgeHeight(float laneWidth) => Math.Max(Font.Height + 4, Math.Clamp(laneWidth * 1.5f, 17, 24));
 
