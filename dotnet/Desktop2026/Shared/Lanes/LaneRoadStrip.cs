@@ -19,8 +19,14 @@ internal sealed class LaneRoadStrip : Control
     private int queueColumn, widthColumn, throughColumn;
     private bool syncing;
     private bool hasThrough;
+    private Control? bypassEditor;
+    internal string? BypassCaption { get; private set; }
+    internal IReadOnlyList<string?> Details { get; private set; } = [];
+    private readonly ToolTip detailTip = new();
 
     internal event Action<int>? LaneClicked;
+    internal event Action? SelectedLaneChanged;
+    internal int SelectedIndex => selected;
 
     internal LaneRoadStrip(bool showLaneInputs = true)
     {
@@ -31,6 +37,25 @@ internal sealed class LaneRoadStrip : Control
         Cursor = Cursors.Hand;
         AccessibleRole = AccessibleRole.List;
         Dock = DockStyle.Top;
+        FitSize();
+        Disposed += (_, _) => detailTip.Dispose();
+    }
+
+    internal void SetDetails(string? bypass, IReadOnlyList<string?> details)
+    {
+        BypassCaption = bypass;
+        Details = details;
+        detailTip.SetToolTip(this, string.Join(Environment.NewLine, details.Select((value, i) =>
+            value is null ? null : $"{i + 1}차로: {value}").OfType<string>()));
+        FitSize();
+        PerformLayout();
+        Invalidate();
+    }
+
+    internal void AttachBypassEditor(Control editor)
+    {
+        bypassEditor = editor;
+        Controls.Add(editor);
         FitSize();
     }
 
@@ -70,7 +95,8 @@ internal sealed class LaneRoadStrip : Control
                 editor.Queue.TabIndex = i;
                 editor.Width.TabIndex = rows.Length + i;
                 editor.Through.TabIndex = 2 * rows.Length + i;
-                Read(editor.Queue, rows[i].Cells[queue], $"{i + 1}차로 초기대기차량 (대)");
+                editor.Queue.Visible = HasQueueInput;
+                if (HasQueueInput) Read(editor.Queue, rows[i].Cells[queue], $"{i + 1}차로 초기대기차량 (대)");
                 editor.Queue.AccessibleDescription = "분석 시작 시 대기 중인 차량의 승용차 환산 대수를 입력합니다.";
                 Read(editor.Width, rows[i].Cells[width], $"{i + 1}차로 폭 (m)");
                 editor.Through.Visible = hasThrough && !rows[i].Cells[through].ReadOnly;
@@ -102,12 +128,14 @@ internal sealed class LaneRoadStrip : Control
         return box;
     }
 
-    private void SelectLane(int lane)
+    internal void SelectLane(int lane)
     {
         if (lane < 0 || lane >= lanes.Length) return;
         selected = lane;
-        if (lane < rows.Length && rows[lane] is { Visible: true, DataGridView: { } grid } row && grid.CurrentRow != row)
+        if (lane < rows.Length && rows[lane] is { Visible: true, DataGridView: { } grid } row &&
+            (queueColumn >= 0 || grid.Visible) && grid.CurrentRow != row)
             grid.CurrentCell = row.Cells[widthColumn];
+        SelectedLaneChanged?.Invoke();
         Invalidate();
     }
 
@@ -124,13 +152,16 @@ internal sealed class LaneRoadStrip : Control
     internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
     internal int InputRowHeight => Math.Max(DesktopTheme.Px(this, 24), Font.Height + DesktopTheme.Px(this, 8));
     internal bool ShowsLaneInputs { get; }
+    internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
     private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 
     private void FitSize()
     {
-        MinimumSize = new Size(DesktopTheme.Px(this, 55 * lanes.Length + 16), 0);
-        Height = RowTop(ShowsLaneInputs ? (hasThrough ? 3 : 2) : 0);
+        var minimumWidth = bypassEditor is null ? 55 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 16
+            : 74 * lanes.Length + 24 + 176;
+        MinimumSize = new Size(DesktopTheme.Px(this, minimumWidth), 0);
+        Height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0);
     }
 
     protected override void OnDpiChangedAfterParent(EventArgs e)
@@ -142,6 +173,9 @@ internal sealed class LaneRoadStrip : Control
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
+        if (bypassEditor is { } bypass)
+            bypass.SetBounds((int)Math.Ceiling(Road.Right) + DesktopTheme.Px(this, 8), RowTop(HasQueueInput ? 1 : 0),
+                DesktopTheme.Px(this, 176), InputRowHeight);
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
         {
@@ -149,7 +183,7 @@ internal sealed class LaneRoadStrip : Control
             var width = Math.Max(1, (int)LaneWidth - DesktopTheme.Px(this, 10));
             var (queue, size, through) = editors[i];
             PlaceInput(queue, 0);
-            PlaceInput(size, 1);
+            PlaceInput(size, HasQueueInput ? 1 : 0);
             PlaceInput(through, 2);
 
             void PlaceInput(TextBox editor, int row)
@@ -162,7 +196,7 @@ internal sealed class LaneRoadStrip : Control
 
     private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
 
-    private float LaneWidth => lanes.Length == 0 ? 0 : Math.Min(DesktopTheme.Px(this, 74), (Width - DesktopTheme.Px(this, 16)) / (float)lanes.Length);
+    private float LaneWidth => lanes.Length == 0 ? 0 : Math.Min(DesktopTheme.Px(this, 74), (Width - DesktopTheme.Px(this, BypassCaption is null ? 16 : 24)) / (float)(lanes.Length + (BypassCaption is null ? 0 : 1)));
 
     private RectangleF Road
     {
@@ -199,7 +233,8 @@ internal sealed class LaneRoadStrip : Control
         if (e.Button == MouseButtons.Left && HitTest(e.Location) is var lane and >= 0) LaneClicked?.Invoke(lane);
     }
 
-    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right ||
+        keyData == Keys.Enter && rows.Length > 0 && queueColumn < 0 || base.IsInputKey(keyData);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -244,11 +279,13 @@ internal sealed class LaneRoadStrip : Control
                 graphics.Restore(state);
             }
             var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4);
-            TextRenderer.DrawText(graphics, $"{i + 1}차로", Font, caption, i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
+            var detailed = i < Details.Count && Details[i] is not null;
+            TextRenderer.DrawText(graphics, detailed ? $"{i + 1}차로 · 상세" : $"{i + 1}차로", Font, caption,
+                i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
             if (i >= editors.Count) continue;
             var (queue, width, through) = editors[i];
-            DrawInput(queue);
+            if (HasQueueInput) DrawInput(queue);
             DrawInput(width);
             if (hasThrough && through.Visible) DrawInput(through);
 
@@ -278,6 +315,21 @@ internal sealed class LaneRoadStrip : Control
         using (var dash = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)) { DashPattern = [4, 3] })
             for (var i = 1; i < lanes.Length; i++)
                 graphics.DrawLine(dash, road.Left + i * lane, road.Top, road.Left + i * lane, road.Bottom);
+        if (BypassCaption is { } bypass)
+        {
+            var x = road.Right + DesktopTheme.Px(this, 8);
+            using var asphalt = new SolidBrush(Asphalt);
+            graphics.FillRectangle(asphalt, x, road.Top, lane, road.Height);
+            var state = graphics.Save();
+            graphics.TranslateTransform(x + lane / 2, road.Top + road.Height / 2);
+            graphics.RotateTransform(180);
+            SignalPlanSketch.DrawMarking(graphics, SignalTurn.Right,
+                new RectangleF(-lane * .32f, -road.Height / 2 + 6, lane * .64f, road.Height - 12));
+            graphics.Restore(state);
+            TextRenderer.DrawText(graphics, bypass, Font,
+                new Rectangle((int)x, (int)road.Bottom + 3, (int)lane, Font.Height + 4), DesktopTheme.Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+        }
         if (Focused)
         {
             using var focus = new Pen(DesktopTheme.Accent, DesktopTheme.Px(this, 2)) { DashStyle = DashStyle.Dot };

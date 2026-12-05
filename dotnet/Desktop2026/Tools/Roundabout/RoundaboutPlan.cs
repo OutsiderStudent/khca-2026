@@ -26,8 +26,16 @@ internal sealed class RoundaboutPlan : Control
     private (RoadArm Entry, RoadArm Exit, Leg Leg)[] arms = [];
 
     internal event Action<int>? ApproachSelected;
+    internal event Action<int>? BypassSelected;
+    private readonly List<(int Index, PointF[] Polygon)> bypassPaths = [];
     internal event Action<int, int>? LaneSelected;
-    internal event Action<int?>? LegMenuRequested;
+    internal event Action<int?, Point>? LegMenuRequested;
+    internal string PlanHint { get; set; } = "접근로 선택 · 차로 클릭 시 노면표시 · 우클릭으로 편집";
+    internal Func<int, string?>? BadgeValue { get; set; }
+    internal Func<int, Color?>? BadgeFill { get; set; }
+    internal bool Stale { get; set; }
+    internal Func<int, string>? TrafficSource { get; set; }
+    internal Func<(int Origin, int Destination, bool Bypass, double Volume)?>? TrafficMovement { get; set; }
     internal Func<int, int, bool>? SelectedLane { get; set; }
 
     internal RoundaboutPlan(Func<Leg[]> legs, Func<int> circulatingLanes, Func<bool> mini, Func<int?> selected)
@@ -36,7 +44,8 @@ internal sealed class RoundaboutPlan : Control
         this.circulatingLanes = circulatingLanes;
         this.mini = mini;
         this.selected = selected;
-        SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint, true);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.Selectable, true);
+        TabStop = true;
         BackColor = Color.FromArgb(233, 239, 235);
     }
 
@@ -48,9 +57,8 @@ internal sealed class RoundaboutPlan : Control
 
     internal static string DirectionLabel(int index, int count)
     {
-        string[] bearings = ["SB", "SWB", "WB", "NWB", "NB", "NEB", "EB", "SEB"];
-        var bearing = bearings[(int)Math.Round(index * 8d / count, MidpointRounding.AwayFromZero) % bearings.Length];
-        return count == 4 ? bearing : $"AP{index + 1} · {bearing}";
+        string[] bearings = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
+        return bearings[(int)Math.Round(index * 8d / count, MidpointRounding.AwayFromZero) % bearings.Length];
     }
 
     // Moves a centre point sideways along a leg (positive = towards the exit lanes).
@@ -80,21 +88,33 @@ internal sealed class RoundaboutPlan : Control
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         var ink = SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(35, 56, 58);
-        TextRenderer.DrawText(graphics, "접근로를 누르면 도로 조건, 차로를 누르면 차로별 허용 이동으로 이동합니다.", Font,
-            new Point(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 5)), ink);
         var rows = legs();
+        var movement = TrafficMovement?.Invoke();
+        var hint = movement is { } move
+            ? $"출발: {TrafficSource?.Invoke(move.Origin) ?? DirectionLabel(move.Origin, rows.Length)} → " +
+                $"{DirectionLabel(move.Destination, rows.Length)}{(move.Bypass ? " (우회로)" : "")} · {move.Volume:N1} 대/시"
+            : PlanHint;
+        var textBounds = new Rectangle(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4),
+            Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 16)), Font.Height + 2);
+        TextRenderer.DrawText(graphics, hint, Font, textBounds, ink, TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(graphics, ClientRectangle);
         arms = [];
+        bypassPaths.Clear();
         if (rows.Length < 2 || ClientSize.Width < 120 || ClientSize.Height < 120) return;
         var (w, ring, inner, reach, gap, center) = Layout(rows);
         if (w < 1 || reach <= ring + w) return;
+        var horizontal = Math.Max(reach, ClientSize.Width / 2f - DesktopTheme.Px(this, 42));
+        var vertical = Math.Max(reach, (ClientSize.Height - DesktopTheme.Px(this, 26)) / 2f - Font.Height);
+        var length = Math.Min(horizontal, vertical);
         arms = rows.Select((leg, i) =>
         {
             var outward = Outward(i, rows.Length);
             var half = leg.Splitter ? gap / 2 : 0;
-            return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, reach, outward),
-                new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, reach, outward), leg);
+            return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, length, outward),
+                new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, length, outward), leg);
         }).ToArray();
         var outwards = arms.Select(arm => arm.Entry.Outward).ToArray();
+        var yieldMarkings = new List<ChannelizedTurn>();
 
         // Right-turn bypass lanes (2013 RightTurn slip lane and island); a free bypass merges with an added lane.
         using (var pavement = new SolidBrush(Asphalt))
@@ -107,7 +127,9 @@ internal sealed class RoundaboutPlan : Control
                     SignalDrawingMap.RightTurnDestination(outwards, i) is not int destination) continue;
                 var free = arms[i].Leg.Bypass == RoundaboutBypass.Free;
                 var plan = RoadPlanGeometry.RightTurn(arms[i].Entry, arms[destination].Exit, 0, free ? 40 : 0);
-                graphics.FillPolygon(pavement, [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()]);
+                PointF[] polygon = [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()];
+                graphics.FillPolygon(pavement, polygon);
+                bypassPaths.Add((i, polygon));
                 graphics.DrawLines(kerb, plan.OuterKerb);
                 graphics.FillPolygon(islandFill, plan.Island);
                 graphics.DrawLines(kerb, [plan.Island[^2], plan.Island[^1], plan.Island[0]]);
@@ -115,14 +137,10 @@ internal sealed class RoundaboutPlan : Control
                 {
                     var added = RoadPlanGeometry.AuxiliaryLaneOutline(arms[destination].Exit, false, 40, plan.ExitJoin);
                     graphics.FillPolygon(pavement, added);
+                    bypassPaths.Add((i, added));
                     graphics.DrawLines(kerb, added[1..]);
                 }
-                else
-                {
-                    // 양보형: the bypass gives way where it joins the exit.
-                    using var yield = new Pen(Color.WhiteSmoke, 1.3f) { DashStyle = DashStyle.Dash };
-                    graphics.DrawLine(yield, plan.InnerKerb[^1], plan.OuterKerb[^1]);
-                }
+                else yieldMarkings.Add(plan);
             }
         }
 
@@ -157,6 +175,8 @@ internal sealed class RoundaboutPlan : Control
                 graphics.DrawEllipse(kerb, center.X - inner, center.Y - inner, inner * 2, inner * 2);
             }
         }
+        // Paint the bypass markings after the approach pavement, which covers the end of the slip lane.
+        foreach (var marking in yieldMarkings) DrawBypassYield(graphics, marking, w);
         // Anticlockwise circulation arrows on the roadway.
         using (var tip = new AdjustableArrowCap(2.6f, 2.6f))
         using (var arrow = new Pen(Color.WhiteSmoke, Math.Max(1.2f, w * 0.12f)) { CustomEndCap = tip })
@@ -170,7 +190,70 @@ internal sealed class RoundaboutPlan : Control
                 graphics.DrawArc(arrow, box, middle + 10, -20);
             }
         }
+        if (movement is { } highlighted) DrawMovement(graphics, highlighted, center, ring - circulating * w / 2);
         for (var i = 0; i < arms.Length; i++) DrawBadge(graphics, i);
+        if (Stale && DesktopTheme.CustomColors)
+        {
+            using var fade = new SolidBrush(Color.FromArgb(155, BackColor));
+            graphics.FillRectangle(fade, ClientRectangle);
+        }
+    }
+
+    private static void DrawBypassYield(Graphics graphics, ChannelizedTurn turn, float laneWidth)
+    {
+        PointF Across(int sample, float fraction)
+        {
+            var a = turn.InnerKerb[sample];
+            var b = turn.OuterKerb[sample];
+            return new PointF(a.X + (b.X - a.X) * fraction, a.Y + (b.Y - a.Y) * fraction);
+        }
+        var lineWidth = Math.Max(1f, laneWidth * .095f);
+        using var line = new Pen(Color.White, lineWidth) { DashPattern = [2.5f, 1.7f] };
+        var end = turn.InnerKerb.Length - 1;
+        graphics.DrawLine(line, Across(end - 5, .12f), Across(end - 5, .88f));
+        graphics.DrawLine(line, Across(end - 2, .12f), Across(end - 2, .88f));
+        using var triangle = new Pen(Color.White, lineWidth) { LineJoin = LineJoin.Round };
+        graphics.DrawPolygon(triangle, [Across(end - 8, .25f), Across(end - 8, .75f), Across(end - 13, .5f)]);
+    }
+
+    private void DrawMovement(Graphics graphics, (int Origin, int Destination, bool Bypass, double Volume) move,
+        PointF center, float radius)
+    {
+        if (move.Origin >= arms.Length || move.Destination >= arms.Length) return;
+        var entry = arms[move.Origin].Entry;
+        var exit = arms[move.Destination].Exit;
+        var laneWidth = entry.LaneWidth;
+        using var tip = new AdjustableArrowCap(3, 4);
+        using var line = new Pen(Color.FromArgb(255, 179, 79), Math.Max(2f, laneWidth * .21f)) { CustomEndCap = tip };
+        var start = entry.Map(-laneWidth / 2, entry.End);
+        var end = exit.Map(exit.LaneWidth / 2, exit.End);
+        if (move.Bypass && arms[move.Origin].Leg.Bypass != RoundaboutBypass.None && move.Origin != move.Destination)
+        {
+            var slip = RoadPlanGeometry.RightTurn(entry, exit, 0, 0);
+            PointF[] points = [start, .. slip.Curve, end];
+            graphics.DrawLines(line, points);
+            return;
+        }
+        var from = move.Origin * 360f / arms.Length - 90;
+        var to = move.Destination * 360f / arms.Length - 90;
+        var sweep = -((from - to + 360) % 360);
+        if (sweep == 0) sweep = -360;
+        PointF At(float angle)
+        {
+            var radians = angle * MathF.PI / 180;
+            return new PointF(center.X + radius * MathF.Cos(radians), center.Y + radius * MathF.Sin(radians));
+        }
+        using var path = new GraphicsPath();
+        path.AddLine(start, At(from));
+        if (sweep == -360)
+        {
+            path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from, -180);
+            path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from - 180, -180);
+        }
+        else
+            path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from, sweep);
+        path.AddLine(At(from + sweep), end);
+        graphics.DrawPath(line, path);
     }
 
     private void DrawLeg(Graphics graphics, RoadArm entry, RoadArm exit, Leg leg, float gap)
@@ -266,25 +349,39 @@ internal sealed class RoundaboutPlan : Control
         var a = entry.Map(0, distance);
         var b = exit.Map(0, distance);
         var point = new PointF((a.X + b.X) / 2, (a.Y + b.Y) / 2);
-        var text = arms[index].Leg.Name;
-        var width = Math.Max(DesktopTheme.Px(this, 40), TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + 12);
+        var text = BadgeText(index);
+        var width = Math.Min(ClientSize.Width, Math.Max(DesktopTheme.Px(this, 40),
+            TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + 12));
         var height = Font.Height + 6;
         var left = Math.Clamp(point.X - width / 2, 0, Math.Max(0, ClientSize.Width - width));
         var top = Math.Clamp(point.Y - height / 2, DesktopTheme.Px(this, 22), Math.Max(0, ClientSize.Height - height));
         return new RectangleF(left, top, width, height);
     }
 
+    private string BadgeText(int index) => BadgeValue?.Invoke(index) is { Length: > 0 } value
+        ? $"{arms[index].Leg.Name} · {value}" : arms[index].Leg.Name;
+
     private void DrawBadge(Graphics graphics, int index)
     {
         var bounds = Rectangle.Round(BadgeBounds(index));
         var picked = selected() == index;
-        RoundedChrome.Draw(graphics, bounds, DeviceDpi, picked ? Color.FromArgb(29, 83, 114) : Color.White, Color.FromArgb(115, 134, 127));
-        TextRenderer.DrawText(graphics, arms[index].Leg.Name, Font, bounds, picked ? Color.White : Color.FromArgb(35, 56, 58),
+        var grade = DesktopTheme.CustomColors ? BadgeFill?.Invoke(index) : null;
+        var fill = grade ?? (picked ? Color.FromArgb(29, 83, 114) : Color.White);
+        RoundedChrome.Draw(graphics, bounds, DeviceDpi, fill,
+            picked && grade.HasValue ? DesktopTheme.Accent : Color.FromArgb(115, 134, 127));
+        TextRenderer.DrawText(graphics, BadgeText(index), Font, bounds, picked && !grade.HasValue ? Color.White : Color.FromArgb(35, 56, 58),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
     }
 
     private (int Approach, int? Lane)? HitTest(Point point)
     {
+        if (BypassSelected is not null)
+            foreach (var (index, polygon) in bypassPaths)
+            {
+                using var path = new GraphicsPath();
+                path.AddPolygon(polygon);
+                if (path.IsVisible(point)) return (index, -1);
+            }
         for (var i = 0; i < arms.Length; i++)
             if (BadgeBounds(i).Contains(point)) return (i, null);
         for (var i = 0; i < arms.Length; i++)
@@ -308,11 +405,55 @@ internal sealed class RoundaboutPlan : Control
         var target = HitTest(e.Location);
         if (e.Button == MouseButtons.Right)
         {
-            LegMenuRequested?.Invoke(target?.Approach);
+            LegMenuRequested?.Invoke(target?.Approach, e.Location);
             return;
         }
         if (e.Button != MouseButtons.Left || target is not { } hit) return;
-        if (hit.Lane is int lane && LaneSelected is not null) LaneSelected(hit.Approach, lane);
+        Focus();
+        if (hit.Lane == -1 && BypassSelected is { } bypass) bypass(hit.Approach);
+        else if (hit.Lane is int lane && LaneSelected is not null) LaneSelected(hit.Approach, lane);
         else ApproachSelected?.Invoke(hit.Approach);
     }
+    protected override bool IsInputKey(Keys keyData) =>
+        (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Enter || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (arms.Length == 0) return;
+        var index = selected() ?? 0;
+        switch (e.KeyCode)
+        {
+            case Keys.Left:
+            case Keys.Up:
+                ApproachSelected?.Invoke((index + arms.Length - 1) % arms.Length);
+                break;
+            case Keys.Right:
+            case Keys.Down:
+                ApproachSelected?.Invoke((index + 1) % arms.Length);
+                break;
+            case Keys.Enter when LegMenuRequested is not null:
+            case Keys.Apps when LegMenuRequested is not null:
+                var badge = BadgeBounds(index);
+                LegMenuRequested.Invoke(index, Point.Round(new PointF(badge.Left, badge.Bottom)));
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+        e.SuppressKeyPress = true;
+    }
+
+    protected override void OnGotFocus(EventArgs e)
+    {
+        base.OnGotFocus(e);
+        Invalidate();
+    }
+
+    protected override void OnLostFocus(EventArgs e)
+    {
+        base.OnLostFocus(e);
+        Invalidate();
+    }
+
 }

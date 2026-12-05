@@ -62,7 +62,10 @@ internal sealed class SurveyDateEditor : Panel
         var buttonWidth = Math.Min(Width, DesktopTheme.Px(this, 22));
         var textHeight = Math.Min(TextInput.PreferredHeight, Height);
         button.SetBounds(Width - buttonWidth, 0, buttonWidth, Height);
-        TextInput.SetBounds(0, (Height - textHeight) / 2, Math.Max(0, Width - buttonWidth), textHeight);
+        // Native edit text sits above the center of its line box; compensate without moving the calendar.
+        var space = Height - textHeight;
+        var top = Math.Min(space, space / 2 + DesktopTheme.Px(this, 2));
+        TextInput.SetBounds(0, top, Math.Max(0, Width - buttonWidth), textHeight);
     }
 
     private void OpenCalendar()

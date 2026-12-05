@@ -18,7 +18,7 @@ internal sealed class CalculationDialog : ThemedDialog
     };
     private readonly Explanation explanation;
 
-    internal CalculationDialog(Explanation explanation) : base("계산 과정")
+    internal CalculationDialog(Explanation explanation) : base(explanation.Title.EndsWith(" · 이전 결과", StringComparison.Ordinal) ? "계산 과정 · 이전 결과" : "계산 과정")
     {
         this.explanation = explanation;
         ShowClose = true;

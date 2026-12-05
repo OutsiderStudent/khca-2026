@@ -268,14 +268,25 @@ internal static class AppMessage
         return parent is null ? dialog.ShowDialog() : dialog.ShowDialog(parent);
     }
 
+    internal static DialogResult ChooseYesNoCancel(IWin32Window owner, string text, string caption, string yes, string no)
+    {
+        if (Automatic is { } answer) return answer(text, MessageBoxButtons.YesNoCancel);
+        using var dialog = new MessageDialog(text, caption, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button3, yes, no);
+        return dialog.ShowDialog(owner);
+    }
+
     internal sealed class MessageDialog : ThemedDialog
     {
         private readonly MessageBoxIcon icon;
+        private readonly bool customChoices;
 
-        internal MessageDialog(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton defaultButton)
+        internal MessageDialog(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton defaultButton,
+            string? yes = null, string? no = null)
             : base(caption)
         {
             this.icon = icon;
+            customChoices = yes is not null || no is not null;
             var row = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 4, 0, 4) };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, icon == MessageBoxIcon.None ? 0 : 48));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -295,14 +306,14 @@ internal static class AppMessage
             {
                 MessageBoxButtons.OKCancel => [("확인", DialogResult.OK), ("취소", DialogResult.Cancel)],
                 MessageBoxButtons.YesNo => [("예", DialogResult.Yes), ("아니요", DialogResult.No)],
-                MessageBoxButtons.YesNoCancel => [("예", DialogResult.Yes), ("아니요", DialogResult.No), ("취소", DialogResult.Cancel)],
+                MessageBoxButtons.YesNoCancel => [(yes ?? "예", DialogResult.Yes), (no ?? "아니요", DialogResult.No), ("취소", DialogResult.Cancel)],
                 MessageBoxButtons.RetryCancel => [("다시 시도", DialogResult.Retry), ("취소", DialogResult.Cancel)],
                 MessageBoxButtons.AbortRetryIgnore => [("중단", DialogResult.Abort), ("다시 시도", DialogResult.Retry), ("무시", DialogResult.Ignore)],
                 _ => [("확인", DialogResult.OK)],
             };
             var main = defaultButton switch { MessageBoxDefaultButton.Button2 => 1, MessageBoxDefaultButton.Button3 => 2, _ => 0 };
             main = Math.Min(main, choices.Length - 1);
-            var made = choices.Select((choice, i) => DialogButton(choice.Text, choice.Result, i == main)).ToArray();
+            var made = choices.Select((choice, i) => DialogButton(choice.Text, choice.Result, i == (customChoices ? 0 : main))).ToArray();
             // Right to left: the last choice is added first so the buttons read in Windows order.
             foreach (var button in made.Reverse()) Buttons.Controls.Add(button);
             AcceptButton = made[main];
@@ -315,7 +326,8 @@ internal static class AppMessage
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            FitHeight(Math.Max(DesktopTheme.Px(this, 400), Math.Min(DesktopTheme.Px(this, 560), Body.PreferredSize.Width + Padding.Horizontal)));
+            var bodyWidth = Math.Max(DesktopTheme.Px(this, 400), Math.Min(DesktopTheme.Px(this, 560), Body.PreferredSize.Width + Padding.Horizontal));
+            FitHeight(customChoices ? Math.Max(bodyWidth, Buttons.PreferredSize.Width + DesktopTheme.Px(this, Inset * 2)) : bodyWidth);
         }
 
         private void PaintMark(object? sender, PaintEventArgs e)

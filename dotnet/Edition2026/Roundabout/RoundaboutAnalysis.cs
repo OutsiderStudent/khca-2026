@@ -16,6 +16,24 @@ public sealed record RoundaboutApproach(string Name, int EntryLanes, int Conflic
     public double ApproachWidth { get; init; } = 3.5;
     public bool HasSplitterIsland { get; init; } = true;
     public IReadOnlyList<RoundaboutLane>? Lanes { get; init; }
+
+    public IReadOnlyList<RoundaboutMovement> AnalysisMovements()
+    {
+        if (Bypass != RoundaboutBypass.None || !Movements.Any(move => move.Bypass)) return Movements;
+        var circulating = Movements.Where(move => !move.Bypass).ToDictionary(move => move.Destination);
+        foreach (var bypass in Movements.Where(move => move.Bypass))
+        {
+            if (circulating.TryGetValue(bypass.Destination, out var regular))
+                circulating[bypass.Destination] = regular with
+                {
+                    Passenger = regular.Passenger + bypass.Passenger,
+                    Heavy = regular.Heavy + bypass.Heavy,
+                };
+            else
+                circulating.Add(bypass.Destination, bypass with { Bypass = false });
+        }
+        return circulating.Values.ToArray();
+    }
 }
 public sealed record RoundaboutInput
 {
@@ -53,6 +71,9 @@ public sealed record RoundaboutApproachResult(string Name, double Conflict, doub
 public sealed record RoundaboutResult(double Volume, double Delay, string Los, double MaximumSaturation,
     IReadOnlyList<RoundaboutApproachResult> Approaches, IReadOnlyList<string> Notices)
 {
+    [JsonIgnore]
+    public IReadOnlyList<(string Summary, string Detail, int? Origin, int? Destination)> CalculationNotices { get; init; } = [];
+
     // Lane-entry iteration of 3.4.6.4: whether the returned state is consistent, the passes used and the largest
     // difference (pcph) between an applied entry flow and min(demand, capacity) recomputed from that same state.
     public bool Converged { get; init; } = true;
@@ -94,7 +115,12 @@ public static class RoundaboutAnalysis
 
     public static RoundaboutResult Calculate(RoundaboutInput input) => Calculate(input, betaComparison: false);
 
-    public static RoundaboutResult CalculateBetaComparison(RoundaboutInput input) => Calculate(input, betaComparison: true);
+    public static RoundaboutResult CalculateBetaComparison(RoundaboutInput input)
+    {
+        if (RoundaboutFiles.KhcsDisabledBypassNotice(input, "베타 비교를") is { } notice)
+            throw new InvalidDataException(notice);
+        return Calculate(input, betaComparison: true);
+    }
 
     internal static RoundaboutResult Calculate(RoundaboutInput input, int maximumPasses)
     {
@@ -118,6 +144,12 @@ public static class RoundaboutAnalysis
             return Vehicles(movement) * (1 + heavyRatio * (input.HeavyEquivalent - 1));
         }
         var notices = new List<string>();
+        var calculationNotices = new List<(string Summary, string Detail, int? Origin, int? Destination)>();
+        void CalculationNotice(string summary, string detail, int? origin = null, int? destination = null)
+        {
+            calculationNotices.Add((summary, detail, origin, destination));
+            notices.Add(detail);
+        }
         if (betaComparison)
             notices.Add("KHCS 베타 비교 · 기본 이동 방향에 따라 차로를 배정하고 전체 접근로 단위로 용량을 반복 계산했습니다. 진입·진출 전용 및 사용자 차로별 허용 이동은 편람 기준 분석에 적용됩니다.");
         for (var i = 0; i < count; i++)
@@ -126,7 +158,8 @@ public static class RoundaboutAnalysis
             if (road.EntryLanes is < 1 or > 2 || road.ConflictLanes is < 1 or > 2 ||
                 !Between(road.Pedestrians, 0, 99999) || !Enum.IsDefined(road.Bypass) || !Enum.IsDefined(road.Operation) ||
                 road.Movements.Any(m => m.Destination < 0 || m.Destination >= count || !Between(m.Passenger, 0, 99999) ||
-                    !Between(m.Heavy, 0, 99999) || m.Bypass && (road.Bypass == RoundaboutBypass.None || m.Destination != (i + count - 1) % count)) ||
+                    !Between(m.Heavy, 0, 99999) ||
+                    m.Bypass && road.Bypass != RoundaboutBypass.None && m.Destination != (i + count - 1) % count) ||
                 road.Movements.Select(m => (m.Destination, m.Bypass)).Distinct().Count() != road.Movements.Count)
                 throw new InvalidDataException($"접근로 {i + 1}의 차로수, 우회로, 보행자 및 방향별 교통량을 확인하세요.");
             if (road.Operation != RoundaboutApproachOperation.ExitOnly &&
@@ -144,7 +177,14 @@ public static class RoundaboutAnalysis
         {
             var road = input.Approaches[i];
             ringMovements[i] = [];
-            foreach (var move in road.Movements)
+            if (road.Bypass == RoundaboutBypass.None)
+            {
+                var diverted = road.Movements.Where(move => move.Bypass).Sum(move => move.Passenger + move.Heavy);
+                if (diverted > 0)
+                    CalculationNotice("우회로 교통량 합산",
+                        $"접근로 {i + 1}의 우회로가 꺼져 있어 우회로 교통량 {diverted:N1}대/시를 회전부 우회전 교통량에 합산했습니다.");
+            }
+            foreach (var move in road.AnalysisMovements())
             {
                 var volume = move.Passenger + move.Heavy;
                 if (!betaComparison && (road.Operation == RoundaboutApproachOperation.ExitOnly ||
@@ -160,7 +200,8 @@ public static class RoundaboutAnalysis
             }
         }
         if (excludedCount > 0)
-            notices.Add($"진입·진출 전용 설정으로 이동 {excludedCount}건({excludedVolume:N1}대/시)을 분석에서 제외했습니다. 원래 교통량은 기종점 교통량 표에 보존됩니다.");
+            CalculationNotice("진입·진출 전용 이동 제외",
+                $"진입·진출 전용 설정으로 이동 {excludedCount}건({excludedVolume:N1}대/시)을 분석에서 제외했습니다. 원래 교통량은 기종점 교통량 표에 보존됩니다.");
         List<RoundaboutMovement>[] AllocateLanes(int i)
         {
             var road = input.Approaches[i];
@@ -182,7 +223,9 @@ public static class RoundaboutAnalysis
                         continue;
                     }
                     if (move.Passenger + move.Heavy > 0)
-                        notices.Add($"접근로 {i + 1} → {move.Destination + 1} 이동에 지정된 차로가 없어 기본 차로 배분을 적용했습니다.");
+                        CalculationNotice("기본 차로 배분",
+                            $"접근로 {i + 1} → {move.Destination + 1} 이동에 지정된 차로가 없어 기본 차로 배분을 적용했습니다.",
+                            i, move.Destination);
                 }
                 var offset = (move.Destination - i + count) % count;
                 var assigned = offset != 0 && Math.Abs(offset - count / 2d) < .5 ? shared :
@@ -344,7 +387,7 @@ public static class RoundaboutAnalysis
             if (converged) break;
         }
         if (!converged)
-            notices.Add(betaComparison ? "상충교통류율의 반복 계산이 60회 안에 수렴하지 않았습니다. 교통량을 확인하세요." :
+            CalculationNotice("상충교통류율 반복 미수렴", betaComparison ? "상충교통류율의 반복 계산이 60회 안에 수렴하지 않았습니다. 교통량을 확인하세요." :
                 $"상충교통류율의 반복 계산이 {iterations}회 안에 수렴하지 않았습니다(최대 진입량 잔차 {residual:N3}승용차/시). " +
                 "서비스수준은 참고값이며 교통량과 기하구조를 확인하세요.");
         var (finalConflicts, finalExits) = CrossingFlows(admission);
@@ -442,6 +485,7 @@ public static class RoundaboutAnalysis
         return new(observed, average, evaluated ? Los(average, betaComparison: betaComparison) : "—",
             results.Max(a => Math.Max(a.Saturation, a.Bypass?.Saturation ?? 0)), results, notices)
         {
+            CalculationNotices = calculationNotices,
             Converged = converged,
             Iterations = iterations,
             HandbookWholeCapacityPass = handbookWholeCapacityPass,
