@@ -101,6 +101,15 @@ internal static class RoundaboutScreenCheck
                                 !scroll.HorizontalScroll.Visible,
                                 $"{width}px {scale:P0} 도면·입력 배치 및 가로 스크롤 없음 · 세로 배치 {stacked}, " +
                                 $"도면 {planArea}, 입력 {fieldArea}, 가로 {scroll.HorizontalScroll.Visible}");
+                            if (width == 1200 && scale == 1d)
+                            {
+                                Require(!stacked, "1200px 워크스페이스에 해당하는 문서 폭에서 좌우 배치");
+                                // Capture the document while its tested size is applied. The outer
+                                // runner window may be clamped even though this viewport is wider.
+                                using var wide = new Bitmap(junction.Width, junction.Height);
+                                junction.DrawToBitmap(wide, new Rectangle(Point.Empty, wide.Size));
+                                wide.Save(Path.Combine(folder, $"roundabout-input-{number}-wide-document.png"));
+                            }
                             scroll.AutoScrollPosition = new Point(0, int.MaxValue);
                             Application.DoEvents();
                             var view = scroll.RectangleToScreen(scroll.ClientRectangle);
@@ -113,31 +122,6 @@ internal static class RoundaboutScreenCheck
                     }
                     finally { junction.Bounds = originalBounds; }
                     Application.DoEvents();
-                    if (width == 1200)
-                    {
-                        // Top-level Windows runner bounds can be clamped. Print the actual
-                        // 1200px input control independently of the outer workspace frame.
-                        var layout = scroll.Dock;
-                        var bounds = scroll.Bounds;
-                        try
-                        {
-                            scroll.Dock = DockStyle.None;
-                            scroll.Size = new Size(1200, bounds.Height);
-                            scroll.AutoScrollPosition = Point.Empty;
-                            Application.DoEvents();
-                            var fields = DesktopTheme.Descendants(scroll).Single(control => control.AccessibleName == "회전교차로 기본 정보");
-                            Require(scroll.Width == 1200 && sketch.Right <= fields.Left,
-                                $"1200px 입력 문서 캡처에 도면과 기본 정보 좌우 배치 · {scroll.Width}, {sketch.Right}, {fields.Left}");
-                            using var wide = new Bitmap(scroll.Width, scroll.Height);
-                            scroll.DrawToBitmap(wide, new Rectangle(Point.Empty, wide.Size));
-                            wide.Save(Path.Combine(folder, $"roundabout-input-{number}-wide-document.png"));
-                        }
-                        finally
-                        {
-                            scroll.Bounds = bounds;
-                            scroll.Dock = layout;
-                        }
-                    }
                     using (var inputBitmap = new Bitmap(workspace.Width, workspace.Height))
                     {
                         workspace.DrawToBitmap(inputBitmap, new Rectangle(Point.Empty, inputBitmap.Size));
