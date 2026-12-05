@@ -101,8 +101,8 @@ public static class UnsignalizedFiles
         };
         for (var index = 0; index < input.Approaches.Length; index++)
         {
-            var row = input.Approaches[index];
             var approach = (Approach)index;
+            var row = approach == input.Missing ? ApproachInput.Empty : input.Approaches[index];
             Traffic ActiveVolume(Turn turn) => input.Exists(approach, turn) ? row.For(turn) : ApproachInput.Empty.For(turn);
             var left = ActiveVolume(Turn.Left);
             var through = ActiveVolume(Turn.Through);

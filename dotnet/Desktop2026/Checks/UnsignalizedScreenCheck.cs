@@ -219,14 +219,36 @@ internal static class UnsignalizedScreenCheck
             Require(Array.IndexOf(commandNames, Program.ConvertKhcsCommand) > Array.IndexOf(commandNames, "분석 실행") &&
                 Array.IndexOf(commandNames, "일괄 분석") > Array.IndexOf(commandNames, "분석지 내보내기"),
                 "비신호교차로 공통 명령 순서");
+            workspace.Size = new Size(1024, 740);
+            Application.DoEvents();
+            Require(workspace.SnapshotCommand("분석지 내보내기")?.Placement == ToolStripItemPlacement.Main &&
+                workspace.SnapshotCommand("일괄 분석")?.Placement == ToolStripItemPlacement.Main,
+                "비신호교차로 1024px에서 분석지 내보내기와 일괄 분석 버튼 노출");
             var batchInput = Path.Combine(folder, "unsignalized-batch-input");
             Directory.CreateDirectory(batchInput);
             UnsignalizedFiles.Write(Path.Combine(batchInput, "3지.khcm26"), UnsignalizedExamples.Load(1));
             UnsignalizedFiles.WriteOfficial(Path.Combine(batchInput, "무통제.khcs"), UnsignalizedExamples.Load(3));
+            File.WriteAllText(Path.Combine(batchInput, "입력오류.khcs"), "2026KHCS-UNSIGNAL|v1");
+            var unsupported = UnsignalizedExamples.Load(2);
+            unsupported.Approaches[0] = unsupported.Approaches[0] with { AdditionalLanes = 1 };
+            UnsignalizedFiles.Write(Path.Combine(batchInput, "추가차로.khcm26"), unsupported);
             var (batchItems, batchOutput) = UnsignalizedBatch.Run(batchInput);
-            Require(batchItems.Select(item => item.Result?.Grade).Order().SequenceEqual(["B", "C"]) &&
+            var failures = batchItems.Where(item => item.Result is null).ToArray();
+            Require(batchItems.Where(item => item.Result is not null).Select(item => item.Result!.Grade).Order().SequenceEqual(["B", "C"]) &&
+                failures.Length == 2 && failures.Any(item => item.Error?.Contains("추가 차로", StringComparison.Ordinal) == true) &&
                 Directory.GetFiles(batchOutput, "*.xlsx").Length == 3 && Directory.GetFiles(batchOutput, "*.pdf").Length == 2,
-                "비신호교차로 두 형식 일괄 분석과 두 형식 분석지 및 Excel 요약");
+                "비신호교차로 두 형식 일괄 분석과 오류 파일 건너뛰기");
+            using (var summaryBook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(batchOutput, "일괄분석_요약.xlsx")))
+            using (var summarySheet = summaryBook.GetEntry("xl/worksheets/sheet1.xml")!.Open())
+            {
+                var rows = System.Xml.Linq.XDocument.Load(summarySheet).Descendants().Where(element => element.Name.LocalName == "row");
+                foreach (var failure in failures)
+                {
+                    var row = rows.Single(element => element.Elements().Any(cell => cell.Value == Path.GetFileName(failure.File)));
+                    Require(row.Elements().Any(cell => ((string?)cell.Attribute("r"))?.StartsWith("I", StringComparison.Ordinal) == true &&
+                        cell.Value == failure.Error), "일괄 분석 실패 사유는 요약표의 비고 열에 기록");
+                }
+            }
 
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
             CheckHoursDisplay(junction, tabs, examples, Require);
