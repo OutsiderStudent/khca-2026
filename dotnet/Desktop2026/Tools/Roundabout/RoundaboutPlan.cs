@@ -32,6 +32,7 @@ internal sealed class RoundaboutPlan : Control
     internal Func<int, string?>? BadgeValue { get; set; }
     internal Func<int, Color?>? BadgeFill { get; set; }
     internal bool Stale { get; set; }
+    internal Func<int, string>? TrafficSource { get; set; }
     internal Func<(int Origin, int Destination, bool Bypass, double Volume)?>? TrafficMovement { get; set; }
     internal Func<int, int, bool>? SelectedLane { get; set; }
 
@@ -88,7 +89,7 @@ internal sealed class RoundaboutPlan : Control
         var rows = legs();
         var movement = TrafficMovement?.Invoke();
         var hint = movement is { } move
-            ? $"{DirectionLabel(move.Origin, rows.Length)} → " +
+            ? $"출발: {TrafficSource?.Invoke(move.Origin) ?? DirectionLabel(move.Origin, rows.Length)} → " +
                 $"{DirectionLabel(move.Destination, rows.Length)}{(move.Bypass ? " (우회로)" : "")} · {move.Volume:N1} 대/시"
             : PlanHint;
         var textBounds = new Rectangle(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4),

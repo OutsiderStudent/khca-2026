@@ -108,6 +108,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             row.Index == approach && index == lane;
         plan.ApproachSelected += index => SelectApproach(index);
         plan.TrafficMovement = SelectedMovement;
+        plan.TrafficSource = ApproachLabel;
         traffic.CurrentCellChanged += (_, _) => plan.Invalidate();
         traffic.Enter += (_, _) => plan.Invalidate();
         traffic.Leave += (_, _) => plan.Invalidate();
@@ -119,7 +120,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         geometry.CurrentCellChanged += (_, _) =>
         {
             plan.Invalidate();
-            if (!loadingInput && !selectingOverview && geometry.Visible && geometry.CurrentRow is { } row)
+            if (!loadingInput && !selectingOverview && geometry.ContainsFocus && geometry.CurrentRow is { } row)
             {
                 ApproachIndex = row.Index;
                 RefreshApproachEditors();

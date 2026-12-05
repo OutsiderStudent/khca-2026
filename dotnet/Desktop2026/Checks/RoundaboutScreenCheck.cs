@@ -71,6 +71,7 @@ internal static partial class RoundaboutScreenCheck
                     Require(selector.SelectedIndex == 1, $"{width}px 도면 방향키·접근로 선택 연동");
                     ClickAccordion(scroll, "전체 접근로 보기");
                     Require(roads.CurrentRow?.Index == 1, "전체 개요를 펼치면 도면의 선택을 반영");
+                    overview.Focus();
                     overview.CurrentCell = overview.Rows[2].Cells[0];
                     Require(selector.SelectedIndex == 2 && DesktopTheme.Descendants(scroll).OfType<Label>()
                         .Single(label => label.AccessibleName == "교통량 출발 접근로").Text == "출발: 남 · 접근로 3",

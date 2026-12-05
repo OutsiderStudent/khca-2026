@@ -272,7 +272,11 @@ internal sealed partial class RoundaboutWindow
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         for (var i = 0; i < fields.Length; i++)
-            grid.Controls.Add(new ReferenceField(fields[i].Label, fields[i].Editor, i), i % 2, i / 2);
+        {
+            var field = new ReferenceField(fields[i].Label, fields[i].Editor, i);
+            field.Margin = new Padding(0, 0, DesktopTheme.Px(grid, 10), DesktopTheme.Px(grid, 5));
+            grid.Controls.Add(field, i % 2, i / 2);
+        }
         return grid;
     }
 

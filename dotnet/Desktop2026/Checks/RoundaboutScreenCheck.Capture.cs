@@ -49,7 +49,7 @@ internal static partial class RoundaboutScreenCheck
                 var sketch = DesktopTheme.Descendants(page).OfType<RoundaboutPlan>().Single();
                 var traffic = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "기종점 교통량");
                 var laneGrid = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "차로별 허용 이동");
-                var coefficients = DesktopTheme.Descendants(scroll).OfType<RoundedButton>().Single(button => button.AccessibleName == "분석 계수");
+                var fold = DesktopTheme.Descendants(page).OfType<RoundedButton>().Single(button => button.Text == "도면 접기");
 
                 void Capture(string state)
                 {
@@ -77,12 +77,18 @@ internal static partial class RoundaboutScreenCheck
                 SendKeys.SendWait("{ESC}");
                 Application.DoEvents();
 
+                if (!split.IsSplit) fold.PerformClick();
+                ClickAccordion(scroll, "분석 계수");
+                var phf = DesktopTheme.Descendants(scroll).OfType<TextBox>().Single(field => field.AccessibleName == "PHF");
+                scroll.ScrollControlIntoView(phf);
+                Capture("05a-coefficients");
+                ClickAccordion(scroll, "추가 제원");
+                var roadWidth = DesktopTheme.Descendants(scroll).OfType<TextBox>().Single(field => field.AccessibleName == "접근로 폭 (m)");
+                scroll.ScrollControlIntoView(roadWidth);
+                Capture("05b-extra-geometry");
                 ClickAccordion(scroll, "분석 계수");
                 ClickAccordion(scroll, "추가 제원");
-                scroll.ScrollControlIntoView(coefficients);
-                Capture("05-accordions");
-                ClickAccordion(scroll, "분석 계수");
-                ClickAccordion(scroll, "추가 제원");
+                if (!split.IsSplit) fold.PerformClick();
 
                 card.SelectedIndex = 1;
                 require(traffic.Rows.Count >= input.Approaches.Count, $"{name} 접힌 개요와 독립적인 기본 출발 접근로");
