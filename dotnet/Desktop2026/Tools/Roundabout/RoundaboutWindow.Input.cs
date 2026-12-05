@@ -85,7 +85,12 @@ internal sealed partial class RoundaboutWindow
         roadDetails.Dock = DockStyle.Top;
         roadDetails.Height = DesktopTheme.Px(this, 32);
         var inset = DesktopTheme.Px(this, 8);
-        var body = new Panel { Location = new Point(inset, inset) };
+        var body = new Panel
+        {
+            // The scroll host measures unanchored child widths as horizontally scrollable content.
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Location = new Point(inset, inset),
+        };
         body.Controls.AddRange([
             InputGrid("차로별 허용 이동", lanes, 245),
             InputGrid("기종점 교통량", traffic, 265),
