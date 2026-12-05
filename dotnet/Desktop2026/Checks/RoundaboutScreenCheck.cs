@@ -31,6 +31,8 @@ internal static class RoundaboutScreenCheck
                 var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().First();
                 log.WriteLine($"Windows DPI {workspace.DeviceDpi}");
                 Require(((IAnalysisDocument)junction).DocumentName == input.Name, $"예제 {number} 문서 이름");
+                using (var savedExport = Program.CreateKhcsExportDialog(junction, project))
+                    Require(savedExport.FileName == $"example-{number}.khcs", $"예제 {number} KHCS 저장창의 프로젝트 파일명");
                 foreach (var width in new[] { 1024, 1200 })
                 {
                     workspace.WindowState = FormWindowState.Normal;

@@ -798,7 +798,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                     $"KHCS 파일 형식에 저장할 수 없는 항목은 .khcm26 프로젝트에 보관할 수 있습니다. 다음 항목을 제외하고 내보낼까요?\n\n{string.Join("· ", omitted)}",
                     Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
                 return;
-            using var dialog = new SaveFileDialog { Filter = "2026 KHCS 분석 프로젝트|*.khcs", DefaultExt = "khcs" };
+            using var dialog = Program.CreateKhcsExportDialog(this, path);
+            dialog.Filter = "2026 KHCS 분석 프로젝트|*.khcs";
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             UnsignalizedFiles.WriteOfficial(dialog.FileName, input);
             var message = omitted.Count > 0 ? $"KHCS 파일 변환 완료 · {string.Join("· ", omitted)} 제외" : "KHCS 파일 변환 완료";
