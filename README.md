@@ -6,6 +6,10 @@
 
 [체크포인트별 Windows 캡처](roundabout-layout-v2/README.md)
 
+## 회전교차로 화면 2차 개선 재검토
+
+[재검토용 Windows 캡처](roundabout-layout-v2-review/README.md)
+
 [v0.1.0-beta.47 릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.47)
 
 ## Windows 바탕화면에서 직접 캡처
