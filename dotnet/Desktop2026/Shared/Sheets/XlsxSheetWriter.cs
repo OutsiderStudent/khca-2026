@@ -11,7 +11,7 @@ namespace Khcm.Desktop;
 internal static class XlsxSheetWriter
 {
     private const int Title = 1, Subtitle = 2, Band = 3, Section = 4, Item = 5, Header = 6, Label = 7, Text = 8,
-        Number0 = 9, Number1 = 10, Number2 = 11, Number3 = 12, Note = 13, Result = 14, FieldLabel = 15, FieldValue = 16, Number4 = 17, Number5 = 18, NumberScientific4 = 19;
+        Number0 = 9, Number1 = 10, Number2 = 11, Number3 = 12, Note = 13, Result = 14, FieldLabel = 15, FieldValue = 16, Number4 = 17, Number5 = 18, NumberScientific4 = 19, NumberGrouped = 20;
 
     internal static void Write(AnalysisSheet sheet, string path)
     {
@@ -37,7 +37,7 @@ internal static class XlsxSheetWriter
             Entry(zip, "[Content_Types].xml", contentTypes);
             Entry(zip, "xl/workbook.xml", workbook);
             Entry(zip, "xl/_rels/workbook.xml.rels", relations);
-            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : Styles);
+            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : sheet.Worksheet is not null ? WorksheetStyles : Styles);
             Entry(zip, "xl/worksheets/sheet1.xml", Worksheet(sheet));
         }
         File.Move(temporary, path, overwrite: true);
@@ -80,105 +80,131 @@ internal static class XlsxSheetWriter
     {
         var grid = new Grid(sheet.Columns);
         var last = grid.Columns - 1;
-        if (sheet.SignalReport)
+        if (sheet.Worksheet is { } worksheet)
         {
-            grid.Set(grid.Row++, 0, Title, sheet.Title);
-            grid.Set(grid.Row++, 0, Subtitle, sheet.Subtitle);
+            foreach (var placed in worksheet.Placed)
+            {
+                var row = placed.Row + 1;
+                var cell = placed.Cell;
+                var style = row switch
+                {
+                    1 => Title,
+                    2 => Subtitle,
+                    _ when cell.Header => Header,
+                    _ when cell.FitText => Subtitle,
+                    _ when cell.IsNumber && cell.Format == "#,##0" => NumberGrouped,
+                    _ => StyleFor(cell),
+                };
+                grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
+                    cell.IsNumber ? cell.Value : cell.Text, placed.RowSpan);
+                if (cell.Text.Contains('\n') && placed.RowSpan == 1)
+                    grid.Height(row, 15 * (1 + cell.Text.Count(character => character == '\n')));
+            }
+            grid.Row = worksheet.RowCount + 1;
         }
         else
         {
-            grid.Span(grid.Row, 0, last, Title, sheet.Title);
-            grid.Height(grid.Row++, 24);
-            grid.Span(grid.Row++, 0, last, Subtitle, sheet.Subtitle);
-        }
-        grid.Row++;
-        var followingHeading = false;
-        foreach (var block in sheet.Blocks)
-        {
-            if (sheet.SignalPrintLayout && !followingHeading)
-                grid.SafeBreaks.Add(grid.Row);
-            followingHeading = block is SheetHeading;
-            switch (block)
+            if (sheet.SignalReport)
             {
-                case SheetHeading { Level: 0 } heading:
-                    if (grid.Row > 4) grid.Row++;
-                    grid.Span(grid.Row, 0, last, Band, heading.Text);
-                    grid.Height(grid.Row++, sheet.SignalReport ? 19 : 20);
-                    break;
-                case SheetHeading heading:
-                    if (sheet.SignalReport)
-                        grid.Set(grid.Row++, 0, heading.Level == 1 ? Section : Item, heading.Text);
-                    else
-                        grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, heading.Text);
-                    break;
-                case SheetNote note:
-                    grid.Span(grid.Row, 0, last, Note, note.Text);
-                    grid.Height(grid.Row++, 15 * (1 + note.Text.Count(c => c == '\n')));
-                    break;
-                case SheetResult result:
-                    if (!sheet.SignalReport) grid.Row++;
-                    grid.Span(grid.Row, 0, last, Result, result.Text);
-                    grid.Height(grid.Row++, sheet.SignalReport ? 27 : 26);
-                    break;
-                case SheetFields fields:
-                    var middle = Math.Max(2, grid.Columns / 2 - (sheet.SignalReport && grid.Columns % 2 == 0 ? 1 : 0));
-                    for (var i = 0; i < fields.Items.Count; i += 2)
-                    {
-                        grid.Set(grid.Row, 0, FieldLabel, fields.Items[i].Label);
-                        var paired = i + 1 < fields.Items.Count;
-                        if (sheet.SignalReport && !paired)
-                        {
-                            var value = fields.Items[i].Value;
-                            grid.Span(grid.Row, 1, last, FieldValue,
-                                double.TryParse(value, out var number) ? number : value);
-                        }
-                        else grid.Span(grid.Row, 1, middle - 1, FieldValue, fields.Items[i].Value);
-                        if (paired)
-                        {
-                            var labelEnd = Math.Min(last, middle + (sheet.SignalReport ? 1 : 0));
-                            grid.Span(grid.Row, middle, labelEnd, FieldLabel, fields.Items[i + 1].Label);
-                            if (labelEnd < last) grid.Span(grid.Row, labelEnd + 1, last, FieldValue, fields.Items[i + 1].Value);
-                        }
-                        grid.Row++;
-                    }
-                    break;
-                case SheetTable table:
-                    foreach (var placed in table.Placed)
-                    {
-                        var header = placed.Row < table.HeaderRows || placed.Cell.Header;
-                        var style = header ? Header : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
-                        var row = grid.Row + placed.Row;
-                        grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
-                            placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
-                        var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
-                        if (!sheet.SignalReport && lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
-                        if (sheet.SignalPrintLayout && !placed.Cell.IsNumber)
-                        {
-                            var characters = Enumerable.Range(placed.Column + 1, placed.ColumnSpan).Sum(sheet.ColumnWidth) - 1;
-                            var wrappedLines = placed.Cell.Text.Split('\n').Sum(line =>
-                                Math.Max(1, Math.Ceiling(line.Sum(character => character > 255 ? 1.8 : 1) / characters)));
-                            grid.Height(row, Math.Min(409, 3 + 13 * wrappedLines / placed.RowSpan));
-                        }
-                    }
-                    if (sheet.SignalPrintLayout && Enumerable.Range(grid.Row, table.RowCount)
-                        .Sum(row => grid.Heights.GetValueOrDefault(row, 15)) > 460)
-                        for (var row = table.HeaderRows + 1; row < table.RowCount; row++)
-                            if (table.CanBreakBefore(row)) grid.SafeBreaks.Add(grid.Row + row);
-                    grid.Row += table.RowCount + (sheet.SignalReport ? 0 : 1);
-                    break;
+                grid.Set(grid.Row++, 0, Title, sheet.Title);
+                grid.Set(grid.Row++, 0, Subtitle, sheet.Subtitle);
             }
+            else
+            {
+                grid.Span(grid.Row, 0, last, Title, sheet.Title);
+                grid.Height(grid.Row++, 24);
+                grid.Span(grid.Row++, 0, last, Subtitle, sheet.Subtitle);
+            }
+            grid.Row++;
+            var followingHeading = false;
+            foreach (var block in sheet.Blocks)
+            {
+                if (sheet.SignalPrintLayout && !followingHeading)
+                    grid.SafeBreaks.Add(grid.Row);
+                followingHeading = block is SheetHeading;
+                switch (block)
+                {
+                    case SheetHeading { Level: 0 } heading:
+                        if (grid.Row > 4) grid.Row++;
+                        grid.Span(grid.Row, 0, last, Band, heading.Text);
+                        grid.Height(grid.Row++, sheet.SignalReport ? 19 : 20);
+                        break;
+                    case SheetHeading heading:
+                        if (sheet.SignalReport)
+                            grid.Set(grid.Row++, 0, heading.Level == 1 ? Section : Item, heading.Text);
+                        else
+                            grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, heading.Text);
+                        break;
+                    case SheetNote note:
+                        grid.Span(grid.Row, 0, last, Note, note.Text);
+                        grid.Height(grid.Row++, 15 * (1 + note.Text.Count(c => c == '\n')));
+                        break;
+                    case SheetResult result:
+                        if (!sheet.SignalReport) grid.Row++;
+                        grid.Span(grid.Row, 0, last, Result, result.Text);
+                        grid.Height(grid.Row++, sheet.SignalReport ? 27 : 26);
+                        break;
+                    case SheetFields fields:
+                        var middle = Math.Max(2, grid.Columns / 2 - (sheet.SignalReport && grid.Columns % 2 == 0 ? 1 : 0));
+                        for (var i = 0; i < fields.Items.Count; i += 2)
+                        {
+                            grid.Set(grid.Row, 0, FieldLabel, fields.Items[i].Label);
+                            var paired = i + 1 < fields.Items.Count;
+                            if (sheet.SignalReport && !paired)
+                            {
+                                var value = fields.Items[i].Value;
+                                grid.Span(grid.Row, 1, last, FieldValue,
+                                    double.TryParse(value, out var number) ? number : value);
+                            }
+                            else grid.Span(grid.Row, 1, middle - 1, FieldValue, fields.Items[i].Value);
+                            if (paired)
+                            {
+                                var labelEnd = Math.Min(last, middle + (sheet.SignalReport ? 1 : 0));
+                                grid.Span(grid.Row, middle, labelEnd, FieldLabel, fields.Items[i + 1].Label);
+                                if (labelEnd < last) grid.Span(grid.Row, labelEnd + 1, last, FieldValue, fields.Items[i + 1].Value);
+                            }
+                            grid.Row++;
+                        }
+                        break;
+                    case SheetTable table:
+                        foreach (var placed in table.Placed)
+                        {
+                            var header = placed.Row < table.HeaderRows || placed.Cell.Header;
+                            var style = header ? Header : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
+                            var row = grid.Row + placed.Row;
+                            grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
+                                placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
+                            var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
+                            if (!sheet.SignalReport && lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
+                            if (sheet.SignalPrintLayout && !placed.Cell.IsNumber)
+                            {
+                                var characters = Enumerable.Range(placed.Column + 1, placed.ColumnSpan).Sum(sheet.ColumnWidth) - 1;
+                                var wrappedLines = placed.Cell.Text.Split('\n').Sum(line =>
+                                    Math.Max(1, Math.Ceiling(line.Sum(character => character > 255 ? 1.8 : 1) / characters)));
+                                grid.Height(row, Math.Min(409, 3 + 13 * wrappedLines / placed.RowSpan));
+                            }
+                        }
+                        if (sheet.SignalPrintLayout && Enumerable.Range(grid.Row, table.RowCount)
+                            .Sum(row => grid.Heights.GetValueOrDefault(row, 15)) > 460)
+                            for (var row = table.HeaderRows + 1; row < table.RowCount; row++)
+                                if (table.CanBreakBefore(row)) grid.SafeBreaks.Add(grid.Row + row);
+                        grid.Row += table.RowCount + (sheet.SignalReport ? 0 : 1);
+                        break;
+                }
+            }
+
         }
 
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         xml.Append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">""");
-        xml.Append(sheet.SignalPrintLayout ? """<sheetPr><pageSetUpPr fitToPage="0"/></sheetPr>"""
+        xml.Append(sheet.SignalPrintLayout || sheet.Worksheet is not null ? """<sheetPr><pageSetUpPr fitToPage="0"/></sheetPr>"""
             : """<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""");
         xml.Append($"""<dimension ref="A1:{Reference(Math.Max(1, grid.Row - 1), last)}"/>""");
         xml.Append("""<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>""");
         xml.Append(sheet.SignalReport ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
             : """<sheetFormatPr defaultRowHeight="16.5"/>""");
-        if (sheet.SignalReport)
+        if (sheet.SignalReport || sheet.Worksheet is not null)
         {
             xml.Append("<cols>");
             for (var i = 1; i <= grid.Columns; i++)
@@ -225,7 +251,12 @@ internal static class XlsxSheetWriter
             xml.Append("</mergeCells>");
         }
         if (!sheet.SignalReport) xml.Append("""<printOptions horizontalCentered="1"/>""");
-        if (sheet.SignalPrintLayout)
+        if (sheet.Worksheet is not null)
+        {
+            xml.Append("""<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
+            xml.Append("""<pageSetup paperSize="9" orientation="landscape" scale="75" pageOrder="downThenOver"/>""");
+        }
+        else if (sheet.SignalPrintLayout)
         {
             xml.Append("""<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
             // Excel ignores manual page breaks in fit-to-page mode. Fit the width at a fixed
@@ -244,6 +275,7 @@ internal static class XlsxSheetWriter
         }
         if (!sheet.SignalReport)
             xml.Append($"""<headerFooter><oddFooter>&amp;L&amp;8{Escape(sheet.Title)} · {Escape(Program.ProductName)}&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
+        AppendRowBreaks(xml, sheet.WorksheetPageStarts.Select(row => row - 1).ToArray());
         xml.Append("</worksheet>");
         return xml.ToString();
     }
@@ -264,6 +296,11 @@ internal static class XlsxSheetWriter
             from = next;
             available = 50000d / scale - offsets[3];
         }
+        AppendRowBreaks(xml, breaks);
+    }
+
+    private static void AppendRowBreaks(StringBuilder xml, IReadOnlyList<int> breaks)
+    {
         if (breaks.Count == 0) return;
         xml.Append($"""<rowBreaks count="{breaks.Count}" manualBreakCount="{breaks.Count}">""");
         foreach (var row in breaks) xml.Append($"""<brk id="{row}" min="0" max="16383" man="1"/>""");
@@ -336,6 +373,12 @@ internal static class XlsxSheetWriter
 
     // Fonts: 0 body, 1 title, 2 subtitle, 3 band, 4 bold, 5 note, 6 result. Fills: 2 band, 3 header, 4 label.
     // Number formats: 1 "0", 2 "0.00", 164 "0.0", 165 "0.000".
+    private static readonly string WorksheetStyles = Styles
+        .Replace("<cellXfs count=\"20\">", "<cellXfs count=\"21\">", StringComparison.Ordinal)
+        .Replace("</cellXfs>",
+            """<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs>""",
+            StringComparison.Ordinal);
+
     private const string Styles = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
         <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">

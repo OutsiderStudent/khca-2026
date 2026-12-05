@@ -129,6 +129,39 @@ internal static class RoundaboutBetaChecks
         VerifyBetaCorpus(folder, 94);
         VerifySaturationBoundaries(folder);
         VerifyPreciseDelayBoundaries(Path.Combine(folder, "PreciseDelay"));
+        VerifyConvergence(Path.Combine(folder, "Convergence"));
+    }
+
+    // RB-11 (slowly damped alternation, stopped at 60 passes) and RB-19 (period-two alternation) from the KHCS 24
+    // comparison (synthetic inputs). The lane-entry iteration must return a consistent state: the fixed point, the same
+    // for any damping weight or starting share in the independent review of 2026-12-05.
+    private static void VerifyConvergence(string folder)
+    {
+        foreach (var (name, delay) in new[] { ("RB-11", 222.1516), ("RB-19", 354.2357) })
+        {
+            var result = RoundaboutAnalysis.Calculate(RoundaboutFiles.Read(Path.Combine(folder, name + ".khcm26")));
+            Check(result.Converged && result.EntryResidual <= RoundaboutAnalysis.EntryResidualTolerance &&
+                result.Iterations <= 40, $"{name} 차로별 진입 반복 수렴 · {result.Iterations}회 · 잔차 {result.EntryResidual:R}");
+            Check(Math.Abs(result.Delay - delay) <= .005 && result.Los == "F" && RoundaboutAnalysis.LosText(result) == "F",
+                $"{name} 고정점 평균제어지체 · 자체판 {result.Delay:R}, 기준 {delay}");
+            Check(!result.Notices.Any(notice => notice.Contains("수렴하지", StringComparison.Ordinal)), $"{name} 미수렴 안내 없음");
+        }
+        var input = RoundaboutFiles.Read(Path.Combine(folder, "RB-19.khcm26"));
+        var first = RoundaboutAnalysis.Calculate(input, maximumPasses: 1);
+        var limited = RoundaboutAnalysis.Calculate(input, maximumPasses: 2);
+        var lanes = limited.Approaches.SelectMany(approach => approach.Lanes);
+        var expectedResidual = first.Approaches.SelectMany(approach => approach.Lanes)
+            .Zip(lanes, (before, current) => Math.Abs(
+                Math.Min(before.Demand, before.Capacity) - Math.Min(current.Demand, current.Capacity)))
+            .Max();
+        Check(!first.Converged && first.Iterations == 1 &&
+            first.Approaches.All(approach => approach.Conflict == approach.InitialConflict),
+            "RB-19 첫 회에서 상한에 도달하면 제한 전의 평가 상태를 반환");
+        Check(!limited.Converged && limited.Iterations == 2 && RoundaboutAnalysis.LosText(limited).EndsWith("(미수렴)") &&
+            expectedResidual > RoundaboutAnalysis.EntryResidualTolerance &&
+            Math.Abs(limited.EntryResidual - expectedResidual) <= 1e-9,
+            $"RB-19 상한 도달 시 반환 상태의 잔차 표시 · 실제 {limited.EntryResidual:R} · 기대 {expectedResidual:R}");
+        Console.WriteLine("제11장 차로별 진입 반복 고정점 · RB-11 222.15 F · RB-19 354.24 F · 상한 도달 잔차 확인");
     }
 
     private static void VerifyBetaCorpus(string folder, int expectedCases, string? betaSavedFolder = null)

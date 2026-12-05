@@ -150,6 +150,11 @@ internal static class Program
             Environment.ExitCode = UnsignalizedScreenCheck.Run(args[1]);
             return;
         }
+        if (args.Length >= 2 && args[0] == "--check-roundabout")
+        {
+            Environment.ExitCode = RoundaboutScreenCheck.Run(args[1]);
+            return;
+        }
         ProjectFileAssociations.Register();
         using (var intro = new StartupSplash()) intro.ShowDialog();
         using var windows = new AnalysisWindows();

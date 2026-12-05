@@ -143,5 +143,26 @@ jobs:
           path: artifacts/unsignalized-screen
           if-no-files-found: ignore
 
+      - name: 회전교차로 화면 검증
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/roundabout-screen'
+          $process = Start-Process -FilePath $app -ArgumentList '--check-roundabout', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            $process.Kill()
+            throw '회전교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
+          }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 회전교차로 검증 로그와 화면
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roundabout-screen
+          path: artifacts/roundabout-screen
+          if-no-files-found: ignore
+
       - name: 수치·파일 왕복 검증
         run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release

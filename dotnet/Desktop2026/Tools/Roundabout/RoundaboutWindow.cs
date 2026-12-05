@@ -3,10 +3,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class RoundaboutWindow : Form, IAnalysisDocument
+internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
+    string? IAnalysisDocument.DocumentName => name.Text.Trim();
     private readonly DocumentEdits edits = new();
 
     private static readonly string[] BypassTypes = ["없음", "양보형", "비양보형"];
@@ -26,7 +27,16 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
     private readonly TextBox phf = new() { Width = 52 };
     private readonly TextBox equivalent = new() { Width = 52 };
     private readonly TextBox period = new() { Width = 52 };
-    private readonly Label summary = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(8) };
+    private readonly SurveyDateEditor surveyDate = new();
+    private readonly ComboBox surveyTime = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 5, MaxDropDownItems = 8 };
+    private readonly Panel summary = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(8) };
+    private DateTime analyzedAt;
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
+        RoundaboutAnalysisSheet.Build(evaluatedInput!, evaluated!, analyzedAt);
+
+    private RoundaboutInput? evaluatedInput;
+    private RoundaboutResult? evaluated;
+    private readonly List<(int Approach, RoundaboutLaneResult? Lane)> resultRows = [];
     private readonly ToolStripStatusLabel status = new();
     private string? path;
 
@@ -56,7 +66,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
             lanes.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = $"접근로 {destination} 진출" });
         traffic.Columns.RemoveAt(4);
         traffic.Columns.Insert(4, new DataGridViewCheckBoxColumn { HeaderText = "우회로 경유" });
-        geometry.AllowUserToAddRows = geometry.AllowUserToDeleteRows = true;
+        geometry.AllowUserToAddRows = geometry.AllowUserToDeleteRows = false;
         traffic.AllowUserToAddRows = traffic.AllowUserToDeleteRows = true;
         geometry.RowHeadersVisible = traffic.RowHeadersVisible = true;
         geometry.DefaultValuesNeeded += (_, e) =>
@@ -70,28 +80,36 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
             e.Row.Cells[SplitterIslandColumn].Value = true;
         };
         output.ReadOnly = true;
+        CalculationDialog.Bind(output, (row, column) =>
+        {
+            if (evaluatedInput is { } input && evaluated is { } result && row < resultRows.Count)
+            {
+                var (approach, lane) = resultRows[row];
+                if (result.Approaches[approach].Lanes.Count > 0)
+                    CalculationDialog.Show(this, Explain(input, result, approach, lane, column));
+            }
+        });
         output.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
         output.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-        var options = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
-        void Add(string caption, Control box)
-        {
-            box.AccessibleName = caption;
-            options.Controls.Add(new Label { Text = caption, AutoSize = true, Margin = new Padding(6, 7, 1, 4) });
-            options.Controls.Add(box);
-        }
-        Add("교차로명", name);
-        Add("유형", kind);
-        Add("회전차로 수 (기록)", circulation);
-        Add("내접원 (m)", diameter);
-        Add("PHF", phf);
-        Add("중차량 환산계수", equivalent);
-        Add("분석기간 (시간)", period);
+        surveyTime.Items.Add("");
+        for (var hour = 0; hour < 24; hour++) surveyTime.Items.Add($"{hour:00}:00");
+        (string Label, Control Input)[] fields = [
+            ("교차로명", name), ("유형", kind), ("조사일자", surveyDate), ("조사시간대", surveyTime),
+            ("회전차로 수 (기록)", circulation), ("내접원 (m)", diameter),
+            ("PHF", phf), ("중차량 환산계수", equivalent), ("분석기간 (시간)", period),
+        ];
+        var options = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(5) };
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        for (var i = 0; i < fields.Length; i++)
+            options.Controls.Add(new ReferenceField(fields[i].Label, fields[i].Input, i), i % 2, i / 2);
+
         var plan = new RoundaboutPlan(PlanLegs,
             () => circulation.SelectedIndex == 0 ? (kind.SelectedIndex == 2 ? 2 : 1) : circulation.SelectedIndex,
             () => kind.SelectedIndex == 0,
             () => geometry.CurrentRow is { IsNewRow: false } row ? row.Index : null)
         {
-            Dock = DockStyle.Top, Height = 320, AccessibleName = "회전교차로 평면도. 접근로를 누르면 도로 조건, 차로를 누르면 차로별 허용 이동으로 이동합니다.",
+            Dock = DockStyle.Fill, AccessibleName = "회전교차로 평면도. 접근로를 누르면 도로 조건, 차로를 누르면 차로별 허용 이동으로 이동합니다.",
         };
         plan.SelectedLane = (approach, lane) => lanes.CurrentRow?.Tag is (DataGridViewRow row, int index) &&
             row.Index == approach && index == lane;
@@ -101,17 +119,19 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
             geometry.CurrentCell = geometry.Rows[index].Cells[1];
             geometry.Focus();
         };
-        plan.LaneSelected += (approach, lane) =>
-        {
-            // Opening the tab refills the lane rows from the current input; then select the clicked lane.
-            if (!geometry.EndEdit()) return;
-            tabs.SelectedIndex = 2;
-            var row = lanes.Rows.Cast<DataGridViewRow>().FirstOrDefault(candidate =>
-                candidate.Tag is (DataGridViewRow source, int index) && source.Index == approach && index == lane);
-            if (row is null) return;
-            lanes.CurrentCell = row.Cells[3];
-            lanes.Focus();
-        };
+        plan.LaneSelected += (approach, lane) => Guard(() => OpenLaneMarking(approach, lane));
+        plan.LegMenuRequested += index => ShowPlanMenu(plan, index);
+        Disposed += (_, _) => planMenu.Dispose();
+        var columns = new TableLayoutPanel { ColumnCount = 2, Dock = DockStyle.Fill, Margin = Padding.Empty };
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
+        var right = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        geometry.Dock = DockStyle.Top;
+        geometry.Height = 290;
+        right.Controls.Add(geometry);
+        right.Controls.Add(options);
+        columns.Controls.Add(plan, 0, 0);
+        columns.Controls.Add(right, 1, 0);
         lanes.CellValueChanged += (_, _) => plan.Invalidate();
         geometry.CurrentCellChanged += (_, _) => plan.Invalidate();
         geometry.CellValueChanged += (_, _) => plan.Invalidate();
@@ -120,7 +140,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         kind.SelectedIndexChanged += (_, _) => plan.Invalidate();
         circulation.SelectedIndexChanged += (_, _) => plan.Invalidate();
         tabs.TabPages.AddRange([
-            new("도로 조건") { Controls = { geometry, plan, options } },
+            new("도로 조건") { Controls = { columns } },
             new("기종점 교통량") { Controls = { traffic } },
             new("차로별 허용 이동") { Controls = { lanes } },
             new("분석 결과") { Controls = { output, summary } },
@@ -130,26 +150,37 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
             if (e.TabPageIndex == 2) Guard(() => FillLaneRows(ReadInput()));
         };
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var run = new ToolStripButton("분석 실행");
+        var run = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
         run.Click += (_, _) => Guard(() => Run());
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         void Button(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
-        Button("새 분석", () => LoadInput(RoundaboutExamples.Blank()));
+        Button("새 분석", () => LoadInput(NewInput()));
         Button("파일 열기", () => Open());
         Button("저장", Save);
-        Button(Program.ConvertKhcsCommand, ExportKhcs);
-        toolbar.Items.Add(run);
+        Button("다른 이름으로 저장", () => Save(true));
+        toolbar.Items.Add(new ToolStripSeparator());
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         examples.DropDownItems.Add("예제 1", null, (_, _) => Guard(() => { LoadInput(RoundaboutExamples.Load(1)); Run(); }));
         examples.DropDownItems.Add("예제 2", null, (_, _) => Guard(() => { LoadInput(RoundaboutExamples.Load(2)); Run(); }));
         toolbar.Items.Add(examples);
+        toolbar.Items.Add(run);
+        Button(Program.ConvertKhcsCommand, ExportKhcs);
+        var batch = new ToolStripButton("일괄 분석")
+        {
+            Name = WorkspaceWindow.GenericSheetBefore,
+            Overflow = ToolStripItemOverflow.Never,
+            ToolTipText = "폴더 안의 회전교차로 파일을 분석해 Excel 요약표와 분석지를 만듭니다.",
+        };
+        batch.Click += (_, _) => Guard(RunBatch);
+        toolbar.Items.Add(batch);
         var strip = new StatusStrip { ShowItemToolTips = true };
         strip.Items.Add(status);
         Controls.Add(tabs);
         Controls.Add(toolbar);
         Controls.Add(strip);
-        edits.Attach(this, () => Guard(Save), geometry, lanes, traffic, name, kind, circulation, diameter, phf, equivalent, period);
-        LoadInput(RoundaboutExamples.Blank());
+        edits.Attach(this, () => Guard(Save), geometry, lanes, traffic, name, kind, circulation, diameter, phf, equivalent, period, surveyTime);
+        surveyDate.TextChanged += (_, _) => edits.MarkChanged();
+        LoadInput(NewInput());
         if (requested is not null) Open(requested);
     }
 
@@ -162,12 +193,17 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         return grid;
     }
 
-    private void LoadInput(RoundaboutInput input, string? source = null)
+    private static RoundaboutInput NewInput() => RoundaboutExamples.Blank() with { SurveyDate = DateOnly.FromDateTime(DateTime.Today) };
+
+    private void LoadInput(RoundaboutInput input, string? source = null, bool preserveUndo = false)
     {
         if (!Enum.IsDefined(input.Form) || input.CirculatingLanes is < 1 or > 2 || input.Approaches.Any(approach =>
                 !Enum.IsDefined(approach.Bypass) || !Enum.IsDefined(approach.Operation)))
             throw new InvalidDataException("회전교차로 유형, 회전차로 수, 우회로와 접근로 운영 방식을 확인하세요.");
+        if (!preserveUndo) removedLegs.Clear();
         path = source;
+        surveyDate.SetDate(input.SurveyDate);
+        surveyTime.Text = input.SurveyTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
         circulation.SelectedIndex = input.CirculatingLanes ?? 0;
         name.Text = input.Name;
         kind.SelectedIndex = (int)input.Form;
@@ -183,7 +219,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
             var index = geometry.Rows.Add(approach.Name, approach.EntryLanes, approach.ConflictLanes, approach.Pedestrians,
                 BypassTypes[(int)approach.Bypass], Operations[(int)approach.Operation], approach.FromName, approach.ToName,
                 approach.ApproachWidth, approach.HasSplitterIsland);
-            geometry.Rows[index].HeaderCell.Value = (i + 1).ToString(CultureInfo.CurrentCulture);
+            geometry.Rows[index].HeaderCell.Value = RoundaboutPlan.DirectionLabel(i, input.Approaches.Count);
             var flow = approach.Movements.ToDictionary(move => (move.Destination, move.Bypass));
             for (var j = 0; j < input.Approaches.Count; j++)
             {
@@ -199,7 +235,10 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         }
         FillLaneRows(input);
         output.Rows.Clear();
-        summary.Text = "";
+        foreach (Control control in summary.Controls.Cast<Control>().ToArray()) control.Dispose();
+        evaluated = null;
+        evaluatedInput = null;
+        resultRows.Clear();
         AnalysisPresentation.Clear(this);
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "북쪽부터 시계 방향으로 접근로를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
@@ -230,9 +269,22 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         if (flows.Any(flow => flow.From > road.Length))
             throw new InvalidDataException("교통량 표에서 삭제된 접근로를 참조합니다. 출발 접근로 번호를 확인하세요.");
         var laneRows = lanes.Rows.Cast<DataGridViewRow>().ToLookup(row => ((DataGridViewRow, int))row.Tag!);
+        DateOnly? day = null;
+        TimeOnly? time = null;
+        if (!string.IsNullOrWhiteSpace(surveyDate.Text))
+        {
+            if (!surveyDate.TryGetDate(out var entered)) throw new InvalidDataException("조사일자를 YYYY-MM-DD 형식으로 입력하세요.");
+            day = entered;
+        }
+        if (!string.IsNullOrWhiteSpace(surveyTime.Text))
+        {
+            if (!TimeOnly.TryParseExact(surveyTime.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entered))
+                throw new InvalidDataException("조사시간대를 HH:mm 형식으로 입력하세요.");
+            time = entered;
+        }
         return new()
         {
-            Name = name.Text, Form = (RoundaboutForm)kind.SelectedIndex,
+            SurveyDate = day, SurveyTime = time, Name = name.Text, Form = (RoundaboutForm)kind.SelectedIndex,
             CirculatingLanes = circulation.SelectedIndex > 0 ? circulation.SelectedIndex : null,
             Diameter = Number(diameter.Text, "내접원"), PeakHourFactor = Number(phf.Text, "PHF"),
             HeavyEquivalent = Number(equivalent.Text, "중차량 환산계수"), Period = Number(period.Text, "분석기간"),
@@ -284,7 +336,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
                     .Where(destination => destination != i && 4 + destination < saved.Cells.Count && saved.Cells[4 + destination].Value is true).ToArray())
                 : fallback).ToArray();
             var exit = kind.SelectedIndex == 2 && entry == 2 ? 2 : 1;
-            return new RoundaboutPlan.Leg(string.IsNullOrWhiteSpace(name) ? $"접근로 {i + 1}" : name!,
+            return new RoundaboutPlan.Leg(RoundaboutPlan.DirectionLabel(i, road.Length),
                 operation == RoundaboutApproachOperation.ExitOnly ? 0 : entry,
                 operation == RoundaboutApproachOperation.EntryOnly ? 0 : exit,
                 bypass, row.Cells[SplitterIslandColumn].Value is true, lanesOf);
@@ -319,32 +371,45 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
     {
         var input = ReadInput();
         var result = RoundaboutAnalysis.Calculate(input);
-        static string Show(double number) => (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1");
-        static string? ShowConflict(double? number) => number is double value ? Show(value) : null;
-        const string basis = "2026 도로용량편람";
-        summary.Text = $"{basis}  ·  교차로 교통량 {Show(result.Volume)}대/시    평균제어지체 {Show(result.Delay)}초/대    서비스수준 {result.Los}    최대 포화도 {result.MaximumSaturation:N3}";
-        AnalysisPresentation.Publish(this, basis, ("교차로 교통량 (대/시)", Show(result.Volume)), ("평균제어지체 (초/대)", Show(result.Delay)),
-            ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N3")));
-        output.Columns[3].HeaderText = "용량 산정 상충교통류율 (pcph)";
-        output.Columns[9].Visible = false;
+        evaluatedInput = input;
+        evaluated = result;
+        analyzedAt = DateTime.Now;
+        foreach (Control control in summary.Controls.Cast<Control>().ToArray()) control.Dispose();
+        (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
+            ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
+        summary.Controls.Add(new KeyFigures(headline)
+        {
+            OpenCalculation = index => CalculationDialog.Show(this, Explain(input, result, null, null, headline[index].Label)),
+        });
+        AnalysisPresentation.Publish(this, "2026 도로용량편람", headline);
+        output.Columns[3].HeaderText = "제한 전 상충교통류율 (pcph)";
+        output.Columns[9].Visible = true;
+        resultRows.Clear();
         output.Rows.Clear();
         for (var i = 0; i < result.Approaches.Count; i++)
         {
             var approach = result.Approaches[i];
-            var label = string.IsNullOrWhiteSpace(approach.Name) ? $"접근로 {i + 1}" : approach.Name;
+            var label = string.IsNullOrWhiteSpace(approach.Name) ? RoundaboutPlan.DirectionLabel(i, result.Approaches.Count) : $"{RoundaboutPlan.DirectionLabel(i, result.Approaches.Count)} · {approach.Name}";
             if (approach.Lanes.Count == 0)
             {
                 output.Rows.Add(label, "진출 전용", "", "", "", "", "", "—");
+                resultRows.Add((i, null));
                 continue;
             }
-            output.Rows.Add(label, "전체", "", Show(approach.Conflict), "", approach.Saturation.ToString("N3"),
-                Show(approach.Delay), approach.Los, approach.PedestrianFactor.ToString("N3"), ShowConflict(approach.CapacityConflict));
-            void Lane(RoundaboutLaneResult lane, double? conflict = null, double? pedestrianFactor = null, double? capacityConflict = null) =>
-                output.Rows.Add(label, lane.Lane, Show(lane.Vehicles), ShowConflict(conflict),
-                    Show(lane.CapacityVehicles), lane.Saturation.ToString("N3"), Show(lane.Delay), lane.Los,
-                    pedestrianFactor?.ToString("N3"), ShowConflict(capacityConflict));
-            foreach (var lane in approach.Lanes) Lane(lane);
-            if (approach.Bypass is { } bypass) Lane(bypass, approach.BypassConflict, approach.BypassPedestrianFactor, approach.BypassCapacityConflict);
+            output.Rows.Add(label, "전체", "", Show(approach.InitialConflict), "", approach.Saturation.ToString("N3"),
+                Delay(approach.Delay), approach.Los, approach.PedestrianFactor.ToString("N3"), Show(approach.CapacityConflict));
+            resultRows.Add((i, null));
+            void Lane(RoundaboutLaneResult lane, double? conflict, double? pedestrianFactor, double? capacityConflict)
+            {
+                output.Rows.Add(label, lane.Lane, Show(lane.Vehicles), Show(conflict),
+                    Show(lane.CapacityVehicles), lane.Saturation.ToString("N3"), Delay(lane.Delay), lane.Los,
+                    pedestrianFactor?.ToString("N3"), Show(capacityConflict));
+                resultRows.Add((i, lane));
+            }
+            foreach (var lane in approach.Lanes)
+                Lane(lane, approach.InitialConflict, approach.PedestrianFactor, approach.CapacityConflict);
+            if (approach.Bypass is { } bypass)
+                Lane(bypass, approach.InitialBypassConflict, approach.BypassPedestrianFactor, approach.BypassCapacityConflict);
         }
         tabs.SelectedIndex = 3;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
@@ -360,12 +425,25 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         RecentFiles.Add(file);
     });
 
-    private void Save()
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        var destination = path;
+        if (keyData != Keys.F5) return base.ProcessCmdKey(ref msg, keyData);
+        Guard(Run);
+        return true;
+    }
+
+    private void Save() => Save(false);
+
+    private void Save(bool forcePrompt)
+    {
+        var destination = forcePrompt ? null : path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog
+            {
+                Filter = Program.SaveProjectFilter, DefaultExt = "khcm26",
+                FileName = string.Concat(name.Text.Trim().Split(Path.GetInvalidFileNameChars())),
+            };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
@@ -379,6 +457,10 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
     private void ExportKhcs()
     {
         var input = ReadInput();
+        if ((input.SurveyDate.HasValue || input.SurveyTime.HasValue) && AppMessage.Show(this,
+                "KHCS 파일에 조사일자와 조사시간대를 저장할 수 없습니다. 이 항목을 제외하고 변환할까요?",
+                Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
         if (Program.ExportKhcs(this, path, destination => RoundaboutFiles.WriteOfficial(destination, input)))
         {
             var notice = RoundaboutFiles.KhcsNameNotice(input);

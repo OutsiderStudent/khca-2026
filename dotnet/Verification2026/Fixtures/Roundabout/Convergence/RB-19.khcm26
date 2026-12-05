@@ -1,0 +1,328 @@
+{
+  "standardEdition": 2026,
+  "version": 1,
+  "facility": "roundabout",
+  "input": {
+    "name": "RB-19",
+    "form": "TwoLanes",
+    "diameter": 47,
+    "circulatingLanes": null,
+    "peakHourFactor": 0.85,
+    "heavyEquivalent": 1.8,
+    "period": 0.25,
+    "approaches": [
+      {
+        "name": "AP1",
+        "entryLanes": 2,
+        "conflictLanes": 2,
+        "pedestrians": 0,
+        "bypass": "None",
+        "movements": [
+          {
+            "destination": 0,
+            "passenger": 10,
+            "heavy": 2,
+            "bypass": false
+          },
+          {
+            "destination": 1,
+            "passenger": 144,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 2,
+            "passenger": 209,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 3,
+            "passenger": 216,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 4,
+            "passenger": 223,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 5,
+            "passenger": 199,
+            "heavy": 20,
+            "bypass": false
+          }
+        ],
+        "operation": "Both",
+        "fromName": "",
+        "toName": "",
+        "approachWidth": 3.5,
+        "hasSplitterIsland": true,
+        "lanes": null
+      },
+      {
+        "name": "AP2",
+        "entryLanes": 2,
+        "conflictLanes": 2,
+        "pedestrians": 400,
+        "bypass": "None",
+        "movements": [
+          {
+            "destination": 0,
+            "passenger": 206,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 1,
+            "passenger": 10,
+            "heavy": 2,
+            "bypass": false
+          },
+          {
+            "destination": 2,
+            "passenger": 162,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 3,
+            "passenger": 196,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 4,
+            "passenger": 203,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 5,
+            "passenger": 210,
+            "heavy": 20,
+            "bypass": false
+          }
+        ],
+        "operation": "Both",
+        "fromName": "",
+        "toName": "",
+        "approachWidth": 3.5,
+        "hasSplitterIsland": true,
+        "lanes": null
+      },
+      {
+        "name": "AP3",
+        "entryLanes": 2,
+        "conflictLanes": 2,
+        "pedestrians": 400,
+        "bypass": "Yield",
+        "movements": [
+          {
+            "destination": 0,
+            "passenger": 217,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 1,
+            "passenger": 224,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 2,
+            "passenger": 10,
+            "heavy": 2,
+            "bypass": false
+          },
+          {
+            "destination": 3,
+            "passenger": 149,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 4,
+            "passenger": 214,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 5,
+            "passenger": 221,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 1,
+            "passenger": 83,
+            "heavy": 10,
+            "bypass": true
+          }
+        ],
+        "operation": "Both",
+        "fromName": "",
+        "toName": "",
+        "approachWidth": 3.5,
+        "hasSplitterIsland": true,
+        "lanes": null
+      },
+      {
+        "name": "AP4",
+        "entryLanes": 2,
+        "conflictLanes": 2,
+        "pedestrians": 0,
+        "bypass": "None",
+        "movements": [
+          {
+            "destination": 0,
+            "passenger": 197,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 1,
+            "passenger": 204,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 2,
+            "passenger": 211,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 3,
+            "passenger": 10,
+            "heavy": 2,
+            "bypass": false
+          },
+          {
+            "destination": 4,
+            "passenger": 167,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 5,
+            "passenger": 201,
+            "heavy": 20,
+            "bypass": false
+          }
+        ],
+        "operation": "Both",
+        "fromName": "",
+        "toName": "",
+        "approachWidth": 3.5,
+        "hasSplitterIsland": true,
+        "lanes": null
+      },
+      {
+        "name": "AP5",
+        "entryLanes": 2,
+        "conflictLanes": 2,
+        "pedestrians": 0,
+        "bypass": "None",
+        "movements": [
+          {
+            "destination": 0,
+            "passenger": 208,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 1,
+            "passenger": 215,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 2,
+            "passenger": 222,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 3,
+            "passenger": 198,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 4,
+            "passenger": 10,
+            "heavy": 2,
+            "bypass": false
+          },
+          {
+            "destination": 5,
+            "passenger": 154,
+            "heavy": 20,
+            "bypass": false
+          }
+        ],
+        "operation": "Both",
+        "fromName": "",
+        "toName": "",
+        "approachWidth": 3.5,
+        "hasSplitterIsland": true,
+        "lanes": null
+      },
+      {
+        "name": "AP6",
+        "entryLanes": 2,
+        "conflictLanes": 2,
+        "pedestrians": 0,
+        "bypass": "None",
+        "movements": [
+          {
+            "destination": 0,
+            "passenger": 161,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 1,
+            "passenger": 195,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 2,
+            "passenger": 202,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 3,
+            "passenger": 209,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 4,
+            "passenger": 216,
+            "heavy": 20,
+            "bypass": false
+          },
+          {
+            "destination": 5,
+            "passenger": 10,
+            "heavy": 2,
+            "bypass": false
+          }
+        ],
+        "operation": "Both",
+        "fromName": "",
+        "toName": "",
+        "approachWidth": 3.5,
+        "hasSplitterIsland": true,
+        "lanes": null
+      }
+    ]
+  }
+}

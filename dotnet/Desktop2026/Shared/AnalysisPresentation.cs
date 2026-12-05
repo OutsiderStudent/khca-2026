@@ -35,9 +35,11 @@ internal sealed class AnalysisPresentation
         state.Grade = grade;
         state.Basis = basis;
         state.Metrics = metrics;
+        if (basis is not null) state.ResultVersion++;
         (form.Parent?.FindForm() as WorkspaceWindow)?.PresentationChanged(form);
     }
 
+    internal int ResultVersion { get; private set; }
     internal string? Grade { get; private set; }
     internal string? Basis { get; private set; }
     internal (string Label, string Value)[] Metrics { get; private set; } = [];

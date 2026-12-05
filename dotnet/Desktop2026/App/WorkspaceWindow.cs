@@ -1179,20 +1179,22 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Available && (item.Text ?? "").Contains("분석지")) ??
         toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Available && (item.Text ?? "").Contains("CSV"));
 
-    // Tools without a sheet of their own get "분석지 내보내기" built from the window (GenericAnalysisSheet) in place of
-    // 결과 CSV; while the tool had a CSV button, the sheet follows its enabled state.
+    // Replace the legacy CSV action with a report built after running the tool's normal calculation.
+    internal const string GenericSheetBefore = "GenericSheetBefore";
+
     private void AddGenericSheet(Form analysis, ToolStrip toolbar)
     {
         if (toolbar.Items.Cast<ToolStripItem>().Any(item => (item.Text ?? "").Contains("분석지"))) return;
         var csv = toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item is ToolStripButton && (item.Text ?? "").Contains("CSV"));
-        var sheet = new ToolStripButton("분석지 내보내기") { ToolTipText = "분석지 내보내기 (Excel·PDF)" };
+        var run = FindAnalysisCommand(toolbar);
+        var sheet = new ToolStripButton("분석지 내보내기") { ToolTipText = "현재 입력을 분석하고 분석지를 저장합니다 (Excel·PDF)." };
+        sheet.Enabled = run?.Enabled == true;
+        if (run is not null) run.EnabledChanged += (_, _) => sheet.Enabled = run.Enabled;
         sheet.Click += (_, _) =>
         {
             try
             {
-                var built = analysis is IAnalysisSheetSource source
-                    ? source.BuildAnalysisSheet()
-                    : GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
+                if (AnalyzeForExport(analysis) is not { } built) return;
                 if (AnalysisSheetExport.Save(this, built, TabTitle(analysis)) is { } written && chrome[analysis].Status is { } status &&
                     status.Items.Count > 0)
                     status.Items[0].Text = $"분석지 저장 완료 · {Path.GetFileName(written)}";
@@ -1205,11 +1207,32 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         if (csv is not null)
         {
             toolbar.Items.Insert(toolbar.Items.IndexOf(csv), sheet);
-            sheet.Enabled = csv.Enabled;
-            csv.EnabledChanged += (_, _) => sheet.Enabled = csv.Enabled;
             csv.Available = false;
         }
+        else if (toolbar.Items.IndexOfKey(GenericSheetBefore) is var position && position >= 0)
+            toolbar.Items.Insert(position, sheet);
         else toolbar.Items.Add(sheet);
+    }
+
+    private static ToolStripItem? FindAnalysisCommand(ToolStrip toolbar) => toolbar.Items.Cast<ToolStripItem>()
+        .FirstOrDefault(item => item.Available && item.Text == "분석 실행");
+
+    internal AnalysisSheet? AnalyzeForExport(Form analysis)
+    {
+        if (chrome[analysis].Toolbar is not { } toolbar || FindAnalysisCommand(toolbar) is not { Enabled: true } run)
+            return null;
+
+        var version = AnalysisPresentation.Get(analysis)?.ResultVersion ?? 0;
+        if (!AppMessage.RunForAnalysisSheet(analysis, () =>
+            {
+                run.PerformClick();
+                return AnalysisPresentation.Get(analysis) is { Basis: not null } result && result.ResultVersion != version;
+            }))
+            return null;
+
+        return analysis is IAnalysisSheetSource source
+            ? source.BuildAnalysisSheet()
+            : GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
     }
 
     private void UpdateActiveSidebar(object? sender, EventArgs e) => UpdateSidebar();

@@ -1,0 +1,35 @@
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal static class RoundaboutBatch
+{
+    internal static IReadOnlyList<string> Files(string folder) => AnalysisBatch.Files(folder, RoundaboutFiles.IsRoundabout);
+
+    internal static (IReadOnlyList<AnalysisBatch.Item<RoundaboutInput, RoundaboutResult>> Items, string Output) Run(
+        string folder, IReadOnlyList<string> files, Action<int, int, string>? progress = null) =>
+        AnalysisBatch.Run(folder, files, RoundaboutFiles.Read, RoundaboutAnalysis.Calculate,
+            (input, result) => RoundaboutAnalysisSheet.Build(input, result, DateTime.Now), Summary, progress: progress);
+
+    private static AnalysisSheet Summary(string folder,
+        IReadOnlyList<AnalysisBatch.Item<RoundaboutInput, RoundaboutResult>> items)
+    {
+        List<IReadOnlyList<SheetCell>> rows =
+        [
+            ["파일", "교차로", "회전교차로 유형", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "비고"],
+        ];
+        foreach (var item in items)
+        {
+            var file = Path.GetFileName(item.File);
+            if (item.Result is not { } result || item.Input is not { } input)
+            {
+                rows.Add([file, "", "", new(null), new(null), "", item.Error ?? "분석 실패"]);
+                continue;
+            }
+            var type = input.Form switch { RoundaboutForm.Mini => "소형", RoundaboutForm.OneLane => "1차로형", _ => "2차로형" };
+            rows.Add([file, input.Name, type, new(result.Volume, Format: "0"), new(result.Delay, Format: "0.00"),
+                RoundaboutAnalysis.LosText(result), result.Converged ? "" : "반복 미수렴"]);
+        }
+        return new("회전교차로 일괄 분석 요약", $"2026 도로용량편람 제11장 · {folder}", [new SheetTable(rows, 1)]);
+    }
+}
