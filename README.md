@@ -2,6 +2,10 @@
 
 설계·디자인·검토는 Claude가 맡고, Codex는 Claude의 지시를 구현하고 검증 화면을 기록합니다.
 
+## 회전교차로 최신 재검토
+
+[세그먼트·우회로·결과 카드 재검토 캡처](roundabout-layout-v2-final/README.md)
+
 ## 회전교차로 화면 2차 개선
 
 [체크포인트별 Windows 캡처](roundabout-layout-v2/README.md)
