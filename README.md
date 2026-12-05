@@ -4,6 +4,17 @@
 
 [v0.1.0-beta.47 릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.47)
 
+## Windows 바탕화면에서 직접 캡처
+
+Windows Server 2025 CI에서 실행 중인 창의 픽셀을 캡처했습니다. 1024×720px, 100% 배율(96 DPI)입니다. [캡처 실행 로그](https://github.com/OutsiderStudent/khca-2026/actions/runs/47514327183)
+
+| 회전교차로 편람 예제 | 도면·기본 정보 | 도로 조건·교통량 | 분석 결과·서비스수준 도면 |
+|---|---|---|---|
+| 예제 1 · 네갈래 1차로형 | [PNG](v0.1.0-beta.47/windows-desktop/example-1-input.png) | [PNG](v0.1.0-beta.47/windows-desktop/example-1-traffic.png) | [PNG](v0.1.0-beta.47/windows-desktop/example-1-result.png) |
+| 예제 2 · 네갈래 2차로형 | [PNG](v0.1.0-beta.47/windows-desktop/example-2-input.png) | [PNG](v0.1.0-beta.47/windows-desktop/example-2-traffic.png) | [PNG](v0.1.0-beta.47/windows-desktop/example-2-result.png) |
+
+## 이전 비트맵 렌더링 자료
+
 | 회전교차로 편람 예제 | 입력 · 1024px | 입력 · 넓은 배치 | 분석 결과 |
 |---|---|---|---|
 | 예제 1 · 네갈래 1차로형 | [PNG](v0.1.0-beta.47/roundabout-input-1-1024.png) | [PNG](v0.1.0-beta.47/roundabout-input-1-wide-document.png) | [PNG](v0.1.0-beta.47/roundabout-1.png) |
