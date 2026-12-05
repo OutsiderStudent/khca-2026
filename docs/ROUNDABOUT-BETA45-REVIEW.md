@@ -20,6 +20,8 @@
 
 ## Excel 인쇄 설정
 
-KHCS Excel의 A4 가로·가로 한 쪽 맞춤 설정과 기본 행 높이 15pt를 회전교차로 Excel에 적용했다. KHCA 전용 PDF의 쪽 나누기는 Excel과 별도로 유지한다. 정수 헤더에는 정수 서식, 천 단위 이상 정수에는 그룹 서식을 적용한다. Microsoft Excel 실기 확인은 남아 있다.
+KHCS Excel의 A4 가로·가로 한 쪽 맞춤 설정과 기본 행 높이 15pt를 회전교차로 Excel에 적용했다. KHCA 전용 PDF의 쪽 나누기는 Excel과 별도로 유지한다. 정수 헤더에는 정수 서식, 천 단위 이상 정수에는 그룹 서식을 적용했다. RB-22의 숫자 셀 세 곳은 계산값이 천 단위 경계를 넘어 두 파일의 표시 형식이 달라진다.
+
+같은 Linux LibreOffice에서 확인한 수정본과 KHCS Excel의 인쇄 쪽 수는 RB-01 4쪽/3쪽, RB-19 5쪽/4쪽, 편람 예제 1 4쪽/3쪽, 예제 2 5쪽/3쪽이다. Microsoft Excel의 인쇄 결과와 셀 잘림은 미검증이다. Windows Server 2025 CI(DPI 96)의 KHCA 전용 PDF는 예제 1 5쪽, 예제 2 6쪽으로 첨부 KHCS 전용 PDF의 쪽 수와 일치한다. [Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47498411627)
 
 시험용 beta.45 배포와 회전교차로 실무 승인 여부는 각각 기록한다.
