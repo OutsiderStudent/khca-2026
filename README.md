@@ -1,5 +1,9 @@
 # KHCA 2026 배포 검토 화면
 
+## beta.49 회전교차로 입력·도면 (PR #85)
+
+[Windows 직접 캡처와 신호·비신호 화면 대조](beta49-roundabout-parity/README.md)
+
 ## beta.49 툴바 넘침 (PR #84)
 
 [Windows 직접 캡처 및 변경 전후 비교](beta49-toolbar-overflow/README.md)
