@@ -1190,6 +1190,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         var run = FindAnalysisCommand(toolbar);
         var sheet = new ToolStripButton("분석지 내보내기") { ToolTipText = "현재 입력을 분석하고 분석지를 저장합니다 (Excel·PDF)." };
         sheet.Enabled = run?.Enabled == true;
+        if (csv?.Name == KeepResultCsv) sheet.Overflow = ToolStripItemOverflow.Never;
         if (run is not null) run.EnabledChanged += (_, _) => sheet.Enabled = run.Enabled;
         sheet.Click += (_, _) =>
         {
