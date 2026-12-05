@@ -5,6 +5,17 @@ namespace Khcm.Desktop;
 
 internal static class RoundaboutAnalysisSheet
 {
+    internal const string KhcsOperationNotice =
+        "진입·진출 전용은 허용 이동만 반영합니다. KHCS v1.0과 적용 범위가 다를 수 있습니다(RB-22: KHCA B, KHCS D).";
+
+    internal static string IterationPassNotice(RoundaboutResult result)
+    {
+        var whole = result.HandbookWholeCapacityPass is { } pass ? $"{pass}회" :
+            result.Iterations == 1 && result.Converged ? "반복 불필요" : "미충족";
+        var end = result.Converged ? $"잔차 종료: {result.Iterations}회" : $"반복 상한: {result.Iterations}회";
+        return $"편람 3.4.6.4 일의 자리 일치 충족: {whole} / {end}";
+    }
+
     internal static AnalysisSheet Build(RoundaboutInput input, RoundaboutResult result, DateTime analyzedAt)
     {
         const string title = "회전교차로 서비스수준 계산을 위한 분석지";
@@ -195,7 +206,7 @@ internal static class RoundaboutAnalysisSheet
         if (!result.Converged)
             Field("상충교통류율 반복", $"{RoundaboutAnalysis.MaximumPasses}회 미수렴 · 최대 진입량 잔차 " +
                 $"{result.EntryResidual.ToString("N3", CultureInfo.InvariantCulture)} 승용차/시 · 서비스수준은 참고값");
-        Gap();
+        Note(IterationPassNotice(result));
         Section("[참고] 적용 회귀식 · 계수 · 차로별 중차량환산계수");
         Numbers();
         Entries("적용 회귀식 (〈식 11-xx〉)", lane => lane.CapacityEquation);
@@ -228,7 +239,10 @@ internal static class RoundaboutAnalysisSheet
                 Note(FormattableString.Invariant(
                     $"⚠ 접근로 {i + 1}({ApproachName(i)})에서 AP{destination + 1}로 진출하는 교통량은 우회로 {bypassVolume:0.##}대/시, 회전부 {circulatingVolume:0.##}대/시입니다. 두 경로를 각각 분석합니다."));
         }
-        Gap();
+        if (roads.Any(road => road.Operation != RoundaboutApproachOperation.Both))
+            Note(KhcsOperationNotice);
+        else
+            Gap();
         Section("결과");
         rows.Add([new(summary, columns, Header: true)]);
 

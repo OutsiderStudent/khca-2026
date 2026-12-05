@@ -137,16 +137,26 @@ internal static class RoundaboutBetaChecks
     // for any damping weight or starting share in the independent review of 2026-12-05.
     private static void VerifyConvergence(string folder)
     {
-        foreach (var (name, delay) in new[] { ("RB-11", 222.1516), ("RB-19", 354.2357) })
+        foreach (var (name, delay, wholePass, residualPass) in new[] { ("RB-11", 222.1516, 12, 28), ("RB-19", 354.2357, 17, 31) })
         {
             var result = RoundaboutAnalysis.Calculate(RoundaboutFiles.Read(Path.Combine(folder, name + ".khcm26")));
             Check(result.Converged && result.EntryResidual <= RoundaboutAnalysis.EntryResidualTolerance &&
                 result.Iterations <= 40, $"{name} 차로별 진입 반복 수렴 · {result.Iterations}회 · 잔차 {result.EntryResidual:R}");
             Check(Math.Abs(result.Delay - delay) <= .005 && result.Los == "F" && RoundaboutAnalysis.LosText(result) == "F",
                 $"{name} 고정점 평균제어지체 · 자체판 {result.Delay:R}, 기준 {delay}");
+            Check(result.HandbookWholeCapacityPass == wholePass && result.Iterations == residualPass,
+                $"{name} 편람 일의 자리 일치 {result.HandbookWholeCapacityPass}회 · 잔차 종료 {result.Iterations}회");
             Check(!result.Notices.Any(notice => notice.Contains("수렴하지", StringComparison.Ordinal)), $"{name} 미수렴 안내 없음");
         }
         var input = RoundaboutFiles.Read(Path.Combine(folder, "RB-19.khcm26"));
+        var beta = RoundaboutAnalysis.CalculateBetaComparison(input);
+        var ap4 = beta.Approaches[3];
+        Check(beta.Iterations == 60 && !beta.Converged && beta.Los == "F" &&
+            Math.Abs(beta.Delay - 1313.34) <= .01 &&
+            Math.Abs(ap4.Lanes[0].Capacity - 122.60) <= .01 &&
+            Math.Abs(ap4.Lanes[1].Capacity - 225.21) <= .01,
+            $"RB-19 베타 비교 상한 · {beta.Iterations}회 · 지체 {beta.Delay:R} · AP4 용량 {ap4.Lanes[0].Capacity:R}/{ap4.Lanes[1].Capacity:R}");
+        VerifyLaneWidthNotice(input);
         var first = RoundaboutAnalysis.Calculate(input, maximumPasses: 1);
         var limited = RoundaboutAnalysis.Calculate(input, maximumPasses: 2);
         var lanes = limited.Approaches.SelectMany(approach => approach.Lanes);
@@ -162,6 +172,37 @@ internal static class RoundaboutBetaChecks
             Math.Abs(limited.EntryResidual - expectedResidual) <= 1e-9,
             $"RB-19 상한 도달 시 반환 상태의 잔차 표시 · 실제 {limited.EntryResidual:R} · 기대 {expectedResidual:R}");
         Console.WriteLine("제11장 차로별 진입 반복 고정점 · RB-11 222.15 F · RB-19 354.24 F · 상한 도달 잔차 확인");
+    }
+
+    private static void VerifyLaneWidthNotice(RoundaboutInput input)
+    {
+        var approaches = input.Approaches.ToArray();
+        var lanes = (approaches[0].Lanes ?? RoundaboutFiles.DefaultLanes(0, approaches.Length, approaches[0])).ToArray();
+        lanes[0] = lanes[0] with { Width = 3.25 };
+        lanes[1] = lanes[1] with { Width = 3.55 };
+        approaches[0] = approaches[0] with { Lanes = lanes };
+        var fractional = input with { Approaches = approaches };
+
+        var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-width-");
+        try
+        {
+            var project = Path.Combine(scratch.FullName, "width.khcm26");
+            var exchange = Path.Combine(scratch.FullName, "width.khcs");
+            RoundaboutFiles.Write(project, fractional);
+            var saved = RoundaboutFiles.Read(project);
+            RoundaboutFiles.WriteOfficial(exchange, saved);
+            var converted = RoundaboutFiles.Read(exchange);
+            foreach (var value in new[] { saved, converted })
+            {
+                var notice = RoundaboutFiles.KhcsLaneWidthNotice(value);
+                Check(value.Approaches[0].Lanes!.Select(lane => lane.Width).SequenceEqual([3.25, 3.55]) &&
+                    notice?.Contains("AP1 1차로  3.25 → 3.30 m", StringComparison.Ordinal) == true &&
+                    notice.Contains("AP1 2차로  3.55 → 3.60 m", StringComparison.Ordinal),
+                    "KHCS 차로폭 교환 경고와 두 형식의 저장 정밀도 보존");
+            }
+            Check(RoundaboutFiles.KhcsLaneWidthNotice(input) is null, "소수 첫째 자리 차로폭의 경우 변환 경고 없음");
+        }
+        finally { scratch.Delete(true); }
     }
 
     private static void VerifyBetaCorpus(string folder, int expectedCases, string? betaSavedFolder = null)

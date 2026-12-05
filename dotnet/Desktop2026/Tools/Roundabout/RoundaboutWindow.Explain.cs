@@ -20,7 +20,7 @@ internal sealed partial class RoundaboutWindow
                 $"{string.Join(" + ", result.Approaches.Select((a, i) => $"{Show(weights[i])} × {Delay(a.Delay)}"))} / {Show(weights.Sum())}",
                 $"{Delay(result.Delay)} 초/대"));
             steps.Add(new("상충교통류율 반복", "제11장 3.4.6.4",
-                $"{result.Iterations}회 · 최대 진입량 잔차 {result.EntryResidual.ToString("N4", CultureInfo.InvariantCulture)} 승용차/시 " +
+                $"{RoundaboutAnalysisSheet.IterationPassNotice(result)} · 최대 진입량 잔차 {result.EntryResidual.ToString("N4", CultureInfo.InvariantCulture)} 승용차/시 " +
                 $"(허용 {RoundaboutAnalysis.EntryResidualTolerance.ToString("0.###", CultureInfo.InvariantCulture)})",
                 result.Converged ? "수렴" : "미수렴"));
             steps.Add(new("서비스수준", "표 11-4", $"교차로 평균제어지체 {Delay(result.Delay)} 초/대", RoundaboutAnalysis.LosText(result)));
@@ -53,6 +53,8 @@ internal sealed partial class RoundaboutWindow
                 steps.Add(new("서비스수준", "표 11-4", $"지체 {Delay(approach.Delay)} 초/대 · 최대 v/c {Show(approach.Saturation, "N3")}", approach.Los));
             }
         }
+        if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))
+            steps.Add(new("진입·진출 전용 적용 범위", "KHCS 파일 교환", RoundaboutAnalysisSheet.KhcsOperationNotice, "허용 이동 적용"));
         var highlight = steps.FindIndex(step => metric.StartsWith(step.Quantity) || step.Quantity.StartsWith(metric.Split(" (")[0]));
         var subtitle = index is { } i ? $"{RoundaboutPlan.DirectionLabel(i, result.Approaches.Count)} · {lane?.Lane ?? "접근로"}" : input.Name;
         return new("회전교차로 계산 과정", subtitle, steps, highlight);

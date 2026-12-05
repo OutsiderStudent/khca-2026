@@ -93,8 +93,14 @@ internal static class RoundaboutScreenCheck
                     Require(Math.Abs(baseline.Approaches[0].InitialConflict - 676.842105263) < 1e-6 &&
                         Math.Abs(baseline.Approaches[0].CapacityConflict!.Value - 602.3589) < 0.001,
                         "예제 1 제한 전 상충량 및 실제 적용값");
+                var overall = RoundaboutWindow.Explain(input, baseline, null, null, "상충교통류율 반복");
+                Require(overall.Steps.Any(step => step.Quantity == "상충교통류율 반복" &&
+                    step.Substitution.Contains(RoundaboutAnalysisSheet.IterationPassNotice(baseline), StringComparison.Ordinal)),
+                    $"예제 {number} 편람 충족과 잔차 종료 계산 과정 안내");
                 var report = workspace.AnalyzeForExport(junction);
                 Require(report?.Blocks.OfType<SheetResult>().Any() == true, $"예제 {number} 분석지 자동 계산");
+                Require(report!.Blocks.OfType<SheetNote>().Any(note => note.Text == RoundaboutAnalysisSheet.IterationPassNotice(baseline)),
+                    $"예제 {number} 편람 충족과 잔차 종료 분석지 안내");
                 var xlsx = Path.Combine(folder, $"roundabout-example-{number}.xlsx");
                 var pdf = Path.Combine(folder, $"roundabout-example-{number}.pdf");
                 AnalysisSheetExport.Write(report!, xlsx);
@@ -137,6 +143,7 @@ internal static class RoundaboutScreenCheck
                 bitmap.Save(Path.Combine(folder, $"roundabout-{number}.png"));
             }
             CheckSheetWarnings(Require);
+            CheckExchangeNotice(context, folder, Require);
             return 0;
         }
         catch (Exception error)
@@ -187,6 +194,49 @@ internal static class RoundaboutScreenCheck
             warning.Cell.Text.Contains("회전부 42대/시", StringComparison.Ordinal) &&
             split.Blocks.OfType<SheetNote>().Any(note => note.Text == warning.Cell.Text),
             "우회로·회전부 동일 진출의 경고 위치와 PDF 공통 표시");
+    }
+
+    private static void CheckExchangeNotice(AnalysisWindows context, string folder, Action<bool, string> require)
+    {
+        var input = RoundaboutExamples.Load(2);
+        var approaches = input.Approaches.ToArray();
+        var lanes = (approaches[0].Lanes ?? RoundaboutFiles.DefaultLanes(0, approaches.Length, approaches[0])).ToArray();
+        lanes[0] = lanes[0] with { Width = 3.25 };
+        lanes[1] = lanes[1] with { Width = 3.55 };
+        approaches[0] = approaches[0] with { Lanes = lanes, Operation = RoundaboutApproachOperation.EntryOnly };
+        input = input with { Approaches = approaches };
+        var file = Path.Combine(folder, "exchange-notices.khcm26");
+        RoundaboutFiles.Write(file, input);
+        context.ShowRoundabout(file);
+        var workspace = (WorkspaceWindow)context.MainForm!;
+        var junction = (RoundaboutWindow)workspace.ActiveAnalysis!;
+        foreach (var width in new[] { 1024, 1200 })
+        {
+            workspace.Size = new Size(width, 740);
+            Application.DoEvents();
+            var previous = AppMessage.Automatic;
+            string? notice = null;
+            AppMessage.Automatic = (text, _) =>
+            {
+                notice = text;
+                return DialogResult.Cancel;
+            };
+            try { workspace.SnapshotCommand(Program.ConvertKhcsCommand)!.PerformClick(); }
+            finally { AppMessage.Automatic = previous; }
+            require(notice?.Contains("AP1 1차로  3.25 → 3.30 m", StringComparison.Ordinal) == true &&
+                notice.Contains("AP1 2차로  3.55 → 3.60 m", StringComparison.Ordinal),
+                $"{width}px KHCS 변환 확인 대화상자의 차로폭 변경 목록과 취소");
+        }
+
+        var shortcut = typeof(RoundaboutWindow).GetMethod("ProcessCmdKey",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        require(shortcut.Invoke(junction, [default(Message), Keys.F5]) is true, "F5로 회전교차로 분석 실행");
+        var status = DesktopTheme.Descendants(junction).OfType<StatusStrip>()
+            .SelectMany(strip => strip.Items.OfType<ToolStripStatusLabel>());
+        var sheet = ((IAnalysisSheetSource)junction).BuildAnalysisSheet();
+        require(status.Any(label => label.Text.Contains(RoundaboutAnalysisSheet.KhcsOperationNotice, StringComparison.Ordinal)) &&
+            sheet.Blocks.OfType<SheetNote>().Any(note => note.Text == RoundaboutAnalysisSheet.KhcsOperationNotice),
+            "진입·진출 전용의 KHCS 적용 범위 안내와 분석지 주석");
     }
 
     private static void CheckBatch(string folder, Action<bool, string> require)

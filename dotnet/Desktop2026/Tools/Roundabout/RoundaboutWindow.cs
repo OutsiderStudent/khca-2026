@@ -413,6 +413,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         }
         tabs.SelectedIndex = 3;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
+        if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))
+            status.Text += $" · {RoundaboutAnalysisSheet.KhcsOperationNotice}";
         status.ToolTipText = status.Text;
     }
 
@@ -457,8 +459,12 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private void ExportKhcs()
     {
         var input = ReadInput();
-        if ((input.SurveyDate.HasValue || input.SurveyTime.HasValue) && AppMessage.Show(this,
-                "KHCS 파일에 조사일자와 조사시간대를 저장할 수 없습니다. 이 항목을 제외하고 변환할까요?",
+        var warnings = new List<string>();
+        if (input.SurveyDate.HasValue || input.SurveyTime.HasValue)
+            warnings.Add("KHCS 파일에 조사일자와 조사시간대를 저장할 수 없습니다.");
+        if (RoundaboutFiles.KhcsLaneWidthNotice(input) is { } widths) warnings.Add(widths);
+        if (warnings.Count > 0 && AppMessage.Show(this,
+                string.Join("\n\n", warnings) + "\n\nKHCS 파일로 변환할까요?",
                 Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
                 MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
         if (Program.ExportKhcs(this, path, destination => RoundaboutFiles.WriteOfficial(destination, input)))

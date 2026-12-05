@@ -110,6 +110,27 @@ public static class RoundaboutFiles
         return null;
     }
 
+    public static string? KhcsLaneWidthNotice(RoundaboutInput input)
+    {
+        var changes = new List<string>();
+        for (var approach = 0; approach < input.Approaches.Count; approach++)
+        {
+            var lanes = input.Approaches[approach].Lanes;
+            if (lanes is null) continue;
+            for (var lane = 0; lane < lanes.Count; lane++)
+            {
+                var width = lanes[lane].Width;
+                if (!double.IsFinite(width) || width <= 0) continue;
+                var rounded = Math.Round(width, 1, MidpointRounding.AwayFromZero);
+                if (rounded != width)
+                    changes.Add(FormattableString.Invariant($"AP{approach + 1} {lane + 1}차로  {width:R} → {rounded:0.00} m"));
+            }
+        }
+        return changes.Count == 0 ? null :
+            "KHCS에서 다시 저장하면 다음 차로폭이 소수 첫째 자리로 바뀔 수 있습니다. " +
+            "기존 정밀도는 KHCA(.khcm26) 파일에 보존할 수 있습니다.\n" + string.Join("\n", changes);
+    }
+
     public static IReadOnlyList<RoundaboutLane> DefaultLanes(int index, int count, RoundaboutApproach approach)
     {
         if (approach.EntryLanes is < 1 or > 2 || count is < 3 or > 6)
