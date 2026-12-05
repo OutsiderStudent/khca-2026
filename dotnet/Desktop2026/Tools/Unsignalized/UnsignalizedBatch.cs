@@ -23,7 +23,7 @@ internal static class UnsignalizedBatch
             var file = Path.GetFileName(item.File);
             if (item.Result is not { } result || item.Input is not { } input)
             {
-                rows.Add([file, "", "", "", "", "", "", "", "", item.Error ?? "분석 실패"]);
+                rows.Add([file, "", "", "", "", "", "", "", item.Error ?? "분석 실패"]);
                 continue;
             }
             var stop = input.Control == ControlType.TwoWayStop;
