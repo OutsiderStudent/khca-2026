@@ -67,7 +67,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         segments.AllowUserToAddRows = segments.AllowUserToDeleteRows = true;
         signals.RowHeadersVisible = segments.RowHeadersVisible = true;
         resultGrid.ReadOnly = true;
-        resultGrid.VisibleChanged += (_, _) => resultGrid.ShowCellToolTips = resultGrid.Visible;
+        VisibleChanged += (_, _) => resultGrid.ShowCellToolTips = Visible;
         tabs.TabPages.AddRange([
             new("기본 조건") { Controls = { options } },
             new("방향별 교통량") { Controls = { traffic } },

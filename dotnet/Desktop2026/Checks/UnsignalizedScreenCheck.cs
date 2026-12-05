@@ -204,7 +204,8 @@ internal static class UnsignalizedScreenCheck
                 .Single(row => Equals(row.Cells[0].Value, "평균 통행속도")).Cells[1];
             Require(speedCell.ToolTipText == Convert.ToString(speedCell.Value) && speedCell.ToolTipText.Length < 10,
                 "자전거도로 예제 속도 툴팁에 화면과 같은 자릿수 표시");
-            context.ShowUnsignalized();
+            workspace.ShowAnalysis(junction);
+            Application.DoEvents();
             Require(workspace.ActiveAnalysis == junction && !speedCell.DataGridView!.ShowCellToolTips,
                 "비신호교차로로 전환하면 이전 도구 결과 툴팁을 끔");
             messages.Clear();
