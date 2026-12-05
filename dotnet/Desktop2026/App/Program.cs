@@ -104,13 +104,22 @@ internal static class Program
             Application.SetDefaultFont(new Font(family, SystemFonts.MessageBoxFont!.SizeInPoints));
     }
 
-    internal static bool ExportKhcs(IWin32Window owner, string? source, Action<string> write)
+    internal static SaveFileDialog CreateKhcsExportDialog(IWin32Window owner, string? source)
     {
-        using var dialog = new SaveFileDialog
+        var name = source is not null ? Path.GetFileNameWithoutExtension(source) :
+            (owner as IAnalysisDocument)?.DocumentName;
+        var stem = string.Concat((name ?? "").Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
+        if (string.IsNullOrWhiteSpace(stem)) stem = "새 분석";
+        return new SaveFileDialog
         {
             Filter = "2026 KHCS 파일|*.khcs", DefaultExt = "khcs",
-            FileName = source is null ? "" : Path.GetFileNameWithoutExtension(source) + ".khcs",
+            FileName = stem.EndsWith(".khcs", StringComparison.OrdinalIgnoreCase) ? stem : stem + ".khcs",
         };
+    }
+
+    internal static bool ExportKhcs(IWin32Window owner, string? source, Action<string> write)
+    {
+        using var dialog = CreateKhcsExportDialog(owner, source);
         if (dialog.ShowDialog(owner) != DialogResult.OK) return false;
         write(dialog.FileName);
         return true;

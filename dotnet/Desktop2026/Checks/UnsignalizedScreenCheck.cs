@@ -42,6 +42,10 @@ internal static class UnsignalizedScreenCheck
             Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로",
                 "탐색 목록에 비신호교차로 표시");
             Require(!MotionClock.Enabled, "화면 전환 모션 꺼짐");
+            using (var unnamedExport = Program.CreateKhcsExportDialog(junction, source: null))
+                Require(unnamedExport.FileName == "새 분석.khcs" && unnamedExport.DefaultExt == "khcs",
+                    "이름과 프로젝트 파일이 없는 KHCS 저장창의 기본 이름");
+
             var newDate = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<SurveyDateEditor>().Single();
             Require(newDate.TryGetDate(out var today) && today == DateOnly.FromDateTime(DateTime.Today), "새 분석의 조사일자는 오늘 날짜");
 
@@ -54,6 +58,10 @@ internal static class UnsignalizedScreenCheck
                 {
                     examples.DropDownItems[i].PerformClick();
                     Application.DoEvents();
+                    using (var exampleExport = Program.CreateKhcsExportDialog(junction, source: null))
+                        Require(junction is IAnalysisDocument { DocumentName: { Length: > 0 } exampleName } &&
+                            exampleExport.FileName == exampleName + ".khcs",
+                            $"예제 {i + 1} KHCS 저장창의 교차로명 기본 파일명");
                     var expected = Examples[i];
                     var summary = AnalysisPresentation.Get(junction)!;
                     log.WriteLine(string.Join(" · ", summary.Metrics.Select(metric => $"{metric.Label}={metric.Value}")));
