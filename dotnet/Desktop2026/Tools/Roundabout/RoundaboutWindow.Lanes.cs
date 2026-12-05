@@ -94,7 +94,9 @@ internal sealed partial class RoundaboutWindow
                 toggle.Checked = bypass > 0;
                 toggle.Enabled = entry;
                 bypassHints.ShowAlways = true;
-                bypassHints.SetToolTip(toggle, entry ? null : "진출 전용 접근로에는 진입 우회로를 설정할 수 없습니다.");
+                var reason = entry ? null : "진출 전용 접근로에는 진입 우회로를 설정할 수 없습니다.";
+                bypassHints.SetToolTip(toggle, reason);
+                if (toggle.Parent is { } panel) bypassHints.SetToolTip(panel, reason);
                 type.Visible = bypass > 0;
                 type.Enabled = entry;
                 type.SelectedIndex = bypass > 0 ? bypass - 1 : -1;

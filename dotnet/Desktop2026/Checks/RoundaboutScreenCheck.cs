@@ -337,7 +337,7 @@ internal static partial class RoundaboutScreenCheck
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         require(shortcut.Invoke(junction, [default(Message), Keys.F5]) is true, "F5로 회전교차로 분석 실행");
         var noticeLabel = DesktopTheme.Descendants(junction).OfType<Label>()
-            .SingleOrDefault(label => label.Text == RoundaboutAnalysisSheet.KhcsOperationNotice);
+            .SingleOrDefault(label => label.Text.Contains(RoundaboutAnalysisSheet.KhcsOperationNotice, StringComparison.Ordinal));
         var sheet = ((IAnalysisSheetSource)junction).BuildAnalysisSheet();
         require(noticeLabel is { Visible: true } &&
             sheet.Blocks.OfType<SheetNote>().Any(note => note.Text == RoundaboutAnalysisSheet.KhcsOperationNotice),

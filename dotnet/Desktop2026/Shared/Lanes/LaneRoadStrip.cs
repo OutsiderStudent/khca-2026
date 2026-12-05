@@ -123,7 +123,8 @@ internal sealed class LaneRoadStrip : Control
     {
         if (lane < 0 || lane >= lanes.Length) return;
         selected = lane;
-        if (lane < rows.Length && rows[lane] is { Visible: true, DataGridView: { Visible: true } grid } row && grid.CurrentRow != row)
+        if (lane < rows.Length && rows[lane] is { Visible: true, DataGridView: { } grid } row &&
+            (queueColumn >= 0 || grid.Visible) && grid.CurrentRow != row)
             grid.CurrentCell = row.Cells[widthColumn];
         SelectedLaneChanged?.Invoke();
         Invalidate();

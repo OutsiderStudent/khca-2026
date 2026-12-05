@@ -22,6 +22,9 @@ internal static partial class RoundaboutScreenCheck
                     [new((i + 3) % 6, 90, 10), new((i + 5) % 6, 55, 5)])).ToArray(),
             }),
         };
+        using (var fresh = new RoundaboutWindow(context))
+            require(DesktopTheme.Descendants(fresh).OfType<TabControl>().Single(tab =>
+                tab.AccessibleName == "선택 접근로 편집").SelectedIndex == 0, "새 분석은 교차로 세그먼트에서 시작");
         var workspace = (WorkspaceWindow)context.MainForm!;
         var area = Screen.FromControl(workspace).WorkingArea;
         log.WriteLine($"Windows 작업 영역 {area.Size}, DPI {workspace.DeviceDpi}");
