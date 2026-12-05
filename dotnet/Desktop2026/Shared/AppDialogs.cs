@@ -272,7 +272,7 @@ internal static class AppMessage
     {
         if (Automatic is { } answer) return answer(text, MessageBoxButtons.YesNoCancel);
         using var dialog = new MessageDialog(text, caption, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning,
-            MessageBoxDefaultButton.Button3, yes, no);
+            MessageBoxDefaultButton.Button1, yes, no);
         return dialog.ShowDialog(owner);
     }
 

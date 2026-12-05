@@ -7,6 +7,10 @@ internal sealed partial class RoundaboutWindow
     private readonly Stack<(int Index, IReadOnlyList<RoundaboutApproach> Approaches)> removedLegs = new();
     private readonly ContextMenuStrip planMenu = new();
 
+    private RoundaboutBearing BearingAt(int index) => (RoundaboutBearing)geometry.Rows[index].Tag!;
+    private string DirectionAt(int index) => RoundaboutPlan.DirectionLabel(BearingAt(index));
+    private SignalTurn DrawingTurn(int origin, int destination) => RoundaboutPlan.TurnForExit(BearingAt(origin), BearingAt(destination));
+
     private void ShowPlanMenu(Control owner, int? approach, Point location)
     {
         foreach (var item in planMenu.Items.Cast<ToolStripItem>().ToArray()) item.Dispose();
@@ -17,7 +21,9 @@ internal sealed partial class RoundaboutWindow
             item.Click += (_, _) => Guard(action);
             planMenu.Items.Add(item);
         }
-        Add("접근로 추가", count < 6 && removedLegs.Count == 0, AddApproach);
+        if (count < 6 && removedLegs.Count == 0)
+            foreach (var bearing in AvailableBearings())
+                Add($"접근로 추가 · {RoundaboutPlan.DirectionLabel(bearing)}", true, () => AddApproach(bearing));
         Add("접근로 복원", removedLegs.Count > 0, RestoreApproach);
         if (approach is int index && index < count)
         {
@@ -30,51 +36,10 @@ internal sealed partial class RoundaboutWindow
             Add("이 접근로 편집", true, () =>
             {
                 if (!SelectApproach(index)) return;
-                approachTabs.SelectedIndex = RoadTab;
                 roadName.Focus();
             });
         }
         planMenu.Show(owner, location);
-    }
-
-    private Control ApproachCommands(RoundaboutPlan plan, RoundedButton fold)
-    {
-        var panel = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill, TabIndex = 0,
-            Padding = new Padding(0, 3, 0, 0), WrapContents = false,
-        };
-        RoundedButton Add(string label, Action action, string? accessibleName = null)
-        {
-            var button = new RoundedButton { Text = label, AutoSize = true, AccessibleName = accessibleName ?? label,
-                Height = DesktopTheme.Px(this, 28), Margin = new Padding(1, 0, 1, 0) };
-            button.Click += (_, _) => Guard(action);
-            panel.Controls.Add(button);
-            return button;
-        }
-        var add = Add("추가", AddApproach, "접근로 추가");
-        var remove = Add("삭제", () => { if (ApproachIndex is int index) RemoveApproach(index); }, "접근로 삭제");
-        var restore = Add("복원", RestoreApproach, "접근로 복원");
-        Add("◀", () => MoveApproach(-1), "이전 접근로");
-        Add("▶", () => MoveApproach(1), "다음 접근로");
-        void Availability()
-        {
-            add.Enabled = geometry.Rows.Count < 6 && removedLegs.Count == 0;
-            remove.Enabled = geometry.Rows.Count > 3 && ApproachIndex is not null;
-            restore.Enabled = removedLegs.Count > 0;
-        }
-        edits.Changed += Availability;
-        geometry.RowsAdded += (_, _) => Availability();
-        geometry.RowsRemoved += (_, _) => Availability();
-        Availability();
-        plan.LegMenuRequested += (index, location) => ShowPlanMenu(plan, index, location);
-        return new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 33), Controls = { panel, fold } };
-    }
-
-    private void MoveApproach(int offset)
-    {
-        var count = geometry.Rows.Count;
-        if (count > 0) SelectApproach(((ApproachIndex ?? 0) + offset + count) % count);
     }
 
     private void ApplyPlan(RoundaboutInput input, int selected)
@@ -101,19 +66,32 @@ internal sealed partial class RoundaboutWindow
         ApplyPlan(input with { Approaches = approaches }, index);
     }
 
-    private void AddApproach()
+    private IEnumerable<RoundaboutBearing> AvailableBearings() => Enum.GetValues<RoundaboutBearing>()
+        .Where(bearing => !geometry.Rows.Cast<DataGridViewRow>().Any(row => Equals(row.Tag, bearing)))
+        .Where(bearing => geometry.Rows.Count == 3 || (int)bearing is 2 or 4 or 8 or 10);
+
+    private bool CanInsert(RoundaboutBearing bearing)
+    {
+        var following = geometry.Rows.Cast<DataGridViewRow>().FirstOrDefault(row => BearingAt(row.Index) > bearing) ?? geometry.Rows[0];
+        return Equals(following.Cells[4].Value, BypassTypes[0]);
+    }
+
+    private void AddApproach(RoundaboutBearing bearing)
     {
         var input = ReadInput();
         var count = input.Approaches.Count;
-        // Inserting before an approach without a bypass keeps each existing bypass's adjacent exit.
-        var index = input.Approaches.Select((road, i) => (road, i))
-            .Where(item => item.road.Bypass == RoundaboutBypass.None)
-            .Select(item => item.i == 0 ? count : item.i).DefaultIfEmpty(-1).Max();
-        if (index < 0)
-            throw new InvalidDataException("새 접근로가 들어갈 위치에 우회로가 있습니다. 우회로 위치를 조정한 뒤 접근로를 추가하세요.");
-        var approaches = input.Approaches.Select(road => Remap(road, destination => destination >= index ? destination + 1 : destination)).ToList();
+        if (count >= 6 || removedLegs.Count != 0 || !AvailableBearings().Contains(bearing)) return;
+        // KHCS and the chapter engine identify a bypass by the immediately preceding exit.
+        // A new approach cannot split an existing bypass without changing its destination.
+        if (!CanInsert(bearing))
+            throw new InvalidDataException("이 방위에는 기존 우회로가 연결되어 있습니다. 우회로를 해제한 뒤 접근로를 추가하세요.");
+        var index = input.Approaches.TakeWhile(road => road.Bearing!.Value < bearing).Count();
+        var approaches = input.Approaches.Select((road, origin) => Remap(road with
+        {
+            Lanes = road.Lanes ?? RoundaboutFiles.DefaultLanes(origin, count, road),
+        }, destination => destination >= index ? destination + 1 : destination)).ToList();
         approaches.Insert(index, new($"접근로 {count + 1}", 1, input.Form == RoundaboutForm.TwoLanes ? 2 : 1,
-            0, RoundaboutBypass.None, []));
+            0, RoundaboutBypass.None, []) { Bearing = bearing });
         ApplyPlan(input with { Approaches = approaches }, index);
     }
 
@@ -121,6 +99,11 @@ internal sealed partial class RoundaboutWindow
     {
         var input = ReadInput();
         var before = input.Approaches;
+        if (before.Count <= 3 || index < 0 || index >= before.Count) return;
+        if (AppMessage.Show(this,
+            $"{ApproachLabel(index)}의 차로와 이 접근로를 오가는 교통량을 제외합니다. 도면에서 접근로를 복원할 수 있습니다.",
+            "접근로 삭제", MessageBoxButtons.OKCancel, MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
         removedLegs.Push((index, before));
         var approaches = before.Select((road, i) => (road, i)).Where(item => item.i != index)
             .Select(item =>
@@ -176,14 +159,13 @@ internal sealed partial class RoundaboutWindow
         var input = ReadInput();
         var count = input.Approaches.Count;
         tabs.SelectedTab = inputPage;
-        approachTabs.SelectedIndex = LanesTab;
         var rows = LanesFor(approach);
         if (lane >= rows.Length) return;
         laneStrip?.SelectLane(lane);
         if (lanes.Visible) lanes.CurrentCell = rows[lane].Cells[3];
         var exits = Enumerable.Range(0, count).Where(exit => exit != approach).ToArray();
-        SignalTurn Turn(int exit) => RoundaboutPlan.TurnForExit(approach, exit, count);
-        using var dialog = new LaneMarkingDialog(RoundaboutPlan.DirectionLabel(approach, count), rows.Length, lane, batch: false,
+        SignalTurn Turn(int exit) => DrawingTurn(approach, exit);
+        using var dialog = new LaneMarkingDialog(DirectionAt(approach), rows.Length, lane, batch: false,
             [SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn, ..LaneMarkingDialog.StandardChoices],
             index => LaneMarking(approach, rows[index]), (index, marking) =>
             {
