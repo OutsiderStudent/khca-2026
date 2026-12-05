@@ -44,14 +44,14 @@ internal static class RoundaboutScreenCheck
                     surveyTime.Text = "09:15";
                     foreach (var scale in new[] { 1d, 1.25, 1.5 })
                     {
-                        using var font = new Font(junction.Font.FontFamily, junction.Font.Size * (float)scale);
-                        var original = junction.Font;
-                        junction.Font = font;
+                        // Shrink the logical viewport to exercise the space available after DPI scaling.
+                        workspace.Size = new Size((int)Math.Round(width / scale), (int)Math.Round(740 / scale));
                         Application.DoEvents();
                         Require(sketch.RectangleToScreen(sketch.ClientRectangle).Left < surveyDate.PointToScreen(Point.Empty).X,
                             $"{width}px {scale:P0} 모의 배율의 도면 왼쪽 배치");
-                        junction.Font = original;
                     }
+                    workspace.Size = new Size(width, 740);
+                    Application.DoEvents();
                     workspace.SnapshotCommand("저장")!.PerformClick();
                     var saved = RoundaboutFiles.Read(project);
                     Require(saved.SurveyDate == new DateOnly(2026, 12, 5) && saved.SurveyTime == new TimeOnly(9, 15),
