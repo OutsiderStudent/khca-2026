@@ -16,7 +16,7 @@ internal static class RoundaboutAnalysisSheet
         var name = input.Name;
         var timestamp = analyzedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         var subtitle = $"한국도로용량편람 2026 · {Program.ProductName}   ·   {name}   ·   분석 일시 {timestamp}";
-        var summary = $"회전교차로 평균제어지체 {result.Delay.ToString("0.00", CultureInfo.InvariantCulture)} 초/대   ·   서비스수준 (LOS) {result.Los}";
+        var summary = $"회전교차로 평균제어지체 {result.Delay.ToString("0.00", CultureInfo.InvariantCulture)} 초/대   ·   서비스수준 (LOS) {RoundaboutAnalysis.LosText(result)}";
 
         List<IReadOnlyList<SheetCell>> rows = [[new(title)], [new(subtitle)], []];
         var pageStarts = new List<int>();
@@ -182,7 +182,11 @@ internal static class RoundaboutAnalysisSheet
         Numbers();
         Group("서비스수준,\n〈표 11-4〉 참조", [.. EntryRows("진입로", lane => lane.Los, "0"),
             ("우회로", i => Bypass(i, lane => lane.Los), "0"), ("접근로", i => Approach(i, road => road.Los), "0")]);
-        Field("교차로 서비스수준", result.Los);
+        Field("교차로 서비스수준", RoundaboutAnalysis.LosText(result));
+        // Only for an iteration that did not converge, so a converged sheet keeps the KHCS layout.
+        if (!result.Converged)
+            Field("상충교통류율 반복", $"{RoundaboutAnalysis.MaximumPasses}회 미수렴 · 최대 진입량 잔차 " +
+                $"{result.EntryResidual.ToString("N3", CultureInfo.InvariantCulture)} 승용차/시 · 서비스수준은 참고값");
         Gap();
         Section("[참고] 적용 회귀식 · 계수 · 차로별 중차량환산계수");
         Numbers();

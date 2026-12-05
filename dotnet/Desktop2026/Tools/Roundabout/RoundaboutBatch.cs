@@ -28,7 +28,7 @@ internal static class RoundaboutBatch
             }
             var type = input.Form switch { RoundaboutForm.Mini => "소형", RoundaboutForm.OneLane => "1차로형", _ => "2차로형" };
             rows.Add([file, input.Name, type, new(result.Volume, Format: "0"), new(result.Delay, Format: "0.00"),
-                result.Los, ""]);
+                RoundaboutAnalysis.LosText(result), result.Converged ? "" : "반복 미수렴"]);
         }
         return new("회전교차로 일괄 분석 요약", $"2026 도로용량편람 제11장 · {folder}", [new SheetTable(rows, 1)]);
     }
