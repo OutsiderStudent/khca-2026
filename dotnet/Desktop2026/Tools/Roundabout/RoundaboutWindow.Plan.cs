@@ -7,7 +7,7 @@ internal sealed partial class RoundaboutWindow
     private readonly Stack<(int Index, IReadOnlyList<RoundaboutApproach> Approaches)> removedLegs = new();
     private readonly ContextMenuStrip planMenu = new();
 
-    private void ShowPlanMenu(RoundaboutPlan plan, int? approach)
+    private void ShowPlanMenu(Control owner, int? approach, Point location)
     {
         foreach (var item in planMenu.Items.Cast<ToolStripItem>().ToArray()) item.Dispose();
         var count = geometry.Rows.Count;
@@ -25,8 +25,44 @@ internal sealed partial class RoundaboutWindow
             Add("접근로 삭제", count > 3, () => RemoveApproach(index));
             Add("진입 차로 +", entry == 1 && kind.SelectedIndex == (int)RoundaboutForm.TwoLanes, () => ChangeLaneCount(index, 2));
             Add("진입 차로 −", entry == 2, () => ChangeLaneCount(index, 1));
+            Add("접근로 이름 편집", true, () => EditPlanCell(index, 0));
+            Add("횡단보행량 편집", true, () => EditPlanCell(index, 3));
+            Add("우회로 편집", true, () => EditPlanCell(index, 4));
+            Add("운영 방식 편집", true, () => EditPlanCell(index, 5));
+            Add("접근로 폭 편집", true, () => EditPlanCell(index, ApproachWidthColumn));
+            Add("분리섬 전환", true, () =>
+            {
+                if (SelectApproach(index))
+                    geometry.Rows[index].Cells[SplitterIslandColumn].Value =
+                        geometry.Rows[index].Cells[SplitterIslandColumn].Value is not true;
+            });
         }
-        planMenu.Show(plan, plan.PointToClient(Cursor.Position));
+        planMenu.Show(owner, location);
+    }
+
+    private Control ApproachCommands(RoundaboutPlan plan)
+    {
+        var panel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 39),
+            Padding = new Padding(0, 5, 0, 0), WrapContents = false,
+        };
+        approachPicker.AccessibleName = "선택 접근로";
+        var settings = new Button { Text = "접근로 편집", AutoSize = true };
+        settings.Click += (_, _) => ShowPlanMenu(settings, ApproachIndex, new Point(0, settings.Height));
+        panel.Controls.AddRange([approachPicker, settings]);
+        plan.LegMenuRequested += (index, location) => ShowPlanMenu(plan, index, location);
+        return panel;
+    }
+
+    private void EditPlanCell(int index, int column)
+    {
+        if (!SelectApproach(index)) return;
+        if (column == ApproachWidthColumn)
+            approachDetails.Checked = true;
+        geometry.CurrentCell = geometry.Rows[index].Cells[column];
+        geometry.Focus();
+        geometry.BeginEdit(true);
     }
 
     private void ApplyPlan(RoundaboutInput input, int selected)
@@ -41,6 +77,8 @@ internal sealed partial class RoundaboutWindow
         var input = ReadInput();
         var approaches = input.Approaches.ToArray();
         var old = approaches[index];
+        if (count < old.EntryLanes && AppMessage.Show(this, "바깥 차로의 폭과 노면표시가 삭제됩니다. 진입 차로를 줄일까요?",
+            "진입 차로 변경", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         var changed = old with { EntryLanes = count };
         var defaults = RoundaboutFiles.DefaultLanes(index, approaches.Length, changed);
         approaches[index] = changed with
@@ -121,9 +159,11 @@ internal sealed partial class RoundaboutWindow
 
     private void OpenLaneMarking(int approach, int lane)
     {
+        if (!SelectApproach(approach)) return;
         var input = ReadInput();
         var count = input.Approaches.Count;
-        tabs.SelectedIndex = 2;
+        tabs.SelectedTab = inputPage;
+        FillLaneRows(input);
         var rows = lanes.Rows.Cast<DataGridViewRow>()
             .Where(row => row.Tag is (DataGridViewRow source, int _) && source.Index == approach).ToArray();
         if (lane >= rows.Length) return;

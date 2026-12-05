@@ -31,6 +31,8 @@ internal static class RoundaboutScreenCheck
                 var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().First();
                 log.WriteLine($"Windows DPI {workspace.DeviceDpi}");
                 Require(((IAnalysisDocument)junction).DocumentName == input.Name, $"예제 {number} 문서 이름");
+                Require(tabs.TabPages.Cast<TabPage>().Select(page => page.Text).SequenceEqual(["입력", "분석 결과"]),
+                    "회전교차로 상단 입력·분석 결과 2탭");
                 foreach (var width in new[] { 1024, 1200 })
                 {
                     workspace.WindowState = FormWindowState.Normal;
@@ -49,6 +51,33 @@ internal static class RoundaboutScreenCheck
                     var sketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
                     var surveyDate = DesktopTheme.Descendants(junction).OfType<SurveyDateEditor>().Single();
                     var surveyTime = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                    var scroll = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<Panel>()
+                        .Single(panel => panel.Name == "roundaboutInputScroll");
+                    var grids = DesktopTheme.Descendants(scroll).OfType<DataGridView>().ToArray();
+                    var last = AutoHideScroll.LayoutHost(grids.Single(grid => grid.AccessibleName == "차로별 허용 이동"));
+                    Require(grids.Select(grid => grid.AccessibleName).ToHashSet()
+                        .SetEquals(["도로 조건", "기종점 교통량", "차로별 허용 이동"]), "입력 탭에 기존 세 편집 표 제공");
+                    var selector = DesktopTheme.Descendants(scroll).OfType<ComboBox>()
+                        .Single(box => box.AccessibleName == "선택 접근로");
+                    var flows = grids.Single(grid => grid.AccessibleName == "기종점 교통량");
+                    var roads = grids.Single(grid => grid.AccessibleName == "도로 조건");
+                    var key = typeof(RoundaboutPlan).GetMethod("OnKeyDown",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+                    selector.SelectedIndex = 0;
+                    key.Invoke(sketch, [new KeyEventArgs(Keys.Right)]);
+                    Require(selector.SelectedIndex == 1 && roads.CurrentRow?.Index == 1,
+                        $"{width}px 도면 방향키·도로 조건·접근로 선택 연동");
+                    selector.SelectedIndex = 2;
+                    var ordinary = flows.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, (1, false)));
+                    var bypass = flows.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, (1, true)));
+                    Require(!ReferenceEquals(ordinary, bypass), $"{width}px 일반·우회 교통량 분리");
+                    var oldPassenger = ordinary.Cells[1].Value;
+                    ordinary.Cells[1].Value = 47;
+                    flows.CurrentCell = ordinary.Cells[1];
+                    Require(sketch.TrafficMovement?.Invoke() is { Origin: 2, Destination: 1, Bypass: false, Volume: >= 47 },
+                        $"{width}px 선택 이동과 교통량이 도면에 전달");
+                    ordinary.Cells[1].Value = oldPassenger;
+                    selector.SelectedIndex = 0;
                     surveyDate.SetDate(new DateOnly(2026, 12, 5));
                     surveyTime.Text = "09:15";
                     var originalBounds = junction.Bounds;
@@ -63,17 +92,47 @@ internal static class RoundaboutScreenCheck
                             var viewport = new Size((int)Math.Round(nominalWidth / scale), (int)Math.Round(nominalHeight / scale));
                             junction.Size = viewport;
                             Application.DoEvents();
+                            var planArea = sketch.RectangleToScreen(sketch.ClientRectangle);
+                            var fields = DesktopTheme.Descendants(scroll).Single(control => control.AccessibleName == "회전교차로 기본 정보");
+                            var fieldArea = fields.RectangleToScreen(fields.ClientRectangle);
+                            var stacked = sketch.Parent!.Width < DesktopTheme.Px(junction, 850);
                             Require(junction.Size == viewport &&
-                                sketch.RectangleToScreen(sketch.ClientRectangle).Left < surveyDate.PointToScreen(Point.Empty).X,
-                                $"{width}px {scale:P0} 모의 배율의 도면 왼쪽 배치 ({junction.Size}, 기대 {viewport})");
+                                (stacked ? planArea.Bottom <= fieldArea.Top : planArea.Right <= fieldArea.Left) &&
+                                !scroll.HorizontalScroll.Visible,
+                                $"{width}px {scale:P0} 도면·입력 배치 및 가로 스크롤 없음 · 세로 배치 {stacked}, " +
+                                $"도면 {planArea}, 입력 {fieldArea}, 가로 {scroll.HorizontalScroll.Visible}");
+                            if (width == 1200 && scale == 1d)
+                            {
+                                Require(!stacked, "1200px 워크스페이스에 해당하는 문서 폭에서 좌우 배치");
+                                // Capture the document while its tested size is applied. The outer
+                                // runner window may be clamped even though this viewport is wider.
+                                using var wide = new Bitmap(junction.Width, junction.Height);
+                                junction.DrawToBitmap(wide, new Rectangle(Point.Empty, wide.Size));
+                                wide.Save(Path.Combine(folder, $"roundabout-input-{number}-wide-document.png"));
+                            }
+                            scroll.AutoScrollPosition = new Point(0, int.MaxValue);
+                            Application.DoEvents();
+                            var view = scroll.RectangleToScreen(scroll.ClientRectangle);
+                            var lastGrid = last.RectangleToScreen(last.ClientRectangle);
+                            Require(view.Bottom >= lastGrid.Bottom,
+                                $"{width}px {scale:P0} 입력 마지막 표까지 스크롤 · 화면 {view.Bottom}, 내용 {lastGrid.Bottom}, " +
+                                $"위치 {scroll.AutoScrollPosition.Y}, 범위 {scroll.DisplayRectangle.Height}");
+                            scroll.AutoScrollPosition = Point.Empty;
                         }
                     }
                     finally { junction.Bounds = originalBounds; }
                     Application.DoEvents();
+                    using (var inputBitmap = new Bitmap(workspace.Width, workspace.Height))
+                    {
+                        workspace.DrawToBitmap(inputBitmap, new Rectangle(Point.Empty, inputBitmap.Size));
+                        inputBitmap.Save(Path.Combine(folder, $"roundabout-input-{number}-{width}.png"));
+                    }
                     workspace.SnapshotCommand("저장")!.PerformClick();
                     var saved = RoundaboutFiles.Read(project);
                     Require(saved.SurveyDate == new DateOnly(2026, 12, 5) && saved.SurveyTime == new TimeOnly(9, 15),
                         $"예제 {number} 조사일시 자체 파일 왕복");
+                    Require(saved.Approaches.Zip(input.Approaches).All(pair => pair.First.Movements.SequenceEqual(pair.Second.Movements)),
+                        $"예제 {number} 일반·우회, 빈 이동류와 명시적 0의 자체 파일 왕복");
                     var file = workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "파일");
                     file.ShowDropDown();
                     Require(file.DropDownItems.OfType<ToolStripMenuItem>()
@@ -83,6 +142,14 @@ internal static class RoundaboutScreenCheck
                     Require(tabs.SelectedTab?.Text == "분석 결과" &&
                         AnalysisPresentation.Get(junction)?.Grade == (number == 1 ? "F" : "C"),
                         $"{width}px 예제 {number} 분석 결과");
+                    var mode = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<ComboBox>()
+                        .Single(box => box.AccessibleName == "도면 결과 표시");
+                    var resultSketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
+                    mode.SelectedIndex = 1;
+                    Require(resultSketch.Visible && resultSketch.BadgeValue?.Invoke(0) == RoundaboutAnalysis.Calculate(input).Approaches[0].Los,
+                        $"{width}px 접근로별 서비스수준 도면 표시");
+                    mode.SelectedIndex = 0;
+                    Require(!resultSketch.Visible, $"{width}px 결과 도면 접기");
                 }
                 var baseline = RoundaboutAnalysis.Calculate(input);
                 var explanation = RoundaboutWindow.Explain(input, baseline, 0, baseline.Approaches[0].Lanes[0], "용량");
@@ -203,13 +270,44 @@ internal static class RoundaboutScreenCheck
         var lanes = (approaches[0].Lanes ?? RoundaboutFiles.DefaultLanes(0, approaches.Length, approaches[0])).ToArray();
         lanes[0] = lanes[0] with { Width = 3.25 };
         lanes[1] = lanes[1] with { Width = 3.55 };
-        approaches[0] = approaches[0] with { Lanes = lanes, Operation = RoundaboutApproachOperation.EntryOnly };
-        input = input with { Approaches = approaches };
+        approaches[0] = approaches[0] with
+        {
+            Lanes = lanes, Operation = RoundaboutApproachOperation.EntryOnly, ConflictLanes = 1,
+            FromName = "시청", ToName = "역", ApproachWidth = 3.725, HasSplitterIsland = false,
+        };
+        input = input with { Approaches = approaches, CirculatingLanes = 1, PeakHourFactor = .87, HeavyEquivalent = 2.1, Period = .5 };
         var file = Path.Combine(folder, "exchange-notices.khcm26");
         RoundaboutFiles.Write(file, input);
         context.ShowRoundabout(file);
         var workspace = (WorkspaceWindow)context.MainForm!;
         var junction = (RoundaboutWindow)workspace.ActiveAnalysis!;
+        var controls = DesktopTheme.Descendants(junction).ToArray();
+        var details = controls.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "상세 입력");
+        var roadDetails = controls.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "접근로 상세 입력");
+        var phfEditor = controls.OfType<TextBox>().Single(editor => editor.AccessibleName == "PHF");
+        var roads = controls.OfType<DataGridView>().Single(grid => grid.AccessibleName == "도로 조건");
+        require(!details.Checked && !phfEditor.Visible && !roads.Columns[2].Visible &&
+            controls.OfType<Label>().Any(label => label.AccessibleName == "상세 입력 적용값" &&
+                label.Text.Contains("PHF 0.87", StringComparison.Ordinal)),
+            "상세 입력을 접어도 현재 적용값 요약 표시");
+        details.Focus();
+        var toggle = typeof(CheckBox).GetMethod("OnClick",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        toggle.Invoke(details, [EventArgs.Empty]);
+        roadDetails.Checked = true;
+        require(details.Checked && phfEditor.Visible && phfEditor.Text == "0.87" &&
+            roads.Columns[2].Visible && Equals(roads.Rows[0].Cells[6].Value, "시청"),
+            "상세 입력 펼치기와 기존 값 표시");
+        details.Checked = roadDetails.Checked = false;
+        workspace.SnapshotCommand("저장")!.PerformClick();
+        var saved = RoundaboutFiles.Read(file);
+        var exchange = Path.Combine(folder, "exchange-notices.khcs");
+        RoundaboutFiles.WriteOfficial(exchange, saved);
+        foreach (var reopened in new[] { saved, RoundaboutFiles.Read(exchange) })
+            require(reopened.CirculatingLanes == 1 && reopened.PeakHourFactor == .87 &&
+                reopened.HeavyEquivalent == 2.1 && reopened.Period == .5 &&
+                reopened.Approaches[0] is { ConflictLanes: 1, FromName: "시청", ToName: "역", ApproachWidth: 3.725, HasSplitterIsland: false },
+                "접힌 상세 입력의 자체·KHCS 파일 왕복 값 보존");
         foreach (var width in new[] { 1024, 1200 })
         {
             workspace.Size = new Size(width, 740);
