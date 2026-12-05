@@ -102,7 +102,8 @@ internal static class UiSnapshot
             var center = overflow.Bounds.Top + face.Top + face.Height / 2f;
             Check(Math.Abs(center - (remaining[0].Bounds.Top + remaining[0].Bounds.Height / 2f)) <= 1,
                 "넘침 버튼과 툴바 버튼의 세로 중심 차이 1px 이내");
-            Check(!DesktopTheme.CustomColors || overflow.DropDown.Renderer is MenuRenderer, "테마 메뉴 렌더러");
+            Check(!DesktopTheme.CustomColors || overflow.DropDown.Renderer is AnalysisToolbarRenderer { OverflowMenu: MenuRenderer },
+                "넘침 메뉴의 공통 테마 렌더러 연결");
             SaveDirect($"toolbar-{name}-narrow");
 
             var previous = Cursor.Position;

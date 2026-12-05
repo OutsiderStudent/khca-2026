@@ -5,12 +5,20 @@ namespace Khcm.Desktop;
 internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) : ToolStripSystemRenderer
 {
     private readonly ConditionalWeakTable<ToolStripItem, ButtonMotion> motion = new();
+    // WinForms forces ToolStripOverflow to inherit its toolbar's renderer.
+    // Dispatch its paint calls to the same theme renderer used by other menus.
+    internal MenuRenderer OverflowMenu { get; } = new(overflow: true);
 
     internal ToolStripButton? Primary => primary;
 
     // Soft accent shadow under the main command (reference: 0 2px 8px rgba(108,71,232,.35)).
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
+        if (e.ToolStrip is ToolStripOverflow)
+        {
+            OverflowMenu.DrawToolStripBackground(e);
+            return;
+        }
         base.OnRenderToolStripBackground(e);
         if (primary is not { Enabled: true, Placement: ToolStripItemPlacement.Main } ||
             primary.GetCurrentParent() != e.ToolStrip) return;
@@ -22,11 +30,20 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
 
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
     {
+        if (e.ToolStrip is ToolStripOverflow)
+        {
+            OverflowMenu.DrawToolStripBorder(e);
+            return;
+        }
         using var pen = new Pen(DesktopTheme.Border);
         e.Graphics.DrawLine(pen, 0, e.ToolStrip.Height - 1, e.ToolStrip.Width, e.ToolStrip.Height - 1);
     }
 
-    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e) => DrawButton(e.Graphics, e.Item);
+    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (e.ToolStrip is ToolStripOverflow) OverflowMenu.DrawButtonBackground(e);
+        else DrawButton(e.Graphics, e.Item);
+    }
     protected override void OnRenderOverflowButtonBackground(ToolStripItemRenderEventArgs e)
     {
         var strip = e.ToolStrip;
@@ -51,15 +68,29 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         DesktopTheme.Px(strip, 2), strip.DisplayRectangle.Top,
         strip.OverflowButton.Width - DesktopTheme.Px(strip, 8), strip.DisplayRectangle.Bottom);
 
-    protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e) => DrawButton(e.Graphics, e.Item);
+    protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (e.ToolStrip is ToolStripOverflow) OverflowMenu.DrawDropDownButtonBackground(e);
+        else DrawButton(e.Graphics, e.Item);
+    }
     protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
     {
+        if (e.ToolStrip is ToolStripOverflow)
+        {
+            OverflowMenu.DrawSplitButton(e);
+            return;
+        }
         DrawButton(e.Graphics, e.Item);
         var button = (ToolStripSplitButton)e.Item;
         DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, button, button.DropDownButtonBounds, Ink(button), ArrowDirection.Down));
     }
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
+        if (e.ToolStrip is ToolStripOverflow)
+        {
+            OverflowMenu.DrawItemText(e);
+            return;
+        }
         if (e.Item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton) e.TextColor = Ink(e.Item);
         base.OnRenderItemText(e);
     }
@@ -117,7 +148,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             overflow.AutoSize = false;
             overflow.Width = DesktopTheme.Px(strip, 42);
             var menu = overflow.DropDown;
-            menu.Renderer = new MenuRenderer(overflow: true);
+            if (strip.Renderer is AnalysisToolbarRenderer renderer) menu.Renderer = renderer.OverflowMenu;
             menu.Opening += (_, _) =>
             {
                 if (menu.LayoutSettings is FlowLayoutSettings flow)
