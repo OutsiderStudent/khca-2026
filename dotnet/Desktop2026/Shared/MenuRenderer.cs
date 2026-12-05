@@ -38,8 +38,14 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        if (overflow) e.TextColor = e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
-        else if (e.Item.Enabled) e.TextColor = e.Item.Selected || e.Item.Pressed ? DesktopTheme.AccentText : DesktopTheme.Text;
+        if (overflow)
+        {
+            // The default renderer replaces disabled text with the system gray.
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle,
+                e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText, e.TextFormat);
+            return;
+        }
+        if (e.Item.Enabled) e.TextColor = e.Item.Selected || e.Item.Pressed ? DesktopTheme.AccentText : DesktopTheme.Text;
         base.OnRenderItemText(e);
     }
 
