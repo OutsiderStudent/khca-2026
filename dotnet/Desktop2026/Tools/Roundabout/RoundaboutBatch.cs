@@ -28,16 +28,20 @@ internal static class RoundaboutBatch
             var file = Path.GetFileName(item.File);
             if (item.Result is not { } result || item.Input is not { } input)
             {
-                rows.Add([file, "", "", new(null), new(null), "", item.Error ?? "분석 실패"]);
+                rows.Add([file, "", "", new(null), new(null), "", new(item.Error ?? "분석 실패") { FitText = true }]);
             }
             else
             {
                 var type = input.Form switch { RoundaboutForm.Mini => "소형", RoundaboutForm.OneLane => "1차로형", _ => "2차로형" };
                 rows.Add([file, input.Name, type, new(result.Volume, Format: "0"), new(result.Delay, Format: "0.00"),
-                    RoundaboutAnalysis.LosText(result), string.Join(Environment.NewLine, result.CalculationNotices.Select(notice => notice.Detail))]);
+                    RoundaboutAnalysis.LosText(result), new(string.Join(Environment.NewLine,
+                        result.CalculationNotices.Select(notice => notice.Detail))) { FitText = true }]);
             }
-            if (showBetaColumn) rows[^1] = [..rows[^1], betaNotices[i] ?? ""];
+            if (showBetaColumn) rows[^1] = [..rows[^1], new(betaNotices[i] ?? "") { FitText = true }];
         }
-        return new("회전교차로 일괄 분석 요약", $"2026 도로용량편람 제11장 · {folder}", [new SheetTable(rows, 1)]);
+        return new("회전교차로 일괄 분석 요약", $"2026 도로용량편람 제11장 · {folder}", [new SheetTable(rows, 1)])
+        {
+            ColumnWidths = showBetaColumn ? [24, 22, 15, 15, 20, 13, 58, 58] : [24, 22, 15, 15, 20, 13, 58],
+        };
     }
 }

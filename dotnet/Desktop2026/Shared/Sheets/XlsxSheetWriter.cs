@@ -171,13 +171,14 @@ internal static class XlsxSheetWriter
                         foreach (var placed in table.Placed)
                         {
                             var header = placed.Row < table.HeaderRows || placed.Cell.Header;
-                            var style = header ? Header : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
+                            var fitText = !sheet.SignalReport && sheet.ColumnWidths is not null && placed.Cell.FitText;
+                            var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
                             var row = grid.Row + placed.Row;
                             grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
                                 placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
                             var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
                             if (!sheet.SignalReport && lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
-                            if (sheet.SignalPrintLayout && !placed.Cell.IsNumber)
+                            if ((sheet.SignalPrintLayout || fitText) && !placed.Cell.IsNumber)
                             {
                                 var characters = Enumerable.Range(placed.Column + 1, placed.ColumnSpan).Sum(sheet.ColumnWidth) - 1;
                                 var wrappedLines = placed.Cell.Text.Split('\n').Sum(line =>
@@ -205,7 +206,7 @@ internal static class XlsxSheetWriter
         xml.Append("""<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>""");
         xml.Append(sheet.SignalReport || sheet.Worksheet is not null ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
             : """<sheetFormatPr defaultRowHeight="16.5"/>""");
-        if (sheet.SignalReport || sheet.Worksheet is not null)
+        if (sheet.SignalReport || sheet.Worksheet is not null || sheet.ColumnWidths is not null)
         {
             xml.Append("<cols>");
             for (var i = 1; i <= grid.Columns; i++)
