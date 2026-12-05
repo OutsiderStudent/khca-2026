@@ -274,7 +274,7 @@ internal static class XlsxSheetWriter
                 : """<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
             xml.Append("""<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>""");
         }
-        if (!sheet.SignalReport)
+        if (!sheet.SignalReport && sheet.Worksheet is null)
             xml.Append($"""<headerFooter><oddFooter>&amp;L&amp;8{Escape(sheet.Title)} · {Escape(Program.ProductName)}&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
         xml.Append("</worksheet>");
         return xml.ToString();
@@ -374,6 +374,11 @@ internal static class XlsxSheetWriter
     // Fonts: 0 body, 1 title, 2 subtitle, 3 band, 4 bold, 5 note, 6 result. Fills: 2 band, 3 header, 4 label.
     // Number formats: 1 "0", 2 "0.00", 164 "0.0", 165 "0.000".
     private static readonly string WorksheetStyles = Styles
+        // Excel measures column widths against the Normal style's digit width.
+        .Replace("<fonts count=\"7\">", "<fonts count=\"8\">", StringComparison.Ordinal)
+        .Replace("</fonts>", """<font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>""", StringComparison.Ordinal)
+        .Replace("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""",
+            """<cellStyleXfs count="1"><xf numFmtId="0" fontId="7" fillId="0" borderId="0"/></cellStyleXfs>""", StringComparison.Ordinal)
         .Replace("<cellXfs count=\"20\">", "<cellXfs count=\"22\">", StringComparison.Ordinal)
         .Replace("</cellXfs>",
             """

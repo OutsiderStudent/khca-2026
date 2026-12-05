@@ -117,8 +117,16 @@ internal static class RoundaboutScreenCheck
                 Require((string?)print?.Attribute("orientation") == "landscape" &&
                     (string?)print.Attribute("paperSize") == "9" &&
                     (string?)print.Attribute("fitToWidth") == "1" &&
-                    xml.Root.Element(ns + "rowBreaks") is null,
+                    xml.Root.Element(ns + "rowBreaks") is null &&
+                    xml.Root.Element(ns + "headerFooter") is null,
                     $"예제 {number} Excel 가로 한 쪽 맞춤 인쇄 설정");
+                using var styles = workbook.GetEntry("xl/styles.xml")!.Open();
+                var styleRoot = XDocument.Load(styles).Root!;
+                var normalFontIndex = (int)styleRoot.Element(ns + "cellStyleXfs")!.Element(ns + "xf")!.Attribute("fontId")!;
+                var normalFont = styleRoot.Element(ns + "fonts")!.Elements(ns + "font").ElementAt(normalFontIndex);
+                Require((string?)normalFont.Element(ns + "name")?.Attribute("val") == "Calibri" &&
+                    (string?)normalFont.Element(ns + "sz")?.Attribute("val") == "11",
+                    $"예제 {number} Excel 열 너비의 기본 글꼴");
                 if (example1)
                     Require(Value("E62") is not null && Value("F62") is null,
                         "예제 1 우회 교통류율의 실제 접근로 열");
