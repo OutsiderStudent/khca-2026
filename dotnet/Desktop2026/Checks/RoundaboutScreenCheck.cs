@@ -66,6 +66,15 @@ internal static class RoundaboutScreenCheck
                         AnalysisPresentation.Get(junction)?.Grade == (number == 1 ? "F" : "C"),
                         $"{width}px 예제 {number} 분석 결과");
                 }
+                var baseline = RoundaboutAnalysis.Calculate(input);
+                var explanation = RoundaboutWindow.Explain(input, baseline, 0, baseline.Approaches[0].Lanes[0], "용량");
+                Require(explanation.Steps.Any(step => step.Basis.StartsWith("식 11-2", StringComparison.Ordinal)) &&
+                    explanation.Steps.Any(step => step.Quantity == "용량에 적용한 상충량"),
+                    $"예제 {number} 초기 상충량과 최종 적용값의 계산 과정");
+                if (number == 1)
+                    Require(Math.Abs(baseline.Approaches[0].InitialConflict - 676.842105263) < 1e-6 &&
+                        Math.Abs(baseline.Approaches[0].CapacityConflict!.Value - 602.3589) < 0.001,
+                        "예제 1 제한 전 상충량 및 실제 적용값");
                 var report = workspace.AnalyzeForExport(junction);
                 Require(report?.Blocks.OfType<SheetResult>().Any() == true, $"예제 {number} 분석지 자동 계산");
                 var xlsx = Path.Combine(folder, $"roundabout-example-{number}.xlsx");
