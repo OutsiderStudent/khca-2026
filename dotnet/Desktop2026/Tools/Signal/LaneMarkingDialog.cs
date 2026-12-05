@@ -79,10 +79,15 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.KeyCode is Keys.D0 or Keys.NumPad0)
+        {
+            Pick(SignalTurn.None);
+            e.Handled = e.SuppressKeyPress = true;
+            return;
+        }
         var number = e.KeyCode is >= Keys.D1 and <= Keys.D9 ? e.KeyCode - Keys.D1 :
-            e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 :
-            e.KeyCode is Keys.D0 or Keys.NumPad0 ? 9 : -1;
-        if (number >= 0 && number < choices.Length)
+            e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 : -1;
+        if (number >= 0 && number < choices.Length - 1)
         {
             Pick(choices[number]);
             e.Handled = e.SuppressKeyPress = true;
@@ -117,7 +122,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             tiles.SuspendLayout();
             for (var i = 0; i < choices.Length; i++)
             {
-                var tile = new Tile(choices[i], i + 1);
+                var tile = new Tile(choices[i], choices[i] == SignalTurn.None ? 0 : i + 1);
                 tile.Click += (_, _) => Pick(tile.Turns);
                 tiles.Controls.Add(tile);
                 if ((i + 1) % columns == 0 || i + 1 == choices.Length)
@@ -129,8 +134,12 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             tiles.ResumeLayout();
         }
         heading.Text = $"{approach} 접근로 · {Lane + 1}차로 노면표시";
-        var shortcuts = choices.Length switch { 10 => "\n숫자 키 1~9, 0으로도 고를 수 있습니다.", 1 => "\n숫자 키 1로도 고를 수 있습니다.",
-            _ => $"\n숫자 키 1~{choices.Length}로도 고를 수 있습니다." };
+        var shortcuts = choices.Length switch
+        {
+            1 => "\n숫자 키 0으로 초기화할 수 있습니다.",
+            2 => "\n숫자 키 1로 선택하고 0으로 초기화할 수 있습니다.",
+            _ => $"\n숫자 키 1~{choices.Length - 1}로 선택하고 0으로 초기화할 수 있습니다.",
+        };
         progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
             $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {Name(current(i))}")) +
             (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") +

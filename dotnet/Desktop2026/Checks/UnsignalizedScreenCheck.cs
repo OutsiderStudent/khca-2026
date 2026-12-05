@@ -212,6 +212,22 @@ internal static class UnsignalizedScreenCheck
                 "이전 자전거도로 화면을 숨기고 같은 비신호교차로 문서로 돌아옴");
             messages.Clear();
 
+            Require(workspace.Text.StartsWith($"비신호교차로 · {Program.ProductName}", StringComparison.Ordinal),
+                "비신호교차로 창 제목이 도구명부터 시작");
+            var commandNames = workspace.SnapshotToolbar()!.Items.Cast<ToolStripItem>().Where(item => item.Available)
+                .Select(item => item.Text).ToArray();
+            Require(Array.IndexOf(commandNames, Program.ConvertKhcsCommand) > Array.IndexOf(commandNames, "분석 실행") &&
+                Array.IndexOf(commandNames, "일괄 분석") > Array.IndexOf(commandNames, "분석지 내보내기"),
+                "비신호교차로 공통 명령 순서");
+            var batchInput = Path.Combine(folder, "unsignalized-batch-input");
+            Directory.CreateDirectory(batchInput);
+            UnsignalizedFiles.Write(Path.Combine(batchInput, "3지.khcm26"), UnsignalizedExamples.Load(1));
+            UnsignalizedFiles.WriteOfficial(Path.Combine(batchInput, "무통제.khcs"), UnsignalizedExamples.Load(3));
+            var (batchItems, batchOutput) = UnsignalizedBatch.Run(batchInput);
+            Require(batchItems.Select(item => item.Result?.Grade).Order().SequenceEqual(["B", "C"]) &&
+                Directory.GetFiles(batchOutput, "*.xlsx").Length == 3 && Directory.GetFiles(batchOutput, "*.pdf").Length == 2,
+                "비신호교차로 두 형식 일괄 분석과 두 형식 분석지 및 Excel 요약");
+
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
             CheckHoursDisplay(junction, tabs, examples, Require);
 
@@ -644,7 +660,7 @@ internal static class UnsignalizedScreenCheck
             var choices = DesktopTheme.Descendants(dialog).Where(control => control.AccessibleRole == AccessibleRole.PushButton &&
                 control.AccessibleName is { Length: > 2 } label && char.IsAsciiDigit(label[0]) && label[1] == '.')
                 .Select(control => control.AccessibleName);
-            require(choices.SequenceEqual(["1. 좌", "2. 직", "3. 우", "4. 좌·직", "5. 좌·직·우", "6. 직·우", "7. 좌·우", "8. 초기화"]),
+            require(choices.SequenceEqual(["1. 좌", "2. 직", "3. 우", "4. 좌·직", "5. 좌·직·우", "6. 직·우", "7. 좌·우", "0. 초기화"]),
                 $"4지 {lane + 1}차로에서 초기화를 포함한 노면표시 카드 8개 제공");
         }
         using (var second = Picker(1)) second.Pick(left);
@@ -653,10 +669,10 @@ internal static class UnsignalizedScreenCheck
         using (var third = Picker(2)) third.Pick(left | through);
         using (var outer = Picker(3)) outer.Pick(through | right);
         using (var second = Picker(1))
-            typeof(LaneMarkingDialog).GetMethod("OnKeyDown", flags)!.Invoke(second, [new KeyEventArgs(Keys.D8)]);
+            typeof(LaneMarkingDialog).GetMethod("OnKeyDown", flags)!.Invoke(second, [new KeyEventArgs(Keys.D0)]);
         var marked = Model();
         require(marked.Approaches[1].CustomLaneMarkings!.SequenceEqual([left | through, SignalTurn.None, left | through, through | right]),
-            "숫자 8로 선택한 차로의 표시만 지우고 차로 수와 나머지 노면표시 유지");
+            "숫자 0으로 선택한 차로의 표시만 지우고 차로 수와 나머지 노면표시 유지");
         var markingsProject = Path.Combine(Path.GetTempPath(), $"khca-markings-{Guid.NewGuid():N}.khcm26");
         try
         {

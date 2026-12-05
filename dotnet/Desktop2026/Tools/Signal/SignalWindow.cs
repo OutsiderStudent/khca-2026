@@ -95,8 +95,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     // 분석지 (xlsx·pdf) in the order of the handbook's 분석 과정 (user request #33, 2026-12-01).
-    private readonly ToolStripButton sheetExport = new("분석지 내보내기") { Enabled = false, ToolTipText = "분석 과정 표를 Excel(xlsx) 또는 PDF로 저장합니다." };
-    private readonly ToolStripButton batch = new("일괄 분석") { ToolTipText = "폴더 안의 신호교차로 파일(.khcm26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
+    private readonly ToolStripButton sheetExport = new("분석지 내보내기") { Enabled = false, Overflow = ToolStripItemOverflow.Never, ToolTipText = "분석 과정 표를 Excel(xlsx) 또는 PDF로 저장합니다." };
+    private readonly ToolStripButton batch = new("일괄 분석") { Overflow = ToolStripItemOverflow.Never, ToolTipText = "폴더 안의 신호교차로 파일(.khcm26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
     private readonly SignalPlanSketch sketch, phaseSketch;
     private string? path;
     private bool loading, dirty;

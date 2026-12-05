@@ -167,10 +167,11 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         export.Click += (_, _) => Export();
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
+        var batch = Command("일괄 분석", RunBatch);
+        batch.ToolTipText = "폴더 안의 비신호교차로 파일을 모두 분석합니다.";
         toolbar.Items.AddRange([Command("새 분석", () => NewProject()), Command("파일 열기", () => Open()),
             Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
-            Command(Program.ConvertKhcsCommand, () => ExportKhcs()),
-            new ToolStripSeparator(), sample, calculate, export]);
+            new ToolStripSeparator(), sample, calculate, Command(Program.ConvertKhcsCommand, ExportKhcs), export, batch]);
         foreach (ToolStripItem item in toolbar.Items)
             if (item is ToolStripButton) { item.Padding = new Padding(7, 3, 7, 3); item.Margin = new Padding(2); }
 
@@ -658,8 +659,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
     private void UpdateTitle(string message)
     {
-        var document = path is null ? (string.IsNullOrWhiteSpace(name.Text) ? "새 분석" : name.Text) : Path.GetFileName(path);
-        Text = $"{Program.ProductName} · 비신호교차로 · {document}{(dirty ? " *" : "")}";
+        var document = path is null ? name.Text.Trim() : Path.GetFileName(path);
+        Text = $"비신호교차로 · {Program.ProductName}{(document.Length > 0 ? $" · {document}" : "")}{(dirty ? " *" : "")}";
         status.Text = message;
     }
 
@@ -735,6 +736,53 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         DialogResult.No => true,
         _ => false,
     };
+
+    private void RunBatch()
+    {
+        using var dialog = new FolderBrowserDialog { Description = "분석할 비신호교차로 파일(.khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
+        if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        Guard(() =>
+        {
+            if (UnsignalizedBatch.Files(dialog.SelectedPath).Count == 0)
+            {
+                AppMessage.Show(this, "이 폴더에 비신호교차로 파일(.khcm26, .khcs)이 없습니다.", "일괄 분석",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            UseWaitCursor = true;
+            try
+            {
+                var (items, output) = UnsignalizedBatch.Run(dialog.SelectedPath, progress: (i, total, file) =>
+                {
+                    status.Text = $"일괄 분석 {i}/{total} · {file}";
+                    status.Owner?.Refresh();
+                });
+                var failures = items.Where(item => item.Error is not null).ToArray();
+                (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this,
+                    items.Where(item => item.Result is not null && item.Input is not null).Select(item =>
+                    {
+                        var result = item.Result!;
+                        var title = string.IsNullOrWhiteSpace(item.Input!.Name) ? Path.GetFileNameWithoutExtension(item.File) : item.Input.Name;
+                        return (item.File, title, result.Grade, new[]
+                        {
+                            ("보정교통량 (pcph)", Number(result.Adjusted)),
+                            item.Input.Control == ControlType.TwoWayStop
+                                ? ("최대 운영지체 (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))
+                                : ("상충횟수 (회/시)", Number(result.Conflicts)),
+                        });
+                    }));
+                UpdateTitle($"일괄 분석 완료 · {items.Count - failures.Length}/{items.Count}");
+                var message = $"{items.Count}개 파일을 분석했습니다.\n결과: {output}" +
+                    (failures.Length > 0 ? $"\n\n분석하지 못한 파일 {failures.Length}개:\n" +
+                        string.Join("\n", failures.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
+                if (AppMessage.Show(this, message + "\n\n결과 폴더를 열까요?", "일괄 분석", MessageBoxButtons.YesNo,
+                        failures.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information) == DialogResult.Yes)
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(output) { UseShellExecute = true });
+            }
+            finally { UseWaitCursor = false; }
+        });
+    }
 
     private void ExportKhcs()
     {
