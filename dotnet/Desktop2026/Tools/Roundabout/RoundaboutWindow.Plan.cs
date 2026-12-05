@@ -11,8 +11,12 @@ internal sealed partial class RoundaboutWindow
     {
         foreach (var item in planMenu.Items.Cast<ToolStripItem>().ToArray()) item.Dispose();
         var count = geometry.Rows.Count;
-        void Add(string text, bool enabled, Action action) =>
-            planMenu.Items.Add(new ToolStripMenuItem(text) { Enabled = enabled }).Click += (_, _) => Guard(action);
+        void Add(string text, bool enabled, Action action)
+        {
+            var item = new ToolStripMenuItem(text) { Enabled = enabled };
+            item.Click += (_, _) => Guard(action);
+            planMenu.Items.Add(item);
+        }
         Add("접근로 추가", count < 6 && removedLegs.Count == 0, AddApproach);
         Add("접근로 복원", removedLegs.Count > 0, RestoreApproach);
         if (approach is int index && index < count)
