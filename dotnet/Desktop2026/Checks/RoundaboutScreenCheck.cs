@@ -84,7 +84,8 @@ internal static class RoundaboutScreenCheck
                             var view = scroll.RectangleToScreen(scroll.ClientRectangle);
                             var lastGrid = last.RectangleToScreen(last.ClientRectangle);
                             Require(view.Bottom >= lastGrid.Bottom,
-                                $"{width}px {scale:P0} 입력 마지막 표까지 스크롤 · 화면 {view.Bottom}, 내용 {lastGrid.Bottom}");
+                                $"{width}px {scale:P0} 입력 마지막 표까지 스크롤 · 화면 {view.Bottom}, 내용 {lastGrid.Bottom}, " +
+                                $"위치 {scroll.AutoScrollPosition.Y}, 범위 {scroll.DisplayRectangle.Height}");
                             scroll.AutoScrollPosition = Point.Empty;
                         }
                     }

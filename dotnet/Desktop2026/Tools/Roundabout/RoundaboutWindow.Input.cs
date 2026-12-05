@@ -118,11 +118,17 @@ internal sealed partial class RoundaboutWindow
         body.Controls.Add(InputGrid("도로 조건", geometry, 240));
         body.Controls.Add(InputGrid("기종점 교통량", traffic, 265));
         body.Controls.Add(InputGrid("차로별 허용 이동", lanes, 245));
-        return new Panel
+        var scroll = new Panel
         {
             Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true,
             Padding = new Padding(8), Controls = { body },
         };
+        // A wrapped WinForms scroll panel can retain the previous scroll range when an auto-sized,
+        // docked child changes height during a responsive reflow. Track the laid-out height explicitly.
+        void FitScrollRange() => scroll.AutoScrollMinSize = new Size(0, body.Height + scroll.Padding.Vertical);
+        body.SizeChanged += (_, _) => FitScrollRange();
+        FitScrollRange();
+        return scroll;
     }
 
     private static TableLayoutPanel InputStack() => new()
