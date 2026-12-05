@@ -74,9 +74,11 @@ internal static class UiSnapshot
                      target.Name is nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow)))
         {
             workspace.Size = new Size(1280, 800);
+            Cursor.Position = workspace.PointToScreen(new Point(20, workspace.ClientSize.Height - 10));
             open();
             await Task.Delay(300);
             var strip = workspace.SnapshotToolbar()!;
+            strip.ShowItemToolTips = false;
             var overflow = strip.OverflowButton;
             var commands = strip.Items.Cast<ToolStripItem>().Where(item => item.Available && item is not ToolStripSeparator).ToArray();
             Check(!overflow.Visible && commands.All(item => item.Placement == ToolStripItemPlacement.Main), "1280px에서 모든 명령 표시");
@@ -115,7 +117,7 @@ internal static class UiSnapshot
                     (int)Math.Round(center)));
                 await Task.Delay(300);
                 SaveDirect($"toolbar-{name}-hover", includePopups: true);
-                Cursor.Position = workspace.PointToScreen(new Point(12, 12));
+                Cursor.Position = previous;
                 await Task.Delay(200);
                 overflow.ShowDropDown();
                 await Task.Delay(250);
