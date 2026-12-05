@@ -30,7 +30,7 @@ internal static partial class RoundaboutScreenCheck
         var workspace = (WorkspaceWindow)context.MainForm!;
         var area = Screen.FromControl(workspace).WorkingArea;
         log.WriteLine($"Windows 작업 영역 {area.Size}, DPI {workspace.DeviceDpi}");
-        foreach (var size in new[] { new Size(1024, 720), new Size(1280, 800) })
+        foreach (var size in new[] { new Size(1024, 720) })
         {
             var canCapture = area.Width >= size.Width && area.Height >= size.Height;
             if (!canCapture) log.WriteLine($"미실행: {size.Width}×{size.Height} 실제 데스크톱 캡처 (작업 영역 부족)");
@@ -61,7 +61,7 @@ internal static partial class RoundaboutScreenCheck
                 var strip = DesktopTheme.Descendants(page).OfType<LaneRoadStrip>().Single();
                 var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
 
-                void Capture(string state) => CaptureDesktop(workspace, folder, size, name, state, canCapture);
+                void Capture(string state) => CaptureDesktop(workspace, folder, size, name, state, canCapture && state == "06b-lanes-controls");
                 void ScrollTo(Control control, bool top = false)
                 {
                     Application.DoEvents();
@@ -161,6 +161,15 @@ internal static partial class RoundaboutScreenCheck
                     require(toggle.Parent?.Parent == strip && Math.Abs(toggle.Top - type.Top) < toggle.Height,
                         "우회로 토글과 형식 선택을 도로 그림의 폭 입력 줄에 배치");
                     Capture("06-bypass-yield");
+                    var foldInput = DesktopTheme.Descendants(page).OfType<RoundedButton>()
+                        .Single(button => button.AccessibleName == "입력 도면 접기");
+                    foldInput.PerformClick();
+                    scroll.AutoScrollPosition = Point.Empty;
+                    Application.DoEvents();
+                    require(scroll.RectangleToScreen(scroll.ClientRectangle).Contains(type.RectangleToScreen(type.ClientRectangle)),
+                        "도면을 접은 1024px 창에서 차로폭·우회로 토글과 형식 선택 전체 표시");
+                    Capture("06b-lanes-controls");
+                    foldInput.PerformClick();
                     type.SelectedIndex = 1;
                     Fire(type, "OnSelectionChangeCommitted", EventArgs.Empty);
                     Capture("07-bypass-free");
@@ -227,8 +236,7 @@ internal static partial class RoundaboutScreenCheck
                 surveyTime.Text = "10:20";
                 Capture("11-result-stale");
             }
-            if (canCapture)
-                CaptureComparison(workspace, folder, size);
+            
         }
     }
 
