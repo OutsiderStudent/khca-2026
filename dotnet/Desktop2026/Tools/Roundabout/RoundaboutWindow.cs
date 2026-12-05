@@ -29,7 +29,10 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument
     private readonly TextBox period = new() { Width = 52 };
     private readonly SurveyDateEditor surveyDate = new();
     private readonly ComboBox surveyTime = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 5, MaxDropDownItems = 8 };
-    private readonly Label summary = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(8) };
+    private readonly Panel summary = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(8) };
+    private RoundaboutInput? evaluatedInput;
+    private RoundaboutResult? evaluated;
+    private readonly List<(int Approach, RoundaboutLaneResult? Lane)> resultRows = [];
     private readonly ToolStripStatusLabel status = new();
     private string? path;
 
@@ -73,6 +76,15 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument
             e.Row.Cells[SplitterIslandColumn].Value = true;
         };
         output.ReadOnly = true;
+        CalculationDialog.Bind(output, (row, column) =>
+        {
+            if (evaluatedInput is { } input && evaluated is { } result && row < resultRows.Count)
+            {
+                var (approach, lane) = resultRows[row];
+                if (result.Approaches[approach].Lanes.Count > 0)
+                    CalculationDialog.Show(this, Explain(input, result, approach, lane, column));
+            }
+        });
         output.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
         output.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         surveyTime.Items.Add("");
@@ -211,7 +223,10 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument
         }
         FillLaneRows(input);
         output.Rows.Clear();
-        summary.Text = "";
+        foreach (Control control in summary.Controls.Cast<Control>().ToArray()) control.Dispose();
+        evaluated = null;
+        evaluatedInput = null;
+        resultRows.Clear();
         AnalysisPresentation.Clear(this);
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "북쪽부터 시계 방향으로 접근로를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
@@ -344,14 +359,19 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument
     {
         var input = ReadInput();
         var result = RoundaboutAnalysis.Calculate(input);
-        static string Show(double number) => (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1");
-        static string? ShowConflict(double? number) => number is double value ? Show(value) : null;
-        const string basis = "2026 도로용량편람";
-        summary.Text = $"{basis}  ·  교차로 교통량 {Show(result.Volume)}대/시    평균제어지체 {Show(result.Delay)}초/대    서비스수준 {result.Los}    최대 포화도 {result.MaximumSaturation:N3}";
-        AnalysisPresentation.Publish(this, basis, ("교차로 교통량 (대/시)", Show(result.Volume)), ("평균제어지체 (초/대)", Show(result.Delay)),
-            ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N3")));
-        output.Columns[3].HeaderText = "용량 산정 상충교통류율 (pcph)";
-        output.Columns[9].Visible = false;
+        evaluatedInput = input;
+        evaluated = result;
+        foreach (Control control in summary.Controls.Cast<Control>().ToArray()) control.Dispose();
+        (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
+            ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", result.Los)];
+        summary.Controls.Add(new KeyFigures(headline)
+        {
+            OpenCalculation = index => CalculationDialog.Show(this, Explain(input, result, null, null, headline[index].Label)),
+        });
+        AnalysisPresentation.Publish(this, "2026 도로용량편람", headline);
+        output.Columns[3].HeaderText = "제한 전 상충교통류율 (pcph)";
+        output.Columns[9].Visible = true;
+        resultRows.Clear();
         output.Rows.Clear();
         for (var i = 0; i < result.Approaches.Count; i++)
         {
@@ -360,16 +380,23 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument
             if (approach.Lanes.Count == 0)
             {
                 output.Rows.Add(label, "진출 전용", "", "", "", "", "", "—");
+                resultRows.Add((i, null));
                 continue;
             }
-            output.Rows.Add(label, "전체", "", Show(approach.Conflict), "", approach.Saturation.ToString("N3"),
-                Show(approach.Delay), approach.Los, approach.PedestrianFactor.ToString("N3"), ShowConflict(approach.CapacityConflict));
-            void Lane(RoundaboutLaneResult lane, double? conflict = null, double? pedestrianFactor = null, double? capacityConflict = null) =>
-                output.Rows.Add(label, lane.Lane, Show(lane.Vehicles), ShowConflict(conflict),
-                    Show(lane.CapacityVehicles), lane.Saturation.ToString("N3"), Show(lane.Delay), lane.Los,
-                    pedestrianFactor?.ToString("N3"), ShowConflict(capacityConflict));
-            foreach (var lane in approach.Lanes) Lane(lane);
-            if (approach.Bypass is { } bypass) Lane(bypass, approach.BypassConflict, approach.BypassPedestrianFactor, approach.BypassCapacityConflict);
+            output.Rows.Add(label, "전체", "", Show(approach.InitialConflict), "", approach.Saturation.ToString("N3"),
+                Delay(approach.Delay), approach.Los, approach.PedestrianFactor.ToString("N3"), Show(approach.CapacityConflict));
+            resultRows.Add((i, null));
+            void Lane(RoundaboutLaneResult lane, double? conflict, double? pedestrianFactor, double? capacityConflict)
+            {
+                output.Rows.Add(label, lane.Lane, Show(lane.Vehicles), Show(conflict),
+                    Show(lane.CapacityVehicles), lane.Saturation.ToString("N3"), Delay(lane.Delay), lane.Los,
+                    pedestrianFactor?.ToString("N3"), Show(capacityConflict));
+                resultRows.Add((i, lane));
+            }
+            foreach (var lane in approach.Lanes)
+                Lane(lane, approach.InitialConflict, approach.PedestrianFactor, approach.CapacityConflict);
+            if (approach.Bypass is { } bypass)
+                Lane(bypass, approach.InitialBypassConflict, approach.BypassPedestrianFactor, approach.BypassCapacityConflict);
         }
         tabs.SelectedIndex = 3;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);

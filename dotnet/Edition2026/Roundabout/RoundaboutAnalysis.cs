@@ -33,10 +33,18 @@ public sealed record RoundaboutInput
     public IReadOnlyList<RoundaboutApproach> Approaches { get; init; } = [];
 }
 public sealed record RoundaboutLaneResult(string Lane, double Vehicles, double Demand, double Capacity, double CapacityVehicles,
-    double Saturation, double Delay, string Los);
+    double Saturation, double Delay, string Los)
+{
+    public double InitialCapacity { get; init; }
+    public double CapacityCoefficientA { get; init; }
+    public double CapacityCoefficientB { get; init; }
+    public string CapacityEquation { get; init; } = "";
+}
 public sealed record RoundaboutApproachResult(string Name, double Conflict, double PedestrianFactor,
     IReadOnlyList<RoundaboutLaneResult> Lanes, RoundaboutLaneResult? Bypass, double Saturation, double Delay, string Los)
 {
+    public double InitialConflict { get; init; }
+    public double? InitialBypassConflict { get; init; }
     public double? CapacityConflict { get; init; }
     public double? BypassConflict { get; init; }
     public double? BypassCapacityConflict { get; init; }
@@ -200,23 +208,25 @@ public static class RoundaboutAnalysis
             return (conflicts, exits);
         }
 
-        double Capacity(RoundaboutApproach road, int lane, double conflict)
-        {
-            var (baseRate, coefficient) = input.Form switch
+        (double A, double B, string Equation) Coefficients(RoundaboutApproach road, int lane) => input.Form switch
             {
-                RoundaboutForm.Mini => (1055d, .0011),
-                RoundaboutForm.OneLane when road.EntryLanes == 1 => (1225d, .0012),
-                RoundaboutForm.TwoLanes when road.EntryLanes == 1 => (1410d, .0006),
+                RoundaboutForm.Mini => (1055d, .0011, "11-21"),
+                RoundaboutForm.OneLane when road.EntryLanes == 1 => (1225d, .0012, "11-24"),
+                RoundaboutForm.TwoLanes when road.EntryLanes == 1 => (1410d, .0006, "11-27"),
                 // Equations 11-30 and 11-31 use the same capacity for both lanes.
                 RoundaboutForm.TwoLanes when road.ConflictLanes == 1 => betaComparison
-                    ? (lane == 0 ? 1320d : 1430d, .0012) : (1430d, .0007),
-                RoundaboutForm.OneLane => (lane == 0 ? 1320d : 1430d, .0012),
-                _ => lane == 0 ? (1320d, .0009) : (1430d, .0007),
+                    ? (lane == 0 ? 1320d : 1430d, .0012, "") : (1430d, .0007, lane == 0 ? "11-30" : "11-31"),
+                RoundaboutForm.OneLane => (lane == 0 ? 1320d : 1430d, .0012, ""),
+                _ => lane == 0 ? (1320d, .0009, "11-28") : (1430d, .0007, "11-29"),
             };
+
+        double Capacity(RoundaboutApproach road, int lane, double conflict)
+        {
+            var (baseRate, coefficient, _) = Coefficients(road, lane);
             return Math.Max(1, baseRate * Math.Exp(-coefficient * conflict) * PedestrianFactor(road.EntryLanes, conflict, road.Pedestrians));
         }
         var admission = laneDemands.Select(lanes => Enumerable.Repeat(1d, lanes.Length).ToArray()).ToArray();
-        var (rawConflicts, rawExits) = betaComparison ? CrossingFlows(admission) : (Array.Empty<double>(), Array.Empty<double>());
+        var (rawConflicts, rawExits) = CrossingFlows(admission);
         var entryDemand = betaComparison ? ringMovements.Select(moves => moves.Sum(Pce)).ToArray() : [];
         var previousCapacity = laneDemands.Select(lanes => Enumerable.Repeat(double.NaN, lanes.Length).ToArray()).ToArray();
         var converged = false;
@@ -285,12 +295,21 @@ public static class RoundaboutAnalysis
             }
             var conflict = finalConflicts[i];
             var displayedConflict = betaComparison ? rawConflicts[i] : conflict;
-            var lanes = laneMovements[i].Select((moves, lane) => Lane(
-                road.EntryLanes == 1 ? "진입" : lane == 0 ? "왼쪽" : "오른쪽",
-                moves.Sum(Vehicles), laneDemands[i][lane], Capacity(road, lane, conflict))).ToArray();
+            var lanes = laneMovements[i].Select((moves, lane) =>
+            {
+                var coefficients = Coefficients(road, lane);
+                return Lane(road.EntryLanes == 1 ? "진입" : lane == 0 ? "왼쪽" : "오른쪽",
+                    moves.Sum(Vehicles), laneDemands[i][lane], Capacity(road, lane, conflict)) with
+                {
+                    InitialCapacity = Capacity(road, lane, rawConflicts[i]),
+                    CapacityCoefficientA = coefficients.A,
+                    CapacityCoefficientB = -coefficients.B,
+                    CapacityEquation = coefficients.Equation,
+                };
+            }).ToArray();
 
             RoundaboutLaneResult? bypass = null;
-            double? bypassConflict = null, bypassCapacityConflict = null, bypassPedestrianFactor = null;
+            double? bypassConflict = null, bypassCapacityConflict = null, bypassPedestrianFactor = null, initialBypassConflict = null;
             if (road.Bypass != RoundaboutBypass.None &&
                 (betaComparison || input.Approaches[(i + count - 1) % count].Operation != RoundaboutApproachOperation.EntryOnly))
             {
@@ -298,8 +317,19 @@ public static class RoundaboutAnalysis
                 var conflictingExit = road.Bypass == RoundaboutBypass.Yield ? finalExits[(i + count - 1) % count] : 0;
                 var factor = PedestrianFactor(road.EntryLanes, conflictingExit, road.Pedestrians);
                 var capacity = 1430 * Math.Exp(-.0007 * conflictingExit) * factor;
+                var yields = road.Bypass == RoundaboutBypass.Yield;
+                var initialConflict = yields ? rawExits[(i + count - 1) % count] : 0;
+                initialBypassConflict = initialConflict;
+                var equation = input.Form switch { RoundaboutForm.Mini => 22, RoundaboutForm.OneLane => 25, _ => 32 };
                 bypass = Lane("우회로", diversion is null ? 0 : Vehicles(diversion),
-                    diversion is null ? 0 : Pce(diversion), Math.Max(1, capacity));
+                    diversion is null ? 0 : Pce(diversion), Math.Max(1, capacity)) with
+                {
+                    InitialCapacity = Math.Max(1, 1430 * Math.Exp(-.0007 * initialConflict) *
+                        PedestrianFactor(road.EntryLanes, initialConflict, road.Pedestrians)),
+                    CapacityCoefficientA = 1430,
+                    CapacityCoefficientB = yields ? -.0007 : 0,
+                    CapacityEquation = $"11-{equation + (yields ? 0 : 1)}",
+                };
                 bypassCapacityConflict = conflictingExit;
                 bypassConflict = betaComparison && road.Bypass == RoundaboutBypass.Yield ? rawExits[(i + count - 1) % count] : conflictingExit;
                 bypassPedestrianFactor = PedestrianFactor(road.EntryLanes, bypassConflict.Value, road.Pedestrians);
@@ -312,6 +342,8 @@ public static class RoundaboutAnalysis
             results.Add(new(road.Name, displayedConflict, PedestrianFactor(road.EntryLanes, displayedConflict, road.Pedestrians), lanes,
                 bypass, saturation, delay, Los(delay, saturation, betaComparison))
             {
+                InitialConflict = rawConflicts[i],
+                InitialBypassConflict = initialBypassConflict,
                 CapacityConflict = conflict,
                 BypassConflict = bypassConflict,
                 BypassCapacityConflict = bypassCapacityConflict,
