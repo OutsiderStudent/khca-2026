@@ -1,3 +1,4 @@
+using Khcm.Edition2026;
 namespace Khcm.Desktop;
 
 internal sealed partial class RoundaboutWindow
