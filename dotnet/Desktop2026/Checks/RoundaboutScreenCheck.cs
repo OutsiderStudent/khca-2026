@@ -51,15 +51,27 @@ internal static class RoundaboutScreenCheck
                     var surveyTime = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
                     surveyDate.SetDate(new DateOnly(2026, 12, 5));
                     surveyTime.Text = "09:15";
-                    foreach (var scale in new[] { 1d, 1.25, 1.5 })
+                    var minimum = workspace.MinimumSize;
+                    try
                     {
-                        // Shrink the logical viewport to exercise the space available after DPI scaling.
-                        workspace.Size = new Size((int)Math.Round(width / scale), (int)Math.Round(740 / scale));
-                        Application.DoEvents();
-                        Require(sketch.RectangleToScreen(sketch.ClientRectangle).Left < surveyDate.PointToScreen(Point.Empty).X,
-                            $"{width}px {scale:P0} 모의 배율의 도면 왼쪽 배치");
+                        // Simulate the available logical space without the normal 1024px window clamp.
+                        workspace.MinimumSize = new Size(660, 480);
+                        workspace.Width++;
+                        foreach (var scale in new[] { 1d, 1.25, 1.5 })
+                        {
+                            var viewport = new Size((int)Math.Round(width / scale), (int)Math.Round(740 / scale));
+                            workspace.Size = viewport;
+                            Application.DoEvents();
+                            Require(workspace.Size == viewport &&
+                                sketch.RectangleToScreen(sketch.ClientRectangle).Left < surveyDate.PointToScreen(Point.Empty).X,
+                                $"{width}px {scale:P0} 모의 배율의 도면 왼쪽 배치");
+                        }
                     }
-                    workspace.Size = new Size(width, 740);
+                    finally
+                    {
+                        workspace.Size = new Size(width, 740);
+                        workspace.MinimumSize = minimum;
+                    }
                     Application.DoEvents();
                     workspace.SnapshotCommand("저장")!.PerformClick();
                     var saved = RoundaboutFiles.Read(project);
