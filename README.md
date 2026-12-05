@@ -2,6 +2,10 @@
 
 설계·디자인·검토는 Claude가 맡고, Codex는 Claude의 지시를 구현하고 검증 화면을 기록합니다.
 
+## 회전교차로 화면 2차 개선
+
+[체크포인트별 Windows 캡처](roundabout-layout-v2/README.md)
+
 [v0.1.0-beta.47 릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.47)
 
 ## Windows 바탕화면에서 직접 캡처
