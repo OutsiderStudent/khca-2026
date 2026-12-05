@@ -56,6 +56,15 @@ internal static partial class RoundaboutScreenCheck
                     var grids = DesktopTheme.Descendants(scroll).OfType<DataGridView>().ToArray();
                     var overview = grids.Single(grid => grid.AccessibleName == "전체 접근로");
                     var cardTabs = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<TabControl>().Single();
+                    cardTabs.SelectedIndex = 0;
+                    Application.DoEvents();
+                    var dateSpace = surveyDate.Height - surveyDate.TextInput.Height;
+                    var expectedDateTop = Math.Min(dateSpace, dateSpace / 2 + DesktopTheme.Px(surveyDate, 2));
+                    var expectedTimeTop = (surveyTime.Parent!.Height - surveyTime.PreferredHeight) / 2 + DesktopTheme.Px(surveyTime.Parent, 2);
+                    Require(surveyDate.Visible && surveyTime.Visible &&
+                        Math.Abs(surveyDate.TextInput.Top - expectedDateTop) <= 1 &&
+                        (!DesktopTheme.CustomColors || Math.Abs(surveyTime.Top - expectedTimeTop) <= 1),
+                        $"{width}px 조사일자와 조사시간대 입력값의 세로 정렬 · 날짜 {surveyDate.TextInput.Top}/{expectedDateTop}, 시간 {surveyTime.Top}/{expectedTimeTop}");
                     var split = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutSplit>().Single();
                     Require(grids.Select(grid => grid.AccessibleName).ToHashSet()
                         .SetEquals(["전체 접근로", "기종점 교통량", "차로별 허용 이동"]), "입력 탭에 기존 세 편집 표 제공");

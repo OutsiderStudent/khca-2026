@@ -32,7 +32,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private readonly TextBox equivalent = new() { Width = 52 };
     private readonly TextBox period = new() { Width = 52 };
     private readonly SurveyDateEditor surveyDate = new();
-    private readonly ComboBox surveyTime = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 5, MaxDropDownItems = 8 };
+    private readonly SurveyTimeEditor surveyTime = new();
     private DateTime analyzedAt;
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
         RoundaboutAnalysisSheet.Build(evaluatedInput!, evaluated!, analyzedAt);
@@ -79,8 +79,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             e.Row.Cells[ApproachWidthColumn].Value = 3.5;
             e.Row.Cells[SplitterIslandColumn].Value = true;
         };
-        surveyTime.Items.Add("");
-        for (var hour = 0; hour < 24; hour++) surveyTime.Items.Add($"{hour:00}:00");
         var plan = InputPlan = new RoundaboutPlan(PlanLegs,
             () => circulation.SelectedIndex == 0 ? (kind.SelectedIndex == 2 ? 2 : 1) : circulation.SelectedIndex,
             () => kind.SelectedIndex == 0,

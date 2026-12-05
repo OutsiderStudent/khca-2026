@@ -27,7 +27,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private Approach? missingArm;
     private bool twoLaneMajor;
     private readonly SurveyDateEditor surveyDate = new();
-    private readonly ComboBox surveyTime = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 5, MaxDropDownItems = 8 };
+    private readonly SurveyTimeEditor surveyTime = new();
     private readonly TextBox hours = new() { PlaceholderText = "1.00 (기본값)" };
     private readonly ToolTip inputTips = new();
     private readonly ToggleSwitch majorRight = new() { Text = "주도로 우회전 전용차로" };
@@ -288,8 +288,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         };
         survey.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         survey.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        surveyTime.Items.Add("");
-        for (var hour = 0; hour < 24; hour++) surveyTime.Items.Add($"{hour:00}:00");
         survey.Controls.Add(new ReferenceField("조사일자", surveyDate, 1), 0, 0);
         survey.Controls.Add(new ReferenceField("조사시간대", surveyTime, 2), 1, 0);
         fields.Controls.Add(survey);
