@@ -129,6 +129,24 @@ internal static class RoundaboutBetaChecks
         VerifyBetaCorpus(folder, 94);
         VerifySaturationBoundaries(folder);
         VerifyPreciseDelayBoundaries(Path.Combine(folder, "PreciseDelay"));
+        VerifyConvergence(Path.Combine(folder, "Convergence"));
+    }
+
+    // RB-11 (slowly damped alternation, stopped at 60 passes) and RB-19 (period-two alternation) from the KHCS 24
+    // comparison (synthetic inputs). The lane-entry iteration must return a consistent state: the fixed point, the same
+    // for any damping weight or starting share in the independent review of 2026-12-05.
+    private static void VerifyConvergence(string folder)
+    {
+        foreach (var (name, delay) in new[] { ("RB-11", 222.1516), ("RB-19", 354.2357) })
+        {
+            var result = RoundaboutAnalysis.Calculate(RoundaboutFiles.Read(Path.Combine(folder, name + ".khcm26")));
+            Check(result.Converged && result.EntryResidual <= RoundaboutAnalysis.EntryResidualTolerance &&
+                result.Iterations <= 40, $"{name} 차로별 진입 반복 수렴 · {result.Iterations}회 · 잔차 {result.EntryResidual:R}");
+            Check(Math.Abs(result.Delay - delay) <= .005 && result.Los == "F" && RoundaboutAnalysis.LosText(result) == "F",
+                $"{name} 고정점 평균제어지체 · 자체판 {result.Delay:R}, 기준 {delay}");
+            Check(!result.Notices.Any(notice => notice.Contains("수렴하지", StringComparison.Ordinal)), $"{name} 미수렴 안내 없음");
+        }
+        Console.WriteLine("제11장 차로별 진입 반복 고정점 · RB-11 222.15 F · RB-19 354.24 F");
     }
 
     private static void VerifyBetaCorpus(string folder, int expectedCases, string? betaSavedFolder = null)

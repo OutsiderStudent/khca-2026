@@ -1,3 +1,4 @@
+using Khcm.Edition2026;
 namespace Khcm.Desktop;
 
 internal sealed partial class RoundaboutWindow
@@ -35,7 +36,7 @@ internal sealed partial class RoundaboutWindow
                     var result = item.Result!;
                     var title = string.IsNullOrWhiteSpace(item.Input!.Name)
                         ? Path.GetFileNameWithoutExtension(item.File) : item.Input.Name;
-                    return (item.File, title, (string?)result.Los, new[]
+                    return (item.File, title, (string?)RoundaboutAnalysis.LosText(result), new[]
                     {
                         ("교통량 (대/시)", Show(result.Volume)),
                         ("평균제어지체 (초/대)", Delay(result.Delay)),

@@ -1,4 +1,5 @@
 using Khcm.Edition2026;
+using System.Globalization;
 
 namespace Khcm.Desktop;
 
@@ -18,7 +19,11 @@ internal sealed partial class RoundaboutWindow
             steps.Add(new("평균제어지체", "식 11-45·11-50",
                 $"{string.Join(" + ", result.Approaches.Select((a, i) => $"{Show(weights[i])} × {Delay(a.Delay)}"))} / {Show(weights.Sum())}",
                 $"{Delay(result.Delay)} 초/대"));
-            steps.Add(new("서비스수준", "표 11-4", $"교차로 평균제어지체 {Delay(result.Delay)} 초/대", result.Los));
+            steps.Add(new("상충교통류율 반복", "제11장 3.4.6.4",
+                $"{result.Iterations}회 · 최대 진입량 잔차 {result.EntryResidual.ToString("N4", CultureInfo.InvariantCulture)} 승용차/시 " +
+                $"(허용 {RoundaboutAnalysis.EntryResidualTolerance.ToString("0.###", CultureInfo.InvariantCulture)})",
+                result.Converged ? "수렴" : "미수렴"));
+            steps.Add(new("서비스수준", "표 11-4", $"교차로 평균제어지체 {Delay(result.Delay)} 초/대", RoundaboutAnalysis.LosText(result)));
         }
         else
         {

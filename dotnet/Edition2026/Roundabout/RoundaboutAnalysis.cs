@@ -51,10 +51,29 @@ public sealed record RoundaboutApproachResult(string Name, double Conflict, doub
     public double? BypassPedestrianFactor { get; init; }
 }
 public sealed record RoundaboutResult(double Volume, double Delay, string Los, double MaximumSaturation,
-    IReadOnlyList<RoundaboutApproachResult> Approaches, IReadOnlyList<string> Notices);
+    IReadOnlyList<RoundaboutApproachResult> Approaches, IReadOnlyList<string> Notices)
+{
+    // Lane-entry iteration of 3.4.6.4: whether the returned state is consistent, the passes used and the largest
+    // difference (pcph) between an applied entry flow and min(demand, capacity) recomputed from that same state.
+    public bool Converged { get; init; } = true;
+    public int Iterations { get; init; }
+    public double EntryResidual { get; init; }
+}
 
 public static class RoundaboutAnalysis
 {
+    // Convergence of the lane-entry iteration (사용자 승인 2026-12-05, RB-11·RB-19 검토). The iteration stops when, in
+    // the state it returns, every lane's applied entry flow equals min(demand, capacity) recomputed from the conflicting
+    // flows of that same state within 0.001 pcph: below the display units (capacity 1 pcph, delay 0.01 s/veh) and
+    // within 0.0002 s/veh of the converged delay in the 24 KHCS scenarios. A period-two alternation (RB-19) is damped by
+    // averaging the previous and new entry shares from the pass it is detected; the fixed point is the same for any
+    // damping weight or starting share. 200 passes is more than six times the most the 24 scenarios need (30).
+    public const int MaximumPasses = 200;
+    public const double EntryResidualTolerance = .001;
+
+    // The service level as shown: a result whose iteration did not converge carries "(미수렴)" after its grade.
+    public static string LosText(RoundaboutResult result) => result.Converged ? result.Los : $"{result.Los} (미수렴)";
+
     // Chapter 11 pedestrian adjustment tables. Rows are conflicts in 100 pce/h increments.
     // Columns are crossings in 100 people/h increments. The zero-pedestrian column is 1.
     private static readonly double[][] OneLane =
@@ -228,10 +247,52 @@ public static class RoundaboutAnalysis
         var admission = laneDemands.Select(lanes => Enumerable.Repeat(1d, lanes.Length).ToArray()).ToArray();
         var (rawConflicts, rawExits) = CrossingFlows(admission);
         var entryDemand = betaComparison ? ringMovements.Select(moves => moves.Sum(Pce)).ToArray() : [];
-        var previousCapacity = laneDemands.Select(lanes => Enumerable.Repeat(double.NaN, lanes.Length).ToArray()).ToArray();
         var converged = false;
-        for (var pass = 0; pass < 60; pass++)
+        var iterations = 0;
+        var residual = 0d;
+        if (!betaComparison)
         {
+            double[][]? before = null;
+            var relax = false;
+            for (var pass = 0; pass < MaximumPasses; pass++)
+            {
+                iterations = pass + 1;
+                var (conflicts, _) = CrossingFlows(admission);
+                var target = new double[count][];
+                residual = 0;
+                for (var i = 0; i < count; i++)
+                {
+                    var road = input.Approaches[i];
+                    target[i] = new double[laneDemands[i].Length];
+                    for (var lane = 0; lane < laneDemands[i].Length; lane++)
+                    {
+                        var capacity = Capacity(road, lane, conflicts[i]);
+                        var demand = laneDemands[i][lane];
+                        target[i][lane] = demand > Math.BitIncrement(capacity) ? capacity / demand : 1;
+                        residual = Math.Max(residual, Math.Abs(admission[i][lane] - target[i][lane]) * demand);
+                    }
+                }
+                // The state applied in this pass is kept: its conflicts, capacities and entry flows agree.
+                if (residual <= EntryResidualTolerance)
+                {
+                    converged = true;
+                    break;
+                }
+                var next = admission.Select((lanes, i) => lanes.Select((share, lane) =>
+                    relax ? (share + target[i][lane]) / 2 : target[i][lane]).ToArray()).ToArray();
+                if (!relax && before is not null)
+                {
+                    var step = Distance(next, admission);
+                    relax = step > 1e-9 && Distance(next, before) < step / 2;
+                }
+                before = pass == 0 ? null : admission;
+                admission = next;
+            }
+        }
+        var previousCapacity = laneDemands.Select(lanes => Enumerable.Repeat(double.NaN, lanes.Length).ToArray()).ToArray();
+        for (var pass = 0; betaComparison && pass < 60; pass++)
+        {
+            iterations = pass + 1;
             var (conflicts, _) = CrossingFlows(admission);
             var sameAdmission = true;
             var sameWholeCapacity = true;
@@ -261,7 +322,10 @@ public static class RoundaboutAnalysis
             converged = sameAdmission || !betaComparison && sameWholeCapacity;
             if (converged) break;
         }
-        if (!converged) notices.Add("상충교통류율의 반복 계산이 60회 안에 수렴하지 않았습니다. 교통량을 확인하세요.");
+        if (!converged)
+            notices.Add(betaComparison ? "상충교통류율의 반복 계산이 60회 안에 수렴하지 않았습니다. 교통량을 확인하세요." :
+                $"상충교통류율의 반복 계산이 {MaximumPasses}회 안에 수렴하지 않았습니다(최대 진입량 잔차 {residual:N3}승용차/시). " +
+                "서비스수준은 참고값이며 교통량과 기하구조를 확인하세요.");
         var (finalConflicts, finalExits) = CrossingFlows(admission);
         if (admission.Any(lanes => lanes.Any(share => share < 1)))
             notices.Add(betaComparison ? "용량 산정에는 접근로 용량으로 제한한 진입량을 적용했습니다. 베타 화면의 상충교통량은 제한 전 수요입니다." :
@@ -355,8 +419,16 @@ public static class RoundaboutAnalysis
         var average = total > 0 ? results.Sum(a => a.Delay * Weight(a)) / total : 0;
         var evaluated = total > 0 || excludedCount == 0 && results.Any(a => a.Lanes.Count > 0);
         return new(observed, average, evaluated ? Los(average, betaComparison: betaComparison) : "—",
-            results.Max(a => Math.Max(a.Saturation, a.Bypass?.Saturation ?? 0)), results, notices);
+            results.Max(a => Math.Max(a.Saturation, a.Bypass?.Saturation ?? 0)), results, notices)
+        {
+            Converged = converged,
+            Iterations = iterations,
+            EntryResidual = residual,
+        };
     }
+
+    private static double Distance(double[][] a, double[][] b) =>
+        a.Select((lanes, i) => lanes.Select((share, lane) => Math.Abs(share - b[i][lane])).DefaultIfEmpty(0).Max()).DefaultIfEmpty(0).Max();
 
     private static double PedestrianFactor(int lanes, double conflict, double pedestrians)
     {

@@ -376,7 +376,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         analyzedAt = DateTime.Now;
         foreach (Control control in summary.Controls.Cast<Control>().ToArray()) control.Dispose();
         (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
-            ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", result.Los)];
+            ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
         summary.Controls.Add(new KeyFigures(headline)
         {
             OpenCalculation = index => CalculationDialog.Show(this, Explain(input, result, null, null, headline[index].Label)),
