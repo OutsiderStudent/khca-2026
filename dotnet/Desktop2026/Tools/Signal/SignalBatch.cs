@@ -7,46 +7,14 @@ namespace Khcm.Desktop;
 // beside the inputs. Survey data stays on the computer. Also run as KHCA-2026.exe --batch-signal <folder> [output].
 internal static class SignalBatch
 {
-    internal sealed record Item(string File, SignalInput? Input, SignalResult? Result, string? Error);
+    internal static IReadOnlyList<string> Files(string folder) => AnalysisBatch.Files(folder, SignalFiles.IsSignal);
 
-    internal static IReadOnlyList<string> Files(string folder) => Directory.EnumerateFiles(folder)
-        .Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khcm26" or ".khcs")
-        .Where(path => { try { return SignalFiles.IsSignal(path); } catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return false; } })
-        .Order(StringComparer.CurrentCulture).ToArray();
+    internal static (IReadOnlyList<AnalysisBatch.Item<SignalInput, SignalResult>> Items, string Output) Run(
+        string folder, string? output = null, bool pdf = true, Action<int, int, string>? progress = null) =>
+        AnalysisBatch.Run(folder, Files(folder), SignalFiles.ReadForAnalysis, SignalAnalysis.Calculate,
+            (input, result) => SignalAnalysisSheet.Build(input, result), Summary, output, pdf, progress);
 
-    // Returns the items and the output folder.
-    internal static (IReadOnlyList<Item> Items, string Output) Run(string folder, string? output = null, bool pdf = true,
-        Action<int, int, string>? progress = null)
-    {
-        var files = Files(folder);
-        output ??= Path.Combine(folder, $"일괄분석_{DateTime.Now:yyyyMMdd_HHmm}");
-        Directory.CreateDirectory(output);
-        var items = new List<Item>();
-        for (var i = 0; i < files.Count; i++)
-        {
-            var file = files[i];
-            progress?.Invoke(i + 1, files.Count, Path.GetFileName(file));
-            try
-            {
-                var input = SignalFiles.ReadForAnalysis(file);
-                var result = SignalAnalysis.Calculate(input);
-                items.Add(new(file, input, result, null));
-                var sheet = SignalAnalysisSheet.Build(input, result);
-                var name = Path.GetFileNameWithoutExtension(file);
-                XlsxSheetWriter.Write(sheet, Path.Combine(output, name + " 분석지.xlsx"));
-                if (pdf) PdfSheetWriter.Write(sheet, Path.Combine(output, name + " 분석지.pdf"));
-            }
-            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
-                ArgumentException or InvalidOperationException or System.Text.Json.JsonException or NotSupportedException)
-            {
-                items.Add(new(file, null, null, error.Message));
-            }
-        }
-        XlsxSheetWriter.Write(Summary(folder, items), Path.Combine(output, "일괄분석_요약.xlsx"));
-        return (items, output);
-    }
-
-    private static AnalysisSheet Summary(string folder, IReadOnlyList<Item> items)
+    private static AnalysisSheet Summary(string folder, IReadOnlyList<AnalysisBatch.Item<SignalInput, SignalResult>> items)
     {
         static SheetCell N(double? value, string format = "0.0") => value is double n && double.IsFinite(n)
             ? new SheetCell(format == "0" ? Math.Round(n) : Math.Floor(Math.Round(n * 10, 9)) / 10, Format: format) : "—";
