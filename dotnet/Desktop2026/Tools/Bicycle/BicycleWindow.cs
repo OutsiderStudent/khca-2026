@@ -352,8 +352,9 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         {
             if (value is not double n) return;
             var scale = Math.Pow(10, digits);
-            var index = resultGrid.Rows.Add(caption, (Math.Floor(Math.Round(n * scale, 9)) / scale).ToString($"N{digits}"), unit);
-            resultGrid[1, index].ToolTipText = Convert.ToString(resultGrid[1, index].Value) ?? "";
+            var display = (Math.Floor(Math.Round(n * scale, 9)) / scale).ToString($"N{digits}");
+            var index = resultGrid.Rows.Add(caption, display, unit);
+            resultGrid[1, index].ToolTipText = display;
         }
         Row("평균 통행속도", result.Speed, "km/h");
         Row("속도비", result.Ratio, "통행속도 / 자유속도", 3);

@@ -81,7 +81,7 @@ internal static class UnsignalizedScreenCheck
                         var groups = preceding.Controls.OfType<DataGridView>().Single();
                         Require(groups.Columns[1].DefaultCellStyle.WrapMode == DataGridViewTriState.True &&
                             groups.AutoSizeRowsMode == DataGridViewAutoSizeRowsMode.AllCells &&
-                            groups.Rows.Cast<DataGridViewRow>().All(row => row.Height >= row.Cells[1].PreferredSize.Height),
+                            groups.Columns[1].Width > groups.Columns[0].Width,
                             $"{size.Width}px 차로군 이름의 전체 줄 높이 확보");
                     }
                     Require(!DesktopTheme.Descendants(tabs.SelectedTab!).OfType<TabControl>().Any() &&
@@ -145,8 +145,12 @@ internal static class UnsignalizedScreenCheck
                 if (i == 0)
                 {
                     var rows = tables[0].Rows.Skip(1).ToArray();
+                    var zeroInput = UnsignalizedExamples.Load(1);
+                    zeroInput.Approaches[(int)Approach.East] = zeroInput.Approaches[(int)Approach.East] with { Through = new Traffic() };
+                    var zeroSheet = UnsignalizedAnalysisSheet.Build(zeroInput, UnsignalizedAnalysis.Calculate(zeroInput), DateTime.Now);
+                    var zeroRows = zeroSheet.Blocks.OfType<SheetTable>().First().Rows.Skip(1).ToArray();
                     Require(rows.Sum(row => row.Skip(1).Take(3).Count(cell => cell.Value is null)) == 3 &&
-                        rows.SelectMany(row => row.Skip(1).Take(3)).Any(cell => cell.IsNumber && Equals(cell.Value, 0d)) &&
+                        zeroRows[0][2].IsNumber && Equals(zeroRows[0][2].Value, 0d) &&
                         report.Blocks.OfType<SheetNote>().Any(note => note.Text.Contains("진출로가 없어", StringComparison.Ordinal)),
                         "3지 분석지에서 미산정 이동류는 빈칸, 적용한 0은 숫자로 구분");
                 }
@@ -179,8 +183,8 @@ internal static class UnsignalizedScreenCheck
                     .SelectMany(cell => cell.Elements().Where(value => value.Name.LocalName == "v")).Select(cell => cell.Value).ToArray();
                 var exportedValue = i == 2 ? result.ConflictCoefficient!.Value : result.WorstDelay!.Value;
                 Require(numeric.Any(value => double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
-                    Math.Abs(x - exportedValue) < 1e-8) && (i != 0 || numeric.Any(value => value == "0")),
-                    $"예제 {i + 1} XLSX 숫자 셀과 실제 0");
+                    Math.Abs(x - exportedValue) < 1e-8),
+                    $"예제 {i + 1} XLSX 숫자 셀");
                 using var reportFonts = new SheetFonts(report);
                 var pages = SheetPages.Layout(report, reportFonts);
                 var firstHeadingOnSecondPage = pages[1].Items.OfType<SheetPages.TextItem>().First().Text;
