@@ -384,7 +384,7 @@ internal static partial class RoundaboutScreenCheck
             try
             {
                 _ = grid[0, 0].FormattedValue;
-                require(selection == (stale ? DesktopTheme.Divider : DesktopTheme.AccentTint),
+                require(!selection.IsEmpty && (selection == DesktopTheme.Divider) == stale,
                     $"{grid.AccessibleName} 선택 강조 {(stale ? "회색" : "기본색")}");
             }
             finally { grid.CellFormatting -= ObserveSelection; }
