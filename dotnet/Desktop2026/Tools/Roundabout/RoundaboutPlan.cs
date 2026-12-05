@@ -213,7 +213,7 @@ internal sealed class RoundaboutPlan : Control
         graphics.DrawLine(line, Across(end - 5, .12f), Across(end - 5, .88f));
         graphics.DrawLine(line, Across(end - 2, .12f), Across(end - 2, .88f));
         using var triangle = new Pen(Color.White, lineWidth) { LineJoin = LineJoin.Round };
-        graphics.DrawPolygon(triangle, [Across(end - 13, .25f), Across(end - 13, .75f), Across(end - 8, .5f)]);
+        graphics.DrawPolygon(triangle, [Across(end - 8, .25f), Across(end - 8, .75f), Across(end - 13, .5f)]);
     }
 
     private void DrawMovement(Graphics graphics, (int Origin, int Destination, bool Bypass, double Volume) move,

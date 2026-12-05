@@ -418,7 +418,8 @@ internal static partial class RoundaboutScreenCheck
             cell.Value.Contains(calculationNotice, StringComparison.Ordinal)) &&
             disabledRow.Elements().Any(cell => ((string?)cell.Attribute("r"))?.StartsWith("H", StringComparison.Ordinal) == true &&
                 cell.Value == betaNotice), "일괄 분석에 합산 안내와 별도 베타 비교 불가 사유 기록");
-        using var disabledWorkbook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(output, disabledName + " 분석지.xlsx"));
+        var disabledReport = Path.Combine(output, Path.GetFileNameWithoutExtension(disabledName) + " 분석지");
+        using var disabledWorkbook = System.IO.Compression.ZipFile.OpenRead(disabledReport + ".xlsx");
         using var disabledSheet = disabledWorkbook.GetEntry("xl/worksheets/sheet1.xml")!.Open();
         var exportedText = XDocument.Load(disabledSheet).Root!.Value;
         var sharedNotes = RoundaboutAnalysisSheet.Build(disabled, disabledResult, DateTime.Now).Blocks.OfType<SheetNote>()
@@ -426,7 +427,7 @@ internal static partial class RoundaboutScreenCheck
         require(exportedText.Contains(calculationNotice, StringComparison.Ordinal) &&
             exportedText.Contains(betaNotice!, StringComparison.Ordinal) &&
             sharedNotes.Contains(calculationNotice) && sharedNotes.Contains(betaNotice!) &&
-            new FileInfo(Path.Combine(output, disabledName + " 분석지.pdf")).Length > 0,
+            new FileInfo(disabledReport + ".pdf").Length > 0,
             "Excel·PDF 공통 분석지에 합산 안내와 베타 비교 불가 사유 기록");
     }
 
