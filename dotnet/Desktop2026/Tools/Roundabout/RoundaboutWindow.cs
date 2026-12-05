@@ -3,7 +3,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument
+internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
@@ -30,6 +30,10 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument
     private readonly SurveyDateEditor surveyDate = new();
     private readonly ComboBox surveyTime = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 5, MaxDropDownItems = 8 };
     private readonly Panel summary = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(8) };
+    private DateTime analyzedAt;
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
+        RoundaboutAnalysisSheet.Build(evaluatedInput!, evaluated!, analyzedAt);
+
     private RoundaboutInput? evaluatedInput;
     private RoundaboutResult? evaluated;
     private readonly List<(int Approach, RoundaboutLaneResult? Lane)> resultRows = [];
@@ -361,6 +365,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument
         var result = RoundaboutAnalysis.Calculate(input);
         evaluatedInput = input;
         evaluated = result;
+        analyzedAt = DateTime.Now;
         foreach (Control control in summary.Controls.Cast<Control>().ToArray()) control.Dispose();
         (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
             ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", result.Los)];

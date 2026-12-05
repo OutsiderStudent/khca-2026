@@ -387,8 +387,8 @@ internal static class UnsignalizedScreenCheck
             var roundabout = workspace.ActiveAnalysis!;
             Require(workspace.SnapshotCommand("분석지 내보내기")?.Enabled == true &&
                 AnalysisPresentation.Get(roundabout)?.Basis is null &&
-                workspace.AnalyzeForExport(roundabout)?.Blocks.OfType<SheetResult>().Single().Text == "서비스수준 (LOS) F",
-                "회전교차로 내보내기에서 분석을 자동 실행하고 범용 분석지를 생성");
+                workspace.AnalyzeForExport(roundabout)?.Blocks.OfType<SheetResult>().Single().Text.EndsWith("서비스수준 (LOS) F", StringComparison.Ordinal) == true,
+                "회전교차로 내보내기에서 분석을 자동 실행하고 전용 분석지를 생성");
             var factor = DesktopTheme.Descendants(roundabout).OfType<TextBox>().Single(box => box.AccessibleName == "PHF");
             var previousMetrics = AnalysisPresentation.Get(roundabout)!.Metrics;
             factor.Text = "1";
