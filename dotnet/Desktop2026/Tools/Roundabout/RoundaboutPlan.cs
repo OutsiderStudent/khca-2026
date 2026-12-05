@@ -27,6 +27,7 @@ internal sealed class RoundaboutPlan : Control
 
     internal event Action<int>? ApproachSelected;
     internal event Action<int, int>? LaneSelected;
+    internal event Action<int?>? LegMenuRequested;
     internal Func<int, int, bool>? SelectedLane { get; set; }
 
     internal RoundaboutPlan(Func<Leg[]> legs, Func<int> circulatingLanes, Func<bool> mini, Func<int?> selected)
@@ -43,6 +44,13 @@ internal sealed class RoundaboutPlan : Control
     {
         var angle = MathF.Tau * index / count;
         return new PointF(MathF.Sin(angle), -MathF.Cos(angle));
+    }
+
+    internal static string DirectionLabel(int index, int count)
+    {
+        string[] bearings = ["SB", "SWB", "WB", "NWB", "NB", "NEB", "EB", "SEB"];
+        var bearing = bearings[(int)Math.Round(index * 8d / count, MidpointRounding.AwayFromZero) % bearings.Length];
+        return count == 4 ? bearing : $"AP{index + 1} · {bearing}";
     }
 
     // Moves a centre point sideways along a leg (positive = towards the exit lanes).
@@ -233,21 +241,21 @@ internal sealed class RoundaboutPlan : Control
     }
 
     // Lane marking from the exits a lane may use, by the angle between the legs.
+    internal static SignalTurn TurnForExit(int source, int destination, int count) => source == destination
+        ? SignalTurn.UTurn
+        : SignalDrawingMap.Movement(Outward(source, count), Outward(destination, count)) switch
+        {
+            RoadMovement.Straight => SignalTurn.Through,
+            RoadMovement.Right => SignalTurn.Right,
+            _ => SignalTurn.Left,
+        };
+
     private SignalTurn Turns(int source, RoundaboutLane lane)
     {
-        var outwards = arms.Select(arm => arm.Entry.Outward).ToArray();
         var turns = lane.UTurn ? SignalTurn.UTurn : SignalTurn.None;
         foreach (var destination in lane.Destinations)
-        {
-            if (destination < 0 || destination >= outwards.Length) continue;
-            if (destination == source) { turns |= SignalTurn.UTurn; continue; }
-            turns |= SignalDrawingMap.Movement(outwards[source], outwards[destination]) switch
-            {
-                RoadMovement.Straight => SignalTurn.Through,
-                RoadMovement.Right => SignalTurn.Right,
-                _ => SignalTurn.Left,
-            };
-        }
+            if (destination >= 0 && destination < arms.Length)
+                turns |= TurnForExit(source, destination, arms.Length);
         return turns;
     }
 
@@ -297,7 +305,13 @@ internal sealed class RoundaboutPlan : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (e.Button != MouseButtons.Left || HitTest(e.Location) is not { } hit) return;
+        var target = HitTest(e.Location);
+        if (e.Button == MouseButtons.Right)
+        {
+            LegMenuRequested?.Invoke(target?.Approach);
+            return;
+        }
+        if (e.Button != MouseButtons.Left || target is not { } hit) return;
         if (hit.Lane is int lane && LaneSelected is not null) LaneSelected(hit.Approach, lane);
         else ApproachSelected?.Invoke(hit.Approach);
     }

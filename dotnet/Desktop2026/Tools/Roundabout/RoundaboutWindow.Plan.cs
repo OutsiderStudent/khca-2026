@@ -1,0 +1,141 @@
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal sealed partial class RoundaboutWindow
+{
+    private readonly Stack<(int Index, IReadOnlyList<RoundaboutApproach> Approaches)> removedLegs = new();
+    private readonly ContextMenuStrip planMenu = new();
+
+    private void ShowPlanMenu(RoundaboutPlan plan, int? approach)
+    {
+        foreach (var item in planMenu.Items.Cast<ToolStripItem>().ToArray()) item.Dispose();
+        var count = geometry.Rows.Count;
+        void Add(string text, bool enabled, Action action) =>
+            planMenu.Items.Add(new ToolStripMenuItem(text) { Enabled = enabled }).Click += (_, _) => Guard(action);
+        Add("접근로 추가", count < 6 && removedLegs.Count == 0, AddApproach);
+        Add("접근로 복원", removedLegs.Count > 0, RestoreApproach);
+        if (approach is int index && index < count)
+        {
+            var entry = Convert.ToInt32(geometry.Rows[index].Cells[1].Value);
+            Add("접근로 삭제", count > 3, () => RemoveApproach(index));
+            Add("진입 차로 +", entry == 1 && kind.SelectedIndex == (int)RoundaboutForm.TwoLanes, () => ChangeLaneCount(index, 2));
+            Add("진입 차로 −", entry == 2, () => ChangeLaneCount(index, 1));
+        }
+        planMenu.Show(plan, plan.PointToClient(Cursor.Position));
+    }
+
+    private void ApplyPlan(RoundaboutInput input, int selected)
+    {
+        LoadInput(input, path, preserveUndo: true);
+        geometry.CurrentCell = geometry.Rows[selected].Cells[0];
+        edits.MarkChanged();
+    }
+
+    private void ChangeLaneCount(int index, int count)
+    {
+        var input = ReadInput();
+        var approaches = input.Approaches.ToArray();
+        var old = approaches[index];
+        var changed = old with { EntryLanes = count };
+        var defaults = RoundaboutFiles.DefaultLanes(index, approaches.Length, changed);
+        approaches[index] = changed with
+        {
+            Lanes = defaults.Select((lane, i) => i < old.Lanes!.Count ? old.Lanes[i] : lane).ToArray(),
+        };
+        ApplyPlan(input with { Approaches = approaches }, index);
+    }
+
+    private void AddApproach()
+    {
+        var input = ReadInput();
+        var count = input.Approaches.Count;
+        // Inserting before an approach without a bypass keeps each existing bypass's adjacent exit.
+        var index = input.Approaches.Select((road, i) => (road, i))
+            .Where(item => item.road.Bypass == RoundaboutBypass.None)
+            .Select(item => item.i == 0 ? count : item.i).DefaultIfEmpty(-1).Max();
+        if (index < 0)
+            throw new InvalidDataException("새 접근로가 들어갈 위치에 우회로가 있습니다. 우회로 위치를 조정한 뒤 접근로를 추가하세요.");
+        var approaches = input.Approaches.Select(road => Remap(road, destination => destination >= index ? destination + 1 : destination)).ToList();
+        approaches.Insert(index, new($"접근로 {count + 1}", 1, input.Form == RoundaboutForm.TwoLanes ? 2 : 1,
+            0, RoundaboutBypass.None, []));
+        ApplyPlan(input with { Approaches = approaches }, index);
+    }
+
+    private void RemoveApproach(int index)
+    {
+        var input = ReadInput();
+        var before = input.Approaches;
+        removedLegs.Push((index, before));
+        var approaches = before.Select((road, i) => (road, i)).Where(item => item.i != index)
+            .Select(item =>
+            {
+                var road = Remap(item.road, destination => destination == index ? null : destination > index ? destination - 1 : destination);
+                return (item.i + before.Count - 1) % before.Count == index ? road with { Bypass = RoundaboutBypass.None } : road;
+            }).ToArray();
+        ApplyPlan(input with { Approaches = approaches }, Math.Min(index, approaches.Length - 1));
+    }
+
+    private void RestoreApproach()
+    {
+        var input = ReadInput();
+        var (index, before) = removedLegs.Peek();
+        var restored = input.Approaches.Select((road, i) =>
+        {
+            var remapped = Remap(road, destination => destination >= index ? destination + 1 : destination);
+            var prior = before[i >= index ? i + 1 : i];
+            var recoveredLanes = remapped.Lanes?.Select((lane, j) =>
+                j < prior.Lanes!.Count && prior.Lanes[j].Destinations.Contains(index)
+                    ? lane with { Destinations = [..lane.Destinations, index] }
+                    : lane).ToArray();
+            var movements = prior.Movements.Where(move => move.Destination == index).ToArray();
+            var bypass = remapped.Bypass;
+            if ((i + input.Approaches.Count - 1) % input.Approaches.Count == (index + input.Approaches.Count - 1) % input.Approaches.Count)
+            {
+                if (bypass != RoundaboutBypass.None)
+                    throw new InvalidDataException("복원할 위치의 우회로가 변경되었습니다. 먼저 해당 우회로를 해제하세요.");
+                bypass = prior.Bypass;
+            }
+            return remapped with { Lanes = recoveredLanes, Movements = [..remapped.Movements, ..movements], Bypass = bypass };
+        }).ToList();
+        restored.Insert(index, before[index]);
+        ApplyPlan(input with { Approaches = restored }, index);
+        removedLegs.Pop();
+    }
+
+    private static RoundaboutApproach Remap(RoundaboutApproach road, Func<int, int?> map) => road with
+    {
+        Movements = road.Movements.Select(move => (move, destination: map(move.Destination)))
+            .Where(item => item.destination.HasValue)
+            .Select(item => item.move with { Destination = item.destination!.Value }).ToArray(),
+        Lanes = road.Lanes?.Select(lane => lane with
+        {
+            Destinations = lane.Destinations.Select(map).Where(destination => destination.HasValue)
+                .Select(destination => destination!.Value).ToArray(),
+        }).ToArray(),
+    };
+
+    private void OpenLaneMarking(int approach, int lane)
+    {
+        var input = ReadInput();
+        var count = input.Approaches.Count;
+        tabs.SelectedIndex = 2;
+        var rows = lanes.Rows.Cast<DataGridViewRow>()
+            .Where(row => row.Tag is (DataGridViewRow source, int _) && source.Index == approach).ToArray();
+        if (lane >= rows.Length) return;
+        lanes.CurrentCell = rows[lane].Cells[3];
+        var exits = Enumerable.Range(0, count).Where(exit => exit != approach).ToArray();
+        SignalTurn Turn(int exit) => RoundaboutPlan.TurnForExit(approach, exit, count);
+        SignalTurn Marking(int index) => exits.Where(exit => rows[index].Cells[4 + exit].Value is true)
+            .Aggregate(rows[index].Cells[3].Value is true ? SignalTurn.UTurn : SignalTurn.None, (mask, exit) => mask | Turn(exit));
+        using var dialog = new LaneMarkingDialog(RoundaboutPlan.DirectionLabel(approach, count), rows.Length, lane, batch: false,
+            [SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn, ..LaneMarkingDialog.StandardChoices],
+            Marking, (index, marking) =>
+            {
+                rows[index].Cells[3].Value = marking.HasFlag(SignalTurn.UTurn);
+                foreach (var exit in exits) rows[index].Cells[4 + exit].Value = marking.HasFlag(Turn(exit));
+            },
+            instructions: "화살표를 고르면 해당 방향의 진출로가 선택됩니다. 진출로별 상세 선택은 차로별 허용 이동 표를 사용하세요.");
+        dialog.ShowDialog(this);
+    }
+}

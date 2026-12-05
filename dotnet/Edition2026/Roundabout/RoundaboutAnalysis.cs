@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Khcm.Edition2026;
 
 public enum RoundaboutForm { Mini, OneLane, TwoLanes }
@@ -24,6 +26,10 @@ public sealed record RoundaboutInput
     public double PeakHourFactor { get; init; } = .95;
     public double HeavyEquivalent { get; init; } = 1.8;
     public double Period { get; init; } = .25;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? SurveyDate { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TimeOnly? SurveyTime { get; init; }
     public IReadOnlyList<RoundaboutApproach> Approaches { get; init; } = [];
 }
 public sealed record RoundaboutLaneResult(string Lane, double Vehicles, double Demand, double Capacity, double CapacityVehicles,
