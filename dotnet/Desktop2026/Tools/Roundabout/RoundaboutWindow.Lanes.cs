@@ -56,12 +56,13 @@ internal sealed partial class RoundaboutWindow
         toggle.CheckedChanged += (_, _) =>
         {
             if (syncingLanes || ApproachIndex is not int index) return;
-            if (!toggle.Checked && !ConfirmBypassOff(index))
+            var enable = toggle.Checked;
+            if (!enable && !ConfirmBypassOff(index))
             {
                 UpdateLaneCard();
                 return;
             }
-            SetBypass(index, toggle.Checked ? RoundaboutBypass.Yield : RoundaboutBypass.None);
+            SetBypass(index, enable ? RoundaboutBypass.Yield : RoundaboutBypass.None);
         };
         type.SelectionChangeCommitted += (_, _) =>
         {

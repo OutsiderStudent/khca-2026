@@ -171,7 +171,7 @@ internal static class XlsxSheetWriter
                         foreach (var placed in table.Placed)
                         {
                             var header = placed.Row < table.HeaderRows || placed.Cell.Header;
-                            var fitText = sheet.FitNotes && placed.Cell.FitText;
+                            var fitText = sheet.FitNotes && placed.Cell.FitText && placed.Cell.Text.Length > 0;
                             var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
                             var row = grid.Row + placed.Row;
                             grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
