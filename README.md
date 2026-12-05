@@ -1,0 +1,12 @@
+# KHCA 2026 배포 검토 화면
+
+설계·디자인·검토는 Claude가 맡고, Codex는 Claude의 지시를 구현하고 검증 화면을 기록합니다.
+
+[v0.1.0-beta.47 릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.47)
+
+| 회전교차로 편람 예제 | 입력 · 1024px | 입력 · 넓은 배치 | 분석 결과 |
+|---|---|---|---|
+| 예제 1 · 네갈래 1차로형 | [PNG](v0.1.0-beta.47/roundabout-input-1-1024.png) | [PNG](v0.1.0-beta.47/roundabout-input-1-wide-document.png) | [PNG](v0.1.0-beta.47/roundabout-1.png) |
+| 예제 2 · 네갈래 2차로형 | [PNG](v0.1.0-beta.47/roundabout-input-2-1024.png) | [PNG](v0.1.0-beta.47/roundabout-input-2-wide-document.png) | [PNG](v0.1.0-beta.47/roundabout-2.png) |
+
+Windows Server 2025 CI에서 캡처했습니다. 넓은 배치 이미지는 1200px 작업공간에 해당하는 문서 영역입니다. [Windows 화면 검증](https://github.com/OutsiderStudent/khca-2026/actions/runs/47511273498)
