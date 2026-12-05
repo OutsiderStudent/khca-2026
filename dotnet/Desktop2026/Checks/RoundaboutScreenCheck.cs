@@ -115,19 +115,28 @@ internal static class RoundaboutScreenCheck
                     Application.DoEvents();
                     if (width == 1200)
                     {
+                        // Top-level Windows runner bounds can be clamped. Print the actual
+                        // 1200px input control independently of the outer workspace frame.
+                        var layout = scroll.Dock;
+                        var bounds = scroll.Bounds;
                         try
                         {
-                            junction.Size = new Size(1200, originalBounds.Height);
+                            scroll.Dock = DockStyle.None;
+                            scroll.Size = new Size(1200, bounds.Height);
                             scroll.AutoScrollPosition = Point.Empty;
                             Application.DoEvents();
                             var fields = DesktopTheme.Descendants(scroll).Single(control => control.AccessibleName == "회전교차로 기본 정보");
-                            Require(junction.Width == 1200 && sketch.Right <= fields.Left,
-                                "1200px 입력 문서 캡처에 도면과 기본 정보 좌우 배치");
-                            using var wide = new Bitmap(junction.Width, junction.Height);
-                            junction.DrawToBitmap(wide, new Rectangle(Point.Empty, wide.Size));
+                            Require(scroll.Width == 1200 && sketch.Right <= fields.Left,
+                                $"1200px 입력 문서 캡처에 도면과 기본 정보 좌우 배치 · {scroll.Width}, {sketch.Right}, {fields.Left}");
+                            using var wide = new Bitmap(scroll.Width, scroll.Height);
+                            scroll.DrawToBitmap(wide, new Rectangle(Point.Empty, wide.Size));
                             wide.Save(Path.Combine(folder, $"roundabout-input-{number}-wide-document.png"));
                         }
-                        finally { junction.Bounds = originalBounds; }
+                        finally
+                        {
+                            scroll.Bounds = bounds;
+                            scroll.Dock = layout;
+                        }
                     }
                     using (var inputBitmap = new Bitmap(workspace.Width, workspace.Height))
                     {
