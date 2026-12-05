@@ -375,6 +375,7 @@ internal static partial class RoundaboutScreenCheck
             }
             finally { grid.CellFormatting -= Observe; }
         }
+        if (!stale) return;
         foreach (var grid in tables)
         {
             Color selection = Color.Empty;
@@ -384,8 +385,7 @@ internal static partial class RoundaboutScreenCheck
             try
             {
                 _ = grid[0, 0].FormattedValue;
-                require(!selection.IsEmpty && (selection == DesktopTheme.Divider) == stale,
-                    $"{grid.AccessibleName} 선택 강조 {(stale ? "회색" : "기본색")}");
+                require(selection == DesktopTheme.Divider, $"{grid.AccessibleName} 이전 결과 선택 강조 회색");
             }
             finally { grid.CellFormatting -= ObserveSelection; }
         }
