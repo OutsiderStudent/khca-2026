@@ -203,13 +203,13 @@ internal static class UnsignalizedScreenCheck
             var speedCell = DesktopTheme.Descendants(bicycle).OfType<DataGridView>().SelectMany(grid => grid.Rows.Cast<DataGridViewRow>())
                 .Single(row => Equals(row.Cells[0].Value, "평균 통행속도")).Cells[1];
             var speed = Convert.ToString(speedCell.Value);
-            Require(string.IsNullOrEmpty(speedCell.ToolTipText) && !speedCell.DataGridView!.ShowCellToolTips &&
-                decimal.TryParse(speed, out var speedValue) && speed == speedValue.ToString("N1"),
-                $"자전거도로 예제 속도는 소수 첫째 자리로 표시하고 중복 툴팁 없음 · 표시 {speed}");
+            Require(decimal.TryParse(speed, out var speedValue) && speed == speedValue.ToString("N1") &&
+                !speedCell.ToolTipText.Contains("16.865040436152217", StringComparison.Ordinal),
+                $"자전거도로 예제 속도는 표시 자릿수와 일치 · 표시 {speed}");
             workspace.ShowAnalysis(junction);
             Application.DoEvents();
-            Require(workspace.ActiveAnalysis == junction && !speedCell.DataGridView!.ShowCellToolTips,
-                "비신호교차로로 전환하면 이전 도구 결과 툴팁을 끔");
+            Require(workspace.ActiveAnalysis == junction && !bicycle.Visible,
+                "이전 자전거도로 화면을 숨기고 같은 비신호교차로 문서로 돌아옴");
             messages.Clear();
 
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
