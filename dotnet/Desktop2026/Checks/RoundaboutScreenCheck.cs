@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Xml.Linq;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -82,8 +84,24 @@ internal static class RoundaboutScreenCheck
                 AnalysisSheetExport.Write(report!, xlsx);
                 AnalysisSheetExport.Write(report!, pdf);
                 using var workbook = System.IO.Compression.ZipFile.OpenRead(xlsx);
-                Require(workbook.GetEntry("xl/worksheets/sheet1.xml") is not null && new FileInfo(pdf).Length > 0,
-                    $"예제 {number} 분석지 Excel·PDF 생성");
+                using var worksheet = workbook.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+                var xml = XDocument.Load(worksheet);
+                var ns = xml.Root!.Name.Namespace;
+                var cells = xml.Descendants(ns + "c").ToDictionary(cell => (string)cell.Attribute("r")!);
+                string? Value(string address) => cells[address].Element(ns + "v")?.Value;
+                var example1 = number == 1;
+                var delayCell = example1 ? "C95" : "C102";
+                var delay = double.Parse(Value(delayCell)!, CultureInfo.InvariantCulture);
+                Require((string?)xml.Root.Element(ns + "dimension")?.Attribute("ref") == (example1 ? "A1:F122" : "A1:F134") &&
+                    xml.Descendants(ns + "mergeCell").Count() == 76 &&
+                    Math.Abs(delay - baseline.Delay) < 1e-8 &&
+                    Value("C17") == "0" && Value("C23") is null,
+                    $"예제 {number} Excel 범위·병합, 최종 지체 숫자, 실제 0과 미산정 빈칸");
+                if (example1)
+                    Require(Value("E62") is not null && Value("F62") is null,
+                        "예제 1 우회 교통류율의 실제 접근로 열");
+                Require(PdfSheetWriter.PageCount(report!) == (example1 ? 5 : 6) && new FileInfo(pdf).Length > 0,
+                    $"예제 {number} PDF 쪽수");
                 using var bitmap = new Bitmap(workspace.Width, workspace.Height);
                 workspace.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
                 bitmap.Save(Path.Combine(folder, $"roundabout-{number}.png"));

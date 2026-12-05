@@ -183,10 +183,12 @@ internal static class SheetPages
         var margin = fonts.SideMargin;
         var width = PageWidth - 2 * margin;
         var unit = width / (LabelUnits + DataUnits * (sheet.Columns - 1));
+        var specifiedWidth = sheet.Worksheet is null ? 0 : Enumerable.Range(1, sheet.Columns).Sum(sheet.ColumnWidth);
         var columnX = new float[sheet.Columns + 1];
         columnX[0] = margin;
         for (var c = 1; c < columnX.Length; c++)
             columnX[c] = columnX[c - 1] + (fonts.SignalReport ? (5.25f * (float)sheet.ColumnWidth(c) + 3.75f) * fonts.Scale
+                : specifiedWidth > 0 ? width * (float)(sheet.ColumnWidth(c) / specifiedWidth)
                 : (c == 1 ? LabelUnits : DataUnits) * unit);
         var pages = new List<Page> { new([]) };
         var top = fonts.SignalReport ? 36.85f : Top;
@@ -217,6 +219,9 @@ internal static class SheetPages
         {
             switch (blocks[b])
             {
+                case SheetPageBreak when y > top:
+                    NewPage();
+                    break;
                 case SheetHeading heading:
                     if (heading.StartsPdfPage && y > top) NewPage();
                     var height = HeadingHeight(heading);
