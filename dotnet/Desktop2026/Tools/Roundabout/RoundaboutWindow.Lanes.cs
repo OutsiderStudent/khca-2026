@@ -8,6 +8,7 @@ internal sealed partial class RoundaboutWindow
     private readonly ToolTip bypassHints = new();
     private LaneRoadStrip? laneStrip;
     private LaneCountEditor? laneStepper;
+    private Label? laneTrafficWarning;
     private bool syncingLanes;
     private int? displayedLaneApproach;
 
@@ -26,7 +27,13 @@ internal sealed partial class RoundaboutWindow
                 Guard(() => ChangeLaneCount(index, Convert.ToInt32(geometry.Rows[index].Cells[1].Value) + direction));
         }
         strip.AttachBypassEditor(BypassEditor("차로 구성 우회전 우회로", compact: true));
-        return new RoundedGroupBox { Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true, Controls = { stepper } };
+        var warning = laneTrafficWarning = new Label
+        {
+            AccessibleName = "허용 진입 차로 없음", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 28),
+            AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(5, 0, 5, 0), Visible = false,
+            BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info,
+        };
+        return new RoundedGroupBox { Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true, Controls = { stepper, warning } };
     }
 
     private Control BypassEditor(string accessibleName, bool compact = false)
@@ -49,9 +56,7 @@ internal sealed partial class RoundaboutWindow
         toggle.CheckedChanged += (_, _) =>
         {
             if (syncingLanes || ApproachIndex is not int index) return;
-            if (!toggle.Checked && movements[index].Any(move => move.Bypass) &&
-                AppMessage.Show(this, "우회로를 끄면 해당 교통량을 같은 진출로의 회전부 우회전 교통량에 합산합니다. 입력은 프로젝트에 보존되며 다시 켜면 우회로에 적용됩니다. KHCS 변환 또는 베타 비교를 하려면 우회로 행을 지우거나 우회로를 켜세요. 우회로를 끌까요?",
-                    "우회전 우회로 끄기", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            if (!toggle.Checked && !ConfirmBypassOff(index))
             {
                 UpdateLaneCard();
                 return;
@@ -67,6 +72,52 @@ internal sealed partial class RoundaboutWindow
     }
 
     private void SetBypass(int approach, RoundaboutBypass value) => geometry.Rows[approach].Cells[4].Value = BypassTypes[(int)value];
+
+    private bool ConfirmBypassOff(int approach)
+    {
+        var bypass = movements[approach].Where(move => move.Bypass).ToArray();
+        if (bypass.Length == 0) return true;
+        const string caption = "우회전 우회로 끄기";
+        const string explanation = "우회로를 끄면 해당 교통량을 같은 진출로의 회전부 우회전 교통량에 합산합니다. 입력은 프로젝트에 보존되며 다시 켜면 우회로에 적용됩니다. KHCS 변환 또는 베타 비교를 하려면 우회로 행을 지우거나 우회로를 켜세요.";
+        var rows = LanesFor(approach);
+        var missing = bypass.Where(move => move.Passenger + move.Heavy > 0 &&
+            !AllowsDestination(rows, approach, move.Destination)).Select(move => move.Destination).Distinct().ToArray();
+        if (missing.Length == 0 || rows.Length == 0)
+            return AppMessage.Show(this, explanation + " 우회로를 끌까요?", caption,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+        var targets = string.Join(", ", missing.Select(ApproachLabel));
+        var choice = AppMessage.ChooseYesNoCancel(this, $"{targets} 방면의 우회전 교통량을 받을 진입 차로가 없습니다.\n\n" +
+            $"우회로를 끄면 해당 교통량을 같은 진출로의 회전부에 합산합니다. 차로 설정을 그대로 두면 기본 차로 배분을 적용합니다.\n" +
+            "여기서 추가한 진출 방향은 우회로를 다시 켜도 유지됩니다.", caption,
+            "가장 바깥 차로에 우회전 추가(권장)", "차로 설정 그대로 두기");
+        if (choice == DialogResult.Cancel) return false;
+        if (choice == DialogResult.Yes)
+        {
+            var outside = rows.MaxBy(row => ((ValueTuple<DataGridViewRow, int>)row.Tag!).Item2)!;
+            foreach (var destination in missing)
+                outside.Cells[destination == approach ? 3 : 4 + destination].Value = true;
+        }
+        return choice is DialogResult.Yes or DialogResult.No;
+    }
+
+    private static bool AllowsDestination(DataGridViewRow[] rows, int approach, int destination) =>
+        rows.Any(row => row.Cells[destination == approach ? 3 : 4 + destination].Value is true);
+
+    private void UpdateLaneTrafficWarning(int approach, bool bypassEnabled, DataGridViewRow[] rows)
+    {
+        if (laneTrafficWarning is not { } warning) return;
+        string[] messages = movements[approach].Where(move => (!move.Bypass || !bypassEnabled) &&
+            !MovementExcluded(approach, move.Destination)).GroupBy(move => move.Destination)
+            .Where(group => !AllowsDestination(rows, approach, group.Key))
+            .Select(group => (Destination: group.Key, Volume: group.Sum(move => move.Passenger + move.Heavy)))
+            .Where(missing => missing.Volume > 0)
+            .Select(missing => $"{ApproachLabel(missing.Destination)}로 가는 교통량 {missing.Volume:#,##0.##}대/시를 받을 차로가 없습니다")
+            .ToArray();
+        warning.Visible = messages.Length > 0;
+        warning.Text = messages.Length > 0 ? string.Join(" · ", messages) + " · 기본 차로 배분 적용" : "";
+        bypassHints.SetToolTip(warning, warning.Text);
+    }
 
     private DataGridViewRow[] LanesFor(int approach) => lanes.Rows.Cast<DataGridViewRow>()
         .Where(row => row.Tag is (DataGridViewRow source, int _) && source.Index == approach).ToArray();
@@ -104,6 +155,7 @@ internal sealed partial class RoundaboutWindow
                 type.SelectedIndex = bypass > 0 ? bypass - 1 : -1;
             }
             var rows = LanesFor(index);
+            UpdateLaneTrafficWarning(index, bypass > 0, rows);
             var settings = rows.Select(row => LaneMarking(index, row)).ToArray();
             var selected = lanes.Visible && lanes.CurrentRow?.Tag is (DataGridViewRow parent, int rowIndex) && parent.Index == index
                 ? rowIndex : displayedLaneApproach == index ? strip.SelectedIndex : 0;

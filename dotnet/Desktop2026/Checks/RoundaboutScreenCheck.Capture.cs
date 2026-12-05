@@ -146,11 +146,18 @@ internal static partial class RoundaboutScreenCheck
                 var type = DesktopTheme.Descendants(scroll).OfType<ComboBox>().Single(box => box.AccessibleName == "차로 구성 우회전 우회로 형식");
                 var old = AppMessage.Automatic;
                 var offWarning = false;
+                if (name == "example-2") CheckBypassLaneChoice();
                 AppMessage.Automatic = (message, buttons) =>
                 {
-                    if (buttons == MessageBoxButtons.YesNo && message.Contains("회전부 우회전 교통량에 합산", StringComparison.Ordinal))
+                    if (buttons is MessageBoxButtons.YesNo or MessageBoxButtons.YesNoCancel &&
+                        message.Contains("합산", StringComparison.Ordinal))
                         offWarning = true;
-                    return buttons == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
+                    return buttons switch
+                    {
+                        MessageBoxButtons.YesNo => DialogResult.Yes,
+                        MessageBoxButtons.YesNoCancel => DialogResult.No,
+                        _ => DialogResult.OK,
+                    };
                 };
                 try
                 {
@@ -179,9 +186,9 @@ internal static partial class RoundaboutScreenCheck
                     var resultsWhileOff = DesktopTheme.Descendants(tabs.TabPages[1]).ToArray();
                     var info = resultsWhileOff.OfType<Label>().Single(label => label.AccessibleName == "계산 조건 안내");
                     var notes = resultsWhileOff.OfType<Label>().Single(label => label.AccessibleName == "계산 조건 상세 주석");
-                    var betaNotice = RoundaboutFiles.KhcsDisabledBypassNotice(disabledInput, "베타 비교를")!;
                     require(info.Visible && info.Text.Contains("우회로 교통량 합산", StringComparison.Ordinal) &&
-                        notes.Text.Contains(betaNotice, StringComparison.Ordinal), "요약 정보 띠와 KHCS 베타 비교 불가 상세 안내");
+                        notes.Text.Contains("에 우회로 교통량이 있어 KHCS 베타 비교를 할 수 없습니다.", StringComparison.Ordinal),
+                        "요약 정보 띠와 KHCS 베타 비교 불가 상세 안내");
                     Capture("05b-bypass-off-result");
                     resultsWhileOff.OfType<RoundedButton>().Single(button => button.Text == "자세히").PerformClick();
                     var scrollWhileOff = resultsWhileOff.OfType<Panel>().Single(panel => panel.AutoScroll);
@@ -199,6 +206,69 @@ internal static partial class RoundaboutScreenCheck
                         "우회로를 다시 켜고 저장·열기 후 교통량 보존");
                 }
                 finally { AppMessage.Automatic = old; }
+
+                void CheckBypassLaneChoice()
+                {
+                    const int east = 1;
+                    var warning = DesktopTheme.Descendants(scroll).OfType<Label>().Single(label => label.AccessibleName == "허용 진입 차로 없음");
+                    DataGridViewCell EastOnLane(int lane) => laneGrid.Rows.Cast<DataGridViewRow>()
+                        .Single(row => row.Tag is (DataGridViewRow road, int number) && road.Index == bypassApproach && number == lane).Cells[4 + east];
+                    var inputFold = DesktopTheme.Descendants(page).OfType<RoundedButton>()
+                        .Single(button => button.AccessibleName == "입력 도면 접기");
+                    if (inputFold.Visible && inputFold.Text == "도면 접기") inputFold.PerformClick();
+                    try
+                    {
+                        AppMessage.Automatic = (_, _) => DialogResult.Cancel;
+                        toggle.Checked = false;
+                        require(toggle.Checked && EastOnLane(1).Value is false, "우회로 전환 취소 시 설정 보존");
+
+                        AppMessage.Automatic = null;
+                        WithDialog<AppMessage.MessageDialog>(() => toggle.Checked = false, dialog =>
+                        {
+                            var controls = DesktopTheme.Descendants(dialog).ToArray();
+                            var choices = controls.OfType<Button>().ToArray();
+                            require(choices.Any(button => button.Text == "가장 바깥 차로에 우회전 추가(권장)") &&
+                                choices.Any(button => button.Text == "차로 설정 그대로 두기") && choices.Any(button => button.Text == "취소") &&
+                                controls.OfType<Label>().Any(label => label.Text.Contains("다시 켜도 유지됩니다", StringComparison.Ordinal)),
+                                "우회로 해제의 세 가지 선택과 차로 설정 유지 안내");
+                            Capture("20-bypass-lane-confirmation");
+                            choices.Single(button => button.DialogResult == DialogResult.No).PerformClick();
+                            return true;
+                        });
+                        require(!toggle.Checked && EastOnLane(1).Value is false && warning.Visible &&
+                            warning.Text.Contains("동 · 접근로 2로 가는 교통량 200대/시를 받을 차로가 없습니다", StringComparison.Ordinal),
+                            "차로 설정 그대로 두기와 미지정 교통량 경고");
+                        Capture("21-unassigned-lane-warning");
+                        workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                        Label ResultInfo() => DesktopTheme.Descendants(tabs.TabPages[1]).OfType<Label>()
+                            .Single(label => label.AccessibleName == "계산 조건 안내");
+                        require(ResultInfo().Text.Contains("기본 차로 배분(남→동)", StringComparison.Ordinal) &&
+                            DesktopTheme.Descendants(tabs.TabPages[1]).OfType<Label>().Any(label =>
+                                label.AccessibleName == "계산 조건 상세 주석" &&
+                                label.Text.Contains("남 · 접근로 3 → 동 · 접근로 2", StringComparison.Ordinal)),
+                            "결과 정보 띠에 미지정 이동의 방위, 주석에 화면 접근로명 표시");
+                        Capture("22-unassigned-result-notice");
+
+                        tabs.SelectedTab = tabs.TabPages[0];
+                        toggle.Checked = true;
+                        AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.YesNoCancel ? DialogResult.Yes : DialogResult.OK;
+                        toggle.Checked = false;
+                        require(!toggle.Checked && EastOnLane(1).Value is true && EastOnLane(0).Value is false && !warning.Visible,
+                            "권장 선택 후 남측 2차로 동쪽 진출 반영과 차로 경고 제거");
+                        workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                        require(!ResultInfo().Text.Contains("기본 차로 배분", StringComparison.Ordinal), "다시 분석하면 기본 차로 배분 안내 제거");
+
+                        tabs.SelectedTab = tabs.TabPages[0];
+                        toggle.Checked = true;
+                        require(EastOnLane(1).Value is true, "우회로를 다시 켜도 자동으로 추가한 진출 방향 보존");
+                        RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });
+                        junction.Open(file);
+                        picker.SelectedIndex = bypassApproach;
+                        card.SelectedIndex = 3;
+                        if (inputFold.Visible && inputFold.Text == "도면 펼치기") inputFold.PerformClick();
+                    }
+                    finally { AppMessage.Automatic = old; }
+                }
 
                 RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });
                 junction.Open(file);

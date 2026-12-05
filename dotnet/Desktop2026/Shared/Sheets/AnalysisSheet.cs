@@ -9,6 +9,7 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
 {
     internal bool SignalReport { get; init; }
     internal bool SignalPrintLayout { get; init; }
+    internal bool FitNotes { get; init; }
     internal bool CompactPdfTables { get; init; }
     internal SheetTable? Worksheet { get; init; }
     internal string? Timestamp { get; init; }

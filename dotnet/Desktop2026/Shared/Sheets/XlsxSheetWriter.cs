@@ -171,7 +171,7 @@ internal static class XlsxSheetWriter
                         foreach (var placed in table.Placed)
                         {
                             var header = placed.Row < table.HeaderRows || placed.Cell.Header;
-                            var fitText = !sheet.SignalReport && sheet.ColumnWidths is not null && placed.Cell.FitText;
+                            var fitText = sheet.FitNotes && placed.Cell.FitText;
                             var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
                             var row = grid.Row + placed.Row;
                             grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
@@ -206,7 +206,7 @@ internal static class XlsxSheetWriter
         xml.Append("""<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>""");
         xml.Append(sheet.SignalReport || sheet.Worksheet is not null ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
             : """<sheetFormatPr defaultRowHeight="16.5"/>""");
-        if (sheet.SignalReport || sheet.Worksheet is not null || sheet.ColumnWidths is not null)
+        if (sheet.SignalReport || sheet.Worksheet is not null || sheet.FitNotes)
         {
             xml.Append("<cols>");
             for (var i = 1; i <= grid.Columns; i++)

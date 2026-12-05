@@ -244,10 +244,13 @@ internal static class RoundaboutAnalysisSheet
             Note(KhcsOperationNotice);
         else
             Gap();
-        foreach (var notice in result.CalculationNotices)
-            Note(notice.Detail);
         if (RoundaboutFiles.KhcsDisabledBypassNotice(input, "베타 비교를") is { } betaNotice)
+        {
+            // This input has no equivalent KHCS workbook. Explain its changed movements without shifting the KHCS layout for exchangeable inputs.
+            foreach (var notice in result.CalculationNotices)
+                Note(notice.Detail);
             Note(betaNotice);
+        }
         Section("결과");
         rows.Add([new(summary, columns, Header: true)]);
 

@@ -43,6 +43,7 @@ internal sealed partial class RoundaboutWindow
                 else entries.Add(movement);
             }
             edits.MarkChanged();
+            UpdateLaneCard();
         };
         approachPicker.SelectedIndexChanged += (_, _) =>
         {

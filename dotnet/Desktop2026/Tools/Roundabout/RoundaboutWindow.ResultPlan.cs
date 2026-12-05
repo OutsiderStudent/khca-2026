@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -119,8 +120,11 @@ internal sealed partial class RoundaboutWindow
         };
         keyFigures.EnableKeyboardCalculation();
         resultContent.Controls.Add(keyFigures);
-        var betaNotice = RoundaboutFiles.KhcsDisabledBypassNotice(input, "베타 비교를");
-        var info = result.CalculationNotices.Select(notice => notice.Summary).Distinct().ToList();
+        string Direction(int index) => RoundaboutPlan.DirectionLabel(index, input.Approaches.Count);
+        string LabelFor(int index) => DisplayApproach(Direction(index), input.Approaches[index].Name);
+        var betaNotice = RoundaboutFiles.KhcsDisabledBypassNotice(input, "베타 비교를", LabelFor);
+        var info = result.CalculationNotices.Select(notice => notice.Origin is int origin && notice.Destination is int destination
+            ? $"{notice.Summary}({Direction(origin)}→{Direction(destination)})" : notice.Summary).Distinct().ToList();
         if (betaNotice is not null) info.Add("KHCS 베타 비교 불가");
         RoundedButton? details = null;
         if (info.Count > 0)
@@ -175,7 +179,11 @@ internal sealed partial class RoundaboutWindow
         var notes = new List<string> { "과포화인 경우 진입량을 용량으로 제한한 뒤 상충교통류율을 다시 계산합니다." };
         if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))
             notes.Add(RoundaboutAnalysisSheet.KhcsOperationNotice);
-        notes.AddRange(result.Notices);
+        notes.AddRange(result.Notices.Select(note => Regex.Replace(note, @"접근로 ([1-6])(?: → ([1-6]))?", match =>
+        {
+            var origin = match.Groups[1].Value[0] - '1';
+            return match.Groups[2].Success ? $"{LabelFor(origin)} → {LabelFor(match.Groups[2].Value[0] - '1')}" : LabelFor(origin);
+        })));
         if (betaNotice is not null) notes.Add(betaNotice);
         var note = new Label { Text = string.Join(Environment.NewLine, notes.Distinct()), AccessibleName = "계산 조건 상세 주석",
             AutoSize = true, Padding = new Padding(6, 7, 6, 7) };

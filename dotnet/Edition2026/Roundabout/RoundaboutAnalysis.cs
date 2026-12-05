@@ -72,7 +72,7 @@ public sealed record RoundaboutResult(double Volume, double Delay, string Los, d
     IReadOnlyList<RoundaboutApproachResult> Approaches, IReadOnlyList<string> Notices)
 {
     [JsonIgnore]
-    public IReadOnlyList<(string Summary, string Detail)> CalculationNotices { get; init; } = [];
+    public IReadOnlyList<(string Summary, string Detail, int? Origin, int? Destination)> CalculationNotices { get; init; } = [];
 
     // Lane-entry iteration of 3.4.6.4: whether the returned state is consistent, the passes used and the largest
     // difference (pcph) between an applied entry flow and min(demand, capacity) recomputed from that same state.
@@ -144,10 +144,10 @@ public static class RoundaboutAnalysis
             return Vehicles(movement) * (1 + heavyRatio * (input.HeavyEquivalent - 1));
         }
         var notices = new List<string>();
-        var calculationNotices = new List<(string Summary, string Detail)>();
-        void CalculationNotice(string summary, string detail)
+        var calculationNotices = new List<(string Summary, string Detail, int? Origin, int? Destination)>();
+        void CalculationNotice(string summary, string detail, int? origin = null, int? destination = null)
         {
-            calculationNotices.Add((summary, detail));
+            calculationNotices.Add((summary, detail, origin, destination));
             notices.Add(detail);
         }
         if (betaComparison)
@@ -224,7 +224,8 @@ public static class RoundaboutAnalysis
                     }
                     if (move.Passenger + move.Heavy > 0)
                         CalculationNotice("기본 차로 배분",
-                            $"접근로 {i + 1} → {move.Destination + 1} 이동에 지정된 차로가 없어 기본 차로 배분을 적용했습니다.");
+                            $"접근로 {i + 1} → {move.Destination + 1} 이동에 지정된 차로가 없어 기본 차로 배분을 적용했습니다.",
+                            i, move.Destination);
                 }
                 var offset = (move.Destination - i + count) % count;
                 var assigned = offset != 0 && Math.Abs(offset - count / 2d) < .5 ? shared :

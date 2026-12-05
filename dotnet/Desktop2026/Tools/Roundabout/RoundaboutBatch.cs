@@ -41,6 +41,7 @@ internal static class RoundaboutBatch
         }
         return new("회전교차로 일괄 분석 요약", $"2026 도로용량편람 제11장 · {folder}", [new SheetTable(rows, 1)])
         {
+            FitNotes = true,
             ColumnWidths = showBetaColumn ? [24, 22, 15, 15, 20, 13, 58, 58] : [24, 22, 15, 15, 20, 13, 58],
         };
     }
