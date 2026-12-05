@@ -377,6 +377,15 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         foreach (Control control in summary.Controls.Cast<Control>().ToArray()) control.Dispose();
         (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
             ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
+        if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))
+            summary.Controls.Add(new Label
+            {
+                Text = RoundaboutAnalysisSheet.KhcsOperationNotice,
+                Dock = DockStyle.Top,
+                Height = Math.Max(40, Font.Height * 3),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(4, 0, 4, 0),
+            });
         summary.Controls.Add(new KeyFigures(headline)
         {
             OpenCalculation = index => CalculationDialog.Show(this, Explain(input, result, null, null, headline[index].Label)),
@@ -413,8 +422,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         }
         tabs.SelectedIndex = 3;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
-        if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))
-            status.Text += $" · {RoundaboutAnalysisSheet.KhcsOperationNotice}";
         status.ToolTipText = status.Text;
     }
 
