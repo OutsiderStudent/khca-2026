@@ -197,11 +197,14 @@ internal sealed partial class RoundaboutWindow
         resultContent.Controls.Add(card);
         grid.CellFormatting += (_, e) =>
         {
-            if (resultPlanCurrent || !DesktopTheme.CustomColors || e.ColumnIndex < 0 || keys[e.ColumnIndex] != "서비스수준" ||
-                e.CellStyle is null) return;
-            e.CellStyle.BackColor = DesktopTheme.DisabledFill;
+            if (resultPlanCurrent || !DesktopTheme.CustomColors || e.ColumnIndex < 0 || e.CellStyle is null) return;
             e.CellStyle.SelectionBackColor = DesktopTheme.Divider;
-            e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = DesktopTheme.DisabledText;
+            e.CellStyle.SelectionForeColor = DesktopTheme.DisabledText;
+            if (keys[e.ColumnIndex] == "서비스수준")
+            {
+                e.CellStyle.BackColor = DesktopTheme.DisabledFill;
+                e.CellStyle.ForeColor = DesktopTheme.DisabledText;
+            }
         };
         grid.CellClick += (_, e) =>
         {

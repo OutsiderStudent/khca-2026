@@ -349,7 +349,8 @@ internal static partial class RoundaboutScreenCheck
     private static void CheckGradeColors(Control page, bool stale, Action<bool, string> require)
     {
         if (!DesktopTheme.CustomColors) return;
-        var grades = DesktopTheme.Descendants(page).OfType<DataGridView>()
+        var tables = DesktopTheme.Descendants(page).OfType<DataGridView>().ToArray();
+        var grades = tables
             .SelectMany(grid => grid.Columns.Cast<DataGridViewColumn>()
                 .Where(column => column.HeaderText == "서비스수준").Select(column => (Grid: grid, Column: column))).ToArray();
         require(grades.Length == 3, "교차로 요약·접근로별·차로별 결과의 서비스수준 열 확인");
@@ -373,6 +374,20 @@ internal static partial class RoundaboutScreenCheck
                 }
             }
             finally { grid.CellFormatting -= Observe; }
+        }
+        foreach (var grid in tables)
+        {
+            Color selection = Color.Empty;
+            void ObserveSelection(object? sender, DataGridViewCellFormattingEventArgs e) =>
+                selection = e.CellStyle?.SelectionBackColor ?? Color.Empty;
+            grid.CellFormatting += ObserveSelection;
+            try
+            {
+                _ = grid[0, 0].FormattedValue;
+                require(selection == (stale ? DesktopTheme.Divider : DesktopTheme.AccentTint),
+                    $"{grid.AccessibleName} 선택 강조 {(stale ? "회색" : "기본색")}");
+            }
+            finally { grid.CellFormatting -= ObserveSelection; }
         }
     }
 

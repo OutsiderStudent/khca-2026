@@ -141,6 +141,7 @@ internal static partial class RoundaboutScreenCheck
                     .FirstOrDefault(item => item.road.Bypass != RoundaboutBypass.None).i;
                 picker.SelectedIndex = bypassApproach;
                 card.SelectedIndex = 3;
+                scroll.AutoScrollPosition = Point.Empty;
                 var toggle = DesktopTheme.Descendants(scroll).OfType<ToggleSwitch>().Single(button => button.AccessibleName == "차로 구성 우회전 우회로");
                 var type = DesktopTheme.Descendants(scroll).OfType<ComboBox>().Single(box => box.AccessibleName == "차로 구성 우회전 우회로 형식");
                 var old = AppMessage.Automatic;
