@@ -37,16 +37,17 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $PWD 'artifacts/snapshots'
-          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$out`"" -PassThru
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--check-roundabout', "`"$out`"" -PassThru
           $finished = $process.WaitForExit(600000)
-          if (-not $finished) { $process.Kill(); "::error::화면 캡처가 10분 안에 끝나지 않았습니다. 찍힌 화면까지 올립니다." }
-          Get-ChildItem $out | Measure-Object | ForEach-Object { "캡처 파일 $($_.Count)개" }
+          if (-not $finished) { $process.Kill(); throw 'Screen capture timed out.' }
+          Get-ChildItem $out -ErrorAction SilentlyContinue | Measure-Object | ForEach-Object { "캡처 파일 $($_.Count)개" }
           Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 검증 로그와 화면 저장
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ui-snapshots
-          path: artifacts/snapshots
+          path: artifacts/snapshots/windows-desktop
           if-no-files-found: ignore

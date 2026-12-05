@@ -127,6 +127,20 @@ internal static class RoundaboutScreenCheck
                         workspace.DrawToBitmap(inputBitmap, new Rectangle(Point.Empty, inputBitmap.Size));
                         inputBitmap.Save(Path.Combine(folder, $"roundabout-input-{number}-{width}.png"));
                     }
+                    if (width == 1024)
+                    {
+                        var bounds = workspace.Bounds;
+                        try
+                        {
+                            PrepareDesktopCapture(workspace, log);
+                            scroll.AutoScrollPosition = Point.Empty;
+                            SaveDesktop(workspace, folder, $"example-{number}-input", log);
+                            scroll.ScrollControlIntoView(AutoHideScroll.LayoutHost(flows));
+                            SaveDesktop(workspace, folder, $"example-{number}-traffic", log);
+                            scroll.AutoScrollPosition = Point.Empty;
+                        }
+                        finally { workspace.Bounds = bounds; }
+                    }
                     workspace.SnapshotCommand("저장")!.PerformClick();
                     var saved = RoundaboutFiles.Read(project);
                     Require(saved.SurveyDate == new DateOnly(2026, 12, 5) && saved.SurveyTime == new TimeOnly(9, 15),
@@ -148,6 +162,16 @@ internal static class RoundaboutScreenCheck
                     mode.SelectedIndex = 1;
                     Require(resultSketch.Visible && resultSketch.BadgeValue?.Invoke(0) == RoundaboutAnalysis.Calculate(input).Approaches[0].Los,
                         $"{width}px 접근로별 서비스수준 도면 표시");
+                    if (width == 1024)
+                    {
+                        var bounds = workspace.Bounds;
+                        try
+                        {
+                            PrepareDesktopCapture(workspace, log);
+                            SaveDesktop(workspace, folder, $"example-{number}-result", log);
+                        }
+                        finally { workspace.Bounds = bounds; }
+                    }
                     mode.SelectedIndex = 0;
                     Require(!resultSketch.Visible, $"{width}px 결과 도면 접기");
                 }
@@ -225,6 +249,35 @@ internal static class RoundaboutScreenCheck
             if (!passed) throw new InvalidOperationException(label);
             log.WriteLine($"통과: {label}");
         }
+    }
+
+    private static void PrepareDesktopCapture(Form form, TextWriter log)
+    {
+        var display = Screen.FromControl(form);
+        var work = display.WorkingArea;
+        form.Bounds = new Rectangle(work.X, work.Y, Math.Min(1280, work.Width), Math.Min(850, work.Height));
+        log.WriteLine($"Windows desktop {display.Bounds.Size}, work area {work.Size}, DPI {form.DeviceDpi}");
+    }
+
+    private static void SaveDesktop(Form form, string folder, string name, TextWriter log)
+    {
+        form.Activate();
+        form.Refresh();
+        for (var i = 0; i < 6; i++)
+        {
+            Application.DoEvents();
+            Thread.Sleep(30);
+        }
+        var bounds = form.Bounds;
+        if (!Screen.FromControl(form).WorkingArea.Contains(bounds))
+            throw new InvalidOperationException($"Window {bounds} exceeds the visible desktop.");
+        var destination = Path.Combine(folder, "windows-desktop");
+        Directory.CreateDirectory(destination);
+        using var bitmap = new Bitmap(bounds.Width, bounds.Height);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        bitmap.Save(Path.Combine(destination, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+        log.WriteLine($"Desktop pixels: {name}, {bounds.Width} × {bounds.Height}");
     }
 
     private static void CheckSheetWarnings(Action<bool, string> require)
