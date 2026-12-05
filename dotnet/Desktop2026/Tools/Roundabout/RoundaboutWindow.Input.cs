@@ -27,8 +27,6 @@ internal sealed partial class RoundaboutWindow
         fields.Controls.Add(details);
         fields.Controls.Add(applied);
         fields.Controls.Add(advanced);
-        fields.SizeChanged += (_, _) => applied.MaximumSize = new Size(Math.Max(1, fields.ClientSize.Width - 4), 0);
-        details.CheckedChanged += (_, _) => advanced.Visible = details.Checked;
 
         var defaults = new RoundaboutInput();
         static string AppliedValue(TextBox box, double defaultValue, string unit = "")
@@ -59,40 +57,11 @@ internal sealed partial class RoundaboutWindow
         circulation.SelectedIndexChanged += (_, _) => RefreshAppliedValues();
         RefreshAppliedValues();
 
-        var top = new TableLayoutPanel
-        {
-            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2, RowCount = 2, Margin = Padding.Empty,
-        };
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
-        top.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        top.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        plan.Dock = DockStyle.Top;
-        plan.Height = DesktopTheme.Px(this, 265);
-        top.Controls.Add(plan, 0, 0);
-        top.Controls.Add(fields, 1, 0);
-
-        bool? stacked = null;
-        void FitHeader()
-        {
-            var narrow = top.ClientSize.Width < DesktopTheme.Px(this, 850);
-            if (stacked == narrow) return;
-            stacked = narrow;
-            top.SuspendLayout();
-            top.SetColumnSpan(plan, 1);
-            top.SetColumnSpan(fields, 1);
-            top.SetCellPosition(fields, narrow ? new TableLayoutPanelCellPosition(0, 1) : new TableLayoutPanelCellPosition(1, 0));
-            if (narrow)
-            {
-                top.SetColumnSpan(plan, 2);
-                top.SetColumnSpan(fields, 2);
-            }
-            top.ResumeLayout();
-        }
-
-        top.SizeChanged += (_, _) => FitHeader();
-        FitHeader();
+        var top = new Panel { Dock = DockStyle.Top, Margin = Padding.Empty };
+        var diagramHeight = DesktopTheme.Px(this, 265);
+        fields.Dock = DockStyle.None;
+        fields.AutoSize = false;
+        top.Controls.AddRange([plan, fields]);
 
         var roadDetails = new ToggleSwitch
         {
@@ -112,22 +81,60 @@ internal sealed partial class RoundaboutWindow
             foreach (var column in extraColumns) geometry.Columns[column].Visible = roadDetails.Checked;
         };
 
-        var body = InputStack();
-        body.Controls.Add(top);
-        body.Controls.Add(roadDetails);
-        body.Controls.Add(InputGrid("도로 조건", geometry, 240));
-        body.Controls.Add(InputGrid("기종점 교통량", traffic, 265));
-        body.Controls.Add(InputGrid("차로별 허용 이동", lanes, 245));
+        roadDetails.AutoSize = false;
+        roadDetails.Dock = DockStyle.Top;
+        roadDetails.Height = DesktopTheme.Px(this, 32);
+        var body = new Panel { Dock = DockStyle.Top };
+        body.Controls.AddRange([
+            InputGrid("차로별 허용 이동", lanes, 245),
+            InputGrid("기종점 교통량", traffic, 265),
+            InputGrid("도로 조건", geometry, 240),
+            roadDetails,
+            top,
+        ]);
         var scroll = new Panel
         {
             Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true,
             Padding = new Padding(8), Controls = { body },
         };
-        // A wrapped WinForms scroll panel can retain the previous scroll range when an auto-sized,
-        // docked child changes height during a responsive reflow. Track the laid-out height explicitly.
-        void FitScrollRange() => scroll.AutoScrollMinSize = new Size(0, body.Height + scroll.Padding.Vertical);
-        body.SizeChanged += (_, _) => FitScrollRange();
-        FitScrollRange();
+
+        var layingOut = false;
+        void FitInput()
+        {
+            if (layingOut || top.ClientSize.Width <= 0) return;
+            layingOut = true;
+            try
+            {
+                var width = top.ClientSize.Width;
+                var narrow = width < DesktopTheme.Px(this, 850);
+                var gap = DesktopTheme.Px(this, 8);
+                var planWidth = narrow ? width : (int)(width * .42);
+                var fieldLeft = narrow ? 0 : planWidth + gap;
+                var fieldTop = narrow ? diagramHeight + gap : 0;
+                var fieldWidth = width - fieldLeft;
+
+                applied.MaximumSize = new Size(Math.Max(1, fieldWidth - 4), 0);
+                fields.Width = fieldWidth;
+                var fieldHeight = fields.GetPreferredSize(new Size(fieldWidth, 0)).Height;
+                plan.SetBounds(0, 0, planWidth, diagramHeight);
+                fields.SetBounds(fieldLeft, fieldTop, fieldWidth, fieldHeight);
+                top.Height = Math.Max(diagramHeight, fields.Bottom);
+                // Use the completed responsive layout, rather than a previous auto-sized scroll extent.
+                body.Height = body.Controls.Cast<Control>().Sum(control => control.Height);
+                scroll.AutoScrollMinSize = new Size(0, body.Height + scroll.Padding.Vertical);
+            }
+            finally { layingOut = false; }
+        }
+
+        top.SizeChanged += (_, _) => FitInput();
+        applied.TextChanged += (_, _) => FitInput();
+        fields.FontChanged += (_, _) => FitInput();
+        details.CheckedChanged += (_, _) =>
+        {
+            advanced.Visible = details.Checked;
+            FitInput();
+        };
+        FitInput();
         return scroll;
     }
 
