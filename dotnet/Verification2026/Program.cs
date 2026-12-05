@@ -6544,6 +6544,34 @@ try
     Check(exchanged with { Approaches = input.Approaches } == extended with { Approaches = input.Approaches } &&
         exchanged.Approaches.SequenceEqual(extended.Approaches), "비신호교차로 KHCS 교환과 비활성 도로 제원 보존");
 
+    var missingWestbound = UnsignalizedExamples.Load(2) with { Missing = Approach.East };
+    var hidden = (int)Approach.East;
+    var hiddenBase = missingWestbound.Approaches[hidden];
+    foreach (var hiddenLanes in new[] { hiddenBase with { AdditionalLanes = 1 },
+        hiddenBase with { CustomLaneMarkings = [SignalTurn.Left, SignalTurn.Left | SignalTurn.Through] } })
+    {
+        var approaches = (ApproachInput[])missingWestbound.Approaches.Clone();
+        approaches[hidden] = hiddenLanes;
+        var withHidden = missingWestbound with { Approaches = approaches };
+        UnsignalizedFiles.Write(saved, withHidden);
+        var loaded = UnsignalizedFiles.Read(saved);
+        UnsignalizedFiles.WriteOfficial(exchange, loaded);
+        var roundTrip = UnsignalizedFiles.Read(exchange);
+        Check(roundTrip.Missing == Approach.East &&
+            UnsignalizedAnalysis.Calculate(loaded).Adjusted == UnsignalizedAnalysis.Calculate(missingWestbound).Adjusted &&
+            UnsignalizedAnalysis.Calculate(roundTrip).Adjusted == UnsignalizedAnalysis.Calculate(missingWestbound).Adjusted,
+            "삭제된 접근로의 추가 차로·사용자 지정 표시가 3지 분석 및 KHCS 변환을 막지 않음");
+        Check(loaded.Approaches[hidden].AdditionalLanes == hiddenLanes.AdditionalLanes &&
+            (loaded.Approaches[hidden].CustomLaneMarkings ?? []).SequenceEqual(hiddenLanes.CustomLaneMarkings ?? []),
+            "KHCS 변환 뒤 자체 파일에서 WB 복원용 차로 정보 유지");
+        try
+        {
+            UnsignalizedFiles.CheckKhcsLaneCounts(loaded with { Missing = null });
+            throw new InvalidOperationException("WB 복원 뒤 활성 사용자 지정 차로의 KHCS 변환 허용");
+        }
+        catch (InvalidDataException) { }
+    }
+
     UnsignalizedFiles.Write(saved, observedLanes);
     var observedReopened = UnsignalizedFiles.Read(saved);
     Check(observedReopened.Approaches.SequenceEqual(observedLanes.Approaches), "자체 프로젝트의 오른쪽 차로 관측값 저장·재열기");

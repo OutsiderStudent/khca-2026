@@ -67,6 +67,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         segments.AllowUserToAddRows = segments.AllowUserToDeleteRows = true;
         signals.RowHeadersVisible = segments.RowHeadersVisible = true;
         resultGrid.ReadOnly = true;
+        resultGrid.VisibleChanged += (_, _) => resultGrid.ShowCellToolTips = resultGrid.Visible;
         tabs.TabPages.AddRange([
             new("기본 조건") { Controls = { options } },
             new("방향별 교통량") { Controls = { traffic } },
@@ -352,7 +353,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
             if (value is not double n) return;
             var scale = Math.Pow(10, digits);
             var index = resultGrid.Rows.Add(caption, (Math.Floor(Math.Round(n * scale, 9)) / scale).ToString($"N{digits}"), unit);
-            resultGrid[1, index].ToolTipText = n.ToString("G");
+            resultGrid[1, index].ToolTipText = Convert.ToString(resultGrid[1, index].Value) ?? "";
         }
         Row("평균 통행속도", result.Speed, "km/h");
         Row("속도비", result.Ratio, "통행속도 / 자유속도", 3);

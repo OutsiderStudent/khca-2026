@@ -8,9 +8,10 @@ internal sealed partial class UnsignalizedWindow
 {
     private const string Chapter = "비신호교차로 · 2026 도로용량편람 제10장";
 
-    private void AddExplainedResult(string title, string[] headers, string[][] rows, Func<int, string, Explanation> explain)
+    private void AddExplainedResult(string title, string[] headers, string[][] rows, Func<int, string, Explanation> explain,
+        int? wrapColumn = null)
     {
-        var card = AnalysisResultTable.Card(title, headers, rows);
+        var card = AnalysisResultTable.Card(title, headers, rows, wrapColumn);
         CalculationDialog.Bind(card.Controls.OfType<DataGridView>().Single(), (row, column) =>
             CalculationDialog.Show(this, explain(row, column)));
         resultOverview.Controls.Add(card);

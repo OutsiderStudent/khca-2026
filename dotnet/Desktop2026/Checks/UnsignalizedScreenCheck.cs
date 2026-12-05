@@ -36,6 +36,8 @@ internal static class UnsignalizedScreenCheck
             var examples = toolbar.Items.OfType<ToolStripDropDownButton>().Single(item => item.Text == "편람 예제");
             var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
             var traffic = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<DataGridView>().Single(grid => grid.Columns.Contains("direction"));
+            Require(!examples.AutoToolTip && string.IsNullOrEmpty(examples.ToolTipText),
+                "편람 예제 메뉴 제목을 중복 툴팁으로 표시하지 않음");
             Require(messages.Count == 0, "비신호교차로를 검증 안내 없이 열기");
             Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로",
                 "탐색 목록에 비신호교차로 표시");
@@ -74,6 +76,14 @@ internal static class UnsignalizedScreenCheck
                     var cards = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedGroupBox>().ToArray();
                     var details = cards.Single(card => card.Text == "이동류 상세");
                     var preceding = cards.Single(card => card.Text == (i == 2 ? "교차로 요약" : "접근로·차로군별 결과"));
+                    if (i < 2)
+                    {
+                        var groups = preceding.Controls.OfType<DataGridView>().Single();
+                        Require(groups.Columns[1].DefaultCellStyle.WrapMode == DataGridViewTriState.True &&
+                            groups.AutoSizeRowsMode == DataGridViewAutoSizeRowsMode.AllCells &&
+                            groups.Rows.Cast<DataGridViewRow>().All(row => row.Height >= row.Cells[1].PreferredSize.Height),
+                            $"{size.Width}px 차로군 이름의 전체 줄 높이 확보");
+                    }
                     Require(!DesktopTheme.Descendants(tabs.SelectedTab!).OfType<TabControl>().Any() &&
                         details.PointToScreen(Point.Empty).Y >= preceding.PointToScreen(new Point(0, preceding.Height)).Y && details.Controls.OfType<DataGridView>().Single().Rows.Count > 0,
                         "이동류 상세를 요약·차로군별 결과 아래에 별도 탭 없이 표시");
@@ -115,6 +125,13 @@ internal static class UnsignalizedScreenCheck
             for (var i = 0; i < Examples.Length; i++)
             {
                 examples.DropDownItems[i].PerformClick();
+                var tabName = UnsignalizedExamples.Load(i + 1).Name;
+                var reflect = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                typeof(WorkspaceWindow).GetMethod("RefreshTabs", reflect)!.Invoke(workspace, null);
+                var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
+                Require(strip.AccessibleDescription!.Contains(tabName + " (선택됨)", StringComparison.Ordinal) &&
+                    Equals(typeof(WorkspaceWindow).GetMethod("TabTitle", reflect)!.Invoke(workspace, [junction]), tabName),
+                    $"예제 {i + 1}의 문서 탭과 분석지 제안 이름");
                 var report = junction.BuildAnalysisSheet();
                 var bands = report.Blocks.OfType<SheetHeading>().Select(heading => heading.Text).ToArray();
                 var tables = report.Blocks.OfType<SheetTable>().ToArray();
@@ -125,6 +142,14 @@ internal static class UnsignalizedScreenCheck
                 Require(tables[0].Rows[1][0].Text.StartsWith(i == 0 ? "AP2" : "AP1", StringComparison.Ordinal) &&
                     Math.Abs(tables[0].Rows.Skip(1).Sum(row => (double)row[4].Value!) - result.Adjusted) < 1e-8,
                     $"예제 {i + 1} 접근로별 보정교통량 및 합계");
+                if (i == 0)
+                {
+                    var rows = tables[0].Rows.Skip(1).ToArray();
+                    Require(rows.Sum(row => row.Skip(1).Take(3).Count(cell => cell.Value is null)) == 3 &&
+                        rows.SelectMany(row => row.Skip(1).Take(3)).Any(cell => cell.IsNumber && Equals(cell.Value, 0d)) &&
+                        report.Blocks.OfType<SheetNote>().Any(note => note.Text.Contains("진출로가 없어", StringComparison.Ordinal)),
+                        "3지 분석지에서 미산정 이동류는 빈칸, 적용한 0은 숫자로 구분");
+                }
                 if (i < 2)
                 {
                     var movement = result.Movements.First(m => result.AppliedFactors(m.Source, m.Turn).Count > 0 && m.Demand.Observed > 0);
@@ -164,6 +189,21 @@ internal static class UnsignalizedScreenCheck
                     System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf)).Contains("/ToUnicode ", StringComparison.Ordinal),
                     $"예제 {i + 1} PDF 페이지 구성과 텍스트 인코딩");
             }
+
+            context.ShowBicycle();
+            var bicycle = (BicycleWindow)workspace.ActiveAnalysis!;
+            var bikeExamples = workspace.SnapshotToolbar()!.Items.OfType<ToolStripDropDownButton>()
+                .Single(item => item.Text == "편람 예제");
+            bikeExamples.DropDownItems[0].PerformClick();
+            workspace.SnapshotCommand("분석 실행")!.PerformClick();
+            var speedCell = DesktopTheme.Descendants(bicycle).OfType<DataGridView>().SelectMany(grid => grid.Rows.Cast<DataGridViewRow>())
+                .Single(row => Equals(row.Cells[0].Value, "평균 통행속도")).Cells[1];
+            Require(speedCell.ToolTipText == Convert.ToString(speedCell.Value) && speedCell.ToolTipText.Length < 10,
+                "자전거도로 예제 속도 툴팁에 화면과 같은 자릿수 표시");
+            context.ShowUnsignalized();
+            Require(workspace.ActiveAnalysis == junction && !speedCell.DataGridView!.ShowCellToolTips,
+                "비신호교차로로 전환하면 이전 도구 결과 툴팁을 끔");
+            messages.Clear();
 
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
             CheckHoursDisplay(junction, tabs, examples, Require);
