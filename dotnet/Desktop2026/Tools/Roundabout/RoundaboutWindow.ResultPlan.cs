@@ -113,15 +113,26 @@ internal sealed partial class RoundaboutWindow
         ClearResultCards();
         (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
             ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
-        var title = new Label { Text = "회전교차로 · 2026 도로용량편람 제11장", AutoSize = true, Margin = new Padding(0, 4, 0, 8) };
-        DesktopTheme.StyleTitle(title);
-        resultContent.Controls.Add(title);
         keyFigures = new KeyFigures(headline)
         {
             OpenCalculation = i => ShowCalculation(new(null, null, []), new[] { "교차로 교통량", "평균제어지체", "서비스수준" }[i]),
         };
         keyFigures.EnableKeyboardCalculation();
         resultContent.Controls.Add(keyFigures);
+        var betaNotice = RoundaboutFiles.KhcsDisabledBypassNotice(input, "베타 비교를");
+        var info = result.CalculationNotices.Select(notice => notice.Summary).Distinct().ToList();
+        if (betaNotice is not null) info.Add("KHCS 베타 비교 불가");
+        RoundedButton? details = null;
+        if (info.Count > 0)
+        {
+            details = new RoundedButton { Text = "자세히", Dock = DockStyle.Right, Width = DesktopTheme.Px(this, 68) };
+            var message = new Label { Text = string.Join(" · ", info), AccessibleName = "계산 조건 안내",
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+            var banner = new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 33), Padding = new Padding(8, 2, 4, 2),
+                BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xE9, 0xF2, 0xF9) : SystemColors.Info,
+                Controls = { message, details } };
+            resultContent.Controls.Add(banner);
+        }
         resultContent.Controls.Add(new Label { Text = "2026 도로용량편람", AutoSize = true, ForeColor = DesktopTheme.Muted });
 
         var adjusted = result.Approaches.SelectMany(ResultLanes).Sum(lane => lane.Demand);
@@ -165,8 +176,11 @@ internal sealed partial class RoundaboutWindow
         if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))
             notes.Add(RoundaboutAnalysisSheet.KhcsOperationNotice);
         notes.AddRange(result.Notices);
-        var note = new Label { Text = string.Join(Environment.NewLine, notes.Distinct()), AutoSize = true, Padding = new Padding(6, 7, 6, 7) };
+        if (betaNotice is not null) notes.Add(betaNotice);
+        var note = new Label { Text = string.Join(Environment.NewLine, notes.Distinct()), AccessibleName = "계산 조건 상세 주석",
+            AutoSize = true, Padding = new Padding(6, 7, 6, 7) };
         resultContent.Controls.Add(note);
+        if (details is not null) details.Click += (_, _) => resultScroll.ScrollControlIntoView(note);
         note.MaximumSize = new Size(Math.Max(1, resultScroll.ClientSize.Width - 24), 0);
         resultScroll.ClientSizeChanged += UpdateNote;
         note.Disposed += (_, _) => resultScroll.ClientSizeChanged -= UpdateNote;
@@ -179,11 +193,14 @@ internal sealed partial class RoundaboutWindow
         var card = AnalysisResultTable.Card(title, headers, rows.Select(row => row.Cells).ToArray(), wrap);
         var grid = card.Controls.OfType<DataGridView>().Single();
         grid.AccessibleName = title;
+        // Adding the card applies the common table formatting before the document's previous-result override.
+        resultContent.Controls.Add(card);
         grid.CellFormatting += (_, e) =>
         {
             if (resultPlanCurrent || !DesktopTheme.CustomColors || e.ColumnIndex < 0 || keys[e.ColumnIndex] != "서비스수준" ||
-                DesktopTheme.GradeColor(e.Value as string) is null || e.CellStyle is null) return;
-            e.CellStyle.BackColor = e.CellStyle.SelectionBackColor = DesktopTheme.DisabledFill;
+                e.CellStyle is null) return;
+            e.CellStyle.BackColor = DesktopTheme.DisabledFill;
+            e.CellStyle.SelectionBackColor = DesktopTheme.Divider;
             e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = DesktopTheme.DisabledText;
         };
         grid.CellClick += (_, e) =>
@@ -197,7 +214,6 @@ internal sealed partial class RoundaboutWindow
             ShowCalculation(rows[cell.RowIndex], keys[cell.ColumnIndex]);
         };
         resultTables.Add((grid, keys, rows));
-        resultContent.Controls.Add(card);
         return grid;
     }
 

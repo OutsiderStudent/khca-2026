@@ -120,7 +120,7 @@ internal sealed partial class RoundaboutWindow
             {
                 var entry = entries.FirstOrDefault(move => move.Destination == destination && move.Bypass == bypass);
                 var excluded = MovementExcluded(origin, destination);
-                var reason = bypass && !bypassEnabled ? "우회로 꺼짐 · 분석 제외" : excluded ? "분석 제외" : "";
+                var reason = excluded ? "분석 제외" : bypass && !bypassEnabled ? "우회로 꺼짐 · 같은 진출로의 회전부 교통량에 합산" : "";
                 var suffix = bypass ? " (우회로)" : destination == origin ? " (유턴)" : "";
                 var row = traffic.Rows[traffic.Rows.Add(
                     $"{labels[destination]}{suffix}{(reason.Length > 0 ? " ⓘ" : "")}", entry?.Passenger, entry?.Heavy)];
@@ -147,9 +147,9 @@ internal sealed partial class RoundaboutWindow
     private (int Origin, int Destination, bool Bypass, double Volume)? SelectedMovement()
     {
         if (approachTabs.SelectedIndex != TrafficTab || trafficOrigin is not int origin || traffic.CurrentRow?.Tag is not ValueTuple<int, bool> key ||
-            MovementExcluded(origin, key.Item1) ||
-            key.Item2 && Equals(geometry.Rows[origin].Cells[4].Value, BypassTypes[0])) return null;
+            MovementExcluded(origin, key.Item1)) return null;
         var move = movements[origin].FirstOrDefault(entry => (entry.Destination, entry.Bypass) == key);
-        return (origin, key.Item1, key.Item2, (move?.Passenger ?? 0) + (move?.Heavy ?? 0));
+        var bypass = key.Item2 && !Equals(geometry.Rows[origin].Cells[4].Value, BypassTypes[0]);
+        return (origin, key.Item1, bypass, (move?.Passenger ?? 0) + (move?.Heavy ?? 0));
     }
 }

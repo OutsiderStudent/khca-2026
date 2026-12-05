@@ -114,6 +114,7 @@ internal sealed class RoundaboutPlan : Control
                 new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, length, outward), leg);
         }).ToArray();
         var outwards = arms.Select(arm => arm.Entry.Outward).ToArray();
+        var yieldMarkings = new List<ChannelizedTurn>();
 
         // Right-turn bypass lanes (2013 RightTurn slip lane and island); a free bypass merges with an added lane.
         using (var pavement = new SolidBrush(Asphalt))
@@ -139,12 +140,7 @@ internal sealed class RoundaboutPlan : Control
                     bypassPaths.Add((i, added));
                     graphics.DrawLines(kerb, added[1..]);
                 }
-                else
-                {
-                    // 양보형: the bypass gives way where it joins the exit.
-                    using var yield = new Pen(Color.WhiteSmoke, 1.3f) { DashStyle = DashStyle.Dash };
-                    graphics.DrawLine(yield, plan.InnerKerb[^1], plan.OuterKerb[^1]);
-                }
+                else yieldMarkings.Add(plan);
             }
         }
 
@@ -179,6 +175,8 @@ internal sealed class RoundaboutPlan : Control
                 graphics.DrawEllipse(kerb, center.X - inner, center.Y - inner, inner * 2, inner * 2);
             }
         }
+        // Paint the bypass markings after the approach pavement, which covers the end of the slip lane.
+        foreach (var marking in yieldMarkings) DrawBypassYield(graphics, marking, w);
         // Anticlockwise circulation arrows on the roadway.
         using (var tip = new AdjustableArrowCap(2.6f, 2.6f))
         using (var arrow = new Pen(Color.WhiteSmoke, Math.Max(1.2f, w * 0.12f)) { CustomEndCap = tip })
@@ -199,6 +197,23 @@ internal sealed class RoundaboutPlan : Control
             using var fade = new SolidBrush(Color.FromArgb(155, BackColor));
             graphics.FillRectangle(fade, ClientRectangle);
         }
+    }
+
+    private static void DrawBypassYield(Graphics graphics, ChannelizedTurn turn, float laneWidth)
+    {
+        PointF Across(int sample, float fraction)
+        {
+            var a = turn.InnerKerb[sample];
+            var b = turn.OuterKerb[sample];
+            return new PointF(a.X + (b.X - a.X) * fraction, a.Y + (b.Y - a.Y) * fraction);
+        }
+        var lineWidth = Math.Max(1f, laneWidth * .095f);
+        using var line = new Pen(Color.White, lineWidth) { DashPattern = [2.5f, 1.7f] };
+        var end = turn.InnerKerb.Length - 1;
+        graphics.DrawLine(line, Across(end - 5, .12f), Across(end - 5, .88f));
+        graphics.DrawLine(line, Across(end - 2, .12f), Across(end - 2, .88f));
+        using var triangle = new Pen(Color.White, lineWidth) { LineJoin = LineJoin.Round };
+        graphics.DrawPolygon(triangle, [Across(end - 13, .25f), Across(end - 13, .75f), Across(end - 8, .5f)]);
     }
 
     private void DrawMovement(Graphics graphics, (int Origin, int Destination, bool Bypass, double Volume) move,

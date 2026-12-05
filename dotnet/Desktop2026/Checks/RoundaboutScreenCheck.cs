@@ -157,11 +157,13 @@ internal static partial class RoundaboutScreenCheck
                         DesktopTheme.Descendants(tabs.SelectedTab!).Any(control => control.AccessibleName == "결과 갱신 안내" && control.Visible) &&
                         DesktopTheme.Descendants(tabs.SelectedTab!).OfType<KeyFigures>().Single().PreviousResult,
                         $"{width}px 입력 변경 후 재분석 안내와 흐린 도면");
+                    CheckGradeColors(tabs.SelectedTab!, stale: true, Require);
                     surveyTime.Text = "09:15";
                     DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedButton>()
                         .Single(button => button.AccessibleName == "다시 분석 (F5)").PerformClick();
                     Require(!resultSketch.Stale && !DesktopTheme.Descendants(tabs.SelectedTab!).Any(control =>
                         control.AccessibleName == "결과 갱신 안내" && control.Visible), "안내 띠에서 다시 분석하면 현재 결과로 복원");
+                    CheckGradeColors(tabs.SelectedTab!, stale: false, Require);
                 }
                 var baseline = RoundaboutAnalysis.Calculate(input);
                 var explanation = RoundaboutWindow.Explain(input, baseline, 0, baseline.Approaches[0].Lanes[0], "용량");
@@ -344,6 +346,36 @@ internal static partial class RoundaboutScreenCheck
             "진입·진출 전용의 KHCS 적용 범위 안내와 분석지 주석");
     }
 
+    private static void CheckGradeColors(Control page, bool stale, Action<bool, string> require)
+    {
+        if (!DesktopTheme.CustomColors) return;
+        var grades = DesktopTheme.Descendants(page).OfType<DataGridView>()
+            .SelectMany(grid => grid.Columns.Cast<DataGridViewColumn>()
+                .Where(column => column.HeaderText == "서비스수준").Select(column => (Grid: grid, Column: column))).ToArray();
+        require(grades.Length == 3, "교차로 요약·접근로별·차로별 결과의 서비스수준 열 확인");
+        foreach (var (grid, column) in grades)
+        {
+            DataGridViewCellStyle? style = null;
+            void Observe(object? sender, DataGridViewCellFormattingEventArgs e)
+            {
+                if (e.ColumnIndex == column.Index) style = e.CellStyle?.Clone();
+            }
+            grid.CellFormatting += Observe;
+            try
+            {
+                foreach (DataGridViewRow row in grid.Rows)
+                {
+                    var value = row.Cells[column.Index].FormattedValue as string;
+                    require(style is not null && (stale
+                        ? style.BackColor == DesktopTheme.DisabledFill && style.SelectionBackColor == DesktopTheme.Divider
+                        : style.BackColor == DesktopTheme.GradeColor(value)),
+                        $"{grid.AccessibleName} 서비스수준 {row.Index + 1}행 {(stale ? "이전 결과 회색" : "현재 결과 등급색")}");
+                }
+            }
+            finally { grid.CellFormatting -= Observe; }
+        }
+    }
+
     private static void CheckBatch(string folder, Action<bool, string> require)
     {
         var mixed = Path.Combine(folder, "roundabout-batch-input");
@@ -354,11 +386,16 @@ internal static partial class RoundaboutScreenCheck
         UnsignalizedFiles.Write(Path.Combine(mixed, "다른도구.khcm26"), UnsignalizedExamples.Load(1));
         var invalid = RoundaboutExamples.Load(1) with { PeakHourFactor = 0 };
         RoundaboutFiles.Write(Path.Combine(mixed, "PHF오류.khcm26"), invalid);
+        var disabled = RoundaboutExamples.Load(1);
+        disabled = disabled with { Approaches = disabled.Approaches.Select(road => road with { Bypass = RoundaboutBypass.None }).ToArray() };
+        const string disabledName = "우회로끔.khcm26";
+        RoundaboutFiles.Write(Path.Combine(mixed, disabledName), disabled);
         var (items, output) = RoundaboutBatch.Run(mixed, RoundaboutBatch.Files(mixed));
         var failures = items.Where(item => item.Error is not null).ToArray();
-        require(items.Count == 4 && failures.Length == 2 &&
-            items.Where(item => item.Result is not null).Select(item => item.Result!.Los).Order().SequenceEqual(["C", "F"]) &&
-            Directory.GetFiles(output, "*.xlsx").Length == 3 && Directory.GetFiles(output, "*.pdf").Length == 2 &&
+        require(items.Count == 5 && failures.Length == 2 &&
+            items.Where(item => item.Result is not null && Path.GetFileName(item.File) != disabledName)
+                .Select(item => item.Result!.Los).Order().SequenceEqual(["C", "F"]) &&
+            Directory.GetFiles(output, "*.xlsx").Length == 4 && Directory.GetFiles(output, "*.pdf").Length == 3 &&
             File.Exists(Path.Combine(output, "예제.khcm26 분석지.xlsx")) &&
             File.Exists(Path.Combine(output, "예제.khcs 분석지.xlsx")),
             "혼합 폴더 두 형식 일괄 분석, 파일명 충돌 방지 및 입력 오류 분리");
@@ -373,6 +410,24 @@ internal static partial class RoundaboutScreenCheck
             require(row.Elements().Any(cell => ((string?)cell.Attribute("r"))?.StartsWith("G", StringComparison.Ordinal) == true &&
                 cell.Value == failure.Error), "일괄 분석 요약표에 해당 파일의 실패 사유 기록");
         }
+        var disabledResult = items.Single(item => Path.GetFileName(item.File) == disabledName).Result!;
+        var calculationNotice = disabledResult.CalculationNotices.Single(notice => notice.Summary == "우회로 교통량 합산").Detail;
+        var betaNotice = RoundaboutFiles.KhcsDisabledBypassNotice(disabled, "베타 비교를");
+        var disabledRow = rows.Single(row => row.Elements().Any(cell => cell.Value == disabledName));
+        require(disabledRow.Elements().Any(cell => ((string?)cell.Attribute("r"))?.StartsWith("G", StringComparison.Ordinal) == true &&
+            cell.Value.Contains(calculationNotice, StringComparison.Ordinal)) &&
+            disabledRow.Elements().Any(cell => ((string?)cell.Attribute("r"))?.StartsWith("H", StringComparison.Ordinal) == true &&
+                cell.Value == betaNotice), "일괄 분석에 합산 안내와 별도 베타 비교 불가 사유 기록");
+        using var disabledWorkbook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(output, disabledName + " 분석지.xlsx"));
+        using var disabledSheet = disabledWorkbook.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var exportedText = XDocument.Load(disabledSheet).Root!.Value;
+        var sharedNotes = RoundaboutAnalysisSheet.Build(disabled, disabledResult, DateTime.Now).Blocks.OfType<SheetNote>()
+            .Select(note => note.Text).ToArray();
+        require(exportedText.Contains(calculationNotice, StringComparison.Ordinal) &&
+            exportedText.Contains(betaNotice!, StringComparison.Ordinal) &&
+            sharedNotes.Contains(calculationNotice) && sharedNotes.Contains(betaNotice!) &&
+            new FileInfo(Path.Combine(output, disabledName + " 분석지.pdf")).Length > 0,
+            "Excel·PDF 공통 분석지에 합산 안내와 베타 비교 불가 사유 기록");
     }
 
 }

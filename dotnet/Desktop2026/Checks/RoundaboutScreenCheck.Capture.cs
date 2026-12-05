@@ -6,7 +6,8 @@ namespace Khcm.Desktop;
 internal static partial class RoundaboutScreenCheck
 {
     private static void ClickAccordion(Control root, string name) =>
-        DesktopTheme.Descendants(root).OfType<RoundedButton>().Single(button => button.AccessibleName == name).PerformClick();
+        DesktopTheme.Descendants(root).OfType<RoundaboutDisclosure>().Single(button => button.AccessibleName == name)
+            .AccessibilityObject.DoDefaultAction();
 
     private static void CheckCaptureScreens(AnalysisWindows context, string folder, TextWriter log, Action<bool, string> require)
     {
@@ -18,8 +19,9 @@ internal static partial class RoundaboutScreenCheck
             {
                 Name = "6지 회전교차로 합성 검증", Form = RoundaboutForm.TwoLanes, Diameter = 45,
                 Approaches = Enumerable.Range(0, 6).Select(i => new RoundaboutApproach(
-                    $"접근로 {i + 1}", 2, 2, 0, RoundaboutBypass.None,
-                    [new((i + 3) % 6, 90, 10), new((i + 5) % 6, 55, 5)])).ToArray(),
+                    $"접근로 {i + 1}", 2, 2, 0, i == 0 ? RoundaboutBypass.Yield : RoundaboutBypass.None,
+                    i == 0 ? [new(3, 90, 10), new(5, 55, 5), new(5, 20, 5, true)] :
+                        [new((i + 3) % 6, 90, 10), new((i + 5) % 6, 55, 5)])).ToArray(),
             }),
         };
         using (var fresh = new RoundaboutWindow(context))
@@ -46,6 +48,9 @@ internal static partial class RoundaboutScreenCheck
                 Application.DoEvents();
 
                 var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().First();
+                require(tabs.Parent!.Controls.OfType<Label>().Count(label =>
+                    label.Text == "회전교차로 · 2026 도로용량편람 제11장" && label.Bottom <= tabs.Top) == 1,
+                    "공통 페이지 제목이 입력·분석 결과 탭 위에 위치");
                 var page = tabs.TabPages[0];
                 var scroll = DesktopTheme.Descendants(page).OfType<Panel>().Single(panel => panel.Name == "roundaboutInputScroll");
                 var card = DesktopTheme.Descendants(page).OfType<TabControl>().Single();
@@ -142,7 +147,7 @@ internal static partial class RoundaboutScreenCheck
                 var offWarning = false;
                 AppMessage.Automatic = (message, buttons) =>
                 {
-                    if (buttons == MessageBoxButtons.YesNo && message.Contains("해당 교통량은 분석에서 제외", StringComparison.Ordinal))
+                    if (buttons == MessageBoxButtons.YesNo && message.Contains("회전부 우회전 교통량에 합산", StringComparison.Ordinal))
                         offWarning = true;
                     return buttons == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
                 };
@@ -152,6 +157,8 @@ internal static partial class RoundaboutScreenCheck
                     Capture("05-bypass-off");
                     toggle.Checked = true;
                     require(type.SelectedIndex == 0, "우회로를 켜면 양보형");
+                    require(toggle.Parent?.Parent == strip && Math.Abs(toggle.Top - type.Top) < toggle.Height,
+                        "우회로 토글과 형식 선택을 도로 그림의 폭 입력 줄에 배치");
                     Capture("06-bypass-yield");
                     type.SelectedIndex = 1;
                     Fire(type, "OnSelectionChangeCommitted", EventArgs.Empty);
@@ -163,12 +170,23 @@ internal static partial class RoundaboutScreenCheck
                     var savedMoves = input.Approaches[bypassApproach].Movements.Where(move => move.Bypass).ToArray();
                     require(disabled.Bypass == RoundaboutBypass.None &&
                         disabled.Movements.Where(move => move.Bypass).SequenceEqual(savedMoves) && (savedMoves.Length == 0 || offWarning),
-                        "우회로를 꺼도 교통량 보존 및 해당 행이 있으면 분석 제외 안내");
+                        "우회로를 꺼도 교통량 보존 및 회전부 합산 안내");
                     junction.Open(file);
                     workspace.SnapshotCommand("분석 실행")!.PerformClick();
                     require(tabs.SelectedTab == tabs.TabPages[1] && AnalysisPresentation.Get(junction)?.Grade ==
                         RoundaboutAnalysis.Calculate(disabledInput).Los, "저장한 우회로 교통량이 있는 상태에서 우회로를 끄고 분석");
-                    if (savedMoves.Any(move => move.Passenger + move.Heavy > 0)) Capture("05b-bypass-off-result");
+                    var resultsWhileOff = DesktopTheme.Descendants(tabs.TabPages[1]).ToArray();
+                    var info = resultsWhileOff.OfType<Label>().Single(label => label.AccessibleName == "계산 조건 안내");
+                    var notes = resultsWhileOff.OfType<Label>().Single(label => label.AccessibleName == "계산 조건 상세 주석");
+                    var betaNotice = RoundaboutFiles.KhcsDisabledBypassNotice(disabledInput, "베타 비교를")!;
+                    require(info.Visible && info.Text.Contains("우회로 교통량 합산", StringComparison.Ordinal) &&
+                        notes.Text.Contains(betaNotice, StringComparison.Ordinal), "요약 정보 띠와 KHCS 베타 비교 불가 상세 안내");
+                    Capture("05b-bypass-off-result");
+                    resultsWhileOff.OfType<RoundedButton>().Single(button => button.Text == "자세히").PerformClick();
+                    var scrollWhileOff = resultsWhileOff.OfType<Panel>().Single(panel => panel.AutoScroll);
+                    require(scrollWhileOff.RectangleToScreen(scrollWhileOff.ClientRectangle).IntersectsWith(
+                        notes.RectangleToScreen(notes.ClientRectangle)), "자세히 버튼으로 계산 조건 상세 주석에 이동");
+                    Capture("05c-bypass-off-notes");
                     tabs.SelectedTab = tabs.TabPages[0];
                     picker.SelectedIndex = bypassApproach;
                     card.SelectedIndex = 3;

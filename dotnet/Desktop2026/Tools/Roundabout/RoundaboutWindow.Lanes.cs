@@ -25,18 +25,13 @@ internal sealed partial class RoundaboutWindow
             if (ApproachIndex is int index)
                 Guard(() => ChangeLaneCount(index, Convert.ToInt32(geometry.Rows[index].Cells[1].Value) + direction));
         }
-        var layout = InputStack();
-        var bypass = BypassEditor("차로 구성 우회전 우회로");
-        bypass.Dock = DockStyle.Right;
-        bypass.Width = DesktopTheme.Px(this, 235);
-        layout.Controls.Add(new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 38), Controls = { bypass } });
-        layout.Controls.Add(stepper);
-        return new RoundedGroupBox { Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true, Controls = { layout } };
+        strip.AttachBypassEditor(BypassEditor("차로 구성 우회전 우회로", compact: true));
+        return new RoundedGroupBox { Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true, Controls = { stepper } };
     }
 
-    private Control BypassEditor(string accessibleName)
+    private Control BypassEditor(string accessibleName, bool compact = false)
     {
-        var toggle = new ToggleSwitch { Text = "우회전 우회로", AccessibleName = accessibleName, AutoSize = true };
+        var toggle = new ToggleSwitch { Text = compact ? "우회로" : "우회전 우회로", AccessibleName = accessibleName, AutoSize = true };
         var type = Choice(BypassTypes[1..]);
         type.AccessibleName = $"{accessibleName} 형식";
         type.Width = 94;
@@ -44,11 +39,18 @@ internal sealed partial class RoundaboutWindow
         bypassEditors.Add((toggle, type));
         var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty,
             FlowDirection = FlowDirection.LeftToRight, Controls = { toggle, type } };
+        if (compact)
+        {
+            panel.Dock = DockStyle.None;
+            toggle.Margin = new Padding(0, 0, 4, 0);
+            type.Margin = Padding.Empty;
+            type.Width = DesktopTheme.Px(this, 86);
+        }
         toggle.CheckedChanged += (_, _) =>
         {
             if (syncingLanes || ApproachIndex is not int index) return;
             if (!toggle.Checked && movements[index].Any(move => move.Bypass) &&
-                AppMessage.Show(this, "우회로를 끄면 해당 교통량은 분석에서 제외되고 프로젝트에 보존됩니다. 다시 켜면 분석에 적용됩니다. 우회로를 끈 상태에서 해당 행이 남아 있으면 KHCS 변환이 중단됩니다. 우회로를 끌까요?",
+                AppMessage.Show(this, "우회로를 끄면 해당 교통량을 같은 진출로의 회전부 우회전 교통량에 합산합니다. 입력은 프로젝트에 보존되며 다시 켜면 우회로에 적용됩니다. KHCS 변환 또는 베타 비교를 하려면 우회로 행을 지우거나 우회로를 켜세요. 우회로를 끌까요?",
                     "우회전 우회로 끄기", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             {
                 UpdateLaneCard();

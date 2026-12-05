@@ -35,6 +35,7 @@ internal static class RoundaboutAnalysisSheet
         var notes = new HashSet<int>();
         var indices = Enumerable.Range(0, count).ToArray();
         var movements = roads.Select(road => road.Movements.ToDictionary(move => (move.Destination, move.Bypass))).ToArray();
+        var appliedMovements = roads.Select(road => road.AnalysisMovements().ToDictionary(move => (move.Destination, move.Bypass))).ToArray();
         var zero = new RoundaboutMovement(0, 0, 0);
         var phf = input.PeakHourFactor;
         double Vehicles(RoundaboutMovement m) => (m.Passenger + m.Heavy) / phf;
@@ -76,7 +77,7 @@ internal static class RoundaboutAnalysisSheet
                 var i = origin;
                 rows.Add([new($"진입{i + 1}"), .. Across(destination =>
                     applied && !HasMovement(i, destination) ? null :
-                        value(movements[i].GetValueOrDefault((destination, false), zero)), format)]);
+                        value((applied ? appliedMovements : movements)[i].GetValueOrDefault((destination, false), zero)), format)]);
             }
         }
         bool HasMovement(int origin, int destination) => roads[origin].Operation != RoundaboutApproachOperation.ExitOnly &&
@@ -243,6 +244,10 @@ internal static class RoundaboutAnalysisSheet
             Note(KhcsOperationNotice);
         else
             Gap();
+        foreach (var notice in result.CalculationNotices)
+            Note(notice.Detail);
+        if (RoundaboutFiles.KhcsDisabledBypassNotice(input, "베타 비교를") is { } betaNotice)
+            Note(betaNotice);
         Section("결과");
         rows.Add([new(summary, columns, Header: true)]);
 

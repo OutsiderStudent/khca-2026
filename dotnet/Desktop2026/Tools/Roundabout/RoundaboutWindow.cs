@@ -167,7 +167,14 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         toolbar.Items.Add(batch);
         var strip = new StatusStrip { ShowItemToolTips = true };
         strip.Items.Add(status);
-        Controls.Add(tabs);
+        var heading = new Label { Text = "회전교차로 · 2026 도로용량편람 제11장", AutoSize = true };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(heading, 0, 0);
+        layout.Controls.Add(tabs, 0, 1);
+        Controls.Add(layout);
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), geometry, lanes, name, kind, circulation, diameter, phf, equivalent, period);
@@ -419,6 +426,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private void ExportKhcs()
     {
         var input = ReadInput();
+        if (RoundaboutFiles.KhcsDisabledBypassNotice(input, "변환을") is { } blocked)
+            throw new InvalidDataException(blocked);
         var warnings = new List<string>();
         if (input.SurveyDate.HasValue || input.SurveyTime.HasValue)
             warnings.Add("KHCS 파일에 조사일자와 조사시간대를 저장할 수 없습니다.");

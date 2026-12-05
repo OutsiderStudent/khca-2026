@@ -144,10 +144,21 @@ public static class RoundaboutFiles
             }).ToArray())).ToArray();
     }
 
+    public static string? KhcsDisabledBypassNotice(RoundaboutInput input, string action)
+    {
+        var approaches = input.Approaches.Select((road, i) => (Road: road, Number: i + 1))
+            .Where(item => item.Road.Bypass == RoundaboutBypass.None && item.Road.Movements.Any(move => move.Bypass))
+            .Select(item => item.Number).ToArray();
+        return approaches.Length == 0 ? null : $"우회로가 꺼진 접근로 {string.Join(", ", approaches)}에 우회로 교통량이 있어 " +
+            $"KHCS {action} 할 수 없습니다. 우회로 행을 지우거나 우회로를 켜세요.";
+    }
+
     public static void WriteOfficial(string path, RoundaboutInput input)
     {
         if (!string.Equals(Path.GetExtension(path), ".khcs", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("KHCS 파일은 .khcs 확장자로 저장하세요.");
+        if (KhcsDisabledBypassNotice(input, "변환을") is { } notice)
+            throw new InvalidDataException(notice);
         static string Format(FormattableString line) => line.ToString(CultureInfo.InvariantCulture);
         static string SingleLine(string value) => value.Contains('\r') || value.Contains('\n')
             ? throw new InvalidDataException("명칭을 한 줄로 입력하세요.") : value;

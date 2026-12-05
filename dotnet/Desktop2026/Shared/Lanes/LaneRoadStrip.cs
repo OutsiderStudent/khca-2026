@@ -19,6 +19,7 @@ internal sealed class LaneRoadStrip : Control
     private int queueColumn, widthColumn, throughColumn;
     private bool syncing;
     private bool hasThrough;
+    private Control? bypassEditor;
     internal string? BypassCaption { get; private set; }
     internal IReadOnlyList<string?> Details { get; private set; } = [];
     private readonly ToolTip detailTip = new();
@@ -47,7 +48,15 @@ internal sealed class LaneRoadStrip : Control
         detailTip.SetToolTip(this, string.Join(Environment.NewLine, details.Select((value, i) =>
             value is null ? null : $"{i + 1}차로: {value}").OfType<string>()));
         FitSize();
+        PerformLayout();
         Invalidate();
+    }
+
+    internal void AttachBypassEditor(Control editor)
+    {
+        bypassEditor = editor;
+        Controls.Add(editor);
+        FitSize();
     }
 
     internal void SetMarkings(SignalTurn[] markings, string approach) =>
@@ -149,7 +158,9 @@ internal sealed class LaneRoadStrip : Control
 
     private void FitSize()
     {
-        MinimumSize = new Size(DesktopTheme.Px(this, 55 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 16), 0);
+        var minimumWidth = bypassEditor is null ? 55 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 16
+            : 74 * lanes.Length + 24 + 176;
+        MinimumSize = new Size(DesktopTheme.Px(this, minimumWidth), 0);
         Height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0);
     }
 
@@ -162,6 +173,9 @@ internal sealed class LaneRoadStrip : Control
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
+        if (bypassEditor is { } bypass)
+            bypass.SetBounds((int)Math.Ceiling(Road.Right) + DesktopTheme.Px(this, 8), RowTop(HasQueueInput ? 1 : 0),
+                DesktopTheme.Px(this, 176), InputRowHeight);
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
         {
@@ -265,12 +279,10 @@ internal sealed class LaneRoadStrip : Control
                 graphics.Restore(state);
             }
             var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4);
-            TextRenderer.DrawText(graphics, $"{i + 1}차로", Font, caption, i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
+            var detailed = i < Details.Count && Details[i] is not null;
+            TextRenderer.DrawText(graphics, detailed ? $"{i + 1}차로 · 상세" : $"{i + 1}차로", Font, caption,
+                i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
-            if (i < Details.Count && Details[i] is not null)
-                TextRenderer.DrawText(graphics, "상세", Font,
-                    new Rectangle((int)box.Left, (int)box.Top, (int)box.Width, Font.Height),
-                    Color.White, TextFormatFlags.Right | TextFormatFlags.NoPadding);
             if (i >= editors.Count) continue;
             var (queue, width, through) = editors[i];
             if (HasQueueInput) DrawInput(queue);
