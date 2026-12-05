@@ -4,6 +4,8 @@
 
 ## 회전교차로 최신 재검토
 
+[우회로 해제 확인창과 차로 배분 재검토](roundabout-layout-v2-lane-review/README.md)
+
 [우회로 합산·양보 표시·결과 화면 재검토 캡처](roundabout-layout-v2-recheck/README.md)
 
 [세그먼트·우회로·결과 카드 재검토 캡처](roundabout-layout-v2-final/README.md)
