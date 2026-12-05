@@ -7,6 +7,7 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
+    string? IAnalysisDocument.DocumentName => name.Text.Trim();
     private readonly DocumentEdits edits = new();
 
     private static readonly string[] BypassTypes = ["없음", "양보형", "비양보형"];
@@ -130,19 +131,21 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
             if (e.TabPageIndex == 2) Guard(() => FillLaneRows(ReadInput()));
         };
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var run = new ToolStripButton("분석 실행");
+        var run = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
         run.Click += (_, _) => Guard(() => Run());
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         void Button(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
         Button("새 분석", () => LoadInput(RoundaboutExamples.Blank()));
         Button("파일 열기", () => Open());
         Button("저장", Save);
-        Button(Program.ConvertKhcsCommand, ExportKhcs);
-        toolbar.Items.Add(run);
+        Button("다른 이름으로 저장", () => Save(true));
+        toolbar.Items.Add(new ToolStripSeparator());
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         examples.DropDownItems.Add("예제 1", null, (_, _) => Guard(() => { LoadInput(RoundaboutExamples.Load(1)); Run(); }));
         examples.DropDownItems.Add("예제 2", null, (_, _) => Guard(() => { LoadInput(RoundaboutExamples.Load(2)); Run(); }));
         toolbar.Items.Add(examples);
+        toolbar.Items.Add(run);
+        Button(Program.ConvertKhcsCommand, ExportKhcs);
         var strip = new StatusStrip { ShowItemToolTips = true };
         strip.Items.Add(status);
         Controls.Add(tabs);
@@ -360,12 +363,25 @@ internal sealed class RoundaboutWindow : Form, IAnalysisDocument
         RecentFiles.Add(file);
     });
 
-    private void Save()
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        var destination = path;
+        if (keyData != Keys.F5) return base.ProcessCmdKey(ref msg, keyData);
+        Guard(Run);
+        return true;
+    }
+
+    private void Save() => Save(false);
+
+    private void Save(bool forcePrompt)
+    {
+        var destination = forcePrompt ? null : path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog
+            {
+                Filter = Program.SaveProjectFilter, DefaultExt = "khcm26",
+                FileName = string.Concat(name.Text.Trim().Split(Path.GetInvalidFileNameChars())),
+            };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
