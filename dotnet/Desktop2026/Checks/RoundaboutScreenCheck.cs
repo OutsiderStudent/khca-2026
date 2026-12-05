@@ -79,10 +79,12 @@ internal static class RoundaboutScreenCheck
                                 (stacked ? planArea.Bottom <= fieldArea.Top : planArea.Right <= fieldArea.Left) &&
                                 !scroll.HorizontalScroll.Visible,
                                 $"{width}px {scale:P0} 도면·입력 배치 및 가로 스크롤 없음 · 세로 배치 {stacked}");
-                            scroll.ScrollControlIntoView(last);
+                            scroll.AutoScrollPosition = new Point(0, int.MaxValue);
+                            Application.DoEvents();
                             var view = scroll.RectangleToScreen(scroll.ClientRectangle);
                             var lastGrid = last.RectangleToScreen(last.ClientRectangle);
-                            Require(view.Bottom >= lastGrid.Bottom, $"{width}px {scale:P0} 입력 마지막 표까지 스크롤");
+                            Require(view.Bottom >= lastGrid.Bottom,
+                                $"{width}px {scale:P0} 입력 마지막 표까지 스크롤 · 화면 {view.Bottom}, 내용 {lastGrid.Bottom}");
                             scroll.AutoScrollPosition = Point.Empty;
                         }
                     }
