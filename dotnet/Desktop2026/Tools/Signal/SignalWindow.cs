@@ -2593,7 +2593,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         });
     }
 
-    internal AnalysisSheet? AnalyzeForExport() => TryRun() ? BuildAnalysisSheet() : null;
+    internal AnalysisSheet? AnalyzeForExport() =>
+        AppMessage.RunForAnalysisSheet(this, TryRun) ? BuildAnalysisSheet() : null;
 
     private void ExportSheet()
     {

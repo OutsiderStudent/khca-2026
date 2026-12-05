@@ -1219,8 +1219,11 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             return null;
 
         var version = AnalysisPresentation.Get(analysis)?.ResultVersion ?? 0;
-        run.PerformClick();
-        if (AnalysisPresentation.Get(analysis) is not { Basis: not null } result || result.ResultVersion == version)
+        if (!AppMessage.RunForAnalysisSheet(analysis, () =>
+            {
+                run.PerformClick();
+                return AnalysisPresentation.Get(analysis) is { Basis: not null } result && result.ResultVersion != version;
+            }))
             return null;
 
         return analysis is IAnalysisSheetSource source

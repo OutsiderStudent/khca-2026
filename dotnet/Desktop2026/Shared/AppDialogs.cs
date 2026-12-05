@@ -210,6 +210,40 @@ internal static class AppMessage
 {
     internal static Func<string, MessageBoxButtons, DialogResult>? Automatic { get; set; }
 
+    internal const string AnalysisSheetFailure = "분석에 실패해 분석지를 내보내지 않았습니다.";
+
+    [ThreadStatic]
+    private static (Form Owner, Action<string, string?, MessageBoxIcon, MessageBoxDefaultButton> Capture)? analysisWarning;
+
+    internal static bool RunForAnalysisSheet(Form owner, Func<bool> analyze)
+    {
+        var previous = analysisWarning;
+        var messages = new List<(string Text, string? Caption, MessageBoxIcon Icon, MessageBoxDefaultButton DefaultButton)>();
+        bool succeeded;
+        analysisWarning = (owner, (text, caption, icon, button) => messages.Add((text, caption, icon, button)));
+        try { succeeded = analyze(); }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or
+            ArgumentException or System.Text.Json.JsonException)
+        {
+            messages.Add((error.Message, null, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1));
+            succeeded = false;
+        }
+        finally { analysisWarning = previous; }
+
+        if (succeeded)
+        {
+            foreach (var message in messages)
+                Show(owner, message.Text, message.Caption, MessageBoxButtons.OK, message.Icon, message.DefaultButton);
+        }
+        else
+        {
+            var details = string.Join("\n", messages.Select(message => message.Text).Where(text => !string.IsNullOrWhiteSpace(text)).Distinct());
+            var text = details.Length == 0 ? AnalysisSheetFailure : AnalysisSheetFailure + "\n\n" + details;
+            Show(owner, text, "분석지 내보내기 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        return succeeded;
+    }
+
     internal static DialogResult Show(string text, string? caption = null, MessageBoxButtons buttons = MessageBoxButtons.OK,
         MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1) =>
         Show(null, text, caption, buttons, icon, defaultButton);
@@ -217,6 +251,13 @@ internal static class AppMessage
     internal static DialogResult Show(IWin32Window? owner, string text, string? caption = null, MessageBoxButtons buttons = MessageBoxButtons.OK,
         MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
     {
+        if (analysisWarning is { } warning && ReferenceEquals(owner, warning.Owner) && buttons == MessageBoxButtons.OK &&
+            icon is MessageBoxIcon.Warning or MessageBoxIcon.Error)
+        {
+            warning.Capture(text, caption, icon, defaultButton);
+            return DialogResult.OK;
+        }
+
         // Screen-check mode answers without showing the window (as closing a Windows message box would).
         if (Automatic is { } answer) return answer(text, buttons);
         if (!DesktopTheme.CustomColors)
