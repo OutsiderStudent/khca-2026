@@ -2,8 +2,29 @@ namespace Khcm.Desktop;
 
 // Top menu bar and its drop-downs in the theme colours: hover and open items get a lavender rounded
 // fill with no border instead of the system blue box (user request 2026-11-29).
-internal sealed class MenuRenderer() : ToolStripProfessionalRenderer(new Colors())
+internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessionalRenderer(new Colors())
 {
+    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (overflow) OnRenderMenuItemBackground(e);
+        else base.OnRenderButtonBackground(e);
+    }
+
+    protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (overflow) OnRenderMenuItemBackground(e);
+        else base.OnRenderDropDownButtonBackground(e);
+    }
+
+    protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (!overflow) { base.OnRenderSplitButtonBackground(e); return; }
+        OnRenderMenuItemBackground(e);
+        var item = (ToolStripSplitButton)e.Item;
+        DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, item, item.DropDownButtonBounds,
+            item.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText, ArrowDirection.Down));
+    }
+
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
         if (!e.Item.Selected && !e.Item.Pressed) return;
@@ -17,7 +38,8 @@ internal sealed class MenuRenderer() : ToolStripProfessionalRenderer(new Colors(
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        if (e.Item.Enabled) e.TextColor = e.Item.Selected || e.Item.Pressed ? DesktopTheme.AccentText : DesktopTheme.Text;
+        if (overflow) e.TextColor = e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
+        else if (e.Item.Enabled) e.TextColor = e.Item.Selected || e.Item.Pressed ? DesktopTheme.AccentText : DesktopTheme.Text;
         base.OnRenderItemText(e);
     }
 

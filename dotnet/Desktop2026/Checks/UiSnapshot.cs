@@ -45,11 +45,17 @@ internal static class UiSnapshot
         {
             try
             {
-                await Capture(workspace, folder, log, tool);
+                if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
+                else await Capture(workspace, folder, log, tool);
             }
             catch (Exception error)
             {
                 log.AppendLine("오류: " + error);
+                if (tool == "toolbar-overflow")
+                {
+                    File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
+                    Environment.Exit(1);
+                }
             }
             File.WriteAllText(Path.Combine(folder, "log.txt"), log.ToString(), new UTF8Encoding(false));
             // Unsaved-input prompts would keep the window open, so leave without closing it.
@@ -57,6 +63,81 @@ internal static class UiSnapshot
         };
         Application.Run(windows);
         return true;
+    }
+
+    private static async Task CaptureToolbarOverflow(WorkspaceWindow workspace, string folder, StringBuilder log)
+    {
+        workspace.WindowState = FormWindowState.Normal;
+        workspace.MinimumSize = new Size(600, 680);
+        workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
+        foreach (var (title, name, open) in workspace.SnapshotTargets().Where(target =>
+                     target.Name is nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow)))
+        {
+            workspace.Size = new Size(1280, 800);
+            open();
+            await Task.Delay(300);
+            var strip = workspace.SnapshotToolbar()!;
+            var overflow = strip.OverflowButton;
+            var commands = strip.Items.Cast<ToolStripItem>().Where(item => item.Available && item is not ToolStripSeparator).ToArray();
+            Check(!overflow.Visible && commands.All(item => item.Placement == ToolStripItemPlacement.Main), "1280px에서 모든 명령 표시");
+            SaveDirect($"toolbar-{name}-wide");
+
+            for (var width = 900; width >= 650; width -= 10)
+            {
+                workspace.Size = new Size(width, 720);
+                if (overflow.Visible && commands.Count(item => item.Placement == ToolStripItemPlacement.Overflow) >= 2) break;
+            }
+            await Task.Delay(250);
+            Check(overflow.Visible && overflow.AccessibleName == "더 보기 명령", "넘침 버튼과 접근성 이름");
+            var remaining = commands.Where(item => item.Placement == ToolStripItemPlacement.Main).ToArray();
+            Check(new[] { "새 분석", "분석 실행", "분석지 내보내기" }.All(
+                text => remaining.Any(item => item.Text == text)), "필수 명령 3개 표시");
+            Check(commands.All(item => item.Placement != ToolStripItemPlacement.None), "모든 명령을 툴바 또는 넘침 메뉴에 배치");
+            var moved = commands.Where(item => item.Placement == ToolStripItemPlacement.Overflow).ToArray();
+            var order = new[] { "다른 이름으로 저장", "일괄 분석", Program.ConvertKhcsCommand, "편람 예제", "저장", "파일 열기" }
+                .Where(text => commands.Any(item => item.Text == text)).ToArray();
+            Check(order.TakeWhile(text => moved.Any(item => item.Text == text)).Count() ==
+                order.Count(text => moved.Any(item => item.Text == text)), "지정한 우선순위대로 넘김");
+            var face = AnalysisToolbarRenderer.OverflowFace(strip);
+            var center = overflow.Bounds.Top + face.Top + face.Height / 2f;
+            Check(Math.Abs(center - (remaining[0].Bounds.Top + remaining[0].Bounds.Height / 2f)) <= 1,
+                "넘침 버튼과 툴바 버튼의 세로 중심 차이 1px 이내");
+            Check(!DesktopTheme.CustomColors || overflow.DropDown.Renderer is MenuRenderer, "테마 메뉴 렌더러");
+            SaveDirect($"toolbar-{name}-narrow");
+
+            var previous = Cursor.Position;
+            try
+            {
+                Cursor.Position = strip.PointToScreen(new Point(overflow.Bounds.Left + face.Left + face.Width / 2,
+                    (int)Math.Round(center)));
+                await Task.Delay(300);
+                SaveDirect($"toolbar-{name}-hover", includePopups: true);
+                overflow.ShowDropDown();
+                await Task.Delay(250);
+                Check(overflow.DropDown.Visible && moved.All(item => item.GetCurrentParent() == overflow.DropDown) &&
+                    moved.Zip(moved.Skip(1)).All(pair => pair.First.Bounds.Top < pair.Second.Bounds.Top),
+                    "넘침 메뉴 명령을 원래 순서대로 세로 표시");
+                SaveDirect($"toolbar-{name}-menu", includePopups: true);
+            }
+            finally
+            {
+                overflow.HideDropDown();
+                Cursor.Position = previous;
+            }
+
+            void Check(bool condition, string description)
+            {
+                if (!condition) throw new InvalidOperationException($"{title} {workspace.Width}px · {description}");
+                log.AppendLine($"통과: {title} {workspace.Width}px · {description}");
+            }
+        }
+
+        void SaveDirect(string name, bool includePopups = false)
+        {
+            if (!Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds))
+                throw new InvalidOperationException($"Windows 직접 캡처 영역 부족: {workspace.Bounds}");
+            Save(workspace, folder, name, log, includePopups);
+        }
     }
 
     private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool)
