@@ -98,15 +98,17 @@ internal static partial class RoundaboutScreenCheck
                         {
                             var viewport = new Size((int)Math.Round(nominalWidth / scale), (int)Math.Round(nominalHeight / scale));
                             junction.Size = viewport;
+                            scroll.AutoScrollPosition = Point.Empty;
                             Application.DoEvents();
                             var planArea = sketch.RectangleToScreen(sketch.ClientRectangle);
                             var fields = DesktopTheme.Descendants(scroll).Single(control => control.AccessibleName == "회전교차로 기본 정보");
                             var fieldArea = fields.RectangleToScreen(fields.ClientRectangle);
+                            var editorArea = AutoHideScroll.LayoutHost(scroll).RectangleToScreen(scroll.ClientRectangle);
                             var wide = split.Width >= DesktopTheme.Px(junction, 850);
                             Require(junction.Size == viewport && split.IsSplit == wide &&
-                                (wide ? planArea.Right <= fieldArea.Left : planArea.Bottom <= fieldArea.Top) &&
+                                (wide ? planArea.Right <= editorArea.Left : planArea.Bottom <= editorArea.Top) &&
                                 !scroll.HorizontalScroll.Visible,
-                                $"{width}px {scale:P0} 도면·입력 배치 · 문서 {split.Width}, 도면 {planArea}, 입력 {fieldArea}, 가로 {scroll.HorizontalScroll.Visible}");
+                                $"{width}px {scale:P0} 도면·입력 배치 · 문서 {split.Width}, 도면 {planArea}, 편집 영역 {editorArea}, 기본 정보 {fieldArea}, 가로 {scroll.HorizontalScroll.Visible}");
                             if (width == 1200 && scale == 1d)
                                 Require(wide, "1200px 문서 좌우 분할");
                             var stablePlan = sketch.RectangleToScreen(sketch.ClientRectangle);

@@ -213,6 +213,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             FillLaneRows(input);
             approachTabs.SelectedIndex = 0;
             if (geometry.Rows.Count > 0) geometry.CurrentCell = geometry.Rows[0].Cells[0];
+            FilterLaneRows();
         }
         finally { loadingInput = false; }
         RefreshApproachEditors();
@@ -347,7 +348,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
                 }
             }
         }
-        FilterLaneRows();
     }
 
     private void Run()
