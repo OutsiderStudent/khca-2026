@@ -179,7 +179,8 @@ internal sealed partial class RoundaboutWindow
         approachTabs.SelectedIndex = LanesTab;
         var rows = LanesFor(approach);
         if (lane >= rows.Length) return;
-        lanes.CurrentCell = rows[lane].Cells[3];
+        laneStrip?.SelectLane(lane);
+        if (lanes.Visible) lanes.CurrentCell = rows[lane].Cells[3];
         var exits = Enumerable.Range(0, count).Where(exit => exit != approach).ToArray();
         SignalTurn Turn(int exit) => RoundaboutPlan.TurnForExit(approach, exit, count);
         using var dialog = new LaneMarkingDialog(RoundaboutPlan.DirectionLabel(approach, count), rows.Length, lane, batch: false,

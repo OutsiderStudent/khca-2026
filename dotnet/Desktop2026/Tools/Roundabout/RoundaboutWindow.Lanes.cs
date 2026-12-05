@@ -9,10 +9,12 @@ internal sealed partial class RoundaboutWindow
     private LaneRoadStrip? laneStrip;
     private LaneCountEditor? laneStepper;
     private bool syncingLanes;
+    private int? displayedLaneApproach;
 
     private Control BuildLaneCard()
     {
         var strip = laneStrip = new LaneRoadStrip();
+        strip.SelectedLaneChanged += () => InputPlan.Invalidate();
         strip.LaneClicked += lane =>
         {
             if (ApproachIndex is int index) Guard(() => OpenLaneMarking(index, lane));
@@ -99,8 +101,10 @@ internal sealed partial class RoundaboutWindow
             }
             var rows = LanesFor(index);
             var settings = rows.Select(row => LaneMarking(index, row)).ToArray();
-            strip.SetLanes(settings, lanes.CurrentRow?.Tag is (DataGridViewRow parent, int selected) &&
-                parent.Index == index ? selected : -1, ApproachLabel(index), rows, -1, 2);
+            var selected = lanes.Visible && lanes.CurrentRow?.Tag is (DataGridViewRow parent, int rowIndex) && parent.Index == index
+                ? rowIndex : displayedLaneApproach == index ? strip.SelectedIndex : 0;
+            displayedLaneApproach = index;
+            strip.SetLanes(settings, Math.Clamp(selected, 0, Math.Max(0, rows.Length - 1)), ApproachLabel(index), rows, -1, 2);
             var exits = Enumerable.Range(0, geometry.Rows.Count).Where(exit => exit != index).ToArray();
             strip.SetDetails(entry && bypass > 0 ? bypass == (int)RoundaboutBypass.Yield ? "양보" : "비양보" : null,
                 rows.Select(row =>

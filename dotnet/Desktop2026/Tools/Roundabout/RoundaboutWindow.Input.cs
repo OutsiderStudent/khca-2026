@@ -12,7 +12,8 @@ internal sealed partial class RoundaboutWindow
     private RoundaboutSplit inputSplit = null!;
     private bool syncingRoad;
     private int lastApproachTab = 1;
-    private readonly RoundedButton intersectionSummary = new() { Dock = DockStyle.Top, Height = 28, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly LinkLabel intersectionSummary = new() { Dock = DockStyle.Top, Height = 28,
+        TextAlign = ContentAlignment.MiddleLeft, LinkBehavior = LinkBehavior.HoverUnderline };
     private const int JunctionTab = 0, RoadTab = 1, TrafficTab = 2, LanesTab = 3;
 
     private Control BuildInput(RoundaboutPlan plan)
@@ -32,6 +33,7 @@ internal sealed partial class RoundaboutWindow
         geometry.MultiSelect = false;
         foreach (var col in new[] { 2, 6, 7, ApproachWidthColumn, SplitterIslandColumn }) geometry.Columns[col].Visible = false;
         overviewDisclosure = Accordion("전체 접근로 보기", TightGrid(geometry));
+        overviewDisclosure.Visible = approachTabs.SelectedIndex != JunctionTab;
         body.Controls.Add(overviewDisclosure);
         var scroll = new Panel { Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true };
         scroll.Controls.Add(body);
@@ -185,8 +187,8 @@ internal sealed partial class RoundaboutWindow
         approachTabs.SelectedIndexChanged += (_, _) => SelectTab();
         header.Controls.Add(approachTabs);
         header.Controls.Add(selector);
-        intersectionSummary.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText;
-        intersectionSummary.Click += (_, _) => approachTabs.SelectedIndex = JunctionTab;
+        intersectionSummary.LinkColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText;
+        intersectionSummary.LinkClicked += (_, _) => approachTabs.SelectedIndex = JunctionTab;
         header.Controls.Add(intersectionSummary);
         void Summarize() => intersectionSummary.Text =
             $"{(name.Text.Length == 0 ? "교차로명 미입력" : name.Text)} · {kind.Text} · 내접원 {diameter.Text} m · PHF {phf.Text}";

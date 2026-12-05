@@ -24,6 +24,8 @@ internal sealed class LaneRoadStrip : Control
     private readonly ToolTip detailTip = new();
 
     internal event Action<int>? LaneClicked;
+    internal event Action? SelectedLaneChanged;
+    internal int SelectedIndex => selected;
 
     internal LaneRoadStrip(bool showLaneInputs = true)
     {
@@ -117,12 +119,13 @@ internal sealed class LaneRoadStrip : Control
         return box;
     }
 
-    private void SelectLane(int lane)
+    internal void SelectLane(int lane)
     {
         if (lane < 0 || lane >= lanes.Length) return;
         selected = lane;
-        if (lane < rows.Length && rows[lane] is { Visible: true, DataGridView: { } grid } row && grid.CurrentRow != row)
+        if (lane < rows.Length && rows[lane] is { Visible: true, DataGridView: { Visible: true } grid } row && grid.CurrentRow != row)
             grid.CurrentCell = row.Cells[widthColumn];
+        SelectedLaneChanged?.Invoke();
         Invalidate();
     }
 
@@ -215,7 +218,8 @@ internal sealed class LaneRoadStrip : Control
         if (e.Button == MouseButtons.Left && HitTest(e.Location) is var lane and >= 0) LaneClicked?.Invoke(lane);
     }
 
-    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right ||
+        keyData == Keys.Enter && rows.Length > 0 && queueColumn < 0 || base.IsInputKey(keyData);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {

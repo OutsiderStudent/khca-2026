@@ -88,8 +88,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         {
             AccessibleName = "회전교차로 평면도. 접근로를 누르면 도로 조건을 선택하고, 차로를 누르면 노면표시를 엽니다.",
         };
-        plan.SelectedLane = (approach, lane) => ApproachIndex == approach && lanes.CurrentRow?.Tag is (DataGridViewRow row, int index) &&
-            row.Index == approach && index == lane;
+        plan.SelectedLane = (approach, lane) => ApproachIndex == approach && laneStrip?.SelectedIndex == lane;
         plan.ApproachSelected += index =>
         {
             if (SelectApproach(index)) approachTabs.SelectedIndex = lastApproachTab;
