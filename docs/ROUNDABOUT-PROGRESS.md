@@ -130,8 +130,20 @@ beta.46의 main 818a4b3에서 회전교차로 입력·도면, 신호·비신호�
 
 ### 회전교차로 화면 2차 개선 · PR #82
 
-- 입력 체크포인트 b275af6에서 도면과 편집 영역을 분리하고, 접근로 카드·기종점 출발 표시·개요 선택을 연결했다. 분석 계수, 추가 제원과 전체 접근로 보기는 아코디언으로 제공한다.
-- 결과 체크포인트 e0858b7에서 배치 규칙을 공유하고, 서비스수준 색과 입력 변경 안내를 추가했다. 파일·분석지 이름, 계산 엔진, 공용 결과 사이드바는 기준 버전의 동작을 따른다.
-- 문서 영역 850 논리 픽셀을 경계로 한다. 좁은 배치에서도 도면을 펼치면 편집 영역의 세로 스크롤과 독립적으로 고정된다.
-- Linux 교차 빌드 및 Verification2026 전체를 실행했다. 합성 RB-01~24의 수치·등급은 이전 기대값과 허용 오차 10⁻⁸ 이내로 일치하며 두 파일 형식의 분석 결과 왕복을 확인했다.
-- Windows Server CI의 실제 화면 픽셀만 검토 자료로 게시한다. 사용자 Windows 125%·150% 실기는 최종 단계에서 진행한다.
+beta.47 이후 main `4daa385`에서 시작한 [PR #82](https://github.com/OutsiderStudent/khca-2026/pull/82)는 코드 커밋 `5bd17e3`까지 검토를 마치고 승인받았다. 병합은 사용자 지시를 기다린다.
+
+| 체크포인트 | 커밋 | 변경과 이유 | Windows 캡처 |
+|---|---|---|---|
+| 입력·결과 배치 | `b275af6`, `e0858b7`, `ea7178e`, `cdc375b`, `ae48810`, `4395bed`, `4dd48be` | 도면을 보며 입력할 수 있도록 도면과 편집 스크롤을 분리했다. 접근로 카드·기종점 출발 표시·개요 선택을 연동하고, 결과 도면에 서비스수준과 재분석 안내를 추가했다. | [roundabout-layout-v2](https://github.com/OutsiderStudent/khca-2026/blob/daf7faf72da118e1d02fc1c3477869e87b2d2d4d/roundabout-layout-v2/README.md) |
+| 첫 화면 재검토 | `483698e` | 좁은 창에서 표와 접근로 선택이 가려지는 문제를 줄이도록 접근로 머리글·세그먼트를 고정했다. 당시 결과 열 배치와 이전 결과 표시를 조정했고, 조사일시가 있는 파일을 저장·재열기해 캡처 입력값을 확인했다. | [roundabout-layout-v2-review](https://github.com/OutsiderStudent/khca-2026/blob/3c19c8df9ac32f48475b1f290f2f3b1807b22efc/roundabout-layout-v2-review/README.md) |
+| 네 세그먼트·공용 결과 구성 | `2956175`, `7246965`, `ed8ccc9`, `c5afd88` | 교차로·도로 조건·기종점 교통량·차로 구성으로 입력을 정리하고, Shared/Lanes 차로 컨트롤과 우회로 토글을 연결했다. 결과는 신호·비신호교차로와 같은 요약 카드·도면·표 구성으로 통일하고 지표별 계산 과정을 연결했다. 이때 적용한 우회로 교통량 제외 규칙은 다음 체크포인트에서 합산 규칙으로 바뀌었다. | [roundabout-layout-v2-final](https://github.com/OutsiderStudent/khca-2026/blob/e712955d7b051519d85c35272fc7e72818e23c54/roundabout-layout-v2-final/README.md) |
+| 우회로 합산·결과 안내 | `ae07303`, `217bb19`, `54db552`, `a89af62`, `351feeb`, `790f7eb` | 사용자 결정에 따라 우회로를 끄면 같은 진출로의 회전부 이동에 승용차·중차량을 각각 합산한 뒤 진입·진출 전용 조건을 적용한다. 자체 파일의 우회로 행은 보존하고, 꺼진 우회로의 행이 남아 있으면 KHCS 변환과 베타 비교를 중단한다. 계산 조건 정보 띠, 이전 결과의 회색 표시와 양보형 합류부의 양보 표시를 보완했다. | [roundabout-layout-v2-recheck](https://github.com/OutsiderStudent/khca-2026/blob/c9bd7f3f161699eabe6f152bbf5b63adb14748a9/roundabout-layout-v2-recheck/README.md) |
+| 우회로 해제 시 진출 차로 지정·Excel 대조 | `8b1d058`, `5bd17e3` | 해당 진출로를 허용한 진입 차로가 없으면 가장 바깥 차로에 진출 추가·설정 유지·취소 중에서 고른다. 권장 선택으로 추가한 방향은 우회로를 다시 켜도 보존한다. 미지정 이동 경고를 일반 교통량에도 적용하고, 결과 안내에는 방위와 화면 접근로명을 표시했다. Excel의 열 너비·설명 줄바꿈 설정은 회전교차로 일괄 요약에서만 선택적으로 적용한다. | [roundabout-layout-v2-lane-review](https://github.com/OutsiderStudent/khca-2026/blob/6f99a176431553ed20d7df50d562f2296ca26bf3/roundabout-layout-v2-lane-review/README.md) |
+
+- 최종 코드 기준 CI 4종이 통과했다. Windows Server 2025(96 DPI)의 1024×720·1280×800 화면에서 세 가지 확인창 선택, 예제 2의 남쪽 2차로 동쪽 진출 추가, 재분석 뒤 기본 차로 배분 안내 제거와 우회로 재활성화 뒤 차로 설정 보존을 확인했다. Verification2026 전체와 RB-01~24, 두 파일 형식 왕복도 통과했다. [build·--check-roundabout](https://github.com/OutsiderStudent/khca-2026/actions/runs/47525787061) · [ui-snapshots](https://github.com/OutsiderStudent/khca-2026/actions/runs/47525787045) · [signal-phases](https://github.com/OutsiderStudent/khca-2026/actions/runs/47525787027) · [signal-drawings](https://github.com/OutsiderStudent/khca-2026/actions/runs/47525787087)
+- Excel은 `4daa385`와 승인된 코드에서 같은 입력으로 생성했다. 회전교차로 예제 1·2와 RB-22, 신호·비신호 편람 예제 각 1건, 신호 6지 원본·분할 인쇄 시트에서 열 설정·셀 스타일·행 높이·병합과 셀 값이 일치했다. 생성 시각은 값 비교에서 제외했다. 일괄 요약에만 전용 열 너비를 적용하고, 우회로를 끈 입력의 안내 셀에 줄바꿈을 확인했다. [PR #82 Excel 대조표](https://github.com/OutsiderStudent/khca-2026/pull/82)
+
+#### 남은 항목
+
+- 실제 사용자 Windows 125%·150% 화면 검증은 미실행이며 프로그램 전체 최종 단계에서 진행한다. Microsoft Excel 26건의 인쇄 실기도 미실행이다.
+- 낮은 우선순위의 확인창 개선은 다음 PR에서 진행한다. 강조 표시와 Enter 기본 동작을 권장 선택으로 맞추고, 본문은 단어 단위로 줄바꿈한다. 권장 버튼에 실제 차로 번호와 진출 방향을 표시한다(예: “2차로에 동쪽 진출 추가(권장)”).
