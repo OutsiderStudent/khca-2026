@@ -49,13 +49,16 @@ internal sealed partial class RoundaboutWindow
             }
             else
             {
+                steps.Add(new("접근로 교통량", "제11장 3.4.1", "진입차로와 우회로 교통량 합계", $"{Show(Weight(approach))} 대/시"));
+                steps.Add(new("최대 포화도", "식 11-34·11-35", "접근로의 진입차로·우회로 포화도 중 최대값", Show(approach.Saturation, "N3")));
                 steps.Add(new("평균제어지체", "식 11-44·11-49", $"진입과 우회에 {Show(Weight(approach))} 대/시의 수요를 가중 적용", $"{Delay(approach.Delay)} 초/대"));
                 steps.Add(new("서비스수준", "표 11-4", $"지체 {Delay(approach.Delay)} 초/대 · 최대 v/c {Show(approach.Saturation, "N3")}", approach.Los));
             }
         }
         if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))
             steps.Add(new("진입·진출 전용 적용 범위", "KHCS 파일 교환", RoundaboutAnalysisSheet.KhcsOperationNotice, "허용 이동 적용"));
-        var highlight = steps.FindIndex(step => metric.StartsWith(step.Quantity) || step.Quantity.StartsWith(metric.Split(" (")[0]));
+        var highlight = steps.FindIndex(step => step.Quantity == metric);
+        if (highlight < 0) highlight = steps.FindIndex(step => metric.StartsWith(step.Quantity) || step.Quantity.StartsWith(metric.Split(" (")[0]));
         var subtitle = index is { } i ? $"{RoundaboutPlan.DirectionLabel(i, result.Approaches.Count)} · {lane?.Lane ?? "접근로"}" : input.Name;
         return new("회전교차로 계산 과정", subtitle, steps, highlight);
     }

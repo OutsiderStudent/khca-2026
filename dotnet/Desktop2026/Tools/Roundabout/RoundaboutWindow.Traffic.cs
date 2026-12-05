@@ -8,13 +8,13 @@ internal sealed partial class RoundaboutWindow
     private readonly ComboBox approachPicker = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230 };
     private bool refreshingApproach;
     private int? trafficOrigin;
-    private int? ApproachIndex => geometry.CurrentRow?.Index;
+    private int? ApproachIndex { get; set; }
+    private bool selectingOverview;
 
     private void ConfigureTraffic()
     {
-        traffic.Columns[0].ReadOnly = traffic.Columns[3].ReadOnly = true;
+        traffic.Columns[0].ReadOnly = true;
         traffic.Columns[0].FillWeight = 125;
-        traffic.Columns[3].FillWeight = 90;
         traffic.SelectionMode = DataGridViewSelectionMode.CellSelect;
         traffic.CellValidating += (_, e) =>
         {
@@ -43,6 +43,7 @@ internal sealed partial class RoundaboutWindow
                 else entries.Add(movement);
             }
             edits.MarkChanged();
+            UpdateLaneCard();
         };
         approachPicker.SelectedIndexChanged += (_, _) =>
         {
@@ -59,15 +60,35 @@ internal sealed partial class RoundaboutWindow
     {
         if (index < 0 || index >= geometry.Rows.Count || !traffic.EndEdit() || !geometry.EndEdit() || !lanes.EndEdit())
             return false;
-        geometry.CurrentCell = geometry.Rows[index].Cells[0];
+        ApproachIndex = index;
+        SyncOverview();
+        RefreshApproachEditors();
+        InputPlan.Invalidate();
         return true;
+    }
+
+    private void SyncOverview()
+    {
+        if (!geometry.Visible || ApproachIndex is not int index || geometry.CurrentRow?.Index == index) return;
+        selectingOverview = true;
+        try { geometry.CurrentCell = geometry.Rows[index].Cells[0]; }
+        finally { selectingOverview = false; }
     }
 
     private string ApproachLabel(int index)
     {
         var direction = RoundaboutPlan.DirectionLabel(index, geometry.Rows.Count);
         var label = Convert.ToString(geometry.Rows[index].Cells[0].Value);
-        return string.IsNullOrWhiteSpace(label) || label == direction ? direction : $"{direction} · {label}";
+        return DisplayApproach(direction, label);
+    }
+
+    private static string DisplayApproach(string direction, string? label)
+    {
+        label = label?.Trim();
+        if (string.IsNullOrEmpty(label) || label == direction) return direction;
+        var suffix = $" ({direction})";
+        if (label.EndsWith(suffix, StringComparison.Ordinal)) label = label[..^suffix.Length];
+        return label.StartsWith($"{direction} · ", StringComparison.Ordinal) ? label : $"{direction} · {label}";
     }
 
     private void RefreshApproachEditors()
@@ -84,6 +105,9 @@ internal sealed partial class RoundaboutWindow
                 approachPicker.Items.AddRange(labels);
             }
             approachPicker.SelectedIndex = ApproachIndex ?? -1;
+            UpdateRoadCard();
+            if (trafficOrigin != ApproachIndex) FilterLaneRows();
+            for (var i = 0; i < count; i++) lanes.Columns[4 + i].ToolTipText = labels[i];
             trafficOrigin = ApproachIndex;
             var selected = traffic.CurrentRow?.Tag;
             var column = traffic.CurrentCell?.ColumnIndex ?? 1;
@@ -97,10 +121,12 @@ internal sealed partial class RoundaboutWindow
             {
                 var entry = entries.FirstOrDefault(move => move.Destination == destination && move.Bypass == bypass);
                 var excluded = MovementExcluded(origin, destination);
+                var reason = excluded ? "분석 제외" : bypass && !bypassEnabled ? "우회로 꺼짐 · 같은 진출로의 회전부 교통량에 합산" : "";
+                var suffix = bypass ? " (우회로)" : destination == origin ? " (유턴)" : "";
                 var row = traffic.Rows[traffic.Rows.Add(
-                    $"{labels[destination]}{(bypass ? " (우회로)" : destination == origin ? " (유턴)" : "")}",
-                    entry?.Passenger, entry?.Heavy, excluded ? "분석 제외" : bypass && !bypassEnabled ? "우회로 미설정" : "")];
+                    $"{labels[destination]}{suffix}{(reason.Length > 0 ? " ⓘ" : "")}", entry?.Passenger, entry?.Heavy)];
                 row.Tag = (destination, bypass);
+                row.Cells[0].ToolTipText = reason;
                 row.Cells[1].ReadOnly = row.Cells[2].ReadOnly = excluded;
                 if (excluded && DesktopTheme.CustomColors)
                     row.DefaultCellStyle.BackColor = DesktopTheme.DisabledFill;
@@ -121,9 +147,10 @@ internal sealed partial class RoundaboutWindow
 
     private (int Origin, int Destination, bool Bypass, double Volume)? SelectedMovement()
     {
-        if (trafficOrigin is not int origin || traffic.CurrentRow?.Tag is not ValueTuple<int, bool> key ||
+        if (approachTabs.SelectedIndex != TrafficTab || trafficOrigin is not int origin || traffic.CurrentRow?.Tag is not ValueTuple<int, bool> key ||
             MovementExcluded(origin, key.Item1)) return null;
         var move = movements[origin].FirstOrDefault(entry => (entry.Destination, entry.Bypass) == key);
-        return (origin, key.Item1, key.Item2, (move?.Passenger ?? 0) + (move?.Heavy ?? 0));
+        var bypass = key.Item2 && !Equals(geometry.Rows[origin].Cells[4].Value, BypassTypes[0]);
+        return (origin, key.Item1, bypass, (move?.Passenger ?? 0) + (move?.Heavy ?? 0));
     }
 }
