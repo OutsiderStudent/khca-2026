@@ -163,8 +163,9 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         Controls.Add(tabs);
         Controls.Add(toolbar);
         Controls.Add(strip);
-        edits.Attach(this, () => Guard(Save), geometry, lanes, name, kind, circulation, diameter, phf, equivalent, period, surveyTime);
+        edits.Attach(this, () => Guard(Save), geometry, lanes, name, kind, circulation, diameter, phf, equivalent, period);
         surveyDate.TextChanged += (_, _) => edits.MarkChanged();
+        surveyTime.TextChanged += (_, _) => edits.MarkChanged();
         LoadInput(NewInput());
         if (requested is not null) Open(requested);
     }

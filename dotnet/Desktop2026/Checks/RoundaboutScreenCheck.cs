@@ -151,7 +151,8 @@ internal static partial class RoundaboutScreenCheck
                     mode.SelectedIndex = 4;
                     Require(!resultSketch.Visible, $"{width}px 결과 도면 숨기기");
                     mode.SelectedIndex = 0;
-                    surveyTime.Text = "10:00";
+                    surveyTime.Text = "10:23";
+                    Application.DoEvents();
                     Require(resultSketch.Stale && resultSketch.BadgeValue?.Invoke(0) is null &&
                         DesktopTheme.Descendants(tabs.SelectedTab!).Any(control => control.AccessibleName == "결과 갱신 안내" && control.Visible),
                         $"{width}px 입력 변경 후 재분석 안내와 흐린 도면");
