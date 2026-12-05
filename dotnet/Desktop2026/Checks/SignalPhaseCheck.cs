@@ -843,14 +843,16 @@ internal static class SignalPhaseCheck
                     $"전용 분석지 {sheet.Title} · Excel/PDF 내보내기");
             }
 
-            var narrowWorkspace = (WorkspaceWindow)windows.MainForm!;
-            var priorSize = narrowWorkspace.Size;
-            narrowWorkspace.Size = new Size(1024, 740);
-            Pump();
-            Check(narrowWorkspace.SnapshotCommand("분석지 내보내기")?.Placement == ToolStripItemPlacement.Main &&
-                narrowWorkspace.SnapshotCommand("일괄 분석")?.Placement == ToolStripItemPlacement.Main,
-                "신호교차로 1024px에서 분석지 내보내기와 일괄 분석 버튼 노출");
-            narrowWorkspace.Size = priorSize;
+            using (var narrowContext = new AnalysisWindows())
+            {
+                narrowContext.ShowSignal();
+                var narrowWorkspace = (WorkspaceWindow)narrowContext.MainForm!;
+                narrowWorkspace.Size = new Size(1024, 740);
+                Pump();
+                Check(narrowWorkspace.SnapshotCommand("분석지 내보내기")?.Placement == ToolStripItemPlacement.Main &&
+                    narrowWorkspace.SnapshotCommand("일괄 분석")?.Placement == ToolStripItemPlacement.Main,
+                    "신호교차로 1024px에서 분석지 내보내기와 일괄 분석 버튼 노출");
+            }
             // 일괄 분석: the handbook examples saved to a folder, analysed in one go (summary and 분석지 per file).
             var batchFolder = Path.Combine(folder, "batch-input");
             Directory.CreateDirectory(batchFolder);

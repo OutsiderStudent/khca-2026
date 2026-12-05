@@ -27,7 +27,7 @@ internal static class UnsignalizedBatch
                 continue;
             }
             var stop = input.Control == ControlType.TwoWayStop;
-            rows.Add([file, input.Name, stop ? "양방향정지" : "무통제", new SheetCell(result.Observed, Format: "0"),
+            rows.Add([file, input.Name, stop ? "양방향정지" : "무통제", new SheetCell((double)result.Observed, Format: "0"),
                 new SheetCell(result.Adjusted), result.WorstDelay is double delay && double.IsFinite(delay)
                     ? new SheetCell(delay) : stop && result.Grade == "F" ? "산정 불가" : new SheetCell(null),
                 new SheetCell(result.Conflicts), result.Grade ?? "", ""]);
