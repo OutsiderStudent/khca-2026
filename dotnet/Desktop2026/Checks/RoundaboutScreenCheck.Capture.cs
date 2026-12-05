@@ -92,6 +92,9 @@ internal static partial class RoundaboutScreenCheck
 
                 card.SelectedIndex = 1;
                 require(traffic.Rows.Count >= input.Approaches.Count, $"{name} 접힌 개요와 독립적인 기본 출발 접근로");
+                var picker = DesktopTheme.Descendants(scroll).OfType<ComboBox>().Single(box => box.AccessibleName == "선택 접근로");
+                require(picker.SelectedIndex == 0 && sketch.TabStop && picker.TabStop && traffic.TabStop,
+                    $"{name} 도면·접근로 카드·교통량으로 키보드 진입 가능");
                 traffic.CurrentCell = traffic.Rows[Math.Min(3, traffic.Rows.Count - 1)].Cells[1];
                 traffic.Focus();
                 traffic.BeginEdit(false);

@@ -111,7 +111,7 @@ internal sealed partial class RoundaboutWindow
             var selected = traffic.CurrentRow?.Tag;
             var column = traffic.CurrentCell?.ColumnIndex ?? 1;
             traffic.Rows.Clear();
-            if (approachTabs.SelectedIndex != 1 || trafficOrigin is not int origin) return;
+            if (trafficOrigin is not int origin) return;
             var entries = movements[origin];
             var bypassExit = (origin + count - 1) % count;
             var bypassEnabled = !Equals(geometry.Rows[origin].Cells[4].Value, BypassTypes[0]);
