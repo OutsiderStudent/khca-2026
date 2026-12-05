@@ -65,7 +65,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
 
     internal static ToolStripDropDownButton HandbookExamples()
     {
-        var button = new ToolStripDropDownButton("편람 예제");
+        var button = new ToolStripDropDownButton("편람 예제") { AutoToolTip = false };
         if (DesktopTheme.CustomColors)
             button.DropDown = new ToolStripDropDownMenu { Renderer = new MenuRenderer() };
         return button;

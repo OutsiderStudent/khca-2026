@@ -38,7 +38,7 @@ internal static class AnalysisResultTable
         return grid;
     }
 
-    internal static GroupBox Card(string title, string[] headers, string[][] rows)
+    internal static GroupBox Card(string title, string[] headers, string[][] rows, int? wrapColumn = null)
     {
         var grid = Grid(headers, rows);
         grid.Dock = DockStyle.Top;
@@ -46,6 +46,13 @@ internal static class AnalysisResultTable
         grid.BorderStyle = BorderStyle.None;
         void Fit() => grid.Height = grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
         grid.ColumnHeadersHeightChanged += (_, _) => Fit();
+        if (wrapColumn is int column)
+        {
+            grid.Columns[column].FillWeight = 160;
+            grid.Columns[column].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+            grid.RowHeightChanged += (_, _) => Fit();
+        }
         Fit();
         var group = new RoundedGroupBox { Text = title, AutoSize = true, Dock = DockStyle.Top, Controls = { grid } };
         // Result tables are made after the window was themed: centred cells, unit lines under headings.

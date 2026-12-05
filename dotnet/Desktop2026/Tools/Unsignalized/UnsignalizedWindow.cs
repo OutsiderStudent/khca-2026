@@ -9,6 +9,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
+    string? IAnalysisDocument.DocumentName => name.Text.Trim();
 
     private readonly Traffic?[] legacyRightmostThrough = new Traffic?[4];
     private readonly int[] additionalLanes = new int[4];
@@ -603,7 +604,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 [[volume, UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade), Number(result.WeightedDelay), result.Grade ?? NotCalculated]],
                 (_, column) => IntersectionExplanation(input, calculation, column));
             AddExplainedResult("접근로·차로군별 결과", LaneGroupHeaders, LaneGroupRows(result).ToArray(),
-                (row, column) => GroupExplanation(input, calculation, calculation.LaneGroups[row], column));
+                (row, column) => GroupExplanation(input, calculation, calculation.LaneGroups[row], column), wrapColumn: 1);
         }
         else
         {

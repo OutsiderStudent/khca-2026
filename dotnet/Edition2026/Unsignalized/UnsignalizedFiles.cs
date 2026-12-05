@@ -71,9 +71,10 @@ public static class UnsignalizedFiles
 
     public static void CheckKhcsLaneCounts(UnsignalizedInput input)
     {
-        if (input.Approaches.Any(approach => approach.CustomLaneMarkings is not null))
+        var active = input.Approaches.Where((_, index) => (Approach)index != input.Missing);
+        if (active.Any(approach => approach.CustomLaneMarkings is not null))
             throw new InvalidDataException("KHCS 형식에 사용자 지정 노면표시를 저장할 수 없습니다. KHCA 프로젝트(.khcm26)로 저장하세요.");
-        if (input.Approaches.Any(approach => approach.AdditionalLanes > 0))
+        if (active.Any(approach => approach.AdditionalLanes > 0))
             throw new InvalidDataException("KHCS 형식에 추가 차로를 저장할 수 없습니다. 추가한 차로가 있는 도면은 KHCA 프로젝트(.khcm26)로 저장하세요.");
     }
 
