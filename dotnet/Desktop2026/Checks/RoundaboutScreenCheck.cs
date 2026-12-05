@@ -18,6 +18,7 @@ internal static class RoundaboutScreenCheck
         };
         try
         {
+            CheckBatch(folder, Require);
             using var context = new AnalysisWindows();
             for (var number = 1; number <= 2; number++)
             {
@@ -36,23 +37,38 @@ internal static class RoundaboutScreenCheck
                     workspace.Size = new Size(width, 740);
                     Application.DoEvents();
                     foreach (var caption in new[] { "새 분석", "파일 열기", "저장", "다른 이름으로 저장", "편람 예제",
-                        "분석 실행", Program.ConvertKhcsCommand, "분석지 내보내기" })
+                        "분석 실행", Program.ConvertKhcsCommand, "분석지 내보내기", "일괄 분석" })
                         Require(workspace.SnapshotCommand(caption) is { Enabled: true }, $"{width}px {caption} 명령");
+                    var toolbar = workspace.SnapshotToolbar()!;
+                    var reportCommand = workspace.SnapshotCommand("분석지 내보내기")!;
+                    var batchCommand = workspace.SnapshotCommand("일괄 분석")!;
+                    Require(reportCommand.Placement == ToolStripItemPlacement.Main && batchCommand.Placement == ToolStripItemPlacement.Main &&
+                        toolbar.Items.IndexOf(reportCommand) < toolbar.Items.IndexOf(batchCommand),
+                        $"{width}px 분석지 내보내기와 일괄 분석 표시 및 순서");
                     tabs.SelectedIndex = 0;
                     var sketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
                     var surveyDate = DesktopTheme.Descendants(junction).OfType<SurveyDateEditor>().Single();
                     var surveyTime = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
                     surveyDate.SetDate(new DateOnly(2026, 12, 5));
                     surveyTime.Text = "09:15";
-                    foreach (var scale in new[] { 1d, 1.25, 1.5 })
+                    var originalBounds = junction.Bounds;
+                    // The runner can clamp top-level windows to its desktop. Test the effective
+                    // document viewport in the embedded form, including any clamped space.
+                    var nominalWidth = originalBounds.Width + width - workspace.Width;
+                    var nominalHeight = originalBounds.Height + 740 - workspace.Height;
+                    try
                     {
-                        // Shrink the logical viewport to exercise the space available after DPI scaling.
-                        workspace.Size = new Size((int)Math.Round(width / scale), (int)Math.Round(740 / scale));
-                        Application.DoEvents();
-                        Require(sketch.RectangleToScreen(sketch.ClientRectangle).Left < surveyDate.PointToScreen(Point.Empty).X,
-                            $"{width}px {scale:P0} 모의 배율의 도면 왼쪽 배치");
+                        foreach (var scale in new[] { 1d, 1.25, 1.5 })
+                        {
+                            var viewport = new Size((int)Math.Round(nominalWidth / scale), (int)Math.Round(nominalHeight / scale));
+                            junction.Size = viewport;
+                            Application.DoEvents();
+                            Require(junction.Size == viewport &&
+                                sketch.RectangleToScreen(sketch.ClientRectangle).Left < surveyDate.PointToScreen(Point.Empty).X,
+                                $"{width}px {scale:P0} 모의 배율의 도면 왼쪽 배치 ({junction.Size}, 기대 {viewport})");
+                        }
                     }
-                    workspace.Size = new Size(width, 740);
+                    finally { junction.Bounds = originalBounds; }
                     Application.DoEvents();
                     workspace.SnapshotCommand("저장")!.PerformClick();
                     var saved = RoundaboutFiles.Read(project);
@@ -121,4 +137,36 @@ internal static class RoundaboutScreenCheck
             log.WriteLine($"통과: {label}");
         }
     }
+
+    private static void CheckBatch(string folder, Action<bool, string> require)
+    {
+        var mixed = Path.Combine(folder, "roundabout-batch-input");
+        Directory.CreateDirectory(mixed);
+        RoundaboutFiles.Write(Path.Combine(mixed, "예제.khcm26"), RoundaboutExamples.Load(1));
+        RoundaboutFiles.WriteOfficial(Path.Combine(mixed, "예제.khcs"), RoundaboutExamples.Load(2));
+        File.WriteAllText(Path.Combine(mixed, "입력오류.khcs"), "2026KHCS-ROUNDABOUT|v1");
+        UnsignalizedFiles.Write(Path.Combine(mixed, "다른도구.khcm26"), UnsignalizedExamples.Load(1));
+        var invalid = RoundaboutExamples.Load(1) with { PeakHourFactor = 0 };
+        RoundaboutFiles.Write(Path.Combine(mixed, "PHF오류.khcm26"), invalid);
+        var (items, output) = RoundaboutBatch.Run(mixed, RoundaboutBatch.Files(mixed));
+        var failures = items.Where(item => item.Error is not null).ToArray();
+        require(items.Count == 4 && failures.Length == 2 &&
+            items.Where(item => item.Result is not null).Select(item => item.Result!.Los).Order().SequenceEqual(["C", "F"]) &&
+            Directory.GetFiles(output, "*.xlsx").Length == 3 && Directory.GetFiles(output, "*.pdf").Length == 2 &&
+            File.Exists(Path.Combine(output, "예제.khcm26 분석지.xlsx")) &&
+            File.Exists(Path.Combine(output, "예제.khcs 분석지.xlsx")),
+            "혼합 폴더 두 형식 일괄 분석, 파일명 충돌 방지 및 입력 오류 분리");
+        using var workbook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(output, "일괄분석_요약.xlsx"));
+        using var sheet = workbook.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = XDocument.Load(sheet);
+        var ns = xml.Root!.Name.Namespace;
+        var rows = xml.Descendants(ns + "row").ToArray();
+        foreach (var failure in failures)
+        {
+            var row = rows.Single(element => element.Elements().Any(cell => cell.Value == Path.GetFileName(failure.File)));
+            require(row.Elements().Any(cell => ((string?)cell.Attribute("r"))?.StartsWith("G", StringComparison.Ordinal) == true &&
+                cell.Value == failure.Error), "일괄 분석 요약표에 해당 파일의 실패 사유 기록");
+        }
+    }
+
 }

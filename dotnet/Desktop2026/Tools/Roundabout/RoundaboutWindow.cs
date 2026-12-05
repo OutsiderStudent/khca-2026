@@ -165,6 +165,14 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         toolbar.Items.Add(examples);
         toolbar.Items.Add(run);
         Button(Program.ConvertKhcsCommand, ExportKhcs);
+        var batch = new ToolStripButton("일괄 분석")
+        {
+            Name = WorkspaceWindow.GenericSheetBefore,
+            Overflow = ToolStripItemOverflow.Never,
+            ToolTipText = "폴더 안의 회전교차로 파일을 분석해 Excel 요약표와 분석지를 만듭니다.",
+        };
+        batch.Click += (_, _) => Guard(RunBatch);
+        toolbar.Items.Add(batch);
         var strip = new StatusStrip { ShowItemToolTips = true };
         strip.Items.Add(status);
         Controls.Add(tabs);
