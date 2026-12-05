@@ -122,6 +122,7 @@ internal static class RoundaboutScreenCheck
                 workspace.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
                 bitmap.Save(Path.Combine(folder, $"roundabout-{number}.png"));
             }
+            CheckSheetWarnings(Require);
             return 0;
         }
         catch (Exception error)
@@ -136,6 +137,42 @@ internal static class RoundaboutScreenCheck
             if (!passed) throw new InvalidOperationException(label);
             log.WriteLine($"통과: {label}");
         }
+    }
+
+    private static void CheckSheetWarnings(Action<bool, string> require)
+    {
+        var empty = RoundaboutExamples.Blank();
+        var namedRoads = empty.Approaches.ToArray();
+        namedRoads[0] = namedRoads[0] with { Name = "AP1" };
+        namedRoads[1] = namedRoads[1] with { Name = "AP2", FromName = "시청", ToName = "역" };
+        empty = empty with { Approaches = namedRoads };
+        var zero = RoundaboutAnalysisSheet.Build(empty, RoundaboutAnalysis.Calculate(empty), DateTime.Now);
+        var grid = zero.Worksheet!;
+        var firstTable = grid.Placed;
+        require(grid.RowCount == 117 &&
+            firstTable.Count(cell => cell.ColumnSpan > 1 || cell.RowSpan > 1) == 70 &&
+            firstTable.Single(cell => cell.Row == 8 && cell.Column == 2).Cell.Text == "AP1" &&
+            firstTable.Single(cell => cell.Row == 8 && cell.Column == 3).Cell.Text == "시청 → 역" &&
+            !firstTable.Any(cell => cell.Cell.Text.StartsWith("　└ 우회로", StringComparison.Ordinal)) &&
+            zero.Blocks.OfType<SheetNote>().Any(note => note.Text.StartsWith("⚠ 분석에 적용된 교통량", StringComparison.Ordinal)),
+            "우회로 없는 분석지 행·병합과 접근지명, 교통량 0 안내");
+
+        var example = RoundaboutExamples.Load(1);
+        var roads = example.Approaches.ToArray();
+        roads[2] = roads[2] with
+        {
+            Movements = roads[2].Movements.Where(move => move.Destination != 1 || move.Bypass)
+                .Append(new RoundaboutMovement(1, 42, 0)).ToArray(),
+        };
+        example = example with { Approaches = roads };
+        var split = RoundaboutAnalysisSheet.Build(example, RoundaboutAnalysis.Calculate(example), DateTime.Now);
+        var placed = split.Worksheet!.Placed;
+        var warning = placed.Single(cell => cell.Cell.Text.StartsWith("⚠ 접근로", StringComparison.Ordinal));
+        var result = placed.Single(cell => cell.Cell.Text == "결과");
+        require(warning.Row + 2 == result.Row &&
+            warning.Cell.Text.Contains("회전부 42대/시", StringComparison.Ordinal) &&
+            split.Blocks.OfType<SheetNote>().Any(note => note.Text == warning.Cell.Text),
+            "우회로·회전부 동일 진출의 경고 위치와 PDF 공통 표시");
     }
 
     private static void CheckBatch(string folder, Action<bool, string> require)
