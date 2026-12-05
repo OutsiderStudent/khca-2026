@@ -6,8 +6,7 @@ namespace Khcm.Desktop;
 // 회전교차로 plan in the style of the signal plan (Shared/Drawing/RoadPlanGeometry.cs):
 // asphalt legs with entry and exit lanes, lane lines, splitter islands, yield lines, the 2013 lane-marking
 // images (from each lane's permitted exits), the circulatory roadway with its lanes, the central island with
-// a truck apron (a traversable island for 소형) and right-turn bypass lanes with their islands, using the
-// 2013 RoadPlanGeometry. Legs are spaced evenly clockwise from north in row order, as before. Traffic
+// a truck apron (a traversable island for 소형) and right-turn bypass lanes with their islands. Traffic
 // circulates anticlockwise (right-hand traffic). Clicking a lane reports the lane; a leg or its name, the approach.
 internal sealed class RoundaboutPlan : Control
 {
@@ -17,7 +16,7 @@ internal sealed class RoundaboutPlan : Control
     private static readonly Color Apron = Color.FromArgb(126, 136, 142);
 
     internal sealed record Leg(string Name, int EntryLanes, int ExitLanes, RoundaboutBypass Bypass, bool Splitter,
-        IReadOnlyList<RoundaboutLane> Lanes);
+        IReadOnlyList<RoundaboutLane> Lanes, RoundaboutBearing? Bearing = null);
 
     private readonly Func<Leg[]> legs;
     private readonly Func<int> circulatingLanes;
@@ -29,12 +28,15 @@ internal sealed class RoundaboutPlan : Control
     internal event Action<int>? BypassSelected;
     private readonly List<(int Index, PointF[] Polygon)> bypassPaths = [];
     internal event Action<int, int>? LaneSelected;
+    internal event Action<int, int>? LaneCountRequested;
+    internal Func<int, int, bool>? CanChangeLanes { get; set; }
+    internal Func<IEnumerable<RoundaboutBearing>>? AddableBearings { get; set; }
+    internal event Action<RoundaboutBearing>? BearingRequested;
     internal event Action<int?, Point>? LegMenuRequested;
     internal string PlanHint { get; set; } = "접근로 선택 · 차로 클릭 시 노면표시 · 우클릭으로 편집";
     internal Func<int, string?>? BadgeValue { get; set; }
     internal Func<int, Color?>? BadgeFill { get; set; }
     internal bool Stale { get; set; }
-    internal Func<int, string>? TrafficSource { get; set; }
     internal Func<(int Origin, int Destination, bool Bypass, double Volume)?>? TrafficMovement { get; set; }
     internal Func<int, int, bool>? SelectedLane { get; set; }
 
@@ -49,17 +51,38 @@ internal sealed class RoundaboutPlan : Control
         BackColor = Color.FromArgb(233, 239, 235);
     }
 
-    private static PointF Outward(int index, int count)
+    internal static RoundaboutBearing[] DefaultBearings(int count) => count switch
     {
-        var angle = MathF.Tau * index / count;
-        return new PointF(MathF.Sin(angle), -MathF.Cos(angle));
+        3 => [RoundaboutBearing.North, RoundaboutBearing.East, RoundaboutBearing.South],
+        4 => [RoundaboutBearing.North, RoundaboutBearing.East, RoundaboutBearing.South, RoundaboutBearing.West],
+        5 => [RoundaboutBearing.North, RoundaboutBearing.Northeast, RoundaboutBearing.East, RoundaboutBearing.South, RoundaboutBearing.West],
+        6 => [RoundaboutBearing.North, RoundaboutBearing.Northeast, RoundaboutBearing.East, RoundaboutBearing.South, RoundaboutBearing.Southwest, RoundaboutBearing.West],
+        _ => [],
+    };
+
+    internal static RoundaboutBearing[] ResolveBearings(IReadOnlyList<RoundaboutApproach> approaches)
+    {
+        var defaults = DefaultBearings(approaches.Count);
+        if (defaults.Length == 0) throw new InvalidDataException("접근로는 3~6개까지 입력할 수 있습니다.");
+        var remaining = Enum.GetValues<RoundaboutBearing>().ToHashSet();
+        foreach (var approach in approaches)
+            if (approach.Bearing is { } bearing && !remaining.Remove(bearing))
+                throw new InvalidDataException("접근로 방위는 서로 달라야 합니다.");
+        return approaches.Select((approach, index) =>
+        {
+            if (approach.Bearing is { } selected) return selected;
+            var available = defaults.Concat(Enum.GetValues<RoundaboutBearing>()).Where(remaining.Contains);
+            var bearing = remaining.Contains(defaults[index]) ? defaults[index] : available.First();
+            remaining.Remove(bearing);
+            return bearing;
+        }).ToArray();
     }
 
-    internal static string DirectionLabel(int index, int count)
-    {
-        string[] bearings = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
-        return bearings[(int)Math.Round(index * 8d / count, MidpointRounding.AwayFromZero) % bearings.Length];
-    }
+    internal static string DirectionLabel(int index, int count) => DirectionLabel(DefaultBearings(count)[index]);
+    internal static string DirectionLabel(RoundaboutBearing bearing) => SignalDrawingMap.LegDirectionLabel((int)bearing);
+
+    private static RoundaboutBearing BearingAt(Leg[] rows, int index) =>
+        rows[index].Bearing ?? DefaultBearings(rows.Length)[index];
 
     // Moves a centre point sideways along a leg (positive = towards the exit lanes).
     private static PointF Beside(PointF center, PointF outward, float across) =>
@@ -91,8 +114,8 @@ internal sealed class RoundaboutPlan : Control
         var rows = legs();
         var movement = TrafficMovement?.Invoke();
         var hint = movement is { } move
-            ? $"출발: {TrafficSource?.Invoke(move.Origin) ?? DirectionLabel(move.Origin, rows.Length)} → " +
-                $"{DirectionLabel(move.Destination, rows.Length)}{(move.Bypass ? " (우회로)" : "")} · {move.Volume:N1} 대/시"
+            ? $"{DirectionLabel(BearingAt(rows, move.Origin))}→" +
+                $"{DirectionLabel(BearingAt(rows, move.Destination))}{(move.Bypass ? " (우회로)" : "")} · {move.Volume:N1} 대/시"
             : PlanHint;
         var textBounds = new Rectangle(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4),
             Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 16)), Font.Height + 2);
@@ -108,12 +131,12 @@ internal sealed class RoundaboutPlan : Control
         var length = Math.Min(horizontal, vertical);
         arms = rows.Select((leg, i) =>
         {
-            var outward = Outward(i, rows.Length);
+            var outward = SignalDrawingMap.Outward((int)BearingAt(rows, i));
             var half = leg.Splitter ? gap / 2 : 0;
+            leg = leg with { Bearing = BearingAt(rows, i) };
             return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, length, outward),
                 new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, length, outward), leg);
         }).ToArray();
-        var outwards = arms.Select(arm => arm.Entry.Outward).ToArray();
         var yieldMarkings = new List<ChannelizedTurn>();
 
         // Right-turn bypass lanes (2013 RightTurn slip lane and island); a free bypass merges with an added lane.
@@ -123,8 +146,8 @@ internal sealed class RoundaboutPlan : Control
         {
             for (var i = 0; i < arms.Length; i++)
             {
-                if (arms[i].Leg.Bypass == RoundaboutBypass.None || arms[i].Leg.EntryLanes == 0 ||
-                    SignalDrawingMap.RightTurnDestination(outwards, i) is not int destination) continue;
+                var destination = (i + arms.Length - 1) % arms.Length;
+                if (arms[i].Leg.Bypass == RoundaboutBypass.None || arms[i].Leg.EntryLanes == 0) continue;
                 var free = arms[i].Leg.Bypass == RoundaboutBypass.Free;
                 var plan = RoadPlanGeometry.RightTurn(arms[i].Entry, arms[destination].Exit, 0, free ? 40 : 0);
                 PointF[] polygon = [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()];
@@ -192,6 +215,7 @@ internal sealed class RoundaboutPlan : Control
         }
         if (movement is { } highlighted) DrawMovement(graphics, highlighted, center, ring - circulating * w / 2);
         for (var i = 0; i < arms.Length; i++) DrawBadge(graphics, i);
+        DrawPlanButtons(graphics);
         if (Stale && DesktopTheme.CustomColors)
         {
             using var fade = new SolidBrush(Color.FromArgb(155, BackColor));
@@ -234,8 +258,9 @@ internal sealed class RoundaboutPlan : Control
             graphics.DrawLines(line, points);
             return;
         }
-        var from = move.Origin * 360f / arms.Length - 90;
-        var to = move.Destination * 360f / arms.Length - 90;
+        static float Angle(PointF direction) => MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI;
+        var from = Angle(entry.Outward);
+        var to = Angle(exit.Outward);
         var sweep = -((from - to + 360) % 360);
         if (sweep == 0) sweep = -360;
         PointF At(float angle)
@@ -324,9 +349,15 @@ internal sealed class RoundaboutPlan : Control
     }
 
     // Lane marking from the exits a lane may use, by the angle between the legs.
-    internal static SignalTurn TurnForExit(int source, int destination, int count) => source == destination
+    internal static SignalTurn TurnForExit(int source, int destination, int count)
+    {
+        var bearings = DefaultBearings(count);
+        return TurnForExit(bearings[source], bearings[destination]);
+    }
+
+    internal static SignalTurn TurnForExit(RoundaboutBearing source, RoundaboutBearing destination) => source == destination
         ? SignalTurn.UTurn
-        : SignalDrawingMap.Movement(Outward(source, count), Outward(destination, count)) switch
+        : SignalDrawingMap.Movement(SignalDrawingMap.Outward((int)source), SignalDrawingMap.Outward((int)destination)) switch
         {
             RoadMovement.Straight => SignalTurn.Through,
             RoadMovement.Right => SignalTurn.Right,
@@ -338,7 +369,7 @@ internal sealed class RoundaboutPlan : Control
         var turns = lane.UTurn ? SignalTurn.UTurn : SignalTurn.None;
         foreach (var destination in lane.Destinations)
             if (destination >= 0 && destination < arms.Length)
-                turns |= TurnForExit(source, destination, arms.Length);
+                turns |= TurnForExit(arms[source].Leg.Bearing!.Value, arms[destination].Leg.Bearing!.Value);
         return turns;
     }
 
@@ -373,6 +404,57 @@ internal sealed class RoundaboutPlan : Control
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
     }
 
+    private IEnumerable<(RoundaboutBearing Bearing, RectangleF Bounds)> AddButtons()
+    {
+        if (arms.Length is < 3 or >= 6 || AddableBearings is null) yield break;
+        foreach (var bearing in AddableBearings())
+        {
+            var clock = (int)bearing;
+            var text = $"+ {DirectionLabel(bearing)}";
+            if (clock is 2 or 4 or 8 or 10)
+            {
+                yield return (bearing, ApproachPlanButtons.DiagonalBounds(this, clock, text));
+                continue;
+            }
+            var point = SignalDrawingMap.Outward(clock);
+            var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
+            var height = Font.Height + DesktopTheme.Px(this, 10);
+            var offset = Math.Min(ClientSize.Width, ClientSize.Height - 26) * .4f;
+            var x = ClientSize.Width / 2f + offset * point.X - width / 2f;
+            var y = (ClientSize.Height + 26) / 2f + offset * point.Y - height / 2f;
+            yield return (bearing, new RectangleF(Math.Clamp(x, 0, Math.Max(0, ClientSize.Width - width)),
+                Math.Clamp(y, 24, Math.Max(24, ClientSize.Height - height)), width, height));
+        }
+    }
+
+    private (RectangleF Minus, RectangleF Plus) StepperBounds(int index) =>
+        ApproachPlanButtons.LaneBounds(this, BadgeBounds(index), arms[index].Entry.Outward, pair: true);
+
+    private (int Index, int Delta)? StepperAt(Point point)
+    {
+        if (CanChangeLanes is null) return null;
+        for (var i = 0; i < arms.Length; i++)
+        {
+            var bounds = StepperBounds(i);
+            if (CanChangeLanes(i, -1) && bounds.Minus.Contains(point)) return (i, -1);
+            if (CanChangeLanes(i, 1) && bounds.Plus.Contains(point)) return (i, 1);
+        }
+        return null;
+    }
+
+    private void DrawPlanButtons(Graphics graphics)
+    {
+        if (CanChangeLanes is not null)
+            for (var i = 0; i < arms.Length; i++)
+            {
+                var bounds = StepperBounds(i);
+                ApproachPlanButtons.DrawLaneStepper(this, graphics, bounds.Minus, "−", CanChangeLanes(i, -1));
+                ApproachPlanButtons.DrawLaneStepper(this, graphics, bounds.Plus, "+", CanChangeLanes(i, 1));
+            }
+        foreach (var (bearing, bounds) in AddButtons())
+            ApproachPlanButtons.DrawAddPill(this, graphics, bounds, $"+ {DirectionLabel(bearing)}", ghost: true);
+    }
+
     private (int Approach, int? Lane)? HitTest(Point point)
     {
         if (BypassSelected is not null)
@@ -396,7 +478,8 @@ internal sealed class RoundaboutPlan : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        Cursor = HitTest(e.Location) is null ? Cursors.Default : Cursors.Hand;
+        Cursor = HitTest(e.Location) is not null || StepperAt(e.Location) is not null ||
+            AddButtons().Any(button => button.Bounds.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
@@ -408,7 +491,21 @@ internal sealed class RoundaboutPlan : Control
             LegMenuRequested?.Invoke(target?.Approach, e.Location);
             return;
         }
-        if (e.Button != MouseButtons.Left || target is not { } hit) return;
+        if (e.Button != MouseButtons.Left) return;
+        if (StepperAt(e.Location) is { } step)
+        {
+            Focus();
+            LaneCountRequested?.Invoke(step.Index, step.Delta);
+            return;
+        }
+        foreach (var (bearing, bounds) in AddButtons())
+            if (bounds.Contains(e.Location))
+            {
+                Focus();
+                BearingRequested?.Invoke(bearing);
+                return;
+            }
+        if (target is not { } hit) return;
         Focus();
         if (hit.Lane == -1 && BypassSelected is { } bypass) bypass(hit.Approach);
         else if (hit.Lane is int lane && LaneSelected is not null) LaneSelected(hit.Approach, lane);

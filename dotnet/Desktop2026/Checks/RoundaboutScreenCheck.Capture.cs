@@ -26,7 +26,7 @@ internal static partial class RoundaboutScreenCheck
         };
         using (var fresh = new RoundaboutWindow(context))
             require(DesktopTheme.Descendants(fresh).OfType<TabControl>().Single(tab =>
-                tab.AccessibleName == "선택 접근로 편집").SelectedIndex == 0, "새 분석은 교차로 세그먼트에서 시작");
+                tab.AccessibleName == "교통량 입력 접근로").SelectedIndex == 0, "새 분석은 첫 접근로에서 시작");
         var workspace = (WorkspaceWindow)context.MainForm!;
         var area = Screen.FromControl(workspace).WorkingArea;
         log.WriteLine($"Windows 작업 영역 {area.Size}, DPI {workspace.DeviceDpi}");
@@ -55,9 +55,8 @@ internal static partial class RoundaboutScreenCheck
                 var scroll = DesktopTheme.Descendants(page).OfType<Panel>().Single(panel => panel.Name == "roundaboutInputScroll");
                 var card = DesktopTheme.Descendants(page).OfType<TabControl>().Single();
                 var sketch = DesktopTheme.Descendants(page).OfType<RoundaboutPlan>().Single();
-                var traffic = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "기종점 교통량");
+                var traffic = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "접근로별 첨두 교통량 입력표");
                 var laneGrid = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "차로별 허용 이동");
-                var picker = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "선택 접근로");
                 var strip = DesktopTheme.Descendants(page).OfType<LaneRoadStrip>().Single();
                 var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
 
@@ -73,31 +72,89 @@ internal static partial class RoundaboutScreenCheck
                     }
                 }
 
-                require(card.SelectedIndex == 1 && card.TabPages.Cast<TabPage>().Select(tab => tab.Text)
-                    .SequenceEqual(["교차로", "도로 조건", "기종점 교통량", "차로 구성"]), $"{name} 파일 시작은 도로 조건, 세그먼트 4개");
+                require(card.SelectedIndex == 0 && card.TabCount == input.Approaches.Count, $"{name} 접근로 탭 개수");
                 workspace.SnapshotCommand("저장")!.PerformClick();
                 junction.Open(file);
                 var restored = RoundaboutFiles.Read(file);
                 require(restored.SurveyDate == day && restored.SurveyTime == time && surveyTime.Text == "09:15",
                     $"{name} 조사일시 저장·재열기");
-                card.SelectedIndex = 0;
-                require(!picker.Visible, "교차로 세그먼트에서 접근로 머리글 숨김");
                 Capture("01-intersection");
-                ClickAccordion(scroll, "분석 계수");
-                Capture("01b-coefficients");
-                ClickAccordion(scroll, "분석 계수");
-                card.SelectedIndex = 1;
-                Capture("02-road");
-                card.SelectedIndex = 2;
-                require(picker.Visible && traffic.Rows.Count >= input.Approaches.Count, "기종점의 고정 출발 접근로");
-                if (name == "example-1") CheckTabOrder(page, sketch, picker, card, traffic, log, require);
-                traffic.CurrentCell = traffic[1, Math.Min(3, traffic.Rows.Count - 1)];
+                if (input.Approaches.Count == 4)
+                {
+                    var previousAnswer = AppMessage.Automatic;
+                    AppMessage.Automatic = (_, _) => DialogResult.Yes;
+                    try
+                    {
+                        void Add(RoundaboutBearing bearing)
+                        {
+                            sketch.Refresh();
+                            var bounds = ApproachPlanButtons.DiagonalBounds(sketch, (int)bearing, $"+ {RoundaboutPlan.DirectionLabel(bearing)}");
+                            Fire(sketch, "OnMouseUp", new MouseEventArgs(MouseButtons.Left, 1,
+                                (int)(bounds.X + bounds.Width / 2), (int)(bounds.Y + bounds.Height / 2), 0));
+                        }
+                        void Save() => workspace.SnapshotCommand("저장")!.PerformClick();
+                        Add(RoundaboutBearing.Northeast);
+                        require(card.TabCount == 5, "도면 대각선 추가로 4지에서 5지");
+                        Capture("14-five-leg");
+                        Add(RoundaboutBearing.Southwest);
+                        require(card.TabCount == 6, "도면 대각선 추가로 5지에서 6지");
+                        Capture("15-six-leg");
+                        Save();
+                        var expanded = RoundaboutFiles.Read(file);
+                        require(expanded.Approaches.Select(road => road.Bearing).SequenceEqual(
+                            RoundaboutPlan.DefaultBearings(6).Select(bearing => (RoundaboutBearing?)bearing)),
+                            "방위가 추가 순서와 무관하게 시계 방향으로 저장");
+                        var baseline = RoundaboutAnalysis.Calculate(input);
+                        var computed = RoundaboutAnalysis.Calculate(expanded);
+                        int[] originals = [0, 2, 3, 5];
+                        require(originals.Select(index => computed.Approaches[index]).Zip(baseline.Approaches).All(pair =>
+                            Math.Abs(pair.First.Conflict - pair.Second.Conflict) < 1e-7 &&
+                            Math.Abs(pair.First.Delay - pair.Second.Delay) < 1e-7 &&
+                            pair.First.Los == pair.Second.Los &&
+                            pair.First.Lanes.Select(lane => lane.CapacityVehicles).Zip(pair.Second.Lanes.Select(lane => lane.CapacityVehicles))
+                                .All(values => Math.Abs(values.First - values.Second) < 1e-7)),
+                            "교통량이 없는 대각선을 추가해도 기존 갈래 상충량·용량·지체·LOS 보존");
+                        var remove = typeof(RoundaboutWindow).GetMethod("RemoveApproach", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                        var restore = typeof(RoundaboutWindow).GetMethod("RestoreApproach", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                        remove.Invoke(junction, [4]);
+                        remove.Invoke(junction, [1]);
+                        Save();
+                        var back = RoundaboutFiles.Read(file);
+                        require(back.Approaches.Zip(input.Approaches).All(pair => pair.First.Movements.SequenceEqual(pair.Second.Movements)),
+                            "추가 갈래를 삭제하면 기존 기종점 교통량 복원");
+                        remove.Invoke(junction, [3]);
+                        require(card.TabCount == 3, "4지에서 3지로 삭제");
+                        Capture("16-three-leg");
+                        restore.Invoke(junction, null);
+                        require(card.TabCount == 4, "삭제된 접근로를 제 방위로 복원");
+                    }
+                    finally
+                    {
+                        AppMessage.Automatic = previousAnswer;
+                        RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });
+                        junction.Open(file);
+                    }
+                }
+                if (name == "example-1") CheckTabOrder(page, sketch, card, traffic, log, require);
+                if (canCapture)
+                {
+                    sketch.Refresh();
+                    Fire(sketch, "OnMouseUp", new MouseEventArgs(MouseButtons.Right, 1, sketch.Width / 2, sketch.Height / 2, 0));
+                    Capture("17-plan-menu");
+                    var menu = (ContextMenuStrip)typeof(RoundaboutWindow).GetField("planMenu",
+                        BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(junction)!;
+                    menu.Close();
+                }
+                ScrollTo(traffic, top: true);
+                traffic.CurrentCell = traffic[Math.Min(3, traffic.Columns.Count - 1), 0];
                 traffic.Focus();
                 traffic.BeginEdit(false);
                 Capture("03-traffic");
                 traffic.EndEdit();
-                card.SelectedIndex = 3;
+                ScrollTo(strip, top: true);
                 Capture("04-lanes");
+                ScrollTo(DesktopTheme.Descendants(scroll).OfType<RoundedGroupBox>().Single(group => group.Text == "도로 조건"));
+                Capture("02-road");
                 ClickAccordion(scroll, "진출로별 상세");
                 ScrollTo(laneGrid);
                 Capture("04b-lane-destination");
@@ -111,12 +168,9 @@ internal static partial class RoundaboutScreenCheck
                         var minus = DesktopTheme.Descendants(scroll).OfType<RoundedButton>().Single(button => button.AccessibleName == "차로 수 줄이기");
                         var plus = DesktopTheme.Descendants(scroll).OfType<RoundedButton>().Single(button => button.AccessibleName == "차로 수 늘리기");
                         minus.PerformClick();
-                        card.SelectedIndex = 1;
-                        var count = DesktopTheme.Descendants(scroll).OfType<ComboBox>().Single(box => box.AccessibleName == "진입 차로 수");
-                        require(count.SelectedIndex == 0, "차로 수 줄이기와 도로 조건 동기화");
-                        card.SelectedIndex = 3;
+                        require(strip.Details.Count == 1, "차로 수 줄이기");
                         plus.PerformClick();
-                        require(count.SelectedIndex == 1, "차로 수 늘리기와 도로 조건 동기화");
+                        require(strip.Details.Count == 2, "차로 수 늘리기");
                         WithDialog<LaneMarkingDialog>(() => Fire(strip, "OnMouseClick",
                             new MouseEventArgs(MouseButtons.Left, 1, 20, 20, 0)), dialog => { dialog.Pick(SignalTurn.Through); return true; });
                         var row = laneGrid.Rows.Cast<DataGridViewRow>().First(candidate => candidate.Visible);
@@ -139,8 +193,7 @@ internal static partial class RoundaboutScreenCheck
 
                 var bypassApproach = input.Approaches.Select((road, i) => (road, i))
                     .FirstOrDefault(item => item.road.Bypass != RoundaboutBypass.None).i;
-                picker.SelectedIndex = bypassApproach;
-                card.SelectedIndex = 3;
+                card.SelectedIndex = bypassApproach;
                 scroll.AutoScrollPosition = Point.Empty;
                 var toggle = DesktopTheme.Descendants(scroll).OfType<ToggleSwitch>().Single(button => button.AccessibleName == "차로 구성 우회전 우회로");
                 var type = DesktopTheme.Descendants(scroll).OfType<ComboBox>().Single(box => box.AccessibleName == "차로 구성 우회전 우회로 형식");
@@ -196,8 +249,7 @@ internal static partial class RoundaboutScreenCheck
                         notes.RectangleToScreen(notes.ClientRectangle)), "자세히 버튼으로 계산 조건 상세 주석에 이동");
                     Capture("05c-bypass-off-notes");
                     tabs.SelectedTab = tabs.TabPages[0];
-                    picker.SelectedIndex = bypassApproach;
-                    card.SelectedIndex = 3;
+                    card.SelectedIndex = bypassApproach;
                     toggle.Checked = true;
                     workspace.SnapshotCommand("저장")!.PerformClick();
                     junction.Open(file);
@@ -213,9 +265,7 @@ internal static partial class RoundaboutScreenCheck
                     var warning = DesktopTheme.Descendants(scroll).OfType<Label>().Single(label => label.AccessibleName == "허용 진입 차로 없음");
                     DataGridViewCell EastOnLane(int lane) => laneGrid.Rows.Cast<DataGridViewRow>()
                         .Single(row => row.Tag is (DataGridViewRow road, int number) && road.Index == bypassApproach && number == lane).Cells[4 + east];
-                    var inputFold = DesktopTheme.Descendants(page).OfType<RoundedButton>()
-                        .Single(button => button.AccessibleName == "입력 도면 접기");
-                    if (inputFold.Visible && inputFold.Text == "도면 접기") inputFold.PerformClick();
+                    ScrollTo(toggle);
                     try
                     {
                         AppMessage.Automatic = (_, _) => DialogResult.Cancel;
@@ -227,7 +277,7 @@ internal static partial class RoundaboutScreenCheck
                         {
                             var controls = DesktopTheme.Descendants(dialog).ToArray();
                             var choices = controls.OfType<Button>().ToArray();
-                            require(choices.Any(button => button.Text == "가장 바깥 차로에 우회전 추가(권장)") &&
+                            require(choices.Any(button => button.Text == "2차로에 WB 진출 추가(권장)") &&
                                 choices.Any(button => button.Text == "차로 설정 그대로 두기") && choices.Any(button => button.Text == "취소") &&
                                 controls.OfType<Label>().Any(label => label.Text.Contains("다시 켜도 유지됩니다", StringComparison.Ordinal)),
                                 "우회로 해제의 세 가지 선택과 차로 설정 유지 안내");
@@ -236,16 +286,16 @@ internal static partial class RoundaboutScreenCheck
                             return true;
                         });
                         require(!toggle.Checked && EastOnLane(1).Value is false && warning.Visible &&
-                            warning.Text.Contains("동 · 접근로 2로 가는 교통량 200대/시를 받을 차로가 없습니다", StringComparison.Ordinal),
+                            warning.Text.Contains("WB · 접근로 2로 가는 교통량 200대/시를 받을 차로가 없습니다", StringComparison.Ordinal),
                             "차로 설정 그대로 두기와 미지정 교통량 경고");
                         Capture("21-unassigned-lane-warning");
                         workspace.SnapshotCommand("분석 실행")!.PerformClick();
                         Label ResultInfo() => DesktopTheme.Descendants(tabs.TabPages[1]).OfType<Label>()
                             .Single(label => label.AccessibleName == "계산 조건 안내");
-                        require(ResultInfo().Text.Contains("기본 차로 배분(남→동)", StringComparison.Ordinal) &&
+                        require(ResultInfo().Text.Contains("기본 차로 배분(NB→WB)", StringComparison.Ordinal) &&
                             DesktopTheme.Descendants(tabs.TabPages[1]).OfType<Label>().Any(label =>
                                 label.AccessibleName == "계산 조건 상세 주석" &&
-                                label.Text.Contains("남 · 접근로 3 → 동 · 접근로 2", StringComparison.Ordinal)),
+                                label.Text.Contains("NB · 접근로 3 → WB · 접근로 2", StringComparison.Ordinal)),
                             "결과 정보 띠에 미지정 이동의 방위, 주석에 화면 접근로명 표시");
                         Capture("22-unassigned-result-notice");
 
@@ -263,10 +313,8 @@ internal static partial class RoundaboutScreenCheck
                         require(EastOnLane(1).Value is true, "우회로를 다시 켜도 자동으로 추가한 진출 방향 보존");
                         RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });
                         junction.Open(file);
-                        picker.SelectedIndex = bypassApproach;
-                        card.SelectedIndex = 3;
-                        if (inputFold.Visible && inputFold.Text == "도면 펼치기") inputFold.PerformClick();
-                    }
+                        card.SelectedIndex = bypassApproach;
+                            }
                     finally { AppMessage.Automatic = old; }
                 }
 
@@ -354,24 +402,15 @@ internal static partial class RoundaboutScreenCheck
         bitmap.Save(Path.Combine(destination, state + ".png"), System.Drawing.Imaging.ImageFormat.Png);
     }
 
-    private static void CheckTabOrder(Control page, RoundaboutPlan plan, ComboBox picker, TabControl segments,
+    private static void CheckTabOrder(Control page, RoundaboutPlan plan, TabControl approaches,
         DataGridView traffic, TextWriter log, Action<bool, string> require)
     {
-        var command = DesktopTheme.Descendants(page).OfType<RoundedButton>()
-            .First(button => button.AccessibleName == "접근로 추가" && button.Enabled);
-        var expected = new Control[] { command, plan, segments, picker, traffic };
-        require(command.Focus(), "도면 명령에 키보드 포커스");
-        var index = 1;
-        var observed = new List<string> { command.AccessibleName! };
-        for (var press = 0; press < 42 && index < expected.Length; press++)
-        {
-            SendKeys.SendWait("{TAB}");
-            Application.DoEvents();
-            if (!expected[index].Focused) continue;
-            observed.Add(expected[index].AccessibleName ?? expected[index].Name);
-            index++;
-        }
-        log.WriteLine($"Tab 실제 순회: {string.Join(" → ", observed)}");
-        require(index == expected.Length, "도면 명령 → 도면 → 세그먼트 → 접근로 선택 → 편집 칸 Tab 순회");
+        var focusable = new List<Control>();
+        Control? current = null;
+        while ((current = page.GetNextControl(current, true)) is not null)
+            if (current.TabStop && current.CanSelect) focusable.Add(current);
+        require(focusable.IndexOf(plan) >= 0 && focusable.IndexOf(approaches) > focusable.IndexOf(plan) &&
+            focusable.IndexOf(traffic) > focusable.IndexOf(approaches), "도면 → 접근로 탭 → 교통량 행렬 탭 순서");
+        log.WriteLine(string.Join(" → ", focusable.Select(control => control.AccessibleName ?? control.GetType().Name)));
     }
 }

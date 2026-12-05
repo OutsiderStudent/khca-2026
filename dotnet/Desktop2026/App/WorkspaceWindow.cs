@@ -1181,6 +1181,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
 
     // Replace the legacy CSV action with a report built after running the tool's normal calculation.
     internal const string GenericSheetBefore = "GenericSheetBefore";
+    internal const string KeepResultCsv = "KeepResultCsv";
 
     private void AddGenericSheet(Form analysis, ToolStrip toolbar)
     {
@@ -1207,7 +1208,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         if (csv is not null)
         {
             toolbar.Items.Insert(toolbar.Items.IndexOf(csv), sheet);
-            csv.Available = false;
+            if (csv.Name != KeepResultCsv) csv.Available = false;
         }
         else if (toolbar.Items.IndexOfKey(GenericSheetBefore) is var position && position >= 0)
             toolbar.Items.Insert(position, sheet);

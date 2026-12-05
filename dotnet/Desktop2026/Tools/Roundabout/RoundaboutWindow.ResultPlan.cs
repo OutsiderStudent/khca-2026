@@ -120,7 +120,7 @@ internal sealed partial class RoundaboutWindow
         };
         keyFigures.EnableKeyboardCalculation();
         resultContent.Controls.Add(keyFigures);
-        string Direction(int index) => RoundaboutPlan.DirectionLabel(index, input.Approaches.Count);
+        string Direction(int index) => RoundaboutPlan.DirectionLabel(input.Approaches[index].Bearing ?? RoundaboutPlan.DefaultBearings(input.Approaches.Count)[index]);
         string LabelFor(int index) => DisplayApproach(Direction(index), input.Approaches[index].Name);
         var betaNotice = RoundaboutFiles.KhcsDisabledBypassNotice(input, "베타 비교를", LabelFor);
         var info = result.CalculationNotices.Select(notice => notice.Origin is int origin && notice.Destination is int destination
@@ -150,7 +150,7 @@ internal sealed partial class RoundaboutWindow
         for (var index = 0; index < result.Approaches.Count; index++)
         {
             var approach = result.Approaches[index];
-            var label = DisplayApproach(RoundaboutPlan.DirectionLabel(index, result.Approaches.Count), approach.Name);
+            var label = DisplayApproach(Direction(index), approach.Name);
             var lanesOf = ResultLanes(approach).ToArray();
             approaches.Add(new(index, null, [label, Show(lanesOf.Sum(lane => lane.Vehicles)),
                 approach.Saturation.ToString("N3"), Delay(approach.Delay), approach.Los]));

@@ -61,11 +61,7 @@ internal sealed partial class UnsignalizedWindow
             Text = "교통량", Dock = DockStyle.Top, AutoSize = true,
             Controls = { approachVolumes },
         };
-        var cards = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
-        cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54));
-        cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
-        cards.Controls.Add(laneCard, 0, 0);
-        cards.Controls.Add(volumes, 1, 0);
+        var cards = JunctionInputLayout.Columns(laneCard, volumes, 54);
         var stack = Stack();
         stack.Dock = DockStyle.Top;
         stack.AutoSize = true;
