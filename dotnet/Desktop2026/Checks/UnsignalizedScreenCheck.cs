@@ -230,8 +230,8 @@ internal static class UnsignalizedScreenCheck
             workspace.Size = new Size(1024, 740);
             Application.DoEvents();
             Require(workspace.SnapshotCommand("분석지 내보내기")?.Placement == ToolStripItemPlacement.Main &&
-                workspace.SnapshotCommand("일괄 분석")?.Placement == ToolStripItemPlacement.Main,
-                "비신호교차로 1024px에서 분석지 내보내기와 일괄 분석 버튼 노출");
+                workspace.SnapshotCommand("분석 실행")?.Placement == ToolStripItemPlacement.Main,
+                "비신호교차로 1024px에서 분석지 내보내기와 분석 실행 버튼 노출");
             var batchInput = Path.Combine(folder, "unsignalized-batch-input");
             Directory.CreateDirectory(batchInput);
             UnsignalizedFiles.Write(Path.Combine(batchInput, "3지.khcm26"), UnsignalizedExamples.Load(1));
