@@ -84,7 +84,8 @@ internal sealed partial class RoundaboutWindow
         roadDetails.AutoSize = false;
         roadDetails.Dock = DockStyle.Top;
         roadDetails.Height = DesktopTheme.Px(this, 32);
-        var body = new Panel { Dock = DockStyle.Top };
+        var inset = DesktopTheme.Px(this, 8);
+        var body = new Panel { Location = new Point(inset, inset) };
         body.Controls.AddRange([
             InputGrid("차로별 허용 이동", lanes, 245),
             InputGrid("기종점 교통량", traffic, 265),
@@ -95,17 +96,19 @@ internal sealed partial class RoundaboutWindow
         var scroll = new Panel
         {
             Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true,
-            Padding = new Padding(8), Controls = { body },
+            Controls = { body },
         };
 
         var layingOut = false;
         void FitInput()
         {
-            if (layingOut || top.ClientSize.Width <= 0) return;
+            if (layingOut || scroll.ClientSize.Width <= 0) return;
             layingOut = true;
             try
             {
-                var width = top.ClientSize.Width;
+                // Leave room for the vertical scroll bar while it is shown or hidden by the workspace.
+                var width = Math.Max(1, scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 2 * inset);
+                body.Width = width;
                 var narrow = width < DesktopTheme.Px(this, 850);
                 var gap = DesktopTheme.Px(this, 8);
                 var planWidth = narrow ? width : (int)(width * .42);
@@ -121,12 +124,12 @@ internal sealed partial class RoundaboutWindow
                 top.Height = Math.Max(diagramHeight, fields.Bottom);
                 // Use the completed responsive layout, rather than a previous auto-sized scroll extent.
                 body.Height = body.Controls.Cast<Control>().Sum(control => control.Height);
-                scroll.AutoScrollMinSize = new Size(0, body.Height + scroll.Padding.Vertical);
+                scroll.AutoScrollMinSize = new Size(0, body.Height + 2 * inset);
             }
             finally { layingOut = false; }
         }
 
-        top.SizeChanged += (_, _) => FitInput();
+        scroll.ClientSizeChanged += (_, _) => FitInput();
         applied.TextChanged += (_, _) => FitInput();
         fields.FontChanged += (_, _) => FitInput();
         details.CheckedChanged += (_, _) =>

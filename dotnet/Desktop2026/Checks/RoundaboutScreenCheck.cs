@@ -78,7 +78,8 @@ internal static class RoundaboutScreenCheck
                             Require(junction.Size == viewport &&
                                 (stacked ? planArea.Bottom <= fieldArea.Top : planArea.Right <= fieldArea.Left) &&
                                 !scroll.HorizontalScroll.Visible,
-                                $"{width}px {scale:P0} 도면·입력 배치 및 가로 스크롤 없음 · 세로 배치 {stacked}");
+                                $"{width}px {scale:P0} 도면·입력 배치 및 가로 스크롤 없음 · 세로 배치 {stacked}, " +
+                                $"도면 {planArea}, 입력 {fieldArea}, 가로 {scroll.HorizontalScroll.Visible}");
                             scroll.AutoScrollPosition = new Point(0, int.MaxValue);
                             Application.DoEvents();
                             var view = scroll.RectangleToScreen(scroll.ClientRectangle);
