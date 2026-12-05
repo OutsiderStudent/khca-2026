@@ -30,6 +30,8 @@ internal sealed class RoundaboutPlan : Control
     internal event Action<int?, Point>? LegMenuRequested;
     internal string PlanHint { get; set; } = "접근로 선택 · 차로 클릭 시 노면표시 · 우클릭으로 편집";
     internal Func<int, string?>? BadgeValue { get; set; }
+    internal Func<int, Color?>? BadgeFill { get; set; }
+    internal bool Stale { get; set; }
     internal Func<(int Origin, int Destination, bool Bypass, double Volume)?>? TrafficMovement { get; set; }
     internal Func<int, int, bool>? SelectedLane { get; set; }
 
@@ -52,9 +54,8 @@ internal sealed class RoundaboutPlan : Control
 
     internal static string DirectionLabel(int index, int count)
     {
-        string[] bearings = ["SB", "SWB", "WB", "NWB", "NB", "NEB", "EB", "SEB"];
-        var bearing = bearings[(int)Math.Round(index * 8d / count, MidpointRounding.AwayFromZero) % bearings.Length];
-        return count == 4 ? bearing : $"AP{index + 1} · {bearing}";
+        string[] bearings = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
+        return bearings[(int)Math.Round(index * 8d / count, MidpointRounding.AwayFromZero) % bearings.Length];
     }
 
     // Moves a centre point sideways along a leg (positive = towards the exit lanes).
@@ -102,8 +103,12 @@ internal sealed class RoundaboutPlan : Control
         {
             var outward = Outward(i, rows.Length);
             var half = leg.Splitter ? gap / 2 : 0;
-            return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, reach, outward),
-                new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, reach, outward), leg);
+            var horizontal = Math.Max(reach, ClientSize.Width / 2f - DesktopTheme.Px(this, 42));
+            var vertical = Math.Max(reach, (ClientSize.Height - DesktopTheme.Px(this, 26)) / 2f - Font.Height);
+            var length = Math.Min(horizontal / Math.Max(Math.Abs(outward.X), .001f),
+                vertical / Math.Max(Math.Abs(outward.Y), .001f));
+            return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, length, outward),
+                new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, length, outward), leg);
         }).ToArray();
         var outwards = arms.Select(arm => arm.Entry.Outward).ToArray();
 
@@ -183,6 +188,11 @@ internal sealed class RoundaboutPlan : Control
         }
         if (movement is { } highlighted) DrawMovement(graphics, highlighted, center, ring - circulating * w / 2);
         for (var i = 0; i < arms.Length; i++) DrawBadge(graphics, i);
+        if (Stale && DesktopTheme.CustomColors)
+        {
+            using var fade = new SolidBrush(Color.FromArgb(155, BackColor));
+            graphics.FillRectangle(fade, ClientRectangle);
+        }
     }
 
     private void DrawMovement(Graphics graphics, (int Origin, int Destination, bool Bypass, double Volume) move,
@@ -334,8 +344,11 @@ internal sealed class RoundaboutPlan : Control
     {
         var bounds = Rectangle.Round(BadgeBounds(index));
         var picked = selected() == index;
-        RoundedChrome.Draw(graphics, bounds, DeviceDpi, picked ? Color.FromArgb(29, 83, 114) : Color.White, Color.FromArgb(115, 134, 127));
-        TextRenderer.DrawText(graphics, BadgeText(index), Font, bounds, picked ? Color.White : Color.FromArgb(35, 56, 58),
+        var grade = DesktopTheme.CustomColors ? BadgeFill?.Invoke(index) : null;
+        var fill = grade ?? (picked ? Color.FromArgb(29, 83, 114) : Color.White);
+        RoundedChrome.Draw(graphics, bounds, DeviceDpi, fill,
+            picked && grade.HasValue ? DesktopTheme.Accent : Color.FromArgb(115, 134, 127));
+        TextRenderer.DrawText(graphics, BadgeText(index), Font, bounds, picked && !grade.HasValue ? Color.White : Color.FromArgb(35, 56, 58),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
     }
 

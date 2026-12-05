@@ -14,13 +14,14 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private static readonly string[] Operations = ["진입·진출", "진입 전용", "진출 전용"];
     private const int ApproachWidthColumn = 8;
     private const int SplitterIslandColumn = 9;
+    private readonly RoundaboutPlan InputPlan;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력");
     private readonly TabPage resultPage = new("분석 결과");
     private readonly DataGridView geometry = Grid("접근로명", "진입 차로", "상충 차로", "횡단보행자 (인/시)", "우회로", "운영 방식",
         "출발 지점", "도착 지점", "접근로 폭 (m)");
     private readonly DataGridView lanes = Grid("접근로 번호", "차로 번호", "차로폭 (m)");
-    private readonly DataGridView traffic = Grid("진출 접근로", "승용차 (대/시)", "중차량 (대/시)", "적용");
+    private readonly DataGridView traffic = Grid("진출 접근로", "승용차 (대/시)", "중차량 (대/시)");
     private readonly List<List<RoundaboutMovement>> movements = [];
     private bool loadingInput;
     private readonly DataGridView output = Grid("접근로", "차로", "교통량 (대/시)", "상충교통류율 (pcph)", "용량 (대/시)", "포화도", "평균제어지체 (초/대)", "서비스수준", "보행상충계수", "용량에 적용한 상충량 (pcph)");
@@ -95,7 +96,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         output.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         surveyTime.Items.Add("");
         for (var hour = 0; hour < 24; hour++) surveyTime.Items.Add($"{hour:00}:00");
-        var plan = new RoundaboutPlan(PlanLegs,
+        var plan = InputPlan = new RoundaboutPlan(PlanLegs,
             () => circulation.SelectedIndex == 0 ? (kind.SelectedIndex == 2 ? 2 : 1) : circulation.SelectedIndex,
             () => kind.SelectedIndex == 0,
             () => geometry.CurrentRow is { IsNewRow: false } row ? row.Index : null)
@@ -128,12 +129,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         geometry.RowsRemoved += (_, _) => plan.Invalidate();
         kind.SelectedIndexChanged += (_, _) => plan.Invalidate();
         circulation.SelectedIndexChanged += (_, _) => plan.Invalidate();
-        geometry.CellEndEdit += (_, e) =>
-        {
-            if (e.ColumnIndex != 1) return;
-            // Commit the geometry cell before refreshing the lane rows on the same page.
-            BeginInvoke(() => Guard(() => FillLaneRows(ReadInput())));
-        };
+        kind.SelectedIndexChanged += (_, _) => UpdateRoadCard();
         inputPage.Controls.Add(BuildInput(plan));
         resultPage.Controls.Add(output);
         resultPage.Controls.Add(BuildResultPlan());
@@ -216,6 +212,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
                 movements.Add(approach.Movements.ToList());
             }
             FillLaneRows(input);
+            approachTabs.SelectedIndex = 0;
             if (geometry.Rows.Count > 0) geometry.CurrentCell = geometry.Rows[0].Cells[0];
         }
         finally { loadingInput = false; }
@@ -346,6 +343,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
                 }
             }
         }
+        FilterLaneRows();
     }
 
     private void Run()
