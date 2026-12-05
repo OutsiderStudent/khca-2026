@@ -5,6 +5,11 @@ namespace Khcm.Desktop;
 
 internal sealed partial class RoundaboutWindow
 {
+    private readonly ToggleSwitch approachDetails = new()
+    {
+        Text = "접근로 상세 입력", AutoSize = true, Margin = new Padding(0, 10, 0, 4),
+    };
+
     private Control BuildInput(RoundaboutPlan plan)
     {
         var standard = BuildFields(("교차로명", name), ("유형", kind),
@@ -63,10 +68,7 @@ internal sealed partial class RoundaboutWindow
         fields.AutoSize = false;
         top.Controls.AddRange([plan, fields]);
 
-        var roadDetails = new ToggleSwitch
-        {
-            Text = "접근로 상세 입력", AutoSize = true, Margin = new Padding(0, 10, 0, 4),
-        };
+        var roadDetails = approachDetails;
         int[] extraColumns = [2, 6, 7, ApproachWidthColumn, SplitterIslandColumn];
         foreach (var column in extraColumns) geometry.Columns[column].Visible = false;
         roadDetails.CheckedChanged += (_, _) =>
@@ -81,6 +83,7 @@ internal sealed partial class RoundaboutWindow
             foreach (var column in extraColumns) geometry.Columns[column].Visible = roadDetails.Checked;
         };
 
+        var approachCommands = ApproachCommands(plan);
         roadDetails.AutoSize = false;
         roadDetails.Dock = DockStyle.Top;
         roadDetails.Height = DesktopTheme.Px(this, 32);
@@ -96,6 +99,7 @@ internal sealed partial class RoundaboutWindow
             InputGrid("기종점 교통량", traffic, 265),
             InputGrid("도로 조건", geometry, 240),
             roadDetails,
+            approachCommands,
             top,
         ]);
         var scroll = new Panel
