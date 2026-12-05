@@ -371,6 +371,42 @@ internal static class UnsignalizedScreenCheck
             Require(DesktopTheme.Descendants(workspace).OfType<Label>().Any(label =>
                 label.Visible && label.Text == "비신호교차로 · 새 분석 또는 파일 열기"),
                 "마지막 탭을 닫으면 빈 작업 화면에 도구 이름 표시");
+
+            var reportProject = Path.Combine(folder, "분석지-비신호.khcm26");
+            UnsignalizedFiles.Write(reportProject, UnsignalizedExamples.Load(1));
+            context.ShowUnsignalized(reportProject);
+            var reportJunction = workspace.ActiveAnalysis!;
+            Require(workspace.SnapshotCommand("분석지 내보내기")?.Enabled == true &&
+                AnalysisPresentation.Get(reportJunction)?.Basis is null &&
+                workspace.AnalyzeForExport(reportJunction)?.Blocks.OfType<SheetResult>().Single().Text.EndsWith("(LOS) B") == true,
+                "비신호교차로는 분석 전에도 내보내기가 가능하고 최신 전용 분석지를 생성");
+
+            var roundaboutProject = Path.Combine(folder, "분석지-회전교차로.khcm26");
+            RoundaboutFiles.Write(roundaboutProject, RoundaboutExamples.Load(1));
+            context.ShowRoundabout(roundaboutProject);
+            var roundabout = workspace.ActiveAnalysis!;
+            Require(workspace.SnapshotCommand("분석지 내보내기")?.Enabled == true &&
+                AnalysisPresentation.Get(roundabout)?.Basis is null &&
+                workspace.AnalyzeForExport(roundabout)?.Blocks.OfType<SheetResult>().Single().Text == "서비스수준 (LOS) F",
+                "회전교차로 내보내기에서 분석을 자동 실행하고 범용 분석지를 생성");
+            var factor = DesktopTheme.Descendants(roundabout).OfType<TextBox>().Single(box => box.AccessibleName == "PHF");
+            var previousMetrics = AnalysisPresentation.Get(roundabout)!.Metrics;
+            factor.Text = "1";
+            Require(workspace.AnalyzeForExport(roundabout) is not null &&
+                !previousMetrics.SequenceEqual(AnalysisPresentation.Get(roundabout)!.Metrics),
+                "이미 분석한 회전교차로에서도 수정한 PHF로 다시 분석하고 내보내기");
+            factor.Text = "입력 오류";
+            messages.Clear();
+            Require(workspace.AnalyzeForExport(roundabout) is null && messages.Any(message => message.Text.Contains("PHF")),
+                "분석에 실패하면 이전 회전교차로 결과를 내보내지 않음");
+
+            var signalProject = Path.Combine(folder, "분석지-신호.khcm26");
+            SignalFiles.Write(signalProject, SignalExamples.ManualIntersection());
+            context.ShowSignal(signalProject);
+            var signal = (SignalWindow)workspace.ActiveAnalysis!;
+            Require(workspace.SnapshotCommand("분석지 내보내기")?.Enabled == true && signal.BuildAnalysisSheet() is null &&
+                signal.AnalyzeForExport()?.Title == "신호교차로 용량·서비스수준 분석",
+                "신호교차로 내보내기에서 분석을 자동 실행하고 전용 분석지를 생성");
             return 0;
         }
         catch (Exception error)
