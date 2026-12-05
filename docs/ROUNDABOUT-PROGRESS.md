@@ -84,3 +84,5 @@
 - 합성 24건, 예제 2건과 KHCS 재저장 RB-22의 KHCA 저장·KHCS 변환·재열기 계산을 확인했습니다. 실제 KHCS 재저장으로 확인된 사례는 RB-22입니다. 실무 배포 판정은 X입니다. [재검토](ROUNDABOUT-BETA45-REVIEW.md)
 
 - LibreOffice Excel 인쇄는 네 대표 파일에서 KHCS와 1~2쪽 차이가 남았습니다. Microsoft Excel에서의 쪽 나눔은 미검증입니다. Windows Server 2025(DPI 96)에서 전용 PDF 5쪽·6쪽과 회전교차로·비신호교차로 화면, 수치 및 파일 왕복 검증이 통과했습니다.
+
+- 사용자 제공 KHCS 재저장 RB-19·21을 Linux에서 beta.45로 다시 열었습니다. RB-19는 입력·결과가 같고, RB-21은 AP1 차로폭 두 값만 변경됐으며 전체 계산 결과는 같습니다. 두 첨부본의 KHCA 자체 저장·변환·재열기를 통과했습니다. RB-19의 같은 실행에서 생성한 KHCS 분석지와 Microsoft Excel 인쇄는 미검증입니다.
