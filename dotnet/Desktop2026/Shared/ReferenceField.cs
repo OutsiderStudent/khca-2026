@@ -129,8 +129,8 @@ internal sealed class ReferenceField : TableLayoutPanel
             var height = framedCombo ? ((ComboBox)editor).PreferredHeight :
                 Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
             // Typed text sits a little above the middle of its line box (measured 1.5–2px); lower it to look centred.
-            var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : editor is DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
-            var top = framedCombo ? (Height - height) / 2 :
+            var nudge = editor is TextBox or UpDownBase or SurveyTimeEditor ? DesktopTheme.Px(this, 2) : editor is DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
+            var top = framedCombo ? (Height - height) / 2 + nudge :
                 Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
             if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             editor.SetBounds(left, top, width, Math.Max(1, height));

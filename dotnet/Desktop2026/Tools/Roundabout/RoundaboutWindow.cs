@@ -28,7 +28,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private readonly TextBox equivalent = new() { Width = 52 };
     private readonly TextBox period = new() { Width = 52 };
     private readonly SurveyDateEditor surveyDate = new();
-    private readonly ComboBox surveyTime = new() { DropDownStyle = ComboBoxStyle.DropDown, MaxLength = 5, MaxDropDownItems = 8 };
+    private readonly SurveyTimeEditor surveyTime = new();
     private readonly Panel summary = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(8) };
     private DateTime analyzedAt;
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
@@ -91,8 +91,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         });
         output.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
         output.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-        surveyTime.Items.Add("");
-        for (var hour = 0; hour < 24; hour++) surveyTime.Items.Add($"{hour:00}:00");
         (string Label, Control Input)[] fields = [
             ("교차로명", name), ("유형", kind), ("조사일자", surveyDate), ("조사시간대", surveyTime),
             ("회전차로 수 (기록)", circulation), ("내접원 (m)", diameter),

@@ -49,6 +49,11 @@ internal static class RoundaboutScreenCheck
                     var sketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
                     var surveyDate = DesktopTheme.Descendants(junction).OfType<SurveyDateEditor>().Single();
                     var surveyTime = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                    var dateSpace = surveyDate.Height - surveyDate.TextInput.Height;
+                    Require(surveyDate.TextInput.Top == Math.Min(dateSpace, dateSpace / 2 + DesktopTheme.Px(surveyDate, 2)) &&
+                        (!DesktopTheme.CustomColors || surveyTime.Top == (surveyTime.Parent!.Height - surveyTime.Height) / 2 +
+                            DesktopTheme.Px(surveyTime, 2)),
+                        $"{width}px 조사일자와 조사시간대 입력값의 세로 정렬");
                     surveyDate.SetDate(new DateOnly(2026, 12, 5));
                     surveyTime.Text = "09:15";
                     var originalBounds = junction.Bounds;

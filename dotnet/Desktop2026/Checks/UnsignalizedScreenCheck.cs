@@ -323,6 +323,11 @@ internal static class UnsignalizedScreenCheck
                 Require(timeEditor.Focus() && timeEditor.ContainsFocus && timeEditor.DropDownStyle == ComboBoxStyle.DropDown &&
                     (!DesktopTheme.CustomColors || timeEditor.Region is not null),
                     $"{width}px 창에서 조사시간대가 입력 포커스에서도 필드 안에 맞고 직접 입력 가능");
+                var dateSpace = dateEditor.Height - dateEditor.TextInput.Height;
+                Require(dateEditor.TextInput.Top == Math.Min(dateSpace, dateSpace / 2 + DesktopTheme.Px(dateEditor, 2)) &&
+                    (!DesktopTheme.CustomColors || timeEditor.Top == (timeEditor.Parent!.Height - timeEditor.Height) / 2 +
+                        DesktopTheme.Px(timeEditor, 2)),
+                    $"{width}px 창에서 조사일자와 조사시간대 입력값의 세로 정렬");
                 var savedDateText = dateEditor.Text;
                 var calendarButton = dateEditor.Controls.OfType<Button>().Single();
                 calendarButton.PerformClick();
