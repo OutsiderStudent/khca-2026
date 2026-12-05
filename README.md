@@ -1,5 +1,9 @@
 # KHCA 2026 배포 검토 화면
 
+## beta.49 툴바 넘침 (PR #84)
+
+[Windows 직접 캡처 및 변경 전후 비교](beta49-toolbar-overflow/README.md)
+
 ## v0.1.0-beta.48
 
 [회전교차로 예제 1·2 Windows 입력·결과 화면](v0.1.0-beta.48/README.md)

@@ -1,0 +1,40 @@
+통과: 신호교차로 1280px · 1280px에서 모든 명령 표시
+저장 toolbar-SignalWindow-wide
+통과: 신호교차로 900px · 넘침 버튼과 접근성 이름
+통과: 신호교차로 900px · 필수 명령 3개 표시
+통과: 신호교차로 900px · 모든 명령을 툴바 또는 넘침 메뉴에 배치
+통과: 신호교차로 900px · 지정한 우선순위대로 넘김
+통과: 신호교차로 900px · 넘침 버튼이 아이콘과 좌우 여백을 수용
+통과: 신호교차로 900px · 넘침 버튼과 툴바 버튼의 세로 중심 차이 1px 이내
+통과: 신호교차로 900px · 넘침 메뉴의 공통 테마 렌더러 연결
+저장 toolbar-SignalWindow-narrow
+저장 toolbar-SignalWindow-hover
+통과: 신호교차로 900px · 넘침 메뉴 명령을 원래 순서대로 세로 표시
+저장 toolbar-SignalWindow-menu
+통과: 비신호교차로 1280px · 1280px에서 모든 명령 표시
+저장 toolbar-UnsignalizedWindow-wide
+통과: 비신호교차로 900px · 넘침 버튼과 접근성 이름
+통과: 비신호교차로 900px · 필수 명령 3개 표시
+통과: 비신호교차로 900px · 모든 명령을 툴바 또는 넘침 메뉴에 배치
+통과: 비신호교차로 900px · 지정한 우선순위대로 넘김
+통과: 비신호교차로 900px · 넘침 버튼이 아이콘과 좌우 여백을 수용
+통과: 비신호교차로 900px · 넘침 버튼과 툴바 버튼의 세로 중심 차이 1px 이내
+통과: 비신호교차로 900px · 넘침 메뉴의 공통 테마 렌더러 연결
+저장 toolbar-UnsignalizedWindow-narrow
+저장 toolbar-UnsignalizedWindow-hover
+통과: 비신호교차로 900px · 넘침 메뉴 명령을 원래 순서대로 세로 표시
+저장 toolbar-UnsignalizedWindow-menu
+대화상자: 이 분석 도구는 아직 완성 및 검증이 끝나지 않았습니다. 결과는 기능 확인에만 사용해 주세요.
+통과: 회전교차로(검증 전) 1280px · 1280px에서 모든 명령 표시
+저장 toolbar-RoundaboutWindow-wide
+통과: 회전교차로(검증 전) 900px · 넘침 버튼과 접근성 이름
+통과: 회전교차로(검증 전) 900px · 필수 명령 3개 표시
+통과: 회전교차로(검증 전) 900px · 모든 명령을 툴바 또는 넘침 메뉴에 배치
+통과: 회전교차로(검증 전) 900px · 지정한 우선순위대로 넘김
+통과: 회전교차로(검증 전) 900px · 넘침 버튼이 아이콘과 좌우 여백을 수용
+통과: 회전교차로(검증 전) 900px · 넘침 버튼과 툴바 버튼의 세로 중심 차이 1px 이내
+통과: 회전교차로(검증 전) 900px · 넘침 메뉴의 공통 테마 렌더러 연결
+저장 toolbar-RoundaboutWindow-narrow
+저장 toolbar-RoundaboutWindow-hover
+통과: 회전교차로(검증 전) 900px · 넘침 메뉴 명령을 원래 순서대로 세로 표시
+저장 toolbar-RoundaboutWindow-menu
