@@ -18,6 +18,7 @@ internal static class RoundaboutScreenCheck
         };
         try
         {
+            CheckBatch(folder, Require);
             using var context = new AnalysisWindows();
             for (var number = 1; number <= 2; number++)
             {
@@ -36,8 +37,14 @@ internal static class RoundaboutScreenCheck
                     workspace.Size = new Size(width, 740);
                     Application.DoEvents();
                     foreach (var caption in new[] { "새 분석", "파일 열기", "저장", "다른 이름으로 저장", "편람 예제",
-                        "분석 실행", Program.ConvertKhcsCommand, "분석지 내보내기" })
+                        "분석 실행", Program.ConvertKhcsCommand, "분석지 내보내기", "일괄 분석" })
                         Require(workspace.SnapshotCommand(caption) is { Enabled: true }, $"{width}px {caption} 명령");
+                    var toolbar = workspace.SnapshotToolbar()!;
+                    var reportCommand = workspace.SnapshotCommand("분석지 내보내기")!;
+                    var batchCommand = workspace.SnapshotCommand("일괄 분석")!;
+                    Require(reportCommand.Placement == ToolStripItemPlacement.Main && batchCommand.Placement == ToolStripItemPlacement.Main &&
+                        toolbar.Items.IndexOf(reportCommand) < toolbar.Items.IndexOf(batchCommand),
+                        $"{width}px 분석지 내보내기와 일괄 분석 표시 및 순서");
                     tabs.SelectedIndex = 0;
                     var sketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
                     var surveyDate = DesktopTheme.Descendants(junction).OfType<SurveyDateEditor>().Single();
@@ -121,4 +128,36 @@ internal static class RoundaboutScreenCheck
             log.WriteLine($"통과: {label}");
         }
     }
+
+    private static void CheckBatch(string folder, Action<bool, string> require)
+    {
+        var mixed = Path.Combine(folder, "roundabout-batch-input");
+        Directory.CreateDirectory(mixed);
+        RoundaboutFiles.Write(Path.Combine(mixed, "예제.khcm26"), RoundaboutExamples.Load(1));
+        RoundaboutFiles.WriteOfficial(Path.Combine(mixed, "예제.khcs"), RoundaboutExamples.Load(2));
+        File.WriteAllText(Path.Combine(mixed, "입력오류.khcs"), "2026KHCS-ROUNDABOUT|v1");
+        UnsignalizedFiles.Write(Path.Combine(mixed, "다른도구.khcm26"), UnsignalizedExamples.Load(1));
+        var invalid = RoundaboutExamples.Load(1) with { PeakHourFactor = 0 };
+        RoundaboutFiles.Write(Path.Combine(mixed, "PHF오류.khcm26"), invalid);
+        var (items, output) = RoundaboutBatch.Run(mixed, RoundaboutBatch.Files(mixed));
+        var failures = items.Where(item => item.Error is not null).ToArray();
+        require(items.Count == 4 && failures.Length == 2 &&
+            items.Where(item => item.Result is not null).Select(item => item.Result!.Los).Order().SequenceEqual(["C", "F"]) &&
+            Directory.GetFiles(output, "*.xlsx").Length == 3 && Directory.GetFiles(output, "*.pdf").Length == 2 &&
+            File.Exists(Path.Combine(output, "예제.khcm26 분석지.xlsx")) &&
+            File.Exists(Path.Combine(output, "예제.khcs 분석지.xlsx")),
+            "혼합 폴더 두 형식 일괄 분석, 파일명 충돌 방지 및 입력 오류 분리");
+        using var workbook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(output, "일괄분석_요약.xlsx"));
+        using var sheet = workbook.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = XDocument.Load(sheet);
+        var ns = xml.Root!.Name.Namespace;
+        var rows = xml.Descendants(ns + "row").ToArray();
+        foreach (var failure in failures)
+        {
+            var row = rows.Single(element => element.Elements().Any(cell => cell.Value == Path.GetFileName(failure.File)));
+            require(row.Elements().Any(cell => ((string?)cell.Attribute("r"))?.StartsWith("G", StringComparison.Ordinal) == true &&
+                cell.Value == failure.Error), "일괄 분석 요약표에 해당 파일의 실패 사유 기록");
+        }
+    }
+
 }

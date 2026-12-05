@@ -1180,6 +1180,8 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Available && (item.Text ?? "").Contains("CSV"));
 
     // Replace the legacy CSV action with a report built after running the tool's normal calculation.
+    internal const string GenericSheetBefore = "GenericSheetBefore";
+
     private void AddGenericSheet(Form analysis, ToolStrip toolbar)
     {
         if (toolbar.Items.Cast<ToolStripItem>().Any(item => (item.Text ?? "").Contains("분석지"))) return;
@@ -1207,6 +1209,8 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             toolbar.Items.Insert(toolbar.Items.IndexOf(csv), sheet);
             csv.Available = false;
         }
+        else if (toolbar.Items.IndexOfKey(GenericSheetBefore) is var position && position >= 0)
+            toolbar.Items.Insert(position, sheet);
         else toolbar.Items.Add(sheet);
     }
 
