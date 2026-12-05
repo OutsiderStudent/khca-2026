@@ -100,6 +100,8 @@ internal static class UiSnapshot
                 order.Count(text => moved.Any(item => item.Text == text)), "지정한 우선순위대로 넘김");
             var face = AnalysisToolbarRenderer.OverflowFace(strip);
             var center = overflow.Bounds.Top + face.Top + face.Height / 2f;
+            Check(!DesktopTheme.CustomColors || face.Width >= DesktopTheme.Px(strip, 28),
+                "넘침 버튼이 아이콘과 좌우 여백을 수용");
             Check(Math.Abs(center - (remaining[0].Bounds.Top + remaining[0].Bounds.Height / 2f)) <= 1,
                 "넘침 버튼과 툴바 버튼의 세로 중심 차이 1px 이내");
             Check(!DesktopTheme.CustomColors || overflow.DropDown.Renderer is AnalysisToolbarRenderer { OverflowMenu: MenuRenderer },
@@ -113,6 +115,8 @@ internal static class UiSnapshot
                     (int)Math.Round(center)));
                 await Task.Delay(300);
                 SaveDirect($"toolbar-{name}-hover", includePopups: true);
+                Cursor.Position = workspace.PointToScreen(new Point(12, 12));
+                await Task.Delay(200);
                 overflow.ShowDropDown();
                 await Task.Delay(250);
                 Check(overflow.DropDown.Visible && moved.All(item => item.GetCurrentParent() == overflow.DropDown) &&

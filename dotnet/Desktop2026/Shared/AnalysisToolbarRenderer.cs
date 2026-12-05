@@ -145,8 +145,8 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         overflow.ToolTipText = overflow.AccessibleName;
         if (DesktopTheme.CustomColors)
         {
-            overflow.AutoSize = false;
-            overflow.Width = DesktopTheme.Px(strip, 42);
+            // The native layout remeasures this item on every pass. Padding widens its preferred width.
+            overflow.Padding = new Padding(DesktopTheme.Px(strip, 13), 0, DesktopTheme.Px(strip, 13), 0);
             var menu = overflow.DropDown;
             if (strip.Renderer is AnalysisToolbarRenderer renderer) menu.Renderer = renderer.OverflowMenu;
             menu.Opening += (_, _) =>
