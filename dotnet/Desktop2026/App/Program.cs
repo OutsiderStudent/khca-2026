@@ -161,6 +161,7 @@ internal static class Program
         }
         if (args.Length >= 2 && args[0] == "--check-roundabout")
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             Environment.ExitCode = RoundaboutScreenCheck.Run(args[1]);
             return;
         }

@@ -374,16 +374,19 @@ internal static partial class RoundaboutScreenCheck
     private static void WithDialog<T>(Action open, Func<T, bool> use) where T : Form
     {
         var found = false;
+        Exception? failure = null;
         using var timer = new System.Windows.Forms.Timer { Interval = 100 };
         timer.Tick += (_, _) =>
         {
             if (Application.OpenForms.OfType<T>().FirstOrDefault() is not { } dialog) return;
             timer.Stop();
             try { found = use(dialog); }
+            catch (Exception error) { failure = error; }
             finally { dialog.Close(); }
         };
         timer.Start();
         open();
+        if (failure is not null) throw new InvalidOperationException($"대화상자 검증 실패: {typeof(T).Name}", failure);
         if (!found) throw new InvalidOperationException($"대화상자를 확인하지 못했습니다: {typeof(T).Name}");
     }
 

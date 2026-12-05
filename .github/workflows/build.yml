@@ -178,6 +178,8 @@ jobs:
           $process = Start-Process -FilePath $app -ArgumentList '--check-roundabout', "`"$out`"" -PassThru
           if (-not $process.WaitForExit(120000)) {
             $process.Kill()
+            $log = Join-Path $out 'log.txt'
+            if (Test-Path $log) { Get-Content $log }
             throw '회전교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
           }
           Get-Content (Join-Path $out 'log.txt')
