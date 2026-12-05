@@ -7,7 +7,7 @@ internal sealed partial class RoundaboutWindow
     private readonly Stack<(int Index, IReadOnlyList<RoundaboutApproach> Approaches)> removedLegs = new();
     private readonly ContextMenuStrip planMenu = new();
 
-    private void ShowPlanMenu(RoundaboutPlan plan, int? approach)
+    private void ShowPlanMenu(Control owner, int? approach, Point location)
     {
         foreach (var item in planMenu.Items.Cast<ToolStripItem>().ToArray()) item.Dispose();
         var count = geometry.Rows.Count;
@@ -25,14 +25,62 @@ internal sealed partial class RoundaboutWindow
             Add("접근로 삭제", count > 3, () => RemoveApproach(index));
             Add("진입 차로 +", entry == 1 && kind.SelectedIndex == (int)RoundaboutForm.TwoLanes, () => ChangeLaneCount(index, 2));
             Add("진입 차로 −", entry == 2, () => ChangeLaneCount(index, 1));
+            Add("노면표시", !Equals(geometry.Rows[index].Cells[5].Value, Operations[(int)RoundaboutApproachOperation.ExitOnly]),
+                () => OpenLaneMarking(index, 0));
+            Add("이 접근로 편집", true, () =>
+            {
+                if (!SelectApproach(index)) return;
+                approachTabs.SelectedIndex = RoadTab;
+                roadName.Focus();
+            });
         }
-        planMenu.Show(plan, plan.PointToClient(Cursor.Position));
+        planMenu.Show(owner, location);
+    }
+
+    private Control ApproachCommands(RoundaboutPlan plan, RoundedButton fold)
+    {
+        var panel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, TabIndex = 0,
+            Padding = new Padding(0, 3, 0, 0), WrapContents = false,
+        };
+        RoundedButton Add(string label, Action action, string? accessibleName = null)
+        {
+            var button = new RoundedButton { Text = label, AutoSize = true, AccessibleName = accessibleName ?? label,
+                Height = DesktopTheme.Px(this, 28), Margin = new Padding(1, 0, 1, 0) };
+            button.Click += (_, _) => Guard(action);
+            panel.Controls.Add(button);
+            return button;
+        }
+        var add = Add("추가", AddApproach, "접근로 추가");
+        var remove = Add("삭제", () => { if (ApproachIndex is int index) RemoveApproach(index); }, "접근로 삭제");
+        var restore = Add("복원", RestoreApproach, "접근로 복원");
+        Add("◀", () => MoveApproach(-1), "이전 접근로");
+        Add("▶", () => MoveApproach(1), "다음 접근로");
+        void Availability()
+        {
+            add.Enabled = geometry.Rows.Count < 6 && removedLegs.Count == 0;
+            remove.Enabled = geometry.Rows.Count > 3 && ApproachIndex is not null;
+            restore.Enabled = removedLegs.Count > 0;
+        }
+        edits.Changed += Availability;
+        geometry.RowsAdded += (_, _) => Availability();
+        geometry.RowsRemoved += (_, _) => Availability();
+        Availability();
+        plan.LegMenuRequested += (index, location) => ShowPlanMenu(plan, index, location);
+        return new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 33), Controls = { panel, fold } };
+    }
+
+    private void MoveApproach(int offset)
+    {
+        var count = geometry.Rows.Count;
+        if (count > 0) SelectApproach(((ApproachIndex ?? 0) + offset + count) % count);
     }
 
     private void ApplyPlan(RoundaboutInput input, int selected)
     {
         LoadInput(input, path, preserveUndo: true);
-        geometry.CurrentCell = geometry.Rows[selected].Cells[0];
+        SelectApproach(selected);
         edits.MarkChanged();
     }
 
@@ -41,6 +89,9 @@ internal sealed partial class RoundaboutWindow
         var input = ReadInput();
         var approaches = input.Approaches.ToArray();
         var old = approaches[index];
+        if (count == old.EntryLanes) return;
+        if (count < old.EntryLanes && AppMessage.Show(this, "바깥 차로의 폭과 노면표시가 삭제됩니다. 진입 차로를 줄일까요?",
+            "진입 차로 변경", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         var changed = old with { EntryLanes = count };
         var defaults = RoundaboutFiles.DefaultLanes(index, approaches.Length, changed);
         approaches[index] = changed with
@@ -103,8 +154,8 @@ internal sealed partial class RoundaboutWindow
             return remapped with { Lanes = recoveredLanes, Movements = [..remapped.Movements, ..movements], Bypass = bypass };
         }).ToList();
         restored.Insert(index, before[index]);
-        ApplyPlan(input with { Approaches = restored }, index);
         removedLegs.Pop();
+        ApplyPlan(input with { Approaches = restored }, index);
     }
 
     private static RoundaboutApproach Remap(RoundaboutApproach road, Func<int, int?> map) => road with
@@ -121,20 +172,20 @@ internal sealed partial class RoundaboutWindow
 
     private void OpenLaneMarking(int approach, int lane)
     {
+        if (!SelectApproach(approach)) return;
         var input = ReadInput();
         var count = input.Approaches.Count;
-        tabs.SelectedIndex = 2;
-        var rows = lanes.Rows.Cast<DataGridViewRow>()
-            .Where(row => row.Tag is (DataGridViewRow source, int _) && source.Index == approach).ToArray();
+        tabs.SelectedTab = inputPage;
+        approachTabs.SelectedIndex = LanesTab;
+        var rows = LanesFor(approach);
         if (lane >= rows.Length) return;
-        lanes.CurrentCell = rows[lane].Cells[3];
+        laneStrip?.SelectLane(lane);
+        if (lanes.Visible) lanes.CurrentCell = rows[lane].Cells[3];
         var exits = Enumerable.Range(0, count).Where(exit => exit != approach).ToArray();
         SignalTurn Turn(int exit) => RoundaboutPlan.TurnForExit(approach, exit, count);
-        SignalTurn Marking(int index) => exits.Where(exit => rows[index].Cells[4 + exit].Value is true)
-            .Aggregate(rows[index].Cells[3].Value is true ? SignalTurn.UTurn : SignalTurn.None, (mask, exit) => mask | Turn(exit));
         using var dialog = new LaneMarkingDialog(RoundaboutPlan.DirectionLabel(approach, count), rows.Length, lane, batch: false,
             [SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn, ..LaneMarkingDialog.StandardChoices],
-            Marking, (index, marking) =>
+            index => LaneMarking(approach, rows[index]), (index, marking) =>
             {
                 rows[index].Cells[3].Value = marking.HasFlag(SignalTurn.UTurn);
                 foreach (var exit in exits) rows[index].Cells[4 + exit].Value = marking.HasFlag(Turn(exit));

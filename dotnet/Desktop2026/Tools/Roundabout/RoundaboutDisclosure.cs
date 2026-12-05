@@ -1,0 +1,93 @@
+namespace Khcm.Desktop;
+
+internal sealed class RoundaboutDisclosure : Control
+{
+    private bool expanded;
+    internal Control? Summary { get; set; }
+
+    public RoundaboutDisclosure()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.Opaque | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
+        TabStop = true;
+        AccessibleRole = AccessibleRole.PushButton;
+        Cursor = Cursors.Hand;
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData == Keys.Enter || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Enter)
+        {
+            e.Handled = e.SuppressKeyPress = true;
+            OnClick(EventArgs.Empty);
+        }
+        else if (e.KeyCode == Keys.Space) e.Handled = e.SuppressKeyPress = true;
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.KeyCode == Keys.Space && Focused) OnClick(EventArgs.Empty);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left) Focus();
+    }
+
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new DisclosureAccessibleObject(this);
+
+    private sealed class DisclosureAccessibleObject(RoundaboutDisclosure owner) : ControlAccessibleObject(owner)
+    {
+        public override string DefaultAction => owner.Expanded ? "접기" : "펼치기";
+        public override void DoDefaultAction() => owner.OnClick(EventArgs.Empty);
+    }
+
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        base.OnLayout(levent);
+        if (Summary is not { } summary) return;
+        var width = Math.Min(Math.Max(0, Width - DesktopTheme.Px(this, 106)), summary.GetPreferredSize(Size.Empty).Width);
+        summary.Bounds = new Rectangle(Width - width - DesktopTheme.Px(this, 5), (Height - summary.Height) / 2, width, summary.Height);
+    }
+
+    internal bool Expanded
+    {
+        get => expanded;
+        set { expanded = value; AccessibleDescription = value ? "펼쳐짐" : "접힘"; Invalidate(); }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Parent?.BackColor ?? SystemColors.Control);
+        var focused = Focused && ShowFocusCues;
+        var outline = DesktopTheme.CustomColors ? focused ? DesktopTheme.Accent : DesktopTheme.InputBorder
+            : focused ? SystemColors.Highlight : SystemColors.WindowText;
+        var fill = DesktopTheme.CustomColors
+            ? Expanded ? DesktopTheme.AccentTint : DesktopTheme.Surface
+            : Expanded ? SystemColors.Highlight : SystemColors.Window;
+        var ink = DesktopTheme.CustomColors
+            ? Expanded ? DesktopTheme.AccentText : DesktopTheme.Text
+            : Expanded ? SystemColors.HighlightText : SystemColors.WindowText;
+        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+        DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, 9), fill, outline);
+        var x = DesktopTheme.Px(this, 11);
+        var y = Height / 2;
+        var tip = DesktopTheme.Px(this, 4);
+        Point[] arrow = Expanded
+            ? [new(x - tip, y - tip / 2), new(x + tip, y - tip / 2), new(x, y + tip)]
+            : [new(x - tip / 2, y - tip), new(x - tip / 2, y + tip), new(x + tip, y)];
+        using var brush = new SolidBrush(ink);
+        e.Graphics.FillPolygon(brush, arrow);
+        if (Summary is { } summary) summary.BackColor = fill;
+        var label = Rectangle.FromLTRB(DesktopTheme.Px(this, 21), 0, Summary?.Left ?? Width - 2, Height);
+        TextRenderer.DrawText(e.Graphics, Text, Font, label, ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+}
