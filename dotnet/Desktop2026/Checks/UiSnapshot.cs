@@ -45,11 +45,17 @@ internal static class UiSnapshot
         {
             try
             {
-                await Capture(workspace, folder, log, tool);
+                if (tool == "toolbar-overflow") await CaptureToolbarBaseline(workspace, folder, log);
+                else await Capture(workspace, folder, log, tool);
             }
             catch (Exception error)
             {
                 log.AppendLine("오류: " + error);
+                if (tool == "toolbar-overflow")
+                {
+                    File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
+                    Environment.Exit(1);
+                }
             }
             File.WriteAllText(Path.Combine(folder, "log.txt"), log.ToString(), new UTF8Encoding(false));
             // Unsaved-input prompts would keep the window open, so leave without closing it.
@@ -57,6 +63,25 @@ internal static class UiSnapshot
         };
         Application.Run(windows);
         return true;
+    }
+
+    private static async Task CaptureToolbarBaseline(WorkspaceWindow workspace, string folder, StringBuilder log)
+    {
+        workspace.WindowState = FormWindowState.Normal;
+        workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
+        foreach (var (title, name, open) in workspace.SnapshotTargets().Where(target =>
+                     target.Name is nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow)))
+        {
+            workspace.Size = new Size(1280, 800);
+            open();
+            await Task.Delay(300);
+            var strip = workspace.SnapshotToolbar()!;
+            if (!Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds))
+                throw new InvalidOperationException($"Windows 직접 캡처 영역 부족: {workspace.Bounds}");
+            if (strip.OverflowButton.Visible)
+                throw new InvalidOperationException($"{title}: 1280px 기준 화면에서 넘침");
+            Save(workspace, folder, $"toolbar-{name}-wide", log);
+        }
     }
 
     private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool)
