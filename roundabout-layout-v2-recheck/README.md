@@ -18,6 +18,7 @@ Windows Server 2025 · 96 DPI · 앱 커밋 `790f7eb` · [검증 실행](https:/
 | 비양보형 우회로 | [PNG](windows-desktop/1024x720/example-1/07-bypass-free.png) | [PNG](windows-desktop/1024x720/example-2/07-bypass-free.png) | [PNG](windows-desktop/1024x720/six-leg/07-bypass-free.png) |
 | 분석 결과 위·페이지 제목 | [PNG](windows-desktop/1024x720/example-1/08-result-top.png) | [PNG](windows-desktop/1024x720/example-2/08-result-top.png) | [PNG](windows-desktop/1024x720/six-leg/08-result-top.png) |
 | 이전 결과 서비스수준 회색 | [PNG](windows-desktop/1024x720/example-1/11-result-stale.png) | [PNG](windows-desktop/1024x720/example-2/11-result-stale.png) | [PNG](windows-desktop/1024x720/six-leg/11-result-stale.png) |
+| 차로 구성 · 도면을 접고 폭과 우회로 조작 확인 | [PNG](windows-desktop/1024x720/example-1/06b-lanes-controls.png) | [PNG](windows-desktop/1024x720/example-2/06b-lanes-controls.png) | [PNG](windows-desktop/1024x720/six-leg/06b-lanes-controls.png) |
 
 ## 1280×800
 
@@ -43,3 +44,5 @@ Windows Server 2025 · 96 DPI · 앱 커밋 `790f7eb` · [검증 실행](https:/
 | 우회로 끔 | [PNG](windows-desktop/1280x800/example-1/05-bypass-off-plan-detail.png) | [PNG](windows-desktop/1280x800/example-2/05-bypass-off-plan-detail.png) | [PNG](windows-desktop/1280x800/six-leg/05-bypass-off-plan-detail.png) |
 | 양보형 우회로 | [PNG](windows-desktop/1280x800/example-1/06-bypass-yield-plan-detail.png) | [PNG](windows-desktop/1280x800/example-2/06-bypass-yield-plan-detail.png) | [PNG](windows-desktop/1280x800/six-leg/06-bypass-yield-plan-detail.png) |
 | 비양보형 우회로 | [PNG](windows-desktop/1280x800/example-1/07-bypass-free-plan-detail.png) | [PNG](windows-desktop/1280x800/example-2/07-bypass-free-plan-detail.png) | [PNG](windows-desktop/1280x800/six-leg/07-bypass-free-plan-detail.png) |
+
+1024×720 차로 조작 화면 추가 캡처는 도면을 접은 상태에서 찍었습니다. [Windows 캡처 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/47524131891)
