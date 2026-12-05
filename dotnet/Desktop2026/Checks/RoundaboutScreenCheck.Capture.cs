@@ -290,6 +290,7 @@ internal static partial class RoundaboutScreenCheck
                             choices.Single(button => button.DialogResult == DialogResult.No).PerformClick();
                             return true;
                         });
+                        log.WriteLine($"우회로 해제 후 토글={toggle.Checked}, 2차로 동쪽 진출={EastOnLane(1).Value}, 경고 표시={warning.Visible}, 문구={warning.Text}");
                         require(!toggle.Checked && EastOnLane(1).Value is false && warning.Visible &&
                             warning.Text.Contains("WB · 접근로 2로 가는 교통량 200대/시를 받을 차로가 없습니다", StringComparison.Ordinal),
                             "차로 설정 그대로 두기와 미지정 교통량 경고");
@@ -387,7 +388,7 @@ internal static partial class RoundaboutScreenCheck
             timer.Stop();
             try { found = use(dialog); }
             catch (Exception error) { failure = error; }
-            finally { dialog.Close(); }
+            finally { if (dialog.DialogResult == DialogResult.None) dialog.Close(); }
         };
         timer.Start();
         open();

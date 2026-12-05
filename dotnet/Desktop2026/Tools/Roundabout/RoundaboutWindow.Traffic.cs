@@ -79,6 +79,15 @@ internal sealed partial class RoundaboutWindow
         if (string.IsNullOrEmpty(label) || label == direction) return direction;
         var suffix = $" ({direction})";
         if (label.EndsWith(suffix, StringComparison.Ordinal)) label = label[..^suffix.Length];
+        else
+        {
+            const string legacyPrefix = "접근로 ";
+            var legacySuffix = label.LastIndexOf(" (", StringComparison.Ordinal);
+            if (label.StartsWith(legacyPrefix, StringComparison.Ordinal) && legacySuffix > legacyPrefix.Length &&
+                int.TryParse(label.AsSpan(legacyPrefix.Length, legacySuffix - legacyPrefix.Length), out _) &&
+                label[(legacySuffix + 2)..] is "북)" or "동)" or "남)" or "서)")
+                label = label[..legacySuffix];
+        }
         return label.StartsWith($"{direction} · ", StringComparison.Ordinal) ? label : $"{direction} · {label}";
     }
 
