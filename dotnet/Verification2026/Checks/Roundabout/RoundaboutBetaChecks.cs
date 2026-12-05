@@ -146,7 +146,22 @@ internal static class RoundaboutBetaChecks
                 $"{name} 고정점 평균제어지체 · 자체판 {result.Delay:R}, 기준 {delay}");
             Check(!result.Notices.Any(notice => notice.Contains("수렴하지", StringComparison.Ordinal)), $"{name} 미수렴 안내 없음");
         }
-        Console.WriteLine("제11장 차로별 진입 반복 고정점 · RB-11 222.15 F · RB-19 354.24 F");
+        var input = RoundaboutFiles.Read(Path.Combine(folder, "RB-19.khcm26"));
+        var first = RoundaboutAnalysis.Calculate(input, maximumPasses: 1);
+        var limited = RoundaboutAnalysis.Calculate(input, maximumPasses: 2);
+        var lanes = limited.Approaches.SelectMany(approach => approach.Lanes);
+        var expectedResidual = first.Approaches.SelectMany(approach => approach.Lanes)
+            .Zip(lanes, (before, current) => Math.Abs(
+                Math.Min(before.Demand, before.Capacity) - Math.Min(current.Demand, current.Capacity)))
+            .Max();
+        Check(!first.Converged && first.Iterations == 1 &&
+            first.Approaches.All(approach => approach.Conflict == approach.InitialConflict),
+            "RB-19 첫 회에서 상한에 도달하면 제한 전의 평가 상태를 반환");
+        Check(!limited.Converged && limited.Iterations == 2 && RoundaboutAnalysis.LosText(limited).EndsWith("(미수렴)") &&
+            expectedResidual > RoundaboutAnalysis.EntryResidualTolerance &&
+            Math.Abs(limited.EntryResidual - expectedResidual) <= 1e-9,
+            $"RB-19 상한 도달 시 반환 상태의 잔차 표시 · 실제 {limited.EntryResidual:R} · 기대 {expectedResidual:R}");
+        Console.WriteLine("제11장 차로별 진입 반복 고정점 · RB-11 222.15 F · RB-19 354.24 F · 상한 도달 잔차 확인");
     }
 
     private static void VerifyBetaCorpus(string folder, int expectedCases, string? betaSavedFolder = null)

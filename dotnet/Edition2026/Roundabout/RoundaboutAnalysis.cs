@@ -95,7 +95,13 @@ public static class RoundaboutAnalysis
 
     public static RoundaboutResult CalculateBetaComparison(RoundaboutInput input) => Calculate(input, betaComparison: true);
 
-    private static RoundaboutResult Calculate(RoundaboutInput input, bool betaComparison)
+    internal static RoundaboutResult Calculate(RoundaboutInput input, int maximumPasses)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumPasses);
+        return Calculate(input, betaComparison: false, maximumPasses);
+    }
+
+    private static RoundaboutResult Calculate(RoundaboutInput input, bool betaComparison, int maximumPasses = MaximumPasses)
     {
         var count = input.Approaches.Count;
         if (count is < 3 or > 6 || !Enum.IsDefined(input.Form) || !Between(input.Diameter, 1, 200) ||
@@ -254,7 +260,7 @@ public static class RoundaboutAnalysis
         {
             double[][]? before = null;
             var relax = false;
-            for (var pass = 0; pass < MaximumPasses; pass++)
+            for (var pass = 0; pass < maximumPasses; pass++)
             {
                 iterations = pass + 1;
                 var (conflicts, _) = CrossingFlows(admission);
@@ -278,6 +284,9 @@ public static class RoundaboutAnalysis
                     converged = true;
                     break;
                 }
+                // At the limit, return the last evaluated state with the residual measured for it.
+                if (iterations == maximumPasses) break;
+
                 var next = admission.Select((lanes, i) => lanes.Select((share, lane) =>
                     relax ? (share + target[i][lane]) / 2 : target[i][lane]).ToArray()).ToArray();
                 if (!relax && before is not null)
@@ -324,7 +333,7 @@ public static class RoundaboutAnalysis
         }
         if (!converged)
             notices.Add(betaComparison ? "상충교통류율의 반복 계산이 60회 안에 수렴하지 않았습니다. 교통량을 확인하세요." :
-                $"상충교통류율의 반복 계산이 {MaximumPasses}회 안에 수렴하지 않았습니다(최대 진입량 잔차 {residual:N3}승용차/시). " +
+                $"상충교통류율의 반복 계산이 {iterations}회 안에 수렴하지 않았습니다(최대 진입량 잔차 {residual:N3}승용차/시). " +
                 "서비스수준은 참고값이며 교통량과 기하구조를 확인하세요.");
         var (finalConflicts, finalExits) = CrossingFlows(admission);
         if (admission.Any(lanes => lanes.Any(share => share < 1)))
