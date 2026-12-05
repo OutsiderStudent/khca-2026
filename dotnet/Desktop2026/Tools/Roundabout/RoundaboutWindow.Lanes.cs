@@ -48,7 +48,7 @@ internal sealed partial class RoundaboutWindow
         {
             if (syncingLanes || ApproachIndex is not int index) return;
             if (!toggle.Checked && movements[index].Any(move => move.Bypass) &&
-                AppMessage.Show(this, "우회로 교통량은 저장됩니다. 우회로가 꺼진 상태에서 해당 행이 남아 있으면 분석과 KHCS 변환이 중단됩니다. 다시 켜면 저장된 교통량을 사용할 수 있습니다. 우회로를 끌까요?",
+                AppMessage.Show(this, "우회로를 끄면 해당 교통량은 분석에서 제외되고 프로젝트에 보존됩니다. 다시 켜면 분석에 적용됩니다. 우회로를 끈 상태에서 해당 행이 남아 있으면 KHCS 변환이 중단됩니다. 우회로를 끌까요?",
                     "우회전 우회로 끄기", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             {
                 UpdateLaneCard();

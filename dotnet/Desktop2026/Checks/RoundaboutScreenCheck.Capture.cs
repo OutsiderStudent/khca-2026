@@ -142,7 +142,8 @@ internal static partial class RoundaboutScreenCheck
                 var offWarning = false;
                 AppMessage.Automatic = (message, buttons) =>
                 {
-                    if (buttons == MessageBoxButtons.YesNo && message.Contains("분석과 KHCS 변환이 중단", StringComparison.Ordinal)) offWarning = true;
+                    if (buttons == MessageBoxButtons.YesNo && message.Contains("해당 교통량은 분석에서 제외", StringComparison.Ordinal))
+                        offWarning = true;
                     return buttons == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
                 };
                 try
@@ -157,12 +158,18 @@ internal static partial class RoundaboutScreenCheck
                     Capture("07-bypass-free");
                     toggle.Checked = false;
                     workspace.SnapshotCommand("저장")!.PerformClick();
-                    var disabled = RoundaboutFiles.Read(file).Approaches[bypassApproach];
+                    var disabledInput = RoundaboutFiles.Read(file);
+                    var disabled = disabledInput.Approaches[bypassApproach];
                     var savedMoves = input.Approaches[bypassApproach].Movements.Where(move => move.Bypass).ToArray();
                     require(disabled.Bypass == RoundaboutBypass.None &&
                         disabled.Movements.Where(move => move.Bypass).SequenceEqual(savedMoves) && (savedMoves.Length == 0 || offWarning),
-                        "우회로를 꺼도 교통량 보존 및 해당 행이 있으면 분석 중단 안내");
+                        "우회로를 꺼도 교통량 보존 및 해당 행이 있으면 분석 제외 안내");
                     junction.Open(file);
+                    workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                    require(tabs.SelectedTab == tabs.TabPages[1] && AnalysisPresentation.Get(junction)?.Grade ==
+                        RoundaboutAnalysis.Calculate(disabledInput).Los, "저장한 우회로 교통량이 있는 상태에서 우회로를 끄고 분석");
+                    if (savedMoves.Any(move => move.Passenger + move.Heavy > 0)) Capture("05b-bypass-off-result");
+                    tabs.SelectedTab = tabs.TabPages[0];
                     picker.SelectedIndex = bypassApproach;
                     card.SelectedIndex = 3;
                     toggle.Checked = true;

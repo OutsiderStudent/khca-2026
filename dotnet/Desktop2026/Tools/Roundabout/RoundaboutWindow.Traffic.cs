@@ -120,7 +120,7 @@ internal sealed partial class RoundaboutWindow
             {
                 var entry = entries.FirstOrDefault(move => move.Destination == destination && move.Bypass == bypass);
                 var excluded = MovementExcluded(origin, destination);
-                var reason = excluded ? "분석 제외" : bypass && !bypassEnabled ? "우회로 미설정" : "";
+                var reason = bypass && !bypassEnabled ? "우회로 꺼짐 · 분석 제외" : excluded ? "분석 제외" : "";
                 var suffix = bypass ? " (우회로)" : destination == origin ? " (유턴)" : "";
                 var row = traffic.Rows[traffic.Rows.Add(
                     $"{labels[destination]}{suffix}{(reason.Length > 0 ? " ⓘ" : "")}", entry?.Passenger, entry?.Heavy)];

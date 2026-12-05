@@ -130,6 +130,52 @@ internal static class RoundaboutBetaChecks
         VerifySaturationBoundaries(folder);
         VerifyPreciseDelayBoundaries(Path.Combine(folder, "PreciseDelay"));
         VerifyConvergence(Path.Combine(folder, "Convergence"));
+        VerifyDisabledBypass();
+    }
+
+    private static void VerifyDisabledBypass()
+    {
+        var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-disabled-bypass-");
+        try
+        {
+            var path = Path.Combine(scratch.FullName, "roundabout.khcm26");
+            for (var example = 1; example <= 2; example++)
+            {
+                var input = RoundaboutExamples.Load(example);
+                var approaches = input.Approaches.ToArray();
+                var index = Array.FindIndex(approaches, road => road.Bypass != RoundaboutBypass.None);
+                var original = approaches[index];
+                approaches[index] = original with { Bypass = RoundaboutBypass.None };
+                RoundaboutFiles.Write(path, input with { Approaches = approaches });
+                var restored = RoundaboutFiles.Read(path);
+                Check(restored.Approaches[index].Movements.SequenceEqual(original.Movements), "꺼진 우회로 교통량 자체 파일 보존");
+
+                approaches[index] = approaches[index] with { Movements = original.Movements.Where(move => !move.Bypass).ToArray() };
+                var withoutBypass = input with { Approaches = approaches };
+                foreach (var calculate in new Func<RoundaboutInput, RoundaboutResult>[]
+                    { RoundaboutAnalysis.Calculate, RoundaboutAnalysis.CalculateBetaComparison })
+                {
+                    var off = calculate(restored);
+                    var baseline = calculate(withoutBypass);
+                    Check(off.Volume == baseline.Volume && off.Delay == baseline.Delay && off.Los == baseline.Los &&
+                        off.MaximumSaturation == baseline.MaximumSaturation && off.Approaches[index].Bypass is null &&
+                        off.Approaches.Zip(baseline.Approaches).All(pair => pair.First.Conflict == pair.Second.Conflict &&
+                            pair.First.Lanes.SequenceEqual(pair.Second.Lanes)) &&
+                        off.Notices.Any(notice => notice.Contains("우회로가 꺼져 있어", StringComparison.Ordinal)),
+                        "꺼진 우회로 교통량을 빼고 계산한 결과가 우회로 교통량 없는 입력과 일치");
+
+                    var reenabled = restored.Approaches.ToArray();
+                    reenabled[index] = reenabled[index] with { Bypass = original.Bypass };
+                    var on = calculate(restored with { Approaches = reenabled });
+                    var expectedOn = calculate(input);
+                    Check(on.Volume > off.Volume && on.Volume == expectedOn.Volume && on.Delay == expectedOn.Delay &&
+                        on.Approaches[index].Bypass == expectedOn.Approaches[index].Bypass,
+                        "우회로를 다시 켜면 저장한 우회로 교통량이 원래와 동일하게 반영");
+                }
+            }
+        }
+        finally { scratch.Delete(true); }
+        Console.WriteLine("제11장 양보형·비양보형 우회로 끄기·저장·다시 켜기 검증 통과");
     }
 
     // RB-11 (slowly damped alternation, stopped at 60 passes) and RB-19 (period-two alternation) from the KHCS 24

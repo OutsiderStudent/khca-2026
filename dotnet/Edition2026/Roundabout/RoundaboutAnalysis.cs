@@ -126,7 +126,8 @@ public static class RoundaboutAnalysis
             if (road.EntryLanes is < 1 or > 2 || road.ConflictLanes is < 1 or > 2 ||
                 !Between(road.Pedestrians, 0, 99999) || !Enum.IsDefined(road.Bypass) || !Enum.IsDefined(road.Operation) ||
                 road.Movements.Any(m => m.Destination < 0 || m.Destination >= count || !Between(m.Passenger, 0, 99999) ||
-                    !Between(m.Heavy, 0, 99999) || m.Bypass && (road.Bypass == RoundaboutBypass.None || m.Destination != (i + count - 1) % count)) ||
+                    !Between(m.Heavy, 0, 99999) ||
+                    m.Bypass && road.Bypass != RoundaboutBypass.None && m.Destination != (i + count - 1) % count) ||
                 road.Movements.Select(m => (m.Destination, m.Bypass)).Distinct().Count() != road.Movements.Count)
                 throw new InvalidDataException($"접근로 {i + 1}의 차로수, 우회로, 보행자 및 방향별 교통량을 확인하세요.");
             if (road.Operation != RoundaboutApproachOperation.ExitOnly &&
@@ -144,9 +145,15 @@ public static class RoundaboutAnalysis
         {
             var road = input.Approaches[i];
             ringMovements[i] = [];
+            double disabledBypassVolume = 0;
             foreach (var move in road.Movements)
             {
                 var volume = move.Passenger + move.Heavy;
+                if (move.Bypass && road.Bypass == RoundaboutBypass.None)
+                {
+                    disabledBypassVolume += volume;
+                    continue;
+                }
                 if (!betaComparison && (road.Operation == RoundaboutApproachOperation.ExitOnly ||
                     input.Approaches[move.Destination].Operation == RoundaboutApproachOperation.EntryOnly))
                 {
@@ -158,6 +165,8 @@ public static class RoundaboutAnalysis
                 if (move.Bypass) bypassMovements[i] = move;
                 else ringMovements[i].Add(move);
             }
+            if (disabledBypassVolume > 0)
+                notices.Add($"접근로 {i + 1}의 우회로가 꺼져 있어 우회로 교통량({disabledBypassVolume:N1}대/시)을 분석에서 제외했습니다.");
         }
         if (excludedCount > 0)
             notices.Add($"진입·진출 전용 설정으로 이동 {excludedCount}건({excludedVolume:N1}대/시)을 분석에서 제외했습니다. 원래 교통량은 기종점 교통량 표에 보존됩니다.");
