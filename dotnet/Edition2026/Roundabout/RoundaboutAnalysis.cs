@@ -57,6 +57,7 @@ public sealed record RoundaboutResult(double Volume, double Delay, string Los, d
     // difference (pcph) between an applied entry flow and min(demand, capacity) recomputed from that same state.
     public bool Converged { get; init; } = true;
     public int Iterations { get; init; }
+    public int? HandbookWholeCapacityPass { get; init; }
     public double EntryResidual { get; init; }
 }
 
@@ -256,16 +257,20 @@ public static class RoundaboutAnalysis
         var converged = false;
         var iterations = 0;
         var residual = 0d;
+        int? handbookWholeCapacityPass = null;
         if (!betaComparison)
         {
             double[][]? before = null;
             var relax = false;
+            // Track the handbook display precision without changing the admission update or its stop rule.
+            var lastWholeCapacity = laneDemands.Select(lanes => new double[lanes.Length]).ToArray();
             for (var pass = 0; pass < maximumPasses; pass++)
             {
                 iterations = pass + 1;
                 var (conflicts, _) = CrossingFlows(admission);
                 var target = new double[count][];
                 residual = 0;
+                var sameWholeCapacity = pass > 0;
                 for (var i = 0; i < count; i++)
                 {
                     var road = input.Approaches[i];
@@ -273,11 +278,18 @@ public static class RoundaboutAnalysis
                     for (var lane = 0; lane < laneDemands[i].Length; lane++)
                     {
                         var capacity = Capacity(road, lane, conflicts[i]);
+                        if (!handbookWholeCapacityPass.HasValue)
+                        {
+                            var whole = Math.Round(capacity, MidpointRounding.AwayFromZero);
+                            sameWholeCapacity &= lastWholeCapacity[i][lane] == whole;
+                            lastWholeCapacity[i][lane] = whole;
+                        }
                         var demand = laneDemands[i][lane];
                         target[i][lane] = demand > Math.BitIncrement(capacity) ? capacity / demand : 1;
                         residual = Math.Max(residual, Math.Abs(admission[i][lane] - target[i][lane]) * demand);
                     }
                 }
+                if (sameWholeCapacity) handbookWholeCapacityPass ??= iterations;
                 // The state applied in this pass is kept: its conflicts, capacities and entry flows agree.
                 if (residual <= EntryResidualTolerance)
                 {
@@ -432,6 +444,7 @@ public static class RoundaboutAnalysis
         {
             Converged = converged,
             Iterations = iterations,
+            HandbookWholeCapacityPass = handbookWholeCapacityPass,
             EntryResidual = residual,
         };
     }

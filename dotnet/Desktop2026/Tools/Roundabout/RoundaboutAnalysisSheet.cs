@@ -5,6 +5,17 @@ namespace Khcm.Desktop;
 
 internal static class RoundaboutAnalysisSheet
 {
+    internal const string KhcsOperationNotice =
+        "진입·진출 전용은 허용 이동만 반영합니다. KHCS v1.0과 적용 범위가 다를 수 있습니다(RB-22: KHCA B, KHCS D).";
+
+    internal static string IterationPassNotice(RoundaboutResult result)
+    {
+        var whole = result.HandbookWholeCapacityPass is { } pass ? $"{pass}회" :
+            result.Iterations == 1 && result.Converged ? "반복 불필요" : "미충족";
+        var end = result.Converged ? $"잔차 종료: {result.Iterations}회" : $"반복 상한: {result.Iterations}회";
+        return $"편람 3.4.6.4 일의 자리 일치 충족: {whole} / {end}";
+    }
+
     internal static AnalysisSheet Build(RoundaboutInput input, RoundaboutResult result, DateTime analyzedAt)
     {
         const string title = "회전교차로 서비스수준 계산을 위한 분석지";
@@ -12,6 +23,7 @@ internal static class RoundaboutAnalysisSheet
         var approaches = result.Approaches;
         var count = roads.Count;
         var columns = count + 2;
+        var hasBypass = roads.Any(road => road.Bypass != RoundaboutBypass.None);
         var twoLanes = approaches.Any(road => road.Lanes.Count == 2);
         var name = input.Name;
         var timestamp = analyzedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
@@ -69,13 +81,25 @@ internal static class RoundaboutAnalysisSheet
         }
         bool HasMovement(int origin, int destination) => roads[origin].Operation != RoundaboutApproachOperation.ExitOnly &&
             roads[destination].Operation != RoundaboutApproachOperation.EntryOnly;
-        void BypassInput(string label, Func<RoundaboutMovement, double> value, bool applied, string format = "0") =>
+        void BypassInput(string label, Func<RoundaboutMovement, double> value, bool applied, string format = "0")
+        {
+            if (!hasBypass) return;
             Row($"　└ {label}", i =>
             {
-                var destination = (i + count - 1) % count;
+                var destination = BypassDestination(i);
                 return roads[i].Bypass == RoundaboutBypass.None || applied && !HasMovement(i, destination)
                     ? null : value(movements[i].GetValueOrDefault((destination, true), zero));
             }, format);
+        }
+
+        int BypassDestination(int origin) => (origin + count - 1) % count;
+        string ApproachName(int i)
+        {
+            var places = new[] { roads[i].FromName, roads[i].ToName }.Where(place => !string.IsNullOrWhiteSpace(place));
+            var text = string.Join(" → ", places);
+            if (text.Length > 0) return text;
+            return string.IsNullOrWhiteSpace(roads[i].Name) ? "–" : roads[i].Name;
+        }
 
         object? Entry(int i, int lane, Func<RoundaboutLaneResult, object?> value) =>
             approaches[i].Lanes.Count > lane ? value(approaches[i].Lanes[lane]) : null;
@@ -100,12 +124,7 @@ internal static class RoundaboutAnalysisSheet
         Field("회전교차로 유형", FormattableString.Invariant($"{type} (내접원 {input.Diameter:0.##} m · {count}갈래)"));
         Field("분석일시", timestamp);
         Numbers();
-        Row("연결로 (접근지명)", i =>
-        {
-            var places = new[] { roads[i].FromName, roads[i].ToName }.Where(place => !string.IsNullOrWhiteSpace(place));
-            var text = string.Join(" → ", places);
-            return text.Length == 0 ? "–" : text;
-        });
+        Row("연결로 (접근지명)", i => ApproachName(i));
         Gap();
         Section("2. 입력 자료");
         Numbers();
@@ -187,7 +206,7 @@ internal static class RoundaboutAnalysisSheet
         if (!result.Converged)
             Field("상충교통류율 반복", $"{RoundaboutAnalysis.MaximumPasses}회 미수렴 · 최대 진입량 잔차 " +
                 $"{result.EntryResidual.ToString("N3", CultureInfo.InvariantCulture)} 승용차/시 · 서비스수준은 참고값");
-        Gap();
+        Note(IterationPassNotice(result));
         Section("[참고] 적용 회귀식 · 계수 · 차로별 중차량환산계수");
         Numbers();
         Entries("적용 회귀식 (〈식 11-xx〉)", lane => lane.CapacityEquation);
@@ -205,7 +224,25 @@ internal static class RoundaboutAnalysisSheet
         Note("2. 승용차/시를 대/시로 바꿀 때 차로별 중차량환산계수를 적용합니다 (〈식 11-38〉·〈식 11-39〉·〈식 11-40〉).");
         Note("3. 접근로와 교차로 평균제어지체는 대/시 교통류율로 가중합니다 (〈식 11-44〉·〈식 11-49〉·〈식 11-50〉).");
         Note("4. 편람 원고의 예제 분석 결과와 다를 수 있습니다.");
-        Gap();
+        if (result.Volume == 0)
+            Note("⚠ 분석에 적용된 교통량이 0대/시입니다. 교차로 전체 평균제어지체는 0초/대입니다.");
+        foreach (var i in indices)
+        {
+            var destination = BypassDestination(i);
+            if (roads[i].Bypass == RoundaboutBypass.None || !HasMovement(i, destination) ||
+                !movements[i].TryGetValue((destination, true), out var bypass) ||
+                !movements[i].TryGetValue((destination, false), out var circulating))
+                continue;
+            var bypassVolume = bypass.Passenger + bypass.Heavy;
+            var circulatingVolume = circulating.Passenger + circulating.Heavy;
+            if (bypassVolume > 0 && circulatingVolume > 0)
+                Note(FormattableString.Invariant(
+                    $"⚠ 접근로 {i + 1}({ApproachName(i)})에서 AP{destination + 1}로 진출하는 교통량은 우회로 {bypassVolume:0.##}대/시, 회전부 {circulatingVolume:0.##}대/시입니다. 두 경로를 각각 분석합니다."));
+        }
+        if (roads.Any(road => road.Operation != RoundaboutApproachOperation.Both))
+            Note(KhcsOperationNotice);
+        else
+            Gap();
         Section("결과");
         rows.Add([new(summary, columns, Header: true)]);
 
@@ -243,8 +280,7 @@ internal static class RoundaboutAnalysisSheet
         return new(title, subtitle, blocks)
         {
             Worksheet = new SheetTable(rows, 0),
-            WorksheetPageStarts = pageStarts,
-            ColumnWidths = [twoLanes ? 40.71 : 26.71, twoLanes ? 16.71 : 14.71, .. indices.Select(_ => 9.71)],
+            ColumnWidths = [twoLanes ? 40.710625 : 26.710625, twoLanes ? 16.710625 : 14.710625, .. indices.Select(_ => 9.710625)],
             Timestamp = timestamp,
             CompactPdfTables = true,
         };

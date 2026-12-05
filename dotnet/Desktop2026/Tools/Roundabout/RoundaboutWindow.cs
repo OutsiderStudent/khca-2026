@@ -377,6 +377,15 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         foreach (Control control in summary.Controls.Cast<Control>().ToArray()) control.Dispose();
         (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
             ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
+        if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))
+            summary.Controls.Add(new Label
+            {
+                Text = RoundaboutAnalysisSheet.KhcsOperationNotice,
+                Dock = DockStyle.Top,
+                Height = Math.Max(40, Font.Height * 3),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(4, 0, 4, 0),
+            });
         summary.Controls.Add(new KeyFigures(headline)
         {
             OpenCalculation = index => CalculationDialog.Show(this, Explain(input, result, null, null, headline[index].Label)),
@@ -457,8 +466,12 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private void ExportKhcs()
     {
         var input = ReadInput();
-        if ((input.SurveyDate.HasValue || input.SurveyTime.HasValue) && AppMessage.Show(this,
-                "KHCS 파일에 조사일자와 조사시간대를 저장할 수 없습니다. 이 항목을 제외하고 변환할까요?",
+        var warnings = new List<string>();
+        if (input.SurveyDate.HasValue || input.SurveyTime.HasValue)
+            warnings.Add("KHCS 파일에 조사일자와 조사시간대를 저장할 수 없습니다.");
+        if (RoundaboutFiles.KhcsLaneWidthNotice(input) is { } widths) warnings.Add(widths);
+        if (warnings.Count > 0 && AppMessage.Show(this,
+                string.Join("\n\n", warnings) + "\n\nKHCS 파일로 변환할까요?",
                 Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
                 MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
         if (Program.ExportKhcs(this, path, destination => RoundaboutFiles.WriteOfficial(destination, input)))

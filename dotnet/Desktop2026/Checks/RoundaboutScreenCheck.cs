@@ -93,8 +93,14 @@ internal static class RoundaboutScreenCheck
                     Require(Math.Abs(baseline.Approaches[0].InitialConflict - 676.842105263) < 1e-6 &&
                         Math.Abs(baseline.Approaches[0].CapacityConflict!.Value - 602.3589) < 0.001,
                         "예제 1 제한 전 상충량 및 실제 적용값");
+                var overall = RoundaboutWindow.Explain(input, baseline, null, null, "상충교통류율 반복");
+                Require(overall.Steps.Any(step => step.Quantity == "상충교통류율 반복" &&
+                    step.Substitution.Contains(RoundaboutAnalysisSheet.IterationPassNotice(baseline), StringComparison.Ordinal)),
+                    $"예제 {number} 편람 충족과 잔차 종료 계산 과정 안내");
                 var report = workspace.AnalyzeForExport(junction);
                 Require(report?.Blocks.OfType<SheetResult>().Any() == true, $"예제 {number} 분석지 자동 계산");
+                Require(report!.Blocks.OfType<SheetNote>().Any(note => note.Text == RoundaboutAnalysisSheet.IterationPassNotice(baseline)),
+                    $"예제 {number} 편람 충족과 잔차 종료 분석지 안내");
                 var xlsx = Path.Combine(folder, $"roundabout-example-{number}.xlsx");
                 var pdf = Path.Combine(folder, $"roundabout-example-{number}.pdf");
                 AnalysisSheetExport.Write(report!, xlsx);
@@ -113,6 +119,20 @@ internal static class RoundaboutScreenCheck
                     Math.Abs(delay - baseline.Delay) < 1e-8 &&
                     Value("C17") == "0" && Value("C23") is null,
                     $"예제 {number} Excel 범위·병합, 최종 지체 숫자, 실제 0과 미산정 빈칸");
+                var print = xml.Root.Element(ns + "pageSetup");
+                Require((string?)print?.Attribute("orientation") == "landscape" &&
+                    (string?)print.Attribute("paperSize") == "9" &&
+                    (string?)print.Attribute("fitToWidth") == "1" &&
+                    xml.Root.Element(ns + "rowBreaks") is null &&
+                    xml.Root.Element(ns + "headerFooter") is null,
+                    $"예제 {number} Excel 가로 한 쪽 맞춤 인쇄 설정");
+                using var styles = workbook.GetEntry("xl/styles.xml")!.Open();
+                var styleRoot = XDocument.Load(styles).Root!;
+                var normalFontIndex = (int)styleRoot.Element(ns + "cellStyleXfs")!.Element(ns + "xf")!.Attribute("fontId")!;
+                var normalFont = styleRoot.Element(ns + "fonts")!.Elements(ns + "font").ElementAt(normalFontIndex);
+                Require((string?)normalFont.Element(ns + "name")?.Attribute("val") == "Calibri" &&
+                    (string?)normalFont.Element(ns + "sz")?.Attribute("val") == "11",
+                    $"예제 {number} Excel 열 너비의 기본 글꼴");
                 if (example1)
                     Require(Value("E62") is not null && Value("F62") is null,
                         "예제 1 우회 교통류율의 실제 접근로 열");
@@ -122,6 +142,8 @@ internal static class RoundaboutScreenCheck
                 workspace.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
                 bitmap.Save(Path.Combine(folder, $"roundabout-{number}.png"));
             }
+            CheckSheetWarnings(Require);
+            CheckExchangeNotice(context, folder, Require);
             return 0;
         }
         catch (Exception error)
@@ -136,6 +158,85 @@ internal static class RoundaboutScreenCheck
             if (!passed) throw new InvalidOperationException(label);
             log.WriteLine($"통과: {label}");
         }
+    }
+
+    private static void CheckSheetWarnings(Action<bool, string> require)
+    {
+        var empty = RoundaboutExamples.Blank();
+        var namedRoads = empty.Approaches.ToArray();
+        namedRoads[0] = namedRoads[0] with { Name = "AP1" };
+        namedRoads[1] = namedRoads[1] with { Name = "AP2", FromName = "시청", ToName = "역" };
+        empty = empty with { Approaches = namedRoads };
+        var zero = RoundaboutAnalysisSheet.Build(empty, RoundaboutAnalysis.Calculate(empty), DateTime.Now);
+        var grid = zero.Worksheet!;
+        var firstTable = grid.Placed;
+        require(grid.RowCount == 117 &&
+            firstTable.Count(cell => cell.ColumnSpan > 1 || cell.RowSpan > 1) == 70 &&
+            firstTable.Single(cell => cell.Row == 8 && cell.Column == 2).Cell.Text == "AP1" &&
+            firstTable.Single(cell => cell.Row == 8 && cell.Column == 3).Cell.Text == "시청 → 역" &&
+            !firstTable.Any(cell => cell.Cell.Text.StartsWith("　└ 우회로", StringComparison.Ordinal)) &&
+            zero.Blocks.OfType<SheetNote>().Any(note => note.Text.StartsWith("⚠ 분석에 적용된 교통량", StringComparison.Ordinal)),
+            "우회로 없는 분석지 행·병합과 접근지명, 교통량 0 안내");
+
+        var example = RoundaboutExamples.Load(1);
+        var roads = example.Approaches.ToArray();
+        roads[2] = roads[2] with
+        {
+            Movements = roads[2].Movements.Where(move => move.Destination != 1 || move.Bypass)
+                .Append(new RoundaboutMovement(1, 42, 0)).ToArray(),
+        };
+        example = example with { Approaches = roads };
+        var split = RoundaboutAnalysisSheet.Build(example, RoundaboutAnalysis.Calculate(example), DateTime.Now);
+        var placed = split.Worksheet!.Placed;
+        var warning = placed.Single(cell => cell.Cell.Text.StartsWith("⚠ 접근로", StringComparison.Ordinal));
+        var result = placed.Single(cell => cell.Cell.Text == "결과");
+        require(warning.Row + 2 == result.Row &&
+            warning.Cell.Text.Contains("회전부 42대/시", StringComparison.Ordinal) &&
+            split.Blocks.OfType<SheetNote>().Any(note => note.Text == warning.Cell.Text),
+            "우회로·회전부 동일 진출의 경고 위치와 PDF 공통 표시");
+    }
+
+    private static void CheckExchangeNotice(AnalysisWindows context, string folder, Action<bool, string> require)
+    {
+        var input = RoundaboutExamples.Load(2);
+        var approaches = input.Approaches.ToArray();
+        var lanes = (approaches[0].Lanes ?? RoundaboutFiles.DefaultLanes(0, approaches.Length, approaches[0])).ToArray();
+        lanes[0] = lanes[0] with { Width = 3.25 };
+        lanes[1] = lanes[1] with { Width = 3.55 };
+        approaches[0] = approaches[0] with { Lanes = lanes, Operation = RoundaboutApproachOperation.EntryOnly };
+        input = input with { Approaches = approaches };
+        var file = Path.Combine(folder, "exchange-notices.khcm26");
+        RoundaboutFiles.Write(file, input);
+        context.ShowRoundabout(file);
+        var workspace = (WorkspaceWindow)context.MainForm!;
+        var junction = (RoundaboutWindow)workspace.ActiveAnalysis!;
+        foreach (var width in new[] { 1024, 1200 })
+        {
+            workspace.Size = new Size(width, 740);
+            Application.DoEvents();
+            var previous = AppMessage.Automatic;
+            string? notice = null;
+            AppMessage.Automatic = (text, _) =>
+            {
+                notice = text;
+                return DialogResult.Cancel;
+            };
+            try { workspace.SnapshotCommand(Program.ConvertKhcsCommand)!.PerformClick(); }
+            finally { AppMessage.Automatic = previous; }
+            require(notice?.Contains("AP1 1차로  3.25 → 3.30 m", StringComparison.Ordinal) == true &&
+                notice.Contains("AP1 2차로  3.55 → 3.60 m", StringComparison.Ordinal),
+                $"{width}px KHCS 변환 확인 대화상자의 차로폭 변경 목록과 취소");
+        }
+
+        var shortcut = typeof(RoundaboutWindow).GetMethod("ProcessCmdKey",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        require(shortcut.Invoke(junction, [default(Message), Keys.F5]) is true, "F5로 회전교차로 분석 실행");
+        var noticeLabel = DesktopTheme.Descendants(junction).OfType<Label>()
+            .SingleOrDefault(label => label.Text == RoundaboutAnalysisSheet.KhcsOperationNotice);
+        var sheet = ((IAnalysisSheetSource)junction).BuildAnalysisSheet();
+        require(noticeLabel is { Visible: true } &&
+            sheet.Blocks.OfType<SheetNote>().Any(note => note.Text == RoundaboutAnalysisSheet.KhcsOperationNotice),
+            "진입·진출 전용의 KHCS 적용 범위 안내와 분석지 주석");
     }
 
     private static void CheckBatch(string folder, Action<bool, string> require)
