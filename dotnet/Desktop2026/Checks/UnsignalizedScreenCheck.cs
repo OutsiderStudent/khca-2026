@@ -202,8 +202,9 @@ internal static class UnsignalizedScreenCheck
             workspace.SnapshotCommand("분석 실행")!.PerformClick();
             var speedCell = DesktopTheme.Descendants(bicycle).OfType<DataGridView>().SelectMany(grid => grid.Rows.Cast<DataGridViewRow>())
                 .Single(row => Equals(row.Cells[0].Value, "평균 통행속도")).Cells[1];
-            Require(speedCell.ToolTipText == Convert.ToString(speedCell.Value) && speedCell.ToolTipText.Length < 10,
-                "자전거도로 예제 속도 툴팁에 화면과 같은 자릿수 표시");
+            Require(string.IsNullOrEmpty(speedCell.ToolTipText) && !speedCell.DataGridView!.ShowCellToolTips &&
+                Equals(speedCell.Value, 16.8.ToString("N1")),
+                "자전거도로 예제 속도는 표에 16.8로 표시하고 중복 툴팁 없음");
             workspace.ShowAnalysis(junction);
             Application.DoEvents();
             Require(workspace.ActiveAnalysis == junction && !speedCell.DataGridView!.ShowCellToolTips,
