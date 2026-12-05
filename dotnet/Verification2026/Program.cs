@@ -6546,7 +6546,7 @@ try
 
     var missingWestbound = UnsignalizedExamples.Load(2) with { Missing = Approach.East };
     var hidden = (int)Approach.East;
-    var hiddenBase = missingWestbound.Approaches[hidden];
+    var hiddenBase = missingWestbound.Approaches[hidden] with { Lanes = LanePlan.AllExclusive };
     foreach (var hiddenLanes in new[] { hiddenBase with { AdditionalLanes = 1 },
         hiddenBase with { CustomLaneMarkings = [SignalTurn.Left, SignalTurn.Left | SignalTurn.Through] } })
     {
@@ -6557,11 +6557,12 @@ try
         var loaded = UnsignalizedFiles.Read(saved);
         UnsignalizedFiles.WriteOfficial(exchange, loaded);
         var roundTrip = UnsignalizedFiles.Read(exchange);
-        Check(roundTrip.Missing == Approach.East &&
+        Check(roundTrip.Missing == Approach.East && roundTrip.Approaches[hidden] == ApproachInput.Empty &&
             UnsignalizedAnalysis.Calculate(loaded).Adjusted == UnsignalizedAnalysis.Calculate(missingWestbound).Adjusted &&
             UnsignalizedAnalysis.Calculate(roundTrip).Adjusted == UnsignalizedAnalysis.Calculate(missingWestbound).Adjusted,
             "삭제된 접근로의 추가 차로·사용자 지정 표시가 3지 분석 및 KHCS 변환을 막지 않음");
-        Check(loaded.Approaches[hidden].AdditionalLanes == hiddenLanes.AdditionalLanes &&
+        Check(loaded.Approaches[hidden].Lanes == hiddenLanes.Lanes &&
+            loaded.Approaches[hidden].AdditionalLanes == hiddenLanes.AdditionalLanes &&
             (loaded.Approaches[hidden].CustomLaneMarkings ?? []).SequenceEqual(hiddenLanes.CustomLaneMarkings ?? []),
             "KHCS 변환 뒤 자체 파일에서 WB 복원용 차로 정보 유지");
         try
@@ -6606,7 +6607,8 @@ try
             foreach (var approach in Enum.GetValues<Approach>())
             {
                 var row = normalized.Approaches[(int)approach];
-                Check(row.Lanes == project.Approaches[(int)approach].Lanes, "KHCS 차로 구성 보존");
+                var expectedLanes = approach == missing ? LanePlan.Shared : project.Approaches[(int)approach].Lanes;
+                Check(row.Lanes == expectedLanes, "KHCS에서 활성 접근로 차로 구성만 보존");
                 foreach (var turn in Enum.GetValues<Turn>())
                 {
                     var expected = project.Exists(approach, turn) ? project.Approaches[(int)approach].For(turn) : new Traffic();
