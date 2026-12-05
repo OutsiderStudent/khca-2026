@@ -1,0 +1,164 @@
+{
+  "standardEdition": 2026,
+  "version": 1,
+  "facility": "signal-intersection",
+  "input": {
+    "name": "signal-optimize-menu",
+    "surveyor": "",
+    "analyst": "",
+    "surveyDate": "2026-12-05",
+    "analysisDate": "2026-12-05",
+    "hour": 0,
+    "surveyWindow": null,
+    "singlePointSurveyTime": null,
+    "startupLoss": 2.3,
+    "extension": 2,
+    "analysisPeriod": 0.25,
+    "approaches": [
+      {
+        "direction": "Northbound",
+        "name": "",
+        "phf": 1,
+        "grade": 0,
+        "upstreamSaturation": null,
+        "greenArrival": null,
+        "unassignedInitialQueue": null,
+        "leftRadius": 0,
+        "opposingLanes": 2,
+        "uTurn": {
+          "cars": 0,
+          "heavy": 0,
+          "buses": 0,
+          "total": 0
+        },
+        "uTurnTiming": null,
+        "dedicatedUTurnSignal": false,
+        "left": {
+          "cars": 90,
+          "heavy": 0,
+          "buses": 0,
+          "total": 90
+        },
+        "through": {
+          "cars": 160,
+          "heavy": 0,
+          "buses": 0,
+          "total": 160
+        },
+        "branchDemand": null,
+        "right": {
+          "cars": 0,
+          "heavy": 0,
+          "buses": 0,
+          "total": 0
+        },
+        "rightTiming": null,
+        "dedicatedRightSignal": false,
+        "prohibitRightOnRed": false,
+        "khcsRightSignalGreen": null,
+        "permissiveLeft": false,
+        "combinedLeft": false,
+        "legacyRightBusLane": false,
+        "lanes": [
+          {
+            "turns": "Left, Through",
+            "width": 3,
+            "queue": 0
+          }
+        ]
+      },
+      {
+        "direction": "Eastbound",
+        "name": "",
+        "phf": 1,
+        "grade": 0,
+        "upstreamSaturation": null,
+        "greenArrival": null,
+        "unassignedInitialQueue": null,
+        "leftRadius": 0,
+        "opposingLanes": 2,
+        "uTurn": {
+          "cars": 0,
+          "heavy": 0,
+          "buses": 0,
+          "total": 0
+        },
+        "uTurnTiming": null,
+        "dedicatedUTurnSignal": false,
+        "left": {
+          "cars": 0,
+          "heavy": 0,
+          "buses": 0,
+          "total": 0
+        },
+        "through": {
+          "cars": 670,
+          "heavy": 45,
+          "buses": 0,
+          "total": 715
+        },
+        "branchDemand": null,
+        "right": {
+          "cars": 0,
+          "heavy": 0,
+          "buses": 0,
+          "total": 0
+        },
+        "rightTiming": null,
+        "dedicatedRightSignal": false,
+        "prohibitRightOnRed": false,
+        "khcsRightSignalGreen": null,
+        "permissiveLeft": false,
+        "combinedLeft": false,
+        "legacyRightBusLane": false,
+        "lanes": [
+          {
+            "turns": "Through",
+            "width": 3,
+            "queue": 0
+          }
+        ]
+      }
+    ],
+    "stages": [
+      {
+        "green": 46,
+        "yellow": 3,
+        "allRed": 0,
+        "minimumGreen": 12,
+        "throughLeftWindow": null,
+        "throughRightWindow": null,
+        "additionalThroughLeftWindows": null,
+        "additionalThroughRightWindows": null,
+        "concurrentLeftWindows": null,
+        "concurrentRightWindows": null,
+        "permissions": [
+          {
+            "direction": "Eastbound",
+            "turns": "Through"
+          }
+        ]
+      },
+      {
+        "green": 14,
+        "yellow": 3,
+        "allRed": 0,
+        "minimumGreen": 12,
+        "throughLeftWindow": null,
+        "throughRightWindow": null,
+        "additionalThroughLeftWindows": null,
+        "additionalThroughRightWindows": null,
+        "concurrentLeftWindows": null,
+        "concurrentRightWindows": null,
+        "permissions": [
+          {
+            "direction": "Northbound",
+            "turns": "Left, Through"
+          }
+        ]
+      }
+    ],
+    "fiveLegGeometry": null,
+    "cycle": 66
+  }
+}
