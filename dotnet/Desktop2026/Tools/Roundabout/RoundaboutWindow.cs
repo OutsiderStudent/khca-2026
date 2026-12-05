@@ -18,14 +18,14 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력");
     private readonly TabPage resultPage = new("분석 결과");
-    private readonly DataGridView geometry = Grid("접근로명", "진입 차로", "상충 차로", "횡단보행자 (인/시)", "우회로", "운영 방식",
+    private readonly DataGridView geometry = Grid("접근로명", "진입 차로", "상충 차로", "횡단보행자\n(인/시)", "우회로", "운영 방식",
         "출발 지점", "도착 지점", "접근로 폭 (m)");
-    private readonly DataGridView lanes = Grid("접근로 번호", "차로 번호", "차로폭 (m)");
-    private readonly DataGridView traffic = Grid("진출 접근로", "승용차 (대/시)", "중차량 (대/시)");
+    private readonly DataGridView lanes = Grid("접근로 번호", "차로\n번호", "차로폭\n(m)");
+    private readonly DataGridView traffic = Grid("진출 접근로", "승용차\n(대/시)", "중차량\n(대/시)");
     private readonly List<List<RoundaboutMovement>> movements = [];
     private bool loadingInput;
-    private readonly DataGridView output = Grid("접근로", "차로", "교통량\n(대/시)", "제한 전\n상충교통류율\n(pcph)", "용량\n(대/시)",
-        "포화도", "평균제어지체\n(초/대)", "서비스수준", "보행\n상충계수", "적용\n상충량 (pcph)");
+    private readonly DataGridView output = Grid("접근로", "차로\n번호", "교통량\n(대/시)", "제한 전\n상충교통류율\n(pcph)", "용량\n(대/시)",
+        "포화도", "평균제어지체\n(초/대)", "서비스\n수준", "보행\n상충계수", "적용\n상충량 (pcph)");
     private readonly TextBox name = new() { Width = 125 };
     private readonly ComboBox kind = new() { Width = 91, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox circulation = new() { Width = 87, DropDownStyle = ComboBoxStyle.DropDownList };
@@ -84,13 +84,26 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             e.Row.Cells[SplitterIslandColumn].Value = true;
         };
         output.ReadOnly = true;
+        var columnOrder = new[] { 0, 1, 2, 5, 6, 7, 4, 3, 8, 9 };
+        for (var display = 0; display < columnOrder.Length; display++)
+            output.Columns[columnOrder[display]].DisplayIndex = display;
+        output.CellFormatting += (_, e) =>
+        {
+            if (e.ColumnIndex != 7 || e.CellStyle is null || DesktopTheme.GradeColor(e.Value as string) is not { } grade) return;
+            e.CellStyle.BackColor = ResultGradeFill(grade);
+            e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
+            e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = evaluated is not null && !resultPlanCurrent
+                ? DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText
+                : DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText;
+        };
         CalculationDialog.Bind(output, (row, column) =>
         {
             if (evaluatedInput is { } input && evaluated is { } result && row < resultRows.Count)
             {
                 var (approach, lane) = resultRows[row];
                 if (result.Approaches[approach].Lanes.Count > 0)
-                    CalculationDialog.Show(this, Explain(input, result, approach, lane, column));
+                    CalculationDialog.Show(this, Explain(input, result, approach, lane,
+                        column == "서비스\n수준" ? "서비스수준" : column.Replace('\n', ' ')));
             }
         });
         output.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
@@ -229,6 +242,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         {
             output.Rows.Clear();
             foreach (Control control in summary.Controls.Cast<Control>().ToArray()) control.Dispose();
+            refreshResultCards = null;
             evaluated = null;
             evaluatedInput = null;
             resultPlanCurrent = false;
@@ -383,7 +397,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         var minWidths = new[] { 130, 63, 55, 88, 57, 55, 88, 66, 64, 72 };
         for (var col = 0; col < minWidths.Length; col++)
             output.Columns[col].MinimumWidth = DesktopTheme.Px(this, minWidths[col]);
-        output.Columns[9].Visible = true;
         resultRows.Clear();
         output.Rows.Clear();
         for (var i = 0; i < result.Approaches.Count; i++)

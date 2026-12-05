@@ -100,14 +100,13 @@ internal sealed class RoundaboutPlan : Control
         if (rows.Length < 2 || ClientSize.Width < 120 || ClientSize.Height < 120) return;
         var (w, ring, inner, reach, gap, center) = Layout(rows);
         if (w < 1 || reach <= ring + w) return;
+        var horizontal = Math.Max(reach, ClientSize.Width / 2f - DesktopTheme.Px(this, 42));
+        var vertical = Math.Max(reach, (ClientSize.Height - DesktopTheme.Px(this, 26)) / 2f - Font.Height);
+        var length = Math.Min(horizontal, vertical);
         arms = rows.Select((leg, i) =>
         {
             var outward = Outward(i, rows.Length);
             var half = leg.Splitter ? gap / 2 : 0;
-            var horizontal = Math.Max(reach, ClientSize.Width / 2f - DesktopTheme.Px(this, 42));
-            var vertical = Math.Max(reach, (ClientSize.Height - DesktopTheme.Px(this, 26)) / 2f - Font.Height);
-            var length = Math.Min(horizontal / Math.Max(Math.Abs(outward.X), .001f),
-                vertical / Math.Max(Math.Abs(outward.Y), .001f));
             return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, length, outward),
                 new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, length, outward), leg);
         }).ToArray();

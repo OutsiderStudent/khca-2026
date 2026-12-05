@@ -55,11 +55,11 @@ internal static partial class RoundaboutScreenCheck
                         .Single(panel => panel.Name == "roundaboutInputScroll");
                     var grids = DesktopTheme.Descendants(scroll).OfType<DataGridView>().ToArray();
                     var overview = grids.Single(grid => grid.AccessibleName == "전체 접근로");
-                    var cardTabs = DesktopTheme.Descendants(scroll).OfType<TabControl>().Single();
+                    var cardTabs = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<TabControl>().Single();
                     var split = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutSplit>().Single();
                     Require(grids.Select(grid => grid.AccessibleName).ToHashSet()
                         .SetEquals(["전체 접근로", "기종점 교통량", "차로별 허용 이동"]), "입력 탭에 기존 세 편집 표 제공");
-                    var selector = DesktopTheme.Descendants(scroll).OfType<ComboBox>()
+                    var selector = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<ComboBox>()
                         .Single(box => box.AccessibleName == "선택 접근로");
                     var flows = grids.Single(grid => grid.AccessibleName == "기종점 교통량");
                     var roads = overview;
@@ -73,9 +73,8 @@ internal static partial class RoundaboutScreenCheck
                     Require(roads.CurrentRow?.Index == 1, "전체 개요를 펼치면 도면의 선택을 반영");
                     overview.Focus();
                     overview.CurrentCell = overview.Rows[2].Cells[0];
-                    Require(selector.SelectedIndex == 2 && DesktopTheme.Descendants(scroll).OfType<Label>()
-                        .Single(label => label.AccessibleName == "교통량 출발 접근로").Text == "출발: 남 · 접근로 3",
-                        "개요 표 선택과 기종점 출발 접근로 표시");
+                    Require(selector.SelectedIndex == 2 && selector.Text == "남 · 접근로 3",
+                        "개요 표 선택과 고정 머리글의 출발 접근로 표시");
                     var ordinary = flows.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, (1, false)));
                     var bypass = flows.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, (1, true)));
                     Require(!ReferenceEquals(ordinary, bypass), $"{width}px 일반·우회 교통량 분리");
@@ -144,6 +143,10 @@ internal static partial class RoundaboutScreenCheck
                         .Single(box => box.AccessibleName == "도면 결과 표시");
                     var resultSketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
                     var grade = RoundaboutAnalysis.Calculate(input).Approaches[0].Los;
+                    var resultLayout = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutSplit>().Single();
+                    if (!resultLayout.IsSplit && !resultSketch.Visible)
+                        DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedButton>()
+                            .Single(button => button.Text == "도면 펼치기").PerformClick();
                     Require(mode.SelectedIndex == 0 && resultSketch.Visible && resultSketch.BadgeValue?.Invoke(0) == grade &&
                         (!DesktopTheme.CustomColors || resultSketch.BadgeFill?.Invoke(0) == DesktopTheme.GradeColor(grade)),
                         $"{width}px 서비스수준 기본 보기와 배지 색");
@@ -155,10 +158,15 @@ internal static partial class RoundaboutScreenCheck
                     surveyTime.Text = "10:23";
                     Application.DoEvents();
                     Require(resultSketch.Stale && resultSketch.BadgeValue?.Invoke(0) is null &&
-                        DesktopTheme.Descendants(tabs.SelectedTab!).Any(control => control.AccessibleName == "결과 갱신 안내" && control.Visible),
+                        DesktopTheme.Descendants(tabs.SelectedTab!).Any(control => control.AccessibleName == "결과 갱신 안내" && control.Visible) &&
+                        DesktopTheme.Descendants(tabs.SelectedTab!).Count(control => control.Visible &&
+                            control.AccessibleName?.Contains("이전 결과", StringComparison.Ordinal) == true) == 3,
                         $"{width}px 입력 변경 후 재분석 안내와 흐린 도면");
                     surveyTime.Text = "09:15";
-                    workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                    DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedButton>()
+                        .Single(button => button.AccessibleName == "다시 분석 (F5)").PerformClick();
+                    Require(!resultSketch.Stale && !DesktopTheme.Descendants(tabs.SelectedTab!).Any(control =>
+                        control.AccessibleName == "결과 갱신 안내" && control.Visible), "안내 띠에서 다시 분석하면 현재 결과로 복원");
                 }
                 var baseline = RoundaboutAnalysis.Calculate(input);
                 var explanation = RoundaboutWindow.Explain(input, baseline, 0, baseline.Approaches[0].Lanes[0], "용량");

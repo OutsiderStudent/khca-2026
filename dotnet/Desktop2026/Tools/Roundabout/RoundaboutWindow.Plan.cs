@@ -37,12 +37,12 @@ internal sealed partial class RoundaboutWindow
         planMenu.Show(owner, location);
     }
 
-    private Control ApproachCommands(RoundaboutPlan plan)
+    private Control ApproachCommands(RoundaboutPlan plan, RoundedButton fold)
     {
         var panel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 39),
-            Padding = new Padding(0, 5, 0, 0), WrapContents = false,
+            Dock = DockStyle.Fill, TabIndex = 0,
+            Padding = new Padding(0, 3, 0, 0), WrapContents = false,
         };
         RoundedButton Add(string label, Action action, string? accessibleName = null)
         {
@@ -55,13 +55,8 @@ internal sealed partial class RoundaboutWindow
         var add = Add("추가", AddApproach, "접근로 추가");
         var remove = Add("삭제", () => { if (ApproachIndex is int index) RemoveApproach(index); }, "접근로 삭제");
         var restore = Add("복원", RestoreApproach, "접근로 복원");
-        Add("◀", () => Move(-1), "이전 접근로");
-        Add("▶", () => Move(1), "다음 접근로");
-        void Move(int offset)
-        {
-            var count = geometry.Rows.Count;
-            if (count > 0) SelectApproach(((ApproachIndex ?? 0) + offset + count) % count);
-        }
+        Add("◀", () => MoveApproach(-1), "이전 접근로");
+        Add("▶", () => MoveApproach(1), "다음 접근로");
         void Availability()
         {
             add.Enabled = geometry.Rows.Count < 6 && removedLegs.Count == 0;
@@ -73,7 +68,13 @@ internal sealed partial class RoundaboutWindow
         geometry.RowsRemoved += (_, _) => Availability();
         Availability();
         plan.LegMenuRequested += (index, location) => ShowPlanMenu(plan, index, location);
-        return panel;
+        return new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 33), Controls = { panel, fold } };
+    }
+
+    private void MoveApproach(int offset)
+    {
+        var count = geometry.Rows.Count;
+        if (count > 0) SelectApproach(((ApproachIndex ?? 0) + offset + count) % count);
     }
 
     private void ApplyPlan(RoundaboutInput input, int selected)

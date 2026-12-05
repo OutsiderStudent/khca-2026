@@ -6,13 +6,18 @@ internal sealed class RoundaboutSplit : TableLayoutPanel
     private readonly Control content;
     private readonly Control? header;
     private readonly Func<int> diagramHeight;
+    private readonly double diagramFraction;
+    private readonly int diagramMinimum;
     private bool? split;
 
-    internal RoundaboutSplit(Control diagram, Control content, Func<int> diagramHeight, Control? header = null)
+    internal RoundaboutSplit(Control diagram, Control content, Func<int> diagramHeight, Control? header = null,
+        double diagramFraction = .45, int diagramMinimum = 360)
     {
         this.diagram = diagram;
         this.content = content;
         this.header = header;
+        this.diagramFraction = diagramFraction;
+        this.diagramMinimum = diagramMinimum;
         this.diagramHeight = diagramHeight;
         Dock = DockStyle.Fill;
         Margin = Padding.Empty;
@@ -66,10 +71,10 @@ internal sealed class RoundaboutSplit : TableLayoutPanel
                 if (header is not null) SetColumnSpan(header, 3);
             }
         }
-        var leftMin = DesktopTheme.Px(this, 360);
+        var leftMin = DesktopTheme.Px(this, diagramMinimum);
         var rightMin = DesktopTheme.Px(this, 480);
         ColumnStyles[0].Width = wide ? Math.Max(leftMin, Math.Min(
-            (int)Math.Round(ClientSize.Width * .45), ClientSize.Width - gap - rightMin)) : 0;
+            (int)Math.Round(ClientSize.Width * diagramFraction), ClientSize.Width - gap - rightMin)) : 0;
         ColumnStyles[1].Width = wide ? gap : 0;
         RowStyles[1].Height = wide ? 0 : diagramHeight();
         ResumeLayout(true);

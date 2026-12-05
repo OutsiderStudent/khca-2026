@@ -7,8 +7,6 @@ internal sealed partial class RoundaboutWindow
 {
     private readonly TextBox roadName = new();
     private readonly ComboBox entryLanes = new() { DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly Label approachHeading = new() { AutoSize = true };
-    private readonly Label trafficHeading = new() { AutoSize = true, AccessibleName = "교통량 출발 접근로" };
     private readonly Label[] coefficientValues = Enumerable.Range(0, 4).Select(_ => new Label { AutoSize = true }).ToArray();
     private TabControl approachTabs = null!;
     private RoundaboutSplit inputSplit = null!;
@@ -23,7 +21,7 @@ internal sealed partial class RoundaboutWindow
         basic.AccessibleName = "회전교차로 기본 정보";
         body.Controls.Add(basic);
         body.Controls.Add(BuildCoefficients());
-        body.Controls.Add(BuildApproachCard());
+        var header = BuildApproachCard(body);
         ConfigureInputGrid(geometry, "전체 접근로");
         geometry.ReadOnly = true;
         geometry.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
@@ -35,18 +33,23 @@ internal sealed partial class RoundaboutWindow
 
         var diagram = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, TabIndex = 0 };
         plan.Dock = DockStyle.Fill;
-        var commands = ApproachCommands(plan);
-        var fold = new RoundedButton { Text = "도면 접기", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 30) };
-        diagram.Controls.AddRange([plan, commands, fold]);
+        plan.TabIndex = 1;
+        var fold = new RoundedButton { Text = "도면 접기", AccessibleName = "입력 도면 접기", AutoSize = true, Dock = DockStyle.Right, TabIndex = 1 };
+        var commands = ApproachCommands(plan, fold);
+        commands.TabIndex = 0;
+        diagram.Controls.AddRange([plan, commands]);
         var folded = false;
-        int HeightForDiagram() => fold.Height + (folded ? 0 : commands.Height + DesktopTheme.Px(this, 220));
-        inputSplit = new RoundaboutSplit(diagram, new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, TabIndex = 1,
-            Controls = { scroll } }, HeightForDiagram);
+        int HeightForDiagram() => commands.Height + (folded ? 0 : DesktopTheme.Px(this, 200));
+        scroll.TabIndex = 1;
+        header.TabIndex = 0;
+        var editor = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, TabIndex = 1,
+            Controls = { scroll, header } };
+        inputSplit = new RoundaboutSplit(diagram, editor, HeightForDiagram);
         void UpdateDiagram()
         {
             inputSplit.UpdateSplit();
             fold.Visible = !inputSplit.IsSplit;
-            plan.Visible = commands.Visible = inputSplit.IsSplit || !folded;
+            plan.Visible = inputSplit.IsSplit || !folded;
             fold.Text = folded ? "도면 펼치기" : "도면 접기";
             inputSplit.UpdateSplit();
         }
@@ -95,16 +98,31 @@ internal sealed partial class RoundaboutWindow
         return Accordion("분석 계수", advanced, row);
     }
 
-    private Control BuildApproachCard()
+    private Control BuildApproachCard(TableLayoutPanel body)
     {
-        var card = InputStack();
-        approachHeading.Font = new Font(Font, FontStyle.Bold);
-        approachHeading.Disposed += (_, _) => approachHeading.Font.Dispose();
-        card.Controls.Add(approachHeading);
-        approachPicker.Dock = DockStyle.Top;
+        var header = InputStack();
+        header.Padding = new Padding(8, 4, 8, 0);
+        var selector = new TableLayoutPanel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 31),
+            ColumnCount = 3, Margin = Padding.Empty };
+        selector.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        selector.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(this, 36)));
+        selector.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(this, 36)));
+        approachPicker.Dock = DockStyle.Fill;
         approachPicker.AccessibleName = "선택 접근로";
-        card.Controls.Add(approachPicker);
-        approachTabs = new TabControl { Dock = DockStyle.Top, AccessibleName = "선택 접근로 편집" };
+        approachPicker.TabIndex = 0;
+        selector.Controls.Add(approachPicker, 0, 0);
+        void AddDirection(string text, string accessibleName, int offset, int column)
+        {
+            var button = new RoundedButton { Text = text, AccessibleName = accessibleName, Dock = DockStyle.Fill,
+                Margin = new Padding(1), TabIndex = column };
+            button.Click += (_, _) => MoveApproach(offset);
+            selector.Controls.Add(button, column, 0);
+        }
+        AddDirection("◀", "카드 이전 접근로", -1, 1);
+        AddDirection("▶", "카드 다음 접근로", 1, 2);
+        header.Controls.Add(selector);
+        approachTabs = new TabControl { Dock = DockStyle.Top, AccessibleName = "선택 접근로 편집",
+            Height = DesktopTheme.Px(this, 41), TabIndex = 1 };
         var road = InputStack();
         var pedestrian = new TextBox();
         var bypass = Choice(BypassTypes);
@@ -130,9 +148,6 @@ internal sealed partial class RoundaboutWindow
         };
         ConfigureInputGrid(traffic, "기종점 교통량");
         var volumes = InputStack();
-        trafficHeading.Font = new Font(Font, FontStyle.Bold);
-        trafficHeading.Disposed += (_, _) => trafficHeading.Font.Dispose();
-        volumes.Controls.Add(trafficHeading);
         volumes.Controls.Add(TightGrid(traffic));
         ConfigureInputGrid(lanes, "차로별 허용 이동");
         lanes.Columns[0].Visible = false;
@@ -144,30 +159,25 @@ internal sealed partial class RoundaboutWindow
         };
         markings.Controls.Add(marking);
         markings.Controls.Add(TightGrid(lanes));
-        foreach (var (label, content) in new[] { ("도로 조건", road), ("기종점 교통량", volumes), ("차로·노면표시", markings) })
+        var pages = new[] { ("도로 조건", road), ("기종점 교통량", volumes), ("차로·노면표시", markings) };
+        foreach (var (label, content) in pages)
         {
-            var page = new TabPage(label) { Padding = new Padding(4) };
-            page.Controls.Add(content);
-            approachTabs.TabPages.Add(page);
-            content.SizeChanged += (_, _) => SizeApproachTabs();
+            approachTabs.TabPages.Add(new TabPage(label));
+            body.Controls.Add(content);
         }
-        approachTabs.SelectedIndexChanged += (_, _) => { SizeApproachTabs(); InputPlan.Invalidate(); };
-        approachTabs.HandleCreated += (_, _) => SizeApproachTabs();
-        card.Controls.Add(approachTabs);
-        return card;
-    }
-
-    private bool sizingApproachTabs;
-
-    private void SizeApproachTabs()
-    {
-        if (sizingApproachTabs || approachTabs.SelectedTab is not { } page || page.Controls.Count == 0) return;
-        var content = page.Controls[0];
-        var chrome = Math.Max(DesktopTheme.Px(this, 38), approachTabs.Height - approachTabs.DisplayRectangle.Height);
-        var height = content.GetPreferredSize(new Size(Math.Max(1, page.ClientSize.Width - page.Padding.Horizontal), 0)).Height;
-        sizingApproachTabs = true;
-        try { approachTabs.Height = height + page.Padding.Vertical + chrome; }
-        finally { sizingApproachTabs = false; }
+        void SelectTab()
+        {
+            body.SuspendLayout();
+            for (var i = 0; i < pages.Length; i++) pages[i].Item2.Visible = i == approachTabs.SelectedIndex;
+            body.ResumeLayout(true);
+            if (body.Parent is ScrollableControl panel) panel.AutoScrollPosition = Point.Empty;
+            InputPlan.Invalidate();
+        }
+        approachTabs.SelectedIndex = 0;
+        approachTabs.SelectedIndexChanged += (_, _) => SelectTab();
+        header.Controls.Add(approachTabs);
+        SelectTab();
+        return header;
     }
 
     private static ComboBox Choice(string[] values)
@@ -197,8 +207,6 @@ internal sealed partial class RoundaboutWindow
         syncingRoad = true;
         try
         {
-            approachHeading.Text = ApproachLabel(index);
-            trafficHeading.Text = $"출발: {approachHeading.Text}";
             var row = geometry.Rows[index];
             foreach (var (column, editor) in roadEditors)
             {
@@ -220,6 +228,7 @@ internal sealed partial class RoundaboutWindow
             row.Visible = row.Tag is (DataGridViewRow source, int _) && source.Index == ApproachIndex;
         for (var i = 0; i < geometry.Rows.Count; i++)
         {
+            lanes.Columns[4 + i].Visible = i != ApproachIndex;
             lanes.Columns[4 + i].ToolTipText = ApproachLabel(i);
             lanes.Columns[4 + i].HeaderText = RoundaboutPlan.DirectionLabel(i, geometry.Rows.Count);
         }
@@ -235,15 +244,12 @@ internal sealed partial class RoundaboutWindow
     private static Control Accordion(string title, Control contents, Control? summary = null)
     {
         var stack = InputStack();
-        var header = new RoundedButton { Text = $"▸ {title}", AccessibleName = title, Dock = DockStyle.Top, Height = 31,
-            TextAlign = ContentAlignment.MiddleLeft };
-        var expanded = false;
+        var header = new RoundaboutDisclosure { Text = title, AccessibleName = title, Dock = DockStyle.Top, Height = 31 };
         contents.Visible = false;
         header.Click += (_, _) =>
         {
-            expanded = !expanded;
-            contents.Visible = expanded;
-            header.Text = $"{(expanded ? "▾" : "▸")} {title}";
+            header.Expanded = !header.Expanded;
+            contents.Visible = header.Expanded;
             stack.PerformLayout();
         };
         stack.Controls.Add(header);

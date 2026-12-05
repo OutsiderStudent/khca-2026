@@ -58,21 +58,44 @@ internal sealed partial class RoundaboutWindow
         var fold = new RoundedButton { Text = "도면 접기", AutoSize = true };
         commands.Controls.Add(fold);
         var diagram = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Controls = { resultPlan, commands } };
-        var table = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Controls = { output } };
-        var notice = new Label
+        var details = new RoundaboutDisclosure { Text = "상세 열 보기", AccessibleName = "상세 열 보기",
+            Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 29) };
+        int[] extraColumns = [4, 3, 8, 9];
+        void ToggleDetails()
+        {
+            if (!details.Expanded && output.CurrentCell is { } current && extraColumns.Contains(current.ColumnIndex))
+                output.CurrentCell = output.Rows[current.RowIndex].Cells[0];
+            foreach (var column in extraColumns) output.Columns[column].Visible = details.Expanded;
+            if (!details.Expanded) output.FirstDisplayedScrollingColumnIndex = 0;
+        }
+        details.Click += (_, _) => { details.Expanded = !details.Expanded; ToggleDetails(); };
+        ToggleDetails();
+        var table = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Controls = { output, details } };
+        var warningFill = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info;
+        var warningInk = DesktopTheme.CustomColors ? Color.FromArgb(0x87, 0x4E, 0) : SystemColors.InfoText;
+        var notice = new Panel
+        {
+            Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 37), BackColor = warningFill, Visible = false,
+        };
+        var icon = new PictureBox { Dock = DockStyle.Left, Width = 32, SizeMode = PictureBoxSizeMode.CenterImage,
+            Image = SystemIcons.Warning.ToBitmap(), BackColor = warningFill };
+        icon.Disposed += (_, _) => icon.Image?.Dispose();
+        var rerun = new RoundedButton { Text = "다시 분석 (F5)", AccessibleName = "다시 분석 (F5)",
+            Dock = DockStyle.Right, AutoSize = true };
+        rerun.Click += (_, _) => Guard(Run);
+        var message = new Label
         {
             Text = "입력이 바뀌었습니다. F5로 다시 분석하세요",
             AccessibleName = "결과 갱신 안내",
-            Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 32), TextAlign = ContentAlignment.MiddleLeft,
-            BackColor = DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.Info,
-            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.InfoText,
-            Padding = new Padding(8, 0, 0, 0),
-            Visible = false,
+            Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = warningInk,
+            BackColor = warningFill, AutoEllipsis = true,
         };
-        var folded = false;
+        notice.Controls.AddRange([message, icon, rerun]);
+        var folded = true;
         bool ShowPlan() => view.SelectedIndex != HideResultPlan && (resultSplit.IsSplit || !folded);
         var split = new RoundaboutSplit(diagram, table,
-            () => commands.Height + (view.SelectedIndex != HideResultPlan && !folded ? DesktopTheme.Px(this, 220) : 0), summary);
+            () => commands.Height + (view.SelectedIndex != HideResultPlan && !folded ? DesktopTheme.Px(this, 200) : 0),
+            summary, diagramFraction: .38, diagramMinimum: 320);
         resultSplit = split;
         var page = new Panel { Dock = DockStyle.Fill, Controls = { split, notice } };
         void Update()
@@ -83,6 +106,8 @@ internal sealed partial class RoundaboutWindow
             var stale = evaluated is not null && !resultPlanCurrent;
             notice.Visible = stale;
             resultPlan.Stale = stale;
+            refreshResultCards?.Invoke(stale);
+            output.InvalidateColumn(7);
             resultPlan.Visible = ShowPlan();
             resultPlan.Invalidate();
         }
@@ -100,23 +125,84 @@ internal sealed partial class RoundaboutWindow
     }
 
     private Action? refreshResultPlan;
+    private Action<bool>? refreshResultCards;
+
+    private Color ResultGradeFill(Color grade) => DesktopTheme.CustomColors
+        ? evaluated is not null && !resultPlanCurrent ? DesktopTheme.DisabledFill : grade
+        : SystemColors.Window;
 
     private Control RoundaboutResultCards((string Label, string Value)[] headline, Action<int> open)
     {
         var layout = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = headline.Length,
             AccessibleName = "분석 요약", Margin = Padding.Empty };
+        var current = new Control[headline.Length];
+        var previous = new Control[headline.Length];
         for (var i = 0; i < headline.Length; i++)
         {
             var index = i;
             var (label, value) = headline[i];
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / headline.Length));
-            var card = new AnalysisPresentation.ResultCard(label, value, 0)
+            current[i] = new AnalysisPresentation.ResultCard(label, value, 0);
+            previous[i] = new RoundaboutPreviousResultCard(label, value);
+            foreach (var card in new[] { current[i], previous[i] })
             {
-                Dock = DockStyle.Fill, Margin = Padding.Empty, Cursor = Cursors.Hand,
-            };
-            card.Click += (_, _) => open(index);
-            layout.Controls.Add(card, i, 0);
+                card.Dock = DockStyle.Fill;
+                card.Margin = Padding.Empty;
+                card.Cursor = Cursors.Hand;
+                card.Click += (_, _) => open(index);
+            }
+            previous[i].Visible = false;
+            var holder = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Height = DesktopTheme.Px(this, 82) };
+            holder.Controls.AddRange([current[i], previous[i]]);
+            layout.Controls.Add(holder, i, 0);
         }
+        refreshResultCards = stale =>
+        {
+            layout.SuspendLayout();
+            for (var i = 0; i < current.Length; i++)
+            {
+                current[i].Visible = !stale;
+                previous[i].Visible = stale;
+            }
+            layout.ResumeLayout(true);
+        };
         return layout;
+    }
+
+    private sealed class RoundaboutPreviousResultCard : Control
+    {
+        private readonly string title, value;
+        private readonly Font valueFont;
+
+        internal RoundaboutPreviousResultCard(string label, string value)
+        {
+            title = $"{label} · 이전 결과";
+            this.value = value;
+            AccessibleName = $"{title}, {value}";
+            Size = new Size(212, 82);
+            valueFont = new Font(Font.FontFamily, 18, FontStyle.Bold);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var bounds = Rectangle.Inflate(ClientRectangle, -5, -5);
+            var fill = DesktopTheme.CustomColors ? DesktopTheme.DisabledFill : SystemColors.Control;
+            var border = DesktopTheme.CustomColors ? DesktopTheme.DisabledBorder : SystemColors.GrayText;
+            var text = DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText;
+            DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius), fill, border);
+            var inset = DesktopTheme.Px(this, 10);
+            var heading = new Rectangle(bounds.Left + inset, bounds.Top + 6, Math.Max(1, bounds.Width - inset * 2), bounds.Height / 2);
+            TextRenderer.DrawText(e.Graphics, title, Font, heading, text, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            var number = Rectangle.FromLTRB(heading.Left, heading.Bottom - 2, heading.Right, bounds.Bottom - 4);
+            TextRenderer.DrawText(e.Graphics, value, valueFont, number, text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) valueFont.Dispose();
+            base.Dispose(disposing);
+        }
     }
 }
