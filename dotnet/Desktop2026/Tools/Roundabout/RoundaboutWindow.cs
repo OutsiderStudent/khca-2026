@@ -100,7 +100,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         var plan = InputPlan = new RoundaboutPlan(PlanLegs,
             () => circulation.SelectedIndex == 0 ? (kind.SelectedIndex == 2 ? 2 : 1) : circulation.SelectedIndex,
             () => kind.SelectedIndex == 0,
-            () => geometry.CurrentRow is { IsNewRow: false } row ? row.Index : null)
+            () => ApproachIndex)
         {
             AccessibleName = "회전교차로 평면도. 접근로를 누르면 도로 조건을 선택하고, 차로를 누르면 노면표시를 엽니다.",
         };
@@ -119,8 +119,13 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         geometry.CurrentCellChanged += (_, _) =>
         {
             plan.Invalidate();
-            if (!loadingInput) RefreshApproachEditors();
+            if (!loadingInput && !selectingOverview && geometry.Visible && geometry.CurrentRow is { } row)
+            {
+                ApproachIndex = row.Index;
+                RefreshApproachEditors();
+            }
         };
+        geometry.VisibleChanged += (_, _) => { if (!loadingInput) SyncOverview(); };
         geometry.CellValueChanged += (_, e) =>
         {
             plan.Invalidate();
@@ -211,9 +216,10 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
                 geometry.Rows[index].HeaderCell.Value = RoundaboutPlan.DirectionLabel(i, input.Approaches.Count);
                 movements.Add(approach.Movements.ToList());
             }
+            ApproachIndex = geometry.Rows.Count > 0 ? 0 : null;
             FillLaneRows(input);
             approachTabs.SelectedIndex = 0;
-            if (geometry.Rows.Count > 0) geometry.CurrentCell = geometry.Rows[0].Cells[0];
+            SyncOverview();
             FilterLaneRows();
         }
         finally { loadingInput = false; }

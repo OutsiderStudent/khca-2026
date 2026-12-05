@@ -79,7 +79,7 @@ internal sealed partial class RoundaboutWindow
     private void ApplyPlan(RoundaboutInput input, int selected)
     {
         LoadInput(input, path, preserveUndo: true);
-        geometry.CurrentCell = geometry.Rows[selected].Cells[0];
+        SelectApproach(selected);
         edits.MarkChanged();
     }
 

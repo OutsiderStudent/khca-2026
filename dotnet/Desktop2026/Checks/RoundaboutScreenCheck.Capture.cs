@@ -85,6 +85,7 @@ internal static partial class RoundaboutScreenCheck
                 ClickAccordion(scroll, "추가 제원");
 
                 card.SelectedIndex = 1;
+                require(traffic.Rows.Count >= input.Approaches.Count, $"{name} 접힌 개요와 독립적인 기본 출발 접근로");
                 traffic.CurrentCell = traffic.Rows[Math.Min(3, traffic.Rows.Count - 1)].Cells[1];
                 traffic.Focus();
                 traffic.BeginEdit(false);

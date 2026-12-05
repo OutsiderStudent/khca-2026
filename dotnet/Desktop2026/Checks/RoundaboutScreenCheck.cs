@@ -68,9 +68,9 @@ internal static partial class RoundaboutScreenCheck
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
                     selector.SelectedIndex = 0;
                     key.Invoke(sketch, [new KeyEventArgs(Keys.Right)]);
-                    Require(selector.SelectedIndex == 1 && roads.CurrentRow?.Index == 1,
-                        $"{width}px 도면 방향키·도로 조건·접근로 선택 연동");
+                    Require(selector.SelectedIndex == 1, $"{width}px 도면 방향키·접근로 선택 연동");
                     ClickAccordion(scroll, "전체 접근로 보기");
+                    Require(roads.CurrentRow?.Index == 1, "전체 개요를 펼치면 도면의 선택을 반영");
                     overview.CurrentCell = overview.Rows[2].Cells[0];
                     Require(selector.SelectedIndex == 2 && DesktopTheme.Descendants(scroll).OfType<Label>()
                         .Single(label => label.AccessibleName == "교통량 출발 접근로").Text == "출발: 남 · 접근로 3",
