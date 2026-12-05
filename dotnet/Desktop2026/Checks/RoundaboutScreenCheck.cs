@@ -36,6 +36,26 @@ internal static class RoundaboutScreenCheck
                     foreach (var caption in new[] { "새 분석", "파일 열기", "저장", "다른 이름으로 저장", "편람 예제",
                         "분석 실행", Program.ConvertKhcsCommand, "분석지 내보내기" })
                         Require(workspace.SnapshotCommand(caption) is { Enabled: true }, $"{width}px {caption} 명령");
+                    tabs.SelectedIndex = 0;
+                    var sketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
+                    var surveyDate = DesktopTheme.Descendants(junction).OfType<SurveyDateEditor>().Single();
+                    var surveyTime = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                    surveyDate.SetDate(new DateOnly(2026, 12, 5));
+                    surveyTime.Text = "09:15";
+                    foreach (var scale in new[] { 1d, 1.25, 1.5 })
+                    {
+                        // Shrink the logical viewport to exercise the space available after DPI scaling.
+                        workspace.Size = new Size((int)Math.Round(width / scale), (int)Math.Round(740 / scale));
+                        Application.DoEvents();
+                        Require(sketch.RectangleToScreen(sketch.ClientRectangle).Left < surveyDate.PointToScreen(Point.Empty).X,
+                            $"{width}px {scale:P0} 모의 배율의 도면 왼쪽 배치");
+                    }
+                    workspace.Size = new Size(width, 740);
+                    Application.DoEvents();
+                    workspace.SnapshotCommand("저장")!.PerformClick();
+                    var saved = RoundaboutFiles.Read(project);
+                    Require(saved.SurveyDate == new DateOnly(2026, 12, 5) && saved.SurveyTime == new TimeOnly(9, 15),
+                        $"예제 {number} 조사일시 자체 파일 왕복");
                     var file = workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "파일");
                     file.ShowDropDown();
                     Require(file.DropDownItems.OfType<ToolStripMenuItem>()
