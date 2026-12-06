@@ -12,6 +12,10 @@
 | 회전교차로 직진 화살촉 폭 A/B | [선택한 A안 PNG](07-roundabout-arrowhead-A.png) · [이전 A/B 비교](07-roundabout-arrowhead-options.png) |
 | 기준 시안 크기별 통과 건수와 최소 빈틈 | [검사 요약 CSV](geometry-check-summary.csv) · [개별 90건 CSV](geometry-check.csv) · [그림 3-57 편차 CSV](roundabout-outline-deviation.csv) |
 
+## 병합 전 Windows 캡처 · 1280×800, 96 DPI
+
+#85를 결합한 Windows 실측에서 진입 차로 28개 모두 노면표시가 나왔습니다. 차로별 수치와 최소 화살촉 3.047px는 승인본의 실측값과 일치합니다. [6지 도면](windows-roundabout-merge-review-1280x800/six-leg.png) · [선택창의 새 안내](windows-roundabout-merge-review-1280x800/picker-roundabout.png) · [Windows 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/47652679149)
+
 ## 제품에 적용한 표시 규칙
 
 1. 정지선·양보선과 차로 끝 또는 회전부 경계 사이에서, 선 앞 여유를 뺀 길이를 높이 상한으로 씁니다. 폭은 차로의 80%로 제한합니다.
