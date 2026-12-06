@@ -156,7 +156,12 @@ internal sealed class LaneRoadStrip : Control
     internal bool HasThroughInput => hasThrough;
     internal bool ReflowBypass => bypassEditor is not null;
     internal int ExtraInputHeight => BypassBelow ? InputRowHeight : 0;
-    private bool BypassBelow => ReflowBypass && Width < DesktopTheme.Px(this, 74 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 202);
+    private int BypassEditorWidth => bypassEditor is { } editor
+        ? Math.Max(DesktopTheme.Px(this, 192), editor.GetPreferredSize(Size.Empty).Width + DesktopTheme.Px(this, 4))
+        : 0;
+
+    private bool BypassBelow => ReflowBypass &&
+        Width < BypassEditorWidth + DesktopTheme.Px(this, 74 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 16);
 
     private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 
@@ -189,7 +194,7 @@ internal sealed class LaneRoadStrip : Control
             var x = BypassBelow ? DesktopTheme.Px(this, 8) :
                 (int)Math.Ceiling(Road.Right) + DesktopTheme.Px(this, 8);
             var y = BypassBelow ? Height - InputRowHeight : RowTop(HasQueueInput ? 1 : 0);
-            bypass.SetBounds(x, y, Math.Max(0, Math.Min(DesktopTheme.Px(this, 176), Width - x)), InputRowHeight);
+            bypass.SetBounds(x, y, Math.Max(0, Math.Min(BypassEditorWidth, Width - x)), InputRowHeight);
         }
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
