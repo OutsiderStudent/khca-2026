@@ -66,15 +66,17 @@ internal static class LaneMeasure
                         throw new InvalidOperationException($"{name}: expected {expected} entry lanes, measured {rows.Count}");
                     foreach (var row in rows.OrderBy(x => x.Key))
                         csv.AppendLine(row.Value);
-                    if (name == "new" && rows.Values.Any(row => !row.Contains(",좌·직·우·유턴,좌·직·우,") || !row.EndsWith(",drawn")))
-                        throw new InvalidOperationException("A default lane did not draw its three ordinary directions.");
+                    File.WriteAllText(Path.Combine(output, "lane-measurements.csv"), csv.ToString());
                     active = null;
                     Cursor.Position = workspace.PointToScreen(new Point(5, 5));
                     Image(workspace, Path.Combine(output, name + ".png"));
                     if (name == "new")
                         await CheckDefaultPicker(workspace, junction, plan, output);
                 }
-                File.WriteAllText(Path.Combine(output, "lane-measurements.csv"), csv.ToString());
+                var badDefaults = csv.ToString().Split('\n').Where(line => line.StartsWith("new,", StringComparison.Ordinal) &&
+                    (!line.Contains(",좌·직·우·유턴,좌·직·우,") || !line.TrimEnd().EndsWith(",drawn", StringComparison.Ordinal))).ToArray();
+                if (badDefaults.Length > 0)
+                    throw new InvalidOperationException("Some default markings did not draw: " + string.Join(Environment.NewLine, badDefaults));
                 Environment.Exit(0);
             }
             catch (Exception error)
