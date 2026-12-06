@@ -11,12 +11,13 @@ internal static class LaneMeasure
     private static readonly Dictionary<(int Approach, int Lane), string> rows = new();
 
     internal static void RecordRoundabout(int approach, int lane, RoundaboutBearing? bearing, float width,
-        float reach, RectangleF box, SignalTurn stored, SignalTurn displayed, float head, bool drawn, float standardHead, bool useCompact)
+        float reach, RectangleF box, SignalTurn stored, SignalTurn displayed, float head, bool drawn, float standardHead, string fallbackReason)
     {
         if (active is null) return;
+        var useCompact = fallbackReason != "none";
         var status = drawn ? "drawn" : head > 0 ? "head_below_3px" : stored == SignalTurn.None ? "no_marking" : "no_space";
         rows[(approach, lane)] = FormattableString.Invariant(
-            $"{active},{activeSize},{approach + 1},{bearing},{lane + 1},{RoadMarkings.Directions(stored)},{RoadMarkings.Directions(displayed)},{width:F3},{reach:F3},{box.Width:F3},{box.Height:F3},{head:F3},{status},{standardHead:F3},{(useCompact ? "compact" : "standard")}");
+            $"{active},{activeSize},{approach + 1},{bearing},{lane + 1},{RoadMarkings.Directions(stored)},{RoadMarkings.Directions(displayed)},{width:F3},{reach:F3},{box.Width:F3},{box.Height:F3},{head:F3},{status},{standardHead:F3},{(useCompact ? "compact" : "standard")},{fallbackReason}");
     }
 
     internal static void Run(string output)
@@ -28,7 +29,7 @@ internal static class LaneMeasure
         var workspace = (WorkspaceWindow)windows.MainForm!;
         workspace.Shown += async (_, _) =>
         {
-            var csv = new StringBuilder("case,viewport,approach,lane_bearing,lane,stored_turns,drawn_turns,lane_width_px,line_to_end_px,marking_box_width_px,marking_box_height_px,min_head_px,status,standard_head_px,renderer\n");
+            var csv = new StringBuilder("case,viewport,approach,lane_bearing,lane,stored_turns,drawn_turns,lane_width_px,line_to_end_px,marking_box_width_px,marking_box_height_px,min_head_px,status,standard_head_px,renderer,fallback_reason\n");
             try
             {
                 var area = Screen.FromControl(workspace).WorkingArea;
@@ -40,8 +41,15 @@ internal static class LaneMeasure
                     if (workspace.DeviceDpi != 96 || !area.Contains(workspace.Bounds))
                         throw new InvalidOperationException($"Unexpected desktop {area}, DPI {workspace.DeviceDpi}, window {workspace.Bounds}");
                     activeSize = $"{size.Width}x{size.Height}";
+                    var sixLeg = new RoundaboutInput
+                    {
+                        Name = "6지 회전교차로 합성 검증", Form = RoundaboutForm.TwoLanes, Diameter = 45,
+                        Approaches = Enumerable.Range(0, 6).Select(i => new RoundaboutApproach(
+                            $"접근로 {i + 1}", 2, 2, 0, RoundaboutBypass.None,
+                            [new((i + 3) % 6, 90, 10), new((i + 5) % 6, 55, 5)])).ToArray(),
+                    };
                     foreach (var (name, sample) in new (string, RoundaboutInput?)[]
-                        { ("new", null), ("example-1", RoundaboutExamples.Load(1)), ("example-2", RoundaboutExamples.Load(2)) })
+                        { ("new", null), ("example-1", RoundaboutExamples.Load(1)), ("example-2", RoundaboutExamples.Load(2)), ("six-leg", sixLeg) })
                     {
                         string? file = null;
                         if (sample is not null)
@@ -49,7 +57,10 @@ internal static class LaneMeasure
                             file = Path.Combine(output, $"{activeSize}-{name}.khcm26");
                             RoundaboutFiles.Write(file, sample with { SurveyDate = new DateOnly(2026, 12, 5), SurveyTime = new TimeOnly(9, 15) });
                         }
-                        windows.ShowRoundabout(file);
+                        if (file is null && workspace.ActiveAnalysis is RoundaboutWindow)
+                            workspace.NewDocument();
+                        else
+                            windows.ShowRoundabout(file);
                         await Task.Delay(100);
                         var junction = (RoundaboutWindow)workspace.ActiveAnalysis!;
                         var plan = DesktopTheme.Descendants(junction).OfType<RoundaboutPlan>().Single(p => p.Visible);
@@ -74,11 +85,14 @@ internal static class LaneMeasure
                             var expected = current.Approaches.Where(a => a.Operation != RoundaboutApproachOperation.ExitOnly).Sum(a => a.EntryLanes);
                             if (rows.Count != expected)
                                 failures.Add($"{activeSize} {active}: expected {expected} entry lanes, measured {rows.Count}");
+                            foreach (var approach in rows.GroupBy(row => row.Key.Approach))
+                                if (approach.Select(row => row.Value.Split(',')[14]).Distinct().Count() != 1)
+                                    failures.Add($"{activeSize} {active} approach {approach.Key + 1}: mixed renderers");
                             foreach (var row in rows.OrderBy(x => x.Key))
                             {
                                 csv.AppendLine(row.Value);
                                 var fields = row.Value.Split(',');
-                                if (fields[12] != "drawn" || !float.TryParse(fields[11], System.Globalization.CultureInfo.InvariantCulture, out var head) || head < 3)
+                                if (fields[15] is not ("none" or "no_fit" or "standard_too_small") || fields[12] != "drawn" || !float.TryParse(fields[11], System.Globalization.CultureInfo.InvariantCulture, out var head) || head < 3)
                                     failures.Add(row.Value);
                             }
                             active = null;
@@ -86,6 +100,27 @@ internal static class LaneMeasure
                             File.WriteAllText(Path.Combine(output, "lane-measurements.csv"), csv.ToString());
                         }
 
+                        if (name == "six-leg")
+                        {
+                            Observe("6-base", 6);
+                            Invoke("RemoveApproach", 5);
+                            Observe("5-delete", 5);
+                            Invoke("RemoveApproach", 4);
+                            Observe("4-delete", 4);
+                            Invoke("RestoreApproach");
+                            Observe("5-restore", 5);
+                            Invoke("RestoreApproach");
+                            Observe("6-restore", 6);
+                            continue;
+                        }
+
+                        if (name is "example-1" or "example-2")
+                        {
+                            var expected = name == "example-1" ? 59.0284396356 : 17.4584107640;
+                            var expectedLos = name == "example-1" ? "F" : "C";
+                            if (Math.Abs(baseline!.Delay - expected) > 5e-10 || baseline.Los != expectedLos)
+                                failures.Add($"{name}: baseline {baseline.Delay:F10} {baseline.Los}");
+                        }
                         Observe("4-base", 4);
                         if (name == "new" && size.Width == 1280)
                         {
@@ -103,10 +138,10 @@ internal static class LaneMeasure
                             if (baseline is not null)
                             {
                                 var result = RoundaboutAnalysis.Calculate(current);
-                                if (Math.Abs(result.Delay - baseline.Delay) > 1e-7 || result.Los != baseline.Los)
+                                if (Math.Abs(result.Delay - baseline.Delay) > 5e-10 || result.Los != baseline.Los)
                                     failures.Add($"{name}: added leg changed delay/LOS from {baseline.Delay:F4} {baseline.Los} to {result.Delay:F4} {result.Los}");
                                 File.AppendAllLines(Path.Combine(output, "topology-checks.txt"),
-                                    [$"{activeSize} {name} {bearing}: {result.Delay:F4} {result.Los}"]);
+                                    [$"{activeSize} {name} {bearing}: {result.Delay:F10} {result.Los}"]);
                             }
                         }
                         AddAndCheck(RoundaboutBearing.Northeast);
@@ -125,7 +160,7 @@ internal static class LaneMeasure
                         if (baseline is not null)
                         {
                             var restored = RoundaboutAnalysis.Calculate(Input());
-                            if (Math.Abs(restored.Delay - baseline.Delay) > 1e-7 || restored.Los != baseline.Los)
+                            if (Math.Abs(restored.Delay - baseline.Delay) > 5e-10 || restored.Los != baseline.Los)
                                 failures.Add($"{name}: restored topology changed delay/LOS");
                         }
                     }

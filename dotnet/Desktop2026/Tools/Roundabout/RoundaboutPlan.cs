@@ -344,21 +344,29 @@ internal sealed class RoundaboutPlan : Control
         if (leg.EntryLanes > 0)
         {
             RoadMarkings.DrawYieldLine(graphics, new PointF(left, yieldAt), new PointF(-half, yieldAt), w);
-            for (var lane = 0; lane < leg.EntryLanes; lane++)
+            var markings = Enumerable.Range(0, leg.EntryLanes).Select(lane =>
             {
-                var turns = lane < leg.Lanes.Count ? Turns(entry.Index, leg.Lanes[lane]) : SignalTurn.None;
+                var stored = lane < leg.Lanes.Count ? Turns(entry.Index, leg.Lanes[lane]) : SignalTurn.None;
+                var turns = DiagramMarking(stored);
                 var box = RoadMarkings.PlanBox(-half - w * (lane + .5f), far, yieldAt, w, RoadMarkings.ApproachClearance(w));
-                var drawnTurns = DiagramMarking(turns);
-                var standardHead = RoadMarkings.MeasureHead(drawnTurns, box, RoadMarkingStyle.Roundabout);
-                var useCompact = drawnTurns == SignalTurn.Through ||
-                    drawnTurns != SignalTurn.UTurn && (standardHead < RoadMarkings.MinimumPlanHead || !float.IsFinite(standardHead));
+                return (Stored: stored, Turns: turns, Box: box,
+                    StandardHead: RoadMarkings.MeasureHead(turns, box, RoadMarkingStyle.Roundabout));
+            }).ToArray();
+            var approachReason = markings.Any(mark => mark.Turns != SignalTurn.None && !float.IsFinite(mark.StandardHead))
+                ? "no_fit"
+                : markings.Any(mark => mark.Turns != SignalTurn.None && mark.StandardHead < RoadMarkings.MinimumPlanHead)
+                    ? "standard_too_small" : "none";
+            var useCompact = approachReason != "none";
+            for (var lane = 0; lane < markings.Length; lane++)
+            {
+                var mark = markings[lane];
                 var drawn = useCompact
-                    ? RoundaboutCompactMarking.Draw(graphics, drawnTurns, box, plan: true)
-                    : RoadMarkings.Draw(graphics, drawnTurns, box, RoadMarkingStyle.Roundabout, plan: true);
-                var head = useCompact ? RoundaboutCompactMarking.HeadSize(drawnTurns, box) : standardHead;
-                LaneMeasure.RecordRoundabout(entry.Index, lane, leg.Bearing, w, yieldAt - far, box, turns, drawnTurns,
-                    head, drawn, standardHead, useCompact);
-                markingHints.Add(entry, new RectangleF(-w * (lane + 1), far, w, yieldAt - far), turns);
+                    ? RoundaboutCompactMarking.Draw(graphics, mark.Turns, mark.Box, plan: true)
+                    : RoadMarkings.Draw(graphics, mark.Turns, mark.Box, RoadMarkingStyle.Roundabout, plan: true);
+                var head = useCompact ? RoundaboutCompactMarking.HeadSize(mark.Turns, mark.Box) : mark.StandardHead;
+                LaneMeasure.RecordRoundabout(entry.Index, lane, leg.Bearing, w, yieldAt - far, mark.Box,
+                    mark.Stored, mark.Turns, head, drawn, mark.StandardHead, approachReason);
+                markingHints.Add(entry, new RectangleF(-half - w * (lane + 1), far, w, yieldAt - far), mark.Stored);
             }
         }
         graphics.Restore(state);
