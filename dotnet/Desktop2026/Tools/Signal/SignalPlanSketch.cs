@@ -680,9 +680,9 @@ internal sealed class SignalPlanSketch : Control
         {
             var stopInset = join.HasValue ? 0 : Math.Max(2, arm.LaneWidth * 0.3f);
             var inset = stopInset + Math.Min(arm.LaneWidth * 0.25f, usableLength * 0.15f);
-            var end = -laneStart;
-            var far = end - usableLength;
-            var box = RoadMarkings.PlanBox(centre, far, end, arm.LaneWidth, inset);
+            var line = -laneStart;
+            var far = line - usableLength;
+            var box = RoadMarkings.PlanBox(centre, far, line, arm.LaneWidth, inset);
             var state = graphics.Save();
             using var transform = new Matrix(-arm.Outward.Y, arm.Outward.X, -arm.Outward.X, -arm.Outward.Y, arm.Center.X, arm.Center.Y);
             graphics.MultiplyTransform(transform);

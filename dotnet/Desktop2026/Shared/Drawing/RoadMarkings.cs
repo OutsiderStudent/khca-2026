@@ -98,8 +98,8 @@ internal static class RoadMarkings
         graphics.ScaleTransform(cm, cm);
         const float inset = 25.344845f;
         using var triangle = new GraphicsPath(FillMode.Alternate);
-        triangle.AddPolygon([new(-75, 0), new(75, 0), new(0, 450)]);
-        triangle.AddPolygon([new(-67.5f + inset, 45), new(67.5f - inset, 45), new(0, 450 - 6 * inset)]);
+        triangle.AddPolygon((PointF[]) [new(-75, 0), new(75, 0), new(0, 450)]);
+        triangle.AddPolygon((PointF[]) [new(-67.5f + inset, 45), new(67.5f - inset, 45), new(0, 450 - 6 * inset)]);
         graphics.FillPath(Brushes.White, triangle);
         graphics.Restore(state);
     }
