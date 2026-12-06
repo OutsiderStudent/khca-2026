@@ -4,8 +4,7 @@ using Khcm.Edition2026;
 namespace Khcm.Desktop;
 
 // Signalised intersection plan drawn from Shared/Drawing/RoadPlanGeometry.cs:
-// legs with inbound and receiving lanes, a centre line, lane lines, stop lines, the road-marking
-// images, right-turn channelisation with its island, entry deceleration lanes and exit acceleration lanes.
+// legs with inbound and receiving lanes, a centre line, lane lines, stop lines, vector markings, right-turn channelisation with its island, entry deceleration lanes and exit acceleration lanes.
 // Directions and markings are mapped explicitly in SignalDrawingMap. Clicking a lane selects that lane;
 // clicking a leg name or an empty part of a leg selects the approach. With a preview function it shows
 // the selected phase: green lanes may move, orange is a permissive left turn.
@@ -15,9 +14,7 @@ internal sealed class SignalPlanSketch : Control
     private static readonly Color SelectedRoad = Color.FromArgb(65, 82, 94);
     private static readonly Color EdgeStrip = Color.FromArgb(127, 142, 146);
     private static readonly Color Island = Color.FromArgb(162, 182, 158);
-    private static readonly Image?[] Markings = LoadMarkings();
-    // Painted part of each marking image: the images are 70×61 with margins, wider than a lane is long.
-    private static readonly RectangleF[] MarkingBounds = Markings.Select(Bounds).ToArray();
+    private readonly PlanMarkingHints markingHints = new();
 
     private readonly Func<Dictionary<SignalDirection, SignalTurn[]>> geometry;
     private readonly Func<SignalDirection, SignalTurn>? preview;
@@ -210,6 +207,7 @@ internal sealed class SignalPlanSketch : Control
         var graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        markingHints.Clear();
         legs = Layout();
         var caption = Caption ?? (LaneSelected is not null ? LaneAddRequested is not null
             ? "차로를 누르면 노면표시 선택 · + 차로 추가 · 오른쪽 클릭 차로 삭제" : "차로를 누르면 그 차로의 노면표시 입력으로 이동합니다." :
@@ -615,7 +613,7 @@ internal sealed class SignalPlanSketch : Control
         if (entering && !join.HasValue)
         {
             var stop = arm.Junction + Math.Max(2, arm.LaneWidth * 0.3f);
-            using var stopLine = new Pen(Color.WhiteSmoke, Math.Max(1.4f, arm.LaneWidth * 0.17f));
+            using var stopLine = new Pen(Color.WhiteSmoke, arm.LaneWidth * (45f / 350f));
             graphics.DrawLine(stopLine, arm.Map(-arm.InboundWidth - arm.LaneWidth, stop), arm.Map(-arm.InboundWidth, stop));
         }
         if (entering && preview?.Invoke(leg.Direction).HasFlag(SignalTurn.Right) == true && dedicatedRight?.Invoke(leg.Direction) == true)
@@ -623,21 +621,22 @@ internal sealed class SignalPlanSketch : Control
             using var green = new SolidBrush(Color.FromArgb(150, 19, 114, 86));
             graphics.FillPolygon(green, outline);
         }
-        if (usableLength < 7) return;
         if (entering)
         {
             var stopInset = join.HasValue ? 0 : Math.Max(2, arm.LaneWidth * 0.3f);
-            var inset = stopInset + Math.Min(arm.LaneWidth * 0.25f, usableLength * 0.15f);
-            var height = Math.Min(arm.LaneWidth * 1.95f, (usableLength - inset) * 0.88f);
-            if (height < 3) return;
-            var width = arm.LaneWidth * 0.87f;
+            var inset = stopInset + RoadMarkings.ApproachClearance(arm.LaneWidth);
+            var line = -laneStart;
+            var far = line - usableLength;
+            var box = RoadMarkings.PlanBox(centre, far, line, arm.LaneWidth, inset);
             var state = graphics.Save();
             using var transform = new Matrix(-arm.Outward.Y, arm.Outward.X, -arm.Outward.X, -arm.Outward.Y, arm.Center.X, arm.Center.Y);
             graphics.MultiplyTransform(transform);
-            DrawMarking(graphics, SignalTurn.Right, new RectangleF(centre - width / 2, -laneStart - inset - height, width, height));
+            if (!RoadMarkings.Draw(graphics, SignalTurn.Right, box, plan: true))
+                markingHints.Add(arm, new RectangleF(centre - arm.LaneWidth / 2, far, arm.LaneWidth, usableLength), SignalTurn.Right);
             graphics.Restore(state);
             return;
         }
+        if (usableLength < 7) return;
         using var arrow = new Pen(Color.WhiteSmoke, 1.15f) { EndCap = LineCap.ArrowAnchor };
         var start = arm.Map(centre, laneStart + usableLength * 0.24f);
         var end = arm.Map(centre, laneStart + usableLength * 0.85f);
@@ -734,19 +733,16 @@ internal sealed class SignalPlanSketch : Control
             graphics.DrawLine(bay, 0, bayEnd, 0, stop);
         }
         else graphics.DrawLine(centerline, 0, far, 0, stop);
-        using var stopLine = new Pen(Color.WhiteSmoke, Math.Max(1.4f, arm.LaneWidth * 0.17f));
-        graphics.DrawLine(stopLine, left, stop, 0, stop);
+        RoadMarkings.DrawStopLine(graphics, left, 0, stop, arm.LaneWidth);
         DrawExitLines(near - band);
         for (var lane = 0; lane < arm.LaneCount; lane++)
         {
             var laneLeft = -arm.LaneWidth * (lane + 1);
             if (lane < arm.LaneCount - 1) graphics.DrawLine(dashed, laneLeft, far, laneLeft, stop);
             var turns = leg.Lanes[lane];
-            var width = arm.LaneWidth * 0.87f;
-            var height = Math.Min((stop - far) * 0.58f, arm.LaneWidth * 1.95f);
-            var x = laneLeft + (arm.LaneWidth - width) / 2;
-            var y = stop - arm.LaneWidth * 0.4f - height;
-            DrawMarking(graphics, turns, new RectangleF(x, y, width, height));
+            var box = RoadMarkings.PlanBox(laneLeft + arm.LaneWidth / 2, far, stop, arm.LaneWidth, RoadMarkings.ApproachClearance(arm.LaneWidth));
+            if (!RoadMarkings.Draw(graphics, turns, box, plan: true))
+                markingHints.Add(arm, new RectangleF(laneLeft, far, arm.LaneWidth, stop - far), turns);
         }
         if (band > 0)
         {
@@ -793,66 +789,6 @@ internal sealed class SignalPlanSketch : Control
         graphics.DrawString(label, small, ink, box.X + 3, box.Y + 1);
     }
 
-    // A lane marking in a leg's local coordinates (traffic towards larger y): the marking image
-    // (Tools/Signal/RoadMarkings, drawn by tools/road-markings), or vector arrows for combinations without one. Shared with the roundabout plan.
-    // The image keeps its proportions (lengthened at most 1.5× like a painted marking) and sits centred in
-    // the lane at the stop-line end; squeezing it into the lane box made the side arrows run into each other.
-    internal static void DrawMarking(Graphics graphics, SignalTurn turns, RectangleF box)
-    {
-        if (SignalDrawingMap.MarkingCode(turns) is int code && code > 0 && Markings[code] is { } symbol)
-        {
-            var source = MarkingBounds[code];
-            const float lengthen = 1.5f;
-            var scale = Math.Min(box.Width / source.Width, box.Height / (source.Height * lengthen));
-            var width = source.Width * scale;
-            var height = source.Height * scale * lengthen;
-            var x = box.X + (box.Width - width) / 2;
-            var y = box.Bottom - height;
-            // Rotated half a turn: the image points up, traffic here runs towards larger y.
-            graphics.DrawImage(symbol, [new PointF(x + width, y + height), new PointF(x, y + height), new PointF(x + width, y)],
-                source, GraphicsUnit.Pixel);
-        }
-        else if (turns != SignalTurn.None)
-            DrawVectorMarking(graphics, turns, box);
-    }
-
-    private static RectangleF Bounds(Image? image)
-    {
-        if (image is not Bitmap bitmap) return RectangleF.Empty;
-        int left = bitmap.Width, top = bitmap.Height, right = -1, bottom = -1;
-        for (var y = 0; y < bitmap.Height; y++)
-            for (var x = 0; x < bitmap.Width; x++)
-            {
-                if (bitmap.GetPixel(x, y).A < 40) continue;
-                left = Math.Min(left, x); right = Math.Max(right, x);
-                top = Math.Min(top, y); bottom = Math.Max(bottom, y);
-            }
-        return right < 0 ? new RectangleF(0, 0, bitmap.Width, bitmap.Height) : RectangleF.FromLTRB(left, top, right + 1, bottom + 1);
-    }
-
-    // Movements the marking images do not cover (U-turn only, right with U-turn...). Local coordinates:
-    // the vehicle drives towards smaller y; its left is +x because the plan is mirrored for drawing.
-    private static void DrawVectorMarking(Graphics graphics, SignalTurn turns, RectangleF box)
-    {
-        // Arrow heads stay inside the lane: inset the box by the head size.
-        box = RectangleF.Inflate(box, -box.Width * 0.2f, -box.Height * 0.06f);
-        using var tip = new AdjustableArrowCap(2.4f, 2.6f);
-        using var pen = new Pen(Color.WhiteSmoke, Math.Max(1f, box.Width * 0.14f)) { CustomEndCap = tip };
-        // Traffic runs from the upstream end (small y) towards the stop line (large y).
-        var cx = box.X + box.Width / 2;
-        var start = new PointF(cx, box.Y);
-        var turn = box.Bottom - box.Height * 0.4f;
-        var after = box.Bottom - box.Height * 0.2f;
-        if (turns.HasFlag(SignalTurn.Through)) graphics.DrawLine(pen, start, new PointF(cx, box.Bottom));
-        if (turns.HasFlag(SignalTurn.Left)) graphics.DrawLines(pen, [start, new PointF(cx, turn), new PointF(box.Right, after)]);
-        if (turns.HasFlag(SignalTurn.Right)) graphics.DrawLines(pen, [start, new PointF(cx, turn), new PointF(box.X, after)]);
-        if (turns.HasFlag(SignalTurn.UTurn))
-        {
-            var back = box.Right - box.Width * 0.1f;
-            graphics.DrawLines(pen, [start, new PointF(cx, after), new PointF(back, after), new PointF(back, box.Y + box.Height * 0.45f)]);
-        }
-    }
-
     // 5·6-leg plans name their legs by compass direction too (user request 2026-11-30), with a number when two
     // older clock positions share a bearing.
     private string LegName(Leg leg)
@@ -896,6 +832,7 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        markingHints.Update(this, e.Location);
         Cursor = HitMajorAxis(e.Location) || AddTarget(e.Location) is not null || MinusTarget(e.Location) is not null || DiagonalTarget(e.Location) is not null ||
             (LaneSelected is not null || ApproachSelected is not null) && HitTest(e.Location) is not null ? Cursors.Hand : Cursors.Default;
     }
@@ -985,17 +922,9 @@ internal sealed class SignalPlanSketch : Control
         return menu;
     }
 
-    private static Image?[] LoadMarkings()
+    protected override void Dispose(bool disposing)
     {
-        var result = new Image?[13];
-        var assembly = typeof(SignalPlanSketch).Assembly;
-        for (var type = 3; type < result.Length; type++)
-        {
-            using var stream = assembly.GetManifestResourceStream($"RoadMarkings.arrow{type}.png");
-            if (stream is null) continue;
-            using var bitmap = new Bitmap(stream);
-            result[type] = new Bitmap(bitmap);
-        }
-        return result;
+        if (disposing) markingHints.Dispose();
+        base.Dispose(disposing);
     }
 }

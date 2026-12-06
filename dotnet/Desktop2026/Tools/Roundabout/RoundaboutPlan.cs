@@ -5,11 +5,12 @@ namespace Khcm.Desktop;
 
 // 회전교차로 plan in the style of the signal plan (Shared/Drawing/RoadPlanGeometry.cs):
 // asphalt legs with entry and exit lanes, lane lines, splitter islands, yield lines, the 2013 lane-marking
-// images (from each lane's permitted exits), the circulatory roadway with its lanes, the central island with
+// vectors (from each lane's permitted exits), the circulatory roadway with its lanes, the central island with
 // a truck apron (a traversable island for 소형) and right-turn bypass lanes with their islands. Traffic
 // circulates anticlockwise (right-hand traffic). Clicking a lane reports the lane; a leg or its name, the approach.
 internal sealed class RoundaboutPlan : Control
 {
+    private readonly PlanMarkingHints markingHints = new();
     private static readonly Color Asphalt = Color.FromArgb(52, 63, 72);
     private static readonly Color SelectedRoad = Color.FromArgb(65, 82, 94);
     private static readonly Color Island = Color.FromArgb(162, 182, 158);
@@ -95,7 +96,12 @@ internal sealed class RoundaboutPlan : Control
         var center = new PointF(ClientSize.Width / 2f, top + (ClientSize.Height - top) / 2f);
         var circulating = Math.Clamp(circulatingLanes(), 1, 2);
         var widest = rows.Select(leg => leg.EntryLanes + leg.ExitLanes + (leg.Bypass != RoundaboutBypass.None ? 1 : 0)).DefaultIfEmpty(2).Max();
-        var lane = Math.Min(side / 16f, side * 0.46f / (widest + 2 * circulating + 5));
+        var singleLaneFourLeg = rows.Length == 4 && circulating == 1 &&
+            rows.All(leg => leg.EntryLanes <= 1 && leg.ExitLanes <= 1);
+        var upToTwoLanes = rows.All(leg => leg.EntryLanes <= 2 && leg.ExitLanes <= 2);
+        // Give these approaches more of the available diagram width without widening the markings within a lane.
+        var laneWidthShare = upToTwoLanes ? .54f : .46f;
+        var lane = singleLaneFourLeg ? side / 16f : Math.Min(side / 16f, side * laneWidthShare / (widest + 2 * circulating + 5));
         var ring = mini() ? Math.Max(lane * (circulating + 1.6f), side * 0.12f) : Math.Max(lane * (circulating + 2.4f), side * 0.17f);
         // Legs must not overlap at the ring (many legs, wide legs): grow the ring to fit them.
         var perimeter = rows.Sum(leg => (leg.EntryLanes + leg.ExitLanes + 2.2f) * lane);
@@ -114,6 +120,7 @@ internal sealed class RoundaboutPlan : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
+        markingHints.Clear();
         var graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
@@ -238,13 +245,12 @@ internal sealed class RoundaboutPlan : Control
             var b = turn.OuterKerb[sample];
             return new PointF(a.X + (b.X - a.X) * fraction, a.Y + (b.Y - a.Y) * fraction);
         }
-        var lineWidth = Math.Max(1f, laneWidth * .095f);
-        using var line = new Pen(Color.White, lineWidth) { DashPattern = [2.5f, 1.7f] };
         var end = turn.InnerKerb.Length - 1;
-        graphics.DrawLine(line, Across(end - 5, .12f), Across(end - 5, .88f));
-        graphics.DrawLine(line, Across(end - 2, .12f), Across(end - 2, .88f));
-        using var triangle = new Pen(Color.White, lineWidth) { LineJoin = LineJoin.Round };
-        graphics.DrawPolygon(triangle, [Across(end - 8, .25f), Across(end - 8, .75f), Across(end - 13, .5f)]);
+        RoadMarkings.DrawYieldLine(graphics, Across(end - 3, 0), Across(end - 3, 1), laneWidth);
+        var baseCenter = Across(end - 8, .5f);
+        var upstream = Across(end - 13, .5f);
+        RoadMarkings.DrawYieldTriangle(graphics, baseCenter,
+            new PointF(upstream.X - baseCenter.X, upstream.Y - baseCenter.Y), laneWidth);
     }
 
     private void DrawMovement(Graphics graphics, (int Origin, int Destination, bool Bypass, double Volume) move,
@@ -321,7 +327,7 @@ internal sealed class RoundaboutPlan : Control
 
         // Splitter island between entry and exit, otherwise a centre line.
         using var centre = new Pen(Color.FromArgb(245, 192, 54), 1.35f);
-        var islandEnd = ring - w * 4.2f;
+        var islandEnd = Math.Max(far, ring - w * 4.2f);
         if (leg.Splitter && leg.EntryLanes > 0 && leg.ExitLanes > 0)
         {
             using var islandFill = new SolidBrush(Island);
@@ -337,24 +343,30 @@ internal sealed class RoundaboutPlan : Control
 
         if (leg.EntryLanes > 0)
         {
-            // Yield line (양보선): a dashed double line across the entry.
-            using var yield = new Pen(Color.WhiteSmoke, Math.Max(1.1f, w * 0.1f)) { DashStyle = DashStyle.Dash, DashPattern = [2, 1.5f] };
-            graphics.DrawLine(yield, -half, yieldAt, left, yieldAt);
-            graphics.DrawLine(yield, -half, yieldAt - w * 0.22f, left, yieldAt - w * 0.22f);
-            for (var lane = 0; lane < leg.EntryLanes; lane++)
+            RoadMarkings.DrawYieldLine(graphics, new PointF(left, yieldAt), new PointF(-half, yieldAt), w);
+            var markings = Enumerable.Range(0, leg.EntryLanes).Select(lane =>
             {
-                var turns = lane < leg.Lanes.Count ? Turns(entry.Index, leg.Lanes[lane]) : SignalTurn.None;
-                var width = w * 0.87f;
-                var height = Math.Min((yieldAt - far) * 0.45f, w * 1.95f);
-                var x = -half - w * (lane + 1) + (w - width) / 2;
-                // Clear of the yield line and the splitter island's nose.
-                var y = yieldAt - w * 1.3f - height;
-                var box = new RectangleF(x, y, width, height);
-                var drawnTurns = DiagramMarking(turns);
-                if (drawnTurns == SignalTurn.UTurn)
-                    SignalPlanSketch.DrawMarking(graphics, drawnTurns, box);
-                else
-                    RoundaboutCompactMarking.Draw(graphics, drawnTurns, box, plan: true);
+                var stored = lane < leg.Lanes.Count ? Turns(entry.Index, leg.Lanes[lane]) : SignalTurn.None;
+                var turns = DiagramMarking(stored);
+                var box = RoadMarkings.PlanBox(-half - w * (lane + .5f), far, yieldAt, w, RoadMarkings.ApproachClearance(w));
+                return (Stored: stored, Turns: turns, Box: box,
+                    StandardHead: RoadMarkings.MeasureHead(turns, box, RoadMarkingStyle.Roundabout));
+            }).ToArray();
+            var approachReason = markings.Any(mark => mark.Turns != SignalTurn.None && !float.IsFinite(mark.StandardHead))
+                ? "no_fit"
+                : markings.Any(mark => mark.Turns != SignalTurn.None && mark.StandardHead < RoadMarkings.MinimumPlanHead)
+                    ? "standard_too_small" : "none";
+            var useCompact = approachReason != "none";
+            for (var lane = 0; lane < markings.Length; lane++)
+            {
+                var mark = markings[lane];
+                var drawn = useCompact
+                    ? RoundaboutCompactMarking.Draw(graphics, mark.Turns, mark.Box, plan: true)
+                    : RoadMarkings.Draw(graphics, mark.Turns, mark.Box, RoadMarkingStyle.Roundabout, plan: true);
+                var head = useCompact ? RoundaboutCompactMarking.HeadSize(mark.Turns, mark.Box) : mark.StandardHead;
+                LaneMeasure.RecordRoundabout(entry.Index, lane, leg.Bearing, w, yieldAt - far, mark.Box,
+                    mark.Stored, mark.Turns, head, drawn, mark.StandardHead, approachReason);
+                markingHints.Add(entry, new RectangleF(-half - w * (lane + 1), far, w, yieldAt - far), mark.Stored);
             }
         }
         graphics.Restore(state);
@@ -489,6 +501,7 @@ internal sealed class RoundaboutPlan : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        markingHints.Update(this, e.Location);
         Cursor = HitTest(e.Location) is not null || StepperAt(e.Location) is not null ||
             AddButtons().Any(button => button.Bounds.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
     }
@@ -564,4 +577,9 @@ internal sealed class RoundaboutPlan : Control
         Invalidate();
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) markingHints.Dispose();
+        base.Dispose(disposing);
+    }
 }

@@ -18,6 +18,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly int count;
     private readonly bool batch;
     private readonly int columns;
+    private readonly RoadMarkingStyle style;
     private readonly SignalTurn[] choices;
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
@@ -31,13 +32,15 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     internal int Lane { get; private set; }
 
     internal LaneMarkingDialog(string approach, int count, int start, bool batch, SignalTurn[] choices,
-        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, string? instructions = null, int columns = 5)
+        Func<int, SignalTurn> current, Action<int, SignalTurn> apply, string? instructions = null, int columns = 5,
+        RoadMarkingStyle style = RoadMarkingStyle.General)
         : base(batch ? "노면표시 일괄 수정" : "차로 노면표시")
     {
         this.approach = approach;
         this.count = count;
         this.batch = batch;
         this.columns = columns;
+        this.style = style;
         this.choices = [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None];
         this.instructions = instructions;
         this.current = current;
@@ -65,7 +68,13 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         bold = new Font(Font, FontStyle.Bold);
         heading.Font = bold;
         FitToCards();
-        FocusCurrent();
+        if (style == RoadMarkingStyle.General) FocusCurrent();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        if (style == RoadMarkingStyle.Roundabout) FocusCurrent();
     }
 
     private void FitToCards()
@@ -122,7 +131,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             tiles.SuspendLayout();
             for (var i = 0; i < choices.Length; i++)
             {
-                var tile = new Tile(choices[i], choices[i] == SignalTurn.None ? 0 : i + 1);
+                var tile = new Tile(choices[i], style, choices[i] == SignalTurn.None ? 0 : i + 1);
                 tile.Click += (_, _) => Pick(tile.Turns);
                 tiles.Controls.Add(tile);
                 if ((i + 1) % columns == 0 || i + 1 == choices.Length)
@@ -140,11 +149,13 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             2 => "\n숫자 키 1로 선택하고 0으로 초기화할 수 있습니다.",
             _ => $"\n숫자 키 1~{choices.Length - 1}로 선택하고 0으로 초기화할 수 있습니다.",
         };
-        progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
-            $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {Name(current(i))}")) +
-            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") +
-            (instructions is null ? "" : $"\n{instructions}") + shortcuts;
         var now = current(Lane);
+        var custom = style == RoadMarkingStyle.Roundabout && !choices.Contains(now)
+            ? $"\n현재: {CurrentName(now)} (직접 지정)" : "";
+        progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
+            $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {CurrentName(current(i))}")) +
+            custom + (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") +
+            (instructions is null ? "" : $"\n{instructions}") + shortcuts;
         foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns != SignalTurn.None && tile.Turns == now;
         previous.Enabled = Lane > 0;
         next.Enabled = Lane < count - 1;
@@ -158,8 +169,17 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private void FocusCurrent()
     {
         var available = tiles.Controls.Cast<Tile>();
-        (available.FirstOrDefault(tile => tile.Selected) ?? available.FirstOrDefault())?.Focus();
+        var selected = available.FirstOrDefault(tile => tile.Selected);
+        if (selected is null && style == RoadMarkingStyle.Roundabout && !choices.Contains(current(Lane)))
+        {
+            if (CancelButton is Control close) ActiveControl = close;
+            return;
+        }
+        (selected ?? available.FirstOrDefault())?.Focus();
     }
+
+    private string CurrentName(SignalTurn turns) => style == RoadMarkingStyle.Roundabout && turns != SignalTurn.None
+        ? RoadMarkings.Directions(turns) : Name(turns);
 
     private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
 
@@ -173,6 +193,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     {
         private bool selected, hovered;
         private readonly int number;
+        private readonly RoadMarkingStyle style;
 
         internal SignalTurn Turns { get; }
         private string Caption => Turns == SignalTurn.None ? "초기화" : Name(Turns);
@@ -183,10 +204,11 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             set { selected = value; Invalidate(); }
         }
 
-        internal Tile(SignalTurn turns, int number)
+        internal Tile(SignalTurn turns, RoadMarkingStyle style, int number)
         {
             Turns = turns;
             this.number = number;
+            this.style = style;
             Size = new Size(96, 112);
             Margin = new Padding(0, 0, 8, 8);
             TabStop = true;
@@ -240,7 +262,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
                 var state = graphics.Save();
                 graphics.TranslateTransform(road.X + road.Width / 2, road.Y + road.Height / 2);
                 graphics.RotateTransform(180);
-                SignalPlanSketch.DrawMarking(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8));
+                RoadMarkings.Draw(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8), style);
                 graphics.Restore(state);
             }
             TextRenderer.DrawText(graphics, $"{number % 10}  {Caption}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
