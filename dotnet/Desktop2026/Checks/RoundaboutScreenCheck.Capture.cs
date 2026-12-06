@@ -268,11 +268,13 @@ internal static partial class RoundaboutScreenCheck
                     Application.DoEvents();
                     require(toggle.Parent?.Parent == strip && Math.Abs(toggle.Top - type.Top) < toggle.Height,
                         "우회로 토글과 형식 선택이 같은 줄");
-                    require(strip.Parent is Panel viewport && viewport.ClientSize.Width >= strip.Width &&
-                        !viewport.HorizontalScroll.Visible && toggle.Parent!.Right <= strip.Width &&
-                        type.Right <= toggle.Parent.ClientSize.Width,
-                        $"{size.Width}px 차로 구성 가로 스크롤 없음·양보형 선택 전체 표시");
                     Capture("06-bypass-yield");
+                    var viewport = (Panel)strip.Parent!;
+                    var editor = toggle.Parent!;
+                    require(viewport.ClientSize.Width >= strip.Width && !viewport.HorizontalScroll.Visible &&
+                        editor.Right <= strip.Width && type.Right <= editor.ClientSize.Width,
+                        $"{size.Width}px 차로 구성 가로 스크롤 없음·양보형 선택 전체 표시 · " +
+                        $"보기 {viewport.ClientSize.Width}, 카드 {strip.Width}, 편집기 {editor.Right}, 선택 {type.Right}/{editor.ClientSize.Width}");
                     type.SelectedIndex = 1;
                     Fire(type, "OnSelectionChangeCommitted", EventArgs.Empty);
                     Capture("07-bypass-free");

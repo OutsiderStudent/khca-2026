@@ -164,7 +164,7 @@ internal sealed class LaneRoadStrip : Control
     private void FitSize()
     {
         var minimumWidth = bypassEditor is null ? 55 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 16
-            : Math.Max(192, 44 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 24);
+            : 0;
         MinimumSize = new Size(DesktopTheme.Px(this, minimumWidth), 0);
         var height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0) + ExtraInputHeight;
         if (Height != height) Height = height;
@@ -190,7 +190,7 @@ internal sealed class LaneRoadStrip : Control
             var x = BypassBelow ? DesktopTheme.Px(this, 8) :
                 (int)Math.Ceiling(Road.Right) + DesktopTheme.Px(this, 8);
             var y = BypassBelow ? Height - InputRowHeight : RowTop(HasQueueInput ? 1 : 0);
-            bypass.SetBounds(x, y, DesktopTheme.Px(this, 176), InputRowHeight);
+            bypass.SetBounds(x, y, Math.Max(0, Math.Min(DesktopTheme.Px(this, 176), Width - x)), InputRowHeight);
         }
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
