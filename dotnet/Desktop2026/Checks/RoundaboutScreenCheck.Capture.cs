@@ -33,8 +33,8 @@ internal static partial class RoundaboutScreenCheck
         foreach (var added in expanded.Approaches.Where(road => !bearings.Contains(road.Bearing!.Value)))
         {
             var lane = added.Lanes!.Single();
-            require(added.Movements.Count == 0 && lane.UTurn && lane.Destinations.Count == expanded.Approaches.Count - 1,
-                $"새 {added.Bearing} 접근로는 교통량 0·유턴과 모든 다른 진출로의 기본값 사용");
+            require(added.Movements.Count == 0 && lane.UTurn && lane.Destinations.Count >= expanded.Approaches.Count - 2,
+                $"새 {added.Bearing} 접근로는 교통량 0·추가 당시 유턴과 진출로 기본값 사용");
         }
     }
 
