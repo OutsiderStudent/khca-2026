@@ -22,6 +22,7 @@ internal static class Glyphs
         ["export"] = p => { Poly(p, false, 4, 11, 4, 20, 20, 20, 20, 11); Line(p, 12, 3, 12, 14); Poly(p, false, 8, 7, 12, 3, 16, 7); },
         ["table"] = p => { Poly(p, true, 3, 5, 21, 5, 21, 19, 3, 19); Line(p, 3, 10, 21, 10); Line(p, 3, 14.5f, 21, 14.5f); Line(p, 9, 5, 9, 19); },
         ["compare"] = p => { Line(p, 4, 8, 19, 8); Poly(p, false, 16, 5, 19, 8, 16, 11); Line(p, 20, 16, 5, 16); Poly(p, false, 8, 13, 5, 16, 8, 19); },
+        ["more"] = p => { Dot(p, 5, 12, 1); Dot(p, 12, 12, 1); Dot(p, 19, 12, 1); },
         ["tune"] = p => { Line(p, 4, 6, 20, 6); Line(p, 4, 12, 20, 12); Line(p, 4, 18, 20, 18); Dot(p, 9, 6, 2); Dot(p, 15, 12, 2); Dot(p, 7, 18, 2); },
         ["refresh"] = p => { p.StartFigure(); p.AddArc(4, 4, 16, 16, 300, 270); Poly(p, false, 20, 4, 20, 9, 15, 9); },
         // Analyses

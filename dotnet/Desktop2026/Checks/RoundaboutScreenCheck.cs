@@ -66,9 +66,10 @@ internal static partial class RoundaboutScreenCheck
                     var toolbar = workspace.SnapshotToolbar()!;
                     var reportCommand = workspace.SnapshotCommand("분석지 내보내기")!;
                     var batchCommand = workspace.SnapshotCommand("일괄 분석")!;
-                    Require(reportCommand.Placement == ToolStripItemPlacement.Main && batchCommand.Placement == ToolStripItemPlacement.Main &&
+                    Require(reportCommand.Placement == ToolStripItemPlacement.Main &&
+                        workspace.SnapshotCommand("분석 실행")?.Placement == ToolStripItemPlacement.Main &&
                         toolbar.Items.IndexOf(reportCommand) < toolbar.Items.IndexOf(batchCommand),
-                        $"{width}px 분석지 내보내기와 일괄 분석 표시 및 순서");
+                        $"{width}px 분석지 내보내기와 분석 실행 표시 및 일괄 분석 명령 순서");
                     tabs.SelectedIndex = 0;
                     var sketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
                     var surveyDate = DesktopTheme.Descendants(junction).OfType<SurveyDateEditor>().Single();
