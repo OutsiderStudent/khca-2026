@@ -9,9 +9,17 @@ internal static class LaneMeasure
     private static string? active;
     private static readonly Dictionary<int, string> rows = new();
 
+    private static readonly Dictionary<int, List<float>> heads = new();
+    internal static void RecordHead(int index, float head)
+    {
+        if (active is not null && float.IsFinite(head) && heads.TryGetValue(index, out var list))
+            list.Add(head);
+    }
+
     internal static void Record(int index, int count, float width, float length, float markingWidth, float markingHeight, float clearance)
     {
         if (active is null || count == 0) return;
+        heads[index] = [];
         rows[index] = FormattableString.Invariant($"{active},{index},{count},{width:F3},{length:F3},{markingWidth:F3},{markingHeight:F3},{clearance:F3},{length-clearance:F3}");
     }
 
@@ -27,7 +35,7 @@ internal static class LaneMeasure
             try
             {
                 workspace.Bounds = new Rectangle(Screen.FromControl(workspace).WorkingArea.Location, new Size(1280, 800));
-                var csv = new StringBuilder("tool,approach_index,entry_lanes,lane_width_px,line_to_end_px,current_marking_width_px,current_marking_height_px,current_clearance_px,usable_to_edge_px\n");
+                var csv = new StringBuilder("tool,approach_index,entry_lanes,lane_width_px,line_to_end_px,current_marking_width_px,current_marking_height_px,current_clearance_px,usable_to_edge_px,head_min_px,head_max_px,omitted\n");
                 foreach (var (_, name, open) in workspace.SnapshotTargets().Where(t => t.Name is nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow)))
                 {
                     open();
@@ -61,7 +69,12 @@ internal static class LaneMeasure
                     if (workspace.DeviceDpi != 96 || bounds.Size != new Size(1280, 800) || !Screen.FromControl(workspace).Bounds.Contains(bounds) ||
                         rows.Count != 4)
                         throw new InvalidOperationException($"{name} {bounds}, DPI {workspace.DeviceDpi}, {rows.Count} approaches, {string.Join(", ", plans.Select(p => $"{p.GetType().Name} {p.Visible} {p.Size}"))}");
-                    foreach (var row in rows.OrderBy(r => r.Key)) csv.AppendLine(row.Value);
+                    foreach (var row in rows.OrderBy(r => r.Key))
+                    {
+                        var sizes = heads[row.Key];
+                        if (sizes.Count == 0) throw new InvalidOperationException($"No heads measured for {name}, {row.Key}");
+                        csv.AppendLine(row.Value + FormattableString.Invariant($",{sizes.Min():F3},{sizes.Max():F3},{sizes.Count(x => x < 3)}"));
+                    }
                     Image(workspace, Path.Combine(output, name + ".png"));
                     active = null;
                 }

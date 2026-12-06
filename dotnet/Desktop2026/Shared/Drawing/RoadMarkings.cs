@@ -31,6 +31,9 @@ internal static class RoadMarkings
             }));
     }
 
+    // The overview uses a nominal 3.5 m lane. Place the nearest tip 2.5 m before the line.
+    internal static float ApproachClearance(float laneWidth) => laneWidth * (250f / NominalLaneWidthCm);
+
     internal static RectangleF PlanBox(float center, float upstreamEnd, float line, float laneWidth, float clearance)
     {
         var width = laneWidth * .8f;
@@ -60,6 +63,12 @@ internal static class RoadMarkings
         graphics.FillPath(Brushes.White, path);
         graphics.Restore(state);
         return true;
+    }
+
+    internal static float MeasureHead(SignalTurn turns, RectangleF box, RoadMarkingStyle style)
+    {
+        if (!Shapes.Value[style.ToString()].TryGetValue(turns, out var shape)) return float.PositiveInfinity;
+        return shape.HeadShortSide * Math.Min(box.Width / shape.Bounds.Width, box.Height / shape.Bounds.Height);
     }
 
     internal static void DrawStopLine(Graphics graphics, float left, float right, float at, float laneWidth)
