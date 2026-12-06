@@ -46,8 +46,11 @@ internal static class RoadMarkings
     internal static bool Draw(Graphics graphics, SignalTurn turns, RectangleF box,
         RoadMarkingStyle style = RoadMarkingStyle.General, bool plan = false)
     {
-        if (style == RoadMarkingStyle.Roundabout && turns == SignalTurn.Through && !plan)
-            return RoundaboutCompactMarking.Draw(graphics, turns, box);
+        if (style == RoadMarkingStyle.Roundabout && !plan)
+        {
+            if (turns == SignalTurn.Through) return RoundaboutCompactMarking.Draw(graphics, turns, box);
+            if (turns == (SignalTurn.Through | SignalTurn.UTurn)) style = RoadMarkingStyle.General;
+        }
         if (turns == SignalTurn.None || box.Width <= 0 || box.Height <= 0) return false;
         if (!Shapes.Value[style.ToString()].TryGetValue(turns, out var shape)) return false;
         var b = shape.Bounds;

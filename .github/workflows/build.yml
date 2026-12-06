@@ -195,3 +195,24 @@ jobs:
 
       - name: 수치·파일 왕복 검증
         run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
+
+      - name: 툴바 넘침 검증과 Windows 직접 캡처
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/toolbar-overflow'
+          $process = Start-Process -FilePath $app -ArgumentList '--ui-snapshot', "`"$out`"", 'toolbar-overflow' -PassThru
+          if (-not $process.WaitForExit(60000)) {
+            $process.Kill()
+            throw '툴바 넘침 화면 검증이 1분 안에 끝나지 않았습니다.'
+          }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 툴바 넘침 검증 로그와 화면
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolbar-overflow
+          path: artifacts/toolbar-overflow
+          if-no-files-found: ignore

@@ -59,7 +59,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly TabPage resultPage = new("분석 결과");
     private readonly ToolStripStatusLabel status = new();
     private readonly IntersectionPlan plan;
-    private readonly ToolStripButton export = new("결과 CSV") { Enabled = false, Overflow = ToolStripItemOverflow.Never };
+    private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly AnalysisWindows? windows;
     private bool loading, dirty, formattingHours;
     private string? exactHoursText;
@@ -168,7 +168,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         var batch = Command("일괄 분석", RunBatch);
-        batch.Overflow = ToolStripItemOverflow.Never;
         batch.ToolTipText = "폴더 안의 비신호교차로 파일을 모두 분석합니다.";
         toolbar.Items.AddRange([Command("새 분석", () => NewProject()), Command("파일 열기", () => Open()),
             Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
