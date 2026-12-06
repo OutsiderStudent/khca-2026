@@ -1,26 +1,21 @@
 using System.Reflection;
-using Khcm.Edition2026;
 using System.Text;
+using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
 internal static class LaneMeasure
 {
     private static string? active;
-    private static readonly Dictionary<int, string> rows = new();
+    private static readonly Dictionary<(int Approach, int Lane), string> rows = new();
 
-    private static readonly Dictionary<int, List<float>> heads = new();
-    internal static void RecordHead(int index, float head)
+    internal static void RecordRoundabout(int approach, int lane, RoundaboutBearing? bearing, float width,
+        float reach, RectangleF box, SignalTurn stored, SignalTurn displayed, float head, bool drawn)
     {
-        if (active is not null && float.IsFinite(head) && heads.TryGetValue(index, out var list))
-            list.Add(head);
-    }
-
-    internal static void Record(int index, int count, float width, float length, float markingWidth, float markingHeight, float clearance)
-    {
-        if (active is null || count == 0) return;
-        heads[index] = [];
-        rows[index] = FormattableString.Invariant($"{active},{index},{count},{width:F3},{length:F3},{markingWidth:F3},{markingHeight:F3},{clearance:F3},{length-clearance:F3}");
+        if (active is null) return;
+        var status = drawn ? "drawn" : head > 0 ? "head_below_3px" : stored == SignalTurn.None ? "no_marking" : "no_space";
+        rows[(approach, lane)] = FormattableString.Invariant(
+            $"{active},{approach + 1},{bearing},{lane + 1},{RoadMarkings.Directions(stored)},{RoadMarkings.Directions(displayed)},{width:F3},{reach:F3},{box.Width:F3},{box.Height:F3},{head:F3},{status}");
     }
 
     internal static void Run(string output)
@@ -34,91 +29,52 @@ internal static class LaneMeasure
         {
             try
             {
-                workspace.Bounds = new Rectangle(Screen.FromControl(workspace).WorkingArea.Location, new Size(1280, 800));
-                var csv = new StringBuilder("tool,approach_index,entry_lanes,lane_width_px,line_to_end_px,current_marking_width_px,current_marking_height_px,current_clearance_px,usable_to_edge_px,head_min_px,head_max_px,omitted\n");
-                foreach (var (_, name, open) in workspace.SnapshotTargets().Where(t => t.Name is nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow)))
+                var area = Screen.FromControl(workspace).WorkingArea;
+                workspace.WindowState = FormWindowState.Normal;
+                workspace.Bounds = new Rectangle(area.Location, new Size(1280, 800));
+                if (workspace.DeviceDpi != 96 || !area.Contains(workspace.Bounds))
+                    throw new InvalidOperationException($"Unexpected desktop {area}, DPI {workspace.DeviceDpi}, window {workspace.Bounds}");
+                var csv = new StringBuilder("case,approach,lane_bearing,lane,stored_turns,drawn_turns,lane_width_px,line_to_end_px,marking_box_width_px,marking_box_height_px,min_head_px,status\n");
+                var six = new RoundaboutInput
                 {
-                    open();
-                    await Task.Delay(160);
-                    if (name == nameof(SignalWindow))
+                    Name = "6지 회전교차로 합성 검증", Form = RoundaboutForm.TwoLanes, Diameter = 45,
+                    Approaches = Enumerable.Range(0, 6).Select(i => new RoundaboutApproach(
+                        $"접근로 {i + 1}", 2, 2, 0, i == 0 ? RoundaboutBypass.Yield : RoundaboutBypass.None,
+                        i == 0 ? [new(3, 90, 10), new(5, 55, 5), new(5, 20, 5, true)] :
+                            [new((i + 3) % 6, 90, 10), new((i + 5) % 6, 55, 5)])).ToArray(),
+                };
+                foreach (var (name, input, expected) in new (string, RoundaboutInput?, int)[]
+                    { ("new", null, 4), ("example-1", RoundaboutExamples.Load(1), 4), ("example-2", RoundaboutExamples.Load(2), 8), ("six-leg", six, 12) })
+                {
+                    string? file = null;
+                    if (input is not null)
                     {
-                        var tabs = DesktopTheme.Descendants(workspace.ActiveAnalysis!).OfType<TabControl>()
-                            .First(t => t.TabPages.Cast<TabPage>().Any(p => p.Text == "접근로·차로"));
-                        var page = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "접근로·차로");
-                        tabs.SelectedTab = page;
-                        await Task.Delay(100);
-                        Image(workspace, Path.Combine(output, "SignalWindow-blank.png"));
-                        typeof(SignalWindow).GetMethod("LoadInput", BindingFlags.Instance | BindingFlags.NonPublic)!
-                            .Invoke(workspace.ActiveAnalysis, [SignalExamples.FourLegBlank(lanes: true), null]);
-                        tabs.SelectedTab = page;
+                        file = Path.Combine(output, name + ".khcm26");
+                        RoundaboutFiles.Write(file, input with { SurveyDate = new DateOnly(2026, 12, 5), SurveyTime = new TimeOnly(9, 15) });
                     }
+                    windows.ShowRoundabout(file);
+                    await Task.Delay(180);
+                    var junction = (RoundaboutWindow)workspace.ActiveAnalysis!;
+                    var plan = DesktopTheme.Descendants(junction).OfType<RoundaboutPlan>().Single(p => p.Visible);
                     active = name;
                     rows.Clear();
                     workspace.Activate();
                     workspace.Refresh();
+                    plan.Refresh();
                     Application.DoEvents();
-                    await Task.Delay(140);
-                    var plans = DesktopTheme.Descendants(workspace.ActiveAnalysis!).Where(c => c is SignalPlanSketch or RoundaboutPlan).ToArray();
-                    foreach (var plan in plans.Where(p => p.Visible && p.Width > 0 && p.Height > 0))
-                    {
-                        plan.Refresh();
-                        using var measured = new Bitmap(plan.Width, plan.Height);
-                        plan.DrawToBitmap(measured, plan.ClientRectangle);
-                    }
-                    var bounds = workspace.Bounds;
-                    if (workspace.DeviceDpi != 96 || bounds.Size != new Size(1280, 800) || !Screen.FromControl(workspace).Bounds.Contains(bounds) ||
-                        rows.Count != 4)
-                        throw new InvalidOperationException($"{name} {bounds}, DPI {workspace.DeviceDpi}, {rows.Count} approaches, {string.Join(", ", plans.Select(p => $"{p.GetType().Name} {p.Visible} {p.Size}"))}");
-                    foreach (var row in rows.OrderBy(r => r.Key))
-                    {
-                        var sizes = heads[row.Key];
-                        if (sizes.Count == 0) throw new InvalidOperationException($"No heads measured for {name}, {row.Key}");
-                        csv.AppendLine(row.Value + FormattableString.Invariant($",{sizes.Min():F3},{sizes.Max():F3},{sizes.Count(x => x < 3)}"));
-                    }
-                    Image(workspace, Path.Combine(output, name + ".png"));
+                    if (rows.Count != expected)
+                        throw new InvalidOperationException($"{name}: expected {expected} entry lanes, measured {rows.Count}");
+                    foreach (var row in rows.OrderBy(x => x.Key))
+                        csv.AppendLine(row.Value);
+                    if (name == "new" && rows.Values.Any(row => !row.Contains(",좌·직·우·유턴,좌·직·우,") || !row.EndsWith(",drawn")))
+                        throw new InvalidOperationException("A default lane did not draw its three ordinary directions.");
                     active = null;
-                    if (name == nameof(RoundaboutWindow))
-                    {
-                        var round = plans.OfType<RoundaboutPlan>().Single(p => p.Visible);
-                        var arms = (Array)typeof(RoundaboutPlan).GetField("arms", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(round)!;
-                        var armTuple = arms.GetValue(0)!;
-                        var arm = (RoadArm)armTuple.GetType().GetField("Item1")!.GetValue(armTuple)!;
-                        var local = Point.Round(arm.Map(-arm.LaneWidth / 2, (arm.End + arm.Junction) / 2));
-                        Cursor.Position = round.PointToScreen(local);
-                        await Task.Delay(800);
-                        var hints = typeof(RoundaboutPlan).GetField("markingHints", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(round)!;
-                        var tip = (ToolTip)hints.GetType().GetField("tip", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(hints)!;
-                        if (tip.GetToolTip(round) != "좌·직·우·유턴")
-                            throw new InvalidOperationException("Omitted roundabout lane must retain the complete direction tooltip.");
-                        using var photo = new Bitmap(1280, 800);
-                        using var painter = Graphics.FromImage(photo);
-                        painter.CopyFromScreen(workspace.Bounds.Location, Point.Empty, workspace.Bounds.Size);
-                        photo.Save(Path.Combine(output, "RoundaboutWindow-omitted-tooltip.png"));
-                    }
+                    Cursor.Position = workspace.PointToScreen(new Point(5, 5));
+                    Image(workspace, Path.Combine(output, name + ".png"));
+                    if (name == "new")
+                        await CheckDefaultPicker(workspace, junction, plan, output);
                 }
                 File.WriteAllText(Path.Combine(output, "lane-measurements.csv"), csv.ToString());
-                foreach (var (style, label) in new[] { (RoadMarkingStyle.General, "general"), (RoadMarkingStyle.Roundabout, "roundabout") })
-                {
-                    var target = style == RoadMarkingStyle.General ? nameof(SignalWindow) : nameof(RoundaboutWindow);
-                    var current = workspace.SnapshotTargets().Single(t => t.Name == target);
-                    current.Open();
-                    await Task.Delay(120);
-                    using var picker = new LaneMarkingDialog("SB", 1, 0, false,
-                        [SignalTurn.UTurn, ..LaneMarkingDialog.StandardChoices],
-                        _ => SignalTurn.Left | SignalTurn.Through, (_, _) => { }, style: style);
-                    using var trigger = new System.Windows.Forms.Timer { Interval = 250 };
-                    trigger.Tick += (_, _) =>
-                    {
-                        trigger.Stop();
-                        using var image = new Bitmap(1280, 800);
-                        using var painter = Graphics.FromImage(image);
-                        painter.CopyFromScreen(workspace.Bounds.Location, Point.Empty, workspace.Bounds.Size);
-                        image.Save(Path.Combine(output, $"picker-{label}.png"));
-                        picker.Close();
-                    };
-                    trigger.Start();
-                    picker.ShowDialog(workspace);
-                }
                 Environment.Exit(0);
             }
             catch (Exception error)
@@ -129,12 +85,62 @@ internal static class LaneMeasure
         };
         Application.Run(windows);
     }
+
+    private static async Task CheckDefaultPicker(WorkspaceWindow workspace, RoundaboutWindow junction, RoundaboutPlan plan, string output)
+    {
+        const BindingFlags privateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
+        var arms = (Array)typeof(RoundaboutPlan).GetField("arms", privateInstance)!.GetValue(plan)!;
+        var armTuple = arms.GetValue(0)!;
+        var arm = (RoadArm)armTuple.GetType().GetField("Item1")!.GetValue(armTuple)!;
+        var local = Point.Round(arm.Map(-arm.LaneWidth / 2, (arm.End + arm.Junction) / 2));
+        Cursor.Position = plan.PointToScreen(local);
+        await Task.Delay(780);
+        var hints = typeof(RoundaboutPlan).GetField("markingHints", privateInstance)!.GetValue(plan)!;
+        var tip = (ToolTip)hints.GetType().GetField("tip", privateInstance)!.GetValue(hints)!;
+        if (tip.GetToolTip(plan) != "좌·직·우·유턴")
+            throw new InvalidOperationException("Displayed roundabout lane must retain the complete direction tooltip.");
+        Image(workspace, Path.Combine(output, "new-tooltip.png"));
+
+        void CheckPicker(string file, string summary, int selectedCount, SignalTurn? pick)
+        {
+            Cursor.Position = workspace.PointToScreen(new Point(5, 5));
+            using var timer = new System.Windows.Forms.Timer { Interval = 240 };
+            Exception? failure = null;
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                var dialog = Application.OpenForms.OfType<LaneMarkingDialog>().SingleOrDefault();
+                if (dialog is null)
+                {
+                    failure = new InvalidOperationException("The actual lane picker did not open.");
+                    return;
+                }
+                try
+                {
+                    var controls = DesktopTheme.Descendants(dialog).ToArray();
+                    var choices = controls.Where(c => c.GetType().Name == "Tile").ToArray();
+                    var selected = choices.Count(card => (bool)card.GetType().GetProperty("Selected", privateInstance)!.GetValue(card)!);
+                    if (choices.Length != 10 || selected != selectedCount ||
+                        !controls.OfType<Label>().Any(label => label.Text.Contains(summary, StringComparison.Ordinal)))
+                        throw new InvalidOperationException($"Picker {file}: {choices.Length} cards, {selected} selected, expected {summary}");
+                    Image(workspace, Path.Combine(output, file));
+                    if (pick is SignalTurn turns) dialog.Pick(turns);
+                }
+                catch (Exception error) { failure = error; }
+                finally { dialog.Close(); }
+            };
+            timer.Start();
+            typeof(RoundaboutWindow).GetMethod("OpenLaneMarking", privateInstance)!.Invoke(junction, [0, 0]);
+            if (failure is not null) throw failure;
+        }
+        CheckPicker("picker-roundabout.png", "현재: 좌·직·우·유턴 (직접 지정)", 0, SignalTurn.Left | SignalTurn.UTurn);
+        CheckPicker("picker-selected-roundabout.png", "1차로 좌·유턴", 1, SignalTurn.UTurn);
+        CheckPicker("picker-uturn-roundabout.png", "1차로 유턴", 1, null);
+    }
+
     private static void Image(WorkspaceWindow workspace, string file)
     {
-        workspace.Activate();
-        workspace.Refresh();
-        Application.DoEvents();
-        using var image = new Bitmap(1280, 800);
+        using var image = new Bitmap(workspace.Width, workspace.Height);
         using var painter = Graphics.FromImage(image);
         painter.CopyFromScreen(workspace.Bounds.Location, Point.Empty, workspace.Bounds.Size);
         image.Save(file);

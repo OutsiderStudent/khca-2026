@@ -701,8 +701,6 @@ internal sealed class SignalPlanSketch : Control
         var crosswalk = Crosswalk?.Invoke(leg.Direction) ?? 0;
         var band = crosswalk > 0 || HasCrosswalk?.Invoke(leg.Direction) == true ? arm.LaneWidth * 1.15f : 0;
         var stop = near - band - Math.Max(2, arm.LaneWidth * 0.3f);
-        LaneMeasure.Record(arm.Index, arm.LaneCount, arm.LaneWidth, stop - far, arm.LaneWidth * .8f,
-            RoadMarkings.PlanBox(0, far, stop, arm.LaneWidth, RoadMarkings.ApproachClearance(arm.LaneWidth)).Height, RoadMarkings.ApproachClearance(arm.LaneWidth));
         var allowed = preview?.Invoke(leg.Direction) ?? SignalTurn.None;
         using (var selection = new SolidBrush(Color.FromArgb(37, 108, 137)))
         using (var green = new SolidBrush(Color.FromArgb(19, 114, 86)))
@@ -743,7 +741,6 @@ internal sealed class SignalPlanSketch : Control
             if (lane < arm.LaneCount - 1) graphics.DrawLine(dashed, laneLeft, far, laneLeft, stop);
             var turns = leg.Lanes[lane];
             var box = RoadMarkings.PlanBox(laneLeft + arm.LaneWidth / 2, far, stop, arm.LaneWidth, RoadMarkings.ApproachClearance(arm.LaneWidth));
-            LaneMeasure.RecordHead(arm.Index, RoadMarkings.MeasureHead(turns, box, RoadMarkingStyle.General));
             if (!RoadMarkings.Draw(graphics, turns, box, plan: true))
                 markingHints.Add(arm, new RectangleF(laneLeft, far, arm.LaneWidth, stop - far), turns);
         }

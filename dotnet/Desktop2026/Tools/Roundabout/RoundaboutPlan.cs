@@ -310,8 +310,6 @@ internal sealed class RoundaboutPlan : Control
 
         var ring = -entry.Junction;
         var yieldAt = ring - Math.Max(2, w * 0.35f);
-        LaneMeasure.Record(entry.Index, leg.EntryLanes, w, yieldAt - far, w * .8f,
-            RoadMarkings.PlanBox(0, far, yieldAt, w, RoadMarkings.ApproachClearance(w)).Height, RoadMarkings.ApproachClearance(w));
         if (SelectedLane is { } lanePicked)
         {
             using var fill = new SolidBrush(Color.FromArgb(37, 108, 137));
@@ -345,13 +343,19 @@ internal sealed class RoundaboutPlan : Control
             {
                 var turns = lane < leg.Lanes.Count ? Turns(entry.Index, leg.Lanes[lane]) : SignalTurn.None;
                 var box = RoadMarkings.PlanBox(-half - w * (lane + .5f), far, yieldAt, w, RoadMarkings.ApproachClearance(w));
-                LaneMeasure.RecordHead(entry.Index, RoadMarkings.MeasureHead(turns, box, RoadMarkingStyle.Roundabout));
-                if (!RoadMarkings.Draw(graphics, turns, box, RoadMarkingStyle.Roundabout, plan: true))
-                    markingHints.Add(entry, new RectangleF(-w * (lane + 1), far, w, yieldAt - far), turns);
+                var drawnTurns = DiagramMarking(turns);
+                var drawn = RoadMarkings.Draw(graphics, drawnTurns, box, RoadMarkingStyle.Roundabout, plan: true);
+                LaneMeasure.RecordRoundabout(entry.Index, lane, leg.Bearing, w, yieldAt - far, box, turns, drawnTurns,
+                    RoadMarkings.MeasureHead(drawnTurns, box, RoadMarkingStyle.Roundabout), drawn);
+                markingHints.Add(entry, new RectangleF(-w * (lane + 1), far, w, yieldAt - far), turns);
             }
         }
         graphics.Restore(state);
     }
+
+    // Figure 3-57 shows the other exits without a U-turn hook on shared lanes.
+    internal static SignalTurn DiagramMarking(SignalTurn turns) =>
+        turns == SignalTurn.UTurn ? turns : turns & ~SignalTurn.UTurn;
 
     // Lane marking from the exits a lane may use, by the angle between the legs.
     internal static SignalTurn TurnForExit(int source, int destination, int count)

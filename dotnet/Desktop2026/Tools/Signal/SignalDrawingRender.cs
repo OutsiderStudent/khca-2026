@@ -295,7 +295,7 @@ internal static class SignalDrawingRender
             plan.ShowGuidePaths = false;
             plan.SelectedTrafficMovement = () => new(S, R, E);
             plan.DrawToBitmap(bitmap, bounds);
-            var ink = (DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight).ToArgb();
+            var ink = (DesktopTheme.CustomColors ? SignalPlanSketch.TrafficGuideInk : SystemColors.Highlight).ToArgb();
             if (!GuideAtMiddle(color => color.ToArgb() == ink))
                 throw new InvalidOperationException($"{size.Width}px 교통량 우회전 유도선이 도류화 차로 중앙에 없습니다.");
             bitmap.Save(Path.Combine(folder, $"plan-channelized-right-traffic-{size.Width}.png"));

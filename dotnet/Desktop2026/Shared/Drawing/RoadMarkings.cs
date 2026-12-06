@@ -127,19 +127,19 @@ internal static class RoadMarkings
 internal sealed class PlanMarkingHints : IDisposable
 {
     private readonly ToolTip tip = new();
-    private readonly List<(RoadArm Arm, RectangleF Area, string Text)> omitted = [];
+    private readonly List<(RoadArm Arm, RectangleF Area, string Text)> hints = [];
 
-    internal void Clear() => omitted.Clear();
+    internal void Clear() => hints.Clear();
 
     internal void Add(RoadArm arm, RectangleF area, SignalTurn turns)
     {
-        if (turns != SignalTurn.None) omitted.Add((arm, area, RoadMarkings.Directions(turns)));
+        if (turns != SignalTurn.None) hints.Add((arm, area, RoadMarkings.Directions(turns)));
     }
 
     internal void Update(Control owner, Point point)
     {
         var text = "";
-        foreach (var (arm, area, directions) in omitted)
+        foreach (var (arm, area, directions) in hints)
         {
             var (across, distance) = arm.Unmap(point);
             if (!area.Contains(across, -distance)) continue;

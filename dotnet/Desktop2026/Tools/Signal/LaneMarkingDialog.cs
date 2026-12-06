@@ -143,11 +143,13 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             2 => "\n숫자 키 1로 선택하고 0으로 초기화할 수 있습니다.",
             _ => $"\n숫자 키 1~{choices.Length - 1}로 선택하고 0으로 초기화할 수 있습니다.",
         };
-        progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
-            $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {Name(current(i))}")) +
-            (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") +
-            (instructions is null ? "" : $"\n{instructions}") + shortcuts;
         var now = current(Lane);
+        var custom = style == RoadMarkingStyle.Roundabout && !choices.Contains(now)
+            ? $"\n현재: {CurrentName(now)} (직접 지정)" : "";
+        progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
+            $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {CurrentName(current(i))}")) +
+            custom + (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") +
+            (instructions is null ? "" : $"\n{instructions}") + shortcuts;
         foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns != SignalTurn.None && tile.Turns == now;
         previous.Enabled = Lane > 0;
         next.Enabled = Lane < count - 1;
@@ -161,8 +163,17 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private void FocusCurrent()
     {
         var available = tiles.Controls.Cast<Tile>();
-        (available.FirstOrDefault(tile => tile.Selected) ?? available.FirstOrDefault())?.Focus();
+        var selected = available.FirstOrDefault(tile => tile.Selected);
+        if (selected is null && style == RoadMarkingStyle.Roundabout && !choices.Contains(current(Lane)))
+        {
+            (CancelButton as Control)?.Focus();
+            return;
+        }
+        (selected ?? available.FirstOrDefault())?.Focus();
     }
+
+    private string CurrentName(SignalTurn turns) => style == RoadMarkingStyle.Roundabout && turns != SignalTurn.None
+        ? RoadMarkings.Directions(turns) : Name(turns);
 
     private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
 
