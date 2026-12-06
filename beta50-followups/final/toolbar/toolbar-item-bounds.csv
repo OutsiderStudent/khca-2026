@@ -1,0 +1,7 @@
+tool,command,x,y,width,height
+SignalWindow,분석지 내보내기,907,71,123,32
+SignalWindow,일괄 분석,1036,71,90,32
+UnsignalizedWindow,분석지 내보내기,791,71,123,32
+UnsignalizedWindow,일괄 분석,920,71,90,32
+RoundaboutWindow,분석지 내보내기,791,71,123,32
+RoundaboutWindow,일괄 분석,1017,71,90,32
