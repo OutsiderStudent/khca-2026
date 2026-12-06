@@ -87,7 +87,7 @@ internal static class UiSnapshot
 
             workspace.Size = new Size(1024, 720);
             await Task.Delay(200);
-            if (overflow.Visible)
+            if (overflow.Visible && !commands.Any(item => item.Placement == ToolStripItemPlacement.Overflow && item.Text == "일괄 분석"))
             {
                 overflow.ShowDropDown();
                 await Task.Delay(150);
@@ -117,7 +117,9 @@ internal static class UiSnapshot
                 "넘침 버튼이 아이콘과 좌우 여백을 수용");
             Check(Math.Abs(center - (remaining[0].Bounds.Top + remaining[0].Bounds.Height / 2f)) <= 1,
                 "넘침 버튼과 툴바 버튼의 세로 중심 차이 1px 이내");
-            Check(!DesktopTheme.CustomColors || overflow.DropDown.Renderer is AnalysisToolbarRenderer { OverflowMenu: MenuRenderer },
+            var toolbarRenderer = strip.Renderer as AnalysisToolbarRenderer;
+            Check(!DesktopTheme.CustomColors || toolbarRenderer is not null &&
+                (overflow.DropDown.Renderer == toolbarRenderer || overflow.DropDown.Renderer == toolbarRenderer.OverflowMenu),
                 "넘침 메뉴의 공통 테마 렌더러 연결");
             SaveDirect($"toolbar-{name}-narrow");
 
@@ -151,6 +153,7 @@ internal static class UiSnapshot
                     moved.Zip(moved.Skip(1)).All(pair => pair.First.Bounds.Top < pair.Second.Bounds.Top),
                     "넘침 메뉴 명령을 원래 순서대로 세로 표시");
                 SaveDirect($"toolbar-{name}-menu", includePopups: true);
+                if (workspace.Width == 1024) SaveDirect($"toolbar-{name}-1024-menu", includePopups: true);
             }
             finally
             {

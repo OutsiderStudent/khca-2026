@@ -348,6 +348,10 @@ internal static partial class RoundaboutScreenCheck
                             var card = controls.Single(control => control.AccessibleName == "직진·유턴");
                             require(card.TabStop && controls.Any(control => control.AccessibleName == "좌회전·직진·우회전·유턴"),
                                 "신규 조합의 접근성 이름과 탭 탐색");
+                            require(workspace.Bounds.Contains(dialog.Bounds) && controls.Where(control =>
+                                    control.AccessibleRole == AccessibleRole.PushButton && control.Visible)
+                                .All(control => dialog.Bounds.Contains(control.RectangleToScreen(control.ClientRectangle))),
+                                "두 묶음의 카드와 선택창이 화면에 모두 표시");
                             Capture(state == custom ? "31-marking-custom" : "30-marking-uturn-selected");
                             if (state == selected)
                             {
@@ -394,8 +398,26 @@ internal static partial class RoundaboutScreenCheck
                             require(recommended is AccentButton && dialog.AcceptButton == recommended && dialog.CancelButton == cancel &&
                                 recommended.TabIndex < unchanged.TabIndex && unchanged.TabIndex < cancel.TabIndex,
                                 "권장 강조 및 Enter·Esc 기본 대상과 Tab 순서");
+                            recommended.Focus();
+                            PressDialogKey(dialog, Keys.Tab);
+                            require(unchanged.Focused, "권장 선택 다음 Tab은 차로 설정 그대로 두기");
+                            PressDialogKey(dialog, Keys.Tab);
+                            require(cancel.Focused, "두 번째 Tab은 취소");
+                            recommended.Focus();
                             Capture("20-bypass-lane-confirmation");
-                            choices.Single(button => button.DialogResult == DialogResult.No).PerformClick();
+                            if (size.Width == 1024 && canCapture)
+                            {
+                                var minimum = new Size(workspace.MinimumSize.Width, workspace.MinimumSize.Height);
+                                var bounds = workspace.Bounds;
+                                try
+                                {
+                                    workspace.Size = minimum;
+                                    require(workspace.Bounds.Contains(dialog.Bounds), "최소 창에서 확인창이 프로그램 영역 안에 표시");
+                                    CaptureDesktop(workspace, folder, minimum, name, "20-bypass-lane-confirmation-minimum", true);
+                                }
+                                finally { workspace.Bounds = bounds; }
+                            }
+                            unchanged.PerformClick();
                             return true;
                         });
                         log.WriteLine($"우회로 해제 후 토글={toggle.Checked}, 2차로 동쪽 진출={EastOnLane(1).Value}, 경고 표시={warning.Visible}, 문구={warning.Text}");

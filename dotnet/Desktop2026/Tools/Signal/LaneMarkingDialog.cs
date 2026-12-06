@@ -21,13 +21,14 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly RoadMarkingStyle style;
     private readonly SignalTurn[] choices;
     private readonly SignalTurn[] shortcuts;
-    private IEnumerable<Tile> Tiles => tiles.Controls.OfType<Tile>();
+    private IEnumerable<Tile> Tiles => tiles.Controls.OfType<Tile>().Concat(uTurnTiles.Controls.OfType<Tile>());
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
     private readonly string? instructions;
     private readonly Label heading = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
     private readonly Label progress = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 12), ForeColor = DesktopTheme.Muted };
     private readonly FlowLayoutPanel tiles = new() { AutoSize = true, WrapContents = true, Margin = Padding.Empty };
+    private readonly FlowLayoutPanel uTurnTiles = new() { AutoSize = true, WrapContents = true, Margin = Padding.Empty };
     private readonly RoundedButton previous, next;
     private Font? bold;
 
@@ -56,7 +57,14 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         ShowClose = true;
         Body.Controls.Add(heading);
         Body.Controls.Add(progress);
+        if (style == RoadMarkingStyle.Roundabout)
+            Body.Controls.Add(new Label { Text = "일반", AutoSize = true, Margin = new Padding(0, 0, 0, 6) });
         Body.Controls.Add(tiles);
+        if (style == RoadMarkingStyle.Roundabout)
+        {
+            Body.Controls.Add(new Label { Text = "유턴 포함", AutoSize = true, Margin = new Padding(0, 2, 0, 6) });
+            Body.Controls.Add(uTurnTiles);
+        }
         var close = DialogButton("닫기", DialogResult.Cancel);
         Buttons.Controls.Add(close);
         CancelButton = close;
@@ -87,7 +95,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private void FitToCards()
     {
         var rowWidth = Tiles.Take(columns).Sum(tile => tile.Width + tile.Margin.Horizontal);
-        tiles.MaximumSize = new Size(rowWidth, 0);
+        tiles.MaximumSize = uTurnTiles.MaximumSize = new Size(rowWidth, 0);
         progress.MaximumSize = new Size(rowWidth, 0);
         FitHeight(rowWidth + Body.Padding.Horizontal + Padding.Horizontal);
     }
@@ -136,26 +144,32 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         if (tiles.Controls.Count == 0)
         {
             tiles.SuspendLayout();
+            uTurnTiles.SuspendLayout();
             for (var i = 0; i < choices.Length; i++)
             {
-                if (style == RoadMarkingStyle.Roundabout && i is 0 or 7)
-                {
-                    var group = new Label { Text = i == 0 ? "일반" : "유턴 포함", AutoSize = true, Margin = new Padding(0, 0, 0, 6) };
-                    tiles.Controls.Add(group);
-                    tiles.SetFlowBreak(group, true);
-                }
+                var roundabout = style == RoadMarkingStyle.Roundabout;
+                var panel = roundabout && i >= StandardChoices.Length ? uTurnTiles : tiles;
                 var tile = new Tile(choices[i], style, choices[i] == SignalTurn.None ? 0 : Array.IndexOf(shortcuts, choices[i]) + 1);
                 tile.Click += (_, _) => Pick(tile.Turns);
-                tiles.Controls.Add(tile);
-                var rowIndex = style == RoadMarkingStyle.Roundabout && i >= 7 ? i - 7 : i;
-                if ((rowIndex + 1) % columns == 0 || i + 1 == choices.Length ||
-                    style == RoadMarkingStyle.Roundabout && i == 6)
+                if (roundabout)
+                {
+                    tile.Height = 88;
+                    tile.Navigate = step =>
+                    {
+                        var ordered = Tiles.ToList();
+                        var next = ordered.IndexOf(tile) + step;
+                        if (next >= 0 && next < ordered.Count) ordered[next].Focus();
+                    };
+                }
+                panel.Controls.Add(tile);
+                if (panel.Controls.Count % columns == 0 || i + 1 == choices.Length)
                 {
                     tile.Margin = new Padding(0, 0, 0, tile.Margin.Bottom);
-                    tiles.SetFlowBreak(tile, true);
+                    panel.SetFlowBreak(tile, true);
                 }
             }
             tiles.ResumeLayout();
+            uTurnTiles.ResumeLayout();
         }
         heading.Text = $"{approach} 접근로 · {Lane + 1}차로 노면표시";
         var shortcutHint = shortcuts.Length switch
@@ -211,6 +225,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         private readonly RoadMarkingStyle style;
 
         internal SignalTurn Turns { get; }
+        internal Action<int>? Navigate { get; set; }
         private string Caption => Turns == SignalTurn.None ? "초기화" :
             style == RoadMarkingStyle.Roundabout ? RoadMarkings.Directions(Turns) : Name(Turns);
 
@@ -256,9 +271,12 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             }
             var step = e.KeyCode switch { Keys.Left or Keys.Up => -1, Keys.Right or Keys.Down => 1, _ => 0 };
             if (step == 0 || Parent is null) return;
-            var siblings = Parent.Controls.OfType<Tile>().ToList();
-            var index = siblings.IndexOf(this) + step;
-            if (index >= 0 && index < siblings.Count) siblings[index].Focus();
+            if (Navigate is { } navigate) navigate(step);
+            else
+            {
+                var index = Parent.Controls.IndexOf(this) + step;
+                if (index >= 0 && index < Parent.Controls.Count) Parent.Controls[index].Focus();
+            }
             e.Handled = true;
         }
 
