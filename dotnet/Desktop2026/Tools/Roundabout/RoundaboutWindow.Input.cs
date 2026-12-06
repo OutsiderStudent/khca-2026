@@ -77,7 +77,11 @@ internal sealed partial class RoundaboutWindow
         body.Controls.Add(BuildRoadCard());
         body.Controls.Add(Accordion("진출로별 상세", TightGrid(lanes)));
         body.Controls.Add(overview);
-        return new Panel { Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true, Controls = { body } };
+        var scroll = new Panel { Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true, Controls = { body } };
+        void UpdateScrollExtent() => scroll.AutoScrollMinSize = new Size(0, body.Height);
+        body.SizeChanged += (_, _) => UpdateScrollExtent();
+        UpdateScrollExtent();
+        return scroll;
     }
 
     private Control BuildRoadCard()
