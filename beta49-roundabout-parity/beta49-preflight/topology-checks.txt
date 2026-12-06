@@ -1,0 +1,8 @@
+1024x720 example-1 Northeast: 59.0284396356 F
+1024x720 example-1 Southwest: 59.0284396356 F
+1024x720 example-2 Northeast: 17.4584107640 C
+1024x720 example-2 Southwest: 17.4584107640 C
+1280x800 example-1 Northeast: 59.0284396356 F
+1280x800 example-1 Southwest: 59.0284396356 F
+1280x800 example-2 Northeast: 17.4584107640 C
+1280x800 example-2 Southwest: 17.4584107640 C
