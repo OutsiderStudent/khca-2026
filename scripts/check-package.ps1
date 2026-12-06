@@ -1,6 +1,10 @@
+param(
+    [Parameter(Mandatory)] [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')] [string] $Version
+)
+
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $PWD 'artifacts'
-$package = Join-Path $root $env:PACKAGE
+$package = Join-Path $root "KHCA-2026-$Version-win-x64.zip"
 $inputRoot = Join-Path $root 'packaged-app'
 $output = Join-Path $root 'packaged-roundabout-check'
 $expectedHash = ((Get-Content (Join-Path $root 'SHA256SUMS.txt') -Raw).Trim() -split '\s+')[0]
