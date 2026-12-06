@@ -78,8 +78,23 @@ internal sealed partial class RoundaboutWindow
         body.Controls.Add(Accordion("진출로별 상세", TightGrid(lanes)));
         body.Controls.Add(overview);
         var scroll = new Panel { Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true, Controls = { body } };
-        void UpdateScrollExtent() => scroll.AutoScrollMinSize = new Size(0, body.Height);
-        body.SizeChanged += (_, _) => UpdateScrollExtent();
+        void UpdateScrollExtent()
+        {
+            var height = body.Height;
+            if (geometry.Visible)
+            {
+                // An expanded grid can extend below the measured preferred height during a nested layout.
+                var bottom = geometry.Height;
+                for (Control? control = geometry; control is not null && control != body; control = control.Parent)
+                    bottom += control.Top;
+                height = Math.Max(height, bottom + body.Padding.Bottom);
+            }
+            if (scroll.AutoScrollMinSize.Height != height) scroll.AutoScrollMinSize = new Size(0, height);
+        }
+
+        body.Layout += (_, _) => UpdateScrollExtent();
+        geometry.VisibleChanged += (_, _) => UpdateScrollExtent();
+        geometry.SizeChanged += (_, _) => UpdateScrollExtent();
         UpdateScrollExtent();
         return scroll;
     }
