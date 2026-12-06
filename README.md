@@ -1,5 +1,9 @@
 # KHCA 2026 배포 검토 화면
 
+## beta.49 노면표시 검토 (PR #86)
+
+[벡터 시안, 치수와 검사 결과](road-markings-review/README.md)
+
 ## beta.49 회전교차로 입력·도면 (PR #85)
 
 [Windows 직접 캡처와 신호·비신호 화면 대조](beta49-roundabout-parity/README.md)
