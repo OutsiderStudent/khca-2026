@@ -47,6 +47,22 @@ beta.48 main `37cdc54`을 기준으로, 도면이 실제 Windows 데스크톱에
 
 [접근로·표시별 실측 및 모의 결과 CSV](lane-measurements-1280x800.csv) · [Windows 실측 로그와 원본 캡처 아티팩트](https://github.com/OutsiderStudent/khca-2026/actions/runs/47631955744)
 
+
+## #85 결합 후 회전교차로 재검증 · Windows Server 2025, 1280×800, 96 DPI
+
+공용 차로의 화살표에서 유턴 갈고리를 생략하고, 4지 1차로형과 진입·진출 각 2차로 이하 배치에는 차로 폭을 더 배분한 뒤 다시 측정했습니다. [차로별 CSV](combined-lane-measurements-1280x800.csv) · [Windows 검사 로그](https://github.com/OutsiderStudent/khca-2026/actions/runs/47650751571)
+
+| 도면 | 표시 차로 / 전체 진입 차로 | 최소 화살촉 범위(px) | 데스크톱 직접 캡처 |
+| --- | ---: | ---: | --- |
+| 새 분석 | 4/4 | 3.225 | [새 분석 PNG](windows-roundabout-follow-up-1280x800/new.png) |
+| 예제 1 | 4/4 | 3.225~5.045 | [예제 1 PNG](windows-roundabout-follow-up-1280x800/example-1.png) |
+| 예제 2 | 8/8 | 3.047~6.823 | [예제 2 PNG](windows-roundabout-follow-up-1280x800/example-2.png) |
+| 6지 합성 사례 | 12/12 | 3.047~6.823 | [6지 합성 사례 PNG](windows-roundabout-follow-up-1280x800/six-leg.png) |
+
+네 도면의 모든 진입 차로가 3px 기준을 충족했습니다.
+
+[새 분석 전체 방향 툴팁](windows-roundabout-follow-up-1280x800/new-tooltip.png) · [직접 지정 선택창](windows-roundabout-follow-up-1280x800/picker-roundabout.png) · [좌·유턴 카드만 강조](windows-roundabout-follow-up-1280x800/picker-selected-roundabout.png) · [유턴 단독 선택](windows-roundabout-follow-up-1280x800/picker-uturn-roundabout.png)
+
 ## 이전 #85 결합 실측 (e7041ab) · Windows Server 2025, 1280×800, 96 DPI
 
 | 기본 도면 | 차로 폭(px) | 선에서 차로 끝(px) | 선 앞 여유를 뺀 길이(px) | 실제 표시 상자 높이(px) | 최소 화살촉(px) | 생략 |
@@ -55,7 +71,7 @@ beta.48 main `37cdc54`을 기준으로, 도면이 실제 Windows 데스크톱에
 | 비신호 새 분석 | 16.909 | 61.836 | 49.758 | 35.509 | 3.720 | 0 |
 | 회전 새 분석 | 20.700 | 109.875 | 95.089 | 43.470 | 2.637 | 접근로마다 1차로 |
 
-회전교차로 도면에서 화살표가 생략된 차로에 마우스를 올렸을 때 전체 방향인 “좌·직·우·유턴”이 표시됐습니다. 검증용 분기에서 두 PR을 결합했습니다. [접근로별 실측 CSV](combined-lane-measurements-1280x800.csv) · [Windows 측정 및 툴팁 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/47648748843)
+회전교차로 도면에서 화살표가 생략된 차로에 마우스를 올렸을 때 전체 방향인 “좌·직·우·유턴”이 표시됐습니다. 검증용 분기에서 두 PR을 결합했습니다. [접근로별 실측 CSV](combined-lane-measurements-e7041ab-1280x800.csv) · [Windows 측정 및 툴팁 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/47648748843)
 
 ## 이전 Windows 데스크톱 캡처 (e7041ab)
 
