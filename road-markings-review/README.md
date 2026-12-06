@@ -47,10 +47,9 @@ beta.48 main `37cdc54`을 기준으로, 도면이 실제 Windows 데스크톱에
 
 [접근로·표시별 실측 및 모의 결과 CSV](lane-measurements-1280x800.csv) · [Windows 실측 로그와 원본 캡처 아티팩트](https://github.com/OutsiderStudent/khca-2026/actions/runs/47631955744)
 
-
 ## #85 결합 후 회전교차로 재검증 · Windows Server 2025, 1280×800, 96 DPI
 
-공용 차로의 화살표에서 유턴 갈고리를 생략하고, 4지 1차로형과 진입·진출 각 2차로 이하 배치에는 차로 폭을 더 배분한 뒤 다시 측정했습니다. [차로별 CSV](combined-lane-measurements-1280x800.csv) · [Windows 검사 로그](https://github.com/OutsiderStudent/khca-2026/actions/runs/47650751571)
+공용 차로의 화살표에서 유턴 갈고리를 생략하고, 4지 1차로형과 진입·진출 각 2차로 이하 배치에는 차로 폭을 더 배분한 뒤 다시 측정했습니다. [차로별 CSV](combined-lane-measurements-1280x800.csv) · [Windows 검사 로그](https://github.com/OutsiderStudent/khca-2026/actions/runs/47650986322)
 
 | 도면 | 표시 차로 / 전체 진입 차로 | 최소 화살촉 범위(px) | 데스크톱 직접 캡처 |
 | --- | ---: | ---: | --- |
