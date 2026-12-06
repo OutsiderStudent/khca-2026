@@ -246,7 +246,11 @@ internal static partial class RoundaboutScreenCheck
                 var type = DesktopTheme.Descendants(scroll).OfType<ComboBox>().Single(box => box.AccessibleName == "차로 구성 우회전 우회로 형식");
                 var old = AppMessage.Automatic;
                 var offWarning = false;
-                if (name == "example-2") CheckBypassLaneChoice();
+                if (name == "example-2")
+                {
+                    CheckBypassLaneChoice();
+                    CheckLegacyMarkingChoices();
+                }
                 AppMessage.Automatic = (message, buttons) =>
                 {
                     if (buttons is MessageBoxButtons.YesNo or MessageBoxButtons.YesNoCancel &&
@@ -282,6 +286,16 @@ internal static partial class RoundaboutScreenCheck
                     workspace.SnapshotCommand("저장")!.PerformClick();
                     var disabledInput = RoundaboutFiles.Read(file);
                     var disabled = disabledInput.Approaches[bypassApproach];
+                    var expected = name switch
+                    {
+                        "example-1" => (1820d, 63.38119383405792, "F"),
+                        "example-2" => (2903d, 23.761781383207865, "C"),
+                        _ => (985d, 4.099597274579138, "A"),
+                    };
+                    var applied = RoundaboutAnalysis.Calculate(disabledInput);
+                    require(applied.Volume == expected.Item1 && Math.Abs(applied.Delay - expected.Item2) < 1e-9 &&
+                        applied.Los == expected.Item3, FormattableString.Invariant(
+                        $"우회로 끔 beta.49 기준 · {name} · {applied.Volume}대/시 · {applied.Delay:F10}초/대 {applied.Los}"));
                     var savedMoves = input.Approaches[bypassApproach].Movements.Where(move => move.Bypass).ToArray();
                     require(disabled.Bypass == RoundaboutBypass.None &&
                         disabled.Movements.Where(move => move.Bypass).SequenceEqual(savedMoves) && (savedMoves.Length == 0 || offWarning),
@@ -313,6 +327,40 @@ internal static partial class RoundaboutScreenCheck
                 }
                 finally { AppMessage.Automatic = old; }
 
+                void CheckLegacyMarkingChoices()
+                {
+                    const SignalTurn selected = SignalTurn.UTurn;
+                    const SignalTurn custom = SignalTurn.Through | SignalTurn.UTurn;
+                    SignalTurn applied = SignalTurn.None;
+                    SignalTurn[] standard = [SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn,
+                        ..LaneMarkingDialog.StandardChoices];
+                    foreach (var state in new[] { selected, custom })
+                    {
+                        using var picker = new LaneMarkingDialog("SB", 1, 0, false, standard, _ => state,
+                            (_, turns) => applied = turns, style: RoadMarkingStyle.Roundabout);
+                        WithDialog<LaneMarkingDialog>(() => picker.ShowDialog(junction), dialog =>
+                        {
+                            var controls = DesktopTheme.Descendants(dialog).ToArray();
+                            var labels = controls.OfType<Label>().Select(label => label.Text).ToArray();
+                            require(labels.Any(text => text.Contains("직·유턴 (직접 지정)", StringComparison.Ordinal)) == (state == custom),
+                                "카드에 없는 직진·유턴 조합은 직접 지정으로 표시");
+                            var cards = controls.Where(control => control.Parent is FlowLayoutPanel &&
+                                control.AccessibleRole == AccessibleRole.PushButton && control.Visible).ToArray();
+                            require(cards.Count(card => card.AccessibleName?.StartsWith("0.", StringComparison.Ordinal) == true) == 1 &&
+                                cards.Count(card => card.AccessibleName?.StartsWith("9.", StringComparison.Ordinal) == true) == 1 &&
+                                cards.All(card => card.AccessibleName?.Contains("직·유턴", StringComparison.Ordinal) != true),
+                                "beta.49 카드와 숫자 키 유지");
+                            Capture(state == custom ? "31-marking-custom" : "30-marking-uturn-selected");
+                            if (state == selected)
+                            {
+                                Fire(dialog, "OnKeyDown", new KeyEventArgs(Keys.D5));
+                                require(applied == SignalTurn.Right, "숫자 키 5로 우회전 선택");
+                            }
+                            return true;
+                        });
+                    }
+                }
+
                 void CheckBypassLaneChoice()
                 {
                     const int east = 1;
@@ -322,8 +370,12 @@ internal static partial class RoundaboutScreenCheck
                     ScrollTo(toggle);
                     try
                     {
-                        AppMessage.Automatic = (_, _) => DialogResult.Cancel;
-                        toggle.Checked = false;
+                        AppMessage.Automatic = null;
+                        WithDialog<AppMessage.MessageDialog>(() => toggle.Checked = false, dialog =>
+                        {
+                            PressDialogKey(dialog, Keys.Escape);
+                            return dialog.DialogResult == DialogResult.Cancel;
+                        });
                         require(toggle.Checked && EastOnLane(1).Value is false, "우회로 전환 취소 시 설정 보존");
 
                         AppMessage.Automatic = null;
@@ -333,10 +385,34 @@ internal static partial class RoundaboutScreenCheck
                             var choices = controls.OfType<Button>().ToArray();
                             require(choices.Any(button => button.Text == "2차로에 WB 진출 추가(권장)") &&
                                 choices.Any(button => button.Text == "차로 설정 그대로 두기") && choices.Any(button => button.Text == "취소") &&
-                                controls.OfType<Label>().Any(label => label.Text.Contains("다시 켜도 유지됩니다", StringComparison.Ordinal)),
+                                controls.OfType<Label>().Any(label => label.Text.ReplaceLineEndings(" ").Contains("다시 켜도 유지됩니다", StringComparison.Ordinal)),
                                 "우회로 해제의 세 가지 선택과 차로 설정 유지 안내");
+                            var recommended = choices.Single(button => button.DialogResult == DialogResult.Yes);
+                            var unchanged = choices.Single(button => button.DialogResult == DialogResult.No);
+                            var cancel = choices.Single(button => button.DialogResult == DialogResult.Cancel);
+                            require(recommended is AccentButton && dialog.AcceptButton == recommended && dialog.CancelButton == cancel &&
+                                recommended.TabIndex < unchanged.TabIndex && unchanged.TabIndex < cancel.TabIndex,
+                                "권장 강조 및 Enter·Esc 기본 대상과 Tab 순서");
+                            recommended.Focus();
+                            PressDialogKey(dialog, Keys.Tab);
+                            require(unchanged.Focused, "권장 선택 다음 Tab은 차로 설정 그대로 두기");
+                            PressDialogKey(dialog, Keys.Tab);
+                            require(cancel.Focused, "두 번째 Tab은 취소");
+                            recommended.Focus();
                             Capture("20-bypass-lane-confirmation");
-                            choices.Single(button => button.DialogResult == DialogResult.No).PerformClick();
+                            if (size.Width == 1024 && canCapture)
+                            {
+                                var minimum = new Size(workspace.MinimumSize.Width, workspace.MinimumSize.Height);
+                                var bounds = workspace.Bounds;
+                                try
+                                {
+                                    workspace.Size = minimum;
+                                    require(workspace.Bounds.Contains(dialog.Bounds), "최소 창에서 확인창이 프로그램 영역 안에 표시");
+                                    CaptureDesktop(workspace, folder, minimum, name, "20-bypass-lane-confirmation-minimum", true);
+                                }
+                                finally { workspace.Bounds = bounds; }
+                            }
+                            unchanged.PerformClick();
                             return true;
                         });
                         log.WriteLine($"우회로 해제 후 토글={toggle.Checked}, 2차로 동쪽 진출={EastOnLane(1).Value}, 경고 표시={warning.Visible}, 문구={warning.Text}");
@@ -356,8 +432,11 @@ internal static partial class RoundaboutScreenCheck
 
                         tabs.SelectedTab = tabs.TabPages[0];
                         toggle.Checked = true;
-                        AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.YesNoCancel ? DialogResult.Yes : DialogResult.OK;
-                        toggle.Checked = false;
+                        WithDialog<AppMessage.MessageDialog>(() => toggle.Checked = false, dialog =>
+                        {
+                            PressDialogKey(dialog, Keys.Enter);
+                            return dialog.DialogResult == DialogResult.Yes;
+                        });
                         require(!toggle.Checked && EastOnLane(1).Value is true && EastOnLane(0).Value is false && !warning.Visible,
                             "권장 선택 후 남측 2차로 동쪽 진출 반영과 차로 경고 제거");
                         workspace.SnapshotCommand("분석 실행")!.PerformClick();
@@ -399,6 +478,25 @@ internal static partial class RoundaboutScreenCheck
                 resultScroll.AutoScrollPosition = Point.Empty;
                 surveyTime.Text = "10:20";
                 Capture("11-result-stale");
+                if (name == "example-2" && size.Width == 1280)
+                {
+                    junction.Open(file);
+                    tabs.SelectedTab = page;
+                    card.SelectedIndex = 0;
+                    ScrollTo(strip);
+                    void OpenFirstLane() => Fire(strip, "OnMouseClick", new MouseEventArgs(MouseButtons.Left, 1, 20, 20, 0));
+                    WithDialog<LaneMarkingDialog>(OpenFirstLane, dialog =>
+                    {
+                        dialog.Pick(SignalTurn.Right);
+                        return true;
+                    });
+                    Capture("32-right-marking-lane-and-plan");
+                    WithDialog<LaneMarkingDialog>(OpenFirstLane, _ =>
+                    {
+                        Capture("33-right-marking-picker");
+                        return true;
+                    });
+                }
             }
             if (canCapture)
                 CaptureComparison(workspace, folder, size);
@@ -422,6 +520,9 @@ internal static partial class RoundaboutScreenCheck
             CaptureDesktop(workspace, folder, size, name, "result-comparison", true);
         }
     }
+
+    private static void PressDialogKey(Form dialog, Keys key) =>
+        typeof(Form).GetMethod("ProcessDialogKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(dialog, [key]);
 
     private static void Fire(Control control, string method, EventArgs e) =>
         control.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(control, [e]);

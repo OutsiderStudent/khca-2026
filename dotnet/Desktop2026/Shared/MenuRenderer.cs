@@ -4,6 +4,23 @@ namespace Khcm.Desktop;
 // fill with no border instead of the system blue box (user request 2026-11-29).
 internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessionalRenderer(new Colors())
 {
+    internal Action<ToolStripItem, int>? OverflowTextPosition { get; set; }
+
+    internal static int OverflowTextInset(ToolStrip strip) => DesktopTheme.Px(strip, 29);
+    private static int OverflowRightInset(ToolStrip strip, ToolStripItem item) =>
+        DesktopTheme.Px(strip, item is ToolStripDropDownItem { HasDropDownItems: true } ? 23 : 10);
+
+    internal static int OverflowItemWidth(ToolStrip strip, ToolStripItem item) =>
+        OverflowTextInset(strip) + TextRenderer.MeasureText(item.Text, item.Font).Width + OverflowRightInset(strip, item);
+
+    protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+    {
+        if (!overflow) { base.OnRenderItemImage(e); return; }
+        var bounds = e.ImageRectangle;
+        bounds.X = DesktopTheme.Px(e.ToolStrip, 8);
+        base.OnRenderItemImage(new ToolStripItemImageRenderEventArgs(e.Graphics, e.Item, e.Image, bounds));
+    }
+
     protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
     {
         if (overflow) OnRenderMenuItemBackground(e);
@@ -40,9 +57,14 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
     {
         if (overflow)
         {
-            // The default renderer replaces disabled text with the system gray.
-            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle,
-                e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText, e.TextFormat);
+            var bounds = e.TextRectangle;
+            var textLeft = OverflowTextInset(e.ToolStrip);
+            bounds.X = textLeft;
+            bounds.Width = Math.Max(0, e.Item.Width - textLeft - OverflowRightInset(e.ToolStrip, e.Item));
+            var ink = e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
+            OverflowTextPosition?.Invoke(e.Item, e.Item.Bounds.Left + bounds.Left);
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, ink,
+                (e.TextFormat & ~(TextFormatFlags.HorizontalCenter | TextFormatFlags.Right)) | TextFormatFlags.Left);
             return;
         }
         if (e.Item.Enabled) e.TextColor = e.Item.Selected || e.Item.Pressed ? DesktopTheme.AccentText : DesktopTheme.Text;

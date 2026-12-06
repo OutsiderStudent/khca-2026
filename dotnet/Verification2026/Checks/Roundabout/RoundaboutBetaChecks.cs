@@ -131,6 +131,32 @@ internal static class RoundaboutBetaChecks
         VerifyPreciseDelayBoundaries(Path.Combine(folder, "PreciseDelay"));
         VerifyConvergence(Path.Combine(folder, "Convergence"));
         VerifyDisabledBypass();
+        VerifyUTurnMarkings(folder);
+    }
+
+    private static void VerifyUTurnMarkings(string folder)
+    {
+        var input = RoundaboutFiles.Read(Path.Combine(folder, "synthetic-uturn-markings.khcm26"));
+        var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-uturn-markings-");
+        try
+        {
+            var own = Path.Combine(scratch.FullName, "uturn.khcm26");
+            var khcs = Path.Combine(scratch.FullName, "uturn.khcs");
+            RoundaboutFiles.Write(own, input);
+            RoundaboutFiles.WriteOfficial(khcs, RoundaboutFiles.Read(own));
+            foreach (var snapshot in new[] { input, RoundaboutFiles.Read(own), RoundaboutFiles.Read(khcs) })
+            {
+                var result = RoundaboutAnalysis.Calculate(snapshot);
+                Check(result.Volume == 311 && Math.Abs(result.Delay - 4.266171079311161) < 1e-10 && result.Los == "A",
+                    "유턴 포함 합성 교차로의 beta.49 계산값");
+                Check(input.Approaches.Zip(snapshot.Approaches).All(pair =>
+                    pair.First.Lanes![0].UTurn == pair.Second.Lanes![0].UTurn &&
+                    pair.First.Lanes[0].Destinations.SequenceEqual(pair.Second.Lanes[0].Destinations)),
+                    "유턴 포함 합성 차로의 두 형식 저장 왕복");
+            }
+        }
+        finally { scratch.Delete(true); }
+        Console.WriteLine("회전교차로 유턴 포함 합성 파일 · .khcm26 및 .khcs · 311대/시 · 4.2661710793초/대 A");
     }
 
     private static void VerifyDisabledBypass()

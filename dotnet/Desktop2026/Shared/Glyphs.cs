@@ -17,6 +17,13 @@ internal static class Glyphs
         ["open"] = p => Poly(p, true, 3, 6, 9, 6, 11, 8, 21, 8, 21, 19, 3, 19),
         ["save"] = p => { Poly(p, true, 4, 4, 17, 4, 20, 7, 20, 20, 4, 20); Poly(p, false, 8, 4, 8, 9, 15, 9, 15, 4); Poly(p, true, 7, 13, 17, 13, 17, 20, 7, 20); },
         ["saveas"] = p => { Poly(p, false, 14, 20, 4, 20, 4, 4, 17, 4, 20, 7, 20, 12); Poly(p, false, 8, 4, 8, 9, 15, 9, 15, 4); Line(p, 18, 15, 18, 21); Line(p, 15, 18, 21, 18); },
+        // Two offset document outlines with an open front area for the play triangle.
+        ["batch"] = p =>
+        {
+            Poly(p, false, 4, 17, 4, 3, 13, 3);
+            Poly(p, false, 19, 8, 16, 6, 7, 6, 7, 20, 20, 20);
+            Poly(p, true, 12, 9, 20, 14, 12, 18);
+        },
         ["run"] = p => Poly(p, true, 8, 5, 19, 12, 8, 19),
         ["example"] = p => { Poly(p, true, 3, 5, 9, 5, 12, 7, 12, 20, 9, 18, 3, 18); Poly(p, true, 21, 5, 15, 5, 12, 7, 12, 20, 15, 18, 21, 18); },
         ["export"] = p => { Poly(p, false, 4, 11, 4, 20, 20, 20, 20, 11); Line(p, 12, 3, 12, 14); Poly(p, false, 8, 7, 12, 3, 16, 7); },
@@ -75,6 +82,7 @@ internal static class Glyphs
         _ when text.Contains("열기") => "open",
         _ when text.Contains("다른 이름으로") => "saveas",
         _ when text == "저장" => "save",
+        "일괄 분석" => "batch",
         _ when text.Contains("실행") => "run",
         _ when text.Contains("CSV") => "table",
         _ when text.Contains("예제") => "example",

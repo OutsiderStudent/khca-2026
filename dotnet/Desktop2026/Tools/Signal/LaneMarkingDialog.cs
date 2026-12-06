@@ -131,7 +131,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             tiles.SuspendLayout();
             for (var i = 0; i < choices.Length; i++)
             {
-                var tile = new Tile(choices[i], style, choices[i] == SignalTurn.None ? 0 : i + 1);
+                var tile = new Tile(choices[i], choices[i] == SignalTurn.None ? 0 : i + 1);
                 tile.Click += (_, _) => Pick(tile.Turns);
                 tiles.Controls.Add(tile);
                 if ((i + 1) % columns == 0 || i + 1 == choices.Length)
@@ -193,7 +193,6 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     {
         private bool selected, hovered;
         private readonly int number;
-        private readonly RoadMarkingStyle style;
 
         internal SignalTurn Turns { get; }
         private string Caption => Turns == SignalTurn.None ? "초기화" : Name(Turns);
@@ -204,11 +203,10 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             set { selected = value; Invalidate(); }
         }
 
-        internal Tile(SignalTurn turns, RoadMarkingStyle style, int number)
+        internal Tile(SignalTurn turns, int number)
         {
             Turns = turns;
             this.number = number;
-            this.style = style;
             Size = new Size(96, 112);
             Margin = new Padding(0, 0, 8, 8);
             TabStop = true;
@@ -262,7 +260,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
                 var state = graphics.Save();
                 graphics.TranslateTransform(road.X + road.Width / 2, road.Y + road.Height / 2);
                 graphics.RotateTransform(180);
-                RoadMarkings.Draw(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8), style);
+                CardMarking.DrawMarking(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8));
                 graphics.Restore(state);
             }
             TextRenderer.DrawText(graphics, $"{number % 10}  {Caption}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),

@@ -280,6 +280,7 @@ internal static class AppMessage
     {
         private readonly MessageBoxIcon icon;
         private readonly bool customChoices;
+        private readonly Label message;
 
         internal MessageDialog(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton defaultButton,
             string? yes = null, string? no = null)
@@ -293,7 +294,7 @@ internal static class AppMessage
             // Mark and text are centred on each other (no top/bottom anchor = vertical centre of the row).
             var mark = new Panel { Size = new Size(36, 36), Margin = new Padding(0, 0, 12, 0), Anchor = AnchorStyles.Left };
             mark.Paint += PaintMark;
-            var message = new Label
+            message = new Label
             {
                 Text = text, AutoSize = true, MaximumSize = new Size(440, 0), UseMnemonic = false,
                 Margin = Padding.Empty, Anchor = AnchorStyles.Left, ForeColor = DesktopTheme.Text,
@@ -316,6 +317,8 @@ internal static class AppMessage
             var made = choices.Select((choice, i) => DialogButton(choice.Text, choice.Result, i == (customChoices ? 0 : main))).ToArray();
             // Right to left: the last choice is added first so the buttons read in Windows order.
             foreach (var button in made.Reverse()) Buttons.Controls.Add(button);
+            if (customChoices)
+                for (var i = 0; i < made.Length; i++) made[i].TabIndex = i;
             AcceptButton = made[main];
             CancelButton = made.FirstOrDefault(b => b.DialogResult == DialogResult.Cancel) ??
                 (choices.Length <= 2 ? made[^1] : null);
@@ -327,7 +330,49 @@ internal static class AppMessage
         {
             base.OnLoad(e);
             var bodyWidth = Math.Max(DesktopTheme.Px(this, 400), Math.Min(DesktopTheme.Px(this, 560), Body.PreferredSize.Width + Padding.Horizontal));
-            FitHeight(customChoices ? Math.Max(bodyWidth, Buttons.PreferredSize.Width + DesktopTheme.Px(this, Inset * 2)) : bodyWidth);
+            if (customChoices)
+            {
+                var maximum = Math.Min(DesktopTheme.Px(this, 620), (Owner?.ClientSize.Width ?? bodyWidth) - DesktopTheme.Px(this, 24));
+                var footerInset = DesktopTheme.Px(this, Inset * 2);
+                if (Buttons.PreferredSize.Width + footerInset > maximum)
+                {
+                    var order = Buttons.Controls.Cast<Control>().Reverse().ToArray();
+                    Buttons.Controls.Clear();
+                    Buttons.FlowDirection = FlowDirection.TopDown;
+                    Buttons.WrapContents = false;
+                    foreach (var button in order)
+                    {
+                        button.Margin = new Padding(0, 0, 0, DesktopTheme.Px(this, 6));
+                        Buttons.Controls.Add(button);
+                    }
+                }
+                bodyWidth = Math.Min(maximum, Math.Max(bodyWidth, Buttons.PreferredSize.Width + footerInset));
+                var textWidth = bodyWidth - Body.Padding.Horizontal - Padding.Horizontal - DesktopTheme.Px(this, 48);
+                message.Text = WrapWords(message.Text, textWidth);
+                message.MaximumSize = Size.Empty;
+            }
+            FitHeight(bodyWidth);
+        }
+
+        private string WrapWords(string text, int width)
+        {
+            var lines = new List<string>();
+            foreach (var paragraph in text.ReplaceLineEndings("\n").Split('\n'))
+            {
+                var line = "";
+                foreach (var word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var candidate = line.Length == 0 ? word : line + " " + word;
+                    if (line.Length > 0 && TextRenderer.MeasureText(candidate, message.Font).Width > width)
+                    {
+                        lines.Add(line);
+                        line = word;
+                    }
+                    else line = candidate;
+                }
+                lines.Add(line);
+            }
+            return string.Join(Environment.NewLine, lines);
         }
 
         private void PaintMark(object? sender, PaintEventArgs e)

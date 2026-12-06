@@ -84,6 +84,12 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var button = (ToolStripSplitButton)e.Item;
         DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, button, button.DropDownButtonBounds, Ink(button), ArrowDirection.Down));
     }
+    protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+    {
+        if (e.ToolStrip is ToolStripOverflow) OverflowMenu.DrawItemImage(e);
+        else base.OnRenderItemImage(e);
+    }
+
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
         if (e.ToolStrip is ToolStripOverflow)
@@ -149,11 +155,37 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             overflow.Padding = new Padding(DesktopTheme.Px(strip, 13), 0, DesktopTheme.Px(strip, 13), 0);
             var menu = overflow.DropDown;
             if (strip.Renderer is AnalysisToolbarRenderer renderer) menu.Renderer = renderer.OverflowMenu;
+            var toolbarPadding = new Dictionary<ToolStripItem, Padding>();
             menu.Opening += (_, _) =>
             {
-                if (menu.LayoutSettings is FlowLayoutSettings flow)
+                if (menu.LayoutSettings is not FlowLayoutSettings flow) return;
+                strip.SuspendLayout();
+                try
+                {
                     foreach (ToolStripItem item in strip.Items)
-                        if (item.Placement == ToolStripItemPlacement.Overflow) flow.SetFlowBreak(item, true);
+                    {
+                        if (item.Placement != ToolStripItemPlacement.Overflow) continue;
+                        flow.SetFlowBreak(item, true);
+                        var extra = MenuRenderer.OverflowItemWidth(strip, item) - item.GetPreferredSize(Size.Empty).Width;
+                        if (extra <= 0) continue;
+                        toolbarPadding[item] = item.Padding;
+                        var padding = item.Padding;
+                        padding.Right += extra;
+                        item.Padding = padding;
+                    }
+                }
+                finally { strip.ResumeLayout(); }
+            };
+            menu.Closed += (_, _) =>
+            {
+                strip.SuspendLayout();
+                try
+                {
+                    foreach (var (item, padding) in toolbarPadding)
+                        item.Padding = padding;
+                    toolbarPadding.Clear();
+                }
+                finally { strip.ResumeLayout(); }
             };
         }
         strip.Layout += (_, _) => LayoutOverflow(strip);
@@ -172,7 +204,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
             item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
             var primaryItem = strip.Renderer is AnalysisToolbarRenderer { Primary: { } main } && item == main;
-            if (Glyphs.ForCommand(item.Text) is { } glyph && item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton)
+            if (Glyphs.ForCommand(item.Text) is { } glyph && item is (ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton))
             {
                 var size = DesktopTheme.Px(strip, 16);
                 strip.ImageScalingSize = new Size(size, size);
