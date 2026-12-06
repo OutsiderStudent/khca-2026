@@ -176,12 +176,17 @@ internal sealed class LaneRoadStrip : Control
         FitSize();
     }
 
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        if (bypassEditor is not null) FitSize();
+        base.OnSizeChanged(e);
+    }
+
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
         if (bypassEditor is { } bypass)
         {
-            FitSize();
             var x = BypassBelow ? DesktopTheme.Px(this, 8) :
                 (int)Math.Ceiling(Road.Right) + DesktopTheme.Px(this, 8);
             var y = BypassBelow ? Height - InputRowHeight : RowTop(HasQueueInput ? 1 : 0);

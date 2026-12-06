@@ -139,8 +139,10 @@ internal static partial class RoundaboutScreenCheck
                             Application.DoEvents();
                             var view = scroll.RectangleToScreen(scroll.ClientRectangle);
                             var lastGrid = overview.RectangleToScreen(overview.ClientRectangle);
-                            Require(view.Bottom >= lastGrid.Bottom && sketch.RectangleToScreen(sketch.ClientRectangle).Top < planArea.Top,
-                                $"{width}px {scale:P0} 입력 페이지 전체 스크롤");
+                            var settledPlanTop = sketch.RectangleToScreen(sketch.ClientRectangle).Top;
+                            Require(view.Bottom >= lastGrid.Bottom && settledPlanTop < planArea.Top,
+                                $"{width}px {scale:P0} 입력 페이지 전체 스크롤 · " +
+                                $"보기 {view.Bottom}, 표 {lastGrid.Bottom}, 도면 {planArea.Top}→{settledPlanTop}, 위치 {scroll.AutoScrollPosition.Y}");
                             scroll.AutoScrollPosition = Point.Empty;
                         }
                     }
