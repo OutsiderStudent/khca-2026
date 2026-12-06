@@ -394,7 +394,7 @@ internal static partial class RoundaboutScreenCheck
                             var choices = controls.OfType<Button>().ToArray();
                             require(choices.Any(button => button.Text == "2차로에 WB 진출 추가(권장)") &&
                                 choices.Any(button => button.Text == "차로 설정 그대로 두기") && choices.Any(button => button.Text == "취소") &&
-                                controls.OfType<Label>().Any(label => label.Text.Contains("다시 켜도 유지됩니다", StringComparison.Ordinal)),
+                                controls.OfType<Label>().Any(label => label.Text.ReplaceLineEndings(" ").Contains("다시 켜도 유지됩니다", StringComparison.Ordinal)),
                                 "우회로 해제의 세 가지 선택과 차로 설정 유지 안내");
                             var recommended = choices.Single(button => button.DialogResult == DialogResult.Yes);
                             var unchanged = choices.Single(button => button.DialogResult == DialogResult.No);

@@ -346,10 +346,33 @@ internal static class AppMessage
                         Buttons.Controls.Add(button);
                     }
                 }
-                message.MaximumSize = new Size(Math.Max(1, maximum - Body.Padding.Horizontal - DesktopTheme.Px(this, 48)), 0);
                 bodyWidth = Math.Min(maximum, Math.Max(bodyWidth, Buttons.PreferredSize.Width + footerInset));
+                var textWidth = bodyWidth - Body.Padding.Horizontal - Padding.Horizontal - DesktopTheme.Px(this, 48);
+                message.Text = WrapWords(message.Text, textWidth);
+                message.MaximumSize = Size.Empty;
             }
             FitHeight(bodyWidth);
+        }
+
+        private string WrapWords(string text, int width)
+        {
+            var lines = new List<string>();
+            foreach (var paragraph in text.ReplaceLineEndings("\n").Split('\n'))
+            {
+                var line = "";
+                foreach (var word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var candidate = line.Length == 0 ? word : line + " " + word;
+                    if (line.Length > 0 && TextRenderer.MeasureText(candidate, message.Font).Width > width)
+                    {
+                        lines.Add(line);
+                        line = word;
+                    }
+                    else line = candidate;
+                }
+                lines.Add(line);
+            }
+            return string.Join(Environment.NewLine, lines);
         }
 
         private void PaintMark(object? sender, PaintEventArgs e)
