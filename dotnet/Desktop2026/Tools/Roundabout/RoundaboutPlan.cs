@@ -349,11 +349,20 @@ internal sealed class RoundaboutPlan : Control
                 var x = -half - w * (lane + 1) + (w - width) / 2;
                 // Clear of the yield line and the splitter island's nose.
                 var y = yieldAt - w * 1.3f - height;
-                SignalPlanSketch.DrawMarking(graphics, turns, new RectangleF(x, y, width, height));
+                var box = new RectangleF(x, y, width, height);
+                var drawnTurns = DiagramMarking(turns);
+                if (drawnTurns == SignalTurn.UTurn)
+                    SignalPlanSketch.DrawMarking(graphics, drawnTurns, box);
+                else
+                    RoundaboutCompactMarking.Draw(graphics, drawnTurns, box, plan: true);
             }
         }
         graphics.Restore(state);
     }
+
+    // Figure 3-57 shows the other exits without a U-turn hook on shared lanes.
+    internal static SignalTurn DiagramMarking(SignalTurn turns) =>
+        turns == SignalTurn.UTurn ? turns : turns & ~SignalTurn.UTurn;
 
     // Lane marking from the exits a lane may use, by the angle between the legs.
     internal static SignalTurn TurnForExit(int source, int destination, int count)

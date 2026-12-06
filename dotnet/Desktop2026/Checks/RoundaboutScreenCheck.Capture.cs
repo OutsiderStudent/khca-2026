@@ -9,6 +9,35 @@ internal static partial class RoundaboutScreenCheck
         DesktopTheme.Descendants(root).OfType<RoundaboutDisclosure>().Single(button => button.AccessibleName == name)
             .AccessibilityObject.DoDefaultAction();
 
+    private static void CheckAddedApproachMappings(RoundaboutInput original,
+        RoundaboutInput expanded, Action<bool, string> require)
+    {
+        var bearings = RoundaboutPlan.DefaultBearings(original.Approaches.Count);
+        var byBearing = expanded.Approaches.ToDictionary(road => road.Bearing!.Value);
+        for (var i = 0; i < bearings.Length; i++)
+        {
+            var old = original.Approaches[i];
+            var current = byBearing[bearings[i]];
+            var expected = old.Lanes ?? RoundaboutFiles.DefaultLanes(i, bearings.Length, old);
+            var actual = current.Lanes!;
+            require(expected.Count == actual.Count && expected.Zip(actual).All(pair =>
+                pair.First.Width == pair.Second.Width && pair.First.UTurn == pair.Second.UTurn &&
+                pair.First.Destinations.Select(exit => bearings[exit]).ToHashSet()
+                    .SetEquals(pair.Second.Destinations.Select(exit => expanded.Approaches[exit].Bearing!.Value))),
+                $"기존 {bearings[i]} 차로별 진출 방위와 유턴 저장값 보존");
+            require(old.Movements.Select(move => (bearings[move.Destination], move.Passenger, move.Heavy, move.Bypass))
+                .SequenceEqual(current.Movements.Select(move => (expanded.Approaches[move.Destination].Bearing!.Value,
+                    move.Passenger, move.Heavy, move.Bypass))),
+                $"기존 {bearings[i]} 기종점 교통량과 우회로 저장값 보존");
+        }
+        foreach (var added in expanded.Approaches.Where(road => !bearings.Contains(road.Bearing!.Value)))
+        {
+            var lane = added.Lanes!.Single();
+            require(added.Movements.Count == 0 && lane.UTurn && lane.Destinations.Count == expanded.Approaches.Count - 1,
+                $"새 {added.Bearing} 접근로는 교통량 0·유턴과 모든 다른 진출로의 기본값 사용");
+        }
+    }
+
     private static void CheckCaptureScreens(AnalysisWindows context, string folder, TextWriter log, Action<bool, string> require)
     {
         var inputs = new[]
@@ -104,8 +133,11 @@ internal static partial class RoundaboutScreenCheck
                         require(expanded.Approaches.Select(road => road.Bearing).SequenceEqual(
                             RoundaboutPlan.DefaultBearings(6).Select(bearing => (RoundaboutBearing?)bearing)),
                             "방위가 추가 순서와 무관하게 시계 방향으로 저장");
+                        CheckAddedApproachMappings(input, expanded, require);
                         var baseline = RoundaboutAnalysis.Calculate(input);
                         var computed = RoundaboutAnalysis.Calculate(expanded);
+                        require(Math.Abs(computed.Delay - baseline.Delay) < 1e-7 && computed.Los == baseline.Los,
+                            $"대각선 추가 후 교차로 지체·LOS 보존 · {computed.Delay:F4} {computed.Los}");
                         int[] originals = [0, 2, 3, 5];
                         require(originals.Select(index => computed.Approaches[index]).Zip(baseline.Approaches).All(pair =>
                             Math.Abs(pair.First.Conflict - pair.Second.Conflict) < 1e-7 &&
@@ -166,6 +198,16 @@ internal static partial class RoundaboutScreenCheck
 
                 if (name == "six-leg")
                 {
+                    ClickAccordion(scroll, "전체 접근로 보기");
+                    var overview = DesktopTheme.Descendants(scroll).OfType<DataGridView>()
+                        .Single(grid => grid.AccessibleName == "전체 접근로");
+                    ScrollTo(overview, top: true);
+                    Capture("18-all-approaches");
+                    ClickAccordion(scroll, "전체 접근로 보기");
+                }
+
+                if (name == "six-leg")
+                {
                     var oldConfirmation = AppMessage.Automatic;
                     AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.YesNo ? DialogResult.Yes : DialogResult.OK;
                     try
@@ -223,8 +265,13 @@ internal static partial class RoundaboutScreenCheck
                     Capture("05-bypass-off");
                     toggle.Checked = true;
                     require(type.SelectedIndex == 0, "우회로를 켜면 양보형");
+                    Application.DoEvents();
                     require(toggle.Parent?.Parent == strip && Math.Abs(toggle.Top - type.Top) < toggle.Height,
-                        "우회로 토글과 형식 선택을 도로 그림의 폭 입력 줄에 배치");
+                        "우회로 토글과 형식 선택이 같은 줄");
+                    require(strip.Parent is Panel viewport && viewport.ClientSize.Width >= strip.Width &&
+                        !viewport.HorizontalScroll.Visible && toggle.Parent!.Right <= strip.Width &&
+                        type.Right <= toggle.Parent.ClientSize.Width,
+                        $"{size.Width}px 차로 구성 가로 스크롤 없음·양보형 선택 전체 표시");
                     Capture("06-bypass-yield");
                     type.SelectedIndex = 1;
                     Fire(type, "OnSelectionChangeCommitted", EventArgs.Empty);

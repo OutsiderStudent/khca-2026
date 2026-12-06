@@ -114,7 +114,7 @@ internal sealed partial class RoundaboutWindow
             .Where(group => !AllowsDestination(rows, approach, group.Key))
             .Select(group => (Destination: group.Key, Volume: group.Sum(move => move.Passenger + move.Heavy)))
             .Where(missing => missing.Volume > 0)
-            .Select(missing => $"{ApproachLabel(missing.Destination)}로 가는 교통량 {missing.Volume:#,##0.##}대/시를 받을 차로가 없습니다")
+            .Select(missing => $"{KoreanParticle.Direction(ApproachLabel(missing.Destination))} 가는 교통량 {missing.Volume:#,##0.##}대/시를 받을 차로가 없습니다")
             .ToArray();
         warning.Visible = messages.Length > 0;
         warning.Text = messages.Length > 0 ? string.Join(" · ", messages) + " · 기본 차로 배분 적용" : "";

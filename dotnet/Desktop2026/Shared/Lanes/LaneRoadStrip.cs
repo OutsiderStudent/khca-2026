@@ -154,14 +154,19 @@ internal sealed class LaneRoadStrip : Control
     internal bool ShowsLaneInputs { get; }
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
+    internal bool ReflowBypass => bypassEditor is not null;
+    internal int ExtraInputHeight => BypassBelow ? InputRowHeight : 0;
+    private bool BypassBelow => ReflowBypass && Width < DesktopTheme.Px(this, 74 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 202);
+
     private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 
     private void FitSize()
     {
         var minimumWidth = bypassEditor is null ? 55 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 16
-            : 74 * lanes.Length + 24 + 176;
+            : Math.Max(192, 44 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 24);
         MinimumSize = new Size(DesktopTheme.Px(this, minimumWidth), 0);
-        Height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0);
+        var height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0) + ExtraInputHeight;
+        if (Height != height) Height = height;
     }
 
     protected override void OnDpiChangedAfterParent(EventArgs e)
@@ -174,8 +179,13 @@ internal sealed class LaneRoadStrip : Control
     {
         base.OnLayout(e);
         if (bypassEditor is { } bypass)
-            bypass.SetBounds((int)Math.Ceiling(Road.Right) + DesktopTheme.Px(this, 8), RowTop(HasQueueInput ? 1 : 0),
-                DesktopTheme.Px(this, 176), InputRowHeight);
+        {
+            FitSize();
+            var x = BypassBelow ? DesktopTheme.Px(this, 8) :
+                (int)Math.Ceiling(Road.Right) + DesktopTheme.Px(this, 8);
+            var y = BypassBelow ? Height - InputRowHeight : RowTop(HasQueueInput ? 1 : 0);
+            bypass.SetBounds(x, y, DesktopTheme.Px(this, 176), InputRowHeight);
+        }
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
         {
