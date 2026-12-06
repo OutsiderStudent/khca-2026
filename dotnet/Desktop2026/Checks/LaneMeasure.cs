@@ -77,6 +77,24 @@ internal static class LaneMeasure
                     }
                     Image(workspace, Path.Combine(output, name + ".png"));
                     active = null;
+                    if (name == nameof(RoundaboutWindow))
+                    {
+                        var round = plans.OfType<RoundaboutPlan>().Single(p => p.Visible);
+                        var arms = (Array)typeof(RoundaboutPlan).GetField("arms", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(round)!;
+                        var armTuple = arms.GetValue(0)!;
+                        var arm = (RoadArm)armTuple.GetType().GetField("Item1")!.GetValue(armTuple)!;
+                        var local = Point.Round(arm.Map(-arm.LaneWidth / 2, (arm.End + arm.Junction) / 2));
+                        Cursor.Position = round.PointToScreen(local);
+                        await Task.Delay(800);
+                        var hints = typeof(RoundaboutPlan).GetField("markingHints", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(round)!;
+                        var tip = (ToolTip)hints.GetType().GetField("tip", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(hints)!;
+                        if (tip.GetToolTip(round) != "좌·직·우·유턴")
+                            throw new InvalidOperationException("Omitted roundabout lane must retain the complete direction tooltip.");
+                        using var photo = new Bitmap(1280, 800);
+                        using var painter = Graphics.FromImage(photo);
+                        painter.CopyFromScreen(workspace.Bounds.Location, Point.Empty, workspace.Bounds.Size);
+                        photo.Save(Path.Combine(output, "RoundaboutWindow-omitted-tooltip.png"));
+                    }
                 }
                 File.WriteAllText(Path.Combine(output, "lane-measurements.csv"), csv.ToString());
                 foreach (var (style, label) in new[] { (RoadMarkingStyle.General, "general"), (RoadMarkingStyle.Roundabout, "roundabout") })
