@@ -6,6 +6,25 @@ namespace Khcm.Desktop;
 
 internal static partial class RoundaboutScreenCheck
 {
+    private static void CheckDiagramMarkings(Action<bool, string> require)
+    {
+        var otherDirections = new[]
+        {
+            SignalTurn.Left, SignalTurn.Through, SignalTurn.Right,
+            SignalTurn.Left | SignalTurn.Through, SignalTurn.Left | SignalTurn.Right,
+            SignalTurn.Through | SignalTurn.Right, SignalTurn.Left | SignalTurn.Through | SignalTurn.Right,
+        };
+        foreach (var directions in otherDirections)
+        {
+            require(RoundaboutPlan.DiagramMarking(directions | SignalTurn.UTurn) == directions,
+                $"회전교차로 도면의 공용 차로 유턴 갈고리 생략 · {RoadMarkings.Directions(directions)}");
+            require(RoundaboutPlan.DiagramMarking(directions) == directions,
+                $"회전교차로 도면의 일반 방향 유지 · {RoadMarkings.Directions(directions)}");
+        }
+        require(RoundaboutPlan.DiagramMarking(SignalTurn.UTurn) == SignalTurn.UTurn, "회전교차로 도면의 유턴 단독 유지");
+        require(RoundaboutPlan.DiagramMarking(SignalTurn.None) == SignalTurn.None, "회전교차로 도면의 미지정 차로 유지");
+    }
+
     internal static int Run(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -18,6 +37,7 @@ internal static partial class RoundaboutScreenCheck
         };
         try
         {
+            CheckDiagramMarkings(Require);
             CheckBatch(folder, Require);
             using var context = new AnalysisWindows();
             for (var number = 1; number <= 2; number++)

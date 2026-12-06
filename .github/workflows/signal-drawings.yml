@@ -50,10 +50,10 @@ jobs:
           $arguments = @('--render-signal-drawings', "`"$out`"") + $files
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           $finished = $process.WaitForExit(600000)
-          if (-not $finished) { $process.Kill(); "::error::평면도 확인이 10분 안에 끝나지 않았습니다." }
+          if (-not $finished) { $process.Kill(); throw "평면도 확인이 10분 안에 끝나지 않았습니다." }
           Get-ChildItem $out -Filter *.png | Measure-Object | ForEach-Object { "PNG $($_.Count)개" }
           Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
-          if ($finished -and $process.ExitCode -ne 0) { "::error::평면도 확인에서 오류 $($process.ExitCode)" }
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 검증 로그와 화면 저장
         if: always()

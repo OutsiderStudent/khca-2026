@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 namespace Khcm.Desktop;
 
 // The lanes of one approach as a piece of road (user request 2026-11-30): side by side as the driver sees them,
-// lane 1 on the left, each with its painted marking (Tools/Signal/RoadMarkings) and the lane number under it.
+// lane 1 on the left, each with its painted marking (RoadMarkings) and the lane number under it.
 // Clicking a lane (or Enter on the focused strip) asks for its marking; the arrow keys move between lanes.
 internal sealed class LaneRoadStrip : Control
 {
@@ -20,6 +20,7 @@ internal sealed class LaneRoadStrip : Control
     private bool syncing;
     private bool hasThrough;
     private Control? bypassEditor;
+    internal RoadMarkingStyle MarkingStyle { get; init; }
     internal string? BypassCaption { get; private set; }
     internal IReadOnlyList<string?> Details { get; private set; } = [];
     private readonly ToolTip detailTip = new();
@@ -194,7 +195,8 @@ internal sealed class LaneRoadStrip : Control
         }
     }
 
-    private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
+    private string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" :
+        MarkingStyle == RoadMarkingStyle.Roundabout ? RoadMarkings.Directions(turns) : SignalAnalysis.TurnName(turns);
 
     private float LaneWidth => lanes.Length == 0 ? 0 : Math.Min(DesktopTheme.Px(this, 74), (Width - DesktopTheme.Px(this, BypassCaption is null ? 16 : 24)) / (float)(lanes.Length + (BypassCaption is null ? 0 : 1)));
 
@@ -275,7 +277,7 @@ internal sealed class LaneRoadStrip : Control
                 var state = graphics.Save();
                 graphics.TranslateTransform(box.X + box.Width / 2, box.Y + box.Height / 2);
                 graphics.RotateTransform(180);
-                SignalPlanSketch.DrawMarking(graphics, lanes[i], new RectangleF(-box.Width * .32f, -box.Height / 2 + 6, box.Width * .64f, box.Height - 12));
+                RoadMarkings.Draw(graphics, lanes[i], new RectangleF(-box.Width * .32f, -box.Height / 2 + 6, box.Width * .64f, box.Height - 12), MarkingStyle);
                 graphics.Restore(state);
             }
             var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4);
@@ -323,8 +325,8 @@ internal sealed class LaneRoadStrip : Control
             var state = graphics.Save();
             graphics.TranslateTransform(x + lane / 2, road.Top + road.Height / 2);
             graphics.RotateTransform(180);
-            SignalPlanSketch.DrawMarking(graphics, SignalTurn.Right,
-                new RectangleF(-lane * .32f, -road.Height / 2 + 6, lane * .64f, road.Height - 12));
+            RoadMarkings.Draw(graphics, SignalTurn.Right,
+                new RectangleF(-lane * .32f, -road.Height / 2 + 6, lane * .64f, road.Height - 12), MarkingStyle);
             graphics.Restore(state);
             TextRenderer.DrawText(graphics, bypass, Font,
                 new Rectangle((int)x, (int)road.Bottom + 3, (int)lane, Font.Height + 4), DesktopTheme.Muted,
