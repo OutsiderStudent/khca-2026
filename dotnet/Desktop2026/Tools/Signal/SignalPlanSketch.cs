@@ -701,6 +701,8 @@ internal sealed class SignalPlanSketch : Control
         var crosswalk = Crosswalk?.Invoke(leg.Direction) ?? 0;
         var band = crosswalk > 0 || HasCrosswalk?.Invoke(leg.Direction) == true ? arm.LaneWidth * 1.15f : 0;
         var stop = near - band - Math.Max(2, arm.LaneWidth * 0.3f);
+        LaneMeasure.Record(arm.Index, arm.LaneCount, arm.LaneWidth, stop - far, arm.LaneWidth * .8f,
+            RoadMarkings.PlanBox(0, far, stop, arm.LaneWidth, arm.LaneWidth * .4f).Height, arm.LaneWidth * .4f);
         var allowed = preview?.Invoke(leg.Direction) ?? SignalTurn.None;
         using (var selection = new SolidBrush(Color.FromArgb(37, 108, 137)))
         using (var green = new SolidBrush(Color.FromArgb(19, 114, 86)))

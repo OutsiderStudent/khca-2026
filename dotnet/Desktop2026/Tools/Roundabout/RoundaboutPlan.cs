@@ -310,6 +310,8 @@ internal sealed class RoundaboutPlan : Control
 
         var ring = -entry.Junction;
         var yieldAt = ring - Math.Max(2, w * 0.35f);
+        LaneMeasure.Record(entry.Index, leg.EntryLanes, w, yieldAt - far, w * .8f,
+            RoadMarkings.PlanBox(0, far, yieldAt, w, w * 1.3f).Height, w * 1.3f);
         if (SelectedLane is { } lanePicked)
         {
             using var fill = new SolidBrush(Color.FromArgb(37, 108, 137));
