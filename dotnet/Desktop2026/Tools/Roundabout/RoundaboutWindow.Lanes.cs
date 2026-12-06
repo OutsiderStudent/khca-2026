@@ -87,15 +87,16 @@ internal sealed partial class RoundaboutWindow
             return AppMessage.Show(this, explanation + " 우회로를 끌까요?", caption,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
 
-        var targets = string.Join(", ", missing.Select(ApproachLabel));
+        var targets = string.Join(", ", missing.Select(DirectionAt));
+        var outside = rows.MaxBy(row => ((ValueTuple<DataGridViewRow, int>)row.Tag!).Item2)!;
+        var laneNumber = ((ValueTuple<DataGridViewRow, int>)outside.Tag!).Item2 + 1;
         var choice = AppMessage.ChooseYesNoCancel(this, $"{targets} 방면의 우회전 교통량을 받을 진입 차로가 없습니다.\n\n" +
             $"우회로를 끄면 해당 교통량을 같은 진출로의 회전부에 합산합니다. 차로 설정을 그대로 두면 기본 차로 배분을 적용합니다.\n" +
             "여기서 추가한 진출 방향은 우회로를 다시 켜도 유지됩니다.", caption,
-            "가장 바깥 차로에 우회전 추가(권장)", "차로 설정 그대로 두기");
+            $"{laneNumber}차로에 {targets} 진출 추가(권장)", "차로 설정 그대로 두기");
         if (choice == DialogResult.Cancel) return false;
         if (choice == DialogResult.Yes)
         {
-            var outside = rows.MaxBy(row => ((ValueTuple<DataGridViewRow, int>)row.Tag!).Item2)!;
             foreach (var destination in missing)
                 outside.Cells[destination == approach ? 3 : 4 + destination].Value = true;
         }
@@ -129,7 +130,7 @@ internal sealed partial class RoundaboutWindow
         var marking = lane.Cells[3].Value is true ? SignalTurn.UTurn : SignalTurn.None;
         for (var destination = 0; destination < count; destination++)
             if (destination != approach && lane.Cells[4 + destination].Value is true)
-                marking |= RoundaboutPlan.TurnForExit(approach, destination, count);
+                marking |= DrawingTurn(approach, destination);
         return marking;
     }
 
@@ -166,7 +167,7 @@ internal sealed partial class RoundaboutWindow
             strip.SetDetails(entry && bypass > 0 ? bypass == (int)RoundaboutBypass.Yield ? "양보" : "비양보" : null,
                 rows.Select(row =>
                 {
-                    var custom = exits.GroupBy(exit => RoundaboutPlan.TurnForExit(index, exit, geometry.Rows.Count))
+                    var custom = exits.GroupBy(exit => DrawingTurn(index, exit))
                         .Any(group => group.Select(exit => row.Cells[4 + exit].Value is true).Distinct().Count() > 1);
                     return custom ? string.Join(", ", exits.Where(exit => row.Cells[4 + exit].Value is true).Select(ApproachLabel)) : null;
                 }).ToArray());

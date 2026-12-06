@@ -59,7 +59,7 @@ internal sealed partial class RoundaboutWindow
             steps.Add(new("진입·진출 전용 적용 범위", "KHCS 파일 교환", RoundaboutAnalysisSheet.KhcsOperationNotice, "허용 이동 적용"));
         var highlight = steps.FindIndex(step => step.Quantity == metric);
         if (highlight < 0) highlight = steps.FindIndex(step => metric.StartsWith(step.Quantity) || step.Quantity.StartsWith(metric.Split(" (")[0]));
-        var subtitle = index is { } i ? $"{RoundaboutPlan.DirectionLabel(i, result.Approaches.Count)} · {lane?.Lane ?? "접근로"}" : input.Name;
+        var subtitle = index is { } i ? $"{RoundaboutPlan.DirectionLabel(input.Approaches[i].Bearing ?? RoundaboutPlan.DefaultBearings(input.Approaches.Count)[i])} · {lane?.Lane ?? "접근로"}" : input.Name;
         return new("회전교차로 계산 과정", subtitle, steps, highlight);
     }
 
