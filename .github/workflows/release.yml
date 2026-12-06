@@ -10,6 +10,9 @@ on:
       version:
         description: '버전 (예: 0.1.0-beta.2). 수동 실행은 빌드와 아티팩트만 만들고 릴리스는 올리지 않습니다.'
         required: false
+      previous_version:
+        description: '공개 업데이트 확인의 이전 버전. 지정 시 게시 없이 알림만 검사합니다.'
+        required: false
 
 permissions:
   contents: read
@@ -24,6 +27,7 @@ env:
 
 jobs:
   package:
+    if: github.event_name != 'workflow_dispatch' || !inputs.previous_version
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
@@ -69,11 +73,10 @@ jobs:
           "SHA-256: $hash" >> $env:GITHUB_STEP_SUMMARY
 
       - name: 배포 ZIP으로 회전교차로 예제 확인
-        if: steps.version.outputs.value == '0.1.0-beta.49'
         shell: pwsh
         env:
-          PACKAGE: ${{ steps.version.outputs.package }}
-        run: ./scripts/check-beta49-package.ps1
+          VERSION: ${{ steps.version.outputs.value }}
+        run: ./scripts/check-package.ps1 -Version $env:VERSION
 
       - uses: actions/upload-artifact@v4
         with:
@@ -117,7 +120,31 @@ jobs:
               --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
           }
 
-      - name: beta.48 실행본의 beta.49 업데이트 안내 확인
-        if: github.ref_type == 'tag' && steps.version.outputs.value == '0.1.0-beta.49'
-        shell: powershell
-        run: ./scripts/check-beta49-update.ps1
+  update-check:
+    if: github.event_name == 'workflow_dispatch' && inputs.previous_version
+    runs-on: windows-2025
+    timeout-minutes: 12
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@v4
+      - name: 시작 및 도움말 업데이트 확인
+        shell: pwsh
+        env:
+          PREVIOUS_VERSION: ${{ inputs.previous_version }}
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          if ('${{ matrix.shell }}' -eq 'powershell') {
+            powershell.exe -NoProfile -STA -File ./scripts/check-update.ps1 -PreviousVersion $env:PREVIOUS_VERSION -ExpectedVersion $env:EXPECTED_VERSION
+            exit $LASTEXITCODE
+          }
+          ./scripts/check-update.ps1 -PreviousVersion $env:PREVIOUS_VERSION -ExpectedVersion $env:EXPECTED_VERSION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-check-${{ matrix.shell }}
+          path: artifacts/update-check/*.png
+          if-no-files-found: ignore
