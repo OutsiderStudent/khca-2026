@@ -1,0 +1,60 @@
+image,different_rgba_pixels,bounds,allowed
+plan-01-4지-부가차로없음-360.png,0,,True
+plan-01-4지-부가차로없음-640.png,0,,True
+plan-02-4지-도류화-감가속-360.png,0,,True
+plan-02-4지-도류화-감가속-640.png,0,,True
+plan-03-4지-도류화꺼짐-감가속-360.png,0,,True
+plan-03-4지-도류화꺼짐-감가속-640.png,0,,True
+plan-04-4지-감속차로만-360.png,0,,True
+plan-04-4지-감속차로만-640.png,0,,True
+plan-05-4지-가속차로만-360.png,0,,True
+plan-05-4지-가속차로만-640.png,0,,True
+plan-06-4지-도류화-감속만-360.png,0,,True
+plan-06-4지-도류화-감속만-640.png,0,,True
+plan-07-4지-도류화-가속만-360.png,0,,True
+plan-07-4지-도류화-가속만-640.png,0,,True
+plan-08-3지-도류화-360.png,0,,True
+plan-08-3지-도류화-640.png,0,,True
+plan-09-3지-도류화꺼짐-360.png,0,,True
+plan-09-3지-도류화꺼짐-640.png,0,,True
+plan-10-6차로이상-360.png,0,,True
+plan-10-6차로이상-640.png,0,,True
+plan-11-5지-360.png,0,,True
+plan-11-5지-640.png,0,,True
+plan-12-6지-360.png,0,,True
+plan-12-6지-640.png,0,,True
+plan-13-현시미리보기-360.png,0,,True
+plan-13-현시미리보기-640.png,0,,True
+plan-channelized-right-guide-360.png,0,,True
+plan-channelized-right-guide-640.png,0,,True
+plan-channelized-right-traffic-360.png,0,,True
+plan-channelized-right-traffic-640.png,0,,True
+window-four-separate-1280-1-0.png,0,,True
+window-four-separate-820-1-0.png,0,,True
+window-arrival-three-default-1280-1-0.png,0,,True
+window-arrival-three-default-820-1-0.png,0,,True
+window-beta-timed-five-1280-1-0.png,0,,True
+window-beta-timed-five-820-1-0.png,0,,True
+window-six-1280-1-0.png,0,,True
+window-six-820-1-0.png,0,,True
+window-unsignalized-export-1-1280-0-0.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-1-1280-0-1.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-1-1280-0-2.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-1-1280-1.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-1-820-0-0.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-1-820-0-1.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-1-820-0-2.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-1-820-1.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-1280-0-0.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-1280-0-1.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-1280-0-2.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-1280-0-3.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-1280-1.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-820-0-0.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-820-0-1.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-820-0-2.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-820-0-3.png,55,"(726, 71, 733, 78)",True
+window-unsignalized-export-3-820-1.png,55,"(726, 71, 733, 78)",True
+toolbar-RoundaboutWindow-wide.png (toolbar Y=54:111),55,"(1019, 29, 1026, 36)",True
+toolbar-SignalWindow-wide.png (toolbar Y=54:111),55,"(1038, 29, 1045, 36)",True
+toolbar-UnsignalizedWindow-wide.png (toolbar Y=54:111),55,"(922, 29, 929, 36)",True
