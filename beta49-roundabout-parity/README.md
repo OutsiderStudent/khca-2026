@@ -1,5 +1,7 @@
 # 회전교차로 입력과 비신호교차로 기능 대조
 
+[#85·#86 결합 빌드 화면과 차로별 실측](combined-85-86/README.md)
+
 Windows Server 2025, 96 DPI 데스크톱에서 직접 캡처했습니다.
 PR #85의 커밋 `dc1084e`을 실행했습니다. [검사 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/47547230727)
 
