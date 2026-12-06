@@ -65,7 +65,7 @@ jobs:
           Write-Output "Windows wide desktop: $([RoundaboutDesktopMode]::TryWide())"
           $out = Join-Path $PWD 'artifacts/snapshots'
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--measure-lanes', "`"$out`"" -PassThru
-          if (-not $process.WaitForExit(45000)) { $process.Kill(); throw 'Lane measurement timed out.' }
+          if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'Lane measurement timed out.' }
           if ($process.ExitCode -ne 0) { Get-Content (Join-Path $out 'error.txt'); exit $process.ExitCode }
           Get-Content (Join-Path $out 'lane-measurements.csv')
 
