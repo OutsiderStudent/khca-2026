@@ -18,6 +18,7 @@ internal static partial class RoundaboutScreenCheck
         };
         try
         {
+            CheckVerifiedEntryPoints(folder, Require);
             CheckBatch(folder, Require);
             using var context = new AnalysisWindows();
             for (var number = 1; number <= 2; number++)
