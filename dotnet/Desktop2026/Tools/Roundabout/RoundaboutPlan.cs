@@ -349,9 +349,15 @@ internal sealed class RoundaboutPlan : Control
                 var turns = lane < leg.Lanes.Count ? Turns(entry.Index, leg.Lanes[lane]) : SignalTurn.None;
                 var box = RoadMarkings.PlanBox(-half - w * (lane + .5f), far, yieldAt, w, RoadMarkings.ApproachClearance(w));
                 var drawnTurns = DiagramMarking(turns);
-                var drawn = RoadMarkings.Draw(graphics, drawnTurns, box, RoadMarkingStyle.Roundabout, plan: true);
+                var standardHead = RoadMarkings.MeasureHead(drawnTurns, box, RoadMarkingStyle.Roundabout);
+                var useCompact = drawnTurns == SignalTurn.Through ||
+                    drawnTurns != SignalTurn.UTurn && (standardHead < RoadMarkings.MinimumPlanHead || !float.IsFinite(standardHead));
+                var drawn = useCompact
+                    ? RoundaboutCompactMarking.Draw(graphics, drawnTurns, box, plan: true)
+                    : RoadMarkings.Draw(graphics, drawnTurns, box, RoadMarkingStyle.Roundabout, plan: true);
+                var head = useCompact ? RoundaboutCompactMarking.HeadSize(drawnTurns, box) : standardHead;
                 LaneMeasure.RecordRoundabout(entry.Index, lane, leg.Bearing, w, yieldAt - far, box, turns, drawnTurns,
-                    RoadMarkings.MeasureHead(drawnTurns, box, RoadMarkingStyle.Roundabout), drawn);
+                    head, drawn, standardHead, useCompact);
                 markingHints.Add(entry, new RectangleF(-w * (lane + 1), far, w, yieldAt - far), turns);
             }
         }

@@ -250,6 +250,10 @@ internal static partial class RoundaboutScreenCheck
                 Require(PdfSheetWriter.PageCount(report!) == (example1 ? 5 : 6) && new FileInfo(pdf).Length > 0,
                     $"예제 {number} PDF 쪽수");
             }
+            Require(KoreanParticle.Direction("접근로 6") == "접근로 6으로" &&
+                KoreanParticle.Direction("접근로 7") == "접근로 7로" &&
+                KoreanParticle.Direction("서울") == "서울로" && KoreanParticle.Direction("북") == "북으로",
+                "진출 방향 조사 · 숫자·받침·ㄹ 예외");
             CheckSheetWarnings(Require);
             CheckExchangeNotice(context, folder, Require);
             CheckCaptureScreens(context, folder, log, Require);
