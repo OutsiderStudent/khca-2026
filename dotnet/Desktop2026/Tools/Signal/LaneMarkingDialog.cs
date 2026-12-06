@@ -68,7 +68,13 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         bold = new Font(Font, FontStyle.Bold);
         heading.Font = bold;
         FitToCards();
-        FocusCurrent();
+        if (style == RoadMarkingStyle.General) FocusCurrent();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        if (style == RoadMarkingStyle.Roundabout) FocusCurrent();
     }
 
     private void FitToCards()
@@ -166,7 +172,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         var selected = available.FirstOrDefault(tile => tile.Selected);
         if (selected is null && style == RoadMarkingStyle.Roundabout && !choices.Contains(current(Lane)))
         {
-            (CancelButton as Control)?.Focus();
+            if (CancelButton is Control close) ActiveControl = close;
             return;
         }
         (selected ?? available.FirstOrDefault())?.Focus();
