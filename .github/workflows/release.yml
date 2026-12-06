@@ -132,11 +132,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 시작 및 도움말 업데이트 확인
-        shell: ${{ matrix.shell }}
+        shell: pwsh
         env:
           PREVIOUS_VERSION: ${{ inputs.previous_version }}
           EXPECTED_VERSION: ${{ inputs.version }}
-        run: ./scripts/check-update.ps1 -PreviousVersion $env:PREVIOUS_VERSION -ExpectedVersion $env:EXPECTED_VERSION
+        run: |
+          if ('${{ matrix.shell }}' -eq 'powershell') {
+            powershell.exe -NoProfile -STA -File ./scripts/check-update.ps1 -PreviousVersion $env:PREVIOUS_VERSION -ExpectedVersion $env:EXPECTED_VERSION
+            exit $LASTEXITCODE
+          }
+          ./scripts/check-update.ps1 -PreviousVersion $env:PREVIOUS_VERSION -ExpectedVersion $env:EXPECTED_VERSION
       - uses: actions/upload-artifact@v4
         if: always()
         with:

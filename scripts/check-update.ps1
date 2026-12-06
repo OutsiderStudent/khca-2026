@@ -18,7 +18,7 @@ if (-not $LocalExecutable) {
     Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri "$source/SHA256SUMS.txt" -OutFile $checksums
     $line = Get-Content -Raw -LiteralPath $checksums
     $pattern = '(?m)^([0-9a-fA-F]{64})\s+' + [regex]::Escape($name) + '\s*$'
-    if ($line -notmatch $pattern -or (Get-FileHash $zip -Algorithm SHA256).Hash -ne $Matches[1]) {
+    if (-not ($line -match $pattern) -or (Get-FileHash $zip -Algorithm SHA256).Hash -ne $Matches[1]) {
         throw "$PreviousVersion ZIP checksum mismatch."
     }
     $directory = Join-Path $work 'package'
