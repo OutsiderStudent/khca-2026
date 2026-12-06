@@ -79,6 +79,28 @@ internal static class LaneMeasure
                     active = null;
                 }
                 File.WriteAllText(Path.Combine(output, "lane-measurements.csv"), csv.ToString());
+                foreach (var (style, label) in new[] { (RoadMarkingStyle.General, "general"), (RoadMarkingStyle.Roundabout, "roundabout") })
+                {
+                    var target = style == RoadMarkingStyle.General ? nameof(SignalWindow) : nameof(RoundaboutWindow);
+                    var current = workspace.SnapshotTargets().Single(t => t.Name == target);
+                    current.Open();
+                    await Task.Delay(120);
+                    using var picker = new LaneMarkingDialog("SB", 1, 0, false,
+                        [SignalTurn.UTurn, ..LaneMarkingDialog.StandardChoices],
+                        _ => SignalTurn.Left | SignalTurn.Through, (_, _) => { }, style: style);
+                    using var trigger = new System.Windows.Forms.Timer { Interval = 250 };
+                    trigger.Tick += (_, _) =>
+                    {
+                        trigger.Stop();
+                        using var image = new Bitmap(1280, 800);
+                        using var painter = Graphics.FromImage(image);
+                        painter.CopyFromScreen(workspace.Bounds.Location, Point.Empty, workspace.Bounds.Size);
+                        image.Save(Path.Combine(output, $"picker-{label}.png"));
+                        picker.Close();
+                    };
+                    trigger.Start();
+                    picker.ShowDialog(workspace);
+                }
                 Environment.Exit(0);
             }
             catch (Exception error)
