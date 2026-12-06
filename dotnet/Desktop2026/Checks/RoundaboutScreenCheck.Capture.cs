@@ -487,6 +487,25 @@ internal static partial class RoundaboutScreenCheck
                 resultScroll.AutoScrollPosition = Point.Empty;
                 surveyTime.Text = "10:20";
                 Capture("11-result-stale");
+                if (name == "example-2" && size.Width == 1280)
+                {
+                    junction.Open(file);
+                    tabs.SelectedTab = page;
+                    card.SelectedIndex = 0;
+                    ScrollTo(strip);
+                    void OpenFirstLane() => Fire(strip, "OnMouseClick", new MouseEventArgs(MouseButtons.Left, 1, 20, 20, 0));
+                    WithDialog<LaneMarkingDialog>(OpenFirstLane, dialog =>
+                    {
+                        dialog.Pick(SignalTurn.Right);
+                        return true;
+                    });
+                    Capture("32-right-marking-lane-and-plan");
+                    WithDialog<LaneMarkingDialog>(OpenFirstLane, _ =>
+                    {
+                        Capture("33-right-marking-picker");
+                        return true;
+                    });
+                }
             }
             if (canCapture)
                 CaptureComparison(workspace, folder, size);

@@ -71,6 +71,7 @@ internal static class UiSnapshot
         workspace.MinimumSize = new Size(600, 680);
         workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
         var positions = new List<string> { "tool,width,command,glyph,icon_x,text_x" };
+        var toolbarBounds = new List<string> { "tool,command,x,y,width,height" };
         foreach (var (title, name, open) in workspace.SnapshotTargets().Where(target =>
                      target.Name is nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow)))
         {
@@ -84,6 +85,11 @@ internal static class UiSnapshot
             var commands = strip.Items.Cast<ToolStripItem>().Where(item => item.Available && item is not ToolStripSeparator).ToArray();
             Check(!overflow.Visible && commands.All(item => item.Placement == ToolStripItemPlacement.Main), "1280px에서 모든 명령 표시");
             SaveDirect($"toolbar-{name}-wide");
+            foreach (var item in commands.Where(item => item.Text is "일괄 분석" or "분석지 내보내기"))
+            {
+                var p = strip.PointToScreen(item.Bounds.Location) - (Size)workspace.Bounds.Location;
+                toolbarBounds.Add($"{name},{item.Text},{p.X},{p.Y},{item.Width},{item.Height}");
+            }
 
             workspace.Size = new Size(1024, 720);
             await Task.Delay(200);
@@ -171,6 +177,7 @@ internal static class UiSnapshot
         }
 
         File.WriteAllLines(Path.Combine(folder, "overflow-text-positions.csv"), positions);
+        File.WriteAllLines(Path.Combine(folder, "toolbar-item-bounds.csv"), toolbarBounds);
 
         void SaveDirect(string name, bool includePopups = false)
         {

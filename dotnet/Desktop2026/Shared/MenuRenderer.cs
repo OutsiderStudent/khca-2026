@@ -62,12 +62,6 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
             bounds.X = textLeft;
             bounds.Width = Math.Max(0, e.Item.Width - textLeft - OverflowRightInset(e.ToolStrip, e.Item));
             var ink = e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
-            if (Glyphs.ForCommand(e.Item.Text) == "batch")
-            {
-                var size = DesktopTheme.Px(e.ToolStrip, 16);
-                Glyphs.Draw(e.Graphics, "batch", new RectangleF(DesktopTheme.Px(e.ToolStrip, 8),
-                    bounds.Top + (bounds.Height - size) / 2f, size, size), ink);
-            }
             OverflowTextPosition?.Invoke(e.Item, e.Item.Bounds.Left + bounds.Left);
             TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, ink,
                 (e.TextFormat & ~(TextFormatFlags.HorizontalCenter | TextFormatFlags.Right)) | TextFormatFlags.Left);

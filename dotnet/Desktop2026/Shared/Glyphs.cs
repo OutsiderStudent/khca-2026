@@ -20,9 +20,9 @@ internal static class Glyphs
         // Two offset document outlines with an open front area for the play triangle.
         ["batch"] = p =>
         {
-            Poly(p, false, 2, 17, 2, 2, 13, 2);
-            Poly(p, false, 20, 8, 17, 5, 6, 5, 6, 21, 21, 21);
-            Poly(p, true, 12, 9, 21, 14, 12, 19);
+            Poly(p, false, 4, 17, 4, 3, 13, 3);
+            Poly(p, false, 19, 8, 16, 6, 7, 6, 7, 20, 20, 20);
+            Poly(p, true, 12, 9, 20, 14, 12, 18);
         },
         ["run"] = p => Poly(p, true, 8, 5, 19, 12, 8, 19),
         ["example"] = p => { Poly(p, true, 3, 5, 9, 5, 12, 7, 12, 20, 9, 18, 3, 18); Poly(p, true, 21, 5, 15, 5, 12, 7, 12, 20, 15, 18, 21, 18); },
