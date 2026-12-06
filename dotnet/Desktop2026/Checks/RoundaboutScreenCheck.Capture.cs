@@ -348,11 +348,15 @@ internal static partial class RoundaboutScreenCheck
                             var card = controls.Single(control => control.AccessibleName == "직진·유턴");
                             require(card.TabStop && controls.Any(control => control.AccessibleName == "좌회전·직진·우회전·유턴"),
                                 "신규 조합의 접근성 이름과 탭 탐색");
-                            require(workspace.Bounds.Contains(dialog.Bounds) && controls.Where(control =>
-                                    control.AccessibleRole == AccessibleRole.PushButton && control.Visible)
-                                .All(control => dialog.Bounds.Contains(control.RectangleToScreen(control.ClientRectangle))),
-                                "두 묶음의 카드와 선택창이 화면에 모두 표시");
                             Capture(state == custom ? "31-marking-custom" : "30-marking-uturn-selected");
+                            var clipped = controls.Where(control => control.Parent is FlowLayoutPanel &&
+                                    control.AccessibleRole == AccessibleRole.PushButton && control.Visible)
+                                .Where(control => !control.Parent!.ClientRectangle.Contains(control.Bounds) ||
+                                    !dialog.Bounds.Contains(control.RectangleToScreen(control.ClientRectangle)))
+                                .Select(control => $"{control.AccessibleName} {control.Bounds} in {control.Parent!.ClientRectangle}");
+                            var clippedCards = string.Join(", ", clipped);
+                            require(Screen.FromControl(dialog).WorkingArea.Contains(dialog.Bounds) && clippedCards.Length == 0,
+                                $"두 묶음의 카드와 선택창이 화면에 모두 표시 ({dialog.Bounds}; {clippedCards})");
                             if (state == selected)
                             {
                                 Fire(card, "OnKeyDown", new KeyEventArgs(Keys.Right));

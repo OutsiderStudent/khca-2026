@@ -67,6 +67,12 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         }
         var close = DialogButton("닫기", DialogResult.Cancel);
         Buttons.Controls.Add(close);
+        if (style == RoadMarkingStyle.Roundabout)
+        {
+            var reset = DialogButton("0 초기화", DialogResult.None);
+            reset.Click += (_, _) => Pick(SignalTurn.None);
+            Buttons.Controls.Add(reset);
+        }
         CancelButton = close;
         previous = DialogButton("이전 차로", DialogResult.None);
         next = DialogButton("다음 차로", DialogResult.None);
@@ -95,7 +101,18 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private void FitToCards()
     {
         var rowWidth = Tiles.Take(columns).Sum(tile => tile.Width + tile.Margin.Horizontal);
-        tiles.MaximumSize = uTurnTiles.MaximumSize = new Size(rowWidth, 0);
+        if (style == RoadMarkingStyle.Roundabout)
+        {
+            foreach (var group in new[] { tiles, uTurnTiles })
+            {
+                var first = (Tile)group.Controls[0];
+                var rows = (group.Controls.Count + columns - 1) / columns;
+                group.AutoSize = false;
+                group.Anchor = AnchorStyles.Left;
+                group.Size = new Size(rowWidth, rows * (first.Height + first.Margin.Vertical));
+            }
+        }
+        else tiles.MaximumSize = new Size(rowWidth, 0);
         progress.MaximumSize = new Size(rowWidth, 0);
         FitHeight(rowWidth + Body.Padding.Horizontal + Padding.Horizontal);
     }
@@ -148,6 +165,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             for (var i = 0; i < choices.Length; i++)
             {
                 var roundabout = style == RoadMarkingStyle.Roundabout;
+                if (roundabout && choices[i] == SignalTurn.None) continue;
                 var panel = roundabout && i >= StandardChoices.Length ? uTurnTiles : tiles;
                 var tile = new Tile(choices[i], style, choices[i] == SignalTurn.None ? 0 : Array.IndexOf(shortcuts, choices[i]) + 1);
                 tile.Click += (_, _) => Pick(tile.Turns);
