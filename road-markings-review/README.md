@@ -64,10 +64,10 @@ beta.48 main `37cdc54`을 기준으로, 도면이 실제 Windows 데스크톱에
 | #85와 결합한 기본 도면 | [신호](windows-desktop-1280x800/SignalWindow.png) · [비신호](windows-desktop-1280x800/UnsignalizedWindow.png) · [회전](windows-desktop-1280x800/RoundaboutWindow.png) · [생략된 회전 차로의 전체 방향 툴팁](windows-desktop-1280x800/RoundaboutWindow-omitted-tooltip.png) |
 | 노면표시 선택 컨트롤 | [일반](windows-desktop-1280x800/picker-general.png) · [회전](windows-desktop-1280x800/picker-roundabout.png) |
 | 회전교차로 예제 1 | [도면](windows-desktop-1280x800/example-1/01-intersection.png) · [차로 구성](windows-desktop-1280x800/example-1/04-lanes.png) · [양보형 우회로](windows-desktop-1280x800/example-1/06-bypass-yield.png) |
-| 회전교차로 예제 2 | [도면](windows-desktop-1280x800/example-2/01-intersection.png) · [차로 구성](windows-desktop-1280x800/example-2/04-lanes.png) · [양보형 우회로](windows-desktop-1280x800/example-2/06-bypass-yield.png) |
+| 회전교차로 예제 2 | [도면](windows-desktop-1280x800/example-2/01-intersection.png) · [차로 구성](windows-desktop-1280x800/example-2/04-lanes.png) · [양보형 우회로](windows-desktop-1280x800/example-2/06-bypass-yield.png) · [진입 양보선과 합류부 3배 확대](windows-desktop-1280x800/example-2/06-bypass-yield-detail.png) |
 | 회전교차로 6지 | [도면](windows-desktop-1280x800/six-leg/01-intersection.png) · [차로 구성](windows-desktop-1280x800/six-leg/04-lanes.png) · [양보형 우회로](windows-desktop-1280x800/six-leg/06-bypass-yield.png) |
 
-예제 1·2와 6지 캡처는 PR #86에서 직접 찍었습니다. [Windows 화면 검사 및 캡처](https://github.com/OutsiderStudent/khca-2026/actions/runs/47648473550)
+예제 1·2와 6지 캡처는 PR #86에서 직접 찍었습니다. [직접 캡처 아티팩트](https://github.com/OutsiderStudent/khca-2026/actions/runs/47648473550) · [최종 화면 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/47648869172)
 
 ## 전후 비교
 
