@@ -122,6 +122,8 @@ internal static class LaneMeasure
                     var controls = DesktopTheme.Descendants(dialog).ToArray();
                     var choices = controls.Where(c => c.GetType().Name == "Tile").ToArray();
                     var selected = choices.Count(card => (bool)card.GetType().GetProperty("Selected", privateInstance)!.GetValue(card)!);
+                    if (selectedCount == 0 && choices.Any(c => c.Focused || c.ContainsFocus))
+                        throw new InvalidOperationException("An unmatched roundabout value must open without a focused card.");
                     if (choices.Length != 10 || selected != selectedCount ||
                         !controls.OfType<Label>().Any(label => label.Text.Contains(summary, StringComparison.Ordinal)))
                         throw new InvalidOperationException($"Picker {file}: {choices.Length} cards, {selected} selected, expected {summary}");
