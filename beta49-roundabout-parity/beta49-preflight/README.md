@@ -6,3 +6,4 @@
 - [도구 목록](windows-desktop/1024x720/verified-entry/01-tool-list.png) · [최근 파일 열기](windows-desktop/1024x720/verified-entry/02-open-recent.png) · [KHCS 열기](windows-desktop/1024x720/verified-entry/03-open-khcs.png)
 - [1024×720 화면 폴더](windows-desktop/1024x720) · [1280×800 화면 폴더](windows-desktop/1280x800)
 - [Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47659534357) · [도면 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47659652248)
+- 1024px 툴바 넘침 [신호교차로](toolbar-overflow/toolbar-SignalWindow-menu.png) · [비신호교차로](toolbar-overflow/toolbar-UnsignalizedWindow-menu.png) · [회전교차로](toolbar-overflow/toolbar-RoundaboutWindow-menu.png)
