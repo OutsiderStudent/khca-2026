@@ -90,7 +90,7 @@ internal sealed partial class RoundaboutWindow
         var targets = string.Join(", ", missing.Select(DirectionAt));
         var outside = rows.MaxBy(row => ((ValueTuple<DataGridViewRow, int>)row.Tag!).Item2)!;
         var laneNumber = ((ValueTuple<DataGridViewRow, int>)outside.Tag!).Item2 + 1;
-        var choice = AppMessage.ChooseYesNoCancel(this, $"{targets} 방면의 우회전 교통량을 받을 진입 차로가 없습니다.\n\n" +
+        var choice = AppMessage.ChooseYesNoCancel(this, $"{KoreanParticle.Direction(targets)} 향하는 우회전 교통량을 받을 진입 차로가 없습니다.\n\n" +
             $"우회로를 끄면 해당 교통량을 같은 진출로의 회전부에 합산합니다. 차로 설정을 그대로 두면 기본 차로 배분을 적용합니다.\n" +
             "여기서 추가한 진출 방향은 우회로를 다시 켜도 유지됩니다.", caption,
             $"{laneNumber}차로에 {targets} 진출 추가(권장)", "차로 설정 그대로 두기");

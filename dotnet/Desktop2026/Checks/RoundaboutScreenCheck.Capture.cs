@@ -322,8 +322,12 @@ internal static partial class RoundaboutScreenCheck
                     ScrollTo(toggle);
                     try
                     {
-                        AppMessage.Automatic = (_, _) => DialogResult.Cancel;
-                        toggle.Checked = false;
+                        AppMessage.Automatic = null;
+                        WithDialog<AppMessage.MessageDialog>(() => toggle.Checked = false, dialog =>
+                        {
+                            PressDialogKey(dialog, Keys.Escape);
+                            return dialog.DialogResult == DialogResult.Cancel;
+                        });
                         require(toggle.Checked && EastOnLane(1).Value is false, "우회로 전환 취소 시 설정 보존");
 
                         AppMessage.Automatic = null;
@@ -335,6 +339,12 @@ internal static partial class RoundaboutScreenCheck
                                 choices.Any(button => button.Text == "차로 설정 그대로 두기") && choices.Any(button => button.Text == "취소") &&
                                 controls.OfType<Label>().Any(label => label.Text.Contains("다시 켜도 유지됩니다", StringComparison.Ordinal)),
                                 "우회로 해제의 세 가지 선택과 차로 설정 유지 안내");
+                            var recommended = choices.Single(button => button.DialogResult == DialogResult.Yes);
+                            var unchanged = choices.Single(button => button.DialogResult == DialogResult.No);
+                            var cancel = choices.Single(button => button.DialogResult == DialogResult.Cancel);
+                            require(recommended is AccentButton && dialog.AcceptButton == recommended && dialog.CancelButton == cancel &&
+                                recommended.TabIndex < unchanged.TabIndex && unchanged.TabIndex < cancel.TabIndex,
+                                "권장 강조 및 Enter·Esc 기본 대상과 Tab 순서");
                             Capture("20-bypass-lane-confirmation");
                             choices.Single(button => button.DialogResult == DialogResult.No).PerformClick();
                             return true;
@@ -356,8 +366,11 @@ internal static partial class RoundaboutScreenCheck
 
                         tabs.SelectedTab = tabs.TabPages[0];
                         toggle.Checked = true;
-                        AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.YesNoCancel ? DialogResult.Yes : DialogResult.OK;
-                        toggle.Checked = false;
+                        WithDialog<AppMessage.MessageDialog>(() => toggle.Checked = false, dialog =>
+                        {
+                            PressDialogKey(dialog, Keys.Enter);
+                            return dialog.DialogResult == DialogResult.Yes;
+                        });
                         require(!toggle.Checked && EastOnLane(1).Value is true && EastOnLane(0).Value is false && !warning.Visible,
                             "권장 선택 후 남측 2차로 동쪽 진출 반영과 차로 경고 제거");
                         workspace.SnapshotCommand("분석 실행")!.PerformClick();
@@ -422,6 +435,9 @@ internal static partial class RoundaboutScreenCheck
             CaptureDesktop(workspace, folder, size, name, "result-comparison", true);
         }
     }
+
+    private static void PressDialogKey(Form dialog, Keys key) =>
+        typeof(Form).GetMethod("ProcessDialogKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(dialog, [key]);
 
     private static void Fire(Control control, string method, EventArgs e) =>
         control.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(control, [e]);

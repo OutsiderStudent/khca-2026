@@ -70,6 +70,7 @@ internal static class UiSnapshot
         workspace.WindowState = FormWindowState.Normal;
         workspace.MinimumSize = new Size(600, 680);
         workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
+        var positions = new List<string> { "tool,width,command,glyph,text_x" };
         foreach (var (title, name, open) in workspace.SnapshotTargets().Where(target =>
                      target.Name is nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow)))
         {
@@ -84,10 +85,20 @@ internal static class UiSnapshot
             Check(!overflow.Visible && commands.All(item => item.Placement == ToolStripItemPlacement.Main), "1280px에서 모든 명령 표시");
             SaveDirect($"toolbar-{name}-wide");
 
-            for (var width = 900; width >= 650; width -= 10)
+            workspace.Size = new Size(1024, 720);
+            await Task.Delay(200);
+            if (overflow.Visible)
+            {
+                overflow.ShowDropDown();
+                await Task.Delay(150);
+                SaveDirect($"toolbar-{name}-1024-menu", includePopups: true);
+                overflow.HideDropDown();
+            }
+            else SaveDirect($"toolbar-{name}-1024");
+            for (var width = 1024; width >= 650; width -= 10)
             {
                 workspace.Size = new Size(width, 720);
-                if (overflow.Visible && commands.Count(item => item.Placement == ToolStripItemPlacement.Overflow) >= 2) break;
+                if (overflow.Visible && commands.Any(item => item.Placement == ToolStripItemPlacement.Overflow && item.Text == "일괄 분석")) break;
             }
             await Task.Delay(250);
             Check(overflow.Visible && overflow.AccessibleName == "더 보기 명령", "넘침 버튼과 접근성 이름");
@@ -119,8 +130,18 @@ internal static class UiSnapshot
                 SaveDirect($"toolbar-{name}-hover", includePopups: true);
                 Cursor.Position = previous;
                 await Task.Delay(200);
+                var renderer = (strip.Renderer as AnalysisToolbarRenderer)?.OverflowMenu;
+                var textPositions = new Dictionary<ToolStripItem, int>();
+                if (renderer is not null) renderer.OverflowTextPosition = (item, x) => textPositions[item] = x;
                 overflow.ShowDropDown();
                 await Task.Delay(250);
+                if (renderer is not null)
+                {
+                    renderer.OverflowTextPosition = null;
+                    Check(textPositions.Count == moved.Length && textPositions.Values.Max() - textPositions.Values.Min() <= 1,
+                        "넘침 메뉴 항목의 글자 시작 위치 차이 1px 이내");
+                    positions.AddRange(textPositions.Select(row => $"{name},{workspace.Width},{row.Key.Text},{Glyphs.ForCommand(row.Key.Text)},{row.Value}"));
+                }
                 Check(overflow.DropDown.Visible && moved.All(item => item.GetCurrentParent() == overflow.DropDown) &&
                     moved.Zip(moved.Skip(1)).All(pair => pair.First.Bounds.Top < pair.Second.Bounds.Top),
                     "넘침 메뉴 명령을 원래 순서대로 세로 표시");
@@ -138,6 +159,8 @@ internal static class UiSnapshot
                 log.AppendLine($"통과: {title} {workspace.Width}px · {description}");
             }
         }
+
+        File.WriteAllLines(Path.Combine(folder, "overflow-text-positions.csv"), positions);
 
         void SaveDirect(string name, bool includePopups = false)
         {

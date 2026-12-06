@@ -4,6 +4,16 @@ namespace Khcm.Desktop;
 // fill with no border instead of the system blue box (user request 2026-11-29).
 internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessionalRenderer(new Colors())
 {
+    internal Action<ToolStripItem, int>? OverflowTextPosition { get; set; }
+
+    protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+    {
+        if (!overflow) { base.OnRenderItemImage(e); return; }
+        var bounds = e.ImageRectangle;
+        bounds.X = DesktopTheme.Px(e.ToolStrip, 8);
+        base.OnRenderItemImage(new ToolStripItemImageRenderEventArgs(e.Graphics, e.Item, e.Image, bounds));
+    }
+
     protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
     {
         if (overflow) OnRenderMenuItemBackground(e);
@@ -40,9 +50,20 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
     {
         if (overflow)
         {
-            // The default renderer replaces disabled text with the system gray.
-            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle,
-                e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText, e.TextFormat);
+            var bounds = e.TextRectangle;
+            var textLeft = DesktopTheme.Px(e.ToolStrip, 29);
+            bounds.X = textLeft;
+            bounds.Width = Math.Max(0, e.Item.Width - textLeft - DesktopTheme.Px(e.ToolStrip, 10));
+            var ink = e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
+            if (Glyphs.ForCommand(e.Item.Text) == "batch")
+            {
+                var size = DesktopTheme.Px(e.ToolStrip, 16);
+                Glyphs.Draw(e.Graphics, "batch", new RectangleF(DesktopTheme.Px(e.ToolStrip, 8),
+                    bounds.Top + (bounds.Height - size) / 2f, size, size), ink);
+            }
+            OverflowTextPosition?.Invoke(e.Item, e.Item.Bounds.Left + bounds.Left);
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, ink,
+                (e.TextFormat & ~(TextFormatFlags.HorizontalCenter | TextFormatFlags.Right)) | TextFormatFlags.Left);
             return;
         }
         if (e.Item.Enabled) e.TextColor = e.Item.Selected || e.Item.Pressed ? DesktopTheme.AccentText : DesktopTheme.Text;

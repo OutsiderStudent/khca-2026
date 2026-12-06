@@ -84,6 +84,12 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var button = (ToolStripSplitButton)e.Item;
         DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, button, button.DropDownButtonBounds, Ink(button), ArrowDirection.Down));
     }
+    protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+    {
+        if (e.ToolStrip is ToolStripOverflow) OverflowMenu.DrawItemImage(e);
+        else base.OnRenderItemImage(e);
+    }
+
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
         if (e.ToolStrip is ToolStripOverflow)
@@ -92,6 +98,13 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             return;
         }
         if (e.Item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton) e.TextColor = Ink(e.Item);
+        // Use the existing leading inset so the label and neighbouring commands keep their positions.
+        if (Glyphs.ForCommand(e.Item.Text) == "batch")
+        {
+            var size = DesktopTheme.Px(e.ToolStrip, 8);
+            Glyphs.Draw(e.Graphics, "batch", new RectangleF(e.TextRectangle.Left - size,
+                e.TextRectangle.Top + (e.TextRectangle.Height - size) / 2f, size, size), e.TextColor);
+        }
         base.OnRenderItemText(e);
     }
 
@@ -172,7 +185,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
             item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
             var primaryItem = strip.Renderer is AnalysisToolbarRenderer { Primary: { } main } && item == main;
-            if (Glyphs.ForCommand(item.Text) is { } glyph && item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton)
+            if (Glyphs.ForCommand(item.Text) is { } glyph && glyph != "batch" && item is (ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton))
             {
                 var size = DesktopTheme.Px(strip, 16);
                 strip.ImageScalingSize = new Size(size, size);

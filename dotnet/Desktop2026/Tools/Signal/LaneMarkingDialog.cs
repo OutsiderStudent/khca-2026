@@ -20,6 +20,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly int columns;
     private readonly RoadMarkingStyle style;
     private readonly SignalTurn[] choices;
+    private readonly SignalTurn[] shortcuts;
+    private IEnumerable<Tile> Tiles => tiles.Controls.OfType<Tile>();
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
     private readonly string? instructions;
@@ -41,7 +43,12 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         this.batch = batch;
         this.columns = columns;
         this.style = style;
-        this.choices = [.. choices.Where(turns => turns != SignalTurn.None), SignalTurn.None];
+        shortcuts = choices.Where(turns => turns != SignalTurn.None).ToArray();
+        this.choices = style == RoadMarkingStyle.Roundabout
+            ? [.. StandardChoices, SignalTurn.UTurn, SignalTurn.Left | SignalTurn.UTurn,
+                SignalTurn.Through | SignalTurn.UTurn, SignalTurn.Left | SignalTurn.Through | SignalTurn.UTurn,
+                SignalTurn.Left | SignalTurn.Through | SignalTurn.Right | SignalTurn.UTurn, SignalTurn.None]
+            : [.. shortcuts, SignalTurn.None];
         this.instructions = instructions;
         this.current = current;
         this.apply = apply;
@@ -79,7 +86,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
 
     private void FitToCards()
     {
-        var rowWidth = tiles.Controls.Cast<Control>().Take(columns).Sum(tile => tile.Width + tile.Margin.Horizontal);
+        var rowWidth = Tiles.Take(columns).Sum(tile => tile.Width + tile.Margin.Horizontal);
         tiles.MaximumSize = new Size(rowWidth, 0);
         progress.MaximumSize = new Size(rowWidth, 0);
         FitHeight(rowWidth + Body.Padding.Horizontal + Padding.Horizontal);
@@ -96,9 +103,9 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         }
         var number = e.KeyCode is >= Keys.D1 and <= Keys.D9 ? e.KeyCode - Keys.D1 :
             e.KeyCode is >= Keys.NumPad1 and <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad1 : -1;
-        if (number >= 0 && number < choices.Length - 1)
+        if (number >= 0 && number < shortcuts.Length)
         {
-            Pick(choices[number]);
+            Pick(shortcuts[number]);
             e.Handled = e.SuppressKeyPress = true;
         }
     }
@@ -131,10 +138,18 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             tiles.SuspendLayout();
             for (var i = 0; i < choices.Length; i++)
             {
-                var tile = new Tile(choices[i], style, choices[i] == SignalTurn.None ? 0 : i + 1);
+                if (style == RoadMarkingStyle.Roundabout && i is 0 or 7)
+                {
+                    var group = new Label { Text = i == 0 ? "일반" : "유턴 포함", AutoSize = true, Margin = new Padding(0, 0, 0, 6) };
+                    tiles.Controls.Add(group);
+                    tiles.SetFlowBreak(group, true);
+                }
+                var tile = new Tile(choices[i], style, choices[i] == SignalTurn.None ? 0 : Array.IndexOf(shortcuts, choices[i]) + 1);
                 tile.Click += (_, _) => Pick(tile.Turns);
                 tiles.Controls.Add(tile);
-                if ((i + 1) % columns == 0 || i + 1 == choices.Length)
+                var rowIndex = style == RoadMarkingStyle.Roundabout && i >= 7 ? i - 7 : i;
+                if ((rowIndex + 1) % columns == 0 || i + 1 == choices.Length ||
+                    style == RoadMarkingStyle.Roundabout && i == 6)
                 {
                     tile.Margin = new Padding(0, 0, 0, tile.Margin.Bottom);
                     tiles.SetFlowBreak(tile, true);
@@ -143,11 +158,11 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             tiles.ResumeLayout();
         }
         heading.Text = $"{approach} 접근로 · {Lane + 1}차로 노면표시";
-        var shortcuts = choices.Length switch
+        var shortcutHint = shortcuts.Length switch
         {
-            1 => "\n숫자 키 0으로 초기화할 수 있습니다.",
-            2 => "\n숫자 키 1로 선택하고 0으로 초기화할 수 있습니다.",
-            _ => $"\n숫자 키 1~{choices.Length - 1}로 선택하고 0으로 초기화할 수 있습니다.",
+            0 => "\n숫자 키 0으로 초기화할 수 있습니다.",
+            1 => "\n숫자 키 1로 선택하고 0으로 초기화할 수 있습니다.",
+            _ => $"\n숫자 키 1~{shortcuts.Length}로 선택하고 0으로 초기화할 수 있습니다.",
         };
         var now = current(Lane);
         var custom = style == RoadMarkingStyle.Roundabout && !choices.Contains(now)
@@ -155,8 +170,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         progress.Text = string.Join("   ", Enumerable.Range(0, count).Select(i =>
             $"{(i == Lane ? "▶ " : "")}{i + 1}차로 {CurrentName(current(i))}")) +
             custom + (batch ? "\n노면표시를 고르면 다음 차로로 넘어갑니다." : "") +
-            (instructions is null ? "" : $"\n{instructions}") + shortcuts;
-        foreach (Tile tile in tiles.Controls) tile.Selected = tile.Turns != SignalTurn.None && tile.Turns == now;
+            (instructions is null ? "" : $"\n{instructions}") + shortcutHint;
+        foreach (var tile in Tiles) tile.Selected = tile.Turns != SignalTurn.None && tile.Turns == now;
         previous.Enabled = Lane > 0;
         next.Enabled = Lane < count - 1;
         if (focus)
@@ -168,7 +183,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
 
     private void FocusCurrent()
     {
-        var available = tiles.Controls.Cast<Tile>();
+        var available = Tiles;
         var selected = available.FirstOrDefault(tile => tile.Selected);
         if (selected is null && style == RoadMarkingStyle.Roundabout && !choices.Contains(current(Lane)))
         {
@@ -196,7 +211,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         private readonly RoadMarkingStyle style;
 
         internal SignalTurn Turns { get; }
-        private string Caption => Turns == SignalTurn.None ? "초기화" : Name(Turns);
+        private string Caption => Turns == SignalTurn.None ? "초기화" :
+            style == RoadMarkingStyle.Roundabout ? RoadMarkings.Directions(Turns) : Name(Turns);
 
         internal bool Selected
         {
@@ -214,7 +230,10 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             TabStop = true;
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.PushButton;
-            AccessibleName = $"{number % 10}. {Caption}";
+            var spoken = style == RoadMarkingStyle.Roundabout && turns != SignalTurn.None
+                ? RoadMarkings.Directions(turns).Replace("좌", "좌회전").Replace("직", "직진").Replace("우", "우회전")
+                : Caption;
+            AccessibleName = number == 0 && turns != SignalTurn.None ? spoken : $"{number % 10}. {spoken}";
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         }
@@ -237,8 +256,9 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             }
             var step = e.KeyCode switch { Keys.Left or Keys.Up => -1, Keys.Right or Keys.Down => 1, _ => 0 };
             if (step == 0 || Parent is null) return;
-            var index = Parent.Controls.IndexOf(this) + step;
-            if (index >= 0 && index < Parent.Controls.Count) Parent.Controls[index].Focus();
+            var siblings = Parent.Controls.OfType<Tile>().ToList();
+            var index = siblings.IndexOf(this) + step;
+            if (index >= 0 && index < siblings.Count) siblings[index].Focus();
             e.Handled = true;
         }
 
@@ -265,7 +285,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
                 RoadMarkings.Draw(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8), style);
                 graphics.Restore(state);
             }
-            TextRenderer.DrawText(graphics, $"{number % 10}  {Caption}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
+            var label = number == 0 && Turns != SignalTurn.None ? Caption : $"{number % 10}  {Caption}";
+            TextRenderer.DrawText(graphics, label, Font, new Rectangle(2, Height - line - 6, Width - 4, line),
                 selected ? DesktopTheme.AccentText : DesktopTheme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
