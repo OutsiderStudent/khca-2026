@@ -1,0 +1,11 @@
+measurement,before,after,threshold,pass
+symmetric_max_outline_deviation_500,22.1686,37.5476,22.17,False
+outer_bend_sign_changes,,0,0,True
+outer_vertical_polyline_angle_deg,,0.7353,1,True
+outer_horizontal_polyline_angle_deg,,0.7325,1,True
+inner_bend_sign_changes,,0,0,True
+inner_vertical_polyline_angle_deg,,0.5665,1,True
+inner_horizontal_polyline_angle_deg,,0.5506,1,True
+analytic_vertical_tangent_delta_deg,,0,1,True
+analytic_horizontal_tangent_delta_deg,,0,1,True
+shaft_width,,28,28,True

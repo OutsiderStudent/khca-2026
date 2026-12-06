@@ -17,3 +17,7 @@ Windows Server 2025, 96 DPI에서 바탕화면을 직접 캡처했습니다. [PR
 - Linux .NET 8에서 RB-01~24의 beta.49 계산 및 두 파일 형식 왕복 결과를 확인했습니다. [결과 CSV](rb-01-24-regression.csv)
 
 실제 Windows 125%·150%와 Microsoft Excel 인쇄는 최종 검증 단계 이관입니다.
+
+## 2026-12-07 재검토
+
+단독 우회전 연속 곡선 후보는 안쪽·바깥쪽 굽힘 부호 변화 0회 및 접합 각도 차이 1° 이하를 충족했습니다. 그림 3-57 대비 최대 윤곽 편차 37.55가 허용값 22.17을 초과해 beta.50 배포를 보류했습니다. [400% 확대 윤곽 대조](markings/right-400-percent-overlay.png) · [측정값](markings/right-curve-measurements.csv)
