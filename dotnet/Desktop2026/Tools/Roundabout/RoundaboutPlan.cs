@@ -311,12 +311,16 @@ internal sealed class RoundaboutPlan : Control
             {
                 var turns = lane < leg.Lanes.Count ? Turns(entry.Index, leg.Lanes[lane]) : SignalTurn.None;
                 var box = RoadMarkings.PlanBox(-half - w * (lane + .5f), far, yieldAt, w, RoadMarkings.ApproachClearance(w));
-                if (!RoadMarkings.Draw(graphics, turns, box, RoadMarkingStyle.Roundabout, plan: true))
-                    markingHints.Add(entry, new RectangleF(-w * (lane + 1), far, w, yieldAt - far), turns);
+                RoadMarkings.Draw(graphics, DiagramMarking(turns), box, RoadMarkingStyle.Roundabout, plan: true);
+                markingHints.Add(entry, new RectangleF(-w * (lane + 1), far, w, yieldAt - far), turns);
             }
         }
         graphics.Restore(state);
     }
+
+    // Figure 3-57 shows the other exits without a U-turn hook on shared lanes.
+    internal static SignalTurn DiagramMarking(SignalTurn turns) =>
+        turns == SignalTurn.UTurn ? turns : turns & ~SignalTurn.UTurn;
 
     // Lane marking from the exits a lane may use, by the angle between the legs.
     internal static SignalTurn TurnForExit(int source, int destination, int count) => source == destination

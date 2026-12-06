@@ -195,7 +195,8 @@ internal sealed class LaneRoadStrip : Control
         }
     }
 
-    private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
+    private string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" :
+        MarkingStyle == RoadMarkingStyle.Roundabout ? RoadMarkings.Directions(turns) : SignalAnalysis.TurnName(turns);
 
     private float LaneWidth => lanes.Length == 0 ? 0 : Math.Min(DesktopTheme.Px(this, 74), (Width - DesktopTheme.Px(this, BypassCaption is null ? 16 : 24)) / (float)(lanes.Length + (BypassCaption is null ? 0 : 1)));
 
