@@ -327,7 +327,7 @@ internal sealed class RoundaboutPlan : Control
 
         // Splitter island between entry and exit, otherwise a centre line.
         using var centre = new Pen(Color.FromArgb(245, 192, 54), 1.35f);
-        var islandEnd = ring - w * 4.2f;
+        var islandEnd = Math.Max(far, ring - w * 4.2f);
         if (leg.Splitter && leg.EntryLanes > 0 && leg.ExitLanes > 0)
         {
             using var islandFill = new SolidBrush(Island);
