@@ -125,7 +125,8 @@ internal static class LaneMeasure
                     if (selectedCount == 0 && choices.Any(c => c.Focused || c.ContainsFocus))
                         throw new InvalidOperationException("An unmatched roundabout value must open without a focused card.");
                     if (choices.Length != 10 || selected != selectedCount ||
-                        !controls.OfType<Label>().Any(label => label.Text.Contains(summary, StringComparison.Ordinal)))
+                        !controls.OfType<Label>().Any(label => label.Text.Contains(summary, StringComparison.Ordinal) &&
+                            label.Text.Contains("진출로별 상세 선택은 차로 구성의 '진출로별 상세'에서 하세요.", StringComparison.Ordinal)))
                         throw new InvalidOperationException($"Picker {file}: {choices.Length} cards, {selected} selected, expected {summary}");
                     Image(workspace, Path.Combine(output, file));
                     if (pick is SignalTurn turns) dialog.Pick(turns);
