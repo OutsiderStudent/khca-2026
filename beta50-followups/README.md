@@ -1,6 +1,6 @@
 # beta.50 후속 검토
 
-Windows Server 2025, 96 DPI에서 바탕화면을 직접 캡처했습니다. [PR #92](https://github.com/OutsiderStudent/khca-2026/pull/92) · [Windows 검증](https://github.com/OutsiderStudent/khca-2026/actions/runs/47715422455)
+Windows Server 2025, 96 DPI에서 바탕화면을 직접 캡처했습니다. [PR #92](https://github.com/OutsiderStudent/khca-2026/pull/92) · [Windows 검증](https://github.com/OutsiderStudent/khca-2026/actions/runs/47716272937)
 
 | 화면 | 1024×720 | 1280×800 |
 |---|---|---|
