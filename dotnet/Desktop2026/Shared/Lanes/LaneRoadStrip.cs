@@ -297,7 +297,7 @@ internal sealed class LaneRoadStrip : Control
                 var state = graphics.Save();
                 graphics.TranslateTransform(box.X + box.Width / 2, box.Y + box.Height / 2);
                 graphics.RotateTransform(180);
-                RoadMarkings.Draw(graphics, lanes[i], new RectangleF(-box.Width * .32f, -box.Height / 2 + 6, box.Width * .64f, box.Height - 12), MarkingStyle);
+                CardMarking.DrawMarking(graphics, lanes[i], new RectangleF(-box.Width * .32f, -box.Height / 2 + 6, box.Width * .64f, box.Height - 12));
                 graphics.Restore(state);
             }
             var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4);
@@ -345,8 +345,8 @@ internal sealed class LaneRoadStrip : Control
             var state = graphics.Save();
             graphics.TranslateTransform(x + lane / 2, road.Top + road.Height / 2);
             graphics.RotateTransform(180);
-            RoadMarkings.Draw(graphics, SignalTurn.Right,
-                new RectangleF(-lane * .32f, -road.Height / 2 + 6, lane * .64f, road.Height - 12), MarkingStyle);
+            CardMarking.DrawMarking(graphics, SignalTurn.Right,
+                new RectangleF(-lane * .32f, -road.Height / 2 + 6, lane * .64f, road.Height - 12));
             graphics.Restore(state);
             TextRenderer.DrawText(graphics, bypass, Font,
                 new Rectangle((int)x, (int)road.Bottom + 3, (int)lane, Font.Height + 4), DesktopTheme.Muted,

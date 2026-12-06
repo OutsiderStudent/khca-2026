@@ -249,7 +249,7 @@ internal static partial class RoundaboutScreenCheck
                 if (name == "example-2")
                 {
                     CheckBypassLaneChoice();
-                    CheckMarkingGroups();
+                    CheckLegacyMarkingChoices();
                 }
                 AppMessage.Automatic = (message, buttons) =>
                 {
@@ -327,43 +327,34 @@ internal static partial class RoundaboutScreenCheck
                 }
                 finally { AppMessage.Automatic = old; }
 
-                void CheckMarkingGroups()
+                void CheckLegacyMarkingChoices()
                 {
-                    const SignalTurn selected = SignalTurn.Through | SignalTurn.UTurn;
-                    const SignalTurn custom = SignalTurn.Right | SignalTurn.UTurn;
+                    const SignalTurn selected = SignalTurn.UTurn;
+                    const SignalTurn custom = SignalTurn.Through | SignalTurn.UTurn;
                     SignalTurn applied = SignalTurn.None;
-                    var previousChoices = new[] { SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn }
-                        .Concat(LaneMarkingDialog.StandardChoices).ToArray();
+                    SignalTurn[] standard = [SignalTurn.UTurn | SignalTurn.Left, SignalTurn.UTurn,
+                        ..LaneMarkingDialog.StandardChoices];
                     foreach (var state in new[] { selected, custom })
                     {
-                        using var picker = new LaneMarkingDialog("SB", 1, 0, false, previousChoices, _ => state,
+                        using var picker = new LaneMarkingDialog("SB", 1, 0, false, standard, _ => state,
                             (_, turns) => applied = turns, style: RoadMarkingStyle.Roundabout);
                         WithDialog<LaneMarkingDialog>(() => picker.ShowDialog(junction), dialog =>
                         {
                             var controls = DesktopTheme.Descendants(dialog).ToArray();
                             var labels = controls.OfType<Label>().Select(label => label.Text).ToArray();
-                            require(labels.Contains("일반") && labels.Contains("유턴 포함") &&
-                                labels.Any(text => text.Contains("직접 지정", StringComparison.Ordinal)) == (state == custom),
-                                "일반·유턴 두 묶음과 우·유턴 직접 지정");
-                            var card = controls.Single(control => control.AccessibleName == "직진·유턴");
-                            require(card.TabStop && controls.Any(control => control.AccessibleName == "좌회전·직진·우회전·유턴"),
-                                "신규 조합의 접근성 이름과 탭 탐색");
+                            require(labels.Any(text => text.Contains("직·유턴 (직접 지정)", StringComparison.Ordinal)) == (state == custom),
+                                "카드에 없는 직진·유턴 조합은 직접 지정으로 표시");
+                            var cards = controls.Where(control => control.Parent is FlowLayoutPanel &&
+                                control.AccessibleRole == AccessibleRole.PushButton && control.Visible).ToArray();
+                            require(cards.Count(card => card.AccessibleName?.StartsWith("0.", StringComparison.Ordinal) == true) == 1 &&
+                                cards.Count(card => card.AccessibleName?.StartsWith("9.", StringComparison.Ordinal) == true) == 1 &&
+                                cards.All(card => card.AccessibleName?.Contains("직·유턴", StringComparison.Ordinal) != true),
+                                "beta.49 카드와 숫자 키 유지");
                             Capture(state == custom ? "31-marking-custom" : "30-marking-uturn-selected");
-                            var clipped = controls.Where(control => control.Parent is FlowLayoutPanel &&
-                                    control.AccessibleRole == AccessibleRole.PushButton && control.Visible)
-                                .Where(control => !control.Parent!.ClientRectangle.Contains(control.Bounds) ||
-                                    !dialog.Bounds.Contains(control.RectangleToScreen(control.ClientRectangle)))
-                                .Select(control => $"{control.AccessibleName} {control.Bounds} in {control.Parent!.ClientRectangle}");
-                            var clippedCards = string.Join(", ", clipped);
-                            require(Screen.FromControl(dialog).WorkingArea.Contains(dialog.Bounds) && clippedCards.Length == 0,
-                                $"두 묶음의 카드와 선택창이 화면에 모두 표시 ({dialog.Bounds}; {clippedCards})");
                             if (state == selected)
                             {
-                                Fire(card, "OnKeyDown", new KeyEventArgs(Keys.Right));
-                                var nextChoice = controls.Single(control => control.AccessibleName == "좌회전·직진·유턴");
-                                require(nextChoice.Focused, "방향키로 신규 카드 이동");
-                                Fire(nextChoice, "OnKeyDown", new KeyEventArgs(Keys.Enter));
-                                require(applied == (SignalTurn.Left | SignalTurn.Through | SignalTurn.UTurn), "Enter로 신규 카드 적용");
+                                Fire(dialog, "OnKeyDown", new KeyEventArgs(Keys.D5));
+                                require(applied == SignalTurn.Right, "숫자 키 5로 우회전 선택");
                             }
                             return true;
                         });
