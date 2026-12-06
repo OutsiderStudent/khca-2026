@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 // 회전교차로 plan in the style of the signal plan (Shared/Drawing/RoadPlanGeometry.cs):
 // asphalt legs with entry and exit lanes, lane lines, splitter islands, yield lines, the 2013 lane-marking
-// images (from each lane's permitted exits), the circulatory roadway with its lanes, the central island with
+// vectors (from each lane's permitted exits), the circulatory roadway with its lanes, the central island with
 // a truck apron (a traversable island for 소형) and right-turn bypass lanes with their islands, using the
 // 2013 RoadPlanGeometry. Legs are spaced evenly clockwise from north in row order, as before. Traffic
 // circulates anticlockwise (right-hand traffic). Clicking a lane reports the lane; a leg or its name, the approach.
@@ -310,7 +310,7 @@ internal sealed class RoundaboutPlan : Control
             for (var lane = 0; lane < leg.EntryLanes; lane++)
             {
                 var turns = lane < leg.Lanes.Count ? Turns(entry.Index, leg.Lanes[lane]) : SignalTurn.None;
-                var box = RoadMarkings.PlanBox(-half - w * (lane + .5f), far, yieldAt, w, w * 1.3f);
+                var box = RoadMarkings.PlanBox(-half - w * (lane + .5f), far, yieldAt, w, RoadMarkings.ApproachClearance(w));
                 if (!RoadMarkings.Draw(graphics, turns, box, RoadMarkingStyle.Roundabout, plan: true))
                     markingHints.Add(entry, new RectangleF(-w * (lane + 1), far, w, yieldAt - far), turns);
             }

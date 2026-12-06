@@ -31,6 +31,9 @@ internal static class RoadMarkings
             }));
     }
 
+    // The overview uses a nominal 3.5 m lane. Place the nearest tip 2.5 m before the line.
+    internal static float ApproachClearance(float laneWidth) => laneWidth * (250f / NominalLaneWidthCm);
+
     internal static RectangleF PlanBox(float center, float upstreamEnd, float line, float laneWidth, float clearance)
     {
         var width = laneWidth * .8f;

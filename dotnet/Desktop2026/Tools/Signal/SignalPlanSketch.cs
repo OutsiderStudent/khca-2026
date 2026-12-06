@@ -679,7 +679,7 @@ internal sealed class SignalPlanSketch : Control
         if (entering)
         {
             var stopInset = join.HasValue ? 0 : Math.Max(2, arm.LaneWidth * 0.3f);
-            var inset = stopInset + Math.Min(arm.LaneWidth * 0.25f, usableLength * 0.15f);
+            var inset = stopInset + RoadMarkings.ApproachClearance(arm.LaneWidth);
             var line = -laneStart;
             var far = line - usableLength;
             var box = RoadMarkings.PlanBox(centre, far, line, arm.LaneWidth, inset);
@@ -795,7 +795,7 @@ internal sealed class SignalPlanSketch : Control
             var laneLeft = -arm.LaneWidth * (lane + 1);
             if (lane < arm.LaneCount - 1) graphics.DrawLine(dashed, laneLeft, far, laneLeft, stop);
             var turns = leg.Lanes[lane];
-            var box = RoadMarkings.PlanBox(laneLeft + arm.LaneWidth / 2, far, stop, arm.LaneWidth, arm.LaneWidth * .4f);
+            var box = RoadMarkings.PlanBox(laneLeft + arm.LaneWidth / 2, far, stop, arm.LaneWidth, RoadMarkings.ApproachClearance(arm.LaneWidth));
             if (!RoadMarkings.Draw(graphics, turns, box, plan: true))
                 markingHints.Add(arm, new RectangleF(laneLeft, far, arm.LaneWidth, stop - far), turns);
         }
