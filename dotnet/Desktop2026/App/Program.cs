@@ -139,6 +139,11 @@ internal static class Program
             RoundedGroupBox.Painter = DesktopTheme.PaintGroup;
         }
         if (UiSnapshot.TryRun(args)) return;
+        if (args.Length >= 2 && args[0] == "--measure-lanes")
+        {
+            LaneMeasure.Run(args[1]);
+            return;
+        }
         if (args.Length >= 2 && args[0] == "--render-signal-drawings")
         {
             Environment.ExitCode = SignalDrawingRender.Run(args[1], args.Skip(2));
@@ -161,6 +166,7 @@ internal static class Program
         }
         if (args.Length >= 2 && args[0] == "--check-roundabout")
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             Environment.ExitCode = RoundaboutScreenCheck.Run(args[1]);
             return;
         }

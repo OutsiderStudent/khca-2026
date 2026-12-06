@@ -1,0 +1,84 @@
+using System.Drawing.Drawing2D;
+
+namespace Khcm.Desktop;
+
+internal static class ApproachPlanButtons
+{
+    internal static (RectangleF Minus, RectangleF Plus) LaneBounds(Control owner, RectangleF badge, PointF outward, bool pair)
+    {
+        var size = badge.Height;
+        var gap = DesktopTheme.Px(owner, 4);
+        var northSouth = Math.Abs(outward.Y) >= Math.Abs(outward.X);
+        var above = northSouth && outward.Y < 0;
+        var top = DesktopTheme.Px(owner, 22);
+        var y = above ? badge.Top - gap - size : badge.Bottom + gap;
+        if (y < top || y + size > owner.ClientSize.Height) y = above ? badge.Bottom + gap : badge.Top - gap - size;
+        var centre = badge.X + badge.Width / 2;
+        var plus = pair ? new RectangleF(centre + gap / 2f, y, size, size) : new RectangleF(centre - size / 2f, y, size, size);
+        var minus = new RectangleF(centre - gap / 2f - size, y, size, size);
+        // Keep the row inside the plan sideways.
+        var shift = Math.Max(0, -(pair ? minus.Left : plus.Left)) - Math.Max(0, plus.Right - owner.ClientSize.Width);
+        plus.Offset(shift, 0);
+        minus.Offset(shift, 0);
+        return (minus, plus);
+    }
+
+    internal static RectangleF DiagonalBounds(Control owner, int clock, string text)
+    {
+        var margin = DesktopTheme.Px(owner, 8);
+        var width = TextRenderer.MeasureText(text, owner.Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(owner, 18);
+        var height = owner.Font.Height + DesktopTheme.Px(owner, 10);
+        var left = clock is 10 or 8 ? margin : owner.ClientSize.Width - width - margin;
+        var top = clock is 10 or 2 ? DesktopTheme.Px(owner, 28) : owner.ClientSize.Height - height - margin;
+        return new RectangleF(Math.Max(0, left), Math.Max(0, top), width, height);
+    }
+
+    internal static void DrawBadge(Control owner, Graphics graphics, RectangleF bounds, string text, bool selected,
+        Color? grade = null, TextFormatFlags extraFlags = 0)
+    {
+        var box = Rectangle.Round(bounds);
+        var fill = grade ?? (selected ? Color.FromArgb(29, 83, 114) : Color.White);
+        var border = selected && grade.HasValue ? DesktopTheme.Accent : Color.FromArgb(115, 134, 127);
+        var ink = selected && !grade.HasValue ? Color.White : Color.FromArgb(35, 56, 58);
+        RoundedChrome.Draw(graphics, box, owner.DeviceDpi, fill, border);
+        TextRenderer.DrawText(graphics, text, owner.Font, box, ink,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | extraFlags);
+    }
+
+    internal static void DrawLaneStepper(Control owner, Graphics graphics, RectangleF bounds, string text, bool enabled)
+    {
+        var box = Rectangle.Round(bounds);
+        var fill = enabled ? DesktopTheme.Accent : DesktopTheme.AccentTint;
+        RoundedChrome.Draw(graphics, box, owner.DeviceDpi, fill, fill);
+        TextRenderer.DrawText(graphics, text, owner.Font, box, enabled ? Color.White : DesktopTheme.Muted,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+    }
+
+    internal static void DrawAddPill(Control owner, Graphics graphics, RectangleF bounds, string text, bool ghost)
+    {
+        var box = Rectangle.Round(bounds);
+        var accent = Color.FromArgb(0x6C, 0x47, 0xE8);
+        if (ghost)
+        {
+            using var fill = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
+            using var path = Pill(box);
+            graphics.FillPath(fill, path);
+            using var dashed = new Pen(accent, 1.2f) { DashStyle = DashStyle.Dash };
+            graphics.DrawPath(dashed, path);
+        }
+        else RoundedChrome.Draw(graphics, box, owner.DeviceDpi, accent, accent);
+        TextRenderer.DrawText(graphics, text, owner.Font, box, ghost ? accent : Color.White,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+    }
+
+    private static GraphicsPath Pill(Rectangle bounds)
+    {
+        var path = new GraphicsPath();
+        var d = Math.Min(bounds.Height, bounds.Width);
+        path.AddArc(bounds.X, bounds.Y, d, d, 90, 180);
+        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 180);
+        path.CloseFigure();
+        return path;
+    }
+
+}

@@ -25,6 +25,9 @@ internal static class RoadMarkings
             item =>
             {
                 var contours = item.Value.Contours.Select(ring => ring.Select(point => new PointF(point[0], point[1])).ToArray()).ToArray();
+                if (style.Key == nameof(RoadMarkingStyle.Roundabout) && item.Key == ((int)SignalTurn.Through).ToString())
+                    contours = [[new(-52, 220), new(-14, 220), new(-14, 500), new(14, 500),
+                        new(14, 220), new(52, 220), new(0, 0)]];
                 var points = contours.SelectMany(ring => ring).ToArray();
                 var bounds = RectangleF.FromLTRB(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
                 return new Shape(contours, bounds, item.Value.HeadShortSide);
@@ -46,6 +49,10 @@ internal static class RoadMarkings
     internal static bool Draw(Graphics graphics, SignalTurn turns, RectangleF box,
         RoadMarkingStyle style = RoadMarkingStyle.General, bool plan = false)
     {
+        if (style == RoadMarkingStyle.Roundabout && !plan)
+        {
+            if (turns == (SignalTurn.Through | SignalTurn.UTurn)) style = RoadMarkingStyle.General;
+        }
         if (turns == SignalTurn.None || box.Width <= 0 || box.Height <= 0) return false;
         if (!Shapes.Value[style.ToString()].TryGetValue(turns, out var shape)) return false;
         var b = shape.Bounds;
@@ -63,6 +70,13 @@ internal static class RoadMarkings
         graphics.FillPath(Brushes.White, path);
         graphics.Restore(state);
         return true;
+    }
+
+    internal static float MeasureHead(SignalTurn turns, RectangleF box, RoadMarkingStyle style)
+    {
+        if (box.Width <= 0 || box.Height <= 0 ||
+            !Shapes.Value[style.ToString()].TryGetValue(turns, out var shape)) return float.NaN;
+        return shape.HeadShortSide * Math.Min(box.Width / shape.Bounds.Width, box.Height / shape.Bounds.Height);
     }
 
     internal static void DrawStopLine(Graphics graphics, float left, float right, float at, float laneWidth)

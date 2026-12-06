@@ -4,12 +4,15 @@ namespace Khcm.Edition2026;
 
 public enum RoundaboutForm { Mini, OneLane, TwoLanes }
 public enum RoundaboutBypass { None, Yield, Free }
+public enum RoundaboutBearing { North = 0, Northeast = 2, East = 3, Southeast = 4, South = 6, Southwest = 8, West = 9, Northwest = 10 }
 public enum RoundaboutApproachOperation { Both, EntryOnly, ExitOnly }
 public sealed record RoundaboutMovement(int Destination, double Passenger, double Heavy, bool Bypass = false);
 public sealed record RoundaboutLane(double Width, bool UTurn, IReadOnlyList<int> Destinations);
 public sealed record RoundaboutApproach(string Name, int EntryLanes, int ConflictLanes, double Pedestrians,
     RoundaboutBypass Bypass, IReadOnlyList<RoundaboutMovement> Movements)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RoundaboutBearing? Bearing { get; init; }
     public RoundaboutApproachOperation Operation { get; init; }
     public string FromName { get; init; } = "";
     public string ToName { get; init; } = "";

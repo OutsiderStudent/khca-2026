@@ -21,8 +21,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private static readonly string[] LaneGroupHeaders =
         ["접근로", "차로군", "수요 (pcph)", "차로군 용량 (pcph)", "잔여용량 (pcph)", "운영지체 (초/대)", "서비스수준"];
     private readonly TextBox name = new() { Dock = DockStyle.Fill, MaxLength = 300, AccessibleName = "교차로명" };
-    private readonly RadioButton twoWayStop = ModeCard("양방향정지");
-    private readonly RadioButton uncontrolled = ModeCard("무통제");
+    private readonly RadioButton twoWayStop = JunctionInputLayout.ChoiceCard("양방향정지");
+    private readonly RadioButton uncontrolled = JunctionInputLayout.ChoiceCard("무통제");
     private MajorAxis currentAxis = MajorAxis.EastWest;
     private Approach? missingArm;
     private bool twoLaneMajor;
@@ -238,28 +238,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
     private bool IsStop => twoWayStop.Checked;
 
-    private static RadioButton ModeCard(string label)
-    {
-        var button = new RadioButton
-        {
-            Appearance = Appearance.Button, FlatStyle = FlatStyle.Flat, Text = label,
-            AccessibleName = label, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 8, 0), BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Control,
-        };
-        if (DesktopTheme.CustomColors)
-        {
-            button.FlatAppearance.BorderColor = DesktopTheme.InputBorder;
-            button.FlatAppearance.CheckedBackColor = DesktopTheme.AccentTint;
-            button.FlatAppearance.MouseOverBackColor = DesktopTheme.Hover;
-            button.CheckedChanged += (_, _) =>
-            {
-                button.ForeColor = button.Checked ? DesktopTheme.AccentText : DesktopTheme.Text;
-                button.FlatAppearance.BorderColor = button.Checked ? DesktopTheme.Accent : DesktopTheme.InputBorder;
-            };
-        }
-        return button;
-    }
-
     private Control BuildInput()
     {
         traffic.Columns.Add("direction", "접근로");
@@ -310,11 +288,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         inputTips.SetToolTip(surveyDate.TextInput, "날짜를 입력하거나 달력에서 선택하세요. 조사일시가 없으면 날짜와 시간대를 모두 비워 둘 수 있습니다.");
         inputTips.SetToolTip(surveyTime, "조사 시작 시각을 선택하거나 HH:mm 형식으로 입력하세요. 시간을 모르면 비워 둘 수 있습니다.");
         inputTips.SetToolTip(hours, "기본값은 1.00시간입니다. 공란이나 0도 운영지체 계산에 1.00시간을 적용합니다.");
-        var top = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
-        top.Controls.Add(fields, 0, 0);
-        top.Controls.Add(plan, 1, 0);
+        var top = JunctionInputLayout.Columns(fields, plan, 42);
+        top.Margin = new Padding(3);
 
         var layout = Stack();
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -819,7 +794,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
-            using var output = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));
+            using var output = AnalysisCsv.Open(dialog.FileName);
             output.WriteLine("편람,2026");
             output.WriteLine("계산 기준,2026 도로용량편람");
             output.WriteLine($"전체 관측 교통량 (대/시),{result.Observed}");
@@ -842,7 +817,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 WriteRow(row.Cells.Cast<DataGridViewCell>().Select(cell => cell.Value?.ToString() ?? ""));
             output.WriteLine();
 
-            void WriteRow(IEnumerable<string> values) => output.WriteLine(string.Join(',', values.Select(Csv)));
+            void WriteRow(IEnumerable<string> values) => AnalysisCsv.WriteRow(output, values);
             UpdateTitle("결과 CSV 저장 완료");
         });
     }
@@ -888,7 +863,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             Number(group.Demand), Number(group.Capacity), Number(group.ReserveCapacity), UnsignalizedAnalysisSheet.DelayDisplay(group.Delay, group.Grade), group.Grade,
         });
 
-    private static string Csv(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
+    private static string Csv(string value) => AnalysisCsv.Quote(value);
     private static ToolStripButton Command(string title, Action action)
     {
         var button = new ToolStripButton(title);

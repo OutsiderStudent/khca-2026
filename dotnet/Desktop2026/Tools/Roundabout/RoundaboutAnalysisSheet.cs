@@ -238,7 +238,7 @@ internal static class RoundaboutAnalysisSheet
             var circulatingVolume = circulating.Passenger + circulating.Heavy;
             if (bypassVolume > 0 && circulatingVolume > 0)
                 Note(FormattableString.Invariant(
-                    $"⚠ 접근로 {i + 1}({ApproachName(i)})에서 AP{destination + 1}로 진출하는 교통량은 우회로 {bypassVolume:0.##}대/시, 회전부 {circulatingVolume:0.##}대/시입니다. 두 경로를 각각 분석합니다."));
+                    $"⚠ 접근로 {i + 1}({ApproachName(i)})에서 {KoreanParticle.Direction($"AP{destination + 1}")} 진출하는 교통량은 우회로 {bypassVolume:0.##}대/시, 회전부 {circulatingVolume:0.##}대/시입니다. 두 경로를 각각 분석합니다."));
         }
         if (roads.Any(road => road.Operation != RoundaboutApproachOperation.Both))
             Note(KhcsOperationNotice);

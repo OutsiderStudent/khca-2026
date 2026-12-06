@@ -324,27 +324,8 @@ internal sealed class SignalPlanSketch : Control
 
     // The lane buttons sit in one row "− +" centred on the leg's name (user request 2026-12-01): beyond the name for a
     // north or south leg, under the name for an east or west leg, on the other side where the plan's edge is too close.
-    private (RectangleF Minus, RectangleF Plus) LaneButtons(Leg leg)
-    {
-        var badge = BadgeBounds(leg);
-        var size = badge.Height;
-        var gap = DesktopTheme.Px(this, 4);
-        var outward = leg.Arm.Outward;
-        var northSouth = Math.Abs(outward.Y) >= Math.Abs(outward.X);
-        var above = northSouth && outward.Y < 0;
-        var top = DesktopTheme.Px(this, 22);
-        var y = above ? badge.Top - gap - size : badge.Bottom + gap;
-        if (y < top || y + size > ClientSize.Height) y = above ? badge.Bottom + gap : badge.Top - gap - size;
-        var centre = badge.X + badge.Width / 2;
-        var pair = LaneRemoveRequested is not null && !leg.Empty;
-        var plus = pair ? new RectangleF(centre + gap / 2f, y, size, size) : new RectangleF(centre - size / 2f, y, size, size);
-        var minus = new RectangleF(centre - gap / 2f - size, y, size, size);
-        // Keep the row inside the plan sideways.
-        var shift = Math.Max(0, -(pair ? minus.Left : plus.Left)) - Math.Max(0, plus.Right - ClientSize.Width);
-        plus.Offset(shift, 0);
-        minus.Offset(shift, 0);
-        return (minus, plus);
-    }
+    private (RectangleF Minus, RectangleF Plus) LaneButtons(Leg leg) =>
+        ApproachPlanButtons.LaneBounds(this, BadgeBounds(leg), leg.Arm.Outward, LaneRemoveRequested is not null && !leg.Empty);
 
     private RectangleF PlusBounds(Leg leg) => LaneButtons(leg).Plus;
 
@@ -384,57 +365,21 @@ internal sealed class SignalPlanSketch : Control
         var legCount = legClock is null ? geometry().Count : legs.Length;
         if (DiagonalAddRequested is null || planReach <= 0 || legCount != (legClock is null ? 4 : 5)) yield break;
         // In the corners of the plan, far from the "+"/"−" of the four legs (user request 2026-11-30).
-        var margin = DesktopTheme.Px(this, 8);
         foreach (var clock in new[] { 10, 2, 4, 8 })
         {
             if (legClock is not null && legs.Any(leg => leg.Clock == clock)) continue;
-            var text = $"+ {DiagonalLabel(clock)}";
-            var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
-            var height = Font.Height + DesktopTheme.Px(this, 10);
-            var left = clock is 10 or 8 ? margin : ClientSize.Width - width - margin;
-            var top = clock is 10 or 2 ? DesktopTheme.Px(this, 28) : ClientSize.Height - height - margin;
-            yield return (clock, new RectangleF(Math.Max(0, left), Math.Max(0, top), width, height));
+            yield return (clock, ApproachPlanButtons.DiagonalBounds(this, clock, $"+ {DiagonalLabel(clock)}"));
         }
     }
 
     private int? DiagonalTarget(Point point) =>
         DiagonalApproaches().Where(item => item.Bounds.Contains(point)).Select(item => (int?)item.Clock).FirstOrDefault();
 
-    private void DrawLaneStepper(Graphics graphics, RectangleF bounds, string text, bool enabled)
-    {
-        var box = Rectangle.Round(bounds);
-        var fill = enabled ? DesktopTheme.Accent : DesktopTheme.AccentTint;
-        RoundedChrome.Draw(graphics, box, DeviceDpi, fill, fill);
-        TextRenderer.DrawText(graphics, text, Font, box, enabled ? Color.White : DesktopTheme.Muted,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-    }
+    private void DrawLaneStepper(Graphics graphics, RectangleF bounds, string text, bool enabled) =>
+        ApproachPlanButtons.DrawLaneStepper(this, graphics, bounds, text, enabled);
 
-    private void DrawAddPill(Graphics graphics, RectangleF bounds, string text, bool ghost)
-    {
-        var box = Rectangle.Round(bounds);
-        var accent = Color.FromArgb(0x6C, 0x47, 0xE8);
-        if (ghost)
-        {
-            using var fill = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
-            using var path = Pill(box);
-            graphics.FillPath(fill, path);
-            using var dashed = new Pen(accent, 1.2f) { DashStyle = DashStyle.Dash };
-            graphics.DrawPath(dashed, path);
-        }
-        else RoundedChrome.Draw(graphics, box, DeviceDpi, accent, accent);
-        TextRenderer.DrawText(graphics, text, Font, box, ghost ? accent : Color.White,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-    }
-
-    private static GraphicsPath Pill(Rectangle bounds)
-    {
-        var path = new GraphicsPath();
-        var d = Math.Min(bounds.Height, bounds.Width);
-        path.AddArc(bounds.X, bounds.Y, d, d, 90, 180);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 180);
-        path.CloseFigure();
-        return path;
-    }
+    private void DrawAddPill(Graphics graphics, RectangleF bounds, string text, bool ghost) =>
+        ApproachPlanButtons.DrawAddPill(this, graphics, bounds, text, ghost);
 
     private SignalDirection? AddTarget(Point point)
     {
@@ -855,14 +800,8 @@ internal sealed class SignalPlanSketch : Control
         return same.Count > 1 ? $"{name}-{same.IndexOf(leg) + 1}" : name;
     }
 
-    private void DrawBadge(Graphics graphics, Leg leg)
-    {
-        var bounds = Rectangle.Round(BadgeBounds(leg));
-        var selected = IsSelected(leg);
-        RoundedChrome.Draw(graphics, bounds, DeviceDpi, selected ? Color.FromArgb(29, 83, 114) : Color.White, Color.FromArgb(115, 134, 127));
-        TextRenderer.DrawText(graphics, LegName(leg), Font, bounds, selected ? Color.White : Color.FromArgb(35, 56, 58),
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-    }
+    private void DrawBadge(Graphics graphics, Leg leg) =>
+        ApproachPlanButtons.DrawBadge(this, graphics, BadgeBounds(leg), LegName(leg), IsSelected(leg));
 
     private float BadgeHeight(float laneWidth) => Math.Max(Font.Height + 4, Math.Clamp(laneWidth * 1.5f, 17, 24));
 

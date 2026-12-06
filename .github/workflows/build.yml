@@ -178,6 +178,8 @@ jobs:
           $process = Start-Process -FilePath $app -ArgumentList '--check-roundabout', "`"$out`"" -PassThru
           if (-not $process.WaitForExit(120000)) {
             $process.Kill()
+            $log = Join-Path $out 'log.txt'
+            if (Test-Path $log) { Get-Content $log }
             throw '회전교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
           }
           Get-Content (Join-Path $out 'log.txt')
@@ -189,6 +191,30 @@ jobs:
         with:
           name: roundabout-screen
           path: artifacts/roundabout-screen
+          if-no-files-found: ignore
+
+      - name: 회전교차로 노면표시 실측
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/roundabout-lane-measurements'
+          $process = Start-Process -FilePath $app -ArgumentList '--measure-lanes', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            $process.Kill()
+            throw '회전교차로 노면표시 실측이 2분 안에 끝나지 않았습니다.'
+          }
+          if (Test-Path (Join-Path $out 'error.txt')) { Get-Content (Join-Path $out 'error.txt') }
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 회전교차로 노면표시 실측 자료
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roundabout-lane-measurements
+          path: |
+            artifacts/roundabout-lane-measurements/*.png
+            artifacts/roundabout-lane-measurements/*.csv
+            artifacts/roundabout-lane-measurements/*.txt
           if-no-files-found: ignore
 
       - name: 수치·파일 왕복 검증
