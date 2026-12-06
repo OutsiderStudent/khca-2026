@@ -12,7 +12,7 @@
 | 회전교차로 직진 화살촉 폭 A/B | [선택한 A안 PNG](07-roundabout-arrowhead-A.png) · [이전 A/B 비교](07-roundabout-arrowhead-options.png) |
 | 기준 시안 크기별 통과 건수와 최소 빈틈 | [검사 요약 CSV](geometry-check-summary.csv) · [개별 90건 CSV](geometry-check.csv) · [그림 3-57 편차 CSV](roundabout-outline-deviation.csv) |
 
-## 제품 적용 시 제안
+## 제품에 적용한 표시 규칙
 
 1. 정지선·양보선과 차로 끝 또는 회전부 경계 사이에서, 선 앞 여유를 뺀 길이를 높이 상한으로 씁니다. 폭은 차로의 80%로 제한합니다.
 2. 경로를 비례 축소하고 가는 화살대는 앤티앨리어싱으로 표시합니다.
@@ -43,6 +43,34 @@ beta.48 main `37cdc54`을 기준으로, 도면이 실제 Windows 데스크톱에
 | 비신호 새 분석 | 1 | 16.9 | 61.8 | 33.0 | 55.1 | 좌·직·우 → 좌·직·우 |
 | 회전 새 분석 | 1 | 23.8 | 120.1 | 46.3 | 89.2 | 좌·직·우·유턴 → 좌·직·우·유턴 |
 
-제안 상한은 선에서 차로 끝까지의 길이에서 현행 그림의 선 앞 여유를 뺀 값입니다. 마지막 열은 이전 시안(02a1540)으로 오프라인 계산했습니다. 가장 작은 화살촉은 신호 4.79~5.22px, 비신호 3.72px, 회전 3.60px였습니다. 이 측정은 beta.48의 화면 기준입니다. #85 배치와 합친 뒤에는 같은 방식으로 다시 측정할 수 있습니다.
+제안 상한은 선에서 차로 끝까지의 길이에서 현행 그림의 선 앞 여유를 뺀 값입니다. 마지막 열은 이전 시안(02a1540)으로 오프라인 계산했습니다. 가장 작은 화살촉은 신호 4.79~5.22px, 비신호 3.72px, 회전 3.60px였습니다. 이 측정은 beta.48의 화면 기준입니다. #85 배치와 결합한 재측정은 아래에 기록했습니다.
 
 [접근로·표시별 실측 및 모의 결과 CSV](lane-measurements-1280x800.csv) · [Windows 실측 로그와 원본 캡처 아티팩트](https://github.com/OutsiderStudent/khca-2026/actions/runs/47631955744)
+
+## #85 배치와 결합한 재측정 · Windows Server 2025, 1280×800, 96 DPI
+
+| 기본 도면 | 차로 폭(px) | 선에서 차로 끝(px) | 선 앞 여유를 뺀 길이(px) | 실제 표시 상자 높이(px) | 최소 화살촉(px) | 생략 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 신호 4지·3차로 구성 | 20.724 | 66.084 | 51.281 | 43.520 | 4.787~5.222 | 0 |
+| 비신호 새 분석 | 16.909 | 61.836 | 49.758 | 35.509 | 3.720 | 0 |
+| 회전 새 분석 | 20.700 | 109.875 | 95.089 | 43.470 | 2.637 | 접근로마다 1차로 |
+
+회전교차로 도면에서 화살표가 생략된 차로에 마우스를 올렸을 때 전체 방향인 “좌·직·우·유턴”이 표시됐습니다. 검증용 분기에서 두 PR을 결합했습니다. [접근로별 실측 CSV](combined-lane-measurements-1280x800.csv) · [Windows 측정 및 툴팁 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/47648748843)
+
+## Windows 데스크톱 캡처
+
+| 대상 | 캡처 |
+| --- | --- |
+| #85와 결합한 기본 도면 | [신호](windows-desktop-1280x800/SignalWindow.png) · [비신호](windows-desktop-1280x800/UnsignalizedWindow.png) · [회전](windows-desktop-1280x800/RoundaboutWindow.png) · [생략된 회전 차로의 전체 방향 툴팁](windows-desktop-1280x800/RoundaboutWindow-omitted-tooltip.png) |
+| 노면표시 선택 컨트롤 | [일반](windows-desktop-1280x800/picker-general.png) · [회전](windows-desktop-1280x800/picker-roundabout.png) |
+| 회전교차로 예제 1 | [도면](windows-desktop-1280x800/example-1/01-intersection.png) · [차로 구성](windows-desktop-1280x800/example-1/04-lanes.png) · [양보형 우회로](windows-desktop-1280x800/example-1/06-bypass-yield.png) |
+| 회전교차로 예제 2 | [도면](windows-desktop-1280x800/example-2/01-intersection.png) · [차로 구성](windows-desktop-1280x800/example-2/04-lanes.png) · [양보형 우회로](windows-desktop-1280x800/example-2/06-bypass-yield.png) |
+| 회전교차로 6지 | [도면](windows-desktop-1280x800/six-leg/01-intersection.png) · [차로 구성](windows-desktop-1280x800/six-leg/04-lanes.png) · [양보형 우회로](windows-desktop-1280x800/six-leg/06-bypass-yield.png) |
+
+예제 1·2와 6지 캡처는 PR #86에서 직접 찍었습니다. [Windows 화면 검사 및 캡처](https://github.com/OutsiderStudent/khca-2026/actions/runs/47648473550)
+
+## 전후 비교
+
+- 신호 도면의 동일한 45개 사례에서 91,817px이 바뀌었습니다. 양쪽 도면의 노면표시 영역 밖에서 달라진 픽셀은 0개였습니다. 두 렌더러에서 노면표시를 모두 숨긴 비교도 차이가 0px이었습니다. [차이 CSV](signal-drawings-pixel-diff.csv) · [전후 비교 1](windows-drawing-diff-1.png) · [전후 비교 2](windows-drawing-diff-2.png) · [전후 비교 3](windows-drawing-diff-3.png)
+- 신호·비신호·회전 편람 예제 각 1건의 Excel 셀·병합·스타일 XML이 일치했고, PDF는 각각 8·2·5쪽에서 픽셀 차이가 0개였습니다. 신호 분석 시각을 동일하게 맞춰 비교했습니다. 세 양식에 삽입된 도면이 없어 PDF 도면 캡처는 해당하지 않습니다. [분석지 대조 CSV](analysis-sheet-comparison.csv)
+- 실제 사용자 Windows 125%·150% 화면과 Microsoft Excel 인쇄는 프로그램 전체 최종 검증 단계로 이관합니다.
