@@ -6,6 +6,13 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
 {
     internal Action<ToolStripItem, int>? OverflowTextPosition { get; set; }
 
+    internal static int OverflowTextInset(ToolStrip strip) => DesktopTheme.Px(strip, 29);
+    private static int OverflowRightInset(ToolStrip strip, ToolStripItem item) =>
+        DesktopTheme.Px(strip, item is ToolStripDropDownItem { HasDropDownItems: true } ? 23 : 10);
+
+    internal static int OverflowItemWidth(ToolStrip strip, ToolStripItem item) =>
+        OverflowTextInset(strip) + TextRenderer.MeasureText(item.Text, item.Font).Width + OverflowRightInset(strip, item);
+
     protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
     {
         if (!overflow) { base.OnRenderItemImage(e); return; }
@@ -51,9 +58,9 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
         if (overflow)
         {
             var bounds = e.TextRectangle;
-            var textLeft = DesktopTheme.Px(e.ToolStrip, 29);
+            var textLeft = OverflowTextInset(e.ToolStrip);
             bounds.X = textLeft;
-            bounds.Width = Math.Max(0, e.Item.Width - textLeft - DesktopTheme.Px(e.ToolStrip, 10));
+            bounds.Width = Math.Max(0, e.Item.Width - textLeft - OverflowRightInset(e.ToolStrip, e.Item));
             var ink = e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
             if (Glyphs.ForCommand(e.Item.Text) == "batch")
             {

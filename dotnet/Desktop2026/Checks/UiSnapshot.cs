@@ -142,6 +142,8 @@ internal static class UiSnapshot
                     renderer.OverflowTextPosition = null;
                     Check(textPositions.Count == moved.Length && textPositions.Values.Max() - textPositions.Values.Min() <= 1,
                         "넘침 메뉴 항목의 글자 시작 위치 차이 1px 이내");
+                    Check(moved.All(item => item.Width >= MenuRenderer.OverflowItemWidth(overflow.DropDown, item)),
+                        "넘침 메뉴 아이콘과 명령 이름이 항목 폭 안에 표시");
                     foreach (var (item, textX) in textPositions)
                     {
                         var glyph = Glyphs.ForCommand(item.Text);
