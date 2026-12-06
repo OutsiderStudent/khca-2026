@@ -70,7 +70,7 @@ internal static class UiSnapshot
         workspace.WindowState = FormWindowState.Normal;
         workspace.MinimumSize = new Size(600, 680);
         workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
-        var positions = new List<string> { "tool,width,command,glyph,text_x" };
+        var positions = new List<string> { "tool,width,command,glyph,icon_x,text_x" };
         foreach (var (title, name, open) in workspace.SnapshotTargets().Where(target =>
                      target.Name is nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow)))
         {
@@ -140,7 +140,12 @@ internal static class UiSnapshot
                     renderer.OverflowTextPosition = null;
                     Check(textPositions.Count == moved.Length && textPositions.Values.Max() - textPositions.Values.Min() <= 1,
                         "넘침 메뉴 항목의 글자 시작 위치 차이 1px 이내");
-                    positions.AddRange(textPositions.Select(row => $"{name},{workspace.Width},{row.Key.Text},{Glyphs.ForCommand(row.Key.Text)},{row.Value}"));
+                    foreach (var (item, textX) in textPositions)
+                    {
+                        var glyph = Glyphs.ForCommand(item.Text);
+                        var iconX = glyph is null ? "" : (item.Bounds.Left + DesktopTheme.Px(strip, 8)).ToString();
+                        positions.Add($"{name},{workspace.Width},{item.Text},{glyph},{iconX},{textX}");
+                    }
                 }
                 Check(overflow.DropDown.Visible && moved.All(item => item.GetCurrentParent() == overflow.DropDown) &&
                     moved.Zip(moved.Skip(1)).All(pair => pair.First.Bounds.Top < pair.Second.Bounds.Top),
