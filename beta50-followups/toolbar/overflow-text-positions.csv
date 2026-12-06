@@ -1,7 +1,7 @@
 tool,width,command,glyph,icon_x,text_x
 SignalWindow,1024,다른 이름으로 저장,saveas,9,30
 SignalWindow,1024,일괄 분석,batch,9,30
-UnsignalizedWindow,914,다른 이름으로 저장,saveas,9,30
-UnsignalizedWindow,914,일괄 분석,batch,9,30
-RoundaboutWindow,1004,다른 이름으로 저장,saveas,9,30
-RoundaboutWindow,1004,일괄 분석,batch,9,30
+UnsignalizedWindow,924,다른 이름으로 저장,saveas,9,30
+UnsignalizedWindow,924,일괄 분석,batch,9,30
+RoundaboutWindow,1024,다른 이름으로 저장,saveas,9,30
+RoundaboutWindow,1024,일괄 분석,batch,9,30

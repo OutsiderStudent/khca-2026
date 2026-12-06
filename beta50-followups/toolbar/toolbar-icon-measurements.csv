@@ -1,0 +1,4 @@
+tool,batch_width_px,batch_height_px,batch_min_luminance,batch_text_gap_px,export_width_px,export_height_px,export_min_luminance,export_text_gap_px,pass
+RoundaboutWindow,11,13,101,6,11,13,101,6,True
+SignalWindow,11,13,101,6,11,13,101,6,True
+UnsignalizedWindow,11,13,101,6,11,13,101,6,True

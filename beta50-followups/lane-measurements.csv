@@ -73,7 +73,7 @@ example-2-6-add,1024x720,6,West,2,직·우,직·우,15.621,81.858,12.497,32.805,
 example-2-3-delete,1024x720,1,North,1,좌·직·유턴,좌·직,15.621,107.933,12.497,32.805,3.113,drawn,3.113,standard,none
 example-2-3-delete,1024x720,1,North,2,직,직,15.621,107.933,12.497,32.805,6.823,drawn,6.823,standard,none
 example-2-3-delete,1024x720,2,East,1,좌·유턴,좌,15.621,107.933,12.497,32.805,3.164,drawn,3.164,standard,none
-example-2-3-delete,1024x720,2,East,2,우,우,15.621,107.933,12.497,32.805,3.626,drawn,3.626,standard,none
+example-2-3-delete,1024x720,2,East,2,우,우,15.621,107.933,12.497,32.805,3.631,drawn,3.631,standard,none
 example-2-3-delete,1024x720,3,South,1,직·유턴,직,15.621,107.933,12.497,32.805,6.823,drawn,6.823,standard,none
 example-2-3-delete,1024x720,3,South,2,직,직,15.621,107.933,12.497,32.805,6.823,drawn,6.823,standard,none
 example-2-4-restore,1024x720,1,North,1,좌·직·유턴,좌·직,15.621,105.875,12.497,32.805,3.113,drawn,3.113,standard,none
@@ -101,7 +101,7 @@ six-leg-5-delete,1024x720,1,North,2,직,직,16.823,80.910,13.458,35.328,7.348,dr
 six-leg-5-delete,1024x720,2,Northeast,1,좌·직·유턴,좌·직,16.823,80.910,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-5-delete,1024x720,2,Northeast,2,직·우,직·우,16.823,80.910,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-delete,1024x720,3,East,1,좌·직·유턴,좌·직,16.823,80.910,13.458,35.328,3.353,drawn,3.353,standard,none
-six-leg-5-delete,1024x720,3,East,2,우,우,16.823,80.910,13.458,35.328,3.904,drawn,3.904,standard,none
+six-leg-5-delete,1024x720,3,East,2,우,우,16.823,80.910,13.458,35.328,3.910,drawn,3.910,standard,none
 six-leg-5-delete,1024x720,4,South,1,좌·직·유턴,좌·직,16.823,80.910,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-5-delete,1024x720,4,South,2,직·우,직·우,16.823,80.910,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-delete,1024x720,5,Southwest,1,직·유턴,직,16.823,80.910,13.458,35.328,7.348,drawn,7.348,standard,none
@@ -109,9 +109,9 @@ six-leg-5-delete,1024x720,5,Southwest,2,직·우,직·우,16.823,80.910,13.458,3
 six-leg-4-delete,1024x720,1,North,1,좌·직·유턴,좌·직,16.823,100.000,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-4-delete,1024x720,1,North,2,직,직,16.823,100.000,13.458,35.328,7.348,drawn,7.348,standard,none
 six-leg-4-delete,1024x720,2,Northeast,1,좌·직·유턴,좌·직,16.823,100.000,13.458,35.328,3.353,drawn,3.353,standard,none
-six-leg-4-delete,1024x720,2,Northeast,2,우,우,16.823,100.000,13.458,35.328,3.904,drawn,3.904,standard,none
+six-leg-4-delete,1024x720,2,Northeast,2,우,우,16.823,100.000,13.458,35.328,3.910,drawn,3.910,standard,none
 six-leg-4-delete,1024x720,3,East,1,좌·유턴,좌,16.823,100.000,13.458,35.328,3.408,drawn,3.408,standard,none
-six-leg-4-delete,1024x720,3,East,2,우,우,16.823,100.000,13.458,35.328,3.904,drawn,3.904,standard,none
+six-leg-4-delete,1024x720,3,East,2,우,우,16.823,100.000,13.458,35.328,3.910,drawn,3.910,standard,none
 six-leg-4-delete,1024x720,4,South,1,직·유턴,직,16.823,100.000,13.458,35.328,7.348,drawn,7.348,standard,none
 six-leg-4-delete,1024x720,4,South,2,직·우,직·우,16.823,100.000,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-restore,1024x720,1,North,1,좌·직·유턴,좌·직,16.823,80.910,13.458,35.328,3.353,drawn,3.353,standard,none
@@ -119,7 +119,7 @@ six-leg-5-restore,1024x720,1,North,2,직,직,16.823,80.910,13.458,35.328,7.348,d
 six-leg-5-restore,1024x720,2,Northeast,1,좌·직·유턴,좌·직,16.823,80.910,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-5-restore,1024x720,2,Northeast,2,직·우,직·우,16.823,80.910,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-restore,1024x720,3,East,1,좌·직·유턴,좌·직,16.823,80.910,13.458,35.328,3.353,drawn,3.353,standard,none
-six-leg-5-restore,1024x720,3,East,2,우,우,16.823,80.910,13.458,35.328,3.904,drawn,3.904,standard,none
+six-leg-5-restore,1024x720,3,East,2,우,우,16.823,80.910,13.458,35.328,3.910,drawn,3.910,standard,none
 six-leg-5-restore,1024x720,4,South,1,좌·직·유턴,좌·직,16.823,80.910,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-5-restore,1024x720,4,South,2,직·우,직·우,16.823,80.910,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-restore,1024x720,5,Southwest,1,직·유턴,직,16.823,80.910,13.458,35.328,7.348,drawn,7.348,standard,none
@@ -210,7 +210,7 @@ example-2-6-add,1280x800,6,West,2,직·우,직·우,15.621,87.108,12.497,32.805,
 example-2-3-delete,1280x800,1,North,1,좌·직·유턴,좌·직,15.621,113.183,12.497,32.805,3.113,drawn,3.113,standard,none
 example-2-3-delete,1280x800,1,North,2,직,직,15.621,113.183,12.497,32.805,6.823,drawn,6.823,standard,none
 example-2-3-delete,1280x800,2,East,1,좌·유턴,좌,15.621,113.183,12.497,32.805,3.164,drawn,3.164,standard,none
-example-2-3-delete,1280x800,2,East,2,우,우,15.621,113.183,12.497,32.805,3.626,drawn,3.626,standard,none
+example-2-3-delete,1280x800,2,East,2,우,우,15.621,113.183,12.497,32.805,3.631,drawn,3.631,standard,none
 example-2-3-delete,1280x800,3,South,1,직·유턴,직,15.621,113.183,12.497,32.805,6.823,drawn,6.823,standard,none
 example-2-3-delete,1280x800,3,South,2,직,직,15.621,113.183,12.497,32.805,6.823,drawn,6.823,standard,none
 example-2-4-restore,1280x800,1,North,1,좌·직·유턴,좌·직,15.621,111.125,12.497,32.805,3.113,drawn,3.113,standard,none
@@ -238,7 +238,7 @@ six-leg-5-delete,1280x800,1,North,2,직,직,16.823,86.160,13.458,35.328,7.348,dr
 six-leg-5-delete,1280x800,2,Northeast,1,좌·직·유턴,좌·직,16.823,86.160,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-5-delete,1280x800,2,Northeast,2,직·우,직·우,16.823,86.160,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-delete,1280x800,3,East,1,좌·직·유턴,좌·직,16.823,86.160,13.458,35.328,3.353,drawn,3.353,standard,none
-six-leg-5-delete,1280x800,3,East,2,우,우,16.823,86.160,13.458,35.328,3.904,drawn,3.904,standard,none
+six-leg-5-delete,1280x800,3,East,2,우,우,16.823,86.160,13.458,35.328,3.910,drawn,3.910,standard,none
 six-leg-5-delete,1280x800,4,South,1,좌·직·유턴,좌·직,16.823,86.160,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-5-delete,1280x800,4,South,2,직·우,직·우,16.823,86.160,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-delete,1280x800,5,Southwest,1,직·유턴,직,16.823,86.160,13.458,35.328,7.348,drawn,7.348,standard,none
@@ -246,9 +246,9 @@ six-leg-5-delete,1280x800,5,Southwest,2,직·우,직·우,16.823,86.160,13.458,3
 six-leg-4-delete,1280x800,1,North,1,좌·직·유턴,좌·직,16.823,105.250,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-4-delete,1280x800,1,North,2,직,직,16.823,105.250,13.458,35.328,7.348,drawn,7.348,standard,none
 six-leg-4-delete,1280x800,2,Northeast,1,좌·직·유턴,좌·직,16.823,105.250,13.458,35.328,3.353,drawn,3.353,standard,none
-six-leg-4-delete,1280x800,2,Northeast,2,우,우,16.823,105.250,13.458,35.328,3.904,drawn,3.904,standard,none
+six-leg-4-delete,1280x800,2,Northeast,2,우,우,16.823,105.250,13.458,35.328,3.910,drawn,3.910,standard,none
 six-leg-4-delete,1280x800,3,East,1,좌·유턴,좌,16.823,105.250,13.458,35.328,3.408,drawn,3.408,standard,none
-six-leg-4-delete,1280x800,3,East,2,우,우,16.823,105.250,13.458,35.328,3.904,drawn,3.904,standard,none
+six-leg-4-delete,1280x800,3,East,2,우,우,16.823,105.250,13.458,35.328,3.910,drawn,3.910,standard,none
 six-leg-4-delete,1280x800,4,South,1,직·유턴,직,16.823,105.250,13.458,35.328,7.348,drawn,7.348,standard,none
 six-leg-4-delete,1280x800,4,South,2,직·우,직·우,16.823,105.250,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-restore,1280x800,1,North,1,좌·직·유턴,좌·직,16.823,86.160,13.458,35.328,3.353,drawn,3.353,standard,none
@@ -256,7 +256,7 @@ six-leg-5-restore,1280x800,1,North,2,직,직,16.823,86.160,13.458,35.328,7.348,d
 six-leg-5-restore,1280x800,2,Northeast,1,좌·직·유턴,좌·직,16.823,86.160,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-5-restore,1280x800,2,Northeast,2,직·우,직·우,16.823,86.160,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-restore,1280x800,3,East,1,좌·직·유턴,좌·직,16.823,86.160,13.458,35.328,3.353,drawn,3.353,standard,none
-six-leg-5-restore,1280x800,3,East,2,우,우,16.823,86.160,13.458,35.328,3.904,drawn,3.904,standard,none
+six-leg-5-restore,1280x800,3,East,2,우,우,16.823,86.160,13.458,35.328,3.910,drawn,3.910,standard,none
 six-leg-5-restore,1280x800,4,South,1,좌·직·유턴,좌·직,16.823,86.160,13.458,35.328,3.353,drawn,3.353,standard,none
 six-leg-5-restore,1280x800,4,South,2,직·우,직·우,16.823,86.160,13.458,35.328,3.281,drawn,3.281,standard,none
 six-leg-5-restore,1280x800,5,Southwest,1,직·유턴,직,16.823,86.160,13.458,35.328,7.348,drawn,7.348,standard,none
