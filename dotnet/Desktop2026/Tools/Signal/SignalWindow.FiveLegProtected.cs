@@ -62,30 +62,40 @@ internal sealed partial class SignalWindow
         using var arrow = new System.Drawing.Drawing2D.AdjustableArrowCap(2.6f, 3.1f);
         using var movementPen = new Pen(highContrast ? SystemColors.WindowText : ProtectedInk, Math.Max(1.2f, radius * .075f))
             { CustomEndCap = arrow };
-        foreach (var road in roads.Where(road => road.Cells[19].Value is true))
-        {
-            var clock = FiveClock(road);
-            var direction = SignalFiveLegGeometry.DirectionAt(clock);
-            var turns = FivePhaseTurns(phase, road);
-            var exits = new HashSet<SignalDirection>();
-            foreach (var turn in new[] { SignalTurn.Through, SignalTurn.Left, SignalTurn.Right })
-                if (turns.HasFlag(turn) && fiveLanes.Rows.Cast<DataGridViewRow>().Any(lane => Equals(lane.Tag, LegId(road)) && FiveMainLaneTurns(lane).HasFlag(turn)) &&
-                    fivePhaseDestinations.TryGetValue((direction, turn), out var exit))
-                    exits.Add(exit);
-            foreach (var (_, exit) in FiveBranchGuidePaths(phase, direction)) exits.Add(exit);
-            foreach (var exit in exits)
-            {
-                var destination = FiveSketchClock(exit);
-                if (destination < 0) continue;
-                graphics.DrawBezier(movementPen, Anchor(clock, radius, -radius * .13f), Anchor(clock, radius * .10f, -radius * .13f),
-                    Anchor(destination, radius * .10f, radius * .13f), Anchor(destination, radius, radius * .13f));
-            }
-        }
+        foreach (var path in FivePhasePaths(phase))
+            graphics.DrawBezier(movementPen, Anchor(path.Clock, radius, -radius * .13f),
+                Anchor(path.Clock, radius * .10f, -radius * .13f), Anchor(path.Destination, radius * .10f, radius * .13f),
+                Anchor(path.Destination, radius, radius * .13f));
 
         PointF Anchor(int clock, float distance, float lateral)
         {
             var heading = SignalDrawingMap.Outward(clock);
             return new PointF(center.X + heading.X * distance - heading.Y * lateral, center.Y + heading.Y * distance + heading.X * lateral);
+        }
+    }
+
+    private IEnumerable<(int Clock, int Destination, SignalTurn Turn, bool RightSignal)> FivePhasePaths(DataGridViewRow phase)
+    {
+        foreach (var road in fiveRoads.Rows.Cast<DataGridViewRow>().Where(road => FiveClock(road) >= 0 && road.Cells[19].Value is true))
+        {
+            var clock = FiveClock(road);
+            var direction = SignalFiveLegGeometry.DirectionAt(clock);
+            var turns = FivePhaseTurns(phase, road);
+            var lanes = fiveLanes.Rows.Cast<DataGridViewRow>().Where(lane => Equals(lane.Tag, LegId(road))).ToArray();
+            var exits = new Dictionary<SignalDirection, SignalTurn>();
+            foreach (var turn in new[] { SignalTurn.Through, SignalTurn.Left, SignalTurn.Right })
+                if (turns.HasFlag(turn) && lanes.Any(lane => FiveMainLaneTurns(lane).HasFlag(turn)) &&
+                    fivePhaseDestinations.TryGetValue((direction, turn), out var exit))
+                    exits.TryAdd(exit, turn);
+            foreach (var (_, exit) in FiveBranchGuidePaths(phase, direction))
+                exits.TryAdd(exit, SignalTurn.Through);
+            foreach (var (exit, turn) in exits)
+            {
+                var destination = FiveSketchClock(exit);
+                if (destination >= 0)
+                    yield return (clock, destination, turn, Cell(road, 11) == "우회전 전용신호" ||
+                        Cell(phase, 9) is FiveRightOnlyMode or FiveMainWithRightMode);
+            }
         }
     }
 

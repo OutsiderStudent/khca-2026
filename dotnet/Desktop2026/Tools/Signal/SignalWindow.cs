@@ -1685,7 +1685,19 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     {
         var manyLegs = fiveLegTemplate is not null;
         var rows = (manyLegs ? fivePhases : phases).Rows.Cast<DataGridViewRow>().ToArray();
-        var pictogram = DesktopTheme.Px(table, 64);
+        var diagrams = rows.Take(phaseCount).Select(ResultPhaseMovements).ToArray();
+        var pictogram = DesktopTheme.Px(table, ResultPhaseDiagram.LogicalSize);
+        for (var i = 0; i < diagrams.Length; i++)
+        {
+            var summary = ResultPhaseDiagram.Describe(i + 1, diagrams[i]);
+            table[i + 1, 0] = new ResultPhaseDiagram.Cell(summary)
+            {
+                Value = table[i + 1, 0].Value,
+                ToolTipText = summary,
+                Tag = diagrams[i],
+            };
+        }
+        table.AccessibleName = "신호 현시와 주기";
         var pad = DesktopTheme.Px(table, 5);
         var lineHeight = Math.Max(DesktopTheme.Px(table, 20), table.Font.Height + pad);
         table.Rows[0].Height = pictogram + 3 * lineHeight + 2 * pad;
@@ -1694,17 +1706,15 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (e.RowIndex != 0 || e.ColumnIndex < 0 || e.ColumnIndex > phaseCount || e.Graphics is not { } g) return;
             e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
             var bounds = e.CellBounds;
-            if (e.ColumnIndex > 0 && e.ColumnIndex <= rows.Length && bounds.Width > 2 * pad &&
-                rows[e.ColumnIndex - 1].DataGridView is not null)
-            {
-                var side = Math.Min(pictogram, bounds.Width - 2 * pad);
-                var diagram = new RectangleF(bounds.X + (bounds.Width - side) / 2f, bounds.Y + (pictogram - side) / 2f + pad, side, side);
-                if (manyLegs) DrawFivePhaseArrows(g, diagram, rows[e.ColumnIndex - 1]);
-                else DrawPhaseArrows(g, diagram, rows[e.ColumnIndex - 1]);
-            }
             var font = e.CellStyle?.Font ?? table.Font;
             var ink = !DesktopTheme.CustomColors && e.State.HasFlag(DataGridViewElementStates.Selected)
                 ? SystemColors.HighlightText : DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText;
+            if (e.ColumnIndex > 0 && e.ColumnIndex <= diagrams.Length && bounds.Width > 2 * pad)
+            {
+                var side = Math.Min(pictogram, bounds.Width - 2 * pad);
+                var diagram = new RectangleF(bounds.X + (bounds.Width - side) / 2f, bounds.Y + (pictogram - side) / 2f + pad, side, side);
+                ResultPhaseDiagram.Draw(g, diagram, diagrams[e.ColumnIndex - 1], ink, table.DeviceDpi / 96f);
+            }
             var lines = (e.FormattedValue?.ToString() ?? "").Split('\n');
             for (var i = 0; i < Math.Min(3, lines.Length); i++)
             {
@@ -1727,6 +1737,15 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         void Fit() => table.Height = table.ColumnHeadersHeight + table.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
         Fit();
         table.ColumnHeadersHeightChanged += (_, _) => Fit();
+        if (table.Parent is { } card)
+        {
+            var legend = Note(ResultPhaseDiagram.Legend);
+            legend.Dock = DockStyle.Top;
+            legend.ForeColor = DesktopTheme.Muted;
+            legend.Padding = new Padding(pad, 0, pad, pad);
+            card.Controls.Add(legend);
+            card.Controls.SetChildIndex(legend, 0);
+        }
     }
 
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
