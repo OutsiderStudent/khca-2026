@@ -242,12 +242,14 @@ internal sealed partial class SignalWindow
         {
             if (card.DisplayRectangle.Width <= 0) return;
             var body = card.Controls[0];
-            var height = card.DisplayRectangle.Top + card.Padding.Bottom +
-                body.GetPreferredSize(new Size(card.DisplayRectangle.Width, 0)).Height;
+            var inset = card.DisplayRectangle.Top + card.Padding.Bottom;
+            var height = Math.Max(inset + viewport.Height + DesktopTheme.Px(card, 104),
+                inset + body.GetPreferredSize(new Size(card.DisplayRectangle.Width, 0)).Height);
             if (panel.Height != height) panel.Height = height;
         }
         panel.ClientSizeChanged += (_, _) => FitMovementPanel();
         card.Layout += (_, _) => FitMovementPanel();
+        viewport.SizeChanged += (_, _) => FitMovementPanel();
         FitMovementPanel();
 
         DataGridViewRow? previous = null;

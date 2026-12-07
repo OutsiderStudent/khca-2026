@@ -43,16 +43,21 @@ internal static class SignalMovementCardCheck
                             .Single(table => table.AccessibleName == "진입 → 진출 이동 허용" || table.ColumnCount == legs + 1 && table.RowCount == legs + 1);
                         var target = (Control?)card ?? matrix.Parent!;
                         for (var ancestor = target.Parent; ancestor is not null; ancestor = ancestor.Parent)
-                            if (ancestor is ScrollableControl { AutoScroll: true } view) view.ScrollControlIntoView(target);
+                        {
+                            if (ancestor is not ScrollableControl { AutoScroll: true, VerticalScroll.Visible: true } view) continue;
+                            var top = view.PointToClient(target.PointToScreen(Point.Empty)).Y;
+                            view.AutoScrollPosition = new Point(-view.AutoScrollPosition.X, Math.Max(0, top - view.AutoScrollPosition.Y - 3));
+                            break;
+                        }
                         await Task.Delay(150);
                         Require(workspace.Size == size && workspace.DeviceDpi == 96, "Windows 크기와 DPI");
-                        if (!captureOnly) VerifyCard(card!, matrix, legs, Require);
                         var bounds = workspace.Bounds;
                         ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds);
                         using var bitmap = new Bitmap(bounds.Width, bounds.Height);
                         using (var graphics = Graphics.FromImage(bitmap))
                             graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
                         bitmap.Save(Path.Combine(output, $"{legs}-leg-{size.Width}x{size.Height}.png"));
+                        if (!captureOnly) VerifyCard(card!, matrix, legs, Require);
                         log.WriteLine($"{legs}지 {size.Width}×{size.Height} 통과");
                     }
                 }
@@ -76,7 +81,8 @@ internal static class SignalMovementCardCheck
         var legend = children.OfType<FlowLayoutPanel>().Single(panel => panel.AccessibleName == "이동 설정 범례");
         var bounds = card.RectangleToScreen(card.DisplayRectangle);
         require(bounds.Contains(text.RectangleToScreen(text.ClientRectangle)) &&
-            text.Width >= TextRenderer.MeasureText(text.Text, text.Font).Width, "안내 문구 한 줄");
+            text.Width >= TextRenderer.MeasureText(text.Text, text.Font).Width,
+            $"안내 문구 한 줄 (카드 {bounds}, 문구 {text.RectangleToScreen(text.ClientRectangle)}, 표 {matrix.Size})");
         require(legend.Controls.Cast<Control>().All(chip => bounds.Contains(chip.RectangleToScreen(chip.ClientRectangle)) &&
             legend.ClientRectangle.Contains(chip.Bounds)), "범례 칩 전체 표시");
         var switches = children.OfType<ToggleSwitch>().ToArray();

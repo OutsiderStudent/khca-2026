@@ -15,7 +15,14 @@ internal sealed partial class SignalWindow
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        content.RowStyles.Add(new RowStyle(table.Dock == DockStyle.Top ? SizeType.AutoSize : SizeType.Percent, 100));
+        var scrollableMatrix = table.Dock == DockStyle.Top;
+        var matrixRow = new RowStyle(scrollableMatrix ? SizeType.Absolute : SizeType.Percent, scrollableMatrix ? table.Height : 100);
+        content.RowStyles.Add(matrixRow);
+        if (scrollableMatrix)
+            table.SizeChanged += (_, _) =>
+            {
+                if (matrixRow.Height != table.Height) matrixRow.Height = table.Height;
+            };
         content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var title = new Label { Text = "이동 설정", AutoSize = true, Margin = new Padding(0, 2, 6, 1) };
