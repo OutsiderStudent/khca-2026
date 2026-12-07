@@ -46,7 +46,7 @@ internal sealed partial class SignalWindow
                 ? $"{compass}-{order.Where(other => SignalDrawingMap.LegDirectionLabel(other.Clock) == compass).ToList().IndexOf(leg) + 1}" : compass;
 
         // 접근로·차로: plan | leg tabs (leg fields and lanes).
-        fiveLegTabs = new TabControl { Dock = DockStyle.Fill };
+        var legTabs = fiveLegTabs = new TabControl { Dock = DockStyle.Fill };
         var laneEditor = fiveLaneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var roadFields = FieldFlow();
@@ -89,11 +89,12 @@ internal sealed partial class SignalWindow
         var showingLeg = false;
         void ShowLeg()
         {
-            if (showingLeg || FiveLegTab(fiveLegTabs) is not int id) return;
+            if (showingLeg || fiveLegTemplate is null || !ReferenceEquals(fiveLegTabs, legTabs) ||
+                legTabs.IsDisposed || legTabs.Disposing || FiveLegTab(legTabs) is not int id) return;
             showingLeg = true;
             try
             {
-                var page = fiveLegTabs.SelectedTab!;
+                var page = legTabs.SelectedTab!;
                 var host = AutoHideScroll.LayoutHost(laneEditor);
                 if (host.Parent != page) page.Controls.Add(host);
                 var rows = fiveLanes.Rows.Cast<DataGridViewRow>().ToArray();
@@ -121,8 +122,8 @@ internal sealed partial class SignalWindow
             finally { showingLeg = false; }
         }
         fiveLanes.CurrentCellChanged += (_, _) => ShowLeg();
-        fiveLegTabs.SelectedIndexChanged += (_, _) => ShowLeg();
-        fiveLegTabs.HandleCreated += (_, _) => BeginInvoke(ShowLeg);
+        legTabs.SelectedIndexChanged += (_, _) => ShowLeg();
+        legTabs.HandleCreated += (_, _) => BeginInvoke(ShowLeg);
         selectFiveLeg = id =>
         {
             foreach (TabPage page in fiveLegTabs.TabPages)
@@ -138,7 +139,7 @@ internal sealed partial class SignalWindow
         foreach (var control in phase) fivePhaseView.Controls.Add(control);
 
         // 교통량·기타: leg tabs with the volumes by vehicle and movement and the traffic and signal fields, + 기종점 기록.
-        fiveTrafficTabs = new TabControl { Dock = DockStyle.Fill };
+        var trafficTabs = fiveTrafficTabs = new TabControl { Dock = DockStyle.Fill };
         var trafficEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         trafficEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) trafficEditor.RowStyles.Add(row);
@@ -187,8 +188,12 @@ internal sealed partial class SignalWindow
         fiveTrafficTabs.TabPages.Add(odPage);
         void ShowTraffic()
         {
-            if (FiveLegTab(fiveTrafficTabs) is not int id || LegRow(fiveVolumes, id) is not { } row) return;
-            var page = fiveTrafficTabs.SelectedTab!;
+            // HandleCreated can queue this callback just before a document rebuilds its topology.
+            // Only the tabs and grid from this layout may be refreshed by this callback.
+            if (fiveLegTemplate is null || !ReferenceEquals(fiveTrafficTabs, trafficTabs) ||
+                trafficTabs.IsDisposed || trafficTabs.Disposing || matrix.IsDisposed || matrix.Disposing ||
+                FiveLegTab(trafficTabs) is not int id || LegRow(fiveVolumes, id) is not { } row) return;
+            var page = trafficTabs.SelectedTab!;
             var host = AutoHideScroll.LayoutHost(trafficEditor);
             if (host.Parent != page) page.Controls.Add(host);
             syncingFive = true;
@@ -217,8 +222,8 @@ internal sealed partial class SignalWindow
             finally { syncingFive = false; }
             RefreshFiveFields(id, lanePage: false);
         }
-        fiveTrafficTabs.SelectedIndexChanged += (_, _) => ShowTraffic();
-        fiveTrafficTabs.HandleCreated += (_, _) => BeginInvoke(ShowTraffic);
+        trafficTabs.SelectedIndexChanged += (_, _) => ShowTraffic();
+        trafficTabs.HandleCreated += (_, _) => BeginInvoke(ShowTraffic);
         refreshFiveTabs = () => { ShowLeg(); ShowTraffic(); };
         var trafficPlan = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock)
         {

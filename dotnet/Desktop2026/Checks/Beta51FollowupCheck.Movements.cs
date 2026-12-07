@@ -93,7 +93,7 @@ internal static partial class Beta51FollowupCheck
             {
                 if (Form.ActiveForm is not AppMessage.MessageDialog dialog) return;
                 timer.Stop();
-                Capture(workspace.Bounds, Path.Combine(evidence, "02-confirm-delete.png"));
+                Capture(workspace.Bounds, Path.Combine(evidence, "02-confirm-delete.png"), dialog);
                 ((Button)dialog.AcceptButton!).PerformClick();
             };
             try { timer.Start(); Call(signal, "RemoveApproach", SignalDirection.Northbound); }
@@ -136,7 +136,7 @@ internal static partial class Beta51FollowupCheck
             {
                 if (Form.ActiveForm is not AppMessage.MessageDialog dialog) return;
                 timer.Stop();
-                Capture(workspace.Bounds, Path.Combine(evidence, "03-file-open-error.png"));
+                Capture(workspace.Bounds, Path.Combine(evidence, "03-file-open-error.png"), dialog);
                 ((Button)dialog.AcceptButton!).PerformClick();
             };
             try { timer.Start(); signal.Open(project); }

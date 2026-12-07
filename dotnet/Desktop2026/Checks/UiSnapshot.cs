@@ -16,16 +16,9 @@ internal static class UiSnapshot
         var tool = args.ElementAtOrDefault(2);
         Directory.CreateDirectory(folder);
         var logPath = Path.Combine(folder, "log.txt");
-        // An unhandled UI exception would open a dialog this run cannot close; record it and carry on.
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         using var windows = new AnalysisWindows();
         windows.Start(null);
         var log = new StringBuilder();
-        Application.ThreadException += (_, e) =>
-        {
-            log.AppendLine("예외: " + e.Exception);
-            File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
-        };
         // Program message windows (AppMessage) answer at once, the way a closed Windows message box would.
         AppMessage.Automatic = (text, buttons) =>
         {
@@ -52,11 +45,8 @@ internal static class UiSnapshot
             catch (Exception error)
             {
                 log.AppendLine("오류: " + error);
-                if (tool is "toolbar-overflow" or "marking-cards")
-                {
-                    File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
-                    Environment.Exit(1);
-                }
+                File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
+                Environment.Exit(1);
             }
             File.WriteAllText(Path.Combine(folder, "log.txt"), log.ToString(), new UTF8Encoding(false));
             // Unsaved-input prompts would keep the window open, so leave without closing it.
@@ -357,6 +347,7 @@ internal static class UiSnapshot
         form.Refresh();
         Application.DoEvents();
         var bounds = form.Bounds;
+        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, form);
         using var bitmap = new Bitmap(bounds.Width, bounds.Height);
         var screen = Screen.FromControl(form).Bounds;
         if (screen.Contains(bounds))

@@ -43,6 +43,7 @@ internal sealed partial class SignalWindow
         refreshFiveTabs = null;
         selectFiveLeg = null;
         refreshFiveBoard = null;
+        fiveLegTabs = fiveTrafficTabs = null;
         foreach (var view in new[] { fiveLaneView, fivePhaseView, fiveTrafficView })
             while (view.Controls.Count > 0) view.Controls[0].Dispose();
         var geometry = input.FiveLegGeometry!;

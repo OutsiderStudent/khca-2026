@@ -4,14 +4,14 @@ namespace Khcm.Desktop;
 
 internal static partial class Beta51FollowupCheck
 {
-    private static async Task CheckPedestrianEstimate(AnalysisWindows windows, WorkspaceWindow workspace, string output, Action<bool, string> require)
+    private static SignalInput PedestrianEstimateExample()
     {
         const SignalDirection sb = SignalDirection.Southbound, wb = SignalDirection.Westbound, eb = SignalDirection.Eastbound;
         const SignalTurn left = SignalTurn.Left, through = SignalTurn.Through, right = SignalTurn.Right;
         SignalLane[] Lanes(params SignalTurn[] turns) => turns.Select(turn => new SignalLane(turn)).ToArray();
         SignalStage Phase(double green, params SignalPermission[] permissions) =>
             new() { Green = green, Permissions = permissions };
-        var three = new SignalInput
+        return new SignalInput
         {
             Name = "3지 · 직진 없는 SB 횡단보도",
             AutomaticPedestrianGreen = true,
@@ -26,6 +26,12 @@ internal static partial class Beta51FollowupCheck
                 new() { Direction = eb, CrosswalkMetres = 25, CrosswalkSignalized = true, Lanes = Lanes(left, left, through, through), Left = new(100), Through = new(400) },
             ],
         };
+    }
+
+    private static async Task CheckPedestrianEstimate(AnalysisWindows windows, WorkspaceWindow workspace, string output, Action<bool, string> require)
+    {
+        const SignalDirection sb = SignalDirection.Southbound, eb = SignalDirection.Eastbound;
+        var three = PedestrianEstimateExample();
         var crossing = SignalCrosswalk.EstimatedGreen(three, three.Approaches[0]);
         require(crossing == (60, 29), "3지 SB 보행녹색 60초 시작·29초 지속");
         var timed = three with

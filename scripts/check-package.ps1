@@ -41,3 +41,14 @@ foreach ($case in $cases) {
     }
     finally { $zip.Dispose() }
 }
+
+
+& "$PSScriptRoot/set-check-desktop.ps1" -MinWidth 1280 -MinHeight 850
+$pedestrian = Join-Path $root 'packaged-auto-pedestrian'
+$process = Start-Process -FilePath $app -ArgumentList '--check-beta53-pedestrian', "`"$pedestrian`"" -PassThru
+if (-not $process.WaitForExit(120000)) {
+    $process.Kill()
+    throw '배포 ZIP의 자동 보행녹색 검증이 120초 안에 끝나지 않았습니다.'
+}
+Get-Content (Join-Path $pedestrian 'log.txt'), (Join-Path $pedestrian 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+if ($process.ExitCode -ne 0) { exit $process.ExitCode }

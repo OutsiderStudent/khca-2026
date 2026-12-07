@@ -21,14 +21,12 @@ internal static class SignalPhaseCheck
             log.WriteLine($"{(ok ? "통과" : "실패")}: {what}");
             if (!ok) failures++;
         }
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         // Program message windows answer at once (a Windows message box is closed by AppMessageAutoClose).
         AppMessage.Automatic = (text, buttons) =>
         {
             log.WriteLine("메시지 닫음");
             return buttons == MessageBoxButtons.OK ? DialogResult.OK : buttons == MessageBoxButtons.YesNo ? DialogResult.No : DialogResult.Cancel;
         };
-        Application.ThreadException += (_, e) => { failures++; log.WriteLine($"예외: {e.Exception}"); };
         try
         {
             var windows = new AnalysisWindows();
@@ -2604,6 +2602,7 @@ internal static class SignalPhaseCheck
     {
         form.Refresh();
         var bounds = form.Bounds;
+        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, form);
         if (!Screen.FromControl(form).Bounds.Contains(bounds))
         {
             Save(form, folder, name);

@@ -130,6 +130,12 @@ internal static class Program
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("ko-KR");
         ApplicationConfiguration.Initialize();
+        var checkFolder = args.Length >= 2 && args[0] is
+            "--ui-snapshot" or "--check-beta51-followups" or "--check-beta53-pedestrian" or
+            "--check-signal-phases" or "--check-unsignalized" or "--check-roundabout" or
+            "--capture-signal-plan-comparison" or "--measure-signal-lanes" or "--measure-lanes" or "--render-signal-drawings"
+            ? args[1] : null;
+        UnhandledErrors.Install(checkFolder);
         using var wheelScroll = new PanelWheelScroll();
         Application.AddMessageFilter(wheelScroll);
         ConfigureDefaultFont();
@@ -139,6 +145,11 @@ internal static class Program
             RoundedGroupBox.Painter = DesktopTheme.PaintGroup;
         }
         if (UiSnapshot.TryRun(args)) return;
+        if (args.Length >= 2 && args[0] == "--check-beta53-pedestrian")
+        {
+            Environment.ExitCode = Beta51FollowupCheck.RunPedestrianRegression(args[1]);
+            return;
+        }
         if (args.Length >= 2 && args[0] == "--check-beta51-followups")
         {
             Beta51FollowupCheck.Run(args[1]);
@@ -181,7 +192,6 @@ internal static class Program
         }
         if (args.Length >= 2 && args[0] == "--check-roundabout")
         {
-            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             Environment.ExitCode = RoundaboutScreenCheck.Run(args[1]);
             return;
         }

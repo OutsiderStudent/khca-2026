@@ -17,8 +17,6 @@ internal static partial class Beta51FollowupCheck
     {
         Directory.CreateDirectory(output);
         using var log = new StreamWriter(Path.Combine(output, "log.txt")) { AutoFlush = true };
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-        Application.ThreadException += (_, e) => log.WriteLine($"beta.52 reproduction · {e.Exception}");
         using var windows = new AnalysisWindows();
         AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.YesNoCancel ? DialogResult.No : DialogResult.OK;
         windows.Start(null);
@@ -181,7 +179,7 @@ internal static partial class Beta51FollowupCheck
                     {
                         var move = DesktopTheme.Descendants(dialog).OfType<Button>().FirstOrDefault(button => button.Text == "해당 현시로 이동");
                         dialogText = string.Join(" ", DesktopTheme.Descendants(dialog).OfType<Label>().Select(label => label.Text));
-                        Capture(frame.Bounds, Path.Combine(gallery, "02-analysis-warning.png"));
+                        Capture(frame.Bounds, Path.Combine(gallery, "02-analysis-warning.png"), dialog);
                         if (move is null) dialog.Close();
                         else move.PerformClick();
                     }
@@ -340,17 +338,18 @@ internal static partial class Beta51FollowupCheck
 
     private static string Subfolder(string root, string name) => Directory.CreateDirectory(Path.Combine(root, name)).FullName;
 
-    private static Bitmap Capture(Rectangle bounds)
+    private static Bitmap Capture(Rectangle bounds, Form? expectedDialog = null)
     {
         var bitmap = new Bitmap(bounds.Width, bounds.Height);
         using var graphics = Graphics.FromImage(bitmap);
+        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, expectedDialog);
         graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
         return bitmap;
     }
 
-    private static void Capture(Rectangle bounds, string file)
+    private static void Capture(Rectangle bounds, string file, Form? expectedDialog = null)
     {
-        using var bitmap = Capture(bounds);
+        using var bitmap = Capture(bounds, expectedDialog);
         bitmap.Save(file);
     }
 
