@@ -273,7 +273,8 @@ internal sealed partial class SignalWindow
                 $"{crossingName} 보행녹색 {source}, 주기 시작 후 {F(timing.Start)}초에 시작, {F(timing.Duration)}초 지속";
             entries.Add(new(index, crossingName, text, description, () => EditPhasePedestrianGreen(row, name, direction, five)));
         }
-        return entries;
+        // Keep signaled crossings first when the card also lists approaches without pedestrian blocking.
+        return entries.OrderBy(entry => entry.Text == "차단 없음").ToArray();
     }
 
     private bool IsPedestrianGreen(SignalDirection direction, bool five)
