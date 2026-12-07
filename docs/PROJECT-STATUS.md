@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.54** Windows x64 공개 베타입니다. 신호 운영 설정을 현시 시간·이동 탭으로 통합했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.54)
+최신 배포는 **v0.1.0-beta.55** Windows x64 공개 베타입니다. 저장소와 검증 구조를 정리하고 검증 전 11개 도구의 공통 오류 안내와 저장 확인을 정비했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.55)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 
 ## 진행 중
 
-beta.55에서 저장소와 문서를 정리하고, 대형 파일을 분리하며, CI와 공통 화면 기반을 정비합니다. 기준은 beta.54의 계산값과 파일 왕복입니다.
+검증 전 11개 도구의 도구별 검증과 [공통 기반 다음 단계](SHARED-FOUNDATION.md)가 남았습니다.
 
 ## 남은 확인
 
@@ -25,4 +25,4 @@ beta.55에서 저장소와 문서를 정리하고, 대형 파일을 분리하며
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.54](release-notes/0.1.0-beta.54.md) · [beta.53](release-notes/0.1.0-beta.53.md) · [beta.52](release-notes/0.1.0-beta.52.md)
+- 최근 릴리스 노트 [beta.55](release-notes/0.1.0-beta.55.md) · [beta.54](release-notes/0.1.0-beta.54.md) · [beta.53](release-notes/0.1.0-beta.53.md)
