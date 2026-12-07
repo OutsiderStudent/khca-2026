@@ -1,5 +1,9 @@
 # KHCA 2026 배포 검토 화면
 
+## v0.1.0-beta.55
+
+[Windows 캡처와 검증 결과](v0.1.0-beta.55/README.md)
+
 ## v0.1.0-beta.51 검토
 
 [Windows 화면과 검증 자료](v0.1.0-beta.51/README.md)
