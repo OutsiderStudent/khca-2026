@@ -1,5 +1,7 @@
 # beta.50 후속 검토
 
+최종 적용 범위와 통과한 픽셀 대조는 [beta.50 최종 검증](final/)에 있습니다. 아래는 범위 조정 전 검토 기록입니다.
+
 Windows Server 2025, 96 DPI에서 바탕화면을 직접 캡처했습니다. [PR #92](https://github.com/OutsiderStudent/khca-2026/pull/92) · [Windows 검증](https://github.com/OutsiderStudent/khca-2026/actions/runs/47717570269)
 
 | 화면 | 1024×720 | 1280×800 |
