@@ -327,6 +327,7 @@ internal sealed partial class SignalWindow
             dedicatedRight: direction => LegAt(direction) is int id && LegRow(fiveRoads, id) is { } road && UsesDedicatedRight(road, five: true),
             legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { ShowGuidePaths = true, BranchGuidePaths = FiveBranchGuidePaths,
+                RightProhibitionPreview = direction => FiveRoadRow(direction) is { } road && IsRightOnRedProhibited(road, true),
                 ConditionalRightPreview = direction => fivePhases.CurrentRow is { } phase && FiveRightHighlighted(phase, direction),
                 MainPhaseTurns = (direction, index, turns) => LegAt(direction) is int id && LaneRows(id).ElementAtOrDefault(index) is { } lane
                     ? FiveMainLaneTurns(lane) : turns,

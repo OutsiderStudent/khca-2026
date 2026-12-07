@@ -131,8 +131,13 @@ internal sealed partial class SignalWindow
         var heading = Note("");
         heading.Dock = DockStyle.Top;
         var tools = Bar();
+        var restriction = CreateRightRestrictionSwitch();
+        var restrictionTips = new ToolTip();
+        table.Disposed += (_, _) => restrictionTips.Dispose();
         var editLanes = Button(tools, "차로별 이동류", () => Guard(() => EditFiveLaneMovements(selectedOrigin ??
             (fivePhases.CurrentRow is { } row && FivePhaseOwner(row) is { } owner ? LegId(owner) : null))));
+        tools.Controls.Add(restriction);
+        tools.Controls.Add(RightProhibitionLegend());
         for (var index = 0; index < roads.Length; index++)
         {
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / roads.Length));
@@ -173,6 +178,11 @@ internal sealed partial class SignalWindow
                 tile.Click += (_, _) =>
                 {
                     if (fivePhases.CurrentRow is not { Tag: ValueTuple<int, SignalStage> key } phase) return;
+                    if (restriction.Checked && tile.Turn == SignalTurn.Right && tile.Branch == SignalThroughRoutes.None)
+                    {
+                        if (fivePhases.EndEdit()) ToggleRightOnRed(road, five: true, Cell(road, 2));
+                        return;
+                    }
                     if (tile.Conditional)
                     {
                         var direction = SignalFiveLegGeometry.DirectionAt(FiveClock(road));
@@ -249,7 +259,8 @@ internal sealed partial class SignalWindow
         FitMovementPanel();
 
         DataGridViewRow? previous = null;
-        refresh = () =>
+        void Refresh()
+
         {
             var phase = fivePhases.CurrentRow;
             if (previous != phase) selectedOrigin = null;
@@ -268,7 +279,8 @@ internal sealed partial class SignalWindow
                     var label = $"{Cell(origin, 2)} → {Cell(exit, 2)}";
                     if (from < 0 || to < 0 || origin.Cells[19].Value is not true || exit.Cells[20].Value is not true)
                     {
-                        tile.SetRoute(label, from, to, SignalTurn.None, SignalThroughRoutes.None, false, false, false, "");
+                        tile.SetRoute(label, from, to, SignalTurn.None, SignalThroughRoutes.None, false, false, false, "", false, false);
+                        restrictionTips.SetToolTip(tile, null);
                         continue;
                     }
                     var source = SignalFiveLegGeometry.DirectionAt(from);
@@ -290,13 +302,22 @@ internal sealed partial class SignalWindow
                     var detail = branch != SignalThroughRoutes.None ? (branch == SignalThroughRoutes.Left ? "직진(좌) 분기" : "직진(우) 분기") :
                         turn switch { SignalTurn.Through => "주 직진", SignalTurn.Left => "보호 좌회전",
                             SignalTurn.Right when conditional => "조건부 우회전 표시", SignalTurn.Right => "전용 우회전", _ => "" };
-                    tile.SetRoute(label, from, to, turn, branch, conditional, checkedRoute, enabled,
-                        branch == SignalThroughRoutes.None && turn != SignalTurn.None ? $"{Cell(origin, 2)} {detail}" : $"{label} {detail}");
+                    var right = turn == SignalTurn.Right && branch == SignalThroughRoutes.None && possible;
+                    var editsRight = restriction.Checked && right;
+                    var prohibited = right && IsRightOnRedProhibited(origin, five: true);
+                    tile.SetRoute(label, from, to, turn, branch, conditional, checkedRoute, editsRight || enabled,
+                        branch == SignalThroughRoutes.None && turn != SignalTurn.None ? $"{Cell(origin, 2)} {detail}" : $"{label} {detail}",
+                        editsRight, prohibited);
+                    var description = right ? DescribeRightOperation(origin, five: true) : "";
+                    tile.AccessibleDescription = description;
+                    restrictionTips.SetToolTip(tile, description);
                 }
 
             }
             finally { updating = false; }
-        };
+        }
+        refresh = Refresh;
+        restriction.CheckedChanged += (_, _) => Refresh();
         return panel;
 
         IEnumerable<DataGridViewRow> LaneRowsForRoute(DataGridViewRow road) =>
@@ -311,6 +332,7 @@ internal sealed partial class SignalWindow
     private sealed class FiveMovementTile : CheckBox
     {
         private int from, to;
+        private bool prohibited;
         internal SignalTurn Turn { get; private set; }
         internal SignalThroughRoutes Branch { get; private set; }
         internal bool Conditional { get; private set; }
@@ -324,20 +346,31 @@ internal sealed partial class SignalWindow
         }
 
         internal void SetRoute(string label, int from, int to, SignalTurn turn, SignalThroughRoutes branch, bool conditional,
-            bool selected, bool enabled, string accessibleName)
+            bool selected, bool enabled, string accessibleName, bool editsRight, bool prohibitsRight)
         {
             this.from = from;
             this.to = to;
             Turn = turn;
             Branch = branch;
             Conditional = conditional;
-            AutoCheck = !conditional && branch == SignalThroughRoutes.None;
+            prohibited = prohibitsRight;
+            AutoCheck = !editsRight && !conditional && branch == SignalThroughRoutes.None;
             Enabled = TabStop = enabled;
             Cursor = enabled ? Cursors.Hand : Cursors.Default;
             Text = label;
             AccessibleName = accessibleName;
             Checked = selected;
             Invalidate();
+        }
+
+        protected override bool IsInputKey(Keys keyData) => keyData == Keys.Enter || base.IsInputKey(keyData);
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode != Keys.Enter) return;
+            OnClick(EventArgs.Empty);
+            e.SuppressKeyPress = true;
         }
 
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
@@ -352,6 +385,7 @@ internal sealed partial class SignalWindow
             var fill = !available ? DesktopTheme.Background : !Checked ? DesktopTheme.Surface :
                 Conditional ? Color.FromArgb(0xFF, 0xF1, 0xD6) : ProtectedInk;
             var ink = Conditional ? Color.FromArgb(0x9A, 0x5B, 0x00) : Checked ? Color.White : DesktopTheme.Text;
+            if (prohibited && !Checked) (fill, ink) = (RightProhibitionFill, RightProhibitionInk);
             if (!DesktopTheme.CustomColors)
                 (fill, ink) = Checked ? (SystemColors.Highlight, SystemColors.HighlightText) : (SystemColors.Window, SystemColors.WindowText);
             RoundedChrome.Draw(graphics, new Rectangle(0, 0, Width - 1, Height - 1), DeviceDpi, fill,
@@ -367,6 +401,7 @@ internal sealed partial class SignalWindow
             using var pen = new Pen(ink, Math.Max(1.2f, DesktopTheme.Px(this, 2))) { CustomEndCap = cap };
             if (Conditional) pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
             graphics.DrawBezier(pen, At(start, radius), At(start, radius * .15f), At(finish, radius * .15f), At(finish, radius));
+            if (prohibited) DrawRightProhibition(graphics, new PointF(Width - 9, 9), 10, ink);
             TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, Height - height - 2, Width - 2, height), ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }

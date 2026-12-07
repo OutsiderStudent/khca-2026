@@ -132,7 +132,7 @@ internal static partial class Beta51FollowupCheck
         foreach (var (input, name) in new[] { (three, "01-three-leg"), (four, "02-four-no-crosswalk"), (six, "03-six-no-crosswalk") })
         {
             Call(signal, "LoadInput", input, null);
-            Field<TabControl>(signal, "tabs").SelectedTab = Field<TabPage>(signal, input == three ? "phasePage" : "trafficPage");
+            Field<TabControl>(signal, "tabs").SelectedTab = Field<TabPage>(signal, "phasePage");
             await Task.Delay(250);
             var opened = (SignalInput)Call(signal, "ReadInput")!;
             if (input == three)
@@ -141,8 +141,8 @@ internal static partial class Beta51FollowupCheck
                         { PedestrianGreenStart: 60, PedestrianGreenDuration: 29 },
                     "3지 현시 탭에서 SB 보행녹색 자동 추정 입력 동기화");
             else
-                require(DesktopTheme.Descendants(signal).OfType<Label>().Any(label => label.Visible &&
-                    label.AccessibleName == "우회전 운영 자동 판정" && label.Text.Contains("보행 차단 없이 적색 우회전")),
+                require(DesktopTheme.Descendants(signal).Any(control => control.Visible &&
+                    control.AccessibleDescription?.Contains("보행 차단 없이 적색 우회전", StringComparison.Ordinal) == true),
                     $"{opened.Approaches.Count}지 신호 운영에서 횡단보도 없는 경우 적용 모드 표시");
             Capture(workspace.Bounds, Path.Combine(folder, name + ".png"));
         }
@@ -168,7 +168,7 @@ internal static partial class Beta51FollowupCheck
         Call(signal, "SelectTrafficDirection", sb);
         await Task.Delay(200);
         require(autoInput.Approaches.Single(a => a.Direction == sb).RightTiming is { PedestrianGreenStart: 60, PedestrianGreenDuration: 29 },
-            "교통량·기타 SB 보행녹색 입력 60·29");
+            "현시 카드 SB 보행녹색 입력 60·29");
         Capture(workspace.Bounds, Path.Combine(autoFolder, "02-sb-traffic.png"));
         require(Call(signal, "TryRun") is true, "자동 추정 입력으로 분석 완료");
         await Task.Delay(200);

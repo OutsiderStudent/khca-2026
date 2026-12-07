@@ -64,8 +64,8 @@ jobs:
           path: |
             artifacts/auto-pedestrian/*.png
             artifacts/auto-pedestrian/u-turn-column/*.png
-            artifacts/auto-pedestrian/right-turn-mode/*.png
-            artifacts/auto-pedestrian/right-turn-mode/comparison.csv
+            artifacts/auto-pedestrian/signal-operation/**/*.png
+            artifacts/auto-pedestrian/signal-operation/comparison.csv
             artifacts/auto-pedestrian/log.txt
           if-no-files-found: error
 

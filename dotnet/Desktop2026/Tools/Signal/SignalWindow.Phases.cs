@@ -24,6 +24,7 @@ internal sealed partial class SignalWindow
         Dock = DockStyle.Fill, AutoSize = false, Margin = new Padding(8, 0, 8, 0), AccessibleName = "진입 → 진출 이동 허용",
     };
     private bool syncingPhase;
+    private readonly ToggleSwitch cardinalRightRestriction = CreateRightRestrictionSwitch();
     private readonly ToggleSwitch permissiveMode = new()
     {
         Text = "비보호 좌회전 설정", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(6, 0, 0, 0),
@@ -158,13 +159,18 @@ internal sealed partial class SignalWindow
             Text = "이동 칸을 선택하세요.", Dock = DockStyle.Fill, AutoEllipsis = true,
             TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty,
         }, 0, 0);
-        header.Controls.Add(permissiveMode, 1, 0);
+        var toggles = Bar();
+        toggles.Controls.Add(permissiveMode);
+        toggles.Controls.Add(cardinalRightRestriction);
+        header.Controls.Add(toggles, 1, 0);
         movementTable.AccessibleDescription = "전용신호 없는 우회전은 도면에 표시합니다.";
         var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(4, 0, 4, 4) };
         bar.Controls.Add(Legend("정지", Color.FromArgb(0xEE, 0xF0, 0xF3), Color.FromArgb(0x5B, 0x66, 0x75), null));
         bar.Controls.Add(Legend("통행", Color.FromArgb(0x13, 0x72, 0x56), Color.White, null));
         bar.Controls.Add(Legend("비보호 좌회전·우회전", Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00), null));
         bar.Controls.Add(Legend("보호·비보호 겸용 좌회전", Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A), null));
+        bar.Controls.Add(RightProhibitionLegend());
+        cardinalRightRestriction.CheckedChanged += (_, _) => RefreshMovementTable();
         permissiveMode.CheckedChanged += (_, _) => RefreshMovementTable();
         panel.Controls.Add(header, 0, 0);
         panel.Controls.Add(bar, 0, 1);
@@ -402,14 +408,17 @@ internal sealed partial class SignalWindow
         var onRed = automaticRight && !withThrough && AllowsRightOnRed(source);
         var conditionalRight = withThrough || onRed;
         var highlightedRight = conditionalRight && ShowConditionalRight(row, source);
-        var togglable = switchesMode || conditionalRight || exists && Choice(target) is not null;
+        var rightRoad = rightTraffic.Rows[(int)source];
+        var prohibited = turn == SignalTurn.Right && exists && IsRightOnRedProhibited(rightRoad, five: false);
+        var editsRightRestriction = cardinalRightRestriction.Checked && turn == SignalTurn.Right && exists;
+        var togglable = editsRightRestriction || switchesMode || conditionalRight || exists && Choice(target) is not null;
         var permissive = turn == SignalTurn.Left && LeftMode(source) == PermissiveLeft || turn == SignalTurn.Right && !UsesDedicatedRight(source);
         var combined = turn == SignalTurn.Left && LeftMode(source) == CombinedLeft && current.HasFlag(SignalTurn.Through);
         var state = !exists ? MovementTile.State.None
             : allowed ? (permissive ? MovementTile.State.Permissive : combined ? MovementTile.State.Combined : MovementTile.State.Allowed)
             : withThrough ? MovementTile.State.WithThrough : onRed ? MovementTile.State.OnRed : MovementTile.State.Stopped;
         var name = turn switch { SignalTurn.Left => "좌", SignalTurn.Through => "직", SignalTurn.Right => "우", _ => "유턴" };
-        var tile = new MovementTile(source, turn, state, $"{Short(source)} → {Short(exit)}", togglable, highlightedRight)
+        var tile = new MovementTile(source, turn, state, $"{Short(source)} → {Short(exit)}", togglable, highlightedRight, prohibited)
         {
             AccessibleName = $"{Short(source)} {MovementName(turn)}",
             AccessibleDescription = state switch
@@ -424,13 +433,25 @@ internal sealed partial class SignalWindow
         };
         var tips = new ToolTip();
         tile.Disposed += (_, _) => tips.Dispose();
-        tips.SetToolTip(tile, !exists ? "이 이동의 차로가 없습니다." :
+        var help = !exists ? "이 이동의 차로가 없습니다." :
             withThrough ? "직진 녹색에 우회전합니다. 누르면 현시 카드에서 이 우회전을 표시 대상으로 선택하거나 해제합니다. 오른쪽 클릭으로 우회전 녹색을 지정합니다." :
             onRed ? "누르면 도면의 적색 우회전 표시를 켜거나 끕니다. 오른쪽 클릭으로 우회전 녹색을 지정합니다." :
             switchesMode ? "눌러서 비보호/보호 좌회전 (모든 현시에 적용)" :
-            !togglable ? "이 접근로의 허용 이동 목록에 없는 조합입니다." : "눌러서 허용/정지 · 오른쪽 클릭으로 좌회전 방식");
+            !togglable ? "이 접근로의 허용 이동 목록에 없는 조합입니다." : "눌러서 허용/정지 · 오른쪽 클릭으로 좌회전 방식";
+        if (turn == SignalTurn.Right && exists)
+            help = DescribeRightOperation(rightRoad, five: false) + "\n" + (editsRightRestriction
+                ? "클릭, Space 또는 Enter로 적신호시 우회전 금지를 지정하거나 해제합니다." : help);
+        tile.AccessibleDescription += turn == SignalTurn.Right && exists ? "\n" + help : "";
+        tips.SetToolTip(tile, help);
         tile.Click += (_, _) =>
         {
+            if (editsRightRestriction)
+            {
+                if (!phases.EndEdit()) return;
+                ToggleRightOnRed(rightRoad, five: false, Short(source));
+                movementTable.Controls.Cast<Control>().FirstOrDefault(control => control.AccessibleName == tile.AccessibleName)?.Focus();
+                return;
+            }
             if (conditionalRight)
             {
                 var accessibleName = tile.AccessibleName;
@@ -604,15 +625,17 @@ internal sealed partial class SignalWindow
         private readonly State state;
         private readonly string name;
         private readonly bool highlightedRight;
+        private readonly bool prohibited;
         private bool hovered;
 
-        internal MovementTile(SignalDirection source, SignalTurn turn, State state, string name, bool enabled, bool highlightedRight)
+        internal MovementTile(SignalDirection source, SignalTurn turn, State state, string name, bool enabled, bool highlightedRight, bool prohibited)
         {
             this.source = source;
             this.turn = turn;
             this.state = state;
             this.name = name;
             this.highlightedRight = highlightedRight;
+            this.prohibited = prohibited;
             Enabled = enabled;
             Dock = DockStyle.Fill;
             Margin = new Padding(2);
@@ -627,6 +650,8 @@ internal sealed partial class SignalWindow
         protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        protected override bool IsInputKey(Keys keyData) => keyData == Keys.Enter || base.IsInputKey(keyData);
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
@@ -658,6 +683,7 @@ internal sealed partial class SignalWindow
                     Color.FromArgb(0x9A, 0x5B, 0x00)),
                 _ => (Color.White, Color.FromArgb(0x5B, 0x66, 0x75)),
             };
+            if (prohibited && state == State.Stopped) (fill, ink) = (RightProhibitionFill, RightProhibitionInk);
             if (contrast) (fill, ink) = (state == State.Allowed ? SystemColors.Highlight : SystemColors.Window,
                 state == State.Allowed ? SystemColors.HighlightText : SystemColors.WindowText);
             var border = Focused || hovered && Enabled ? Color.FromArgb(0x6C, 0x47, 0xE8) : state == State.Stopped ? Color.FromArgb(0xD5, 0xD9, 0xE0)
@@ -671,7 +697,13 @@ internal sealed partial class SignalWindow
                     dashed: state is State.Permissive or State.Combined or State.WithThrough or State.OnRed);
             TextRenderer.DrawText(graphics, name, Font, new Rectangle(2, Height - textHeight - 3, Width - 4, textHeight), ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-            if (highlightedRight || state is State.Allowed or State.Permissive or State.Combined)
+            if (prohibited)
+            {
+                var size = Math.Max(8, Font.Height * .65f);
+                DrawRightProhibition(graphics, new PointF(Width - size / 2 - 4, size / 2 + 4), size,
+                    contrast || state == State.Allowed ? ink : RightProhibitionInk);
+            }
+            else if (highlightedRight || state is State.Allowed or State.Permissive or State.Combined)
             {
                 // Tick in the top-right corner.
                 var size = Math.Max(8, Font.Height * 0.6f);

@@ -2269,8 +2269,6 @@ internal static class SignalPhaseCheck
             SaveVisibleForm(workspace, folder, "workspace-phase-origin-destination");
             signalTabs.SelectedTab = MainPage("trafficPage");
             Pump();
-            var rightOperation = (ComboBox)Descendants(signal).OfType<ReferenceField>()
-                .Single(field => field.FullLabel == "우회전 운영").EditorControl;
             var crosswalkColumn = (int)typeof(SignalWindow).GetField("CrosswalkColumn", BindingFlags.Static | BindingFlags.NonPublic)!
                 .GetRawConstantValue()!;
             var rightTraffic = (DataGridView)typeof(SignalWindow).GetField("rightTraffic", Private)!.GetValue(signal)!;
@@ -2278,11 +2276,9 @@ internal static class SignalPhaseCheck
             typeof(SignalWindow).GetMethod("SetCrosswalk", Private)!.Invoke(signal, [southCrosswalk, true, ""]);
             typeof(SignalWindow).GetMethod("FocusRightPedestrianInput", Private)!.Invoke(signal, [SignalDirection.Southbound]);
             Pump();
-            var pedestrianStart = Descendants(signal).OfType<ReferenceField>()
-                .Single(field => field.FullLabel == "우회전 보행녹색 시작 (초)").EditorControl;
-            check(signalTabs.SelectedTab == MainPage("trafficPage") && pedestrianStart.Focused &&
-                pedestrianStart.Enabled && rightOperation.Enabled,
-                "횡단보도 길이 없이 보행녹색이 필요할 때 직접 입력과 우회전 운영을 열고 포커스");
+            check(signalTabs.SelectedTab == phase && Descendants(phase).OfType<Button>().Any(button => button.Focused &&
+                button.AccessibleName?.Contains("횡단보도", StringComparison.Ordinal) == true),
+                "횡단보도 길이 없이 보행녹색이 필요할 때 해당 현시 카드의 보행 칸으로 이동");
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();

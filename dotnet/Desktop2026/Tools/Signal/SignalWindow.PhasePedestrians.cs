@@ -125,18 +125,26 @@ internal sealed partial class SignalWindow
             message.StartsWith($"{SignalAnalysis.DirectionName(conflict.Direction)} 우회전", StringComparison.Ordinal));
     }
 
-    private void GoToPedestrianConflict(PedestrianExtensionConflict conflict)
+    private void GoToPedestrianConflict(PedestrianExtensionConflict conflict) =>
+        FocusPedestrianCard(conflict.Direction, conflict.PedestrianPhase);
+
+    private void FocusPedestrianCard(SignalDirection direction, int? preferredPhase = null)
     {
         tabs.SelectedTab = phasePage;
-        if (fiveLegTemplate is null)
+        var five = fiveLegTemplate is not null;
+        var name = five ? SignalDrawingMap.LegDirectionLabel(FiveSketchClock(direction)) : SignalDrawingMap.DirectionLabel(direction);
+        var index = preferredPhase ?? PhasePedestrianGreens(five)
+            .FirstOrDefault(entry => entry.Direction == name || entry.Direction.StartsWith(name + " ", StringComparison.Ordinal))?.Phase ?? 0;
+        if (five)
         {
-            SelectPhase(conflict.ThroughPhase);
-            phaseCards.FocusTime(conflict.ThroughPhase, 1);
+            if (index >= fivePhases.Rows.Count) return;
+            fivePhases.CurrentCell = fivePhases[3, index];
+            fiveCards?.FocusPedestrian(index, name);
         }
         else
         {
-            fivePhases.CurrentCell = fivePhases[3, conflict.ThroughPhase];
-            fiveCards?.FocusTime(conflict.ThroughPhase, 1);
+            SelectPhase(index);
+            phaseCards.FocusPedestrian(index, name);
         }
     }
 
@@ -166,8 +174,8 @@ internal sealed partial class SignalWindow
     {
         var crossing = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
         var (_, duration) = PedestrianColumns(row);
-        if (NoPedestrianSignal(crossing, Cell(row, duration))) return "차단 없음";
         if (IsSurveyedPedestrianTiming(row)) return "조사";
+        if (NoPedestrianSignal(crossing, Cell(row, duration))) return "차단 없음";
         var clock = five ? FiveClock(row) : -1;
         if (five && clock < 0) return "추정 불가";
         var direction = five ? SignalFiveLegGeometry.DirectionAt(clock) : (SignalDirection)row.Index;
@@ -175,14 +183,6 @@ internal sealed partial class SignalWindow
             return TryTime(row, crossing.ColumnIndex, out var metres) && metres > 0
                 ? "현시 지정·최소 보행시간" : "현시 지정·녹색 전체";
         return CurrentCrosswalkTiming(row) is null ? "추정 불가" : "자동 추정";
-    }
-
-    private void ShowPedestrianTimingSource(Label? label, DataGridViewRow row, bool five)
-    {
-        if (label is null) return;
-        var source = PedestrianTimingSource(row, five);
-        label.Text = source == "현시 지정·녹색 전체"
-            ? $"보행녹색 출처 · {source}\n{AssignedWithoutLengthHint}" : $"보행녹색 출처 · {source}";
     }
 
     private void RefreshSelectedPedestrianTimes(bool five)
@@ -239,7 +239,7 @@ internal sealed partial class SignalWindow
             var timing = CurrentCrosswalkTiming(row);
 
             // A card shows the complete interval under the phase in which it starts.
-            var index = timing is { Start: var start } && start < cycle ? Array.FindLastIndex(windows, phase => phase.Start <= start) : 0;
+            var index = timing is { Start: var start } && start < cycle ? Math.Max(0, Array.FindLastIndex(windows, phase => phase.Start <= start)) : 0;
             var name = five ? SignalDrawingMap.LegDirectionLabel(clock) : SignalDrawingMap.DirectionLabel(direction);
             var bearing = (int)Math.Round((five ? clock : SignalDrawingMap.CardinalClock(direction)) * 8d / 12d) % 8;
             string[] sides = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
@@ -247,23 +247,21 @@ internal sealed partial class SignalWindow
             var source = PedestrianTimingSource(row, five);
             if (source == "차단 없음")
             {
-                if (markings.Any(marking => marking.HasFlag(SignalTurn.Right)))
-                    entries.Add(new(0, name, source, $"{name} 보행녹색 {source}", () =>
-                    {
-                        tabs.SelectedTab = lanePage;
-                        if (five) selectFiveLeg?.Invoke(LegId(row));
-                        else SelectLaneDirection(direction);
-                    }));
+                if (markings.Any(marking => (marking & (SignalTurn.Right | SignalTurn.UTurn)) != SignalTurn.None))
+                    entries.Add(new(0, crossingName, source, $"{crossingName} 보행녹색 {source}",
+                        () => EditPhasePedestrianGreen(row, name, direction, five)));
                 continue;
             }
             var selected = SelectedPedestrianPhases(direction, five);
             if (source.StartsWith("현시 지정", StringComparison.Ordinal))
             {
                 var summary = string.Join(", ", selected.Select(phase => phase + 1));
-                var detail = $"{crossingName} 보행녹색 {summary}현시 · {source}";
+                var times = timing is null ? "" : $" · {F(timing.Start)}초 시작, {F(timing.Duration)}초 지속";
+                var detail = $"{crossingName} 보행녹색 {summary}현시 · {source}{times}";
                 if (source == "현시 지정·녹색 전체") detail += $" · {AssignedWithoutLengthHint}";
                 foreach (var phase in selected)
-                    entries.Add(new(phase, crossingName, source == "현시 지정·녹색 전체" ? "녹색 전체" : "최소 시간", detail,
+                    entries.Add(new(phase, crossingName, timing is null ? source : $"{F(timing.Start)} · {F(timing.Duration)} " +
+                        (source == "현시 지정·녹색 전체" ? "전체" : "최소"), detail,
                         () => EditPhasePedestrianGreen(row, name, direction, five)));
                 continue;
             }
@@ -394,7 +392,9 @@ internal sealed partial class SignalWindow
         if (windows.Length == 0) return;
         using var dialog = new PhasePedestrianDialog(name, CurrentCrosswalkTiming(row), windows[^1].End,
             windows.Select(phase => phase.Green).ToArray(), SelectedPedestrianPhases(direction, five),
-            !UsesSurveyedPedestrianGreens && HasSurveyedCrosswalk(row));
+            HasSurveyedCrosswalk(row) || IsSurveyedPedestrianTiming(row),
+            !five && HasUTurnLane(direction) ? () => EditPhaseUTurn(direction) : null,
+            UsesDedicatedRight(row, five) ? () => EditPhaseRightSignalGreen(row, five) : null);
         var answer = dialog.ShowDialog(this);
         if (answer is not (DialogResult.OK or DialogResult.Retry)) return;
         SetPedestrianPhases(direction, five, dialog.SelectedPhases);
@@ -422,6 +422,77 @@ internal sealed partial class SignalWindow
         Changed();
     }
 
+    private void EditPhaseUTurn(SignalDirection direction)
+    {
+        var row = uTurnTraffic.Rows[(int)direction];
+        var mode = (DataGridViewComboBoxCell)row.Cells[UTurnModeColumn];
+        using var dialog = new PhaseOperationDetailsDialog($"{Short(direction)} 유턴 보행녹색 및 허용 신호");
+        var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Enabled = !mode.ReadOnly && SpecialAllows("유턴 허용 신호") };
+        choice.Items.AddRange(mode.Items.Cast<object>().ToArray());
+        choice.SelectedItem = mode.Value;
+        dialog.Add("유턴 허용 신호", choice);
+        var start = dialog.AddTime("유턴 보행녹색 시작 (초)", Cell(row, 4));
+        var span = dialog.AddTime("유턴 보행녹색 지속시간 (초)", Cell(row, 5));
+        void Refresh()
+        {
+            start.Enabled = span.Enabled = choice.SelectedItem is UTurnPedestrianGreen or UTurnBothGreens;
+        }
+        choice.SelectedIndexChanged += (_, _) => Refresh();
+        Refresh();
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var before = loading;
+        loading = true;
+        try
+        {
+            if (choice.SelectedItem is { } value) mode.Value = value;
+            if (start.Enabled)
+            {
+                row.Cells[4].Value = start.Text.Trim();
+                row.Cells[5].Value = span.Text.Trim();
+            }
+        }
+        finally { loading = before; }
+        Changed();
+    }
+
+    private void EditPhaseRightSignalGreen(DataGridViewRow row, bool five)
+    {
+        using var dialog = new PhaseOperationDetailsDialog(RightSignalGreenLabel);
+        var column = five ? 12 : KhcsRightGreenColumn;
+        var green = dialog.AddTime(RightSignalGreenLabel, Cell(row, column));
+        green.Enabled = SpecialAllows(RightSignalGreenLabel);
+        if (dialog.ShowDialog(this) == DialogResult.OK && green.Enabled)
+            row.Cells[column].Value = green.Text.Trim();
+    }
+
+    private sealed class PhaseOperationDetailsDialog : ThemedDialog
+    {
+        internal PhaseOperationDetailsDialog(string title) : base(title)
+        {
+            var apply = DialogButton("적용", DialogResult.OK, main: true);
+            var cancel = DialogButton("취소", DialogResult.Cancel);
+            Buttons.Controls.Add(cancel);
+            Buttons.Controls.Add(apply);
+            AcceptButton = apply;
+            CancelButton = cancel;
+        }
+
+        internal void Add(string label, Control editor) => Body.Controls.Add(new ReferenceField(label, editor, Body.Controls.Count));
+
+        internal TextBox AddTime(string label, string value)
+        {
+            var editor = new TextBox { Text = value };
+            Add(label, editor);
+            return editor;
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            FitHeight(DesktopTheme.Px(this, 360));
+        }
+    }
+
     private sealed class PhasePedestrianDialog : ThemedDialog
     {
         private const int DialogWidth = 340;
@@ -431,12 +502,12 @@ internal sealed partial class SignalWindow
         internal SignalCrosswalkTiming? Timing { get; private set; }
 
         internal PhasePedestrianDialog(string name, SignalCrosswalkTiming? current, double cycle,
-            IReadOnlyList<double> greenTimes, IReadOnlyList<int> selected, bool canReset)
+            IReadOnlyList<double> greenTimes, IReadOnlyList<int> selected, bool canReset, Action? editUTurn, Action? editRight)
             : base($"{name} 횡단보도 보행녹색")
         {
             Body.Controls.Add(new Label
             {
-                AutoSize = true, Margin = new Padding(0, 0, 0, 6), Text = "보행 가능한 현시 · 각 현시의 녹색 전체 적용",
+                AutoSize = true, Margin = new Padding(0, 0, 0, 6), Text = "보행 가능한 현시 · 횡단보도 길이로 최소 보행시간 적용",
             });
             var phases = new TableLayoutPanel
             {
@@ -467,6 +538,15 @@ internal sealed partial class SignalWindow
             Body.Controls.Add(new ReferenceField("보행녹색 시작 (초)", start, 0));
             Body.Controls.Add(new ReferenceField("보행녹색 지속시간 (초)", duration, 0));
             Body.Controls.Add(validation);
+            foreach (var (label, edit) in new (string, Action?)[]
+                { ("유턴 보행녹색·허용 신호", editUTurn), ("우회전 전용신호 녹색", editRight) })
+            {
+                if (edit is null) continue;
+                var button = DialogButton(label, DialogResult.None);
+                button.AutoSize = true;
+                button.Click += (_, _) => { edit(); DialogResult = DialogResult.Cancel; };
+                Body.Controls.Add(button);
+            }
             var cancel = DialogButton("취소", DialogResult.Cancel);
             var save = DialogButton("조사값 적용", DialogResult.None, main: true);
             Buttons.Controls.Add(cancel);

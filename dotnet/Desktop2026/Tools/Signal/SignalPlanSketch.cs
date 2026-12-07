@@ -77,6 +77,7 @@ internal sealed class SignalPlanSketch : Control
     internal bool ShowGuidePaths { get; set; }
     internal Func<SignalDirection, int, SignalTurn, SignalTurn>? MainPhaseTurns { get; set; }
     internal Func<SignalDirection, bool>? ConditionalRightPreview { get; set; }
+    internal Func<SignalDirection, bool>? RightProhibitionPreview { get; set; }
     internal Func<SignalDirection, IEnumerable<(int Lane, SignalDirection Exit)>>? BranchGuidePaths { get; set; }
     internal Func<SignalDirection, SignalTurn, SignalDirection?>? GuideDestination { get; set; }
 
@@ -513,6 +514,20 @@ internal sealed class SignalPlanSketch : Control
             using var cap = new AdjustableArrowCap(3.2f, 3.6f);
             using var pen = new Pen(color, width) { DashStyle = DashStyle.Dash, CustomEndCap = cap };
             graphics.DrawBezier(pen, curve[0], curve[1], curve[2], curve[3]);
+        }
+        if (RightProhibitionPreview is null) return;
+        for (var i = 0; i < legs.Length; i++)
+        {
+            var leg = legs[i];
+            if (!RightProhibitionPreview(leg.Direction) || !leg.Lanes.Any(lane => lane.HasFlag(SignalTurn.Right)) ||
+                GuideCurve(i, SignalTurn.Right, outward, slipLanes) is not { } curve) continue;
+            var center = new PointF((curve[0].X + 3 * curve[1].X + 3 * curve[2].X + curve[3].X) / 8,
+                (curve[0].Y + 3 * curve[1].Y + 3 * curve[2].Y + curve[3].Y) / 8);
+            var diameter = Math.Max(DesktopTheme.Px(this, 10), leg.Arm.LaneWidth * .7f);
+            using var background = new SolidBrush(DesktopTheme.CustomColors ? Color.White : SystemColors.Window);
+            graphics.FillEllipse(background, center.X - diameter * .6f, center.Y - diameter * .6f, diameter * 1.2f, diameter * 1.2f);
+            SignalWindow.DrawRightProhibition(graphics, center, diameter,
+                DesktopTheme.CustomColors ? SignalWindow.RightProhibitionInk : SystemColors.WindowText);
         }
     }
 
