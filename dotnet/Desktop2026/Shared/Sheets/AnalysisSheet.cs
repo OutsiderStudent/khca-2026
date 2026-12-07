@@ -83,8 +83,11 @@ internal sealed record SheetHeading(string Text, int Level) : SheetBlock
 {
     internal bool StartsPdfPage { get; init; }
 }
-internal sealed record SheetNote(string Text) : SheetBlock;
-internal sealed record SheetResult(string Text) : SheetBlock;
+internal sealed record SheetNote(string Text, bool IncludeInExcel = true) : SheetBlock;
+internal sealed record SheetResult(string Text) : SheetBlock
+{
+    internal bool BlankInExcel { get; init; }
+}
 // Label/value pairs, two per line (일반사항).
 internal sealed record SheetFields(IReadOnlyList<(string Label, string Value)> Items) : SheetBlock;
 internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, int HeaderRows) : SheetBlock
@@ -101,6 +104,7 @@ internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, 
 internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan = 1, string Format = "0.0", bool Header = false)
 {
     internal bool FitText { get; init; }
+    internal bool BlankInExcel { get; init; }
     internal string Text => Value switch
     {
         null => "",

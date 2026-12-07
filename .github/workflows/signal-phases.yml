@@ -87,6 +87,8 @@ jobs:
           path: |
             artifacts/followups/**/*.png
             artifacts/followups/**/*.csv
+            artifacts/followups/excel-sheet/*.xlsx
+            artifacts/followups/excel-sheet/*.pdf
             artifacts/followups/*.txt
           if-no-files-found: ignore
 

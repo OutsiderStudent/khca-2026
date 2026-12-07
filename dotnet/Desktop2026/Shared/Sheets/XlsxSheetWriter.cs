@@ -136,13 +136,13 @@ internal static class XlsxSheetWriter
                         else
                             grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, heading.Text);
                         break;
-                    case SheetNote note:
+                    case SheetNote { IncludeInExcel: true } note:
                         grid.Span(grid.Row, 0, last, Note, note.Text);
                         grid.Height(grid.Row++, 15 * (1 + note.Text.Count(c => c == '\n')));
                         break;
                     case SheetResult result:
                         if (!sheet.SignalReport) grid.Row++;
-                        grid.Span(grid.Row, 0, last, Result, result.Text);
+                        grid.Span(grid.Row, 0, last, Result, result.BlankInExcel ? null : result.Text);
                         grid.Height(grid.Row++, sheet.SignalReport ? 27 : 26);
                         break;
                     case SheetFields fields:
@@ -155,14 +155,14 @@ internal static class XlsxSheetWriter
                             {
                                 var value = fields.Items[i].Value;
                                 grid.Span(grid.Row, 1, last, FieldValue,
-                                    double.TryParse(value, out var number) ? number : value);
+                                    double.TryParse(value, out var number) ? number : FieldText(value));
                             }
-                            else grid.Span(grid.Row, 1, middle - 1, FieldValue, fields.Items[i].Value);
+                            else grid.Span(grid.Row, 1, middle - 1, FieldValue, FieldText(fields.Items[i].Value));
                             if (paired)
                             {
                                 var labelEnd = Math.Min(last, middle + (sheet.SignalReport ? 1 : 0));
                                 grid.Span(grid.Row, middle, labelEnd, FieldLabel, fields.Items[i + 1].Label);
-                                if (labelEnd < last) grid.Span(grid.Row, labelEnd + 1, last, FieldValue, fields.Items[i + 1].Value);
+                                if (labelEnd < last) grid.Span(grid.Row, labelEnd + 1, last, FieldValue, FieldText(fields.Items[i + 1].Value));
                             }
                             grid.Row++;
                         }
@@ -170,12 +170,13 @@ internal static class XlsxSheetWriter
                     case SheetTable table:
                         foreach (var placed in table.Placed)
                         {
+                            var blank = placed.Cell.BlankInExcel;
                             var header = placed.Row < table.HeaderRows || placed.Cell.Header;
                             var fitText = sheet.FitNotes && placed.Cell.FitText && placed.Cell.Text.Length > 0;
                             var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
                             var row = grid.Row + placed.Row;
                             grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
-                                placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
+                                blank ? null : placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
                             var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
                             if (!sheet.SignalReport && lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
                             if ((sheet.SignalPrintLayout || fitText) && !placed.Cell.IsNumber)
@@ -273,12 +274,16 @@ internal static class XlsxSheetWriter
         {
             xml.Append(sheet.SignalReport ? """<pageMargins left="0.75" right="0.75" top="0.75" bottom="0.5" header="0.5" footer="0.75"/>"""
                 : """<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
-            xml.Append("""<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>""");
+            xml.Append(sheet.SignalReport
+                ? """<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0" pageOrder="downThenOver"/>"""
+                : """<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>""");
         }
         if (!sheet.SignalReport && sheet.Worksheet is null)
             xml.Append($"""<headerFooter><oddFooter>&amp;L&amp;8{Escape(sheet.Title)} · {Escape(Program.ProductName)}&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
         xml.Append("</worksheet>");
         return xml.ToString();
+
+        string FieldText(string value) => sheet.SignalReport && value == "미입력" ? "" : value;
     }
 
     private static void AppendPrintBreaks(StringBuilder xml, Grid grid, int scale)

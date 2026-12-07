@@ -56,6 +56,53 @@ internal static partial class Beta51FollowupCheck
             exported.RightTiming.Geometry is null && exported.Drawing?.Channelized != true,
             "합성 3지 KHCS 교환 · 보행시간 60·29와 도면 전용 도류화 미포함");
 
+        var excel = Subfolder(output, "excel-sheet");
+        var stem = timed.Approaches[0];
+        var queued = timed with
+        {
+            Approaches = [stem with
+            {
+                Lanes = stem.Lanes.Select((lane, index) => lane with
+                    { Queue = index < 3 ? 6 + index * 3 : 0 }).ToArray(),
+            }, .. timed.Approaches.Skip(1)],
+        };
+        var workbook = Path.Combine(excel, "synthetic-signal-160.xlsx");
+        var queuedSheet = SignalAnalysisSheet.Build(queued, SignalAnalysis.Calculate(queued));
+        AnalysisSheetExport.Write(queuedSheet, workbook);
+        AnalysisSheetExport.Write(queuedSheet, Path.ChangeExtension(workbook, ".pdf"));
+        using (var package = System.IO.Compression.ZipFile.OpenRead(workbook))
+        using (var worksheet = package.GetEntry("xl/worksheets/sheet1.xml")!.Open())
+        {
+            var xml = System.Xml.Linq.XDocument.Load(worksheet);
+            var ns = xml.Root!.Name.Namespace;
+            var text = xml.Descendants(ns + "t").Select(cell => cell.Value).ToArray();
+            int blankStatuses = text.Count(value => value is "해당 없음" or "미산정" or "미입력" ||
+                value.StartsWith("해당 없음:", StringComparison.Ordinal));
+            var cells = xml.Descendants(ns + "c").ToDictionary(cell => (string)cell.Attribute("r")!);
+            var zeroCells = cells.Where(pair => (string?)pair.Value.Element(ns + "v") == "0").Select(pair => pair.Key).ToArray();
+            string[] expectedBlankZero = ["D14", "E14", "I14", "B15", "C15", "D15", "E15", "F15", "G15", "H15", "I15", "J15", "D17", "E17", "I17", "B18", "C18", "D18", "E18", "F18", "G18", "H18", "I18", "J18", "B19", "C19", "D19", "E19", "F19", "G19", "H19", "I19", "J19", "D21", "E21", "I21", "G66", "L67", "B68", "I180", "M180", "B188", "C188", "D188", "E188", "F188", "G188", "H188", "I188", "J188", "D194", "E194", "I194", "G197", "J197"];
+            string[] expectedNumericZero = ["E48", "F48", "C79", "G79", "K79", "J103", "J112", "J121", "B181", "D181", "F181", "I181", "M181", "B182", "D182", "F182", "I182", "M182", "B198", "C198", "F198", "G198", "J198"];
+            require(zeroCells.ToHashSet().SetEquals(expectedNumericZero) &&
+                expectedBlankZero.All(address => cells.TryGetValue(address, out var cell) && !cell.HasElements),
+                "합성 3지 Excel · 지정된 0 셀 55개만 빈칸, 79행 접근경사 포함 숫자 0 셀 23개 보존");
+            File.WriteAllLines(Path.Combine(excel, "zero-cells.csv"),
+                new[] { "cell,previous_value,expected,actual" }
+                    .Concat(expectedBlankZero.Select(address => $"{address},0,blank,blank"))
+                    .Concat(zeroCells.Select(address => $"{address},0,0,0")));
+            var zeroes = zeroCells.Length;
+            var queueRow = xml.Descendants(ns + "row").Single(row =>
+                row.Descendants(ns + "t").Any(cell => cell.Value == "초기대기행렬"));
+            var queues = queueRow.Descendants(ns + "v").Select(cell => cell.Value).ToArray();
+            var merged = xml.Descendants(ns + "mergeCell").Count();
+            var size = (string?)xml.Descendants(ns + "dimension").Single().Attribute("ref");
+            require(blankStatuses == 0 && zeroes > 0 && queues.Contains("9") && !queues.Contains("27") && merged > 100,
+                "3지 Excel · 미산정 빈칸, 실제 0 보존, SB 보호 좌회전 초기대기 합 27대 → 차로당 9대");
+            File.WriteAllLines(Path.Combine(excel, "comparison.csv"),
+                ["source,dimension,merged_ranges,unavailable_text,numeric_zero_cells,sb_initial_queue_per_lane",
+                    $"KHCA,{size},{merged},{blankStatuses},{zeroes},9",
+                    "KHCS 사용자 전달 구조,A1:P205,198,미실행,미실행,미실행"]);
+        }
+
         var four = SignalExamples.FourLegBlank();
         four = four with
         {

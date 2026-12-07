@@ -738,7 +738,7 @@ internal static class SignalPhaseCheck
                     : $"{sheet.Blocks.Count}블록, 표 {sheet.Blocks.OfType<SheetTable>().Count()}개, 열 {sheet.Columns}"));
                 if (sheet is null) return;
                 var cells = sheet.Blocks.OfType<SheetTable>().SelectMany(table => table.Placed).Select(placed => placed.Cell).ToArray();
-                Check(cells.All(cell => !string.IsNullOrWhiteSpace(cell.Text)) &&
+                Check(cells.All(cell => cell.BlankInExcel || !string.IsNullOrWhiteSpace(cell.Text)) &&
                     sheet.Blocks.OfType<SheetFields>().SelectMany(fields => fields.Items).All(field => !string.IsNullOrWhiteSpace(field.Value)) &&
                     cells.Any(cell => cell.Text == "해당 없음") &&
                     cells.Any(cell => cell.IsNumber && cell.Text == "0.0"),
@@ -753,13 +753,18 @@ internal static class SignalPhaseCheck
                     using var rowsReader = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
                     var worksheet = System.Xml.Linq.XDocument.Load(rowsReader);
                     var ns = worksheet.Root!.Name.Namespace;
-                    string? CellAt(string address) => worksheet.Descendants(ns + "c")
-                        .Single(c => (string?)c.Attribute("r") == address).Element(ns + "is")?.Element(ns + "t")?.Value;
+                    System.Xml.Linq.XElement CellAt(string address) => worksheet.Descendants(ns + "c")
+                        .Single(c => (string?)c.Attribute("r") == address);
+                    string? TextAt(string address) => CellAt(address).Element(ns + "is")?.Element(ns + "t")?.Value;
                     Check(bookReader.ReadToEnd().Contains("name=\"분석결과\"", StringComparison.Ordinal) &&
-                        CellAt("A10") == "[1단계] 입력자료 보정" && CellAt("A12") == "방향" &&
-                        worksheet.Descendants(ns + "t").Any(text => text.Value == "해당 없음") &&
-                        worksheet.Descendants(ns + "mergeCell").Count() > 100,
-                        $"분석지 {label} xlsx · 분석결과 시트, 첫 단계 시작 위치, 병합 셀 확인");
+                        TextAt("A10") == "[1단계] 입력자료 보정" && TextAt("A12") == "방향" &&
+                        CellAt("B8").Element(ns + "v") is not null && !CellAt("A13").HasElements &&
+                        !worksheet.Descendants(ns + "t").Any(text =>
+                            text.Value is "해당 없음" or "미산정" or "미입력" or "차로군 참조" ||
+                            text.Value.StartsWith("해당 없음:", StringComparison.Ordinal)) &&
+                        worksheet.Descendants(ns + "mergeCell").Count() > 100 &&
+                        (string?)worksheet.Descendants(ns + "pageSetup").Single().Attribute("pageOrder") == "downThenOver",
+                        $"분석지 {label} xlsx · 분석결과 시트, 숫자 주기, 빈칸 표현, 병합 및 인쇄 순서 확인");
                     if (file == "sheet-example-3-improved")
                     {
                         var auxiliaryCells = sheet.Blocks.OfType<SheetTable>()
