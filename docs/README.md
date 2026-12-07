@@ -1,0 +1,14 @@
+# KHCA 2026 문서 목록
+
+| 현재 참조 | 내용 |
+| --- | --- |
+| [현재 상태](PROJECT-STATUS.md) | 최신 배포, 도구 상태, 남은 검증 |
+| [사용자 결정](DECISIONS.md) | 날짜와 근거별 사용자 결정 |
+| [KHCS 비교](KHCS-COMPARISON.md) | 세 교차로 도구의 비교 범위와 차이 |
+| [신호교차로 검증](SIGNAL-VERIFICATION.md) | 제8장 검증, 파일 교환과 입력 경계 |
+| [비신호교차로 정책](UNSIGNALIZED-ANALYSIS-POLICY.md) | 제10장 기준과 실무 공유 범위 |
+| [회전교차로 정책](ROUNDABOUT-ANALYSIS-POLICY.md) | 제11장 기준, 반복 계산과 KHCS 교환 |
+| [회전교차로 Excel 인쇄](ROUNDABOUT-EXCEL-PRINT-CHECKLIST.md) | 최종 단계 인쇄 검증 절차 |
+| [배포](RELEASING.md) · [버전별 노트](release-notes/) | ZIP, 해시와 업데이트 확인 |
+| [저작권](COPYRIGHT-REVIEW.md) · [UI 시안](../design-references/khca-2026-ui-spec.md) | 자료 이용과 구현 기준 |
+| [지난 기록](archive/) | 과거 상태, 계획, 검증 결과, 브랜치 복원 기록 |

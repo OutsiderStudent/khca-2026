@@ -10,6 +10,6 @@
     <SelfContained>true</SelfContained>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../dotnet/Edition2026/Edition2026.csproj" />
+    <ProjectReference Include="../../../../dotnet/Edition2026/Edition2026.csproj" />
   </ItemGroup>
 </Project>

@@ -35,7 +35,7 @@
 - 도면에서는 기준 3.5m 차로에 대해 정지선·양보선 2.5m 앞을 기준으로 쓸 수 있는 길이를 구합니다. 그 길이와 폭의 80%를 넘지 않게 비례 축소합니다. 가는 화살대는 앤티앨리어싱으로 그리고, 화살촉의 짧은 변이 3px 미만이면 차로의 화살표 전체를 생략합니다. 호버 툴팁과 차로 편집 화면에는 원래 방향 전체가 표시됩니다.
 - **1280×800, 96 DPI**의 이전 시안 실측 화살촉은 신호 4.79~5.22px, 비신호 3.72px, 회전교차로 3.60px입니다. #85 배치를 시험 브랜치에서 결합해 재실측한 값은 신호 4.787~5.222px, 비신호 3.720px, 회전교차로 2.637px입니다. 회전교차로 기본 4지에서는 진행방향 안내가 툴팁에 남습니다. [재실측 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/47648544494)
 - 편람 예제 Excel·PDF 3종을 변경 전후 대조했습니다. 해당 분석지는 표 양식이며 도면 이미지가 없습니다. Excel의 셀·병합·스타일이 일치했고, 분석 시각을 제외한 PDF의 시각 차이는 0입니다.
-- 실제 Windows 125%·150%와 Excel 인쇄는 최종 검증 단계 이관입니다. [공개 검토 시트와 실측 표](https://github.com/OutsiderStudent/khca-2026/blob/release-screens/road-markings-review/README.md) · [자료와 이용 근거](COPYRIGHT-REVIEW.md#beta49-노면표시-원본-추적)
+- 실제 Windows 125%·150%와 Excel 인쇄는 최종 검증 단계 이관입니다. [공개 검토 시트와 실측 표](https://github.com/OutsiderStudent/khca-2026/blob/release-screens/road-markings-review/README.md) · [자료와 이용 근거](../COPYRIGHT-REVIEW.md#beta49-노면표시-원본-추적)
 
 ## 두 번째 수정 검토
 

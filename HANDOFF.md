@@ -7,7 +7,7 @@
 - `dotnet/`에 2013·2026 데스크톱 앱, 계산 엔진, 파일 처리, 검증 프로젝트와 회귀 검증 데이터를 포함했습니다.
 - `design-references/`에 원본 HTML 2개를 넣었습니다. `los-program-layout-reference.html`의 상단 주석과 `design-spec`부터 확인합니다.
 - `samples/windows-beta/`에는 Windows 베타 검증에 쓰던 `.khcs` 14개와 `corridor.khcm26` 1개가 있습니다. 신호교차로의 추가 예제와 예상 결과는 `dotnet/Verification2026/Fixtures/`에 있습니다.
-- `review-2026/`에는 검증 코드, 문서와 프로젝트용 픽스처를 포함했습니다. 원본 실행 로그와 별도로 수집한 `review-2026/evidence/`는 기존 작업 공간에 있습니다.
+- `docs/archive/review-2026/`에는 검증 코드, 문서와 프로젝트용 픽스처를 포함했습니다. 원본 실행 로그와 별도로 수집한 `review-2026/evidence/`는 기존 작업 공간에 있습니다.
 - `bin/`, `obj/`, `publish/` 폴더는 ZIP에서 제외했습니다.
 
 ## 최신 베타를 실제로 만든 방법
