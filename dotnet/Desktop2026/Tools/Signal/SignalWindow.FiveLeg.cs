@@ -162,7 +162,8 @@ internal sealed partial class SignalWindow
                 a.GreenArrival is double arrival ? F(arrival) : "",
                 a.UpstreamSaturation is double upstream ? F(upstream) : "",
                 a.DedicatedRightSignal ? DedicatedRight : a.ProhibitRightOnRed ? NoRedRight :
-                    a.RightTiming?.NoPedestrianConflict == true ? RedRightWithoutCrosswalk : FiveRedRight,
+                    a.RightTiming?.NoPedestrianConflict == true || SignalCrosswalk.HasNoPedestrianSignal(a)
+                        ? RedRightWithoutCrosswalk : FiveRedRight,
                 a.KhcsRightSignalGreen is double rightGreen ? F(rightGreen) : "",
                 rightGeometry?.AuxiliaryMetres ?? a.KhcsExclusiveRightStorage?.AuxiliaryMetres ?? 0,
                 rightGeometry?.IslandMetres ?? a.KhcsExclusiveRightStorage?.IslandMetres ?? 0,
@@ -999,12 +1000,16 @@ internal sealed partial class SignalWindow
             }
             else if (auxiliaryWidth.HasValue || auxiliaryQueue != 0)
                 throw new InvalidDataException($"{LegLabel(leg.Id)} 우회전 부가차로 길이를 입력하세요.");
-            return template.Approaches.Single(a => a.Direction == original.Direction) with
+            var originalApproach = template.Approaches.Single(a => a.Direction == original.Direction);
+            return originalApproach with
             {
                 Direction = leg.Direction, Name = Cell(row, 1), Phf = Value(row, 3),
                 Grade = Value(row, 4), LeftRadius = Value(row, 5), OpposingLanes = ReadOpposingLanes(row, 6, fiveSketch, leg.Direction, 1),
                 AutomaticOpposingLanes = Cell(row, 6).Length == 0,
-                RightTiming = noPedestrianConflict ? new(0, 0, rightGeometry?.StorageMetres ?? 0, rightGeometry) { NoPedestrianConflict = true } :
+                RightTiming = noPedestrianConflict
+                    ? rightGeometry is null && originalApproach.RightTiming is null && crosswalkSignalized is null &&
+                        row.Cells[FiveRightModeColumn].Tag is not true ? null
+                        : new(0, 0, rightGeometry?.StorageMetres ?? 0, rightGeometry) { NoPedestrianConflict = true } :
                     rightGeometry is null && Cell(row, 7).Length == 0 && Cell(row, 8).Length == 0 ? null :
                         new(Value(row, 7), Value(row, 8), rightGeometry?.StorageMetres ?? 0, rightGeometry),
                 ProhibitRightOnRed = rightMode == NoRedRight,

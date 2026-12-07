@@ -271,6 +271,9 @@ internal static class SignalAnalysisSheet
         blocks.Add(new SheetResult(result.Delay is double average
             ? $"교차로 평균접근지체 {N(average).Text} 초/대   ·   서비스수준 (LOS) {result.Los}"
             : "교차로 평균접근지체를 산정할 수 없습니다"));
+        if (input.Approaches.Any(approach => approach.CrosswalkMetres > 0 &&
+                SignalCrosswalk.AssignedGreen(input, approach) is not null))
+            blocks.Add(new SheetNote(SignalCrosswalk.AssignedMinimumNote));
         blocks.Add(new SheetNote("해당 없음: 적용 대상 없음 · 미입력: 기본 정보 미등록\n미산정: 해당 단위의 결과 없음 · 차로군 참조: 같은 차로군의 앞 열 참조"));
         var columns = Math.Max(blocks.OfType<SheetTable>().Max(t => t.Columns), geometryColumns - 1 + approaches.Length);
         var columnWidths = Enumerable.Range(1, columns).Select(i => i switch
@@ -416,14 +419,9 @@ internal static class SignalAnalysisSheet
         internal string Name => SignalAnalysis.DirectionName(Input.Direction) is "접근로" && !string.IsNullOrWhiteSpace(Result.Name)
             ? Result.Name : SignalAnalysis.DirectionName(Input.Direction);
 
-        internal string Channelization => Input.RightTiming?.Geometry switch
-        {
-            { AuxiliaryMetres: > 0, IslandMetres: > 0 } g => $"교통섬 {N(g.IslandMetres).Text}m\n우회전부가차로 {N(g.AuxiliaryMetres, "0").Text}m",
-            { AuxiliaryMetres: > 0 } g => $"우회전부가차로 {N(g.AuxiliaryMetres, "0").Text}m",
-            { IslandMetres: > 0 } g => $"교통섬 {N(g.IslandMetres).Text}m",
-            _ => Input.RightTiming is { StorageMetres: > 0 } legacy ? $"대기공간 {N(legacy.StorageMetres).Text}m"
-                : Input.Drawing?.Channelized == true ? "교통섬" : "없음",
-        };
+        internal string Channelization => Input.RightTiming?.Geometry is { IslandMetres: > 0 } island &&
+            Input.Lanes.Any(lane => lane.Turns == (SignalTurn.Through | SignalTurn.Right))
+                ? $"교통섬 {N(island.IslandMetres).Text}m" : "없음";
 
         internal SheetCell Storage => Input.RightTiming is { StorageMetres: > 0 } timing
             ? $"{(timing.Geometry is { } g ? (g.AuxiliaryMetres >= g.IslandMetres ? "SSRTH" : "SSRT") + "=" : "")}{N(SignalAnalysis.RightTurnStorageVehicles(timing.StorageMetres)).Text} 승용차"
@@ -476,6 +474,7 @@ internal static class SignalAnalysisSheet
                     SignalTurn.Left => allocation.Left, SignalTurn.Through => allocation.Through,
                     SignalTurn.Right => allocation.Right, _ => SingleLaneDemand(),
                 };
+            if (turn == SignalTurn.Left && ExclusiveProtectedLeftLane(lane) is { } left) return left.Demand;
             if (turn == SignalTurn.Through)
             {
                 if (lane.Supply is { Turns: SignalTurn.Through, Lanes.Length: 1 } through) return through.Demand;
@@ -500,6 +499,7 @@ internal static class SignalAnalysisSheet
         {
             if (!Assigned(lane, movement)) return null;
             if (movement.Code == "THOG" && ExclusiveThroughLane(lane) is { } through) return through;
+            if (movement.Code == "LTOG" && ExclusiveProtectedLeftLane(lane) is { } left) return left;
             if (lane.Supply is { } group)
             {
                 var data = GroupMovement(group, movement);
@@ -559,8 +559,30 @@ internal static class SignalAnalysisSheet
         internal Measures? LaneDirection(Lane lane, SignalTurn turn)
         {
             if (turn == SignalTurn.Through && ExclusiveThroughLane(lane) is { } through) return through;
+            if (turn == SignalTurn.Left && ExclusiveProtectedLeftLane(lane) is { } left) return left;
             if (lane.Supply is not { Lanes.Length: 1 } group) return null;
             return GroupDirection(group, turn);
+        }
+
+        // A protected left group without separate supply rows uses the same green and
+        // demand-to-capacity ratio on every lane. Verify that its supply matches the lane factors.
+        private Measures? ExclusiveProtectedLeftLane(Lane lane)
+        {
+            if (Input.PermissiveLeft || Input.CombinedLeft ||
+                lane.Supply is not { Turns: SignalTurn.Left, Lanes.Length: > 1, SaturationFlow: > 0 } group ||
+                lane.Turns != SignalTurn.Left || lane.Input is null) return null;
+            var peers = Lanes.Where(item => group.Lanes.Contains(item.Number)).ToArray();
+            if (peers.Length != group.Lanes.Length ||
+                peers.Any(item => item.Turns != SignalTurn.Left || item.Input is null)) return null;
+            double Flow(Lane item) => SignalAnalysis.ThroughLaneBaseSaturation(item.Input!.Width, Input.Grade) /
+                SignalAnalysis.LeftTurnEquivalent(Input, item.Number);
+            if (Math.Abs(peers.Sum(Flow) - group.SaturationFlow) > 1e-8) return null;
+            var flow = Flow(lane);
+            var share = flow / group.SaturationFlow;
+            var capacity = group.Capacity * share;
+            var demand = lane.Allocation?.Left ?? group.Demand * share;
+            return new(group.Green, cycle, demand, capacity, capacity,
+                Math.Abs(demand - group.Demand * share) < 1e-8 ? group.UniformDelay : null, Flow: flow);
         }
 
         private Measures? ExclusiveThroughLane(Lane lane)

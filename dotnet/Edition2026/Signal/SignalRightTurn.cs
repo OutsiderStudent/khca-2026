@@ -86,8 +86,9 @@ internal static class SignalRightTurn
         var cycle = input.Cycle;
         var direction = approach.Direction;
         var timing = approach.RightTiming ?? throw Error("보행녹색 시작과 지속시간을 입력하세요.");
-        if (input.Stages.Any(stage => stage.PedestrianCrossings?.Contains(direction) == true &&
-            stage.For(direction).HasFlag(SignalTurn.Through)))
+        if (SignalCrosswalk.AssignedGreen(input, approach) is not null &&
+            input.Stages.Any(stage => stage.PedestrianCrossings?.Contains(direction) == true &&
+                stage.For(direction).HasFlag(SignalTurn.Through)))
             throw Error("선택한 보행 현시가 같은 접근로의 직진 녹색과 겹칩니다.");
         var starts = ThroughGreenStarts(input, direction).Take(2).ToArray();
         var separateGreens = starts.Length > 1;
@@ -111,7 +112,7 @@ internal static class SignalRightTurn
             throw Error("보행녹색 시작은 주기 안의 초, 지속시간은 0보다 큰 값으로 입력하세요.");
         if (starts.Length == 0)
         {
-            if (input.FiveLegGeometry is not null || approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Through)) ||
+            if (approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Through)) ||
                 timing.PedestrianGreenStart + timing.PedestrianGreenDuration > cycle + 1e-8)
                 throw Error("직진 녹색 또는 주기 내 보행녹색을 확인하세요.");
             // With no vehicle green the pedestrian service and the available red window
