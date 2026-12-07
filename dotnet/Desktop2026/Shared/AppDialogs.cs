@@ -276,6 +276,20 @@ internal static class AppMessage
         return dialog.ShowDialog(owner);
     }
 
+    internal static bool ShowWarningWithAction(Form owner, string text, string caption, string action)
+    {
+        if (analysisWarning is { } warning && ReferenceEquals(owner, warning.Owner))
+        {
+            warning.Capture(text, caption, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1);
+            return false;
+        }
+        if (Automatic is { } answer) return answer(text, MessageBoxButtons.OKCancel) == DialogResult.OK;
+        using var dialog = new MessageDialog(text, caption, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button1, action, "닫기");
+        SystemSounds.Exclamation.Play();
+        return dialog.ShowDialog(owner) == DialogResult.OK;
+    }
+
     internal sealed class MessageDialog : ThemedDialog
     {
         private readonly MessageBoxIcon icon;
@@ -305,7 +319,7 @@ internal static class AppMessage
 
             (string Text, DialogResult Result)[] choices = buttons switch
             {
-                MessageBoxButtons.OKCancel => [("확인", DialogResult.OK), ("취소", DialogResult.Cancel)],
+                MessageBoxButtons.OKCancel => [(yes ?? "확인", DialogResult.OK), (no ?? "취소", DialogResult.Cancel)],
                 MessageBoxButtons.YesNo => [("예", DialogResult.Yes), ("아니요", DialogResult.No)],
                 MessageBoxButtons.YesNoCancel => [(yes ?? "예", DialogResult.Yes), (no ?? "아니요", DialogResult.No), ("취소", DialogResult.Cancel)],
                 MessageBoxButtons.RetryCancel => [("다시 시도", DialogResult.Retry), ("취소", DialogResult.Cancel)],

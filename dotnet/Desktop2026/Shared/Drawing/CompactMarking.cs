@@ -5,25 +5,23 @@ namespace Khcm.Desktop;
 
 // Short approach symbols reuse Annex 6's white stems and triangular heads.
 // A head dimension of one unit corresponds to the minimum measurable head size.
-internal static class RoundaboutCompactMarking
+internal static class CompactMarking
 {
-    internal const float MinimumHead = 3f;
-
     internal static float HeadSize(SignalTurn turns, RectangleF box)
     {
-        if (turns == SignalTurn.UTurn)
+        if (turns.HasFlag(SignalTurn.UTurn))
             return RoadMarkings.MeasureHead(turns, box, RoadMarkingStyle.General);
-        if (turns == SignalTurn.None || turns.HasFlag(SignalTurn.UTurn)) return 0;
+        if (turns == SignalTurn.None) return 0;
         var (_, width, height) = Dimensions(turns);
         return Math.Max(0, Math.Min(box.Width / width, box.Height / height));
     }
 
     internal static bool Draw(Graphics graphics, SignalTurn turns, RectangleF box, bool plan = false)
     {
-        if (turns == SignalTurn.UTurn)
+        if (turns.HasFlag(SignalTurn.UTurn))
             return RoadMarkings.Draw(graphics, turns, box, RoadMarkingStyle.General, plan);
         var scale = HeadSize(turns, box);
-        if (scale <= 0 || plan && scale < MinimumHead) return false;
+        if (!float.IsFinite(scale) || scale <= 0 || plan && scale * PlanMarking.DeviceScale(graphics) < RoadMarkings.MinimumPlanHead) return false;
         var (minX, width, height) = Dimensions(turns);
         var center = minX + width / 2;
         var through = turns.HasFlag(SignalTurn.Through);

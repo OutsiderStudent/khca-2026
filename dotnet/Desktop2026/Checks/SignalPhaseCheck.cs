@@ -117,9 +117,9 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = phasePage;
             Pump();
             var newSignal = SignalExamples.FourLegBlank(lanes: false);
-            CheckCycleInLegend(cards, 0, Check);
-            Check(phases.Rows.Cast<DataGridViewRow>().All(row => Enumerable.Range(1, 4).All(column => Cell(row, column) == "0")),
-                "새 분석의 녹색·황색·전적색·최소녹색을 모두 0으로 시작");
+            CheckCycleInLegend(cards, phases.Rows.Count * SignalStage.DefaultYellowSeconds, Check);
+            Check(phases.Rows.Cast<DataGridViewRow>().All(row => Cell(row, 1) == "0" && Cell(row, 2) == "3" &&
+                Cell(row, 3) == "0" && Cell(row, 4) == "0"), "새 분석의 황색 3초 및 녹색·전적색·최소녹색 0초");
             var rightDraft = Field<DataGridView>("rightTraffic");
             Check(rightDraft.Rows.Cast<DataGridViewRow>().All(row => Cell(row, 3) == "" && Cell(row, 4) == ""),
                 "새 분석 우회전 보행녹색에 예제값이 남지 않음");
@@ -581,8 +581,8 @@ internal static class SignalPhaseCheck
             AddPhase();
             Pump();
             var added = phases.Rows[^1];
-            Check(phases.Rows.Count == before + 1 && Cell(added, 2) == "0" && Cell(added, 3) == "0",
-                $"새 현시 기본값 황색 {Cell(added, 2)}초, 전적색 {Cell(added, 3)}초 (기대 0, 0)");
+            Check(phases.Rows.Count == before + 1 && Cell(added, 2) == "3" && Cell(added, 3) == "0",
+                $"새 현시 기본값 황색 {Cell(added, 2)}초, 전적색 {Cell(added, 3)}초 (기대 3, 0)");
             Check(picker.Items.Count == phases.Rows.Count && cards.CardCount == phases.Rows.Count,
                 $"드롭다운 {picker.Items.Count}개 · 카드 {cards.CardCount}개 · 표 {phases.Rows.Count}행");
 
@@ -601,8 +601,8 @@ internal static class SignalPhaseCheck
             AddPhase();
             Pump();
             Check(cards.CardCount == 9 && phases.CurrentRow is { } addedPhase &&
-                Enumerable.Range(1, 4).All(column => Cell(addedPhase, column) == "0") &&
-                cycle.Text == "신호시간 입력 확인", $"9현시 추가 · 카드 {cards.CardCount} · 신규 시간 0초");
+                Cell(addedPhase, 1) == "0" && Cell(addedPhase, 2) == "3" && Cell(addedPhase, 3) == "0" && Cell(addedPhase, 4) == "0" &&
+                cycle.Text == "신호시간 입력 확인", $"9현시 추가 · 카드 {cards.CardCount} · 황색 3초");
             foreach (DataGridViewRow row in phases.Rows)
                 if (Cell(row, 1) == "0") row.Cells[1].Value = "30";
             Save(window, folder, "phase-2-nine-phases-1280");
@@ -962,7 +962,7 @@ internal static class SignalPhaseCheck
             typeof(Control).GetMethod("OnClick", Private)!.Invoke(add, [EventArgs.Empty]);
             check(phases.Rows.Count == count + 1 && phases.CurrentRow?.Index == 1 &&
                 Cell(phases.CurrentRow, 9) == "접근로별 보호 이동" &&
-                Enumerable.Range(2, 3).All(column => Cell(phases.CurrentRow, column) == "0"),
+                Cell(phases.CurrentRow, 2) == "0" && Cell(phases.CurrentRow, 3) == "3" && Cell(phases.CurrentRow, 4) == "0",
                 $"{count}지 카드 추가 시 새 현시 선택과 보호 이동 편집 준비");
             ((Delegate)typeof(PhaseCardStrip).GetField("RemoveRequested", Private)!.GetValue(cards)!).DynamicInvoke(1);
             check(phases.Rows.Count == count, $"{count}지 카드에서 추가한 현시 삭제");
@@ -1035,14 +1035,15 @@ internal static class SignalPhaseCheck
             Pump();
             if (count == 4)
             {
-                var directions = Descendants(strip).OfType<ComboBox>().Single(combo => combo.Items.Contains("SB"));
-                directions.SelectedItem = "NB";
+                const string southbound = "SB 횡단보도(북측)", northboundLabel = "NB 횡단보도(남측)";
+                var directions = Descendants(strip).OfType<ComboBox>().Single(combo => combo.Items.Contains(southbound));
+                directions.SelectedItem = northboundLabel;
                 var northbound = directions.Parent!.Controls.OfType<RoundedButton>().Single();
-                check(directions.Items.Contains("SB") && northbound.AccessibleName?.StartsWith("NB ", StringComparison.Ordinal) == true,
+                check(directions.Items.Contains(southbound) && northbound.AccessibleName?.StartsWith("NB ", StringComparison.Ordinal) == true,
                     "보행녹색 드롭다운에서 같은 현시의 다른 접근로를 선택");
                 strip.RefreshCards();
-                check(Equals(directions.SelectedItem, "NB"), "현시를 새로 고쳐도 보행녹색 접근로 선택 유지");
-                directions.SelectedItem = "SB";
+                check(Equals(directions.SelectedItem, northboundLabel), "현시를 새로 고쳐도 보행녹색 접근로 선택 유지");
+                directions.SelectedItem = southbound;
             }
             var selected = count == 4 ? "0" : "33";
             check(Descendants(strip).OfType<Button>().Any(button =>
@@ -1093,7 +1094,7 @@ internal static class SignalPhaseCheck
                         card.ClientSize.Height - Math.Max(direction.Bottom, pedestrian.Bottom) >= DesktopTheme.Px(card, 8) &&
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
                             cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
-                        Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0 · 31 자동" &&
+                        Equals(direction.SelectedItem, "SB 횡단보도(북측)") && pedestrian.Text == "0 · 31 자동" &&
                         card.Width <= DesktopTheme.Px(card, 152) &&
                         TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width <=
                             pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2,
@@ -1142,7 +1143,8 @@ internal static class SignalPhaseCheck
             var stored = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(window, [false]) is true;
             window.Open(file);
             var reopenedStrip = Field<PhaseCardStrip>(count == 4 ? "phaseCards" : "fiveCards");
-            Descendants(reopenedStrip).OfType<ComboBox>().Single(combo => combo.Items.Contains("SB")).SelectedItem = "SB";
+            const string southboundCrossing = "SB 횡단보도(북측)";
+            Descendants(reopenedStrip).OfType<ComboBox>().Single(combo => combo.Items.Contains(southboundCrossing)).SelectedItem = southboundCrossing;
             var saved = SignalFiles.Read(file).Approaches.Single(a => a.Direction == sb);
             check(stored && saved.SurveyedCrosswalkTiming == new SignalCrosswalkTiming(count == 4 ? 4 : 35, 18) &&
                 saved.RightTiming?.PedestrianGreenDuration == 18 &&
@@ -1167,7 +1169,7 @@ internal static class SignalPhaseCheck
         fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
         Pump();
         var unset = Descendants(fullPhaseWindow).OfType<Button>()
-            .Single(button => button.Visible && button.AccessibleName == "SB 보행녹색 미설정 편집");
+            .Single(button => button.Visible && button.AccessibleName == "SB 횡단보도(북측) 보행녹색 미설정 편집");
         using var fillTimes = new System.Windows.Forms.Timer { Interval = 100 };
         fillTimes.Tick += (_, _) =>
         {
@@ -1218,7 +1220,7 @@ internal static class SignalPhaseCheck
         };
         choosePhases.Start();
         Descendants(fullPhaseWindow).OfType<Button>().Single(button =>
-            button.Visible && button.AccessibleName?.StartsWith("SB 보행녹색 조사", StringComparison.Ordinal) == true).PerformClick();
+            button.Visible && button.AccessibleName?.StartsWith("SB 횡단보도(북측) 보행녹색 조사", StringComparison.Ordinal) == true).PerformClick();
         var splitSaved = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(fullPhaseWindow, [false]) is true;
         var splitResult = SignalFiles.Read(fullPhaseFile);
         var selectedPhases = splitResult.Stages.Select((stage, index) => (stage, index))
@@ -1230,7 +1232,7 @@ internal static class SignalPhaseCheck
         fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
         Pump();
         check(Descendants(fullPhaseWindow).OfType<Button>().Count(button =>
-                button.Visible && button.AccessibleName == "SB 보행녹색 1, 3현시 편집") == 2,
+                button.Visible && button.AccessibleName == "SB 횡단보도(북측) 보행녹색 1, 3현시 편집") == 2,
             "재열기 후 선택한 두 현시 카드에만 보행 현시 지정 표시");
 
         var threePath = Path.Combine(folder, "3지 보행 현시.khcm26");
@@ -2167,7 +2169,7 @@ internal static class SignalPhaseCheck
             {
                 workspace.Size = new Size(width, captureHeight);
                 foreach (var (name, channel, metres) in new[]
-                    { ("off", false, "0"), ("channelized", true, "0"), ("auxiliary-60m", false, "60"), ("both", true, "60") })
+                    { ("off", false, "0"), ("channelized", true, "0"), ("auxiliary-85m", false, "85"), ("both", true, "85") })
                 {
                     channelized.Checked = channel;
                     auxiliaryLength.Text = metres;
@@ -2373,7 +2375,7 @@ internal static class SignalPhaseCheck
                 {
                     trafficTabs.SelectedTab = approach;
                     Pump();
-                    noLegacyTraffic &= !vehicles.Columns[0].Visible && !Descendants(trafficEditor).OfType<ReferenceField>()
+                    noLegacyTraffic &= vehicles.Columns[0].Visible && !Descendants(trafficEditor).OfType<ReferenceField>()
                         .Any(field => field.Visible && (field.FullLabel.StartsWith("유턴", StringComparison.Ordinal) ||
                             field.FullLabel == "우회전 전용신호 녹색 (초)"));
                 }

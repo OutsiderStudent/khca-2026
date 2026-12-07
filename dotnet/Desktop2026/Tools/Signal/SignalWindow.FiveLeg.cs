@@ -293,9 +293,9 @@ internal sealed partial class SignalWindow
             EditPhaseCards(() =>
             {
                 fiveProtected.Remove(number);
-                fivePhases.Rows.Insert(index, index + 1, from, "0", "0", "0", "", "", "", "", FiveProtectedMode,
+                fivePhases.Rows.Insert(index, index + 1, from, "0", F(SignalStage.DefaultYellowSeconds), "0", "", "", "", "", FiveProtectedMode,
                     NoConcurrentBranch, NoConcurrentBranch);
-                fivePhases.Rows[index].Tag = (number, new SignalStage { Green = 0, Yellow = 0 });
+                fivePhases.Rows[index].Tag = (number, new SignalStage { Green = 0 });
                 fivePhases.CurrentCell = fivePhases[2, index];
             });
         }
@@ -389,6 +389,7 @@ internal sealed partial class SignalWindow
             }, minimumGreen: false) { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
         fiveCards.Dock = DockStyle.Fill;
         fiveCards.ReadPedestrianGreens = () => PhasePedestrianGreens(true);
+        fiveCards.ReadPedestrianWarning = () => PhasePedestrianWarning(true);
         fiveCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, true);
         var fiveCardRow = fiveCards.CreatePanel();
         fiveCardRow.Dock = DockStyle.Top;
@@ -492,9 +493,15 @@ internal sealed partial class SignalWindow
     // phases, when the five-leg plan was opened from a file).
     private void RemoveFiveLegApproach(SignalDirection direction)
     {
-        if (!CanRemoveFiveApproach(direction)) return;
+        if (!CanRemoveFiveApproach(direction) || fiveVolumeMatrix?.EndEdit() == false) return;
         var current = ReadFiveLegDraft(allowUnmarked: true);
-        if (current.FiveLegGeometry is not { } geometry) return;
+        if (current.FiveLegGeometry is null) return;
+        var (cleared, lost) = ClearFiveVolumesForRemoval(current, direction);
+        if (lost.Length > 0 && AppMessage.Show(this,
+            $"{SignalDrawingMap.LegDirectionLabel(FiveSketchClock(direction))} 접근로를 삭제하면 다음 교통량을 0으로 바꿉니다.\n{string.Join(", ", lost)}",
+            "접근로 삭제", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        current = cleared;
+        var geometry = current.FiveLegGeometry!;
         var removed = geometry.Legs.FirstOrDefault(leg => leg.Direction == direction);
         if (geometry.Legs.Count == 6 && removed is not null)
         {
@@ -550,7 +557,7 @@ internal sealed partial class SignalWindow
             .GroupBy(pair => geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction).ToDictionary(group => group.Key, group => group.First().Second);
         var stages = plan.Stages.Select(stage => mainTimings.TryGetValue(stage.Permissions[0].Direction, out var old)
             ? stage with { Green = old.Green, Yellow = old.Yellow, AllRed = old.AllRed, MinimumGreen = old.MinimumGreen }
-            : stage with { Green = 0, Yellow = 0 }).ToArray();
+            : stage with { Green = 0 }).ToArray();
         var newGeometry = plan.FiveLegGeometry!;
         if (geometry.HasExplicitProtectedPlan)
         {
@@ -604,6 +611,15 @@ internal sealed partial class SignalWindow
     {
         plan.OppositeExitLaneOverride = direction => FiveRoadRow(direction) is { } row ? ManualOpposingLanes(row, 6) : null;
         plan.HasExit = direction => FiveRoadRow(direction)?.Cells[20].Value is true;
+        plan.Channelized = direction => FiveRoadRow(direction)?.Cells[15].Value is true;
+        plan.Deceleration = direction =>
+        {
+            if (FiveRoadRow(direction) is not { } row) return 0;
+            var lanes = fiveLanes.Rows.Cast<DataGridViewRow>().Where(lane => Equals(lane.Tag, LegId(row)));
+            var hasOuterRight = lanes.LastOrDefault() is { } tail && FiveLaneTurn(tail) == SignalTurn.Right;
+            if (TryTime(row, 16, out var length) && length > 0) return length;
+            return hasOuterRight && TryTime(row, 13, out var exclusive) ? exclusive : 0;
+        };
     }
 
     private Dictionary<SignalDirection, SignalTurn[]> FiveSketchGeometry()

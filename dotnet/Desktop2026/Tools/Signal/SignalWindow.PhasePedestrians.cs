@@ -75,6 +75,71 @@ internal sealed partial class SignalWindow
         (five ? fivePhases : phases).Rows.Cast<DataGridViewRow>()
         .Where(row => ReadPhaseCrossings(row, five)?.Contains(direction) == true).Select(row => row.Index).ToArray();
 
+    private sealed record PedestrianExtensionConflict(SignalDirection Direction, string Label, int ThroughPhase,
+        int PedestrianPhase, double GreenEnd, double Start, double Yellow, double Extension, double Overlap)
+    {
+        private string Through => $"{ThroughPhase + 1}현시";
+        private string Pedestrian => $"{PedestrianPhase + 1}현시";
+        internal string Inline => $"{Through} 황색이 {Yellow:0.##}초여서 {Label} 진입 연장 {Extension:0.##}초와 " +
+            $"{Pedestrian}의 보행녹색이 {Overlap:0.##}초 겹칩니다. {Through}에 황색({SignalStage.DefaultYellowSeconds:0.#}초 권장)을 입력하세요.";
+        internal string Analysis => $"{Label} 직진({Through})이 {GreenEnd:0.##}초에 끝나고 진입 연장 {Extension:0.##}초가 이어집니다. " +
+            $"{Label} 보행녹색({Pedestrian})이 {Start:0.##}초에 시작해 {Overlap:0.##}초 겹칩니다.\n" +
+            $"{KoreanParticle.Direction("‘현시 시간·이동’ 탭")} 이동해 {Through}에 황색을 입력하거나 기본 정보의 진입신호 연장시간을 확인하세요.";
+    }
+
+    private IEnumerable<PedestrianExtensionConflict> PedestrianExtensionConflicts(bool five)
+    {
+        var windows = PhaseWindows(five);
+        if (windows.Length == 0 || !double.TryParse(extension.Text, out var extensionSeconds) ||
+            !double.IsFinite(extensionSeconds) || extensionSeconds <= 0) yield break;
+        var grid = five ? fivePhases : phases;
+        foreach (DataGridViewRow sidewalk in (five ? fiveRoads : rightTraffic).Rows)
+        {
+            var clock = five ? FiveClock(sidewalk) : -1;
+            if (five && clock < 0) continue;
+            var direction = five ? SignalFiveLegGeometry.DirectionAt(clock) : (SignalDirection)sidewalk.Index;
+            var crossing = sidewalk.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
+            if (!CrosswalkEnabled(crossing) || crossing.Tag is false) continue;
+            var label = five ? SignalDrawingMap.LegDirectionLabel(clock) : SignalDrawingMap.DirectionLabel(direction);
+            foreach (var next in SelectedPedestrianPhases(direction, five))
+            {
+                var previous = (next + windows.Length - 1) % windows.Length;
+                var before = grid.Rows[previous];
+                var through = five ? FivePhaseTurns(before, sidewalk) : PhaseTurn(before, 5 + (int)direction);
+                if (!through.HasFlag(SignalTurn.Through) || !TryTime(before, five ? 3 : 2, out var yellow)) continue;
+                var greenEnd = windows[previous].Start + windows[previous].Green;
+                var overlap = Math.Min(windows[next].Green, extensionSeconds - (windows[previous].End - greenEnd));
+                if (overlap <= 1e-8) continue;
+                yield return new(direction, label, previous, next, greenEnd, windows[next].Start, yellow, extensionSeconds, overlap);
+            }
+        }
+    }
+
+    private string PhasePedestrianWarning(bool five) => string.Join("\n", PedestrianExtensionConflicts(five).Select(conflict => conflict.Inline));
+
+    private PedestrianExtensionConflict? PhasePedestrianAnalysisError(string message)
+    {
+        if (!message.Contains("보행녹색은 직진 현시의 황색 종료 뒤부터", StringComparison.Ordinal) &&
+            !message.Contains("보행녹색이 직진 녹색 또는 황색과 겹칩니다", StringComparison.Ordinal)) return null;
+        return PedestrianExtensionConflicts(fiveLegTemplate is not null).FirstOrDefault(conflict =>
+            message.StartsWith($"{SignalAnalysis.DirectionName(conflict.Direction)} 우회전", StringComparison.Ordinal));
+    }
+
+    private void GoToPedestrianConflict(PedestrianExtensionConflict conflict)
+    {
+        tabs.SelectedTab = phasePage;
+        if (fiveLegTemplate is null)
+        {
+            SelectPhase(conflict.ThroughPhase);
+            phaseCards.FocusTime(conflict.ThroughPhase, 1);
+        }
+        else
+        {
+            fivePhases.CurrentCell = fivePhases[3, conflict.ThroughPhase];
+            fiveCards?.FocusTime(conflict.ThroughPhase, 1);
+        }
+    }
+
     private void SetPedestrianPhases(SignalDirection direction, bool five, IReadOnlyList<int> selected)
     {
         foreach (DataGridViewRow row in (five ? fivePhases : phases).Rows)
@@ -142,20 +207,23 @@ internal sealed partial class SignalWindow
             // A card shows the complete interval under the phase in which it starts.
             var index = timing is { Start: var start } && start < cycle ? Array.FindLastIndex(windows, phase => phase.Start <= start) : 0;
             var name = five ? SignalDrawingMap.LegDirectionLabel(clock) : SignalDrawingMap.DirectionLabel(direction);
+            var bearing = (int)Math.Round((five ? clock : SignalDrawingMap.CardinalClock(direction)) * 8d / 12d) % 8;
+            string[] sides = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
+            var crossingName = $"{name} 횡단보도({sides[bearing]}측)";
             var selected = SelectedPedestrianPhases(direction, five);
             if (selected.Length > 0)
             {
                 var summary = string.Join(", ", selected.Select(phase => phase + 1));
                 foreach (var phase in selected)
-                    entries.Add(new(phase, name, "현시 지정", $"{name} 보행녹색 {summary}현시",
+                    entries.Add(new(phase, crossingName, "현시 지정", $"{crossingName} 보행녹색 {summary}현시",
                         () => EditPhasePedestrianGreen(row, name, direction, five)));
                 continue;
             }
             var source = timing is null ? "미설정" : UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row) ? "조사" : "자동";
             var text = timing is null ? source : $"{timing.Start:0.##} · {timing.Duration:0.##} {source}";
-            var description = timing is null ? $"{name} 보행녹색 미설정" :
-                $"{name} 보행녹색 {source}, 주기 시작 후 {F(timing.Start)}초에 시작, {F(timing.Duration)}초 지속";
-            entries.Add(new(index, name, text, description, () => EditPhasePedestrianGreen(row, name, direction, five)));
+            var description = timing is null ? $"{crossingName} 보행녹색 미설정" :
+                $"{crossingName} 보행녹색 {source}, 주기 시작 후 {F(timing.Start)}초에 시작, {F(timing.Duration)}초 지속";
+            entries.Add(new(index, crossingName, text, description, () => EditPhasePedestrianGreen(row, name, direction, five)));
         }
         return entries;
     }

@@ -142,7 +142,8 @@ internal sealed partial class SignalWindow
         var trafficEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         trafficEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) trafficEditor.RowStyles.Add(row);
-        var matrix = fiveVolumeMatrix = Grid();
+        var matrix = new TrafficVolumeGrid();
+        fiveVolumeMatrix = matrix;
         matrix.Dock = DockStyle.Top;
         matrix.RowHeadersVisible = true;
         matrix.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.AutoSizeToAllHeaders;
@@ -155,7 +156,8 @@ internal sealed partial class SignalWindow
         FitMatrix();
         matrix.CellValueChanged += (_, e) =>
         {
-            if (syncingFive || e.RowIndex < 0 || FiveLegTab(fiveTrafficTabs) is not int id || LegRow(fiveVolumes, id) is not { } row) return;
+            if (syncingFive || e.RowIndex < 0 || e.ColumnIndex < 0 || matrix[e.ColumnIndex, e.RowIndex].ReadOnly ||
+                FiveLegTab(fiveTrafficTabs) is not int id || LegRow(fiveVolumes, id) is not { } row) return;
             row.Cells[FiveVolumeColumns[e.RowIndex, e.ColumnIndex]].Value = matrix[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
         };
         var branchFields = FieldFlow();
@@ -191,13 +193,24 @@ internal sealed partial class SignalWindow
             try
             {
                 var branches = row.Cells[7].Value is true;
-                for (var vehicle = 0; vehicle < 3; vehicle++)
-                    for (var movement = 0; movement < 5; movement++)
+                var geometry = LiveMovementGeometry();
+                var origin = geometry?.Legs.SingleOrDefault(leg => leg.Id == id);
+                var available = geometry?.GuideDestinations(id, 1).Select(move => move.Kind).ToHashSet();
+                for (var movement = 0; movement < FiveTrafficKinds.Length; movement++)
+                {
+                    var restricted = available is not null && !available.Contains(FiveTrafficKinds[movement]) && origin is not null
+                        ? $"{SignalDrawingMap.LegDirectionLabel(origin.Clock)} {FiveMovementNames[movement]}의 진출 갈래가 없습니다." : null;
+                    matrix.Columns[movement].HeaderCell.ToolTipText = restricted ?? "";
+                    for (var vehicle = 0; vehicle < VehicleRows.Length; vehicle++)
                     {
                         var text = row.Cells[FiveVolumeColumns[vehicle, movement]].Value?.ToString() ?? "";
-                        if ((matrix[movement, vehicle].Value?.ToString() ?? "") != text) matrix[movement, vehicle].Value = text;
+                        matrix.ShowVolume(movement, vehicle, text, restricted);
                     }
-                matrix.Columns[3].Visible = matrix.Columns[4].Visible = branches;
+                }
+                for (var movement = 3; movement < FiveTrafficKinds.Length; movement++)
+                    matrix.Columns[movement].Visible = branches ||
+                        matrix.Rows.Cast<DataGridViewRow>().Any(vehicle => vehicle.Cells[movement].ErrorText.Length > 0);
+                matrix.ResetBlockedSelection();
             }
             finally { syncingFive = false; }
             RefreshFiveFields(id, lanePage: false);
