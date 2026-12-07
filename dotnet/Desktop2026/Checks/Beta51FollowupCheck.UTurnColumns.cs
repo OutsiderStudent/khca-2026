@@ -75,7 +75,11 @@ internal static partial class Beta51FollowupCheck
             var source = Path.Combine(output, invalid.Name + ".khcm26");
             SignalFiles.Write(source, invalid);
             string? message = null;
-            AppMessage.Automatic = (text, _) => { message = text; return DialogResult.OK; };
+            AppMessage.Automatic = (text, buttons) =>
+            {
+                message = text;
+                return buttons == MessageBoxButtons.YesNoCancel ? DialogResult.No : DialogResult.OK;
+            };
             signal.Open(source);
             Select(sb);
             await Task.Delay(160);
@@ -105,9 +109,10 @@ internal static partial class Beta51FollowupCheck
                 "차로 없는 유턴 교통량은 KHCS 왕복에서 0");
             var lines = File.ReadAllLines(exchange);
             var section = Array.IndexOf(lines, "[Volumes]");
-            var volumeRow = section + 2;
+            require(section >= 0, "합성 KHCS · Volumes 섹션 확인");
+            var volumeRow = section + 1;
             var fields = lines[volumeRow].Split('|');
-            require(section >= 0 && fields[0] == "1" && fields.Skip(1).Take(3).All(value => value == "0"),
+            require(fields[0] == "1" && fields.Skip(1).Take(3).All(value => value == "0"),
                 "합성 KHCS · SB 유턴 교통량 세 칸이 0");
             fields[1] = "37"; fields[2] = "3"; fields[3] = "5";
             lines[volumeRow] = string.Join('|', fields);
