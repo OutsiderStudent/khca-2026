@@ -2694,7 +2694,26 @@ public static partial class SignalAnalysis
                             }).ToArray(),
                         };
                     }
-                    if (compareRightOnRed)
+                    var applyExclusiveRightQueue = !compareCardinalBeta && !compareFiveLegBranchGreens &&
+                        row.Turns == SignalTurn.Right && delayGroup.Turns == SignalTurn.Right &&
+                        exclusiveRtor && queue > 0 && row.Demand > 0 &&
+                        rightResult!.Movements is [_, _, { Name: "녹색 우회전" }];
+                    if (applyExclusiveRightQueue)
+                    {
+                        // Table 8-45: use the RTOG green for the queue-active part.
+                        // Assign dQ to green arrivals only; weighting the three buckets
+                        // gives dQ × vRTOG / vRT in the direction total.
+                        var green = rightResult!.Movements[^1];
+                        var queuedUniform = (cycle - green.EffectiveGreen) / 2;
+                        var movements = rightResult.Movements.Select(movement => movement with
+                        {
+                            AccessDelay = AccessDelay(movement.UniformDelay, 1, queuedUniform,
+                                ReferenceEquals(movement, green) ? queueDelay : 0),
+                        }).ToArray();
+                        rightResult = rightResult with { Movements = movements };
+                        delay = movements.Sum(movement => movement.Demand * movement.AccessDelay!.Value) / row.Demand;
+                    }
+                    else if (compareRightOnRed)
                     {
                         // The beta assigns the initial queue to the movements served on green.
                         // Its red buckets retain the lane's oversaturation component.
@@ -2804,7 +2823,7 @@ public static partial class SignalAnalysis
                                 Capacity = sameTurn.Capacity, Saturation = sameTurn.Capacity * cycle / row.Green };
                             var pf = oversaturationOnly || dedicated || compareKhcsBeta ? 1 :
                                 row.SplitProgression ?? Progression(input, approach, directionRow, x, flow.Uniform);
-                            var flowDelay = compareRightOnRed ? delay : AccessDelay(flow.Uniform, pf);
+                            var flowDelay = compareRightOnRed || applyExclusiveRightQueue ? delay : AccessDelay(flow.Uniform, pf);
                             if (compareKhcsBeta && (sharedLane >= 0 || betaDirectionGreens))
                             {
                                 if (rightResult is { Dedicated: false })
@@ -2893,7 +2912,7 @@ public static partial class SignalAnalysis
                                     factor));
                         }
                     }
-                    if (rightResult is not null && !compareRightOnRed && (!compareKhcsBeta || !rightResult.GreenOnly) &&
+                    if (rightResult is not null && !compareRightOnRed && !applyExclusiveRightQueue && (!compareKhcsBeta || !rightResult.GreenOnly) &&
                         (compareKhcsBeta || dedicated || exclusiveRtor || rightResult.GreenOnly || sharedThrough is not null || row.Turns == Lanes ||
                             input.FiveLegGeometry is not null && queue > 0))
                         rightResult = rightResult with { Movements = rightResult.Movements
@@ -2947,6 +2966,12 @@ public static partial class SignalAnalysis
                             ControlDelay = sharedUResult is null ? delay :
                                 window.Turn == SignalTurn.Left ? sharedUResult.Left.Delay : sharedUResult.UTurn.Delay,
                         }).ToArray();
+                    if (applyExclusiveRightQueue)
+                    {
+                        var greenDemand = rightResult!.Movements[^1].Demand;
+                        reportDirections = [new(SignalTurn.Right, row.Demand, row.Capacity, uniform, incremental,
+                            queueDelay * greenDemand / row.Demand, delay, 1)];
+                    }
                     laneResults.Add(new SignalLaneGroup(row.Turns, row.Lanes, row.Volume, row.Demand, row.Green, row.Saturation, row.Capacity, x,
                         uniform, incremental, queueDelay, delay, row.Demand > 0 || compareKhcsBeta && approach.GreenArrival.HasValue
                             ? Los(delay) : null, factor, rightResult, directional,
