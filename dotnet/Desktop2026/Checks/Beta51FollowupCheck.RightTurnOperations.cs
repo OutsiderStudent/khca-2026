@@ -42,6 +42,7 @@ internal static partial class Beta51FollowupCheck
         var phase = Field<TabPage>(signal, "phasePage");
         const string restrictionLabel = "적신호시 우회전 금지 설정";
         var restriction = Field<ToggleSwitch>(signal, "cardinalRightRestriction");
+        var permissive = Field<ToggleSwitch>(signal, "permissiveMode");
         var sketch = Field<SignalPlanSketch>(signal, "phaseSketch");
         Control RightTile() => DesktopTheme.Descendants(phase).Single(control => control.Visible && control.AccessibleName == "SB 우회전");
         bool RemovedCard() => !DesktopTheme.Descendants(traffic).OfType<RoundedGroupBox>().Any(box => box.Text == "신호 운영");
@@ -120,27 +121,83 @@ internal static partial class Beta51FollowupCheck
             effective is { DedicatedRightSignal: true, ProhibitRightOnRed: false }, "현시의 ‘우’가 적신호시 우회전 금지보다 우선");
 
         var surveyed = Change(a => a with { RightTiming = new(0, 20) }) with { AutomaticPedestrianGreen = false };
-        foreach (var (key, input) in new[] { ("prohibited", prohibited), ("surveyed", surveyed), ("saved-conflict", savedConflict) })
+        var uTurn = SignalExamples.PedestrianUTurn();
+        var legacyCases = new (string Key, SignalInput Input, Func<SignalApproach, bool> Retained)[]
         {
-            var native = Path.Combine(output, key + "-legacy.khcm26");
-            SignalFiles.Write(native, input);
-            signal.Open(native);
-            var actual = (SignalInput)Call(signal, "ReadInput")!;
-            var firstRoundTrip = Path.Combine(output, key + "-saved.khcm26");
-            SignalFiles.Write(firstRoundTrip, actual);
-            signal.Open(firstRoundTrip);
+            ("prohibited", prohibited, a => a.ProhibitRightOnRed),
+            ("surveyed", surveyed, a => a.RightTiming is { PedestrianGreenStart: 0, PedestrianGreenDuration: 20 }),
+            ("saved-conflict", savedConflict, a => a.RightTiming?.NoPedestrianConflict == true && a.CrosswalkSignalized == true),
+            ("u-turn", uTurn, a => a.UTurnTiming is { PedestrianGreenStart: 50, PedestrianGreenDuration: 25, IncludesProtectedLeft: true }),
+        };
+        var files = legacyCases.ToDictionary(test => test.Key, test => WriteFixture(test.Key, test.Input));
+        var saveTest = WriteFixture("ui-save-on-open", source);
+
+        OpenWithSaveCheck(saveTest, DialogResult.No, "변경 후 열기 · 저장 안 함");
+        require(!South().ProhibitRightOnRed, "저장 안 함 응답 후 요청한 파일을 열고 원본 설정 유지");
+        OpenWithSaveCheck(files["surveyed"], null, "변경 없이 다른 파일 열기 · 확인창 없음");
+        OpenWithSaveCheck(saveTest, null, "저장 응답 검사용 파일 열기");
+        tabs.SelectedTab = phase;
+        Call(signal, "SelectPhase", 0);
+        restriction.Checked = true;
+        Click(RightTile());
+        require(South().ProhibitRightOnRed, "저장 응답 검사용 파일에서 우회전 금지 지정");
+        OpenWithSaveCheck(files["prohibited"], DialogResult.Yes, "변경 후 열기 · 저장");
+        require(SignalFiles.Read(saveTest).Approaches.Single(a => a.Direction == sb).ProhibitRightOnRed,
+            "저장 응답으로 실제 파일에 우회전 금지 기록");
+        OpenWithSaveCheck(saveTest, null, "저장한 파일 다시 열기");
+        require(South().ProhibitRightOnRed, "저장 후 다시 열면 우회전 금지 유지");
+
+        foreach (var (key, input, retainedOnOpen) in legacyCases)
+        {
+            var native = files[key];
+            var original = input.Approaches.Single(a => retainedOnOpen(a)).Direction;
+            OpenWithSaveCheck(native, null, $"{key} · 기존 파일 열기");
+            require(retainedOnOpen(((SignalInput)Call(signal, "ReadInput")!).Approaches.Single(a => a.Direction == original)),
+                $"{key} · 기존 설정 표시용 입력 유지");
+            require(Call(signal, "Save", false) is true, $"{key} · 프로그램 저장 명령");
+            OpenWithSaveCheck(native, null, $"{key} · 프로그램으로 저장한 파일 다시 열기");
             var reopened = (SignalInput)Call(signal, "ReadInput")!;
             var expected = SignalAnalysis.Calculate(input);
             var result = SignalAnalysis.Calculate(reopened);
-            require(Math.Abs(expected.Delay!.Value - result.Delay!.Value) < 1e-8 && expected.Los == result.Los,
-                $"{key} · 기존 파일 열기·저장·재열기 결과 유지");
+            require(retainedOnOpen(reopened.Approaches.Single(a => a.Direction == original)) &&
+                Math.Abs(expected.Delay!.Value - result.Delay!.Value) < 1e-8 && expected.Los == result.Los,
+                $"{key} · 기존 설정 및 결과 유지");
+            if (key == "u-turn") continue; // This single-approach handbook case is used for native U-turn persistence.
             var baselineFile = Path.Combine(output, key + "-legacy.khcs");
             var actualFile = Path.Combine(output, key + "-saved.khcs");
-            SignalFiles.WriteOfficial(baselineFile, input);
+            SignalFiles.WriteOfficial(baselineFile, input with { Name = key });
             SignalFiles.WriteOfficial(actualFile, reopened);
             require(File.ReadAllLines(baselineFile).SequenceEqual(File.ReadAllLines(actualFile)) &&
                 SignalAnalysis.Calculate(SignalFiles.Read(baselineFile)).Delay == SignalAnalysis.Calculate(SignalFiles.Read(actualFile)).Delay,
                 $"{key} · KHCS 왕복 결과 유지");
+        }
+
+        string WriteFixture(string key, SignalInput input)
+        {
+            var path = Path.Combine(output, key + ".khcm26");
+            SignalFiles.Write(path, input with { Name = key });
+            return path;
+        }
+
+        SignalApproach South() => ((SignalInput)Call(signal, "ReadInput")!).Approaches.Single(a => a.Direction == sb);
+
+        void OpenWithSaveCheck(string path, DialogResult? expectedAnswer, string check)
+        {
+            var previous = AppMessage.Automatic;
+            var count = 0;
+            try
+            {
+                AppMessage.Automatic = (message, buttons) =>
+                {
+                    if (expectedAnswer is null || buttons != MessageBoxButtons.YesNoCancel ||
+                        message != "변경한 입력값을 저장할까요?" || ++count != 1)
+                        throw new InvalidOperationException($"{check} · 예기치 않은 대화상자 ({buttons}): {message}");
+                    return expectedAnswer.Value;
+                };
+                signal.Open(path);
+                require(count == (expectedAnswer.HasValue ? 1 : 0) && Field<string>(signal, "path") == path, check);
+            }
+            finally { AppMessage.Automatic = previous; }
         }
 
         foreach (var legs in new[] { 5, 6 })
@@ -172,19 +229,31 @@ internal static partial class Beta51FollowupCheck
             require(RemovedCard(), "4지 교통량 탭에 신호 운영 카드 없음");
             Capture(workspace.Bounds, Path.Combine(gallery, "01-traffic.png"));
             tabs.SelectedTab = phase;
-            restriction.Checked = true;
-            await Task.Delay(150);
+            await MouseClick(permissive);
+            require(permissive.Checked, $"{size.Width} · 마우스로 비보호 좌회전 설정 켜기");
+            await Press(permissive, " ");
+            require(!permissive.Checked, $"{size.Width} · Space로 비보호 좌회전 설정 끄기");
+            await MouseClick(restriction);
+            require(restriction.Checked, $"{size.Width} · 마우스로 적신호시 우회전 금지 설정 켜기");
+            await Press(restriction, " ");
+            require(!restriction.Checked, $"{size.Width} · Space로 적신호시 우회전 금지 설정 끄기");
+            await Press(restriction, " ");
+            require(restriction.Checked, $"{size.Width} · Space로 적신호시 우회전 금지 설정 다시 켜기");
+            require(workspace.Size == size, $"{size.Width}×{size.Height} · 캡처 크기");
             Capture(workspace.Bounds, Path.Combine(gallery, "02-phase-switches.png"));
-            var target = RightTile();
-            Click(target);
+            await MouseClick(RightTile());
             require(sketch.RightProhibitionPreview?.Invoke(sb) == true, "마우스로 우회전 금지 지정");
             var tile = RightTile();
-            Cursor.Position = tile.PointToScreen(new Point(tile.Width / 2, tile.Height / 2));
+            require(tile.AccessibleDescription?.Contains("적신호시 우회전 금지", StringComparison.Ordinal) == true,
+                "금지 칸의 툴팁 문구 확인");
+            Cursor.Position = workspace.PointToScreen(new Point(12, 12));
+            await Task.Delay(120);
+            Cursor.Position = TileCenter(tile);
             await Task.Delay(700);
             Capture(workspace.Bounds, Path.Combine(gallery, "03-prohibited-tooltip.png"));
-            InvokeKey(tile, Keys.Space);
+            await Press(tile, " ");
             require(sketch.RightProhibitionPreview?.Invoke(sb) == false, "Space로 우회전 금지 해제");
-            InvokeKey(RightTile(), Keys.Enter);
+            await Press(RightTile(), "{ENTER}");
             require(sketch.RightProhibitionPreview?.Invoke(sb) == true, "Enter로 우회전 금지 지정");
             await Open(surveyed);
             Call(signal, "FocusRightPedestrianInput", sb);
@@ -207,8 +276,29 @@ internal static partial class Beta51FollowupCheck
         }
         workspace.Bounds = bounds;
 
+        static Point TileCenter(Control control) =>
+            control.PointToScreen(new Point(control.Width / 2, control.Height / 2));
+
+        static async Task MouseClick(Control control)
+        {
+            Cursor.Position = TileCenter(control);
+            await Task.Delay(80);
+            MouseButton(0x0002, 0, 0, 0, UIntPtr.Zero);
+            MouseButton(0x0004, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(150);
+        }
+
+        async Task Press(Control control, string keys)
+        {
+            require(control.Focus(), $"키 입력 포커스 · {control.AccessibleName ?? control.Text}");
+            SendKeys.SendWait(keys);
+            await Task.Delay(150);
+        }
+
         static void Click(Control tile) => typeof(Control).GetMethod("OnClick", Private)!.Invoke(tile, [EventArgs.Empty]);
         static void InvokeKey(Control tile, Keys key) =>
             tile.GetType().GetMethod("OnKeyDown", Private)!.Invoke(tile, [new KeyEventArgs(key)]);
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "mouse_event")]
+    private static extern void MouseButton(uint flags, uint x, uint y, uint data, UIntPtr extraInfo);
 }
