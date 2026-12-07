@@ -19,3 +19,5 @@ Windows Server 2025, 96 DPI 바탕화면 직접 캡처입니다.
 [신호·비신호 실측](plan-markings.csv) · [회전교차로 40상태 실측](roundabout-lane-measurements.csv) · [RGBA 비교](pixel-regression.csv)
 
 beta.50과 대조한 235개 화면·영역에서 허용 영역 밖 RGBA 차이는 0픽셀입니다. 변경 영역은 도면, 황색 기본값과 보행녹색의 현시 카드, 진출 갈래를 반영한 교통량 표입니다. 결과 화면 비교에서 Windows 테두리와 파일명에 따라 달라지는 문서 탭을 제외했습니다.
+
+[RB-01~24 병합 후 수치·파일 왕복](rb-01-24.csv). Linux에서 beta.50과 병합 커밋 d468971의 24건을 대조했습니다. 계산 결과, 자체 파일, KHCS 변환본이 각각 일치했습니다.
