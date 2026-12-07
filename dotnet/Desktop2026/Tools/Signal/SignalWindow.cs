@@ -777,7 +777,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         LeftMode(direction) == CombinedLeft && StagePreview(direction).HasFlag(SignalTurn.Through);
 
     private bool UsesDedicatedRight(SignalDirection direction) =>
-        Cell(rightTraffic.Rows[(int)direction], RightModeColumn) == DedicatedRight;
+        UsesDedicatedRight(rightTraffic.Rows[(int)direction], five: false);
 
     private bool UsesDedicatedUTurn(SignalDirection direction) =>
         Cell(uTurnTraffic.Rows[(int)direction], UTurnModeColumn) == UTurnDedicated;
@@ -986,7 +986,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             {
                 var phaseCellForApproach = (DataGridViewComboBoxCell)row.Cells[5 + i];
                 var turns = PhaseTurn(row, 5 + i);
-                SetPhaseChoices(phaseCellForApproach, dedicated || turns.HasFlag(SignalTurn.Right),
+                SetPhaseChoices(phaseCellForApproach, rightDirections.Contains((SignalDirection)i) || turns.HasFlag(SignalTurn.Right),
                     exclusiveU && UsesDedicatedUTurn((SignalDirection)i), markings?.Any(t => t.HasFlag(SignalTurn.Through)) == true,
                     LeftMode((SignalDirection)i), turns);
             }
@@ -1093,13 +1093,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             var sharedU = approachLanes.Any(l => l.Turns == (SignalTurn.UTurn | SignalTurn.Left));
             SignalRightTiming? timing = null;
             var dedicated = usesRight && UsesDedicatedRight(direction);
-            var prohibitRightOnRed = usesRight && Cell(rightRow, RightModeColumn) == NoRedRight;
+            var prohibitRightOnRed = usesRight && !dedicated && Cell(rightRow, RightModeColumn) == NoRedRight;
             var crosswalkSignalized = rightRow.Cells[CrosswalkColumn].Tag as bool?;
             var noPedestrianConflict = usesRight && !dedicated && !prohibitRightOnRed &&
-                (crosswalkSignalized == false || Cell(rightRow, RightModeColumn) == RedRightWithoutCrosswalk);
-            if (noPedestrianConflict && (crosswalkSignalized == true ||
-                (crosswalkSignalized != false && RightLength(direction, CrosswalkColumn) > 0)))
-                throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(direction)}의 우회전 운영과 보행신호 설정을 확인하세요.");
+                UsesNoPedestrianConflict(rightRow, five: false);
             var hasCrosswalk = !noPedestrianConflict && (Cell(rightRow, 3).Length > 0 || Cell(rightRow, 4).Length > 0);
             if (usesRight && !dedicated)
             {
@@ -1377,10 +1374,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightRow.Cells[DecelerationDrawingColumn].Value = approach.Drawing is { DecelerationMetres: > 0 } slowed ? F(slowed.DecelerationMetres) : "";
                 rightRow.Cells[CrosswalkColumn].Tag = approach.CrosswalkSignalized;
                 rightRow.Cells[CrosswalkColumn].Value = approach.CrosswalkMetres > 0 ? F(approach.CrosswalkMetres) : "";
-                rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
-                    approach.ProhibitRightOnRed ? NoRedRight :
-                    approach.RightTiming?.NoPedestrianConflict == true ||
-                    SignalCrosswalk.HasNoPedestrianSignal(approach) ? RedRightWithoutCrosswalk : RedRight;
+                rightRow.Cells[RightModeColumn].Value = LoadRightOperation(input, approach, RedRight);
+                LoadRightOperationOverride(rightRow.Cells[RightModeColumn], approach);
                 rightRow.Cells[KhcsRightGreenColumn].Value = approach.KhcsRightSignalGreen is double green ? F(green) : "";
             }
             foreach (var stage in input.Stages) AddStage(stage);

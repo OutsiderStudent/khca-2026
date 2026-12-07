@@ -425,8 +425,8 @@ internal sealed partial class SignalWindow
         var tips = new ToolTip();
         tile.Disposed += (_, _) => tips.Dispose();
         tips.SetToolTip(tile, !exists ? "이 이동의 차로가 없습니다." :
-            withThrough ? "직진 녹색에 우회전합니다. 누르면 현시 카드에서 이 우회전을 표시 대상으로 선택하거나 해제합니다." :
-            onRed ? "누르면 도면의 적색 우회전 표시를 켜거나 끕니다. 분석은 우회전 운영과 보행신호를 적용합니다." :
+            withThrough ? "직진 녹색에 우회전합니다. 누르면 현시 카드에서 이 우회전을 표시 대상으로 선택하거나 해제합니다. 오른쪽 클릭으로 우회전 녹색을 지정합니다." :
+            onRed ? "누르면 도면의 적색 우회전 표시를 켜거나 끕니다. 오른쪽 클릭으로 우회전 녹색을 지정합니다." :
             switchesMode ? "눌러서 비보호/보호 좌회전 (모든 현시에 적용)" :
             !togglable ? "이 접근로의 허용 이동 목록에 없는 조합입니다." : "눌러서 허용/정지 · 오른쪽 클릭으로 좌회전 방식");
         tile.Click += (_, _) =>
@@ -457,6 +457,15 @@ internal sealed partial class SignalWindow
             cell.Value = choice;
             SetStatus($"{row.Index + 1}현시 · {SignalDrawingMap.DirectionLabel(source)} {name} {(target.HasFlag(turn) ? "허용" : "정지")}");
         };
+        if (turn == SignalTurn.Right && exists && Choice(target) is { } rightChoice)
+        {
+            var menu = new ContextMenuStrip();
+            var item = new ToolStripMenuItem(allowed ? "우회전 녹색 해제" : "우회전 녹색 지정");
+            item.Click += (_, _) => { if (phases.EndEdit()) cell.Value = rightChoice; };
+            menu.Items.Add(item);
+            tile.ContextMenuStrip = menu;
+            tile.Disposed += (_, _) => menu.Dispose();
+        }
         if (leftModeEditable)
         {
             var menu = new ContextMenuStrip();

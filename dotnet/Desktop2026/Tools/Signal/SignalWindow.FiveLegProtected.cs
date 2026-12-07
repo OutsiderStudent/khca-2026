@@ -32,14 +32,25 @@ internal sealed partial class SignalWindow
     private DataGridViewRow? FivePhaseOwner(DataGridViewRow phase) =>
         fiveRoads.Rows.Cast<DataGridViewRow>().FirstOrDefault(road => Cell(road, 0) == Cell(phase, 1));
 
-    private SignalTurn FivePhaseTurns(DataGridViewRow phase, DataGridViewRow road)
+    private SignalTurn FiveExplicitPhaseTurns(DataGridViewRow phase, DataGridViewRow road)
     {
         if (Cell(phase, 9) == FiveProtectedMode) return FiveProtectedTurns(phase).GetValueOrDefault(LegId(road));
         if (Cell(road, 0) != Cell(phase, 1) || FiveBranchOnly(phase) != SignalThroughRoutes.None) return SignalTurn.None;
-        if (Cell(phase, 9) == FiveRightOnlyMode) return SignalTurn.Right;
-        var right = Cell(phase, 9) == FiveMainWithRightMode || Cell(road, 11) == "우회전 전용신호" &&
-            !fivePhases.Rows.Cast<DataGridViewRow>().Any(row => Cell(row, 1) == Cell(phase, 1) && Cell(row, 9) == FiveRightOnlyMode);
-        return SignalTurn.Left | SignalTurn.Through | (right ? SignalTurn.Right : SignalTurn.None);
+        return Cell(phase, 9) switch
+        {
+            FiveRightOnlyMode => SignalTurn.Right,
+            FiveMainWithRightMode => SignalTurn.Left | SignalTurn.Through | SignalTurn.Right,
+            _ => SignalTurn.Left | SignalTurn.Through,
+        };
+    }
+
+    private SignalTurn FivePhaseTurns(DataGridViewRow phase, DataGridViewRow road)
+    {
+        var turns = FiveExplicitPhaseTurns(phase, road);
+        return Cell(phase, 9) != FiveProtectedMode && turns.HasFlag(SignalTurn.Through) &&
+            Cell(road, FiveRightModeColumn) == DedicatedRight &&
+            !fivePhases.Rows.Cast<DataGridViewRow>().Any(row => Cell(row, 1) == Cell(phase, 1) && Cell(row, 9) == FiveRightOnlyMode)
+            ? turns | SignalTurn.Right : turns;
     }
 
     private static SignalTurn FiveMainLaneTurns(DataGridViewRow lane)
@@ -267,7 +278,7 @@ internal sealed partial class SignalWindow
                     var branch = new[] { SignalThroughRoutes.Left, SignalThroughRoutes.Right }
                         .FirstOrDefault(route => fiveBranchDestinations.TryGetValue((source, route), out var target) && target == destination);
                     var permissions = phase is null ? SignalTurn.None : FivePhaseTurns(phase, origin);
-                    var conditional = turn == SignalTurn.Right && Cell(origin, 11) != "우회전 전용신호";
+                    var conditional = turn == SignalTurn.Right && !UsesDedicatedRight(origin, five: true);
                     var possible = LaneRowsForRoute(origin).Any(lane => FiveMainLaneTurns(lane).HasFlag(turn));
                     var checkedRoute = branch != SignalThroughRoutes.None
                         ? phase is not null && FiveBranchGuidePaths(phase, source).Any(path => path.Exit == destination)
@@ -294,7 +305,7 @@ internal sealed partial class SignalWindow
 
     private bool FiveRightHighlighted(DataGridViewRow phase, SignalDirection direction) =>
         phase.Tag is ValueTuple<int, SignalStage> key && key.Item2.HighlightedConditionalRights?.Contains(direction) == true &&
-        FiveRoadRow(direction) is { } road && Cell(road, 11) != "우회전 전용신호" &&
+        FiveRoadRow(direction) is { } road && !UsesDedicatedRight(road, five: true) &&
         (Cell(road, FiveRightModeColumn) is FiveRedRight or RedRightWithoutCrosswalk || FivePhaseTurns(phase, road).HasFlag(SignalTurn.Through));
 
     private sealed class FiveMovementTile : CheckBox

@@ -134,6 +134,7 @@ internal static partial class Beta51FollowupCheck
                     log.WriteLine($"예외 0건 · {key}");
                 }
                 await CheckUTurnColumns(signal, workspace, uTurnFolder, Require);
+                await CheckRightTurnOperations(signal, workspace, Subfolder(output, "right-turn-mode"), Require);
                 Environment.Exit(0);
             }
             catch (Exception error)

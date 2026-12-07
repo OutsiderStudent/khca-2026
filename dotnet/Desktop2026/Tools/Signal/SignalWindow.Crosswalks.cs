@@ -13,34 +13,82 @@ internal sealed partial class SignalWindow
 
     private bool CanEditSignalField(string label, double crosswalkMetres) => SpecialAllows(label) ||
         crosswalkMetres <= 0 && label is "우회전 보행녹색 시작 (초)" or "우회전 보행녹색 지속시간 (초)" or
-            "우회전 운영" or "우회전 통행 방법";
+            RightOperationField;
 
     private static bool CrosswalkEnabled(DataGridViewCell cell) =>
         cell.Tag is bool || double.TryParse(Convert.ToString(cell.Value, CultureInfo.CurrentCulture), out var length) && length > 0;
 
-    private sealed class RightOperationCombo(string signalizedMode) : ComboBox
+    private const string AlwaysRightLabel = "상시 우회전";
+    private const string NoRedRightLabel = "적신호시 우회전 금지";
+    private const string RightOperationField = "우회전 운영";
+    private const string RightOperationSummary = "우회전 운영 자동 판정";
+    private static readonly object SavedNoPedestrianConflict = new();
+
+    private sealed class RightOperationCombo : ComboBox
     {
-        internal bool NoPedestrianSignal { get; set; }
-
-        internal bool RejectUnavailableSelection(string current)
+        internal RightOperationCombo()
         {
-            if (!NoPedestrianSignal || SelectedItem as string != signalizedMode) return false;
-            SelectedItem = current;
-            return true;
+            DropDownStyle = ComboBoxStyle.DropDownList;
+            Items.AddRange([AlwaysRightLabel, NoRedRightLabel]);
         }
 
-        protected override void OnDrawItem(DrawItemEventArgs e)
+        internal string Operation(string normalMode) => SelectedIndex == 1 ? NoRedRight : normalMode;
+        internal void ShowOperation(string stored) => SelectedIndex = stored == NoRedRight ? 1 : 0;
+    }
+
+    private static string LoadRightOperation(SignalInput input, SignalApproach approach, string normalMode)
+    {
+        if (approach.ProhibitRightOnRed) return NoRedRight;
+        if (approach.DedicatedRightSignal)
+            return input.Stages.Any(stage => stage.For(approach.Direction).HasFlag(SignalTurn.Right)) ? normalMode : DedicatedRight;
+        return approach.RightTiming?.NoPedestrianConflict == true || SignalCrosswalk.HasNoPedestrianSignal(approach)
+            ? RedRightWithoutCrosswalk : normalMode;
+    }
+
+    private static void LoadRightOperationOverride(DataGridViewCell mode, SignalApproach approach) =>
+        mode.Tag = approach.RightTiming?.NoPedestrianConflict == true && !SignalCrosswalk.HasNoPedestrianSignal(approach)
+            ? SavedNoPedestrianConflict : null;
+
+    private void SetRightOperation(DataGridViewCell mode, string value)
+    {
+        mode.Tag = null;
+        if (Equals(mode.Value, value)) Changed();
+        else mode.Value = value;
+    }
+
+    private IEnumerable<int> RightSignalPhases(DataGridViewRow road, bool five) =>
+        (five ? fivePhases : phases).Rows.Cast<DataGridViewRow>()
+            .Where(row => (five ? FiveExplicitPhaseTurns(row, road) : PhaseTurn(row, 5 + road.Index)).HasFlag(SignalTurn.Right))
+            .Select(row => row.Index + 1);
+
+    private bool UsesDedicatedRight(DataGridViewRow road, bool five) =>
+        Cell(road, five ? FiveRightModeColumn : RightModeColumn) == DedicatedRight || RightSignalPhases(road, five).Any();
+
+    private static bool UsesNoPedestrianConflict(DataGridViewRow road, bool five)
+    {
+        var crossing = road.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
+        return Cell(road, five ? FiveRightModeColumn : RightModeColumn) == RedRightWithoutCrosswalk ||
+            NoPedestrianSignal(crossing, Cell(road, five ? 8 : 4));
+    }
+
+    private string DescribeRightOperation(DataGridViewRow road, bool five)
+    {
+        var mode = road.Cells[five ? FiveRightModeColumn : RightModeColumn];
+        var signalPhases = RightSignalPhases(road, five).ToArray();
+        if (signalPhases.Length > 0)
         {
-            base.OnDrawItem(e);
-            if (!NoPedestrianSignal || e.Index < 0 || GetItemText(Items[e.Index]) != signalizedMode) return;
-            using var fill = new SolidBrush(DesktopTheme.Surface);
-            e.Graphics.FillRectangle(fill, e.Bounds);
-            var bounds = Rectangle.FromLTRB(e.Bounds.Left + DesktopTheme.Px(this, 8), e.Bounds.Top,
-                e.Bounds.Right - 2, e.Bounds.Bottom);
-            TextRenderer.DrawText(e.Graphics, signalizedMode, Font, bounds, DesktopTheme.DisabledText,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
-                TextFormatFlags.NoPrefix);
+            var phasesText = string.Join("·", signalPhases.Select(number => $"{number}현시"));
+            return $"우회전 전용신호({phasesText})" + (Equals(mode.Value, NoRedRight)
+                ? " · 전용신호 우선 적용, 그 외 현시는 우회전 금지" : "");
         }
+        if (Equals(mode.Value, DedicatedRight))
+            return "파일에 저장된 ‘우회전 전용신호’ 설정 적용 중 · 현시에 ‘우’를 지정하세요.";
+        if (Equals(mode.Value, NoRedRight)) return "직진 녹색 중 우회전 · 적신호시 우회전 금지";
+        if (ReferenceEquals(mode.Tag, SavedNoPedestrianConflict))
+            return "파일에 저장된 ‘보행 차단 없음’ 설정 적용 중";
+        if (!UsesNoPedestrianConflict(road, five)) return "보행녹색 기준 적색 우회전";
+        return (CrosswalkEnabled(road.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn]) ? "보행신호 없음" : "횡단보도 없음") +
+            " · 보행 차단 없이 적색 우회전";
     }
 
     private static bool NoPedestrianSignal(DataGridViewCell crossing, string pedestrianDuration) =>
@@ -109,7 +157,7 @@ internal sealed partial class SignalWindow
             cell.Tag = signalized;
             cell.Value = length;
             var mode = modeCell.Value as string;
-            if (signalized == true && mode == RedRightWithoutCrosswalk)
+            if (signalized == true && mode == RedRightWithoutCrosswalk && !ReferenceEquals(modeCell.Tag, SavedNoPedestrianConflict))
             {
                 modeCell.Tag = null;
                 modeCell.Value = normal;
