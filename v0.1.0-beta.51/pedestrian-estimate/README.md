@@ -1,6 +1,6 @@
 # 신호교차로 보행녹색 추정 후속 검토
 
-[PR #98](https://github.com/OutsiderStudent/khca-2026/pull/98) 후속 후보의 Windows Server 2025 96 DPI, 1280×800 바탕화면 직접 캡처입니다. 구현 커밋 `f8924d7`. [Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47734717574)
+[PR #98](https://github.com/OutsiderStudent/khca-2026/pull/98) 후속 후보의 Windows Server 2025 96 DPI, 1280×800 바탕화면 직접 캡처입니다. 구현 커밋 `e6815b7`. [Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47735064781)
 
 - [3지 · 직진 없는 SB 횡단보도](01-three-leg.png)
 - [4지 · 횡단보도 없는 적색 우회전](02-four-no-crosswalk.png)
