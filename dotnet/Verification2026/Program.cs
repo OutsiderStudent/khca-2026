@@ -6405,16 +6405,13 @@ var unobservedLanes = observedLanes with
 var unobservedResults = UnsignalizedAnalysis.Calculate(unobservedLanes);
 double? RightConflict(UnsignalizedResult result, Approach approach) =>
     result.Movements.Single(m => m.Source == approach && m.Turn == Turn.Right).Conflict;
-Near(RightConflict(observedResults, Approach.North), 98, 1e-12, "오른쪽 차로 차종별 관측 교통량과 중차량 환산");
-Near(RightConflict(observedResults, Approach.South), 30, 1e-12, "관측값 0 적용");
-Near(RightConflict(unobservedResults, Approach.North), 138, 1e-12, "빈칸일 때 전체 직진의 절반");
-Near(RightConflict(unobservedResults, Approach.South), 230, 1e-12, "반대 접근로의 빈칸 기본값");
-Check(observedResults.Adjusted == unobservedResults.Adjusted &&
-    observedResults.Movements.Where(m => m.Turn != Turn.Right)
-        .Zip(unobservedResults.Movements.Where(m => m.Turn != Turn.Right))
-        .All(pair => pair.First.Conflict == pair.Second.Conflict), "관측 직진 교통량을 이동류 합계에 중복 반영하지 않음");
-Check(unobservedResults.Notices.Any(note => note.Contains("전체 직진 교통량의 절반")) &&
-    observedResults.Notices.All(note => !note.Contains("전체 직진 교통량의 절반")), "배분 안내 표시 조건");
+Near(RightConflict(observedResults, Approach.North), 138, 1e-12, "차종 환산 후 전체 직진의 절반과 우회전 상충을 합산");
+Near(RightConflict(observedResults, Approach.South), 230, 1e-12, "기존 관측값 0이 있어도 전체 직진의 절반");
+Check(observedResults.Movements.SequenceEqual(unobservedResults.Movements) &&
+    observedResults.Grade == unobservedResults.Grade && observedResults.WorstDelay == unobservedResults.WorstDelay &&
+    observedResults.Adjusted == unobservedResults.Adjusted, "기존 오른쪽 차로 관측값은 계산에 영향 없음");
+Check(observedResults.Notices.SequenceEqual(unobservedResults.Notices) &&
+    observedResults.Notices.Any(note => note.Contains("전체 직진 교통량의 절반")), "절반 배분 안내");
 Near(RightConflict(UnsignalizedAnalysis.Calculate(observedLanes with { TwoLaneMajor = false }), Approach.North),
     256, 1e-12, "1×1형에서 전체 주도로 직진 교통량 적용");
 
@@ -6547,29 +6544,41 @@ try
     Check(exchanged with { Approaches = input.Approaches } == extended with { Approaches = input.Approaches } &&
         exchanged.Approaches.SequenceEqual(extended.Approaches), "비신호교차로 KHCS 교환과 비활성 도로 제원 보존");
 
+    var missingWestbound = UnsignalizedExamples.Load(2) with { Missing = Approach.East };
+    var hidden = (int)Approach.East;
+    var hiddenBase = missingWestbound.Approaches[hidden] with { Lanes = LanePlan.AllExclusive };
+    foreach (var hiddenLanes in new[] { hiddenBase with { AdditionalLanes = 1 },
+        hiddenBase with { CustomLaneMarkings = [SignalTurn.Left, SignalTurn.Left | SignalTurn.Through] } })
+    {
+        var approaches = (ApproachInput[])missingWestbound.Approaches.Clone();
+        approaches[hidden] = hiddenLanes;
+        var withHidden = missingWestbound with { Approaches = approaches };
+        UnsignalizedFiles.Write(saved, withHidden);
+        var loaded = UnsignalizedFiles.Read(saved);
+        UnsignalizedFiles.WriteOfficial(exchange, loaded);
+        var roundTrip = UnsignalizedFiles.Read(exchange);
+        Check(roundTrip.Missing == Approach.East && roundTrip.Approaches[hidden] == ApproachInput.Empty &&
+            UnsignalizedAnalysis.Calculate(loaded).Adjusted == UnsignalizedAnalysis.Calculate(missingWestbound).Adjusted &&
+            UnsignalizedAnalysis.Calculate(roundTrip).Adjusted == UnsignalizedAnalysis.Calculate(missingWestbound).Adjusted,
+            "삭제된 접근로의 추가 차로·사용자 지정 표시가 3지 분석 및 KHCS 변환을 막지 않음");
+        Check(loaded.Approaches[hidden].Lanes == hiddenLanes.Lanes &&
+            loaded.Approaches[hidden].AdditionalLanes == hiddenLanes.AdditionalLanes &&
+            (loaded.Approaches[hidden].CustomLaneMarkings ?? []).SequenceEqual(hiddenLanes.CustomLaneMarkings ?? []),
+            "KHCS 변환 뒤 자체 파일에서 WB 복원용 차로 정보 유지");
+        try
+        {
+            UnsignalizedFiles.CheckKhcsLaneCounts(loaded with { Missing = null });
+            throw new InvalidOperationException("WB 복원 뒤 활성 사용자 지정 차로의 KHCS 변환 허용");
+        }
+        catch (InvalidDataException) { }
+    }
+
     UnsignalizedFiles.Write(saved, observedLanes);
     var observedReopened = UnsignalizedFiles.Read(saved);
     Check(observedReopened.Approaches.SequenceEqual(observedLanes.Approaches), "자체 프로젝트의 오른쪽 차로 관측값 저장·재열기");
-    Near(RightConflict(UnsignalizedAnalysis.Calculate(observedReopened), Approach.North), 98, 1e-12,
-        "관측값 재열기·계산");
-    var invalidLaneRows = (ApproachInput[])observedLaneRows.Clone();
-    invalidLaneRows[(int)Approach.East] = invalidLaneRows[(int)Approach.East] with { RightmostThrough = new Traffic(60, 21) };
-    try
-    {
-        UnsignalizedFiles.Write(saved, observedLanes with { Approaches = invalidLaneRows });
-        throw new Exception("대형차 관측값이 전체 직진 대형차 교통량을 초과한 입력 허용");
-    }
-    catch (InvalidDataException) { }
-    Check(UnsignalizedFiles.Read(saved).Approaches.SequenceEqual(observedLanes.Approaches), "잘못된 관측값이 저장된 프로젝트를 덮어쓰지 않음");
-    var previousExchange = File.ReadAllBytes(exchange);
-    try
-    {
-        UnsignalizedFiles.WriteOfficial(exchange, observedReopened);
-        throw new Exception("오른쪽 차로 관측값 있는 프로젝트를 그대로 KHCS에 내보냄");
-    }
-    catch (InvalidDataException) { }
-    Check(previousExchange.SequenceEqual(File.ReadAllBytes(exchange)), "비호환 내보내기로 기존 KHCS 파일이 변경되지 않음");
-    UnsignalizedFiles.WriteOfficial(exchange, observedReopened, omitRightmostThrough: true);
+    Near(RightConflict(UnsignalizedAnalysis.Calculate(observedReopened), Approach.North), 138, 1e-12,
+        "기존 관측값을 재열기해도 절반 배분");
+    UnsignalizedFiles.WriteOfficial(exchange, observedReopened);
     var observedExchange = UnsignalizedFiles.Read(exchange);
     Check(observedExchange.Approaches.SequenceEqual(unobservedLanes.Approaches),
         "관측값 제외 KHCS 교환에서 전체 직진 교통량 유지");
@@ -6598,7 +6607,8 @@ try
             foreach (var approach in Enum.GetValues<Approach>())
             {
                 var row = normalized.Approaches[(int)approach];
-                Check(row.Lanes == project.Approaches[(int)approach].Lanes, "KHCS 차로 구성 보존");
+                var expectedLanes = approach == missing ? LanePlan.Shared : project.Approaches[(int)approach].Lanes;
+                Check(row.Lanes == expectedLanes, "KHCS에서 활성 접근로 차로 구성만 보존");
                 foreach (var turn in Enum.GetValues<Turn>())
                 {
                     var expected = project.Exists(approach, turn) ? project.Approaches[(int)approach].For(turn) : new Traffic();
@@ -6640,7 +6650,7 @@ try
 }
 finally { temporary.Delete(true); }
 
-Console.WriteLine("제10장 예제 3건 · 그림 10-5 상충 및 오른쪽 차로 직진 관측 · 그림 10-9와 용량 0 · 표 10-3·10-4 경계 · 3지 방위별 8건 · 파일 왕복 검증 통과");
+Console.WriteLine("제10장 예제 3건 · 그림 10-5 상충 및 오른쪽 차로 직진 절반 배분 · 그림 10-9와 용량 0 · 표 10-3·10-4 경계 · 3지 방위별 8건 · 파일 왕복 검증 통과");
 
 var highwayCases = new (int Number, double OfficialCapacity, double OfficialDensity, string Los, double ManualCapacity, double RoundedFactor)[]
 {
@@ -8124,6 +8134,36 @@ Check(timingCheck.Input.Stages.Zip(optimizable.Stages).All(x =>
     x.First.Yellow == x.Second.Yellow && x.First.AllRed == x.Second.AllRed &&
     x.First.Green >= x.Second.MinimumGreen && x.First.Permissions.SequenceEqual(x.Second.Permissions)),
     "신호 최적화 제약 유지");
+var planWithoutWalkSignal = optimizable with
+{
+    Approaches = optimizable.Approaches.Select((approach, index) => index == 0 ? approach with
+    {
+        Lanes = [new(SignalTurn.Through), new(SignalTurn.Right)], Right = new(45),
+        CrosswalkSignalized = false, RightTiming = new SignalRightTiming(0, 0) { NoPedestrianConflict = true },
+    } : approach).ToArray(),
+};
+var noWalkTrial = SignalAnalysis.Optimize(planWithoutWalkSignal, null, null, 70);
+Check(noWalkTrial.RequestedCycleFound && noWalkTrial.Input.Approaches[0].RightTiming is
+    { NoPedestrianConflict: true, PedestrianGreenDuration: 0 }, "무신호 횡단보도를 유지한 신호 최적화");
+Near(noWalkTrial.Candidate.Cycle, 70, 1e-9, "무신호 횡단보도의 검토 주기");
+Near(SignalAnalysis.Calculate(noWalkTrial.Input).Delay, noWalkTrial.Candidate.Delay!.Value, 1e-9, "무신호 횡단보도 최적화안의 재계산");
+
+var manualWalkStages = planWithoutWalkSignal.Stages.ToArray();
+manualWalkStages[1] = manualWalkStages[1] with { PedestrianCrossings = [SignalDirection.Eastbound] };
+var manualWalkPlan = planWithoutWalkSignal with
+{
+    Stages = manualWalkStages,
+    Approaches = [planWithoutWalkSignal.Approaches[0] with { CrosswalkSignalized = true, RightTiming = new(33, 30) },
+        planWithoutWalkSignal.Approaches[1]],
+};
+var manualWalkTrial = SignalAnalysis.Optimize(manualWalkPlan, null, null, 70);
+Check(manualWalkTrial.RequestedCycleFound && manualWalkTrial.Input.Stages[1].PedestrianCrossings!.Contains(SignalDirection.Eastbound),
+    "수동 보행현시를 유지한 신호 최적화");
+Near(manualWalkTrial.Input.Approaches[0].RightTiming!.PedestrianGreenStart,
+    manualWalkTrial.Input.Stages[0].Green + manualWalkTrial.Input.Stages[0].Yellow, 1e-9, "선택 보행현시 시작 재산정");
+Near(manualWalkTrial.Input.Approaches[0].RightTiming!.PedestrianGreenDuration,
+    manualWalkTrial.Input.Stages[1].Green, 1e-9, "선택 보행현시 지속시간 재산정");
+
 var limitedTiming = SignalAnalysis.Optimize(optimizable, 5);
 Check(limitedTiming.Input.Stages.Select(s => s.Green).SequenceEqual(new[] { 36d, 24d }) &&
     limitedTiming.Candidate.Cycle == timingCheck.Original.Cycle, "접근로별 5초/대 한도로 녹색 배분");

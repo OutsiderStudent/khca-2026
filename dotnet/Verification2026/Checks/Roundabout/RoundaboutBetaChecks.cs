@@ -129,6 +129,182 @@ internal static class RoundaboutBetaChecks
         VerifyBetaCorpus(folder, 94);
         VerifySaturationBoundaries(folder);
         VerifyPreciseDelayBoundaries(Path.Combine(folder, "PreciseDelay"));
+        VerifyConvergence(Path.Combine(folder, "Convergence"));
+        VerifyDisabledBypass();
+        VerifyUTurnMarkings(folder);
+    }
+
+    private static void VerifyUTurnMarkings(string folder)
+    {
+        var input = RoundaboutFiles.Read(Path.Combine(folder, "synthetic-uturn-markings.khcm26"));
+        var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-uturn-markings-");
+        try
+        {
+            var own = Path.Combine(scratch.FullName, "uturn.khcm26");
+            var khcs = Path.Combine(scratch.FullName, "uturn.khcs");
+            RoundaboutFiles.Write(own, input);
+            RoundaboutFiles.WriteOfficial(khcs, RoundaboutFiles.Read(own));
+            foreach (var snapshot in new[] { input, RoundaboutFiles.Read(own), RoundaboutFiles.Read(khcs) })
+            {
+                var result = RoundaboutAnalysis.Calculate(snapshot);
+                Check(result.Volume == 311 && Math.Abs(result.Delay - 4.266171079311161) < 1e-10 && result.Los == "A",
+                    "유턴 포함 합성 교차로의 beta.49 계산값");
+                Check(input.Approaches.Zip(snapshot.Approaches).All(pair =>
+                    pair.First.Lanes![0].UTurn == pair.Second.Lanes![0].UTurn &&
+                    pair.First.Lanes[0].Destinations.SequenceEqual(pair.Second.Lanes[0].Destinations)),
+                    "유턴 포함 합성 차로의 두 형식 저장 왕복");
+            }
+        }
+        finally { scratch.Delete(true); }
+        Console.WriteLine("회전교차로 유턴 포함 합성 파일 · .khcm26 및 .khcs · 311대/시 · 4.2661710793초/대 A");
+    }
+
+    private static void VerifyDisabledBypass()
+    {
+        var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-disabled-bypass-");
+        try
+        {
+            var path = Path.Combine(scratch.FullName, "roundabout.khcm26");
+            for (var example = 1; example <= 2; example++)
+            {
+                var input = RoundaboutExamples.Load(example);
+                var approaches = input.Approaches.ToArray();
+                var index = Array.FindIndex(approaches, road => road.Bypass != RoundaboutBypass.None);
+                var original = approaches[index];
+                approaches[index] = original with { Bypass = RoundaboutBypass.None };
+                RoundaboutFiles.Write(path, input with { Approaches = approaches });
+                var restored = RoundaboutFiles.Read(path);
+                Check(restored.Approaches[index].Movements.SequenceEqual(original.Movements), "꺼진 우회로 교통량 자체 파일 보존");
+
+                var bypass = original.Movements.Single(move => move.Bypass);
+                var regular = original.Movements.Single(move => !move.Bypass && move.Destination == bypass.Destination);
+                approaches[index] = approaches[index] with
+                {
+                    Movements = original.Movements.Where(move => !move.Bypass).Select(move => move == regular
+                        ? new RoundaboutMovement(move.Destination, move.Passenger + bypass.Passenger, move.Heavy + bypass.Heavy)
+                        : move).ToArray(),
+                };
+                var manual = input with { Approaches = approaches };
+                var off = RoundaboutAnalysis.Calculate(restored);
+                var baseline = RoundaboutAnalysis.Calculate(manual);
+                Check(off.Volume == baseline.Volume && off.Delay == baseline.Delay && off.Los == baseline.Los &&
+                    off.MaximumSaturation == baseline.MaximumSaturation && off.Approaches[index].Bypass is null &&
+                    off.Approaches.Zip(baseline.Approaches).All(pair => pair.First.Conflict == pair.Second.Conflict &&
+                        pair.First.Lanes.SequenceEqual(pair.Second.Lanes)) &&
+                    off.CalculationNotices.Any(notice => notice.Detail.Contains("회전부 우회전 교통량에 합산했습니다", StringComparison.Ordinal)),
+                    "꺼진 우회로의 승용차·중차량 합산 결과가 수동 합산 입력과 일치");
+
+                var noRegular = restored.Approaches.ToArray();
+                noRegular[index] = noRegular[index] with { Movements = original.Movements.Where(move => move != regular).ToArray() };
+                var added = noRegular[index].AnalysisMovements().Single(move => move.Destination == bypass.Destination);
+                Check(added == bypass with { Bypass = false }, "같은 진출로의 일반 이동이 없으면 회전부 이동으로 추가");
+
+                noRegular[bypass.Destination] = noRegular[bypass.Destination] with { Operation = RoundaboutApproachOperation.EntryOnly };
+                var restricted = RoundaboutAnalysis.Calculate(restored with { Approaches = noRegular });
+                Check(restricted.CalculationNotices.Any(notice => notice.Summary == "진입·진출 전용 이동 제외") &&
+                    restricted.Volume < off.Volume, "회전부 합산 뒤에 진입·진출 전용 이동을 제외");
+
+                CheckBlocked(() => RoundaboutAnalysis.CalculateBetaComparison(restored),
+                    $"우회로가 꺼진 접근로 {index + 1}에 우회로 교통량이 있어 KHCS 베타 비교를 할 수 없습니다. 우회로 행을 지우거나 우회로를 켜세요.");
+                CheckBlocked(() => RoundaboutFiles.WriteOfficial(Path.ChangeExtension(path, ".khcs"), restored),
+                    $"우회로가 꺼진 접근로 {index + 1}에 우회로 교통량이 있어 KHCS 변환을 할 수 없습니다. 우회로 행을 지우거나 우회로를 켜세요.");
+
+                var reenabled = restored.Approaches.ToArray();
+                reenabled[index] = reenabled[index] with { Bypass = original.Bypass };
+                var on = RoundaboutAnalysis.Calculate(restored with { Approaches = reenabled });
+                var expectedOn = RoundaboutAnalysis.Calculate(input);
+                Check(on.Volume == off.Volume && on.Volume == expectedOn.Volume && on.Delay == expectedOn.Delay &&
+                    on.Approaches[index].Bypass == expectedOn.Approaches[index].Bypass,
+                    "우회로를 다시 켜면 저장한 우회로 교통량이 원래와 동일하게 반영");
+                Console.WriteLine($"제11장 예제 {example} · 합산 {off.Volume:R}대/시, {off.Delay:F8}초/대 {off.Los} · 복원 {on.Delay:F8}초/대 {on.Los}");
+            }
+        }
+        finally { scratch.Delete(true); }
+        Console.WriteLine("제11장 양보형·비양보형 우회로 끄기·저장·다시 켜기 검증 통과");
+
+        static void CheckBlocked(Action action, string expected)
+        {
+            try { action(); }
+            catch (InvalidDataException error)
+            {
+                Check(error.Message == expected, "KHCS 변환·베타 비교 중단 사유와 해결 방법");
+                return;
+            }
+            throw new InvalidOperationException("꺼진 우회로의 교통량이 있는데 KHCS 기능을 실행했습니다.");
+        }
+    }
+
+    // RB-11 (slowly damped alternation, stopped at 60 passes) and RB-19 (period-two alternation) from the KHCS 24
+    // comparison (synthetic inputs). The lane-entry iteration must return a consistent state: the fixed point, the same
+    // for any damping weight or starting share in the independent review of 2026-12-05.
+    private static void VerifyConvergence(string folder)
+    {
+        foreach (var (name, delay, wholePass, residualPass) in new[] { ("RB-11", 222.1516, 12, 28), ("RB-19", 354.2357, 17, 31) })
+        {
+            var result = RoundaboutAnalysis.Calculate(RoundaboutFiles.Read(Path.Combine(folder, name + ".khcm26")));
+            Check(result.Converged && result.EntryResidual <= RoundaboutAnalysis.EntryResidualTolerance &&
+                result.Iterations <= 40, $"{name} 차로별 진입 반복 수렴 · {result.Iterations}회 · 잔차 {result.EntryResidual:R}");
+            Check(Math.Abs(result.Delay - delay) <= .005 && result.Los == "F" && RoundaboutAnalysis.LosText(result) == "F",
+                $"{name} 고정점 평균제어지체 · 자체판 {result.Delay:R}, 기준 {delay}");
+            Check(result.HandbookWholeCapacityPass == wholePass && result.Iterations == residualPass,
+                $"{name} 편람 일의 자리 일치 {result.HandbookWholeCapacityPass}회 · 잔차 종료 {result.Iterations}회");
+            Check(!result.Notices.Any(notice => notice.Contains("수렴하지", StringComparison.Ordinal)), $"{name} 미수렴 안내 없음");
+        }
+        var input = RoundaboutFiles.Read(Path.Combine(folder, "RB-19.khcm26"));
+        var beta = RoundaboutAnalysis.CalculateBetaComparison(input);
+        var ap4 = beta.Approaches[3];
+        Check(beta.Iterations == 60 && !beta.Converged && beta.Los == "F" &&
+            Math.Abs(beta.Delay - 1313.34) <= .01 &&
+            Math.Abs(ap4.Lanes[0].Capacity - 122.60) <= .01 &&
+            Math.Abs(ap4.Lanes[1].Capacity - 225.21) <= .01,
+            $"RB-19 베타 비교 상한 · {beta.Iterations}회 · 지체 {beta.Delay:R} · AP4 용량 {ap4.Lanes[0].Capacity:R}/{ap4.Lanes[1].Capacity:R}");
+        VerifyLaneWidthNotice(input);
+        var first = RoundaboutAnalysis.Calculate(input, maximumPasses: 1);
+        var limited = RoundaboutAnalysis.Calculate(input, maximumPasses: 2);
+        var lanes = limited.Approaches.SelectMany(approach => approach.Lanes);
+        var expectedResidual = first.Approaches.SelectMany(approach => approach.Lanes)
+            .Zip(lanes, (before, current) => Math.Abs(
+                Math.Min(before.Demand, before.Capacity) - Math.Min(current.Demand, current.Capacity)))
+            .Max();
+        Check(!first.Converged && first.Iterations == 1 &&
+            first.Approaches.All(approach => approach.Conflict == approach.InitialConflict),
+            "RB-19 첫 회에서 상한에 도달하면 제한 전의 평가 상태를 반환");
+        Check(!limited.Converged && limited.Iterations == 2 && RoundaboutAnalysis.LosText(limited).EndsWith("(미수렴)") &&
+            expectedResidual > RoundaboutAnalysis.EntryResidualTolerance &&
+            Math.Abs(limited.EntryResidual - expectedResidual) <= 1e-9,
+            $"RB-19 상한 도달 시 반환 상태의 잔차 표시 · 실제 {limited.EntryResidual:R} · 기대 {expectedResidual:R}");
+        Console.WriteLine("제11장 차로별 진입 반복 고정점 · RB-11 222.15 F · RB-19 354.24 F · 상한 도달 잔차 확인");
+    }
+
+    private static void VerifyLaneWidthNotice(RoundaboutInput input)
+    {
+        var approaches = input.Approaches.ToArray();
+        var lanes = (approaches[0].Lanes ?? RoundaboutFiles.DefaultLanes(0, approaches.Length, approaches[0])).ToArray();
+        lanes[0] = lanes[0] with { Width = 3.25 };
+        lanes[1] = lanes[1] with { Width = 3.55 };
+        approaches[0] = approaches[0] with { Lanes = lanes };
+        var fractional = input with { Approaches = approaches };
+
+        var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-width-");
+        try
+        {
+            var project = Path.Combine(scratch.FullName, "width.khcm26");
+            var exchange = Path.Combine(scratch.FullName, "width.khcs");
+            RoundaboutFiles.Write(project, fractional);
+            var saved = RoundaboutFiles.Read(project);
+            RoundaboutFiles.WriteOfficial(exchange, saved);
+            var converted = RoundaboutFiles.Read(exchange);
+            foreach (var value in new[] { saved, converted })
+            {
+                var notice = RoundaboutFiles.KhcsLaneWidthNotice(value);
+                Check(value.Approaches[0].Lanes!.Select(lane => lane.Width).SequenceEqual([3.25, 3.55]) &&
+                    notice?.Contains("AP1 1차로  3.25 → 3.30 m", StringComparison.Ordinal) == true &&
+                    notice.Contains("AP1 2차로  3.55 → 3.60 m", StringComparison.Ordinal),
+                    "KHCS 차로폭 교환 경고와 두 형식의 저장 정밀도 보존");
+            }
+            Check(RoundaboutFiles.KhcsLaneWidthNotice(input) is null, "소수 첫째 자리 차로폭의 경우 변환 경고 없음");
+        }
+        finally { scratch.Delete(true); }
     }
 
     private static void VerifyBetaCorpus(string folder, int expectedCases, string? betaSavedFolder = null)

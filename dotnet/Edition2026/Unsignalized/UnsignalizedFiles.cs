@@ -69,13 +69,21 @@ public static class UnsignalizedFiles
         }
     }
 
-    public static void WriteOfficial(string path, UnsignalizedInput input, bool omitRightmostThrough = false)
+    public static void CheckKhcsLaneCounts(UnsignalizedInput input)
+    {
+        var active = input.Approaches.Where((_, index) => (Approach)index != input.Missing);
+        if (active.Any(approach => approach.CustomLaneMarkings is not null))
+            throw new InvalidDataException("KHCS 형식에 사용자 지정 노면표시를 저장할 수 없습니다. KHCA 프로젝트(.khcm26)로 저장하세요.");
+        if (active.Any(approach => approach.AdditionalLanes > 0))
+            throw new InvalidDataException("KHCS 형식에 추가 차로를 저장할 수 없습니다. 추가한 차로가 있는 도면은 KHCA 프로젝트(.khcm26)로 저장하세요.");
+    }
+
+    public static void WriteOfficial(string path, UnsignalizedInput input)
     {
         if (!string.Equals(Path.GetExtension(path), ".khcs", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("KHCS 파일은 .khcs 확장자로 저장하세요.");
         input.Validate();
-        if (!omitRightmostThrough && input.Approaches.Any(approach => approach.RightmostThrough is not null))
-            throw new InvalidDataException("KHCS 파일에는 오른쪽 차로 직진 관측값을 저장할 수 없습니다. 관측값은 .khcm26 프로젝트에 저장하세요.");
+        CheckKhcsLaneCounts(input);
         var geometry = input.KhcsGeometry ?? new UnsignalizedKhcsGeometry();
         string[] strings = [input.Name, geometry.MajorWidth, geometry.MajorShoulder, geometry.MajorSpeed,
             geometry.MinorWidth, geometry.MinorShoulder, geometry.MinorSpeed];
@@ -93,8 +101,8 @@ public static class UnsignalizedFiles
         };
         for (var index = 0; index < input.Approaches.Length; index++)
         {
-            var row = input.Approaches[index];
             var approach = (Approach)index;
+            var row = approach == input.Missing ? ApproachInput.Empty : input.Approaches[index];
             Traffic ActiveVolume(Turn turn) => input.Exists(approach, turn) ? row.For(turn) : ApproachInput.Empty.For(turn);
             var left = ActiveVolume(Turn.Left);
             var through = ActiveVolume(Turn.Through);
@@ -106,10 +114,20 @@ public static class UnsignalizedFiles
         FacilityProject.WriteOfficial(path, lines);
     }
 
+    public static bool IsUnsignalized(string path)
+    {
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, "unsignalized");
+        if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
+        using var reader = File.OpenText(path);
+        return IsOfficialHeader(reader.ReadLine());
+    }
+
+    private static bool IsOfficialHeader(string? header) => header?.Trim().ToUpperInvariant() is
+        "2026KHCS-UNSIGNAL|V1" or "2026KHCS-NONSIGNAL|V1" or "2026KHCS-NONCONTROLINTERSECTION|V1";
+
     private static UnsignalizedInput ReadOfficial(TextReader reader)
     {
-        var header = reader.ReadLine()?.Trim().ToUpperInvariant();
-        if (header is not ("2026KHCS-UNSIGNAL|V1" or "2026KHCS-NONSIGNAL|V1" or "2026KHCS-NONCONTROLINTERSECTION|V1"))
+        if (!IsOfficialHeader(reader.ReadLine()))
             throw new InvalidDataException("공식 2026KHCS 비신호교차로 v1 파일인지 확인하세요.");
 
         var entries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

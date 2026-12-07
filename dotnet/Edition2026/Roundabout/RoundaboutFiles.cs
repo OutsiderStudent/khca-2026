@@ -110,6 +110,27 @@ public static class RoundaboutFiles
         return null;
     }
 
+    public static string? KhcsLaneWidthNotice(RoundaboutInput input)
+    {
+        var changes = new List<string>();
+        for (var approach = 0; approach < input.Approaches.Count; approach++)
+        {
+            var lanes = input.Approaches[approach].Lanes;
+            if (lanes is null) continue;
+            for (var lane = 0; lane < lanes.Count; lane++)
+            {
+                var width = lanes[lane].Width;
+                if (!double.IsFinite(width) || width <= 0) continue;
+                var rounded = Math.Round(width, 1, MidpointRounding.AwayFromZero);
+                if (rounded != width)
+                    changes.Add(FormattableString.Invariant($"AP{approach + 1} {lane + 1}차로  {width:R} → {rounded:0.00} m"));
+            }
+        }
+        return changes.Count == 0 ? null :
+            "KHCS에서 다시 저장하면 다음 차로폭이 소수 첫째 자리로 바뀔 수 있습니다. " +
+            "기존 정밀도는 KHCA(.khcm26) 파일에 보존할 수 있습니다.\n" + string.Join("\n", changes);
+    }
+
     public static IReadOnlyList<RoundaboutLane> DefaultLanes(int index, int count, RoundaboutApproach approach)
     {
         if (approach.EntryLanes is < 1 or > 2 || count is < 3 or > 6)
@@ -123,10 +144,23 @@ public static class RoundaboutFiles
             }).ToArray())).ToArray();
     }
 
+    public static string? KhcsDisabledBypassNotice(RoundaboutInput input, string action, Func<int, string>? approachLabel = null)
+    {
+        var approaches = input.Approaches.Select((road, i) => (Road: road, Number: i + 1))
+            .Where(item => item.Road.Bypass == RoundaboutBypass.None && item.Road.Movements.Any(move => move.Bypass))
+            .Select(item => item.Number).ToArray();
+        var labels = approachLabel is null ? $"접근로 {string.Join(", ", approaches)}"
+            : string.Join(", ", approaches.Select(number => approachLabel(number - 1)));
+        return approaches.Length == 0 ? null : $"우회로가 꺼진 {labels}에 우회로 교통량이 있어 " +
+            $"KHCS {action} 할 수 없습니다. 우회로 행을 지우거나 우회로를 켜세요.";
+    }
+
     public static void WriteOfficial(string path, RoundaboutInput input)
     {
         if (!string.Equals(Path.GetExtension(path), ".khcs", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("KHCS 파일은 .khcs 확장자로 저장하세요.");
+        if (KhcsDisabledBypassNotice(input, "변환을") is { } notice)
+            throw new InvalidDataException(notice);
         static string Format(FormattableString line) => line.ToString(CultureInfo.InvariantCulture);
         static string SingleLine(string value) => value.Contains('\r') || value.Contains('\n')
             ? throw new InvalidDataException("명칭을 한 줄로 입력하세요.") : value;

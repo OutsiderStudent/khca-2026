@@ -56,7 +56,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     }
 
     private readonly Panel content = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
-    private readonly Panel emptyPage = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
+    private readonly Panel emptyPage = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window, AutoScroll = true };
     // Open analyses per tool in tab order (user request 2026-12-01: several analyses of a tool as bottom tabs).
     private readonly Dictionary<Type, List<Form>> documents = new();
     private readonly Dictionary<Type, Func<Form>> factories = new();
@@ -80,11 +80,21 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     private readonly SplitContainer layout;
     private readonly ResultSidebar sidebar;
     private readonly AnalysisWindows owner;
-    private readonly FlowLayoutPanel recentPanel = new()
+    private readonly TableLayoutPanel recentPanel = new()
     {
-        FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true,
-        Anchor = AnchorStyles.None, Margin = new Padding(0, 18, 0, 0), Visible = false,
+        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
+        Margin = Padding.Empty, AccessibleName = "도구별 최근 분석 파일",
     };
+    private readonly Label recentEmpty = new()
+    {
+        Text = "최근에 열거나 저장한 분석 파일이 없습니다.", AutoSize = true, Anchor = AnchorStyles.None,
+    };
+    private readonly TableLayoutPanel startLayout = new()
+    {
+        Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 3,
+    };
+    private readonly List<TableLayoutPanel> recentGroups = [];
+    private int recentColumnCount;
     private readonly ToolTip workspaceTips = new();
     private TreeNode? hovered;
     private Font? navigationBold, navigationGroup;
@@ -104,7 +114,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
         ClientSize = new Size(Math.Min(1440, workArea.Width - 24), Math.Min(900, workArea.Height - 54));
-        MinimumSize = new Size(800, 600);
+        MinimumSize = new Size(1024, 680);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
 
@@ -193,7 +203,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             fileMenu, analysisMenu, resultMenu, helpMenu]);
         BuildHelpMenu();
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
-            item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || (item.Text ?? "").Contains("KHCS") && (item.Text ?? "").Contains("내보내기"));
+            item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || item.Text is Program.ConvertKhcsCommand or "KHCS 환산 조건 내보내기" or "KHCS 운영 입력 내보내기");
         fileMenu.DropDownOpening += (_, _) => AddRecentMenu();
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
@@ -254,26 +264,43 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             if (key is Form form && !form.IsDisposed) ShowAnalysis(form);
             else if (key is string file) owner.Start(file);
         };
-        var emptyHint = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
+        var inset = DesktopTheme.Px(this, 24);
+        var emptyHint = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Padding = new Padding(inset),
+            Margin = Padding.Empty,
+        };
         emptyHint.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        emptyHint.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        emptyHint.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        emptyHint.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        emptyHint.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        emptyHint.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         var startTitle = new Label { Text = "분석을 시작하세요", AutoSize = true, Anchor = AnchorStyles.None };
         DesktopTheme.StyleTitle(startTitle, 12);
-        emptyHint.Controls.Add(startTitle, 0, 1);
+        startTitle.Padding = new Padding(0, 8, 0, 5);
+        emptyHint.Controls.Add(startTitle);
         emptyHint.Controls.Add(new Label
         {
-            Text = "새 분석 (Ctrl+N)에서 분석 도구를 선택하거나 분석 파일을 여세요 (Ctrl+O).\n파일을 이 창에 끌어놓아도 됩니다.",
-            AutoSize = true, Anchor = AnchorStyles.None, TextAlign = ContentAlignment.TopCenter,
+            Text = "새 분석 (Ctrl+N) 또는 파일 열기 (Ctrl+O) · 파일을 이 창에 끌어놓아도 됩니다.",
+            AutoSize = true, Anchor = AnchorStyles.None, TextAlign = ContentAlignment.MiddleCenter,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
-        }, 0, 2);
-        emptyHint.Controls.Add(recentPanel, 0, 3);
+        });
+        var recentTitle = new Label
+        {
+            Text = "최근 분석 파일", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, inset, 0, 8),
+        };
+        DesktopTheme.StyleTitle(recentTitle, 11);
+        recentTitle.Padding = new Padding(0, 8, 0, 5);
+        emptyHint.Controls.Add(recentTitle);
+        recentEmpty.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText;
+        emptyHint.Controls.Add(recentEmpty);
+        emptyHint.Controls.Add(recentPanel);
+        recentPanel.SizeChanged += (_, _) => LayoutRecentColumns();
+        startLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        startLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        startLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        startLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        startLayout.Controls.Add(emptyHint, 0, 1);
+        emptyPage.Controls.Add(startLayout);
+        emptyPage.ClientSizeChanged += (_, _) => CenterStartContent();
         RecentFiles.Changed += OnRecentChanged;
         RefreshRecent();
-        emptyPage.Controls.Add(emptyHint);
         content.Controls.Add(emptyPage);
         toolsHost.Controls.Add(idleTools);
         statusHost.Controls.Add(idleStatus);
@@ -310,32 +337,75 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         else RefreshRecent();
     }
 
-    // The start page shows the five newest files; the File menu lists all of them.
     private void RefreshRecent()
     {
-        foreach (var old in recentPanel.Controls.Cast<Control>().ToArray())
-        {
-            recentPanel.Controls.Remove(old);
-            old.Dispose();
-        }
-        var files = RecentFiles.Items.Take(5).ToArray();
-        recentPanel.Visible = files.Length > 0;
-        if (files.Length == 0) return;
+        foreach (var group in recentGroups) group.Dispose();
+        recentGroups.Clear();
 
-        recentPanel.Controls.Add(new Label
+        var filesByTool = RecentFiles.Items.ToLookup(file => AnalysisWindows.FileToolName(file) ?? "");
+        var tools = navigation.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>());
+        foreach (var tool in tools)
+            AddRecentGroup(tool.Text, filesByTool[tool.Name], Glyphs.ForAnalysis(tool.Name));
+        AddRecentGroup("도구 미확인", filesByTool[""]);
+
+        recentEmpty.Visible = recentGroups.Count == 0;
+        recentPanel.Visible = recentGroups.Count > 0;
+        recentColumnCount = 0;
+        CenterStartContent();
+        LayoutRecentColumns();
+    }
+
+    private void CenterStartContent()
+    {
+        var viewport = emptyPage.ClientSize;
+        var width = DesktopTheme.Px(this, Math.Max(490, Math.Min(recentGroups.Count, 4) * 290 + 48));
+        var left = Math.Max(0, (viewport.Width - width) / 2);
+        var padding = new Padding(left, 0, left, 0);
+        if (startLayout.Padding != padding) startLayout.Padding = padding;
+        var minimum = new Size(0, viewport.Height);
+        if (startLayout.MinimumSize != minimum) startLayout.MinimumSize = minimum;
+    }
+
+    private void AddRecentGroup(string title, IEnumerable<string> files, string? glyph = null)
+    {
+        var paths = files.ToArray();
+        if (paths.Length == 0) return;
+
+        var group = new TableLayoutPanel
         {
-            Text = "최근 파일", AutoSize = true, Margin = new Padding(2, 0, 0, 4),
-            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
-        });
-        foreach (var file in files)
+            ColumnCount = 1, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty,
+            Padding = new Padding(DesktopTheme.Px(this, 12), 0, DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 12)),
+            AccessibleName = title,
+        };
+        group.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var heading = new Label
         {
+            Text = title, AutoEllipsis = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
+            Height = DesktopTheme.Px(this, 32), Margin = Padding.Empty, AccessibleName = title,
+            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText,
+        };
+        if (glyph is not null)
+        {
+            heading.Padding = new Padding(DesktopTheme.Px(this, 23), 0, 0, 0);
+            heading.Paint += (_, e) =>
+            {
+                var size = DesktopTheme.Px(heading, 16);
+                Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (heading.Height - size) / 2f, size, size), heading.ForeColor);
+            };
+        }
+        group.Controls.Add(heading);
+
+        for (var i = 0; i < paths.Length; i++)
+        {
+            var file = paths[i];
             var folder = Path.GetFileName(Path.GetDirectoryName(file));
             var button = new Button
             {
                 Text = string.IsNullOrEmpty(folder) ? Path.GetFileName(file) : $"{Path.GetFileName(file)}  ·  {folder}",
                 AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
-                Size = new Size(DesktopTheme.Px(this, 420), DesktopTheme.Px(this, 32)),
-                Margin = new Padding(0, 0, 0, 2), AccessibleName = $"최근 파일 {Path.GetFileName(file)}",
+                Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 32), Width = 1,
+                Margin = new Padding(0, 0, 0, 2), TabIndex = i,
+                AccessibleName = $"최근 파일 {Path.GetFileName(file)}",
             };
             if (DesktopTheme.CustomColors)
             {
@@ -343,14 +413,48 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
                 button.FlatAppearance.BorderSize = 0;
                 button.FlatAppearance.MouseOverBackColor = DesktopTheme.Hover;
                 button.FlatAppearance.MouseDownBackColor = DesktopTheme.AccentTint;
-                button.BackColor = DesktopTheme.Background;
+                button.BackColor = DesktopTheme.Surface;
                 button.ForeColor = DesktopTheme.Text;
-                button.Padding = new Padding(DesktopTheme.Px(this, 8), 0, DesktopTheme.Px(this, 8), 0);
             }
             workspaceTips.SetToolTip(button, file);
             button.Click += (_, _) => OpenRecent(file);
-            recentPanel.Controls.Add(button);
+            group.Controls.Add(button);
         }
+        group.Paint += (_, e) =>
+        {
+            var slot = recentGroups.IndexOf(group);
+            if (slot < 0 || recentColumnCount == 0 || slot + 1 >= recentGroups.Count ||
+                (slot + 1) % recentColumnCount == 0) return;
+            using var pen = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.ControlDark);
+            var x = group.ClientSize.Width - 1;
+            e.Graphics.DrawLine(pen, x, 2, x, group.ClientSize.Height - DesktopTheme.Px(this, 10));
+        };
+        recentGroups.Add(group);
+    }
+
+    private void LayoutRecentColumns()
+    {
+        var columns = Math.Clamp(recentPanel.ClientSize.Width / DesktopTheme.Px(this, 265), 1, 4);
+        if (recentGroups.Count == 0 || columns == recentColumnCount) return;
+        recentColumnCount = columns;
+        recentPanel.SuspendLayout();
+        recentPanel.Controls.Clear();
+        recentPanel.ColumnCount = columns;
+        recentPanel.RowCount = (recentGroups.Count + columns - 1) / columns;
+        recentPanel.ColumnStyles.Clear();
+        recentPanel.RowStyles.Clear();
+        for (var column = 0; column < columns; column++)
+            recentPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
+        for (var row = 0; row < recentPanel.RowCount; row++)
+            recentPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (var index = 0; index < recentGroups.Count; index++)
+        {
+            var group = recentGroups[index];
+            group.TabIndex = index;
+            recentPanel.Controls.Add(group, index % columns, index / columns);
+        }
+        recentPanel.ResumeLayout();
+        recentPanel.Invalidate();
     }
 
     private void AddRecentMenu()
@@ -486,6 +590,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     {
         var item = new ToolStripMenuItem(source.Text) { Enabled = source.Enabled, Font = source.Owner?.Font ?? source.Font,
             ShortcutKeyDisplayString = ShortcutHint(source.Text) };
+        if (source is ToolStripMenuItem option) item.CheckState = option.CheckState;
         if (DesktopTheme.CustomColors && Glyphs.ForCommand(source.Text) is { } glyph)
             item.Image = Glyphs.Bitmap(glyph, (source.Owner?.DeviceDpi ?? 96) * 16 / 96, DesktopTheme.Muted);
         if (source is ToolStripDropDownItem { HasDropDownItems: true } dropDown)
@@ -685,8 +790,29 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     internal ToolStripItem? SnapshotCommand(string text) => FindCommand(text);
     internal ToolStrip? SnapshotToolbar() => ActiveAnalysis is { } active ? chrome[active].Toolbar : idleTools;
 
-    private static TreeNode Item<T>(string title, Action select) where T : Form =>
-        new(title) { Name = typeof(T).Name, Tag = select, ToolTipText = title };
+    private const string ValidationSuffix = "(검증 전)";
+
+    private sealed class ToolNode(string title, bool verified) : TreeNode(verified ? title : title + ValidationSuffix)
+    {
+        internal string Title { get; } = title;
+        internal bool Verified { get; } = verified;
+    }
+
+    private static TreeNode Item<T>(string title, Action select) where T : Form
+    {
+        var tool = typeof(T);
+        var verified = tool == typeof(SignalWindow) || tool == typeof(UnsignalizedWindow) || tool == typeof(RoundaboutWindow);
+        var node = new ToolNode(title, verified) { Name = tool.Name, Tag = select };
+        node.ToolTipText = node.Text;
+        return node;
+    }
+
+    internal void ShowValidationNotice(Type tool)
+    {
+        if (navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault() is not ToolNode { Verified: false } node) return;
+        AppMessage.Show(this, "이 분석 도구는 아직 완성 및 검증이 끝나지 않았습니다. 결과는 기능 확인에만 사용해 주세요.",
+            node.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
 
     private void AddGroup(string title, params TreeNode[] items)
     {
@@ -750,6 +876,18 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             flags = (flags & ~TextFormatFlags.VerticalCenter) | TextFormatFlags.Bottom;
         }
         var font = group ? navigationGroup : selected ? navigationBold : null;
+        if (!compactNavigation && !group && text.EndsWith(ValidationSuffix, StringComparison.Ordinal))
+        {
+            var innerFont = navigationGroup ?? navigation.Font;
+            var suffixWidth = TextRenderer.MeasureText(e.Graphics, ValidationSuffix, innerFont).Width;
+            if (textBounds.Width > suffixWidth)
+            {
+                var suffixBounds = new Rectangle(textBounds.Right - suffixWidth, textBounds.Y, suffixWidth, textBounds.Height);
+                TextRenderer.DrawText(e.Graphics, ValidationSuffix, innerFont, suffixBounds, DesktopTheme.Muted, flags);
+                textBounds.Width -= suffixWidth;
+                text = text[..^ValidationSuffix.Length];
+            }
+        }
         TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
             group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text, flags);
         if (!group && navigation.Focused && navigation.KeyboardCues && node == navigation.SelectedNode)
@@ -828,6 +966,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             return;
         }
         if (!factories.TryGetValue(currentTool, out var create)) return;
+        ShowValidationNotice(currentTool);
         var analysis = create();
         Adopt(analysis);
         ShowAnalysis(analysis);
@@ -915,8 +1054,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         UpdateSidebar();
     }
 
-    private string ToolTitle(Type tool) =>
-        navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault()?.Text ?? Program.ProductName;
+    internal string ToolTitle(Type tool) =>
+        navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault() is ToolNode node
+            ? node.Title : Program.ProductName;
 
     // Replaces a window's own command with one handled here (the window's button stays, hidden).
     private static void Redirect(ToolStrip toolbar, string text, Action action)
@@ -1039,20 +1179,24 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Available && (item.Text ?? "").Contains("분석지")) ??
         toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item.Available && (item.Text ?? "").Contains("CSV"));
 
-    // Tools without a sheet of their own get "분석지 내보내기" built from the window (GenericAnalysisSheet) in place of
-    // 결과 CSV; while the tool had a CSV button, the sheet follows its enabled state.
+    // Replace the legacy CSV action with a report built after running the tool's normal calculation.
+    internal const string GenericSheetBefore = "GenericSheetBefore";
+    internal const string KeepResultCsv = "KeepResultCsv";
+
     private void AddGenericSheet(Form analysis, ToolStrip toolbar)
     {
         if (toolbar.Items.Cast<ToolStripItem>().Any(item => (item.Text ?? "").Contains("분석지"))) return;
         var csv = toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item is ToolStripButton && (item.Text ?? "").Contains("CSV"));
-        var sheet = new ToolStripButton("분석지 내보내기") { ToolTipText = "분석지 내보내기 (Excel·PDF)" };
+        var run = FindAnalysisCommand(toolbar);
+        var sheet = new ToolStripButton("분석지 내보내기") { ToolTipText = "현재 입력을 분석하고 분석지를 저장합니다 (Excel·PDF)." };
+        sheet.Enabled = run?.Enabled == true;
+        if (csv?.Name == KeepResultCsv) sheet.Overflow = ToolStripItemOverflow.Never;
+        if (run is not null) run.EnabledChanged += (_, _) => sheet.Enabled = run.Enabled;
         sheet.Click += (_, _) =>
         {
             try
             {
-                var built = analysis is IAnalysisSheetSource source
-                    ? source.BuildAnalysisSheet()
-                    : GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
+                if (AnalyzeForExport(analysis) is not { } built) return;
                 if (AnalysisSheetExport.Save(this, built, TabTitle(analysis)) is { } written && chrome[analysis].Status is { } status &&
                     status.Items.Count > 0)
                     status.Items[0].Text = $"분석지 저장 완료 · {Path.GetFileName(written)}";
@@ -1065,11 +1209,32 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         if (csv is not null)
         {
             toolbar.Items.Insert(toolbar.Items.IndexOf(csv), sheet);
-            sheet.Enabled = csv.Enabled;
-            csv.EnabledChanged += (_, _) => sheet.Enabled = csv.Enabled;
-            csv.Available = false;
+            if (csv.Name != KeepResultCsv) csv.Available = false;
         }
+        else if (toolbar.Items.IndexOfKey(GenericSheetBefore) is var position && position >= 0)
+            toolbar.Items.Insert(position, sheet);
         else toolbar.Items.Add(sheet);
+    }
+
+    private static ToolStripItem? FindAnalysisCommand(ToolStrip toolbar) => toolbar.Items.Cast<ToolStripItem>()
+        .FirstOrDefault(item => item.Available && item.Text == "분석 실행");
+
+    internal AnalysisSheet? AnalyzeForExport(Form analysis)
+    {
+        if (chrome[analysis].Toolbar is not { } toolbar || FindAnalysisCommand(toolbar) is not { Enabled: true } run)
+            return null;
+
+        var version = AnalysisPresentation.Get(analysis)?.ResultVersion ?? 0;
+        if (!AppMessage.RunForAnalysisSheet(analysis, () =>
+            {
+                run.PerformClick();
+                return AnalysisPresentation.Get(analysis) is { Basis: not null } result && result.ResultVersion != version;
+            }))
+            return null;
+
+        return analysis is IAnalysisSheetSource source
+            ? source.BuildAnalysisSheet()
+            : GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
     }
 
     private void UpdateActiveSidebar(object? sender, EventArgs e) => UpdateSidebar();

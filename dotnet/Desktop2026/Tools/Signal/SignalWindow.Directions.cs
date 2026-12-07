@@ -12,16 +12,41 @@ internal sealed partial class SignalWindow
         [SignalDirection.Southbound, SignalDirection.Westbound, SignalDirection.Northbound, SignalDirection.Eastbound];
     private static readonly string[] VehicleRows = ["승용차", "버스", "화물차"];
     private static readonly string[] MovementColumns = ["유턴", "좌회전", "직진", "우회전"];
-    private const int RightVolumeMovement = 3;
+    private const string OpposingLanesLabel = "대향진출로 차로 수 (차로)";
 
     private readonly TabControl laneDirections = new() { Dock = DockStyle.Fill };
     private readonly TabControl trafficDirections = new() { Dock = DockStyle.Fill };
     private readonly TableLayoutPanel laneEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
     private readonly TableLayoutPanel trafficEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
-    private readonly DataGridView volumeMatrix = Grid();
+    private readonly TrafficVolumeGrid volumeMatrix = new();
     private LaneCountEditor? laneCountEditor;
     private readonly List<BoundField> boundFields = [];
     private bool syncingDirections, rebuildingDirectionTabs;
+
+    private sealed class OpposingLanesEditor : ComboBox
+    {
+        internal OpposingLanesEditor()
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList;
+            Items.Add("자동");
+            Items.AddRange(Enumerable.Range(1, 8).Select(count => (object)count.ToString()).ToArray());
+        }
+
+        internal string StoredValue => SelectedIndex > 0 ? (string)SelectedItem! : "";
+
+        internal void ShowValue(string value, int? estimated, int fallback)
+        {
+            var automatic = estimated is int count ? $"자동 ({count})" : $"자동 (기본 {fallback})";
+            if (!Equals(Items[0], automatic)) Items[0] = automatic;
+
+            // Imported files may contain a count outside the supported range. Keep it visible for correction.
+            const int extraIndex = 9;
+            if (Items.Count > extraIndex && !Equals(Items[extraIndex], value)) Items.RemoveAt(extraIndex);
+            var index = value.Length == 0 ? 0 : Items.IndexOf(value);
+            if (index < 0) index = Items.Add(value);
+            if (SelectedIndex != index) SelectedIndex = index;
+        }
+    }
 
     // A field of one approach, stored in a cell of one of the tables.
     private sealed record BoundField(Control Editor, ReferenceField Host, Func<SignalDirection, DataGridViewCell> Cell, bool LanePage, string Label,
@@ -62,14 +87,18 @@ internal sealed partial class SignalWindow
         var geometryFields = FieldFlow();
         Bind(geometryFields, "접근로 도로명", d => traffic[1, (int)d], lanePage: true);
         Bind(geometryFields, "접근 경사 (%)", d => traffic[7, (int)d], lanePage: true);
+        geometryFields.SetFlowBreak(geometryFields.Controls[^1], true);
         Bind(geometryFields, "대향진출로 곡선반경 (m)", d => traffic[8, (int)d], lanePage: true);
-        Bind(geometryFields, "대향진출로 차로 수 (차로)", d => traffic[9, (int)d], lanePage: true, always: true);
-        Bind(geometryFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true);
+        Bind(geometryFields, OpposingLanesLabel, d => traffic[9, (int)d], lanePage: true, always: true);
+        geometryFields.SetFlowBreak(geometryFields.Controls[^1], true);
+        var rightTurnFields = FieldPair(geometryFields);
+        Bind(rightTurnFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
+        Bind(rightTurnFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true);
+        var firstOptional = geometryFields.Controls.Count;
+        Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "우회전 부가차로 초기대기 (대)", d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
-        var islandFields = FieldPair(geometryFields);
-        Bind(islandFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
-        Bind(islandFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
+        Bind(geometryFields, AuxiliaryQueueLabel, d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
+        PackOptionalFieldRows(geometryFields, firstOptional);
         Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
@@ -82,7 +111,7 @@ internal sealed partial class SignalWindow
         Bind(crosswalkFields, "횡단보도 길이 (m)", d => rightTraffic[CrosswalkColumn, (int)d], lanePage: true, always: true);
         cardinalCrosswalkSwitch = hasCrosswalk;
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
-        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 차로 수가 공란이면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 우회전 도류화 표시는 평면도에 쓰입니다. " +
+        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 차로 수에서 자동을 선택하면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 우회전 도류화 표시는 평면도에 쓰입니다. " +
             "보행녹색은 특수 입력 ‘보행녹색 시작·지속시간’을 켜면 입력하고, 끄면 횡단보도 길이로 추정합니다. 시작은 1현시 시작부터의 경과 초입니다."));
         laneDirections.SelectedIndexChanged += (_, _) =>
         {
@@ -112,14 +141,15 @@ internal sealed partial class SignalWindow
         FitMatrix();
         volumeMatrix.CellValueChanged += (_, e) =>
         {
-            if (syncingDirections || e.RowIndex < 0 || TrafficTabDirection is not { } direction) return;
+            if (syncingDirections || e.RowIndex < 0 || e.ColumnIndex < 0 || TrafficTabDirection is not { } direction ||
+                volumeMatrix[e.ColumnIndex, e.RowIndex].ReadOnly) return;
             VolumeCell(direction, e.RowIndex, e.ColumnIndex).Value = volumeMatrix[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
         };
         trafficEditor.Controls.Add(new RoundedGroupBox
         {
             Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { volumeMatrix },
         });
-        var conditions = FieldFlow();
+        var conditions = TrafficConditionRow();
         Bind(conditions, "첨두시간계수 (PHF)", d => traffic[6, (int)d], lanePage: false);
         Bind(conditions, "녹색신호 도착률", d => traffic[11, (int)d], lanePage: false);
         Bind(conditions, "상류 포화도", d => traffic[10, (int)d], lanePage: false);
@@ -134,6 +164,8 @@ internal sealed partial class SignalWindow
         Bind(operation, "유턴 보행녹색 시작 (초)", d => uTurnTraffic[4, (int)d], lanePage: false);
         Bind(operation, "유턴 보행녹색 지속시간 (초)", d => uTurnTraffic[5, (int)d], lanePage: false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
+        cardinalPedestrianSource = WrappedNote("");
+        trafficEditor.Controls.Add(cardinalPedestrianSource);
         trafficEditor.Controls.Add(WrappedNote("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
             "보행녹색 시작은 1현시 시작부터의 경과 초입니다. 우회전 전용신호는 ‘현시 시간·이동’에서 우회전 녹색에 ‘우’를 지정하세요."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
@@ -165,23 +197,12 @@ internal sealed partial class SignalWindow
         var editorHost = new DirectionEditorHost(tabs) { Dock = DockStyle.Fill, Padding = new Padding(6), TabIndex = 1, Controls = { editor } };
         tabs.TabIndex = 0;
         tabs.Dock = DockStyle.Top;
-        tabs.Height = DesktopTheme.Px(tabs, 36);
         var view = new Panel { Dock = DockStyle.Fill, Controls = { editorHost, tabs } };
-        void FitHeader()
-        {
-            if (!tabs.IsHandleCreated) return;
-            var rowHeight = tabs.TabCount == 0 ? DesktopTheme.Px(tabs, 36) :
-                Math.Max(tabs.DisplayRectangle.Top, tabs.GetTabRect(0).Bottom);
-            if (rowHeight > 0 && tabs.Height != rowHeight) tabs.Height = rowHeight;
-            editorHost.Visible = tabs.TabCount > 0;
-        }
-        tabs.Resize += (_, _) => FitHeader();
-        tabs.VisibleChanged += (_, _) => FitHeader();
-        tabs.SelectedIndexChanged += (_, _) => FitHeader();
-        tabs.ControlAdded += (_, _) => FitHeader();
-        tabs.ControlRemoved += (_, _) => FitHeader();
-        tabs.HandleCreated += (_, _) => tabs.BeginInvoke(FitHeader);
-        tabs.DpiChangedAfterParent += (_, _) => FitHeader();
+        TabHeader.FitToContent(tabs);
+        void SetEditorVisibility() => editorHost.Visible = tabs.TabCount > 0;
+        tabs.ControlAdded += (_, _) => SetEditorVisibility();
+        tabs.ControlRemoved += (_, _) => SetEditorVisibility();
+        SetEditorVisibility();
         return view;
     }
 
@@ -216,6 +237,20 @@ internal sealed partial class SignalWindow
         return note;
     }
 
+    private static TableLayoutPanel TrafficConditionRow()
+    {
+        var row = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 3, RowCount = 1, GrowStyle = TableLayoutPanelGrowStyle.FixedSize,
+            Padding = new Padding(8, 6, 0, 0),
+        };
+        for (var column = 0; column < row.ColumnCount; column++)
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / row.ColumnCount));
+        row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        return row;
+    }
+
     // Fields wrap to the width; the height follows the wrapped rows (an auto-sized flow panel keeps one row).
     private static FlowLayoutPanel FieldFlow()
     {
@@ -235,21 +270,37 @@ internal sealed partial class SignalWindow
     private static TableLayoutPanel FieldPair(FlowLayoutPanel parent)
     {
         var columns = parent.Controls.OfType<ReferenceField>().Take(2).ToArray();
-        var pair = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        var pair = new TableLayoutPanel { ColumnCount = 3, RowCount = 2, Margin = Padding.Empty };
         pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute));
         pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute));
         pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        pair.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        pair.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var fitting = false;
         void Fit()
         {
-            var width = Math.Max(1, parent.ClientSize.Width - parent.Padding.Horizontal);
-            var first = columns[0].Width + columns[0].Margin.Horizontal;
-            var second = columns[1].Width + columns[1].Margin.Horizontal;
-            var scale = Math.Min(1f, (float)width / (first + second));
-            SetColumnWidth(0, (int)Math.Round(first * scale));
-            SetColumnWidth(1, (int)Math.Floor(second * scale));
-            var size = new Size(width, pair.GetPreferredSize(new Size(width, 0)).Height);
-            if (pair.Size != size) pair.Size = size;
+            if (fitting) return;
+            fitting = true;
+            try
+            {
+                var width = Math.Max(1, parent.ClientSize.Width - parent.Padding.Horizontal);
+                var first = columns[0].Width + columns[0].Margin.Horizontal;
+                var second = columns[1].Width + columns[1].Margin.Horizontal;
+                var stacked = width < first + second;
+                if (pair.Controls.Count == 2)
+                {
+                    var position = new TableLayoutPanelCellPosition(stacked ? 0 : 1, stacked ? 1 : 0);
+                    if (!pair.GetCellPosition(pair.Controls[1]).Equals(position))
+                        pair.SetCellPosition(pair.Controls[1], position);
+                }
+                SetColumnWidth(0, Math.Min(width, first));
+                SetColumnWidth(1, stacked ? 0 : second);
+                var size = new Size(width, pair.GetPreferredSize(new Size(width, 0)).Height);
+                if (pair.Size != size) pair.Size = size;
+            }
+            finally { fitting = false; }
         }
+
         void SetColumnWidth(int index, int width)
         {
             if (pair.ColumnStyles[index].Width != width) pair.ColumnStyles[index].Width = width;
@@ -262,11 +313,28 @@ internal sealed partial class SignalWindow
         return pair;
     }
 
+    private static void PackOptionalFieldRows(FlowLayoutPanel parent, int start)
+    {
+        var fields = parent.Controls.Cast<Control>().Skip(start).ToArray();
+        void Fit()
+        {
+            if (!parent.Visible) return;
+            var visible = fields.Where(field => field.Visible).ToArray();
+            for (var i = 0; i < visible.Length; i++)
+                parent.SetFlowBreak(visible[i], i % 2 == 1 || i == visible.Length - 1);
+        }
+        foreach (var field in fields) field.VisibleChanged += (_, _) => Fit();
+        parent.VisibleChanged += (_, _) => Fit();
+        Fit();
+    }
+
     private void Bind(Control parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
         Func<SignalDirection, DataGridViewCell>? mirror = null, bool always = false, bool toggle = false)
     {
         var sample = cell(SignalDirection.Northbound);
-        Control editor = toggle ? new ToggleSwitch { Text = "사용", AutoSize = true } :
+        Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() :
+            label == "우회전 운영" ? new RightOperationCombo(RedRight) { DropDownStyle = ComboBoxStyle.DropDownList } :
+            toggle ? new ToggleSwitch { Text = "사용", AutoSize = true } :
             sample is DataGridViewComboBoxCell ? new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList } : new TextBox();
         var host = new ReferenceField(label, editor, boundFields.Count)
         {
@@ -281,10 +349,12 @@ internal sealed partial class SignalWindow
             var direction = lanePage ? LaneTabDirection : TrafficTabDirection;
             if (syncingDirections || direction is not { } current) return;
             var target = cell(current);
-            if (target.ReadOnly) return;
+            if (target.ReadOnly ||
+                editor is RightOperationCombo right && right.RejectUnavailableSelection(target.Value?.ToString() ?? "")) return;
             var value = editor switch
             {
                 ToggleSwitch check => check.Checked ? Channelized : NotChannelized,
+                OpposingLanesEditor opposing => opposing.StoredValue,
                 ComboBox combo => combo.SelectedItem?.ToString() ?? "",
                 _ => editor.Text.Trim(),
             };
@@ -392,26 +462,24 @@ internal sealed partial class SignalWindow
         syncingDirections = true;
         try
         {
-            for (var vehicle = 0; vehicle < VehicleRows.Length; vehicle++)
-                for (var movement = 0; movement < MovementColumns.Length; movement++)
+            var available = Geometry().Keys.ToHashSet();
+            for (var movement = 0; movement < MovementColumns.Length; movement++)
+            {
+                var restricted = CardinalVolumeRestriction(direction, movement, available);
+                volumeMatrix.Columns[movement].HeaderCell.ToolTipText = restricted ?? "";
+                for (var vehicle = 0; vehicle < VehicleRows.Length; vehicle++)
                 {
                     var source = VolumeCell(direction, vehicle, movement);
-                    var target = volumeMatrix[movement, vehicle];
-                    var available = !source.ReadOnly && (movement == RightVolumeMovement || source.OwningRow?.Visible != false);
-                    var text = available ? source.Value?.ToString() ?? "" : "";
-                    if ((target.Value?.ToString() ?? "") != text) target.Value = text;
-                    target.ReadOnly = !available;
-                    target.Style.BackColor = available ? SystemColors.Window : SystemColors.Control;
+                    volumeMatrix.ShowVolume(movement, vehicle, source.Value?.ToString(), restricted);
                 }
-            // Columns of movements this approach does not have stay out of the way.
-            var markings = Geometry().GetValueOrDefault(direction) ?? [];
-            volumeMatrix.Columns[0].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.UTurn));
-            // 좌·직·우 always (user request 2026-12-01: volumes can be entered before the lanes); 유턴 with a 유 lane.
-            volumeMatrix.Columns[1].Visible = volumeMatrix.Columns[2].Visible = volumeMatrix.Columns[3].Visible = true;
+            }
+            volumeMatrix.ResetBlockedSelection();
         }
         finally { syncingDirections = false; }
         RefreshBoundFields(direction, lanePage: false);
     }
+
+    private Label? cardinalPedestrianSource, fivePedestrianSource;
 
     private void RefreshBoundFields(SignalDirection direction, bool lanePage)
     {
@@ -420,6 +488,7 @@ internal sealed partial class SignalWindow
         {
             var crossing = rightTraffic[CrosswalkColumn, (int)direction];
             var mode = Cell(crossing.OwningRow!, RightModeColumn);
+            if (!lanePage) ShowPedestrianTimingSource(cardinalPedestrianSource, crossing.OwningRow!, false);
             if (lanePage && cardinalCrosswalkSwitch is { } hasCrosswalk)
                 RefreshCrosswalk(hasCrosswalk, crossing);
             foreach (var field in boundFields.Where(field => field.LanePage == lanePage))
@@ -431,15 +500,26 @@ internal sealed partial class SignalWindow
                 if (field.Label.StartsWith("유턴 보행녹색", StringComparison.Ordinal))
                     shown &= crossing.Tag is not false;
                 if (field.Label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
-                if (lanePage && cell.OwningRow?.DataGridView == rightTraffic && cell.ColumnIndex == RightAuxiliaryQueueColumn)
+                if (lanePage && cell.OwningRow?.DataGridView == rightTraffic)
+                {
+                    if (cell.ColumnIndex == RightAuxiliaryWidthColumn) shown &= !cell.ReadOnly;
+                    if (cell.ColumnIndex == RightIslandColumn)
+                        shown &= !cell.ReadOnly && (ChannelizedForSketch(direction) || Cell(cell.OwningRow, RightIslandColumn).Length > 0);
+                    if (cell.ColumnIndex == RightAuxiliaryQueueColumn) shown &= ShowDetailedQueues && !cell.ReadOnly;
+                }
+                if (cell.OwningRow?.DataGridView == uTurnTraffic && cell.ColumnIndex is 4 or 5 or UTurnZoneColumn or UTurnAuxColumn)
                     shown &= !cell.ReadOnly;
                 field.Host.Visible = shown;
                 field.Editor.Enabled = !cell.ReadOnly && CanEditSignalField(field.Label, RightLength(direction, CrosswalkColumn));
                 var value = cell.Value?.ToString() ?? "";
                 if (field.Label == "횡단보도 길이 (m)") field.Editor.Enabled &= CrosswalkEnabled(cell);
                 if (field.Editor is ToggleSwitch check) check.Checked = value == Channelized;
+                else if (field.Editor is OpposingLanesEditor opposing)
+                    opposing.ShowValue(value, sketch.OppositeExitLaneCount(direction, includeOverride: false), 2);
                 else if (field.Editor is ComboBox combo && cell is DataGridViewComboBoxCell choices)
                 {
+                    if (combo is RightOperationCombo right)
+                        right.NoPedestrianSignal = NoPedestrianSignal(crossing, Cell(crossing.OwningRow!, 4));
                     var items = choices.Items.Cast<object>().Select(item => item.ToString() ?? "").ToArray();
                     if (!combo.Items.Cast<object>().Select(item => item.ToString() ?? "").SequenceEqual(items))
                     {
@@ -458,7 +538,6 @@ internal sealed partial class SignalWindow
                             PhaseTurn(row, 5 + (int)direction).HasFlag(SignalTurn.Right) && TryTime(row, 1, out var seconds) ? seconds : 0);
                         box.PlaceholderText = $"현시 {F(green)}";
                     }
-                    if (field.Label == "대향진출로 차로 수 (차로)") ShowAutomaticOpposingLanes(box, sketch, direction, 2);
                     if (field.Label == "우회전 부가차로 길이 (m)" && cell.ColumnIndex == 5)
                         box.PlaceholderText = RightLength(direction, DecelerationDrawingColumn) is > 0 and var legacy
                             ? $"{F(legacy)} (도면값)" : "";

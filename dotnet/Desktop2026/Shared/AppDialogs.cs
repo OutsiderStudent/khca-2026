@@ -71,11 +71,12 @@ internal class ThemedDialog : Form
         header.Controls.Add(close);
         header.Paint += (_, e) =>
         {
-            if (Icon is null) return;
+            if (Program.AppIcon is not { } appIcon) return;
             var size = DesktopTheme.Px(this, 18);
+            var bounds = new Rectangle(DesktopTheme.Px(this, 16), (header.Height - size) / 2, size, size);
+            using var image = appIcon.ToBitmap();
             e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-            using var small = new Icon(Icon, size, size);
-            e.Graphics.DrawIcon(small, new Rectangle(DesktopTheme.Px(this, 16), (header.Height - size) / 2, size, size));
+            e.Graphics.DrawImage(image, bounds, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel);
         };
         foreach (var part in new Control[] { header, title })
             part.MouseDown += (_, e) =>
@@ -209,6 +210,40 @@ internal static class AppMessage
 {
     internal static Func<string, MessageBoxButtons, DialogResult>? Automatic { get; set; }
 
+    internal const string AnalysisSheetFailure = "분석에 실패해 분석지를 내보내지 않았습니다.";
+
+    [ThreadStatic]
+    private static (Form Owner, Action<string, string?, MessageBoxIcon, MessageBoxDefaultButton> Capture)? analysisWarning;
+
+    internal static bool RunForAnalysisSheet(Form owner, Func<bool> analyze)
+    {
+        var previous = analysisWarning;
+        var messages = new List<(string Text, string? Caption, MessageBoxIcon Icon, MessageBoxDefaultButton DefaultButton)>();
+        bool succeeded;
+        analysisWarning = (owner, (text, caption, icon, button) => messages.Add((text, caption, icon, button)));
+        try { succeeded = analyze(); }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or
+            ArgumentException or System.Text.Json.JsonException)
+        {
+            messages.Add((error.Message, null, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1));
+            succeeded = false;
+        }
+        finally { analysisWarning = previous; }
+
+        if (succeeded)
+        {
+            foreach (var message in messages)
+                Show(owner, message.Text, message.Caption, MessageBoxButtons.OK, message.Icon, message.DefaultButton);
+        }
+        else
+        {
+            var details = string.Join("\n", messages.Select(message => message.Text).Where(text => !string.IsNullOrWhiteSpace(text)).Distinct());
+            var text = details.Length == 0 ? AnalysisSheetFailure : AnalysisSheetFailure + "\n\n" + details;
+            Show(owner, text, "분석지 내보내기 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        return succeeded;
+    }
+
     internal static DialogResult Show(string text, string? caption = null, MessageBoxButtons buttons = MessageBoxButtons.OK,
         MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1) =>
         Show(null, text, caption, buttons, icon, defaultButton);
@@ -216,6 +251,13 @@ internal static class AppMessage
     internal static DialogResult Show(IWin32Window? owner, string text, string? caption = null, MessageBoxButtons buttons = MessageBoxButtons.OK,
         MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
     {
+        if (analysisWarning is { } warning && ReferenceEquals(owner, warning.Owner) && buttons == MessageBoxButtons.OK &&
+            icon is MessageBoxIcon.Warning or MessageBoxIcon.Error)
+        {
+            warning.Capture(text, caption, icon, defaultButton);
+            return DialogResult.OK;
+        }
+
         // Screen-check mode answers without showing the window (as closing a Windows message box would).
         if (Automatic is { } answer) return answer(text, buttons);
         if (!DesktopTheme.CustomColors)
@@ -226,21 +268,47 @@ internal static class AppMessage
         return parent is null ? dialog.ShowDialog() : dialog.ShowDialog(parent);
     }
 
+    internal static DialogResult ChooseYesNoCancel(IWin32Window owner, string text, string caption, string yes, string no)
+    {
+        if (Automatic is { } answer) return answer(text, MessageBoxButtons.YesNoCancel);
+        using var dialog = new MessageDialog(text, caption, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button1, yes, no);
+        return dialog.ShowDialog(owner);
+    }
+
+    internal static bool ShowWarningWithAction(Form owner, string text, string caption, string action)
+    {
+        if (analysisWarning is { } warning && ReferenceEquals(owner, warning.Owner))
+        {
+            warning.Capture(text, caption, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1);
+            return false;
+        }
+        if (Automatic is { } answer) return answer(text, MessageBoxButtons.OKCancel) == DialogResult.OK;
+        using var dialog = new MessageDialog(text, caption, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button1, action, "닫기");
+        SystemSounds.Exclamation.Play();
+        return dialog.ShowDialog(owner) == DialogResult.OK;
+    }
+
     internal sealed class MessageDialog : ThemedDialog
     {
         private readonly MessageBoxIcon icon;
+        private readonly bool customChoices;
+        private readonly Label message;
 
-        internal MessageDialog(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton defaultButton)
+        internal MessageDialog(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton defaultButton,
+            string? yes = null, string? no = null)
             : base(caption)
         {
             this.icon = icon;
+            customChoices = yes is not null || no is not null;
             var row = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 4, 0, 4) };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, icon == MessageBoxIcon.None ? 0 : 48));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             // Mark and text are centred on each other (no top/bottom anchor = vertical centre of the row).
             var mark = new Panel { Size = new Size(36, 36), Margin = new Padding(0, 0, 12, 0), Anchor = AnchorStyles.Left };
             mark.Paint += PaintMark;
-            var message = new Label
+            message = new Label
             {
                 Text = text, AutoSize = true, MaximumSize = new Size(440, 0), UseMnemonic = false,
                 Margin = Padding.Empty, Anchor = AnchorStyles.Left, ForeColor = DesktopTheme.Text,
@@ -251,18 +319,20 @@ internal static class AppMessage
 
             (string Text, DialogResult Result)[] choices = buttons switch
             {
-                MessageBoxButtons.OKCancel => [("확인", DialogResult.OK), ("취소", DialogResult.Cancel)],
+                MessageBoxButtons.OKCancel => [(yes ?? "확인", DialogResult.OK), (no ?? "취소", DialogResult.Cancel)],
                 MessageBoxButtons.YesNo => [("예", DialogResult.Yes), ("아니요", DialogResult.No)],
-                MessageBoxButtons.YesNoCancel => [("예", DialogResult.Yes), ("아니요", DialogResult.No), ("취소", DialogResult.Cancel)],
+                MessageBoxButtons.YesNoCancel => [(yes ?? "예", DialogResult.Yes), (no ?? "아니요", DialogResult.No), ("취소", DialogResult.Cancel)],
                 MessageBoxButtons.RetryCancel => [("다시 시도", DialogResult.Retry), ("취소", DialogResult.Cancel)],
                 MessageBoxButtons.AbortRetryIgnore => [("중단", DialogResult.Abort), ("다시 시도", DialogResult.Retry), ("무시", DialogResult.Ignore)],
                 _ => [("확인", DialogResult.OK)],
             };
             var main = defaultButton switch { MessageBoxDefaultButton.Button2 => 1, MessageBoxDefaultButton.Button3 => 2, _ => 0 };
             main = Math.Min(main, choices.Length - 1);
-            var made = choices.Select((choice, i) => DialogButton(choice.Text, choice.Result, i == main)).ToArray();
+            var made = choices.Select((choice, i) => DialogButton(choice.Text, choice.Result, i == (customChoices ? 0 : main))).ToArray();
             // Right to left: the last choice is added first so the buttons read in Windows order.
             foreach (var button in made.Reverse()) Buttons.Controls.Add(button);
+            if (customChoices)
+                for (var i = 0; i < made.Length; i++) made[i].TabIndex = i;
             AcceptButton = made[main];
             CancelButton = made.FirstOrDefault(b => b.DialogResult == DialogResult.Cancel) ??
                 (choices.Length <= 2 ? made[^1] : null);
@@ -273,7 +343,50 @@ internal static class AppMessage
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            FitHeight(Math.Max(DesktopTheme.Px(this, 400), Math.Min(DesktopTheme.Px(this, 560), Body.PreferredSize.Width + Padding.Horizontal)));
+            var bodyWidth = Math.Max(DesktopTheme.Px(this, 400), Math.Min(DesktopTheme.Px(this, 560), Body.PreferredSize.Width + Padding.Horizontal));
+            if (customChoices)
+            {
+                var maximum = Math.Min(DesktopTheme.Px(this, 620), (Owner?.ClientSize.Width ?? bodyWidth) - DesktopTheme.Px(this, 24));
+                var footerInset = DesktopTheme.Px(this, Inset * 2);
+                if (Buttons.PreferredSize.Width + footerInset > maximum)
+                {
+                    var order = Buttons.Controls.Cast<Control>().Reverse().ToArray();
+                    Buttons.Controls.Clear();
+                    Buttons.FlowDirection = FlowDirection.TopDown;
+                    Buttons.WrapContents = false;
+                    foreach (var button in order)
+                    {
+                        button.Margin = new Padding(0, 0, 0, DesktopTheme.Px(this, 6));
+                        Buttons.Controls.Add(button);
+                    }
+                }
+                bodyWidth = Math.Min(maximum, Math.Max(bodyWidth, Buttons.PreferredSize.Width + footerInset));
+                var textWidth = bodyWidth - Body.Padding.Horizontal - Padding.Horizontal - DesktopTheme.Px(this, 48);
+                message.Text = WrapWords(message.Text, textWidth);
+                message.MaximumSize = Size.Empty;
+            }
+            FitHeight(bodyWidth);
+        }
+
+        private string WrapWords(string text, int width)
+        {
+            var lines = new List<string>();
+            foreach (var paragraph in text.ReplaceLineEndings("\n").Split('\n'))
+            {
+                var line = "";
+                foreach (var word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var candidate = line.Length == 0 ? word : line + " " + word;
+                    if (line.Length > 0 && TextRenderer.MeasureText(candidate, message.Font).Width > width)
+                    {
+                        lines.Add(line);
+                        line = word;
+                    }
+                    else line = candidate;
+                }
+                lines.Add(line);
+            }
+            return string.Join(Environment.NewLine, lines);
         }
 
         private void PaintMark(object? sender, PaintEventArgs e)

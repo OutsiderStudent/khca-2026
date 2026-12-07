@@ -35,9 +35,11 @@ internal sealed class AnalysisPresentation
         state.Grade = grade;
         state.Basis = basis;
         state.Metrics = metrics;
+        if (basis is not null) state.ResultVersion++;
         (form.Parent?.FindForm() as WorkspaceWindow)?.PresentationChanged(form);
     }
 
+    internal int ResultVersion { get; private set; }
     internal string? Grade { get; private set; }
     internal string? Basis { get; private set; }
     internal (string Label, string Value)[] Metrics { get; private set; } = [];
@@ -128,7 +130,7 @@ internal sealed class AnalysisPresentation
 
 internal sealed class ResultSidebar : Panel
 {
-    private readonly TableLayoutPanel body = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
+    private readonly BufferedLayout body = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
     private readonly Label title = new() { Anchor = AnchorStyles.Left, AutoSize = true, Text = "분석 결과" };
     private readonly Label status = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly LosBadge badge = new();
@@ -137,7 +139,7 @@ internal sealed class ResultSidebar : Panel
     private readonly RoundedButton export = new() { Text = "분석지 내보내기", AutoSize = true, Anchor = AnchorStyles.Right, Visible = false };
     // One card per open analysis of the tool, in tab order (user decision 2026-12-01), then the files of a batch run.
     private readonly FlowLayoutPanel list = new() { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-    private string listSignature = "";
+    private readonly List<ResultCard> cards = [];
     private bool hasGradeState;
     private static int ScrollbarGutter => SystemInformation.VerticalScrollBarWidth;
     private int ResultCardWidth => Math.Max(DesktopTheme.Px(this, 180), ClientSize.Width - Padding.Horizontal - ScrollbarGutter);
@@ -152,6 +154,7 @@ internal sealed class ResultSidebar : Panel
 
     internal ResultSidebar()
     {
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
         if (DesktopTheme.CustomColors) BackColor = DesktopTheme.Surface;
         AccessibleName = "분석 결과 및 내보내기";
         AccessibleRole = AccessibleRole.Grouping;
@@ -241,31 +244,48 @@ internal sealed class ResultSidebar : Panel
     internal void RefreshList()
     {
         var entries = Source?.Invoke() ?? [];
-        var signature = string.Join("\n", entries.Select(entry => $"{entry.Title}|{entry.Grade}|{entry.Active}|{entry.Batch}|" +
-            string.Join(";", entry.Metrics.Select(metric => metric.Label + "=" + metric.Value))));
-        var listed = entries.Count > 0;
+        if (entries.Count == cards.Count && cards.Select((card, index) => card.Matches(entries[index])).All(matches => matches))
+        {
+            ApplyListVisibility(entries.Count > 0);
+            for (var index = 0; index < cards.Count; index++) cards[index].Update(entries[index]);
+            return;
+        }
+        using var redraw = new RedrawScope(this);
+        body.SuspendLayout();
+        list.SuspendLayout();
+        try
+        {
+            foreach (Control old in list.Controls.Cast<Control>().ToArray()) old.Dispose();
+            cards.Clear();
+            var width = ResultCardWidth;
+            var batchHeading = false;
+            foreach (var entry in entries)
+            {
+                if (entry.Batch && !batchHeading)
+                {
+                    batchHeading = true;
+                    list.Controls.Add(new Label { Text = "일괄 분석", AutoSize = true, Margin = new Padding(0, 10, 0, 4),
+                        ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.GrayText });
+                }
+                var card = new ResultCard(entry) { Width = width, Margin = new Padding(0, 0, 0, DesktopTheme.Px(this, 6)) };
+                card.Click += (_, _) => EntryClicked?.Invoke(entry.Key);
+                cards.Add(card);
+                list.Controls.Add(card);
+            }
+            ApplyListVisibility(entries.Count > 0);
+        }
+        finally
+        {
+            list.ResumeLayout();
+            body.ResumeLayout();
+        }
+    }
+
+    private void ApplyListVisibility(bool listed)
+    {
         list.Visible = listed;
         badge.Visible = grades.Visible = !listed && hasGradeState;
         metrics.Visible = !listed;
-        if (signature == listSignature) return;
-        listSignature = signature;
-        body.SuspendLayout();
-        foreach (Control old in list.Controls.Cast<Control>().ToArray()) old.Dispose();
-        var width = ResultCardWidth;
-        var batchHeading = false;
-        foreach (var entry in entries)
-        {
-            if (entry.Batch && !batchHeading)
-            {
-                batchHeading = true;
-                list.Controls.Add(new Label { Text = "일괄 분석", AutoSize = true, Margin = new Padding(0, 10, 0, 4),
-                    ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.GrayText });
-            }
-            var card = new ResultCard(entry) { Width = width, Margin = new Padding(0, 0, 0, DesktopTheme.Px(this, 6)) };
-            card.Click += (_, _) => EntryClicked?.Invoke(entry.Key);
-            list.Controls.Add(card);
-        }
-        body.ResumeLayout();
     }
 
     protected override void OnClientSizeChanged(EventArgs e)
@@ -277,14 +297,19 @@ internal sealed class ResultSidebar : Panel
     private void ResizeCards()
     {
         var width = ResultCardWidth;
-        foreach (var card in list.Controls.OfType<ResultCard>()) card.Width = width;
+        foreach (var card in cards) card.Width = width;
+    }
+
+    private sealed class BufferedLayout : TableLayoutPanel
+    {
+        internal BufferedLayout() => SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
     }
 
     // Every document card shows traffic volume, delay, and level of service when available.
     private sealed class ResultCard : Control
     {
-        private readonly Entry entry;
-        private readonly (string Label, string Value)[] shown;
+        private Entry entry;
+        private (string Label, string Value)[] shown;
         private bool hover;
 
         internal ResultCard(Entry entry)
@@ -294,13 +319,47 @@ internal sealed class ResultSidebar : Panel
             Cursor = Cursors.Hand;
             TabStop = true;
             AccessibleRole = AccessibleRole.PushButton;
-            var observed = entry.Metrics.Where(metric => metric.Label.Contains("교통량", StringComparison.Ordinal))
-                .OrderBy(metric => metric.Label.Contains("보정", StringComparison.Ordinal))
-                .Take(1);
-            var delay = entry.Metrics.Where(metric => metric.Label.Contains("지체", StringComparison.Ordinal)).Take(1);
-            shown = observed.Concat(delay).ToArray();
-            AccessibleName = $"{entry.Title}, 서비스수준 {entry.Grade ?? "없음"}, " + string.Join(", ", shown.Select(metric => $"{metric.Label} {metric.Value}"));
+            shown = VisibleMetrics(entry);
+            UpdateAccessibleName();
             FitHeight();
+        }
+
+        internal bool Matches(Entry next) => Equals(entry.Key, next.Key) && entry.Batch == next.Batch;
+
+        internal void Update(Entry next)
+        {
+            var metricsChanged = !entry.Metrics.AsSpan().SequenceEqual(next.Metrics);
+            var gradeChanged = entry.Grade != next.Grade;
+            var activeChanged = entry.Active != next.Active;
+            var titleChanged = entry.Title != next.Title;
+            if (!metricsChanged && !gradeChanged && !activeChanged && !titleChanged) return;
+            entry = next;
+            if (metricsChanged)
+            {
+                var visible = VisibleMetrics(entry);
+                var heightChanged = visible.Length != shown.Length;
+                shown = visible;
+                if (heightChanged) FitHeight();
+            }
+            if (metricsChanged || gradeChanged || titleChanged) UpdateAccessibleName();
+            if (metricsChanged || gradeChanged || activeChanged) Invalidate();
+            else Invalidate(TitleBounds());
+        }
+
+        private static (string Label, string Value)[] VisibleMetrics(Entry entry)
+        {
+            var observed = entry.Metrics.Where(metric => metric.Label.Contains("교통량", StringComparison.Ordinal))
+                .OrderBy(metric => metric.Label.Contains("보정", StringComparison.Ordinal)).Take(1);
+            return observed.Concat(entry.Metrics.Where(metric => metric.Label.Contains("지체", StringComparison.Ordinal)).Take(1)).ToArray();
+        }
+
+        private void UpdateAccessibleName() => AccessibleName = $"{entry.Title}, 서비스수준 {entry.Grade ?? "없음"}, " +
+            string.Join(", ", shown.Select(metric => $"{metric.Label} {metric.Value}"));
+
+        private Rectangle TitleBounds()
+        {
+            var pad = DesktopTheme.Px(this, 10);
+            return new(pad, pad, Width - 3 * pad - (entry.Grade is { Length: > 0 } ? DesktopTheme.Px(this, 26) : 0), HeaderHeight);
         }
 
         protected override void OnFontChanged(EventArgs e)
@@ -364,7 +423,7 @@ internal sealed class ResultSidebar : Panel
                 g.FillPath(fillLetter, letters);
             }
             using (var heading = new Font(Font, FontStyle.Bold))
-                TextRenderer.DrawText(g, entry.Title, heading, new Rectangle(pad, pad, Width - 3 * pad - (entry.Grade is { Length: > 0 } ? chip : 0), HeaderHeight), ink,
+                TextRenderer.DrawText(g, entry.Title, heading, TitleBounds(), ink,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             var y = pad + HeaderHeight + DesktopTheme.Px(this, 4);
             if (shown.Length == 0)

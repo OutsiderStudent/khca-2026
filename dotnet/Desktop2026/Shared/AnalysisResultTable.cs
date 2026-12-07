@@ -1,0 +1,62 @@
+namespace Khcm.Desktop;
+
+internal static class AnalysisResultTable
+{
+    internal static DataGridView Grid(string[] headers, string[][] rows)
+    {
+        var grid = new DataGridView
+        {
+            Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
+            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
+            ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize, ReadOnly = true,
+            ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True }, BackgroundColor = SystemColors.Window,
+        };
+        foreach (var text in headers)
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = text, SortMode = DataGridViewColumnSortMode.NotSortable });
+        // A second line in a cell is a small, muted note under the value (보정교통량 under 교통량, user request 2026-11-30).
+        if (rows.Any(row => row.Any(cell => cell.Contains('\n'))))
+        {
+            grid.RowTemplate.Height = (int)(grid.Font.Height * 2.4);
+            grid.CellPainting += (_, e) =>
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.Graphics is null || e.FormattedValue is not string text || !text.Contains('\n')) return;
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
+                var lines = text.Split('\n', 2);
+                var selected = (e.State & DataGridViewElementStates.Selected) != 0;
+                var font = e.CellStyle?.Font ?? grid.Font;
+                using var small = new Font(font.FontFamily, font.Size * .82f);
+                var top = new Rectangle(e.CellBounds.X + 2, e.CellBounds.Y + 2, e.CellBounds.Width - 4, e.CellBounds.Height / 2 + 2);
+                var bottom = new Rectangle(e.CellBounds.X + 2, top.Bottom - 2, e.CellBounds.Width - 4, e.CellBounds.Height - top.Height - 2);
+                TextRenderer.DrawText(e.Graphics, lines[0], font, top, selected ? e.CellStyle!.SelectionForeColor : e.CellStyle?.ForeColor ?? grid.ForeColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(e.Graphics, lines[1], small, bottom, selected ? e.CellStyle!.SelectionForeColor : DesktopTheme.Muted,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix);
+                e.Handled = true;
+            };
+        }
+        foreach (var row in rows) grid.Rows.Add(row);
+        return grid;
+    }
+
+    internal static GroupBox Card(string title, string[] headers, string[][] rows, int? wrapColumn = null)
+    {
+        var grid = Grid(headers, rows);
+        grid.Dock = DockStyle.Top;
+        grid.ScrollBars = ScrollBars.None;
+        grid.BorderStyle = BorderStyle.None;
+        void Fit() => grid.Height = grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
+        grid.ColumnHeadersHeightChanged += (_, _) => Fit();
+        if (wrapColumn is int column)
+        {
+            grid.Columns[column].FillWeight = 160;
+            grid.Columns[column].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+            grid.RowHeightChanged += (_, _) => Fit();
+        }
+        Fit();
+        var group = new RoundedGroupBox { Text = title, AutoSize = true, Dock = DockStyle.Top, Controls = { grid } };
+        // Result tables are made after the window was themed: centred cells, unit lines under headings.
+        DesktopTheme.Apply(group);
+        return group;
+    }
+}

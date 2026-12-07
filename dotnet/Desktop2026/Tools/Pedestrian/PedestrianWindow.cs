@@ -125,7 +125,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         Command("새 분석", () => LoadInput(new()));
         Command("파일 열기", () => Open());
         Command("저장", Save);
-        Command("KHCS 내보내기", () =>
+        Command(Program.ConvertKhcsCommand, () =>
         {
             var input = ReadInput();
             if (Program.ExportKhcs(this, path, file => PedestrianFiles.WriteOfficial(file, input)))
@@ -137,7 +137,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             }
         });
         toolbar.Items.Add(run);
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         for (var i = 1; i <= 6; i++)
         {
             var number = i;

@@ -7,6 +7,7 @@ internal static class SignalDrawingChecks
     public static void Verify()
     {
         var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Cardinal", "four-separate.khcs");
+        VerifyRightBay();
         var folder = Directory.CreateTempSubdirectory("khcm26-signal-drawing-");
         try
         {
@@ -46,4 +47,37 @@ internal static class SignalDrawingChecks
         }
         finally { folder.Delete(true); }
     }
+    private static void VerifyRightBay()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "Fixtures", "SignalRightBay");
+        SignalResult Calculate(string name) => SignalAnalysis.Calculate(SignalFiles.Read(Path.Combine(folder, name + ".khcm26")));
+        var exclusive = Calculate("4-exclusive-0-off");
+        foreach (var variant in new[] { "4-exclusive-0-off", "4-exclusive-0-on", "4-exclusive-85-off", "4-exclusive-85-on" })
+        {
+            var current = Calculate(variant);
+            if (current.Delay != exclusive.Delay || current.Los != exclusive.Los ||
+                !Comparison(current).SequenceEqual(Comparison(exclusive)))
+                throw new InvalidOperationException($"우회전 전용차로 도면 정보가 계산 결과를 바꿈: {variant}");
+            Print(variant, current);
+        }
+        var shared = Calculate("4-shared-0-off");
+        var auxiliary = Calculate("4-shared-85-off");
+        var west = SignalDirection.Westbound;
+        if (shared.Delay == auxiliary.Delay ||
+            shared.Approaches.Single(a => a.Direction == west).Capacity == auxiliary.Approaches.Single(a => a.Direction == west).Capacity)
+            throw new InvalidOperationException("직·우 공용차로의 부가차로 길이가 계산에 반영되지 않음");
+        Print("4-shared-0-off", shared);
+        Print("4-shared-85-off", auxiliary);
+
+        static IEnumerable<(SignalDirection Direction, double? Delay, double Capacity, string? Los)> Comparison(SignalResult result) =>
+            result.Approaches.Select(a => (a.Direction, a.Delay, a.Capacity, a.Los));
+
+        static void Print(string name, SignalResult result)
+        {
+            var wb = result.Approaches.Single(a => a.Direction == SignalDirection.Westbound);
+            Console.WriteLine(FormattableString.Invariant(
+                $"우회전 차로 도면 검증 {name} · 교차로 {result.Delay:F8}초/대 {result.Los} · WB {wb.Delay:F8}초/대, {wb.Capacity:F8}pcph, {wb.Los}"));
+        }
+    }
+
 }

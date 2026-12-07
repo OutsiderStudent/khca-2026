@@ -8,6 +8,7 @@ namespace Khcm.Desktop;
 internal static class Program
 {
     internal const string ProductName = "KHCA 2026";
+    internal const string ConvertKhcsCommand = "KHCS 파일로 변환하기";
     internal const string OpenProjectFilter = ProductName + " 및 KHCS 분석 파일|*.khcm26;*.khcs";
     internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khcm26";
     // Program font (user decision 2026-11-29): NAVER NanumSquare, bundled as "KHCA Square" (Fonts/README.md).
@@ -103,13 +104,22 @@ internal static class Program
             Application.SetDefaultFont(new Font(family, SystemFonts.MessageBoxFont!.SizeInPoints));
     }
 
-    internal static bool ExportKhcs(IWin32Window owner, string? source, Action<string> write)
+    internal static SaveFileDialog CreateKhcsExportDialog(IWin32Window owner, string? source)
     {
-        using var dialog = new SaveFileDialog
+        var name = source is not null ? Path.GetFileNameWithoutExtension(source) :
+            (owner as IAnalysisDocument)?.DocumentName;
+        var stem = string.Concat((name ?? "").Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
+        if (string.IsNullOrWhiteSpace(stem)) stem = "새 분석";
+        return new SaveFileDialog
         {
             Filter = "2026 KHCS 파일|*.khcs", DefaultExt = "khcs",
-            FileName = source is null ? "" : Path.GetFileNameWithoutExtension(source) + ".khcs",
+            FileName = stem.EndsWith(".khcs", StringComparison.OrdinalIgnoreCase) ? stem : stem + ".khcs",
         };
+    }
+
+    internal static bool ExportKhcs(IWin32Window owner, string? source, Action<string> write)
+    {
+        using var dialog = CreateKhcsExportDialog(owner, source);
         if (dialog.ShowDialog(owner) != DialogResult.OK) return false;
         write(dialog.FileName);
         return true;
@@ -120,6 +130,8 @@ internal static class Program
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("ko-KR");
         ApplicationConfiguration.Initialize();
+        using var wheelScroll = new PanelWheelScroll();
+        Application.AddMessageFilter(wheelScroll);
         ConfigureDefaultFont();
         if (DesktopTheme.CustomColors)
         {
@@ -127,6 +139,26 @@ internal static class Program
             RoundedGroupBox.Painter = DesktopTheme.PaintGroup;
         }
         if (UiSnapshot.TryRun(args)) return;
+        if (args.Length >= 2 && args[0] == "--check-beta51-followups")
+        {
+            Beta51FollowupCheck.Run(args[1]);
+            return;
+        }
+        if (args.Length >= 3 && args[0] == "--capture-signal-plan-comparison")
+        {
+            SignalPlanComparisonCapture.Run(args[1], args[2]);
+            return;
+        }
+        if (args.Length >= 2 && args[0] == "--measure-signal-lanes")
+        {
+            SignalPlanMeasure.Run(args[1]);
+            return;
+        }
+        if (args.Length >= 2 && args[0] == "--measure-lanes")
+        {
+            LaneMeasure.Run(args[1]);
+            return;
+        }
         if (args.Length >= 2 && args[0] == "--render-signal-drawings")
         {
             Environment.ExitCode = SignalDrawingRender.Run(args[1], args.Skip(2));
@@ -142,7 +174,19 @@ internal static class Program
             Environment.ExitCode = SignalPhaseCheck.Run(args[1], args[2], args[3]);
             return;
         }
+        if (args.Length >= 2 && args[0] == "--check-unsignalized")
+        {
+            Environment.ExitCode = UnsignalizedScreenCheck.Run(args[1]);
+            return;
+        }
+        if (args.Length >= 2 && args[0] == "--check-roundabout")
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            Environment.ExitCode = RoundaboutScreenCheck.Run(args[1]);
+            return;
+        }
         ProjectFileAssociations.Register();
+        using (var intro = new StartupSplash()) intro.ShowDialog();
         using var windows = new AnalysisWindows();
         windows.Start(args.FirstOrDefault());
         Application.Run(windows);
@@ -151,86 +195,52 @@ internal static class Program
 
 internal sealed class AnalysisWindows : ApplicationContext
 {
-    public void Start(string? path)
-    {
-        EnsureWorkspace();
-        if (path is null) return;
+    private sealed record FileTool(string WindowName, Func<string, bool> Matches, Action<AnalysisWindows, string> Open);
 
+    private static readonly FileTool[] FileTools =
+    [
+        new(nameof(RoundaboutWindow), RoundaboutFiles.IsRoundabout, (windows, path) => windows.ShowRoundabout(path)),
+        new(nameof(BicycleWindow), BicycleFiles.IsBicycle, (windows, path) => windows.ShowBicycle(path)),
+        new(nameof(TransitWindow), TransitFiles.IsTransit, (windows, path) => windows.ShowTransit(path)),
+        new(nameof(PedestrianWindow), PedestrianFiles.IsPedestrian, (windows, path) => windows.ShowPedestrian(path)),
+        new(nameof(ArterialWindow), ArterialFiles.IsArterial, (windows, path) => windows.ShowArterial(path)),
+        new(nameof(DiamondWindow), DiamondFiles.IsDiamond, (windows, path) => windows.ShowDiamond(path)),
+        new(nameof(SignalWindow), SignalFiles.IsSignal, (windows, path) => windows.ShowSignal(path)),
+        new(nameof(TwoLaneWindow), TwoLaneFiles.IsTwoLane, (windows, path) => windows.ShowTwoLane(path)),
+        new(nameof(MultilaneWindow), MultilaneFiles.IsMultilane, (windows, path) => windows.ShowMultilane(path)),
+        new(nameof(CorridorWindow), CorridorFiles.IsCorridor, (windows, path) => windows.ShowCorridor(path)),
+        new(nameof(WeavingWindow), WeavingFiles.IsWeaving, (windows, path) => windows.ShowWeaving(path)),
+        new(nameof(ConnectorWindow), ConnectorFiles.IsConnector, (windows, path) => windows.ShowConnector(path)),
+        new(nameof(HighwayWindow), HighwayFiles.IsHighway, (windows, path) => windows.ShowHighway(path)),
+        new(nameof(UnsignalizedWindow), UnsignalizedFiles.IsUnsignalized, (windows, path) => windows.ShowUnsignalized(path)),
+    ];
+
+    private static FileTool? ResolveFileTool(string path)
+    {
         try
         {
-            if (RoundaboutFiles.IsRoundabout(path))
-            {
-                ShowRoundabout(path);
-                return;
-            }
-            if (BicycleFiles.IsBicycle(path))
-            {
-                ShowBicycle(path);
-                return;
-            }
-            if (TransitFiles.IsTransit(path))
-            {
-                ShowTransit(path);
-                return;
-            }
-            if (PedestrianFiles.IsPedestrian(path))
-            {
-                ShowPedestrian(path);
-                return;
-            }
-            if (ArterialFiles.IsArterial(path))
-            {
-                ShowArterial(path);
-                return;
-            }
-            if (DiamondFiles.IsDiamond(path))
-            {
-                if (DiamondFiles.ReadSinglePointSignalDraft(path) is not null) ShowSignal(path);
-                else ShowDiamond(path);
-                return;
-            }
-            if (SignalFiles.IsSignal(path))
-            {
-                ShowSignal(path);
-                return;
-            }
-            if (TwoLaneFiles.IsTwoLane(path))
-            {
-                ShowTwoLane(path);
-                return;
-            }
-            if (MultilaneFiles.IsMultilane(path))
-            {
-                ShowMultilane(path);
-                return;
-            }
-            if (CorridorFiles.IsCorridor(path))
-            {
-                ShowCorridor(path);
-                return;
-            }
-            if (WeavingFiles.IsWeaving(path))
-            {
-                ShowWeaving(path);
-                return;
-            }
-            if (ConnectorFiles.IsConnector(path))
-            {
-                ShowConnector(path);
-                return;
-            }
-            if (HighwayFiles.IsHighway(path))
-            {
-                ShowHighway(path);
-                return;
-            }
+            var tool = FileTools.FirstOrDefault(candidate => candidate.Matches(path));
+            // The single-point signal draft uses the interchange file format and opens in the signal editor.
+            return tool?.WindowName == nameof(DiamondWindow) && DiamondFiles.ReadSinglePointSignalDraft(path) is not null
+                ? FileTools.Single(candidate => candidate.WindowName == nameof(SignalWindow)) : tool;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
             ArgumentException or System.Text.Json.JsonException)
         {
-            // The input window reports the file error with its normal open dialog.
+            // The input window still reports the file error with its normal open dialog.
+            return null;
         }
-        ShowUnsignalized(path);
+    }
+
+    internal static string? FileToolName(string path) => ResolveFileTool(path)?.WindowName;
+
+    public void Start(string? path)
+    {
+        EnsureWorkspace();
+        if (path is null) return;
+        if (ResolveFileTool(path) is { } tool) tool.Open(this, path);
+        else ShowAnalysis(() => new UnsignalizedWindow(null, this), (window, file) => window.Open(file),
+            path, showValidationNotice: false);
     }
 
     public void ShowUnsignalized(string? path = null) =>
@@ -287,7 +297,8 @@ internal sealed class AnalysisWindows : ApplicationContext
 
     // A file opens in a new tab of its tool. A file that is already open is
     // shown with a notice (user decisions 2026-12-01).
-    private void ShowAnalysis<T>(Func<T> create, Action<T, string> open, string? path) where T : Form
+    private void ShowAnalysis<T>(Func<T> create, Action<T, string> open, string? path,
+        bool showValidationNotice = true) where T : Form
     {
         var workspace = EnsureWorkspace();
         if (path is not null && workspace.FindDocument(path) is { } already)
@@ -296,6 +307,8 @@ internal sealed class AnalysisWindows : ApplicationContext
             AppMessage.Show(workspace, $"이미 열려 있는 파일입니다.\n{path}", Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        if (showValidationNotice && (path is not null || workspace.ActiveAnalysis is not T))
+            workspace.ShowValidationNotice(typeof(T));
         var analysis = workspace.GetAnalysis(create, path is null ? WorkspaceWindow.DocumentReuse.Current : WorkspaceWindow.DocumentReuse.Fresh);
         workspace.ShowAnalysis(analysis);
         if (path is not null) open(analysis, path);

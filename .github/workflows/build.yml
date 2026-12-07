@@ -1,7 +1,6 @@
 name: build
 
-# Windows 서버에서 앱을 빌드하고 2026 수치·파일 왕복 검증을 실행합니다.
-# 이 단계의 통과는 컴파일과 수치·파일 검증을 뜻하며, 실제 화면 동작 확인은 포함하지 않습니다.
+# Windows 서버에서 앱 빌드, 화면 조작, 2026 수치·파일 왕복을 검증합니다.
 
 on:
   pull_request:
@@ -80,14 +79,196 @@ jobs:
           $exchange = Join-Path $folder '신호교차로 분석.khcs'
           Copy-Item -LiteralPath 'samples/windows-beta/corridor.khcm26' -Destination $project
           Copy-Item -LiteralPath 'dotnet/Verification2026/Fixtures/Cardinal/four-separate.khcs' -Destination $exchange
+          # The unverified corridor opens with an owned informational dialog. Close that specific window,
+          # leaving other processes and the workspace window alone.
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class KhcaNoticeWindow {
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+              private static extern IntPtr FindWindow(string className, string title);
+              [DllImport("user32.dll")]
+              private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+              [DllImport("user32.dll")]
+              private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+              public static bool Close(string title, uint expectedProcessId) {
+                  var window = FindWindow(null, title);
+                  uint processId;
+                  return window != IntPtr.Zero &&
+                      GetWindowThreadProcessId(window, out processId) != 0 &&
+                      processId == expectedProcessId &&
+                      PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
+              }
+          }
+          '@
+
           foreach ($file in $project, $exchange) {
             # Invoke the default shell verb on the document itself, as Explorer does.
             $process = Start-Process -FilePath $file -Verb Open -PassThru
             # KHCS imports show the intersection name stored inside the file.
             $title = if ($file -eq $exchange) { '4지 보호현시·적색 우회전' } else { [IO.Path]::GetFileName($file) }
-            try { Wait-ForTitle $process $title }
+            try {
+              if ($file -eq $project) {
+                $deadline = (Get-Date).AddSeconds(15)
+                do {
+                  $closed = [KhcaNoticeWindow]::Close('고속도로 종합분석(검증 전)', $process.Id)
+                  if (-not $closed) { Start-Sleep -Milliseconds 250 }
+                } until ($closed -or (Get-Date) -ge $deadline)
+                if (-not $closed) { throw 'The corridor validation notice did not appear' }
+              }
+              Wait-ForTitle $process $title
+            }
             finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
           }
 
+      - name: 비신호교차로 화면 검증
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/unsignalized-screen'
+          $process = Start-Process -FilePath $app -ArgumentList '--check-unsignalized', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            $process.Kill()
+            throw '비신호교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
+          }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 비신호교차로 검증 로그와 화면
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsignalized-screen
+          path: artifacts/unsignalized-screen
+          if-no-files-found: ignore
+
+      - name: 회전교차로 화면 검증
+        shell: pwsh
+        run: |
+          ./scripts/set-check-desktop.ps1
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/roundabout-screen'
+          $process = Start-Process -FilePath $app -ArgumentList '--check-roundabout', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            $process.Kill()
+            $log = Join-Path $out 'log.txt'
+            if (Test-Path $log) { Get-Content $log }
+            throw '회전교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
+          }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 회전교차로 검증 로그와 화면
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roundabout-screen
+          path: artifacts/roundabout-screen
+          if-no-files-found: ignore
+
+      - name: 회전교차로 노면표시 실측
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/roundabout-lane-measurements'
+          $process = Start-Process -FilePath $app -ArgumentList '--measure-lanes', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            $process.Kill()
+            throw '회전교차로 노면표시 실측이 2분 안에 끝나지 않았습니다.'
+          }
+          if (Test-Path (Join-Path $out 'error.txt')) { Get-Content (Join-Path $out 'error.txt') }
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 회전교차로 노면표시 실측 자료
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roundabout-lane-measurements
+          path: |
+            artifacts/roundabout-lane-measurements/*.png
+            artifacts/roundabout-lane-measurements/*.csv
+            artifacts/roundabout-lane-measurements/*.txt
+          if-no-files-found: ignore
+
       - name: 수치·파일 왕복 검증
         run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
+
+      - name: 툴바 넘침 검증과 Windows 직접 캡처
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/toolbar-overflow'
+          $process = Start-Process -FilePath $app -ArgumentList '--ui-snapshot', "`"$out`"", 'toolbar-overflow' -PassThru
+          if (-not $process.WaitForExit(60000)) {
+            $process.Kill()
+            throw '툴바 넘침 화면 검증이 1분 안에 끝나지 않았습니다.'
+          }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 툴바 넘침 검증 로그와 화면
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolbar-overflow
+          path: artifacts/toolbar-overflow
+          if-no-files-found: ignore
+
+      - name: beta.48 차로 카드와 선택창 픽셀 비교
+        shell: pwsh
+        run: |
+          $reference = Join-Path $env:RUNNER_TEMP 'khca-beta48-cards'
+          git fetch --no-tags origin tag v0.1.0-beta.48
+          git worktree add --detach $reference v0.1.0-beta.48
+          $check = 'dotnet/Desktop2026/Checks'
+          Copy-Item "$check/MarkingCardScreenCheck.cs" "$reference/$check/"
+          $driver = "$reference/$check/UiSnapshot.cs"
+          $text = Get-Content $driver -Raw -Encoding UTF8
+          $entryPoint = 'await Capture(workspace, folder, log, tool);'
+          if (-not $text.Contains($entryPoint)) { throw 'beta.48 캡처 진입점을 찾을 수 없습니다.' }
+          $text = $text.Replace($entryPoint, 'if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder); else ' + $entryPoint)
+          Set-Content -Path $driver -Value $text -Encoding utf8
+          dotnet build "$reference/dotnet/Desktop2026/Desktop2026.csproj" -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = Join-Path $PWD 'artifacts/marking-cards'
+          foreach ($version in @('beta48', 'candidate')) {
+            $root = if ($version -eq 'beta48') { $reference } else { $PWD.Path }
+            $app = Join-Path $root 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe'
+            $destination = Join-Path $out $version
+            $process = Start-Process -FilePath $app -ArgumentList '--ui-snapshot', "`"$destination`"", 'marking-cards' -PassThru
+            if (-not $process.WaitForExit(30000)) { $process.Kill(); throw "차로 카드 캡처 시간 초과: $version" }
+            Get-Content (Join-Path $destination 'log.txt')
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          }
+          Add-Type -AssemblyName System.Drawing
+          $out48 = Join-Path $out 'beta48'
+          $report = foreach ($file in Get-ChildItem "$out48/1280x800" -Recurse -Filter '*-region*.png') {
+            $relative = [IO.Path]::GetRelativePath($out48, $file.FullName)
+            $old = [Drawing.Bitmap]::new($file.FullName)
+            $new = [Drawing.Bitmap]::new((Join-Path "$out/candidate" $relative))
+            try {
+              $delta = -1
+              if ($old.Size -eq $new.Size) {
+                $delta = 0
+                for ($y = 0; $y -lt $old.Height; $y++) {
+                  for ($x = 0; $x -lt $old.Width; $x++) {
+                    if ($old.GetPixel($x, $y).ToArgb() -ne $new.GetPixel($x, $y).ToArgb()) { $delta++ }
+                  }
+                }
+              }
+              [pscustomobject]@{ image = $relative; rgba_differences = $delta }
+            } finally { $old.Dispose(); $new.Dispose() }
+          }
+          $report | Export-Csv (Join-Path $out 'card-pixel-comparison.csv') -NoTypeInformation -Encoding utf8
+          if ($report.Count -ne 31 -or ($report | Where-Object rgba_differences -ne 0)) {
+            throw "beta.48 노면표시 대조 실패: $($report.Count)개 영역"
+          }
+
+      - name: 차로 카드와 선택창 비교 자료
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: marking-card-comparison
+          path: artifacts/marking-cards
+          if-no-files-found: ignore

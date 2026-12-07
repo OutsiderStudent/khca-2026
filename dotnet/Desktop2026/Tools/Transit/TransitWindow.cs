@@ -15,6 +15,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
     private static readonly string[] YesNo = ["아니오", "예"];
     private const string AutomaticStop = "자동 (최대부하 정류장)";
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill };
+    private readonly TabPage resultPage = new("분석 결과");
     private readonly DataGridView route = Grid("항목", "입력값");
     private readonly DataGridView capacity = Grid("항목", "입력값");
     private readonly DataGridView stops = Grid("정류장명", "승차 인원", "하차 인원");
@@ -44,12 +46,16 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
                 ApplyVehicleDefaults();
         };
         summary.ReadOnly = stopResults.ReadOnly = true;
+        resultTabs.TabPages.AddRange([
+            new("요약") { Controls = { summary } },
+            new("정류장별 결과") { Controls = { stopResults } },
+        ]);
+        resultPage.Controls.Add(resultTabs);
         tabs.TabPages.AddRange([
             new("노선·차량 조건") { Controls = { route } },
             new("정류장별 승·하차") { Controls = { stops } },
             new("정차면 조건") { Controls = { capacity } },
-            new("분석 결과") { Controls = { summary } },
-            new("정류장별 결과") { Controls = { stopResults } },
+            resultPage,
         ]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         var calculate = new ToolStripButton("분석 실행");
@@ -59,9 +65,11 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
         Add("저장", Save);
-        Add("KHCS 파일 내보내기", ExportKhcs);
+        Add(Program.ConvertKhcsCommand, ExportKhcs);
         toolbar.Items.Add(calculate);
-        Add("편람 예제 1~6", () => LoadInput(TransitExamples.Load()));
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
+        examples.DropDownItems.Add("편람 예제 1~6", null, (_, _) => Guard(() => LoadInput(TransitExamples.Load())));
+        toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);
         facilityPreview = new FacilityPreview(DrawFacility);
@@ -360,7 +368,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
         foreach (var item in result.Stops)
             stopResults.Rows.Add(item.Number, item.Stop.Name, item.Stop.Boarding, item.Stop.Alighting, item.Load.Persons,
                 Display(item.Dwell), Display(item.Load.AreaPerPerson), item.Load.Los ?? "—");
-        tabs.SelectedIndex = 3;
+        tabs.SelectedTab = resultPage;
+        resultTabs.SelectedIndex = 0;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }
 
@@ -392,7 +401,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
     private void ExportKhcs()
     {
         if (Program.ExportKhcs(this, path, destination => TransitFiles.WriteOfficial(destination, ReadInput())))
-            status.Text = "KHCS 파일 내보내기 완료";
+            status.Text = "KHCS 파일 변환 완료";
     }
 
     private void Guard(Action action)

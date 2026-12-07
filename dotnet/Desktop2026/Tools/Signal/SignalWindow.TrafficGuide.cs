@@ -16,6 +16,7 @@ internal sealed partial class SignalWindow
         plan.AccessibleDescription = "교통량 입력칸을 선택하면 해당 이동류의 유도선이 표시됩니다.";
         foreach (var grid in grids)
         {
+            grid.ShowCellToolTips = false;
             grid.CurrentCellChanged += (_, _) => plan.Invalidate();
             grid.Enter += (_, _) => plan.Invalidate();
             grid.Leave += (_, _) => plan.Invalidate();
@@ -33,7 +34,7 @@ internal sealed partial class SignalWindow
     }
 
     private SignalPlanSketch.TrafficMovement? CardinalTrafficMovement() =>
-        volumeMatrix.ContainsFocus && volumeMatrix.CurrentCell is { Visible: true, ReadOnly: false } cell &&
+        volumeMatrix.ContainsFocus && volumeMatrix.CurrentCell is { Visible: true, ReadOnly: false, Tag: null } cell &&
         TrafficTabDirection is { } direction
             ? new(direction, CardinalTrafficTurns[cell.ColumnIndex]) : null;
 
@@ -42,7 +43,7 @@ internal sealed partial class SignalWindow
         if (fiveOd.ContainsFocus && fiveOd.CurrentCell is { ColumnIndex: 3 or 4, ReadOnly: false, OwningRow.Tag: SignalFileMovement move })
             return Direction(move.From, 19) is { } origin && Direction(move.To, 20) is { } exit
                 ? MakeMovement(move.From, origin, move.Kind, exit) : null;
-        if (!matrix.ContainsFocus || matrix.CurrentCell is not { Visible: true, ReadOnly: false } cell ||
+        if (!matrix.ContainsFocus || matrix.CurrentCell is not { Visible: true, ReadOnly: false, Tag: null } cell ||
             FiveLegTab(fiveTrafficTabs) is not int id || Direction(id, 19) is not { } from) return null;
 
         var kind = FiveTrafficKinds[cell.ColumnIndex];

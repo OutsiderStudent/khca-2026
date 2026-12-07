@@ -1,0 +1,205 @@
+using System.Globalization;
+using Khcm.Edition2026;
+using static Khcm.Desktop.AnalysisResultDisplay;
+
+namespace Khcm.Desktop;
+
+internal static class UnsignalizedAnalysisSheet
+{
+    private const string DateFormat = "yyyy-MM-dd HH:mm";
+
+    internal static AnalysisSheet Build(UnsignalizedInput input, UnsignalizedResult result, DateTime analyzedAt)
+    {
+        var stop = input.Control == ControlType.TwoWayStop;
+        var heading = stop ? "양방향정지 교차로" : "무통제 교차로";
+        var timestamp = analyzedAt.ToString(DateFormat, CultureInfo.InvariantCulture);
+        var axis = result.Major == MajorAxis.NorthSouth ? "AP1 · AP3 (남북)" : "AP2 · AP4 (동서)";
+        var hours = Quantity(input.Hours > 0 ? input.Hours : 1, "시", "0.00");
+        var blocks = new List<SheetBlock>
+        {
+            Band("1. 일반사항"),
+            new SheetFields(
+            [
+                ("교차로명", input.Name), ("조사일시", input.SurveyedAt?.ToString(DateFormat, CultureInfo.InvariantCulture) ??
+                    input.SurveyDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""),
+                ("운영 유형", heading), ("가지 수", input.Missing is null ? "4지" : "3지"),
+            ]),
+        };
+        if (input.Missing is { } absent) blocks.Add(new SheetFields([("부재 접근로", Arm(absent))]));
+        if (stop)
+        {
+            blocks.Add(new SheetFields([("주도로", axis), ("차로 형태 〈표 10-1〉", input.TwoLaneMajor ? "2×1 형태" : "1×1 형태")]));
+            blocks.Add(new SheetFields([("분석 시간 주기 T", hours)]));
+        }
+
+        var approachRows = result.Movements.GroupBy(movement => movement.Source)
+            .Select(group =>
+            {
+                double? Flow(Turn turn) => group.SingleOrDefault(movement => movement.Turn == turn)?.Demand.Adjusted;
+                return new SheetCell[] { Arm(group.Key), N(Flow(Turn.Left)), N(Flow(Turn.Through)), N(Flow(Turn.Right)),
+                    N(group.Sum(movement => movement.Demand.Adjusted)), LayoutLabel(stop ? input.Approaches[(int)group.Key].Lanes : LanePlan.Shared) };
+            });
+        blocks.Add(Band("2. 자료입력 과정"));
+        blocks.Add(new SheetFields([("승용차 환산계수", "중차량(대형차량) 1.8 일괄 적용 〈편람 §10-2〉")]));
+        blocks.Add(Table(["접근로", "좌회전 Vl", "직진 Vt", "우회전 Vr", "합계 (pcph)", "차로 구성"], approachRows));
+        if (input.Missing.HasValue) blocks.Add(new SheetNote("빈칸은 진출로가 없어 산정하지 않는 이동류입니다. 실제 0은 숫자로 표시합니다."));
+        var adjusted = Quantity(result.Adjusted, "pcph");
+        blocks.Add(new SheetFields([("교차로 총교통량", adjusted)]));
+
+        if (stop) AddTwoWayStop(blocks, result, hours);
+        else AddUncontrolled(blocks, result, axis, adjusted);
+
+        return new($"{heading} 서비스수준 분석",
+            $"한국도로용량편람 2026 · {Program.ProductName}   ·   {input.Name}   ·   분석 일시 {timestamp}", blocks)
+        {
+            SignalReport = true,
+            CompactPdfTables = true,
+            Timestamp = timestamp,
+            ColumnWidths = stop ? [16.7, 12.8, 12.8, 14.8, 13.7, 24.7] : [12.7, 11.4, 9.4, 11.4, 13.7, 23.7],
+        };
+    }
+
+    private static void AddTwoWayStop(List<SheetBlock> blocks, UnsignalizedResult result, string hours)
+    {
+        var movements = result.Movements.Where(movement => movement.Potential.HasValue && movement.Demand.Observed > 0).ToArray();
+        blocks.Add(Band("3. 상충교통류 Vc,x · 시간간격 · 잠재용량 cp,x  〈그림 10-5〉 · 〈표 10-1〉 · 〈식 10-1〉"));
+        blocks.Add(Table(["이동류", "V (pcph)", "Vc,x (pcph)", "tc,x (초)", "tf,x (초)", "cp,x (pcph)"],
+            movements.Select(m => new SheetCell[] { $"{MovementName(m.Source, m.Turn)} (유형{m.PriorityType})",
+                N(m.Demand.Adjusted), N(m.Conflict), N(m.Critical), N(m.FollowUp), N(m.Potential, "0") })));
+
+        blocks.Add(Band("4. 저항계수 p  〈식 10-2〉 · 〈식 10-3〉 · 〈그림 10-9〉", startsPdfPage: movements.Length > 0));
+        blocks.Add(Table(["이동류", "V (pcph)", "cp,x (pcph)", "x = Vi/cp,i", new("p", 2)],
+            movements.Select(m => new SheetCell[] { MovementName(m.Source, m.Turn), N(m.Demand.Adjusted),
+                N(m.Potential, "0"), N(m.PotentialDemandRatio, "0.000"), new(m.Impedance, 2, Format: ResistanceFormat(m.Impedance)) })));
+
+        blocks.Add(Band("5. 이동용량 cm,x  〈그림 10-8〉"));
+        blocks.Add(Table(["이동류", "cp,x (pcph)", new("적용 저항계수", 3), "cm,x (pcph)"],
+            movements.Select(m => new SheetCell[] { MovementName(m.Source, m.Turn), N(m.Potential, "0"),
+                new(ResistanceText(result, m), 3) { FitText = true }, N(m.Capacity, "0") })));
+
+        var worst = result.LaneGroups.MaxBy(group => group.Delay);
+        // Allow one page for the resistance and capacity schedules on a full four-leg report.
+        blocks.Add(Band("6. 차로배분 용량 cSH · 운영지체 d · 서비스수준  〈식 10-4〉 · 〈식 10-5〉 · 〈표 10-2〉",
+            startsPdfPage: movements.Length >= 8));
+        blocks.Add(Table(["차로군", "V (pcph)", "cSH (pcph)", "cR = cSH − V", "d (초/대)", "LOS"],
+            result.LaneGroups.Select(group => new SheetCell[] { GroupName(group) + (ReferenceEquals(group, worst) ? " ◀" : ""),
+                N(group.Demand), N(group.Capacity, "0"), N(group.ReserveCapacity, "0"), N(group.Delay, DelayFormat(group.Delay, group.Grade)), group.Grade })));
+        blocks.Add(new SheetFields([("분석 시간 주기 T", hours)]));
+        AddLog(blocks, 7, [$"분석 시간 주기 T = {hours}", .. result.Notices]);
+
+        blocks.Add(Band("결과"));
+        var delay = result.WorstDelay is double value && double.IsFinite(value)
+            ? $"{(DelayDigits(value, result.Grade) == 5 ? DelayDisplay(value, result.Grade) : value.ToString(DelayFormat(value, result.Grade), CultureInfo.InvariantCulture))} 초/대"
+            : Quantity(result.WorstDelay, "초/대");
+        blocks.Add(new SheetFields(
+        [
+            ("최악 차로군", worst is null ? "" : GroupName(worst)), ("운영지체 d", delay),
+            ("수요 가중 평균지체 (참고)", Quantity(result.WeightedDelay, "초/대")),
+        ]));
+        if (result.Grade is { } grade)
+            blocks.Add(new SheetResult($"최대 운영지체 d {delay}   ·   서비스수준 (LOS) {grade}"));
+    }
+
+    private static void AddUncontrolled(List<SheetBlock> blocks, UnsignalizedResult result, string axis, string adjusted)
+    {
+        var conflicts = Quantity(result.Conflicts, "회/h", "0");
+        blocks.Add(Band("3. 주도로의 교통량 비 산정  〈그림 10-11〉"));
+        blocks.Add(new SheetFields(
+        [
+            ("주도로", result.MajorShare.HasValue ? axis : ""), ("주도로 교통량", Quantity(result.MajorVolume, "pcph")),
+            ("교차로 총교통량", adjusted), ("주도로 교통량비", Quantity(result.MajorShare * 100, "%")),
+        ]));
+        blocks.Add(Band("4. 시간당 상충횟수  〈식 10-6〉 · 〈표 10-3〉"));
+        blocks.Add(TableWithoutHeader(
+            ["회귀식 계수 a 〈표 10-3〉", N(result.ConflictCoefficient, "0.0000"),
+                new("시간당 상충횟수", 2), new(conflicts, 2)]));
+
+        blocks.Add(Band("5. 서비스수준 판정  〈표 10-4〉"));
+        if (result.VolumeBand is int band)
+        {
+            var bandLabel = VolumeBandLabel(band);
+            var volumes = UnsignalizedAnalysis.UncontrolledVolumeLimits(band);
+            var conflictLimits = UnsignalizedAnalysis.UncontrolledConflictLimits;
+            blocks.Add(Table(
+                ["서비스수준", new($"교차로 총교통량 (pcph) · 주도로비 {bandLabel}", 3), new("시간당 상충횟수 (회/h)", 2)],
+                Enumerable.Range(0, volumes.Count + 1).Select(index =>
+                {
+                    var grade = ((char)('A' + index)).ToString();
+                    var limit = Math.Min(index, volumes.Count - 1);
+                    var sign = index < volumes.Count ? "≤" : "＞";
+                    return new SheetCell[] { grade == result.Grade ? grade + " ◀" : grade,
+                        new($"{sign} {volumes[limit]:N0}", 3), new($"{sign} {conflictLimits[limit]:N0}", 2) };
+                })));
+        }
+        blocks.Add(new SheetFields(
+            [("교통량 기준 판정 (편람 우선)", result.Grade ?? ""), ("상충횟수 기준 판정 (참고)", result.ConflictGrade ?? "")]));
+        AddLog(blocks, 6, result.Notices, startsPdfPage: result.Grade is not null);
+        blocks.Add(Band("결과"));
+        blocks.Add(new SheetFields([("교차로 총교통량", adjusted), ("시간당 상충횟수", conflicts)]));
+        if (result.Grade is { } gradeResult)
+            blocks.Add(new SheetResult($"시간당 상충횟수 {conflicts}   ·   서비스수준 (LOS) {gradeResult}"));
+    }
+
+    internal static string VolumeBandLabel(int band) => band switch
+    {
+        0 => "60% 미만", 1 => "60% 이상 70% 미만", _ => "70% 이상",
+    };
+
+    private static int DelayDigits(double? delay, string? grade)
+    {
+        if (delay is not double value || !double.IsFinite(value) || grade is not { Length: 1 } ||
+            grade[0] is < 'B' or > 'F') return 1;
+        var lowerBound = UnsignalizedAnalysis.TwoWayStopDelayLimits[grade[0] - 'B'];
+        for (var digits = 1; digits <= 4; digits++)
+            if (RoundDown(value, digits) > lowerBound) return digits;
+        return 5;
+    }
+
+    private static string DelayFormat(double? delay, string? grade) => "0." + new string('0', DelayDigits(delay, grade));
+
+    internal static string DelayDisplay(double? delay, string? grade, string missing = NotCalculated)
+    {
+        var digits = DelayDigits(delay, grade);
+        if (digits == 1) return Number(delay, missing);
+        if (digits == 5)
+            return $"> {UnsignalizedAnalysis.TwoWayStopDelayLimits[grade![0] - 'B']:N1}";
+        return RoundDown(delay!.Value, digits).ToString($"N{digits}");
+    }
+
+    internal static string ResistanceText(UnsignalizedResult result, Movement movement)
+    {
+        var factors = result.AppliedFactors(movement.Source, movement.Turn);
+        if (factors.Count > 0)
+            return string.Join(" × ", factors.Select(factor =>
+                $"P({MovementName(factor.Source, factor.Turn)})={factor.Factor.ToString(ResistanceFormat(factor.Factor))}"));
+        return movement.PriorityType == 1 ? "통행우선순위 1 (cm,x = cp,x)" : "저항 없음 (cm,x = cp,x)";
+    }
+
+    private static string ResistanceFormat(double? value) => value is > 0 and < .005 ? "0.0000E+0" : "0.00";
+
+    private static void AddLog(List<SheetBlock> blocks, int section, IEnumerable<string> notices, bool startsPdfPage = false)
+    {
+        blocks.Add(Band($"{section}. 분석 로그", startsPdfPage));
+        foreach (var notice in notices) blocks.Add(new SheetNote($"· {notice}"));
+    }
+
+    private static SheetHeading Band(string text, bool startsPdfPage = false) => new(text, 0) { StartsPdfPage = startsPdfPage };
+    private static SheetTable Table(SheetCell[] header, IEnumerable<SheetCell[]> rows) => new([header, .. rows], 1);
+    private static SheetTable TableWithoutHeader(SheetCell[] row) => new([row], 0);
+    private static SheetCell N(double? value, string format = "0.0") => new(value, Format: format);
+    private static string Quantity(double? value, string unit, string format = "#,##0.#") =>
+        value is null ? "" : double.IsFinite(value.Value)
+            ? $"{value.Value.ToString(format, CultureInfo.InvariantCulture)} {unit}" : N(value).Text;
+    private static string Arm(Approach approach) => $"AP{(int)approach + 1} ({UnsignalizedAnalysis.ApproachName(approach)})";
+    private static string ShortTurn(Turn turn) => turn switch { Turn.Left => "좌", Turn.Through => "직", _ => "우" };
+    private static string MovementName(Approach approach, Turn turn) => $"{UnsignalizedAnalysis.ApproachName(approach)} {ShortTurn(turn)}";
+    private static string GroupName(LaneGroup group) =>
+        $"{UnsignalizedAnalysis.ApproachName(group.Source)} {string.Join("·", group.Turns.Select(ShortTurn))}";
+    private static string LayoutLabel(LanePlan plan) => plan switch
+    {
+        LanePlan.LeftExclusive => "좌 전용 | 직·우 공용 (2차로)",
+        LanePlan.RightExclusive => "좌·직 공용 | 우 전용 (2차로)",
+        LanePlan.AllExclusive => "좌 | 직 | 우 전용 (3차로)",
+        _ => "좌·직·우 공용 (1차로)",
+    };
+}

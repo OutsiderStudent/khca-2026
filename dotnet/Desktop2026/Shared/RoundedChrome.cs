@@ -163,6 +163,16 @@ internal sealed class RoundedGroupBox : GroupBox
         }
     }
 
+    internal bool Dimmed { get; private set; }
+
+    internal void SetDimmed(bool dimmed)
+    {
+        if (Dimmed == dimmed) return;
+        Dimmed = dimmed;
+        if (DesktopTheme.CustomColors) BackColor = dimmed ? DesktopTheme.DisabledFill : DesktopTheme.Surface;
+        Invalidate();
+    }
+
     // An app can supply its own group look (KHCA 2026: white card with the title inside). Null keeps this one.
     internal static Action<GroupBox, Graphics>? Painter;
 

@@ -62,7 +62,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument
         };
         var run = Command("분석 실행", () => Run());
         run.ToolTipText = "F5";
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 4))
         {
             var sample = MultilaneExamples.Load(n);
@@ -72,12 +72,12 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         toolbar.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
-            Command("KHCS 내보내기", () => Guard(() =>
+            Command(Program.ConvertKhcsCommand, () => Guard(() =>
             {
                 var input = ReadInput();
                 if (Program.ExportKhcs(this, path, file => MultilaneFiles.WriteOfficial(file, input)))
                     SetStatus(input is { Mode: MultilaneMode.Operation, DesignSpeed: 70, SignalDensity: 0 } && input.Segments.All(part => part.Signals == 0)
-                        ? "KHCS 저장 완료 · 베타는 무신호 70km/h를 밀도 기준으로 평가합니다." : "KHCS 파일 내보내기 완료");
+                        ? "KHCS 저장 완료 · 베타는 무신호 70km/h를 밀도 기준으로 평가합니다." : "KHCS 파일 변환 완료");
             })),
             new ToolStripSeparator(), examples, run, export]);
         export.Click += (_, _) => Export();

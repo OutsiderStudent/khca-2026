@@ -4,14 +4,14 @@ name: signal-drawings
 # 도류화 켜짐·꺼짐, 감속차로만, 가속차로만, 현시 미리보기의 평면도를 그리고, 4지·6차로 이상 평면도의
 # 모든 차로와 접근로 이름표를 눌러 선택 결과를 log.txt에 남깁니다. 이어서 승인된 검증 픽스처를
 # 신호교차로 창으로 열어 모든 탭을 넓은 창(1280)과 좁은 창(820)에서 캡처합니다.
-# 결과는 ui-snapshots/<브랜치>로 강제 푸시되어 git만으로 볼 수 있습니다. 실행기 화면은 100% DPI입니다.
+# 로그와 화면은 아티팩트로 저장합니다. 실행기 화면은 100% DPI입니다.
 on:
   pull_request:
     paths: ['dotnet/Desktop2026/**', 'dotnet/Edition2026/**', '.github/workflows/signal-drawings.yml']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: signal-drawings-${{ github.head_ref || github.ref_name }}
@@ -50,23 +50,80 @@ jobs:
           $arguments = @('--render-signal-drawings', "`"$out`"") + $files
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           $finished = $process.WaitForExit(600000)
-          if (-not $finished) { $process.Kill(); "::error::평면도 확인이 10분 안에 끝나지 않았습니다." }
+          if (-not $finished) { $process.Kill(); throw "평면도 확인이 10분 안에 끝나지 않았습니다." }
           Get-ChildItem $out -Filter *.png | Measure-Object | ForEach-Object { "PNG $($_.Count)개" }
           Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
-          if ($finished -and $process.ExitCode -ne 0) { "::error::평면도 확인에서 오류 $($process.ExitCode)" }
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
-      - name: 결과를 ui-snapshots 브랜치로 올리기
-        if: always()
+      - name: 신호·비신호 노면표시와 진입 차로 수
         shell: pwsh
-        env:
-          TOKEN: ${{ github.token }}
-          TARGET: ui-snapshots/${{ github.head_ref || github.ref_name }}
         run: |
-          Set-Location artifacts/snapshots
-          git init -q
-          git checkout -q -b snapshots
-          git add .
-          git -c user.name='github-actions' -c user.email='github-actions@users.noreply.github.com' commit -q -m "평면도 확인 $env:GITHUB_SHA"
-          $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:TOKEN"))
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push -q -f "https://github.com/$env:GITHUB_REPOSITORY" "snapshots:refs/heads/$env:TARGET"
-          "결과: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:TARGET" >> $env:GITHUB_STEP_SUMMARY
+          ./scripts/set-check-desktop.ps1 -MinWidth 1442 -MinHeight 950
+          $out = Join-Path $PWD 'artifacts/plan-measurements'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--measure-signal-lanes', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw '노면표시 실측이 3분 안에 끝나지 않았습니다.' }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 노면표시와 차로 수 실측 자료
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-measurements
+          path: |
+            artifacts/plan-measurements/**/*.png
+            artifacts/plan-measurements/*.csv
+            artifacts/plan-measurements/*.txt
+          if-no-files-found: ignore
+
+      - name: beta.48·beta.50·현재 노면표시 비교 캡처
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD 'artifacts/plan-versions'
+          $fixture = Join-Path $PWD 'dotnet/Verification2026/Fixtures/SignalRightBay/synthetic-eastbound-three-markings.khcm26'
+          foreach ($version in @('beta.48', 'beta.50', 'candidate')) {
+            if ($version -eq 'candidate') { $app = (Resolve-Path artifacts/app/KHCA-2026.exe).Path }
+            else {
+              $tag = "v0.1.0-$version"
+              $ref = Join-Path $env:RUNNER_TEMP "plan-$version"
+              git fetch --no-tags origin tag $tag
+              git worktree add --detach $ref $tag
+              Copy-Item 'dotnet/Desktop2026/Checks/SignalPlanComparisonCapture.cs' "$ref/dotnet/Desktop2026/Checks/"
+              $program = "$ref/dotnet/Desktop2026/App/Program.cs"
+              $source = Get-Content $program -Raw -Encoding UTF8
+              $entry = '        if (args.Length >= 2 && args[0] == "--render-signal-drawings")'
+              $target = @'
+                  if (args.Length >= 3 && args[0] == "--capture-signal-plan-comparison")
+                  {
+                      SignalPlanComparisonCapture.Run(args[1], args[2]);
+                      return;
+                  }
+          '@
+              if (-not $source.Contains($entry)) { throw "도면 캡처 진입점을 찾을 수 없습니다. $tag" }
+              Set-Content $program ($source.Replace($entry, "$target`n$entry")) -Encoding utf8
+              dotnet build "$ref/dotnet/Desktop2026/Desktop2026.csproj" -c Release
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $app = Join-Path $ref 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe'
+            }
+            $destination = Join-Path $out $version
+            $process = Start-Process -FilePath $app -ArgumentList '--capture-signal-plan-comparison', "`"$destination`"", "`"$fixture`"" -PassThru
+            if (-not $process.WaitForExit(30000)) { $process.Kill(); throw "도면 캡처 시간 초과: $version" }
+            Get-Content (Join-Path $destination 'log.txt')
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          }
+
+      - name: 세 버전 비교 캡처 자료
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-versions
+          path: artifacts/plan-versions
+          if-no-files-found: ignore
+
+      - name: 검증 로그와 화면 저장
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signal-drawings
+          path: artifacts/snapshots
+          if-no-files-found: ignore

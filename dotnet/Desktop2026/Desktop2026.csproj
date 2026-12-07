@@ -24,6 +24,7 @@
     <EmbeddedResource Include="Fonts/KHCASquare-Bold.ttf" LogicalName="KHCASquare-Bold.ttf" />
     <!-- Lane markings drawn by tools/road-markings/draw_markings.py (도로교통법 시행규칙 별표 6 shapes). -->
     <EmbeddedResource Include="Tools/Signal/RoadMarkings/*.png" LogicalName="RoadMarkings.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Shared/Drawing/RoadMarkingGeometry.json" LogicalName="RoadMarkingGeometry.json" />
     <!-- Licence texts shipped beside KHCA-2026.exe. -->
     <None Include="../../THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="Fonts/OFL.txt" Link="licenses/OFL-KHCA-Square.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

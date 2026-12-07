@@ -1,0 +1,177 @@
+using System.Globalization;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal sealed partial class RoundaboutWindow
+{
+    private bool refreshingApproach;
+    private int? trafficOrigin;
+    private int? ApproachIndex { get; set; }
+    private bool selectingOverview;
+
+    private void ConfigureTraffic()
+    {
+        traffic.SelectionMode = DataGridViewSelectionMode.CellSelect;
+        traffic.CellValidating += (_, e) =>
+        {
+            if (e.ColumnIndex < 0 || e.RowIndex < 0) return;
+            var text = Convert.ToString(e.FormattedValue);
+            e.Cancel = !string.IsNullOrWhiteSpace(text) && ParseVolume(text) is null;
+            traffic[e.ColumnIndex, e.RowIndex].ErrorText = e.Cancel ? "교통량은 0 이상의 숫자를 입력하세요." : "";
+        };
+        traffic.CellValueChanged += (_, e) =>
+        {
+            if (refreshingApproach || trafficOrigin is not int origin || e.RowIndex < 0 || e.ColumnIndex < 0 ||
+                traffic.Rows.Count != 2 || traffic.Columns[e.ColumnIndex].Tag is not ValueTuple<int, bool> key) return;
+            var passenger = ParseVolume(traffic[e.ColumnIndex, 0].Value);
+            var heavy = ParseVolume(traffic[e.ColumnIndex, 1].Value);
+            var entries = movements[origin];
+            var index = entries.FindIndex(move => (move.Destination, move.Bypass) == key);
+            if (passenger is null && heavy is null)
+            {
+                if (index >= 0) entries.RemoveAt(index);
+            }
+            else
+            {
+                var movement = new RoundaboutMovement(key.Item1, passenger ?? 0, heavy ?? 0, key.Item2);
+                if (index >= 0) entries[index] = movement;
+                else entries.Add(movement);
+            }
+            edits.MarkChanged();
+            UpdateLaneCard();
+        };
+    }
+
+    private static double? ParseVolume(object? value) =>
+        double.TryParse(Convert.ToString(value), NumberStyles.Float | NumberStyles.AllowThousands,
+            CultureInfo.CurrentCulture, out var number) && double.IsFinite(number) && number >= 0 ? number : null;
+
+    private bool SelectApproach(int index)
+    {
+        if (index < 0 || index >= geometry.Rows.Count || !traffic.EndEdit() || !geometry.EndEdit() || !lanes.EndEdit())
+            return false;
+        ApproachIndex = index;
+        SyncOverview();
+        RefreshApproachEditors();
+        InputPlan.Invalidate();
+        return true;
+    }
+
+    private void SyncOverview()
+    {
+        if (!geometry.Visible || ApproachIndex is not int index || geometry.CurrentRow?.Index == index) return;
+        selectingOverview = true;
+        try { geometry.CurrentCell = geometry.Rows[index].Cells[0]; }
+        finally { selectingOverview = false; }
+    }
+
+    private string ApproachLabel(int index)
+    {
+        var direction = DirectionAt(index);
+        var label = Convert.ToString(geometry.Rows[index].Cells[0].Value);
+        return DisplayApproach(direction, label);
+    }
+
+    private static string DisplayApproach(string direction, string? label)
+    {
+        label = label?.Trim();
+        if (string.IsNullOrEmpty(label) || label == direction) return direction;
+        var suffix = $" ({direction})";
+        if (label.EndsWith(suffix, StringComparison.Ordinal)) label = label[..^suffix.Length];
+        else
+        {
+            const string legacyPrefix = "접근로 ";
+            var legacySuffix = label.LastIndexOf(" (", StringComparison.Ordinal);
+            if (label.StartsWith(legacyPrefix, StringComparison.Ordinal) && legacySuffix > legacyPrefix.Length &&
+                int.TryParse(label.AsSpan(legacyPrefix.Length, legacySuffix - legacyPrefix.Length), out _) &&
+                label[(legacySuffix + 2)..] is "북)" or "동)" or "남)" or "서)")
+                label = label[..legacySuffix];
+        }
+        return label.StartsWith($"{direction} · ", StringComparison.Ordinal) ? label : $"{direction} · {label}";
+    }
+
+    private void RefreshApproachEditors()
+    {
+        if (refreshingApproach || geometry.Rows.Count != movements.Count || !traffic.EndEdit()) return;
+        refreshingApproach = true;
+        try
+        {
+            var count = geometry.Rows.Count;
+            SyncApproachTabs();
+            UpdateRoadCard();
+            if (trafficOrigin != ApproachIndex) FilterLaneRows();
+            for (var i = 0; i < count; i++) lanes.Columns[4 + i].ToolTipText = ApproachLabel(i);
+            var selected = traffic.CurrentCell?.OwningColumn.Tag;
+            var vehicle = traffic.CurrentCell?.RowIndex ?? 0;
+            trafficOrigin = ApproachIndex;
+            traffic.Rows.Clear();
+            traffic.Columns.Clear();
+            if (trafficOrigin is not int origin) return;
+            var entries = movements[origin];
+            var bypassExit = (origin + count - 1) % count;
+            var bypassEnabled = !Equals(geometry.Rows[origin].Cells[4].Value, BypassTypes[0]);
+            for (var destination = 0; destination < count; destination++) Add(destination, false);
+            foreach (var destination in entries.Where(move => move.Bypass).Select(move => move.Destination)
+                         .Concat(bypassEnabled ? [bypassExit] : Array.Empty<int>()).Distinct())
+                Add(destination, true);
+
+            traffic.Rows.Add(2);
+            traffic.Rows[0].HeaderCell.Value = "승용차";
+            traffic.Rows[1].HeaderCell.Value = "중차량";
+            foreach (DataGridViewColumn column in traffic.Columns)
+            {
+                var (destination, bypass) = ((int, bool))column.Tag!;
+                var entry = entries.FirstOrDefault(move => move.Destination == destination && move.Bypass == bypass);
+                traffic[column.Index, 0].Value = entry?.Passenger;
+                traffic[column.Index, 1].Value = entry?.Heavy;
+                for (var row = 0; row < 2; row++) traffic[column.Index, row].ToolTipText = column.ToolTipText;
+                if (Equals(column.Tag, selected)) traffic.CurrentCell = traffic[column.Index, vehicle];
+            }
+
+            void Add(int destination, bool bypass)
+            {
+                var excluded = MovementExcluded(origin, destination);
+                var reason = excluded ? "분석 제외" : bypass && !bypassEnabled
+                    ? "우회로 꺼짐 · 같은 진출로의 회전부 교통량에 합산" : "";
+                var label = bypass ? "우회로" : destination == origin ? "유턴" : DirectionAt(destination);
+                var tooltip = $"{ApproachLabel(destination)} · {BearingMeaning(BearingAt(destination))}";
+                if (reason.Length > 0) tooltip += $" · {reason}";
+                var column = new DataGridViewTextBoxColumn
+                {
+                    Name = $"exit{destination}{(bypass ? "Bypass" : "")}", HeaderText = label + (reason.Length > 0 ? " ⓘ" : ""),
+                    ToolTipText = tooltip, Tag = (destination, bypass), ReadOnly = excluded,
+                    SortMode = DataGridViewColumnSortMode.NotSortable, MinimumWidth = 23,
+                };
+                if (excluded && DesktopTheme.CustomColors) column.DefaultCellStyle.BackColor = DesktopTheme.DisabledFill;
+                traffic.Columns.Add(column);
+            }
+        }
+        finally { refreshingApproach = false; }
+    }
+
+    private static string BearingMeaning(RoundaboutBearing bearing) => bearing switch
+    {
+        RoundaboutBearing.North => "SB = 북측 접근로",
+        RoundaboutBearing.Northeast => "SWB = 북동측 접근로",
+        RoundaboutBearing.East => "WB = 동측 접근로",
+        RoundaboutBearing.Southeast => "NWB = 남동측 접근로",
+        RoundaboutBearing.South => "NB = 남측 접근로",
+        RoundaboutBearing.Southwest => "NEB = 남서측 접근로",
+        RoundaboutBearing.West => "EB = 서측 접근로",
+        _ => "SEB = 북서측 접근로",
+    };
+
+    private bool MovementExcluded(int origin, int destination) =>
+        Equals(geometry.Rows[origin].Cells[5].Value, Operations[(int)RoundaboutApproachOperation.ExitOnly]) ||
+        Equals(geometry.Rows[destination].Cells[5].Value, Operations[(int)RoundaboutApproachOperation.EntryOnly]);
+
+    private (int Origin, int Destination, bool Bypass, double Volume)? SelectedMovement()
+    {
+        if (!traffic.ContainsFocus || trafficOrigin is not int origin || traffic.CurrentCell?.OwningColumn.Tag is not ValueTuple<int, bool> key ||
+            MovementExcluded(origin, key.Item1)) return null;
+        var move = movements[origin].FirstOrDefault(entry => (entry.Destination, entry.Bypass) == key);
+        var bypass = key.Item2 && !Equals(geometry.Rows[origin].Cells[4].Value, BypassTypes[0]);
+        return (origin, key.Item1, bypass, (move?.Passenger ?? 0) + (move?.Heavy ?? 0));
+    }
+}

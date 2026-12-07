@@ -18,7 +18,7 @@ internal sealed class CalculationDialog : ThemedDialog
     };
     private readonly Explanation explanation;
 
-    internal CalculationDialog(Explanation explanation) : base("계산 과정")
+    internal CalculationDialog(Explanation explanation) : base(explanation.Title.EndsWith(" · 이전 결과", StringComparison.Ordinal) ? "계산 과정 · 이전 결과" : "계산 과정")
     {
         this.explanation = explanation;
         ShowClose = true;
@@ -66,6 +66,25 @@ internal sealed class CalculationDialog : ThemedDialog
         if (row < 0 || row >= explanation.Steps.Count || explanation.Steps[row].Detail is not { } detail) return;
         using var inner = new CalculationDialog(detail());
         inner.ShowDialog(this);
+    }
+
+    internal static void Bind(DataGridView grid, Action<int, string> open)
+    {
+        grid.Cursor = Cursors.Hand;
+        var tip = new ToolTip();
+        tip.SetToolTip(grid, "값을 누르거나 Enter를 눌러 계산 과정을 봅니다.");
+        grid.Disposed += (_, _) => tip.Dispose();
+        grid.CellClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex >= 0)
+                open(e.RowIndex, grid.Columns[e.ColumnIndex].HeaderText);
+        };
+        grid.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter || grid.CurrentCell is not { } cell) return;
+            e.Handled = e.SuppressKeyPress = true;
+            open(cell.RowIndex, grid.Columns[cell.ColumnIndex].HeaderText);
+        };
     }
 
     internal static void Show(IWin32Window owner, Explanation explanation)

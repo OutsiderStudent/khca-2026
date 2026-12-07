@@ -5,12 +5,20 @@ namespace Khcm.Desktop;
 internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) : ToolStripSystemRenderer
 {
     private readonly ConditionalWeakTable<ToolStripItem, ButtonMotion> motion = new();
+    // WinForms forces ToolStripOverflow to inherit its toolbar's renderer.
+    // Dispatch its paint calls to the same theme renderer used by other menus.
+    internal MenuRenderer OverflowMenu { get; } = new(overflow: true);
 
     internal ToolStripButton? Primary => primary;
 
     // Soft accent shadow under the main command (reference: 0 2px 8px rgba(108,71,232,.35)).
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
+        if (e.ToolStrip is ToolStripOverflow)
+        {
+            OverflowMenu.DrawToolStripBackground(e);
+            return;
+        }
         base.OnRenderToolStripBackground(e);
         if (primary is not { Enabled: true, Placement: ToolStripItemPlacement.Main } ||
             primary.GetCurrentParent() != e.ToolStrip) return;
@@ -22,20 +30,73 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
 
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
     {
+        if (e.ToolStrip is ToolStripOverflow)
+        {
+            OverflowMenu.DrawToolStripBorder(e);
+            return;
+        }
         using var pen = new Pen(DesktopTheme.Border);
         e.Graphics.DrawLine(pen, 0, e.ToolStrip.Height - 1, e.ToolStrip.Width, e.ToolStrip.Height - 1);
     }
 
-    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e) => DrawButton(e.Graphics, e.Item);
-    protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e) => DrawButton(e.Graphics, e.Item);
+    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (e.ToolStrip is ToolStripOverflow) OverflowMenu.DrawButtonBackground(e);
+        else DrawButton(e.Graphics, e.Item);
+    }
+    protected override void OnRenderOverflowButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        var strip = e.ToolStrip;
+        if (strip is null || !DesktopTheme.CustomColors)
+        {
+            base.OnRenderOverflowButtonBackground(e);
+            return;
+        }
+
+        // WinForms stretches the native overflow hit target to the full height of the strip.
+        // Paint inside the same padded display area as the other commands.
+        var bounds = OverflowFace(strip);
+        var item = e.Item;
+        PaintButton(e.Graphics, item, strip, bounds, item.Selected ? 1 : 0, item.Pressed ? 1 : 0);
+        var size = DesktopTheme.Px(strip, 16);
+        Glyphs.Draw(e.Graphics, "more", new RectangleF(
+            bounds.Left + (bounds.Width - size) / 2f, bounds.Top + (bounds.Height - size) / 2f, size, size),
+            item.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText);
+    }
+
+    internal static Rectangle OverflowFace(ToolStrip strip) => Rectangle.FromLTRB(
+        DesktopTheme.Px(strip, 2), strip.DisplayRectangle.Top,
+        strip.OverflowButton.Width - DesktopTheme.Px(strip, 8), strip.DisplayRectangle.Bottom);
+
+    protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (e.ToolStrip is ToolStripOverflow) OverflowMenu.DrawDropDownButtonBackground(e);
+        else DrawButton(e.Graphics, e.Item);
+    }
     protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
     {
+        if (e.ToolStrip is ToolStripOverflow)
+        {
+            OverflowMenu.DrawSplitButton(e);
+            return;
+        }
         DrawButton(e.Graphics, e.Item);
         var button = (ToolStripSplitButton)e.Item;
         DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, button, button.DropDownButtonBounds, Ink(button), ArrowDirection.Down));
     }
+    protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+    {
+        if (e.ToolStrip is ToolStripOverflow) OverflowMenu.DrawItemImage(e);
+        else base.OnRenderItemImage(e);
+    }
+
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
+        if (e.ToolStrip is ToolStripOverflow)
+        {
+            OverflowMenu.DrawItemText(e);
+            return;
+        }
         if (e.Item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton) e.TextColor = Ink(e.Item);
         base.OnRenderItemText(e);
     }
@@ -52,6 +113,12 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var compression = interaction?.Pressed ?? (item.Pressed ? 1 : 0);
         var hover = interaction?.Hovered ?? (item.Selected ? 1 : 0);
         bounds.Inflate(-(int)Math.Round(bounds.Width * .015 * compression), -(int)Math.Round(bounds.Height * .015 * compression));
+        PaintButton(graphics, item, parent, bounds, hover, compression);
+    }
+
+    private void PaintButton(Graphics graphics, ToolStripItem item, ToolStrip parent, Rectangle bounds,
+        double hover, double compression)
+    {
         var active = item.Enabled && item == primary;
         var fill = active ? DesktopTheme.Accent : !item.Enabled ? DesktopTheme.DisabledFill :
             DesktopTheme.Blend(DesktopTheme.Blend(DesktopTheme.Surface, DesktopTheme.Hover, hover), DesktopTheme.AccentTint, compression);
@@ -63,6 +130,14 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(bounds, -6, -4));
     }
 
+    internal static ToolStripDropDownButton HandbookExamples()
+    {
+        var button = new ToolStripDropDownButton("편람 예제") { AutoToolTip = false };
+        if (DesktopTheme.CustomColors)
+            button.DropDown = new ToolStripDropDownMenu { Renderer = new MenuRenderer() };
+        return button;
+    }
+
     internal static void Prepare(ToolStrip strip)
     {
         strip.AccessibleName = "분석 명령";
@@ -71,9 +146,50 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         strip.Stretch = true;
         strip.Dock = DockStyle.Fill;
         strip.Padding = new Padding(DesktopTheme.Px(strip, 12), 0, DesktopTheme.Px(strip, 10), 0);
-        var mainCommand = (strip.Renderer as AnalysisToolbarRenderer)?.Primary ??
-            strip.Items.OfType<ToolStripButton>().FirstOrDefault(item => item.Text == "분석 실행");
-        if (mainCommand is not null) mainCommand.Overflow = ToolStripItemOverflow.Never;
+        var overflow = strip.OverflowButton;
+        overflow.AccessibleName = "더 보기 명령";
+        overflow.ToolTipText = overflow.AccessibleName;
+        if (DesktopTheme.CustomColors)
+        {
+            // The native layout remeasures this item on every pass. Padding widens its preferred width.
+            overflow.Padding = new Padding(DesktopTheme.Px(strip, 13), 0, DesktopTheme.Px(strip, 13), 0);
+            var menu = overflow.DropDown;
+            if (strip.Renderer is AnalysisToolbarRenderer renderer) menu.Renderer = renderer.OverflowMenu;
+            var toolbarPadding = new Dictionary<ToolStripItem, Padding>();
+            menu.Opening += (_, _) =>
+            {
+                if (menu.LayoutSettings is not FlowLayoutSettings flow) return;
+                strip.SuspendLayout();
+                try
+                {
+                    foreach (ToolStripItem item in strip.Items)
+                    {
+                        if (item.Placement != ToolStripItemPlacement.Overflow) continue;
+                        flow.SetFlowBreak(item, true);
+                        var extra = MenuRenderer.OverflowItemWidth(strip, item) - item.GetPreferredSize(Size.Empty).Width;
+                        if (extra <= 0) continue;
+                        toolbarPadding[item] = item.Padding;
+                        var padding = item.Padding;
+                        padding.Right += extra;
+                        item.Padding = padding;
+                    }
+                }
+                finally { strip.ResumeLayout(); }
+            };
+            menu.Closed += (_, _) =>
+            {
+                strip.SuspendLayout();
+                try
+                {
+                    foreach (var (item, padding) in toolbarPadding)
+                        item.Padding = padding;
+                    toolbarPadding.Clear();
+                }
+                finally { strip.ResumeLayout(); }
+            };
+        }
+        strip.Layout += (_, _) => LayoutOverflow(strip);
+        LayoutOverflow(strip);
         if (!DesktopTheme.CustomColors) return;
         strip.BackColor = DesktopTheme.Surface;
         foreach (ToolStripItem item in strip.Items)
@@ -88,7 +204,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
             item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
             var primaryItem = strip.Renderer is AnalysisToolbarRenderer { Primary: { } main } && item == main;
-            if (Glyphs.ForCommand(item.Text) is { } glyph && item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton)
+            if (Glyphs.ForCommand(item.Text) is { } glyph && item is (ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton))
             {
                 var size = DesktopTheme.Px(strip, 16);
                 strip.ImageScalingSize = new Size(size, size);
@@ -109,6 +225,50 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         }
         // A horizontal ToolStrip stretches item height to its available display area.
         strip.Padding = new Padding(strip.Padding.Left, DesktopTheme.Px(strip, 8), strip.Padding.Right, DesktopTheme.Px(strip, 8));
+    }
+
+    private static readonly string[] overflowOrder =
+        ["다른 이름으로 저장", "일괄 분석", Program.ConvertKhcsCommand, "편람 예제", "저장", "파일 열기"];
+
+    private static void LayoutOverflow(ToolStrip strip)
+    {
+        var items = strip.Items.Cast<ToolStripItem>().Where(item => item.Available).ToArray();
+        var candidates = items.Where(item => item is not ToolStripSeparator &&
+                item.Text is not ("새 분석" or "분석 실행" or "분석지 내보내기"))
+            .Reverse().OrderBy(item =>
+            {
+                var rank = Array.IndexOf(overflowOrder, item.Text);
+                return rank < 0 ? overflowOrder.Length : rank;
+            });
+        static int Width(ToolStripItem item) =>
+            (item.AutoSize ? item.GetPreferredSize(Size.Empty).Width : item.Width) + item.Margin.Horizontal;
+
+        var available = strip.DisplayRectangle.Width;
+        var remaining = items.Sum(Width);
+        var moved = new HashSet<ToolStripItem>();
+        var overflow = strip.OverflowButton;
+        if (remaining > available)
+        {
+            available -= (overflow.AutoSize ? overflow.GetPreferredSize(strip.DisplayRectangle.Size).Width : overflow.Width)
+                + overflow.Margin.Horizontal;
+            foreach (var item in candidates)
+            {
+                moved.Add(item);
+                remaining -= Width(item);
+                if (remaining <= available) break;
+            }
+        }
+
+        strip.SuspendLayout();
+        try
+        {
+            foreach (var item in items)
+            {
+                var placement = moved.Contains(item) ? ToolStripItemOverflow.Always : ToolStripItemOverflow.Never;
+                if (item.Overflow != placement) item.Overflow = placement;
+            }
+        }
+        finally { strip.ResumeLayout(false); }
     }
 
     private sealed class ButtonMotion

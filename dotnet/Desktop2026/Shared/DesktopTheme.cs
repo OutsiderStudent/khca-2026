@@ -127,7 +127,8 @@ internal static class DesktopTheme
         // The card stays inside the group box, so its light shadow takes the bottom few pixels.
         var card = new Rectangle(1, 0, group.Width - 3, group.Height - 1 - Px(group, 3));
         DrawShadow(graphics, card, Px(group, Radius), Px(group, 3), Px(group, 1), Text, 22);
-        Round(graphics, card, Px(group, Radius), Surface, Border);
+        var enabled = group.Enabled && group is not RoundedGroupBox { Dimmed: true };
+        Round(graphics, card, Px(group, Radius), enabled ? Surface : DisabledFill, Border);
         if (group.Text.Length == 0) return;
         var inset = Px(group, 10);
         // Room above the title inside the card (user request 2026-11-30); GroupTopSpace moves the content down as much.
@@ -136,7 +137,7 @@ internal static class DesktopTheme
         var titleHeight = group.Font.Height + 2;
         var top = Math.Max(0, Math.Min(Px(group, 2) + Px(group, GroupTopSpace), group.DisplayRectangle.Top - titleHeight - Px(group, 1)));
         var title = new Rectangle(inset, top, Math.Max(1, group.Width - 2 * inset), titleHeight);
-        TextRenderer.DrawText(graphics, group.Text, group.Font, title, AccentText,
+        TextRenderer.DrawText(graphics, group.Text, group.Font, title, enabled ? AccentText : DisabledText,
             TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 

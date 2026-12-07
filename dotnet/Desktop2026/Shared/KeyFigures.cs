@@ -12,7 +12,44 @@ internal sealed class KeyFigures : Control
     private readonly (string Label, string Unit, string Value)[] figures;
     private readonly MotionClock motion;
     private readonly Font valueFont, rowValueFont, unitFont;
-    private bool shown;
+    private bool shown, previousResult;
+    private int keyboardIndex;
+    internal bool PreviousResult
+    {
+        get => previousResult;
+        set
+        {
+            if (previousResult == value) return;
+            previousResult = value;
+            AccessibleName = value ? $"{AccessibleName} · 이전 결과" : AccessibleName?.Replace(" · 이전 결과", "");
+            Invalidate();
+        }
+    }
+
+    internal void EnableKeyboardCalculation()
+    {
+        SetStyle(ControlStyles.Selectable, true);
+        TabStop = true;
+    }
+
+    protected override bool IsInputKey(Keys keyData) => TabStop &&
+        (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Enter || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (!TabStop || figures.Length == 0) return;
+        if (e.KeyCode is Keys.Left or Keys.Right)
+            keyboardIndex = Math.Clamp(keyboardIndex + (e.KeyCode == Keys.Left ? -1 : 1), 0, figures.Length - 1);
+        else if (e.KeyCode == Keys.Enter) OpenCalculation?.Invoke(keyboardIndex);
+        else return;
+        e.Handled = e.SuppressKeyPress = true;
+        Invalidate();
+    }
+
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    internal Action<int>? OpenCalculation { get; set; }
 
     internal KeyFigures(params (string Label, string Value)[] metrics)
     {
@@ -68,6 +105,36 @@ internal sealed class KeyFigures : Control
         motion.Start(600 + DesktopTheme.Stagger * figures.Length);
     }
 
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (OpenCalculation is not null) Cursor = CardAt(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (OpenCalculation is { } open && e.Button == MouseButtons.Left && CardAt(e.Location) is >= 0 and var index)
+            open(index);
+    }
+
+    private int CardAt(Point point)
+    {
+        for (var i = 0; i < figures.Length; i++)
+            if (CardBounds(i, Wide(Width)).Contains(point)) return i;
+        return -1;
+    }
+
+    private Rectangle CardBounds(int index, bool wide)
+    {
+        var arrow = DesktopTheme.Px(this, Arrow);
+        var width = (Width - arrow * (figures.Length - 1)) / figures.Length;
+        var rowHeight = DesktopTheme.Px(this, RowHeight);
+        return wide
+            ? new Rectangle(index * (width + arrow) + 1, 1, width - 2, Height - DesktopTheme.Px(this, 4) - 1)
+            : new Rectangle(1, index * (rowHeight + DesktopTheme.Px(this, RowGap)), Width - 3, rowHeight - 2);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -81,9 +148,6 @@ internal sealed class KeyFigures : Control
         var radius = DesktopTheme.Px(this, DesktopTheme.Radius);
         var wide = Wide(Width);
         var arrow = DesktopTheme.Px(this, Arrow);
-        var gap = DesktopTheme.Px(this, RowGap);
-        var rowHeight = DesktopTheme.Px(this, RowHeight);
-        var cardWidth = (Width - arrow * (figures.Length - 1)) / figures.Length;
         var inset = DesktopTheme.Px(this, 16);
 
         for (var i = 0; i < figures.Length; i++)
@@ -91,10 +155,7 @@ internal sealed class KeyFigures : Control
             var (label, unit, value) = figures[i];
             var progress = motion.At(600, i * DesktopTheme.Stagger, MotionClock.Spring);
             // Leave a few pixels around each card for its light shadow.
-            var shade = DesktopTheme.Px(this, 4);
-            var bounds = wide
-                ? new Rectangle(i * (cardWidth + arrow) + 1, 1, cardWidth - 2, Height - shade - 1)
-                : new Rectangle(1, i * (rowHeight + gap), Width - 3, rowHeight - 2);
+            var bounds = CardBounds(i, wide);
             bounds.Offset(0, (int)(DesktopTheme.Px(this, 12) * (1 - progress)));
             var fade = (Color c) => DesktopTheme.Blend(background, c, progress);
             if (custom)
@@ -103,11 +164,15 @@ internal sealed class KeyFigures : Control
             DesktopTheme.Round(e.Graphics, bounds, radius, fade(surface), fade(border));
 
             var grade = DesktopTheme.GradeColor(value);
+            if (PreviousResult && grade.HasValue) grade = custom ? DesktopTheme.DisabledFill : SystemColors.Control;
+            var caption = PreviousResult ? $"{label} · 이전 결과" : label;
+            if (TabStop && Focused && i == keyboardIndex)
+                DesktopTheme.Round(e.Graphics, bounds, radius, Color.Transparent, custom ? DesktopTheme.Accent : SystemColors.Highlight);
             if (wide)
             {
                 var top = new Rectangle(bounds.X + inset, bounds.Y + DesktopTheme.Px(this, 12), bounds.Width - inset * 2, Font.Height + 2);
                 var labelBox = WithGlyph(e.Graphics, label, top, fade(DesktopTheme.Accent));
-                TextRenderer.DrawText(e.Graphics, label, Font, labelBox, fade(muted), Flags);
+                TextRenderer.DrawText(e.Graphics, caption, Font, labelBox, fade(muted), Flags);
                 var line = new Rectangle(top.X, top.Bottom + DesktopTheme.Px(this, 4), top.Width, bounds.Bottom - top.Bottom - DesktopTheme.Px(this, 12));
                 DrawValue(e.Graphics, value, unit, grade, valueFont, line, false, fade, ink, muted, radius);
                 if (i < figures.Length - 1)
@@ -121,7 +186,7 @@ internal sealed class KeyFigures : Control
             {
                 var text = new Rectangle(bounds.X + inset, bounds.Y, bounds.Width - inset * 2, bounds.Height);
                 var labelBox = WithGlyph(e.Graphics, label, text, fade(DesktopTheme.Accent));
-                TextRenderer.DrawText(e.Graphics, $"{i + 1}. {label}", Font, labelBox, fade(muted), Flags | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(e.Graphics, $"{i + 1}. {caption}", Font, labelBox, fade(muted), Flags | TextFormatFlags.VerticalCenter);
                 DrawValue(e.Graphics, value, unit, grade, rowValueFont, text, true, fade, ink, muted, radius);
             }
         }
@@ -157,7 +222,8 @@ internal sealed class KeyFigures : Control
             DesktopTheme.Round(graphics, pill, radius, fade(fill), fade(fill));
         }
         // Emphasised values use the accent; a grade on its colour keeps the dark ink.
-        var valueInk = grade is null && DesktopTheme.CustomColors ? DesktopTheme.AccentText : ink;
+        var valueInk = PreviousResult ? DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText
+            : grade is null && DesktopTheme.CustomColors ? DesktopTheme.AccentText : ink;
         TextRenderer.DrawText(graphics, value, font, new Point(x + pad, y), fade(valueInk), plain);
         if (unit.Length > 0)
             TextRenderer.DrawText(graphics, unit, unitFont,

@@ -172,7 +172,8 @@ internal static class SignalInputLimitChecks
             Case("신호", $"분석기간 {value}시간", input => input with { AnalysisPeriod = value }, ok);
 
         // 적색 우회전(표 8-40) 입력
-        Case("우회전", "보행녹색 미입력", input => All(input, a => a with { RightTiming = null }), false);
+        Case("우회전", "신호 횡단보도에서 보행녹색 미입력",
+            input => All(input, a => a with { RightTiming = null, CrosswalkSignalized = true }), false);
         Case("우회전", "적색 우회전 금지", input => All(input, a => a with { RightTiming = null, ProhibitRightOnRed = true }), true);
 
         Console.WriteLine("제8장 신호교차로 입력 범위 점검 (구분|조건|판정|결과)");

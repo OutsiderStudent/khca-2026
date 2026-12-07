@@ -1,0 +1,180 @@
+using System.Text;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal static class SignalPlanMeasure
+{
+    private sealed record Mark(SignalDirection Direction, int Lane, SignalTurn Stored, bool Drawn, float Head, PlanMarking.Choice Choice);
+    private sealed record Road(SignalDirection Direction, int Input, int Marked, int Drawn, int Stop, int Upstream, bool Taper, bool Slip);
+    private sealed record Case(string Tool, string Name, string File);
+    private static Dictionary<(int Approach, int Lane), Mark>? marks;
+    private static Dictionary<int, Road>? roads;
+    private static Dictionary<int, bool>? islands;
+
+    internal static void RecordIsland(int approach, PointF[] perimeter, PointF[] centreline)
+    {
+        if (islands is null) return;
+        using var fill = new System.Drawing.Drawing2D.GraphicsPath();
+        if (perimeter.Length >= 3) fill.AddPolygon(perimeter);
+        islands[approach] = perimeter.Length >= 3 && centreline.All(point => !fill.IsVisible(point));
+    }
+
+    internal static void RecordLane(int approach, SignalDirection direction, int lane, SignalTurn stored,
+        bool drawn, float head, PlanMarking.Choice choice)
+    {
+        if (marks is not null) marks[(approach, lane)] = new(direction, lane, stored, drawn, head, choice);
+    }
+
+    internal static void RecordRoad(int approach, SignalDirection direction, int input, int marked, int drawn, int stop, int upstream, bool taper, bool slip)
+    {
+        if (roads is not null) roads[approach] = new(direction, input, marked, drawn, stop, upstream, taper, slip);
+    }
+
+    internal static void Run(string output)
+    {
+        Directory.CreateDirectory(output);
+        var figures = new StringBuilder("tool,case,viewport,approach,lane,turns,drawn,head_px,renderer,fallback_reason\n");
+        var counts = new StringBuilder("tool,case,viewport,approach,input,visible,stopline,upstream,taper,channelized_roads\n");
+        var errors = new List<string>();
+        using var windows = new AnalysisWindows();
+        AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.OKCancel ? DialogResult.OK : DialogResult.Yes;
+        windows.Start(null);
+        var workspace = (WorkspaceWindow)windows.MainForm!;
+        workspace.Shown += async (_, _) =>
+        {
+            try
+            {
+                await Task.Yield();
+                var cases = Cases(output).ToArray();
+                var area = Screen.FromControl(workspace).WorkingArea;
+                workspace.WindowState = FormWindowState.Normal;
+                foreach (var size in new[] { new Size(1024, 720), new Size(1280, 800), new Size(1440, 900) })
+                {
+                    workspace.Bounds = new Rectangle(area.Location, size);
+                    if (workspace.DeviceDpi != 96 || !area.Contains(workspace.Bounds) || workspace.Size != size)
+                        throw new InvalidOperationException($"96 DPI Windows 화면 {size} 필요: {area}, {workspace.Bounds}, DPI {workspace.DeviceDpi}");
+                    foreach (var item in cases)
+                    {
+                        if (item.Tool == "signal") windows.ShowSignal(item.File);
+                        else windows.ShowUnsignalized(item.File);
+                        var window = workspace.ActiveAnalysis!;
+                        if (item.Tool == "signal")
+                        {
+                            var tabs = DesktopTheme.Descendants(window).OfType<TabControl>().First();
+                            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "접근로·차로");
+                            var target = item.Name.StartsWith("synthetic-", StringComparison.Ordinal) ? "EB" :
+                                IsBayCase(item) ? "WB" : "";
+                            var approachTabs = DesktopTheme.Descendants(tabs.SelectedTab).OfType<TabControl>()
+                                .FirstOrDefault(control => control.Visible && control.TabPages.Cast<TabPage>().Any(tab => tab.Text == target));
+                            if (approachTabs is not null)
+                                approachTabs.SelectedTab = approachTabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == target);
+                        }
+                        await Task.Delay(80);
+                        Cursor.Position = workspace.PointToScreen(new Point(5, 5));
+                        workspace.Activate();
+                        var plan = DesktopTheme.Descendants(window).OfType<SignalPlanSketch>().Single(candidate => candidate.Visible);
+                        Observe(plan, workspace, item, size);
+                    }
+                }
+            }
+            catch (Exception error) { errors.Add(error.ToString()); }
+            File.WriteAllText(Path.Combine(output, "plan-markings.csv"), figures.ToString());
+            File.WriteAllText(Path.Combine(output, "right-turn-bay.csv"), counts.ToString());
+            File.WriteAllLines(Path.Combine(output, "log.txt"), errors.Count == 0 ? ["통과: 노면표시·도면 차로 수"] : errors);
+            Environment.Exit(errors.Count == 0 ? 0 : 1);
+        };
+        Application.Run(windows);
+
+        void Observe(SignalPlanSketch plan, WorkspaceWindow frame, Case item, Size size)
+        {
+            var scope = $"{item.Tool},{item.Name},{size.Width}x{size.Height}";
+            var observedMarks = new Dictionary<(int Approach, int Lane), Mark>();
+            var observedRoads = new Dictionary<int, Road>();
+            var observedIslands = new Dictionary<int, bool>();
+            marks = observedMarks;
+            roads = observedRoads;
+            islands = observedIslands;
+            try { plan.Refresh(); }
+            finally { marks = null; roads = null; islands = null; }
+            if (observedRoads.Count < 3) errors.Add($"{scope}: 도면 접근로 {observedRoads.Count}");
+            foreach (var (index, road) in observedRoads.OrderBy(pair => pair.Key))
+            {
+                var slots = observedMarks.Where(pair => pair.Key.Approach == index).Select(pair => pair.Value).ToArray();
+                if (slots.Length != road.Drawn || road.Marked != slots.Count(mark => mark.Drawn) ||
+                    slots.Where(mark => mark.Stored != SignalTurn.None).Select(mark => mark.Choice.Renderer).Distinct().Count() > 1)
+                    errors.Add($"{scope},{road.Direction}: 차로 수 또는 렌더러 불일치");
+                foreach (var mark in slots.Where(mark => mark.Stored != SignalTurn.None))
+                {
+                    figures.AppendLine(FormattableString.Invariant($"{scope},{mark.Direction},{mark.Lane + 1},{RoadMarkings.Directions(mark.Stored)},{mark.Drawn},{mark.Head:F3},{mark.Choice.Renderer},{mark.Choice.Reason}"));
+                    if (!mark.Drawn || !float.IsFinite(mark.Head) || mark.Head < RoadMarkings.MinimumPlanHead - .0001f)
+                        errors.Add($"{scope},{mark.Direction},{mark.Lane + 1}: 화살촉 {mark.Head:F3}px");
+                }
+                if (IsBayCase(item))
+                {
+                    var checkedRoad = road.Direction == SignalDirection.Westbound;
+                    var taper = checkedRoad && item.Name.Contains("-85-");
+                    var slip = checkedRoad && item.Name.EndsWith("-on", StringComparison.Ordinal);
+                    var exclusive = item.Name.Contains("-exclusive-");
+                    var visible = road.Input + (taper && !exclusive ? 1 : 0);
+                    var stop = visible - (slip && (exclusive || taper) ? 1 : 0);
+                    var upstream = road.Input - (taper && exclusive ? 1 : 0);
+                    if (road.Drawn != visible || road.Stop != stop || road.Upstream != upstream || road.Taper != taper || road.Slip != slip)
+                        errors.Add($"{scope},{road.Direction}: 표시 {road.Drawn}/{visible}, 정지선 {road.Stop}/{stop}, 상류 {road.Upstream}/{upstream}, 테이퍼 {road.Taper}/{taper}, 도류화 {road.Slip}/{slip}");
+                    if (slip && !observedIslands.GetValueOrDefault(index))
+                        errors.Add($"{scope},{road.Direction}: 교통섬이 없거나 우회전 차로 중심선을 덮습니다.");
+                    counts.AppendLine($"{scope},{road.Direction},{road.Input},{road.Drawn},{road.Stop},{road.Upstream},{road.Taper},{(road.Slip ? 1 : 0)}");
+                }
+            }
+            if (size.Width == 1440 && !item.Name.StartsWith("synthetic-", StringComparison.Ordinal)) return;
+            var target = Path.Combine(output, IsBayCase(item)
+                ? "right-turn-bay" : "plan-markings", $"{size.Width}x{size.Height}");
+            Directory.CreateDirectory(target);
+            using var image = Capture(frame.Bounds);
+            image.Save(Path.Combine(target, item.Name + ".png"));
+            // Crop from the desktop render before enlarging, so the 400% view preserves every screen pixel.
+            using var crop = Capture(plan.RectangleToScreen(plan.ClientRectangle));
+            using var zoom = new Bitmap(crop.Width * 4, crop.Height * 4);
+            using var graphics = Graphics.FromImage(zoom);
+            graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            graphics.DrawImage(crop, new Rectangle(Point.Empty, zoom.Size));
+            zoom.Save(Path.Combine(target, item.Name + "-400.png"));
+        }
+    }
+
+    private static bool IsBayCase(Case item) => item.Name.Contains("-exclusive-") || item.Name.Contains("-shared-");
+
+    private static Bitmap Capture(Rectangle bounds)
+    {
+        var bitmap = new Bitmap(bounds.Width, bounds.Height);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        return bitmap;
+    }
+
+    private static IEnumerable<Case> Cases(string output)
+    {
+        var fixtures = Path.Combine(Directory.GetCurrentDirectory(), "dotnet", "Verification2026", "Fixtures");
+        foreach (var (name, input) in new[] { ("signal-handbook-1", SignalExamples.ManualIntersection()),
+            ("signal-handbook-2", SignalExamples.ManualCombinedLeft(true)), ("signal-handbook-3-existing", SignalExamples.ManualExample3(false)),
+            ("signal-handbook-3-improved", SignalExamples.ManualExample3(true)) })
+        {
+            var file = Path.Combine(output, name + ".khcm26");
+            SignalFiles.Write(file, input);
+            yield return new("signal", name, file);
+        }
+        yield return new("signal", "signal-three", Path.Combine(fixtures, "Cardinal", "arrival-three-default.khcs"));
+        yield return new("signal", "signal-five", Path.Combine(fixtures, "FiveLeg", "beta-timed-five.khcs"));
+        yield return new("signal", "signal-six", Path.Combine(fixtures, "FiveLeg", "six.khcs"));
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(fixtures, "SignalRightBay"), "*.khcm26").Order())
+            yield return new("signal", Path.GetFileNameWithoutExtension(file), file);
+        foreach (var number in Enumerable.Range(1, 3))
+        {
+            var name = $"unsignalized-handbook-{number}";
+            var file = Path.Combine(output, name + ".khcm26");
+            UnsignalizedFiles.Write(file, UnsignalizedExamples.Load(number));
+            yield return new("unsignalized", name, file);
+        }
+    }
+}

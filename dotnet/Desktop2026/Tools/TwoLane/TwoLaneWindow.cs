@@ -54,7 +54,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
 
         var run = Command("분석 실행", () => Run());
         run.ToolTipText = "F5";
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var number in Enumerable.Range(1, 7))
         {
             var sample = TwoLaneExamples.Load(number);
@@ -65,7 +65,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
         }
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
-        khcsExport = Command("KHCS 내보내기", () => Guard(() =>
+        khcsExport = Command(Program.ConvertKhcsCommand, () => Guard(() =>
         {
             var input = ReadInput();
             var climb = input.Mode == TwoLaneMode.ClimbingLane;
@@ -75,7 +75,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
                 : file => TwoLaneFiles.WriteOfficial(file, input);
             if (Program.ExportKhcs(this, path, save))
                 SetStatus(composite ? "KHCS 환산 경사 조건 내보내기 완료" :
-                    climb ? "KHCS 경사지 운영 입력 내보내기 완료" : "KHCS 파일 내보내기 완료");
+                    climb ? "KHCS 경사지 운영 입력 내보내기 완료" : "KHCS 파일 변환 완료");
         }));
         tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)), khcsExport,
@@ -165,7 +165,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
         if (climb) terrain.SelectedIndex = 1;
         var equivalent = terrain.SelectedIndex == 1 ? TwoLaneGradeSegment.Equivalent(gradeSegments) : null;
         var composite = equivalent is not null;
-        khcsExport.Text = composite ? "KHCS 환산 조건 내보내기" : climb ? "KHCS 운영 입력 내보내기" : "KHCS 내보내기";
+        khcsExport.Text = composite ? "KHCS 환산 조건 내보내기" : climb ? "KHCS 운영 입력 내보내기" : Program.ConvertKhcsCommand;
         khcsExport.ToolTipText = composite ? "합계 길이와 길이 가중평균 경사를 KHCS 파일로 저장합니다. 구간별 입력은 자체 프로젝트에 저장합니다."
             : climb ? "경사지 운영에 쓰는 입력을 KHCS 파일로 저장합니다. 표준트럭 판독값은 자체 프로젝트에 저장합니다." : "";
         terrain.Enabled = !climb;

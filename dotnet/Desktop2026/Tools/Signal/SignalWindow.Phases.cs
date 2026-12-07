@@ -24,8 +24,11 @@ internal sealed partial class SignalWindow
         Dock = DockStyle.Fill, AutoSize = false, Margin = new Padding(8, 0, 8, 0), AccessibleName = "진입 → 진출 이동 허용",
     };
     private bool syncingPhase;
-    private readonly CheckBox permissiveMode = new() { Text = "비보호 좌회전 설정", AutoSize = true, Margin = new Padding(12, 3, 3, 3),
-        AccessibleDescription = "켜면 좌회전 칸을 눌러 비보호/보호 좌회전을 바꿉니다." };
+    private readonly ToggleSwitch permissiveMode = new()
+    {
+        Text = "비보호 좌회전 설정", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(6, 0, 0, 0),
+        AccessibleDescription = "켜면 좌회전 칸을 눌러 비보호/보호 좌회전을 바꿉니다.",
+    };
 
     private int SelectedPhase => phases.CurrentRow?.Index ?? (phases.Rows.Count > 0 ? 0 : -1);
     private DataGridViewRow? SelectedPhaseRow => SelectedPhase is >= 0 and var index ? phases.Rows[index] : null;
@@ -58,6 +61,16 @@ internal sealed partial class SignalWindow
     // Phase cards with their times (user requests 2026-11-30): each card carries its green, yellow, all-red and
     // minimum green; "+" adds a phase, right-click or the bin removes one, dragging reorders. The drop-down of
     // the phase to edit is gone from the page (cards select the phase); it stays as a hidden mirror of the selection.
+    private static RoundedGroupBox PhaseSection(DockStyle dock) => new()
+    {
+        Dock = dock,
+        AutoSize = dock == DockStyle.Top,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window,
+        Padding = new Padding(10, 8, 10, 3),
+        Margin = Padding.Empty,
+    };
+
     private Control BuildPhaseHeader()
     {
         phasePicker.SelectedIndexChanged += (_, _) =>
@@ -73,6 +86,8 @@ internal sealed partial class SignalWindow
                 if (Convert.ToString(cell.Value) != text) cell.Value = text;
             }) { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
         phaseCards.ReadPedestrianGreens = () => PhasePedestrianGreens(false);
+        phaseCards.ReadPedestrianWarning = () => PhasePedestrianWarning(false);
+        phaseCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, false);
         phaseCards.PhaseSelected += SelectPhase;
         phaseCards.AddRequested += () => Guard(AddPhase);
         phaseCards.RemoveRequested += index => Guard(() => RemovePhase(index));
@@ -83,7 +98,7 @@ internal sealed partial class SignalWindow
     private void AddPhase()
     {
         if (phases.Rows.Count >= 12 || !phases.EndEdit()) return;
-        var row = AddStage(new() { Green = 0, Yellow = 0 });
+        var row = AddStage(new() { Green = 0 });
         phases.CurrentCell = phases[1, row];
         Changed();
         SetStatus($"{row + 1}현시 추가");
@@ -128,19 +143,32 @@ internal sealed partial class SignalWindow
     // movement table of the selected phase, which takes the free space of the page.
     private Control BuildMovementPanel()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
+        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(4, 2, 4, 4) };
-        bar.Controls.Add(new Label { Text = "이동 칸을 선택하세요. 전용신호 없는 우회전은 도면에 표시합니다.", AutoSize = true, Margin = new Padding(3, 6, 8, 3) });
+        var header = new TableLayoutPanel
+        {
+            ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(8, 3, 8, 2),
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.Controls.Add(new Label
+        {
+            Text = "이동 칸을 선택하세요.", Dock = DockStyle.Fill, AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty,
+        }, 0, 0);
+        header.Controls.Add(permissiveMode, 1, 0);
+        movementTable.AccessibleDescription = "전용신호 없는 우회전은 도면에 표시합니다.";
+        var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(4, 0, 4, 4) };
         bar.Controls.Add(Legend("정지", Color.FromArgb(0xEE, 0xF0, 0xF3), Color.FromArgb(0x5B, 0x66, 0x75), null));
         bar.Controls.Add(Legend("통행", Color.FromArgb(0x13, 0x72, 0x56), Color.White, null));
         bar.Controls.Add(Legend("비보호 좌회전·우회전", Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00), null));
         bar.Controls.Add(Legend("보호·비보호 겸용 좌회전", Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A), null));
-        bar.Controls.Add(permissiveMode);
         permissiveMode.CheckedChanged += (_, _) => RefreshMovementTable();
-        panel.Controls.Add(bar, 0, 0);
-        panel.Controls.Add(movementTable, 0, 1);
+        panel.Controls.Add(header, 0, 0);
+        panel.Controls.Add(bar, 0, 1);
+        panel.Controls.Add(movementTable, 0, 2);
         movementTable.Margin = new Padding(4, 0, 4, 0);
         return panel;
 
@@ -188,8 +216,15 @@ internal sealed partial class SignalWindow
         var row = phases.Rows[index];
         var valid = TryTime(row, 1, out var green) && green is >= .1 and <= 600 && TryTime(row, 2, out var yellow) && yellow is >= 0 and <= 20 &&
             TryTime(row, 3, out var red) && red is >= 0 and <= 30 && TryTime(row, 4, out var minimum) && minimum >= 0 && minimum <= green;
-        return new($"{index + 1}현시", (graphics, box) => DrawPhaseArrows(graphics, box, row), valid);
+        var pending = IsUnenteredPhase(row, 1, 4);
+        return new($"{index + 1}현시", (graphics, box) =>
+            DrawPhaseCardDiagram(graphics, box, row.Index, five: false,
+                (canvas, vehicleBox) => DrawPhaseArrows(canvas, vehicleBox, row)), valid, pending);
     }
+
+    private static bool IsUnenteredPhase(DataGridViewRow row, int first, int count) =>
+        Enumerable.Range(first, count).All(column => TryTime(row, column, out var time) &&
+            (time == 0 || column == first + 1 && time == SignalStage.DefaultYellowSeconds));
 
     // Arrows of the permitted movements of a phase on a small cross, like the 2013 phase preview.
     private void DrawPhaseArrows(Graphics graphics, RectangleF box, DataGridViewRow row)
@@ -399,9 +434,10 @@ internal sealed partial class SignalWindow
             if (conditionalRight)
             {
                 var accessibleName = tile.AccessibleName;
-                var selected = (row.Tag as IReadOnlyList<SignalDirection> ?? []).ToList();
+                var stage = (SignalStage)row.Tag!;
+                var selected = (stage.HighlightedConditionalRights ?? []).ToList();
                 if (!selected.Remove(source)) selected.Add(source);
-                row.Tag = selected.Count == 0 ? null : selected.ToArray();
+                row.Tag = stage with { HighlightedConditionalRights = selected.Count == 0 ? null : selected.ToArray() };
                 Changed();
                 SetStatus($"{row.Index + 1}현시 · {Short(source)} 조건부 우회전 표시 {(highlightedRight ? "선택 해제" : "선택")}");
                 movementTable.Controls.Cast<Control>().FirstOrDefault(control => control.AccessibleName == accessibleName)?.Focus();
@@ -445,12 +481,12 @@ internal sealed partial class SignalWindow
         Cell(rightTraffic.Rows[(int)direction], RightModeColumn) is RedRight or RedRightWithoutCrosswalk;
 
     private bool ShowConditionalRight(DataGridViewRow row, SignalDirection direction) =>
-        row.Tag is IReadOnlyList<SignalDirection> selected && selected.Contains(direction) && !UsesDedicatedRight(direction) &&
+        row.Tag is SignalStage { HighlightedConditionalRights: { } selected } && selected.Contains(direction) && !UsesDedicatedRight(direction) &&
         (AllowsRightOnRed(direction) || PhaseTurn(row, 5 + (int)direction).HasFlag(SignalTurn.Through));
 
     private static IReadOnlyList<SignalDirection>? ReadConditionalRights(DataGridViewRow row, List<SignalApproach> approaches)
     {
-        if (row.Tag is not IReadOnlyList<SignalDirection> selected) return null;
+        if (row.Tag is not SignalStage { HighlightedConditionalRights: { } selected }) return null;
         var saved = approaches.Where(approach => selected.Contains(approach.Direction) &&
             approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))).Select(approach => approach.Direction).ToArray();
         return saved.Length == 0 ? null : saved;

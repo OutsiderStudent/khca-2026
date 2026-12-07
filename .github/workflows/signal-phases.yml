@@ -1,15 +1,15 @@
 name: signal-phases
 
 # 신호교차로 현시 입력 화면 확인 (SignalPhaseCheck.cs). Windows 실행기에서 새 현시 기본값, 기존 파일 재열기,
-# 드롭다운·카드·표·시간표 연동, 7개 초과 현시, 5·6지 분기 현시, 입력 오류 위치 이동을 확인하고
-# 현시 화면을 캡처합니다. 결과(log.txt, PNG)는 ui-phases/<브랜치>로(다른 캡처 작업과 겹치지 않게) 강제 푸시됩니다. 실행기 화면은 100% DPI입니다.
+# 드롭다운·카드·표·시간표 연동, 7개 초과 현시, 5·6지 분기 현시, 입력 오류 위치 이동을 검사합니다.
+# 로그와 화면은 아티팩트로 저장합니다. 실행기 화면은 100% DPI입니다.
 on:
   pull_request:
-    paths: ['dotnet/Desktop2026/**', 'dotnet/Edition2026/**', 'THIRD-PARTY-NOTICES.txt', '.github/workflows/signal-phases.yml']
+    paths: ['dotnet/Desktop2026/**', 'dotnet/Edition2026/**', 'THIRD-PARTY-NOTICES.txt', '.github/workflows/signal-phases.yml', 'scripts/set-check-desktop.ps1']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: signal-phases-${{ github.head_ref || github.ref_name }}
@@ -50,6 +50,7 @@ jobs:
       - name: 현시 입력 확인
         shell: pwsh
         run: |
+          ./scripts/set-check-desktop.ps1
           $out = Join-Path $PWD 'artifacts/snapshots'
           $fixtures = Join-Path $PWD 'dotnet/Verification2026/Fixtures'
           $arguments = @('--check-signal-phases', "`"$out`"", "`"$(Join-Path $fixtures 'Cardinal/four-separate.khcs')`"", "`"$(Join-Path $fixtures 'FiveLeg/six.khcs')`"")
@@ -59,17 +60,55 @@ jobs:
           Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
           if ($finished -and $process.ExitCode -ne 0) { "::error::현시 입력 확인 실패 $($process.ExitCode)"; exit 1 }
 
-      - name: 결과를 ui-snapshots 브랜치로 올리기
+      - name: 검증 로그와 화면 저장
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signal-phases
+          path: artifacts/snapshots
+          if-no-files-found: ignore
+
+      - name: 기본 황색·보행녹색 안내·결과 패널 확인
         if: always()
         shell: pwsh
-        env:
-          TOKEN: ${{ github.token }}
-          TARGET: ui-phases/${{ github.head_ref || github.ref_name }}
         run: |
-          Set-Location artifacts/snapshots
-          git init -q
-          git checkout -q -b snapshots
-          git add .
-          git -c user.name='github-actions' -c user.email='github-actions@users.noreply.github.com' commit -q -m "현시 입력 확인 $env:GITHUB_SHA"
-          $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:TOKEN"))
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push -q -f "https://github.com/$env:GITHUB_REPOSITORY" "snapshots:refs/heads/$env:TARGET"
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $out = Join-Path $PWD 'artifacts/followups'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--check-beta51-followups', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw '화면 확인 시간 초과' }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 후속 확인 화면과 프레임
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta51-followups
+          path: |
+            artifacts/followups/**/*.png
+            artifacts/followups/**/*.csv
+            artifacts/followups/excel-sheet/*.xlsx
+            artifacts/followups/excel-sheet/*.pdf
+            artifacts/followups/*.txt
+          if-no-files-found: ignore
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta51-flicker-signal
+          path: artifacts/followups/result-panel-flicker/signal/*.jpg
+          if-no-files-found: ignore
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta51-flicker-unsignalized
+          path: artifacts/followups/result-panel-flicker/unsignalized/*.jpg
+          if-no-files-found: ignore
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta51-flicker-roundabout
+          path: artifacts/followups/result-panel-flicker/roundabout/*.jpg
+          if-no-files-found: ignore

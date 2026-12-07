@@ -80,6 +80,8 @@ public sealed record SignalApproach
     public bool? CrosswalkSignalized { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SignalCrosswalkTiming? SurveyedCrosswalkTiming { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PedestrianPhasesUnassigned { get; init; }
     public SignalVolume Volume(SignalTurn movement) => movement switch
     {
         SignalTurn.Left => Left, SignalTurn.Through => Through, SignalTurn.Right => Right, SignalTurn.UTurn => UTurn,
@@ -96,8 +98,9 @@ public sealed record SignalPermission(SignalDirection Direction, SignalTurn Turn
 public sealed record SignalBranchWindow(double Start, double Green);
 public sealed record SignalStage
 {
+    public const double DefaultYellowSeconds = 3;
     public double Green { get; init; } = 30;
-    public double Yellow { get; init; } = 3;
+    public double Yellow { get; init; } = DefaultYellowSeconds;
     public double AllRed { get; init; }
     public double MinimumGreen { get; init; }
     public SignalBranchWindow? ThroughLeftWindow { get; init; }
@@ -110,6 +113,8 @@ public sealed record SignalStage
     // Conditional turns highlighted in the plan. Protected signal permissions are stored separately.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SignalDirection>? HighlightedConditionalRights { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SignalDirection>? PedestrianCrossings { get; init; }
     internal bool HasBranchWindows => ThroughLeftWindow is not null || ThroughRightWindow is not null ||
         AdditionalThroughLeftWindows is { Count: > 0 } || AdditionalThroughRightWindows is { Count: > 0 } ||
         ConcurrentLeftWindows is not null || ConcurrentRightWindows is not null;
@@ -226,6 +231,7 @@ public static partial class SignalAnalysis
 
     public static SignalResult Calculate(SignalInput input)
     {
+        input = ResolveRightCrosswalks(SignalCrosswalk.ResolveAssignedGreens(input));
         var leftRight = LeftRightApproaches(input);
         if (leftRight.Count > 0) input = AsThreeMovementLane(input, leftRight);
         Validate(input);
@@ -241,6 +247,31 @@ public static partial class SignalAnalysis
                 Groups = approach.Groups.Select(group => group.Turns == Lanes ? group with { Turns = SignalTurn.Left | SignalTurn.Right } : group).ToArray(),
             }).ToArray(),
         };
+    }
+
+    private static SignalInput ResolveRightCrosswalks(SignalInput input)
+    {
+        var approaches = input.Approaches.Select(approach =>
+        {
+            if (approach.ProhibitRightOnRed || approach.DedicatedRightSignal ||
+                !approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))) return approach;
+            var timing = approach.RightTiming ?? new SignalRightTiming(0, 0);
+            if (SignalCrosswalk.HasNoPedestrianSignal(approach))
+                return approach with { RightTiming = timing with
+                {
+                    PedestrianGreenStart = 0, PedestrianGreenDuration = 0, NoPedestrianConflict = true,
+                } };
+            if (input.AutomaticPedestrianGreen && approach.SurveyedCrosswalkTiming is null &&
+                !approach.PedestrianPhasesUnassigned && timing is { PedestrianGreenDuration: 0, NoPedestrianConflict: false } &&
+                !input.Stages.Any(stage => stage.PedestrianCrossings?.Contains(approach.Direction) == true) &&
+                SignalCrosswalk.EstimatedGreen(input, approach) is { } estimate)
+                return approach with { RightTiming = timing with
+                {
+                    PedestrianGreenStart = estimate.Start, PedestrianGreenDuration = estimate.Duration,
+                } };
+            return approach;
+        }).ToArray();
+        return input.Approaches.SequenceEqual(approaches) ? input : input with { Approaches = approaches };
     }
 
     // 좌·우 공용차로 (편람 확장 적용, user decision 2026-11-30). The handbook has no procedure for it (표 8-15 lists no
@@ -3315,8 +3346,10 @@ public static partial class SignalAnalysis
     public static SignalTimingResult Optimize(SignalInput input, double? maxApproachIncrease,
         IReadOnlyDictionary<SignalDirection, double>? individualLimits, double? requestedCycle)
     {
-        var (original, approachLimits) = PrepareOptimization(input, maxApproachIncrease, individualLimits);
-        return OptimizePrepared(input, original, approachLimits, requestedCycle, default);
+        var resolved = ResolveRightCrosswalks(SignalCrosswalk.ResolveAssignedGreens(input));
+        var (original, approachLimits) = PrepareOptimization(resolved, maxApproachIncrease, individualLimits);
+        var timing = OptimizePrepared(resolved, original, approachLimits, requestedCycle, default);
+        return timing.RequestedCycleFound ? timing : timing with { Input = input };
     }
 
     public static IReadOnlyList<SignalCycleTrial> OptimizeRange(SignalInput input, decimal first, decimal last,
@@ -3340,6 +3373,7 @@ public static partial class SignalAnalysis
             cycles.Add(next);
         }
 
+        input = ResolveRightCrosswalks(SignalCrosswalk.ResolveAssignedGreens(input));
         var (original, approachLimits) = PrepareOptimization(input, maxApproachIncrease, individualLimits);
         return cycles.Select(cycle => new SignalCycleTrial(cycle,
             OptimizePrepared(input, original, approachLimits, (double)cycle, cancellationToken))).ToArray();
@@ -3529,7 +3563,8 @@ public static partial class SignalAnalysis
     }
 
     private static bool HasPedestrianTiming(SignalApproach approach) =>
-        approach.RightTiming is not null || approach.UTurnTiming is not null;
+        approach.RightTiming is { NoPedestrianConflict: false } || approach.UTurnTiming is not null ||
+        approach.SurveyedCrosswalkTiming is not null;
 
     private static SignalInput WithOptimizationStages(SignalInput input, IReadOnlyList<SignalStage> stages)
     {
@@ -3545,12 +3580,28 @@ public static partial class SignalAnalysis
             if (!HasPedestrianTiming(approach)) return approach;
             var right = approach.RightTiming;
             var uTurn = approach.UTurnTiming;
+            var surveyed = approach.SurveyedCrosswalkTiming;
+            var phaseTiming = SignalCrosswalk.AssignedGreen(candidate, approach);
+            if (phaseTiming is null && input.AutomaticPedestrianGreen && surveyed is null && approach.CrosswalkMetres > 0 &&
+                approach.CrosswalkSignalized != false && !approach.PedestrianPhasesUnassigned)
+            {
+                var estimate = SignalCrosswalk.EstimatedGreen(candidate, approach);
+                if (estimate is { } window) phaseTiming = new(window.Start, window.Duration);
+            }
             return approach with
             {
-                RightTiming = right is null ? null : right with
-                    { PedestrianGreenStart = RetimeStart(right.PedestrianGreenStart, right.PedestrianGreenDuration) },
+                RightTiming = right is null || right.NoPedestrianConflict ? right : right with
+                {
+                    PedestrianGreenStart = phaseTiming?.Start ?? RetimeStart(right.PedestrianGreenStart, right.PedestrianGreenDuration),
+                    PedestrianGreenDuration = phaseTiming?.Duration ?? right.PedestrianGreenDuration,
+                },
                 UTurnTiming = uTurn is null ? null : uTurn with
-                    { PedestrianGreenStart = RetimeStart(uTurn.PedestrianGreenStart, uTurn.PedestrianGreenDuration) },
+                {
+                    PedestrianGreenStart = phaseTiming?.Start ?? RetimeStart(uTurn.PedestrianGreenStart, uTurn.PedestrianGreenDuration),
+                    PedestrianGreenDuration = phaseTiming?.Duration ?? uTurn.PedestrianGreenDuration,
+                },
+                SurveyedCrosswalkTiming = surveyed is null ? null : surveyed with
+                    { Start = RetimeStart(surveyed.Start, surveyed.Duration) },
             };
 
             double RetimeStart(double originalStart, double duration)

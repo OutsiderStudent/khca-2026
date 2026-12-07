@@ -67,6 +67,8 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         segments.AllowUserToAddRows = segments.AllowUserToDeleteRows = true;
         signals.RowHeadersVisible = segments.RowHeadersVisible = true;
         resultGrid.ReadOnly = true;
+        // Native grid tooltips can remain visible after leaving the tool.
+        resultGrid.ShowCellToolTips = false;
         tabs.TabPages.AddRange([
             new("기본 조건") { Controls = { options } },
             new("방향별 교통량") { Controls = { traffic } },
@@ -87,16 +89,16 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         AddCommand("새 분석", () => LoadInput(new()));
         AddCommand("파일 열기", () => Open());
         AddCommand("저장", Save);
-        AddCommand("KHCS 내보내기", () =>
+        AddCommand(Program.ConvertKhcsCommand, () =>
         {
             var input = ReadInput();
             if (Program.ExportKhcs(this, path, file => BicycleFiles.WriteOfficial(file, input)))
                 status.Text = input.Mode == BicycleMode.Urban && input.Signals.Count == 0
                     ? "KHCS 저장 완료 · 베타 분석에는 신호교차로 1개 이상이 필요합니다."
-                    : "KHCS 파일 내보내기 완료";
+                    : "KHCS 파일 변환 완료";
         });
         toolbar.Items.Add(calculate);
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         for (var i = 1; i <= 6; i++)
         {
             var index = i;
@@ -351,8 +353,8 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         {
             if (value is not double n) return;
             var scale = Math.Pow(10, digits);
-            var index = resultGrid.Rows.Add(caption, (Math.Floor(Math.Round(n * scale, 9)) / scale).ToString($"N{digits}"), unit);
-            resultGrid[1, index].ToolTipText = n.ToString("G");
+            var display = (Math.Floor(Math.Round(n * scale, 9)) / scale).ToString($"N{digits}");
+            resultGrid.Rows.Add(caption, display, unit);
         }
         Row("평균 통행속도", result.Speed, "km/h");
         Row("속도비", result.Ratio, "통행속도 / 자유속도", 3);

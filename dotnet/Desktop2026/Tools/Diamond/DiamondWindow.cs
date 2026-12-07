@@ -29,7 +29,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
     private readonly DataGridView routes = Grid("기종점", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "경로");
     private readonly DataGridView independentResults = Grid("교차로", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "주기 (초)", "상태");
     private readonly TabPage timingPage = new("차로군 신호조건"), resultPage = new("분석 결과");
-    private readonly TabPage independentPage = new("독립 신호교차로");
+    private readonly TabPage independentPage = new("독립 교차로 연결"), independentResultPage = new("독립 교차로 결과");
+    private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill };
     private readonly Label resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
     private readonly Label independentSources = new() { AutoSize = true, Padding = new Padding(6) };
     private string? path;
@@ -52,10 +53,10 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         Command("새 분석", () => LoadInput(DiamondExamples.Blank()));
         Command("파일 열기", () => Open());
         Command("저장", Save);
-        Command("KHCS 파일 내보내기", ExportKhcs);
+        Command(Program.ConvertKhcsCommand, ExportKhcs);
         Command("차로군 갱신", RefreshTimings);
         toolbar.Items.Add(calculate);
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(1)); Run(); }));
         examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(2)); Run(); }));
         toolbar.Items.Add(examples);
@@ -113,8 +114,12 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         basic.Controls.Add(new Label { Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다.", AutoSize = true, Margin = new Padding(6) });
 
         timingPage.Controls.Add(timings);
-        resultPage.Controls.Add(output);
-        resultPage.Controls.Add(resultSummary);
+        resultTabs.TabPages.AddRange([
+            new("요약") { Controls = { output, resultSummary } },
+            new("기종점 이동류") { Controls = { routes } },
+            independentResultPage,
+        ]);
+        resultPage.Controls.Add(resultTabs);
         var independentActions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
         for (var number = 1; number <= 2; number++)
         {
@@ -130,7 +135,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
             AutoSize = true, Padding = new Padding(6) });
         independentInputs.Controls.Add(independentActions);
         independentInputs.Controls.Add(independentSources);
-        independentPage.Controls.Add(independentResults);
+        independentResultPage.Controls.Add(independentResults);
         independentPage.Controls.Add(independentInputs);
         var originDestinationLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
         originDestinationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
@@ -155,9 +160,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
             new("기종점 교통량 입력") { Controls = { originDestinationLayout, useOriginDestination } },
             new("접근로 조사 자료") { Controls = { details, new Label { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6),
                 Text = "KHCS와 교환하는 원자료입니다. 계산에 적용할 El·Ep·Eu·ER 등은 교통량 및 보정계수 탭에 입력하세요." } } },
-            timingPage, resultPage,
-            new("기종점 이동류") { Controls = { routes } },
-            independentPage,
+            timingPage, independentPage, resultPage,
         ]);
         tabs.Selecting += (_, e) =>
         {
@@ -363,7 +366,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
             foreach (var row in independent)
                 independentResults.Rows.Add($"{row.Number} · {row.Name}", row.Result?.Volume.ToString("#,0.#") ?? "—",
                     Show(row.Result?.Delay), row.Result?.Los ?? "—", Show(row.Result?.Cycle), row.Issue ?? "분석 완료");
-            tabs.SelectedTab = independentPage;
+            tabs.SelectedTab = resultPage;
+            resultTabs.SelectedTab = independentResultPage;
             status.Text = independent.All(row => row.Result is not null) ? "두 교차로 독립 분석 완료" : "개별 교차로의 분석 상태를 확인하세요.";
             return;
         }
@@ -384,6 +388,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
             routes.Rows.Add(route.Code, Show(route.Demand), Show(route.Delay), route.Los ?? "—",
                 string.Join(" → ", route.Path.Select(group => $"{DiamondAnalysis.LegName(group.Leg)}-{group.Code}")));
         tabs.SelectedTab = resultPage;
+        resultTabs.SelectedIndex = 0;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }
 
@@ -449,11 +454,11 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         var useBetaPrecision = changes.Count > 0;
         if (useBetaPrecision && AppMessage.Show(this,
                 $"KHCS 베타에 맞춰 다음 항목의 소수 자릿수를 줄여 내보낼까요?\n{string.Join(", ", changes)}\n원래 입력은 .khcm26 프로젝트로 저장할 수 있습니다.",
-                "KHCS 파일 내보내기", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+                Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
             return;
         if (Program.ExportKhcs(this, path, destination => DiamondFiles.WriteOfficial(destination, input, useBetaPrecision)))
         {
-            var message = useBetaPrecision ? "베타 입력 정밀도로 KHCS 파일 내보내기 완료" : "KHCS 파일 내보내기 완료";
+            var message = useBetaPrecision ? "베타 입력 정밀도로 KHCS 파일 변환 완료" : "KHCS 파일 변환 완료";
             if (input.OriginDestinationDemand is not null)
                 message += " · 기종점 교통량을 회전교통량으로 변환했습니다.";
             status.Text = DiamondFiles.KhcsTrimsMetadata(input)

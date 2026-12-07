@@ -18,7 +18,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
     private readonly DataGridView segments = Grid(["시점", "종점", "길이 (m)", "제한속도 (km/h)", "종점 유형", "접근지체 (초/대)"], true);
     private readonly DataGridView samples = Grid(["차량 ID", "구간통행시간 (초)", "구간통행속도 (km/h)"], true);
     private readonly DataGridView unmatchedDelays = Grid(["종점", "종점 유형", "접근지체 (초/대)"], true);
-    private readonly TabPage unmatchedPage = new("미연결 접근지체");
+    private readonly TabPage unmatchedPage = new("미연결 접근지체"), resultPage = new("분석 결과");
     private readonly DataGridView criteria = Grid(["서비스수준", "최소 평균통행속도 (km/h)"]);
     private readonly DataGridView segmentResults = Grid(["소구간", "종점", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "적용 지체 (초/대)"]);
     private readonly Label results = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
@@ -68,6 +68,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
         resultTables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
         resultTables.Controls.Add(new GroupBox { Text = "소구간별 결과", Dock = DockStyle.Fill, Controls = { segmentResults } }, 0, 0);
         resultTables.Controls.Add(new GroupBox { Text = "서비스수준 기준", Dock = DockStyle.Fill, Controls = { criteria } }, 1, 0);
+        resultPage.Controls.AddRange([resultTables, results]);
         tabs.TabPages.AddRange([
             new("소구간·신호") { Controls = { segments, basics } },
             new("통행 조사자료")
@@ -78,7 +79,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
                     Text = "차량별로 전체 분석구간의 통행시간 또는 통행속도를 입력하세요.",
                 } },
             },
-            new("분석 결과") { Controls = { resultTables, results } },
+            resultPage,
         ]);
         tabs.Selecting += (_, e) => { if (e.TabPageIndex == 1 && method.SelectedIndex == 1) e.Cancel = true; };
         unmatchedPage.Controls.Add(unmatchedDelays);
@@ -96,13 +97,13 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
         Add("저장", Save);
-        Add("KHCS 내보내기", () =>
+        Add(Program.ConvertKhcsCommand, () =>
         {
             Program.ExportKhcs(this, path, file =>
             {
                 var input = ReadInput();
                 ArterialFiles.WriteOfficial(file, input);
-                var notices = new List<string> { "KHCS 파일 내보내기 완료" };
+                var notices = new List<string> { "KHCS 파일 변환 완료" };
                 if (input.Direction != ArterialFiles.OfficialDirection(input.Direction))
                     notices.Add("사용자 지정 진행 방향을 KHCS 기본값인 시점 → 종점으로 내보냈습니다.");
                 if (input.Samples.Any(sample => sample.TravelSpeed > 0)) notices.Add("조사 속도를 등가 통행시간으로 저장했습니다.");
@@ -115,7 +116,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
             });
         });
         toolbar.Items.Add(run);
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         examples.DropDownItems.Add("예제 1 · 구간통행시간 조사자료", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(1)); Run(); }));
         examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(2)); Run(); }));
         examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(3)); Run(); }));
@@ -176,7 +177,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
             var row = unmatchedDelays.Rows.Add(delay.End, delay.EndType, delay.Delay);
             unmatchedDelays.Rows[row].Tag = delay.BetaDelayRow;
         }
-        if (input.UnmatchedDelays.Count > 0 && !tabs.TabPages.Contains(unmatchedPage)) tabs.TabPages.Add(unmatchedPage);
+        if (input.UnmatchedDelays.Count > 0 && !tabs.TabPages.Contains(unmatchedPage)) tabs.TabPages.Insert(tabs.TabPages.IndexOf(resultPage), unmatchedPage);
         if (input.UnmatchedDelays.Count == 0 && tabs.TabPages.Contains(unmatchedPage)) tabs.TabPages.Remove(unmatchedPage);
         criteria.Rows.Clear();
         results.Text = "";
@@ -238,7 +239,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
             segmentResults.Rows.Add(i + 1, string.IsNullOrEmpty(segment.End) ? "—" : segment.End, Show(segment.Length),
                 Show(segment.SpeedLimit), Show(segment.RunningTime), result.AppliedSegmentDelays?[i] is double delay ? Show(delay) : "—");
         }
-        tabs.SelectedIndex = 2;
+        tabs.SelectedTab = resultPage;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }
 

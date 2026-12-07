@@ -17,11 +17,19 @@ internal static class Glyphs
         ["open"] = p => Poly(p, true, 3, 6, 9, 6, 11, 8, 21, 8, 21, 19, 3, 19),
         ["save"] = p => { Poly(p, true, 4, 4, 17, 4, 20, 7, 20, 20, 4, 20); Poly(p, false, 8, 4, 8, 9, 15, 9, 15, 4); Poly(p, true, 7, 13, 17, 13, 17, 20, 7, 20); },
         ["saveas"] = p => { Poly(p, false, 14, 20, 4, 20, 4, 4, 17, 4, 20, 7, 20, 12); Poly(p, false, 8, 4, 8, 9, 15, 9, 15, 4); Line(p, 18, 15, 18, 21); Line(p, 15, 18, 21, 18); },
+        // Two offset document outlines with an open front area for the play triangle.
+        ["batch"] = p =>
+        {
+            Poly(p, false, 4, 17, 4, 3, 13, 3);
+            Poly(p, false, 19, 8, 16, 6, 7, 6, 7, 20, 20, 20);
+            Poly(p, true, 12, 9, 20, 14, 12, 18);
+        },
         ["run"] = p => Poly(p, true, 8, 5, 19, 12, 8, 19),
         ["example"] = p => { Poly(p, true, 3, 5, 9, 5, 12, 7, 12, 20, 9, 18, 3, 18); Poly(p, true, 21, 5, 15, 5, 12, 7, 12, 20, 15, 18, 21, 18); },
         ["export"] = p => { Poly(p, false, 4, 11, 4, 20, 20, 20, 20, 11); Line(p, 12, 3, 12, 14); Poly(p, false, 8, 7, 12, 3, 16, 7); },
         ["table"] = p => { Poly(p, true, 3, 5, 21, 5, 21, 19, 3, 19); Line(p, 3, 10, 21, 10); Line(p, 3, 14.5f, 21, 14.5f); Line(p, 9, 5, 9, 19); },
         ["compare"] = p => { Line(p, 4, 8, 19, 8); Poly(p, false, 16, 5, 19, 8, 16, 11); Line(p, 20, 16, 5, 16); Poly(p, false, 8, 13, 5, 16, 8, 19); },
+        ["more"] = p => { Dot(p, 5, 12, 1); Dot(p, 12, 12, 1); Dot(p, 19, 12, 1); },
         ["tune"] = p => { Line(p, 4, 6, 20, 6); Line(p, 4, 12, 20, 12); Line(p, 4, 18, 20, 18); Dot(p, 9, 6, 2); Dot(p, 15, 12, 2); Dot(p, 7, 18, 2); },
         ["refresh"] = p => { p.StartFigure(); p.AddArc(4, 4, 16, 16, 300, 270); Poly(p, false, 20, 4, 20, 9, 15, 9); },
         // Analyses
@@ -74,10 +82,11 @@ internal static class Glyphs
         _ when text.Contains("열기") => "open",
         _ when text.Contains("다른 이름으로") => "saveas",
         _ when text == "저장" => "save",
+        "일괄 분석" => "batch",
         _ when text.Contains("실행") => "run",
         _ when text.Contains("CSV") => "table",
         _ when text.Contains("예제") => "example",
-        _ when text.Contains("내보내기") => "export",
+        _ when text.Contains("내보내기") || text.Contains("KHCS 파일로 변환하기") => "export",
         _ when text.Contains("비교") || text.Contains("대조") => "compare",
         _ when text.Contains("최적화") => "tune",
         _ when text.Contains("갱신") => "refresh",
@@ -100,7 +109,7 @@ internal static class Glyphs
         ("계수", ""), ("PHF", ""),
         ("서비스수준", "level"), ("교통량", "car"), ("보행", "walk"), ("자전거", "bike"), ("버스", "bus"), ("정류장", "bus"),
         ("정차", "bus"), ("탑승", "bus"), ("지체", "delay"), ("속도", "speed"), ("주기", "signal"), ("녹색", "signal"),
-        ("황색", "signal"), ("현시", "signal"), ("신호", "signal"), ("일자", "calendar"), ("시간", "clock"), ("경사", "slope"),
+        ("황색", "signal"), ("현시", "signal"), ("신호", "signal"), ("조사일시", "calendar"), ("일자", "calendar"), ("시간", "clock"), ("경사", "slope"),
         ("차로 수", "lanes"), ("차로수", "lanes"), ("차로폭", "width"), ("폭", "width"), ("여유", "width"), ("거리", "width"),
         ("길이", "width"), ("구성비", "percent"), ("비율", "percent"), ("(%)", "percent"), ("밀도", "car"),
     ];

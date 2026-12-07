@@ -40,6 +40,7 @@ internal static class SignalDrawingRender
             };
         };
 
+        failures += Guard(log, "노면표시 15종과 도면 생략 기준", () => { CheckRoadMarkings(); log.WriteLine("통과: 노면표시 15종, 도면 생략, 전체 방향, 폭·높이 상한"); });
         var four = new Dictionary<SignalDirection, SignalTurn[]>
         {
             [N] = [L, T, T | R], [S] = [U | L, T, T, T | R], [E] = [L, T, T | R], [W] = [L, L | T, T, R],
@@ -99,6 +100,26 @@ internal static class SignalDrawingRender
             failures += Guard(log, file, () => CaptureWindow(log, folder, file));
         log.WriteLine(failures == 0 ? "완료: 오류 없음" : $"완료: 오류 {failures}건");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static void CheckRoadMarkings()
+    {
+        using var image = new Bitmap(128, 200);
+        using var graphics = Graphics.FromImage(image);
+        foreach (var style in Enum.GetValues<RoadMarkingStyle>())
+        {
+            for (var code = 1; code <= 15; code++)
+                if (!RoadMarkings.Draw(graphics, (SignalTurn)code, new RectangleF(0, 0, 16, 22), style))
+                    throw new InvalidOperationException($"{style} 노면표시 {code} 누락");
+
+            var combination = L | T | R | U;
+            if (RoadMarkings.Draw(graphics, combination, new RectangleF(0, 0, 16, 22), style, plan: true) ||
+                RoadMarkings.Directions(combination) != "좌·직·우·유턴")
+                throw new InvalidOperationException($"{style} 작은 도면 표시 또는 전체 방향 문구");
+        }
+        var box = RoadMarkings.PlanBox(10, 12, 38, 20, RoadMarkings.ApproachClearance(20));
+        if (box.Top < 12 - .001f || box.Bottom > 38 || box.Width != 16)
+            throw new InvalidOperationException("노면표시 사용 영역을 벗어남");
     }
 
     // 비신호교차로 and 회전교차로 plans: lane plans, 3 legs, two-lane major, stop control; 3–6 legs, mini,
@@ -274,7 +295,7 @@ internal static class SignalDrawingRender
             plan.ShowGuidePaths = false;
             plan.SelectedTrafficMovement = () => new(S, R, E);
             plan.DrawToBitmap(bitmap, bounds);
-            var ink = (DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight).ToArgb();
+            var ink = (DesktopTheme.CustomColors ? SignalPlanSketch.TrafficGuideInk : SystemColors.Highlight).ToArgb();
             if (!GuideAtMiddle(color => color.ToArgb() == ink))
                 throw new InvalidOperationException($"{size.Width}px 교통량 우회전 유도선이 도류화 차로 중앙에 없습니다.");
             bitmap.Save(Path.Combine(folder, $"plan-channelized-right-traffic-{size.Width}.png"));

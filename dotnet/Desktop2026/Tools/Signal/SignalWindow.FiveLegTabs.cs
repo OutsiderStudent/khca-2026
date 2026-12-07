@@ -9,6 +9,7 @@ namespace Khcm.Desktop;
 internal sealed partial class SignalWindow
 {
     private TabControl? fiveLegTabs, fiveTrafficTabs;
+    private TableLayoutPanel? fiveLaneEditor;
     private readonly List<(Control Editor, ReferenceField Host, Func<DataGridView> Grid, int Column, bool LanePage, string Label)> fiveFields = [];
     private DataGridView? fiveVolumeMatrix;
     private bool syncingFive;
@@ -46,7 +47,7 @@ internal sealed partial class SignalWindow
 
         // 접근로·차로: plan | leg tabs (leg fields and lanes).
         fiveLegTabs = new TabControl { Dock = DockStyle.Fill };
-        var laneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
+        var laneEditor = fiveLaneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var roadFields = FieldFlow();
         BindFive(roadFields, "접근로 도로명", () => fiveRoads, 1, true);
@@ -55,14 +56,16 @@ internal sealed partial class SignalWindow
         BindFive(roadFields, "진출 허용", () => fiveRoads, 20, true);
         BindFive(roadFields, "접근 경사 (%)", () => fiveRoads, 4, true);
         BindFive(roadFields, "좌회전 곡선반경 (m)", () => fiveRoads, 5, true);
-        BindFive(roadFields, "대향진출로 차로 수 (차로)", () => fiveRoads, 6, true);
+        BindFive(roadFields, OpposingLanesLabel, () => fiveRoads, 6, true);
         BindFive(roadFields, "우회전 대기공간 (m)", () => fiveRoads, 13, true);
-        var islandFields = FieldPair(roadFields);
-        BindFive(islandFields, "교통섬", () => fiveRoads, 15, true);
-        BindFive(islandFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
-        BindFive(roadFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
+        var rightTurnFields = FieldPair(roadFields);
+        BindFive(rightTurnFields, "교통섬", () => fiveRoads, 15, true);
+        BindFive(rightTurnFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
+        var firstOptional = roadFields.Controls.Count;
+        BindFive(roadFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
         BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true);
-        BindFive(roadFields, "우회전 부가차로 초기대기 (대)", () => fiveRoads, 18, true);
+        BindFive(roadFields, AuxiliaryQueueLabel, () => fiveRoads, 18, true);
+        PackOptionalFieldRows(roadFields, firstOptional);
         var crosswalkFields = FieldFlow();
         var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () => !syncingFive &&
             FiveLegTab(fiveLegTabs) is int id && LegRow(fiveRoads, id) is { } row ? row.Cells[FiveCrosswalkColumn] : null);
@@ -80,7 +83,7 @@ internal sealed partial class SignalWindow
         laneEditor.Controls.Add(fiveLanes);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "갈래 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { roadFields } });
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
-        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 대향진출로 차로 수는 공란이면 도면에서 추정합니다. 진입을 끄면 갈래는 진출로로만 남고, 진출을 끄면 그 갈래로 나가는 이동류는 계산에서 빠집니다."));
+        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 대향진출로 차로 수에서 자동을 선택하면 도면에서 추정합니다. 진입을 끄면 갈래는 진출로로만 남고, 진출을 끄면 그 갈래로 나가는 이동류는 계산에서 빠집니다."));
         foreach (var leg in order)
             fiveLegTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(6) });
         var showingLeg = false;
@@ -139,7 +142,8 @@ internal sealed partial class SignalWindow
         var trafficEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         trafficEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) trafficEditor.RowStyles.Add(row);
-        var matrix = fiveVolumeMatrix = Grid();
+        var matrix = new TrafficVolumeGrid();
+        fiveVolumeMatrix = matrix;
         matrix.Dock = DockStyle.Top;
         matrix.RowHeadersVisible = true;
         matrix.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.AutoSizeToAllHeaders;
@@ -152,7 +156,8 @@ internal sealed partial class SignalWindow
         FitMatrix();
         matrix.CellValueChanged += (_, e) =>
         {
-            if (syncingFive || e.RowIndex < 0 || FiveLegTab(fiveTrafficTabs) is not int id || LegRow(fiveVolumes, id) is not { } row) return;
+            if (syncingFive || e.RowIndex < 0 || e.ColumnIndex < 0 || matrix[e.ColumnIndex, e.RowIndex].ReadOnly ||
+                FiveLegTab(fiveTrafficTabs) is not int id || LegRow(fiveVolumes, id) is not { } row) return;
             row.Cells[FiveVolumeColumns[e.RowIndex, e.ColumnIndex]].Value = matrix[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
         };
         var branchFields = FieldFlow();
@@ -161,7 +166,7 @@ internal sealed partial class SignalWindow
         {
             Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { matrix, branchFields },
         });
-        var conditions = FieldFlow();
+        var conditions = TrafficConditionRow();
         BindFive(conditions, "첨두시간계수 (PHF)", () => fiveRoads, 3, false);
         BindFive(conditions, "녹색신호 도착률", () => fiveRoads, 9, false);
         BindFive(conditions, "상류 포화도", () => fiveRoads, 10, false);
@@ -172,6 +177,8 @@ internal sealed partial class SignalWindow
         BindFive(operation, "우회전 보행녹색 지속시간 (초)", () => fiveRoads, 8, false);
         BindFive(operation, RightSignalGreenLabel, () => fiveRoads, 12, false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
+        fivePedestrianSource = WrappedNote("");
+        trafficEditor.Controls.Add(fivePedestrianSource);
         foreach (var note in traffic.OfType<Label>()) trafficEditor.Controls.Add(WrappedNote(note.Text));
         foreach (var leg in order.Where(leg => leg.HasEntry))
             fiveTrafficTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(6) });
@@ -188,13 +195,24 @@ internal sealed partial class SignalWindow
             try
             {
                 var branches = row.Cells[7].Value is true;
-                for (var vehicle = 0; vehicle < 3; vehicle++)
-                    for (var movement = 0; movement < 5; movement++)
+                var geometry = LiveMovementGeometry();
+                var origin = geometry?.Legs.SingleOrDefault(leg => leg.Id == id);
+                var available = geometry?.GuideDestinations(id, 1).Select(move => move.Kind).ToHashSet();
+                for (var movement = 0; movement < FiveTrafficKinds.Length; movement++)
+                {
+                    var restricted = available is not null && !available.Contains(FiveTrafficKinds[movement]) && origin is not null
+                        ? $"{SignalDrawingMap.LegDirectionLabel(origin.Clock)} {FiveMovementNames[movement]}의 진출 갈래가 없습니다." : null;
+                    matrix.Columns[movement].HeaderCell.ToolTipText = restricted ?? "";
+                    for (var vehicle = 0; vehicle < VehicleRows.Length; vehicle++)
                     {
                         var text = row.Cells[FiveVolumeColumns[vehicle, movement]].Value?.ToString() ?? "";
-                        if ((matrix[movement, vehicle].Value?.ToString() ?? "") != text) matrix[movement, vehicle].Value = text;
+                        matrix.ShowVolume(movement, vehicle, text, restricted);
                     }
-                matrix.Columns[3].Visible = matrix.Columns[4].Visible = branches;
+                }
+                for (var movement = 3; movement < FiveTrafficKinds.Length; movement++)
+                    matrix.Columns[movement].Visible = branches ||
+                        matrix.Rows.Cast<DataGridViewRow>().Any(vehicle => vehicle.Cells[movement].ErrorText.Length > 0);
+                matrix.ResetBlockedSelection();
             }
             finally { syncingFive = false; }
             RefreshFiveFields(id, lanePage: false);
@@ -230,7 +248,9 @@ internal sealed partial class SignalWindow
     private void BindFive(Control parent, string label, Func<DataGridView> grid, int column, bool lanePage)
     {
         var sample = grid().Columns[column];
-        Control editor = sample switch
+        Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() :
+            sample == fiveRoads.Columns[FiveRightModeColumn] ? new RightOperationCombo(FiveRedRight)
+                { DropDownStyle = ComboBoxStyle.DropDownList } : sample switch
         {
             DataGridViewComboBoxColumn => new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList },
             DataGridViewCheckBoxColumn => new ToggleSwitch { Text = label == "교통섬" ? "있음" : "사용", AutoSize = true },
@@ -248,10 +268,12 @@ internal sealed partial class SignalWindow
         {
             if (syncingFive || FiveLegTab(lanePage ? fiveLegTabs : fiveTrafficTabs) is not int id || LegRow(grid(), id) is not { } row) return;
             var cell = row.Cells[column];
-            if (cell.ReadOnly) return;
+            if (cell.ReadOnly ||
+                editor is RightOperationCombo right && right.RejectUnavailableSelection(cell.Value?.ToString() ?? "")) return;
             object value = editor switch
             {
                 CheckBox check => check.Checked,
+                OpposingLanesEditor opposing => opposing.StoredValue,
                 ComboBox combo => combo.SelectedItem?.ToString() ?? "",
                 _ => editor.Text.Trim(),
             };
@@ -272,6 +294,7 @@ internal sealed partial class SignalWindow
         syncingFive = true;
         try
         {
+            if (!lanePage && LegRow(fiveRoads, id) is { } road) ShowPedestrianTimingSource(fivePedestrianSource, road, true);
             foreach (var (editor, host, grid, column, page, label) in fiveFields.Where(field => field.LanePage == lanePage))
             {
                 if (LegRow(grid(), id) is not { } row) continue;
@@ -284,8 +307,12 @@ internal sealed partial class SignalWindow
                         shown &= row.Cells[FiveCrosswalkColumn].Tag is not false && mode is not (RedRightWithoutCrosswalk or DedicatedRight);
                     if (label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
                 }
-                if (lanePage && grid() == fiveRoads && column == 18)
-                    shown &= Cell(row, 16).Length > 0 || Cell(row, 18) is not ("" or "0");
+                if (lanePage && grid() == fiveRoads)
+                {
+                    if (column == 14) shown &= row.Cells[15].Value is true || Cell(row, 14).Length > 0;
+                    if (column == 17) shown &= Cell(row, 16).Length > 0 || Cell(row, 17).Length > 0;
+                    if (column == 18) shown &= ShowDetailedQueues && (Cell(row, 16).Length > 0 || Cell(row, 18) is not ("" or "0"));
+                }
                 host.Visible = shown;
                 var clock = FiveClock(LegRow(fiveRoads, id)!);
                 var crosswalk = clock >= 0 ? FiveCrosswalk(SignalFiveLegGeometry.DirectionAt(clock)) : 0;
@@ -297,7 +324,15 @@ internal sealed partial class SignalWindow
                         var on = cell.Value is true || cell.Value is string text && bool.TryParse(text, out var parsed) && parsed;
                         if (check.Checked != on) check.Checked = on;
                         break;
+                    case OpposingLanesEditor opposing:
+                        var estimated = clock >= 0
+                            ? fiveSketch.OppositeExitLaneCount(SignalFiveLegGeometry.DirectionAt(clock), includeOverride: false)
+                            : null;
+                        opposing.ShowValue(cell.Value?.ToString() ?? "", estimated, 1);
+                        break;
                     case ComboBox combo when cell is DataGridViewComboBoxCell choices:
+                        if (combo is RightOperationCombo right)
+                            right.NoPedestrianSignal = NoPedestrianSignal(row.Cells[FiveCrosswalkColumn], Cell(row, 8));
                         var items = (choices.Items.Count > 0 ? choices.Items : ((DataGridViewComboBoxColumn)grid().Columns[column]).Items)
                             .Cast<object>().Select(item => item.ToString() ?? "").ToArray();
                         if (!combo.Items.Cast<object>().Select(item => item.ToString() ?? "").SequenceEqual(items))
@@ -317,8 +352,6 @@ internal sealed partial class SignalWindow
                                 FivePhaseTurns(phase, row).HasFlag(SignalTurn.Right) && TryTime(phase, 2, out var seconds) ? seconds : 0);
                             rightGreen.PlaceholderText = $"현시 {F(green)}";
                         }
-                        if (label == "대향진출로 차로 수 (차로)" && editor is TextBox box && clock >= 0)
-                            ShowAutomaticOpposingLanes(box, fiveSketch, SignalFiveLegGeometry.DirectionAt(clock), 1);
                         break;
                 }
             }

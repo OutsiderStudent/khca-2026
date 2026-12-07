@@ -97,9 +97,12 @@ internal static class UnsignalizedBetaChecks
             }
 
             var saturation = UnsignalizedFiles.Read(Path.Combine(folder, "impedance-1440.khcs"));
-            Check(double.IsPositiveInfinity(UnsignalizedAnalysis.Calculate(saturation).WorstDelay!.Value) &&
+            var stopped = UnsignalizedAnalysis.Calculate(saturation);
+            Check(double.IsPositiveInfinity(stopped.WorstDelay!.Value) &&
                 double.IsFinite(UnsignalizedAnalysis.CalculateBetaComparison(saturation).WorstDelay!.Value),
                 "그림 10-9 기본값과 식 10-3 베타 비교의 용량 0 경계");
+            Check(stopped.Notices.Any(notice => notice.Contains("동측 좌회전의 저항계수가 0", StringComparison.Ordinal)),
+                "용량 0을 만든 상위 우선 이동류를 안내");
             var observedInput = UnsignalizedFiles.Read(Path.Combine(folder, "observed-exchange.khcs"));
             var approaches = observedInput.Approaches.ToArray();
             approaches[(int)Approach.East] = approaches[(int)Approach.East] with { RightmostThrough = new Traffic(120) };
@@ -112,6 +115,13 @@ internal static class UnsignalizedBetaChecks
         Console.WriteLine($"제10장 양방향 정지 베타 대조 {cases.Length}건 · 분석 대상 이동류 {comparedMovements}개 · 차로군 {comparedGroups}개");
         VerifyUncontrolled(Path.Combine(folder, "Uncontrolled"));
         VerifyPrecisionBoundaries(Path.Combine(folder, "Precision"));
+        foreach (var boundary in new[] { 60, 70 })
+        {
+            var input = UnsignalizedFiles.Read(Path.Combine(folder, "Uncontrolled", $"heavy-grade-{boundary}.khcs"));
+            var actual = UnsignalizedAnalysis.Calculate(input);
+            Check(actual.Notices.Any(notice => notice.Contains($"정확히 {boundary}%", StringComparison.Ordinal)),
+                $"주도로 교통량 비율 {boundary}%에서 표에 따라 적용한 구간을 안내");
+        }
     }
 
     private static void VerifyPrecisionBoundaries(string folder)
