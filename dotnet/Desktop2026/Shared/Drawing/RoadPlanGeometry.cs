@@ -110,12 +110,16 @@ internal static class RoadPlanGeometry
         return new ChannelizedTurn(curve, outerKerb, innerKerb, island, join, join);
     }
 
-    // The curb follows the inside of the turn. Its straight return edge stays outside both roads.
+    // Follow the inner curb, then return toward the main junction on the land side of the slip lane.
     internal static PointF[] SignalIsland(RoadArm source, RoadArm destination, ChannelizedTurn turn, bool exitBay)
     {
         var width = source.LaneWidth;
         var margin = width * .10f;
-        var polygon = turn.InnerKerb[3..^3];
+        var middle = turn.InnerKerb.Length / 2;
+        var inner = turn.InnerKerb[middle];
+        var outer = turn.OuterKerb[middle];
+        var apex = new PointF(inner.X + (inner.X - outer.X) * 1.05f, inner.Y + (inner.Y - outer.Y) * 1.05f);
+        PointF[] polygon = [.. turn.InnerKerb[3..^3], apex];
         polygon = Clip(polygon, point => -source.InboundWidth - source.Unmap(point).Across - margin);
         var exitEdge = destination.OutboundWidth + (exitBay ? width : 0);
         return Clip(polygon, point => destination.Unmap(point).Across - exitEdge - margin);

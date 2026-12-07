@@ -10,6 +10,15 @@ internal static class SignalPlanMeasure
     private sealed record Case(string Tool, string Name, string File);
     private static Dictionary<(int Approach, int Lane), Mark>? marks;
     private static Dictionary<int, Road>? roads;
+    private static Dictionary<int, bool>? islands;
+
+    internal static void RecordIsland(int approach, PointF[] perimeter, PointF[] centreline)
+    {
+        if (islands is null) return;
+        using var fill = new System.Drawing.Drawing2D.GraphicsPath();
+        if (perimeter.Length >= 3) fill.AddPolygon(perimeter);
+        islands[approach] = perimeter.Length >= 3 && centreline.All(point => !fill.IsVisible(point));
+    }
 
     internal static void RecordLane(int approach, SignalDirection direction, int lane, SignalTurn stored,
         bool drawn, float head, PlanMarking.Choice choice)
@@ -82,10 +91,12 @@ internal static class SignalPlanMeasure
             var scope = $"{item.Tool},{item.Name},{size.Width}x{size.Height}";
             var observedMarks = new Dictionary<(int Approach, int Lane), Mark>();
             var observedRoads = new Dictionary<int, Road>();
+            var observedIslands = new Dictionary<int, bool>();
             marks = observedMarks;
             roads = observedRoads;
+            islands = observedIslands;
             try { plan.Refresh(); }
-            finally { marks = null; roads = null; }
+            finally { marks = null; roads = null; islands = null; }
             if (observedRoads.Count < 3) errors.Add($"{scope}: 도면 접근로 {observedRoads.Count}");
             foreach (var (index, road) in observedRoads.OrderBy(pair => pair.Key))
             {
@@ -110,6 +121,8 @@ internal static class SignalPlanMeasure
                     var upstream = road.Input - (taper && exclusive ? 1 : 0);
                     if (road.Drawn != visible || road.Stop != stop || road.Upstream != upstream || road.Taper != taper || road.Slip != slip)
                         errors.Add($"{scope},{road.Direction}: 표시 {road.Drawn}/{visible}, 정지선 {road.Stop}/{stop}, 상류 {road.Upstream}/{upstream}, 테이퍼 {road.Taper}/{taper}, 도류화 {road.Slip}/{slip}");
+                    if (slip && !observedIslands.GetValueOrDefault(index))
+                        errors.Add($"{scope},{road.Direction}: 교통섬이 없거나 우회전 차로 중심선을 덮습니다.");
                     counts.AppendLine($"{scope},{road.Direction},{road.Input},{road.Drawn},{road.Stop},{road.Upstream},{road.Taper},{(road.Slip ? 1 : 0)}");
                 }
             }

@@ -714,6 +714,7 @@ internal sealed class SignalPlanSketch : Control
         using var edge = new Pen(IsSelected(source) ? Color.LightSkyBlue : Color.WhiteSmoke, 1.2f) { LineJoin = LineJoin.Round };
         graphics.DrawLines(edge, plan.OuterKerb);
         var island = RoadPlanGeometry.SignalIsland(source.Arm, destination.Arm, plan, Accel(destination.Direction) > 0);
+        SignalPlanMeasure.RecordIsland(source.Arm.Index, island, Flatten(plan.Curve));
         if (island.Length < 3) return;
         using var islandFill = new SolidBrush(Island);
         using var kerb = new Pen(Color.WhiteSmoke, 1.05f) { LineJoin = LineJoin.Round };
