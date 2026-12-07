@@ -87,14 +87,18 @@ internal sealed partial class SignalWindow
         var geometryFields = FieldFlow();
         Bind(geometryFields, "접근로 도로명", d => traffic[1, (int)d], lanePage: true);
         Bind(geometryFields, "접근 경사 (%)", d => traffic[7, (int)d], lanePage: true);
+        geometryFields.SetFlowBreak(geometryFields.Controls[^1], true);
         Bind(geometryFields, "대향진출로 곡선반경 (m)", d => traffic[8, (int)d], lanePage: true);
         Bind(geometryFields, OpposingLanesLabel, d => traffic[9, (int)d], lanePage: true, always: true);
-        Bind(geometryFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true);
+        geometryFields.SetFlowBreak(geometryFields.Controls[^1], true);
+        var rightTurnFields = FieldPair(geometryFields);
+        Bind(rightTurnFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
+        Bind(rightTurnFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true);
+        var firstOptional = geometryFields.Controls.Count;
+        Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
         Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
         Bind(geometryFields, AuxiliaryQueueLabel, d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: true);
-        var islandFields = FieldPair(geometryFields);
-        Bind(islandFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
-        Bind(islandFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
+        PackOptionalFieldRows(geometryFields, firstOptional);
         Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
         Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
@@ -264,21 +268,37 @@ internal sealed partial class SignalWindow
     private static TableLayoutPanel FieldPair(FlowLayoutPanel parent)
     {
         var columns = parent.Controls.OfType<ReferenceField>().Take(2).ToArray();
-        var pair = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        var pair = new TableLayoutPanel { ColumnCount = 3, RowCount = 2, Margin = Padding.Empty };
         pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute));
         pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute));
         pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        pair.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        pair.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var fitting = false;
         void Fit()
         {
-            var width = Math.Max(1, parent.ClientSize.Width - parent.Padding.Horizontal);
-            var first = columns[0].Width + columns[0].Margin.Horizontal;
-            var second = columns[1].Width + columns[1].Margin.Horizontal;
-            var scale = Math.Min(1f, (float)width / (first + second));
-            SetColumnWidth(0, (int)Math.Round(first * scale));
-            SetColumnWidth(1, (int)Math.Floor(second * scale));
-            var size = new Size(width, pair.GetPreferredSize(new Size(width, 0)).Height);
-            if (pair.Size != size) pair.Size = size;
+            if (fitting) return;
+            fitting = true;
+            try
+            {
+                var width = Math.Max(1, parent.ClientSize.Width - parent.Padding.Horizontal);
+                var first = columns[0].Width + columns[0].Margin.Horizontal;
+                var second = columns[1].Width + columns[1].Margin.Horizontal;
+                var stacked = width < first + second;
+                if (pair.Controls.Count == 2)
+                {
+                    var position = new TableLayoutPanelCellPosition(stacked ? 0 : 1, stacked ? 1 : 0);
+                    if (!pair.GetCellPosition(pair.Controls[1]).Equals(position))
+                        pair.SetCellPosition(pair.Controls[1], position);
+                }
+                SetColumnWidth(0, Math.Min(width, first));
+                SetColumnWidth(1, stacked ? 0 : second);
+                var size = new Size(width, pair.GetPreferredSize(new Size(width, 0)).Height);
+                if (pair.Size != size) pair.Size = size;
+            }
+            finally { fitting = false; }
         }
+
         void SetColumnWidth(int index, int width)
         {
             if (pair.ColumnStyles[index].Width != width) pair.ColumnStyles[index].Width = width;
@@ -289,6 +309,21 @@ internal sealed partial class SignalWindow
         parent.Controls.Add(pair);
         Fit();
         return pair;
+    }
+
+    private static void PackOptionalFieldRows(FlowLayoutPanel parent, int start)
+    {
+        var fields = parent.Controls.Cast<Control>().Skip(start).ToArray();
+        void Fit()
+        {
+            if (!parent.Visible) return;
+            var visible = fields.Where(field => field.Visible).ToArray();
+            for (var i = 0; i < visible.Length; i++)
+                parent.SetFlowBreak(visible[i], i % 2 == 1 || i == visible.Length - 1);
+        }
+        foreach (var field in fields) field.VisibleChanged += (_, _) => Fit();
+        parent.VisibleChanged += (_, _) => Fit();
+        Fit();
     }
 
     private void Bind(Control parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
