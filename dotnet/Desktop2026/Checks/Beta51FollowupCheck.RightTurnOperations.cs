@@ -113,24 +113,39 @@ internal static partial class Beta51FollowupCheck
             ((SignalInput)Call(signal, "ReadInput")!).Approaches.Single(a => a.Direction == sb).DedicatedRightSignal,
             "현시에 ‘우’가 없는 구형 전용신호 플래그와 안내 유지");
 
+        var surveyed = Change(a => a with { RightTiming = new(0, 20) }) with { AutomaticPedestrianGreen = false };
+        const SignalDirection eb = SignalDirection.Eastbound;
+        // EB is red from 33 s onward. The SB-only phase begins at 66 s and does not use the WB U-turn exit.
+        var uTurn = source with
+        {
+            AutomaticPedestrianGreen = false,
+            Approaches = source.Approaches.Select(approach => approach.Direction == eb ? approach with
+            {
+                Lanes = [new(SignalTurn.Left | SignalTurn.UTurn), new(SignalTurn.Through), new(SignalTurn.Through | SignalTurn.Right)],
+                UTurn = new(30), Left = new(175), Through = new(300), Right = new(80),
+                CrosswalkMetres = 24, CrosswalkSignalized = true, SurveyedCrosswalkTiming = new(66, 20),
+                RightTiming = new(66, 20), UTurnTiming = new(66, 20, ZoneMetres: 14),
+            } : approach).ToArray(),
+        };
+        var legacyCases = new (string Key, SignalInput Input, Func<SignalApproach, bool> Retained)[]
+        {
+            ("prohibited", prohibited, a => a.ProhibitRightOnRed),
+            ("surveyed", surveyed, a => a.RightTiming is { PedestrianGreenStart: 0, PedestrianGreenDuration: 20 }),
+            ("saved-conflict", savedConflict, a => a.RightTiming?.NoPedestrianConflict == true && a.CrosswalkSignalized == true),
+            ("u-turn", uTurn, a => a.UTurn.Total == 30 && a.UTurnTiming is { PedestrianGreenStart: 66, PedestrianGreenDuration: 20, IncludesProtectedLeft: true, ZoneMetres: 14 }),
+        };
+        var files = legacyCases.ToDictionary(test => test.Key, test => WriteFixture(test.Key, test.Input));
+        var saveTest = WriteFixture("ui-save-on-open", source);
+
+        foreach (var (key, file) in files)
+            OpenWithSaveCheck(file, null, $"{key} · 검사 입력을 열 때 입력 검증 경고 0건");
+
         await Open(dedicated);
         restriction.Checked = true;
         Click(RightTile());
         var effective = ((SignalInput)Call(signal, "ReadInput")!).Approaches.Single(a => a.Direction == sb);
         require(RightTile().AccessibleDescription?.Contains("전용신호 우선", StringComparison.Ordinal) == true &&
             effective is { DedicatedRightSignal: true, ProhibitRightOnRed: false }, "현시의 ‘우’가 적신호시 우회전 금지보다 우선");
-
-        var surveyed = Change(a => a with { RightTiming = new(0, 20) }) with { AutomaticPedestrianGreen = false };
-        var uTurn = SignalExamples.PedestrianUTurn();
-        var legacyCases = new (string Key, SignalInput Input, Func<SignalApproach, bool> Retained)[]
-        {
-            ("prohibited", prohibited, a => a.ProhibitRightOnRed),
-            ("surveyed", surveyed, a => a.RightTiming is { PedestrianGreenStart: 0, PedestrianGreenDuration: 20 }),
-            ("saved-conflict", savedConflict, a => a.RightTiming?.NoPedestrianConflict == true && a.CrosswalkSignalized == true),
-            ("u-turn", uTurn, a => a.UTurnTiming is { PedestrianGreenStart: 50, PedestrianGreenDuration: 25, IncludesProtectedLeft: true }),
-        };
-        var files = legacyCases.ToDictionary(test => test.Key, test => WriteFixture(test.Key, test.Input));
-        var saveTest = WriteFixture("ui-save-on-open", source);
 
         OpenWithSaveCheck(saveTest, DialogResult.No, "변경 후 열기 · 저장 안 함");
         require(!South().ProhibitRightOnRed, "저장 안 함 응답 후 요청한 파일을 열고 원본 설정 유지");
@@ -162,13 +177,14 @@ internal static partial class Beta51FollowupCheck
             require(retainedOnOpen(reopened.Approaches.Single(a => a.Direction == original)) &&
                 Math.Abs(expected.Delay!.Value - result.Delay!.Value) < 1e-8 && expected.Los == result.Los,
                 $"{key} · 기존 설정 및 결과 유지");
-            if (key == "u-turn") continue; // This single-approach handbook case is used for native U-turn persistence.
             var baselineFile = Path.Combine(output, key + "-legacy.khcs");
             var actualFile = Path.Combine(output, key + "-saved.khcs");
             SignalFiles.WriteOfficial(baselineFile, input with { Name = key });
             SignalFiles.WriteOfficial(actualFile, reopened);
+            var exchanged = SignalFiles.Read(actualFile);
             require(File.ReadAllLines(baselineFile).SequenceEqual(File.ReadAllLines(actualFile)) &&
-                SignalAnalysis.Calculate(SignalFiles.Read(baselineFile)).Delay == SignalAnalysis.Calculate(SignalFiles.Read(actualFile)).Delay,
+                (key != "u-turn" || retainedOnOpen(exchanged.Approaches.Single(a => a.Direction == original))) &&
+                SignalAnalysis.Calculate(SignalFiles.Read(baselineFile)).Delay == SignalAnalysis.Calculate(exchanged).Delay,
                 $"{key} · KHCS 왕복 결과 유지");
         }
 
@@ -216,6 +232,10 @@ internal static partial class Beta51FollowupCheck
             require(!tile.AccessibleDescription!.Contains("적신호시 우회전 금지", StringComparison.Ordinal), $"{legs}지 {roadName} · Enter로 금지 해제");
             tabs.SelectedTab = traffic;
             require(RemovedCard(), $"{legs}지 교통량 탭에 신호 운영 카드 없음");
+            var five = (SignalInput)Call(signal, "ReadInput")!;
+            require(five.Approaches.All(a => a.UTurn.IsEmpty() && a.UTurnTiming is null &&
+                !a.DedicatedUTurnSignal && a.Lanes.All(lane => !lane.Turns.HasFlag(SignalTurn.UTurn))),
+                $"{legs}지 유턴 비지원 유지");
         }
 
         var bounds = workspace.Bounds;
