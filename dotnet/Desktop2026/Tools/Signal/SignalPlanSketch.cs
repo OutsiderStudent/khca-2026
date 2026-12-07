@@ -205,7 +205,7 @@ internal sealed class SignalPlanSketch : Control
         {
             var lanes = road.Lanes.Length;
             if (!road.Empty && road.Lanes[^1] == SignalTurn.Right &&
-                (Decel(road.Direction) > 0 || IsChannelized(road.Direction) && SignalDrawingMap.RightTurnDestination(outward, i).HasValue))
+                (Decel(road.Direction) > 0 || IsChannelized(road.Direction) && ChannelizedDestination(outward, i).HasValue))
                 lanes--;
             return new Leg(road.Direction, road.Clock,
                 new RoadArm(i, lanes, receiving[i], center, width, junction, reach, outward[i]), road.Lanes, road.Empty);
@@ -242,7 +242,7 @@ internal sealed class SignalPlanSketch : Control
         var slipLanes = new Dictionary<(int Source, int Destination), ChannelizedTurn>();
         for (var i = 0; i < legs.Length; i++)
         {
-            if (!IsChannelized(legs[i].Direction) || SignalDrawingMap.RightTurnDestination(outward, i) is not int destination) continue;
+            if (!IsChannelized(legs[i].Direction) || ChannelizedDestination(outward, i) is not int destination) continue;
             var plan = RoadPlanGeometry.RightTurn(legs[i].Arm, legs[destination].Arm, (decimal)Decel(legs[i].Direction),
                 (decimal)Accel(legs[destination].Direction), reserveEntryLane: ReusesRightLane(legs[i]));
             if (ReusesRightLane(legs[i])) reusedSlipLanes.Add(i, plan);
@@ -286,8 +286,16 @@ internal sealed class SignalPlanSketch : Control
             {
                 var from = junction[i];
                 var to = junction[(i + 1) % junction.Length];
-                if (!legs.Any(leg => IsMouth(leg.Arm, from) && IsMouth(leg.Arm, to)))
-                    graphics.DrawLine(strip, from, to);
+                if (legs.Any(leg => IsMouth(leg.Arm, from) && IsMouth(leg.Arm, to))) continue;
+                var slipCorner = slipLanes.Keys.Any(route =>
+                {
+                    var entry = legs[route.Source].Arm;
+                    var exit = legs[route.Destination].Arm;
+                    var a = entry.Map(-entry.InboundWidth, entry.Junction);
+                    var b = exit.Map(exit.OutboundWidth, exit.Junction);
+                    return from == a && to == b || from == b && to == a;
+                });
+                if (!slipCorner) graphics.DrawLine(strip, from, to);
             }
         }
 
@@ -299,7 +307,7 @@ internal sealed class SignalPlanSketch : Control
             if (entryBays[i] is { } bay) DrawEntryBay(graphics, legs[i], bay);
             DrawExitAuxiliaryLane(graphics, legs[i], Accel(legs[i].Direction), exitJoins[i]);
         }
-        foreach (var (route, plan) in slipLanes) DrawChannelizedTurn(graphics, legs[route.Source], plan);
+        foreach (var (route, plan) in slipLanes) DrawChannelizedTurn(graphics, legs[route.Source], legs[route.Destination], plan);
         for (var i = 0; i < legs.Length; i++) DrawRoad(graphics, legs[i], entryBays[i], sourceSlips[i], exitJoins[i]);
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
@@ -314,6 +322,17 @@ internal sealed class SignalPlanSketch : Control
                 // "−" beside the "+" removes the last lane; with one lane left it does nothing (user decision 2026-11-30).
                 if (LaneRemoveRequested is not null && !leg.Empty) DrawLaneStepper(graphics, MinusBounds(leg), "−", CanChangeLaneCount(leg, -1));
             }
+    }
+
+    private static int? ChannelizedDestination(IReadOnlyList<PointF> outward, int source)
+    {
+        var entry = outward[source];
+        // A roadside slip can only leave via the adjacent right-hand corner.
+        var adjacent = Enumerable.Range(0, outward.Count)
+            .Where(index => index != source && entry.X * outward[index].Y - entry.Y * outward[index].X < -.001f)
+            .OrderByDescending(index => entry.X * outward[index].X + entry.Y * outward[index].Y)
+            .Select(index => (int?)index).FirstOrDefault();
+        return adjacent is int exit && SignalDrawingMap.Movement(entry, outward[exit]) == RoadMovement.Right ? exit : null;
     }
 
     private RectangleF MajorAxisBounds()
@@ -684,7 +703,7 @@ internal sealed class SignalPlanSketch : Control
         graphics.DrawLine(arrow, start, end);
     }
 
-    private void DrawChannelizedTurn(Graphics graphics, Leg source, ChannelizedTurn plan)
+    private void DrawChannelizedTurn(Graphics graphics, Leg source, Leg destination, ChannelizedTurn plan)
     {
         var selected = ReusesRightLane(source) && SelectedLane?.Invoke(source.Direction, source.Lanes.Length - 1) == true;
         var allowed = preview?.Invoke(source.Direction) ?? SignalTurn.None;
@@ -694,12 +713,12 @@ internal sealed class SignalPlanSketch : Control
         graphics.FillPolygon(pavement, [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()]);
         using var edge = new Pen(IsSelected(source) ? Color.LightSkyBlue : Color.WhiteSmoke, 1.2f) { LineJoin = LineJoin.Round };
         graphics.DrawLines(edge, plan.OuterKerb);
-        graphics.DrawLines(edge, plan.InnerKerb);
-        // The island exists only with channelisation (this method is only reached then).
+        var island = RoadPlanGeometry.SignalIsland(source.Arm, destination.Arm, plan, Accel(destination.Direction) > 0);
+        if (island.Length < 3) return;
         using var islandFill = new SolidBrush(Island);
-        using var kerb = new Pen(Color.WhiteSmoke, 1.15f);
-        graphics.FillPolygon(islandFill, plan.Island);
-        graphics.DrawLines(kerb, [plan.Island[^2], plan.Island[^1], plan.Island[0]]);
+        using var kerb = new Pen(Color.WhiteSmoke, 1.05f) { LineJoin = LineJoin.Round };
+        graphics.FillPolygon(islandFill, island);
+        graphics.DrawPolygon(kerb, island);
     }
 
     private void DrawRoad(Graphics graphics, Leg leg, EntryBay? bay, ChannelizedTurn? slip, float? exitJoin)

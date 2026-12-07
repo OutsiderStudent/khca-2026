@@ -657,9 +657,14 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     RightTiming = null,
                     Lanes = [new SignalLane(SignalTurn.None)],
                 }).ToArray();
-        var stages = current.Cycle == 0
-            ? plan.Stages.Select(stage => stage with { Green = 0, Yellow = 0 }).ToArray()
-            : plan.Stages;
+        var haveGreen = current.Stages.Any(stage => stage.Green > 0);
+        var stages = plan.Stages.Select(stage =>
+        {
+            var direction = stage.Permissions[0].Direction;
+            var existing = current.Stages.Where(old => old.Permissions.Count == 1 && old.For(direction).HasFlag(SignalTurn.Through)).ToArray();
+            return stage with { Green = haveGreen ? stage.Green : 0,
+                Yellow = existing.Length == 1 ? existing[0].Yellow : SignalStage.DefaultYellowSeconds };
+        }).ToArray();
         var converted = current with { Approaches = approaches, Stages = stages, FiveLegGeometry = plan.FiveLegGeometry };
         LoadTopology(converted);
         Changed();
@@ -1216,7 +1221,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         return input with
         {
             Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true, RightTiming = null }).ToArray(),
-            Stages = input.Stages.Select(stage => stage with { Green = 0, Yellow = 0, AllRed = 0, MinimumGreen = 0 }).ToArray(),
+            Stages = input.Stages.Select(stage => stage with { Green = 0, Yellow = SignalStage.DefaultYellowSeconds, AllRed = 0, MinimumGreen = 0 }).ToArray(),
         };
     }
 
@@ -2616,6 +2621,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or System.Text.Json.JsonException)
         {
+            if (error is InvalidDataException && PhasePedestrianAnalysisError(error.Message) is { } conflict)
+            {
+                if (AppMessage.ShowWarningWithAction(this, conflict.Analysis, "입력 및 파일 확인", "해당 현시로 이동"))
+                    GoToPedestrianConflict(conflict);
+                return false;
+            }
             // An input error opens its phase and cell before the message (2013 behaviour).
             if (error is InvalidDataException) LocatePhaseError(error.Message);
             AppMessage.Show(this, error is InvalidDataException ? DescribeInputError(error.Message) : error.Message,

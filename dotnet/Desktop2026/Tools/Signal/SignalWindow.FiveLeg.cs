@@ -293,9 +293,9 @@ internal sealed partial class SignalWindow
             EditPhaseCards(() =>
             {
                 fiveProtected.Remove(number);
-                fivePhases.Rows.Insert(index, index + 1, from, "0", "0", "0", "", "", "", "", FiveProtectedMode,
+                fivePhases.Rows.Insert(index, index + 1, from, "0", F(SignalStage.DefaultYellowSeconds), "0", "", "", "", "", FiveProtectedMode,
                     NoConcurrentBranch, NoConcurrentBranch);
-                fivePhases.Rows[index].Tag = (number, new SignalStage { Green = 0, Yellow = 0 });
+                fivePhases.Rows[index].Tag = (number, new SignalStage { Green = 0 });
                 fivePhases.CurrentCell = fivePhases[2, index];
             });
         }
@@ -389,6 +389,7 @@ internal sealed partial class SignalWindow
             }, minimumGreen: false) { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
         fiveCards.Dock = DockStyle.Fill;
         fiveCards.ReadPedestrianGreens = () => PhasePedestrianGreens(true);
+        fiveCards.ReadPedestrianWarning = () => PhasePedestrianWarning(true);
         fiveCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, true);
         var fiveCardRow = fiveCards.CreatePanel();
         fiveCardRow.Dock = DockStyle.Top;
@@ -550,7 +551,7 @@ internal sealed partial class SignalWindow
             .GroupBy(pair => geometry.Legs.Single(leg => leg.Id == pair.First.From).Direction).ToDictionary(group => group.Key, group => group.First().Second);
         var stages = plan.Stages.Select(stage => mainTimings.TryGetValue(stage.Permissions[0].Direction, out var old)
             ? stage with { Green = old.Green, Yellow = old.Yellow, AllRed = old.AllRed, MinimumGreen = old.MinimumGreen }
-            : stage with { Green = 0, Yellow = 0 }).ToArray();
+            : stage with { Green = 0 }).ToArray();
         var newGeometry = plan.FiveLegGeometry!;
         if (geometry.HasExplicitProtectedPlan)
         {

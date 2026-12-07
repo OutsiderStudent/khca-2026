@@ -110,6 +110,38 @@ internal static class RoadPlanGeometry
         return new ChannelizedTurn(curve, outerKerb, innerKerb, island, join, join);
     }
 
+    // The curb follows the inside of the turn. Its straight return edge stays outside both roads.
+    internal static PointF[] SignalIsland(RoadArm source, RoadArm destination, ChannelizedTurn turn, bool exitBay)
+    {
+        var width = source.LaneWidth;
+        var margin = width * .10f;
+        var polygon = turn.InnerKerb[3..^3];
+        polygon = Clip(polygon, point => -source.InboundWidth - source.Unmap(point).Across - margin);
+        var exitEdge = destination.OutboundWidth + (exitBay ? width : 0);
+        return Clip(polygon, point => destination.Unmap(point).Across - exitEdge - margin);
+
+        static PointF[] Clip(PointF[] points, Func<PointF, float> distance)
+        {
+            if (points.Length == 0) return points;
+            var result = new List<PointF>();
+            var previous = points[^1];
+            var before = distance(previous);
+            foreach (var point in points)
+            {
+                var after = distance(point);
+                if ((before >= 0) != (after >= 0))
+                {
+                    var t = before / (before - after);
+                    result.Add(new(previous.X + t * (point.X - previous.X), previous.Y + t * (point.Y - previous.Y)));
+                }
+                if (after >= 0) result.Add(point);
+                previous = point;
+                before = after;
+            }
+            return result.ToArray();
+        }
+    }
+
     private static PointF OffsetCurve(PointF[] curve, float t, float inset)
     {
         var s = 1 - t;
