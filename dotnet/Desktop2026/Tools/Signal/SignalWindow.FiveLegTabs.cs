@@ -175,6 +175,8 @@ internal sealed partial class SignalWindow
         BindFive(operation, "우회전 보행녹색 지속시간 (초)", () => fiveRoads, 8, false);
         BindFive(operation, RightSignalGreenLabel, () => fiveRoads, 12, false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
+        fivePedestrianSource = WrappedNote("");
+        trafficEditor.Controls.Add(fivePedestrianSource);
         foreach (var note in traffic.OfType<Label>()) trafficEditor.Controls.Add(WrappedNote(note.Text));
         foreach (var leg in order.Where(leg => leg.HasEntry))
             fiveTrafficTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(6) });
@@ -290,6 +292,7 @@ internal sealed partial class SignalWindow
         syncingFive = true;
         try
         {
+            if (!lanePage && LegRow(fiveRoads, id) is { } road) ShowPedestrianTimingSource(fivePedestrianSource, road, true);
             foreach (var (editor, host, grid, column, page, label) in fiveFields.Where(field => field.LanePage == lanePage))
             {
                 if (LegRow(grid(), id) is not { } row) continue;

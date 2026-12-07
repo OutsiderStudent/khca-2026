@@ -86,8 +86,9 @@ internal static class SignalRightTurn
         var cycle = input.Cycle;
         var direction = approach.Direction;
         var timing = approach.RightTiming ?? throw Error("보행녹색 시작과 지속시간을 입력하세요.");
-        if (input.Stages.Any(stage => stage.PedestrianCrossings?.Contains(direction) == true &&
-            stage.For(direction).HasFlag(SignalTurn.Through)))
+        if (SignalCrosswalk.AssignedGreen(input, approach) is not null &&
+            input.Stages.Any(stage => stage.PedestrianCrossings?.Contains(direction) == true &&
+                stage.For(direction).HasFlag(SignalTurn.Through)))
             throw Error("선택한 보행 현시가 같은 접근로의 직진 녹색과 겹칩니다.");
         var starts = ThroughGreenStarts(input, direction).Take(2).ToArray();
         var separateGreens = starts.Length > 1;

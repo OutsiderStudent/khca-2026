@@ -4,7 +4,8 @@ namespace Khcm.Edition2026;
 // (교통신호기 설치·운영 업무편람, 2023, 112–113쪽): initial entry time plus crossing distance / walking speed.
 // KHCA uses 7 seconds as in the manual example and keeps the existing walking speeds.
 // 도로용량편람 2026, 2.5.2.2 and Table 8-10 (348–349쪽) describe how pedestrian green enters the
-// right-turn calculation. A crossing explicitly assigned to phases still uses the sum of those greens.
+// right-turn calculation. By user decision, phase-assigned crossings use the rounded-up minimum
+// walking time, capped by the assigned vehicle greens. Without a length the sum of those greens applies.
 public static class SignalCrosswalk
 {
     public const double EntryTime = 7;
@@ -12,6 +13,58 @@ public static class SignalCrosswalk
 
     public static double Duration(double crosswalkMetres, double? walkingSpeed) =>
         EntryTime + crosswalkMetres / (walkingSpeed is > 0 ? walkingSpeed.Value : DefaultWalkingSpeed);
+
+    public const string AssignedMinimumNote =
+        "현시 지정 보행녹색은 경찰청 교통신호기 설치·운영 업무편람의 최소 보행시간(7초 + 횡단보도 길이/보행속도, 올림)을 적용하며, 지정 현시 녹색 합을 넘지 않습니다. 우회전 반영은 2026 도로용량편람 348~349쪽·표 8-10을 따릅니다.";
+
+    public static double AssignedGreenDuration(double totalGreen, double crosswalkMetres, double? walkingSpeed) =>
+        crosswalkMetres > 0 ? Math.Min(totalGreen, Math.Ceiling(Duration(crosswalkMetres, walkingSpeed))) : totalGreen;
+
+    public static SignalCrosswalkTiming? AssignedGreen(SignalInput input, SignalApproach approach)
+    {
+        if (approach.CrosswalkSignalized == false || approach.SurveyedCrosswalkTiming is not null ||
+            !input.AutomaticPedestrianGreen && (approach.RightTiming is { PedestrianGreenDuration: > 0 } ||
+                approach.UTurnTiming is { PedestrianGreenDuration: > 0 })) return null;
+        var stages = input.Stages;
+        var selected = Enumerable.Range(0, stages.Count)
+            .Where(index => stages[index].PedestrianCrossings?.Contains(approach.Direction) == true).ToArray();
+        if (selected.Length == 0) return null;
+        var first = selected[0];
+        if (approach.CrosswalkMetres <= 0 && input.FiveLegGeometry is null && selected.Length > 1)
+        {
+            var reference = ReferenceGreenPhase(stages, approach.Direction, stage => ProtectedMovement(approach, stage),
+                out _, UsesThrough(approach));
+            first = selected.FirstOrDefault(index => index > reference, first);
+        }
+        var start = stages.Take(first).Sum(stage => stage.Green + stage.Yellow + stage.AllRed);
+        var duration = AssignedGreenDuration(selected.Sum(index => stages[index].Green), approach.CrosswalkMetres,
+            input.PedestrianWalkingSpeed);
+        return new(start, duration);
+    }
+
+    internal static SignalInput ResolveAssignedGreens(SignalInput input)
+    {
+        var approaches = input.Approaches.Select(approach =>
+        {
+            if (AssignedGreen(input, approach) is not { Duration: > 0 } green) return approach;
+            var right = approach.RightTiming;
+            if (right is null && !approach.ProhibitRightOnRed && !approach.DedicatedRightSignal &&
+                approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right)))
+                right = new(green.Start, green.Duration);
+            return approach with
+            {
+                RightTiming = right is null || right.NoPedestrianConflict ? right : right with
+                {
+                    PedestrianGreenStart = green.Start, PedestrianGreenDuration = green.Duration,
+                },
+                UTurnTiming = approach.UTurnTiming is { } uTurn ? uTurn with
+                {
+                    PedestrianGreenStart = green.Start, PedestrianGreenDuration = green.Duration,
+                } : null,
+            };
+        }).ToArray();
+        return input.Approaches.SequenceEqual(approaches) ? input : input with { Approaches = approaches };
+    }
 
     public static bool HasNoPedestrianSignal(SignalApproach approach) => approach.CrosswalkSignalized == false ||
         (approach.CrosswalkSignalized is null && approach.CrosswalkMetres == 0 &&

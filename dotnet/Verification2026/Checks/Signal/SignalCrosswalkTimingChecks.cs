@@ -48,6 +48,40 @@ internal static class SignalCrosswalkTimingChecks
                     Through = new(400), Right = new(120) },
             ],
         };
+        var assigned = leftOnly with
+        {
+            Approaches = leftOnly.Approaches.Select(a => a.Direction == eb
+                ? a with { CrosswalkMetres = 25, CrosswalkSignalized = true } : a).ToArray(),
+            Stages = [leftOnly.Stages[0] with { PedestrianCrossings = [eb] },
+                leftOnly.Stages[1] with { PedestrianCrossings = [sb] }, leftOnly.Stages[2]],
+        };
+        var stemAssigned = assigned.Approaches[0];
+        var eastAssigned = assigned.Approaches.Single(a => a.Direction == eb);
+        Check(SignalCrosswalk.AssignedGreen(assigned, stemAssigned) == new SignalCrosswalkTiming(60, 29) &&
+            SignalCrosswalk.AssignedGreen(assigned, eastAssigned) == new SignalCrosswalkTiming(0, 32),
+            "3지 현시 지정 · SB 60·29, EB 0·32");
+        Check(SignalCrosswalk.AssignedGreen(assigned with { PedestrianWalkingSpeed = .8 }, stemAssigned)?.Duration == 35 &&
+            SignalCrosswalk.AssignedGreen(assigned with { PedestrianWalkingSpeed = .7 }, stemAssigned)?.Duration == 39 &&
+            SignalCrosswalk.AssignedGreenDuration(20, 22, .7) == 20, "7초 + 횡단시간 올림과 지정 녹색 상한");
+        var withoutLength = assigned with
+        {
+            Approaches = [stemAssigned with { CrosswalkMetres = 0 }, .. assigned.Approaches.Skip(1)],
+        };
+        Check(SignalCrosswalk.AssignedGreen(withoutLength, withoutLength.Approaches[0]) == new SignalCrosswalkTiming(60, 65),
+            "길이 없는 현시 지정 · 지정 녹색 65초 사용");
+        var surveyedAssigned = assigned with
+        {
+            AutomaticPedestrianGreen = false,
+            Approaches = [stemAssigned with { RightTiming = new(60, 24), SurveyedCrosswalkTiming = new(60, 24) },
+                .. assigned.Approaches.Skip(1)],
+        };
+        var assignedDelay = SignalAnalysis.Calculate(assigned).Delay;
+        var withoutLengthDelay = SignalAnalysis.Calculate(withoutLength).Delay;
+        var surveyedDelay = SignalAnalysis.Calculate(surveyedAssigned).Delay;
+        Check(SignalCrosswalk.AssignedGreen(surveyedAssigned, surveyedAssigned.Approaches[0]) is null &&
+            assignedDelay.HasValue && surveyedDelay < assignedDelay && assignedDelay < withoutLengthDelay,
+            "현시 지정 최소 시간과 녹색 전체의 차이 및 조사값 우선");
+        Console.WriteLine($"제8장 보행녹색 L2 합성 · SB 60·29, EB 0·32 · 현시 지정 {assignedDelay:F8} / 길이 없음 {withoutLengthDelay:F8} / 조사 {surveyedDelay:F8}초/대");
         for (var rotation = 0; rotation < 4; rotation++)
         {
             var stem = leftOnly.Approaches[0];

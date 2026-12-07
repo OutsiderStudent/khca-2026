@@ -1310,11 +1310,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 ShowFiveLegInput(input);
                 SetTopologyViews(multiLeg: true);
                 LoadSpecials(input);
-                if (input.AutomaticPedestrianGreen)
-                {
-                    loadingFile = false;
-                    RefreshFiveLegViews();
-                }
+                loadingFile = false;
+                if (input.AutomaticPedestrianGreen) RefreshFiveLegViews();
+                else RefreshSelectedPedestrianTimes(true);
                 path = file;
                 dirty = false;
                 ClearResult();
@@ -1384,11 +1382,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             foreach (var stage in input.Stages) AddStage(stage);
             RefreshViews();
             LoadSpecials(input);
-            if (input.AutomaticPedestrianGreen)
-            {
-                loadingFile = false;
-                RefreshViews();
-            }
+            loadingFile = false;
+            if (input.AutomaticPedestrianGreen) RefreshViews();
+            else RefreshSelectedPedestrianTimes(false);
             path = file;
             dirty = false;
             ClearResult();
@@ -1446,6 +1442,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             const string mode = "2026 도로용량편람";
             csv.Add(["산정 기준", mode]);
             resultLayout.Controls.Add(Note(mode));
+            if (input.Approaches.Any(approach => approach.CrosswalkMetres > 0 &&
+                    SignalCrosswalk.AssignedGreen(input, approach) is not null))
+            {
+                resultLayout.Controls.Add(WrappedNote(SignalCrosswalk.AssignedMinimumNote));
+                csv.Add(["현시 지정 보행녹색", SignalCrosswalk.AssignedMinimumNote]);
+            }
             if (result.LeftRightLanes.Count > 0)
             {
                 var extended = $"편람 확장 적용 · {string.Join("·", result.LeftRightLanes.Select(SignalDrawingMap.DirectionLabel))} 좌·우 공용차로는 편람에 산정 절차가 없어 좌·직·우 공용차로 계산식에 직진 0대를 적용했습니다.";

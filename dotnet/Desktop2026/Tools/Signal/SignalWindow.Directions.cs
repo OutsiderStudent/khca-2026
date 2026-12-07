@@ -160,6 +160,8 @@ internal sealed partial class SignalWindow
         Bind(operation, "유턴 보행녹색 시작 (초)", d => uTurnTraffic[4, (int)d], lanePage: false);
         Bind(operation, "유턴 보행녹색 지속시간 (초)", d => uTurnTraffic[5, (int)d], lanePage: false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
+        cardinalPedestrianSource = WrappedNote("");
+        trafficEditor.Controls.Add(cardinalPedestrianSource);
         trafficEditor.Controls.Add(WrappedNote("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
             "보행녹색 시작은 1현시 시작부터의 경과 초입니다. 우회전 전용신호는 ‘현시 시간·이동’에서 우회전 녹색에 ‘우’를 지정하세요."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
@@ -442,6 +444,8 @@ internal sealed partial class SignalWindow
         RefreshBoundFields(direction, lanePage: false);
     }
 
+    private Label? cardinalPedestrianSource, fivePedestrianSource;
+
     private void RefreshBoundFields(SignalDirection direction, bool lanePage)
     {
         syncingDirections = true;
@@ -449,6 +453,7 @@ internal sealed partial class SignalWindow
         {
             var crossing = rightTraffic[CrosswalkColumn, (int)direction];
             var mode = Cell(crossing.OwningRow!, RightModeColumn);
+            if (!lanePage) ShowPedestrianTimingSource(cardinalPedestrianSource, crossing.OwningRow!, false);
             if (lanePage && cardinalCrosswalkSwitch is { } hasCrosswalk)
                 RefreshCrosswalk(hasCrosswalk, crossing);
             foreach (var field in boundFields.Where(field => field.LanePage == lanePage))

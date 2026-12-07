@@ -93,5 +93,31 @@ internal static partial class Beta51FollowupCheck
                     $"{opened.Approaches.Count}지 신호 운영에서 횡단보도 없는 경우 적용 모드 표시");
             Capture(workspace.Bounds, Path.Combine(folder, name + ".png"));
         }
+        var assigned = three with
+        {
+            Name = "합성 3지 · 현시 지정 최소 보행시간",
+            Approaches = three.Approaches.Select(a => a.Direction == eb
+                ? a with { CrosswalkMetres = 25, CrosswalkSignalized = true } : a).ToArray(),
+            Stages = [three.Stages[0] with { PedestrianCrossings = [eb] },
+                three.Stages[1] with { PedestrianCrossings = [sb] }, three.Stages[2]],
+        };
+        Call(signal, "LoadInput", assigned, null);
+        var signalTabs = Field<TabControl>(signal, "tabs");
+        signalTabs.SelectedTab = Field<TabPage>(signal, "phasePage");
+        var rightRows = Field<DataGridView>(signal, "rightTraffic").Rows;
+        await Task.Delay(250);
+        require(Call(signal, "CurrentCrosswalkTiming", rightRows[(int)sb]) is SignalCrosswalkTiming(60, 29) &&
+            Call(signal, "CurrentCrosswalkTiming", rightRows[(int)eb]) is SignalCrosswalkTiming(0, 32),
+            "현시 지정 최소 보행시간 UI와 분석 입력 · SB 60·29, EB 0·32");
+        Capture(workspace.Bounds, Path.Combine(folder, "04-assigned-minimum.png"));
+        Call(signal, "LoadInput", assigned with
+        {
+            Approaches = [assigned.Approaches[0] with { CrosswalkMetres = 0 }, .. assigned.Approaches.Skip(1)],
+        }, null);
+        signalTabs.SelectedTab = Field<TabPage>(signal, "phasePage");
+        await Task.Delay(250);
+        require(Call(signal, "CurrentCrosswalkTiming", rightRows[(int)sb]) is SignalCrosswalkTiming(60, 65),
+            "길이 미입력 현시 지정 UI · SB 녹색 전체 65초");
+        Capture(workspace.Bounds, Path.Combine(folder, "05-assigned-full-green.png"));
     }
 }

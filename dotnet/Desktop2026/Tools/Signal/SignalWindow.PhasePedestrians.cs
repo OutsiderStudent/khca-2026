@@ -99,7 +99,7 @@ internal sealed partial class SignalWindow
             if (five && clock < 0) continue;
             var direction = five ? SignalFiveLegGeometry.DirectionAt(clock) : (SignalDirection)sidewalk.Index;
             var crossing = sidewalk.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
-            if (!CrosswalkEnabled(crossing) || crossing.Tag is false) continue;
+            if (!CrosswalkEnabled(crossing) || crossing.Tag is false || IsSurveyedPedestrianTiming(sidewalk)) continue;
             var label = five ? SignalDrawingMap.LegDirectionLabel(clock) : SignalDrawingMap.DirectionLabel(direction);
             foreach (var next in SelectedPedestrianPhases(direction, five))
             {
@@ -152,8 +152,42 @@ internal sealed partial class SignalWindow
         }
     }
 
+    private const string AssignedWithoutLengthHint =
+        "횡단보도 길이를 입력하면 최소 보행시간(7초 + 길이/보행속도)으로 계산합니다.";
+
+    private bool IsSurveyedPedestrianTiming(DataGridViewRow row)
+    {
+        var (start, duration) = PedestrianColumns(row);
+        return row.Cells[start].Tag is true || UsesSurveyedPedestrianGreens &&
+            row.Cells[start].Tag is not PhaseSelectedCrosswalk && TryTime(row, duration, out var seconds) && seconds > 0;
+    }
+
+    private string PedestrianTimingSource(DataGridViewRow row, bool five)
+    {
+        var crossing = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
+        var (_, duration) = PedestrianColumns(row);
+        if (NoPedestrianSignal(crossing, Cell(row, duration))) return "차단 없음";
+        if (IsSurveyedPedestrianTiming(row)) return "조사";
+        var clock = five ? FiveClock(row) : -1;
+        if (five && clock < 0) return "추정 불가";
+        var direction = five ? SignalFiveLegGeometry.DirectionAt(clock) : (SignalDirection)row.Index;
+        if (SelectedPedestrianPhases(direction, five).Length > 0)
+            return TryTime(row, crossing.ColumnIndex, out var metres) && metres > 0
+                ? "현시 지정·최소 보행시간" : "현시 지정·녹색 전체";
+        return CurrentCrosswalkTiming(row) is null ? "추정 불가" : "자동 추정";
+    }
+
+    private void ShowPedestrianTimingSource(Label? label, DataGridViewRow row, bool five)
+    {
+        if (label is null) return;
+        var source = PedestrianTimingSource(row, five);
+        label.Text = source == "현시 지정·녹색 전체"
+            ? $"보행녹색 출처 · {source}\n{AssignedWithoutLengthHint}" : $"보행녹색 출처 · {source}";
+    }
+
     private void RefreshSelectedPedestrianTimes(bool five)
     {
+        if (loadingFile) return;
         var windows = PhaseWindows(five);
         if (windows.Length == 0) return;
         foreach (DataGridViewRow row in (five ? fiveRoads : rightTraffic).Rows)
@@ -164,9 +198,11 @@ internal sealed partial class SignalWindow
             var crossing = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
             var selected = CrosswalkEnabled(crossing) && crossing.Tag is not false ? SelectedPedestrianPhases(direction, five) : [];
             var (start, duration) = PedestrianColumns(row);
-            if (selected.Length == 0 && row.Cells[start].Tag is not PhaseSelectedCrosswalk) continue;
+            if (IsSurveyedPedestrianTiming(row) || selected.Length == 0 && row.Cells[start].Tag is not PhaseSelectedCrosswalk) continue;
+            var length = TryTime(row, crossing.ColumnIndex, out var metres) ? metres : 0;
+            var speed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : (double?)null;
             var first = selected.FirstOrDefault();
-            if (!five && selected.Length > 1)
+            if (length <= 0 && !five && selected.Length > 1)
             {
                 var lastThrough = phases.Rows.Cast<DataGridViewRow>()
                     .LastOrDefault(phase => PhaseTurn(phase, 5 + (int)direction).HasFlag(SignalTurn.Through));
@@ -174,7 +210,8 @@ internal sealed partial class SignalWindow
             }
             row.Cells[start].Tag = selected.Length > 0 ? PhaseSelectedCrosswalk : UnassignedCrosswalk;
             var begin = selected.Length > 0 ? F(windows[first].Start) : "";
-            var span = selected.Length > 0 ? F(selected.Sum(index => windows[index].Green)) : "";
+            var span = selected.Length > 0
+                ? F(SignalCrosswalk.AssignedGreenDuration(selected.Sum(index => windows[index].Green), length, speed)) : "";
             if (Cell(row, start) != begin) row.Cells[start].Value = begin;
             if (Cell(row, duration) != span) row.Cells[duration].Value = span;
             if (!five)
@@ -198,11 +235,8 @@ internal sealed partial class SignalWindow
             var clock = five ? FiveClock(row) : -1;
             if (five && clock < 0) continue;
             var direction = five ? SignalFiveLegGeometry.DirectionAt(clock) : (SignalDirection)row.Index;
-            if (!active.ContainsKey(direction)) continue;
-            var crossing = row.Cells[five ? FiveCrosswalkColumn : CrosswalkColumn];
-            if (crossing.Tag is false) continue;
+            if (!active.TryGetValue(direction, out var markings)) continue;
             var timing = CurrentCrosswalkTiming(row);
-            if (!CrosswalkEnabled(crossing) && timing is null) continue;
 
             // A card shows the complete interval under the phase in which it starts.
             var index = timing is { Start: var start } && start < cycle ? Array.FindLastIndex(windows, phase => phase.Start <= start) : 0;
@@ -210,17 +244,31 @@ internal sealed partial class SignalWindow
             var bearing = (int)Math.Round((five ? clock : SignalDrawingMap.CardinalClock(direction)) * 8d / 12d) % 8;
             string[] sides = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
             var crossingName = $"{name} 횡단보도({sides[bearing]}측)";
+            var source = PedestrianTimingSource(row, five);
+            if (source == "차단 없음")
+            {
+                if (markings.Any(marking => marking.HasFlag(SignalTurn.Right)))
+                    entries.Add(new(0, name, source, $"{name} 보행녹색 {source}", () =>
+                    {
+                        tabs.SelectedTab = lanePage;
+                        if (five) selectFiveLeg?.Invoke(LegId(row));
+                        else SelectLaneDirection(direction);
+                    }));
+                continue;
+            }
             var selected = SelectedPedestrianPhases(direction, five);
-            if (selected.Length > 0)
+            if (source.StartsWith("현시 지정", StringComparison.Ordinal))
             {
                 var summary = string.Join(", ", selected.Select(phase => phase + 1));
+                var detail = $"{crossingName} 보행녹색 {summary}현시 · {source}";
+                if (source == "현시 지정·녹색 전체") detail += $" · {AssignedWithoutLengthHint}";
                 foreach (var phase in selected)
-                    entries.Add(new(phase, crossingName, "현시 지정", $"{crossingName} 보행녹색 {summary}현시",
+                    entries.Add(new(phase, crossingName, source == "현시 지정·녹색 전체" ? "녹색 전체" : "최소 시간", detail,
                         () => EditPhasePedestrianGreen(row, name, direction, five)));
                 continue;
             }
-            var source = timing is null ? "추정 불가" : UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row) ? "조사" : "자동";
-            var text = timing is null ? source : $"{timing.Start:0.##} · {timing.Duration:0.##} {source}";
+            var compactSource = source == "자동 추정" ? "자동" : source;
+            var text = timing is null ? source : $"{timing.Start:0.##} · {timing.Duration:0.##} {compactSource}";
             var description = timing is null ? $"{crossingName} 보행녹색 {source}" :
                 $"{crossingName} 보행녹색 {source}, 주기 시작 후 {F(timing.Start)}초에 시작, {F(timing.Duration)}초 지속";
             entries.Add(new(index, crossingName, text, description, () => EditPhasePedestrianGreen(row, name, direction, five)));

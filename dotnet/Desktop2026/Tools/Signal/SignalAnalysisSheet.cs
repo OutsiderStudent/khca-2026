@@ -271,6 +271,9 @@ internal static class SignalAnalysisSheet
         blocks.Add(new SheetResult(result.Delay is double average
             ? $"교차로 평균접근지체 {N(average).Text} 초/대   ·   서비스수준 (LOS) {result.Los}"
             : "교차로 평균접근지체를 산정할 수 없습니다"));
+        if (input.Approaches.Any(approach => approach.CrosswalkMetres > 0 &&
+                SignalCrosswalk.AssignedGreen(input, approach) is not null))
+            blocks.Add(new SheetNote(SignalCrosswalk.AssignedMinimumNote));
         blocks.Add(new SheetNote("해당 없음: 적용 대상 없음 · 미입력: 기본 정보 미등록\n미산정: 해당 단위의 결과 없음 · 차로군 참조: 같은 차로군의 앞 열 참조"));
         var columns = Math.Max(blocks.OfType<SheetTable>().Max(t => t.Columns), geometryColumns - 1 + approaches.Length);
         var columnWidths = Enumerable.Range(1, columns).Select(i => i switch

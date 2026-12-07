@@ -231,7 +231,7 @@ public static partial class SignalAnalysis
 
     public static SignalResult Calculate(SignalInput input)
     {
-        input = ResolveRightCrosswalks(input);
+        input = ResolveRightCrosswalks(SignalCrosswalk.ResolveAssignedGreens(input));
         var leftRight = LeftRightApproaches(input);
         if (leftRight.Count > 0) input = AsThreeMovementLane(input, leftRight);
         Validate(input);
@@ -3346,7 +3346,7 @@ public static partial class SignalAnalysis
     public static SignalTimingResult Optimize(SignalInput input, double? maxApproachIncrease,
         IReadOnlyDictionary<SignalDirection, double>? individualLimits, double? requestedCycle)
     {
-        var resolved = ResolveRightCrosswalks(input);
+        var resolved = ResolveRightCrosswalks(SignalCrosswalk.ResolveAssignedGreens(input));
         var (original, approachLimits) = PrepareOptimization(resolved, maxApproachIncrease, individualLimits);
         var timing = OptimizePrepared(resolved, original, approachLimits, requestedCycle, default);
         return timing.RequestedCycleFound ? timing : timing with { Input = input };
@@ -3373,7 +3373,7 @@ public static partial class SignalAnalysis
             cycles.Add(next);
         }
 
-        input = ResolveRightCrosswalks(input);
+        input = ResolveRightCrosswalks(SignalCrosswalk.ResolveAssignedGreens(input));
         var (original, approachLimits) = PrepareOptimization(input, maxApproachIncrease, individualLimits);
         return cycles.Select(cycle => new SignalCycleTrial(cycle,
             OptimizePrepared(input, original, approachLimits, (double)cycle, cancellationToken))).ToArray();
@@ -3581,22 +3581,8 @@ public static partial class SignalAnalysis
             var right = approach.RightTiming;
             var uTurn = approach.UTurnTiming;
             var surveyed = approach.SurveyedCrosswalkTiming;
-            var selected = Enumerable.Range(0, stages.Count).Where(index =>
-                stages[index].PedestrianCrossings?.Contains(approach.Direction) == true).ToArray();
-            SignalCrosswalkTiming? phaseTiming = null;
-            if (selected.Length > 0)
-            {
-                var first = selected[0];
-                if (candidate.FiveLegGeometry is null && selected.Length > 1)
-                {
-                    var reference = SignalCrosswalk.ReferenceGreenPhase(stages, approach.Direction,
-                        stage => (stage.For(approach.Direction) & (SignalTurn.Right | SignalTurn.UTurn |
-                            (!approach.PermissiveLeft ? SignalTurn.Left : SignalTurn.None))) != SignalTurn.None, out _);
-                    first = selected.FirstOrDefault(index => index > reference, first);
-                }
-                phaseTiming = new(candidateParts[first * 3], selected.Sum(index => stages[index].Green));
-            }
-            else if (input.AutomaticPedestrianGreen && surveyed is null && approach.CrosswalkMetres > 0 &&
+            var phaseTiming = SignalCrosswalk.AssignedGreen(candidate, approach);
+            if (phaseTiming is null && input.AutomaticPedestrianGreen && surveyed is null && approach.CrosswalkMetres > 0 &&
                 approach.CrosswalkSignalized != false && !approach.PedestrianPhasesUnassigned)
             {
                 var estimate = SignalCrosswalk.EstimatedGreen(candidate, approach);
