@@ -237,6 +237,7 @@ internal sealed class SignalPlanSketch : Control
 
         var outward = legs.Select(leg => leg.Arm.Outward).ToArray();
         var entryJoins = new float?[legs.Length];
+        var sourceSlips = new ChannelizedTurn?[legs.Length];
         var exitJoins = new float?[legs.Length];
         var slipLanes = new Dictionary<(int Source, int Destination), ChannelizedTurn>();
         for (var i = 0; i < legs.Length; i++)
@@ -245,6 +246,7 @@ internal sealed class SignalPlanSketch : Control
             var plan = RoadPlanGeometry.RightTurn(legs[i].Arm, legs[destination].Arm, (decimal)Decel(legs[i].Direction),
                 (decimal)Accel(legs[destination].Direction), reserveEntryLane: ReusesRightLane(legs[i]));
             if (ReusesRightLane(legs[i])) reusedSlipLanes.Add(i, plan);
+            sourceSlips[i] = plan;
             entryJoins[i] = plan.EntryJoin;
             exitJoins[destination] = Math.Max(exitJoins[destination] ?? 0, plan.ExitJoin);
             slipLanes.Add((i, destination), plan);
@@ -298,7 +300,7 @@ internal sealed class SignalPlanSketch : Control
             DrawExitAuxiliaryLane(graphics, legs[i], Accel(legs[i].Direction), exitJoins[i]);
         }
         foreach (var (route, plan) in slipLanes) DrawChannelizedTurn(graphics, legs[route.Source], plan);
-        for (var i = 0; i < legs.Length; i++) DrawRoad(graphics, legs[i], entryBays[i], entryJoins[i], exitJoins[i]);
+        for (var i = 0; i < legs.Length; i++) DrawRoad(graphics, legs[i], entryBays[i], sourceSlips[i], exitJoins[i]);
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
@@ -700,9 +702,10 @@ internal sealed class SignalPlanSketch : Control
         graphics.DrawLines(kerb, [plan.Island[^2], plan.Island[^1], plan.Island[0]]);
     }
 
-    private void DrawRoad(Graphics graphics, Leg leg, EntryBay? bay, float? entryJoin, float? exitJoin)
+    private void DrawRoad(Graphics graphics, Leg leg, EntryBay? bay, ChannelizedTurn? slip, float? exitJoin)
     {
         var arm = leg.Arm;
+        var entryJoin = slip?.EntryJoin;
         var far = -arm.End;
         var near = -arm.Junction;
         var left = -arm.InboundWidth;
@@ -786,7 +789,8 @@ internal sealed class SignalPlanSketch : Control
         var stopLeft = bay is { Join: null } ? left - arm.LaneWidth : left;
         RoadMarkings.DrawStopLine(graphics, stopLeft, 0, stop, arm.LaneWidth);
         DrawExitLines(near - band);
-        DrawEntryMarkings(graphics, leg, bay, entryJoin.HasValue, far, stop, dashed);
+        var markingChoice = DrawEntryMarkings(graphics, leg, bay, slip is not null, far, stop, dashed);
+        if (slip is not null) DrawSlipMarking(graphics, arm, slip, markingChoice);
         if (band > 0)
         {
             // Zebra bars along the road across the whole leg, between the stop line and the junction.
@@ -821,7 +825,7 @@ internal sealed class SignalPlanSketch : Control
 
     private float StopDistance(Leg leg) => leg.Arm.Junction + CrosswalkBand(leg) + Math.Max(2, leg.Arm.LaneWidth * .3f);
 
-    private void DrawEntryMarkings(Graphics graphics, Leg leg, EntryBay? bay, bool slip, float far, float stop, Pen separator)
+    private PlanMarking.Choice DrawEntryMarkings(Graphics graphics, Leg leg, EntryBay? bay, bool slip, float far, float stop, Pen separator)
     {
         var arm = leg.Arm;
         var marks = new List<PlanMarking.Lane>();
@@ -837,7 +841,8 @@ internal sealed class SignalPlanSketch : Control
 
         var scale = PlanMarking.DeviceScale(graphics);
         var style = RoadMarkingStyle.General;
-        var choice = PlanMarking.Choose(marks, style, scale);
+        var slipMark = SlipMarking(arm.LaneWidth);
+        var choice = PlanMarking.Choose(slip ? [.. marks, slipMark] : marks, style, scale);
         for (var lane = 0; lane < marks.Count; lane++)
         {
             var mark = marks[lane];
@@ -849,10 +854,34 @@ internal sealed class SignalPlanSketch : Control
             arm.LaneCount + (bay is null ? 0 : 1), arm.LaneCount + (bay is { Join: null } ? 1 : 0),
             arm.LaneCount + (bay is { FullLength: true } ? 1 : 0),
             bay is { FullLength: false }, slip);
+        return choice;
 
         PlanMarking.Lane Marking(SignalTurn turns, float edge, float from, float line) =>
             new(turns, RoadMarkings.PlanBox(edge + arm.LaneWidth / 2, from, line, arm.LaneWidth, RoadMarkings.ApproachClearance(arm.LaneWidth)),
                 new RectangleF(edge, from, arm.LaneWidth, Math.Max(0, line - from)));
+    }
+
+    private static PlanMarking.Lane SlipMarking(float width) =>
+        new(SignalTurn.Right, new RectangleF(-width * .4f, -width * .68f, width * .8f, width * 1.36f),
+            new RectangleF(-width * .46f, -width * .7f, width * .92f, width * 1.4f));
+
+    private static void DrawSlipMarking(Graphics graphics, RoadArm arm, ChannelizedTurn slip, PlanMarking.Choice choice)
+    {
+        var points = Flatten(slip.Curve);
+        var center = points[8];
+        var dx = points[9].X - points[7].X;
+        var dy = points[9].Y - points[7].Y;
+        var length = MathF.Sqrt(dx * dx + dy * dy);
+        if (length <= .001f) return;
+        // The curve already uses world coordinates. Keep the caller's device transform, but replace the lane-local rotation.
+        var across = arm.Unmap(center);
+        var tangentAcross = (dy * arm.Outward.X - dx * arm.Outward.Y) / length;
+        var tangentDown = -(dx * arm.Outward.X + dy * arm.Outward.Y) / length;
+        var state = graphics.Save();
+        using var matrix = new Matrix(tangentDown, -tangentAcross, tangentAcross, tangentDown, across.Across, -across.Distance);
+        graphics.MultiplyTransform(matrix);
+        PlanMarking.Draw(graphics, SlipMarking(arm.LaneWidth), RoadMarkingStyle.General, PlanMarking.DeviceScale(graphics), choice);
+        graphics.Restore(state);
     }
 
     private void DrawCrosswalkLabel(Graphics graphics, Leg leg)
