@@ -276,6 +276,25 @@ internal static class AppMessage
         return dialog.ShowDialog(owner);
     }
 
+    internal static DialogResult AskToSaveChanges(IWin32Window owner) =>
+        Show(owner, "변경한 입력값을 저장할까요?", Program.ProductName, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+
+    internal static bool TryInputAction(IWin32Window owner, Action action, Action<string>? report = null)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            ArgumentException or System.Text.Json.JsonException)
+        {
+            report?.Invoke(error.Message);
+            Show(owner, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+    }
+
     internal static bool ShowWarningWithAction(Form owner, string text, string caption, string action)
     {
         if (analysisWarning is { } warning && ReferenceEquals(owner, warning.Owner))

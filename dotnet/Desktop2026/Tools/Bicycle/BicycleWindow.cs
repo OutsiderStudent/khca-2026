@@ -426,10 +426,5 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         edits.Reset();
     }
 
-    private void Guard(Action action)
-    {
-        try { action(); }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        { AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
-    }
+    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
 }
