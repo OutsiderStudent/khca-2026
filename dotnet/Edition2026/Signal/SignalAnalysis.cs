@@ -282,6 +282,12 @@ public static partial class SignalAnalysis
         .Where(approach => approach.Lanes.Any(lane => lane.Turns == (SignalTurn.Left | SignalTurn.Right)))
         .Select(approach => approach.Direction).ToArray();
 
+    internal static SignalInput ForCardinalExchangeValidation(SignalInput input)
+    {
+        var leftRight = LeftRightApproaches(input);
+        return leftRight.Count == 0 ? input : AsThreeMovementLane(input, leftRight);
+    }
+
     private static SignalInput AsThreeMovementLane(SignalInput input, IReadOnlyList<SignalDirection> directions)
     {
         if (input.FiveLegGeometry is not null)

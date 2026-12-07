@@ -60,7 +60,8 @@ public static partial class SignalFiles
             var type = Integer(row[2]);
             if (type != (turns switch
                 { SignalTurn.UTurn => 0, (SignalTurn.UTurn | SignalTurn.Left) => 1, SignalTurn.Left => 2, SignalTurn.Through => 4, SignalTurn.Left | SignalTurn.Through => 3, SignalTurn.Through | SignalTurn.Right => 5, SignalTurn.Right => 6,
-                    SignalTurn.Left | SignalTurn.Through | SignalTurn.Right => 8, _ => -1 }))
+                    SignalTurn.Left | SignalTurn.Through | SignalTurn.Right => 8,
+                    SignalTurn.Left | SignalTurn.Right => 9, _ => -1 }))
                 throw Bad("차로유형과 노면 이동방향이 일치하지 않습니다.");
             var laneId = Integer(row[1]);
             if (Flag(row[4]) && (turns != SignalTurn.Right || !auxiliaryLanes.TryAdd(id, (laneId, NumberAt(row, 12)))))
@@ -246,7 +247,14 @@ public static partial class SignalFiles
                 (hasUTurn && dedicatedU ? SignalTurn.UTurn : SignalTurn.None);
             if (turns != SignalTurn.None && !map.TryAdd(id, turns)) throw Bad("같은 현시에 접근로 이동이 중복되었습니다.");
         }
-        CheckOfficialVolumes(sections["Movements"], approaches, volumes, permissions, throughGreenRight, dedicatedRight,
+        // KHCS 1.1 can retain a former through row after changing a lane to left/right.
+        // Volumes is the input; ignore that obsolete row when there is no through lane or demand.
+        var leftRightOnly = lanes.Where(entry =>
+            entry.Value.Count == 1 && entry.Value.Values.Single().Turns == (SignalTurn.Left | SignalTurn.Right) &&
+            !AnyNonzero(volumes[entry.Key], 7, 8, 9)).Select(entry => entry.Key).ToHashSet();
+        CheckOfficialVolumes(sections["Movements"].Where(row =>
+            row.Length < 3 || row[2] != "T" || !leftRightOnly.Contains(Integer(row[0]))).ToList(),
+            approaches, volumes, permissions, throughGreenRight, dedicatedRight,
             permissiveLeft, combinedLeft, leftGreenUTurns.Union(pedestrianUTurns.Keys).Union(dedicatedUTurns).ToHashSet());
         foreach (var id in throughGreenRight)
         {
@@ -308,7 +316,7 @@ public static partial class SignalFiles
         {
             Approaches = merged.Approaches.Select(a => NeedsUTurnLane(a) ? a with { UTurn = new() } : a).ToArray(),
         } : merged;
-        SignalAnalysis.Validate(validationInput, requireVolume: false, allowUnassignedQueue: true, allowExchangeOnlyPlans: true, allowUnusableSaturationFactors: true);
+        SignalAnalysis.Validate(SignalAnalysis.ForCardinalExchangeValidation(validationInput), requireVolume: false, allowUnassignedQueue: true, allowExchangeOnlyPlans: true, allowUnusableSaturationFactors: true);
         return merged;
 
         double OfficialSetting(string key, double fallback)
@@ -513,6 +521,14 @@ public static partial class SignalFiles
                     intervals.RemoveAt(intervals.Count - 1);
                     intervals[0] = merged;
                 }
+                // KHCS 1.1 can mark only the vehicle green portions of consecutive
+                // pedestrian phases and store their summed green time in Approaches.
+                if (intervals.Count > 1 &&
+                    Math.Abs(intervals[0].Start - timing.PedestrianGreenStart) < .02 &&
+                    Math.Abs(intervals.Sum(interval => interval.End - interval.Start) - timing.PedestrianGreenDuration) < .02 &&
+                    intervals.Zip(intervals.Skip(1)).All(pair => greenIntervals.All(green =>
+                        Math.Min(pair.Second.Start, green.End) - Math.Max(pair.First.End, green.Start) <= .02)))
+                    continue;
                 if (intervals.Count > 1) throw Bad("보행녹색 세부 구간과 접근로에 저장된 보행녹색 시간이 일치하지 않습니다.");
                 if (intervals.Count == 0) continue;
                 var recorded = intervals[0];
