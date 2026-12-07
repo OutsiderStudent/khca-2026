@@ -4,7 +4,7 @@
 | --- | --- |
 | [현재 상태](PROJECT-STATUS.md) | 최신 배포, 도구 상태, 남은 검증 |
 | [사용자 결정](DECISIONS.md) | 도구별 목차와 날짜순 사용자 결정 |
-| [KHCS 비교](KHCS-COMPARISON.md) | 세 교차로 도구의 비교 범위와 차이 |
+| [KHCS 비교](KHCS-COMPARISON.md) · [1.1 대응 조사](KHCS-1.1-REVIEW.md) | 세 교차로 도구의 버전별 비교 범위와 차이 |
 | [신호교차로 검증](SIGNAL-VERIFICATION.md) | 제8장 검증, 파일 교환과 입력 경계 |
 | [비신호교차로 정책](UNSIGNALIZED-ANALYSIS-POLICY.md) | 제10장 기준과 실무 공유 범위 |
 | [회전교차로 정책](ROUNDABOUT-ANALYSIS-POLICY.md) | 제11장 기준, 반복 계산과 KHCS 교환 |
