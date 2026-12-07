@@ -1,6 +1,6 @@
 # 신호교차로 현시 탭의 신호 운영
 
-Windows Server 2025, 96 DPI의 직접 캡처입니다. 커밋: `dba4207c877ae1599b20b217ddaea81dd4e5fa0f`. [Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47757868567)
+Windows Server 2025, 96 DPI의 직접 캡처입니다. 커밋: `10ff2694ac1d8005e062fb5dffe7fe6bd6f28c30`. [Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47758557091)
 
 | 화면 | 1024×720 | 1280×800 |
 |---|---|---|
