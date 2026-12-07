@@ -1,12 +1,12 @@
 # KHCA 2026 배포 검토 화면
 
-## v0.1.0-beta.55
+## 최신 배포
 
-[Windows 캡처와 검증 결과](v0.1.0-beta.55/README.md)
+- [v0.1.0-beta.55](v0.1.0-beta.55/README.md)
+- [v0.1.0-beta.54](v0.1.0-beta.54/README.md)
+- [v0.1.0-beta.53](v0.1.0-beta.53/README.md)
 
-## v0.1.0-beta.51 검토
-
-[Windows 화면과 검증 자료](v0.1.0-beta.51/README.md)
+[도구별 실무 배포 기준 캡처](baselines/README.md) · [이전 버전 복원 목록](archive-index.md)
 
 ## beta.49 노면표시 검토 (PR #86)
 
@@ -19,10 +19,6 @@
 ## beta.49 툴바 넘침 (PR #84)
 
 [Windows 직접 캡처 및 변경 전후 비교](beta49-toolbar-overflow/README.md)
-
-## v0.1.0-beta.48
-
-[회전교차로 예제 1·2 Windows 입력·결과 화면](v0.1.0-beta.48/README.md)
 
 설계·디자인·검토는 Claude가 맡고, Codex는 Claude의 지시를 구현하고 검증 화면을 기록합니다.
 
@@ -50,14 +46,14 @@ Windows Server 2025 CI에서 실행 중인 창의 픽셀을 캡처했습니다. 
 
 | 회전교차로 편람 예제 | 도면·기본 정보 | 도로 조건·교통량 | 분석 결과·서비스수준 도면 |
 |---|---|---|---|
-| 예제 1 · 네갈래 1차로형 | [PNG](v0.1.0-beta.47/windows-desktop/example-1-input.png) | [PNG](v0.1.0-beta.47/windows-desktop/example-1-traffic.png) | [PNG](v0.1.0-beta.47/windows-desktop/example-1-result.png) |
-| 예제 2 · 네갈래 2차로형 | [PNG](v0.1.0-beta.47/windows-desktop/example-2-input.png) | [PNG](v0.1.0-beta.47/windows-desktop/example-2-traffic.png) | [PNG](v0.1.0-beta.47/windows-desktop/example-2-result.png) |
+| 예제 1 · 네갈래 1차로형 | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/windows-desktop/example-1-input.png) | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/windows-desktop/example-1-traffic.png) | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/windows-desktop/example-1-result.png) |
+| 예제 2 · 네갈래 2차로형 | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/windows-desktop/example-2-input.png) | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/windows-desktop/example-2-traffic.png) | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/windows-desktop/example-2-result.png) |
 
 ## 이전 비트맵 렌더링 자료
 
 | 회전교차로 편람 예제 | 입력 · 1024px | 입력 · 넓은 배치 | 분석 결과 |
 |---|---|---|---|
-| 예제 1 · 네갈래 1차로형 | [PNG](v0.1.0-beta.47/roundabout-input-1-1024.png) | [PNG](v0.1.0-beta.47/roundabout-input-1-wide-document.png) | [PNG](v0.1.0-beta.47/roundabout-1.png) |
-| 예제 2 · 네갈래 2차로형 | [PNG](v0.1.0-beta.47/roundabout-input-2-1024.png) | [PNG](v0.1.0-beta.47/roundabout-input-2-wide-document.png) | [PNG](v0.1.0-beta.47/roundabout-2.png) |
+| 예제 1 · 네갈래 1차로형 | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/roundabout-input-1-1024.png) | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/roundabout-input-1-wide-document.png) | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/roundabout-1.png) |
+| 예제 2 · 네갈래 2차로형 | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/roundabout-input-2-1024.png) | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/roundabout-input-2-wide-document.png) | [PNG](https://github.com/OutsiderStudent/khca-2026/blob/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47/roundabout-2.png) |
 
 Windows Server 2025 CI에서 캡처했습니다. 넓은 배치 이미지는 1200px 작업공간에 해당하는 문서 영역입니다. [Windows 화면 검증](https://github.com/OutsiderStudent/khca-2026/actions/runs/47511273498)

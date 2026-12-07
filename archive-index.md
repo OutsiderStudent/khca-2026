@@ -1,0 +1,16 @@
+# 이전 버전 화면 복원 목록
+
+아래 SHA는 해당 버전 폴더가 보존돼 있는 마지막 변경 커밋입니다. GitHub 링크에서 열거나 저장소에서 `git restore --source=<SHA> -- <버전 폴더>`로 복원할 수 있습니다. 현재 캡처는 [검토 화면](README.md)에 있습니다.
+
+| 버전 | 마지막 커밋 SHA | 보관 화면 |
+| --- | --- | --- |
+| v0.1.0-beta.47 | `6849d32be2040147bf3dcb303335d48bd8683c25` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/6849d32be2040147bf3dcb303335d48bd8683c25/v0.1.0-beta.47) |
+| v0.1.0-beta.48 | `4fa0a3bd38f945b14cd39f962d3ac0ba68d34041` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/4fa0a3bd38f945b14cd39f962d3ac0ba68d34041/v0.1.0-beta.48) |
+| v0.1.0-beta.49 | `8253be89a06ed948586d928e99a7df1c85e17ac1` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/8253be89a06ed948586d928e99a7df1c85e17ac1/v0.1.0-beta.49) |
+| v0.1.0-beta.50 | `f0c84da670348ffe3a5bc45451a7e0c4e3d42a60` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/f0c84da670348ffe3a5bc45451a7e0c4e3d42a60/v0.1.0-beta.50) |
+| v0.1.0-beta.51 | `ffc53ed5fc6080f90097eff8fa13e498ef30cd3c` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/ffc53ed5fc6080f90097eff8fa13e498ef30cd3c/v0.1.0-beta.51) |
+| v0.1.0-beta.52 | `472a2d8c332dabc746f9f8e7c2296d537d207ed7` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/472a2d8c332dabc746f9f8e7c2296d537d207ed7/v0.1.0-beta.52) |
+
+## 최종 검증 참고 자료
+
+비신호교차로 125%·150%·고대비 시험의 [독립 브랜치 워크플로 원문](archive/verify-unsignalized-dpi.yml)을 보존합니다. 실제 비신호 검증은 전체 도구의 최종 검증 단계로 이관합니다.
