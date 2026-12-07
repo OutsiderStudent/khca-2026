@@ -1,7 +1,7 @@
 # beta.51 노면표시 검증
 
 Windows Server 2025, 96 DPI 바탕화면 직접 캡처입니다.
-검증 커밋 `f0ca555b7ea52a34c59e893b8aad8723c5a84485` · [신호·비신호 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47728304072) · [회전교차로 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47728304089)
+검증 커밋 `2f1b3ab0888decb27efd02e03ce387d3f407f12b` · [신호·비신호 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47729756893) · [회전교차로 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/47729756856)
 
 [1442×932 합성 입력의 beta.48·beta.50·수정본 도면 비교](1442x932-beta48-beta50-candidate.png)
 
@@ -18,4 +18,4 @@ Windows Server 2025, 96 DPI 바탕화면 직접 캡처입니다.
 
 [신호·비신호 실측](plan-markings.csv) · [회전교차로 40상태 실측](roundabout-lane-measurements.csv) · [RGBA 비교](pixel-regression.csv)
 
-RGBA 대조는 31f0609의 화면을 사용했습니다. 차로 카드·선택창 31영역, 툴바 3건, 결과 화면과 도면 창을 비교했습니다. 이번 작업 범위에 해당하는 도면, 현시 카드의 황색·보행녹색 표시, 교통량 입력 표를 제외한 비교 영역의 차이는 0픽셀입니다. Windows 창 바깥과 파일명에 따라 달라지는 문서 탭은 결과 화면의 비교 영역에서 제외했습니다.
+beta.50과 대조한 235개 화면·영역에서 허용 영역 밖 RGBA 차이는 0픽셀입니다. 변경 영역은 도면, 황색 기본값과 보행녹색의 현시 카드, 진출 갈래를 반영한 교통량 표입니다. 결과 화면 비교에서 Windows 테두리와 파일명에 따라 달라지는 문서 탭을 제외했습니다.
