@@ -44,8 +44,7 @@ internal sealed class DocumentEdits
         form.FormClosing += (_, e) =>
         {
             if (e.Cancel || !IsDirty) return;
-            var answer = AppMessage.Show(form, "변경한 입력값을 저장할까요?", Program.ProductName,
-                MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            var answer = AppMessage.AskToSaveChanges(form);
             if (answer == DialogResult.Yes) save();
             e.Cancel = answer == DialogResult.Cancel || answer == DialogResult.Yes && IsDirty;
         };

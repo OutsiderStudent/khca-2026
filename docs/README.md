@@ -11,4 +11,5 @@
 | [회전교차로 Excel 인쇄](ROUNDABOUT-EXCEL-PRINT-CHECKLIST.md) | 최종 단계 인쇄 검증 절차 |
 | [배포](RELEASING.md) · [버전별 노트](release-notes/) | ZIP, 해시와 업데이트 확인 |
 | [저작권](COPYRIGHT-REVIEW.md) · [UI 시안](../design-references/khca-2026-ui-spec.md) | 자료 이용과 구현 기준 |
+| [공통 기반](SHARED-FOUNDATION.md) | 검증 전 11개 도구의 화면 기반과 후속 범위 |
 | [지난 기록](archive/) | 과거 상태, 계획, 검증 결과, 브랜치 복원 기록 |

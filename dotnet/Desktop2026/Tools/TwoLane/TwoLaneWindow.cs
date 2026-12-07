@@ -444,8 +444,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
         return Guard(() => { TwoLaneFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
     }
 
-    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
-        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+    private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
     {
         DialogResult.Yes => Save(),
         DialogResult.No => true,
@@ -465,16 +464,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
         });
     }
 
-    private bool Guard(Action action)
-    {
-        try { action(); return true; }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
-            ArgumentException or System.Text.Json.JsonException)
-        {
-            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return false;
-        }
-    }
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 
     private void SetStatus(string message)
     {
