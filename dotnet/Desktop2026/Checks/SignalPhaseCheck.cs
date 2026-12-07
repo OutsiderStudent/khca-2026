@@ -909,6 +909,13 @@ internal static class SignalPhaseCheck
             var type = typeof(SignalWindow);
             type.GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [input, null]);
             var tabs = (TabControl)type.GetField("tabs", Private)!.GetValue(window)!;
+            tabs.SelectedTab = (TabPage)type.GetField("lanePage", Private)!.GetValue(window)!;
+            Pump();
+            var geometryCard = Descendants(tabs.SelectedTab).OfType<GroupBox>().Single(card => card.Text == "갈래 기하구조");
+            var geometryFields = Descendants(geometryCard).OfType<ReferenceField>().ToArray();
+            Control GeometryField(string label) => geometryFields.Single(field => field.FullLabel == label).EditorControl;
+            check(GeometryFieldsAligned(GeometryField("교통섬"), GeometryField("우회전 부가차로 길이 (m)"), paired: true),
+                $"{count}지 교통섬 토글 왼쪽, 우회전 부가차로 길이 오른쪽");
             tabs.SelectedTab = (TabPage)type.GetField("phasePage", Private)!.GetValue(window)!;
             var phases = (DataGridView)type.GetField("fivePhases", Private)!.GetValue(window)!;
             phases.CurrentCell = phases[2, 0];
@@ -2144,26 +2151,52 @@ internal static class SignalPhaseCheck
             check(!auxiliaryQueue.Visible && !ThroughQueueVisible() && Southbound().Lanes[1].ThroughQueue == 0 &&
                 Southbound().RightTiming?.Geometry?.AuxiliaryInitialQueue == 2, "상세 입력을 접어도 관측값을 유지");
             var channelizedField = ReferenceField.Of(channelized);
+            var lengthField = ReferenceField.Of(auxiliaryLength);
             var islandField = ReferenceField.Of(islandLength);
+            var widthField = ReferenceField.Of(LaneField("우회전 부가차로 폭 (m)"));
+            var queueField = ReferenceField.Of(auxiliaryQueue);
             var roadNameField = ReferenceField.Of(LaneField("접근로 도로명"));
             var gradeField = ReferenceField.Of(LaneField("접근 경사 (%)"));
-            foreach (var width in new[] { 1280, 800 })
+            var radiusField = ReferenceField.Of(LaneField("대향진출로 곡선반경 (m)"));
+            var geometryCard = Descendants(laneEdit).OfType<GroupBox>().Single(card => card.Text == "접근로 기하구조");
+            queueOption.Checked = true;
+            var shotFolder = Path.Combine(folder, "geometry-card");
+            Directory.CreateDirectory(shotFolder);
+            workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
+            foreach (var (width, height) in new[] { (1024, 720), (1280, 800) })
             {
-                workspace.Size = new Size(width, 740);
-                Pump();
-                check(islandField.Visible && islandField.Parent == channelizedField.Parent &&
-                    islandField.Top == channelizedField.Top && islandField.Left >= channelizedField.Right &&
-                    islandField.Right <= islandField.Parent!.ClientSize.Width,
-                    $"{width}px 창에서 교통섬 대기공간을 도류화 토글 오른쪽에 표시");
-                check(channelizedField.PointToScreen(Point.Empty).X == roadNameField.PointToScreen(Point.Empty).X &&
-                    (roadNameField.Top != gradeField.Top ||
-                        islandField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X &&
-                        channelizedField.Width == roadNameField.Width && islandField.Width == gradeField.Width),
-                    $"{width}px 창에서 도류화와 대기공간 입력을 위쪽 열에 정렬");
+                workspace.Size = new Size(width, height);
+                foreach (var (name, channel, metres) in new[]
+                    { ("off", false, "0"), ("channelized", true, "0"), ("auxiliary-60m", false, "60"), ("both", true, "60") })
+                {
+                    channelized.Checked = channel;
+                    auxiliaryLength.Text = metres;
+                    Pump();
+                    laneEdit.ScrollControlIntoView(geometryCard);
+                    Pump();
+                    var paired = Math.Abs(roadNameField.PointToScreen(Point.Empty).Y - gradeField.PointToScreen(Point.Empty).Y) <= 2;
+                    check(GeometryFieldsAligned(channelized, auxiliaryLength, paired) &&
+                        channelizedField.PointToScreen(Point.Empty).X == roadNameField.PointToScreen(Point.Empty).X &&
+                        channelizedField.Height == roadNameField.Height && lengthField.Height == radiusField.Height &&
+                        (!paired || lengthField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X),
+                        $"{width}×{height} {name}: 도류화와 부가차로 길이를 기존 입력 열에 정렬");
+                    var hasAuxiliary = metres == "60";
+                    check(islandField.Visible == channel && widthField.Visible == hasAuxiliary && queueField.Visible == hasAuxiliary,
+                        $"{width}×{height} {name}: 도류화·부가차로 조건부 입력 표시");
+                    var visibleFields = new[] { islandField, widthField, queueField }.Where(field => field.Visible).ToArray();
+                    check(visibleFields.Length < 2 || GeometryFieldsAligned(visibleFields[0].EditorControl, visibleFields[1].EditorControl, paired),
+                        $"{width}×{height} {name}: 표시된 조건부 입력을 두 칸씩 정렬");
+                    if (!Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds) || workspace.Size != new Size(width, height))
+                        throw new InvalidOperationException($"직접 캡처에 필요한 Windows 화면 크기: {width}×{height}");
+                    SaveVisibleForm(workspace, shotFolder, $"{width}x{height}-{name}");
+                }
             }
+            queueOption.Checked = false;
+            auxiliaryLength.Text = "35";
+            Pump();
             check(channelized.Focus() &&
                 workspace.SelectNextControl(channelized, forward: true, tabStopOnly: true, nested: true, wrap: false) &&
-                islandLength.Focused, "도류화 토글에서 Tab으로 교통섬 대기공간으로 이동");
+                auxiliaryLength.Focused, "도류화 토글에서 Tab으로 부가차로 길이로 이동");
             workspace.Size = new Size(1024, 740);
             Pump();
             check(!crosswalk.Checked && !crosswalkLength.Enabled, "횡단보도 없음이면 길이 입력을 비활성화");
@@ -2545,6 +2578,14 @@ internal static class SignalPhaseCheck
             yield return child;
             foreach (var inner in Descendants(child)) yield return inner;
         }
+    }
+
+    private static bool GeometryFieldsAligned(Control first, Control second, bool paired)
+    {
+        var left = ReferenceField.Of(first).PointToScreen(Point.Empty);
+        var right = ReferenceField.Of(second).PointToScreen(Point.Empty);
+        return paired ? Math.Abs(left.Y - right.Y) <= 2 && left.X < right.X
+            : left.X == right.X && left.Y < right.Y;
     }
 
     private static void Pump()

@@ -5,7 +5,7 @@ name: signal-phases
 # 로그와 화면은 아티팩트로 저장합니다. 실행기 화면은 100% DPI입니다.
 on:
   pull_request:
-    paths: ['dotnet/Desktop2026/**', 'dotnet/Edition2026/**', 'THIRD-PARTY-NOTICES.txt', '.github/workflows/signal-phases.yml']
+    paths: ['dotnet/Desktop2026/**', 'dotnet/Edition2026/**', 'THIRD-PARTY-NOTICES.txt', '.github/workflows/signal-phases.yml', 'scripts/set-check-desktop.ps1']
   workflow_dispatch:
 
 permissions:
@@ -50,6 +50,7 @@ jobs:
       - name: 현시 입력 확인
         shell: pwsh
         run: |
+          ./scripts/set-check-desktop.ps1
           $out = Join-Path $PWD 'artifacts/snapshots'
           $fixtures = Join-Path $PWD 'dotnet/Verification2026/Fixtures'
           $arguments = @('--check-signal-phases', "`"$out`"", "`"$(Join-Path $fixtures 'Cardinal/four-separate.khcs')`"", "`"$(Join-Path $fixtures 'FiveLeg/six.khcs')`"")
