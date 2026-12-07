@@ -23,7 +23,7 @@ internal static partial class Beta51FollowupCheck
                     Lanes = Lanes(left, left, left, right), Left = new(240), Right = new(530), Drawing = new(Channelized: true) },
                 new() { Direction = wb, Lanes = Lanes(through, through, through, right), Through = new(400), Right = new(120),
                     RightTiming = new(0, 0) { NoPedestrianConflict = true } },
-                new() { Direction = eb, Lanes = Lanes(left, left, through, through), Left = new(100), Through = new(400) },
+                new() { Direction = eb, CrosswalkMetres = 25, CrosswalkSignalized = true, Lanes = Lanes(left, left, through, through), Left = new(100), Through = new(400) },
             ],
         };
         var crossing = SignalCrosswalk.EstimatedGreen(three, three.Approaches[0]);
@@ -93,6 +93,36 @@ internal static partial class Beta51FollowupCheck
                     $"{opened.Approaches.Count}지 신호 운영에서 횡단보도 없는 경우 적용 모드 표시");
             Capture(workspace.Bounds, Path.Combine(folder, name + ".png"));
         }
+        var autoFolder = Subfolder(output, "auto-pedestrian");
+        Call(signal, "LoadInput", three, null);
+        var autoTabs = Field<TabControl>(signal, "tabs");
+        autoTabs.SelectedTab = Field<TabPage>(signal, "phasePage");
+        var cards = Field<PhaseCardStrip>(signal, "phaseCards");
+        var autoRows = Field<DataGridView>(signal, "rightTraffic").Rows;
+        await Task.Delay(250);
+        var autoInput = (SignalInput)Call(signal, "ReadInput")!;
+        require(autoInput.AutomaticPedestrianGreen && autoInput.Stages.All(stage => stage.PedestrianCrossings is null or { Count: 0 }) &&
+            Call(signal, "CurrentCrosswalkTiming", autoRows[(int)sb]) is SignalCrosswalkTiming(60, 29) &&
+            Call(signal, "CurrentCrosswalkTiming", autoRows[(int)eb]) is SignalCrosswalkTiming(0, 32),
+            "현시 지정 없이 160초 3지 · 자동 SB 60·29 / EB 0·32");
+        var buttons = DesktopTheme.Descendants(cards).OfType<Button>().Select(button => button.AccessibleName ?? "").ToArray();
+        require(buttons.Any(name => name.StartsWith("SB ", StringComparison.Ordinal) && name.Contains("60초에 시작, 29초 지속")) &&
+            buttons.Any(name => name.StartsWith("EB ", StringComparison.Ordinal) && name.Contains("0초에 시작, 32초 지속")) &&
+            Call(signal, "IsPedestrianGreen", sb, false, 1) is true &&
+            Call(signal, "IsPedestrianGreen", eb, false, 0) is true, "2현시 SB 및 1현시 EB 보행 유도선과 자동 추정 표기");
+        Capture(workspace.Bounds, Path.Combine(autoFolder, "01-phase-cards.png"));
+        autoTabs.SelectedTab = Field<TabPage>(signal, "trafficPage");
+        Call(signal, "SelectTrafficDirection", sb);
+        await Task.Delay(200);
+        require(autoInput.Approaches.Single(a => a.Direction == sb).RightTiming is { PedestrianGreenStart: 60, PedestrianGreenDuration: 29 },
+            "교통량·기타 SB 보행녹색 입력 60·29");
+        Capture(workspace.Bounds, Path.Combine(autoFolder, "02-sb-traffic.png"));
+        Call(signal, "Calculate");
+        await Task.Delay(200);
+        require(autoTabs.SelectedTab == Field<TabPage>(signal, "resultPage") && SignalAnalysis.Calculate(autoInput).Delay is double,
+            "자동 추정 3지 분석 실행");
+        Capture(workspace.Bounds, Path.Combine(autoFolder, "03-analysis-result.png"));
+
         var assigned = three with
         {
             Name = "합성 3지 · 현시 지정 최소 보행시간",

@@ -58,12 +58,14 @@ internal sealed partial class SignalWindow
         BindFive(roadFields, "좌회전 곡선반경 (m)", () => fiveRoads, 5, true);
         BindFive(roadFields, OpposingLanesLabel, () => fiveRoads, 6, true);
         BindFive(roadFields, "우회전 대기공간 (m)", () => fiveRoads, 13, true);
-        var islandFields = FieldPair(roadFields);
-        BindFive(islandFields, "교통섬", () => fiveRoads, 15, true);
-        BindFive(islandFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
-        BindFive(roadFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
+        var rightTurnFields = FieldPair(roadFields);
+        BindFive(rightTurnFields, "교통섬", () => fiveRoads, 15, true);
+        BindFive(rightTurnFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
+        var firstOptional = roadFields.Controls.Count;
+        BindFive(roadFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
         BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true);
         BindFive(roadFields, AuxiliaryQueueLabel, () => fiveRoads, 18, true);
+        PackOptionalFieldRows(roadFields, firstOptional);
         var crosswalkFields = FieldFlow();
         var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () => !syncingFive &&
             FiveLegTab(fiveLegTabs) is int id && LegRow(fiveRoads, id) is { } row ? row.Cells[FiveCrosswalkColumn] : null);
