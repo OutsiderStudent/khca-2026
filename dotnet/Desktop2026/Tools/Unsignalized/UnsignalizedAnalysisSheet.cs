@@ -79,9 +79,9 @@ internal static class UnsignalizedAnalysisSheet
 
         var worst = result.LaneGroups.MaxBy(group => group.Delay);
         // Allow one page for the resistance and capacity schedules on a full four-leg report.
-        blocks.Add(Band("6. 차로배분 용량 cSH · 운영지체 d · 서비스수준  〈식 10-4〉 · 〈식 10-5〉 · 〈표 10-2〉",
+        blocks.Add(Band("6. 배분된 차로의 용량 cSH · 평균운영지체 d · 서비스수준  〈식 10-4〉 · 〈식 10-5〉 · 〈표 10-2〉",
             startsPdfPage: movements.Length >= 8));
-        blocks.Add(Table(["차로군", "V (pcph)", "cSH (pcph)", "cR = cSH − V", "d (초/대)", "LOS"],
+        blocks.Add(Table(["배분된 차로", "V (pcph)", "cSH (pcph)", "cR = cSH − V", "평균운영지체 d (초/대)", "LOS"],
             result.LaneGroups.Select(group => new SheetCell[] { GroupName(group) + (ReferenceEquals(group, worst) ? " ◀" : ""),
                 N(group.Demand), N(group.Capacity, "0"), N(group.ReserveCapacity, "0"), N(group.Delay, DelayFormat(group.Delay, group.Grade)), group.Grade })));
         blocks.Add(new SheetFields([("분석 시간 주기 T", hours)]));
@@ -93,11 +93,11 @@ internal static class UnsignalizedAnalysisSheet
             : Quantity(result.WorstDelay, "초/대");
         blocks.Add(new SheetFields(
         [
-            ("최악 차로군", worst is null ? "" : GroupName(worst)), ("운영지체 d", delay),
-            ("수요 가중 평균지체 (참고)", Quantity(result.WeightedDelay, "초/대")),
+            ("지체가 가장 큰 차로", worst is null ? "" : GroupName(worst)), ("평균운영지체 d", delay),
+            ("교통량 가중 운영지체 (참고)", Quantity(result.WeightedDelay, "초/대")),
         ]));
         if (result.Grade is { } grade)
-            blocks.Add(new SheetResult($"최대 운영지체 d {delay}   ·   서비스수준 (LOS) {grade}"));
+            blocks.Add(new SheetResult($"평균운영지체 d {delay}   ·   서비스수준 (LOS) {grade}"));
     }
 
     private static void AddUncontrolled(List<SheetBlock> blocks, UnsignalizedResult result, string axis, string adjusted)

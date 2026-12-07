@@ -56,6 +56,25 @@ jobs:
           "파일 $($files.Count)개, $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)) MB, 하위 폴더: $($folders -join ', ')"
           if ($files | Where-Object Extension -eq '.pdb') { throw '배포 폴더에 .pdb가 있습니다.' }
 
+      - name: 신호 이동 설정 카드 검사
+        shell: pwsh
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $out = Join-Path $PWD 'artifacts/signal-movement-card'
+          $fixtures = Join-Path $PWD 'dotnet/Verification2026/Fixtures'
+          $arguments = @('--check-signal-movements', "`"$out`"", "`"$fixtures`"")
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw '이동 설정 검사 시간 초과' }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signal-movement-card
+          path: artifacts/signal-movement-card
+          if-no-files-found: ignore
+
       - name: 자동 보행녹색 추정 무예외 검사
         shell: pwsh
         run: |

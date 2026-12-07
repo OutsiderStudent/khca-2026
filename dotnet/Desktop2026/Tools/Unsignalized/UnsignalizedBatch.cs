@@ -16,7 +16,7 @@ internal static class UnsignalizedBatch
         var rows = new List<IReadOnlyList<SheetCell>>
         {
             new SheetCell[] { "파일", "교차로", "운영 유형", "교통량 (대/시)", "보정교통량 (pcph)",
-                "최대 운영지체 (초/대)", "상충횟수 (회/시)", "서비스수준", "비고" },
+                "평균운영지체 d (초/대)", "상충횟수 (회/시)", "서비스수준", "비고" },
         };
         foreach (var item in items)
         {

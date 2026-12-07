@@ -19,7 +19,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private static readonly string[] LaneLabels = ["좌·직·우 공용", "좌회전 전용", "우회전 전용", "좌·직·우 전용"];
     private static readonly string[] AxisLabels = ["남북축 (SB·NB)", "동서축 (WB·EB)"];
     private static readonly string[] LaneGroupHeaders =
-        ["접근로", "차로군", "수요 (pcph)", "차로군 용량 (pcph)", "잔여용량 (pcph)", "운영지체 (초/대)", "서비스수준"];
+        ["접근로", "배분된 차로", "수요 (pcph)", "cSH (pcph)", "cR = cSH − V", "평균운영지체 d (초/대)", "서비스수준"];
     private readonly TextBox name = new() { Dock = DockStyle.Fill, MaxLength = 300, AccessibleName = "교차로명" };
     private readonly RadioButton twoWayStop = JunctionInputLayout.ChoiceCard("양방향정지");
     private readonly RadioButton uncontrolled = JunctionInputLayout.ChoiceCard("무통제");
@@ -547,7 +547,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         plan.Invalidate();
         (string Label, string Value)[] summary = IsStop
             ? [("전체 관측 교통량 (대/시)", result.Observed.ToString("N0")),
-                ("최대 운영지체 (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade)),
+                ("평균운영지체 d (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade)),
                 ("서비스수준", result.Grade ?? NotCalculated),
                 ("보정교통량 (pcph)", Number(result.Adjusted))]
             : [("보정교통량 (pcph)", Number(result.Adjusted)),
@@ -564,7 +564,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             : $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 미산정." };
         if (IsStop)
         {
-            notes.Add("서비스수준은 최대 운영지체 차로군 기준입니다. 수요 가중 평균 운영지체는 참고값입니다.");
+            notes.Add("서비스수준은 평균운영지체 d가 가장 큰 차로를 기준으로 판정합니다.");
         }
         if (result.MajorShare is { } share)
             notes.Add($"주도로 교통량 {Number(result.MajorVolume)} pcph · 주도로 비율 {Number(share * 100)}% · 상충계수 {result.ConflictCoefficient:0.0000} · 상충횟수 기준 등급 {result.ConflictGrade}.");
@@ -573,11 +573,13 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var volume = $"{result.Observed:N0}\n보정 {Number(result.Adjusted)} pcph";
         if (IsStop)
         {
+            var worst = result.LaneGroups.MaxBy(group => group.Delay);
             AddExplainedResult("교차로 요약",
-                ["교통량 (대/시)", "최대 운영지체 (초/대)", "수요 가중 평균 운영지체 (초/대)", "서비스수준"],
-                [[volume, UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade), Number(result.WeightedDelay), result.Grade ?? NotCalculated]],
+                ["교통량 (대/시)", "지체가 가장 큰 차로", "평균운영지체 d (초/대)", "교통량 가중 운영지체 (참고)", "서비스수준"],
+                [[volume, worst is null ? NotCalculated : GroupLabel(worst),
+                    UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade), Number(result.WeightedDelay), result.Grade ?? NotCalculated]],
                 (_, column) => IntersectionExplanation(input, calculation, column));
-            AddExplainedResult("접근로·차로군별 결과", LaneGroupHeaders, LaneGroupRows(result).ToArray(),
+            AddExplainedResult("접근로·배분된 차로별 결과", LaneGroupHeaders, LaneGroupRows(result).ToArray(),
                 (row, column) => GroupExplanation(input, calculation, calculation.LaneGroups[row], column), wrapColumn: 1);
         }
         else
@@ -741,7 +743,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                         {
                             ("보정교통량 (pcph)", Number(result.Adjusted)),
                             item.Input.Control == ControlType.TwoWayStop
-                                ? ("최대 운영지체 (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))
+                                ? ("평균운영지체 d (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))
                                 : ("상충횟수 (회/시)", Number(result.Conflicts)),
                         });
                     }));
@@ -799,7 +801,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             output.WriteLine("계산 기준,2026 도로용량편람");
             output.WriteLine($"전체 관측 교통량 (대/시),{result.Observed}");
             output.WriteLine($"보정교통량 (pcph),{Csv(Number(result.Adjusted))}");
-            output.WriteLine($"최대 운영지체 (초/대),{Csv(UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))}");
+            output.WriteLine($"평균운영지체 d (초/대),{Csv(UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))}");
             output.WriteLine($"상충횟수 (회/시),{Csv(Number(result.Conflicts))}");
             if (result.MajorShare is { } share)
             {

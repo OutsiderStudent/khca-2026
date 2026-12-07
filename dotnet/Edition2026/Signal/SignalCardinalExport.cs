@@ -68,7 +68,7 @@ public static partial class SignalFiles
         CheckStructure(input);
         if (input.Approaches.Any(approach => approach.Lanes.Any(lane => lane.ThroughQueue.HasValue)))
             throw new InvalidDataException("KHCS 파일은 공용차로의 직진 초기대기를 별도로 보존할 수 없습니다. .khcm26 형식으로 저장하세요.");
-        SignalAnalysis.Validate(input, requireVolume: false, allowUnassignedQueue: true, allowExchangeOnlyPlans: true);
+        SignalAnalysis.Validate(SignalAnalysis.ForCardinalExchangeValidation(input), requireVolume: false, allowUnassignedQueue: true, allowExchangeOnlyPlans: true);
         if (input.Approaches.Count is not (3 or 4))
             throw new InvalidDataException("KHCS 내보내기는 3지·4지 교차로와 5·6지 단독현시를 지원합니다.");
         if (input.StartupLoss == 0 || input.Extension == 0)
@@ -206,6 +206,7 @@ public static partial class SignalFiles
                     SignalTurn.Left => 2, SignalTurn.Left | SignalTurn.Through => 3,
                     SignalTurn.Through => 4, SignalTurn.Through | SignalTurn.Right => 5, SignalTurn.Right => 6,
                     SignalTurn.Left | SignalTurn.Through | SignalTurn.Right => 8,
+                    SignalTurn.Left | SignalTurn.Right => 9,
                     _ => throw new InvalidDataException($"{SignalAnalysis.DirectionName(leg.Approach.Direction)}의 노면표시를 확인하세요."),
                 };
                 // With no arrivals on a single shared permissive lane, KHCS retains the queue at approach level.

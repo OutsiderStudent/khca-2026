@@ -7,8 +7,8 @@ internal static class UnsignalizedScreenCheck
     // The screen rounds down to one decimal place. Verification2026 checks the underlying values.
     private static readonly (string Adjusted, string Label, string Value, string Grade, string Notice)[] Examples =
     [
-        ("929.6", "최대 운영지체 (초/대)", "10.08", "B", "최대 운영지체 차로군 기준"),
-        ("1,222.2", "최대 운영지체 (초/대)", "15.4", "C", "최대 운영지체 차로군 기준"),
+        ("929.6", "평균운영지체 d (초/대)", "10.08", "B", "평균운영지체 d가 가장 큰 차로"),
+        ("1,222.2", "평균운영지체 d (초/대)", "15.4", "C", "평균운영지체 d가 가장 큰 차로"),
         ("775.8", "상충횟수 (회/시)", "116.9", "C", "상충횟수 기준 등급 B"),
     ];
 
@@ -83,7 +83,7 @@ internal static class UnsignalizedScreenCheck
                             $"{size.Width}px 무통제는 교통량 기준을 앞에 표시하고 상충횟수는 참고 지표");
                     var cards = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedGroupBox>().ToArray();
                     var details = cards.Single(card => card.Text == "이동류 상세");
-                    var preceding = cards.Single(card => card.Text == (i == 2 ? "교차로 요약" : "접근로·차로군별 결과"));
+                    var preceding = cards.Single(card => card.Text == (i == 2 ? "교차로 요약" : "접근로·배분된 차로별 결과"));
                     if (i < 2)
                     {
                         var groups = preceding.Controls.OfType<DataGridView>().Single();
@@ -98,9 +98,14 @@ internal static class UnsignalizedScreenCheck
                     if (size == workspace.MinimumSize)
                     {
                         var summaryGrid = cards.Single(card => card.Text == "교차로 요약").Controls.OfType<DataGridView>().Single();
-                        VerifyCalculation(summaryGrid, i == 2 ? 2 : 3, i == 2 ? "식 10-6" : "표 10-2");
+                        VerifyCalculation(summaryGrid, i == 2 ? 2 : 4, i == 2 ? "식 10-6" : "표 10-2");
                         if (i != 2)
                         {
+                            Require(summaryGrid.Columns[1].HeaderText == "지체가 가장 큰 차로" &&
+                                summaryGrid.Columns[2].HeaderText == "평균운영지체 d (초/대)" &&
+                                summaryGrid.Columns[3].HeaderText == "교통량 가중 운영지체 (참고)" &&
+                                summaryGrid.Rows[0].Cells[1].Value is string lane && lane.Length > 0,
+                                "양방향정지 교차로 요약의 판정 차로·지체·가중 참고값");
                             var groups = preceding.Controls.OfType<DataGridView>().Single();
                             VerifyCalculation(groups, 5, "식 10-5");
                             var movementGrid = details.Controls.OfType<DataGridView>().Single();
@@ -166,7 +171,11 @@ internal static class UnsignalizedScreenCheck
                 {
                     var movement = result.Movements.First(m => result.AppliedFactors(m.Source, m.Turn).Count > 0 && m.Demand.Observed > 0);
                     var worst = result.LaneGroups.MaxBy(group => group.Delay)!;
-                    Require(tables[2].Rows.Skip(1).Any(row => row[3].IsNumber && row[4].IsNumber) &&
+                    Require(tables[4].Rows[0][0].Text == "배분된 차로" &&
+                        tables[4].Rows[0][3].Text == "cR = cSH − V" &&
+                        report.Blocks.OfType<SheetFields>().Any(fields => fields.Items.Select(field => field.Label).SequenceEqual(
+                            ["지체가 가장 큰 차로", "평균운영지체 d", "교통량 가중 운영지체 (참고)"])) &&
+                        tables[2].Rows.Skip(1).Any(row => row[3].IsNumber && row[4].IsNumber) &&
                         tables[3].Rows.Any(row => row[2].Text == UnsignalizedAnalysisSheet.ResistanceText(result, movement)) &&
                         tables[4].Rows.Any(row => row[0].Text.EndsWith("◀", StringComparison.Ordinal) &&
                             Equals(row[3].Value, worst.ReserveCapacity) && Equals(row[4].Value, worst.Delay)),

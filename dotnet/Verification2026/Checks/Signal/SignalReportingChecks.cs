@@ -48,8 +48,15 @@ internal static partial class VerificationRunner
                 .Groups.Single(group => group.Turns == SignalTurn.Right);
             var bySignal = EastRight(SignalAnalysis.Calculate(queuedRightWithoutCrossing));
             var exchangeRight = EastRight(SignalAnalysis.CalculateKhcsBetaComparison(queuedRightWithoutCrossing));
-            Near(bySignal.Delay, exchangeRight.Delay, 1e-9, "보행녹색 차단 없는 전용 우회전의 녹색·적색 이동류 가중 접근지체");
-            Check(bySignal.RightTurn!.Movements.Where(move => move.Demand > 0).All(move => move.AccessDelay.HasValue),
+            var moves = bySignal.RightTurn!.Movements;
+            var green = moves[^1];
+            var queueFraction = 7 / ((bySignal.Capacity - bySignal.Demand) * queuedRightWithoutCrossing.AnalysisPeriod);
+            Near(bySignal.Delay, (1 - queueFraction) * bySignal.UniformDelay +
+                queueFraction * (queuedRightWithoutCrossing.Cycle - green.EffectiveGreen) / 2 +
+                bySignal.QueueDelay * green.Demand / bySignal.Demand, 1e-9,
+                "보행녹색 차단 없는 전용 우회전의 RTOG 기준 초기대기 보정");
+            Near(exchangeRight.Delay, 4.915793306939152, 1e-9, "기존 KHCS 베타 대조 지체 보존");
+            Check(moves.Where(move => move.Demand > 0).All(move => move.AccessDelay.HasValue),
                 "녹색·적색 우회전의 상세 접근지체 보존");
             var withoutPedestrianSignal = withoutCrossing with
             {

@@ -27,6 +27,8 @@ internal static partial class VerificationRunner
             RunSignalTiming(args);
             RunSignalMultileg(args);
             RunSignalCardinalFiles(args);
+            RunSignalLeftRightExchange();
+            RunSignalExclusiveRightQueue();
         }
         if (Include("diamond")) RunDiamondHandbookChecks(args);
         if (Include("arterial")) RunArterialHandbookChecks(args);

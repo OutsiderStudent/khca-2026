@@ -7,6 +7,8 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
+    private TableLayoutPanel? cardinalPhaseLayout;
+
     private Control BuildPhases()
     {
         Column(phases, "현시", true);
@@ -34,36 +36,35 @@ internal sealed partial class SignalWindow
         phasePage.Controls.Add(phases);
         var cards = BuildPhaseHeader();
         actions.WrapContents = true;
-        var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        var view = cardinalPhaseLayout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, Padding = new Padding(10) };
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var timingSection = PhaseSection(DockStyle.Top);
         timingSection.Margin = new Padding(0, 0, 0, 10);
         cards.Dock = DockStyle.Top;
         timingSection.Controls.AddRange([actions, cards]);
-        var movementSection = PhaseSection(DockStyle.Fill);
-        // The movement table of the selected phase, large as in 2013, with the plan of that phase beside it.
-        var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(editor, 423)));
-        phaseSketch.Dock = DockStyle.Fill;
-        phaseSketch.Margin = new Padding(6, 0, 0, 0);
-        editor.Controls.Add(BuildMovementPanel(), 0, 0);
-        editor.Controls.Add(phaseSketch, 1, 0);
-        movementSection.Controls.Add(editor);
+        var editor = PairMovementCard(BuildMovementPanel(), phaseSketch);
         view.Controls.Add(timingSection, 0, 0);
-        view.Controls.Add(movementSection, 0, 1);
-        phaseCards.HeaderHeightChanged += () =>
-        {
-            phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 716) +
-                phaseCards.PreferredHeaderHeight - DesktopTheme.Px(view, PhaseCardStrip.HeaderHeight));
-        };
-        // Short windows scroll the page instead of squeezing the movement table away.
-        // A docked view does not make its page scroll by its minimum size: the page's own scroll minimum does
-        // (user report 2026-12-01: short windows could not reach the cards and the movement table).
+        view.Controls.Add(editor, 0, 1);
+        phaseCards.HeaderHeightChanged += UpdatePhaseScrollHeight;
+        // Scroll short windows rather than squeezing the phase cards or movement rows.
         phasePage.AutoScroll = true;
-        phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(view, 716));
+        phasePage.ClientSizeChanged += (_, _) => UpdatePhaseScrollHeight();
+        UpdatePhaseScrollHeight();
         return view;
+    }
+
+    private void UpdatePhaseScrollHeight()
+    {
+        var uTurnHeight = movementTable.RowCount > movementTable.ColumnCount ? 66 : 0;
+        var minimum = DesktopTheme.Px(phasePage, 730 + uTurnHeight) +
+            phaseCards.PreferredHeaderHeight - DesktopTheme.Px(phasePage, PhaseCardStrip.HeaderHeight);
+        if (cardinalPhaseLayout is { } layout)
+        {
+            var height = Math.Max(minimum, phasePage.ClientSize.Height);
+            if (layout.Height != height) layout.Height = height;
+        }
+        if (phasePage.AutoScrollMinSize.Height != minimum) phasePage.AutoScrollMinSize = new Size(0, minimum);
     }
 
     private int AddStage(SignalStage stage)
