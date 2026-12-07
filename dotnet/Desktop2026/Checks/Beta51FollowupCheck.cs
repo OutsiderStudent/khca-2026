@@ -17,6 +17,8 @@ internal static partial class Beta51FollowupCheck
     {
         Directory.CreateDirectory(output);
         using var log = new StreamWriter(Path.Combine(output, "log.txt")) { AutoFlush = true };
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => log.WriteLine($"beta.52 reproduction · {e.Exception}");
         using var windows = new AnalysisWindows();
         AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.YesNoCancel ? DialogResult.No : DialogResult.OK;
         windows.Start(null);
