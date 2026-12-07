@@ -581,6 +581,9 @@ internal sealed class SignalPlanSketch : Control
         {
             var wanted = turn switch { SignalTurn.Left => RoadMovement.Left, SignalTurn.Right => RoadMovement.Right, _ => RoadMovement.Straight };
             var mapped = branchExit ?? GuideDestination?.Invoke(leg.Direction, turn);
+            if (turn == SignalTurn.Right && mapped is null && ChannelizedDestination(outward, source) is int corner &&
+                slipLanes.TryGetValue((source, corner), out var adjacentSlip))
+                return adjacentSlip.Curve;
             var candidates = Enumerable.Range(0, legs.Length).Where(d => d != source && (branchExit.HasValue || GuideDestination is not null
                 ? legs[d].Direction == mapped : SignalDrawingMap.Movement(outward[source], outward[d]) == wanted)).ToArray();
             if (candidates.Length == 0) return null;
@@ -705,6 +708,12 @@ internal sealed class SignalPlanSketch : Control
 
     private void DrawChannelizedTurn(Graphics graphics, Leg source, Leg destination, ChannelizedTurn plan)
     {
+        // Pave the corner between both carriageways before drawing the slip and its raised island.
+        // Otherwise the small wedges between the chamfer and the island appear as gaps in the pavement.
+        using (var connectingPavement = new SolidBrush(Asphalt))
+            graphics.FillPolygon(connectingPavement, [.. plan.InnerKerb,
+                destination.Arm.Map(destination.Arm.OutboundWidth, destination.Arm.Junction),
+                source.Arm.Map(-source.Arm.InboundWidth, source.Arm.Junction)]);
         var selected = ReusesRightLane(source) && SelectedLane?.Invoke(source.Direction, source.Lanes.Length - 1) == true;
         var allowed = preview?.Invoke(source.Direction) ?? SignalTurn.None;
         var lit = ReusesRightLane(source) && allowed.HasFlag(dedicatedRight?.Invoke(source.Direction) == true ? SignalTurn.Right : SignalTurn.Through);

@@ -70,8 +70,14 @@ internal static class Beta51FollowupCheck
             Capture(frame.Bounds, Path.Combine(gallery, "02-add-four.png"));
 
             var ordered = new[] { SignalDirection.Eastbound, SignalDirection.Southbound, SignalDirection.Westbound, SignalDirection.Northbound };
-            var four = SignalExamples.FourLegBlank() with { Stages = ordered.Select((direction, index) => new SignalStage
-                { Green = 30, Yellow = index, Permissions = [new(direction, SignalTurn.Through | SignalTurn.Left)] }).ToArray() };
+            var template = SignalExamples.FourLegBlank();
+            var four = template with
+            {
+                Approaches = template.Approaches.Select(approach => approach with
+                    { Lanes = [new(SignalTurn.Left), new(SignalTurn.Through)], RightTiming = null }).ToArray(),
+                Stages = ordered.Select((direction, index) => new SignalStage
+                    { Green = 30, Yellow = index, Permissions = [new(direction, SignalTurn.Through | SignalTurn.Left)] }).ToArray(),
+            };
             Call(signal, "LoadInput", four, null);
             Call(signal, "AddDiagonalLeg", 4);
             var five = Field<DataGridView>(signal, "fivePhases");
@@ -108,6 +114,7 @@ internal static class Beta51FollowupCheck
                 await Task.Delay(150);
                 Capture(frame.Bounds, Path.Combine(gallery, $"0{legs - 2}-add-{legs}.png"));
             }
+            signal.Close();
         }
 
         async Task CheckPedestrians(AnalysisWindows owner, WorkspaceWindow frame, string folder)
@@ -177,7 +184,8 @@ internal static class Beta51FollowupCheck
                 }
                 finally { AppMessage.Automatic = before; }
             }
-            Require(dialogText?.Contains("2초 겹칩니다", StringComparison.Ordinal) == true && tabs.SelectedTab == stagePage &&
+            var message = System.Text.RegularExpressions.Regex.Replace(dialogText ?? "", @"\s+", " ");
+            Require(message.Contains("2초 겹칩니다", StringComparison.Ordinal) && tabs.SelectedTab == stagePage &&
                 Field<DataGridView>(signal, "phases").CurrentRow?.Index == 3, "오류 대화상자와 4현시 황색 입력으로 이동");
             Capture(frame.Bounds, Path.Combine(gallery, "03-focused-phase.png"));
             var b = Make(true);
@@ -185,6 +193,7 @@ internal static class Beta51FollowupCheck
             Require((string)Call(signal, "PhasePedestrianWarning", false)! == "" && Call(signal, "TryRun") is true,
                 "합성 B 황색 3초·주기 148초 기본 분석 정상");
             SignalFiles.Write(Path.Combine(folder, "synthetic-pedestrian-B.khcm26"), (SignalInput)Call(signal, "ReadInput")!);
+            signal.Close();
         }
 
         async Task CheckSidebar(AnalysisWindows owner, WorkspaceWindow frame, string folder)
@@ -208,12 +217,14 @@ internal static class Beta51FollowupCheck
                 await Task.Delay(200);
                 var document = frame.ActiveAnalysis!;
                 frame.NewDocument();
+                layout.SplitterDistance = Math.Max(layout.Panel1MinSize, 170);
+                Call(frame, "UpdateSidebar");
                 await Task.Delay(180);
                 var active = frame.ActiveAnalysis!;
                 var sidebar = Field<ResultSidebar>(frame, "sidebar");
                 Control[] Cards() => DesktopTheme.Descendants(sidebar).Where(control => control.GetType().Name == "ResultCard").ToArray();
                 var cards = Cards();
-                Require(sidebar.Visible && cards.Length == 2, $"{key} · 문서 추가 후 카드 2개");
+                Require(sidebar.Visible && cards.Length == 2, $"{key} · 문서 추가 후 카드 {cards.Length}개, 표시 {sidebar.Visible}");
                 var name = Field<TextBox>(active, "name");
                 var tabs = Field<TabControl>(active, "tabs");
                 tabs.SelectedIndex = 0;

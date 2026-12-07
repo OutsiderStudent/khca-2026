@@ -400,7 +400,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
         private readonly ComboBox pedestrianDirection = new()
         {
-            DropDownStyle = ComboBoxStyle.DropDownList, Visible = false, TabIndex = 10,
+            DropDownStyle = ComboBoxStyle.DropDownList, DrawMode = DrawMode.OwnerDrawFixed, Visible = false, TabIndex = 10,
         };
         private readonly RoundedButton pedestrianTime = new()
         {
@@ -490,6 +490,16 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 strip.Forward(times[field]);
             }
             pedestrianDirection.AccessibleName = $"{index + 1}현시 보행녹색 접근로 방향";
+            pedestrianDirection.DrawItem += (_, e) =>
+            {
+                e.DrawBackground();
+                if (e.Index < 0 || e.Index >= pedestrianDirection.Items.Count) return;
+                var text = (string)pedestrianDirection.Items[e.Index];
+                if (e.State.HasFlag(DrawItemState.ComboBoxEdit)) text = text.Split(' ', 2)[0];
+                TextRenderer.DrawText(e.Graphics, text, pedestrianDirection.Font, e.Bounds, e.ForeColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                e.DrawFocusRectangle();
+            };
             pedestrianDirection.SelectedIndexChanged += (_, _) => ShowSelectedPedestrianGreen();
             pedestrianDirection.Enter += (_, _) => { if (strip.selected() != Index) strip.PhaseSelected?.Invoke(Index); };
             pedestrianTime.Click += (_, _) =>
