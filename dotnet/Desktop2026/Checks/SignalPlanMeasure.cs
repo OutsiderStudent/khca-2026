@@ -6,7 +6,7 @@ namespace Khcm.Desktop;
 internal static class SignalPlanMeasure
 {
     private sealed record Mark(SignalDirection Direction, int Lane, SignalTurn Stored, bool Drawn, float Head, PlanMarking.Choice Choice);
-    private sealed record Road(SignalDirection Direction, int Input, int Drawn, int Stop, int Upstream, bool Taper, bool Slip);
+    private sealed record Road(SignalDirection Direction, int Input, int Marked, int Drawn, int Stop, int Upstream, bool Taper, bool Slip);
     private sealed record Case(string Tool, string Name, string File);
     private static Dictionary<(int Approach, int Lane), Mark>? marks;
     private static Dictionary<int, Road>? roads;
@@ -17,9 +17,9 @@ internal static class SignalPlanMeasure
         if (marks is not null) marks[(approach, lane)] = new(direction, lane, stored, drawn, head, choice);
     }
 
-    internal static void RecordRoad(int approach, SignalDirection direction, int input, int drawn, int stop, int upstream, bool taper, bool slip)
+    internal static void RecordRoad(int approach, SignalDirection direction, int input, int marked, int drawn, int stop, int upstream, bool taper, bool slip)
     {
-        if (roads is not null) roads[approach] = new(direction, input, drawn, stop, upstream, taper, slip);
+        if (roads is not null) roads[approach] = new(direction, input, marked, drawn, stop, upstream, taper, slip);
     }
 
     internal static void Run(string output)
@@ -54,6 +54,12 @@ internal static class SignalPlanMeasure
                         {
                             var tabs = DesktopTheme.Descendants(window).OfType<TabControl>().First();
                             tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "접근로·차로");
+                            var target = item.Name.StartsWith("synthetic-", StringComparison.Ordinal) ? "EB" :
+                                IsBayCase(item) ? "WB" : "";
+                            var approachTabs = DesktopTheme.Descendants(tabs.SelectedTab).OfType<TabControl>()
+                                .FirstOrDefault(control => control.Visible && control.TabPages.Cast<TabPage>().Any(tab => tab.Text == target));
+                            if (approachTabs is not null)
+                                approachTabs.SelectedTab = approachTabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == target);
                         }
                         await Task.Delay(80);
                         Cursor.Position = workspace.PointToScreen(new Point(5, 5));
@@ -84,8 +90,7 @@ internal static class SignalPlanMeasure
             foreach (var (index, road) in observedRoads.OrderBy(pair => pair.Key))
             {
                 var slots = observedMarks.Where(pair => pair.Key.Approach == index).Select(pair => pair.Value).ToArray();
-                var expectedDirections = slots.Count(mark => mark.Stored != SignalTurn.None);
-                if (slots.Length != road.Drawn || expectedDirections != slots.Count(mark => mark.Drawn) ||
+                if (slots.Length != road.Drawn || road.Marked != slots.Count(mark => mark.Drawn) ||
                     slots.Where(mark => mark.Stored != SignalTurn.None).Select(mark => mark.Choice.Renderer).Distinct().Count() > 1)
                     errors.Add($"{scope},{road.Direction}: 차로 수 또는 렌더러 불일치");
                 foreach (var mark in slots.Where(mark => mark.Stored != SignalTurn.None))
@@ -94,7 +99,7 @@ internal static class SignalPlanMeasure
                     if (!mark.Drawn || !float.IsFinite(mark.Head) || mark.Head < RoadMarkings.MinimumPlanHead - .0001f)
                         errors.Add($"{scope},{mark.Direction},{mark.Lane + 1}: 화살촉 {mark.Head:F3}px");
                 }
-                if (item.Name.Contains("-exclusive-") || item.Name.Contains("-shared-"))
+                if (IsBayCase(item))
                 {
                     var checkedRoad = road.Direction == SignalDirection.Westbound;
                     var taper = checkedRoad && item.Name.Contains("-85-");
@@ -109,7 +114,7 @@ internal static class SignalPlanMeasure
                 }
             }
             if (size.Width == 1440 && !item.Name.StartsWith("synthetic-", StringComparison.Ordinal)) return;
-            var target = Path.Combine(output, item.Name.Contains("-exclusive-") || item.Name.Contains("-shared-")
+            var target = Path.Combine(output, IsBayCase(item)
                 ? "right-turn-bay" : "plan-markings", $"{size.Width}x{size.Height}");
             Directory.CreateDirectory(target);
             using var image = Capture(frame.Bounds);
@@ -124,6 +129,8 @@ internal static class SignalPlanMeasure
             zoom.Save(Path.Combine(target, item.Name + "-400.png"));
         }
     }
+
+    private static bool IsBayCase(Case item) => item.Name.Contains("-exclusive-") || item.Name.Contains("-shared-");
 
     private static Bitmap Capture(Rectangle bounds)
     {

@@ -140,9 +140,9 @@ internal sealed class PlanMarkingHints : IDisposable
         if (turns != SignalTurn.None) hints.Add((arm, area, RoadMarkings.Directions(turns)));
     }
 
-    internal void Update(Control owner, Point point)
+    internal void Update(Control owner, Point point, SignalTurn fallback = SignalTurn.None)
     {
-        var text = "";
+        var text = fallback == SignalTurn.None ? "" : RoadMarkings.Directions(fallback);
         foreach (var (arm, area, directions) in hints)
         {
             var (across, distance) = arm.Unmap(point);

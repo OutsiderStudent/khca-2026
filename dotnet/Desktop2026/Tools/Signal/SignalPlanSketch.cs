@@ -851,6 +851,7 @@ internal sealed class SignalPlanSketch : Control
             SignalPlanMeasure.RecordLane(arm.Index, leg.Direction, lane, mark.Turns, drawn, head, choice);
         }
         SignalPlanMeasure.RecordRoad(arm.Index, leg.Direction, leg.Lanes.Length,
+            leg.Lanes.Count(turns => turns != SignalTurn.None) + (bay is not null && !ReusesRightLane(leg) ? 1 : 0),
             arm.LaneCount + (bay is null ? 0 : 1), arm.LaneCount + (bay is { Join: null } ? 1 : 0),
             arm.LaneCount + (bay is { FullLength: true } ? 1 : 0),
             bay is { FullLength: false }, slip);
@@ -954,9 +955,12 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        markingHints.Update(this, e.Location);
+        var hit = HitTest(e.Location);
+        var fallback = hit is { Lane: int lane } && legs.Any(leg => leg.Direction == hit.Value.Direction &&
+            ReusesRightLane(leg) && lane == leg.Lanes.Length - 1) ? SignalTurn.Right : SignalTurn.None;
+        markingHints.Update(this, e.Location, fallback);
         Cursor = HitMajorAxis(e.Location) || AddTarget(e.Location) is not null || MinusTarget(e.Location) is not null || DiagonalTarget(e.Location) is not null ||
-            (LaneSelected is not null || ApproachSelected is not null) && HitTest(e.Location) is not null ? Cursors.Hand : Cursors.Default;
+            (LaneSelected is not null || ApproachSelected is not null) && hit is not null ? Cursors.Hand : Cursors.Default;
     }
 
     protected override void OnMouseUp(MouseEventArgs e)

@@ -54,7 +54,7 @@ internal static class PlanMarking
         var head = Math.Min(Math.Min(surface.Width, surface.Height), Math.Max(RoadMarkings.MinimumPlanHead / scale,
             Math.Min(lane.Box.Width, lane.Box.Height) * .35f));
         var length = Math.Min(surface.Height, head * 2.65f);
-        var tip = Math.Clamp(lane.Box.Bottom, surface.Top + length, surface.Bottom);
+        var tip = Math.Clamp(lane.Box.Bottom, Math.Min(surface.Top + length, surface.Bottom), surface.Bottom);
         var x = surface.Left + surface.Width / 2;
         var state = graphics.Save();
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
