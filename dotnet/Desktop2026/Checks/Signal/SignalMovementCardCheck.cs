@@ -20,6 +20,8 @@ internal static class SignalMovementCardCheck
             {
                 workspace.WindowState = FormWindowState.Normal;
                 workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
+                workspace.Size = new Size(1280, 800);
+                await Task.Delay(150);
                 foreach (var (legs, fixture) in new[]
                 {
                     (4, "Cardinal/four-separate.khcs"),
@@ -37,6 +39,8 @@ internal static class SignalMovementCardCheck
                     {
                         workspace.Size = size;
                         await Task.Delay(150);
+                        if (document.Parent is { } host) document.Bounds = host.ClientRectangle;
+                        document.PerformLayout();
                         var card = DesktopTheme.Descendants(page).OfType<RoundedGroupBox>().FirstOrDefault(box =>
                             box.Visible && (box.AccessibleName == "이동 설정" || box.Text == "선택 현시 이동류"));
                         var matrix = DesktopTheme.Descendants(card ?? (Control)page).OfType<TableLayoutPanel>()
