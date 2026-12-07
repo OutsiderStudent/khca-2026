@@ -5,3 +5,5 @@
 합성 입력에서 0 셀 78개 중 55개가 지정한 항목에 따라 빈칸으로 바뀌었고, 79행 접근경사를 포함한 23개는 숫자 0으로 유지됐습니다. SB 보호 좌회전 초기대기 입력은 6·9·12대이며 분석지에 차로당 9대로 기록됩니다. Microsoft Excel 인쇄는 최종 검증 단계 이관입니다.
 
 [시트 구조 대조표](comparison.csv) · [0 셀 주소 대조](zero-cells.csv)
+
+Windows Server 2025 CI에서도 같은 55개가 빈칸이며 79행을 포함한 23개가 숫자 0인 것을 셀 주소별로 확인했습니다. [검사 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/47742638528)
