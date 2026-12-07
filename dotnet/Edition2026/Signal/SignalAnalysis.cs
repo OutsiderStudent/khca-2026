@@ -2694,9 +2694,11 @@ public static partial class SignalAnalysis
                             }).ToArray(),
                         };
                     }
+                    // The KHCS 1.1 comparison covers only queues that clear within the analysis period.
+                    // Retain full dQ when queues persist so red-turn arrivals still receive their queue delay.
                     var applyExclusiveRightQueue = !compareCardinalBeta && !compareFiveLegBranchGreens &&
                         row.Turns == SignalTurn.Right && delayGroup.Turns == SignalTurn.Right &&
-                        exclusiveRtor && queue > 0 && row.Demand > 0 &&
+                        exclusiveRtor && queue > 0 && row.Demand > 0 && queueX < 1 && queueFraction < 1 &&
                         rightResult!.Movements is [_, _, { Name: "녹색 우회전" }];
                     if (applyExclusiveRightQueue)
                     {

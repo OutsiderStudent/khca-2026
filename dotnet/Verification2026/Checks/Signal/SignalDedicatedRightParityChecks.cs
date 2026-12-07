@@ -864,14 +864,15 @@ internal static class SignalDedicatedRightParityChecks
             Near(manual.IncrementalDelay, overCapacity, tolerance, sample, "표 8-45 과포화지체");
             Near(manual.QueueDelay, queueDelay, tolerance, sample, "표 8-6 대기행렬지체");
             Near(beta.QueueDelay, queueDelay, tolerance, sample, "베타 차로 대기행렬지체");
-            var split = movements is [_, _, { Name: "녹색 우회전" }];
-            var greenForQueue = split ? movements[^1].EffectiveGreen : movements.Sum(move => move.EffectiveGreen);
+            var useKhcs11Queue = queue > 0 && x < 1 && queueShare < 1 &&
+                movements is [_, _, { Name: "녹색 우회전" }];
+            var greenForQueue = useKhcs11Queue ? movements[^1].EffectiveGreen : movements.Sum(move => move.EffectiveGreen);
             var stoppedUniform = (cycle - greenForQueue) / 2;
-            var directionalQueue = split ? queueDelay * movements[^1].Demand / demand : queueDelay;
+            var directionalQueue = useKhcs11Queue ? queueDelay * movements[^1].Demand / demand : queueDelay;
             var manualDelay = queue == 0 ? uniform + overCapacity : x >= 1 ? uniform + directionalQueue :
                 queueShare * stoppedUniform + (1 - queueShare) * uniform + directionalQueue;
             Near(manual.Delay, manualDelay, tolerance, sample, "표 8-45 및 KHCS 1.1 준용 우회전 평균접근지체");
-            if (split && queue > 0)
+            if (useKhcs11Queue)
                 Near(manual.DirectionComponents!.Single().QueueDelay, directionalQueue, tolerance, sample,
                     "RTOG 교통량으로 가중한 방향 초기대기지체");
 

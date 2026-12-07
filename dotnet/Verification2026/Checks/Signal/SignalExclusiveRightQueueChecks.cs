@@ -45,17 +45,21 @@ internal static partial class VerificationRunner
             }
             else
             {
-                Check(movements.Count == 3 && right.DirectionComponents?.Count == 1,
+                Check(movements.Count == 3 && (right.DirectionComponents?.Count == 1) == clears,
                     "우회전 전용차로의 세 이동류와 방향 집계");
-                Near(right.DirectionComponents!.Single().QueueDelay, queueDelay * greenShare, 1e-9,
-                    "방향 초기대기지체에 RTOG 비율 적용");
+                if (clears)
+                    Near(right.DirectionComponents!.Single().QueueDelay, queueDelay * greenShare, 1e-9,
+                        "초기대기 소거 시 방향 지체에 RTOG 비율 적용");
+                else
+                    Near(right.Delay, 502.833240379253, 1e-9, "초기대기 잔존 시 기존 지체 복귀");
                 var weightedDelay = movements.Sum(movement => movement.Demand * movement.AccessDelay!.Value) / demand;
                 Near(right.Delay, weightedDelay, 1e-9, "세 이동류의 최종지체 가중합");
             }
-            var uniformWhenQueued = (input.Cycle - green.EffectiveGreen) / 2;
+            var greenWhenQueued = clears ? green.EffectiveGreen : movements.Sum(movement => movement.EffectiveGreen);
+            var uniformWhenQueued = (input.Cycle - greenWhenQueued) / 2;
             var steadyDelay = weightedUniform + (prohibited ? right.IncrementalDelay : 0);
             Near(right.Delay, fraction * uniformWhenQueued + (1 - fraction) * steadyDelay +
-                queueDelay * greenShare, 1e-9, "우회전 전용차로 최종 접근지체");
+                queueDelay * (clears ? greenShare : 1), 1e-9, "우회전 전용차로 최종 접근지체");
             Console.WriteLine($"제8장 우회전 전용 초기대기 · 적색 {(prohibited ? "금지" : "허용")} · " +
                 $"QB {queue:F0} · f {rawFraction:F6} · RTOG 비율 {greenShare:F6} · 지체 {right.Delay:F6} {right.Los}");
         }
