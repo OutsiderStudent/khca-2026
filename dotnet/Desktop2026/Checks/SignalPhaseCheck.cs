@@ -2182,7 +2182,7 @@ internal static class SignalPhaseCheck
                         channelizedField.Height == roadNameField.Height && lengthField.Height == radiusField.Height &&
                         (!paired || lengthField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X),
                         $"{width}×{captureHeight} {name}: 도류화와 부가차로 길이를 기존 입력 열에 정렬");
-                    var hasAuxiliary = metres == "60";
+                    var hasAuxiliary = metres != "0";
                     check(islandField.Visible == channel && auxiliaryWidthField.Visible == hasAuxiliary && auxiliaryQueueField.Visible == hasAuxiliary,
                         $"{width}×{captureHeight} {name}: 도류화·부가차로 조건부 입력 표시");
                     var visibleFields = new[] { islandField, auxiliaryWidthField, auxiliaryQueueField }.Where(field => field.Visible).ToArray();
