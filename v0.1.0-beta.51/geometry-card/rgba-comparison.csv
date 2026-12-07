@@ -1,0 +1,214 @@
+image,different_rgba_pixels,scope,outside_approach_editor
+message-1-warning.png,0,unchanged,0
+message-2-question.png,0,unchanged,0
+plan-01-4지-부가차로없음-360.png,0,unchanged,0
+plan-01-4지-부가차로없음-640.png,0,unchanged,0
+plan-02-4지-도류화-감가속-360.png,0,unchanged,0
+plan-02-4지-도류화-감가속-640.png,0,unchanged,0
+plan-03-4지-도류화꺼짐-감가속-360.png,0,unchanged,0
+plan-03-4지-도류화꺼짐-감가속-640.png,0,unchanged,0
+plan-04-4지-감속차로만-360.png,0,unchanged,0
+plan-04-4지-감속차로만-640.png,0,unchanged,0
+plan-05-4지-가속차로만-360.png,0,unchanged,0
+plan-05-4지-가속차로만-640.png,0,unchanged,0
+plan-06-4지-도류화-감속만-360.png,0,unchanged,0
+plan-06-4지-도류화-감속만-640.png,0,unchanged,0
+plan-07-4지-도류화-가속만-360.png,0,unchanged,0
+plan-07-4지-도류화-가속만-640.png,0,unchanged,0
+plan-08-3지-도류화-360.png,0,unchanged,0
+plan-08-3지-도류화-640.png,0,unchanged,0
+plan-09-3지-도류화꺼짐-360.png,0,unchanged,0
+plan-09-3지-도류화꺼짐-640.png,0,unchanged,0
+plan-10-6차로이상-360.png,0,unchanged,0
+plan-10-6차로이상-640.png,0,unchanged,0
+plan-11-5지-360.png,0,unchanged,0
+plan-11-5지-640.png,0,unchanged,0
+plan-12-6지-360.png,0,unchanged,0
+plan-12-6지-640.png,0,unchanged,0
+plan-13-현시미리보기-360.png,0,unchanged,0
+plan-13-현시미리보기-640.png,0,unchanged,0
+plan-channelized-right-guide-360.png,0,unchanged,0
+plan-channelized-right-guide-640.png,0,unchanged,0
+plan-channelized-right-traffic-360.png,0,unchanged,0
+plan-channelized-right-traffic-640.png,0,unchanged,0
+plan-r1-4지-1차로-380.png,0,unchanged,0
+plan-r1-4지-1차로-640.png,0,unchanged,0
+plan-r2-3지-소형-380.png,0,unchanged,0
+plan-r2-3지-소형-640.png,0,unchanged,0
+plan-r3-4지-2차로-우회로-380.png,0,unchanged,0
+plan-r3-4지-2차로-우회로-640.png,0,unchanged,0
+plan-r4-5지-분리섬없음-진입전용-380.png,0,unchanged,0
+plan-r4-5지-분리섬없음-진입전용-640.png,0,unchanged,0
+plan-r5-6지-2차로-380.png,0,unchanged,0
+plan-r5-6지-2차로-640.png,0,unchanged,0
+plan-u1-4지-정지-공용-380.png,0,unchanged,0
+plan-u1-4지-정지-공용-640.png,0,unchanged,0
+plan-u2-4지-정지-2차로-전용-380.png,0,unchanged,0
+plan-u2-4지-정지-2차로-전용-640.png,0,unchanged,0
+plan-u3-3지-남측없음-380.png,0,unchanged,0
+plan-u3-3지-남측없음-640.png,0,unchanged,0
+plan-u4-4지-무통제-380.png,0,unchanged,0
+plan-u4-4지-무통제-640.png,0,unchanged,0
+update-1-closed.png,0,unchanged,0
+update-2-notes.png,0,unchanged,0
+update-3-progress.png,0,unchanged,0
+window-arrival-three-default-1280-0.png,0,unchanged,0
+window-arrival-three-default-1280-1-0.png,54012,approach-lane geometry card and following layout,0
+window-arrival-three-default-1280-1-1.png,54012,approach-lane geometry card and following layout,0
+window-arrival-three-default-1280-1-2.png,54012,approach-lane geometry card and following layout,0
+window-arrival-three-default-1280-2.png,0,unchanged,0
+window-arrival-three-default-1280-3-0.png,0,unchanged,0
+window-arrival-three-default-1280-3-1.png,0,unchanged,0
+window-arrival-three-default-1280-3-2.png,0,unchanged,0
+window-arrival-three-default-1280-4.png,0,unchanged,0
+window-arrival-three-default-820-0.png,0,unchanged,0
+window-arrival-three-default-820-1-0.png,16899,approach-lane geometry card and following layout,0
+window-arrival-three-default-820-1-1.png,16899,approach-lane geometry card and following layout,0
+window-arrival-three-default-820-1-2.png,16899,approach-lane geometry card and following layout,0
+window-arrival-three-default-820-2.png,0,unchanged,0
+window-arrival-three-default-820-3-0.png,0,unchanged,0
+window-arrival-three-default-820-3-1.png,0,unchanged,0
+window-arrival-three-default-820-3-2.png,0,unchanged,0
+window-arrival-three-default-820-4.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-1280-0.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-1280-1-0.png,54012,approach-lane geometry card and following layout,0
+window-bay-shared-queue-shared-aux-1280-1-1.png,54012,approach-lane geometry card and following layout,0
+window-bay-shared-queue-shared-aux-1280-1-2.png,39712,approach-lane geometry card and following layout,0
+window-bay-shared-queue-shared-aux-1280-2.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-1280-3-0.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-1280-3-1.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-1280-3-2.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-1280-4.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-820-0.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-820-1-0.png,16899,approach-lane geometry card and following layout,0
+window-bay-shared-queue-shared-aux-820-1-1.png,16899,approach-lane geometry card and following layout,0
+window-bay-shared-queue-shared-aux-820-1-2.png,2644,approach-lane geometry card and following layout,0
+window-bay-shared-queue-shared-aux-820-2.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-820-3-0.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-820-3-1.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-820-3-2.png,0,unchanged,0
+window-bay-shared-queue-shared-aux-820-4.png,0,unchanged,0
+window-beta-timed-five-1280-0.png,0,unchanged,0
+window-beta-timed-five-1280-1-0.png,2056,approach-lane geometry card and following layout,0
+window-beta-timed-five-1280-1-1.png,2056,approach-lane geometry card and following layout,0
+window-beta-timed-five-1280-1-2.png,2056,approach-lane geometry card and following layout,0
+window-beta-timed-five-1280-1-3.png,2056,approach-lane geometry card and following layout,0
+window-beta-timed-five-1280-2.png,0,unchanged,0
+window-beta-timed-five-1280-3-0.png,0,unchanged,0
+window-beta-timed-five-1280-3-1.png,0,unchanged,0
+window-beta-timed-five-1280-3-2.png,0,unchanged,0
+window-beta-timed-five-1280-3-3.png,0,unchanged,0
+window-beta-timed-five-1280-4.png,0,unchanged,0
+window-beta-timed-five-820-0.png,0,unchanged,0
+window-beta-timed-five-820-1-0.png,12,approach-lane geometry card and following layout,0
+window-beta-timed-five-820-1-1.png,12,approach-lane geometry card and following layout,0
+window-beta-timed-five-820-1-2.png,12,approach-lane geometry card and following layout,0
+window-beta-timed-five-820-1-3.png,12,approach-lane geometry card and following layout,0
+window-beta-timed-five-820-2.png,0,unchanged,0
+window-beta-timed-five-820-3-0.png,0,unchanged,0
+window-beta-timed-five-820-3-1.png,0,unchanged,0
+window-beta-timed-five-820-3-2.png,0,unchanged,0
+window-beta-timed-five-820-3-3.png,0,unchanged,0
+window-beta-timed-five-820-4.png,0,unchanged,0
+window-bypass-1429-1280-0-0.png,0,unchanged,0
+window-bypass-1429-1280-0-1.png,0,unchanged,0
+window-bypass-1429-1280-0-2.png,0,unchanged,0
+window-bypass-1429-1280-0-3.png,0,unchanged,0
+window-bypass-1429-1280-1.png,0,unchanged,0
+window-bypass-1429-820-0-0.png,0,unchanged,0
+window-bypass-1429-820-0-1.png,0,unchanged,0
+window-bypass-1429-820-0-2.png,0,unchanged,0
+window-bypass-1429-820-0-3.png,0,unchanged,0
+window-bypass-1429-820-1.png,0,unchanged,0
+window-capacity-mini-above-1280-0-0.png,0,unchanged,0
+window-capacity-mini-above-1280-0-1.png,0,unchanged,0
+window-capacity-mini-above-1280-0-2.png,0,unchanged,0
+window-capacity-mini-above-1280-1.png,0,unchanged,0
+window-capacity-mini-above-820-0-0.png,0,unchanged,0
+window-capacity-mini-above-820-0-1.png,0,unchanged,0
+window-capacity-mini-above-820-0-2.png,0,unchanged,0
+window-capacity-mini-above-820-1.png,0,unchanged,0
+window-filtered-op-5-mixed-1280-0-0.png,0,unchanged,0
+window-filtered-op-5-mixed-1280-0-1.png,0,unchanged,0
+window-filtered-op-5-mixed-1280-0-2.png,0,unchanged,0
+window-filtered-op-5-mixed-1280-0-3.png,0,unchanged,0
+window-filtered-op-5-mixed-1280-0-4.png,0,unchanged,0
+window-filtered-op-5-mixed-1280-1.png,0,unchanged,0
+window-filtered-op-5-mixed-820-0-0.png,0,unchanged,0
+window-filtered-op-5-mixed-820-0-1.png,0,unchanged,0
+window-filtered-op-5-mixed-820-0-2.png,0,unchanged,0
+window-filtered-op-5-mixed-820-0-3.png,0,unchanged,0
+window-filtered-op-5-mixed-820-0-4.png,0,unchanged,0
+window-filtered-op-5-mixed-820-1.png,0,unchanged,0
+window-four-separate-1280-0.png,0,unchanged,0
+window-four-separate-1280-1-0.png,54012,approach-lane geometry card and following layout,0
+window-four-separate-1280-1-1.png,54012,approach-lane geometry card and following layout,0
+window-four-separate-1280-1-2.png,54012,approach-lane geometry card and following layout,0
+window-four-separate-1280-1-3.png,54877,approach-lane geometry card and following layout,0
+window-four-separate-1280-2.png,0,unchanged,0
+window-four-separate-1280-3-0.png,0,unchanged,0
+window-four-separate-1280-3-1.png,0,unchanged,0
+window-four-separate-1280-3-2.png,0,unchanged,0
+window-four-separate-1280-3-3.png,0,unchanged,0
+window-four-separate-1280-4.png,0,unchanged,0
+window-four-separate-820-0.png,0,unchanged,0
+window-four-separate-820-1-0.png,16899,approach-lane geometry card and following layout,0
+window-four-separate-820-1-1.png,16899,approach-lane geometry card and following layout,0
+window-four-separate-820-1-2.png,16899,approach-lane geometry card and following layout,0
+window-four-separate-820-1-3.png,16899,approach-lane geometry card and following layout,0
+window-four-separate-820-2.png,0,unchanged,0
+window-four-separate-820-3-0.png,0,unchanged,0
+window-four-separate-820-3-1.png,0,unchanged,0
+window-four-separate-820-3-2.png,0,unchanged,0
+window-four-separate-820-3-3.png,0,unchanged,0
+window-four-separate-820-4.png,0,unchanged,0
+window-six-1280-0.png,0,unchanged,0
+window-six-1280-1-0.png,2056,approach-lane geometry card and following layout,0
+window-six-1280-1-1.png,2056,approach-lane geometry card and following layout,0
+window-six-1280-1-2.png,2056,approach-lane geometry card and following layout,0
+window-six-1280-1-3.png,2056,approach-lane geometry card and following layout,0
+window-six-1280-2.png,0,unchanged,0
+window-six-1280-3-0.png,0,unchanged,0
+window-six-1280-3-1.png,0,unchanged,0
+window-six-1280-3-2.png,0,unchanged,0
+window-six-1280-3-3.png,0,unchanged,0
+window-six-1280-4.png,0,unchanged,0
+window-six-820-0.png,0,unchanged,0
+window-six-820-1-0.png,12,approach-lane geometry card and following layout,0
+window-six-820-1-1.png,12,approach-lane geometry card and following layout,0
+window-six-820-1-2.png,12,approach-lane geometry card and following layout,0
+window-six-820-1-3.png,12,approach-lane geometry card and following layout,0
+window-six-820-2.png,0,unchanged,0
+window-six-820-3-0.png,0,unchanged,0
+window-six-820-3-1.png,0,unchanged,0
+window-six-820-3-2.png,0,unchanged,0
+window-six-820-3-3.png,0,unchanged,0
+window-six-820-4.png,0,unchanged,0
+window-two-baseline-1280-0-0.png,0,unchanged,0
+window-two-baseline-1280-0-1.png,0,unchanged,0
+window-two-baseline-1280-0-2.png,0,unchanged,0
+window-two-baseline-1280-0-3.png,0,unchanged,0
+window-two-baseline-1280-1.png,0,unchanged,0
+window-two-baseline-820-0-0.png,0,unchanged,0
+window-two-baseline-820-0-1.png,0,unchanged,0
+window-two-baseline-820-0-2.png,0,unchanged,0
+window-two-baseline-820-0-3.png,0,unchanged,0
+window-two-baseline-820-1.png,0,unchanged,0
+window-unsignalized-export-1-1280-0-0.png,0,unchanged,0
+window-unsignalized-export-1-1280-0-1.png,0,unchanged,0
+window-unsignalized-export-1-1280-0-2.png,0,unchanged,0
+window-unsignalized-export-1-1280-1.png,0,unchanged,0
+window-unsignalized-export-1-820-0-0.png,0,unchanged,0
+window-unsignalized-export-1-820-0-1.png,0,unchanged,0
+window-unsignalized-export-1-820-0-2.png,0,unchanged,0
+window-unsignalized-export-1-820-1.png,0,unchanged,0
+window-unsignalized-export-3-1280-0-0.png,0,unchanged,0
+window-unsignalized-export-3-1280-0-1.png,0,unchanged,0
+window-unsignalized-export-3-1280-0-2.png,0,unchanged,0
+window-unsignalized-export-3-1280-0-3.png,0,unchanged,0
+window-unsignalized-export-3-1280-1.png,0,unchanged,0
+window-unsignalized-export-3-820-0-0.png,0,unchanged,0
+window-unsignalized-export-3-820-0-1.png,0,unchanged,0
+window-unsignalized-export-3-820-0-2.png,0,unchanged,0
+window-unsignalized-export-3-820-0-3.png,0,unchanged,0
+window-unsignalized-export-3-820-1.png,0,unchanged,0
