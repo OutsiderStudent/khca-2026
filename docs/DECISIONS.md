@@ -78,6 +78,7 @@
 | 2026-12-07 | 신호 운영 카드를 현시 시간·이동 탭에 통합한다. 비보호 좌회전과 적신호시 우회전 금지는 탭의 토글, 우회전 보행녹색은 현시 카드에서 설정한다. | [#103](https://github.com/OutsiderStudent/khca-2026/pull/103) · [beta.54](release-notes/0.1.0-beta.54.md) |
 | 2026-12-07 | 현시 지정 보행녹색에 횡단보도 길이가 있으면 경찰청 업무편람의 최소 보행시간(7초 + 길이/보행속도, 올림)을 적용한다. 지정 현시의 녹색 합을 상한으로 둔다. | [#98](https://github.com/OutsiderStudent/khca-2026/pull/98) · [beta.52](release-notes/0.1.0-beta.52.md) |
 | 2026-12-07 | 신호 Excel 분석지는 KHCS 양식으로 맞춘다. 해당 없음·미입력·미산정과 지정된 교통량·중차량·차로별 이동류·증분지체의 0은 빈칸, 경사 보정 등의 0은 숫자로 표시한다. 초기대기행렬은 차로당 평균을 표시한다. | [#39](https://github.com/OutsiderStudent/khca-2026/pull/39) · [#98](https://github.com/OutsiderStudent/khca-2026/pull/98) · [beta.52](release-notes/0.1.0-beta.52.md) |
+| 2026-12-07 | 신호 현시 탭의 이동표는 카드로 감싸고 머리글을 구분한다. | 사용자 요청 · 신호교차로 현시 탭 이동표 정리 |
 
 ### 배포와 작업 방식
 

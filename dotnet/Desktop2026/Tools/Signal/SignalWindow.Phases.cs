@@ -140,53 +140,14 @@ internal sealed partial class SignalWindow
         SetStatus($"{from + 1}현시를 {to + 1}번째로 이동");
     }
 
-    // 2013 PhaseMovementPlan: a hint with the legend of the tile colours and the permissive toggle above the
-    // movement table of the selected phase, which takes the free space of the page.
-    private Control BuildMovementPanel()
+    private RoundedGroupBox BuildMovementPanel()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
-        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var header = new TableLayoutPanel
-        {
-            ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(8, 3, 8, 2),
-        };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        header.Controls.Add(new Label
-        {
-            Text = "이동 칸을 선택하세요.", Dock = DockStyle.Fill, AutoEllipsis = true,
-            TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty,
-        }, 0, 0);
-        var toggles = Bar();
-        toggles.Controls.Add(permissiveMode);
-        toggles.Controls.Add(cardinalRightRestriction);
-        header.Controls.Add(toggles, 1, 0);
         movementTable.AccessibleDescription = "전용신호 없는 우회전은 도면에 표시합니다.";
-        var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(4, 0, 4, 4) };
-        bar.Controls.Add(Legend("정지", Color.FromArgb(0xEE, 0xF0, 0xF3), Color.FromArgb(0x5B, 0x66, 0x75), null));
-        bar.Controls.Add(Legend("통행", Color.FromArgb(0x13, 0x72, 0x56), Color.White, null));
-        bar.Controls.Add(Legend("비보호 좌회전·우회전", Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00), null));
-        bar.Controls.Add(Legend("보호·비보호 겸용 좌회전", Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A), null));
-        bar.Controls.Add(RightProhibitionLegend());
+        movementTable.Margin = Padding.Empty;
+        StyleMovementMatrix(movementTable);
         cardinalRightRestriction.CheckedChanged += (_, _) => RefreshMovementTable();
         permissiveMode.CheckedChanged += (_, _) => RefreshMovementTable();
-        panel.Controls.Add(header, 0, 0);
-        panel.Controls.Add(bar, 0, 1);
-        panel.Controls.Add(movementTable, 0, 2);
-        movementTable.Margin = new Padding(4, 0, 4, 0);
-        return panel;
-
-        static Control Legend(string text, Color fill, Color ink, Color? border)
-        {
-            var chip = new Label
-            {
-                Text = text, AutoSize = true, BackColor = fill, ForeColor = ink, Padding = new Padding(8, 3, 8, 3),
-                Margin = new Padding(4, 3, 0, 3), BorderStyle = border is null ? BorderStyle.None : BorderStyle.FixedSingle,
-            };
-            return chip;
-        }
+        return BuildMovementCard(movementTable, permissiveMode, cardinalRightRestriction);
     }
 
     private void SelectPhase(int index)
@@ -341,49 +302,58 @@ internal sealed partial class SignalWindow
         SignalDirection.Northbound => "NB", SignalDirection.Southbound => "SB", SignalDirection.Eastbound => "EB", _ => "WB",
     };
 
-    // Both axes name physical legs, clockwise from the north. The diagonal returns to the entry leg.
+    // Both axes name physical legs clockwise from the north. U-turns keep their editor in a separate row.
     private void RefreshMovementTable()
     {
         var geometry = Geometry();
         var sources = Directions.Where(geometry.ContainsKey).OrderBy(SignalDrawingMap.CardinalClock).ToArray();
         var index = SelectedPhase;
+        var hasUTurn = index >= 0 && sources.Any(source => geometry[source].Any(lane => lane.HasFlag(SignalTurn.UTurn)));
         movementTable.SuspendLayout();
         while (movementTable.Controls.Count > 0) movementTable.Controls[0].Dispose();
         movementTable.ColumnStyles.Clear();
         movementTable.RowStyles.Clear();
         movementTable.ColumnCount = sources.Length + 1;
-        movementTable.RowCount = sources.Length + 1;
+        movementTable.RowCount = sources.Length + 1 + (hasUTurn ? 1 : 0);
         movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 76)));
         foreach (var _ in sources) movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / sources.Length));
         movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 26)));
         foreach (var _ in sources) movementTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / Math.Max(1, sources.Length)));
-        movementTable.Controls.Add(Header("진입 → 진출", small: true), 0, 0);
+        if (hasUTurn) movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 66)));
+        movementTable.Controls.Add(MovementHeading("진입 → 진출", row: true, column: true), 0, 0);
         for (var column = 0; column < sources.Length; column++)
-            movementTable.Controls.Add(Header(Short(sources[column])), column + 1, 0);
+            movementTable.Controls.Add(MovementHeading(Short(sources[column]), column: true), column + 1, 0);
         if (index >= 0)
         {
             var row = phases.Rows[index];
             for (var r = 0; r < sources.Length; r++)
             {
                 var source = sources[r];
-                movementTable.Controls.Add(Header(Short(source)), 0, r + 1);
+                movementTable.Controls.Add(MovementHeading(Short(source), row: true), 0, r + 1);
                 for (var column = 0; column < sources.Length; column++)
                 {
                     var exit = sources[column];
                     var turn = MovementInto(source, Opposite(exit));
-                    var route = source == exit && !geometry[source].Any(lane => lane.HasFlag(SignalTurn.UTurn))
-                        ? Header(Short(source), small: true) : MovementCell(row, source, exit, turn, geometry[source]);
+                    var route = source == exit ? MovementDiagonal() : MovementCell(row, source, exit, turn, geometry[source]);
                     movementTable.Controls.Add(route, column + 1, r + 1);
                 }
             }
         }
-        movementTable.ResumeLayout();
-
-        static Label Header(string text, bool small = false) => new()
+        if (hasUTurn)
         {
-            Text = text, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Margin = Padding.Empty,
-            ForeColor = Color.FromArgb(0x5B, 0x66, 0x75), Font = small ? new Font(Control.DefaultFont.FontFamily, 7.5f) : Control.DefaultFont,
-        };
+            var uTurnRow = sources.Length + 1;
+            movementTable.Controls.Add(MovementHeading("유턴", row: true), 0, uTurnRow);
+            for (var column = 0; column < sources.Length; column++)
+            {
+                var source = sources[column];
+                var tile = geometry[source].Any(lane => lane.HasFlag(SignalTurn.UTurn))
+                    ? MovementCell(phases.Rows[index], source, source, SignalTurn.UTurn, geometry[source])
+                    : MovementDiagonal();
+                movementTable.Controls.Add(tile, column + 1, uTurnRow);
+            }
+        }
+        movementTable.ResumeLayout();
+        UpdatePhaseScrollHeight();
     }
 
     private static string MovementName(SignalTurn turn) => turn switch
