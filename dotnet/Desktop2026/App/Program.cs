@@ -132,7 +132,7 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         var checkFolder = args.Length >= 2 && args[0] is
             "--ui-snapshot" or "--check-beta51-followups" or "--check-beta53-pedestrian" or
-            "--check-signal-phases" or "--check-unsignalized" or "--check-roundabout" or
+            "--check-signal-phases" or "--check-signal-movements" or "--check-unsignalized" or "--check-roundabout" or
             "--capture-signal-plan-comparison" or "--measure-signal-lanes" or "--measure-lanes" or "--render-signal-drawings"
             ? args[1] : null;
         UnhandledErrors.Install(checkFolder);
@@ -178,6 +178,11 @@ internal static class Program
         if (args.Length >= 2 && args[0] == "--batch-signal")
         {
             Environment.ExitCode = SignalBatch.RunCommand(args[1], args.Length >= 3 ? args[2] : null);
+            return;
+        }
+        if (args.Length >= 3 && args[0] == "--check-signal-movements")
+        {
+            Environment.ExitCode = SignalMovementCardCheck.Run(args[1], args[2], args.Contains("--capture-only"));
             return;
         }
         if (args.Length >= 4 && args[0] == "--check-signal-phases")

@@ -16,7 +16,7 @@ internal static class SignalQueueChecks
             {
                 (cardinal, 0, 2.8, 56.71804674398399), (cardinal, 0, 2.8125, 56.720676981873112),
                 (six, 0, 2.8, 70.107851576709749), (six, 1, 2.8, 70.1617881218831),
-                (six, 2, 2.8, 70.07169744594833),
+                (six, 2, 2.8, 70.08549914584317),
             })
             {
                 var input = SignalFiles.Read(file);

@@ -233,11 +233,13 @@ public static partial class SignalAnalysis
     {
         input = ResolveRightCrosswalks(SignalCrosswalk.ResolveAssignedGreens(input));
         var leftRight = LeftRightApproaches(input);
+        var leftRightArrowOnly = leftRight.Where(direction => !input.Stages.Any(stage =>
+            stage.For(direction).HasFlag(SignalTurn.Through))).ToArray();
         if (leftRight.Count > 0) input = AsThreeMovementLane(input, leftRight);
         Validate(input);
         input.FiveLegGeometry?.ValidateManualConcurrentPhases(input);
         input = input.FiveLegGeometry?.ApplyCommonRecordedBranches(input) ?? input;
-        var result = Evaluate(input);
+        var result = Evaluate(input, leftRightArrowOnly: leftRightArrowOnly);
         result = input.FiveLegGeometry is { } geometry ? result with { ImportedMovementResults = geometry.MovementResults(input, result) } : result;
         return leftRight.Count == 0 ? result : result with
         {
@@ -281,6 +283,12 @@ public static partial class SignalAnalysis
     private static IReadOnlyList<SignalDirection> LeftRightApproaches(SignalInput input) => input.Approaches
         .Where(approach => approach.Lanes.Any(lane => lane.Turns == (SignalTurn.Left | SignalTurn.Right)))
         .Select(approach => approach.Direction).ToArray();
+
+    internal static SignalInput ForCardinalExchangeValidation(SignalInput input)
+    {
+        var leftRight = LeftRightApproaches(input);
+        return leftRight.Count == 0 ? input : AsThreeMovementLane(input, leftRight);
+    }
 
     private static SignalInput AsThreeMovementLane(SignalInput input, IReadOnlyList<SignalDirection> directions)
     {
@@ -1163,17 +1171,17 @@ public static partial class SignalAnalysis
 
     private static SignalResult Evaluate(SignalInput input, bool compareCardinalBeta = false, bool compareFiveLegBranchGreens = false,
         IReadOnlyDictionary<SignalDirection, IReadOnlyDictionary<SignalThroughRoutes, SignalVolume>>? recordedBranches = null,
-        bool timingDisplay = false)
+        bool timingDisplay = false, IReadOnlyList<SignalDirection>? leftRightArrowOnly = null)
     {
         var previous = evaluatedPeriod;
         evaluatedPeriod = input.AnalysisPeriod;
-        try { return EvaluatePeriod(input, compareCardinalBeta, compareFiveLegBranchGreens, recordedBranches, timingDisplay); }
+        try { return EvaluatePeriod(input, compareCardinalBeta, compareFiveLegBranchGreens, recordedBranches, timingDisplay, leftRightArrowOnly); }
         finally { evaluatedPeriod = previous; }
     }
 
     private static SignalResult EvaluatePeriod(SignalInput input, bool compareCardinalBeta, bool compareFiveLegBranchGreens,
         IReadOnlyDictionary<SignalDirection, IReadOnlyDictionary<SignalThroughRoutes, SignalVolume>>? recordedBranches,
-        bool timingDisplay)
+        bool timingDisplay, IReadOnlyList<SignalDirection>? leftRightArrowOnly)
     {
         var cycle = input.Cycle;
         var approaches = new List<SignalApproachResult>();
@@ -1273,6 +1281,8 @@ public static partial class SignalAnalysis
             var restrictedThroughLanes = mainGreenLanes?.Any(lane => lane.Routes != mainGreenRoutes) == true ? mainGreenLanes : null;
             bool IsSeparateThroughLane(int index) => separatelyAnalyzedBranches && index < approach.Lanes.Count &&
                 approach.Lanes[index].Turns == SignalTurn.Through;
+            var arrowOnlySharedLeft = leftRightArrowOnly?.Contains(approach.Direction) == true &&
+                !approach.ProhibitRightOnRed && !approach.Left.IsEmpty();
             // Table 8-37 assumes one common green. Where the protected movements have different greens,
             // use the existing movement-specific allocation and delay procedure for this approach.
             var compareKhcsBeta = compareCardinalBeta || compareFiveLegBranchGreens && multiLegSharedRight ||
@@ -1961,7 +1971,7 @@ public static partial class SignalAnalysis
                         protectedGreen, sharedSaturation, sharedSaturation * protectedGreen / cycle, lane.Lane.Queue, LeftDemand: left);
                 }
                 if (group.Key == Lanes)
-                    return SingleSharedGreenCapacity(input, approach, compareKhcsBeta);
+                    return SingleSharedGreenCapacity(input, approach, compareKhcsBeta, arrowOnlySharedLeft);
                 if (group.Key.HasFlag(SignalTurn.Right))
                 {
                     var lane = group.First();
@@ -2632,6 +2642,11 @@ public static partial class SignalAnalysis
                         return Math.Max(0, queueFraction * ((fullQueueUniform ?? row.UniformAtSaturation ?? (cycle - row.Green) / 2) + adjusted - uniformDelay) +
                             (1 - queueFraction) * (adjusted + (oversaturationOnly ? 0 : incremental)) + queueComponent);
                     }
+                    // The original plan has no circular green to subtract from C
+                    // for the right-turn saturated queue term in Table 8-64.
+                    double MovementAccessDelay(SignalRightMovement movement) =>
+                        AccessDelay(movement.UniformDelay, factor,
+                            arrowOnlySharedLeft && movement.Turn == SignalTurn.Right ? cycle / 2 : null);
                     var delay = pedestrianStop ? 2 : AccessDelay(uniform, factor);
                     SignalUTurnMovement[]? protectedAdjacentMovements = null;
                     if (protectedAdjacentTurns)
@@ -2679,7 +2694,28 @@ public static partial class SignalAnalysis
                             }).ToArray(),
                         };
                     }
-                    if (compareRightOnRed)
+                    // The KHCS 1.1 comparison covers only queues that clear within the analysis period.
+                    // Retain full dQ when queues persist so red-turn arrivals still receive their queue delay.
+                    var applyExclusiveRightQueue = !compareCardinalBeta && !compareFiveLegBranchGreens &&
+                        row.Turns == SignalTurn.Right && delayGroup.Turns == SignalTurn.Right &&
+                        exclusiveRtor && queue > 0 && row.Demand > 0 && queueX < 1 && queueFraction < 1 &&
+                        rightResult!.Movements is [_, _, { Name: "녹색 우회전" }];
+                    if (applyExclusiveRightQueue)
+                    {
+                        // Table 8-45: use the RTOG green for the queue-active part.
+                        // Assign dQ to green arrivals only; weighting the three buckets
+                        // gives dQ × vRTOG / vRT in the direction total.
+                        var green = rightResult!.Movements[^1];
+                        var queuedUniform = (cycle - green.EffectiveGreen) / 2;
+                        var movements = rightResult.Movements.Select(movement => movement with
+                        {
+                            AccessDelay = AccessDelay(movement.UniformDelay, 1, queuedUniform,
+                                ReferenceEquals(movement, green) ? queueDelay : 0),
+                        }).ToArray();
+                        rightResult = rightResult with { Movements = movements };
+                        delay = movements.Sum(movement => movement.Demand * movement.AccessDelay!.Value) / row.Demand;
+                    }
+                    else if (compareRightOnRed)
                     {
                         // The beta assigns the initial queue to the movements served on green.
                         // Its red buckets retain the lane's oversaturation component.
@@ -2789,7 +2825,7 @@ public static partial class SignalAnalysis
                                 Capacity = sameTurn.Capacity, Saturation = sameTurn.Capacity * cycle / row.Green };
                             var pf = oversaturationOnly || dedicated || compareKhcsBeta ? 1 :
                                 row.SplitProgression ?? Progression(input, approach, directionRow, x, flow.Uniform);
-                            var flowDelay = compareRightOnRed ? delay : AccessDelay(flow.Uniform, pf);
+                            var flowDelay = compareRightOnRed || applyExclusiveRightQueue ? delay : AccessDelay(flow.Uniform, pf);
                             if (compareKhcsBeta && (sharedLane >= 0 || betaDirectionGreens))
                             {
                                 if (rightResult is { Dedicated: false })
@@ -2837,7 +2873,7 @@ public static partial class SignalAnalysis
                             {
                                 var flows = sharedDetails.Movements.Where(move => move.Turn == turn).ToArray();
                                 capacityShare = flows.Sum(move => move.Capacity);
-                                movementDelay = demand > 0 ? flows.Sum(move => move.Demand * AccessDelay(move.UniformDelay, factor)) / demand : null;
+                                movementDelay = demand > 0 ? flows.Sum(move => move.Demand * MovementAccessDelay(move)) / demand : null;
                             }
                             if (compareKhcsBeta && row.Demand == 0)
                                 capacityShare = row.Capacity / (turn == SignalTurn.Right ? 1.2 : turn == SignalTurn.Left ? LeftEquivalent(approach, 1) : 1);
@@ -2878,11 +2914,11 @@ public static partial class SignalAnalysis
                                     factor));
                         }
                     }
-                    if (rightResult is not null && !compareRightOnRed && (!compareKhcsBeta || !rightResult.GreenOnly) &&
+                    if (rightResult is not null && !compareRightOnRed && !applyExclusiveRightQueue && (!compareKhcsBeta || !rightResult.GreenOnly) &&
                         (compareKhcsBeta || dedicated || exclusiveRtor || rightResult.GreenOnly || sharedThrough is not null || row.Turns == Lanes ||
                             input.FiveLegGeometry is not null && queue > 0))
                         rightResult = rightResult with { Movements = rightResult.Movements
-                            .Select(m => m with { AccessDelay = AccessDelay(m.UniformDelay, factor), ProgressionFactor = factor }).ToArray() };
+                            .Select(m => m with { AccessDelay = MovementAccessDelay(m), ProgressionFactor = factor }).ToArray() };
                     // Branches share the through group's queue and incremental delay, with their own green for uniform delay.
                     var betaBranchDelays = compareFiveLegBranchGreens && row.Turns == SignalTurn.Through
                         ? SignalFiveLegGeometry.ThroughMovements.Skip(1).ToDictionary(item => item.Route, item =>
@@ -2932,6 +2968,12 @@ public static partial class SignalAnalysis
                             ControlDelay = sharedUResult is null ? delay :
                                 window.Turn == SignalTurn.Left ? sharedUResult.Left.Delay : sharedUResult.UTurn.Delay,
                         }).ToArray();
+                    if (applyExclusiveRightQueue)
+                    {
+                        var greenDemand = rightResult!.Movements[^1].Demand;
+                        reportDirections = [new(SignalTurn.Right, row.Demand, row.Capacity, uniform, incremental,
+                            queueDelay * greenDemand / row.Demand, delay, 1)];
+                    }
                     laneResults.Add(new SignalLaneGroup(row.Turns, row.Lanes, row.Volume, row.Demand, row.Green, row.Saturation, row.Capacity, x,
                         uniform, incremental, queueDelay, delay, row.Demand > 0 || compareKhcsBeta && approach.GreenArrival.HasValue
                             ? Los(delay) : null, factor, rightResult, directional,
@@ -3188,7 +3230,8 @@ public static partial class SignalAnalysis
         return new(approaches.Sum(a => a.Volume), cycle, delayTotal, Los(delayTotal), approaches);
     }
 
-    private static CapacityRow SingleSharedGreenCapacity(SignalInput input, SignalApproach approach, bool compareKhcsBeta)
+    private static CapacityRow SingleSharedGreenCapacity(SignalInput input, SignalApproach approach, bool compareKhcsBeta,
+        bool arrowOnlySharedLeft)
     {
         // Tables 8-12, 8-13 and 8-16: all three movements use the same green on one lane.
         var left = approach.Left.Equivalent(approach.Phf);
@@ -3207,7 +3250,7 @@ public static partial class SignalAnalysis
         {
             var times = SignalRightTurn.GetTimes(input, approach);
             var rightResult = SignalRightTurn.EvaluateShared(input.Cycle, times, through, right, saturation, 0,
-                left: left, leftEquivalent: LeftEquivalent(approach, 1));
+                left: left, leftEquivalent: LeftEquivalent(approach, 1), arrowOnlySharedLeft: arrowOnlySharedLeft);
             var service = left + through > 0 ? times.Green : times.Early + times.Late + times.Green;
             return new(Lanes, [1], volume, demand, service, saturation, rightResult.Capacity,
                 lane.Queue, rightResult, LeftDemand: left);

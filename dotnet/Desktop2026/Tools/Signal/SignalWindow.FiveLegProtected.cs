@@ -121,9 +121,10 @@ internal sealed partial class SignalWindow
         var roads = fiveRoads.Rows.Cast<DataGridViewRow>().OrderBy(FiveClock).ToArray();
         var table = new TableLayoutPanel { ColumnCount = roads.Length + 1, RowCount = roads.Length + 1 };
         var viewport = new Panel { AutoScroll = true, Dock = DockStyle.Top, Controls = { table } };
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(table, 38)));
+        StyleMovementMatrix(table);
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(table, 76)));
         table.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(table, 22)));
-        table.Controls.Add(RouteHeading("진입 →"), 0, 0);
+        table.Controls.Add(MovementHeading("진입 → 진출", row: true, column: true), 0, 0);
         var labels = new List<(DataGridViewRow Road, Label Label)>();
         var choices = new List<(DataGridViewRow Origin, DataGridViewRow Exit, FiveMovementTile Tile)>();
         var updating = false;
@@ -136,15 +137,18 @@ internal sealed partial class SignalWindow
         table.Disposed += (_, _) => restrictionTips.Dispose();
         var editLanes = Button(tools, "차로별 이동류", () => Guard(() => EditFiveLaneMovements(selectedOrigin ??
             (fivePhases.CurrentRow is { } row && FivePhaseOwner(row) is { } owner ? LegId(owner) : null))));
-        tools.Controls.Add(restriction);
-        tools.Controls.Add(RightProhibitionLegend());
+        var leftMode = new ToggleSwitch
+        {
+            Text = "비보호 좌회전 설정", AutoSize = true, Enabled = false, Margin = new Padding(6, 0, 0, 0),
+            AccessibleDescription = "5·6지 현시의 좌회전은 보호 이동으로 지정합니다.",
+        };
         for (var index = 0; index < roads.Length; index++)
         {
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / roads.Length));
             table.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(table, 52)));
             var road = roads[index];
-            var entry = RouteHeading("");
-            var exit = RouteHeading("");
+            var entry = MovementHeading("", row: true);
+            var exit = MovementHeading("", column: true);
             labels.Add((road, entry));
             labels.Add((road, exit));
             table.Controls.Add(entry, 0, index + 1);
@@ -154,9 +158,7 @@ internal sealed partial class SignalWindow
                 var destination = roads[dest];
                 if (road == destination)
                 {
-                    var diagonal = RouteHeading("");
-                    labels.Add((road, diagonal));
-                    table.Controls.Add(diagonal, dest + 1, index + 1);
+                    table.Controls.Add(MovementDiagonal(), dest + 1, index + 1);
                     continue;
                 }
                 var tile = new FiveMovementTile();
@@ -212,7 +214,7 @@ internal sealed partial class SignalWindow
         var help = WrappedNote("이동 카드를 눌러 녹색을 지정하세요. 직진 분기 카드는 아래 상세 입력으로 이동합니다.");
         void FitMatrix()
         {
-            var width = Math.Max(viewport.ClientSize.Width, DesktopTheme.Px(table, 38 + 65 * roads.Length));
+            var width = Math.Max(viewport.ClientSize.Width, DesktopTheme.Px(table, 76 + 65 * roads.Length));
             var height = DesktopTheme.Px(table, 22 + 52 * roads.Length);
             if (table.Size != new Size(width, height)) table.Size = new Size(width, height);
             var needed = height + (width > viewport.ClientSize.Width ? SystemInformation.HorizontalScrollBarHeight : 0);
@@ -221,12 +223,9 @@ internal sealed partial class SignalWindow
         viewport.ClientSizeChanged += (_, _) => FitMatrix();
         FitMatrix();
 
-        static Label RouteHeading(string text) => new()
-        {
-            Text = text, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Fill, ForeColor = DesktopTheme.Muted,
-        };
-        var editor = new RoundedGroupBox { Text = "선택 현시 이동류", Dock = DockStyle.Fill, Controls = { tools, viewport, help, heading } };
-        fivePhaseSketch.Dock = DockStyle.Fill;
+        var details = new Panel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top };
+        details.Controls.AddRange([help, heading]);
+        var card = BuildMovementCard(viewport, leftMode, restriction, details, tools);
         fivePhaseSketch.ApproachSelected += direction => Guard(() =>
         {
             var road = roads.FirstOrDefault(item => FiveClock(item) == FiveSketchClock(direction) && item.Cells[19].Value is true);
@@ -234,28 +233,23 @@ internal sealed partial class SignalWindow
             selectedOrigin = LegId(road);
             EditFiveLaneMovements(selectedOrigin);
         });
-        fivePhaseSketch.Caption = "선택 현시 도면";
+        fivePhaseSketch.Caption = "선택 현시 · 녹색 허용 차로";
         fivePhaseSketch.AccessibleDescription = "접근로를 누르면 그 접근로의 차로별 이동류를 편집합니다.";
-        var panel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Top, Height = 350, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty,
-        };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        panel.Controls.Add(fivePhaseSketch, 0, 0);
-        panel.Controls.Add(editor, 1, 0);
+        var panel = PairMovementCard(card, fivePhaseSketch);
+        panel.Dock = DockStyle.Top;
 
         void FitMovementPanel()
         {
-            var height = Math.Max(DesktopTheme.Px(panel, 320),
-                editor.DisplayRectangle.Top + editor.Padding.Bottom + heading.Height + help.Height + viewport.Height + tools.Height +
-                editor.Margin.Vertical + DesktopTheme.Px(panel, 8));
+            if (card.DisplayRectangle.Width <= 0) return;
+            var body = card.Controls[0];
+            var inset = card.DisplayRectangle.Top + card.Padding.Bottom;
+            var height = Math.Max(inset + viewport.Height + DesktopTheme.Px(card, 104),
+                inset + body.GetPreferredSize(new Size(card.DisplayRectangle.Width, 0)).Height);
             if (panel.Height != height) panel.Height = height;
         }
-        foreach (var control in new Control[] { heading, help, table, tools })
-            control.SizeChanged += (_, _) => FitMovementPanel();
-        editor.SizeChanged += (_, _) => FitMovementPanel();
+        panel.ClientSizeChanged += (_, _) => FitMovementPanel();
+        card.Layout += (_, _) => FitMovementPanel();
+        viewport.SizeChanged += (_, _) => FitMovementPanel();
         FitMovementPanel();
 
         DataGridViewRow? previous = null;

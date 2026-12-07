@@ -30,10 +30,12 @@ internal sealed partial class UnsignalizedWindow
             var worst = analysis.LaneGroups.MaxBy(group => group.Delay);
             if (worst is not null)
             {
-                steps.Add(new("최대 운영지체", "차로군별 운영지체 중 최대값",
+                steps.Add(new("지체가 가장 큰 차로", "배분된 차로별 평균운영지체 비교",
+                    GroupLabel(worst), GroupLabel(worst), () => GroupExplanation(input, analysis, worst, "평균운영지체 d")));
+                steps.Add(new("평균운영지체 d", "배분된 차로별 평균운영지체 중 최대값",
                     $"{GroupLabel(worst)} · max({string.Join(", ", analysis.LaneGroups.Select(group => Number(group.Delay)))})",
-                    DelayValue(analysis.WorstDelay, analysis.Grade), () => GroupExplanation(input, analysis, worst, "운영지체")));
-                steps.Add(new("수요 가중 평균 운영지체", "Σ(차로군 수요 × 지체) / Σ(차로군 수요)",
+                    DelayValue(analysis.WorstDelay, analysis.Grade), () => GroupExplanation(input, analysis, worst, "평균운영지체 d")));
+                steps.Add(new("교통량 가중 운영지체", "Σ(차로 수요 × 지체) / Σ(차로 수요)",
                     $"({string.Join(" + ", analysis.LaneGroups.Select(group => $"{N(group.Demand)} × {Number(group.Delay)}"))}) / {N(analysis.LaneGroups.Sum(group => group.Demand))}",
                     Quantity(analysis.WeightedDelay, "초/대")));
             }
@@ -65,17 +67,17 @@ internal sealed partial class UnsignalizedWindow
         var movements = analysis.Movements.Where(m => m.Source == group.Source && group.Turns.Contains(m.Turn) && m.Demand.Observed > 0).ToArray();
         var steps = new List<Step>
         {
-            new("수요", "차로군 내 분석 대상 이동류의 보정교통량 합", Sum(movements.Select(m => m.Demand.Adjusted)), Quantity(group.Demand, "pcph")),
+            new("수요", "배분된 차로 내 분석 대상 이동류의 보정교통량 합", Sum(movements.Select(m => m.Demand.Adjusted)), Quantity(group.Demand, "pcph")),
         };
         foreach (var movement in movements)
             steps.Add(new(MovementLabel(movement), "그림 10-8 · 이동류별 용량", $"보정교통량 {N(movement.Demand.Adjusted)} pcph",
                 Quantity(movement.Capacity, "pcph"), () => MovementExplanation(input, analysis, movement, "이동용량")));
-        steps.Add(new("차로군 용량", "식 10-4 · cSH = ΣVᵢ / Σ(Vᵢ / cᵢ)",
+        steps.Add(new("cSH", "식 10-4 · cSH = ΣVᵢ / Σ(Vᵢ / cᵢ)",
             group.Capacity == 0 ? $"용량이 0인 이동류: {string.Join("·", movements.Where(m => m.Capacity == 0).Select(MovementLabel))}."
                 : $"{N(group.Demand)} / ({string.Join(" + ", movements.Select(m => $"{N(m.Demand.Adjusted)} / {N(m.Capacity)}"))})",
             Quantity(group.Capacity, "pcph")));
-        steps.Add(new("잔여용량", "차로군 용량 − 수요", $"{N(group.Capacity)} − {N(group.Demand)}", Quantity(group.ReserveCapacity, "pcph")));
-        steps.Add(DelayStep("운영지체", input, group.Capacity, group.Demand, group.Delay, group.Grade));
+        steps.Add(new("cR = cSH − V", "차로 용량 − 보정교통량", $"{N(group.Capacity)} − {N(group.Demand)}", Quantity(group.ReserveCapacity, "pcph")));
+        steps.Add(DelayStep("평균운영지체 d", input, group.Capacity, group.Demand, group.Delay, group.Grade));
         steps.Add(DelayGrade(group.Delay, group.Grade));
         return Explain(GroupLabel(group), steps, column);
     }
@@ -130,7 +132,7 @@ internal sealed partial class UnsignalizedWindow
 
     private static Step DelayGrade(double? delay, string? grade) =>
         new("서비스수준", $"표 10-2 · {Thresholds(UnsignalizedAnalysis.TwoWayStopDelayLimits)} (초/대)",
-            delay == double.PositiveInfinity ? "용량 0인 수요 차로군 또는 이동류를 KHCA에서 F로 판정"
+            delay == double.PositiveInfinity ? "용량이 0이고 수요가 있는 차로 또는 이동류를 KHCA에서 F로 판정"
                 : $"d = {DelayValue(delay, grade)}", grade ?? NotCalculated);
 
     private static Explanation Explain(string title, List<Step> steps, string column, string? note = null)
