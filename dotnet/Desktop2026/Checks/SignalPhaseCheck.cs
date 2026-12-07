@@ -136,12 +136,8 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = phasePage;
             Pump();
             var warning = (string)Call("DescribeInputError", "북향 우회전 차로 · 보행녹색 시작과 지속시간을 입력하세요.")!;
-            Check(warning.StartsWith("NB ", StringComparison.Ordinal) &&
-                warning.Contains("교통량·기타 → NB → 신호 운영", StringComparison.Ordinal) &&
-                warning.Contains("접근로·차로 → NB → 횡단보도", StringComparison.Ordinal) &&
-                warning.Contains("보행녹색 차단 없음 · 적색 우회전", StringComparison.Ordinal) &&
-                !warning.Contains("기본 정보 → 특수 입력", StringComparison.Ordinal),
-                "횡단보도 길이가 없는 NB의 보행녹색 입력 안내에 직접 입력 경로 표시");
+            Check(warning == "NB 횡단보도 길이를 입력하면 보행녹색을 추정합니다.",
+                "횡단보도 길이가 없는 경우 보행녹색 자동 추정에 필요한 입력 안내");
             phases.Rows.Clear();
             cards.RefreshCards();
             Pump();
@@ -1040,7 +1036,7 @@ internal static class SignalPhaseCheck
             }
             var selected = count == 4 ? "0" : "33";
             check(Descendants(strip).OfType<Button>().Any(button =>
-                    button.AccessibleName?.Contains($"자동 추정, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true) &&
+                    button.AccessibleName?.Contains($"자동, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true) &&
                 sketch.PedestrianGreenPreview?.Invoke(sb) == true &&
                 sketch.PedestrianGreenPreview?.Invoke(eb) != true,
                 $"{count}지 보행녹색 자동 추정은 현시 카드와 횡단보도 도면에 표시");
@@ -1064,7 +1060,7 @@ internal static class SignalPhaseCheck
                     window.Size = new Size(width, 740);
                     Pump();
                     var pedestrian = Descendants(strip).OfType<Button>().Single(button =>
-                        button.AccessibleName?.Contains("자동 추정, 주기 시작 후 0초에 시작, 31초 지속", StringComparison.Ordinal) == true);
+                        button.AccessibleName?.Contains("자동, 주기 시작 후 0초에 시작, 31초 지속", StringComparison.Ordinal) == true);
                     var card = pedestrian.Parent!;
                     var add = strip.Controls.Cast<Control>().Single(control => control.AccessibleName == "현시 추가");
                     check(add.Top == card.Top && add.Bottom == card.Bottom && add.Width == DesktopTheme.Px(add, 40),
@@ -1126,7 +1122,7 @@ internal static class SignalPhaseCheck
                     Descendants(dialog).OfType<Button>().Single(button => button.Text == "조사값 적용").PerformClick();
                 };
                 var edit = Descendants(strip).OfType<Button>().FirstOrDefault(button =>
-                    button.AccessibleName?.Contains($"자동 추정, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true);
+                    button.AccessibleName?.Contains($"자동, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true);
                 if (edit is not null)
                 {
                     timer.Start();
@@ -1225,7 +1221,7 @@ internal static class SignalPhaseCheck
         fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
         Pump();
         check(Descendants(fullPhaseWindow).OfType<Button>().Count(button =>
-                button.Visible && button.AccessibleName == "SB 횡단보도(북측) 보행녹색 1, 3현시 · 현시 지정·녹색 전체 편집") == 2,
+                button.Visible && button.AccessibleName == "SB 횡단보도(북측) 보행녹색 1, 3현시 편집") == 2,
             "재열기 후 선택한 두 현시 카드에만 보행 현시 지정 표시");
 
         var threePath = Path.Combine(folder, "3지 보행 현시.khcm26");
@@ -2239,7 +2235,11 @@ internal static class SignalPhaseCheck
             Pump();
             var rightOperation = (ComboBox)Descendants(signal).OfType<ReferenceField>()
                 .Single(field => field.FullLabel == "우회전 운영").EditorControl;
-            rightOperation.SelectedItem = "적색 우회전";
+            var crosswalkColumn = (int)typeof(SignalWindow).GetField("CrosswalkColumn", BindingFlags.Static | BindingFlags.NonPublic)!
+                .GetRawConstantValue()!;
+            var rightTraffic = (DataGridView)typeof(SignalWindow).GetField("rightTraffic", Private)!.GetValue(signal)!;
+            var southCrosswalk = rightTraffic[crosswalkColumn, (int)SignalDirection.Southbound];
+            typeof(SignalWindow).GetMethod("SetCrosswalk", Private)!.Invoke(signal, [southCrosswalk, true, ""]);
             typeof(SignalWindow).GetMethod("FocusRightPedestrianInput", Private)!.Invoke(signal, [SignalDirection.Southbound]);
             Pump();
             var pedestrianStart = Descendants(signal).OfType<ReferenceField>()

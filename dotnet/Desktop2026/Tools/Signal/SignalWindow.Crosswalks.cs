@@ -90,11 +90,7 @@ internal sealed partial class SignalWindow
         var cardinal = row.DataGridView == rightTraffic;
         var start = Cell(row, cardinal ? 3 : 7);
         var duration = Cell(row, cardinal ? 4 : 8);
-        var clock = cardinal ? -1 : FiveClock(row);
-        var direction = cardinal ? (SignalDirection?)row.Index : clock < 0 ? null : SignalFiveLegGeometry.DirectionAt(clock);
-        var surveyed = UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row);
-        var source = surveyed ? "조사" : direction is { } road && SelectedPedestrianPhases(road, !cardinal).Length > 0
-            ? "현시 지정·녹색 전체" : "자동 추정";
+        var source = UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row) ? "조사값" : "자동 추정";
         controls.Timing.Text = !controls.Present.Checked && duration.Length == 0 || cell.Tag is false
             ? "보행녹색 차단 없음" : duration.Length == 0 ? "추정 불가" :
                 $"{source} · {start}초 시작 · {duration}초 지속";
@@ -114,9 +110,15 @@ internal sealed partial class SignalWindow
             cell.Value = length;
             var mode = modeCell.Value as string;
             if (signalized == true && mode == RedRightWithoutCrosswalk)
+            {
+                modeCell.Tag = null;
                 modeCell.Value = normal;
+            }
             else if (signalized != true && mode == normal)
+            {
+                modeCell.Tag = true;
                 modeCell.Value = RedRightWithoutCrosswalk;
+            }
             if (signalized != true)
             {
                 right.Cells[cardinal ? 3 : 7].Tag = null;

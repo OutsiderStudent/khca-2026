@@ -1007,7 +1007,8 @@ internal sealed partial class SignalWindow
                 Grade = Value(row, 4), LeftRadius = Value(row, 5), OpposingLanes = ReadOpposingLanes(row, 6, fiveSketch, leg.Direction, 1),
                 AutomaticOpposingLanes = Cell(row, 6).Length == 0,
                 RightTiming = noPedestrianConflict
-                    ? rightGeometry is null && originalApproach.RightTiming is null && crosswalkSignalized is null ? null
+                    ? rightGeometry is null && originalApproach.RightTiming is null && crosswalkSignalized is null &&
+                        row.Cells[FiveRightModeColumn].Tag is not true ? null
                         : new(0, 0, rightGeometry?.StorageMetres ?? 0, rightGeometry) { NoPedestrianConflict = true } :
                     rightGeometry is null && Cell(row, 7).Length == 0 && Cell(row, 8).Length == 0 ? null :
                         new(Value(row, 7), Value(row, 8), rightGeometry?.StorageMetres ?? 0, rightGeometry),

@@ -1,11 +1,10 @@
 namespace Khcm.Edition2026;
 
-// Estimated pedestrian green of an approach's own crosswalk when no surveyed pedestrian signal times are given (user
-// decision 2026-12-01). 편람 2.5.2.2·표 8-10: a right turn on red enters while the approach's crosswalk shows 보행적색 (the
-// red interval splits into 선행·후행 적색 around its 보행녹색), and a U-turn on red enters during that 보행녹색.
-// Duration: 보행진입시간 7초 + 횡단보도 길이 / 보행속도 (경찰청 교통신호기 설치·운영·관리 업무편람: 1.0 m/s, 보행약자
-// 0.8, 보호구역 0.7). Start: the crosswalk across this approach's leg is walked with the crossing through movements, so
-// its green starts with the first phase after this approach's through green in which a crossing approach's through runs.
+// KHCA estimates pedestrian green from the police traffic signal installation and operation manual
+// (교통신호기 설치·운영 업무편람, 2023, 112–113쪽): initial entry time plus crossing distance / walking speed.
+// KHCA uses 7 seconds as in the manual example and keeps the existing walking speeds.
+// 도로용량편람 2026, 2.5.2.2 and Table 8-10 (348–349쪽) describe how pedestrian green enters the
+// right-turn calculation. A crossing explicitly assigned to phases still uses the sum of those greens.
 public static class SignalCrosswalk
 {
     public const double EntryTime = 7;
