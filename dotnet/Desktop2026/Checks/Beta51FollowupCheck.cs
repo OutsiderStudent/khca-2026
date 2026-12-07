@@ -63,8 +63,10 @@ internal static partial class Beta51FollowupCheck
             var phases = Field<DataGridView>(signal, "phases");
             await Task.Delay(300);
             Require(phases.Rows.Cast<DataGridViewRow>().All(row => Values(row, 1, 4).SequenceEqual(["0", "3", "0", "0"])) &&
-                DesktopTheme.Descendants(cards).OfType<TextBox>().Any(box => box.AccessibleDescription == "(기본값)"),
-                "4지 새 분석의 황색만 3초이며 기본값 표시");
+                DesktopTheme.Descendants(cards).OfType<TextBox>()
+                    .Where(box => box.AccessibleName?.EndsWith("황색 (초)", StringComparison.Ordinal) == true)
+                    .All(box => box.Text == "3" && box.AccessibleDescription != "(기본값)"),
+                "4지 새 분석의 황색에는 숫자 3만 표시");
             Capture(frame.Bounds, Path.Combine(gallery, "01-new.png"));
             AddCard(cards);
             Require(Convert.ToString(phases.Rows[^1].Cells[2].Value) == "3", "4지 현시 추가 시 황색 3초");
@@ -114,6 +116,10 @@ internal static partial class Beta51FollowupCheck
                 Require(grid.Rows.Count == legs + 1 && Convert.ToString(grid.Rows[^1].Cells[3].Value) == "3" &&
                     Convert.ToString(grid.Rows[0].Cells[3].Value) == "0", $"{legs}지 현시 추가 3초 및 기존 0초 보존");
                 await Task.Delay(150);
+                Require(DesktopTheme.Descendants(multi).OfType<TextBox>()
+                    .Where(box => box.AccessibleName?.EndsWith("황색 (초)", StringComparison.Ordinal) == true)
+                    .All(box => double.TryParse(box.Text, out _) && box.AccessibleDescription != "(기본값)"),
+                    $"{legs}지 현시 카드와 표의 황색에는 숫자만 표시");
                 Capture(frame.Bounds, Path.Combine(gallery, $"0{legs - 2}-add-{legs}.png"));
             }
             signal.Close();

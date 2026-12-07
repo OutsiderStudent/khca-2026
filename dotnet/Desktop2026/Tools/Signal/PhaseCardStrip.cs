@@ -380,8 +380,6 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         private readonly TextBox[] times = new TextBox[4];
         private readonly Label[] captions = new Label[4];
         private bool hovered, refreshing;
-        private bool defaultYellow;
-        private const string DefaultValue = "(기본값)";
         private Point? pressed;
 
         internal int Index { get; }
@@ -473,13 +471,6 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 times[field].TextChanged += (_, _) =>
                 {
                     if (!refreshing) strip.writeTime(Index, column, times[column].Text);
-                    if (column != 1) return;
-                    var showDefault = double.TryParse(times[column].Text, out var value) && value == SignalStage.DefaultYellowSeconds;
-                    if (showDefault == defaultYellow) return;
-                    defaultYellow = showDefault;
-                    times[column].AccessibleDescription = showDefault ? DefaultValue : null;
-                    PerformLayout();
-                    Invalidate();
                 };
                 times[field].Enter += (_, _) => { if (strip.selected() != Index) strip.PhaseSelected?.Invoke(Index); };
                 times[field].GotFocus += (_, _) => Invalidate();
@@ -540,8 +531,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 var height = times[field].PreferredHeight;
                 var top = RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - height) / 2;
                 var fieldWidth = Width - 2 * pad - lamp;
-                var suffix = field == 1 ? YellowSuffixWidth(fieldWidth) : 0;
-                times[field].SetBounds(pad + lamp, top, fieldWidth - suffix, height);
+                times[field].SetBounds(pad + lamp, top, fieldWidth, height);
             }
             var timeBounds = TimeFrameBounds(times[0]);
             var directionWidth = LogicalToDeviceUnits(PedestrianDirectionWidth);
@@ -559,15 +549,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             return new RectangleF((Width - side) / 2f, top, side, side);
         }
 
-        private int YellowSuffixWidth(int available) => defaultYellow
-            ? Math.Min(Math.Max(0, available - LogicalToDeviceUnits(18)),
-                TextRenderer.MeasureText(DefaultValue, Font, Size.Empty, TextFormatFlags.NoPadding).Width + LogicalToDeviceUnits(4))
-            : 0;
-
         private Rectangle TimeFrameBounds(TextBox editor)
         {
             var bounds = editor.Bounds;
-            if (editor == times[1]) bounds.Width = Width - LogicalToDeviceUnits(9) * 2 - LogicalToDeviceUnits(12);
             return Rectangle.Inflate(bounds, LogicalToDeviceUnits(3), LogicalToDeviceUnits(3));
         }
 
@@ -669,11 +653,6 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 var fieldBounds = TimeFrameBounds(editor);
                 var fieldBorder = contrast ? SystemColors.WindowText : editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
                 RoundedChrome.Draw(graphics, fieldBounds, DeviceDpi, editor.BackColor, fieldBorder);
-                if (field == 1 && defaultYellow)
-                    TextRenderer.DrawText(graphics, DefaultValue, Font,
-                        Rectangle.FromLTRB(editor.Right, fieldBounds.Top, fieldBounds.Right - LogicalToDeviceUnits(3), fieldBounds.Bottom),
-                        contrast ? SystemColors.WindowText : DesktopTheme.Muted,
-                        TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
             }
             if (HasPedestrianGreens)
             {
