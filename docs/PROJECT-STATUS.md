@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.55** Windows x64 공개 베타입니다. 저장소와 검증 구조를 정리하고 검증 전 11개 도구의 공통 오류 안내와 저장 확인을 정비했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.55)
+최신 배포는 **v0.1.0-beta.56** Windows x64 공개 베타입니다. KHCS 1.1 좌·우 공용차로 교환과 지체 산정, 우회전 전용차로 초기대기 일부 조건, 양방향정지 용어와 신호 현시의 이동 설정 화면을 갱신했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.56)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -25,4 +25,4 @@
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.55](release-notes/0.1.0-beta.55.md) · [beta.54](release-notes/0.1.0-beta.54.md) · [beta.53](release-notes/0.1.0-beta.53.md)
+- 최근 릴리스 노트 [beta.56](release-notes/0.1.0-beta.56.md) · [beta.55](release-notes/0.1.0-beta.55.md) · [beta.54](release-notes/0.1.0-beta.54.md)
