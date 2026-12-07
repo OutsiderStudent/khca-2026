@@ -2,7 +2,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal static partial class Beta51FollowupCheck
+internal static partial class SignalWorkflowCheck
 {
     internal static int RunPedestrianRegression(string output)
     {
