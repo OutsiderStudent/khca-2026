@@ -2279,6 +2279,8 @@ internal static class SignalPhaseCheck
             var rightTraffic = (DataGridView)typeof(SignalWindow).GetField("rightTraffic", Private)!.GetValue(signal)!;
             var southCrosswalk = rightTraffic[crosswalkColumn, (int)SignalDirection.Southbound];
             typeof(SignalWindow).GetMethod("SetCrosswalk", Private)!.Invoke(signal, [southCrosswalk, true, ""]);
+            // A new document has zero green times. Enter a valid cycle so the target pedestrian card exists.
+            foreach (DataGridViewRow row in timeGrid.Rows) row.Cells[1].Value = "30";
             typeof(SignalWindow).GetMethod("FocusRightPedestrianInput", Private)!.Invoke(signal, [SignalDirection.Southbound]);
             Pump();
             check(signalTabs.SelectedTab == phase && Descendants(phase).OfType<Button>().Any(button => button.Focused &&
@@ -2325,8 +2327,11 @@ internal static class SignalPhaseCheck
                 "분석시간대 드롭다운은 여러 행을 표시하고 나머지 항목은 스크롤");
             hours.DroppedDown = false;
             check(guide.Controls.OfType<ToggleSwitch>().Count() == 8 && Enumerable.Range(0, 8).All(row =>
-                guide.GetControlFromPosition(1, row) is Label label && label.Text.Contains("때 켜세요.", StringComparison.Ordinal)),
-                "특수 입력 8개에 켜는 조건을 표시");
+                guide.GetControlFromPosition(1, row) is Label label &&
+                (row == 1 ? label.Text.Contains("현시 시간·이동", StringComparison.Ordinal) &&
+                    label.Text.Contains("켜면 전용신호 녹색 조사값", StringComparison.Ordinal)
+                    : label.Text.Contains("때 켜세요.", StringComparison.Ordinal))),
+                "특수 입력 8개에 켜는 조건과 우회전 설정 경로를 표시");
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
                 .Invoke(signal, [SignalExamples.ManualIntersection(), null]);
             var run = workspace.SnapshotCommand("분석 실행");
