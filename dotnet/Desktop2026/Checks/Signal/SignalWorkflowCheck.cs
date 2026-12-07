@@ -6,7 +6,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal static partial class Beta51FollowupCheck
+internal static partial class SignalWorkflowCheck
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private const string SampleTitle = "가나다라마바사아자차";

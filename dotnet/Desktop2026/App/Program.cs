@@ -147,12 +147,12 @@ internal static class Program
         if (UiSnapshot.TryRun(args)) return;
         if (args.Length >= 2 && args[0] == "--check-beta53-pedestrian")
         {
-            Environment.ExitCode = Beta51FollowupCheck.RunPedestrianRegression(args[1]);
+            Environment.ExitCode = SignalWorkflowCheck.RunPedestrianRegression(args[1]);
             return;
         }
         if (args.Length >= 2 && args[0] == "--check-beta51-followups")
         {
-            Beta51FollowupCheck.Run(args[1]);
+            SignalWorkflowCheck.Run(args[1]);
             return;
         }
         if (args.Length >= 3 && args[0] == "--capture-signal-plan-comparison")
