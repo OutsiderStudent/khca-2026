@@ -1109,11 +1109,16 @@ internal static class SignalPhaseCheck
                         $"{width}px 창에서 직진 유도선을 초록색으로 렌더링");
                     var toggle = Descendants(window).OfType<ToggleSwitch>().Single(control =>
                         control.Visible && control.Text == "비보호 좌회전 설정");
-                    var header = (TableLayoutPanel)toggle.Parent!;
-                    check(header.GetColumn(toggle) == 1 && header.GetRow(toggle) == 0 &&
+                    var restriction = Descendants(window).OfType<ToggleSwitch>().Single(control =>
+                        control.Visible && control.Text == "적신호시 우회전 금지 설정");
+                    check(toggle.Parent is FlowLayoutPanel pair && restriction.Parent == pair &&
+                        pair.Parent is TableLayoutPanel header &&
                         header.GetControlFromPosition(0, 0) is Label hint &&
-                        hint.Right <= toggle.Left && toggle.Right <= header.ClientSize.Width,
-                        $"{width}px 창에서 비보호 좌회전 토글을 이동류 안내와 같은 줄에 표시");
+                        header.GetControlFromPosition(1, 0) == pair &&
+                        hint.Right <= pair.Left && toggle.Right <= restriction.Left &&
+                        Math.Abs(toggle.Top - restriction.Top) <= 2 &&
+                        restriction.Right <= pair.ClientSize.Width && pair.Right <= header.ClientSize.Width,
+                        $"{width}px 창에서 이동류 안내와 두 설정 토글이 한 줄에 들어감");
                     Save(window, folder, $"phase-pedestrian-styled-{width}");
                 }
                 window.Size = new Size(1024, 740);
