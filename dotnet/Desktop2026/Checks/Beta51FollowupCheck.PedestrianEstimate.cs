@@ -21,7 +21,8 @@ internal static partial class Beta51FollowupCheck
             [
                 new() { Direction = sb, CrosswalkMetres = 22, CrosswalkSignalized = true, OpposingLanes = 2,
                     Lanes = Lanes(left, left, left, right), Left = new(240), Right = new(530), Drawing = new(Channelized: true) },
-                new() { Direction = wb, Lanes = Lanes(through, through, through, right), Through = new(400), Right = new(120) },
+                new() { Direction = wb, Lanes = Lanes(through, through, through, right), Through = new(400), Right = new(120),
+                    RightTiming = new(0, 0) { NoPedestrianConflict = true } },
                 new() { Direction = eb, Lanes = Lanes(left, left, through, through), Left = new(100), Through = new(400) },
             ],
         };
@@ -43,8 +44,17 @@ internal static partial class Beta51FollowupCheck
             .Single(row => row.Any(cell => cell.Cell.Text == "도류화시설"));
         require(channelization.First(cell => cell.Column == 10).Cell.Text == "없음", "도면 전용 도류화는 분석지에서 없음");
         var folder = Subfolder(output, "pedestrian-estimate");
+        File.WriteAllLines(Path.Combine(folder, "protected-left-cells.csv"),
+            new[] { "section,row,column,value" }.Concat(tables.SelectMany((table, index) => table.Placed
+                .Where(cell => cell.Cell.IsNumber && table.Placed.Any(code => code.Row == cell.Row &&
+                    code.Column == 1 && code.Cell.Text == "LTOG"))
+                .Select(cell => FormattableString.Invariant($"{index},{cell.Row},{cell.Column},{cell.Cell.Value}")))));
         AnalysisSheetExport.Write(report, Path.Combine(folder, "synthetic-160.xlsx"));
         SignalFiles.WriteOfficial(Path.Combine(folder, "synthetic-160.khcs"), timed);
+        var exported = SignalFiles.Read(Path.Combine(folder, "synthetic-160.khcs")).Approaches.Single(a => a.Direction == sb);
+        require(exported.RightTiming is { PedestrianGreenStart: 60, PedestrianGreenDuration: 29 } &&
+            exported.RightTiming.Geometry is null && exported.Drawing?.Channelized != true,
+            "합성 3지 KHCS 교환 · 보행시간 60·29와 도면 전용 도류화 미포함");
 
         var four = SignalExamples.FourLegBlank();
         four = four with
