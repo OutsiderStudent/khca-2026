@@ -33,6 +33,7 @@ internal static partial class Beta51FollowupCheck
         Pick(SignalTurn.Left | SignalTurn.UTurn);
         require(grid.Columns.GetColumnCount(DataGridViewElementStates.Visible) == 4 && grid.Columns[0].Visible,
             "4지 SB · 차로를 좌·유턴으로 변경하면 유턴 열 즉시 표기");
+        await Task.Delay(160);
         Capture(workspace.Bounds, Path.Combine(output, "02-u-turn-lane.png"));
         Select(wb);
         require(!grid.Columns[0].Visible, "4지 WB · 유턴 열은 접근로별로 판정");
