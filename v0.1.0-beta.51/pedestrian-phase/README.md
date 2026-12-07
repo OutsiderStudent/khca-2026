@@ -1,6 +1,6 @@
 # 보행녹색과 진입 연장시간
 
-Windows Server 2025 바탕화면에서 직접 캡처했습니다. 1280×800, 96 DPI. [실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/47727820662)
+Windows Server 2025 바탕화면에서 직접 캡처했습니다. 1280×800, 96 DPI. [실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/47729156283)
 
 - [합성 입력 A에서 현시 지정 안내](01-inline-warning.png)
 - [분석 오류와 해당 현시로 이동](02-analysis-warning.png)
