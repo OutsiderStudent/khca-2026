@@ -89,7 +89,7 @@ internal static partial class RoundaboutScreenCheck
                 var strip = DesktopTheme.Descendants(page).OfType<LaneRoadStrip>().Single();
                 var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
 
-                void Capture(string state) => CaptureDesktop(workspace, folder, size, name, state, canCapture);
+                void Capture(string state, Form? expectedDialog = null) => CaptureDesktop(workspace, folder, size, name, state, canCapture, expectedDialog);
                 void ScrollTo(Control control, bool top = false)
                 {
                     Application.DoEvents();
@@ -399,7 +399,7 @@ internal static partial class RoundaboutScreenCheck
                             PressDialogKey(dialog, Keys.Tab);
                             require(cancel.Focused, "두 번째 Tab은 취소");
                             recommended.Focus();
-                            Capture("20-bypass-lane-confirmation");
+                            Capture("20-bypass-lane-confirmation", dialog);
                             if (size.Width == 1024 && canCapture)
                             {
                                 var minimum = new Size(workspace.MinimumSize.Width, workspace.MinimumSize.Height);
@@ -408,7 +408,7 @@ internal static partial class RoundaboutScreenCheck
                                 {
                                     workspace.Size = minimum;
                                     require(workspace.Bounds.Contains(dialog.Bounds), "최소 창에서 확인창이 프로그램 영역 안에 표시");
-                                    CaptureDesktop(workspace, folder, minimum, name, "20-bypass-lane-confirmation-minimum", true);
+                                    CaptureDesktop(workspace, folder, minimum, name, "20-bypass-lane-confirmation-minimum", true, dialog);
                                 }
                                 finally { workspace.Bounds = bounds; }
                             }
@@ -546,7 +546,7 @@ internal static partial class RoundaboutScreenCheck
         if (!found) throw new InvalidOperationException($"대화상자를 확인하지 못했습니다: {typeof(T).Name}");
     }
 
-    private static void CaptureDesktop(Form workspace, string folder, Size size, string name, string state, bool enabled)
+    private static void CaptureDesktop(Form workspace, string folder, Size size, string name, string state, bool enabled, Form? expectedDialog = null)
     {
         if (!enabled) return;
         for (var i = 0; i < 4; i++) { Application.DoEvents(); Thread.Sleep(24); }
@@ -557,6 +557,7 @@ internal static partial class RoundaboutScreenCheck
         Directory.CreateDirectory(destination);
         using var bitmap = new Bitmap(bounds.Width, bounds.Height);
         using var graphics = Graphics.FromImage(bitmap);
+        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, expectedDialog);
         graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
         bitmap.Save(Path.Combine(destination, state + ".png"), System.Drawing.Imaging.ImageFormat.Png);
     }

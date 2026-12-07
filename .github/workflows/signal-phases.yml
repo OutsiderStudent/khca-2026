@@ -47,6 +47,28 @@ jobs:
           "파일 $($files.Count)개, $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)) MB, 하위 폴더: $($folders -join ', ')"
           if ($files | Where-Object Extension -eq '.pdb') { throw '배포 폴더에 .pdb가 있습니다.' }
 
+      - name: 자동 보행녹색 추정 무예외 검사
+        shell: pwsh
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $out = Join-Path $PWD 'artifacts/auto-pedestrian'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--check-beta53-pedestrian', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(120000)) { $process.Kill(); throw '자동 보행녹색 검사 시간 초과' }
+          Get-Content (Join-Path $out 'log.txt'), (Join-Path $out 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 자동 보행녹색 검증 캡처와 로그
+        uses: actions/upload-artifact@v4
+        with:
+          name: auto-pedestrian
+          path: |
+            artifacts/auto-pedestrian/*.png
+            artifacts/auto-pedestrian/u-turn-column/*.png
+            artifacts/auto-pedestrian/right-turn-mode/*.png
+            artifacts/auto-pedestrian/right-turn-mode/comparison.csv
+            artifacts/auto-pedestrian/log.txt
+          if-no-files-found: error
+
       - name: 현시 입력 확인
         shell: pwsh
         run: |
@@ -56,12 +78,11 @@ jobs:
           $arguments = @('--check-signal-phases', "`"$out`"", "`"$(Join-Path $fixtures 'Cardinal/four-separate.khcs')`"", "`"$(Join-Path $fixtures 'FiveLeg/six.khcs')`"")
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           $finished = $process.WaitForExit(600000)
-          if (-not $finished) { $process.Kill(); "::error::현시 입력 확인이 10분 안에 끝나지 않았습니다." }
-          Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
-          if ($finished -and $process.ExitCode -ne 0) { "::error::현시 입력 확인 실패 $($process.ExitCode)"; exit 1 }
+          if (-not $finished) { $process.Kill(); throw '현시 입력 확인이 10분 안에 끝나지 않았습니다.' }
+          Get-Content (Join-Path $out 'log.txt'), (Join-Path $out 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { "::error::현시 입력 확인 실패 $($process.ExitCode)"; exit 1 }
 
       - name: 검증 로그와 화면 저장
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: signal-phases
@@ -76,11 +97,10 @@ jobs:
           $out = Join-Path $PWD 'artifacts/followups'
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--check-beta51-followups', "`"$out`"" -PassThru
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw '화면 확인 시간 초과' }
-          Get-Content (Join-Path $out 'log.txt')
+          Get-Content (Join-Path $out 'log.txt'), (Join-Path $out 'unhandled-exception.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 후속 확인 화면과 프레임
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: beta51-followups
@@ -92,23 +112,28 @@ jobs:
             artifacts/followups/*.txt
           if-no-files-found: ignore
 
-      - if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: beta51-flicker-signal
           path: artifacts/followups/result-panel-flicker/signal/*.jpg
           if-no-files-found: ignore
 
-      - if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: beta51-flicker-unsignalized
           path: artifacts/followups/result-panel-flicker/unsignalized/*.jpg
           if-no-files-found: ignore
 
-      - if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: beta51-flicker-roundabout
           path: artifacts/followups/result-panel-flicker/roundabout/*.jpg
+          if-no-files-found: ignore
+
+      - name: 화면 검증 실패 로그 저장
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signal-phases-failure
+          path: artifacts/**/*.txt
           if-no-files-found: ignore

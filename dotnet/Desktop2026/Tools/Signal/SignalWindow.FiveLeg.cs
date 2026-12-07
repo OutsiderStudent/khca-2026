@@ -43,6 +43,7 @@ internal sealed partial class SignalWindow
         refreshFiveTabs = null;
         selectFiveLeg = null;
         refreshFiveBoard = null;
+        fiveLegTabs = fiveTrafficTabs = null;
         foreach (var view in new[] { fiveLaneView, fivePhaseView, fiveTrafficView })
             while (view.Controls.Count > 0) view.Controls[0].Dispose();
         var geometry = input.FiveLegGeometry!;
@@ -161,9 +162,7 @@ internal sealed partial class SignalWindow
                 a.RightTiming is { NoPedestrianConflict: false } pedestrian ? F(pedestrian.PedestrianGreenDuration) : "",
                 a.GreenArrival is double arrival ? F(arrival) : "",
                 a.UpstreamSaturation is double upstream ? F(upstream) : "",
-                a.DedicatedRightSignal ? DedicatedRight : a.ProhibitRightOnRed ? NoRedRight :
-                    a.RightTiming?.NoPedestrianConflict == true || SignalCrosswalk.HasNoPedestrianSignal(a)
-                        ? RedRightWithoutCrosswalk : FiveRedRight,
+                LoadRightOperation(input, a, FiveRedRight),
                 a.KhcsRightSignalGreen is double rightGreen ? F(rightGreen) : "",
                 rightGeometry?.AuxiliaryMetres ?? a.KhcsExclusiveRightStorage?.AuxiliaryMetres ?? 0,
                 rightGeometry?.IslandMetres ?? a.KhcsExclusiveRightStorage?.IslandMetres ?? 0,
@@ -172,6 +171,7 @@ internal sealed partial class SignalWindow
                 rightGeometry?.AuxiliaryLaneMetres is null ? null : rightGeometry.AuxiliaryInitialQueue, leg.HasEntry, leg.HasExit,
                 a.CrosswalkMetres > 0 ? F(a.CrosswalkMetres) : "")];
             road.Tag = leg.Id;
+            LoadRightOperationOverride(road.Cells[FiveRightModeColumn], a);
             road.Cells[FiveCrosswalkColumn].Tag = a.CrosswalkSignalized;
             LoadSurveyedCrosswalk(road, a.SurveyedCrosswalkTiming, a.PedestrianPhasesUnassigned);
             fiveVolumes.Rows[fiveVolumes.Rows.Add(LegLabel(leg.Id), a.Left.Cars, a.Left.Heavy, a.Through.Cars, a.Through.Heavy,
@@ -324,7 +324,7 @@ internal sealed partial class SignalWindow
         fiveSketch.LaneAddRequested += direction => Guard(() => { if (LegAt(direction) is int id) AddFiveLane(id); });
         fiveSketch.LaneRemoveRequested += (direction, index) => Guard(() => { if (LegAt(direction) is int id) RemoveFiveLane(id, index); });
         fivePhaseSketch = new SignalPlanSketch(FiveSketchGeometry, FivePreview,
-            dedicatedRight: direction => LegAt(direction) is int id && LegRow(fiveRoads, id) is { } road && Cell(road, 11) == "우회전 전용신호",
+            dedicatedRight: direction => LegAt(direction) is int id && LegRow(fiveRoads, id) is { } road && UsesDedicatedRight(road, five: true),
             legClock: FiveSketchClock, branchPreview: FiveBranchPreview)
             { ShowGuidePaths = true, BranchGuidePaths = FiveBranchGuidePaths,
                 ConditionalRightPreview = direction => fivePhases.CurrentRow is { } phase && FiveRightHighlighted(phase, direction),
@@ -973,13 +973,10 @@ internal sealed partial class SignalWindow
             if (!analyzeBranches && (!branchLeft.IsEmpty() || !branchRight.IsEmpty()))
                 throw new InvalidDataException($"{LegLabel(leg.Id)}에서 분기별 분석을 선택하세요.");
             var rightMode = Cell(row, FiveRightModeColumn);
-            var dedicatedRight = rightMode == DedicatedRight;
+            var dedicatedRight = UsesDedicatedRight(row, five: true);
             var crosswalkSignalized = row.Cells[FiveCrosswalkColumn].Tag as bool?;
-            var noPedestrianConflict = rightMode == RedRightWithoutCrosswalk ||
-                (crosswalkSignalized == false && rightMode == FiveRedRight);
+            var noPedestrianConflict = !dedicatedRight && rightMode != NoRedRight && UsesNoPedestrianConflict(row, five: true);
             var crosswalk = Cell(row, FiveCrosswalkColumn).Length == 0 ? 0 : Value(row, FiveCrosswalkColumn);
-            if (noPedestrianConflict && (crosswalkSignalized == true || (crosswalkSignalized != false && crosswalk > 0)))
-                throw new InvalidDataException($"{LegLabel(leg.Id)}의 우회전 통행 방법과 보행신호 설정을 확인하세요.");
             var rightStorage = Cell(row, 13).Length == 0 ? 0 : Value(row, 13);
             var islandStorage = Cell(row, 14).Length == 0 ? 0 : Value(row, 14);
             var hasIsland = row.Cells[15].Value is true;
@@ -1012,7 +1009,7 @@ internal sealed partial class SignalWindow
                         : new(0, 0, rightGeometry?.StorageMetres ?? 0, rightGeometry) { NoPedestrianConflict = true } :
                     rightGeometry is null && Cell(row, 7).Length == 0 && Cell(row, 8).Length == 0 ? null :
                         new(Value(row, 7), Value(row, 8), rightGeometry?.StorageMetres ?? 0, rightGeometry),
-                ProhibitRightOnRed = rightMode == NoRedRight,
+                ProhibitRightOnRed = !dedicatedRight && rightMode == NoRedRight,
                 DedicatedRightSignal = dedicatedRight,
                 KhcsRightSignalGreen = dedicatedRight && Cell(row, 12).Length > 0 ? Value(row, 12) : null,
                 KhcsExclusiveRightStorage = rightGeometry is null && (rightStorage != 0 || islandStorage != 0 || hasIsland)

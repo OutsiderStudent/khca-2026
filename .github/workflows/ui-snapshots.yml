@@ -39,12 +39,20 @@ jobs:
           $out = Join-Path $PWD 'artifacts/snapshots'
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$out`"" -PassThru
           $finished = $process.WaitForExit(600000)
-          if (-not $finished) { $process.Kill(); "::error::화면 캡처가 10분 안에 끝나지 않았습니다. 찍힌 화면까지 올립니다." }
+          if (-not $finished) { $process.Kill(); throw '화면 캡처가 10분 안에 끝나지 않았습니다.' }
           Get-ChildItem $out | Measure-Object | ForEach-Object { "캡처 파일 $($_.Count)개" }
-          Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
+          Get-Content (Join-Path $out 'log.txt'), (Join-Path $out 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 검증 실패 로그 저장
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-snapshots-failure
+          path: artifacts/snapshots/*.txt
+          if-no-files-found: ignore
 
       - name: 검증 로그와 화면 저장
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ui-snapshots

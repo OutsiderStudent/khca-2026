@@ -21,14 +21,12 @@ internal static class SignalPhaseCheck
             log.WriteLine($"{(ok ? "통과" : "실패")}: {what}");
             if (!ok) failures++;
         }
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         // Program message windows answer at once (a Windows message box is closed by AppMessageAutoClose).
         AppMessage.Automatic = (text, buttons) =>
         {
             log.WriteLine("메시지 닫음");
             return buttons == MessageBoxButtons.OK ? DialogResult.OK : buttons == MessageBoxButtons.YesNo ? DialogResult.No : DialogResult.Cancel;
         };
-        Application.ThreadException += (_, e) => { failures++; log.WriteLine($"예외: {e.Exception}"); };
         try
         {
             var windows = new AnalysisWindows();
@@ -2344,7 +2342,12 @@ internal static class SignalPhaseCheck
 
             var handbookMenu = (ToolStripDropDownItem)workspace.SnapshotCommand("편람 예제")!;
             check(handbookMenu.DropDownItems.Count == 4, "신호교차로 편람 예제 메뉴 4종");
-            foreach (ToolStripItem entry in handbookMenu.DropDownItems)
+            (string Example, string[] UTurnVisible)[] expectedHandbookUTurn =
+            [
+                ("예제 1", []), ("예제 2", []), ("예제 3 기존안", []), ("예제 3 개선안", []),
+            ];
+            check(handbookMenu.DropDownItems.Count == expectedHandbookUTurn.Length, "편람 유턴 열 기대값과 예제 수 일치");
+            foreach (var (entry, expectations) in handbookMenu.DropDownItems.Cast<ToolStripItem>().Zip(expectedHandbookUTurn))
             {
                 notice = "";
                 entry.PerformClick();
@@ -2375,16 +2378,21 @@ internal static class SignalPhaseCheck
                 Pump();
                 var trafficTabs = (TabControl)typeof(SignalWindow).GetField("trafficDirections", Private)!.GetValue(signal)!;
                 var trafficEditor = (TableLayoutPanel)typeof(SignalWindow).GetField("trafficEditor", Private)!.GetValue(signal)!;
-                var noLegacyTraffic = true;
+                string[] expectedApproaches = ["SB", "WB", "NB", "EB"];
+                check(trafficTabs.TabPages.Cast<TabPage>().Select(approach => approach.Text).ToHashSet().SetEquals(expectedApproaches),
+                    $"{expectations.Example} · 기대 접근로 SB·WB·NB·EB");
                 foreach (TabPage approach in trafficTabs.TabPages)
                 {
                     trafficTabs.SelectedTab = approach;
                     Pump();
-                    noLegacyTraffic &= vehicles.Columns[0].Visible && !Descendants(trafficEditor).OfType<ReferenceField>()
-                        .Any(field => field.Visible && (field.FullLabel.StartsWith("유턴", StringComparison.Ordinal) ||
-                            field.FullLabel == "우회전 전용신호 녹색 (초)"));
+                    var expected = expectations.UTurnVisible.Contains(approach.Text);
+                    check(vehicles.Columns[0].Visible == expected,
+                        $"{expectations.Example} · {approach.Text} 유턴 열 {(expected ? "표시" : "숨김")}");
+                    check(!Descendants(trafficEditor).OfType<ReferenceField>()
+                        .Any(field => field.Visible && ((!expected && field.FullLabel.StartsWith("유턴", StringComparison.Ordinal)) ||
+                            field.FullLabel == "우회전 전용신호 녹색 (초)")),
+                        $"{expectations.Example} · {approach.Text} 적용 조건 없는 운영 항목 숨김");
                 }
-                check(noLegacyTraffic, $"{entry.Text} · 전체 교통량 탭에서 없는 운영 항목 숨김");
             }
 
             var exampleFile = Path.Combine(folder, "workspace-example3-improved.khcm26");
@@ -2604,6 +2612,7 @@ internal static class SignalPhaseCheck
     {
         form.Refresh();
         var bounds = form.Bounds;
+        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, form);
         if (!Screen.FromControl(form).Bounds.Contains(bounds))
         {
             Save(form, folder, name);

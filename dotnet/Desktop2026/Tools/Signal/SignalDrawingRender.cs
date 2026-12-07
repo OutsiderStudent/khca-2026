@@ -26,8 +26,6 @@ internal static class SignalDrawingRender
         Directory.CreateDirectory(folder);
         using var log = TextWriter.Synchronized(new StreamWriter(Path.Combine(folder, "log.txt")) { AutoFlush = true });
         var failures = 0;
-        Application.ThreadException += (_, e) => { failures++; log.WriteLine($"예외: {e.Exception}"); };
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         using var dialogs = DismissDialogs(log);
         AppMessage.Automatic = (text, buttons) =>
         {

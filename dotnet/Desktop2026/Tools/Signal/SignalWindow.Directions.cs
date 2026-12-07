@@ -145,6 +145,10 @@ internal sealed partial class SignalWindow
                 volumeMatrix[e.ColumnIndex, e.RowIndex].ReadOnly) return;
             VolumeCell(direction, e.RowIndex, e.ColumnIndex).Value = volumeMatrix[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
         };
+        volumeMatrix.CellEndEdit += (_, e) =>
+        {
+            if (e.ColumnIndex == 0 && IsHandleCreated) BeginInvoke(ShowTrafficDirection);
+        };
         trafficEditor.Controls.Add(new RoundedGroupBox
         {
             Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { volumeMatrix },
@@ -156,7 +160,12 @@ internal sealed partial class SignalWindow
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
         var operation = FieldFlow();
         Bind(operation, "좌회전 운영", d => traffic[LeftModeColumn, (int)d], lanePage: false);
-        Bind(operation, "우회전 운영", d => rightTraffic[RightModeColumn, (int)d], lanePage: false);
+        Bind(operation, RightOperationField, d => rightTraffic[RightModeColumn, (int)d], lanePage: false);
+        operation.SetFlowBreak(operation.Controls[^1], true);
+        var summary = cardinalRightOperationSummary = Note("");
+        summary.AccessibleName = RightOperationSummary;
+        operation.Controls.Add(summary);
+        operation.SetFlowBreak(summary, true);
         Bind(operation, "우회전 보행녹색 시작 (초)", d => rightTraffic[3, (int)d], lanePage: false);
         Bind(operation, "우회전 보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: false);
         Bind(operation, RightSignalGreenLabel, d => rightTraffic[KhcsRightGreenColumn, (int)d], lanePage: false);
@@ -183,7 +192,7 @@ internal sealed partial class SignalWindow
     {
         if (LaneTabDirection is not { } direction || !lanes.EndEdit()) return;
         var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ToArray();
-        if (rows.Length == 0) return;
+        if (rows.Length == 0 || !ConfirmLastUTurnLaneChange(rows[^1], SignalTurn.None)) return;
         // A zero-lane approach remains available for editing, as it is in a new analysis.
         if (rows.Length == 1) emptyLegs.Add(direction);
         lanes.Rows.Remove(rows[^1]);
@@ -333,7 +342,7 @@ internal sealed partial class SignalWindow
     {
         var sample = cell(SignalDirection.Northbound);
         Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() :
-            label == "우회전 운영" ? new RightOperationCombo(RedRight) { DropDownStyle = ComboBoxStyle.DropDownList } :
+            label == RightOperationField ? new RightOperationCombo() :
             toggle ? new ToggleSwitch { Text = "사용", AutoSize = true } :
             sample is DataGridViewComboBoxCell ? new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList } : new TextBox();
         var host = new ReferenceField(label, editor, boundFields.Count)
@@ -349,8 +358,12 @@ internal sealed partial class SignalWindow
             var direction = lanePage ? LaneTabDirection : TrafficTabDirection;
             if (syncingDirections || direction is not { } current) return;
             var target = cell(current);
-            if (target.ReadOnly ||
-                editor is RightOperationCombo right && right.RejectUnavailableSelection(target.Value?.ToString() ?? "")) return;
+            if (target.ReadOnly) return;
+            if (editor is RightOperationCombo right)
+            {
+                SetRightOperation(target, right.Operation(RedRight));
+                return;
+            }
             var value = editor switch
             {
                 ToggleSwitch check => check.Checked ? Channelized : NotChannelized,
@@ -366,7 +379,8 @@ internal sealed partial class SignalWindow
             }
             if (mirror?.Invoke(current) is { ReadOnly: false } copy && (copy.Value?.ToString() ?? "") != value) copy.Value = value;
         }
-        if (editor is ComboBox choice) choice.SelectedIndexChanged += (_, _) => Store();
+        if (editor is RightOperationCombo mode) mode.SelectionChangeCommitted += (_, _) => Store();
+        else if (editor is ComboBox choice) choice.SelectedIndexChanged += (_, _) => Store();
         else if (editor is ToggleSwitch check) check.CheckedChanged += (_, _) => Store();
         else editor.TextChanged += (_, _) => Store();
         boundFields.Add(field);
@@ -459,13 +473,20 @@ internal sealed partial class SignalWindow
         if (rebuildingDirectionTabs || fiveLegTemplate is not null) return;
         if (trafficDirections.SelectedTab is null && trafficDirections.TabCount > 0) trafficDirections.SelectedIndex = 0;
         if (TrafficTabDirection is not { } direction) return;
+        var hasUTurnLane = HasUTurnLane(direction);
+        var showUTurn = hasUTurnLane || UTurnVolumeRestriction(direction).Description is not null;
+        // A correction to the last invalid value can arrive while the grid finishes its own edit.
+        if (!showUTurn && volumeMatrix.CurrentCell?.ColumnIndex == 0 && volumeMatrix.IsCurrentCellInEditMode) return;
         syncingDirections = true;
         try
         {
+            if (!showUTurn && volumeMatrix.CurrentCell?.ColumnIndex == 0) volumeMatrix.CurrentCell = null;
+            volumeMatrix.Columns[0].Visible = showUTurn;
             var available = Geometry().Keys.ToHashSet();
             for (var movement = 0; movement < MovementColumns.Length; movement++)
             {
-                var restricted = CardinalVolumeRestriction(direction, movement, available);
+                var restricted = movement == 0 && !hasUTurnLane ? MissingUTurnVolumes :
+                    CardinalVolumeRestriction(direction, movement, available);
                 volumeMatrix.Columns[movement].HeaderCell.ToolTipText = restricted ?? "";
                 for (var vehicle = 0; vehicle < VehicleRows.Length; vehicle++)
                 {
@@ -479,7 +500,7 @@ internal sealed partial class SignalWindow
         RefreshBoundFields(direction, lanePage: false);
     }
 
-    private Label? cardinalPedestrianSource, fivePedestrianSource;
+    private Label? cardinalPedestrianSource, fivePedestrianSource, cardinalRightOperationSummary, fiveRightOperationSummary;
 
     private void RefreshBoundFields(SignalDirection direction, bool lanePage)
     {
@@ -487,7 +508,15 @@ internal sealed partial class SignalWindow
         try
         {
             var crossing = rightTraffic[CrosswalkColumn, (int)direction];
-            var mode = Cell(crossing.OwningRow!, RightModeColumn);
+            var road = crossing.OwningRow!;
+            var dedicated = UsesDedicatedRight(road, five: false);
+            var noPedestrianConflict = UsesNoPedestrianConflict(road, five: false);
+            if (!lanePage && cardinalRightOperationSummary is { } summary)
+            {
+                summary.Text = DescribeRightOperation(road, five: false);
+                summary.Visible = road.Visible;
+            }
+            var hasUTurnLane = HasUTurnLane(direction);
             if (!lanePage) ShowPedestrianTimingSource(cardinalPedestrianSource, crossing.OwningRow!, false);
             if (lanePage && cardinalCrosswalkSwitch is { } hasCrosswalk)
                 RefreshCrosswalk(hasCrosswalk, crossing);
@@ -496,10 +525,10 @@ internal sealed partial class SignalWindow
                 var cell = field.Cell(direction);
                 var shown = field.Always || cell.OwningColumn?.Visible != false && cell.OwningRow?.Visible != false;
                 if (field.Label.StartsWith("우회전 보행녹색", StringComparison.Ordinal))
-                    shown &= crossing.Tag is not false && mode is not (RedRightWithoutCrosswalk or DedicatedRight);
+                    shown &= !dedicated && !noPedestrianConflict;
                 if (field.Label.StartsWith("유턴 보행녹색", StringComparison.Ordinal))
                     shown &= crossing.Tag is not false;
-                if (field.Label == RightSignalGreenLabel) shown &= mode == DedicatedRight;
+                if (field.Label == RightSignalGreenLabel) shown &= dedicated;
                 if (lanePage && cell.OwningRow?.DataGridView == rightTraffic)
                 {
                     if (cell.ColumnIndex == RightAuxiliaryWidthColumn) shown &= !cell.ReadOnly;
@@ -507,8 +536,11 @@ internal sealed partial class SignalWindow
                         shown &= !cell.ReadOnly && (ChannelizedForSketch(direction) || Cell(cell.OwningRow, RightIslandColumn).Length > 0);
                     if (cell.ColumnIndex == RightAuxiliaryQueueColumn) shown &= ShowDetailedQueues && !cell.ReadOnly;
                 }
-                if (cell.OwningRow?.DataGridView == uTurnTraffic && cell.ColumnIndex is 4 or 5 or UTurnZoneColumn or UTurnAuxColumn)
-                    shown &= !cell.ReadOnly;
+                if (cell.OwningRow?.DataGridView == uTurnTraffic)
+                {
+                    shown &= hasUTurnLane;
+                    if (cell.ColumnIndex is 4 or 5 or UTurnZoneColumn or UTurnAuxColumn) shown &= !cell.ReadOnly;
+                }
                 field.Host.Visible = shown;
                 field.Editor.Enabled = !cell.ReadOnly && CanEditSignalField(field.Label, RightLength(direction, CrosswalkColumn));
                 var value = cell.Value?.ToString() ?? "";
@@ -516,10 +548,9 @@ internal sealed partial class SignalWindow
                 if (field.Editor is ToggleSwitch check) check.Checked = value == Channelized;
                 else if (field.Editor is OpposingLanesEditor opposing)
                     opposing.ShowValue(value, sketch.OppositeExitLaneCount(direction, includeOverride: false), 2);
+                else if (field.Editor is RightOperationCombo right) right.ShowOperation(value);
                 else if (field.Editor is ComboBox combo && cell is DataGridViewComboBoxCell choices)
                 {
-                    if (combo is RightOperationCombo right)
-                        right.NoPedestrianSignal = NoPedestrianSignal(crossing, Cell(crossing.OwningRow!, 4));
                     var items = choices.Items.Cast<object>().Select(item => item.ToString() ?? "").ToArray();
                     if (!combo.Items.Cast<object>().Select(item => item.ToString() ?? "").SequenceEqual(items))
                     {

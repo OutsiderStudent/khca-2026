@@ -39,8 +39,9 @@ internal static partial class Beta51FollowupCheck
             {
                 showDirection.Invoke(signal, [origin]);
                 await Task.Yield();
-                for (var movement = 0; movement < grid.ColumnCount; movement++)
+                foreach (var column in grid.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible))
                 {
+                    var movement = column.Index;
                     var blocked = Enumerable.Range(0, 3).All(row => grid[movement, row].ReadOnly && Equals(grid[movement, row].Value, "—"));
                     csv.Add($"signal,3,{SignalDrawingMap.DirectionLabel(missing)},{SignalDrawingMap.DirectionLabel(origin)},{movement},{blocked}");
                     check(blocked == (movement == expected), $"3지 {missing} 없음 · {origin} 이동 {movement} · 차종 3종");
@@ -53,8 +54,8 @@ internal static partial class Beta51FollowupCheck
         grid.Focus();
         grid.CurrentCell = grid[2, 0];
         Call(grid, "ProcessDataGridViewKey", new KeyEventArgs(Keys.Tab));
-        check(grid.CurrentCell?.RowIndex == 1 && grid.CurrentCell.ColumnIndex == 0,
-            "없는 EB 우회전 칸을 건너뛰고 다음 행 유턴으로 이동");
+        check(grid.CurrentCell?.RowIndex == 1 && grid.CurrentCell.ColumnIndex == 1,
+            "없는 EB 우회전 칸과 숨겨진 유턴 열을 건너뛰고 다음 행 좌회전으로 이동");
         grid.CurrentCell = grid[3, 0];
         Clipboard.SetText("29");
         Call(grid, "ProcessDataGridViewKey", new KeyEventArgs(Keys.Control | Keys.V));
@@ -93,7 +94,7 @@ internal static partial class Beta51FollowupCheck
             {
                 if (Form.ActiveForm is not AppMessage.MessageDialog dialog) return;
                 timer.Stop();
-                Capture(workspace.Bounds, Path.Combine(evidence, "02-confirm-delete.png"));
+                Capture(workspace.Bounds, Path.Combine(evidence, "02-confirm-delete.png"), dialog);
                 ((Button)dialog.AcceptButton!).PerformClick();
             };
             try { timer.Start(); Call(signal, "RemoveApproach", SignalDirection.Northbound); }
@@ -136,7 +137,7 @@ internal static partial class Beta51FollowupCheck
             {
                 if (Form.ActiveForm is not AppMessage.MessageDialog dialog) return;
                 timer.Stop();
-                Capture(workspace.Bounds, Path.Combine(evidence, "03-file-open-error.png"));
+                Capture(workspace.Bounds, Path.Combine(evidence, "03-file-open-error.png"), dialog);
                 ((Button)dialog.AcceptButton!).PerformClick();
             };
             try { timer.Start(); signal.Open(project); }

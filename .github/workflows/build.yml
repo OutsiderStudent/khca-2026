@@ -156,15 +156,22 @@ jobs:
             if (Test-Path $log) { Get-Content $log }
             throw '회전교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
           }
-          Get-Content (Join-Path $out 'log.txt')
+          Get-Content (Join-Path $out 'log.txt'), (Join-Path $out 'unhandled-exception.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 회전교차로 검증 로그와 화면
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: roundabout-screen
           path: artifacts/roundabout-screen
+          if-no-files-found: ignore
+
+      - name: 회전교차로 화면 검증 실패 로그
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roundabout-screen-failure
+          path: artifacts/roundabout-screen/*.txt
           if-no-files-found: ignore
 
       - name: 회전교차로 노면표시 실측
