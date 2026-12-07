@@ -1,0 +1,5 @@
+case,beta53_seconds,candidate_seconds,los,rtor_rtog_match,khcs_match
+01-signal-crosswalk,31.35612055,31.35612055,C,true,true
+02-no-crosswalk,31.22282906,31.22282906,C,true,true
+03-no-right-on-red,42.94122280,42.94122280,C,true,true
+04-dedicated,42.94122280,42.94122280,C,true,true
