@@ -26,8 +26,27 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  desktop:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/build.yml
+  signal-phases:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/signal-phases.yml
+  signal-drawings:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/signal-drawings.yml
+  ui-snapshots:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/ui-snapshots.yml
+
   package:
-    if: github.event_name != 'workflow_dispatch' || !inputs.previous_version
+    needs: [desktop, signal-phases, signal-drawings, ui-snapshots]
+    if: >-
+      !cancelled() &&
+      (github.event_name == 'workflow_dispatch' && !inputs.previous_version ||
+       github.ref_type == 'tag' && needs.desktop.result == 'success' &&
+       needs.signal-phases.result == 'success' && needs.signal-drawings.result == 'success' &&
+       needs.ui-snapshots.result == 'success')
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:

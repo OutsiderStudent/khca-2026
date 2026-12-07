@@ -7,6 +7,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -16,11 +17,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  verification-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Linux 수치·파일 왕복 검증
+        run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Windows 화면 검사 범위
+        id: scope
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $paths = @()
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $paths = @(git diff --name-only "$env:BASE_SHA" HEAD)
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $all = $env:GITHUB_EVENT_NAME -ne 'pull_request' -or
+            @($paths -match '^docs/release-notes/|^\.github/workflows/build\.yml$|^scripts/set-check-desktop\.ps1$').Count -ne 0
+          $shared = $all -or @($paths -match '^dotnet/Desktop2026/(Shared|App)/').Count -ne 0
+          $roundabout = $shared -or @($paths -match '^dotnet/(Desktop2026/Tools|Edition2026)/Roundabout/|^dotnet/Desktop2026/Checks/(Roundabout|LaneMeasure)|^dotnet/Verification2026/Fixtures/Roundabout/').Count -ne 0
+          $unsignalized = $shared -or @($paths -match '^dotnet/(Desktop2026/Tools|Edition2026)/Unsignalized/|^dotnet/Desktop2026/Checks/Unsignalized|^dotnet/Verification2026/Fixtures/Unsignalized/').Count -ne 0
+          $toolbar = $shared -or @($paths -match '^dotnet/Desktop2026/Tools/|^dotnet/Desktop2026/Checks/UiSnapshot\.cs$').Count -ne 0
+          $cards = $roundabout -or $unsignalized -or @($paths -match '^dotnet/Desktop2026/Tools/Signal/|^dotnet/Desktop2026/Checks/MarkingCard').Count -ne 0
+          @{ all = $all; roundabout = $roundabout; unsignalized = $unsignalized; toolbar = $toolbar; cards = $cards }.GetEnumerator() |
+            ForEach-Object { "$($_.Key)=$($_.Value.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT }
+
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -123,6 +159,7 @@ jobs:
           }
 
       - name: 비신호교차로 화면 검증
+        if: steps.scope.outputs.unsignalized == 'true'
         shell: pwsh
         run: |
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
@@ -136,7 +173,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 비신호교차로 검증 로그와 화면
-        if: always()
+        if: always() && steps.scope.outputs.unsignalized == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: unsignalized-screen
@@ -144,6 +181,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: 회전교차로 화면 검증
+        if: steps.scope.outputs.roundabout == 'true'
         shell: pwsh
         run: |
           ./scripts/set-check-desktop.ps1
@@ -160,6 +198,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 회전교차로 검증 로그와 화면
+        if: steps.scope.outputs.roundabout == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: roundabout-screen
@@ -167,7 +206,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: 회전교차로 화면 검증 실패 로그
-        if: failure()
+        if: failure() && steps.scope.outputs.roundabout == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: roundabout-screen-failure
@@ -175,6 +214,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: 회전교차로 노면표시 실측
+        if: steps.scope.outputs.roundabout == 'true'
         shell: pwsh
         run: |
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
@@ -188,7 +228,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 회전교차로 노면표시 실측 자료
-        if: always()
+        if: always() && steps.scope.outputs.roundabout == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: roundabout-lane-measurements
@@ -198,10 +238,12 @@ jobs:
             artifacts/roundabout-lane-measurements/*.txt
           if-no-files-found: ignore
 
-      - name: 수치·파일 왕복 검증
+      - name: Windows 수치·파일 왕복 검증
+        if: steps.scope.outputs.all == 'true'
         run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
 
       - name: 툴바 넘침 검증과 Windows 직접 캡처
+        if: steps.scope.outputs.toolbar == 'true'
         shell: pwsh
         run: |
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
@@ -215,7 +257,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 툴바 넘침 검증 로그와 화면
-        if: always()
+        if: always() && steps.scope.outputs.toolbar == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: toolbar-overflow
@@ -223,6 +265,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: beta.48 차로 카드와 선택창 픽셀 비교
+        if: steps.scope.outputs.cards == 'true'
         shell: pwsh
         run: |
           $reference = Join-Path $env:RUNNER_TEMP 'khca-beta48-cards'
@@ -273,7 +316,7 @@ jobs:
           }
 
       - name: 차로 카드와 선택창 비교 자료
-        if: always()
+        if: always() && steps.scope.outputs.cards == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: marking-card-comparison
