@@ -142,13 +142,16 @@ internal static partial class Beta51FollowupCheck
             try { timer.Start(); signal.Open(project); }
             finally { AppMessage.Automatic = before; }
         }
-        for (var row = 0; row < 3; row++) grid[3, row].Value = "0";
+        tabs.SelectedTab = trafficPage;
+        showDirection.Invoke(signal, [SignalDirection.Eastbound]);
+        for (var row = 0; row < 3; row++) Correct(3, row);
         showDirection.Invoke(signal, [SignalDirection.Westbound]);
-        grid[1, 0].Value = "0";
-        grid[1, 1].Value = "0";
-        check(Call(signal, "MissingVolumeMessage") is null && SignalFiles.Read(project).Approaches
-            .Single(approach => approach.Direction == SignalDirection.Eastbound).Right.Total == 58,
-            "직접 0으로 고치면 오류 해제. 저장 전 원본 파일의 58대/시 유지");
+        Correct(1, 0);
+        Correct(1, 1);
+        var remaining = (string?)Call(signal, "MissingVolumeMessage");
+        var original = SignalFiles.Read(project).Approaches.Single(approach => approach.Direction == SignalDirection.Eastbound).Right.Total;
+        check(remaining is null && original == 58,
+            $"직접 0으로 고치면 오류 해제. 원본 파일 {original:0.##}대/시 · 남은 오류 {remaining ?? "없음"}");
 
         showDirection.Invoke(signal, [SignalDirection.Eastbound]);
         grid[1, 0].Value = "29";
@@ -205,5 +208,14 @@ internal static partial class Beta51FollowupCheck
         check(roundTraffic.Columns.Cast<DataGridViewColumn>().Select(column => ((int, bool))column.Tag!)
             .Where(key => !key.Item2).Select(key => key.Item1).SequenceEqual([0, 1, 2]), "회전교차로 기존 3개 진출로 행렬 확인");
         File.WriteAllLines(Path.Combine(evidence, "movement-availability.csv"), csv);
+
+        void Correct(int movement, int vehicle)
+        {
+            grid.CurrentCell = grid[movement, vehicle];
+            check(grid.BeginEdit(true) && grid.EditingControl is TextBox,
+                $"오류 칸 {movement}/{vehicle}의 기존 값 0 수정 가능");
+            ((TextBox)grid.EditingControl!).Text = "0";
+            check(grid.EndEdit(), $"오류 칸 {movement}/{vehicle} 0 입력 적용");
+        }
     }
 }
