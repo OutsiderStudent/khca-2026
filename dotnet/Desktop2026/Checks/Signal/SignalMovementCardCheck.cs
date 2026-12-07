@@ -43,14 +43,23 @@ internal static class SignalMovementCardCheck
                             .Single(table => table.Visible && (table.AccessibleName == "진입 → 진출 이동 허용" ||
                                 table.ColumnCount == legs + 1 && table.RowCount == legs + 1));
                         var target = (Control?)card ?? matrix.Parent!;
+                        // Move focus off the phase time editors before scrolling; their focus restoration
+                        // can otherwise scroll the active card back into view in a short window.
+                        tabs.Focus();
+                        await Task.Delay(120);
+                        var scrollers = new List<ScrollableControl>();
                         for (var ancestor = target.Parent; ancestor is not null; ancestor = ancestor.Parent)
+                            if (ancestor is ScrollableControl { AutoScroll: true } view) scrollers.Add(view);
+                        foreach (var view in scrollers)
                         {
-                            if (ancestor is not ScrollableControl { AutoScroll: true, VerticalScroll.Visible: true } view) continue;
                             var top = view.PointToClient(target.PointToScreen(Point.Empty)).Y;
-                            view.AutoScrollPosition = new Point(-view.AutoScrollPosition.X, Math.Max(0, top - view.AutoScrollPosition.Y - 3));
-                            break;
+                            var requested = Math.Max(0, top - view.AutoScrollPosition.Y - 3);
+                            if (legs == 6) requested += 8;
+                            view.AutoScrollPosition = new Point(-view.AutoScrollPosition.X, requested);
+                            log.WriteLine($"프레임 · {legs}지 {size.Width}px · {view.GetType().Name} " +
+                                $"높이 {view.ClientSize.Height}/{view.DisplayRectangle.Height} · 이동 {requested}/{-view.AutoScrollPosition.Y}");
                         }
-                        await Task.Delay(150);
+                        await Task.Delay(100);
                         Require(workspace.Size == size && workspace.DeviceDpi == 96, "Windows 크기와 DPI");
                         var bounds = workspace.Bounds;
                         ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds);
