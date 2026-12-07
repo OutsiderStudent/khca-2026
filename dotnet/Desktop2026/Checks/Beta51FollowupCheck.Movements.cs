@@ -147,7 +147,7 @@ internal static partial class Beta51FollowupCheck
         for (var row = 0; row < 3; row++) Correct(3, row);
         showDirection.Invoke(signal, [SignalDirection.Westbound]);
         Correct(1, 0);
-        Correct(1, 1);
+        Correct(1, 2);
         var remaining = (string?)Call(signal, "MissingVolumeMessage");
         var original = SignalFiles.Read(project).Approaches.Single(approach => approach.Direction == SignalDirection.Eastbound).Right.Total;
         check(remaining is null && original == 58,
