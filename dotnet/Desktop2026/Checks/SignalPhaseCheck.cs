@@ -2153,8 +2153,8 @@ internal static class SignalPhaseCheck
             var channelizedField = ReferenceField.Of(channelized);
             var lengthField = ReferenceField.Of(auxiliaryLength);
             var islandField = ReferenceField.Of(islandLength);
-            var widthField = ReferenceField.Of(LaneField("우회전 부가차로 폭 (m)"));
-            var queueField = ReferenceField.Of(auxiliaryQueue);
+            var auxiliaryWidthField = ReferenceField.Of(LaneField("우회전 부가차로 폭 (m)"));
+            var auxiliaryQueueField = ReferenceField.Of(auxiliaryQueue);
             var roadNameField = ReferenceField.Of(LaneField("접근로 도로명"));
             var gradeField = ReferenceField.Of(LaneField("접근 경사 (%)"));
             var radiusField = ReferenceField.Of(LaneField("대향진출로 곡선반경 (m)"));
@@ -2163,9 +2163,9 @@ internal static class SignalPhaseCheck
             var shotFolder = Path.Combine(folder, "geometry-card");
             Directory.CreateDirectory(shotFolder);
             workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
-            foreach (var (width, height) in new[] { (1024, 720), (1280, 800) })
+            foreach (var (width, captureHeight) in new[] { (1024, 720), (1280, 800) })
             {
-                workspace.Size = new Size(width, height);
+                workspace.Size = new Size(width, captureHeight);
                 foreach (var (name, channel, metres) in new[]
                     { ("off", false, "0"), ("channelized", true, "0"), ("auxiliary-60m", false, "60"), ("both", true, "60") })
                 {
@@ -2179,16 +2179,16 @@ internal static class SignalPhaseCheck
                         channelizedField.PointToScreen(Point.Empty).X == roadNameField.PointToScreen(Point.Empty).X &&
                         channelizedField.Height == roadNameField.Height && lengthField.Height == radiusField.Height &&
                         (!paired || lengthField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X),
-                        $"{width}×{height} {name}: 도류화와 부가차로 길이를 기존 입력 열에 정렬");
+                        $"{width}×{captureHeight} {name}: 도류화와 부가차로 길이를 기존 입력 열에 정렬");
                     var hasAuxiliary = metres == "60";
-                    check(islandField.Visible == channel && widthField.Visible == hasAuxiliary && queueField.Visible == hasAuxiliary,
-                        $"{width}×{height} {name}: 도류화·부가차로 조건부 입력 표시");
-                    var visibleFields = new[] { islandField, widthField, queueField }.Where(field => field.Visible).ToArray();
+                    check(islandField.Visible == channel && auxiliaryWidthField.Visible == hasAuxiliary && auxiliaryQueueField.Visible == hasAuxiliary,
+                        $"{width}×{captureHeight} {name}: 도류화·부가차로 조건부 입력 표시");
+                    var visibleFields = new[] { islandField, auxiliaryWidthField, auxiliaryQueueField }.Where(field => field.Visible).ToArray();
                     check(visibleFields.Length < 2 || GeometryFieldsAligned(visibleFields[0].EditorControl, visibleFields[1].EditorControl, paired),
-                        $"{width}×{height} {name}: 표시된 조건부 입력을 두 칸씩 정렬");
-                    if (!Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds) || workspace.Size != new Size(width, height))
-                        throw new InvalidOperationException($"직접 캡처에 필요한 Windows 화면 크기: {width}×{height}");
-                    SaveVisibleForm(workspace, shotFolder, $"{width}x{height}-{name}");
+                        $"{width}×{captureHeight} {name}: 표시된 조건부 입력을 두 칸씩 정렬");
+                    if (!Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds) || workspace.Size != new Size(width, captureHeight))
+                        throw new InvalidOperationException($"직접 캡처에 필요한 Windows 화면 크기: {width}×{captureHeight}");
+                    SaveVisibleForm(workspace, shotFolder, $"{width}x{captureHeight}-{name}");
                 }
             }
             queueOption.Checked = false;
