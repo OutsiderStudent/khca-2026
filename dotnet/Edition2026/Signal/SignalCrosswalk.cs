@@ -14,32 +14,62 @@ public static class SignalCrosswalk
     public static double Duration(double crosswalkMetres, double? walkingSpeed) =>
         EntryTime + crosswalkMetres / (walkingSpeed is > 0 ? walkingSpeed.Value : DefaultWalkingSpeed);
 
+    public static bool HasNoPedestrianSignal(SignalApproach approach) => approach.CrosswalkSignalized == false ||
+        (approach.CrosswalkSignalized is null && approach.CrosswalkMetres == 0 &&
+            approach.RightTiming?.PedestrianGreenDuration is null or 0 && approach.SurveyedCrosswalkTiming is null);
+
+    internal static int ReferenceGreenPhase(IReadOnlyList<SignalStage> stages, SignalDirection direction,
+        Func<SignalStage, bool> protectedMovement, out Func<SignalStage, bool> moving, bool usesThrough = true)
+    {
+        var lastThrough = usesThrough ? Enumerable.Range(0, stages.Count)
+            .LastOrDefault(i => stages[i].For(direction).HasFlag(SignalTurn.Through), -1) : -1;
+        if (lastThrough >= 0)
+        {
+            moving = stage => stage.For(direction).HasFlag(SignalTurn.Through);
+            return lastThrough;
+        }
+        moving = protectedMovement;
+        return Enumerable.Range(0, stages.Count).LastOrDefault(i => protectedMovement(stages[i]), -1);
+    }
+
+    private static bool HasTurn(SignalStage stage, SignalDirection direction, bool protectedLeft) =>
+        (stage.For(direction) & (SignalTurn.Right | SignalTurn.UTurn |
+            (protectedLeft ? SignalTurn.Left : SignalTurn.None))) != SignalTurn.None;
+
+    private static bool UsesThrough(SignalApproach approach) =>
+        approach.Lanes.Count == 0 || approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Through));
+
+    private static bool ProtectedMovement(SignalApproach approach, SignalStage stage) =>
+        HasTurn(stage, approach.Direction, !approach.PermissiveLeft);
+
     // (start, duration) in seconds from the start of phase 1, or null without a crosswalk or a red interval.
     // crossing: whether a phase lets a crossing movement through (a 3·4-leg crossing approach, a 5·6-leg other leg).
     public static (double Start, double Duration)? EstimatedGreen(IReadOnlyList<SignalStage> stages, SignalDirection direction,
         double crosswalkMetres, double? walkingSpeed, Func<SignalStage, bool>? crossing = null, bool useFirstRedFallback = true,
-        Func<SignalStage, SignalDirection, bool>? yieldingLeft = null)
+        Func<SignalStage, SignalDirection, bool>? yieldingLeft = null, Func<SignalStage, bool>? protectedMovement = null,
+        bool usesThrough = true)
     {
         if (crosswalkMetres <= 0 || stages.Count == 0) return null;
         var cardinal = crossing is null;
         bool Fallback(SignalStage stage) => !cardinal || CardinalCrossingClear(stage, direction, yieldingLeft);
         crossing ??= stage => CardinalCrossingFits(stage, direction, yieldingLeft);
-        bool Moving(SignalStage stage) => stage.For(direction).HasFlag(SignalTurn.Through);
         var count = stages.Count;
-        var lastGreen = Enumerable.Range(0, count).LastOrDefault(i => Moving(stages[i]), -1);
+        var lastGreen = ReferenceGreenPhase(stages, direction,
+            protectedMovement ?? (stage => HasTurn(stage, direction, yieldingLeft?.Invoke(stage, direction) != true)),
+            out var moving, usesThrough);
         if (lastGreen < 0) return null;
         // From the phase after the through green, cyclically, while the approach stays red.
         int? chosen = null, firstRed = null;
         for (var step = 1; step <= count; step++)
         {
             var i = (lastGreen + step) % count;
-            if (Moving(stages[i])) continue;
+            if (moving(stages[i])) continue;
             if (Fallback(stages[i])) firstRed ??= i;
             if (crossing(stages[i])) { chosen = i; break; }
         }
         if ((chosen ?? (useFirstRedFallback ? firstRed : null)) is not int index) return null;
         var start = stages.Take(index).Sum(stage => stage.Green + stage.Yellow + stage.AllRed);
-        var available = Available(stages, index, chosen is not null ? crossing : Fallback, Moving);
+        var available = Available(stages, index, chosen is not null ? crossing : Fallback, moving);
         if (available <= 0) return null;
         var duration = Math.Min(Math.Ceiling(Duration(crosswalkMetres, walkingSpeed)), available);
         return (start, duration);
@@ -72,7 +102,7 @@ public static class SignalCrosswalk
         {
             var direction = approach.Direction;
             var crossing = CrossingPredicate(input, direction);
-            if (AvailableFor(input.Stages, direction, crossing) is not double available) continue;
+            if (AvailableFor(input.Stages, direction, crossing, stage => ProtectedMovement(approach, stage), UsesThrough(approach)) is not double available) continue;
             var required = Math.Ceiling(Duration(approach.CrosswalkMetres, input.PedestrianWalkingSpeed) - 1e-9);
             if (available + 1e-6 < required) list.Add(new(direction, required, available));
         }
@@ -80,18 +110,19 @@ public static class SignalCrosswalk
     }
 
     // The crossing green available to an approach's crosswalk, or null when the phases give it none.
-    public static double? AvailableFor(IReadOnlyList<SignalStage> stages, SignalDirection direction, Func<SignalStage, bool>? crossing = null)
+    public static double? AvailableFor(IReadOnlyList<SignalStage> stages, SignalDirection direction,
+        Func<SignalStage, bool>? crossing = null, Func<SignalStage, bool>? protectedMovement = null, bool usesThrough = true)
     {
         crossing ??= stage => CardinalCrossingFits(stage, direction);
-        bool Moving(SignalStage stage) => stage.For(direction).HasFlag(SignalTurn.Through);
         var count = stages.Count;
-        var lastGreen = Enumerable.Range(0, count).LastOrDefault(i => Moving(stages[i]), -1);
+        var lastGreen = ReferenceGreenPhase(stages, direction, protectedMovement ?? (stage => HasTurn(stage, direction, true)),
+            out var moving, usesThrough);
         if (lastGreen < 0) return null;
         for (var step = 1; step <= count; step++)
         {
             var i = (lastGreen + step) % count;
-            if (Moving(stages[i])) continue;
-            if (crossing(stages[i])) return Available(stages, i, crossing, Moving);
+            if (moving(stages[i])) continue;
+            if (crossing(stages[i])) return Available(stages, i, crossing, moving);
         }
         return null;
     }
@@ -106,23 +137,34 @@ public static class SignalCrosswalk
         {
             var direction = approach.Direction;
             var crossing = CrossingPredicate(input, direction);
-            bool Moving(SignalStage stage) => stage.For(direction).HasFlag(SignalTurn.Through);
             var count = stages.Count;
-            var lastGreen = Enumerable.Range(0, count).LastOrDefault(i => Moving(stages[i]), -1);
+            var lastGreen = ReferenceGreenPhase(stages, direction, stage => ProtectedMovement(approach, stage),
+                out var moving, UsesThrough(approach));
             if (lastGreen < 0) continue;
             var required = Math.Ceiling(Duration(approach.CrosswalkMetres, input.PedestrianWalkingSpeed) - 1e-9);
             for (var step = 1; step <= count; step++)
             {
                 var i = (lastGreen + step) % count;
-                if (Moving(stages[i])) continue;
+                if (moving(stages[i])) continue;
                 if (!crossing(stages[i])) continue;
                 // Later consecutive crossing phases carry part of the walk.
-                var later = Available(stages, i, crossing, Moving) - stages[i].Green;
+                var later = Available(stages, i, crossing, moving) - stages[i].Green;
                 minimums[i] = Math.Max(minimums[i], required - later);
                 break;
             }
         }
         return minimums;
+    }
+
+    public static (double Start, double Duration)? EstimatedGreen(SignalInput input, SignalApproach approach)
+    {
+        var geometry = input.FiveLegGeometry;
+        return EstimatedGreen(input.Stages, approach.Direction, approach.CrosswalkMetres, input.PedestrianWalkingSpeed,
+            crossing: geometry is null ? null : CrossingPredicate(input, approach.Direction),
+            useFirstRedFallback: geometry?.HasExplicitProtectedPlan != true,
+            yieldingLeft: (stage, origin) => input.Approaches.FirstOrDefault(a => a.Direction == origin) is { } from &&
+                (from.PermissiveLeft || from.CombinedLeft && stage.For(origin).HasFlag(SignalTurn.Through)),
+            protectedMovement: stage => ProtectedMovement(approach, stage), usesThrough: UsesThrough(approach));
     }
 
     public static Func<SignalStage, bool> CrossingPredicate(SignalInput input, SignalDirection direction)

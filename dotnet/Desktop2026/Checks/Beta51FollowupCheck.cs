@@ -34,6 +34,7 @@ internal static partial class Beta51FollowupCheck
                 await CheckPedestrians(windows, workspace, output);
                 await CheckSidebar(windows, workspace, output);
                 await CheckMissingMovements(windows, workspace, output, Require);
+                await CheckPedestrianEstimate(windows, workspace, output, Require);
                 File.WriteAllText(Path.Combine(output, "complete.txt"), "통과");
                 Environment.Exit(0);
             }

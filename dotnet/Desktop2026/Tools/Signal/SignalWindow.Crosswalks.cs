@@ -62,9 +62,13 @@ internal sealed partial class SignalWindow
         var cardinal = row.DataGridView == rightTraffic;
         var start = Cell(row, cardinal ? 3 : 7);
         var duration = Cell(row, cardinal ? 4 : 8);
-        var source = UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row) ? "조사값" : "자동 추정";
-        controls.Timing.Text = cell.Tag is false ? "무신호" : duration.Length == 0 ? "—" :
-            $"{source} · {start}초 시작 · {duration}초 지속";
+        var direction = cardinal ? (SignalDirection)row.Index : SignalFiveLegGeometry.DirectionAt(FiveClock(row));
+        var surveyed = UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row);
+        var source = surveyed ? "조사" : SelectedPedestrianPhases(direction, !cardinal).Length > 0
+            ? "현시 지정·녹색 전체" : "자동 추정";
+        controls.Timing.Text = !controls.Present.Checked && duration.Length == 0 || cell.Tag is false
+            ? "보행녹색 차단 없음" : duration.Length == 0 ? "추정 불가" :
+                $"{source} · {start}초 시작 · {duration}초 지속";
     }
 
     private void SetCrosswalk(DataGridViewCell cell, bool? signalized, string length)
@@ -231,9 +235,7 @@ internal sealed partial class SignalWindow
                 var direction = approach.Direction;
                 if (approach.CrosswalkSignalized == false || approach.CrosswalkMetres <= 0 ||
                     FiveRoadRow(direction) is not { } row || HasSurveyedCrosswalk(row)) continue;
-                var estimate = SignalCrosswalk.EstimatedGreen(input.Stages, direction, approach.CrosswalkMetres, speed,
-                    SignalCrosswalk.CrossingPredicate(input, direction),
-                    useFirstRedFallback: input.FiveLegGeometry?.HasExplicitProtectedPlan != true);
+                var estimate = SignalCrosswalk.EstimatedGreen(input with { PedestrianWalkingSpeed = speed }, approach);
                 var start = estimate is { } green ? F(green.Start) : "";
                 var duration = estimate is { } interval ? F(interval.Duration) : "";
                 if (Cell(row, 7) != start) row.Cells[7].Value = start;

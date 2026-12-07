@@ -111,7 +111,7 @@ internal static class SignalRightTurn
             throw Error("보행녹색 시작은 주기 안의 초, 지속시간은 0보다 큰 값으로 입력하세요.");
         if (starts.Length == 0)
         {
-            if (input.FiveLegGeometry is not null || approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Through)) ||
+            if (approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Through)) ||
                 timing.PedestrianGreenStart + timing.PedestrianGreenDuration > cycle + 1e-8)
                 throw Error("직진 녹색 또는 주기 내 보행녹색을 확인하세요.");
             // With no vehicle green the pedestrian service and the available red window

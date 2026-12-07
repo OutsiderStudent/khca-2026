@@ -1,0 +1,77 @@
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal static partial class Beta51FollowupCheck
+{
+    private static async Task CheckPedestrianEstimate(AnalysisWindows windows, WorkspaceWindow workspace, string output, Action<bool, string> require)
+    {
+        const SignalDirection sb = SignalDirection.Southbound, wb = SignalDirection.Westbound, eb = SignalDirection.Eastbound;
+        const SignalTurn left = SignalTurn.Left, through = SignalTurn.Through, right = SignalTurn.Right;
+        SignalLane[] Lanes(params SignalTurn[] turns) => turns.Select(turn => new SignalLane(turn)).ToArray();
+        SignalStage Phase(double green, params SignalPermission[] permissions) =>
+            new() { Green = green, Permissions = permissions };
+        var three = new SignalInput
+        {
+            Name = "3지 · 직진 없는 SB 횡단보도",
+            AutomaticPedestrianGreen = true,
+            Stages = [Phase(57, new SignalPermission(sb, left)), Phase(65, new(eb, through), new(wb, through)),
+                Phase(29, new SignalPermission(eb, left | through))],
+            Approaches =
+            [
+                new() { Direction = sb, CrosswalkMetres = 22, CrosswalkSignalized = true, OpposingLanes = 2,
+                    Lanes = Lanes(left, left, left, right), Left = new(240), Right = new(530), Drawing = new(Channelized: true) },
+                new() { Direction = wb, Lanes = Lanes(through, through, through, right), Through = new(400), Right = new(120) },
+                new() { Direction = eb, Lanes = Lanes(left, left, through, through), Left = new(100), Through = new(400) },
+            ],
+        };
+        var crossing = SignalCrosswalk.EstimatedGreen(three, three.Approaches[0]);
+        require(crossing == (60, 29), "3지 SB 보행녹색 60초 시작·29초 지속");
+        var timed = three with
+        {
+            Approaches = [three.Approaches[0] with { RightTiming = new(60, 29) }, .. three.Approaches.Skip(1)],
+        };
+        var result = SignalAnalysis.Calculate(timed);
+        var report = SignalAnalysisSheet.Build(timed, result);
+        var tables = report.Blocks.OfType<SheetTable>().ToArray();
+        var leftRows = tables.SelectMany(table => table.Placed.GroupBy(cell => cell.Row)
+            .Where(row => row.Any(cell => cell.Column == 1 && cell.Cell.Text == "LTOG"))).ToArray();
+        var completeRows = leftRows.Count(row => new[] { 2, 3, 4, 10, 11 }
+            .All(column => row.Any(cell => cell.Column == column && cell.Cell.IsNumber)));
+        require(completeRows >= 6, "2·3차로 보호 좌회전 분석지 · 교통량·포화교통류율·잠재용량·용량·포화도·균일지체");
+        var channelization = tables.SelectMany(table => table.Placed.GroupBy(cell => cell.Row))
+            .Single(row => row.Any(cell => cell.Cell.Text == "도류화시설"));
+        require(channelization.First(cell => cell.Column == 10).Cell.Text == "없음", "도면 전용 도류화는 분석지에서 없음");
+        var folder = Subfolder(output, "pedestrian-estimate");
+        AnalysisSheetExport.Write(report, Path.Combine(folder, "synthetic-160.xlsx"));
+        SignalFiles.WriteOfficial(Path.Combine(folder, "synthetic-160.khcs"), timed);
+
+        var four = SignalExamples.FourLegBlank();
+        four = four with
+        {
+            Name = "4지 · 횡단보도 없는 적색 우회전",
+            Approaches = four.Approaches.Select(a => a with
+            {
+                Through = new(180), Right = new(70), RightTiming = null, CrosswalkMetres = 0, CrosswalkSignalized = null,
+            }).ToArray(),
+        };
+        var six = SignalFiveLegGeometry.NewSingleApproachPlan(6);
+        six = six with
+        {
+            Name = "6지 · 횡단보도 없는 적색 우회전",
+            Approaches = six.Approaches.Select(a => a with { Left = new(30), Through = new(160), Right = new(70),
+                RightTiming = null }).ToArray(),
+        };
+        require(SignalAnalysis.Calculate(four).Delay.HasValue && SignalAnalysis.Calculate(six).Delay.HasValue,
+            "4·6지 횡단보도 없는 적색 우회전 분석");
+        windows.ShowSignal();
+        var signal = (SignalWindow)workspace.ActiveAnalysis!;
+        foreach (var (input, name) in new[] { (three, "01-three-leg"), (four, "02-four-no-crosswalk"), (six, "03-six-no-crosswalk") })
+        {
+            Call(signal, "LoadInput", input, null);
+            Field<TabControl>(signal, "tabs").SelectedTab = Field<TabPage>(signal, input == three ? "phasePage" : "trafficPage");
+            await Task.Delay(250);
+            Capture(workspace.Bounds, Path.Combine(folder, name + ".png"));
+        }
+    }
+}

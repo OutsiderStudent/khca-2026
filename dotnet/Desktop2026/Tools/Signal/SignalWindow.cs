@@ -1377,7 +1377,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 rightRow.Cells[CrosswalkColumn].Value = approach.CrosswalkMetres > 0 ? F(approach.CrosswalkMetres) : "";
                 rightRow.Cells[RightModeColumn].Value = approach.DedicatedRightSignal ? DedicatedRight :
                     approach.ProhibitRightOnRed ? NoRedRight :
-                    approach.RightTiming?.NoPedestrianConflict == true ? RedRightWithoutCrosswalk : RedRight;
+                    approach.RightTiming?.NoPedestrianConflict == true ||
+                    SignalCrosswalk.HasNoPedestrianSignal(approach) ? RedRightWithoutCrosswalk : RedRight;
                 rightRow.Cells[KhcsRightGreenColumn].Value = approach.KhcsRightSignalGreen is double green ? F(green) : "";
             }
             foreach (var stage in input.Stages) AddStage(stage);
@@ -2654,12 +2655,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         if (direction is not { } road) return message;
         var label = fiveLegTemplate is null ? SignalDrawingMap.DirectionLabel(road) : SignalDrawingMap.LegDirectionLabel(FiveSketchClock(road));
         var crosswalk = fiveLegTemplate is null ? RightLength(road, CrosswalkColumn) : FiveCrosswalk(road);
-        if (crosswalk <= 0 &&
-            message.EndsWith("보행녹색 시작과 지속시간을 입력하세요.", StringComparison.Ordinal))
-            return $"{label} 우회전에 적용할 보행녹색 정보가 없습니다.\n" +
-                $"• 횡단보도가 있으면 접근로·차로 → {label} → 횡단보도에서 길이를 입력해 자동 추정하세요.\n" +
-                $"• 조사한 시간이 있으면 교통량·기타 → {label} → 신호 운영에서 우회전 보행녹색 시작과 지속시간을 입력하세요.\n" +
-                $"• 횡단보도에 신호가 없으면 접근로·차로에서 보행신호를 끄세요. 횡단보도가 없으면 신호 운영에서 ‘{RedRightWithoutCrosswalk}’을 지정하세요.";
+        if (message.EndsWith("보행녹색 시작과 지속시간을 입력하세요.", StringComparison.Ordinal) &&
+            !UsesSurveyedPedestrianGreens)
+            return crosswalk <= 0 ? $"{label} 횡단보도 길이를 입력하면 보행녹색을 추정합니다." :
+                $"{label} 횡단보도를 건널 수 있는 현시가 없습니다. 현시 카드에서 보행 현시를 지정하거나 조사값을 입력하세요.";
         var enable = !CanEditSignalField("우회전 보행녹색 시작 (초)", crosswalk)
             ? "\n먼저 기본 정보 → 특수 입력에서 ‘보행녹색 시작·지속시간 (우회전·유턴)’을 켜세요." : "";
         return $"{message}\n교통량·기타 → {label} → 신호 운영에서 ‘우회전 보행녹색 시작’과 ‘우회전 보행녹색 지속시간’을 입력하세요.{enable}";
