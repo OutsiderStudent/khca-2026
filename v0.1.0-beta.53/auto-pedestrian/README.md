@@ -8,6 +8,6 @@ Windows Server 2025, 96 DPI의 1280×800 직접 캡처입니다. 세 화면에 �
 - [7개 합성 입력 예외 0건 로그](log.txt)
 - [beta.52 Windows 재현 스택](beta52-reproduction-stack.txt)
 
-[Windows 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/47748119348) · [수정 PR](https://github.com/OutsiderStudent/khca-2026/pull/101)
+[Windows 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/47750499532) · [수정 PR](https://github.com/OutsiderStudent/khca-2026/pull/101)
 
 기본 오류 창의 **Details**를 열어 추출한 스택입니다. 재현 실행의 `beta51-followups/beta52-dialog-details.txt`에 같은 스택을 보관했습니다. [Details 재현](https://github.com/OutsiderStudent/khca-2026/actions/runs/47746792007)
