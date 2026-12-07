@@ -7,6 +7,8 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
+    private TableLayoutPanel? cardinalPhaseLayout;
+
     private Control BuildPhases()
     {
         Column(phases, "현시", true);
@@ -34,7 +36,7 @@ internal sealed partial class SignalWindow
         phasePage.Controls.Add(phases);
         var cards = BuildPhaseHeader();
         actions.WrapContents = true;
-        var view = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        var view = cardinalPhaseLayout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, Padding = new Padding(10) };
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var timingSection = PhaseSection(DockStyle.Top);
@@ -47,6 +49,7 @@ internal sealed partial class SignalWindow
         phaseCards.HeaderHeightChanged += UpdatePhaseScrollHeight;
         // Scroll short windows rather than squeezing the phase cards or movement rows.
         phasePage.AutoScroll = true;
+        phasePage.ClientSizeChanged += (_, _) => UpdatePhaseScrollHeight();
         UpdatePhaseScrollHeight();
         return view;
     }
@@ -54,8 +57,14 @@ internal sealed partial class SignalWindow
     private void UpdatePhaseScrollHeight()
     {
         var uTurnHeight = movementTable.RowCount > movementTable.ColumnCount ? 66 : 0;
-        phasePage.AutoScrollMinSize = new Size(0, DesktopTheme.Px(phasePage, 730 + uTurnHeight) +
-            phaseCards.PreferredHeaderHeight - DesktopTheme.Px(phasePage, PhaseCardStrip.HeaderHeight));
+        var minimum = DesktopTheme.Px(phasePage, 730 + uTurnHeight) +
+            phaseCards.PreferredHeaderHeight - DesktopTheme.Px(phasePage, PhaseCardStrip.HeaderHeight);
+        if (cardinalPhaseLayout is { } layout)
+        {
+            var height = Math.Max(minimum, phasePage.ClientSize.Height);
+            if (layout.Height != height) layout.Height = height;
+        }
+        if (phasePage.AutoScrollMinSize.Height != minimum) phasePage.AutoScrollMinSize = new Size(0, minimum);
     }
 
     private int AddStage(SignalStage stage)

@@ -38,9 +38,10 @@ internal static class SignalMovementCardCheck
                         workspace.Size = size;
                         await Task.Delay(150);
                         var card = DesktopTheme.Descendants(page).OfType<RoundedGroupBox>().FirstOrDefault(box =>
-                            box.AccessibleName == "이동 설정" || box.Text == "선택 현시 이동류");
+                            box.Visible && (box.AccessibleName == "이동 설정" || box.Text == "선택 현시 이동류"));
                         var matrix = DesktopTheme.Descendants(card ?? (Control)page).OfType<TableLayoutPanel>()
-                            .Single(table => table.AccessibleName == "진입 → 진출 이동 허용" || table.ColumnCount == legs + 1 && table.RowCount == legs + 1);
+                            .Single(table => table.Visible && (table.AccessibleName == "진입 → 진출 이동 허용" ||
+                                table.ColumnCount == legs + 1 && table.RowCount == legs + 1));
                         var target = (Control?)card ?? matrix.Parent!;
                         for (var ancestor = target.Parent; ancestor is not null; ancestor = ancestor.Parent)
                         {
