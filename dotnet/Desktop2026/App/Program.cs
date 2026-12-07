@@ -139,6 +139,16 @@ internal static class Program
             RoundedGroupBox.Painter = DesktopTheme.PaintGroup;
         }
         if (UiSnapshot.TryRun(args)) return;
+        if (args.Length >= 3 && args[0] == "--capture-signal-plan-comparison")
+        {
+            SignalPlanComparisonCapture.Run(args[1], args[2]);
+            return;
+        }
+        if (args.Length >= 2 && args[0] == "--measure-signal-lanes")
+        {
+            SignalPlanMeasure.Run(args[1]);
+            return;
+        }
         if (args.Length >= 2 && args[0] == "--measure-lanes")
         {
             LaneMeasure.Run(args[1]);

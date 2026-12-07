@@ -79,11 +79,13 @@ internal static class RoadPlanGeometry
             destination.Map(exit, destination.Junction - handle), end];
     }
 
-    internal static ChannelizedTurn RightTurn(RoadArm source, RoadArm destination, decimal deceleration, decimal acceleration)
+    internal static ChannelizedTurn RightTurn(RoadArm source, RoadArm destination, decimal deceleration, decimal acceleration, bool reserveEntryLane = false)
     {
         var width = source.LaneWidth;
-        var join = Math.Min(source.Junction + 3.1f * width, source.End - 0.35f * width);
-        var entry = -source.InboundWidth + width * (deceleration > 0 ? -0.5f : 0.5f);
+        var entryReserve = reserveEntryLane || deceleration > 0 ? Math.Max(width * .9f, 7) : .35f * width;
+        var join = Math.Min(source.Junction + 3.1f * width,
+            Math.Max(source.Junction + .25f * width, source.End - entryReserve));
+        var entry = -source.InboundWidth + width * (deceleration > 0 || reserveEntryLane ? -0.5f : 0.5f);
         var exit = destination.OutboundWidth + width * (acceleration > 0 ? 0.5f : -0.5f);
         var entryPoint = source.Map(entry, join);
         var exitPoint = destination.Map(exit, join);

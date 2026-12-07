@@ -1,0 +1,371 @@
+{
+  "standardEdition": 2026,
+  "version": 1,
+  "facility": "signal-intersection",
+  "input": {
+    "name": "4-shared-0-on",
+    "surveyor": "",
+    "analyst": "",
+    "surveyDate": "2026-12-05",
+    "analysisDate": "2026-12-05",
+    "hour": 0,
+    "surveyWindow": null,
+    "singlePointSurveyTime": null,
+    "startupLoss": 2.3,
+    "extension": 2,
+    "analysisPeriod": 0.25,
+    "approaches": [
+      {
+        "direction": "Eastbound",
+        "name": "",
+        "phf": 1,
+        "grade": 0,
+        "upstreamSaturation": null,
+        "greenArrival": null,
+        "unassignedInitialQueue": null,
+        "leftRadius": 0,
+        "opposingLanes": 2,
+        "uTurn": {
+          "cars": 0,
+          "heavy": 0,
+          "buses": 0,
+          "total": 0
+        },
+        "uTurnTiming": null,
+        "dedicatedUTurnSignal": false,
+        "left": {
+          "cars": 150,
+          "heavy": 25,
+          "buses": 0,
+          "total": 175
+        },
+        "through": {
+          "cars": 250,
+          "heavy": 50,
+          "buses": 0,
+          "total": 300
+        },
+        "branchDemand": null,
+        "right": {
+          "cars": 200,
+          "heavy": 30,
+          "buses": 0,
+          "total": 230
+        },
+        "rightTiming": {
+          "pedestrianGreenStart": 75,
+          "pedestrianGreenDuration": 20,
+          "storageMetres": 0,
+          "geometry": null
+        },
+        "dedicatedRightSignal": false,
+        "prohibitRightOnRed": false,
+        "khcsRightSignalGreen": null,
+        "permissiveLeft": false,
+        "combinedLeft": false,
+        "legacyRightBusLane": false,
+        "lanes": [
+          {
+            "turns": "Left",
+            "width": 3,
+            "queue": 0
+          },
+          {
+            "turns": "Through",
+            "width": 3,
+            "queue": 0
+          },
+          {
+            "turns": "Right",
+            "width": 3,
+            "queue": 0
+          }
+        ]
+      },
+      {
+        "direction": "Westbound",
+        "name": "",
+        "phf": 1,
+        "grade": 0,
+        "upstreamSaturation": null,
+        "greenArrival": 0.4,
+        "unassignedInitialQueue": null,
+        "leftRadius": 0,
+        "opposingLanes": 2,
+        "uTurn": {
+          "cars": 0,
+          "heavy": 0,
+          "buses": 0,
+          "total": 0
+        },
+        "uTurnTiming": null,
+        "dedicatedUTurnSignal": false,
+        "left": {
+          "cars": 150,
+          "heavy": 25,
+          "buses": 0,
+          "total": 175
+        },
+        "through": {
+          "cars": 250,
+          "heavy": 50,
+          "buses": 0,
+          "total": 300
+        },
+        "branchDemand": null,
+        "right": {
+          "cars": 200,
+          "heavy": 30,
+          "buses": 0,
+          "total": 230
+        },
+        "rightTiming": {
+          "pedestrianGreenStart": 8,
+          "pedestrianGreenDuration": 12,
+          "storageMetres": 0,
+          "geometry": null
+        },
+        "dedicatedRightSignal": false,
+        "prohibitRightOnRed": false,
+        "khcsRightSignalGreen": null,
+        "permissiveLeft": false,
+        "combinedLeft": false,
+        "legacyRightBusLane": false,
+        "lanes": [
+          {
+            "turns": "Left",
+            "width": 3,
+            "queue": 0
+          },
+          {
+            "turns": "Left",
+            "width": 3,
+            "queue": 0
+          },
+          {
+            "turns": "Through",
+            "width": 3,
+            "queue": 0
+          },
+          {
+            "turns": "Through, Right",
+            "width": 3,
+            "queue": 0
+          }
+        ],
+        "drawing": {
+          "channelized": true,
+          "accelerationMetres": 0
+        }
+      },
+      {
+        "direction": "Northbound",
+        "name": "",
+        "phf": 1,
+        "grade": 0,
+        "upstreamSaturation": null,
+        "greenArrival": null,
+        "unassignedInitialQueue": null,
+        "leftRadius": 0,
+        "opposingLanes": 2,
+        "uTurn": {
+          "cars": 0,
+          "heavy": 0,
+          "buses": 0,
+          "total": 0
+        },
+        "uTurnTiming": null,
+        "dedicatedUTurnSignal": false,
+        "left": {
+          "cars": 150,
+          "heavy": 25,
+          "buses": 0,
+          "total": 175
+        },
+        "through": {
+          "cars": 250,
+          "heavy": 50,
+          "buses": 0,
+          "total": 300
+        },
+        "branchDemand": null,
+        "right": {
+          "cars": 200,
+          "heavy": 30,
+          "buses": 0,
+          "total": 230
+        },
+        "rightTiming": {
+          "pedestrianGreenStart": 20,
+          "pedestrianGreenDuration": 20,
+          "storageMetres": 0,
+          "geometry": null
+        },
+        "dedicatedRightSignal": false,
+        "prohibitRightOnRed": false,
+        "khcsRightSignalGreen": null,
+        "permissiveLeft": false,
+        "combinedLeft": false,
+        "legacyRightBusLane": false,
+        "lanes": [
+          {
+            "turns": "Left",
+            "width": 3,
+            "queue": 0
+          },
+          {
+            "turns": "Through, Right",
+            "width": 3,
+            "queue": 12
+          }
+        ]
+      },
+      {
+        "direction": "Southbound",
+        "name": "",
+        "phf": 1,
+        "grade": 0,
+        "upstreamSaturation": null,
+        "greenArrival": null,
+        "unassignedInitialQueue": null,
+        "leftRadius": 0,
+        "opposingLanes": 2,
+        "uTurn": {
+          "cars": 0,
+          "heavy": 0,
+          "buses": 0,
+          "total": 0
+        },
+        "uTurnTiming": null,
+        "dedicatedUTurnSignal": false,
+        "left": {
+          "cars": 150,
+          "heavy": 25,
+          "buses": 0,
+          "total": 175
+        },
+        "through": {
+          "cars": 250,
+          "heavy": 50,
+          "buses": 0,
+          "total": 300
+        },
+        "branchDemand": null,
+        "right": {
+          "cars": 200,
+          "heavy": 30,
+          "buses": 0,
+          "total": 230
+        },
+        "rightTiming": {
+          "pedestrianGreenStart": 20,
+          "pedestrianGreenDuration": 20,
+          "storageMetres": 0,
+          "geometry": null
+        },
+        "dedicatedRightSignal": false,
+        "prohibitRightOnRed": false,
+        "khcsRightSignalGreen": null,
+        "permissiveLeft": false,
+        "combinedLeft": false,
+        "legacyRightBusLane": false,
+        "lanes": [
+          {
+            "turns": "Left, Through",
+            "width": 3,
+            "queue": 0
+          },
+          {
+            "turns": "Right",
+            "width": 3,
+            "queue": 0
+          }
+        ]
+      }
+    ],
+    "stages": [
+      {
+        "green": 17,
+        "yellow": 3,
+        "allRed": 0,
+        "minimumGreen": 0,
+        "throughLeftWindow": null,
+        "throughRightWindow": null,
+        "additionalThroughLeftWindows": null,
+        "additionalThroughRightWindows": null,
+        "concurrentLeftWindows": null,
+        "concurrentRightWindows": null,
+        "permissions": [
+          {
+            "direction": "Eastbound",
+            "turns": "Left"
+          },
+          {
+            "direction": "Westbound",
+            "turns": "Left"
+          }
+        ]
+      },
+      {
+        "green": 27,
+        "yellow": 3,
+        "allRed": 0,
+        "minimumGreen": 0,
+        "throughLeftWindow": null,
+        "throughRightWindow": null,
+        "additionalThroughLeftWindows": null,
+        "additionalThroughRightWindows": null,
+        "concurrentLeftWindows": null,
+        "concurrentRightWindows": null,
+        "permissions": [
+          {
+            "direction": "Eastbound",
+            "turns": "Through"
+          },
+          {
+            "direction": "Westbound",
+            "turns": "Through"
+          }
+        ]
+      },
+      {
+        "green": 22,
+        "yellow": 3,
+        "allRed": 0,
+        "minimumGreen": 0,
+        "throughLeftWindow": null,
+        "throughRightWindow": null,
+        "additionalThroughLeftWindows": null,
+        "additionalThroughRightWindows": null,
+        "concurrentLeftWindows": null,
+        "concurrentRightWindows": null,
+        "permissions": [
+          {
+            "direction": "Northbound",
+            "turns": "Left, Through"
+          }
+        ]
+      },
+      {
+        "green": 22,
+        "yellow": 3,
+        "allRed": 0,
+        "minimumGreen": 0,
+        "throughLeftWindow": null,
+        "throughRightWindow": null,
+        "additionalThroughLeftWindows": null,
+        "additionalThroughRightWindows": null,
+        "concurrentLeftWindows": null,
+        "concurrentRightWindows": null,
+        "permissions": [
+          {
+            "direction": "Southbound",
+            "turns": "Left, Through"
+          }
+        ]
+      }
+    ],
+    "fiveLegGeometry": null,
+    "cycle": 100
+  }
+}

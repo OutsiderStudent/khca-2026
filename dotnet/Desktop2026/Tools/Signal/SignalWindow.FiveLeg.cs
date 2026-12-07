@@ -604,6 +604,15 @@ internal sealed partial class SignalWindow
     {
         plan.OppositeExitLaneOverride = direction => FiveRoadRow(direction) is { } row ? ManualOpposingLanes(row, 6) : null;
         plan.HasExit = direction => FiveRoadRow(direction)?.Cells[20].Value is true;
+        plan.Channelized = direction => FiveRoadRow(direction)?.Cells[15].Value is true;
+        plan.Deceleration = direction =>
+        {
+            if (FiveRoadRow(direction) is not { } row) return 0;
+            var lanes = fiveLanes.Rows.Cast<DataGridViewRow>().Where(lane => Equals(lane.Tag, LegId(row)));
+            var hasOuterRight = lanes.LastOrDefault() is { } tail && FiveLaneTurn(tail) == SignalTurn.Right;
+            if (TryTime(row, 16, out var length) && length > 0) return length;
+            return hasOuterRight && TryTime(row, 13, out var exclusive) ? exclusive : 0;
+        };
     }
 
     private Dictionary<SignalDirection, SignalTurn[]> FiveSketchGeometry()

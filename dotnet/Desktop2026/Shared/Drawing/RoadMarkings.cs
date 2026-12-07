@@ -53,7 +53,7 @@ internal static class RoadMarkings
         if (!Shapes.Value[style.ToString()].TryGetValue(turns, out var shape)) return false;
         var b = shape.Bounds;
         var scale = Math.Min(box.Width / b.Width, box.Height / b.Height);
-        if (plan && shape.HeadShortSide * scale < MinimumPlanHead) return false;
+        if (plan && shape.HeadShortSide * scale * PlanMarking.DeviceScale(graphics) < MinimumPlanHead) return false;
 
         var center = box.X + box.Width / 2;
         var midX = b.X + b.Width / 2;

@@ -11,13 +11,13 @@ internal static class LaneMeasure
     private static readonly Dictionary<(int Approach, int Lane), string> rows = new();
 
     internal static void RecordRoundabout(int approach, int lane, RoundaboutBearing? bearing, float width,
-        float reach, RectangleF box, SignalTurn stored, SignalTurn displayed, float head, bool drawn, float standardHead, string fallbackReason)
+        float reach, RectangleF box, SignalTurn stored, SignalTurn displayed, float head, bool drawn, float standardHead, PlanMarking.Choice choice)
     {
         if (active is null) return;
-        var useCompact = fallbackReason != "none";
+
         var status = drawn ? "drawn" : head > 0 ? "head_below_3px" : stored == SignalTurn.None ? "no_marking" : "no_space";
         rows[(approach, lane)] = FormattableString.Invariant(
-            $"{active},{activeSize},{approach + 1},{bearing},{lane + 1},{RoadMarkings.Directions(stored)},{RoadMarkings.Directions(displayed)},{width:F3},{reach:F3},{box.Width:F3},{box.Height:F3},{head:F3},{status},{standardHead:F3},{(useCompact ? "compact" : "standard")},{fallbackReason}");
+            $"{active},{activeSize},{approach + 1},{bearing},{lane + 1},{RoadMarkings.Directions(stored)},{RoadMarkings.Directions(displayed)},{width:F3},{reach:F3},{box.Width:F3},{box.Height:F3},{head:F3},{status},{standardHead:F3},{choice.Renderer.ToString().ToLowerInvariant()},{choice.Reason}");
     }
 
     internal static void Run(string output)
