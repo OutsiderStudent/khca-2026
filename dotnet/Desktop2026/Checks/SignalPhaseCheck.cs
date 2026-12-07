@@ -1040,7 +1040,7 @@ internal static class SignalPhaseCheck
             }
             var selected = count == 4 ? "0" : "33";
             check(Descendants(strip).OfType<Button>().Any(button =>
-                    button.AccessibleName?.Contains($"자동, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true) &&
+                    button.AccessibleName?.Contains($"자동 추정, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true) &&
                 sketch.PedestrianGreenPreview?.Invoke(sb) == true &&
                 sketch.PedestrianGreenPreview?.Invoke(eb) != true,
                 $"{count}지 보행녹색 자동 추정은 현시 카드와 횡단보도 도면에 표시");
@@ -1064,7 +1064,7 @@ internal static class SignalPhaseCheck
                     window.Size = new Size(width, 740);
                     Pump();
                     var pedestrian = Descendants(strip).OfType<Button>().Single(button =>
-                        button.AccessibleName?.Contains("자동, 주기 시작 후 0초에 시작, 31초 지속", StringComparison.Ordinal) == true);
+                        button.AccessibleName?.Contains("자동 추정, 주기 시작 후 0초에 시작, 31초 지속", StringComparison.Ordinal) == true);
                     var card = pedestrian.Parent!;
                     var add = strip.Controls.Cast<Control>().Single(control => control.AccessibleName == "현시 추가");
                     check(add.Top == card.Top && add.Bottom == card.Bottom && add.Width == DesktopTheme.Px(add, 40),
@@ -1126,7 +1126,7 @@ internal static class SignalPhaseCheck
                     Descendants(dialog).OfType<Button>().Single(button => button.Text == "조사값 적용").PerformClick();
                 };
                 var edit = Descendants(strip).OfType<Button>().FirstOrDefault(button =>
-                    button.AccessibleName?.Contains($"자동, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true);
+                    button.AccessibleName?.Contains($"자동 추정, 주기 시작 후 {selected}초에 시작, 31초 지속", StringComparison.Ordinal) == true);
                 if (edit is not null)
                 {
                     timer.Start();
@@ -1162,7 +1162,7 @@ internal static class SignalPhaseCheck
         fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
         Pump();
         var unset = Descendants(fullPhaseWindow).OfType<Button>()
-            .Single(button => button.Visible && button.AccessibleName == "SB 횡단보도(북측) 보행녹색 미설정 편집");
+            .Single(button => button.Visible && button.AccessibleName == "SB 횡단보도(북측) 보행녹색 추정 불가 편집");
         using var fillTimes = new System.Windows.Forms.Timer { Interval = 100 };
         fillTimes.Tick += (_, _) =>
         {
@@ -1225,7 +1225,7 @@ internal static class SignalPhaseCheck
         fullPhaseTabs.SelectedTab = (TabPage)typeof(SignalWindow).GetField("phasePage", Private)!.GetValue(fullPhaseWindow)!;
         Pump();
         check(Descendants(fullPhaseWindow).OfType<Button>().Count(button =>
-                button.Visible && button.AccessibleName == "SB 횡단보도(북측) 보행녹색 1, 3현시 편집") == 2,
+                button.Visible && button.AccessibleName == "SB 횡단보도(북측) 보행녹색 1, 3현시 · 현시 지정·녹색 전체 편집") == 2,
             "재열기 후 선택한 두 현시 카드에만 보행 현시 지정 표시");
 
         var threePath = Path.Combine(folder, "3지 보행 현시.khcm26");

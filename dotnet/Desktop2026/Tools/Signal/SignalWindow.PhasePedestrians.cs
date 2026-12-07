@@ -215,12 +215,13 @@ internal sealed partial class SignalWindow
             {
                 var summary = string.Join(", ", selected.Select(phase => phase + 1));
                 foreach (var phase in selected)
-                    entries.Add(new(phase, crossingName, "현시 지정·녹색 전체", $"{crossingName} 보행녹색 {summary}현시",
+                    entries.Add(new(phase, crossingName, "현시 지정", $"{crossingName} 보행녹색 {summary}현시 · 현시 지정·녹색 전체",
                         () => EditPhasePedestrianGreen(row, name, direction, five)));
                 continue;
             }
             var source = timing is null ? "추정 불가" : UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row) ? "조사" : "자동 추정";
-            var text = timing is null ? source : $"{timing.Start:0.##} · {timing.Duration:0.##} {source}";
+            var compactSource = source == "자동 추정" ? "자동" : source;
+            var text = timing is null ? source : $"{timing.Start:0.##} · {timing.Duration:0.##} {compactSource}";
             var description = timing is null ? $"{crossingName} 보행녹색 {source}" :
                 $"{crossingName} 보행녹색 {source}, 주기 시작 후 {F(timing.Start)}초에 시작, {F(timing.Duration)}초 지속";
             entries.Add(new(index, crossingName, text, description, () => EditPhasePedestrianGreen(row, name, direction, five)));
