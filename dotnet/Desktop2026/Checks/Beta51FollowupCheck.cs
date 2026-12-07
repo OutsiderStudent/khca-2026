@@ -6,7 +6,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal static class Beta51FollowupCheck
+internal static partial class Beta51FollowupCheck
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private const string SampleTitle = "가나다라마바사아자차";
@@ -33,6 +33,7 @@ internal static class Beta51FollowupCheck
                 await CheckYellow(windows, workspace, output);
                 await CheckPedestrians(windows, workspace, output);
                 await CheckSidebar(windows, workspace, output);
+                await CheckMissingMovements(windows, workspace, output, Require);
                 File.WriteAllText(Path.Combine(output, "complete.txt"), "통과");
                 Environment.Exit(0);
             }

@@ -2342,7 +2342,7 @@ internal static class SignalPhaseCheck
                 {
                     trafficTabs.SelectedTab = approach;
                     Pump();
-                    noLegacyTraffic &= !vehicles.Columns[0].Visible && !Descendants(trafficEditor).OfType<ReferenceField>()
+                    noLegacyTraffic &= vehicles.Columns[0].Visible && !Descendants(trafficEditor).OfType<ReferenceField>()
                         .Any(field => field.Visible && (field.FullLabel.StartsWith("유턴", StringComparison.Ordinal) ||
                             field.FullLabel == "우회전 전용신호 녹색 (초)"));
                 }

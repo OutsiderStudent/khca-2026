@@ -593,7 +593,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     // Removes every lane of an approach (plan right-click menu). An intersection keeps at least three legs.
     private void RemoveApproach(SignalDirection direction)
     {
-        if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
+        if (fiveLegTemplate is not null || !lanes.EndEdit() || !volumeMatrix.EndEdit()) return;
         var legs = Geometry();
         if (!legs.ContainsKey(direction)) return;
         var name = SignalDrawingMap.DirectionLabel(direction);
@@ -603,7 +603,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (AppMessage.Show(this, $"{name} 접근로의 차로 {legs[direction].Length}개를 모두 지웁니다. 이 접근로의 교통량과 현시 이동은 계산에서 빠집니다.",
+        var lost = CardinalVolumeRestrictions(legs.Keys.Where(other => other != direction).ToHashSet(), direction)
+            .Where(item => item.Description is not null).ToArray();
+        var details = lost.Length == 0 ? "" : $"\n\n삭제하는 갈래로 가는 교통량을 0으로 바꿉니다.\n{string.Join(", ", lost.Select(item => item.Description))}";
+        if (AppMessage.Show(this, $"{name} 접근로의 차로 {legs[direction].Length}개를 모두 지웁니다. 이 접근로의 교통량과 현시 이동은 계산에서 빠집니다.{details}",
                 "접근로 삭제", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         loading = true;
         try
@@ -612,6 +615,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             emptyLegs.Remove(direction);
             foreach (var row in lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ToArray())
                 lanes.Rows.Remove(row);
+            foreach (var item in lost) item.Clear();
         }
         finally { loading = false; }
         Changed();
@@ -1415,6 +1419,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private bool TryRun() => Guard(() =>
     {
+        if (!(fiveLegTemplate is null ? volumeMatrix.EndEdit() : fiveVolumeMatrix?.EndEdit() != false))
+            throw new InvalidDataException("교통량·기타에서 선택한 칸의 값을 확인하세요.");
+        if (MissingVolumeMessage() is { } missing) throw new InvalidDataException(missing);
         var input = ReadInput();
         if (input.FiveLegGeometry is null && input.Approaches.FirstOrDefault(approach =>
                 !approach.Right.IsEmpty() && !approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))) is { } missingRightLane)
@@ -2488,6 +2495,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
             else if (imported)
                 SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khcm26으로 저장할 수 있습니다."}");
+            if (MissingVolumeMessage() is { } missing)
+                AppMessage.Show(this, missing, "교통량 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         });
     }
     private bool Save(bool saveAs = false)

@@ -12,14 +12,13 @@ internal sealed partial class SignalWindow
         [SignalDirection.Southbound, SignalDirection.Westbound, SignalDirection.Northbound, SignalDirection.Eastbound];
     private static readonly string[] VehicleRows = ["승용차", "버스", "화물차"];
     private static readonly string[] MovementColumns = ["유턴", "좌회전", "직진", "우회전"];
-    private const int RightVolumeMovement = 3;
     private const string OpposingLanesLabel = "대향진출로 차로 수 (차로)";
 
     private readonly TabControl laneDirections = new() { Dock = DockStyle.Fill };
     private readonly TabControl trafficDirections = new() { Dock = DockStyle.Fill };
     private readonly TableLayoutPanel laneEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
     private readonly TableLayoutPanel trafficEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
-    private readonly DataGridView volumeMatrix = Grid();
+    private readonly TrafficVolumeGrid volumeMatrix = new();
     private LaneCountEditor? laneCountEditor;
     private readonly List<BoundField> boundFields = [];
     private bool syncingDirections, rebuildingDirectionTabs;
@@ -138,7 +137,8 @@ internal sealed partial class SignalWindow
         FitMatrix();
         volumeMatrix.CellValueChanged += (_, e) =>
         {
-            if (syncingDirections || e.RowIndex < 0 || TrafficTabDirection is not { } direction) return;
+            if (syncingDirections || e.RowIndex < 0 || e.ColumnIndex < 0 || TrafficTabDirection is not { } direction ||
+                volumeMatrix[e.ColumnIndex, e.RowIndex].ReadOnly) return;
             VolumeCell(direction, e.RowIndex, e.ColumnIndex).Value = volumeMatrix[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
         };
         trafficEditor.Controls.Add(new RoundedGroupBox
@@ -423,22 +423,18 @@ internal sealed partial class SignalWindow
         syncingDirections = true;
         try
         {
-            for (var vehicle = 0; vehicle < VehicleRows.Length; vehicle++)
-                for (var movement = 0; movement < MovementColumns.Length; movement++)
+            var available = Geometry().Keys.ToHashSet();
+            for (var movement = 0; movement < MovementColumns.Length; movement++)
+            {
+                var restricted = CardinalVolumeRestriction(direction, movement, available);
+                volumeMatrix.Columns[movement].HeaderCell.ToolTipText = restricted ?? "";
+                for (var vehicle = 0; vehicle < VehicleRows.Length; vehicle++)
                 {
                     var source = VolumeCell(direction, vehicle, movement);
-                    var target = volumeMatrix[movement, vehicle];
-                    var available = !source.ReadOnly && (movement == RightVolumeMovement || source.OwningRow?.Visible != false);
-                    var text = available ? source.Value?.ToString() ?? "" : "";
-                    if ((target.Value?.ToString() ?? "") != text) target.Value = text;
-                    target.ReadOnly = !available;
-                    target.Style.BackColor = available ? SystemColors.Window : SystemColors.Control;
+                    volumeMatrix.ShowVolume(movement, vehicle, source.Value?.ToString(), restricted);
                 }
-            // Columns of movements this approach does not have stay out of the way.
-            var markings = Geometry().GetValueOrDefault(direction) ?? [];
-            volumeMatrix.Columns[0].Visible = markings.Any(turn => turn.HasFlag(SignalTurn.UTurn));
-            // 좌·직·우 always (user request 2026-12-01: volumes can be entered before the lanes); 유턴 with a 유 lane.
-            volumeMatrix.Columns[1].Visible = volumeMatrix.Columns[2].Visible = volumeMatrix.Columns[3].Visible = true;
+            }
+            volumeMatrix.ResetBlockedSelection();
         }
         finally { syncingDirections = false; }
         RefreshBoundFields(direction, lanePage: false);

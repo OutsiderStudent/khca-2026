@@ -493,9 +493,15 @@ internal sealed partial class SignalWindow
     // phases, when the five-leg plan was opened from a file).
     private void RemoveFiveLegApproach(SignalDirection direction)
     {
-        if (!CanRemoveFiveApproach(direction)) return;
+        if (!CanRemoveFiveApproach(direction) || fiveVolumeMatrix?.EndEdit() == false) return;
         var current = ReadFiveLegDraft(allowUnmarked: true);
-        if (current.FiveLegGeometry is not { } geometry) return;
+        if (current.FiveLegGeometry is null) return;
+        var (cleared, lost) = ClearFiveVolumesForRemoval(current, direction);
+        if (lost.Length > 0 && AppMessage.Show(this,
+            $"{SignalDrawingMap.LegDirectionLabel(FiveSketchClock(direction))} 접근로를 삭제하면 다음 교통량을 0으로 바꿉니다.\n{string.Join(", ", lost)}",
+            "접근로 삭제", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        current = cleared;
+        var geometry = current.FiveLegGeometry!;
         var removed = geometry.Legs.FirstOrDefault(leg => leg.Direction == direction);
         if (geometry.Legs.Count == 6 && removed is not null)
         {
