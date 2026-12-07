@@ -34,6 +34,7 @@ internal static partial class Beta51FollowupCheck
                 var traffic = Field<TabPage>(signal, "trafficPage");
                 var resultPage = Field<TabPage>(signal, "resultPage");
                 var baseline = PedestrianEstimateExample();
+                var uTurnFolder = Subfolder(output, "u-turn-column");
 
                 // Queue handle-created refreshes, replace the five-leg controls, and return to three legs
                 // before the UI message loop can run those callbacks.
@@ -92,6 +93,15 @@ internal static partial class Beta51FollowupCheck
                     Require(active.AutomaticPedestrianGreen && active.Stages.All(stage => stage.PedestrianCrossings is null or { Count: 0 }),
                         $"{key} · 자동 추정, 현시 미지정, 현시 선택과 교통량 탭 전환");
                     if (key == "3-SB") Capture(workspace.Bounds, Path.Combine(output, "02-sb-traffic.png"));
+                    if (input.FiveLegGeometry is not null)
+                    {
+                        var matrix = Field<DataGridView>(signal, "fiveVolumeMatrix");
+                        Require(matrix.Columns.Cast<DataGridViewColumn>().All(column =>
+                                !column.HeaderText.Contains("유턴", StringComparison.Ordinal)) &&
+                            active.Approaches.All(approach => approach.UTurn.IsEmpty()),
+                            $"{key} · 현행 비지원 유턴 열·교통량 없음");
+                        Capture(workspace.Bounds, Path.Combine(uTurnFolder, key + ".png"));
+                    }
 
                     Require(Call(signal, "TryRun") is true, $"{key} · 분석 실행");
                     tabs.SelectedTab = resultPage;
@@ -123,6 +133,7 @@ internal static partial class Beta51FollowupCheck
                     ScreenCaptureGuard.RequireNoUnexpectedDialog(workspace.Bounds);
                     log.WriteLine($"예외 0건 · {key}");
                 }
+                await CheckUTurnColumns(signal, workspace, uTurnFolder, Require);
                 Environment.Exit(0);
             }
             catch (Exception error)

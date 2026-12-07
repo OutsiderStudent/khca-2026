@@ -145,6 +145,10 @@ internal sealed partial class SignalWindow
                 volumeMatrix[e.ColumnIndex, e.RowIndex].ReadOnly) return;
             VolumeCell(direction, e.RowIndex, e.ColumnIndex).Value = volumeMatrix[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
         };
+        volumeMatrix.CellEndEdit += (_, e) =>
+        {
+            if (e.ColumnIndex == 0 && IsHandleCreated) BeginInvoke(ShowTrafficDirection);
+        };
         trafficEditor.Controls.Add(new RoundedGroupBox
         {
             Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { volumeMatrix },
@@ -183,7 +187,7 @@ internal sealed partial class SignalWindow
     {
         if (LaneTabDirection is not { } direction || !lanes.EndEdit()) return;
         var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ToArray();
-        if (rows.Length == 0) return;
+        if (rows.Length == 0 || !ConfirmLastUTurnLaneChange(rows[^1], SignalTurn.None)) return;
         // A zero-lane approach remains available for editing, as it is in a new analysis.
         if (rows.Length == 1) emptyLegs.Add(direction);
         lanes.Rows.Remove(rows[^1]);
@@ -459,13 +463,20 @@ internal sealed partial class SignalWindow
         if (rebuildingDirectionTabs || fiveLegTemplate is not null) return;
         if (trafficDirections.SelectedTab is null && trafficDirections.TabCount > 0) trafficDirections.SelectedIndex = 0;
         if (TrafficTabDirection is not { } direction) return;
+        var hasUTurnLane = HasUTurnLane(direction);
+        var showUTurn = hasUTurnLane || UTurnVolumeRestriction(direction).Description is not null;
+        // A correction to the last invalid value can arrive while the grid finishes its own edit.
+        if (!showUTurn && volumeMatrix.CurrentCell?.ColumnIndex == 0 && volumeMatrix.IsCurrentCellInEditMode) return;
         syncingDirections = true;
         try
         {
+            if (!showUTurn && volumeMatrix.CurrentCell?.ColumnIndex == 0) volumeMatrix.CurrentCell = null;
+            volumeMatrix.Columns[0].Visible = showUTurn;
             var available = Geometry().Keys.ToHashSet();
             for (var movement = 0; movement < MovementColumns.Length; movement++)
             {
-                var restricted = CardinalVolumeRestriction(direction, movement, available);
+                var restricted = movement == 0 && !hasUTurnLane ? MissingUTurnVolumes :
+                    CardinalVolumeRestriction(direction, movement, available);
                 volumeMatrix.Columns[movement].HeaderCell.ToolTipText = restricted ?? "";
                 for (var vehicle = 0; vehicle < VehicleRows.Length; vehicle++)
                 {
@@ -488,6 +499,7 @@ internal sealed partial class SignalWindow
         {
             var crossing = rightTraffic[CrosswalkColumn, (int)direction];
             var mode = Cell(crossing.OwningRow!, RightModeColumn);
+            var hasUTurnLane = HasUTurnLane(direction);
             if (!lanePage) ShowPedestrianTimingSource(cardinalPedestrianSource, crossing.OwningRow!, false);
             if (lanePage && cardinalCrosswalkSwitch is { } hasCrosswalk)
                 RefreshCrosswalk(hasCrosswalk, crossing);
@@ -507,8 +519,11 @@ internal sealed partial class SignalWindow
                         shown &= !cell.ReadOnly && (ChannelizedForSketch(direction) || Cell(cell.OwningRow, RightIslandColumn).Length > 0);
                     if (cell.ColumnIndex == RightAuxiliaryQueueColumn) shown &= ShowDetailedQueues && !cell.ReadOnly;
                 }
-                if (cell.OwningRow?.DataGridView == uTurnTraffic && cell.ColumnIndex is 4 or 5 or UTurnZoneColumn or UTurnAuxColumn)
-                    shown &= !cell.ReadOnly;
+                if (cell.OwningRow?.DataGridView == uTurnTraffic)
+                {
+                    shown &= hasUTurnLane;
+                    if (cell.ColumnIndex is 4 or 5 or UTurnZoneColumn or UTurnAuxColumn) shown &= !cell.ReadOnly;
+                }
                 field.Host.Visible = shown;
                 field.Editor.Enabled = !cell.ReadOnly && CanEditSignalField(field.Label, RightLength(direction, CrosswalkColumn));
                 var value = cell.Value?.ToString() ?? "";

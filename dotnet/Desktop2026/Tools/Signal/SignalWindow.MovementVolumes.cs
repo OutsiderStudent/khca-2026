@@ -4,6 +4,7 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
+    private const string MissingUTurnVolumes = "유턴 차로가 없는 접근로에 유턴 교통량이 있습니다.";
     private const string MissingMovementVolumes = "갈래가 없는 이동류에 교통량이 있습니다.";
 
     private static SignalDirection CardinalExit(SignalDirection origin, SignalTurn turn)
@@ -55,6 +56,35 @@ internal sealed partial class SignalWindow
         }
     }
 
+    private VolumeRestriction UTurnVolumeRestriction(SignalDirection direction) =>
+        new(CardinalMovementLabel(direction, 0),
+            Enumerable.Range(0, VehicleRows.Length).Select(vehicle => VolumeCell(direction, vehicle, 0)).ToArray());
+
+    private bool HasUTurnLane(SignalDirection direction, DataGridViewRow? except = null) =>
+        lanes.Rows.Cast<DataGridViewRow>().Any(row => row != except && Equals(row.Tag, direction) && Turn(row, 2).HasFlag(SignalTurn.UTurn));
+
+    private bool ConfirmLastUTurnLaneChange(DataGridViewRow lane, SignalTurn replacement)
+    {
+        if (replacement.HasFlag(SignalTurn.UTurn) || !Turn(lane, 2).HasFlag(SignalTurn.UTurn) ||
+            lane.Tag is not SignalDirection direction || HasUTurnLane(direction, except: lane)) return true;
+        return ConfirmUTurnVolumeClear([UTurnVolumeRestriction(direction)]);
+    }
+
+    private bool ConfirmUTurnVolumeClear(IEnumerable<VolumeRestriction> restrictions)
+    {
+        var affected = restrictions.Where(item => item.Description is not null).ToArray();
+        if (affected.Length == 0) return true;
+        var amounts = string.Join(", ", affected.Select(item => item.Description));
+        if (AppMessage.Show(Form.ActiveForm ?? this,
+                $"마지막 유턴 차로를 없애면 다음 교통량을 0으로 바꿉니다.\n{amounts}", "유턴 교통량 확인",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return false;
+
+        loading = true;
+        try { foreach (var item in affected) item.Clear(); }
+        finally { loading = false; }
+        return true;
+    }
+
     private IEnumerable<VolumeRestriction> CardinalVolumeRestrictions(IReadOnlySet<SignalDirection> available,
         SignalDirection? onlyExit = null)
     {
@@ -92,10 +122,18 @@ internal sealed partial class SignalWindow
 
     private string? MissingVolumeMessage()
     {
-        var restrictions = fiveLegTemplate is null ? CardinalVolumeRestrictions(Geometry().Keys.ToHashSet()) :
+        var available = fiveLegTemplate is null ? Geometry().Keys.ToHashSet() : [];
+        var restrictions = fiveLegTemplate is null ? CardinalVolumeRestrictions(available) :
             LiveMovementGeometry() is { } geometry ? FiveVolumeRestrictions(geometry) : [];
         var details = string.Join(", ", restrictions.Select(item => item.Description).OfType<string>());
-        return details.Length == 0 ? null : $"{MissingMovementVolumes}\n{details}\n교통량·기타에서 해당 값을 0으로 수정하세요.";
+        var uTurns = fiveLegTemplate is null
+            ? string.Join(", ", TabOrder.Where(direction => available.Contains(direction) && !HasUTurnLane(direction))
+                .Select(direction => UTurnVolumeRestriction(direction).Description).OfType<string>())
+            : "";
+        var problems = new List<string>(2);
+        if (details.Length > 0) problems.Add($"{MissingMovementVolumes}\n{details}");
+        if (uTurns.Length > 0) problems.Add($"{MissingUTurnVolumes}\n{uTurns}");
+        return problems.Count == 0 ? null : string.Join("\n\n", problems) + "\n교통량·기타에서 해당 값을 0으로 수정하세요.";
     }
 
     private static (SignalInput Cleared, string[] Losses) ClearFiveVolumesForRemoval(SignalInput input, SignalDirection removed)

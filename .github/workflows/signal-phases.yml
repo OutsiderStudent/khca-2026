@@ -63,6 +63,7 @@ jobs:
           name: auto-pedestrian
           path: |
             artifacts/auto-pedestrian/*.png
+            artifacts/auto-pedestrian/u-turn-column/*.png
             artifacts/auto-pedestrian/log.txt
           if-no-files-found: error
 

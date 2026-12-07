@@ -169,8 +169,8 @@ public static partial class SignalFiles
             }
             var unassignedQueue = auxiliaryQueue == 0 ? ImportApproachQueue(analysisLanes, NumberAt(row, 12)) : null;
             var flow = volumes[id];
-            if (!leftGreenUTurns.Contains(id) && !pedestrianUTurns.ContainsKey(id) && !dedicatedUTurns.Contains(id) && AnyNonzero(flow, 1, 2, 3))
-                throw Bad("유턴 교통량에 대응하는 차로가 없습니다.");
+            // Preserve inconsistent U-turn demand so the input screen can identify and correct it.
+            // Analysis and export still validate that positive U-turn demand has a lane.
             var rightType = IntegerAt(row, 32);
             var prohibitRightOnRed = rightType == 1 && FlagAt(row, 18);
             if (rightType == 2)

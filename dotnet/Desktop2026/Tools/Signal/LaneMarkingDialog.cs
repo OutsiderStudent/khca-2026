@@ -22,6 +22,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly SignalTurn[] choices;
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
+    private readonly Func<int, SignalTurn, bool>? canApply;
     private readonly string? instructions;
     private readonly Label heading = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
     private readonly Label progress = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 12), ForeColor = DesktopTheme.Muted };
@@ -33,7 +34,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
 
     internal LaneMarkingDialog(string approach, int count, int start, bool batch, SignalTurn[] choices,
         Func<int, SignalTurn> current, Action<int, SignalTurn> apply, string? instructions = null, int columns = 5,
-        RoadMarkingStyle style = RoadMarkingStyle.General)
+        RoadMarkingStyle style = RoadMarkingStyle.General, Func<int, SignalTurn, bool>? canApply = null)
         : base(batch ? "노면표시 일괄 수정" : "차로 노면표시")
     {
         this.approach = approach;
@@ -45,6 +46,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         this.instructions = instructions;
         this.current = current;
         this.apply = apply;
+        this.canApply = canApply;
         Lane = Math.Clamp(start, 0, Math.Max(0, count - 1));
         ShowClose = true;
         Body.Controls.Add(heading);
@@ -106,7 +108,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     // Sets the marking of the current lane; in batch mode goes on to the next lane, after the last one closes.
     internal void Pick(SignalTurn turns)
     {
-        if (!choices.Contains(turns)) return;
+        if (!choices.Contains(turns) || canApply?.Invoke(Lane, turns) == false) return;
         apply(Lane, turns);
         if (batch && Lane < count - 1)
         {

@@ -35,7 +35,7 @@ internal sealed partial class SignalWindow
 
     private SignalPlanSketch.TrafficMovement? CardinalTrafficMovement() =>
         volumeMatrix.ContainsFocus && volumeMatrix.CurrentCell is { Visible: true, ReadOnly: false, Tag: null } cell &&
-        TrafficTabDirection is { } direction
+        TrafficTabDirection is { } direction && (cell.ColumnIndex != 0 || HasUTurnLane(direction))
             ? new(direction, CardinalTrafficTurns[cell.ColumnIndex]) : null;
 
     private SignalPlanSketch.TrafficMovement? FiveTrafficMovement(DataGridView matrix)

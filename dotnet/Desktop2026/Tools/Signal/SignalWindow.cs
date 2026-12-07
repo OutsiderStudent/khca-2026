@@ -243,7 +243,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         {
             if (fiveLegTemplate is not null || FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
             FocusLane(row);
-            RemoveLane();
+            if (!RemoveLane()) return;
             SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {index + 1}차로 삭제");
         };
         lanes.CurrentCellChanged += (_, _) =>
@@ -604,8 +604,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             return;
         }
         var lost = CardinalVolumeRestrictions(legs.Keys.Where(other => other != direction).ToHashSet(), direction)
-            .Where(item => item.Description is not null).ToArray();
-        var details = lost.Length == 0 ? "" : $"\n\n삭제하는 갈래로 가는 교통량을 0으로 바꿉니다.\n{string.Join(", ", lost.Select(item => item.Description))}";
+            .Append(UTurnVolumeRestriction(direction)).Where(item => item.Description is not null).ToArray();
+        var details = lost.Length == 0 ? "" : $"\n\n삭제로 영향을 받는 다음 교통량을 0으로 바꿉니다.\n{string.Join(", ", lost.Select(item => item.Description))}";
         if (AppMessage.Show(this, $"{name} 접근로의 차로 {legs[direction].Length}개를 모두 지웁니다. 이 접근로의 교통량과 현시 이동은 계산에서 빠집니다.{details}",
                 "접근로 삭제", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         loading = true;
@@ -627,8 +627,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
         // The four legs of the plan, with or without lanes (user request 2026-12-01: empty legs may stay empty).
         var legs = Geometry().Keys.ToArray();
-        if (legs.Length != 4) return;
+        if (legs.Length != 4 || !volumeMatrix.EndEdit()) return;
         var current = ReadInput();
+        if (!ConfirmUTurnVolumeClear(legs.Select(UTurnVolumeRestriction))) return;
+        current = current with { Approaches = current.Approaches.Select(approach => approach with { UTurn = new() }).ToArray() };
         var label = SignalPlanSketch.DiagonalLabel(clock);
         // No confirmation (user request 2026-12-01: legs are switched on and off on the plan like any other edit). The
         // 4-leg input is kept, so removing the leg again restores its phases (RemoveFiveLegApproach).
@@ -704,7 +706,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             FocusLane(rows[lane]);
             SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {lane + 1}차로 노면표시: {(turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns))}");
         }
-        return new LaneMarkingDialog(SignalDrawingMap.DirectionLabel(direction), count, start, batch, AllowedMarkings(direction), Current, Apply);
+        return new LaneMarkingDialog(SignalDrawingMap.DirectionLabel(direction), count, start, batch, AllowedMarkings(direction), Current, Apply,
+            canApply: (lane, turns) => Rows().ElementAtOrDefault(lane) is { } row && ConfirmLastUTurnLaneChange(row, turns));
     }
 
     // Markings whose movements have somewhere to go (user request 2026-11-30): on a 3-leg intersection an approach
@@ -729,11 +732,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             (!turns.HasFlag(SignalTurn.Right) || legs.Contains(right))).ToArray();
     }
 
-    private void RemoveLane()
+    private bool RemoveLane()
     {
-        if (lanes.CurrentRow is not { } row) return;
+        if (lanes.CurrentRow is not { } row || !ConfirmLastUTurnLaneChange(row, SignalTurn.None)) return false;
         lanes.Rows.Remove(row);
         Changed();
+        return true;
     }
 
     private int AddStage(SignalStage stage)
@@ -1082,8 +1086,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             var usesRight = approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.Right));
             var rightRow = rightTraffic.Rows[(int)direction];
             var right = new SignalVolume(Value(rightRow, 1), Value(rightRow, 2), Value(rightRow, RightBusColumn));
-            if (approachLanes.Length == 0 && right.IsEmpty()) continue;
             var uTurnRow = uTurnTraffic.Rows[(int)direction];
+            var uTurn = new SignalVolume(Value(uTurnRow, 1), Value(uTurnRow, 2), Value(uTurnRow, UTurnBusColumn));
+            if (approachLanes.Length == 0 && right.IsEmpty() && uTurn.IsEmpty()) continue;
             var uTurnMode = Cell(uTurnRow, UTurnModeColumn);
             var sharedU = approachLanes.Any(l => l.Turns == (SignalTurn.UTurn | SignalTurn.Left));
             SignalRightTiming? timing = null;
@@ -1136,8 +1141,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 LegacyRightBusLane = legacyBusApproaches.Contains(direction),
                 PermissiveLeft = LeftMode(direction) == PermissiveLeft && approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.Left)),
                 CombinedLeft = LeftMode(direction) == CombinedLeft && approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.Left)),
-                UTurn = approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.UTurn))
-                    ? new(Value(uTurnRow, 1), Value(uTurnRow, 2), Value(uTurnRow, UTurnBusColumn)) : new(),
+                UTurn = uTurn,
                 DedicatedUTurnSignal = approachLanes.Any(l => l.Turns == SignalTurn.UTurn) && uTurnMode == UTurnDedicated,
                 UTurnTiming = approachLanes.Any(l => l.Turns.HasFlag(SignalTurn.UTurn)) && uTurnMode is UTurnPedestrianGreen or UTurnBothGreens
                     ? new(Value(uTurnRow, 4), Value(uTurnRow, 5), uTurnMode == UTurnBothGreens,
