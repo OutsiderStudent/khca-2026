@@ -968,7 +968,7 @@ internal static class SignalPhaseCheck
             phases.CurrentCell = phases[2, 0];
             window.Size = new Size(980, 740);
             Pump();
-            var movementGroup = Descendants(tabs.SelectedTab!).OfType<GroupBox>().Single(group => group.AccessibleName == "이동 설정");
+            var movementGroup = Descendants(tabs.SelectedTab!).OfType<GroupBox>().Single(group => group.Visible && group.AccessibleName == "이동 설정");
             var buttonBounds = editorButton.RectangleToScreen(editorButton.ClientRectangle);
             check(editorButton.Visible && movementGroup.RectangleToScreen(movementGroup.DisplayRectangle).Contains(buttonBounds) &&
                 SignalAnalysis.Calculate(edited).Delay.HasValue, $"{count}지 좁은 현시 화면에서 차로별 이동류 버튼이 잘리지 않고 편람 계산 가능");
