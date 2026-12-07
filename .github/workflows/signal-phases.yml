@@ -66,3 +66,26 @@ jobs:
           name: signal-phases
           path: artifacts/snapshots
           if-no-files-found: ignore
+
+      - name: 기본 황색·보행녹색 안내·결과 패널 확인
+        if: always()
+        shell: pwsh
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $out = Join-Path $PWD 'artifacts/followups'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--check-beta51-followups', "`"$out`"" -PassThru
+          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw '화면 확인 시간 초과' }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 후속 확인 화면과 프레임
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta51-followups
+          path: |
+            artifacts/followups/**/*.png
+            artifacts/followups/**/*.jpg
+            artifacts/followups/**/*.csv
+            artifacts/followups/*.txt
+          if-no-files-found: ignore

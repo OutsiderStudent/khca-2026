@@ -601,8 +601,8 @@ internal static class SignalPhaseCheck
             AddPhase();
             Pump();
             Check(cards.CardCount == 9 && phases.CurrentRow is { } addedPhase &&
-                Enumerable.Range(1, 4).All(column => Cell(addedPhase, column) == "0") &&
-                cycle.Text == "신호시간 입력 확인", $"9현시 추가 · 카드 {cards.CardCount} · 신규 시간 0초");
+                Cell(addedPhase, 1) == "0" && Cell(addedPhase, 2) == "3" && Cell(addedPhase, 3) == "0" && Cell(addedPhase, 4) == "0" &&
+                cycle.Text == "신호시간 입력 확인", $"9현시 추가 · 카드 {cards.CardCount} · 황색 3초");
             foreach (DataGridViewRow row in phases.Rows)
                 if (Cell(row, 1) == "0") row.Cells[1].Value = "30";
             Save(window, folder, "phase-2-nine-phases-1280");
@@ -955,7 +955,7 @@ internal static class SignalPhaseCheck
             typeof(Control).GetMethod("OnClick", Private)!.Invoke(add, [EventArgs.Empty]);
             check(phases.Rows.Count == count + 1 && phases.CurrentRow?.Index == 1 &&
                 Cell(phases.CurrentRow, 9) == "접근로별 보호 이동" &&
-                Enumerable.Range(2, 3).All(column => Cell(phases.CurrentRow, column) == "0"),
+                Cell(phases.CurrentRow, 2) == "0" && Cell(phases.CurrentRow, 3) == "3" && Cell(phases.CurrentRow, 4) == "0",
                 $"{count}지 카드 추가 시 새 현시 선택과 보호 이동 편집 준비");
             ((Delegate)typeof(PhaseCardStrip).GetField("RemoveRequested", Private)!.GetValue(cards)!).DynamicInvoke(1);
             check(phases.Rows.Count == count, $"{count}지 카드에서 추가한 현시 삭제");
@@ -1087,7 +1087,7 @@ internal static class SignalPhaseCheck
                         card.ClientSize.Height - Math.Max(direction.Bottom, pedestrian.Bottom) >= DesktopTheme.Px(card, 8) &&
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
                             cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
-                        Equals(direction.SelectedItem, "SB") && pedestrian.Text == "0 · 31 자동" &&
+                        Equals(direction.SelectedItem, "SB 횡단보도(북측)") && pedestrian.Text == "0 · 31 자동" &&
                         card.Width <= DesktopTheme.Px(card, 152) &&
                         TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width <=
                             pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2,
@@ -1136,7 +1136,8 @@ internal static class SignalPhaseCheck
             var stored = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(window, [false]) is true;
             window.Open(file);
             var reopenedStrip = Field<PhaseCardStrip>(count == 4 ? "phaseCards" : "fiveCards");
-            Descendants(reopenedStrip).OfType<ComboBox>().Single(combo => combo.Items.Contains("SB")).SelectedItem = "SB";
+            const string southboundCrossing = "SB 횡단보도(북측)";
+            Descendants(reopenedStrip).OfType<ComboBox>().Single(combo => combo.Items.Contains(southboundCrossing)).SelectedItem = southboundCrossing;
             var saved = SignalFiles.Read(file).Approaches.Single(a => a.Direction == sb);
             check(stored && saved.SurveyedCrosswalkTiming == new SignalCrosswalkTiming(count == 4 ? 4 : 35, 18) &&
                 saved.RightTiming?.PedestrianGreenDuration == 18 &&
