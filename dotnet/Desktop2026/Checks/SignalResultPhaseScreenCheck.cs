@@ -59,12 +59,14 @@ internal static class SignalResultPhaseScreenCheck
                 ("opposing-through", Example(Stage(new(NB, T), new(SB, T)))),
                 ("permissive-opposing-left", Example(Stage(new(NB, T | L), new(SB, T | L)), approach => approach with
                     { PermissiveLeft = true, Lanes = [new(L), new(T)] })),
-                ("protected-left", Example(Stage(new(NB, L)))),
+                ("protected-left", Example(Stage(new SignalPermission(NB, L)))),
                 ("combined-left", Example(Stage(new(NB, L | T), new(SB, L)), approach => approach with
                     { CombinedLeft = true, Lanes = [new(L), new(T)] })),
                 ("right-signal", Example(Stage(new(NB, T | R), new(SB, T)), approach => approach with
                     { DedicatedRightSignal = approach.Direction == NB, Lanes = [new(T), new(R)] })),
-                ("u-turn", Example(Stage(new(NB, U)), approach => approach with { Lanes = [new(U), new(T)] })),
+                ("right-on-red", Example(Stage(new SignalPermission(NB, T)) with { HighlightedConditionalRights = [SB] },
+                    approach => approach with { Lanes = [new(T | R)], RightTiming = new(8, 5) })),
+                ("u-turn", Example(Stage(new SignalPermission(NB, U)), approach => approach with { Lanes = [new(U), new(T)] })),
             };
             foreach (var (name, input) in visual)
             {
