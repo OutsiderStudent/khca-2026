@@ -46,13 +46,14 @@ internal static class UiSnapshot
             try
             {
                 if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
+                else if (tool == "signal-result-phases") SignalResultPhaseScreenCheck.Capture(workspace, folder);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
                 else await Capture(workspace, folder, log, tool);
             }
             catch (Exception error)
             {
                 log.AppendLine("오류: " + error);
-                if (tool is "toolbar-overflow" or "marking-cards")
+                if (tool is "toolbar-overflow" or "marking-cards" or "signal-result-phases")
                 {
                     File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
                     Environment.Exit(1);

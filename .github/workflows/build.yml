@@ -185,6 +185,24 @@ jobs:
           Get-Content (Join-Path $out 'log.txt')
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
+      - name: 신호교차로 결과 현시도와 입력 이동 대조
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/signal-result-phases'
+          $process = Start-Process -FilePath $app -ArgumentList '--ui-snapshot', "`"$out`"", 'signal-result-phases' -PassThru
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw '신호 현시도 검사 시간 초과' }
+          Get-Content (Join-Path $out 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 신호교차로 결과 현시도 캡처
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signal-result-phases
+          path: artifacts/signal-result-phases
+          if-no-files-found: ignore
+
       - name: 회전교차로 검증 로그와 화면
         if: always()
         uses: actions/upload-artifact@v4
