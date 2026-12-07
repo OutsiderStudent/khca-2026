@@ -10,3 +10,4 @@ Windows Server 2025의 96 DPI 바탕화면 직접 캡처입니다.
 - [결과 패널 입력 녹화와 프레임 측정](result-panel-flicker/)
 - [진출 갈래가 없는 이동류](blocked-movements/)
 - [beta.50에서 beta.51 업데이트 알림](update-check/)
+- [PR #98 후속 후보 보행녹색 추정](pedestrian-estimate/)
