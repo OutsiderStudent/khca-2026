@@ -5,8 +5,16 @@ name: ui-snapshots
 # are saved as workflow artifacts. The runner screen is 100% DPI.
 on:
   pull_request:
-    paths: ['dotnet/Desktop2026/**', '.github/workflows/ui-snapshots.yml']
+    paths:
+      - 'docs/release-notes/**'
+      - '.github/workflows/ui-snapshots.yml'
+      - 'scripts/set-check-desktop.ps1'
+      - 'dotnet/Desktop2026/Shared/**'
+      - 'dotnet/Desktop2026/App/**'
+      - 'dotnet/Desktop2026/Tools/**'
+      - 'dotnet/Desktop2026/Checks/UiSnapshot.cs'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -25,6 +33,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -35,21 +45,39 @@ jobs:
 
       - name: 화면 캡처
         shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           $out = Join-Path $PWD 'artifacts/snapshots'
-          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$out`"" -PassThru
-          $finished = $process.WaitForExit(600000)
-          if (-not $finished) { $process.Kill(); throw '화면 캡처가 10분 안에 끝나지 않았습니다.' }
-          Get-ChildItem $out | Measure-Object | ForEach-Object { "캡처 파일 $($_.Count)개" }
-          Get-Content (Join-Path $out 'log.txt'), (Join-Path $out 'unhandled-exception.txt') -ErrorAction SilentlyContinue
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          $tools = @()
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $paths = @(git diff --name-only "$env:BASE_SHA" HEAD)
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $common = @($paths -match '^dotnet/Desktop2026/(Shared|App|Checks)/|^docs/release-notes/|^\.github/workflows/ui-snapshots\.yml$').Count -ne 0
+            if (-not $common) {
+              $tools = @($paths | ForEach-Object {
+                if ($_ -match '^dotnet/Desktop2026/Tools/([^/]+)/') { $Matches[1] + 'Window' }
+              } | Sort-Object -Unique)
+            }
+          }
+          $targets = if ($tools.Count -gt 0) { $tools } else { @('all') }
+          foreach ($tool in $targets) {
+            $folder = Join-Path $out $tool
+            $arguments = @('--ui-snapshot', "`"$folder`"")
+            if ($tool -ne 'all') { $arguments += $tool }
+            $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+            if (-not $process.WaitForExit(600000)) { $process.Kill(); throw "화면 캡처 시간 초과 $tool" }
+            Get-Content (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+            if ($tool -ne 'all') { Get-ChildItem $folder -Filter '*-start-*.png' | Remove-Item }
+          }
 
       - name: 검증 실패 로그 저장
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: ui-snapshots-failure
-          path: artifacts/snapshots/*.txt
+          path: artifacts/snapshots/**/*.txt
           if-no-files-found: ignore
 
       - name: 검증 로그와 화면 저장

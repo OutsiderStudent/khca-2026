@@ -5,8 +5,17 @@ name: signal-phases
 # 로그와 화면은 아티팩트로 저장합니다. 실행기 화면은 100% DPI입니다.
 on:
   pull_request:
-    paths: ['dotnet/Desktop2026/**', 'dotnet/Edition2026/**', 'THIRD-PARTY-NOTICES.txt', '.github/workflows/signal-phases.yml', 'scripts/set-check-desktop.ps1']
+    paths:
+      - 'docs/release-notes/**'
+      - '.github/workflows/signal-phases.yml'
+      - 'scripts/set-check-desktop.ps1'
+      - 'dotnet/Desktop2026/Tools/Signal/**'
+      - 'dotnet/Desktop2026/Shared/**'
+      - 'dotnet/Edition2026/Signal/**'
+      - 'dotnet/Desktop2026/Checks/Signal*/**'
+      - 'dotnet/Desktop2026/Checks/Signal*.cs'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
