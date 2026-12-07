@@ -169,8 +169,6 @@ public static partial class SignalFiles
             }
             var unassignedQueue = auxiliaryQueue == 0 ? ImportApproachQueue(analysisLanes, NumberAt(row, 12)) : null;
             var flow = volumes[id];
-            // Preserve inconsistent U-turn demand so the input screen can identify and correct it.
-            // Analysis and export still validate that positive U-turn demand has a lane.
             var rightType = IntegerAt(row, 32);
             var prohibitRightOnRed = rightType == 1 && FlagAt(row, 18);
             if (rightType == 2)
@@ -302,7 +300,15 @@ public static partial class SignalFiles
         var cycle = OfficialSetting("CycleLength", 0);
         if (cycle > 0) CheckOfficialCycle(merged, cycle);
         CheckStructure(merged);
-        SignalAnalysis.Validate(merged, requireVolume: false, allowUnassignedQueue: true, allowExchangeOnlyPlans: true, allowUnusableSaturationFactors: true);
+        // Opening a file must retain this input error for the editor, while analysis and export
+        // continue to validate the original input. All other exchange validation still applies.
+        static bool NeedsUTurnLane(SignalApproach a) =>
+            !a.UTurn.IsEmpty() && !a.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.UTurn));
+        var validationInput = merged.Approaches.Any(NeedsUTurnLane) ? merged with
+        {
+            Approaches = merged.Approaches.Select(a => NeedsUTurnLane(a) ? a with { UTurn = new() } : a).ToArray(),
+        } : merged;
+        SignalAnalysis.Validate(validationInput, requireVolume: false, allowUnassignedQueue: true, allowExchangeOnlyPlans: true, allowUnusableSaturationFactors: true);
         return merged;
 
         double OfficialSetting(string key, double fallback)
@@ -389,6 +395,9 @@ public static partial class SignalFiles
         {
             foreach (var (movement, column) in new[] { ("U", 1), ("L", 4), ("T", 7), ("R", 10) })
             {
+                // Without a U-turn lane there is no corresponding movement row. Preserve the
+                // Volumes entry for correction in the input screen; analysis still requires a lane.
+                if (movement == "U" && !uTurnApproaches.Contains(id)) continue;
                 var (_, cars, heavy) = counts.GetValueOrDefault((id, movement));
                 // The movement table stores trucks, while buses are stored in the Volumes row.
                 if (Math.Abs(cars - Number(row[column])) > .01 || Math.Abs(heavy - Number(row[column + 1])) > .01)
