@@ -37,8 +37,9 @@ internal static class SignalAnalysisSheet
             [label, .. approaches.SelectMany(a => a.Lanes.Select(lane => value(a, lane)))];
         SheetCell[] DirectionRow(string label, Func<Approach, SignalTurn, SheetCell> value) =>
             [label, .. approaches.SelectMany(a => turns.Select(turn => value(a, turn)))];
-        SheetCell DirectionValue(Approach a, SignalTurn t, Func<Measures, double?> field, string format = "0.0") =>
-            Metric(a.Direction(t) is { } direction ? field(direction) : null, a.HasTurn(t), format);
+        SheetCell DirectionValue(Approach a, SignalTurn t, Func<Measures, double?> field, string format = "0.0",
+            bool blankZero = false) =>
+            Metric(a.Direction(t) is { } direction ? field(direction) : null, a.HasTurn(t), format, blankZero);
         SheetCell LaneMovementValue(Approach a, Lane lane, Movement movement, double? value, string format = "0.0") =>
             Metric(value, a.Assigned(lane, movement), format);
         SheetCell[] DirectionHead(string label) => Header(label, approaches, _ => turns.Length);
@@ -85,14 +86,14 @@ internal static class SignalAnalysisSheet
         Heading("1.1 교통량 보정");
         Table([
             DirectionHead("방향"), DirectionLabels(blankInExcel: true),
-            DirectionRow("교통량 VD\n승용차", (a, t) => N(a.Input.Volume(t).Cars, "0")),
-            DirectionRow("교통량 VD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)), "0")),
+            DirectionRow("교통량 VD\n승용차", (a, t) => N(a.Input.Volume(t).Cars, "0", blankZero: !a.HasTurn(t))),
+            DirectionRow("교통량 VD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)), "0", blankZero: true)),
             DirectionRow("첨두시간계수\nPHF", (a, _) => N(a.Input.Phf)),
-            DirectionRow("교통류율 vD\n승용차", (a, t) => N(a.Input.Volume(t).Cars / a.Input.Phf)),
-            DirectionRow("교통류율 vD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)) / a.Input.Phf)),
-            DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000")),
+            DirectionRow("교통류율 vD\n승용차", (a, t) => N(a.Input.Volume(t).Cars / a.Input.Phf, blankZero: !a.HasTurn(t))),
+            DirectionRow("교통류율 vD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)) / a.Input.Phf, blankZero: true)),
+            DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000", blankZero: true)),
             DirectionRow("중차량 승용차환산계수\nEHV", (_, _) => N(1.8)),
-            DirectionRow("승용차환산\nvpce", (a, t) => N(a.Input.Volume(t).Equivalent(a.Input.Phf))),
+            DirectionRow("승용차환산\nvpce", (a, t) => N(a.Input.Volume(t).Equivalent(a.Input.Phf), blankZero: !a.HasTurn(t))),
         ], 2);
         Heading("1.2 차로구성 보정 및 도류화시설 대기공간 산정");
         var geometryColumns = 2 + approaches.Sum(a => a.ConfiguredLaneCount);
@@ -150,17 +151,17 @@ internal static class SignalAnalysisSheet
                 if (turn != SignalTurn.Right || !splitRight)
                 {
                     yield return [SignalAnalysis.TurnName(turn), .. approaches.SelectMany(a =>
-                        (SheetCell[])[N(a.DemandTotal(turn)), .. a.Lanes.Select(l => Metric(a.AllocatedDemand(l, turn), l.Turns.HasFlag(turn)))])];
+                        (SheetCell[])[N(a.DemandTotal(turn), blankZero: true), .. a.Lanes.Select(l => Metric(a.AllocatedDemand(l, turn), l.Turns.HasFlag(turn), blankZero: true))])];
                     continue;
                 }
                 yield return ["우 (RTOG)", .. approaches.SelectMany(a => (SheetCell[])[
-                    N(a.Input.Right.Equivalent(a.Input.Phf)) with { RowSpan = 2 },
+                    N(a.Input.Right.Equivalent(a.Input.Phf), blankZero: true) with { RowSpan = 2 },
                     .. a.Lanes.Select(l => Metric(a.HasBypass ? l.Allocation?.SharedGreenRight : a.AllocatedDemand(l, turn),
-                        l.Turns.HasFlag(turn)) with { RowSpan = !a.HasBypass && l.Turns.HasFlag(SignalTurn.Right) ? 2 : 1 })])];
+                        l.Turns.HasFlag(turn), blankZero: true) with { RowSpan = !a.HasBypass && l.Turns.HasFlag(SignalTurn.Right) ? 2 : 1 })])];
                 yield return ["우 (RTOR)", .. approaches.SelectMany(a => a.Lanes
                     .Where(l => a.HasBypass || !l.Turns.HasFlag(SignalTurn.Right)).Select(l =>
                         Metric(l.Allocation?.SharedGreenRight is double green && l.Allocation.Right >= green ? l.Allocation.Right - green : null,
-                            l.Turns.HasFlag(turn) && !a.Input.ProhibitRightOnRed && !a.Input.DedicatedRightSignal)))];
+                            l.Turns.HasFlag(turn) && !a.Input.ProhibitRightOnRed && !a.Input.DedicatedRightSignal, blankZero: true)))];
             }
         }
         Table([Header("접근로", approaches, a => 1 + a.Lanes.Length),
@@ -238,7 +239,7 @@ internal static class SignalAnalysisSheet
             LaneTotal(a => N(a.Result.Capacity)),
             GroupValue("포화도", (_, g) => N(g.Saturation, "0.00")),
             ApproachRow("접근로 포화도", a => N(a.Result.Capacity > 0 ? a.Result.Demand / a.Result.Capacity : null, "0.00"), a => a.Lanes.Length),
-            GroupValue("평균증분지체", (_, g) => N(g.IncrementalDelay)),
+            GroupValue("평균증분지체", (_, g) => N(g.IncrementalDelay, blankZero: true)),
             GroupValue("초기대기행렬", (a, g) =>
             {
                 var queue = a.QueuePerLane(g);
@@ -252,7 +253,7 @@ internal static class SignalAnalysisSheet
         Table([DirectionHead("접근로/진행방향"), DirectionLabels(blankInExcel: true),
             DirectionRow("승용차환산 용량\ncpce", (a, t) => DirectionValue(a, t, d => d.Capacity)),
             DirectionTotal("접근로 승용차환산 용량\ncDpce = ΣD cpce", a => N(a.Result.Capacity)),
-            DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000")),
+            DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000", blankZero: true)),
             DirectionRow("용량(대/시)", (a, t) => Metric(VehicleCapacity(a, t), a.HasTurn(t))),
             DirectionTotal("접근로 용량(대/시)\nc = ΣD cD", a =>
                 N(turns.All(t => !a.Input.Volume(t).IsEmpty() ? VehicleCapacity(a, t).HasValue : true)
@@ -260,11 +261,11 @@ internal static class SignalAnalysisSheet
         ], 2);
         Heading("5.4 방향/접근로/교차로 평균접근지체 산정, 서비스수준 판정");
         Table([DirectionHead("구분"), DirectionLabels(blankInExcel: true),
-            DirectionRow("교통류율\nvpce", (a, t) => N(a.Direction(t)?.Demand ?? a.Input.Volume(t).Equivalent(a.Input.Phf))),
+            DirectionRow("교통류율\nvpce", (a, t) => N(a.Direction(t)?.Demand ?? a.Input.Volume(t).Equivalent(a.Input.Phf), blankZero: !a.HasTurn(t))),
             DirectionRow("평균균일지체\ndU", (a, t) => DirectionValue(a, t, d => d.Uniform)),
             DirectionRow("연동보정계수\nPF", (a, t) => a.HasTurn(t)
                 ? N(a.Input.GreenArrival.HasValue ? a.Direction(t)?.Progression : 1, "0.000") : Status(NotApplicable)),
-            DirectionRow("평균증분지체\ndI", (a, t) => DirectionValue(a, t, d => d.Incremental)),
+            DirectionRow("평균증분지체\ndI", (a, t) => DirectionValue(a, t, d => d.Incremental, blankZero: true)),
             DirectionRow("평균대기행렬지체\ndQ", (a, t) => DirectionValue(a, t, d => d.Queue)),
             DirectionRow("평균접근지체\nd", (a, t) => DirectionValue(a, t, d => d.Delay)),
             DirectionRow("서비스수준", (a, t) => a.Direction(t)?.Delay is double delay
@@ -364,13 +365,14 @@ internal static class SignalAnalysisSheet
     }
     private static SheetCell Status(string value) => new((object)value)
         { FitText = true, BlankInExcel = value is NotApplicable or NotCalculated or "차로군 참조" };
-    private static SheetCell Metric(double? value, bool applies, string format = "0.0") =>
-        value.HasValue || applies ? N(value, format) : Status(NotApplicable);
+    private static SheetCell Metric(double? value, bool applies, string format = "0.0", bool blankZero = false) =>
+        value.HasValue || applies ? N(value, format, blankZero) : Status(NotApplicable);
 
-    private static SheetCell N(double? value, string format = "0.0") => value switch
+    private static SheetCell N(double? value, string format = "0.0", bool blankZero = false) => value switch
     {
         double n when double.IsFinite(n) =>
-            new SheetCell(Math.Round(n, format == "0" ? 0 : format.Length - 2, MidpointRounding.AwayFromZero), Format: format),
+            new SheetCell(Math.Round(n, format == "0" ? 0 : format.Length - 2, MidpointRounding.AwayFromZero), Format: format)
+                { BlankInExcel = blankZero && n == 0 },
         double n when double.IsPositiveInfinity(n) => Status("처리 불가"),
         _ => Status(NotCalculated),
     };
