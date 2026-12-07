@@ -1,5 +1,7 @@
 # 3지 SB·EB 보행녹색 자동 추정
 
+**정정** 01·02·03의 beta.52 화면에 처리되지 않은 예외 창이 남아 있었습니다. 오류 창이 없는 화면과 재현 스택은 [beta.53 검증 자료](../../v0.1.0-beta.53/auto-pedestrian/)에서 확인할 수 있습니다.
+
 Windows Server 2025, 96 DPI의 1280×800 직접 캡처입니다. [Windows 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/47738632743)
 
 - [01-phase-cards](01-phase-cards.png)
