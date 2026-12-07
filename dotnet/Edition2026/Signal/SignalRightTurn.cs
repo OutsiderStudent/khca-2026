@@ -649,7 +649,8 @@ internal static class SignalRightTurn
     internal static SignalRightResult EvaluateShared(double cycle, Times times, double through, double right,
         double baseSaturation, double storageMetres, bool compareKhcsBeta = false, double otherThroughDemand = 0,
         double otherThroughCapacity = 0, double? betaAuxiliarySaturation = null, double branchThroughDemand = 0,
-        double? betaExclusiveTailSaturation = null, double left = 0, double leftEquivalent = 1)
+        double? betaExclusiveTailSaturation = null, double left = 0, double leftEquivalent = 1,
+        bool arrowOnlySharedLeft = false)
     {
         var redSaturation = baseSaturation / 2;
         var blocking = through + (compareKhcsBeta ? 0 : left);
@@ -731,11 +732,15 @@ internal static class SignalRightTurn
         var greenArrivalWindow = right > 0 ? cycle * green / right : 0;
         var dischargeLoad = compareKhcsBeta ? through : equivalentBlocking;
         var queueDischarge = right > 0 ? cycle / baseSaturation * (1 - green / right) * dischargeLoad : 0;
-        var adjustedGreen = Math.Max(0, times.Green - queueDischarge);
+        // In a left/right lane with arrow-only green, the left queue blocks the
+        // right turn during that green. The left arrow still serves the left
+        // movement and supplies the shared capacity and arrival split.
+        var adjustedGreen = arrowOnlySharedLeft ? 0 : Math.Max(0, times.Green - queueDischarge);
         var greenDelay = Uniform(greenArrivalWindow, adjustedGreen, greenSaturation);
         var greenDelayAtThroughTime = Uniform(greenArrivalWindow, times.Green, greenSaturation);
-        var throughDelay = Math.Max(0, Uniform(cycle, times.Green, greenSaturation)
-            - (greenDelay - greenDelayAtThroughTime) * green / blocking);
+        var sharedUniform = Uniform(cycle, times.Green, greenSaturation);
+        var throughDelay = arrowOnlySharedLeft ? sharedUniform :
+            Math.Max(0, sharedUniform - (greenDelay - greenDelayAtThroughTime) * green / blocking);
         var displayedRedSaturation = redSaturation + (betaAuxiliarySaturation ?? 0) / 2;
 
         // Tables 8-47, 8-51, 8-55, 8-57 and 8-59 set each red capacity to its
