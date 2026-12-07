@@ -253,6 +253,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         };
         phaseSketch = new SignalPlanSketch(Geometry, StagePreview, StorageForSketch, UsesDedicatedRight, PreviewPermissiveLeft, UTurnAuxiliaryForSketch)
             { Dock = DockStyle.Fill, ShowGuidePaths = true,
+                RightProhibitionPreview = direction => IsRightOnRedProhibited(rightTraffic.Rows[(int)direction], false),
                 ConditionalRightPreview = direction => SelectedPhaseRow is { } row && ShowConditionalRight(row, direction) };
         ConfigureSketch(phaseSketch);
         phaseSketch.PedestrianGreenPreview = direction => IsPedestrianGreen(direction, false);
@@ -373,7 +374,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             ("기본 정보", "분석기간 · 출발손실\n진입연장"),
             ("접근로·차로", "차로 구성 · 노면표시\n기하구조"),
             ("현시 시간·이동", "현시별 이동류\n신호시간"),
-            ("교통량·기타", "차종별 교통량\n도착률 · 신호 운영"),
+            ("교통량·기타", "차종별 교통량\n도착률 · 상류 포화도"),
             ("분석 실행", "F5"),
             ("분석 결과", "용량 · 평균접근지체\n서비스수준"));
         panel.Controls.Add(new RoundedGroupBox { Text = "분석 순서", Dock = DockStyle.Top, AutoSize = true, Controls = { flow } });
@@ -2638,12 +2639,25 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     GoToPedestrianConflict(conflict);
                 return false;
             }
-            // An input error opens its phase and cell before the message (2013 behaviour).
-            if (error is InvalidDataException) LocatePhaseError(error.Message);
+            if (error is InvalidDataException)
+            {
+                var message = error.Message;
+                if (RightPedestrianWarningDirection(message) is { } direction)
+                {
+                    if (AppMessage.ShowWarningWithAction(this, DescribeInputError(message), "입력 및 파일 확인", "해당 현시로 이동"))
+                        FocusRightPedestrianInput(direction);
+                    return false;
+                }
+                if (RightOperationWarningDirection(message) is { } approach)
+                {
+                    if (AppMessage.ShowWarningWithAction(this, DescribeInputError(message), "입력 및 파일 확인", "해당 현시로 이동"))
+                        FocusRightMovementInput(approach);
+                    return false;
+                }
+                LocatePhaseError(message);
+            }
             AppMessage.Show(this, error is InvalidDataException ? DescribeInputError(error.Message) : error.Message,
                 "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            if (error is InvalidDataException && RightPedestrianWarningDirection(error.Message) is { } direction)
-                FocusRightPedestrianInput(direction);
             return false;
         }
     }
@@ -2653,43 +2667,38 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         var direction = RightPedestrianWarningDirection(message);
         foreach (var candidate in Directions)
             message = message.Replace(SignalAnalysis.DirectionName(candidate), SignalDrawingMap.DirectionLabel(candidate), StringComparison.Ordinal);
-        if (direction is not { } road) return message;
+        if (direction is not { } road) return RightOperationWarningDirection(message) is null ? message :
+            $"{message}\n현시 시간·이동 → 우회전 이동 칸에서 ‘우’를 지정하거나 적신호시 우회전 금지 설정을 확인하세요.";
         var label = fiveLegTemplate is null ? SignalDrawingMap.DirectionLabel(road) : SignalDrawingMap.LegDirectionLabel(FiveSketchClock(road));
         var crosswalk = fiveLegTemplate is null ? RightLength(road, CrosswalkColumn) : FiveCrosswalk(road);
         if (message.EndsWith("보행녹색 시작과 지속시간을 입력하세요.", StringComparison.Ordinal) &&
             !UsesSurveyedPedestrianGreens)
             return crosswalk <= 0 ? $"{label} 횡단보도 길이를 입력하면 보행녹색을 추정합니다." :
                 $"{label} 횡단보도를 건널 수 있는 현시가 없습니다. 현시 카드에서 보행 현시를 지정하거나 조사값을 입력하세요.";
-        var enable = !CanEditSignalField("우회전 보행녹색 시작 (초)", crosswalk)
-            ? "\n먼저 기본 정보 → 특수 입력에서 ‘보행녹색 시작·지속시간 (우회전·유턴)’을 켜세요." : "";
-        return $"{message}\n교통량·기타 → {label} → 신호 운영에서 ‘우회전 보행녹색 시작’과 ‘우회전 보행녹색 지속시간’을 입력하세요.{enable}";
+        return $"{message}\n현시 시간·이동 → 현시 카드 → {label} 횡단보도 보행녹색에서 조사값이나 보행 현시를 지정하세요.";
     }
 
     private static SignalDirection? RightPedestrianWarningDirection(string message) =>
         Directions.Where(direction => message.StartsWith($"{SignalAnalysis.DirectionName(direction)} 우회전 차로 · 보행녹색",
             StringComparison.Ordinal)).Select(direction => (SignalDirection?)direction).FirstOrDefault();
 
-    private void FocusRightPedestrianInput(SignalDirection direction)
+    private static SignalDirection? RightOperationWarningDirection(string message) =>
+        Directions.Where(direction => message.StartsWith(SignalAnalysis.DirectionName(direction), StringComparison.Ordinal) &&
+            (message.Contains("우회전 전용신호", StringComparison.Ordinal) || message.Contains("적색 우회전 금지", StringComparison.Ordinal)))
+            .Select(direction => (SignalDirection?)direction).FirstOrDefault();
+
+    private void FocusRightPedestrianInput(SignalDirection direction) => FocusPedestrianCard(direction);
+
+    private void FocusRightMovementInput(SignalDirection direction)
     {
-        const string field = "우회전 보행녹색 시작 (초)";
-        tabs.SelectedTab = trafficPage;
-        Control? editor;
-        if (fiveLegTemplate is null)
-        {
-            SelectTrafficDirection(direction);
-            editor = boundFields.FirstOrDefault(item => !item.LanePage && item.Label == field)?.Editor;
-        }
-        else
-        {
-            if (FiveRoadRow(direction) is not { } row || fiveTrafficTabs is null) return;
-            fiveTrafficTabs.SelectedTab = fiveTrafficTabs.TabPages.Cast<TabPage>().FirstOrDefault(page => Equals(page.Tag, LegId(row)));
-            editor = fiveFields.FirstOrDefault(item => !item.LanePage && item.Label == field).Editor;
-        }
-        if (editor?.Focus() == true) return;
-        if (specialChecks.GetValueOrDefault(Specials[0].Input) is not { Checked: false } check) return;
-        tabs.SelectedTab = inputPage;
-        check.Focus();
+        tabs.SelectedTab = phasePage;
+        var label = fiveLegTemplate is null ? Short(direction) : SignalDrawingMap.LegDirectionLabel(FiveSketchClock(direction));
+        var target = DesktopTheme.Descendants(phasePage).FirstOrDefault(control => control.Visible &&
+            control.AccessibleName is { } name && name.StartsWith(label + " ", StringComparison.Ordinal) &&
+            name.Contains("우회전", StringComparison.Ordinal));
+        target?.Focus();
     }
+
     private void SetStatus(string message)
     {
         var label = path is null ? name.Text : Path.GetFileName(path);

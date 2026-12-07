@@ -158,25 +158,8 @@ internal sealed partial class SignalWindow
         Bind(conditions, "녹색신호 도착률", d => traffic[11, (int)d], lanePage: false);
         Bind(conditions, "상류 포화도", d => traffic[10, (int)d], lanePage: false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
-        var operation = FieldFlow();
-        Bind(operation, "좌회전 운영", d => traffic[LeftModeColumn, (int)d], lanePage: false);
-        Bind(operation, RightOperationField, d => rightTraffic[RightModeColumn, (int)d], lanePage: false);
-        operation.SetFlowBreak(operation.Controls[^1], true);
-        var summary = cardinalRightOperationSummary = Note("");
-        summary.AccessibleName = RightOperationSummary;
-        operation.Controls.Add(summary);
-        operation.SetFlowBreak(summary, true);
-        Bind(operation, "우회전 보행녹색 시작 (초)", d => rightTraffic[3, (int)d], lanePage: false);
-        Bind(operation, "우회전 보행녹색 지속시간 (초)", d => rightTraffic[4, (int)d], lanePage: false);
-        Bind(operation, RightSignalGreenLabel, d => rightTraffic[KhcsRightGreenColumn, (int)d], lanePage: false);
-        Bind(operation, "유턴 허용 신호", d => uTurnTraffic[UTurnModeColumn, (int)d], lanePage: false);
-        Bind(operation, "유턴 보행녹색 시작 (초)", d => uTurnTraffic[4, (int)d], lanePage: false);
-        Bind(operation, "유턴 보행녹색 지속시간 (초)", d => uTurnTraffic[5, (int)d], lanePage: false);
-        trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
-        cardinalPedestrianSource = WrappedNote("");
-        trafficEditor.Controls.Add(cardinalPedestrianSource);
         trafficEditor.Controls.Add(WrappedNote("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
-            "보행녹색 시작은 1현시 시작부터의 경과 초입니다. 우회전 전용신호는 ‘현시 시간·이동’에서 우회전 녹색에 ‘우’를 지정하세요."));
+            "우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
         trafficDirections.HandleCreated += (_, _) => BeginInvoke(ShowTrafficDirection);
         trafficDirections.VisibleChanged += (_, _) => { if (trafficDirections.Visible) ShowTrafficDirection(); };
@@ -342,7 +325,6 @@ internal sealed partial class SignalWindow
     {
         var sample = cell(SignalDirection.Northbound);
         Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() :
-            label == RightOperationField ? new RightOperationCombo() :
             toggle ? new ToggleSwitch { Text = "사용", AutoSize = true } :
             sample is DataGridViewComboBoxCell ? new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList } : new TextBox();
         var host = new ReferenceField(label, editor, boundFields.Count)
@@ -359,11 +341,6 @@ internal sealed partial class SignalWindow
             if (syncingDirections || direction is not { } current) return;
             var target = cell(current);
             if (target.ReadOnly) return;
-            if (editor is RightOperationCombo right)
-            {
-                SetRightOperation(target, right.Operation(RedRight));
-                return;
-            }
             var value = editor switch
             {
                 ToggleSwitch check => check.Checked ? Channelized : NotChannelized,
@@ -379,8 +356,7 @@ internal sealed partial class SignalWindow
             }
             if (mirror?.Invoke(current) is { ReadOnly: false } copy && (copy.Value?.ToString() ?? "") != value) copy.Value = value;
         }
-        if (editor is RightOperationCombo mode) mode.SelectionChangeCommitted += (_, _) => Store();
-        else if (editor is ComboBox choice) choice.SelectedIndexChanged += (_, _) => Store();
+        if (editor is ComboBox choice) choice.SelectedIndexChanged += (_, _) => Store();
         else if (editor is ToggleSwitch check) check.CheckedChanged += (_, _) => Store();
         else editor.TextChanged += (_, _) => Store();
         boundFields.Add(field);
@@ -500,7 +476,6 @@ internal sealed partial class SignalWindow
         RefreshBoundFields(direction, lanePage: false);
     }
 
-    private Label? cardinalPedestrianSource, fivePedestrianSource, cardinalRightOperationSummary, fiveRightOperationSummary;
 
     private void RefreshBoundFields(SignalDirection direction, bool lanePage)
     {
@@ -508,27 +483,13 @@ internal sealed partial class SignalWindow
         try
         {
             var crossing = rightTraffic[CrosswalkColumn, (int)direction];
-            var road = crossing.OwningRow!;
-            var dedicated = UsesDedicatedRight(road, five: false);
-            var noPedestrianConflict = UsesNoPedestrianConflict(road, five: false);
-            if (!lanePage && cardinalRightOperationSummary is { } summary)
-            {
-                summary.Text = DescribeRightOperation(road, five: false);
-                summary.Visible = road.Visible;
-            }
             var hasUTurnLane = HasUTurnLane(direction);
-            if (!lanePage) ShowPedestrianTimingSource(cardinalPedestrianSource, crossing.OwningRow!, false);
             if (lanePage && cardinalCrosswalkSwitch is { } hasCrosswalk)
                 RefreshCrosswalk(hasCrosswalk, crossing);
             foreach (var field in boundFields.Where(field => field.LanePage == lanePage))
             {
                 var cell = field.Cell(direction);
                 var shown = field.Always || cell.OwningColumn?.Visible != false && cell.OwningRow?.Visible != false;
-                if (field.Label.StartsWith("우회전 보행녹색", StringComparison.Ordinal))
-                    shown &= !dedicated && !noPedestrianConflict;
-                if (field.Label.StartsWith("유턴 보행녹색", StringComparison.Ordinal))
-                    shown &= crossing.Tag is not false;
-                if (field.Label == RightSignalGreenLabel) shown &= dedicated;
                 if (lanePage && cell.OwningRow?.DataGridView == rightTraffic)
                 {
                     if (cell.ColumnIndex == RightAuxiliaryWidthColumn) shown &= !cell.ReadOnly;
@@ -542,13 +503,12 @@ internal sealed partial class SignalWindow
                     if (cell.ColumnIndex is 4 or 5 or UTurnZoneColumn or UTurnAuxColumn) shown &= !cell.ReadOnly;
                 }
                 field.Host.Visible = shown;
-                field.Editor.Enabled = !cell.ReadOnly && CanEditSignalField(field.Label, RightLength(direction, CrosswalkColumn));
+                field.Editor.Enabled = !cell.ReadOnly && SpecialAllows(field.Label);
                 var value = cell.Value?.ToString() ?? "";
                 if (field.Label == "횡단보도 길이 (m)") field.Editor.Enabled &= CrosswalkEnabled(cell);
                 if (field.Editor is ToggleSwitch check) check.Checked = value == Channelized;
                 else if (field.Editor is OpposingLanesEditor opposing)
                     opposing.ShowValue(value, sketch.OppositeExitLaneCount(direction, includeOverride: false), 2);
-                else if (field.Editor is RightOperationCombo right) right.ShowOperation(value);
                 else if (field.Editor is ComboBox combo && cell is DataGridViewComboBoxCell choices)
                 {
                     var items = choices.Items.Cast<object>().Select(item => item.ToString() ?? "").ToArray();

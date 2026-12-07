@@ -194,7 +194,9 @@ internal static partial class Beta51FollowupCheck
             }
             var message = System.Text.RegularExpressions.Regex.Replace(dialogText ?? "", @"\s+", " ");
             Require(message.Contains("2초 겹칩니다", StringComparison.Ordinal) && tabs.SelectedTab == stagePage &&
-                Field<DataGridView>(signal, "phases").CurrentRow?.Index == 3, "오류 대화상자와 4현시 황색 입력으로 이동");
+                Field<DataGridView>(signal, "phases").CurrentRow?.Index == 0 &&
+                DesktopTheme.Descendants(stagePage).OfType<Button>().Any(button => button.Focused &&
+                    button.AccessibleName?.Contains("NB 횡단보도", StringComparison.Ordinal) == true), "오류 대화상자에서 1현시 NB 보행녹색으로 이동");
             Capture(frame.Bounds, Path.Combine(gallery, "03-focused-phase.png"));
             var b = Make(true);
             Call(signal, "LoadInput", b, null);

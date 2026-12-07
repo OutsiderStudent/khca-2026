@@ -1109,11 +1109,16 @@ internal static class SignalPhaseCheck
                         $"{width}px 창에서 직진 유도선을 초록색으로 렌더링");
                     var toggle = Descendants(window).OfType<ToggleSwitch>().Single(control =>
                         control.Visible && control.Text == "비보호 좌회전 설정");
-                    var header = (TableLayoutPanel)toggle.Parent!;
-                    check(header.GetColumn(toggle) == 1 && header.GetRow(toggle) == 0 &&
+                    var restriction = Descendants(window).OfType<ToggleSwitch>().Single(control =>
+                        control.Visible && control.Text == "적신호시 우회전 금지 설정");
+                    check(toggle.Parent is FlowLayoutPanel pair && restriction.Parent == pair &&
+                        pair.Parent is TableLayoutPanel header &&
                         header.GetControlFromPosition(0, 0) is Label hint &&
-                        hint.Right <= toggle.Left && toggle.Right <= header.ClientSize.Width,
-                        $"{width}px 창에서 비보호 좌회전 토글을 이동류 안내와 같은 줄에 표시");
+                        header.GetControlFromPosition(1, 0) == pair &&
+                        hint.Right <= pair.Left && toggle.Right <= restriction.Left &&
+                        Math.Abs(toggle.Top - restriction.Top) <= 2 &&
+                        restriction.Right <= pair.ClientSize.Width && pair.Right <= header.ClientSize.Width,
+                        $"{width}px 창에서 이동류 안내와 두 설정 토글이 한 줄에 들어감");
                     Save(window, folder, $"phase-pedestrian-styled-{width}");
                 }
                 window.Size = new Size(1024, 740);
@@ -2269,20 +2274,18 @@ internal static class SignalPhaseCheck
             SaveVisibleForm(workspace, folder, "workspace-phase-origin-destination");
             signalTabs.SelectedTab = MainPage("trafficPage");
             Pump();
-            var rightOperation = (ComboBox)Descendants(signal).OfType<ReferenceField>()
-                .Single(field => field.FullLabel == "우회전 운영").EditorControl;
             var crosswalkColumn = (int)typeof(SignalWindow).GetField("CrosswalkColumn", BindingFlags.Static | BindingFlags.NonPublic)!
                 .GetRawConstantValue()!;
             var rightTraffic = (DataGridView)typeof(SignalWindow).GetField("rightTraffic", Private)!.GetValue(signal)!;
             var southCrosswalk = rightTraffic[crosswalkColumn, (int)SignalDirection.Southbound];
             typeof(SignalWindow).GetMethod("SetCrosswalk", Private)!.Invoke(signal, [southCrosswalk, true, ""]);
+            // A new document has zero green times. Enter a valid cycle so the target pedestrian card exists.
+            foreach (DataGridViewRow row in timeGrid.Rows) row.Cells[1].Value = "30";
             typeof(SignalWindow).GetMethod("FocusRightPedestrianInput", Private)!.Invoke(signal, [SignalDirection.Southbound]);
             Pump();
-            var pedestrianStart = Descendants(signal).OfType<ReferenceField>()
-                .Single(field => field.FullLabel == "우회전 보행녹색 시작 (초)").EditorControl;
-            check(signalTabs.SelectedTab == MainPage("trafficPage") && pedestrianStart.Focused &&
-                pedestrianStart.Enabled && rightOperation.Enabled,
-                "횡단보도 길이 없이 보행녹색이 필요할 때 직접 입력과 우회전 운영을 열고 포커스");
+            check(signalTabs.SelectedTab == phase && Descendants(phase).OfType<Button>().Any(button => button.Focused &&
+                button.AccessibleName?.Contains("횡단보도", StringComparison.Ordinal) == true),
+                "횡단보도 길이 없이 보행녹색이 필요할 때 해당 현시 카드의 보행 칸으로 이동");
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();
@@ -2324,8 +2327,11 @@ internal static class SignalPhaseCheck
                 "분석시간대 드롭다운은 여러 행을 표시하고 나머지 항목은 스크롤");
             hours.DroppedDown = false;
             check(guide.Controls.OfType<ToggleSwitch>().Count() == 8 && Enumerable.Range(0, 8).All(row =>
-                guide.GetControlFromPosition(1, row) is Label label && label.Text.Contains("때 켜세요.", StringComparison.Ordinal)),
-                "특수 입력 8개에 켜는 조건을 표시");
+                guide.GetControlFromPosition(1, row) is Label label &&
+                (row == 1 ? label.Text.Contains("현시 시간·이동", StringComparison.Ordinal) &&
+                    label.Text.Contains("켜면 전용신호 녹색 조사값", StringComparison.Ordinal)
+                    : label.Text.Contains("때 켜세요.", StringComparison.Ordinal))),
+                "특수 입력 8개에 켜는 조건과 우회전 설정 경로를 표시");
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
                 .Invoke(signal, [SignalExamples.ManualIntersection(), null]);
             var run = workspace.SnapshotCommand("분석 실행");

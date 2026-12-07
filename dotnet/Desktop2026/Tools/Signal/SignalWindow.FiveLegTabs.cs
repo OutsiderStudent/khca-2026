@@ -172,19 +172,7 @@ internal sealed partial class SignalWindow
         BindFive(conditions, "녹색신호 도착률", () => fiveRoads, 9, false);
         BindFive(conditions, "상류 포화도", () => fiveRoads, 10, false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
-        var operation = FieldFlow();
-        BindFive(operation, RightOperationField, () => fiveRoads, FiveRightModeColumn, false);
-        operation.SetFlowBreak(operation.Controls[^1], true);
-        var summary = fiveRightOperationSummary = Note("");
-        summary.AccessibleName = RightOperationSummary;
-        operation.Controls.Add(summary);
-        operation.SetFlowBreak(summary, true);
-        BindFive(operation, "우회전 보행녹색 시작 (초)", () => fiveRoads, 7, false);
-        BindFive(operation, "우회전 보행녹색 지속시간 (초)", () => fiveRoads, 8, false);
-        BindFive(operation, RightSignalGreenLabel, () => fiveRoads, 12, false);
-        trafficEditor.Controls.Add(new RoundedGroupBox { Text = "신호 운영", Dock = DockStyle.Top, AutoSize = true, Controls = { operation } });
-        fivePedestrianSource = WrappedNote("");
-        trafficEditor.Controls.Add(fivePedestrianSource);
+        trafficEditor.Controls.Add(WrappedNote("우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
         foreach (var note in traffic.OfType<Label>()) trafficEditor.Controls.Add(WrappedNote(note.Text));
         foreach (var leg in order.Where(leg => leg.HasEntry))
             fiveTrafficTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(6) });
@@ -259,7 +247,7 @@ internal sealed partial class SignalWindow
     {
         var sample = grid().Columns[column];
         Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() :
-            sample == fiveRoads.Columns[FiveRightModeColumn] ? new RightOperationCombo() : sample switch
+            sample switch
         {
             DataGridViewComboBoxColumn => new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList },
             DataGridViewCheckBoxColumn => new ToggleSwitch { Text = label == "교통섬" ? "있음" : "사용", AutoSize = true },
@@ -278,11 +266,6 @@ internal sealed partial class SignalWindow
             if (syncingFive || FiveLegTab(lanePage ? fiveLegTabs : fiveTrafficTabs) is not int id || LegRow(grid(), id) is not { } row) return;
             var cell = row.Cells[column];
             if (cell.ReadOnly) return;
-            if (editor is RightOperationCombo right)
-            {
-                SetRightOperation(cell, right.Operation(FiveRedRight));
-                return;
-            }
             object value = editor switch
             {
                 CheckBox check => check.Checked,
@@ -295,7 +278,6 @@ internal sealed partial class SignalWindow
         switch (editor)
         {
             case CheckBox check: check.CheckedChanged += (_, _) => Store(); break;
-            case RightOperationCombo mode: mode.SelectionChangeCommitted += (_, _) => Store(); break;
             case ComboBox combo: combo.SelectedIndexChanged += (_, _) => Store(); break;
             default: editor.TextChanged += (_, _) => Store(); break;
         }
@@ -308,23 +290,11 @@ internal sealed partial class SignalWindow
         syncingFive = true;
         try
         {
-            if (!lanePage && LegRow(fiveRoads, id) is { } road)
-            {
-                ShowPedestrianTimingSource(fivePedestrianSource, road, true);
-                if (fiveRightOperationSummary is { } summary) summary.Text = DescribeRightOperation(road, five: true);
-            }
             foreach (var (editor, host, grid, column, page, label) in fiveFields.Where(field => field.LanePage == lanePage))
             {
                 if (LegRow(grid(), id) is not { } row) continue;
                 var cell = row.Cells[column];
                 var shown = grid().Columns[column].Visible;
-                if (!lanePage && grid() == fiveRoads)
-                {
-                    var dedicated = UsesDedicatedRight(row, five: true);
-                    if (column is 7 or 8)
-                        shown &= !dedicated && !UsesNoPedestrianConflict(row, five: true);
-                    if (label == RightSignalGreenLabel) shown &= dedicated;
-                }
                 if (lanePage && grid() == fiveRoads)
                 {
                     if (column == 14) shown &= row.Cells[15].Value is true || Cell(row, 14).Length > 0;
@@ -333,8 +303,7 @@ internal sealed partial class SignalWindow
                 }
                 host.Visible = shown;
                 var clock = FiveClock(LegRow(fiveRoads, id)!);
-                var crosswalk = clock >= 0 ? FiveCrosswalk(SignalFiveLegGeometry.DirectionAt(clock)) : 0;
-                editor.Enabled = !cell.ReadOnly && CanEditSignalField(label, crosswalk);
+                editor.Enabled = !cell.ReadOnly && SpecialAllows(label);
                 if (column == FiveCrosswalkColumn && grid() == fiveRoads) editor.Enabled &= CrosswalkEnabled(cell);
                 switch (editor)
                 {
@@ -347,9 +316,6 @@ internal sealed partial class SignalWindow
                             ? fiveSketch.OppositeExitLaneCount(SignalFiveLegGeometry.DirectionAt(clock), includeOverride: false)
                             : null;
                         opposing.ShowValue(cell.Value?.ToString() ?? "", estimated, 1);
-                        break;
-                    case RightOperationCombo right:
-                        right.ShowOperation(cell.Value?.ToString() ?? "");
                         break;
                     case ComboBox combo when cell is DataGridViewComboBoxCell choices:
                         var items = (choices.Items.Count > 0 ? choices.Items : ((DataGridViewComboBoxColumn)grid().Columns[column]).Items)

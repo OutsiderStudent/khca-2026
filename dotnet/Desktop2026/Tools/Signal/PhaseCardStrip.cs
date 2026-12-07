@@ -107,6 +107,14 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         card.FocusTime(field);
     }
 
+    internal void FocusPedestrian(int index, string direction)
+    {
+        var card = Controls.OfType<Card>().FirstOrDefault(item => item.Index == index);
+        if (card is null) return;
+        ScrollControlIntoView(card);
+        if (!card.FocusPedestrianGreen(direction)) card.FocusTime(0);
+    }
+
     private bool TabTime(Card card, int field, bool backwards)
     {
         var cards = count();
@@ -408,6 +416,15 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
         internal bool HasPedestrianGreens => pedestrianGreens.Length != 0;
         internal bool FocusPedestrianGreen() => pedestrianDirection.Focus();
+        internal bool FocusPedestrianGreen(string direction)
+        {
+            var index = Array.FindIndex(pedestrianGreens, entry =>
+                entry.Direction == direction || entry.Direction.StartsWith(direction + " ", StringComparison.Ordinal));
+            if (index < 0) return false;
+            pedestrianDirection.SelectedIndex = index;
+            return pedestrianTime.Focus();
+        }
+
         internal int PedestrianControlHeight => pedestrianDirection.PreferredHeight;
 
         internal void SetPedestrianGreens(IEnumerable<PedestrianGreen> greens)

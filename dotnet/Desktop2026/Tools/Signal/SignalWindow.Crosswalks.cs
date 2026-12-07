@@ -11,30 +11,12 @@ internal sealed partial class SignalWindow
     private bool loadingFile;
     private CrosswalkControls? cardinalCrosswalkSwitch;
 
-    private bool CanEditSignalField(string label, double crosswalkMetres) => SpecialAllows(label) ||
-        crosswalkMetres <= 0 && label is "우회전 보행녹색 시작 (초)" or "우회전 보행녹색 지속시간 (초)" or
-            RightOperationField;
-
     private static bool CrosswalkEnabled(DataGridViewCell cell) =>
         cell.Tag is bool || double.TryParse(Convert.ToString(cell.Value, CultureInfo.CurrentCulture), out var length) && length > 0;
 
     private const string AlwaysRightLabel = "상시 우회전";
     private const string NoRedRightLabel = "적신호시 우회전 금지";
-    private const string RightOperationField = "우회전 운영";
-    private const string RightOperationSummary = "우회전 운영 자동 판정";
     private static readonly object SavedNoPedestrianConflict = new();
-
-    private sealed class RightOperationCombo : ComboBox
-    {
-        internal RightOperationCombo()
-        {
-            DropDownStyle = ComboBoxStyle.DropDownList;
-            Items.AddRange([AlwaysRightLabel, NoRedRightLabel]);
-        }
-
-        internal string Operation(string normalMode) => SelectedIndex == 1 ? NoRedRight : normalMode;
-        internal void ShowOperation(string stored) => SelectedIndex = stored == NoRedRight ? 1 : 0;
-    }
 
     private static string LoadRightOperation(SignalInput input, SignalApproach approach, string normalMode)
     {
@@ -54,6 +36,43 @@ internal sealed partial class SignalWindow
         mode.Tag = null;
         if (Equals(mode.Value, value)) Changed();
         else mode.Value = value;
+    }
+
+    private static DataGridViewCell RightOperationCell(DataGridViewRow road, bool five) =>
+        road.Cells[five ? FiveRightModeColumn : RightModeColumn];
+
+    private static bool IsRightOnRedProhibited(DataGridViewRow road, bool five) =>
+        Equals(RightOperationCell(road, five).Value, NoRedRight);
+
+    private void ToggleRightOnRed(DataGridViewRow road, bool five, string approach)
+    {
+        var prohibited = !IsRightOnRedProhibited(road, five);
+        SetRightOperation(RightOperationCell(road, five), prohibited ? NoRedRight : five ? FiveRedRight : RedRight);
+        SetStatus($"{approach} · {(prohibited ? NoRedRightLabel : AlwaysRightLabel)} (모든 현시에 적용)");
+    }
+
+    private static ToggleSwitch CreateRightRestrictionSwitch() => new()
+    {
+        Text = NoRedRightLabel + " 설정", AccessibleName = NoRedRightLabel + " 설정",
+        AutoSize = true, Margin = new Padding(6, 0, 0, 0),
+    };
+
+    internal static readonly Color RightProhibitionInk = Color.FromArgb(0xA8, 0x28, 0x35);
+    private static readonly Color RightProhibitionFill = Color.FromArgb(0xFF, 0xE8, 0xEB);
+
+    private static Label RightProhibitionLegend() => new()
+    {
+        Text = "⊘ " + NoRedRightLabel, AutoSize = true, ForeColor = RightProhibitionInk,
+        BackColor = RightProhibitionFill, Margin = new Padding(4, 3, 0, 3), Padding = new Padding(8, 3, 8, 3),
+    };
+
+    internal static void DrawRightProhibition(Graphics graphics, PointF center, float diameter, Color ink)
+    {
+        using var pen = new Pen(ink, Math.Max(1.2f, diameter / 8));
+        var radius = diameter / 2;
+        graphics.DrawEllipse(pen, center.X - radius, center.Y - radius, diameter, diameter);
+        var offset = radius * .7f;
+        graphics.DrawLine(pen, center.X - offset, center.Y + offset, center.X + offset, center.Y - offset);
     }
 
     private IEnumerable<int> RightSignalPhases(DataGridViewRow road, bool five) =>
