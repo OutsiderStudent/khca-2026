@@ -296,6 +296,7 @@ internal sealed partial class SignalWindow
     {
         var sample = cell(SignalDirection.Northbound);
         Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() :
+            label == "우회전 운영" ? new RightOperationCombo(RedRight) { DropDownStyle = ComboBoxStyle.DropDownList } :
             toggle ? new ToggleSwitch { Text = "사용", AutoSize = true } :
             sample is DataGridViewComboBoxCell ? new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList } : new TextBox();
         var host = new ReferenceField(label, editor, boundFields.Count)
@@ -311,7 +312,8 @@ internal sealed partial class SignalWindow
             var direction = lanePage ? LaneTabDirection : TrafficTabDirection;
             if (syncingDirections || direction is not { } current) return;
             var target = cell(current);
-            if (target.ReadOnly) return;
+            if (target.ReadOnly ||
+                editor is RightOperationCombo right && right.RejectUnavailableSelection(target.Value?.ToString() ?? "")) return;
             var value = editor switch
             {
                 ToggleSwitch check => check.Checked ? Channelized : NotChannelized,
@@ -476,6 +478,8 @@ internal sealed partial class SignalWindow
                     opposing.ShowValue(value, sketch.OppositeExitLaneCount(direction, includeOverride: false), 2);
                 else if (field.Editor is ComboBox combo && cell is DataGridViewComboBoxCell choices)
                 {
+                    if (combo is RightOperationCombo right)
+                        right.NoPedestrianSignal = NoPedestrianSignal(crossing, Cell(crossing.OwningRow!, 4));
                     var items = choices.Items.Cast<object>().Select(item => item.ToString() ?? "").ToArray();
                     if (!combo.Items.Cast<object>().Select(item => item.ToString() ?? "").SequenceEqual(items))
                     {

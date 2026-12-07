@@ -76,6 +76,31 @@ internal static class SignalCrosswalkTimingChecks
                     approach with { Direction = SignalAnalysis.Clockwise(approach.Direction) }).ToArray(),
             };
         }
+        var four = leftOnly with
+        {
+            Approaches = [.. leftOnly.Approaches,
+                new() { Direction = nb, Lanes = [new(SignalTurn.Left), new(SignalTurn.Right)], Left = new(35), Right = new(25) }],
+            Stages = [.. leftOnly.Stages, Phase(25, new SignalPermission(nb, SignalTurn.Left))],
+        };
+        Check(SignalCrosswalk.EstimatedGreen(four, four.Approaches[0]) == (60, 29) &&
+            SignalAnalysis.Calculate(four).Delay is double, "4지 · 직진 없는 접근로와 횡단보도 없음 2개");
+        var oneAbsent = four with { Approaches = four.Approaches.Select(a => a.Direction == wb
+            ? a with { CrosswalkMetres = 16, CrosswalkSignalized = true, RightTiming = new(128, 23) } : a).ToArray() };
+        Check(SignalAnalysis.Calculate(oneAbsent).Delay is double &&
+            SignalCrosswalk.EstimatedGreen(oneAbsent, oneAbsent.Approaches[0]) == (60, 29),
+            "4지 · 횡단보도 없음 1개에서 다른 접근로의 자동 추정 보존");
+        var noSignal = four with { Approaches = four.Approaches.Select(a => a.Direction == wb
+            ? a with { CrosswalkMetres = 16, CrosswalkSignalized = false } : a).ToArray() };
+        Check(SignalAnalysis.Calculate(noSignal).Delay == SignalAnalysis.Calculate(four).Delay,
+            "4지 · 무신호 횡단보도와 횡단보도 없음의 우회전 지체 일치");
+        var rightOnly = four with
+        {
+            Approaches = [four.Approaches[0] with { Lanes = [new(SignalTurn.Right)], Left = new(), Right = new(70),
+                DedicatedRightSignal = true }, .. four.Approaches.Skip(1)],
+            Stages = [four.Stages[0] with { Permissions = [new(sb, SignalTurn.Right)] }, .. four.Stages.Skip(1)],
+        };
+        Check(SignalCrosswalk.EstimatedGreen(rightOnly, rightOnly.Approaches[0]) == (60, 29) &&
+            SignalAnalysis.Calculate(rightOnly).Delay is double, "4지 · 우회전 전용신호 현시에서 보행녹색 추정");
         foreach (var legs in new[] { 5, 6 })
         {
             var plan = SignalFiveLegGeometry.NewSingleApproachPlan(legs);

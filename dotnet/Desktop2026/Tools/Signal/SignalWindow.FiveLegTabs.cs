@@ -244,7 +244,9 @@ internal sealed partial class SignalWindow
     private void BindFive(Control parent, string label, Func<DataGridView> grid, int column, bool lanePage)
     {
         var sample = grid().Columns[column];
-        Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() : sample switch
+        Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() :
+            sample == fiveRoads.Columns[FiveRightModeColumn] ? new RightOperationCombo(FiveRedRight)
+                { DropDownStyle = ComboBoxStyle.DropDownList } : sample switch
         {
             DataGridViewComboBoxColumn => new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList },
             DataGridViewCheckBoxColumn => new ToggleSwitch { Text = label == "교통섬" ? "있음" : "사용", AutoSize = true },
@@ -262,7 +264,8 @@ internal sealed partial class SignalWindow
         {
             if (syncingFive || FiveLegTab(lanePage ? fiveLegTabs : fiveTrafficTabs) is not int id || LegRow(grid(), id) is not { } row) return;
             var cell = row.Cells[column];
-            if (cell.ReadOnly) return;
+            if (cell.ReadOnly ||
+                editor is RightOperationCombo right && right.RejectUnavailableSelection(cell.Value?.ToString() ?? "")) return;
             object value = editor switch
             {
                 CheckBox check => check.Checked,
@@ -323,6 +326,8 @@ internal sealed partial class SignalWindow
                         opposing.ShowValue(cell.Value?.ToString() ?? "", estimated, 1);
                         break;
                     case ComboBox combo when cell is DataGridViewComboBoxCell choices:
+                        if (combo is RightOperationCombo right)
+                            right.NoPedestrianSignal = NoPedestrianSignal(row.Cells[FiveCrosswalkColumn], Cell(row, 8));
                         var items = (choices.Items.Count > 0 ? choices.Items : ((DataGridViewComboBoxColumn)grid().Columns[column]).Items)
                             .Cast<object>().Select(item => item.ToString() ?? "").ToArray();
                         if (!combo.Items.Cast<object>().Select(item => item.ToString() ?? "").SequenceEqual(items))

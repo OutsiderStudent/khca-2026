@@ -37,7 +37,7 @@ internal static partial class Beta51FollowupCheck
         var tables = report.Blocks.OfType<SheetTable>().ToArray();
         var leftRows = tables.SelectMany(table => table.Placed.GroupBy(cell => cell.Row)
             .Where(row => row.Any(cell => cell.Column == 1 && cell.Cell.Text == "LTOG"))).ToArray();
-        var completeRows = leftRows.Count(row => new[] { 2, 3, 4, 10, 11 }
+        var completeRows = leftRows.Count(row => new[] { 2, 3, 10, 11, 12 }
             .All(column => row.Any(cell => cell.Column == column && cell.Cell.IsNumber)));
         require(completeRows >= 6, "2·3차로 보호 좌회전 분석지 · 교통량·포화교통류율·잠재용량·용량·포화도·균일지체");
         var channelization = tables.SelectMany(table => table.Placed.GroupBy(cell => cell.Row))
@@ -81,6 +81,16 @@ internal static partial class Beta51FollowupCheck
             Call(signal, "LoadInput", input, null);
             Field<TabControl>(signal, "tabs").SelectedTab = Field<TabPage>(signal, input == three ? "phasePage" : "trafficPage");
             await Task.Delay(250);
+            var opened = (SignalInput)Call(signal, "ReadInput")!;
+            if (input == three)
+                require(opened.AutomaticPedestrianGreen &&
+                    opened.Approaches.Single(a => a.Direction == sb).RightTiming is
+                        { PedestrianGreenStart: 60, PedestrianGreenDuration: 29 },
+                    "3지 현시 탭에서 SB 보행녹색 자동 추정 입력 동기화");
+            else
+                require(DesktopTheme.Descendants(signal).OfType<ComboBox>().Any(combo => combo.Visible &&
+                    combo.Text == "보행녹색 차단 없음 · 적색 우회전"),
+                    $"{opened.Approaches.Count}지 신호 운영에서 횡단보도 없는 경우 적용 모드 표시");
             Capture(workspace.Bounds, Path.Combine(folder, name + ".png"));
         }
     }

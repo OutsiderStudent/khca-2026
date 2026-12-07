@@ -18,6 +18,34 @@ internal sealed partial class SignalWindow
     private static bool CrosswalkEnabled(DataGridViewCell cell) =>
         cell.Tag is bool || double.TryParse(Convert.ToString(cell.Value, CultureInfo.CurrentCulture), out var length) && length > 0;
 
+    private sealed class RightOperationCombo(string signalizedMode) : ComboBox
+    {
+        internal bool NoPedestrianSignal { get; set; }
+
+        internal bool RejectUnavailableSelection(string current)
+        {
+            if (!NoPedestrianSignal || SelectedItem as string != signalizedMode) return false;
+            SelectedItem = current;
+            return true;
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            base.OnDrawItem(e);
+            if (!NoPedestrianSignal || e.Index < 0 || GetItemText(Items[e.Index]) != signalizedMode) return;
+            using var fill = new SolidBrush(DesktopTheme.Surface);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            var bounds = Rectangle.FromLTRB(e.Bounds.Left + DesktopTheme.Px(this, 8), e.Bounds.Top,
+                e.Bounds.Right - 2, e.Bounds.Bottom);
+            TextRenderer.DrawText(e.Graphics, signalizedMode, Font, bounds, DesktopTheme.DisabledText,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.NoPrefix);
+        }
+    }
+
+    private static bool NoPedestrianSignal(DataGridViewCell crossing, string pedestrianDuration) =>
+        crossing.Tag is false || !CrosswalkEnabled(crossing) && pedestrianDuration is "" or "0";
+
     private sealed record CrosswalkControls(ToggleSwitch Present, ToggleSwitch Signal, Label Timing);
 
     private CrosswalkControls AddCrosswalkSwitch(FlowLayoutPanel fields, Func<DataGridViewCell?> selectedCell)
@@ -62,9 +90,10 @@ internal sealed partial class SignalWindow
         var cardinal = row.DataGridView == rightTraffic;
         var start = Cell(row, cardinal ? 3 : 7);
         var duration = Cell(row, cardinal ? 4 : 8);
-        var direction = cardinal ? (SignalDirection)row.Index : SignalFiveLegGeometry.DirectionAt(FiveClock(row));
+        var clock = cardinal ? -1 : FiveClock(row);
+        var direction = cardinal ? (SignalDirection?)row.Index : clock < 0 ? null : SignalFiveLegGeometry.DirectionAt(clock);
         var surveyed = UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row);
-        var source = surveyed ? "조사" : SelectedPedestrianPhases(direction, !cardinal).Length > 0
+        var source = surveyed ? "조사" : direction is { } road && SelectedPedestrianPhases(road, !cardinal).Length > 0
             ? "현시 지정·녹색 전체" : "자동 추정";
         controls.Timing.Text = !controls.Present.Checked && duration.Length == 0 || cell.Tag is false
             ? "보행녹색 차단 없음" : duration.Length == 0 ? "추정 불가" :
