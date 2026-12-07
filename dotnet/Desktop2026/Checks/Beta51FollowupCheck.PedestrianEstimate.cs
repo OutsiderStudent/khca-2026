@@ -108,8 +108,8 @@ internal static partial class Beta51FollowupCheck
         var buttons = DesktopTheme.Descendants(cards).OfType<Button>().Select(button => button.AccessibleName ?? "").ToArray();
         require(buttons.Any(name => name.StartsWith("SB ", StringComparison.Ordinal) && name.Contains("60초에 시작, 29초 지속")) &&
             buttons.Any(name => name.StartsWith("EB ", StringComparison.Ordinal) && name.Contains("0초에 시작, 32초 지속")) &&
-            Call(signal, "IsPedestrianGreen", sb, false, 1) is true &&
-            Call(signal, "IsPedestrianGreen", eb, false, 0) is true, "2현시 SB 및 1현시 EB 보행 유도선과 자동 추정 표기");
+            Call(signal, "IsPedestrianGreen", sb, false, 1, Call(signal, "PhaseWindows", false)) is true &&
+            Call(signal, "IsPedestrianGreen", eb, false, 0, Call(signal, "PhaseWindows", false)) is true, "2현시 SB 및 1현시 EB 보행 유도선과 자동 추정 표기");
         Capture(workspace.Bounds, Path.Combine(autoFolder, "01-phase-cards.png"));
         autoTabs.SelectedTab = Field<TabPage>(signal, "trafficPage");
         Call(signal, "SelectTrafficDirection", sb);
@@ -117,7 +117,7 @@ internal static partial class Beta51FollowupCheck
         require(autoInput.Approaches.Single(a => a.Direction == sb).RightTiming is { PedestrianGreenStart: 60, PedestrianGreenDuration: 29 },
             "교통량·기타 SB 보행녹색 입력 60·29");
         Capture(workspace.Bounds, Path.Combine(autoFolder, "02-sb-traffic.png"));
-        Call(signal, "Calculate");
+        require(Call(signal, "TryRun") is true, "자동 추정 입력으로 분석 완료");
         await Task.Delay(200);
         require(autoTabs.SelectedTab == Field<TabPage>(signal, "resultPage") && SignalAnalysis.Calculate(autoInput).Delay is double,
             "자동 추정 3지 분석 실행");
