@@ -1,4 +1,4 @@
-beta.52 reproduction · System.ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')
+System.ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')
    at System.Windows.Forms.DataGridViewColumnCollection.get_Item(Int32 index)
    at Khcm.Desktop.SignalWindow.<>c__DisplayClass370_0.<ArrangeFiveLegPages>g__ShowTraffic|38()
    at System.Windows.Forms.Control.InvokeMarshaledCallbackHelper(Object obj)
