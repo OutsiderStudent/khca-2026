@@ -98,8 +98,9 @@ public sealed record SignalPermission(SignalDirection Direction, SignalTurn Turn
 public sealed record SignalBranchWindow(double Start, double Green);
 public sealed record SignalStage
 {
+    public const double DefaultYellowSeconds = 3;
     public double Green { get; init; } = 30;
-    public double Yellow { get; init; } = 3;
+    public double Yellow { get; init; } = DefaultYellowSeconds;
     public double AllRed { get; init; }
     public double MinimumGreen { get; init; }
     public SignalBranchWindow? ThroughLeftWindow { get; init; }

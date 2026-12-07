@@ -86,6 +86,7 @@ internal sealed partial class SignalWindow
                 if (Convert.ToString(cell.Value) != text) cell.Value = text;
             }) { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
         phaseCards.ReadPedestrianGreens = () => PhasePedestrianGreens(false);
+        phaseCards.ReadPedestrianWarning = () => PhasePedestrianWarning(false);
         phaseCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, false);
         phaseCards.PhaseSelected += SelectPhase;
         phaseCards.AddRequested += () => Guard(AddPhase);
@@ -97,7 +98,7 @@ internal sealed partial class SignalWindow
     private void AddPhase()
     {
         if (phases.Rows.Count >= 12 || !phases.EndEdit()) return;
-        var row = AddStage(new() { Green = 0, Yellow = 0 });
+        var row = AddStage(new() { Green = 0 });
         phases.CurrentCell = phases[1, row];
         Changed();
         SetStatus($"{row + 1}현시 추가");
@@ -222,7 +223,8 @@ internal sealed partial class SignalWindow
     }
 
     private static bool IsUnenteredPhase(DataGridViewRow row, int first, int count) =>
-        Enumerable.Range(first, count).All(column => TryTime(row, column, out var time) && time == 0);
+        Enumerable.Range(first, count).All(column => TryTime(row, column, out var time) &&
+            (time == 0 || column == first + 1 && time == SignalStage.DefaultYellowSeconds));
 
     // Arrows of the permitted movements of a phase on a small cross, like the 2013 phase preview.
     private void DrawPhaseArrows(Graphics graphics, RectangleF box, DataGridViewRow row)

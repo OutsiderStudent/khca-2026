@@ -154,7 +154,7 @@ public sealed partial record SignalFiveLegGeometry(IReadOnlyList<SignalFileLeg> 
             throw new ArgumentOutOfRangeException(nameof(clocks));
         var legCount = clocks.Count;
         var legs = clocks.Select((clock, index) => new SignalFileLeg(index + 1, clock, DirectionAt(clock))).ToArray();
-        const double green = 30, yellow = 3;
+        const double green = 30, yellow = SignalStage.DefaultYellowSeconds;
         var approaches = legs.Select((leg, index) => new SignalApproach
         {
             Direction = leg.Direction, Name = $"접근로 {leg.Id}", OpposingLanes = 1, LeftRadius = legCount == 6 ? 20 : 0,

@@ -593,7 +593,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     // Removes every lane of an approach (plan right-click menu). An intersection keeps at least three legs.
     private void RemoveApproach(SignalDirection direction)
     {
-        if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
+        if (fiveLegTemplate is not null || !lanes.EndEdit() || !volumeMatrix.EndEdit()) return;
         var legs = Geometry();
         if (!legs.ContainsKey(direction)) return;
         var name = SignalDrawingMap.DirectionLabel(direction);
@@ -603,7 +603,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (AppMessage.Show(this, $"{name} 접근로의 차로 {legs[direction].Length}개를 모두 지웁니다. 이 접근로의 교통량과 현시 이동은 계산에서 빠집니다.",
+        var lost = CardinalVolumeRestrictions(legs.Keys.Where(other => other != direction).ToHashSet(), direction)
+            .Where(item => item.Description is not null).ToArray();
+        var details = lost.Length == 0 ? "" : $"\n\n삭제하는 갈래로 가는 교통량을 0으로 바꿉니다.\n{string.Join(", ", lost.Select(item => item.Description))}";
+        if (AppMessage.Show(this, $"{name} 접근로의 차로 {legs[direction].Length}개를 모두 지웁니다. 이 접근로의 교통량과 현시 이동은 계산에서 빠집니다.{details}",
                 "접근로 삭제", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         loading = true;
         try
@@ -612,6 +615,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             emptyLegs.Remove(direction);
             foreach (var row in lanes.Rows.Cast<DataGridViewRow>().Where(row => Equals(row.Tag, direction)).ToArray())
                 lanes.Rows.Remove(row);
+            foreach (var item in lost) item.Clear();
         }
         finally { loading = false; }
         Changed();
@@ -657,9 +661,14 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     RightTiming = null,
                     Lanes = [new SignalLane(SignalTurn.None)],
                 }).ToArray();
-        var stages = current.Cycle == 0
-            ? plan.Stages.Select(stage => stage with { Green = 0, Yellow = 0 }).ToArray()
-            : plan.Stages;
+        var haveGreen = current.Stages.Any(stage => stage.Green > 0);
+        var stages = plan.Stages.Select(stage =>
+        {
+            var direction = stage.Permissions[0].Direction;
+            var existing = current.Stages.Where(old => old.Permissions.Count == 1 && old.For(direction).HasFlag(SignalTurn.Through)).ToArray();
+            return stage with { Green = haveGreen ? stage.Green : 0,
+                Yellow = existing.Length == 1 ? existing[0].Yellow : SignalStage.DefaultYellowSeconds };
+        }).ToArray();
         var converted = current with { Approaches = approaches, Stages = stages, FiveLegGeometry = plan.FiveLegGeometry };
         LoadTopology(converted);
         Changed();
@@ -1216,7 +1225,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         return input with
         {
             Approaches = input.Approaches.Select(a => a with { AutomaticOpposingLanes = true, RightTiming = null }).ToArray(),
-            Stages = input.Stages.Select(stage => stage with { Green = 0, Yellow = 0, AllRed = 0, MinimumGreen = 0 }).ToArray(),
+            Stages = input.Stages.Select(stage => stage with { Green = 0, Yellow = SignalStage.DefaultYellowSeconds, AllRed = 0, MinimumGreen = 0 }).ToArray(),
         };
     }
 
@@ -1410,6 +1419,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
 
     private bool TryRun() => Guard(() =>
     {
+        if (!(fiveLegTemplate is null ? volumeMatrix.EndEdit() : fiveVolumeMatrix?.EndEdit() != false))
+            throw new InvalidDataException("교통량·기타에서 선택한 칸의 값을 확인하세요.");
+        if (MissingVolumeMessage() is { } missing) throw new InvalidDataException(missing);
         var input = ReadInput();
         if (input.FiveLegGeometry is null && input.Approaches.FirstOrDefault(approach =>
                 !approach.Right.IsEmpty() && !approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))) is { } missingRightLane)
@@ -2483,6 +2495,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
             else if (imported)
                 SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khcm26으로 저장할 수 있습니다."}");
+            if (MissingVolumeMessage() is { } missing)
+                AppMessage.Show(this, missing, "교통량 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         });
     }
     private bool Save(bool saveAs = false)
@@ -2616,6 +2630,12 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or System.Text.Json.JsonException)
         {
+            if (error is InvalidDataException && PhasePedestrianAnalysisError(error.Message) is { } conflict)
+            {
+                if (AppMessage.ShowWarningWithAction(this, conflict.Analysis, "입력 및 파일 확인", "해당 현시로 이동"))
+                    GoToPedestrianConflict(conflict);
+                return false;
+            }
             // An input error opens its phase and cell before the message (2013 behaviour).
             if (error is InvalidDataException) LocatePhaseError(error.Message);
             AppMessage.Show(this, error is InvalidDataException ? DescribeInputError(error.Message) : error.Message,

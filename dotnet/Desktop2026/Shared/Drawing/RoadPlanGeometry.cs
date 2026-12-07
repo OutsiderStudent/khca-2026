@@ -79,11 +79,13 @@ internal static class RoadPlanGeometry
             destination.Map(exit, destination.Junction - handle), end];
     }
 
-    internal static ChannelizedTurn RightTurn(RoadArm source, RoadArm destination, decimal deceleration, decimal acceleration)
+    internal static ChannelizedTurn RightTurn(RoadArm source, RoadArm destination, decimal deceleration, decimal acceleration, bool reserveEntryLane = false)
     {
         var width = source.LaneWidth;
-        var join = Math.Min(source.Junction + 3.1f * width, source.End - 0.35f * width);
-        var entry = -source.InboundWidth + width * (deceleration > 0 ? -0.5f : 0.5f);
+        var entryReserve = reserveEntryLane || deceleration > 0 ? Math.Max(width * .9f, 7) : .35f * width;
+        var join = Math.Min(source.Junction + 3.1f * width,
+            Math.Max(source.Junction + .25f * width, source.End - entryReserve));
+        var entry = -source.InboundWidth + width * (deceleration > 0 || reserveEntryLane ? -0.5f : 0.5f);
         var exit = destination.OutboundWidth + width * (acceleration > 0 ? 0.5f : -0.5f);
         var entryPoint = source.Map(entry, join);
         var exitPoint = destination.Map(exit, join);
@@ -106,6 +108,42 @@ internal static class RoadPlanGeometry
             island[i] = OffsetCurve(curve, 0.24f + 0.52f * i / (island.Length - 2), width * 0.5f);
         island[^1] = OffsetCurve(curve, 0.5f, width * 1.52f);
         return new ChannelizedTurn(curve, outerKerb, innerKerb, island, join, join);
+    }
+
+    // Follow the inner curb, then return toward the main junction on the land side of the slip lane.
+    internal static PointF[] SignalIsland(RoadArm source, RoadArm destination, ChannelizedTurn turn, bool exitBay)
+    {
+        var width = source.LaneWidth;
+        var margin = width * .10f;
+        var middle = turn.InnerKerb.Length / 2;
+        var inner = turn.InnerKerb[middle];
+        var outer = turn.OuterKerb[middle];
+        var apex = new PointF(inner.X + (inner.X - outer.X) * 1.05f, inner.Y + (inner.Y - outer.Y) * 1.05f);
+        PointF[] polygon = [.. turn.InnerKerb[3..^3], apex];
+        polygon = Clip(polygon, point => -source.InboundWidth - source.Unmap(point).Across - margin);
+        var exitEdge = destination.OutboundWidth + (exitBay ? width : 0);
+        return Clip(polygon, point => destination.Unmap(point).Across - exitEdge - margin);
+
+        static PointF[] Clip(PointF[] points, Func<PointF, float> distance)
+        {
+            if (points.Length == 0) return points;
+            var result = new List<PointF>();
+            var previous = points[^1];
+            var before = distance(previous);
+            foreach (var point in points)
+            {
+                var after = distance(point);
+                if ((before >= 0) != (after >= 0))
+                {
+                    var t = before / (before - after);
+                    result.Add(new(previous.X + t * (point.X - previous.X), previous.Y + t * (point.Y - previous.Y)));
+                }
+                if (after >= 0) result.Add(point);
+                previous = point;
+                before = after;
+            }
+            return result.ToArray();
+        }
     }
 
     private static PointF OffsetCurve(PointF[] curve, float t, float inset)
