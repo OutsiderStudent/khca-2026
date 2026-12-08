@@ -230,9 +230,9 @@ internal static partial class RoundaboutScreenCheck
                 var delay = double.Parse(Value(delayCell)!, CultureInfo.InvariantCulture);
                 Require((string?)xml.Root.Element(ns + "dimension")?.Attribute("ref") == (example1 ? "A1:F122" : "A1:F134") &&
                     xml.Descendants(ns + "mergeCell").Count() == 76 &&
-                    Math.Abs(delay - baseline.Delay) < 1e-8 &&
+                    delay == (example1 ? 59.03 : 17.46) &&
                     Value("C17") == "0" && Value("C23") is null,
-                    $"예제 {number} Excel 범위·병합, 최종 지체 숫자, 실제 0과 미산정 빈칸");
+                    $"예제 {number} Excel 범위·병합, 표시 규칙을 적용한 최종 지체 숫자, 실제 0과 미산정 빈칸");
                 var print = xml.Root.Element(ns + "pageSetup");
                 Require((string?)print?.Attribute("orientation") == "landscape" &&
                     (string?)print.Attribute("paperSize") == "9" &&
