@@ -7,7 +7,7 @@
 | 신호교차로 | 실무 배포 | [검증 기록](SIGNAL-VERIFICATION.md) |
 | 비신호교차로 | 실무 배포 | [분석 정책](UNSIGNALIZED-ANALYSIS-POLICY.md) |
 | 회전교차로 | 실무 배포 | [분석 정책](ROUNDABOUT-ANALYSIS-POLICY.md), 운영자 승인 2026-12-06 |
-| 고속도로·일반도로·기타시설 11개 도구 | KHCS 1.1 편람 예제 대조 완료 | [도구별 비교](OTHER-TOOLS-READINESS.md). KHCA 전용 고속도로 종합분석은 편람 예제로 검증 |
+| 고속도로·일반도로·기타시설 11개 도구 | KHCS 1.1 대조 완료 · 실무 사용성 확인 전 | [도구별 비교](OTHER-TOOLS-READINESS.md). KHCA 전용 고속도로 종합분석은 편람 예제로 검증 |
 
 ## 진행 중
 

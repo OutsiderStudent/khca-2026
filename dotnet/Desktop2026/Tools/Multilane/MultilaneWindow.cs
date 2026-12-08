@@ -116,6 +116,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         name.TextChanged += (_, _) => Changed();
         separated.CheckedChanged += (_, _) => Changed();
         khcsUseDensity.CheckedChanged += (_, _) => Changed();
+        FacilityDetails.InCard("multilane", "geometry", width, shoulder);
+        FacilityDetails.InCard("multilane", "signal", saturation);
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
@@ -222,6 +224,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         ClearResults();
         RefreshInputs();
         tabs.SelectedTab = inputPage;
+        FacilityDetails.AfterLoad(this, file is not null);
         SetStatus(file is null ? "분석 조건을 입력하세요."
             : model is { Mode: MultilaneMode.Operation, DesignSpeed: 70, SignalDensity: 0, KhcsRepresentative: not null } &&
               model.Segments.All(part => part.Signals == 0) ? "파일 열기 완료 · KHCS 대표값은 베타의 밀도 평가에 사용됩니다."

@@ -124,7 +124,12 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         top.Controls.Add(actions);
         top.Controls.Add(new Label { Text = "상류부터 하류 순서로 배치합니다. 교통량은 첨두환산승용차교통류율(승용차/시)입니다.",
             Padding = new Padding(6), AutoSize = true });
-        AddColumns(inputTable, ["번호", "소구간", "유형", "길이 (m)", "편도 차로", "본선 진입", "유입 / R1", "유출 / R2"]);
+        AddColumns(inputTable, ["번호", "소구간", "유형", "길이 (m)", "편도 차로", "본선 진입", "유입 / R1", "유출 / R2",
+            "차로폭 (m)", "측방여유 (m)"]);
+        top.Controls.Add(new FacilityDetails("corridor", "segmentGeometry", null,
+            [FacilityDetails.InspectColumn(inputTable, 8, value => value is 3.5m),
+                FacilityDetails.InspectColumn(inputTable, 9, value => value is 1.5m)],
+            expanded => FacilityDetails.ShowColumns(inputTable, expanded, 8, 9), "세부 열 보기"));
         inputTable.Columns[0].FillWeight = 45;
         inputTable.Columns[1].FillWeight = 150;
         inputTable.Columns[2].FillWeight = 140;
@@ -237,7 +242,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
                 var lanes = item.Major is { } major ? $"{major.Main.Lanes} → {major.Through.Lanes}" : item.ChangesMainlineLanes ? $"{item.Lanes} → {item.MainDown}" :
                     item.Kind == CorridorKind.RampRamp ? "2" : item.Lanes.ToString();
                 inputTable.Rows.Add(i + 1, title, kind, item.LengthM.ToString("N0"), lanes, item.Main.ToString("N0"),
-                    item.Entry.ToString("N0"), item.Exit.ToString("N0"));
+                    item.Entry.ToString("N0"), item.Exit.ToString("N0"), item.Width, item.Shoulder);
                 bottleneck.Items.Add($"{i + 1} · {title}");
             }
             if (segments.Count > 0)
@@ -286,6 +291,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         ClearResults();
         UpdateMode();
         tabs.SelectedTab = inputPage;
+        FacilityDetails.AfterLoad(this, destination is not null);
         SetStatus(destination is null ? "상류에서 하류 순서로 소구간을 추가하세요." : "파일 열기 완료 · 소구간을 확인하세요.");
     }
 

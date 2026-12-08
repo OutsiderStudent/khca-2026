@@ -151,6 +151,10 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var box in new[] { name, route, routeNumber, direction, start, end })
             box.TextChanged += (_, _) => Changed();
         work.CheckedChanged += (_, _) => Changed();
+        FacilityDetails.InCard("highway", "geometry", width, median, shoulder, obstacle, slope, slopeLength, betaTerrain);
+        FacilityDetails.InCard("highway", "weather", weather, dayNight);
+        FacilityDetails.InCard("highway", "route", route, routeNumber, direction);
+        FacilityDetails.InCard("highway", "location", start, end);
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
@@ -166,11 +170,11 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("수요 입력 방식", designDemand), ("편도 교통량 (대/시)", volume),
             ("목표연도 AADT (대/일)", aadt), ("설계시간계수 (K)", k), ("중방향계수 (D)", d),
             ("첨두시간계수 (PHF)", phf),
-            ("소형 중차량 (%)", light), ("중형 중차량 (%)", middle), ("대형 중차량 (%)", heavy));
+            ("소형 중차량 (%)", light), ("중형 중차량 (%)", middle), ("대형 중차량 (%)", heavy), ("기상", weather), ("시간 조건", dayNight));
         var special = Fields("특수 조건",
             ("구간 유형", facility), ("터널 길이 (m)", tunnelLength),
             ("차로 운영", work), ("개방 차로 수", openLanes), ("공사 연장 (km)", workLength),
-            ("기상", weather), ("시간 조건", dayNight), ("제한속도 (km/h)", speedLimit));
+            ("제한속도 (km/h)", speedLimit));
         var planning = Fields("계획·설계 기준", ("예측 기간 (년)", years),
             ("연평균 증가율 (%)", growth), ("확장 기준 LOS", expansionLevel), ("목표 서비스수준", targetLevel));
         var conditions = FacilityInputLayout.CardFlow(Fields("기본 정보", ("구간명", name), ("분석 방식", mode)),
@@ -240,6 +244,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         ClearResults();
         tabs.SelectedIndex = 0;
         RefreshFields();
+        FacilityDetails.AfterLoad(this, destination is not null);
         UpdateTitle(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
     }
 

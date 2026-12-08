@@ -153,6 +153,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         Controls.Add(strip);
         edits.Changed += () => analyzed = null;
         edits.Attach(this, () => Guard(Save), name, facility, mode, peak, target, direct, width.Box, obstruction.Box, people.Box, speed.Box, length.Box, obstacles);
+        obstructionDetails = FacilityDetails.InCard("pedestrian", "stairGrip", obstruction.Box);
+        speedDetails = FacilityDetails.InCard("pedestrian", "walkingSpeed", speed.Box);
         LoadInput(new());
         UpdateFacilityPreview();
         if (requested is not null) Open(requested);
@@ -164,6 +166,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         box.Items.AddRange(values);
         return box;
     }
+
+    private FacilityDetails? obstructionDetails, speedDetails;
 
     private void UpdateFields()
     {
@@ -183,6 +187,13 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         Configure(length, waiting && !design && !direct.Checked, "대기공간 세로 (m)");
         var showObstruction = !waiting && (design || walkway || !direct.Checked);
         Configure(obstruction, showObstruction, walkway ? "총 방해폭원 (m)" : "손잡이 폭 (m)");
+        if (obstructionDetails is not null)
+        {
+            obstructionDetails.Visible = showObstruction;
+            obstructionDetails.ShowAsMain(walkway);
+            obstructionDetails.UpdateSummary();
+        }
+        if (speedDetails is not null) speedDetails.Visible = walkway && !design;
         UpdateObstructionEntry();
         if (walkway && !tabs.TabPages.Contains(obstacleTab)) tabs.TabPages.Insert(1, obstacleTab);
         if (!walkway && tabs.TabPages.Contains(obstacleTab)) tabs.TabPages.Remove(obstacleTab);
@@ -231,6 +242,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         results.Rows.Clear();
         AnalysisPresentation.Clear(this);
         resultView.Clear();
+        FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "분석 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset();
     }

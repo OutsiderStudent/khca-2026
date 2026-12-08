@@ -120,6 +120,9 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         explicitPassenger.CheckedChanged += (_, _) => Changed();
         name.TextChanged += (_, _) => Changed();
 
+        FacilityDetails.InCard("weaving", "length", step);
+        FacilityDetails.InCard("weaving", "geometry", width, shoulder, grade, gradeLength);
+        FacilityDetails.InCard("weaving", "traffic", explicitPassenger, passenger, mainKhcsSpeed, mainKhcsUse);
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
@@ -137,13 +140,13 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("연결로 1 차로 수", rampOneLanes), ("연결로 2 차로 수", rampTwoLanes),
             ("차로폭 (m)", width), ("길어깨측 여유 (m)", shoulder),
             ("오르막 종단경사 (%)", grade), ("경사구간 길이 (m)", gradeLength), ("첨두시간계수 PHF", phf),
-            ("승용차 구성비 지정", explicitPassenger), ("승용차 (%)", passenger),
             ("소형 중차량 (%)", light), ("중형 중차량 (%)", middle), ("대형 중차량 (%)", heavy)));
         fields.Controls.Add(Fields("방향별 교통량·속도", ("본선 통과 MT (대/시)", through),
             ("연결로 → 본선 MI (대/시)", entry), ("본선 → 연결로 MO (대/시)", exit),
             ("연결로 통과 RT (대/시)", rampThrough), ("연결로 1 R1 (대/시)", rampOne), ("연결로 2 R2 (대/시)", rampTwo),
             ("현장 관측속도", observed), ("공간평균속도 (km/h)", observedSpeed), ("엇갈림 속도 (km/h, 0이면 미입력)", weavingSpeed),
             ("비엇갈림 속도 (km/h, 0이면 미입력)", nonweavingSpeed),
+            ("승용차 구성비 지정", explicitPassenger), ("승용차 (%)", passenger),
             ("KHCS 단일 속도 (km/h, 교환용)", mainKhcsSpeed), ("KHCS 속도 사용 여부", mainKhcsUse)));
         content.Controls.Add(sketch);
         content.Controls.Add(FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray()));
@@ -244,6 +247,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         ClearResults();
         tabs.SelectedIndex = 0;
         RefreshInputs();
+        FacilityDetails.AfterLoad(this, destination is not null);
         SetStatus(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
     }
 

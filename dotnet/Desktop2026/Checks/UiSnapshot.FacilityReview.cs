@@ -113,6 +113,7 @@ internal static partial class UiSnapshot
                     }
                     tabs.SelectedIndex = 0;
                     await Task.Delay(540);
+                    CheckApprovedFacilityTabs(active, key, mode, log);
                     await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
                     WatchFacilityTabOrder(tabs.SelectedTab!, log, $"{key}/{mode}/{variant} 입력");
                     log.AppendLine($"{key}/{mode}/{variant} · 모션 사용 {MotionClock.Enabled}");
@@ -260,16 +261,65 @@ internal static partial class UiSnapshot
         if (original is { Enabled: true }) tab.SelectedTab = original;
     }
 
+    private static ScrollableControl? AncestorScrollPanel(Control control)
+    {
+        for (var ancestor = control.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (ancestor is ScrollableControl { AutoScroll: true } scroll) return scroll;
+        return null;
+    }
+
+    private static void CheckApprovedFacilityTabs(Form window, string key, string mode, StringBuilder log)
+    {
+        string[]? expected = key switch
+        {
+            "diamond" => ["기본·연결", "차로·기하구조", "교통량", "신호조건"],
+            "bicycle" when mode.StartsWith("basic-") => ["기본 조건", "방향별 교통량"],
+            "bicycle" when mode.StartsWith("signal-") => ["기본 조건", "교차로 신호조건"],
+            "bicycle" when mode.StartsWith("urban-") => ["기본 조건", "도시가로 부분 구간"],
+            _ => null,
+        };
+        if (expected is null) return;
+        var tabs = Member<TabControl>(window, "tabs");
+        var actual = tabs.TabPages.Cast<TabPage>().Select(page => page.Text).ToArray();
+        if (!actual.SequenceEqual(expected))
+            throw new InvalidOperationException($"{key}/{mode} 입력 탭 불일치 · {string.Join(" / ", actual)}");
+        log.AppendLine($"{key}/{mode} 입력 탭 확인 · {string.Join(" / ", actual)}");
+    }
+
     private static void CaptureScroll(Control root, string kind, string title, Action<string, string, Form?> photo, Action<string> note)
     {
         var controls = DesktopTheme.Descendants(root).Prepend(root).Where(control => control.Visible).ToArray();
         photo(kind, title + " · 상단", null);
+        if (kind == "input")
+        {
+            foreach (var details in controls.OfType<FacilityDetails>().Where(details => details.CanToggle))
+            {
+                var scroll = AncestorScrollPanel(details);
+                var originalPosition = scroll is null ? 0 : -scroll.AutoScrollPosition.Y;
+                var expanded = details.Expanded;
+                try
+                {
+                    foreach (var open in new[] { false, true })
+                    {
+                        details.SetExpanded(open);
+                        root.PerformLayout();
+                        scroll?.ScrollControlIntoView(details);
+                        photo(open ? "details-open" : "details-closed", $"{title} · {details.SectionName} {(open ? "펼침" : "접힘")}", null);
+                    }
+                }
+                finally
+                {
+                    details.SetExpanded(expanded);
+                    if (scroll is not null) scroll.AutoScrollPosition = new Point(0, originalPosition);
+                }
+            }
+        }
         foreach (var panel in controls.OfType<ScrollableControl>().Where(panel => panel.AutoScroll))
         {
             var scrolling = panel.VerticalScroll;
-            if (!scrolling.Visible) continue;
+            if (!scrolling.Visible || scrolling.LargeChange <= 1) continue;
             var original = -panel.AutoScrollPosition.Y;
-            var step = Math.Max(1, scrolling.LargeChange - 50);
+            var step = Math.Max(1, scrolling.LargeChange - Math.Min(50, scrolling.LargeChange / 4));
             var end = Math.Max(0, scrolling.Maximum - scrolling.LargeChange + 1);
             for (var y = Math.Min(end, step); y > 0; y = Math.Min(end, y + step))
             {

@@ -60,9 +60,9 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultView = new FacilityResultView(resultTabs);
         resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
-            new("노선·차량 조건") { Controls = { FacilityInputLayout.GridCard("노선·차량 조건", route) } },
+            new("노선·차량 조건") { Controls = { ConditionCard("노선·차량 조건", route, "door", "출입문 개폐시간 (초)") } },
             new("정류장별 승·하차") { Controls = { FacilityInputLayout.GridCard("정류장별 승·하차", stops) } },
-            new("정차면 조건") { Controls = { FacilityInputLayout.GridCard("정차면 조건", capacity) } },
+            new("정차면 조건") { Controls = { ConditionCard("정차면 조건", capacity, "queue", "버스 대기 비율 (%)") } },
             resultPage,
         ]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
@@ -107,6 +107,21 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         LoadInput(new());
         UpdateFacilityPreview();
         if (requested is not null) Open(requested);
+    }
+
+    private RoundedGroupBox ConditionCard(string title, DataGridView table, string key, string label)
+    {
+        var details = new FacilityDetails("transit", key, null,
+            [new(label, () => values.GetValueOrDefault(key)?.Value?.ToString() ?? "")], expanded =>
+            {
+                if (values.GetValueOrDefault(key)?.OwningRow is not { } row) return;
+                if (!expanded && table.CurrentCell?.RowIndex == row.Index) table.CurrentCell = null;
+                row.Visible = expanded;
+            });
+        table.CellValueChanged += (_, _) => details.UpdateSummary();
+        var card = FacilityInputLayout.GridCard(title, table);
+        card.Controls.Add(details);
+        return card;
     }
 
     private static DataGridView Grid(params string[] labels)
@@ -193,6 +208,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         stopResults.Rows.Clear();
         mainTabs.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
+        FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "노선 및 정류장 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset();
     }

@@ -30,8 +30,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         "용량", "포화도", "균일 지체", "증분 지체", "추가 지체", "평균제어지체"], [], hoverOnly: true);
     private readonly DataGridView routes = AnalysisResultTable.Grid(["기종점", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "경로"], [], hoverOnly: true);
     private readonly DataGridView independentResults = AnalysisResultTable.Grid(["교차로", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "주기 (초)", "상태"], [], hoverOnly: true);
-    private readonly TabPage timingPage = new("차로군 신호조건"), resultPage = new("분석 결과");
-    private readonly TabPage independentPage = new("독립 교차로 연결"), independentResultPage = new("독립 교차로 결과");
+    private readonly TabPage resultPage = new("분석 결과");
+    private readonly TabPage independentResultPage = new("독립 교차로 결과");
     private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill };
     private readonly Label resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
     private readonly Label independentSources = new() { AutoSize = true, Padding = new Padding(6) };
@@ -105,26 +105,29 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Field(geometryRows, "교차로 사이 거리 (m)", "length");
         Field(flow, "첨두시간계수 (PHF)", "phf");
         Field(flow, "중차량 비율 (%)", "heavy");
-        Field(flow, "기본포화교통류율 (pcphgpl)", "saturation");
+        Field(operation, "기본포화교통류율 (pcphgpl)", "saturation");
         Field(operation, "진행연장시간 (초)", "extension");
         Field(operation, "출발손실시간 (초)", "startup");
         Field(operation, "교차로1 주기 (초)", "west");
         Field(operation, "교차로2 주기 (초)", "east");
-        Field(operation, "분석기간 (시간)", "period");
+        Field(flow, "분석기간 (시간)", "period");
         Field(geometryRows, "차량 간 평균거리 (m)", "spacing");
-        Field(flow, "포화차두시간 (초/대)", "headway");
+        Field(geometryRows, "포화차두시간 (초/대)", "headway");
         Field(geometryRows, "상류 순행속도 (m/초)", "upSpeed");
         Field(geometryRows, "하류 순행속도 (m/초)", "downSpeed");
         Field(flow, "상류 포화교통류율 (대/초)", "upFlow");
         Field(flow, "하류 포화교통류율 (대/초)", "downFlow");
-        var basic = FacilityInputLayout.Cards(FacilityInputLayout.FormCard("기본 정보", identity),
-            FacilityInputLayout.FormCard("도로 조건", geometryRows), FacilityInputLayout.FormCard("교통 조건", flow),
-            FacilityInputLayout.FormCard("신호 운영 조건", operation));
-        var formulaNote = new Label { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8),
+        var basicCards = FacilityInputLayout.CardFlow(FacilityInputLayout.FormCard("기본 정보", identity),
+            FacilityInputLayout.FormCard("교차로 연결 조건", geometryRows));
+        var trafficCard = FacilityInputLayout.FormCard("교통량 공통 조건", flow);
+        var operationCard = FacilityInputLayout.FormCard("신호 운영 조건", operation);
+        FacilityDetails.InCard("diamond", "survey", fields["surveyTime"], fields["surveyor"]);
+        FacilityDetails.InCard("diamond", "link", fields["spacing"], fields["headway"], fields["upSpeed"], fields["downSpeed"]);
+        FacilityDetails.InCard("diamond", "traffic", fields["period"]);
+        FacilityDetails.InCard("diamond", "signal", fields["saturation"], fields["extension"], fields["startup"]);
+        var formulaNote = new Label { AutoSize = true, Padding = new Padding(6),
             Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다." };
-        basic.Controls.Add(formulaNote);
 
-        timingPage.Controls.Add(timings);
         resultTabs.TabPages.AddRange([
             new("요약") { Controls = { output, resultSummary } },
             new("기종점 이동류") { Controls = { routes } },
@@ -148,7 +151,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         independentInputs.Controls.Add(independentActions);
         independentInputs.Controls.Add(independentSources);
         independentResultPage.Controls.Add(independentResults);
-        independentPage.Controls.Add(independentInputs);
+
         var originDestinationLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
         originDestinationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         originDestinationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
@@ -165,18 +168,47 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             Guard(UpdateConvertedTraffic);
         };
         originDestination.CellEndEdit += (_, _) => Guard(UpdateConvertedTraffic);
-        tabs.TabPages.AddRange([
-            new("기본 조건") { Controls = { basic } },
-            new("차로 및 기하구조") { Controls = { geometry } },
-            new("교통량 및 보정계수") { Controls = { traffic } },
-            new("기종점 교통량 입력") { Controls = { originDestinationLayout, useOriginDestination } },
-            new("접근로 조사 자료") { Controls = { details, new Label { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6),
-                Text = "KHCS와 교환하는 원자료입니다. 계산에 적용할 El·Ep·Eu·ER 등은 교통량 및 보정계수 탭에 입력하세요." } } },
-            timingPage, independentPage, resultPage,
-        ]);
+        Control GridSection(string title, Control grid, int height)
+        {
+            var card = FacilityInputLayout.GridCard(title, grid);
+            card.Dock = DockStyle.Top;
+            card.Height = height;
+            return card;
+        }
+        TabPage InputPage(string title, params Control[] contents)
+        {
+            var stack = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true,
+                ColumnStyles = { new ColumnStyle(SizeType.Percent, 100) } };
+            foreach (var item in contents)
+            {
+                item.Dock = DockStyle.Top;
+                stack.Controls.Add(item);
+            }
+            return new TabPage(title)
+            {
+                Controls = { new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { stack } } },
+            };
+        }
+        var geometryTab = new TabPage("차로·기하구조");
+        var grade = new FacilityDetails("diamond", "grade", null,
+            [FacilityDetails.InspectColumn(geometry, 6, value => decimal.TryParse(value?.ToString(), out var number) && number == 0)],
+            expanded => FacilityDetails.ShowColumns(geometry, expanded, 6), "세부 열 보기");
+        geometry.CellValueChanged += (_, _) => grade.UpdateSummary();
+        geometryTab.Controls.Add(FacilityInputLayout.GridCard("차로·기하구조", geometry));
+        geometryTab.Controls.Add(grade);
+        var surveyGrid = GridSection("접근로 조사 자료", details, 242);
+        var surveyFields = Enumerable.Range(1, details.Columns.Count - 1).Select(column =>
+            FacilityDetails.InspectColumn(details, column, value => string.IsNullOrWhiteSpace(value?.ToString())
+                || decimal.TryParse(value?.ToString(), out var number) && number == 0)).ToArray();
+        var survey = new FacilityDetails("diamond", "approachSurvey", surveyGrid, surveyFields, title: "접근로 조사 자료");
+        details.CellValueChanged += (_, _) => survey.UpdateSummary();
+        var trafficTab = InputPage("교통량", trafficCard, GridSection("교통량 및 보정계수", traffic, 265), useOriginDestination,
+            GridSection("기종점 교통량", originDestinationLayout, 322), survey);
+        var signalTab = InputPage("신호조건", operationCard, formulaNote, GridSection("차로군 신호조건", timings, 300));
+        tabs.TabPages.AddRange([InputPage("기본·연결", basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
         tabs.Selecting += (_, e) =>
         {
-            if (e.TabPage != timingPage) return;
+            if (e.TabPage != signalTab) return;
             Guard(RefreshTimings);
         };
         var strip = new StatusStrip();
@@ -259,6 +291,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         mainTabs.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "기본 조건과 접근로 교통량을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
+        FacilityDetails.AfterLoad(this, source is not null);
         edits.Reset();
     }
 

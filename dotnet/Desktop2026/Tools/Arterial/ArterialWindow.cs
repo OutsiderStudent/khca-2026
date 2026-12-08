@@ -66,6 +66,10 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             segments.Columns[5].Visible = method.SelectedIndex == 1;
             tabs.TabPages[1].Enabled = method.SelectedIndex == 0;
         };
+        var advancedColumns = new FacilityDetails("arterial", "connections", null,
+            [FacilityDetails.InspectColumn(segments, 6, value => value is not true)],
+            expanded => FacilityDetails.ShowColumns(segments, expanded, 6), "세부 열 보기");
+        segments.CellValueChanged += (_, _) => advancedColumns.UpdateSummary();
         var basics = FacilityInputLayout.CardFlow(
             FacilityInputLayout.Fields("기본 정보", ("도로명", name), ("분석 시점", startPoint), ("분석 종점", endPoint)),
             FacilityInputLayout.Fields("도로 조건", ("방향", direction), ("기본차로", lanes), ("분석 방법", method)));
@@ -78,7 +82,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         resultView = new FacilityResultView(resultBody);
         resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
-            new("소구간·신호") { Controls = { FacilityInputLayout.GridCard("소구간 및 신호", segments), basics } },
+            new("소구간·신호") { Controls = { FacilityInputLayout.GridCard("소구간 및 신호", segments), advancedColumns, basics } },
             new("통행 조사자료")
             {
                 Controls = { samples, new Label
@@ -136,6 +140,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), name, startPoint, endPoint, direction, lanes, method, segments, samples, unmatchedDelays);
+        FacilityDetails.InCard("arterial", "location", startPoint, endPoint);
         LoadInput(new());
         if (requested is not null) Open(requested);
     }
@@ -196,6 +201,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         segmentResults.Rows.Clear();
         mainTabs.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
+        FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "소구간과 통행 조사자료를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset();
     }

@@ -206,7 +206,7 @@ internal sealed partial class RoundaboutWindow
     private static Control Accordion(string title, Control contents, Control? summary = null)
     {
         var stack = InputStack();
-        var header = new RoundaboutDisclosure { Text = title, AccessibleName = title, Dock = DockStyle.Top, Height = 31 };
+        var header = new DisclosureHeader { Text = title, AccessibleName = title, Dock = DockStyle.Top, Height = 31 };
         contents.Visible = false;
         header.Click += (_, _) =>
         {

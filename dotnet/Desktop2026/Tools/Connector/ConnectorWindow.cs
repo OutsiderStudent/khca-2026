@@ -133,6 +133,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         name.TextChanged += (_, _) => Changed();
         route.TextChanged += (_, _) => Changed();
 
+        FacilityDetails.InCard("connector", "route", route);
+        FacilityDetails.InCard("connector", "geometry", slope, slopeLength, betaTerrain);
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
@@ -147,10 +149,9 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         fields.Controls.Add(Fields("접속 형태", ("합류·분류", type), ("접속 위치", side), ("인접 연결로", arrangement),
             ("편도 본선 차로 수", mainLanes), ("연결로 차로 수", rampLanes), ("가·감속차로 길이 (m)", length),
             ("추가 길이 L2 (m)", secondLength), ("인접 연결로 거리 (m)", distance),
-            ("본선 차로 추가·축소", laneChange), ("연계 지점 거리 (m, 없으면 0)", pairedDistance), ("고속도로 간 접속부", major)));
-        fields.Controls.Add(Fields("속도·경사", ("본선 속도 (km/h)", mainSpeed), ("연결로 속도 (km/h)", rampSpeed),
-            ("공통 경사도 (%)", slope), ("공통 경사구간 길이 (m)", slopeLength), ("첨두시간계수 PHF", phf),
-            ("KHCS 지형 분류", betaTerrain)));
+            ("본선 차로 추가·축소", laneChange), ("연계 지점 거리 (m, 없으면 0)", pairedDistance), ("고속도로 간 접속부", major),
+            ("공통 경사도 (%)", slope), ("공통 경사구간 길이 (m)", slopeLength), ("KHCS 지형 분류", betaTerrain)));
+        fields.Controls.Add(Fields("속도·교통", ("본선 속도 (km/h)", mainSpeed), ("연결로 속도 (km/h)", rampSpeed), ("첨두시간계수 PHF", phf)));
         content.Controls.Add(sketch);
         content.Controls.Add(FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray()));
         content.Controls.Add(BuildMajorRoads());
@@ -312,6 +313,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         ClearResults();
         tabs.SelectedIndex = 0;
         RefreshInputs();
+        FacilityDetails.AfterLoad(this, destination is not null);
         SetStatus(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
     }
 

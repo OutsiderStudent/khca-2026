@@ -163,10 +163,17 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         appendixTruckCurves.CheckedChanged += (_, _) => Changed();
         truckProfileButton.Click += (_, _) => EditTruckSpeedProfile();
         gradeSegmentsButton.Click += (_, _) => EditGradeSegments();
+        FacilityDetails.InCard("twolane", "location", route, direction, start, end);
+        FacilityDetails.InCard("twolane", "geometry", width, clearance);
+        slopeDetails = FacilityDetails.InCard("twolane", "slope", slope, length);
+        FacilityDetails.InCard("twolane", "truck", appendixTruckCurves, truckDownstreamGrade, truckProfileButton, truckSpeed);
+        FacilityDetails.InCard("twolane", "improvements", turnoutSpeed, turnoutLength, fourLaneLength);
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
+
+    private FacilityDetails? slopeDetails;
 
     private void UpdateMode()
     {
@@ -179,7 +186,12 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         khcsExport.ToolTipText = composite ? "합계 길이와 길이 가중평균 경사를 KHCS 파일로 저장합니다. 구간별 입력은 자체 프로젝트에 저장합니다."
             : climb ? "경사지 운영에 쓰는 입력을 KHCS 파일로 저장합니다. 표준트럭 판독값은 자체 프로젝트에 저장합니다." : "";
         terrain.Enabled = !climb;
-        grade.Visible = terrain.SelectedIndex == 1;
+        slopeDetails?.ShowAsMain(terrain.SelectedIndex == 1);
+        if (slopeDetails is not null)
+        {
+            FacilityInputLayout.SetField(gradeSegmentsButton, terrain.SelectedIndex == 1);
+            FacilityInputLayout.SetField(reference, terrain.SelectedIndex == 1);
+        }
         passing.Enabled = terrain.SelectedIndex == 0;
         slope.Enabled = length.Enabled = !composite;
         gradeSegmentsButton.Text = equivalent is { } geometry ? $"{gradeSegments!.Count}구간 · {geometry.SlopePercent:0.###}%" : "편집";
@@ -280,6 +292,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             UpdateMode();
             ClearResults();
             pages.SelectedTab = inputPage;
+            FacilityDetails.AfterLoad(this, file is not null);
             SetStatus(file is null ? "입력 또는 편람 예제를 선택하세요." : $"{Path.GetFileName(file)} 열기 완료 · 입력값을 확인하세요.");
         }
         finally { loading = false; }

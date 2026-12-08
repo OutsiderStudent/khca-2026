@@ -6,7 +6,7 @@ namespace Khcm.Desktop;
 internal static partial class RoundaboutScreenCheck
 {
     private static void ClickAccordion(Control root, string name) =>
-        DesktopTheme.Descendants(root).OfType<RoundaboutDisclosure>().Single(button => button.AccessibleName == name)
+        DesktopTheme.Descendants(root).OfType<DisclosureHeader>().Single(button => button.AccessibleName == name)
             .AccessibilityObject.DoDefaultAction();
 
     private static void CheckAddedApproachMappings(RoundaboutInput original,

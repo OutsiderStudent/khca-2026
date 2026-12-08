@@ -11,6 +11,10 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly DocumentEdits edits = new();
 
     private readonly TabControl mainTabs;
+    private readonly TabPage trafficPage = new("방향별 교통량"), signalPage = new("교차로 신호조건"), urbanPage = new("도시가로 부분 구간");
+    private readonly TableLayoutPanel urbanTables = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
+        RowStyles = { new RowStyle(SizeType.Percent, 55), new RowStyle(SizeType.Percent, 45) } };
+    private readonly Control signalCard;
     private readonly TabPage resultPage = new("분석 결과");
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ComboBox mode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
@@ -79,17 +83,13 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultGrid.ShowCellToolTips = false;
         resultView = new FacilityResultView(resultGrid);
         resultPage.Controls.Add(resultView);
-        tabs.TabPages.AddRange([
-            new("기본 조건") { Controls = { options } },
-            new("방향별 교통량") { Controls = { FacilityInputLayout.GridCard("방향별 교통량", traffic) } },
-            new("교차로 신호조건") { Controls = { FacilityInputLayout.GridCard("교차로 신호조건", signals) } },
-            new("도시가로 부분 구간") { Controls = { FacilityInputLayout.GridCard("도시가로 부분 구간", segments) } },
-            resultPage,
-        ]);
-        tabs.Selecting += (_, e) =>
-        {
-            if (e.TabPageIndex is >= 1 and <= 3 && !tabs.TabPages[e.TabPageIndex].Enabled) e.Cancel = true;
-        };
+        var basicPage = new TabPage("기본 조건") { Controls = { options } };
+        trafficPage.Controls.Add(FacilityInputLayout.GridCard("방향별 교통량", traffic));
+        signalCard = FacilityInputLayout.GridCard("교차로 신호조건", signals);
+        signalPage.Controls.Add(signalCard);
+        urbanPage.Controls.Add(urbanTables);
+        urbanTables.Controls.Add(FacilityInputLayout.GridCard("도시가로 부분 구간", segments), 0, 0);
+        tabs.TabPages.AddRange([basicPage, resultPage]);
         mode.SelectedIndexChanged += (_, _) => UpdateMode();
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         var calculate = new ToolStripButton("분석 실행");
@@ -137,6 +137,10 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [mode, direction, name, segmentName, manager, surveyDate, timePeriod, bikeType, installType, traffic, signals, segments, .. fields.Values.Select(field => field.Box)]);
+        FacilityDetails.InCard("bicycle", "survey", segmentName, manager, surveyDate, timePeriod);
+        FacilityDetails.InCard("bicycle", "geometry", bikeType, installType, fields["좌측 장애물 거리 (m, 선택)"].Box,
+            fields["우측 장애물 거리 (m, 선택)"].Box);
+        Disposed += (_, _) => { trafficPage.Dispose(); signalPage.Dispose(); urbanPage.Dispose(); };
         LoadInput(new());
         UpdateFacilityPreview();
         if (requested is not null) Open(requested);
@@ -169,10 +173,14 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             var geometry = key.Contains("여유폭", StringComparison.Ordinal) || key.Contains("장애물", StringComparison.Ordinal);
             field.Label.Visible = field.Box.Visible = key == "폭 (m)" || (geometry ? basic : !basic);
         }
-        tabs.TabPages[1].Enabled = basic;
-        tabs.TabPages[2].Enabled = !basic;
-        tabs.TabPages[2].Text = urban ? "교차로 신호조건 (선택)" : "교차로 신호조건";
-        tabs.TabPages[3].Enabled = urban;
+        var applicable = basic ? trafficPage : urban ? urbanPage : signalPage;
+        if (urban && signalCard.Parent != urbanTables) urbanTables.Controls.Add(signalCard, 0, 1);
+        if (!urban && signalCard.Parent != signalPage) signalPage.Controls.Add(signalCard);
+        if (tabs.TabPages.Count != 2 || tabs.TabPages[1] != applicable)
+        {
+            if (tabs.TabPages.Count > 1) tabs.TabPages.RemoveAt(1);
+            tabs.TabPages.Add(applicable);
+        }
     }
 
     private void LoadInput(BicycleInput input, string? source = null)
@@ -215,10 +223,11 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         mainTabs.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "분석 유형과 교통조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
+        FacilityDetails.AfterLoad(this, source is not null);
         edits.Reset();
     }
 
-    private BicycleInput ReadInput()
+    private BicycleInput ReadInput(bool preserveInactive = false)
     {
         if (!traffic.EndEdit() || !signals.EndEdit() || !segments.EndEdit()) throw new InvalidDataException("편집 중인 입력을 확인하세요.");
         static double? Number(object? input, string label)
@@ -235,7 +244,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var basic = mode.SelectedIndex == 0;
         var urban = mode.SelectedIndex == 2;
         var analysisMode = (BicycleMode)(mode.SelectedIndex + 1);
-        double? Timing(DataGridViewRow row, int column) => urban ? Cell(row, column) : Cell(row, column) ?? 0;
+        double? Timing(DataGridViewRow row, int column) => urban || (preserveInactive && basic) ? Cell(row, column) : Cell(row, column) ?? 0;
         BicycleSignal ReadSignal(DataGridViewRow row)
         {
             var pedestrian = row.Cells[0].Value as string == SignalKinds[1];
@@ -246,23 +255,23 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             };
         }
         BicycleFlow Flow(DataGridViewRow row) => new(Cell(row, 1), Cell(row, 2), Cell(row, 3));
-        var forward = basic ? traffic.Rows.Cast<DataGridViewRow>().Take(3).Select(Flow).ToArray() : [new(), new(), new()];
+        var forward = basic || preserveInactive ? traffic.Rows.Cast<DataGridViewRow>().Take(3).Select(Flow).ToArray() : [new(), new(), new()];
         var twoWay = direction.SelectedIndex == 1;
-        var reverse = basic ? traffic.Rows.Cast<DataGridViewRow>().Skip(3).Select(Flow).ToArray() : [new(), new(), new()];
+        var reverse = basic || preserveInactive ? traffic.Rows.Cast<DataGridViewRow>().Skip(3).Select(Flow).ToArray() : [new(), new(), new()];
         return new()
         {
             Name = name.Text, Mode = analysisMode, TwoWay = twoWay,
             SegmentName = segmentName.Text, Manager = manager.Text, SurveyDate = surveyDate.Text,
             TimePeriod = timePeriod.SelectedIndex - 1, BikeType = bikeType.SelectedIndex - 1, InstallType = installType.SelectedIndex - 1,
-            Width = Field("폭 (m)") ?? 0, LeftClearance = basic ? Field("좌측 여유폭 (m)") ?? 0 : 0,
-            RightClearance = basic ? Field("우측 여유폭 (m)") ?? 0 : 0,
-            LeftObstacleDistance = basic ? Field("좌측 장애물 거리 (m, 선택)") : null,
-            RightObstacleDistance = basic ? Field("우측 장애물 거리 (m, 선택)") : null,
-            Bikes = basic ? 0 : Field("일반자전거 교통량 (대/시)") ?? 0, Pmd = basic ? 0 : Field("전동PMD 교통량 (대/시)") ?? 0,
+            Width = Field("폭 (m)") ?? 0, LeftClearance = basic || preserveInactive ? Field("좌측 여유폭 (m)") ?? 0 : 0,
+            RightClearance = basic || preserveInactive ? Field("우측 여유폭 (m)") ?? 0 : 0,
+            LeftObstacleDistance = basic || preserveInactive ? Field("좌측 장애물 거리 (m, 선택)") : null,
+            RightObstacleDistance = basic || preserveInactive ? Field("우측 장애물 거리 (m, 선택)") : null,
+            Bikes = basic && !preserveInactive ? 0 : Field("일반자전거 교통량 (대/시)") ?? 0, Pmd = basic && !preserveInactive ? 0 : Field("전동PMD 교통량 (대/시)") ?? 0,
             Forward = forward, Reverse = reverse,
-            Signals = basic ? [] : signals.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow)
+            Signals = basic && !preserveInactive ? [] : signals.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow)
                 .Select(ReadSignal).ToArray(),
-            Segments = urban ? segments.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow)
+            Segments = urban || preserveInactive ? segments.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow)
                 .Select(row => new BicycleSegment(Cell(row, 0), Cell(row, 1))).ToArray() : [],
         };
     }
@@ -302,7 +311,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         };
         diagram.Title(kind);
         var count = signals.Rows.Count - (signals.AllowUserToAddRows ? 1 : 0);
-        var selected = tabs.SelectedIndex == 3 ? PreviewRow(segments) : PreviewSignalRow();
+        var selected = tabs.SelectedTab == urbanPage ? PreviewRow(segments) : PreviewSignalRow();
         diagram.Bicycle(kind, count, selected?.Index ?? -1);
     }
 
@@ -395,7 +404,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
-        BicycleFiles.Write(destination, ReadInput());
+        BicycleFiles.Write(destination, ReadInput(preserveInactive: true));
         path = destination;
         RecentFiles.Add(destination);
         status.Text = "자전거도로 프로젝트 저장 완료";
