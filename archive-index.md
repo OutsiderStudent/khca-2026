@@ -11,6 +11,7 @@
 | v0.1.0-beta.51 | `ffc53ed5fc6080f90097eff8fa13e498ef30cd3c` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/ffc53ed5fc6080f90097eff8fa13e498ef30cd3c/v0.1.0-beta.51) |
 | v0.1.0-beta.52 | `472a2d8c332dabc746f9f8e7c2296d537d207ed7` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/472a2d8c332dabc746f9f8e7c2296d537d207ed7/v0.1.0-beta.52) |
 | v0.1.0-beta.53 | `136a0ee37b18cf1fcd0e29d1e88e10d70699e681` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/136a0ee37b18cf1fcd0e29d1e88e10d70699e681/v0.1.0-beta.53) |
+| v0.1.0-beta.54 | `d17e5b2b0b9360de029c1957453809ca1ec428dd` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/d17e5b2b0b9360de029c1957453809ca1ec428dd/v0.1.0-beta.54) |
 
 ## 최종 검증 참고 자료
 
