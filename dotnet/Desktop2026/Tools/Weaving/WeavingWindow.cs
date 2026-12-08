@@ -7,6 +7,7 @@ namespace Khcm.Desktop;
 internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => name.Text;
     bool IAnalysisDocument.IsDirty => dirty;
 
     private readonly AnalysisWindows windows;
@@ -27,14 +28,14 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly NumericUpDown width = Num(2.75m, 10), shoulder = Num(0, 100);
     private readonly NumericUpDown passenger = PrecisionNumber(100), light = PrecisionNumber(100),
         middle = PrecisionNumber(100), heavy = PrecisionNumber(100);
-    private readonly NumericUpDown through = Num(0, 1000000), entry = Num(0, 1000000), exit = Num(0, 1000000),
-        rampThrough = Num(0, 1000000), rampOne = Num(0, 1000000), rampTwo = Num(0, 1000000);
+    private readonly NumericUpDown through = Num(0, 1000000, 0), entry = Num(0, 1000000, 0), exit = Num(0, 1000000, 0),
+        rampThrough = Num(0, 1000000, 0), rampOne = Num(0, 1000000, 0), rampTwo = Num(0, 1000000, 0);
     private readonly TextBox observedSpeed = new() { Width = 100 };
     private readonly NumericUpDown weavingSpeed = Num(0, 150), nonweavingSpeed = Num(0, 150);
     private readonly Label geometry = new() { AutoSize = true, Padding = new Padding(8, 0, 0, 5) };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top };
-    private readonly DataGridView trials = AnalysisResultTable.StackedGrid(), detail = AnalysisResultTable.StackedGrid();
+    private readonly DataGridView trials = AnalysisResultTable.StackedGrid(hoverOnly: true), detail = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly Label notice = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(5) };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
@@ -569,7 +570,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private static string Number(double? value) => value is { } number
         ? (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture) : "—";
     private static string Factor(double? value) => value?.ToString("0.000", CultureInfo.CurrentCulture) ?? "—";
-    private static NumericUpDown DesignLength() => Num(decimal.MinValue, decimal.MaxValue, 6);
+    private static NumericUpDown DesignLength() => Num(decimal.MinValue, decimal.MaxValue, 0);
     private static NumericUpDown PrecisionNumber(decimal maximum, decimal increment = 1)
     {
         var control = Num(0, maximum);

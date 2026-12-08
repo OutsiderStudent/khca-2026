@@ -7,6 +7,7 @@ namespace Khcm.Desktop;
 internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => name.Text;
     bool IAnalysisDocument.IsDirty => dirty;
 
     internal static readonly string[] KindLabels = ["기본구간", "합류", "분류", "본선–연결로 엇갈림", "연결로–연결로 엇갈림"];
@@ -21,7 +22,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly TextBox quarters = new() { Width = 265, PlaceholderText = "예: 5600 / 6701 / 5800 / 5500" };
     private readonly FlowLayoutPanel congestionSettings = Flow();
     private readonly FlowLayoutPanel designSettings = Flow();
-    private readonly DataGridView inputTable = Grid(), outputTable = AnalysisResultTable.Grid([], []);
+    private readonly DataGridView inputTable = Grid(), outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("소구간 입력"), resultPage = new("분석 결과");
     private readonly FlowLayoutPanel metrics = Flow();
@@ -136,18 +137,29 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     private void BuildResult()
     {
-        var top = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true };
-        top.Controls.Add(metrics);
-        top.Controls.Add(sketch);
+        var top = new Panel { Dock = DockStyle.Top, AutoScroll = true, TabStop = false };
+        var overview = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+        overview.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        overview.Controls.Add(metrics);
+        overview.Controls.Add(sketch);
         var noteBox = new Panel { Dock = DockStyle.Top, Height = 46, AutoScroll = true };
         noteBox.Controls.Add(notices);
-        top.Controls.Add(noteBox);
+        overview.Controls.Add(noteBox);
+        top.Controls.Add(overview);
         AddColumns(outputTable, Headers);
         outputTable.Columns[0].FillWeight = 42;
         outputTable.Columns[1].FillWeight = 117;
         outputTable.Columns[2].FillWeight = 120;
         resultPage.Padding = new Padding(7);
         var body = new Panel { Dock = DockStyle.Fill, Controls = { outputTable, top } };
+        void FitOverview()
+        {
+            var minimumTable = DesktopTheme.Px(body, 136);
+            var available = Math.Max(0, body.ClientSize.Height - minimumTable);
+            top.Height = Math.Min(overview.GetPreferredSize(new Size(top.ClientSize.Width, 0)).Height, available);
+        }
+        body.ClientSizeChanged += (_, _) => FitOverview();
+        overview.SizeChanged += (_, _) => FitOverview();
         resultView = new FacilityResultView(body);
         resultPage.Controls.Add(resultView);
     }

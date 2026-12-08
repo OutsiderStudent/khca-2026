@@ -44,6 +44,6 @@ internal sealed class FacilityResultView : Panel
 
     private void Open()
     {
-        if (explanation is { } details) CalculationDialog.Show(this, details);
+        if (explanation is { } details) CalculationDialog.Show(this, details with { Facility = true });
     }
 }

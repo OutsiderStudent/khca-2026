@@ -8,7 +8,7 @@ internal sealed class FacilityReport(string title, string name)
     private readonly List<SheetBlock> blocks =
     [
         new SheetHeading("일반사항", 0),
-        new SheetFields([("분석 대상", name), ("기준", "2026 도로용량편람")]),
+        new SheetFields([("분석 대상", name), ("기준", "2026 도로용량편람")]) { SingleColumn = true },
     ];
     private readonly List<CalculationDialog.Step> steps = [];
     private string? result;
@@ -45,7 +45,7 @@ internal sealed class FacilityReport(string title, string name)
         };
         if (!string.IsNullOrWhiteSpace(notice)) content.Add(new SheetNote(notice));
         if (result is not null) content.Add(new SheetResult(result));
-        return new AnalysisSheet(title, name, content) { FitNotes = true };
+        return new AnalysisSheet(title, name, content) { FitNotes = true, GroupNumbers = true };
     }
 
     internal void Measures(string title, params (string Label, double? Value, string Unit, string Format, ResultMeasure? Measure)[] rows)
@@ -63,8 +63,8 @@ internal sealed class FacilityReport(string title, string name)
     internal CalculationDialog.Explanation Explain() => new(title, name, steps, Note: notice);
 
     internal static string Measure(double? value, int digits, ResultMeasure measure) =>
-        ResultNumber.Format(value, digits, measure, grouped: false);
+        ResultNumber.Format(value, digits, measure);
 
     internal static string Value(double? value, string format = "0.00") =>
-        value?.ToString(format, CultureInfo.CurrentCulture) ?? "—";
+        value?.ToString(format.StartsWith('0') ? "#,##" + format : format, CultureInfo.CurrentCulture) ?? "—";
 }

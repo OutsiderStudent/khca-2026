@@ -7,6 +7,7 @@ namespace Khcm.Desktop;
 internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text;
     bool IAnalysisDocument.IsDirty => dirty;
 
     private readonly AnalysisWindows windows;
@@ -32,7 +33,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly NumericUpDown slope = Number(0, 100, 2, .25m), slopeLength = Number(0, 100000, 2, 100);
     private readonly NumericUpDown openLanes = Number(1, 3);
     private readonly NumericUpDown tunnelLength = Number(0, 100000, 2, 100), workLength = Number(0, 100, 2, .5m);
-    private readonly NumericUpDown volume = Number(0, 1000000, 2, 100), phf = Number(0, 1, 2, .01m);
+    private readonly NumericUpDown volume = Number(0, 1000000, 0, 100), phf = Number(0, 1, 2, .01m);
     private readonly NumericUpDown light = Number(0, 100, 2), middle = Number(0, 100, 2), heavy = Number(0, 100, 2);
     private readonly ComboBox facility = Choose("일반구간", "터널", "교량");
     private readonly CheckBox work = new() { Text = "차로폐쇄 공사", AutoSize = true };
@@ -40,7 +41,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly Panel metrics = new() { AutoSize = true, Dock = DockStyle.Top };
-    private readonly DataGridView detail = AnalysisResultTable.StackedGrid(), forecast = AnalysisResultTable.StackedGrid();
+    private readonly DataGridView detail = AnalysisResultTable.StackedGrid(hoverOnly: true), forecast = AnalysisResultTable.StackedGrid(hoverOnly: true);
 
     private readonly HighwayPlan plan, designPlan;
     private HighwayResult? result;
@@ -334,7 +335,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             metrics.Controls.Add(AnalysisPresentation.Cards(summary[3..]));
         AnalysisPresentation.Set(this, calculated.Design is null ? calculated.Grade : null,
             "2026 도로용량편람",
-            calculated.Design is null ? [.. summary, ("교통량 대 용량비 (v/c)", ResultNumber.Format(calculated.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive, grouped: false))] : summary);
+            calculated.Design is null ? [.. summary, ("교통량 대 용량비 (v/c)", ResultNumber.Format(calculated.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive))] : summary);
 
         detail.Rows.Clear();
         foreach (var row in ResultRows(calculated)) detail.Rows.Add(row.Label, row.Value, row.Unit);
@@ -364,7 +365,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (result.Design is { } design)
         {
             yield return ("중방향 설계시간 교통량", Display(design.Ddhv), "대/시");
-            yield return ("차로당 서비스교통량", ResultNumber.Format(design.ServiceFlowPerLane, 1, ResultMeasure.Supply), "대/시");
+            yield return ("차로당 서비스교통량", ResultNumber.Format(design.ServiceFlowPerLane, 0, ResultMeasure.Supply), "대/시");
             yield return ("목표 서비스수준", result.Input.TargetLevel.ToString(), "");
             yield return ("필요 편도 차로 수", design.RequiredLanes.ToString("N0", CultureInfo.CurrentCulture), "차로");
         }
@@ -380,14 +381,14 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             };
             yield return ("확장 기준 도달", timing, "");
             yield return ($"LOS {result.Input.ExpansionLevel} 서비스교통량", Display(planning.ExpansionServiceFlow), "대/시");
-            yield return ("용량", ResultNumber.Format(result.Capacity, 1, ResultMeasure.Supply), "대/시");
+            yield return ("용량", ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply), "대/시");
         }
         else
         {
             yield return ("첨두시간 교통량", Display((double)result.Input.Volume), "대/시");
             yield return ("밀도", Density(result.EstimatedDensity), "승용차/km/차로");
             yield return ("서비스수준", result.Grade, "");
-            yield return ("용량", ResultNumber.Format(result.Capacity, 1, ResultMeasure.Supply), "대/시");
+            yield return ("용량", ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply), "대/시");
         }
     }
 
@@ -395,10 +396,10 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         if (result.Planning is not { } planning) yield break;
         yield return ["현재", Display((double)result.Input.Volume), Density(result.EstimatedDensity),
-            result.Grade, ResultNumber.Format(result.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive, grouped: false)];
+            result.Grade, ResultNumber.Format(result.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive)];
         var future = planning.Future;
         yield return [$"{result.Input.ForecastYears}년 후", Display(future.Volume), Density(future.EstimatedDensity),
-            future.Grade, ResultNumber.Format(future.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive, grouped: false)];
+            future.Grade, ResultNumber.Format(future.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive)];
     }
 
     private static IEnumerable<(string Label, string Value, string Unit)> ResultRows(HighwayResult value)
@@ -410,7 +411,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             if (design.RequiredLanes == 3 && design.ExactLanes <= 2)
                 yield return ("편도 2차로 서비스교통량", Display(design.TwoLaneServiceFlow),
                     "대/시 · 2차로 보정 기준에서 설계 수요 초과");
-            yield return ("산정 차로 수 (올림 전)", Factor(design.ExactLanes), "차로 · 식 2-10");
+            yield return ("산정 차로 수 (올림 전)", design.ExactLanes.ToString("N2", CultureInfo.CurrentCulture), "차로 · 식 2-10");
         }
         else
         {
@@ -422,7 +423,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                     yield return ("확장 기준 도달 기간 (상세)", Factor(yearsToExpansion), "년 · 식 2-7");
             }
             else
-                yield return ("교통량 대 용량비 (V/c)", ResultNumber.Format(value.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive, grouped: false), "표 2-7");
+                yield return ("교통량 대 용량비 (V/c)", ResultNumber.Format(value.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive), "표 2-7");
         }
         yield return ("차로당 기본 용량", Display(value.BaseCapacity), value.Input.UsesWorkZone ? "승용차/시/차로 · 표 2-13" : "승용차/시/차로 · 표 2-7");
         yield return ("차로폭·측방여유폭 보정", Factor(value.WidthFactor), "표 2-1");

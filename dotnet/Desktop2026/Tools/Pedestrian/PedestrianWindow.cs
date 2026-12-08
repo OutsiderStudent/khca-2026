@@ -6,6 +6,7 @@ namespace Khcm.Desktop;
 internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => name.Text;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
     private (PedestrianInput Input, PedestrianResult Result)? analyzed;
@@ -31,7 +32,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
     private readonly LinkLabel obstacleLink = new() { Text = "지장시설별로 입력", AutoSize = true, Margin = new(8, 6, 0, 0) };
     private static readonly string[] ObstaclePositions = ["왼쪽", "중앙", "오른쪽", "미지정"];
-    private readonly DataGridView results = AnalysisResultTable.Grid(["분석 항목", "결과", "단위"], []);
+    private readonly DataGridView results = AnalysisResultTable.Grid(["분석 항목", "결과", "단위"], [], hoverOnly: true);
     private readonly FacilityResultView resultView;
     private readonly ToolStripStatusLabel status = new();
     private readonly TableLayoutPanel table = new() { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true, Padding = new Padding(10) };

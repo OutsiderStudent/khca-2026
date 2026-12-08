@@ -6,9 +6,9 @@ namespace Khcm.Desktop;
 internal sealed class CalculationDialog : ThemedDialog
 {
     internal sealed record Step(string Quantity, string Basis, string Substitution, string Result, Func<CalculationDialog.Explanation>? Detail = null);
-    internal sealed record Explanation(string Title, string Subtitle, IReadOnlyList<Step> Steps, int Highlight = -1, string? Note = null);
+    internal sealed record Explanation(string Title, string Subtitle, IReadOnlyList<Step> Steps, int Highlight = -1, string? Note = null, bool Facility = false);
 
-    private readonly DataGridView grid = new()
+    private readonly PresentationGrid grid = new()
     {
         Dock = DockStyle.Top, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
@@ -21,6 +21,7 @@ internal sealed class CalculationDialog : ThemedDialog
     internal CalculationDialog(Explanation explanation) : base(explanation.Title.EndsWith(" · 이전 결과", StringComparison.Ordinal) ? "계산 과정 · 이전 결과" : "계산 과정")
     {
         this.explanation = explanation;
+        grid.HoverOnly = explanation.Facility;
         ShowClose = true;
         Body.Controls.Add(new Label { Text = explanation.Title, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 0, 0, 2) });
         Body.Controls.Add(new Label { Text = explanation.Subtitle, AutoSize = true, ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 0, 0, 10) });

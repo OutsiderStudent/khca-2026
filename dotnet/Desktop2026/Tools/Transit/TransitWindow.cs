@@ -6,6 +6,7 @@ namespace Khcm.Desktop;
 internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => Convert.ToString(values.GetValueOrDefault("name")?.Value);
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
 
@@ -20,8 +21,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly DataGridView route = Grid("항목", "입력값");
     private readonly DataGridView capacity = Grid("항목", "입력값");
     private readonly DataGridView stops = Grid("정류장명", "승차 인원", "하차 인원");
-    private readonly DataGridView summary = AnalysisResultTable.Grid(["분석 항목", "결과", "단위", "서비스수준"], []);
-    private readonly DataGridView stopResults = AnalysisResultTable.Grid(["번호", "정류장명", "승차", "하차", "탑승 인원", "정차 (초)", "점유면적 (㎡/인)", "서비스수준"], []);
+    private readonly DataGridView summary = AnalysisResultTable.Grid(["분석 항목", "결과", "단위", "서비스수준"], [], hoverOnly: true);
+    private readonly DataGridView stopResults = AnalysisResultTable.Grid(["번호", "정류장명", "승차", "하차", "탑승 인원", "정차 (초)", "점유면적 (㎡/인)", "서비스수준"], [], hoverOnly: true);
     private readonly Dictionary<string, DataGridViewCell> values = new();
     private readonly FacilityResultView resultView;
     private FacilityReport? report;
@@ -353,7 +354,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         var input = ReadInput();
         var result = TransitAnalysis.Calculate(input);
-        static string Display(double? value) => value is double n ? (Math.Floor(Math.Round(10 * n, 9)) / 10).ToString("N1") : "—";
+        static string Display(double? value) => ResultNumber.Format(value, 1, ResultMeasure.Supply);
         string Space(double? area) => area is double measure
             ? ResultNumber.FormatBand(measure, 1, TransitAnalysis.SpaceLimits(input.Bus), ResultMeasure.HigherExclusive)
             : "—";
@@ -361,7 +362,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         AnalysisPresentation.Publish(this, "2026 도로용량편람",
             ("탑승인원 (인)", result.Load.Persons.ToString()), ("탑승 서비스수준", result.Load.Los ?? "—"),
             ("유효 배차간격 (분)", ResultNumber.Format(result.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)), ("배차간격 서비스수준", result.HeadwayLos ?? "—"),
-            ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 1, ResultMeasure.Supply)));
+            ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply)));
         summary.Rows.Add("대상 정류장", result.TargetStop?.ToString() ?? "직접 입력", "", "");
         summary.Rows.Add("탑승인원", result.Load.Persons, "인", result.Load.Los ?? "—");
         summary.Rows.Add("좌석당 탑승인원", result.Load.PersonsPerSeat is double occupancy ? ResultNumber.FormatBand(occupancy, 1,
@@ -372,9 +373,9 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         summary.Rows.Add("정차시간", Display(result.Dwell), "초", "");
         summary.Rows.Add("소거시간", Display(result.Clearance), "초", "");
         summary.Rows.Add("정차면 수", result.Berths, "면", "");
-        summary.Rows.Add("정차면 용량", ResultNumber.Format(result.BerthCapacity, 1, ResultMeasure.Supply), "대/시", "");
-        summary.Rows.Add("정류장 용량", ResultNumber.Format(result.StopCapacity, 1, ResultMeasure.Supply), "대/시", "");
-        summary.Rows.Add("사람 용량", ResultNumber.Format(result.PersonCapacity, 1, ResultMeasure.Supply), "인/시", "");
+        summary.Rows.Add("정차면 용량", ResultNumber.Format(result.BerthCapacity, 0, ResultMeasure.Supply), "대/시", "");
+        summary.Rows.Add("정류장 용량", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply), "대/시", "");
+        summary.Rows.Add("사람 용량", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply), "인/시", "");
         summary.Rows.Add("계산 기준", "2026 도로용량편람", "", "");
         stopResults.Rows.Clear();
         foreach (var item in result.Stops)
@@ -382,7 +383,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 Display(item.Dwell), Space(item.Load.AreaPerPerson), item.Load.Los ?? "—");
         report = OtherFacilityReports.Transit(input, result);
         resultView.Present(report.Explain(), ("탑승 인원 (인)", result.Load.Persons.ToString()),
-            ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 1, ResultMeasure.Supply)),
+            ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply)),
             ("차내 서비스수준", result.Load.Los ?? "—"));
         tabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;

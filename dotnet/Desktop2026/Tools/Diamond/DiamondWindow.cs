@@ -6,6 +6,7 @@ namespace Khcm.Desktop;
 internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => name.Text;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
 
@@ -25,9 +26,9 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         "노상주차", "주차 조작량", "보행교통량", "보행 녹색 (초)");
     private readonly DataGridView timings = Grid("차로군", "녹색 (초)", "내부링크 역할", "링크 대기 (대)", "하류 녹색 (초)", "초기 대기 (대)");
     private readonly DataGridView output = AnalysisResultTable.Grid(["차로군", "보정교통량", "포화교통류율", "녹색 손실 (초)", "유효 녹색 (초)",
-        "용량", "포화도", "균일 지체", "증분 지체", "추가 지체", "평균제어지체"], []);
-    private readonly DataGridView routes = AnalysisResultTable.Grid(["기종점", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "경로"], []);
-    private readonly DataGridView independentResults = AnalysisResultTable.Grid(["교차로", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "주기 (초)", "상태"], []);
+        "용량", "포화도", "균일 지체", "증분 지체", "추가 지체", "평균제어지체"], [], hoverOnly: true);
+    private readonly DataGridView routes = AnalysisResultTable.Grid(["기종점", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "경로"], [], hoverOnly: true);
+    private readonly DataGridView independentResults = AnalysisResultTable.Grid(["교차로", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "주기 (초)", "상태"], [], hoverOnly: true);
     private readonly TabPage timingPage = new("차로군 신호조건"), resultPage = new("분석 결과");
     private readonly TabPage independentPage = new("독립 교차로 연결"), independentResultPage = new("독립 교차로 결과");
     private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill };
@@ -397,7 +398,9 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 ResultNumber.Format(row.Saturation, 2, ResultMeasure.LowerInclusive), Show(row.UniformDelay), Show(row.IncrementalDelay), Show(row.QueueDelay), ResultNumber.Format(row.Delay, 1, ResultMeasure.LowerInclusive));
         routes.Rows.Clear();
         foreach (var route in result.Routes)
-            routes.Rows.Add(route.Code, Show(route.Demand), ResultNumber.Format(route.Delay, 1, ResultMeasure.LowerInclusive), route.Los ?? "—",
+            routes.Rows.Add(route.Code, route.Demand > 0 ? route.Demand.ToString("N0") : "—",
+                ResultNumber.Format(route.Demand > 0 ? route.Delay : null, 1, ResultMeasure.LowerInclusive),
+                route.Demand > 0 ? route.Los ?? "—" : "—",
                 string.Join(" → ", route.Path.Select(group => $"{DiamondAnalysis.LegName(group.Leg)}-{group.Code}")));
         tabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;

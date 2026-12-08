@@ -6,6 +6,7 @@ namespace Khcm.Desktop;
 internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => name.Text;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
 
@@ -21,7 +22,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly DataGridView signals = Grid("신호 유형", "녹색시간 (초)", "주기 (초)", "횡단길이 (m)",
         "유효폭 (m, 선택)", "자전거 (대/시, 선택)", "전동PMD (대/시, 선택)");
     private readonly DataGridView segments = Grid("길이 (km)", "평균 통행속도 (km/h)");
-    private readonly DataGridView resultGrid = AnalysisResultTable.Grid(["결과 항목", "값", "단위"], []);
+    private readonly DataGridView resultGrid = AnalysisResultTable.Grid(["결과 항목", "값", "단위"], [], hoverOnly: true);
     private readonly FacilityResultView resultView;
     private FacilityReport? report;
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => report?.Sheet() ??
@@ -367,7 +368,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             resultGrid.Rows.Add(caption, display, unit);
         }
         Row("평균 통행속도", result.Speed, "km/h", measure: ResultMeasure.HigherExclusive);
-        Row("속도비", result.Ratio, "통행속도 / 자유속도", 3, ResultMeasure.HigherExclusive);
+        Row("속도비", result.Ratio, "통행속도 / 자유속도", 2, ResultMeasure.HigherExclusive);
         Row("실질 유효폭", result.Width, "m");
         Row("총 통행시간", result.TravelTime, "초");
         if (result.Signals is { } intersections)
@@ -401,7 +402,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         report = OtherFacilityReports.Bicycle(input, result);
         var measure = input.Mode switch
         {
-            BicycleMode.Basic => ("통행속도비", ResultNumber.Format(result.Ratio, 3, ResultMeasure.HigherExclusive)),
+            BicycleMode.Basic => ("통행속도비", ResultNumber.Format(result.Ratio, 2, ResultMeasure.HigherExclusive)),
             BicycleMode.Signal => ("제어지체 (초/대)", ResultNumber.Format(result.Signals?.FirstOrDefault()?.Delay, 2, ResultMeasure.LowerExclusive)),
             _ => ("평균 통행속도 (km/h)", ResultNumber.Format(result.Speed, 1, ResultMeasure.HigherExclusive)),
         };

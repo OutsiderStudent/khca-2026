@@ -7,6 +7,7 @@ namespace Khcm.Desktop;
 internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text;
     bool IAnalysisDocument.IsDirty => dirty;
 
     private static readonly string[] Modes = ["운영분석", "계획분석", "가·감속차로 설계"];
@@ -39,7 +40,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly Label trafficHeading = new() { AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
-    private readonly DataGridView capacities = AnalysisResultTable.StackedGrid(), calculations = AnalysisResultTable.StackedGrid();
+    private readonly DataGridView capacities = AnalysisResultTable.StackedGrid(hoverOnly: true), calculations = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly Button openProcedure = new() { AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
