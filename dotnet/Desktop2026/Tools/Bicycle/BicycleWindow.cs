@@ -3,7 +3,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class BicycleWindow : Form, IAnalysisDocument
+internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
@@ -21,7 +21,11 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
     private readonly DataGridView signals = Grid("신호 유형", "녹색시간 (초)", "주기 (초)", "횡단길이 (m)",
         "유효폭 (m, 선택)", "자전거 (대/시, 선택)", "전동PMD (대/시, 선택)");
     private readonly DataGridView segments = Grid("길이 (km)", "평균 통행속도 (km/h)");
-    private readonly DataGridView resultGrid = Grid("결과 항목", "값", "단위");
+    private readonly DataGridView resultGrid = AnalysisResultTable.Grid(["결과 항목", "값", "단위"], []);
+    private readonly FacilityResultView resultView;
+    private FacilityReport? report;
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => report?.Sheet() ??
+        throw new InvalidDataException("자전거도로 분석을 먼저 실행하세요.");
     private readonly Dictionary<string, (Label Label, TextBox Box)> fields = new();
     private readonly ToolStripStatusLabel status = new();
     private static readonly string[] SignalKinds = ["차량 직진신호", "횡단보도 보행신호"];
@@ -69,12 +73,13 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         resultGrid.ReadOnly = true;
         // Native grid tooltips can remain visible after leaving the tool.
         resultGrid.ShowCellToolTips = false;
+        resultView = new FacilityResultView(resultGrid);
         tabs.TabPages.AddRange([
             new("기본 조건") { Controls = { options } },
             new("방향별 교통량") { Controls = { traffic } },
             new("교차로 신호조건") { Controls = { signals } },
             new("도시가로 부분 구간") { Controls = { segments } },
-            new("분석 결과") { Controls = { resultGrid } },
+            new("분석 결과") { Controls = { resultView } },
         ]);
         tabs.Selecting += (_, e) =>
         {
@@ -236,6 +241,8 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         foreach (var segment in input.Segments) segments.Rows.Add(segment.Length, segment.Speed);
         resultGrid.Rows.Clear();
         AnalysisPresentation.Clear(this);
+        resultView.Clear();
+        report = null;
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "분석 유형과 교통조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset();
@@ -347,6 +354,8 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         var result = BicycleAnalysis.Calculate(input);
         resultGrid.Rows.Clear();
         AnalysisPresentation.Clear(this);
+        resultView.Clear();
+        report = null;
         resultGrid.Rows.Add("서비스수준", result.Los, "");
         resultGrid.Rows.Add("계산 기준", "2026 도로용량편람", "");
         void Row(string caption, double? value, string unit, int digits = 1)
@@ -388,6 +397,14 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument
         if (result.Passing is { } flows)
             foreach (var flow in flows.Where(row => row.Demand > 0))
                 Row($"{(flow.Direction == 1 ? "분석방향" : "반대방향")} {(flow.Mode == 0 ? "일반자전거" : "전동PMD")} 통행속도", flow.Speed, "km/h");
+        report = OtherFacilityReports.Bicycle(input, result);
+        var measure = input.Mode switch
+        {
+            BicycleMode.Basic => ("통행속도비", FacilityReport.Value(result.Ratio, "0.000")),
+            BicycleMode.Signal => ("제어지체 (초/대)", FacilityReport.Value(result.Signals?.FirstOrDefault()?.Delay)),
+            _ => ("평균 통행속도 (km/h)", FacilityReport.Value(result.Speed, "0.0")),
+        };
+        resultView.Present(report.Explain(), measure, ("서비스수준", result.Los));
         tabs.SelectedIndex = 4;
         var notices = new List<string>();
         if (result.UsesDefaultSpeedRatio)

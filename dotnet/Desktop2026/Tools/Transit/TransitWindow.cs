@@ -3,7 +3,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class TransitWindow : Form, IAnalysisDocument
+internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
@@ -20,9 +20,14 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
     private readonly DataGridView route = Grid("항목", "입력값");
     private readonly DataGridView capacity = Grid("항목", "입력값");
     private readonly DataGridView stops = Grid("정류장명", "승차 인원", "하차 인원");
-    private readonly DataGridView summary = Grid("분석 항목", "결과", "단위", "서비스수준");
-    private readonly DataGridView stopResults = Grid("번호", "정류장명", "승차", "하차", "탑승 인원", "정차 (초)", "점유면적 (㎡/인)", "서비스수준");
+    private readonly DataGridView summary = AnalysisResultTable.Grid(["분석 항목", "결과", "단위", "서비스수준"], []);
+    private readonly DataGridView stopResults = AnalysisResultTable.Grid(["번호", "정류장명", "승차", "하차", "탑승 인원", "정차 (초)", "점유면적 (㎡/인)", "서비스수준"], []);
     private readonly Dictionary<string, DataGridViewCell> values = new();
+    private readonly FacilityResultView resultView;
+    private FacilityReport? report;
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => report?.Sheet() ??
+        throw new InvalidDataException("대중교통 분석을 먼저 실행하세요.");
+
     private readonly ToolStripStatusLabel status = new();
     private readonly FacilityPreview facilityPreview;
     private bool showSchedule;
@@ -50,7 +55,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
             new("요약") { Controls = { summary } },
             new("정류장별 결과") { Controls = { stopResults } },
         ]);
-        resultPage.Controls.Add(resultTabs);
+        resultView = new FacilityResultView(resultTabs);
+        resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
             new("노선·차량 조건") { Controls = { route } },
             new("정류장별 승·하차") { Controls = { stops } },
@@ -207,6 +213,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
         }
         summary.Rows.Clear();
         AnalysisPresentation.Clear(this);
+        resultView.Clear();
+        report = null;
         stopResults.Rows.Clear();
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "노선 및 정류장 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
@@ -368,6 +376,10 @@ internal sealed class TransitWindow : Form, IAnalysisDocument
         foreach (var item in result.Stops)
             stopResults.Rows.Add(item.Number, item.Stop.Name, item.Stop.Boarding, item.Stop.Alighting, item.Load.Persons,
                 Display(item.Dwell), Display(item.Load.AreaPerPerson), item.Load.Los ?? "—");
+        report = OtherFacilityReports.Transit(input, result);
+        resultView.Present(report.Explain(), ("탑승 인원 (인)", result.Load.Persons.ToString()),
+            ("정류장 용량 (대/시)", FacilityReport.Value(result.StopCapacity, "0.0")),
+            ("차내 서비스수준", result.Load.Los ?? "—"));
         tabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
