@@ -1087,7 +1087,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             if (root.Controls.OfType<Label>().FirstOrDefault() is { } heading) DesktopTheme.StyleTitle(heading);
         }
         DesktopTheme.Apply(analysis);
-        DefaultHints.Record(analysis);
+        if (analysis is SignalWindow or UnsignalizedWindow or RoundaboutWindow) DefaultHints.Record(analysis);
         DesktopTheme.StretchFieldGrids(analysis);
         AutoHideScroll.Wrap(analysis);
         var entry = new AnalysisChrome(analysis);
