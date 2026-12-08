@@ -51,6 +51,8 @@ internal static class OtherFacilityReports
                 $"{Value(input.DoorTime)} + max({target.Stop.Boarding} × {Value(target.BoardingRate)}, {target.Stop.Alighting} × {Value(input.AlightRate)})",
             _ => "직접 입력",
         };
+        if (input.DwellMode == TransitDwell.PeakAverage || input.DwellMode == TransitDwell.FromStops && target is not null)
+            dwellBasis = "개폐시간 + max(승차인원 × (요금별 가중 승차요율 + 입석 시 1초/인), 하차인원 × 하차요율) · " + dwellBasis;
         report.Step("정차시간", "표 15-7·제15장 부록 A", dwellBasis, $"{Value(value.Dwell)}초");
         var ratio = input.Interrupted ? input.GreenRatio : 1;
         report.Step("정차면 용량", input.Interrupted ? "식 15-2" : "식 15-1",
