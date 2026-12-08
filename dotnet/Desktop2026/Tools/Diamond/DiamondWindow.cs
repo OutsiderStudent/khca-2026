@@ -397,13 +397,13 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         const string basis = "2026 도로용량편람";
         resultSummary.Text = $"최대 포화도 {ResultNumber.Format(result.MaximumSaturation, 2, ResultMeasure.LowerInclusive)}";
         resultReport = HighwayReports.Diamond(input, result);
-        resultView.Present(resultReport.Explain(), ("기종점 보정교통량 (대/시)", Show(result.Demand)),
+        resultView.Present(resultReport.Explain(), ("기종점 보정교통량 (대/시)", FacilityReport.Value(result.Demand, "0")),
             ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)), ("서비스수준", result.Los ?? "—"));
-        AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", Show(result.Demand)), ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
+        AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", FacilityReport.Value(result.Demand, "0")), ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
             ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N2")));
         output.Rows.Clear();
         foreach (var row in result.Groups)
-            output.Rows.Add($"{DiamondAnalysis.LegName(row.Group.Leg)}-{row.Group.Code}", Show(row.Group.Demand),
+            output.Rows.Add($"{DiamondAnalysis.LegName(row.Group.Leg)}-{row.Group.Code}", FacilityReport.Value(row.Group.Demand, "0"),
                 Show(row.Group.SaturationFlow), Show(row.GreenLoss), Show(row.EffectiveGreen), Show(row.Capacity),
                 ResultNumber.Format(row.Saturation, 2, ResultMeasure.LowerInclusive), Show(row.UniformDelay), Show(row.IncrementalDelay), Show(row.QueueDelay), ResultNumber.Format(row.Delay, 1, ResultMeasure.LowerInclusive));
         routes.Rows.Clear();

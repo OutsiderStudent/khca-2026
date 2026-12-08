@@ -316,7 +316,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     {
         if (value.Design is { } design)
         {
-            yield return ("중방향 설계시간 교통량 (대/시)", Display(design.Ddhv));
+            yield return ("중방향 설계시간 교통량 (대/시)", FacilityReport.Value(design.Ddhv, "0"));
             if (design.Speed.HasValue) yield return ("평균 통행속도 (km/h)", ResultNumber.Format(design.Speed, 1, ResultMeasure.HigherInclusive));
             if (design.Density.HasValue) yield return ("밀도 (승용차/km/차로)", ResultNumber.Format(design.Density, 1, ResultMeasure.LowerInclusive));
             if (design.Los is { } los) yield return ("서비스수준", los);
@@ -326,8 +326,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         else
         {
             var traffic = value.Rows.Select(row => row.Segment.Volume).ToArray();
-            yield return ("소구간 편도 교통량 (대/시)", traffic.Min() == traffic.Max() ? Display((double)traffic[0]) :
-                $"{Display((double)traffic.Min())}–{Display((double)traffic.Max())}");
+            yield return ("소구간 편도 교통량 (대/시)", traffic.Min() == traffic.Max() ? FacilityReport.Value((double)traffic[0], "0") :
+                $"{FacilityReport.Value((double)traffic.Min(), "0")}–{FacilityReport.Value((double)traffic.Max(), "0")}");
             yield return value.Type == MultilaneType.TypeI ? ("밀도 (승용차/km/차로)", ResultNumber.Format(value.Density, 1, ResultMeasure.LowerInclusive)) :
                 ("평균 통행속도 (km/h)", ResultNumber.Format(value.Speed, 1, ResultMeasure.HigherInclusive));
             yield return ("서비스수준", value.Los!);
@@ -345,13 +345,13 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     {
         if (value.Design is { } plan)
         {
-            yield return ["첨두설계시간 교통량 (PDDHV)", Display(plan.Peak), "대/시 · 식 2-6"];
+            yield return ["첨두설계시간 교통량 (PDDHV)", FacilityReport.Value(plan.Peak, "0"), "대/시 · 식 2-6"];
             yield return ["목표 서비스수준", value.Input.Target.ToString(), "표 6-8·6-9"];
-            yield return ["단로부 서비스교통량", ResultNumber.Format(plan.LinkService, 1, ResultMeasure.Supply), "대/시/차로"];
-            if (plan.SignalService is not null) yield return ["임계교차로 서비스교통량", ResultNumber.Format(plan.SignalService, 1, ResultMeasure.Supply), "대/시/차로"];
-            if (plan.LinkCapacity is not null) yield return ["설계안 단로부 용량", ResultNumber.Format(plan.LinkCapacity, 1, ResultMeasure.Supply), "대/시"];
-            if (plan.SignalCapacity is not null) yield return ["설계안 임계교차로 용량", ResultNumber.Format(plan.SignalCapacity, 1, ResultMeasure.Supply), "대/시 · 식 6-14"];
-            if (plan.Ratio is not null) yield return ["교통량 대 용량비 (V/c)", ResultNumber.Format(plan.Ratio.Value, 3, ResultMeasure.LowerInclusive, grouped: false),
+            yield return ["단로부 서비스교통량", ResultNumber.Format(plan.LinkService, 0, ResultMeasure.Supply), "대/시/차로"];
+            if (plan.SignalService is not null) yield return ["임계교차로 서비스교통량", ResultNumber.Format(plan.SignalService, 0, ResultMeasure.Supply), "대/시/차로"];
+            if (plan.LinkCapacity is not null) yield return ["설계안 단로부 용량", ResultNumber.Format(plan.LinkCapacity, 0, ResultMeasure.Supply), "대/시"];
+            if (plan.SignalCapacity is not null) yield return ["설계안 임계교차로 용량", ResultNumber.Format(plan.SignalCapacity, 0, ResultMeasure.Supply), "대/시 · 식 6-14"];
+            if (plan.Ratio is not null) yield return ["교통량 대 용량비 (V/c)", ResultNumber.Format(plan.Ratio.Value, 2, ResultMeasure.LowerInclusive),
                 plan.SignalCapacity is null ? "단로부 기준" : "임계교차로 기준"];
             if (plan.MaximumSpeed is not null) yield return ["설계안 최대 통행속도", Display(plan.MaximumSpeed), "km/h · 식 6-13"];
             yield break;
@@ -362,13 +362,13 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         {
             if (value.Type == MultilaneType.TypeI)
             {
-                string[] cells = [row.Segment.Name, Display((double)row.Segment.Volume), Display(row.Peak), ResultNumber.Format(row.Capacity, 1, ResultMeasure.Supply),
-                    ResultNumber.Format(row.Ratio, 3, ResultMeasure.LowerInclusive, grouped: false), ResultNumber.Format(row.Density, 1, ResultMeasure.LowerInclusive), row.Los];
+                string[] cells = [row.Segment.Name, FacilityReport.Value((double)row.Segment.Volume, "0"), FacilityReport.Value(row.Peak, "0"), ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply),
+                    ResultNumber.Format(row.Ratio, 2, ResultMeasure.LowerInclusive), ResultNumber.Format(row.Density, 1, ResultMeasure.LowerInclusive), row.Los];
                 yield return showMaximum ? [.. cells, Display(row.MaxCar)] : cells;
             }
             else
-                yield return [row.Segment.Name, Display((double)row.Segment.Volume), ResultNumber.Format(row.Speed, 1, ResultMeasure.HigherInclusive), row.Los, Display(row.MaxCar),
-                    Display(row.Car), Display(row.Truck), ResultNumber.Format(row.Capacity, 1, ResultMeasure.Supply), ResultNumber.Format(row.Ratio, 3, ResultMeasure.LowerInclusive, grouped: false)];
+                yield return [row.Segment.Name, FacilityReport.Value((double)row.Segment.Volume, "0"), ResultNumber.Format(row.Speed, 1, ResultMeasure.HigherInclusive), row.Los, Display(row.MaxCar),
+                    Display(row.Car), Display(row.Truck), ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply), ResultNumber.Format(row.Ratio, 2, ResultMeasure.LowerInclusive)];
         }
     }
 

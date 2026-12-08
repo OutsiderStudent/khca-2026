@@ -145,6 +145,7 @@ internal static partial class UiSnapshot
                     try
                     {
                         var sheet = ((IAnalysisSheetSource)active).BuildAnalysisSheet();
+                        if (key == "diamond" && mode == "example-2") VerifyEmptyDiamondRoutes(active, sheet, log);
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
@@ -199,6 +200,23 @@ internal static partial class UiSnapshot
                 finally { AppMessage.Automatic = old; }
             }
         }
+    }
+
+    private static void VerifyEmptyDiamondRoutes(Form active, AnalysisSheet sheet, StringBuilder log)
+    {
+        var example = DiamondAnalysis.Calculate(DiamondExamples.Load(2));
+        var zero = example.Routes.Where(route => route.Demand == 0).Select(route => route.Code).ToHashSet();
+        var computed = example.Routes.Where(route => route.Demand > 0 && route.Delay.HasValue).ToArray();
+        var total = computed.Sum(route => route.Demand);
+        var delay = computed.Sum(route => route.Demand * route.Delay!.Value) / total;
+        var screen = Member<DataGridView>(active, "routes");
+        var table = sheet.Blocks.OfType<SheetTable>().Single(block => block.Rows[0][0].Text == "이동류");
+        if (zero.Count == 0 || total != example.Demand || Math.Abs(example.Delay - delay) > 1e-8 ||
+            !zero.All(code => table.Rows.Any(row => row[0].Text == code && row.Skip(1).All(cell => cell.Text == "—")) &&
+                screen.Rows.Cast<DataGridViewRow>().Any(row => Equals(row.Cells[0].Value, code) &&
+                    row.Cells.Cast<DataGridViewCell>().Skip(1).Take(3).All(cell => Equals(cell.Value, "—")))))
+            throw new InvalidOperationException("무수요 기종점 행의 화면·분석지 또는 원래 가중 지체가 다릅니다.");
+        log.AppendLine($"다이아몬드 예제 2 · 무수요 {string.Join(" ", zero.Order())} 화면·분석지 — · 교통량 {total:F4} · 지체 {delay:F8}");
     }
 
     private static void WatchFacilityTabOrder(Control root, StringBuilder log, string scenario)

@@ -350,10 +350,10 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         {
             var idx = outputTable.Rows.Add(ResultColumns(row));
             if (row.SpillbackLimited)
-                outputTable.Rows[idx].Cells[3].ToolTipText = $"역류 보정 전 본선 용량 {Display(row.NominalCapacity)}승용차/시";
+                outputTable.Rows[idx].Cells[3].ToolTipText = $"역류 보정 전 본선 용량 {FacilityReport.Value(row.NominalCapacity, "0")}승용차/시";
             if (row.RoadChecks.Count > 0)
                 outputTable.Rows[idx].Cells[3].ToolTipText = string.Join(Environment.NewLine, row.RoadChecks.Select(check =>
-                    $"{check.Name} · {ResultNumber.Format(check.Flow, 1, ResultMeasure.Supply)} / {ResultNumber.Format(check.Capacity, 1, ResultMeasure.Supply)}승용차/시 · {(check.Pass ? "용량 미만" : "용량 도달·초과")}"));
+                    $"{check.Name} · {ResultNumber.Format(check.Flow, 0, ResultMeasure.Supply)} / {ResultNumber.Format(check.Capacity, 0, ResultMeasure.Supply)}승용차/시 · {(check.Pass ? "용량 미만" : "용량 도달·초과")}"));
             var cell = outputTable.Rows[idx].Cells[7];
             if (row.AdjustedWeavingMovements is { } movements)
                 outputTable.Rows[idx].Cells[9].ToolTipText =
@@ -363,8 +363,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             if (row.ConnectorComparison is { } comparison)
                 cell.ToolTipText = string.Join(Environment.NewLine, new[] { comparison.Isolated, comparison.Adjacent }.Select(item =>
                     $"{item.Name} · 밀도 {ResultNumber.Format(item.Density, 1, ResultMeasure.LowerInclusive)}승용차/km/차로 · LOS {item.Los}"));
-            cell.Style.BackColor = CorridorSketch.GradeColor(row.Los);
-            cell.Style.ForeColor = Color.White;
+
         }
         notices.Text = string.Join(Environment.NewLine, evaluated.Warnings);
         tabs.SelectedTab = resultPage;
@@ -374,9 +373,9 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     });
 
     private static string[] ResultColumns(CorridorRow row) =>
-        [row.Index.ToString(), row.Segment.Name, Display(row.Demand), ResultNumber.Format(row.Capacity, 1, ResultMeasure.Supply),
+        [row.Index.ToString(), row.Segment.Name, FacilityReport.Value(row.Demand, "0"), ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply),
             ResultNumber.Format(row.IndependentDensity, 1, ResultMeasure.LowerInclusive), DisplayLos(row.IndependentLos), ResultNumber.Format(row.Density, 1, ResultMeasure.LowerInclusive), DisplayLos(row.Los),
-            row.RequiredLanes?.ToString("N0") ?? "—", Display(row.AdjustedFlow), Display(row.Share * 100),
+            row.RequiredLanes?.ToString("N0") ?? "—", FacilityReport.Value(row.AdjustedFlow, "0"), Display(row.Share * 100),
             Display(row.ArrivalMinute), Display(row.WaveSpeed), Display(row.QueueLengthM)];
 
     internal void Open(string? requested = null)
@@ -433,7 +432,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
                 Write("소구간", "부록 B.5 도로", "수요 (승용차/시)", "용량 (승용차/시)", "용량 검토");
                 foreach (var row in value.Rows)
                     foreach (var check in row.RoadChecks)
-                        Write(row.Index.ToString(), check.Name, ResultNumber.Format(check.Flow, 1, ResultMeasure.Supply), ResultNumber.Format(check.Capacity, 1, ResultMeasure.Supply),
+                        Write(row.Index.ToString(), check.Name, ResultNumber.Format(check.Flow, 0, ResultMeasure.Supply), ResultNumber.Format(check.Capacity, 0, ResultMeasure.Supply),
                             check.Pass ? "용량 미만" : "용량 도달·초과");
             }
             if (value.Rows.Any(row => row.ConnectorComparison is not null))

@@ -76,7 +76,7 @@ internal static class FacilityAnalysisSheets
         ]) { GroupNumbers = true };
 
         static SheetCell[] Flow(string label, ConnectorFlow flow) =>
-            [label, new(flow.Hourly), new(flow.Peak), new(flow.HeavyVehicleFactor, Format: "0.000")];
+            [label, new(flow.Hourly, Format: "0"), new(flow.Peak, Format: "0"), new(flow.HeavyVehicleFactor, Format: "0.000")];
     }
 
     internal static AnalysisSheet Weaving(WeavingResult value)
@@ -101,7 +101,7 @@ internal static class FacilityAnalysisSheets
             new SheetTable(
             [
                 ["시간 교통량 (대/시)", "보정교통량 (pcph)", "엇갈림교통량 (pcph)", "엇갈림 비율", "중차량 보정계수"],
-                [new(value.ObservedVolume), new(value.PeakVolume), new(value.WeavingVolume),
+                [new(value.ObservedVolume, Format: "0"), new(value.PeakVolume, Format: "0"), new(value.WeavingVolume, Format: "0"),
                  new(value.Ratio, Format: "0.000"), new(value.HeavyVehicleFactor, Format: "0.000")],
             ], 1),
             new SheetHeading("속도·밀도 및 길이 검토", 0),

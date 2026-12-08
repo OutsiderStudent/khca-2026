@@ -467,7 +467,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private static IEnumerable<string[]> CapacityRows(ConnectorResult value)
     {
         foreach (var check in value.Checks)
-            yield return [check.Name, Number(check.Flow), ResultNumber.Format(check.Capacity, 1, ResultMeasure.Supply), check.Pass ? "충족" : "한계 도달"];
+            yield return [check.Name, FacilityReport.Value(check.Flow, "0"), ResultNumber.Format(check.Capacity, 0, ResultMeasure.Supply), check.Pass ? "충족" : "한계 도달"];
     }
 
     private static IEnumerable<string[]> DetailRows(ConnectorResult value)
@@ -490,27 +490,27 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
                 }
             }
             if (value.Procedure is ConnectorProcedure.DownstreamBasic or ConnectorProcedure.RampCapacity)
-                yield return ["연결로 첨두승용차환산교통류율", Number(value.Ramp.Peak), "승용차/시 · 식 3-1"];
+                yield return ["연결로 첨두승용차환산교통류율", FacilityReport.Value(value.Ramp.Peak, "0"), "승용차/시 · 식 3-1"];
             yield break;
         }
-        yield return ["본선 첨두승용차환산교통류율", Number(value.Main.Peak), "승용차/시 · 식 3-1"];
+        yield return ["본선 첨두승용차환산교통류율", FacilityReport.Value(value.Main.Peak, "0"), "승용차/시 · 식 3-1"];
         if (value.Input.MainLanes == 5)
         {
-            yield return ["제5차로 추정 교통량", Number(value.FifthLaneFlow), "승용차/시 · 표 3B-3·3B-4"];
-            yield return ["본선 유효 4차로 교통량", Number(value.EffectiveMainFlow), "승용차/시 · 식 3B-3·3B-4"];
+            yield return ["제5차로 추정 교통량", FacilityReport.Value(value.FifthLaneFlow, "0"), "승용차/시 · 표 3B-3·3B-4"];
+            yield return ["본선 유효 4차로 교통량", FacilityReport.Value(value.EffectiveMainFlow, "0"), "승용차/시 · 식 3B-3·3B-4"];
         }
-        yield return ["연결로 첨두승용차환산교통류율", Number(value.Ramp.Peak), "승용차/시 · 식 3-1"];
+        yield return ["연결로 첨두승용차환산교통류율", FacilityReport.Value(value.Ramp.Peak, "0"), "승용차/시 · 식 3-1"];
         yield return ["본선 중차량 보정계수", value.Main.HeavyVehicleFactor.ToString("0.000"), "식 3-2"];
         yield return ["연결로 중차량 보정계수", value.Ramp.HeavyVehicleFactor.ToString("0.000"), "식 3-2"];
         if (value.Adjacent is { } adjacent)
         {
-            yield return ["인접 연결로 첨두승용차환산교통류율", Number(adjacent.Peak), "승용차/시 · 식 3-1"];
+            yield return ["인접 연결로 첨두승용차환산교통류율", FacilityReport.Value(adjacent.Peak, "0"), "승용차/시 · 식 3-1"];
             yield return ["인접 연결로 중차량 보정계수", adjacent.HeavyVehicleFactor.ToString("0.000"), "식 3-2"];
         }
         var leftSide = value.Input.Side == ConnectorSide.Left;
         var ratioSource = leftSide ? "표 3B-5" : "표 3-5·3-6 / 부록 B.1";
         yield return ["영향권 비율", value.InfluenceRatio.ToString("0.000"), ratioSource];
-        yield return [leftSide ? "좌측 2차로 교통량" : "우측 2차로 교통량", Number(value.OuterLaneFlow), "승용차/시 · 식 3-11·3-12"];
+        yield return [leftSide ? "좌측 2차로 교통량" : "우측 2차로 교통량", FacilityReport.Value(value.OuterLaneFlow, "0"), "승용차/시 · 식 3-11·3-12"];
         if (value.Input.RampLanes == 2)
             yield return ["유효 가·감속차로 길이", Number(value.EffectiveLength), "m · 2L1 + L2"];
         if (value.Design is { } design)

@@ -159,14 +159,14 @@ internal static class OtherFacilityReports
                 var result = signals[i];
                 var signal = result.AdjustedInput ?? input.Signals[i];
                 rows.Add([$"{i + 1}", new(signal.Cycle), new(result.EffectiveGreen), new(result.Demand, Format: "0"),
-                    new(result.SaturationFactor, Format: "0.00"), new SheetCell(result.Capacity, Format: "0").AsResult(ResultMeasure.Supply), new SheetCell(result.Delay, Format: "0.00").AsResult(ResultMeasure.LowerExclusive)]);
+                    new(result.SaturationFactor, Format: "0.00"), new SheetCell(result.Capacity, Format: "0").AsResult(ResultMeasure.Supply), new SheetCell(result.Delay).AsResult(ResultMeasure.LowerExclusive)]);
                 if (signal.Pedestrian)
                     report.Step($"교차로 {i + 1} 유효녹색", "식 14-24",
                         $"{Value(signal.Green)} − 출발손실 − 횡단시간({Value(signal.Crossing)}m)", $"{Value(result.EffectiveGreen)} 초");
                 report.Step($"교차로 {i + 1} 용량", "식 14-25 · 표 14-21",
                     $"3000 × {Value(result.SaturationFactor)} × {Value(result.EffectiveGreen)} ÷ {Value(signal.Cycle)}", $"{Measure(result.Capacity, 0, ResultMeasure.Supply)} 대/시");
                 report.Step($"교차로 {i + 1} 제어지체", "식 14-26",
-                    $"주기 {Value(signal.Cycle)} 초 · 유효녹색 {Value(result.EffectiveGreen)} 초 · 수요 {Value(result.Demand)} 대/시", $"{Measure(result.Delay, 2, ResultMeasure.LowerExclusive)} 초/대");
+                    $"주기 {Value(signal.Cycle)} 초 · 유효녹색 {Value(result.EffectiveGreen)} 초 · 수요 {Value(result.Demand)} 대/시", $"{Measure(result.Delay, 1, ResultMeasure.LowerExclusive)} 초/대");
             }
             report.Table("교차로 신호조건·용량·제어지체", rows);
             if (input.Mode == BicycleMode.Urban)
@@ -185,7 +185,7 @@ internal static class OtherFacilityReports
         var effect = input.Mode switch
         {
             BicycleMode.Basic => $"통행속도비 {Measure(value.Ratio, 2, ResultMeasure.HigherExclusive)}",
-            BicycleMode.Signal => $"제어지체 {Measure(value.Signals?.FirstOrDefault()?.Delay, 2, ResultMeasure.LowerExclusive)} 초/대",
+            BicycleMode.Signal => $"제어지체 {Measure(value.Signals?.FirstOrDefault()?.Delay, 1, ResultMeasure.LowerExclusive)} 초/대",
             _ => $"평균 통행속도 {Measure(value.Speed, 1, ResultMeasure.HigherExclusive)} km/h",
         };
         report.Finish($"{effect} · 서비스수준 {value.Los}");

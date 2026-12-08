@@ -353,7 +353,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                         Row($"{label} 베타 적용 전동PMD 교통량", applied.Pmd, "대/시");
                 }
                 Row($"{label} 유효녹색", intersection.EffectiveGreen, "초");
-                Row($"{label} 용량", intersection.Capacity, "대/시", measure: ResultMeasure.Supply);
+                Row($"{label} 용량", intersection.Capacity, "대/시", 0, ResultMeasure.Supply);
                 Row($"{label} 제어지체", intersection.Delay, "초/대", measure: ResultMeasure.LowerExclusive);
             }
         if (result.Passing is { } flows)
@@ -363,7 +363,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var measure = input.Mode switch
         {
             BicycleMode.Basic => ("통행속도비", ResultNumber.Format(result.Ratio, 2, ResultMeasure.HigherExclusive)),
-            BicycleMode.Signal => ("제어지체 (초/대)", ResultNumber.Format(result.Signals?.FirstOrDefault()?.Delay, 2, ResultMeasure.LowerExclusive)),
+            BicycleMode.Signal => ("제어지체 (초/대)", ResultNumber.Format(result.Signals?.FirstOrDefault()?.Delay, 1, ResultMeasure.LowerExclusive)),
             _ => ("평균 통행속도 (km/h)", ResultNumber.Format(result.Speed, 1, ResultMeasure.HigherExclusive)),
         };
         var primary = input.Mode == BicycleMode.Basic
