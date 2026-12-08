@@ -34,6 +34,9 @@ internal static class FacilityInputLayout
             };
             diagram.Dock = DockStyle.Fill;
             input.Controls.Add(card);
+            void FitDiagram() => card.Height = DesktopTheme.Px(input, input.ClientSize.Height < 510 ? 116 : 198);
+            input.ClientSizeChanged += (_, _) => FitDiagram();
+            FitDiagram();
         }
         var tabs = new TabControl { Dock = DockStyle.Fill };
         tabs.TabPages.AddRange([input, result]);

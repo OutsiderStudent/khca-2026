@@ -87,7 +87,9 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         trafficPage.Controls.Add(FacilityInputLayout.GridCard("방향별 교통량", traffic));
         signalCard = FacilityInputLayout.GridCard("교차로 신호조건", signals);
         signalPage.Controls.Add(signalCard);
-        urbanPage.Controls.Add(urbanTables);
+        urbanTables.Dock = DockStyle.Top;
+        urbanTables.Height = 500;
+        urbanPage.Controls.Add(new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { urbanTables } });
         urbanTables.Controls.Add(FacilityInputLayout.GridCard("도시가로 부분 구간", segments), 0, 0);
         tabs.TabPages.AddRange([basicPage, resultPage]);
         mode.SelectedIndexChanged += (_, _) => UpdateMode();
