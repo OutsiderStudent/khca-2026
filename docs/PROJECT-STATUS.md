@@ -1,18 +1,17 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.56** Windows x64 공개 베타입니다. KHCS 1.1 좌·우 공용차로 교환과 지체 산정, 우회전 전용차로 초기대기 일부 조건, 양방향정지 용어와 신호 현시의 이동 설정 화면을 갱신했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.56)
+최신 배포는 **v0.1.0-beta.57** Windows x64 공개 베타입니다. KHCS 1.1 편람 예제 대조 결과를 반영하고 결과값의 표시와 서비스수준 판정을 맞췄습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.57)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
 | 신호교차로 | 실무 배포 | [검증 기록](SIGNAL-VERIFICATION.md) |
 | 비신호교차로 | 실무 배포 | [분석 정책](UNSIGNALIZED-ANALYSIS-POLICY.md) |
 | 회전교차로 | 실무 배포 | [분석 정책](ROUNDABOUT-ANALYSIS-POLICY.md), 운영자 승인 2026-12-06 |
-| 고속도로·일반도로·기타시설 11개 도구 | 검증 전 | 도구별 실무 대조 대기 |
+| 고속도로·일반도로·기타시설 11개 도구 | KHCS 1.1 편람 예제 대조 완료 | [도구별 비교](OTHER-TOOLS-READINESS.md). KHCA 전용 고속도로 종합분석은 편람 예제로 검증 |
 
 ## 진행 중
 
-
-검증 전 11개 도구의 도구별 검증과 [공통 기반 다음 단계](SHARED-FOUNDATION.md)가 남았습니다.
+11개 도구의 실무 배포 판정과 [공통 기반 다음 단계](SHARED-FOUNDATION.md)가 남았습니다.
 
 [기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md)에서 기타·일반도로·고속도로 11개 도구를 검토하고 KHCS 1.1 저장본 43세트 왕복을 확인했습니다. 대중교통·엇갈림 결정을 반영했고 [정오표 원본](DECISIONS-PENDING.md)을 확인 중입니다.
 
@@ -29,4 +28,4 @@
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.56](release-notes/0.1.0-beta.56.md) · [beta.55](release-notes/0.1.0-beta.55.md) · [beta.54](release-notes/0.1.0-beta.54.md)
+- 최근 릴리스 노트 [beta.57](release-notes/0.1.0-beta.57.md) · [beta.56](release-notes/0.1.0-beta.56.md) · [beta.55](release-notes/0.1.0-beta.55.md)
