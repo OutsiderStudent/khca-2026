@@ -3,7 +3,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class ArterialWindow : Form, IAnalysisDocument
+internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
@@ -19,11 +19,17 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
     private readonly DataGridView samples = Grid(["차량 ID", "구간통행시간 (초)", "구간통행속도 (km/h)"], true);
     private readonly DataGridView unmatchedDelays = Grid(["종점", "종점 유형", "접근지체 (초/대)"], true);
     private readonly TabPage unmatchedPage = new("미연결 접근지체"), resultPage = new("분석 결과");
-    private readonly DataGridView criteria = Grid(["서비스수준", "최소 평균통행속도 (km/h)"]);
-    private readonly DataGridView segmentResults = Grid(["소구간", "종점", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "적용 지체 (초/대)"]);
+    private readonly DataGridView criteria = AnalysisResultTable.Grid(["서비스수준", "최소 평균통행속도 (km/h)"], []);
+    private readonly DataGridView segmentResults = AnalysisResultTable.Grid(["소구간", "종점", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "적용 지체 (초/대)"], []);
     private readonly Label results = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ToolStripStatusLabel status = new();
+    private FacilityResultView resultView = null!;
+    private FacilityReport? report;
+
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => report?.Sheet() ??
+        throw new InvalidDataException("도시부 간선도로 분석을 먼저 실행하세요.");
+
     private string? path;
 
     public ArterialWindow(AnalysisWindows windows, string? requested = null)
@@ -68,7 +74,9 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
         resultTables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
         resultTables.Controls.Add(new GroupBox { Text = "소구간별 결과", Dock = DockStyle.Fill, Controls = { segmentResults } }, 0, 0);
         resultTables.Controls.Add(new GroupBox { Text = "서비스수준 기준", Dock = DockStyle.Fill, Controls = { criteria } }, 1, 0);
-        resultPage.Controls.AddRange([resultTables, results]);
+        var resultBody = new Panel { Dock = DockStyle.Fill, Controls = { resultTables, results } };
+        resultView = new FacilityResultView(resultBody);
+        resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
             new("소구간·신호") { Controls = { segments, basics } },
             new("통행 조사자료")
@@ -182,6 +190,8 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
         criteria.Rows.Clear();
         results.Text = "";
         AnalysisPresentation.Clear(this);
+        report = null;
+        resultView.Clear();
         segmentResults.Rows.Clear();
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "소구간과 통행 조사자료를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
@@ -220,7 +230,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
     {
         var input = ReadInput();
         var result = ArterialAnalysis.Calculate(input);
-        static string Show(double number) => (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1");
+        static string Show(double number) => number.ToString("N1");
         var delayLabel = input.Method == ArterialMethod.TravelTimeSurvey ? "추정 총지체" : "신호 접근지체 합계";
         const string basis = "2026 도로용량편람";
         results.Text = $"{basis}\n구간 평균통행속도 {Show(result.Speed)}km/h    서비스수준 {result.Los}    평균통행시간 {Show(result.TravelTime)}초\n" +
@@ -239,6 +249,9 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument
             segmentResults.Rows.Add(i + 1, string.IsNullOrEmpty(segment.End) ? "—" : segment.End, Show(segment.Length),
                 Show(segment.SpeedLimit), Show(segment.RunningTime), result.AppliedSegmentDelays?[i] is double delay ? Show(delay) : "—");
         }
+        report = GeneralRoadReports.Arterial(input, result);
+        resultView.Present(report.Explain(), ("구간 길이 (m)", result.Length.ToString("N0")),
+            ("평균 통행속도 (km/h)", Show(result.Speed)), ("서비스수준", result.Los ?? "—"));
         tabs.SelectedTab = resultPage;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }

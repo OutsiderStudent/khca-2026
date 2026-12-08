@@ -5,7 +5,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class TwoLaneWindow : Form, IAnalysisDocument
+internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
@@ -38,6 +38,12 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
     private readonly GroupBox operating, planning, climbing, grade;
     private readonly TableLayoutPanel results = Stack();
     private readonly TwoLaneSketch sketch;
+    private FacilityResultView resultView = null!;
+    private FacilityReport? report;
+
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => report?.Sheet() ??
+        throw new InvalidDataException("2차로도로 분석을 먼저 실행하세요.");
+
     private string? path;
     private bool loading, dirty;
     private List<string[]>? csv;
@@ -127,7 +133,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
         inputPage.Controls.Add(inputScroll);
         var resultScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12) };
         resultScroll.Controls.Add(results);
-        outputPage.Controls.Add(resultScroll);
+        resultView = new FacilityResultView(resultScroll);
+        outputPage.Controls.Add(resultView);
         pages.TabPages.AddRange([inputPage, outputPage]);
         var bar = new StatusStrip { Dock = DockStyle.Fill };
         bar.Items.Add(status);
@@ -281,6 +288,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
         csv = null;
         export.Enabled = false;
         AnalysisPresentation.Clear(this);
+        report = null;
+        resultView.Clear();
         while (results.Controls.Count > 0) results.Controls[0].Dispose();
         results.Controls.Add(Note("입력값을 확인하고 분석 실행(F5)을 누르세요."));
     }
@@ -305,6 +314,10 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
             : [input.Volume > 0 ? Display(input.Volume) : "—", effectValue, result.Los ?? "—", Display(result.Capacity)];
         csv = [[input.Name, input.Route, input.Direction], summaryHeaders, summary];
         results.Controls.Add(ResultTable("분석 요약", summaryHeaders, [summary]));
+        report = GeneralRoadReports.TwoLane(input, result);
+        resultView.Present(report.Explain(), plan
+            ? [("첨두 설계교통량 (대/시)", summary[1]), ("소요 차로 (편도)", summary[3]), ("목표 서비스수준", summary[2])]
+            : [(summaryHeaders[0], summary[0]), (effectLabel, effectValue), ("서비스수준", summary[2])]);
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summaryHeaders.Zip(summary).ToArray());
         var phfLabel = $"PHF {(result.Phf > 0 ? result.Phf.Value.ToString("F2") : "—")}";
         string[] metrics = plan
@@ -583,24 +596,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument
         return new GroupBox { Text = title, Dock = DockStyle.Top, AutoSize = true, Controls = { table } };
     }
 
-    private static Control ResultTable(string title, string[] headers, string[][] rows)
-    {
-        var table = new DataGridView
-        {
-            Dock = DockStyle.Top, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-            ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
-            ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True },
-            BackgroundColor = SystemColors.Window, ScrollBars = ScrollBars.None, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-        };
-        foreach (var label in headers)
-            table.Columns[table.Columns.Add($"c{table.Columns.Count}", label)].SortMode = DataGridViewColumnSortMode.NotSortable;
-        foreach (var row in rows) table.Rows.Add(row);
-        void Fit() => table.Height = table.ColumnHeadersHeight + table.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
-        table.ColumnHeadersHeightChanged += (_, _) => Fit();
-        Fit();
-        return new GroupBox { Text = title, Dock = DockStyle.Top, AutoSize = true, Controls = { table } };
-    }
+    private static Control ResultTable(string title, string[] headers, string[][] rows) =>
+        AnalysisResultTable.Card(title, headers, rows);
 
     private static ToolStripButton Command(string text, Action action)
     {

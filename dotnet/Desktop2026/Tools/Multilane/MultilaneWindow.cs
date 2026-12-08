@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class MultilaneWindow : Form, IAnalysisDocument
+internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
@@ -25,10 +25,9 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument
     private readonly NumericUpDown k = Num(1, 3), d = Num(1, 3);
     private readonly NumericUpDown signal = Num(decimal.MaxValue, 4), access = Num(1000, 3), green = Num(1), saturation = Num(4000);
     private readonly NumericUpDown signalLanes = Num(10, 0);
-    private readonly DataGridView segmentGrid = Grid(), output = Grid();
+    private readonly DataGridView segmentGrid = Grid(), output = AnalysisResultTable.Grid([], []);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력"), outputPage = new("분석 결과");
-    private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly Label classification = new() { AutoSize = true, Padding = new Padding(6) };
@@ -38,6 +37,12 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument
     private GroupBox planning = null!;
     private GroupBox khcsExchange = null!;
     private MultilaneResult? result;
+    private FacilityResultView resultView = null!;
+    private FacilityReport? report;
+
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => report?.Sheet() ??
+        throw new InvalidDataException("다차로도로 분석을 먼저 실행하세요.");
+
     private string? path;
     private bool loading, dirty;
 
@@ -160,12 +165,11 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument
     private Control BuildOutput()
     {
         var top = Stack();
-        top.Controls.Add(cards);
         top.Controls.Add(notes);
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
         panel.Controls.Add(output);
         panel.Controls.Add(top);
-        return panel;
+        return resultView = new FacilityResultView(panel);
     }
 
     private int Selected => segmentGrid.CurrentCell?.RowIndex ?? -1;
@@ -290,12 +294,10 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument
         var input = ReadInput();
         var evaluated = MultilaneAnalysis.Calculate(input);
         result = evaluated;
-        ClearCards();
-        foreach (var (label, value) in Summary(evaluated))
-            cards.Controls.Add(new GroupBox { Text = label, Width = 185, Height = 58,
-                Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-                    Font = new Font(Font.FontFamily, 14, FontStyle.Bold) } } });
-        AnalysisPresentation.Publish(this, "2026 도로용량편람", Summary(evaluated).ToArray());
+        var summary = Summary(evaluated).ToArray();
+        report = GeneralRoadReports.Multilane(evaluated);
+        resultView.Present(report.Explain(), summary);
+        AnalysisPresentation.Publish(this, "2026 도로용량편람", summary);
         output.Rows.Clear();
         output.Columns.Clear();
         AddColumns(output, Headers(evaluated));
@@ -368,17 +370,11 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument
 
     private void ClearResults()
     {
-        if (result is not null) { result = null; output.Rows.Clear(); ClearCards(); }
+        if (result is not null) { result = null; output.Rows.Clear(); AnalysisPresentation.Clear(this); }
+        resultView.Clear();
+        report = null;
         notes.Text = "";
-        if (cards.Controls.Count == 0)
-            cards.Controls.Add(new Label { AutoSize = true, Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다." });
         export.Enabled = false;
-    }
-
-    private void ClearCards()
-    {
-        AnalysisPresentation.Clear(this);
-        foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
     }
 
     internal void Open(string? requested = null)
