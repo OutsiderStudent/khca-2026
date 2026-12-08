@@ -99,3 +99,9 @@
 | 2026-12-07 | beta.55는 저장소 정리, 파일 분리, CI 조정, 공통 기반을 순서대로 병합한 뒤 한 번 배포한다. | [#105](https://github.com/OutsiderStudent/khca-2026/pull/105)~[#109](https://github.com/OutsiderStudent/khca-2026/pull/109) · [beta.55](release-notes/0.1.0-beta.55.md) |
 | 2026-12-07 | PR에서는 바뀐 화면만 캡처하고 전체 세트는 배포 때 게시한다. 무거운 화면 검사는 관련 경로가 바뀐 PR과 배포 후보에서 실행한다. | [#107](https://github.com/OutsiderStudent/khca-2026/pull/107) · [beta.55](release-notes/0.1.0-beta.55.md) |
 | 2026-12-07 | 실제 Windows 125%·150% 화면과 Microsoft Excel 인쇄는 전체 도구의 최종 검증 단계로 이관한다. | [#104](https://github.com/OutsiderStudent/khca-2026/pull/104) · [beta.54](release-notes/0.1.0-beta.54.md) |
+
+## 대중교통 정차시간
+
+| 날짜 | 결정 | 근거 PR |
+| --- | --- | --- |
+| 2026-12-08 | 대중교통 정차시간은 편람 811~812쪽 본문·표 15-7·부록 A 정의에 따라 산정한다. 예제 1 표의 인쇄값(정류장 10: 56.44초)과는 다르다. 예제 4~6은 KHCS 1.1과 일치한다. | [#115](https://github.com/OutsiderStudent/khca-2026/pull/115) |
