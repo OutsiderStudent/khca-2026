@@ -29,7 +29,7 @@ internal static class FacilityInputLayout
         {
             var card = new RoundedGroupBox
             {
-                Text = "시설 개요", Dock = DockStyle.Top, Height = 210, Padding = new Padding(14, 24, 14, 8),
+                Text = "시설 개요", Dock = DockStyle.Top, Height = 234, Padding = new Padding(14, 24, 14, 8),
                 Controls = { diagram },
             };
             diagram.Dock = DockStyle.Fill;
@@ -94,7 +94,7 @@ internal static class FacilityInputLayout
     {
         foreach (var editor in DesktopTheme.Descendants(root).OfType<NumericUpDown>().ToArray())
         {
-            if (editor.Parent is not TableLayoutPanel rows || rows.ColumnCount != 3 ||
+            if (editor.Value == 0 || editor.Parent is not TableLayoutPanel rows || rows.ColumnCount != 3 ||
                 rows.GetColumn(editor) != 1 || rows.GetControlFromPosition(0, rows.GetRow(editor)) is not Label) continue;
             var defaultValue = editor.Value;
             var reset = new RoundedButton
