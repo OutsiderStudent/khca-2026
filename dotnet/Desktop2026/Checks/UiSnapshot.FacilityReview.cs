@@ -293,9 +293,11 @@ internal static partial class UiSnapshot
         foreach (var panel in controls.OfType<ScrollableControl>().Where(panel => panel.AutoScroll))
         {
             var scrolling = panel.VerticalScroll;
-            if (!scrolling.Visible) continue;
+            if (!scrolling.Visible || panel.ClientSize.Height == 0) continue;
             var original = -panel.AutoScrollPosition.Y;
-            var step = Math.Max(1, scrolling.LargeChange - 50);
+            // Keep overlapping viewports without taking one PNG per pixel in short panels.
+            var overlap = Math.Min(50, scrolling.LargeChange / 4);
+            var step = Math.Max(1, scrolling.LargeChange - overlap);
             var end = Math.Max(0, scrolling.Maximum - scrolling.LargeChange + 1);
             for (var y = Math.Min(end, step); y > 0; y = Math.Min(end, y + step))
             {
