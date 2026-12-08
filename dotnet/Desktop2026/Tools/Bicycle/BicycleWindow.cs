@@ -10,6 +10,8 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
 
+    private readonly TabControl mainTabs;
+    private readonly TabPage resultPage = new("분석 결과");
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ComboBox mode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     private readonly ComboBox direction = Choice("일방통행", "양방통행");
@@ -40,28 +42,29 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new(770, 460);
         StartPosition = FormStartPosition.CenterScreen;
         mode.Items.AddRange(["기본구간", "신호교차로", "도시가로"]);
-        var options = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10) };
-        void Add(string caption, Control control, bool numeric = false)
+        var basics = FacilityInputLayout.FormRows();
+        var geometry = FacilityInputLayout.FormRows();
+        var demand = FacilityInputLayout.FormRows();
+        void Add(TableLayoutPanel rows, string caption, Control control)
         {
-            control.AccessibleName = caption;
-            var label = new Label { Text = caption, AutoSize = true, Margin = new Padding(4, 6, 8, 0) };
-            options.Controls.Add(label);
-            options.Controls.Add(control);
-            options.SetFlowBreak(control, true);
-            if (numeric && control is TextBox box) fields.Add(caption, (label, box));
+            var label = FacilityInputLayout.AddField(rows, caption, control);
+            if (rows != basics && control is TextBox box) fields.Add(caption, (label, box));
         }
-        Add("시설 명칭", name);
-        Add("분석 유형", mode);
-        Add("통행 방향", direction);
-        Add("구간명", segmentName);
-        Add("관리자", manager);
-        Add("조사일자", surveyDate);
-        Add("조사시간대", timePeriod);
-        Add("자전거도로 유형", bikeType);
-        Add("설치 유형", installType);
-        foreach (var label in new[] { "폭 (m)", "좌측 여유폭 (m)", "우측 여유폭 (m)", "좌측 장애물 거리 (m, 선택)",
-            "우측 장애물 거리 (m, 선택)", "일반자전거 교통량 (대/시)", "전동PMD 교통량 (대/시)" })
-            Add(label, new TextBox { Width = 80 }, numeric: true);
+        Add(basics, "시설 명칭", name);
+        Add(basics, "분석 유형", mode);
+        Add(basics, "통행 방향", direction);
+        Add(basics, "구간명", segmentName);
+        Add(basics, "관리자", manager);
+        Add(basics, "조사일자", surveyDate);
+        Add(basics, "조사시간대", timePeriod);
+        Add(geometry, "자전거도로 유형", bikeType);
+        Add(geometry, "설치 유형", installType);
+        foreach (var label in new[] { "폭 (m)", "좌측 여유폭 (m)", "우측 여유폭 (m)", "좌측 장애물 거리 (m, 선택)", "우측 장애물 거리 (m, 선택)" })
+            Add(geometry, label, new TextBox { Width = 80 });
+        foreach (var label in new[] { "일반자전거 교통량 (대/시)", "전동PMD 교통량 (대/시)" })
+            Add(demand, label, new TextBox { Width = 80 });
+        var options = FacilityInputLayout.Cards(FacilityInputLayout.FormCard("기본 정보", basics),
+            FacilityInputLayout.FormCard("시설 조건", geometry), FacilityInputLayout.FormCard("교통 조건", demand));
         traffic.Columns[0].ReadOnly = true;
         var types = new DataGridViewComboBoxColumn { HeaderText = "신호 유형" };
         types.Items.AddRange(SignalKinds);
@@ -75,12 +78,13 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         // Native grid tooltips can remain visible after leaving the tool.
         resultGrid.ShowCellToolTips = false;
         resultView = new FacilityResultView(resultGrid);
+        resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
             new("기본 조건") { Controls = { options } },
-            new("방향별 교통량") { Controls = { traffic } },
-            new("교차로 신호조건") { Controls = { signals } },
-            new("도시가로 부분 구간") { Controls = { segments } },
-            new("분석 결과") { Controls = { resultView } },
+            new("방향별 교통량") { Controls = { FacilityInputLayout.GridCard("방향별 교통량", traffic) } },
+            new("교차로 신호조건") { Controls = { FacilityInputLayout.GridCard("교차로 신호조건", signals) } },
+            new("도시가로 부분 구간") { Controls = { FacilityInputLayout.GridCard("도시가로 부분 구간", segments) } },
+            resultPage,
         ]);
         tabs.Selecting += (_, e) =>
         {
@@ -114,63 +118,27 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var strip = new StatusStrip();
         strip.Items.Add(status);
         facilityPreview = new FacilityPreview(DrawFacility);
-        var previewWidth = facilityPreview.AddInput("width", "폭 (m)", value => fields["폭 (m)"].Box.Text = value);
-        var previewGreen = facilityPreview.AddInput("green", "녹색 (초)", value => EditPreviewSignal(1, value));
-        var previewCycle = facilityPreview.AddInput("cycle", "주기 (초)", value => EditPreviewSignal(2, value));
-        var previewSegment = facilityPreview.AddInput("segment", "구간 (km)", value =>
+        foreach (var field in fields.Values)
+            field.Box.TextChanged += (_, _) => UpdateFacilityPreview();
+        mode.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
+        direction.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
+        bikeType.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
+        installType.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
+        foreach (var grid in new[] { signals, segments })
         {
-            if (!segments.EndEdit()) return;
-            var row = PreviewRow(segments);
-            if (row is null)
-            {
-                if (string.IsNullOrWhiteSpace(value)) return;
-                row = segments.Rows[segments.Rows.Add(null, null)];
-            }
-            row.Cells[0].Value = value;
-        });
-        facilityPreview.AddLink("폭 입력", () => { tabs.SelectedIndex = 0; fields["폭 (m)"].Box.Focus(); });
-        var trafficLink = facilityPreview.AddLink("방향별 교통량 입력", () => tabs.SelectedIndex = 1);
-        var signalLink = facilityPreview.AddLink("신호조건 입력", () => tabs.SelectedIndex = 2);
-        var segmentLink = facilityPreview.AddLink("부분 구간 입력", () => tabs.SelectedIndex = 3);
-        void RefreshPreview()
-        {
-            trafficLink.Visible = mode.SelectedIndex == 0;
-            signalLink.Visible = mode.SelectedIndex != 0;
-            segmentLink.Visible = mode.SelectedIndex == 2;
-            var signal = PreviewSignalRow();
-            previewWidth.Sync(fields["폭 (m)"].Box.Text);
-            previewGreen.Sync(signal?.Cells[1].Value, mode.SelectedIndex != 0);
-            previewCycle.Sync(signal?.Cells[2].Value, mode.SelectedIndex != 0);
-            var segment = PreviewRow(segments);
-            previewSegment.Sync(segment?.Cells[0].Value, mode.SelectedIndex == 2,
-                caption: $"구간 {(segment?.Index ?? 0) + 1} (km)");
-            UpdateFacilityPreview();
+            grid.CurrentCellChanged += (_, _) => UpdateFacilityPreview();
+            grid.CellValueChanged += (_, _) => UpdateFacilityPreview();
+            grid.RowsAdded += (_, _) => UpdateFacilityPreview();
+            grid.RowsRemoved += (_, _) => UpdateFacilityPreview();
         }
-        foreach (var field in new[] { fields["폭 (m)"].Box, fields["좌측 여유폭 (m)"].Box, fields["우측 여유폭 (m)"].Box })
-            field.TextChanged += (_, _) => RefreshPreview();
-        mode.SelectedIndexChanged += (_, _) => RefreshPreview();
-        direction.SelectedIndexChanged += (_, _) => RefreshPreview();
-        bikeType.SelectedIndexChanged += (_, _) => RefreshPreview();
-        installType.SelectedIndexChanged += (_, _) => RefreshPreview();
-        signals.CurrentCellChanged += (_, _) => RefreshPreview();
-        signals.CellValueChanged += (_, _) => RefreshPreview();
-        signals.RowsAdded += (_, _) => RefreshPreview();
-        signals.RowsRemoved += (_, _) => RefreshPreview();
-        segments.RowsAdded += (_, _) => RefreshPreview();
-        segments.RowsRemoved += (_, _) => RefreshPreview();
-        segments.CurrentCellChanged += (_, _) => RefreshPreview();
-        segments.CellValueChanged += (_, _) => RefreshPreview();
-        tabs.SelectedIndexChanged += (_, _) =>
-        {
-            facilityPreview.Visible = tabs.SelectedIndex != 4;
-            if (facilityPreview.Visible) RefreshPreview();
-        };
-        Controls.Add(FacilityPreview.Arrange(facilityPreview, tabs, "자전거도로"));
+        tabs.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
+        mainTabs = FacilityInputLayout.Pages(tabs, resultPage, facilityPreview);
+        Controls.Add(FacilityInputLayout.View("자전거도로", 14, mainTabs));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [mode, direction, name, segmentName, manager, surveyDate, timePeriod, bikeType, installType, traffic, signals, segments, .. fields.Values.Select(field => field.Box)]);
         LoadInput(new());
-        RefreshPreview();
+        UpdateFacilityPreview();
         if (requested is not null) Open(requested);
     }
 
@@ -244,6 +212,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         AnalysisPresentation.Clear(this);
         resultView.Clear();
         report = null;
+        mainTabs.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "분석 유형과 교통조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset();
@@ -303,18 +272,6 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private DataGridViewRow? PreviewSignalRow() => PreviewRow(signals);
 
-    private void EditPreviewSignal(int column, string value)
-    {
-        if (!signals.EndEdit()) return;
-        var row = PreviewSignalRow();
-        if (row is null)
-        {
-            if (string.IsNullOrWhiteSpace(value)) return;
-            row = signals.Rows[signals.Rows.Add(SignalKinds[0], null, null, null, null, null, null)];
-        }
-        row.Cells[column].Value = value;
-    }
-
     private void UpdateFacilityPreview()
     {
         var road = mode.SelectedIndex == 0;
@@ -345,7 +302,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         };
         diagram.Title(kind);
         var count = signals.Rows.Count - (signals.AllowUserToAddRows ? 1 : 0);
-        var selected = facilityPreview.FocusedField == "segment" ? PreviewRow(segments) : PreviewSignalRow();
+        var selected = tabs.SelectedIndex == 3 ? PreviewRow(segments) : PreviewSignalRow();
         diagram.Bicycle(kind, count, selected?.Index ?? -1);
     }
 
@@ -407,7 +364,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             _ => ("평균 통행속도 (km/h)", ResultNumber.Format(result.Speed, 1, ResultMeasure.HigherExclusive)),
         };
         resultView.Present(report.Explain(), measure, ("서비스수준", result.Los));
-        tabs.SelectedIndex = 4;
+        mainTabs.SelectedTab = resultPage;
         var notices = new List<string>();
         if (result.UsesDefaultSpeedRatio)
             notices.Add("분석 방향에서 속도비를 산정할 수 없어 KHCS 베타의 기본값 1.0과 서비스수준 A를 표시했습니다.");

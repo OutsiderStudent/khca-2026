@@ -245,7 +245,6 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         };
         layout.Panel1.Controls.Add(navigation);
         layout.Panel1.Controls.Add(navigationHeader);
-        AutoHideScroll.Attach(navigation);
         layout.Panel2.Controls.Add(content);
         layout.Panel2.Controls.Add(summaryHost);
         layout.Panel2.Controls.Add(tabStrip);

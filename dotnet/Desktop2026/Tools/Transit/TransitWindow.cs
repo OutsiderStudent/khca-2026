@@ -15,6 +15,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private static readonly string[] StandeeModes = ["자동", "있음", "없음"];
     private static readonly string[] YesNo = ["아니오", "예"];
     private const string AutomaticStop = "자동 (최대부하 정류장)";
+    private readonly TabControl mainTabs;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage resultPage = new("분석 결과");
@@ -59,9 +60,9 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultView = new FacilityResultView(resultTabs);
         resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
-            new("노선·차량 조건") { Controls = { route } },
-            new("정류장별 승·하차") { Controls = { stops } },
-            new("정차면 조건") { Controls = { capacity } },
+            new("노선·차량 조건") { Controls = { FacilityInputLayout.GridCard("노선·차량 조건", route) } },
+            new("정류장별 승·하차") { Controls = { FacilityInputLayout.GridCard("정류장별 승·하차", stops) } },
+            new("정차면 조건") { Controls = { FacilityInputLayout.GridCard("정차면 조건", capacity) } },
             resultPage,
         ]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
@@ -80,58 +81,31 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var strip = new StatusStrip();
         strip.Items.Add(status);
         facilityPreview = new FacilityPreview(DrawFacility);
-        void EditValue(DataGridView grid, string key, string value)
-        {
-            if (grid.EndEdit() && values.TryGetValue(key, out var cell)) cell.Value = value;
-        }
-        var previewLength = facilityPreview.AddInput("stopLength", "정류장 (m)", value => EditValue(capacity, "stopLength", value));
-        var previewBerth = facilityPreview.AddInput("berth", "정차면 (면)", value =>
-            EditValue(capacity, LengthBasedBerths ? "berthLength" : "berths", value));
-        var previewBoard = facilityPreview.AddInput("board", "승차 (인)", value => EditPreviewStop(1, value));
-        var previewAlight = facilityPreview.AddInput("alight", "하차 (인)", value => EditPreviewStop(2, value));
-        var previewFirst = facilityPreview.AddInput("first", "첫차 (HH:mm)", value => EditValue(route, "first", value));
-        var previewLast = facilityPreview.AddInput("last", "막차 (HH:mm)", value => EditValue(route, "last", value));
-        var previewHeadway = facilityPreview.AddInput("headway", "배차간격 (분)", value => EditValue(route, "headway", value));
-        facilityPreview.AddLink("정류장 삽도", () => { showSchedule = false; RefreshPreview(); });
-        facilityPreview.AddLink("운행시간 삽도", () => { showSchedule = true; RefreshPreview(); });
-        void RefreshPreview()
-        {
-            var stop = PreviewStopRow();
-            previewLength.Sync(values.GetValueOrDefault("stopLength")?.Value, !showSchedule && LengthBasedBerths);
-            previewBerth.Sync(values.GetValueOrDefault(LengthBasedBerths ? "berthLength" : "berths")?.Value, !showSchedule,
-                caption: LengthBasedBerths ? "정차면 (m)" : "정차면 (면)");
-            previewBoard.Sync(stop?.Cells[1].Value, !showSchedule);
-            previewAlight.Sync(stop?.Cells[2].Value, !showSchedule);
-            previewFirst.Sync(PreviewValue("first"), showSchedule);
-            previewLast.Sync(PreviewValue("last"), showSchedule);
-            previewHeadway.Sync(PreviewValue("headway"), showSchedule);
-            UpdateFacilityPreview();
-        }
-        facilityPreview.AddLink("승·하차 인원 입력", () => tabs.SelectedIndex = 1);
-        facilityPreview.AddLink("정차면 조건 입력", () => tabs.SelectedIndex = 2);
         foreach (var grid in new[] { route, capacity, stops })
         {
-            grid.CellValueChanged += (_, _) => RefreshPreview();
+            grid.CellValueChanged += (_, _) => UpdateFacilityPreview();
             grid.CurrentCellDirtyStateChanged += (_, _) =>
             {
                 if (grid.IsCurrentCellDirty && grid.CurrentCell is DataGridViewComboBoxCell)
                     grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
             };
         }
-        stops.RowsAdded += (_, _) => RefreshPreview();
-        stops.RowsRemoved += (_, _) => RefreshPreview();
-        stops.CurrentCellChanged += (_, _) => RefreshPreview();
+        stops.RowsAdded += (_, _) => UpdateFacilityPreview();
+        stops.RowsRemoved += (_, _) => UpdateFacilityPreview();
+        stops.CurrentCellChanged += (_, _) => UpdateFacilityPreview();
         tabs.SelectedIndexChanged += (_, _) =>
         {
-            facilityPreview.Visible = tabs.SelectedIndex < 3;
-            if (facilityPreview.Visible) RefreshPreview();
+            showSchedule = tabs.SelectedIndex == 0;
+            UpdateFacilityPreview();
         };
-        Controls.Add(FacilityPreview.Arrange(facilityPreview, tabs, "대중교통"));
+        showSchedule = true;
+        mainTabs = FacilityInputLayout.Pages(tabs, resultPage, facilityPreview);
+        Controls.Add(FacilityInputLayout.View("대중교통", 15, mainTabs));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), route, capacity, stops);
         LoadInput(new());
-        RefreshPreview();
+        UpdateFacilityPreview();
         if (requested is not null) Open(requested);
     }
 
@@ -217,6 +191,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultView.Clear();
         report = null;
         stopResults.Rows.Clear();
+        mainTabs.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "노선 및 정류장 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset();
@@ -307,18 +282,6 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private DataGridViewRow? PreviewStopRow() => stops.CurrentRow is { IsNewRow: false } active
         ? active : stops.Rows.Cast<DataGridViewRow>().FirstOrDefault(row => !row.IsNewRow);
 
-    private void EditPreviewStop(int column, string value)
-    {
-        if (!stops.EndEdit()) return;
-        var row = PreviewStopRow();
-        if (row is null)
-        {
-            if (string.IsNullOrWhiteSpace(value)) return;
-            row = stops.Rows[stops.Rows.Add("정류장 1", null, null)];
-        }
-        row.Cells[column].Value = value;
-    }
-
     private bool LengthBasedBerths => values.GetValueOrDefault("byLength")?.Value as string == "예";
 
     private bool HasBusBay => values.GetValueOrDefault("bay")?.Value as string == "예";
@@ -385,7 +348,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultView.Present(report.Explain(), ("탑승 인원 (인)", result.Load.Persons.ToString()),
             ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply)),
             ("차내 서비스수준", result.Load.Los ?? "—"));
-        tabs.SelectedTab = resultPage;
+        mainTabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }

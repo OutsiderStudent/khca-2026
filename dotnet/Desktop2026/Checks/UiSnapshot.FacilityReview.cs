@@ -114,6 +114,8 @@ internal static partial class UiSnapshot
                     tabs.SelectedIndex = 0;
                     await Task.Delay(540);
                     await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
+                    WatchFacilityTabOrder(tabs.SelectedTab!, log, $"{key}/{mode}/{variant} 입력");
+                    log.AppendLine($"{key}/{mode}/{variant} · 모션 사용 {MotionClock.Enabled}");
                     run.PerformClick();
                     await Task.Delay(620);
                     if (tabs.SelectedTab is not { } resultPage || !resultPage.Text.Contains("결과"))
@@ -125,6 +127,7 @@ internal static partial class UiSnapshot
                         mode == "lane-design" && key == "multilane";
                     await VisitTabs(resultPage, special ? "result-special" : "result",
                         "결과 요약·표·사이드바(공간이 있는 창)", Photo, Note, includeResults: true);
+                    WatchFacilityTabOrder(resultPage, log, $"{key}/{mode}/{variant} 결과");
                     var button = DesktopTheme.Descendants(active).OfType<Button>()
                         .FirstOrDefault(control => control.Visible && control.Enabled && control.Text == "계산 과정");
                     if (button is null || !Modal<CalculationDialog>(button.PerformClick, dialog =>
@@ -188,6 +191,23 @@ internal static partial class UiSnapshot
                 finally { AppMessage.Automatic = old; }
             }
         }
+    }
+
+    private static void WatchFacilityTabOrder(Control root, StringBuilder log, string scenario)
+    {
+        var previousFocus = DesktopTheme.Descendants(root).FirstOrDefault(control => control.Focused);
+        var seen = new HashSet<Control>();
+        var names = new List<string>();
+        Control? current = null;
+        while (root.SelectNextControl(current, forward: true, tabStopOnly: true, nested: true, wrap: false))
+        {
+            var next = DesktopTheme.Descendants(root).FirstOrDefault(control => control.Focused);
+            if (next is null || !seen.Add(next)) break;
+            names.Add(Clean(next.AccessibleName ?? (next.Text.Length > 0 ? next.Text : next.GetType().Name)));
+            current = next;
+        }
+        if (previousFocus?.CanFocus == true) previousFocus.Focus();
+        log.AppendLine($"{scenario} · WinForms Tab 순회 {names.Count}개 · {string.Join(" → ", names)}");
     }
 
     private static string Clean(string value) => value.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
