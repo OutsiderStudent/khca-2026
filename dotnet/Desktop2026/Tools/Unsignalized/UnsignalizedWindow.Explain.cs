@@ -33,7 +33,7 @@ internal sealed partial class UnsignalizedWindow
                 steps.Add(new("지체가 가장 큰 차로", "배분된 차로별 평균운영지체 비교",
                     GroupLabel(worst), GroupLabel(worst), () => GroupExplanation(input, analysis, worst, "평균운영지체 d")));
                 steps.Add(new("평균운영지체 d", "배분된 차로별 평균운영지체 중 최대값",
-                    $"{GroupLabel(worst)} · max({string.Join(", ", analysis.LaneGroups.Select(group => Number(group.Delay)))})",
+                    $"{GroupLabel(worst)} · max({string.Join(", ", analysis.LaneGroups.Select(group => UnsignalizedAnalysisSheet.DelayDisplay(group.Delay, group.Grade)))})",
                     DelayValue(analysis.WorstDelay, analysis.Grade), () => GroupExplanation(input, analysis, worst, "평균운영지체 d")));
                 steps.Add(new("교통량 가중 운영지체", "Σ(차로 수요 × 지체) / Σ(차로 수요)",
                     $"({string.Join(" + ", analysis.LaneGroups.Select(group => $"{N(group.Demand)} × {Number(group.Delay)}"))}) / {N(analysis.LaneGroups.Sum(group => group.Demand))}",
@@ -48,11 +48,11 @@ internal sealed partial class UnsignalizedWindow
             steps.Add(new("주도로 비율", "그림 10-11 · 교통량이 더 큰 축의 보정교통량 / 전체 보정교통량 × 100",
                 $"max(남북 {N(northSouth)}, 동서 {N(eastWest)}) / {N(analysis.Adjusted)} × 100", Quantity(analysis.MajorShare * 100, "%")));
             steps.Add(new("상충횟수", "식 10-6 · 회귀계수 a × 교차로 총보정교통량 (a는 표 10-3)",
-                $"{analysis.ConflictCoefficient:0.0000} × {N(analysis.Adjusted)}", Quantity(analysis.Conflicts, "회/시")));
+                $"{analysis.ConflictCoefficient:0.0000} × {N(analysis.Adjusted)}", ResultNumber.Format(analysis.Conflicts, 1, ResultMeasure.LowerInclusive) + " 회/시"));
             steps.Add(new("교통량 기준 서비스수준", $"표 10-4 · {Thresholds(UnsignalizedAnalysis.UncontrolledVolumeLimits(band))}",
                 $"적용 구간 {UnsignalizedAnalysisSheet.VolumeBandLabel(band)} · 보정교통량 {N(analysis.Adjusted)} pcph", analysis.Grade ?? NotCalculated));
             steps.Add(new("상충횟수 기준 서비스수준 (참고)", $"표 10-4 · {Thresholds(UnsignalizedAnalysis.UncontrolledConflictLimits)}",
-                Quantity(analysis.Conflicts, "회/시"), analysis.ConflictGrade ?? NotCalculated));
+                ResultNumber.Format(analysis.Conflicts, 1, ResultMeasure.LowerInclusive) + " 회/시", analysis.ConflictGrade ?? NotCalculated));
         }
         else
         {
