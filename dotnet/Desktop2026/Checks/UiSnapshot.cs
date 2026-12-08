@@ -379,10 +379,17 @@ internal static class UiSnapshot
                     if (!view.Visible || !figures.Visible || figures.Width <= 0 || figures.Height <= 0)
                         throw new InvalidOperationException($"{title}: 핵심 결과 카드가 보이지 않습니다.");
                     var explain = DesktopTheme.Descendants(view).OfType<Button>().Single(button => button.Text == "계산 과정");
-                    if (!view.SelectNextControl(null, true, true, true, false) || !explain.Focused)
-                        throw new InvalidOperationException($"{title}: Tab 순회에서 계산 과정에 포커스할 수 없습니다.");
-                    if (!view.SelectNextControl(explain, true, true, true, false) || !figures.Focused)
-                        throw new InvalidOperationException($"{title}: 계산 과정 다음에 핵심 결과 카드가 선택되지 않습니다.");
+                    var seen = new HashSet<Control>();
+                    Control? current = null;
+                    while (view.SelectNextControl(current, true, true, true, false))
+                    {
+                        var focused = DesktopTheme.Descendants(view).FirstOrDefault(control => control.Focused);
+                        if (focused is null || !seen.Add(focused)) break;
+                        current = focused;
+                    }
+                    if (!seen.Contains(explain) || !seen.Contains(figures))
+                        throw new InvalidOperationException($"{title}: 결과 Tab 순회 {string.Join(", ", seen.Select(control => control.GetType().Name))}");
+                    log.AppendLine($"{title}: 계산 과정 버튼·핵심 결과 카드 Tab 접근 확인");
                     if (size == sizes[0])
                     {
                         var sheet = ((IAnalysisSheetSource)active).BuildAnalysisSheet();

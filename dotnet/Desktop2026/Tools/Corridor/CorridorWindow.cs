@@ -297,7 +297,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         if (result is not null)
         {
             result = null;
-        resultView.Clear();
+            resultView.Clear();
             outputTable.Rows.Clear();
             ClearMetrics();
         }
