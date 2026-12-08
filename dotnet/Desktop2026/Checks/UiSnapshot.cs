@@ -7,7 +7,7 @@ namespace Khcm.Desktop;
 // opens the start page and every analysis at a wide and a narrow window size, runs each analysis with
 // its default input, and saves a PNG of the window after each step. Message boxes that appear are
 // answered with Cancel/No/OK and their text is written to log.txt. Not used in normal runs.
-internal static class UiSnapshot
+internal static partial class UiSnapshot
 {
     internal static bool TryRun(string[] args)
     {
@@ -32,13 +32,15 @@ internal static class UiSnapshot
         };
         var closer = new System.Windows.Forms.Timer { Interval = 250 };
         closer.Tick += (_, _) => CloseDialogs(log);
-        closer.Start();
+        var review = tool == "facility-review";
+        if (!review) closer.Start();
         var workspace = (WorkspaceWindow)windows.MainForm!;
         workspace.Shown += async (_, _) =>
         {
             try
             {
-                if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
+                if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3));
+                else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
                 else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
                 else await Capture(workspace, folder, log, tool);
