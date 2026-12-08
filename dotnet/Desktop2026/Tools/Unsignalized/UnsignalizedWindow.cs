@@ -553,7 +553,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             : [("보정교통량 (pcph)", Number(result.Adjusted)),
                 ("주도로 비율 (%)", Number(result.MajorShare * 100)),
                 ("교통량 기준 서비스수준", result.Grade ?? NotCalculated),
-                ("상충횟수 (회/시)", Number(result.Conflicts)),
+                ("상충횟수 (회/시)", ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive)),
                 ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"))];
         resultOverview.Controls.Add(new KeyFigures(summary)
         {
@@ -586,7 +586,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         {
             AddExplainedResult("교차로 요약",
                 ["교통량 (대/시)", "주도로 비율 (%)", "상충횟수 (회/시)", "교통량 기준 서비스수준"],
-                [[volume, Number(result.MajorShare * 100), Number(result.Conflicts), result.Grade ?? NotCalculated]],
+                [[volume, Number(result.MajorShare * 100), ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive), result.Grade ?? NotCalculated]],
                 (_, column) => IntersectionExplanation(input, calculation, column));
         }
         resultNotice.Text = string.Join(Environment.NewLine, notes);
@@ -597,7 +597,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             movements.Rows.Add(IntersectionPlan.ApproachLabel(movement.Source), UnsignalizedAnalysis.TurnName(movement.Turn),
                 movement.Demand.Observed, Number(movement.Demand.Adjusted), Number(movement.Conflict, missing), Number(movement.Critical, missing),
                 Number(movement.FollowUp, missing), Number(movement.Potential, missing), movement.Impedance?.ToString("0.000") ?? missing,
-                Number(movement.Capacity, missing), UnsignalizedAnalysisSheet.DelayDisplay(movement.Delay, movement.Grade, missing), movement.Grade ?? missing,
+                ResultNumber.Format(movement.Capacity, 1, ResultMeasure.Supply), UnsignalizedAnalysisSheet.DelayDisplay(movement.Delay, movement.Grade, missing), movement.Grade ?? missing,
                 movement.PriorityType?.ToString() ?? missing, movement.PotentialDemandRatio?.ToString("0.000") ?? missing,
                 movement.PriorityType.HasValue ? UnsignalizedAnalysisSheet.ResistanceText(result, movement) : missing);
         }
@@ -744,7 +744,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                             ("보정교통량 (pcph)", Number(result.Adjusted)),
                             item.Input.Control == ControlType.TwoWayStop
                                 ? ("평균운영지체 d (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))
-                                : ("상충횟수 (회/시)", Number(result.Conflicts)),
+                                : ("상충횟수 (회/시)", ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive)),
                         });
                     }));
                 UpdateTitle($"일괄 분석 완료 · {items.Count - failures.Length}/{items.Count}");
@@ -802,7 +802,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             output.WriteLine($"전체 관측 교통량 (대/시),{result.Observed}");
             output.WriteLine($"보정교통량 (pcph),{Csv(Number(result.Adjusted))}");
             output.WriteLine($"평균운영지체 d (초/대),{Csv(UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))}");
-            output.WriteLine($"상충횟수 (회/시),{Csv(Number(result.Conflicts))}");
+            output.WriteLine($"상충횟수 (회/시),{Csv(ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive))}");
             if (result.MajorShare is { } share)
             {
                 output.WriteLine($"주도로 비율 (%),{Csv(Number(share * 100))}");
@@ -862,7 +862,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             IntersectionPlan.ApproachLabel(group.Source),
             string.Join("·", group.Turns.Select(UnsignalizedAnalysis.TurnName)) +
                 (group.Delay == analysis.WorstDelay ? " (판정 기준)" : ""),
-            Number(group.Demand), Number(group.Capacity), Number(group.ReserveCapacity), UnsignalizedAnalysisSheet.DelayDisplay(group.Delay, group.Grade), group.Grade,
+            Number(group.Demand), ResultNumber.Format(group.Capacity, 1, ResultMeasure.Supply), ResultNumber.Format(group.ReserveCapacity, 1, ResultMeasure.Supply), UnsignalizedAnalysisSheet.DelayDisplay(group.Delay, group.Grade), group.Grade,
         });
 
     private static string Csv(string value) => AnalysisCsv.Quote(value);

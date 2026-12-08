@@ -437,7 +437,7 @@ public static class DiamondAnalysis
         return remaining < 0 ? 0 : Math.Max(0, (remaining + (back - front) * free / back) / front);
     }
 
-    public static string Los(double delay) => delay switch
+    public static string Los(double delay) => ResultNumber.Judgment(delay) switch
     {
         <= 22 => "A", <= 45 => "B", <= 75 => "C", <= 105 => "D", <= 150 => "E",
         <= 330 => "F", <= 510 => "FF", _ => "FFF",

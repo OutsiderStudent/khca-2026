@@ -378,19 +378,23 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         var result = PedestrianAnalysis.Calculate(input);
         analyzed = (input, result);
         results.Rows.Add(input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준", result.Los, "");
-        void Row(string label, double? value, string unit)
+        void Row(string label, double? value, string unit, ResultMeasure? measure = null, int digits = 1)
         {
             if (value is not double number) return;
-            var displayed = input.Mode == PedestrianMode.Design && label == "필요 유효폭"
+            var displayed = measure is { } rule ? ResultNumber.Format(number, digits, rule, grouped: false) : input.Mode == PedestrianMode.Design && label == "필요 유효폭"
                 ? number.ToString("0.00") : (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("0.0");
             var index = results.Rows.Add(label, displayed, unit);
             results[1, index].ToolTipText = number.ToString("G", CultureInfo.CurrentCulture);
         }
         if (input.PeakMinutes != 15) Row("첨두 조사 시간", input.PeakMinutes, "분");
         Row(input.Mode == PedestrianMode.Design ? "필요 유효폭" : "유효폭", result.EffectiveWidth, "m");
-        Row("보행교통류율", result.Flow, "인/분/m");
-        Row("설계 서비스 보행교통류율", result.ServiceFlow, "인/분/m");
-        Row("점유공간", result.SpacePerPerson, "㎡/인");
+        Row("보행교통류율", result.Flow, "인/분/m", ResultMeasure.LowerInclusive);
+        Row("설계 서비스 보행교통류율", result.ServiceFlow, "인/분/m", ResultMeasure.Supply);
+        if (input.Facility == PedestrianFacility.WaitingArea && input.Mode == PedestrianMode.Operation && result.SpacePerPerson is double spacePerPerson)
+            results.Rows.Add("점유공간", ResultNumber.FormatBand(spacePerPerson, 1, PedestrianAnalysis.WaitingSpaceLimits,
+                ResultMeasure.HigherInclusive, grouped: false), "㎡/인");
+        else
+            Row("점유공간", result.SpacePerPerson, "㎡/인");
         Row("보행밀도", result.Density, "인/㎡");
         if (result.StandardSpace is { } space && result.StandardDensity is { } density)
         {
@@ -406,8 +410,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         {
             (double width, _, _) => ("최소 실제폭 (m)", FacilityReport.Value(width, "0.0")),
             (_, double area, _) => ("필요 면적 (㎡)", FacilityReport.Value(area, "0.0")),
-            (_, _, double flow) => ("보행교통류율 (인/분/m)", FacilityReport.Value(flow, "0.0")),
-            _ => ("점유공간 (㎡/인)", FacilityReport.Value(result.SpacePerPerson)),
+            (_, _, double flow) => ("보행교통류율 (인/분/m)", ResultNumber.Format(flow, 1, ResultMeasure.LowerInclusive)),
+            _ => ("점유공간 (㎡/인)", ResultNumber.Format(result.SpacePerPerson, 2, ResultMeasure.HigherInclusive)),
         };
         resultView.Present(OtherFacilityReports.Pedestrian(input, result).Explain(),
             ("보행 인원 (인)", FacilityReport.Value(input.People, "0.##")), measure,

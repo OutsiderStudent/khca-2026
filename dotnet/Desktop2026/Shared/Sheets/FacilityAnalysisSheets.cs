@@ -25,7 +25,7 @@ internal static class FacilityAnalysisSheets
             new SheetCell[] { "검토 대상", "교통량", "용량", "판정" },
         };
         foreach (var check in value.Checks)
-            checks.Add([check.Name, new(check.Flow), new(check.Capacity), check.Pass ? "충족" : "미충족"]);
+            checks.Add([check.Name, new(check.Flow), new SheetCell(check.Capacity).AsResult(ResultMeasure.Supply), check.Pass ? "충족" : "미충족"]);
 
         var outcome = new List<IReadOnlyList<SheetCell>>
         {
@@ -34,7 +34,7 @@ internal static class FacilityAnalysisSheets
             new SheetCell[] { "영향권 차로 교통량", new(value.OuterLaneFlow, Format: "0"), "pcph" },
             new SheetCell[] { "유효 길이", new(value.EffectiveLength), "m" },
         };
-        if (value.Density is double density) outcome.Add(["밀도", new(density, Format: "0.00"), "승용차/km/차로"]);
+        if (value.Density is double density) outcome.Add(["밀도", new SheetCell(density, Format: "0.00").AsResult(ResultMeasure.LowerInclusive), "승용차/km/차로"]);
         if (value.Design is { } design)
         {
             outcome.Add(["최소 길이", new(design.MinimumLength), "m"]);
@@ -90,8 +90,9 @@ internal static class FacilityAnalysisSheets
         foreach (var trial in design ? value.Trials : [value.Selected])
         {
             SheetCell[] row = [new(trial.Length), new(trial.WeavingSpeed), new(trial.NonweavingSpeed), new(trial.Speed),
-                new(trial.Density, Format: "0.00"), new(trial.Capacity, Format: "0"), trial.Los];
-            trials.Add(design ? [.. row, new SheetCell(value.PeakVolume / trial.Capacity, Format: "0.00"),
+                new SheetCell(trial.Density, Format: "0.00").AsResult(ResultMeasure.LowerInclusive),
+                new SheetCell(trial.Capacity, Format: "0").AsResult(ResultMeasure.Supply), trial.Los];
+            trials.Add(design ? [.. row, new SheetCell(value.PeakVolume / trial.Capacity, Format: "0.00").AsResult(ResultMeasure.LowerInclusive),
                 value.DesignCandidateStatus(trial)] : row);
         }
         var blocks = new List<SheetBlock>

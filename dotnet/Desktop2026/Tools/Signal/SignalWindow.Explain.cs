@@ -47,7 +47,7 @@ internal sealed partial class SignalWindow
         steps.Add(new("승용차환산 용량", "차로군 용량의 합 (식 8-2)", string.Join(" + ", approach.Groups.Select(g => N(g.Capacity))), $"{N(approach.Capacity)} pcph"));
         foreach (var group in groups)
             steps.Add(new($"{SignalAnalysis.TurnName(group.Turns)} 차로군 ({string.Join(",", group.Lanes)}차로)", "차로군 결과",
-                $"v = {N(group.Demand)}", $"{N(group.Delay)} 초/대", () => GroupExplanation(approach, group, null)));
+                $"v = {N(group.Demand)}", $"{ResultNumber.Format(group.Delay, 1, ResultMeasure.LowerInclusive)} 초/대", () => GroupExplanation(approach, group, null)));
         var weighted = groups.Sum(g => g.Demand * g.Delay);
         var demand = groups.Sum(g => g.Demand);
         steps.Add(new("평균접근지체", "교통량 가중평균 Σ(vᵢ·dᵢ) / Σvᵢ", $"{N(weighted, "0")} / {N(demand)}", $"{N(approach.Delay ?? double.NaN)} 초/대"));
@@ -103,8 +103,8 @@ internal sealed partial class SignalWindow
         var totalShown = Same(total, group.Delay);
         if (!totalShown) special.Add("평균접근지체");
         steps.Add(new("평균접근지체 d", "d = PF·d₁ + d₂ + d₃",
-            totalShown ? $"{N(group.ProgressionFactor, "0.000")} × {N(group.UniformDelay)} + {N(group.IncrementalDelay)} + {N(group.QueueDelay)}" : "이동류별 지체를 교통량으로 가중평균", $"{N(group.Delay)} 초/대"));
-        steps.Add(new("서비스수준", "표 8-3 · " + LosRule, $"d = {N(group.Delay)}", group.Los ?? "—"));
+            totalShown ? $"{N(group.ProgressionFactor, "0.000")} × {N(group.UniformDelay)} + {N(group.IncrementalDelay)} + {N(group.QueueDelay)}" : "이동류별 지체를 교통량으로 가중평균", $"{ResultNumber.Format(group.Delay, 1, ResultMeasure.LowerInclusive)} 초/대"));
+        steps.Add(new("서비스수준", "표 8-3 · " + LosRule, $"d = {ResultNumber.Format(group.Delay, 1, ResultMeasure.LowerInclusive)}", group.Los ?? "—"));
         var note = special.Count == 0 ? null
             : $"{string.Join("·", special)}은(는) 이 차로군의 이동류별 산정(공용차로 배분, 우회전·유턴, 분리 녹색 등)을 따른 값입니다. 해당 절차는 결과 탭의 다른 표에 있습니다.";
         return new($"{ApproachName(approach)} {SignalAnalysis.TurnName(group.Turns)} 차로군 ({string.Join(",", group.Lanes)}차로)",

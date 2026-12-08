@@ -42,7 +42,7 @@ internal sealed partial class RoundaboutWindow
             {
                 0 => approach.Los,
                 1 => $"{Delay(approach.Delay)} 초/대",
-                2 => approach.Saturation.ToString("N3"),
+                2 => ResultNumber.Format(approach.Saturation, 3, ResultMeasure.LowerInclusive),
                 3 => $"{Show(ResultLanes(approach).Sum(lane => lane.Demand))} pcph",
                 _ => null,
             };
@@ -153,15 +153,15 @@ internal sealed partial class RoundaboutWindow
             var label = DisplayApproach(Direction(index), approach.Name);
             var lanesOf = ResultLanes(approach).ToArray();
             approaches.Add(new(index, null, [label, Show(lanesOf.Sum(lane => lane.Vehicles)),
-                approach.Saturation.ToString("N3"), Delay(approach.Delay), approach.Los]));
+                ResultNumber.Format(approach.Saturation, 3, ResultMeasure.LowerInclusive), Delay(approach.Delay), approach.Los]));
             foreach (var lane in lanesOf)
             {
                 var bypass = ReferenceEquals(lane, approach.Bypass);
-                laneRows.Add(new(index, lane, [label, lane.Lane, Show(lane.Vehicles), Show(lane.CapacityVehicles),
-                    lane.Saturation.ToString("N3"), Delay(lane.Delay), lane.Los]));
+                laneRows.Add(new(index, lane, [label, lane.Lane, Show(lane.Vehicles), ResultNumber.Format(lane.CapacityVehicles, 1, ResultMeasure.Supply),
+                    ResultNumber.Format(lane.Saturation, 3, ResultMeasure.LowerInclusive), Delay(lane.Delay), lane.Los]));
                 conflictRows.Add(new(index, lane, [label, lane.Lane, Show(bypass ? approach.InitialBypassConflict : approach.InitialConflict),
                     Show(bypass ? approach.BypassCapacityConflict : approach.CapacityConflict),
-                    Show(bypass ? approach.BypassPedestrianFactor : approach.PedestrianFactor, "N3"), Show(lane.CapacityVehicles)]));
+                    Show(bypass ? approach.BypassPedestrianFactor : approach.PedestrianFactor, "N3"), ResultNumber.Format(lane.CapacityVehicles, 1, ResultMeasure.Supply)]));
             }
         }
         approachResults = AddResultTable("접근로별 결과",

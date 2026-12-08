@@ -16,20 +16,20 @@ internal static class HighwayReports
             ("터널", input.Tunnel ? value.TunnelFactor : null, "", "0.000"), ("공사 차로", input.WorkZone ? value.ClosureFactor : null, "", "0.000"),
             ("공사 길이", input.WorkZone ? value.WorkLengthFactor : null, "", "0.000"),
             ("기상", value.WeatherFactor, "", "0.000"), ("야간", value.NightFactor, "", "0.000"));
-        report.Section("용량 및 효과척도", ("차로당 기본 용량", value.BaseCapacity, "승용차/시/차로", "0"),
-            ("보정 용량", value.Capacity, "대/시", "0"), ("첨두 교통류율", value.PeakFlow, "대/시", "0"),
-            ("V/c", value.VolumeCapacityRatio, "", "0.00"), ("밀도", value.EstimatedDensity, "승용차/km/차로", "0.0"));
-        report.Step("보정 용량", "제2장 용량 산정", $"{value.BaseCapacity} × 적용 차로수 × 적용 보정계수", $"{Value(value.Capacity, "0")}대/시");
+        report.Measures("용량 및 효과척도", ("차로당 기본 용량", value.BaseCapacity, "승용차/시/차로", "0", ResultMeasure.Supply),
+            ("보정 용량", value.Capacity, "대/시", "0", ResultMeasure.Supply), ("첨두 교통류율", value.PeakFlow, "대/시", "0", null),
+            ("V/c", value.VolumeCapacityRatio, "", "0.00", ResultMeasure.LowerInclusive), ("밀도", value.EstimatedDensity, "승용차/km/차로", "0.0", ResultMeasure.LowerInclusive));
+        report.Step("보정 용량", "제2장 용량 산정", $"{value.BaseCapacity} × 적용 차로수 × 적용 보정계수", $"{Measure(value.Capacity, 0, ResultMeasure.Supply)}대/시");
         if (value.Design is { } design)
-            report.Section("필요 차로수", ("중방향 설계시간 교통량", design.Ddhv, "대/시", "0"),
-                ("차로당 서비스 교통량", design.ServiceFlowPerLane, "대/시/차로", "0"),
-                ("소요 차로 (연속값)", design.ExactLanes, "차로", "0.00"), ("필요 편도 차로", design.RequiredLanes, "차로", "0"));
+            report.Measures("필요 차로수", ("중방향 설계시간 교통량", design.Ddhv, "대/시", "0", null),
+                ("차로당 서비스 교통량", design.ServiceFlowPerLane, "대/시/차로", "0", ResultMeasure.Supply),
+                ("소요 차로 (연속값)", design.ExactLanes, "차로", "0.00", null), ("필요 편도 차로", design.RequiredLanes, "차로", "0", null));
         if (value.Planning is { } plan)
-            report.Section("장래 운영 및 확장 시기", ("장래 교통량", plan.Future.Volume, "대/시", "0"),
-                ("장래 밀도", plan.Future.EstimatedDensity, "승용차/km/차로", "0.0"),
-                ("확장 기준 서비스 교통량", plan.ExpansionServiceFlow, "대/시", "0"),
-                ("확장 기준 도달", plan.YearsToExpansion, "년", "0.0"));
-        report.Step("밀도 및 등급", "표 2-7", $"V/c {Value(value.VolumeCapacityRatio, "0.000")}", $"{Value(value.EstimatedDensity, "0.0")} · {value.Grade}");
+            report.Measures("장래 운영 및 확장 시기", ("장래 교통량", plan.Future.Volume, "대/시", "0", null),
+                ("장래 밀도", plan.Future.EstimatedDensity, "승용차/km/차로", "0.0", ResultMeasure.LowerInclusive),
+                ("확장 기준 서비스 교통량", plan.ExpansionServiceFlow, "대/시", "0", ResultMeasure.Supply),
+                ("확장 기준 도달", plan.YearsToExpansion, "년", "0.0", null));
+        report.Step("밀도 및 등급", "표 2-7", $"V/c {Measure(value.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive)}", $"{Measure(value.EstimatedDensity, 1, ResultMeasure.LowerInclusive)} · {value.Grade}");
         report.Finish(value.Design is { } planned ? $"필요 편도 {planned.RequiredLanes:0}차로" : $"서비스수준 {value.Grade}");
         return report;
     }
@@ -40,7 +40,7 @@ internal static class HighwayReports
         report.Table("소구간 수요, 용량 및 서비스수준", [
             new SheetCell[] { "소구간", "수요 (승용차/시)", "용량 (승용차/시)", "독립 밀도", "평가 밀도", "LOS", "필요 차로" },
             .. value.Rows.Select(row => (IReadOnlyList<SheetCell>)[$"{row.Index} · {row.Segment.Name}", new(row.Demand, Format: "0"),
-                new(row.Capacity, Format: "0"), new(row.IndependentDensity), new(row.Density), row.Los, new(row.RequiredLanes, Format: "0")]),
+                new SheetCell(row.Capacity, Format: "0").AsResult(ResultMeasure.Supply), new SheetCell(row.IndependentDensity, Format: "0.0").AsResult(ResultMeasure.LowerInclusive), new SheetCell(row.Density, Format: "0.0").AsResult(ResultMeasure.LowerInclusive), row.Los, new(row.RequiredLanes, Format: "0")]),
         ]);
         report.Step("소구간 평가", "제5장 3절 및 4절", "기본구간·접속부·엇갈림의 조건과 밀도 기준", $"평가 {value.Rows.Count}개");
         if (value.BottleneckDischarge.HasValue)
@@ -64,17 +64,17 @@ internal static class HighwayReports
         report.Table("차로군 용량 및 제어지체", [
             new SheetCell[] { "차로군", "교통량 (대/시)", "유효녹색 (초)", "용량 (대/시)", "포화도", "균일지체", "증분지체", "초기대기지체", "지체 (초/대)" },
             ..value.Groups.Select(group => (IReadOnlyList<SheetCell>)[$"{DiamondAnalysis.LegName(group.Group.Leg)}-{group.Group.Code}",
-                new(group.Group.Demand, Format: "0.0"), new(group.EffectiveGreen), new(group.Capacity, Format: "0.0"),
-                new(group.Saturation, Format: "0.00"), new(group.UniformDelay), new(group.IncrementalDelay), new(group.QueueDelay), new(group.Delay)]),
+                new(group.Group.Demand, Format: "0.0"), new(group.EffectiveGreen), new SheetCell(group.Capacity, Format: "0.0").AsResult(ResultMeasure.Supply),
+                new SheetCell(group.Saturation, Format: "0.00").AsResult(ResultMeasure.LowerInclusive), new(group.UniformDelay), new(group.IncrementalDelay), new(group.QueueDelay), new SheetCell(group.Delay, Format: "0.0").AsResult(ResultMeasure.LowerInclusive)]),
         ]);
         report.Table("기종점 이동류",
         [
             new SheetCell[] { "이동류", "보정교통량 (대/시)", "지체 (초/대)", "LOS" },
-            ..value.Routes.Select(route => (IReadOnlyList<SheetCell>)[route.Code, new(route.Demand), new(route.Delay), new(route.Los)]),
+            ..value.Routes.Select(route => (IReadOnlyList<SheetCell>)[route.Code, new(route.Demand), new SheetCell(route.Delay, Format: "0.0").AsResult(ResultMeasure.LowerInclusive), new(route.Los)]),
         ]);
         report.Step("기종점 평균제어지체", "제9장 결합부 분석", "이동류별 지체 × 교통량의 합 ÷ 총교통량",
-            $"{Value(value.Delay, "0.0")}초/대");
-        report.Finish($"평균제어지체 {Value(value.Delay, "0.0")}초/대 · 서비스수준 {value.Los}", string.Join(Environment.NewLine, value.Notices));
+            $"{Measure(value.Delay, 1, ResultMeasure.LowerInclusive)}초/대");
+        report.Finish($"평균제어지체 {Measure(value.Delay, 1, ResultMeasure.LowerInclusive)}초/대 · 서비스수준 {value.Los}", string.Join(Environment.NewLine, value.Notices));
         return report;
     }
 
@@ -85,7 +85,7 @@ internal static class HighwayReports
                 $"본선 {Value(value.Main.Peak, "0")} · 연결로 {Value(value.Ramp.Peak, "0")}승용차/시"),
             new("영향권 교통량", "제3장 합류·분류 모형", $"영향권 이용률 {Value(value.InfluenceRatio, "0.000")}", $"{Value(value.OuterLaneFlow, "0")}승용차/시"),
             new("밀도와 서비스수준", value.Input.Type == ConnectorType.Merge ? "식 3-25 · 표 3-3" : "식 3-26 · 표 3-3",
-                $"유효 길이 {Value(value.EffectiveLength, "0")}m 및 영향권 교통량", $"{Value(value.Density)} · LOS {value.Los}"),
+                $"유효 길이 {Value(value.EffectiveLength, "0")}m 및 영향권 교통량", $"{Measure(value.Density, 2, ResultMeasure.LowerInclusive)} · LOS {value.Los}"),
         ]);
 
     internal static CalculationDialog.Explanation Explain(WeavingResult value) =>
@@ -94,6 +94,6 @@ internal static class HighwayReports
             new("수요 보정", "제4장 교통류 보정", $"관측 {Value(value.ObservedVolume, "0")}대/시, 중차량 보정 {Value(value.HeavyVehicleFactor, "0.000")}",
                 $"{Value(value.PeakVolume, "0")}승용차/시"),
             new("밀도와 서비스수준", "제4장 효과척도", $"길이 {Value(value.Selected.Length, "0")}m · 속도 {Value(value.Selected.Speed, "0.0")}km/h",
-                $"{Value(value.Selected.Density)} · LOS {value.Selected.Los}"),
+                $"{Measure(value.Selected.Density, 2, ResultMeasure.LowerInclusive)} · LOS {value.Selected.Los}"),
         ], Note: string.Join(Environment.NewLine, value.Warnings));
 }

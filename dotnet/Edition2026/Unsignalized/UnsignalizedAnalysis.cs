@@ -114,8 +114,8 @@ public static class UnsignalizedAnalysis
         }
         var slope = band switch { 0 => 0.1508, 1 => 0.1487, _ => 0.1326 };
         var conflicts = slope * adjusted;
-        var byVolume = Grade(adjusted, VolumeLimits[band]);
-        var byConflict = Grade(conflicts, ConflictLimits);
+        var byVolume = Grade(adjusted, VolumeLimits[band], allowRoundoff: !betaComparison);
+        var byConflict = Grade(conflicts, ConflictLimits, allowRoundoff: !betaComparison);
         if (!betaComparison && (major * 10 == adjustedTenths * 6 || major * 10 == adjustedTenths * 7))
         {
             var boundary = band == 1 ? 60 : 70;
@@ -329,8 +329,8 @@ public static class UnsignalizedAnalysis
 
     private static string Grade(double value, double[] limits, bool allowRoundoff = false)
     {
-        var index = Array.FindIndex(limits, limit => value <= limit +
-            (allowRoundoff ? 4 * (Math.BitIncrement(limit) - limit) : 0));
+        var judged = allowRoundoff ? ResultNumber.Judgment(value) : value;
+        var index = Array.FindIndex(limits, limit => judged <= limit);
         return index < 0 ? "F" : ((char)('A' + index)).ToString();
     }
 

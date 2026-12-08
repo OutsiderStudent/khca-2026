@@ -477,7 +477,7 @@ public static class CorridorAnalysis
         return (double)discharge;
     }
 
-    private static string BasicLos(double density) => density switch
+    private static string BasicLos(double density) => ResultNumber.Judgment(density) switch
     {
         <= 6 => "A", <= 10 => "B", <= 14 => "C", <= 19 => "D", <= 28 => "E", _ => "F",
     };

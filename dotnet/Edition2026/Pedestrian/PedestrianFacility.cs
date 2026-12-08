@@ -52,10 +52,10 @@ public static class PedestrianAnalysis
     private static readonly double[] Walkway = [15, 25, 35, 50, 75];
     private static readonly double[] Stairway = [15, 21, 30, 40, 50];
     private static readonly double[] Waiting = [1.2, .96, .72, .48, .24];
+    public static IReadOnlyList<double> WaitingSpaceLimits { get; } = Array.AsReadOnly(Waiting);
     private static readonly string[] WalkwayDensity = ["≤0.25", "≤0.42", "≤0.60", "≤0.89", "≤1.48", ">1.48"];
     private static readonly string[] WalkwaySpace = ["≥4.0", "≥2.4", "≥1.7", "≥1.1", "≥0.7", "<0.7"];
     private const string Grades = "ABCDEF";
-    private const double ComparisonTolerance = 1e-15;
     private static double RoundUp(double value)
     {
         if (value == 0) return 0;
@@ -139,7 +139,6 @@ public static class PedestrianAnalysis
 
         if (input.Mode == PedestrianMode.Operation)
         {
-            var tolerance = betaOperation ? 0 : ComparisonTolerance;
             if (waiting)
             {
                 var area = input.Direct ? input.Width : input.Width * input.AreaLength;
@@ -160,7 +159,7 @@ public static class PedestrianAnalysis
                     }
                     catch (OverflowException) { } // Extreme magnitudes still use the binary calculation above.
                 }
-                var grade = Array.FindIndex(Waiting, min => space >= min * (1 - tolerance));
+                var grade = Array.FindIndex(Waiting, min => (betaOperation ? space : ResultNumber.Judgment(space)) >= min);
                 return new(Grades[grade < 0 ? 5 : grade].ToString(), Density: input.People / area, SpacePerPerson: space, Area: area);
             }
 
@@ -171,7 +170,7 @@ public static class PedestrianAnalysis
             // Chapter 13 §3.2 permits 5- and 10-minute peaks for short bursts at walkways and stairs.
             var flow = betaOperation ? input.People / (input.PeakMinutes * effective)
                 : (input.People / input.PeakMinutes) / effective;
-            var gradeIndex = Array.FindIndex(walkway ? Walkway : Stairway, max => flow <= max * (1 + tolerance));
+            var gradeIndex = Array.FindIndex(walkway ? Walkway : Stairway, max => (betaOperation ? flow : ResultNumber.Judgment(flow)) <= max);
             if (gradeIndex < 0) gradeIndex = 5;
             double? density = walkway && input.WalkingSpeed > 0 ? flow / input.WalkingSpeed : null;
             var showStandard = walkway && density is null;

@@ -360,7 +360,11 @@ internal static class HighwayBoundaryChecks
                     Check(input.Volume == capacity * rates[level] * .95m + offset, name + " PHF 적용 전 교통량");
                     var result = HighwayAnalysis.Calculate(input);
                     var expected = ((char)('A' + level + (offset > 0 ? 1 : 0))).ToString();
-                    Check(result.Grade == expected, name + " 편람 등급 경계");
+                    var normalizedGrade = result.CapacityExceeded ? "F" : ((char)('A' + level +
+                        (decimal.Round((decimal)result.Density, 9) > (decimal)densities[level] ? 1 : 0))).ToString();
+                    Check(result.Grade == normalizedGrade, name + " 편람 등급 경계");
+                    if (normalizedGrade != expected)
+                        Console.WriteLine(FormattableString.Invariant($"판정값 정리 · 고속도로 기본구간 {name} · {result.Density:R} · {expected} → {normalizedGrade}"));
                     Near(result.Capacity, (double)capacity, name + " 편람 표의 복합 보정 용량");
                     if (offset == 0)
                         Near(result.Density, densities[level], name + " 편람 등급 경계 밀도");

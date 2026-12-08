@@ -349,7 +349,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         yield return ("구간 교통량", Number(value.ObservedVolume), "대/시");
         var prefix = value.IsBetaOnly ? "KHCS 베타 " : "";
-        yield return (prefix + "밀도", Number(value.Selected.Density), "승용차/km/차로");
+        yield return (prefix + "밀도", ResultNumber.Format(value.Selected.Density, 1, ResultMeasure.LowerInclusive), "승용차/km/차로");
         yield return (prefix + "서비스수준", value.Selected.Los, "");
         if (value.Input.IsDesign)
         {
@@ -367,7 +367,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         foreach (var trial in value.Trials)
         {
-            yield return [Number(trial.Length), Number(trial.Density), trial.Los, Number(trial.Capacity),
+            yield return [Number(trial.Length), ResultNumber.Format(trial.Density, 1, ResultMeasure.LowerInclusive), trial.Los, ResultNumber.Format(trial.Capacity, 1, ResultMeasure.Supply),
                 Factor(value.PeakVolume / trial.Capacity), value.DesignCandidateStatus(trial)];
         }
     }
@@ -393,7 +393,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             {
                 yield return ["KHCS 베타 첨두 교통량", Number(beta.PeakVolume), "승용차/시 · 전체 2차로 적용"];
                 yield return ["KHCS 베타 연결로 1 / 2 보정교통량", $"{Number(beta.RampOneFlow)} / {Number(beta.RampTwoFlow)}", "승용차/시"];
-                yield return ["KHCS 베타 밀도 / LOS", $"{Number(beta.Evaluated.Density)} / {beta.Evaluated.Los}",
+                yield return ["KHCS 베타 밀도 / LOS", $"{ResultNumber.Format(beta.Evaluated.Density, 1, ResultMeasure.LowerInclusive)} / {beta.Evaluated.Los}",
                     RampLosBasis(beta.Evaluated, beta.CapacityOk)];
             }
             yield break;
@@ -403,19 +403,19 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             var ratioLimit = value.Input.Lanes > 5
                 ? $"{Factor(value.RatioLimit)} · 5차로 기준 준용" : Factor(value.RatioLimit);
             yield return ["엇갈림 교통량", Number(value.WeavingVolume), $"한계 2,800승용차/시 · {LimitStatus(limits.VolumeOk)}"];
-            yield return ["엇갈림 교통량비 (VR)", Factor(value.Ratio), $"한계 {ratioLimit} · {LimitStatus(limits.RatioOk)}"];
+            yield return ["엇갈림 교통량비 (VR)", ResultNumber.Format(value.Ratio, 3, ResultMeasure.LowerInclusive, grouped: false), $"한계 {ratioLimit} · {LimitStatus(limits.RatioOk)}"];
             yield return ["차로당 교통량", Number(value.PerLane), $"한계 2,000승용차/시/차로 · {LimitStatus(limits.PerLaneOk)}"];
         }
         yield return [prefix + "엇갈림 / 비엇갈림 속도", $"{Number(value.Selected.WeavingSpeed)} / {Number(value.Selected.NonweavingSpeed)}", "km/h"];
         if (value.BetaDemand is { } demand)
         {
             yield return ["KHCS 베타 엇갈림 교통량", Number(demand.WeavingVolume), $"승용차/시 · {LimitStatus(demand.Limits.VolumeOk)}"];
-            yield return ["KHCS 베타 엇갈림 교통량비 (VR)", Factor(demand.Ratio), LimitStatus(demand.Limits.RatioOk)];
+            yield return ["KHCS 베타 엇갈림 교통량비 (VR)", ResultNumber.Format(demand.Ratio, 3, ResultMeasure.LowerInclusive, grouped: false), LimitStatus(demand.Limits.RatioOk)];
             yield return ["KHCS 베타 차로당 교통량", Number(demand.PeakVolume / value.Input.Lanes),
                 $"승용차/시/차로 · {LimitStatus(demand.Limits.PerLaneOk)}"];
         }
         if (value.BetaOperation is { } operation)
-            yield return ["KHCS 베타 밀도 / LOS", $"{Number(operation.Density)} / {operation.Los}", "승용차/km/차로"];
+            yield return ["KHCS 베타 밀도 / LOS", $"{ResultNumber.Format(operation.Density, 1, ResultMeasure.LowerInclusive)} / {operation.Los}", "승용차/km/차로"];
         if (value.Input.IsDesign)
         {
             if (value.DesignRange is { } range)
@@ -424,16 +424,16 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             {
                 yield return ["편람 목표 LOS 최소 길이", LengthOrUnmet(value.DensityOnlyLength), $"m · 표 4-5·4-6 · LOS {value.Input.Target}"];
                 yield return ["편람 결과의 평가 길이", Number(value.Selected.Length), "m"];
-                yield return ["편람 결과의 평가 길이 용량", Number(value.Selected.Capacity), "승용차/시 · 표 4-1~4"];
+                yield return ["편람 결과의 평가 길이 용량", ResultNumber.Format(value.Selected.Capacity, 1, ResultMeasure.Supply), "승용차/시 · 표 4-1~4"];
             }
             if (value.BetaDesign is { } beta)
             {
                 var candidate = beta.EvaluatedAt;
                 yield return ["KHCS 베타 평가 길이", Number(candidate.Length),
                     beta.MinimumLength.HasValue ? "m · 목표 밀도 충족" : "m · 목표 미달 시 검토 상한"];
-                yield return ["KHCS 베타 밀도 / LOS", $"{Number(candidate.Density)} / {candidate.Los}", "승용차/km/차로"];
+                yield return ["KHCS 베타 밀도 / LOS", $"{ResultNumber.Format(candidate.Density, 1, ResultMeasure.LowerInclusive)} / {candidate.Los}", "승용차/km/차로"];
                 yield return ["KHCS 베타 첨두 수요 / 용량",
-                    $"{Number(beta.PeakVolume)} / {Number(candidate.Capacity)}", "승용차/시"];
+                    $"{Number(beta.PeakVolume)} / {ResultNumber.Format(candidate.Capacity, 1, ResultMeasure.Supply)}", "승용차/시"];
                 yield return ["KHCS 베타 교통량 대 용량비 (V/c)", Factor(beta.PeakVolume / candidate.Capacity),
                     beta.PeakVolume > candidate.Capacity ? "용량 초과" : ""];
             }

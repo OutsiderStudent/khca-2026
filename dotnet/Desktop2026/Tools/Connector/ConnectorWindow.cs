@@ -472,7 +472,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private static IEnumerable<string[]> CapacityRows(ConnectorResult value)
     {
         foreach (var check in value.Checks)
-            yield return [check.Name, Number(check.Flow), Number(check.Capacity), check.Pass ? "충족" : "한계 도달"];
+            yield return [check.Name, ResultNumber.Format(check.Flow, 1, ResultMeasure.Supply), ResultNumber.Format(check.Capacity, 1, ResultMeasure.Supply), check.Pass ? "충족" : "한계 도달"];
     }
 
     private static IEnumerable<string[]> DetailRows(ConnectorResult value)

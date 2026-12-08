@@ -8,7 +8,7 @@ internal static class UnsignalizedScreenCheck
     private static readonly (string Adjusted, string Label, string Value, string Grade, string Notice)[] Examples =
     [
         ("929.6", "평균운영지체 d (초/대)", "10.08", "B", "평균운영지체 d가 가장 큰 차로"),
-        ("1,222.2", "평균운영지체 d (초/대)", "15.4", "C", "평균운영지체 d가 가장 큰 차로"),
+        ("1,222.2", "평균운영지체 d (초/대)", "15.5", "C", "평균운영지체 d가 가장 큰 차로"),
         ("775.8", "상충횟수 (회/시)", "116.9", "C", "상충횟수 기준 등급 B"),
     ];
 

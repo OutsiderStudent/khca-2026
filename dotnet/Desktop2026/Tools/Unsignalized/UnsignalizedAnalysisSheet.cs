@@ -75,7 +75,7 @@ internal static class UnsignalizedAnalysisSheet
         blocks.Add(Band("5. 이동용량 cm,x  〈그림 10-8〉"));
         blocks.Add(Table(["이동류", "cp,x (pcph)", new("적용 저항계수", 3), "cm,x (pcph)"],
             movements.Select(m => new SheetCell[] { MovementName(m.Source, m.Turn), N(m.Potential, "0"),
-                new(ResistanceText(result, m), 3) { FitText = true }, N(m.Capacity, "0") })));
+                new(ResistanceText(result, m), 3) { FitText = true }, N(m.Capacity, "0").AsResult(ResultMeasure.Supply) })));
 
         var worst = result.LaneGroups.MaxBy(group => group.Delay);
         // Allow one page for the resistance and capacity schedules on a full four-leg report.
@@ -83,13 +83,13 @@ internal static class UnsignalizedAnalysisSheet
             startsPdfPage: movements.Length >= 8));
         blocks.Add(Table(["배분된 차로", "V (pcph)", "cSH (pcph)", "cR = cSH − V", "평균운영지체 d (초/대)", "LOS"],
             result.LaneGroups.Select(group => new SheetCell[] { GroupName(group) + (ReferenceEquals(group, worst) ? " ◀" : ""),
-                N(group.Demand), N(group.Capacity, "0"), N(group.ReserveCapacity, "0"), N(group.Delay, DelayFormat(group.Delay, group.Grade)), group.Grade })));
+                N(group.Demand), N(group.Capacity, "0").AsResult(ResultMeasure.Supply), N(group.ReserveCapacity, "0").AsResult(ResultMeasure.Supply), N(group.Delay).AsResult(ResultMeasure.LowerInclusive), group.Grade })));
         blocks.Add(new SheetFields([("분석 시간 주기 T", hours)]));
         AddLog(blocks, 7, [$"분석 시간 주기 T = {hours}", .. result.Notices]);
 
         blocks.Add(Band("결과"));
         var delay = result.WorstDelay is double value && double.IsFinite(value)
-            ? $"{(DelayDigits(value, result.Grade) == 5 ? DelayDisplay(value, result.Grade) : value.ToString(DelayFormat(value, result.Grade), CultureInfo.InvariantCulture))} 초/대"
+            ? $"{DelayDisplay(value, result.Grade)} 초/대"
             : Quantity(result.WorstDelay, "초/대");
         blocks.Add(new SheetFields(
         [
@@ -102,7 +102,8 @@ internal static class UnsignalizedAnalysisSheet
 
     private static void AddUncontrolled(List<SheetBlock> blocks, UnsignalizedResult result, string axis, string adjusted)
     {
-        var conflicts = Quantity(result.Conflicts, "회/h", "0");
+        var conflicts = result.Conflicts is double count ? ResultNumber.Format(count, 0, ResultMeasure.LowerInclusive) + " 회/h" : NotCalculated;
+        adjusted = ResultNumber.Format(result.Adjusted, 1, ResultMeasure.LowerInclusive) + " pcph";
         blocks.Add(Band("3. 주도로의 교통량 비 산정  〈그림 10-11〉"));
         blocks.Add(new SheetFields(
         [
@@ -137,7 +138,7 @@ internal static class UnsignalizedAnalysisSheet
         blocks.Add(Band("결과"));
         blocks.Add(new SheetFields([("교차로 총교통량", adjusted), ("시간당 상충횟수", conflicts)]));
         if (result.Grade is { } gradeResult)
-            blocks.Add(new SheetResult($"시간당 상충횟수 {conflicts}   ·   서비스수준 (LOS) {gradeResult}"));
+            blocks.Add(new SheetResult($"교차로 총교통량 {adjusted}   ·   서비스수준 (LOS) {gradeResult}"));
     }
 
     internal static string VolumeBandLabel(int band) => band switch
@@ -145,26 +146,8 @@ internal static class UnsignalizedAnalysisSheet
         0 => "60% 미만", 1 => "60% 이상 70% 미만", _ => "70% 이상",
     };
 
-    private static int DelayDigits(double? delay, string? grade)
-    {
-        if (delay is not double value || !double.IsFinite(value) || grade is not { Length: 1 } ||
-            grade[0] is < 'B' or > 'F') return 1;
-        var lowerBound = UnsignalizedAnalysis.TwoWayStopDelayLimits[grade[0] - 'B'];
-        for (var digits = 1; digits <= 4; digits++)
-            if (RoundDown(value, digits) > lowerBound) return digits;
-        return 5;
-    }
-
-    private static string DelayFormat(double? delay, string? grade) => "0." + new string('0', DelayDigits(delay, grade));
-
-    internal static string DelayDisplay(double? delay, string? grade, string missing = NotCalculated)
-    {
-        var digits = DelayDigits(delay, grade);
-        if (digits == 1) return Number(delay, missing);
-        if (digits == 5)
-            return $"> {UnsignalizedAnalysis.TwoWayStopDelayLimits[grade![0] - 'B']:N1}";
-        return RoundDown(delay!.Value, digits).ToString($"N{digits}");
-    }
+    internal static string DelayDisplay(double? delay, string? grade, string missing = NotCalculated) =>
+        ResultNumber.Format(delay, 1, ResultMeasure.LowerInclusive, missing: missing);
 
     internal static string ResistanceText(UnsignalizedResult result, Movement movement)
     {

@@ -119,17 +119,16 @@ public static class BicycleAnalysis
             var hours = segments.Where(segment => segment.Speed > 0).Sum(segment => segment.Length / segment.Speed) +
                 signals.Sum(signal => signal.Delay) / 3600;
             var betaSpeed = hours > 0 ? distance / hours : 0;
-            return new(Grade(betaSpeed, UrbanLevels), Speed: betaSpeed, TravelTime: hours * 3600, Signals: signals);
+            return new(Grade(betaSpeed, UrbanLevels, betaComparison: true), Speed: betaSpeed, TravelTime: hours * 3600, Signals: signals);
         }
         var runningTime = AnalysisMath.CompensatedSum(segments.Where(segment => segment.Length > 0),
             segment => 3600 * segment.Length / segment.Speed);
         var seconds = runningTime + AnalysisMath.CompensatedSum(signals, signal => signal.Delay);
         var scaledDistance = distance * 3600;
         var speed = scaledDistance / seconds;
-        // Table 14-25 uses strict speed thresholds. Compare the equivalent times and allow one
-        // floating-point step for the sum of segment times at an exact boundary.
-        var gradeIndex = Array.FindIndex(UrbanLevels, boundary => seconds < Math.BitDecrement(scaledDistance / boundary));
-        return new("ABCDEF"[gradeIndex < 0 ? 5 : gradeIndex].ToString(), Speed: speed, TravelTime: seconds, Signals: signals);
+        // Table 14-25 uses strict speed thresholds.
+        var gradeIndex = ResultNumber.Band(speed, UrbanLevels, ResultMeasure.HigherExclusive);
+        return new("ABCDEF"[gradeIndex].ToString(), Speed: speed, TravelTime: seconds, Signals: signals);
     }
 
     private static BicycleResult Basic(BicycleInput input, bool betaComparison)
@@ -160,7 +159,7 @@ public static class BicycleAnalysis
         var usesDefaultRatio = demand <= 0 || free <= 0;
         var ratio = usesDefaultRatio ? 1 : speed / free;
         var averageSpeed = demand > 0 ? speed / demand : 0;
-        return new(Grade(ratio, BasicLevels), averageSpeed, ratio, width, Passing: [.. forward, .. reverse])
+        return new(Grade(ratio, BasicLevels, betaComparison: betaComparison), averageSpeed, ratio, width, Passing: [.. forward, .. reverse])
             { UsesDefaultSpeedRatio = usesDefaultRatio };
     }
 
@@ -359,12 +358,13 @@ public static class BicycleAnalysis
                 // At saturation equation 14-26 reduces to half of the cycle's effective red time.
                 delay = saturation == 1 ? .5 * (cycle - green) : .5 * cycle * redRatio * redRatio / denominator;
         }
-        return new(green, demand, capacity, delay, Grade(delay, SignalLevels, true))
+        return new(green, demand, capacity, delay, Grade(delay, SignalLevels, true, betaComparison))
             { AdjustedInput = signal == original ? null : signal, SaturationFactor = factor };
     }
 
-    private static string Grade(double value, double[] levels, bool lowerIsBetter = false)
+    private static string Grade(double value, double[] levels, bool lowerIsBetter = false, bool betaComparison = false)
     {
+        if (!betaComparison) value = ResultNumber.Judgment(value);
         var index = Array.FindIndex(levels, boundary => lowerIsBetter ? value < boundary : value > boundary);
         return "ABCDEF"[index < 0 ? 5 : index].ToString();
     }

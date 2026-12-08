@@ -150,14 +150,19 @@ internal static class UnsignalizedBetaChecks
                 Check(exported.Hours == input.Hours && exported.Approaches.SequenceEqual(input.Approaches),
                     sample.Key + " 분석시간과 이동류별 교통량의 자체·KHCS 교환");
                 var manual = UnsignalizedAnalysis.Calculate(exported);
-                Check(manual.Grade == expected, sample.Key + " 편람 경계 등급");
                 if (key[0] == "stop")
-                    Check(manual.WorstDelay is { } delay && Math.Abs(delay - delayLimits[level]) < 1e-7 &&
-                        manual.LaneGroups.Single().Grade == expected &&
-                        manual.Movements.Single(movement => movement.Demand.Observed > 0).Grade == expected,
+                {
+                    var delay = manual.WorstDelay!.Value;
+                    var normalizedExpected = ((char)('A' + level + (decimal.Round((decimal)delay, 9) > delayLimits[level] ? 1 : 0))).ToString();
+                    Check(Math.Abs(delay - delayLimits[level]) < 1e-7 && manual.Grade == normalizedExpected &&
+                        manual.LaneGroups.Single().Grade == normalizedExpected &&
+                        manual.Movements.Single(movement => movement.Demand.Observed > 0).Grade == normalizedExpected,
                         sample.Key + " 편람 표 10-2 차로군·이동류");
+                    if (normalizedExpected != expected)
+                        Console.WriteLine(FormattableString.Invariant($"판정값 정리 · 비신호교차로 {sample.Key} · {delay:R} · {expected} → {normalizedExpected}"));
+                }
                 else
-                    Check(manual.Adjusted == volumeSteps[level % 3] * (level + 1) +
+                    Check(manual.Grade == expected && manual.Adjusted == volumeSteps[level % 3] * (level + 1) +
                         (upper ? .2 : key[2] == "below" ? -.2 : 0) &&
                         manual.ConflictGrade == ((char)('A' + level)).ToString(),
                         sample.Key + " 편람 표 10-4 보정교통량 우선 판정");

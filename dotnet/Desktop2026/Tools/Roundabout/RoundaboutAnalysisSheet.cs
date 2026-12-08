@@ -28,7 +28,7 @@ internal static class RoundaboutAnalysisSheet
         var name = input.Name;
         var timestamp = analyzedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         var subtitle = $"한국도로용량편람 2026 · {Program.ProductName}   ·   {name}   ·   분석 일시 {timestamp}";
-        var summary = $"회전교차로 평균제어지체 {result.Delay.ToString("0.00", CultureInfo.InvariantCulture)} 초/대   ·   서비스수준 (LOS) {RoundaboutAnalysis.LosText(result)}";
+        var summary = $"회전교차로 평균제어지체 {ResultNumber.Format(result.Delay, 2, ResultMeasure.LowerInclusive, grouped: false)} 초/대   ·   서비스수준 (LOS) {RoundaboutAnalysis.LosText(result)}";
 
         List<IReadOnlyList<SheetCell>> rows = [[new(title)], [new(subtitle)], []];
         var pageStarts = new List<int>();
@@ -51,19 +51,22 @@ internal static class RoundaboutAnalysisSheet
             notes.Add(rows.Count + 1);
             rows.Add([new(label) { FitText = true }]);
         }
-        SheetCell[] Across(Func<int, object?> value, string format = "0") =>
-            indices.Select(i => new SheetCell(value(i), Format: format)).ToArray();
-        void Row(string label, Func<int, object?> value, string format = "0") =>
-            rows.Add([new(label, 2), .. Across(value, format)]);
-        void Field(string label, object? value, string format = "0") =>
-            rows.Add([new(label, 2), new(value, count, Format: format)]);
+        SheetCell Cell(object? value, string format, ResultMeasure? measure) =>
+            measure is { } rule ? new SheetCell(value, Format: format).AsResult(rule) : new SheetCell(value, Format: format);
+        SheetCell[] Across(Func<int, object?> value, string format = "0", ResultMeasure? measure = null) =>
+            indices.Select(i => Cell(value(i), format, measure)).ToArray();
+        void Row(string label, Func<int, object?> value, string format = "0", ResultMeasure? measure = null) =>
+            rows.Add([new(label, 2), .. Across(value, format, measure)]);
+        void Field(string label, object? value, string format = "0", ResultMeasure? measure = null) =>
+            rows.Add([new(label, 2), Cell(value, format, measure) with { ColumnSpan = count }]);
         void Numbers() => rows.Add([new("접근로 번호", 2, Header: true), .. indices.Select(i => new SheetCell(i + 1, Header: true))]);
-        void Group(string label, params (string Sub, Func<int, object?> Value, string Format)[] group)
+        void Group(string label, params (string Sub, Func<int, object?> Value, string Format)[] group) => GroupResults(label, null, group);
+        void GroupResults(string label, ResultMeasure? measure, (string Sub, Func<int, object?> Value, string Format)[] group)
         {
             for (var row = 0; row < group.Length; row++)
             {
                 var (sub, value, format) = group[row];
-                var values = Across(value, format);
+                var values = Across(value, format, measure);
                 if (row == 0) rows.Add([new(label, RowSpan: group.Length), new(sub), .. values]);
                 else rows.Add([new(sub), .. values]);
             }
@@ -112,10 +115,10 @@ internal static class RoundaboutAnalysisSheet
             Func<RoundaboutLaneResult, object?> value, string format) => twoLanes
                 ? [(label + " L", i => Entry(i, 0, value), format), (label + " R", i => Entry(i, 1, value), format)]
                 : [(label, i => Entry(i, 0, value), format)];
-        void Entries(string label, Func<RoundaboutLaneResult, object?> value, string format = "0")
+        void Entries(string label, Func<RoundaboutLaneResult, object?> value, string format = "0", ResultMeasure? measure = null)
         {
-            if (twoLanes) Group(label, EntryRows("", value, format));
-            else Row(label, i => Entry(i, 0, value), format);
+            if (twoLanes) GroupResults(label, measure, EntryRows("", value, format));
+            else Row(label, i => Entry(i, 0, value), format, measure);
         }
         double LaneFactor(RoundaboutLaneResult lane) => lane.Demand > 0 ? lane.Vehicles / lane.Demand : 1;
 
@@ -176,26 +179,26 @@ internal static class RoundaboutAnalysisSheet
         Gap();
         Section("7. 진입용량 및 우회용량 산정");
         Numbers();
-        Group("초기 용량\n(승용차/시)", [.. EntryRows("진입용량", lane => lane.InitialCapacity, "0"),
+        GroupResults("초기 용량\n(승용차/시)", ResultMeasure.Supply, [.. EntryRows("진입용량", lane => lane.InitialCapacity, "0"),
             ("우회용량", i => Bypass(i, lane => lane.InitialCapacity), "0")]);
-        Group("반복수렴을 통한\n최종 용량(승용차/시)", [.. EntryRows("진입용량", lane => lane.Capacity, "0"),
+        GroupResults("반복수렴을 통한\n최종 용량(승용차/시)", ResultMeasure.Supply, [.. EntryRows("진입용량", lane => lane.Capacity, "0"),
             ("우회용량", i => Bypass(i, lane => lane.Capacity), "0")]);
         Gap();
         Section("8. 교통류율 대 용량비");
         Numbers();
         Group("진입교통류율 및\n우회교통류율(대/시)", [.. EntryRows("진입교통류율", lane => lane.Vehicles, "0"),
             ("우회교통류율", i => Bypass(i, lane => lane.Vehicles), "0")]);
-        Group("최종 진입용량 및\n우회용량(대/시)", [.. EntryRows("진입용량", lane => lane.CapacityVehicles, "0"),
+        GroupResults("최종 진입용량 및\n우회용량(대/시)", ResultMeasure.Supply, [.. EntryRows("진입용량", lane => lane.CapacityVehicles, "0"),
             ("우회용량", i => Bypass(i, lane => lane.CapacityVehicles), "0")]);
-        Entries("진입교통류율 대 진입용량비, 〈식 11-34〉 참조", lane => lane.Saturation, "0.00");
-        Row("우회교통류율 대 우회용량비, 〈식 11-35〉 참조", i => Bypass(i, lane => lane.Saturation), "0.00");
+        Entries("진입교통류율 대 진입용량비, 〈식 11-34〉 참조", lane => lane.Saturation, "0.00", ResultMeasure.LowerInclusive);
+        Row("우회교통류율 대 우회용량비, 〈식 11-35〉 참조", i => Bypass(i, lane => lane.Saturation), "0.00", ResultMeasure.LowerInclusive);
         Gap();
         if (twoLanes) NextPage();
         Section("9. 평균제어지체 산정");
         Numbers();
-        Group("평균제어지체(초/대),\n〈식 11-41〉 참조", [.. EntryRows("진입로", lane => lane.Delay, "0.0"),
+        GroupResults("평균제어지체(초/대),\n〈식 11-41〉 참조", ResultMeasure.LowerInclusive, [.. EntryRows("진입로", lane => lane.Delay, "0.0"),
             ("우회로", i => Bypass(i, lane => lane.Delay), "0.00"), ("접근로", i => Approach(i, road => road.Delay), "0.0")]);
-        Field($"교차로 전체 평균제어지체, 〈식 11-{(twoLanes ? 50 : 45)}〉 참조", result.Delay, "0.00");
+        Field($"교차로 전체 평균제어지체, 〈식 11-{(twoLanes ? 50 : 45)}〉 참조", result.Delay, "0.00", ResultMeasure.LowerInclusive);
         Gap();
         if (!twoLanes) NextPage();
         Section("10. 서비스수준");

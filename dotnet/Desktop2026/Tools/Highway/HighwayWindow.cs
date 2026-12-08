@@ -334,7 +334,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             metrics.Controls.Add(AnalysisPresentation.Cards(summary[3..]));
         AnalysisPresentation.Set(this, calculated.Design is null ? calculated.Grade : null,
             "2026 도로용량편람",
-            calculated.Design is null ? [.. summary, ("교통량 대 용량비 (v/c)", Factor(calculated.VolumeCapacityRatio))] : summary);
+            calculated.Design is null ? [.. summary, ("교통량 대 용량비 (v/c)", ResultNumber.Format(calculated.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive, grouped: false))] : summary);
 
         detail.Rows.Clear();
         foreach (var row in ResultRows(calculated)) detail.Rows.Add(row.Label, row.Value, row.Unit);
@@ -364,7 +364,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (result.Design is { } design)
         {
             yield return ("중방향 설계시간 교통량", Display(design.Ddhv), "대/시");
-            yield return ("차로당 서비스교통량", Display(design.ServiceFlowPerLane), "대/시");
+            yield return ("차로당 서비스교통량", ResultNumber.Format(design.ServiceFlowPerLane, 1, ResultMeasure.Supply), "대/시");
             yield return ("목표 서비스수준", result.Input.TargetLevel.ToString(), "");
             yield return ("필요 편도 차로 수", design.RequiredLanes.ToString("N0", CultureInfo.CurrentCulture), "차로");
         }
@@ -380,14 +380,14 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             };
             yield return ("확장 기준 도달", timing, "");
             yield return ($"LOS {result.Input.ExpansionLevel} 서비스교통량", Display(planning.ExpansionServiceFlow), "대/시");
-            yield return ("용량", Display(result.Capacity), "대/시");
+            yield return ("용량", ResultNumber.Format(result.Capacity, 1, ResultMeasure.Supply), "대/시");
         }
         else
         {
             yield return ("첨두시간 교통량", Display((double)result.Input.Volume), "대/시");
             yield return ("밀도", Density(result.EstimatedDensity), "승용차/km/차로");
             yield return ("서비스수준", result.Grade, "");
-            yield return ("용량", Display(result.Capacity), "대/시");
+            yield return ("용량", ResultNumber.Format(result.Capacity, 1, ResultMeasure.Supply), "대/시");
         }
     }
 
@@ -395,10 +395,10 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         if (result.Planning is not { } planning) yield break;
         yield return ["현재", Display((double)result.Input.Volume), Density(result.EstimatedDensity),
-            result.Grade, Factor(result.VolumeCapacityRatio)];
+            result.Grade, ResultNumber.Format(result.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive, grouped: false)];
         var future = planning.Future;
         yield return [$"{result.Input.ForecastYears}년 후", Display(future.Volume), Density(future.EstimatedDensity),
-            future.Grade, Factor(future.VolumeCapacityRatio)];
+            future.Grade, ResultNumber.Format(future.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive, grouped: false)];
     }
 
     private static IEnumerable<(string Label, string Value, string Unit)> ResultRows(HighwayResult value)
@@ -422,7 +422,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                     yield return ("확장 기준 도달 기간 (상세)", Factor(yearsToExpansion), "년 · 식 2-7");
             }
             else
-                yield return ("교통량 대 용량비 (V/c)", Factor(value.VolumeCapacityRatio), "표 2-7");
+                yield return ("교통량 대 용량비 (V/c)", ResultNumber.Format(value.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive, grouped: false), "표 2-7");
         }
         yield return ("차로당 기본 용량", Display(value.BaseCapacity), value.Input.UsesWorkZone ? "승용차/시/차로 · 표 2-13" : "승용차/시/차로 · 표 2-7");
         yield return ("차로폭·측방여유폭 보정", Factor(value.WidthFactor), "표 2-1");
@@ -520,7 +520,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         status.Text = message;
     }
 
-    private static string Density(double? density) => density is { } estimated ? Display(estimated) : "28.0 초과";
+    private static string Density(double? density) => density is { } estimated ? ResultNumber.Format(estimated, 1, ResultMeasure.LowerInclusive) : "28.0 초과";
     private static string Display(double value) => (Math.Floor(Math.Round(value * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture);
     private static string Factor(double value) => value.ToString("0.000", CultureInfo.CurrentCulture);
     private static TableLayoutPanel Stack() => new() { ColumnCount = 1, Dock = DockStyle.Top, AutoSize = true };

@@ -374,7 +374,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             independentResults.Rows.Clear();
             foreach (var row in independent)
                 independentResults.Rows.Add($"{row.Number} · {row.Name}", row.Result?.Volume.ToString("#,0.#") ?? "—",
-                    Show(row.Result?.Delay), row.Result?.Los ?? "—", Show(row.Result?.Cycle), row.Issue ?? "분석 완료");
+                    ResultNumber.Format(row.Result?.Delay, 1, ResultMeasure.LowerInclusive), row.Result?.Los ?? "—", Show(row.Result?.Cycle), row.Issue ?? "분석 완료");
             tabs.SelectedTab = resultPage;
             resultTabs.SelectedTab = independentResultPage;
             status.Text = independent.All(row => row.Result is not null) ? "두 교차로 독립 분석 완료" : "개별 교차로의 분석 상태를 확인하세요.";
@@ -384,20 +384,20 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var result = DiamondAnalysis.Calculate(input);
         independentResults.Rows.Clear();
         const string basis = "2026 도로용량편람";
-        resultSummary.Text = $"최대 포화도 {result.MaximumSaturation:N2}";
+        resultSummary.Text = $"최대 포화도 {ResultNumber.Format(result.MaximumSaturation, 2, ResultMeasure.LowerInclusive)}";
         resultReport = HighwayReports.Diamond(input, result);
         resultView.Present(resultReport.Explain(), ("기종점 보정교통량 (대/시)", Show(result.Demand)),
-            ("평균제어지체 (초/대)", Show(result.Delay)), ("서비스수준", result.Los ?? "—"));
-        AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", Show(result.Demand)), ("평균제어지체 (초/대)", Show(result.Delay)),
+            ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)), ("서비스수준", result.Los ?? "—"));
+        AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", Show(result.Demand)), ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
             ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N2")));
         output.Rows.Clear();
         foreach (var row in result.Groups)
             output.Rows.Add($"{DiamondAnalysis.LegName(row.Group.Leg)}-{row.Group.Code}", Show(row.Group.Demand),
                 Show(row.Group.SaturationFlow), Show(row.GreenLoss), Show(row.EffectiveGreen), Show(row.Capacity),
-                row.Saturation.ToString("N2"), Show(row.UniformDelay), Show(row.IncrementalDelay), Show(row.QueueDelay), Show(row.Delay));
+                ResultNumber.Format(row.Saturation, 2, ResultMeasure.LowerInclusive), Show(row.UniformDelay), Show(row.IncrementalDelay), Show(row.QueueDelay), ResultNumber.Format(row.Delay, 1, ResultMeasure.LowerInclusive));
         routes.Rows.Clear();
         foreach (var route in result.Routes)
-            routes.Rows.Add(route.Code, Show(route.Demand), Show(route.Delay), route.Los ?? "—",
+            routes.Rows.Add(route.Code, Show(route.Demand), ResultNumber.Format(route.Delay, 1, ResultMeasure.LowerInclusive), route.Los ?? "—",
                 string.Join(" → ", route.Path.Select(group => $"{DiamondAnalysis.LegName(group.Leg)}-{group.Code}")));
         tabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;

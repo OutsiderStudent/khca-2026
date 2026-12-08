@@ -307,7 +307,7 @@ internal sealed partial class SignalWindow
                 (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
                     .Where(item => item.Result is not null).Select(item => (item.File,
                         item.Input?.Name is { Length: > 0 } title ? title : Path.GetFileNameWithoutExtension(item.File), item.Result!.Los,
-                        new[] { ("교통량 (대/시)", Volume(item.Result.Volume)), ("평균접근지체 (초/대)", Display(item.Result.Delay)) })));
+                        new[] { ("교통량 (대/시)", Volume(item.Result.Volume)), ("평균접근지체 (초/대)", ResultNumber.Format(item.Result.Delay, 1, ResultMeasure.LowerInclusive)) })));
                 var message = $"{items.Count}개 파일을 분석했습니다.\n결과: {output}" +
                     (failed.Length > 0 ? $"\n\n분석하지 못한 파일 {failed.Length}개:\n" + string.Join("\n", failed.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
                 SetStatus($"일괄 분석 완료 · {items.Count - failed.Length}/{items.Count}");
