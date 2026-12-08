@@ -6,11 +6,19 @@ internal static partial class VerificationRunner
     private static void RunArterialHandbookChecks(string[] args)
     {
         ArterialChecks.Run(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Arterial"));
+        // Chapter 12, Examples 1–3. Verify the steps that feed the published travel time.
+        double[] running = [172.8, 172.8, 163.8];
+        double[] delays = [222.4, 222, 137];
+        double[] travel = [395.2, 394.8, 300.8];
         for (var i = 1; i <= 3; i++)
         {
             var arterialInput = ArterialExamples.Load(i);
             var arterial = ArterialAnalysis.Calculate(arterialInput);
-            var expectedTime = new[] { 395.2, 394.8, 300.8 }[i - 1];
+            var expectedTime = travel[i - 1];
+            Near(arterial.RunningTime, running[i - 1], 1e-9, "제12장 편람 예제 순행시간");
+            Near(arterial.Delay, delays[i - 1], 1e-9, "제12장 편람 예제 총지체");
+            Check(i == 1 ? arterial.SurveySampleCount == 10 :
+                arterial.AppliedSegmentDelays?.Count(delay => delay is > 0) == (i == 2 ? 5 : 4), "제12장 조사 표본 및 지체 적용 지점");
             Near(arterial.Length, 2200, 1e-9, "제12장 예제 길이");
             Near(arterial.TravelTime, expectedTime, 1e-9, "제12장 편람 예제 평균통행시간");
             Near(arterial.Speed, 7920 / expectedTime, 1e-9, "제12장 편람 예제 평균통행속도");

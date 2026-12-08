@@ -14,7 +14,7 @@
 
 검증 전 11개 도구의 도구별 검증과 [공통 기반 다음 단계](SHARED-FOUNDATION.md)가 남았습니다.
 
-[기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md)에서 기타 도구의 KHCS 1.1 편람 예제 13세트를 대조했습니다. 일반도로·고속도로 대조와 [결정 목록](DECISIONS-PENDING.md)을 이어갑니다.
+[기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md)에서 기타·일반도로의 KHCS 1.1 편람 예제 27세트를 대조했습니다. 고속도로 대조와 [결정 목록](DECISIONS-PENDING.md)을 이어갑니다.
 
 ## 남은 확인
 
