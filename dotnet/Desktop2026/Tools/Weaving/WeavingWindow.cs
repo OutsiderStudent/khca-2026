@@ -34,7 +34,6 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly NumericUpDown weavingSpeed = Num(0, 150), nonweavingSpeed = Num(0, 150);
     private readonly Label geometry = new() { AutoSize = true, Padding = new Padding(8, 0, 0, 5) };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top };
     private readonly DataGridView trials = AnalysisResultTable.StackedGrid(hoverOnly: true), detail = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly Label notice = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(5) };
     private readonly ToolStripStatusLabel status = new();
@@ -160,7 +159,6 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var label in new[] { "산정 항목", "값", "단위·근거" })
             detail.Columns.Add($"c{detail.Columns.Count}", label);
         detail.Columns[0].FillWeight = 145;
-        content.Controls.Add(cards);
         content.Controls.Add(notice);
         content.Controls.Add(trials);
         content.Controls.Add(detail);
@@ -206,9 +204,9 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         if (IsRamp && !string.IsNullOrWhiteSpace(observedSpeed.Text) &&
             (ReadRampSpeed() is null or < 0 or > 150))
-            throw new InvalidDataException("공간평균속도는 0~150km/h 또는 공란으로 입력하세요.");
+            throw new FacilityInputError("공간평균속도는 0~150 km/h 또는 공란으로 입력하세요.", observedSpeed);
         if (!IsRamp && !string.IsNullOrWhiteSpace(mainKhcsSpeed.Text) && !TryReadMainKhcsSpeed(out _))
-            throw new InvalidDataException("KHCS 단일 속도는 0 이상의 숫자 또는 공란으로 입력하세요.");
+            throw new FacilityInputError("KHCS 단일 속도는 0 이상의 숫자 또는 공란으로 입력하세요.", mainKhcsSpeed);
         return ReadInput();
     }
 
@@ -301,19 +299,18 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         result = null;
         export.Enabled = trials.Visible = detail.Visible = notice.Visible = false;
-        if (cards.Controls.Count == 0)
-            cards.Controls.Add(new Label { AutoSize = true, Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다." });
     }
 
     private void ClearCards()
     {
         AnalysisPresentation.Clear(this);
         resultView.Clear();
-        foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
     }
 
     private void Run() => Guard(() =>
     {
+        if (light.Value + middle.Value + heavy.Value > 100)
+            throw new FacilityInputError("중차량 구성비의 합은 100% 이하여야 합니다.", new[] { light, middle, heavy }.FirstOrDefault(field => field.ContainsFocus) ?? light);
         if (observed.Checked && !IsRamp && !IsDesign && weavingSpeed.Value == 0 && nonweavingSpeed.Value == 0)
             throw new InvalidDataException("교통량이 있는 엇갈림·비엇갈림 교통류의 관측속도를 입력하세요.");
         var input = ReadValidatedInput();
@@ -321,13 +318,9 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             input.IsRampRamp && !input.HasManualRampGeometry
             ? WeavingAnalysis.CalculateRampBeta(input) : WeavingAnalysis.Calculate(input);
         result = calculated;
-        ClearCards();
         var figures = Summary(calculated)
             .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
         resultView.Present(HighwayReports.Explain(calculated), figures);
-        foreach (var (label, value) in figures.Skip(3))
-            cards.Controls.Add(new GroupBox { Text = label, Width = 190, Height = 59,
-                Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter } } });
         AnalysisPresentation.Publish(this, "2026 도로용량편람",
             Summary(calculated).Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray());
         trials.Rows.Clear();

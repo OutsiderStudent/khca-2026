@@ -39,7 +39,6 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly NumericUpDown[] gradeLengths = [Num(0, 100000), Num(0, 100000), Num(0, 100000)];
     private readonly Label trafficHeading = new() { AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
     private readonly DataGridView capacities = AnalysisResultTable.StackedGrid(hoverOnly: true), calculations = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
@@ -230,7 +229,6 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
             calculations.Columns.Add($"c{calculations.Columns.Count}", label);
         capacities.Columns[0].FillWeight = 125;
         calculations.Columns[0].FillWeight = 140;
-        content.Controls.Add(cards);
         content.Controls.Add(openProcedure);
         content.Controls.Add(capacities);
         content.Controls.Add(calculations);
@@ -396,29 +394,24 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         }
         result = null;
         export.Enabled = capacities.Visible = calculations.Visible = openProcedure.Visible = false;
-        if (cards.Controls.Count == 0)
-            cards.Controls.Add(new Label { AutoSize = true, Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다." });
     }
 
     private void ClearCards()
     {
         AnalysisPresentation.Clear(this);
         resultView.Clear();
-        foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
     }
 
     private void Run() => Guard(() =>
     {
+        if (phf.Value <= 0)
+            throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
         var input = ReadInput();
         var calculated = ConnectorAnalysis.Calculate(input);
         result = calculated;
-        ClearCards();
         var figures = Summary(calculated)
             .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
         resultView.Present(HighwayReports.Explain(calculated), figures);
-        foreach (var (label, value) in figures.Skip(3))
-            cards.Controls.Add(new GroupBox { Text = label, Width = 190, Height = 59,
-                Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter } } });
         AnalysisPresentation.Publish(this, "2026 도로용량편람",
             Summary(calculated).Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray());
         capacities.Rows.Clear();

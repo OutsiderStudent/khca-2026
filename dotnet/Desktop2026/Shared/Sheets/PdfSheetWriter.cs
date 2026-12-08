@@ -11,7 +11,7 @@ internal static class PdfSheetWriter
         sheet = sheet.ForPrint();
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
-        var document = new SheetPdfDocument();
+        var document = new SheetPdfDocument(fonts.PageWidth, fonts.PageHeight);
         for (var i = 0; i < pages.Count; i++)
             Draw(sheet, pages[i], i + 1, pages.Count, fonts, document.AddPage());
         var temporary = path + ".tmp";
@@ -41,7 +41,7 @@ internal static class PdfSheetWriter
 
     private static Bitmap Draw(AnalysisSheet sheet, SheetPages.Page page, int number, int count, SheetFonts fonts, float dpi)
     {
-        var bitmap = new Bitmap((int)Math.Round(SheetPages.PageWidth * dpi / 72), (int)Math.Round(SheetPages.PageHeight * dpi / 72));
+        var bitmap = new Bitmap((int)Math.Round(fonts.PageWidth * dpi / 72), (int)Math.Round(fonts.PageHeight * dpi / 72));
         bitmap.SetResolution(dpi, dpi);
         using var g = Graphics.FromImage(bitmap);
         g.Clear(Color.White);
@@ -53,10 +53,10 @@ internal static class PdfSheetWriter
     private static void Draw(AnalysisSheet sheet, SheetPages.Page page, int number, int count, SheetFonts fonts, SheetCanvas canvas)
     {
         foreach (var item in page.Items) item.Draw(canvas, fonts);
-        var y = SheetPages.PageHeight - SheetPages.Bottom + (sheet.SignalReport ? -2 : 14);
+        var y = fonts.PageHeight - SheetPages.Bottom + (sheet.SignalReport ? -2 : 14);
         var caption = sheet.SignalReport ? $"{sheet.Title}   ·   한국도로용량편람 2026 · {Program.ProductName}"
             : $"{sheet.Title} · {Program.ProductName}";
-        var width = SheetPages.PageWidth - 2 * fonts.SideMargin;
+        var width = fonts.PageWidth - 2 * fonts.SideMargin;
         var pagination = sheet.SignalReport ? $"분석 일시 {sheet.Timestamp}     {number} / {count}" : $"{number} / {count}";
         var pageLabelWidth = sheet.SignalReport ? width / 3 : width / 5;
         var box = new RectangleF(fonts.SideMargin, y, width - pageLabelWidth - 10, 22);
@@ -113,6 +113,9 @@ internal sealed class SheetFonts : IDisposable
     {
         SignalReport = sheet.SignalReport;
         GroupNumbers = sheet.GroupNumbers;
+        var portrait = GroupNumbers && !sheet.FacilityLandscape;
+        PageWidth = portrait ? SheetPages.PageHeight : SheetPages.PageWidth;
+        PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
         CompactTables = sheet.CompactPdfTables;
         var family = Program.UiFontFamily ?? FontFamily.GenericSansSerif;
         Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
@@ -124,14 +127,16 @@ internal sealed class SheetFonts : IDisposable
         Title = Face(14, 10.5f, FontStyle.Bold);
         Band = Face(9, 9.5f, FontStyle.Bold);
         Section = Face(8, 9, FontStyle.Bold);
-        Body = Face(7, 9, FontStyle.Regular);
-        Bold = Face(7, 9, FontStyle.Bold);
+        Body = Face(GroupNumbers ? 8 : 7, 9, FontStyle.Regular);
+        Bold = Face(GroupNumbers ? 8 : 7, 9, FontStyle.Bold);
         Small = Face(6.5f, 7 / Scale, FontStyle.Regular);
         Result = Face(10, 10.5f, FontStyle.Bold);
     }
 
     internal bool SignalReport { get; }
     internal bool GroupNumbers { get; }
+    internal float PageWidth { get; }
+    internal float PageHeight { get; }
     private bool CompactTables { get; }
     internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : 15;
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
@@ -183,7 +188,7 @@ internal static class SheetPages
         using var g = Graphics.FromImage(probe);
         Prepare(g);
         var margin = fonts.SideMargin;
-        var width = PageWidth - 2 * margin;
+        var width = fonts.PageWidth - 2 * margin;
         var unit = width / (LabelUnits + DataUnits * (sheet.Columns - 1));
         var specifiedWidth = sheet.Worksheet is null ? 0 : Enumerable.Range(1, sheet.Columns).Sum(sheet.ColumnWidth);
         var columnX = new float[sheet.Columns + 1];
@@ -195,7 +200,7 @@ internal static class SheetPages
         var pages = new List<Page> { new([]) };
         var top = fonts.SignalReport ? 36.85f : Top;
         var y = top;
-        var limit = PageHeight - (fonts.SignalReport ? 57 : Bottom);
+        var limit = fonts.PageHeight - (fonts.SignalReport ? 57 : Bottom);
 
         void NewPage() { pages.Add(new([])); y = top; }
         void Add(Item item) { pages[^1].Items.Add(item); y += item.Height; }
@@ -203,6 +208,12 @@ internal static class SheetPages
 
         float[] TablePositions(SheetTable table)
         {
+            if (fonts.GroupNumbers)
+            {
+                var fieldWidth = table.Columns > 1 ? Math.Min(145, width * .36f) : width;
+                return Enumerable.Range(0, table.Columns + 1).Select(column => margin + (column == 0 ? 0
+                    : fieldWidth + (width - fieldWidth) * (column - 1) / Math.Max(1, table.Columns - 1))).ToArray();
+            }
             if (!fonts.SignalReport) return columnX;
             var label = 115 * fonts.Scale;
             return Enumerable.Range(0, table.Columns + 1).Select(column => fonts.TableLeft + (column == 0 ? 0

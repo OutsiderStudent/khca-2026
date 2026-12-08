@@ -291,6 +291,7 @@ internal static class AppMessage
         {
             report?.Invoke(error.Message);
             Show(owner, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (error is FacilityInputError input) input.FocusField();
             return false;
         }
     }

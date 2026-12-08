@@ -40,7 +40,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
-    private readonly Panel metrics = new() { AutoSize = true, Dock = DockStyle.Top };
     private readonly DataGridView detail = AnalysisResultTable.StackedGrid(hoverOnly: true), forecast = AnalysisResultTable.StackedGrid(hoverOnly: true);
 
     private readonly HighwayPlan plan, designPlan;
@@ -115,7 +114,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         forecast.Columns.Add("ratio", "교통량 대 용량비");
         forecast.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
         forecast.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-        column.Controls.Add(metrics);
         column.Controls.Add(forecast);
         column.Controls.Add(detail);
         designPlan = new HighwayPlan(ReadInput, () => result?.Design?.RequiredLanes)
@@ -293,7 +291,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         if (result is not null)
         {
-            foreach (Control card in metrics.Controls.Cast<Control>().ToArray()) card.Dispose();
             detail.Rows.Clear();
             forecast.Rows.Clear();
         }
@@ -302,22 +299,18 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         AnalysisPresentation.Set(this, null, null);
         detail.Visible = forecast.Visible = designPlan.Visible = false;
         export.Enabled = false;
-        if (metrics.Controls.Count == 0)
-            metrics.Controls.Add(new Label { Dock = DockStyle.Top, AutoSize = true, Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다." });
     }
 
     private void Run() => Guard(() =>
     {
+        if (phf.Value <= 0)
+            throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
         var input = ReadInput();
         var calculated = HighwayAnalysis.Calculate(input);
-        foreach (Control card in metrics.Controls.Cast<Control>().ToArray()) card.Dispose();
         result = calculated;
         var summary = Summary(calculated).Select(metric =>
             (metric.Unit.Length == 0 ? metric.Label : $"{metric.Label} ({metric.Unit})", metric.Value)).ToArray();
-        var cards = calculated.Design is not null ? summary.Where((_, index) => index != 1).ToArray() : summary;
-        resultView.Present(HighwayReports.Basic(calculated).Explain(), cards);
-        if (calculated.Design is null && summary.Length > 3)
-            metrics.Controls.Add(AnalysisPresentation.Cards(summary[3..]));
+        resultView.Present(HighwayReports.Basic(calculated).Explain(), summary);
         AnalysisPresentation.Set(this, calculated.Design is null ? calculated.Grade : null,
             "2026 도로용량편람",
             calculated.Design is null ? [.. summary, ("교통량 대 용량비 (v/c)", ResultNumber.Format(calculated.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive))] : summary);

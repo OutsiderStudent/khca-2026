@@ -22,7 +22,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly DataGridView route = Grid("항목", "입력값");
     private readonly DataGridView capacity = Grid("항목", "입력값");
     private readonly DataGridView stops = Grid("정류장명", "승차 인원", "하차 인원");
-    private readonly DataGridView summary = AnalysisResultTable.Grid(["분석 항목", "결과", "단위", "서비스수준"], [], hoverOnly: true);
+    private readonly DataGridView summary = AnalysisResultTable.Grid(["산정 항목", "값", "단위·근거", "서비스수준"], [], hoverOnly: true);
     private readonly DataGridView stopResults = AnalysisResultTable.Grid(["번호", "정류장명", "승차", "하차", "탑승 인원", "정차 (초)", "점유면적 (㎡/인)", "서비스수준"], [], hoverOnly: true);
     private readonly Dictionary<string, DataGridViewCell> values = new();
     private readonly FacilityResultView resultView;
@@ -243,7 +243,12 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 double.IsFinite(n)) return n;
             throw new InvalidDataException($"{label} 값을 확인하세요.");
         }
-        double Get(string key) => Number(Value(key), Text(values[key].OwningRow.Cells[0].Value));
+        double Get(string key)
+        {
+            var cell = values[key];
+            try { return Number(Value(key), Text(cell.OwningRow.Cells[0].Value)); }
+            catch (InvalidDataException error) { throw new FacilityInputError(error.Message, cell); }
+        }
         static int Integer(string text, string label) => text.Length == 0 ? 0 :
             int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var n) && n >= 0 ? n :
             throw new InvalidDataException($"{label}에 0 이상의 정수를 입력하세요.");
@@ -347,7 +352,9 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         report = OtherFacilityReports.Transit(input, result);
         resultView.Present(report.Explain(), ("탑승 인원 (인)", result.Load.Persons.ToString()),
             ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply)),
-            ("차내 서비스수준", result.Load.Los ?? "—"));
+            ("차내 서비스수준", result.Load.Los ?? "—"),
+            ("유효 배차간격 (분)", ResultNumber.Format(result.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)),
+            ("승객 용량 (인/시)", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply)));
         mainTabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);

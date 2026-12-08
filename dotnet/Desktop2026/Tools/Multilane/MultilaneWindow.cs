@@ -293,6 +293,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private void Run() => Guard(() =>
     {
+        if (phf.Value <= 0)
+            throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
         var input = ReadInput();
         var evaluated = MultilaneAnalysis.Calculate(input);
         result = evaluated;

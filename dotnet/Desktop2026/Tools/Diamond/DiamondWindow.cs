@@ -390,6 +390,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             return;
         }
         var input = ReadInput();
+        if (input.PeakHourFactor is < .25 or > 1)
+            throw new FacilityInputError("첨두시간계수(PHF)는 0.25~1이어야 합니다.", fields["phf"]);
         var result = DiamondAnalysis.Calculate(input);
         independentResults.Rows.Clear();
         const string basis = "2026 도로용량편람";

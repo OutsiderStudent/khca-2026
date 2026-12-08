@@ -160,6 +160,14 @@ internal static partial class UiSnapshot
                         if (!Modal<AppMessage.MessageDialog>(run.PerformClick,
                             dialog => Photo("error-dialog", $"입력 오류 안내 · {invalid.Label}", dialog), DialogResult.OK))
                             Note($"미실행 · 입력 오류 대화상자가 나타나지 않음 ({invalid.Label})");
+                        await Task.Delay(350);
+                        var hint = DesktopTheme.Descendants(active).OfType<Label>()
+                            .FirstOrDefault(label => label.Visible && label.AccessibleName == label.Text
+                                && label.ForeColor == Color.Firebrick);
+                        if (hint is not null)
+                            Photo("error-inline", $"오류 확인 후 입력 위치 · {hint.Text}");
+                        else
+                            log.AppendLine($"{key}/{mode}/{variant} · 해당 입력칸의 인라인 오류 안내 확인 안 됨");
                         invalid.Restore();
                     }
                     else Note("미실행 · 이 모드의 입력 오류 재현 경로 없음");

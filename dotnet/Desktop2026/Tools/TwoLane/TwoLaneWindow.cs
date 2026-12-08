@@ -299,6 +299,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void Run() => Guard(() =>
     {
+        if (small.Value + medium.Value + large.Value > 100)
+            throw new FacilityInputError("중차량 구성비의 합은 100% 이하여야 합니다.", new[] { small, medium, large }.FirstOrDefault(field => field.ContainsFocus) ?? small);
         var input = ReadInput();
         var result = TwoLaneAnalysis.Calculate(input);
         while (results.Controls.Count > 0) results.Controls[0].Dispose();
@@ -320,7 +322,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         report = GeneralRoadReports.TwoLane(input, result);
         resultView.Present(report.Explain(), plan
             ? [("첨두 설계교통량 (대/시)", summary[1]), ("소요 차로 (편도)", summary[3]), ("목표 서비스수준", summary[2])]
-            : [(summaryHeaders[0], summary[0]), (effectLabel, effectValue), ("서비스수준", summary[2])]);
+            : [(summaryHeaders[0], summary[0]), (effectLabel, effectValue.Replace(" km/h", "").Replace(" %", "")),
+                ("서비스수준", summary[2]), ("용량 (대/시/차로)", summary[3])]);
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summaryHeaders.Zip(summary).ToArray());
         var phfLabel = $"PHF {(result.Phf > 0 ? result.Phf.Value.ToString("F2") : "—")}";
         string[] metrics = plan

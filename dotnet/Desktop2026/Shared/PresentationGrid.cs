@@ -22,6 +22,11 @@ internal sealed class PresentationGrid : DataGridView
     {
         base.OnCellFormatting(e);
         if (!HoverOnly || e.CellStyle is not { } style) return;
+        if (e.Value is IConvertible)
+        {
+            var value = Convert.ToString(e.Value);
+            style.Alignment = double.TryParse(value, out _) ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.MiddleLeft;
+        }
         var normal = style.BackColor.IsEmpty ? DefaultCellStyle.BackColor : style.BackColor;
         if (DesktopTheme.CustomColors && e.RowIndex == hoveredRow && normal == DesktopTheme.Surface)
             style.BackColor = DesktopTheme.Hover;

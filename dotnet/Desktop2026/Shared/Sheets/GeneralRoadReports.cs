@@ -37,7 +37,7 @@ internal static class GeneralRoadReports
             ]);
             report.Step("전체 효과척도", value.Type == MultilaneType.TypeI ? "제2장 · 표 2-7" : "식 6-4~6-10",
                 value.Type == MultilaneType.TypeI ? "차로당 환산류율과 최대 통행속도" : "총연장 ÷ 소구간 통행시간 합계",
-                value.Density is double density ? $"{Measure(density, 1, ResultMeasure.LowerInclusive)}승용차/km/차로" : $"{Measure(value.Speed, 1, ResultMeasure.HigherInclusive)}km/h");
+                value.Density is double density ? $"{Measure(density, 1, ResultMeasure.LowerInclusive)} 승용차/km/차로" : $"{Measure(value.Speed, 1, ResultMeasure.HigherInclusive)} km/h");
         }
         report.Finish(value.Los is { } los ? $"서비스수준 {los}" :
             $"필요 편도 차로 {Value(value.Design?.LinkLanes, "0")} · 임계교차로 {Value(value.Design?.SignalLanes, "0")}",
@@ -68,9 +68,9 @@ internal static class GeneralRoadReports
             ("평균 오르막속도", value.UphillSpeed, "km/h", "0.0", null), ("추정 지체차량비율", value.DelayedPercent, "%", "0.0", null),
             ("필요 편도 차로", value.Lanes, "차로", "0", null));
         report.Step("서비스 교통량", input.Grade ? "제7장 경사지 · 표 7-6" : "제7장 평지 · 표 7-4",
-            $"폭 보정 {Value(value.WidthFactor, "0.000")} · 중차량 보정 {Value(value.HeavyFactor, "0.000")}", $"{Measure(value.Capacity, 0, ResultMeasure.Supply)}대/시/차로");
+            $"폭 보정 {Value(value.WidthFactor, "0.000")} · 중차량 보정 {Value(value.HeavyFactor, "0.000")}", $"{Measure(value.Capacity, 0, ResultMeasure.Supply)} 대/시/차로");
         if (value.PeakFlow.HasValue)
-            report.Step("첨두 환산 교통류율", "제7장 운영 분석", $"{Value(input.Volume, "0")} ÷ {Value(value.Phf)}", $"{Measure(flow.Value, flow.Digits, ResultMeasure.LowerInclusive)}대/시/차로");
+            report.Step("첨두 환산 교통류율", "제7장 운영 분석", $"{Value(input.Volume, "0")} ÷ {Value(value.Phf)}", $"{Measure(flow.Value, flow.Digits, ResultMeasure.LowerInclusive)} 대/시/차로");
         if (flow.Digits > 0 && value.Los is { } flowLos)
         {
             var band = flowLos[0] - 'A';
@@ -87,7 +87,7 @@ internal static class GeneralRoadReports
             report.Section("오르막차로 검토", ("표준트럭 속도 감소", climb.SpeedLoss, "km/h", "0.0"),
                 ("설치 길이", climb.InstallationLength, "m", "0.0"));
         report.Finish(value.Los is { } los ? $"서비스수준 {los}" : planning
-            ? $"목표 {value.Rows[input.Target].Los} · 필요 편도 {value.Lanes}차로" : $"용량 {Measure(value.Capacity, 0, ResultMeasure.Supply)}대/시/차로");
+            ? $"목표 {value.Rows[input.Target].Los} · 필요 편도 {value.Lanes} 차로" : $"용량 {Measure(value.Capacity, 0, ResultMeasure.Supply)} 대/시/차로");
         return report;
     }
 
@@ -121,10 +121,10 @@ internal static class GeneralRoadReports
             ]);
         }
         report.Step("평균 통행시간", survey ? "식 12-2" : "식 12-3", survey ? "유효 표본 평균" :
-            $"{Value(value.RunningTime, "0.0")} + {Value(value.Delay, "0.0")}", $"{Value(value.TravelTime, "0.0")}초");
-        report.Step("평균 통행속도", survey ? "식 12-2" : "식 12-3", $"3.6 × {Value(value.Length, "0")} ÷ {Value(value.TravelTime, "0.0")}", $"{speedText}km/h");
+            $"{Value(value.RunningTime, "0.0")} + {Value(value.Delay, "0.0")}", $"{Value(value.TravelTime, "0.0")} 초");
+        report.Step("평균 통행속도", survey ? "식 12-2" : "식 12-3", $"3.6 × {Value(value.Length, "0")} ÷ {Value(value.TravelTime, "0.0")}", $"{speedText} km/h");
         report.Step("서비스수준", "식 12-1 · 표 12-4", "평균 통행속도와 등급 기준 비교", value.Los);
-        report.Finish($"평균 통행속도 {speedText}km/h · 서비스수준 {value.Los}", string.Join(Environment.NewLine, value.Notices));
+        report.Finish($"평균 통행속도 {speedText} km/h · 서비스수준 {value.Los}", string.Join(Environment.NewLine, value.Notices));
         return report;
     }
 }

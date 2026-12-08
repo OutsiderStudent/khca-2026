@@ -38,31 +38,31 @@ internal static class OtherFacilityReports
             report.Table("정류장별 결과", rows);
         }
         report.Step("차내 서비스수준", "표 15-3·15-4",
-            $"{value.Load.Persons}인 ÷ {input.Seats}좌석 / {Value(input.Area)}㎡ ÷ {value.Load.Persons}인", value.Load.Los ?? "—");
+            $"{value.Load.Persons} 인 ÷ {input.Seats} 좌석 / {Value(input.Area)} ㎡ ÷ {value.Load.Persons} 인", value.Load.Los ?? "—");
         report.Step("유효 배차간격", "표 15-5", $"{Value(input.Headway)} ÷ {Math.Max(1, input.RouteCount)}",
-            $"{Measure(value.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)}분 · {value.HeadwayLos ?? "—"}");
+            $"{Measure(value.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)} 분 · {value.HeadwayLos ?? "—"}");
         report.Step("일 운행시간", "표 15-6", value.HoursFromClock ? $"{input.FirstBus} → {input.LastBus}" : "직접 입력",
-            $"{Measure(value.Hours, 1, ResultMeasure.HigherExclusive)}시간 · {value.HoursLos ?? "—"}");
+            $"{Measure(value.Hours, 1, ResultMeasure.HigherExclusive)} 시간 · {value.HoursLos ?? "—"}");
         var target = value.Stops.FirstOrDefault(stop => stop.Number == value.TargetStop);
         var dwellBasis = input.DwellMode switch
         {
-            TransitDwell.PeakAverage => $"개폐 {Value(input.DoorTime)}초 및 첨두 승차 {input.PeakBoarding}인·하차 {input.PeakAlighting}인",
+            TransitDwell.PeakAverage => $"개폐 {Value(input.DoorTime)} 초 및 첨두 승차 {input.PeakBoarding} 인·하차 {input.PeakAlighting} 인",
             TransitDwell.FromStops when target is not null =>
                 $"{Value(input.DoorTime)} + max({target.Stop.Boarding} × {Value(target.BoardingRate)}, {target.Stop.Alighting} × {Value(input.AlightRate)})",
             _ => "직접 입력",
         };
         if (input.DwellMode == TransitDwell.PeakAverage || input.DwellMode == TransitDwell.FromStops && target is not null)
             dwellBasis = "개폐시간 + max(승차인원 × (요금별 가중 승차요율 + 입석 시 1초/인), 하차인원 × 하차요율) · " + dwellBasis;
-        report.Step("정차시간", "표 15-7·제15장 부록 A", dwellBasis, $"{Value(value.Dwell)}초");
+        report.Step("정차시간", "표 15-7·제15장 부록 A", dwellBasis, $"{Value(value.Dwell)} 초");
         var ratio = input.Interrupted ? input.GreenRatio : 1;
         report.Step("정차면 용량", input.Interrupted ? "식 15-2" : "식 15-1",
             $"3600 × {Value(value.Adjustment, "0.000")} × {Value(ratio)} ÷ ({Value(value.Clearance)} + {Value(value.Dwell)} × {Value(ratio)})",
-            $"{Measure(value.BerthCapacity, 0, ResultMeasure.Supply)}대/시");
+            $"{Measure(value.BerthCapacity, 0, ResultMeasure.Supply)} 대/시");
         report.Step("정류장 용량", "식 15-3·15-4, 표 15-10",
-            $"{Measure(value.BerthCapacity, 0, ResultMeasure.Supply)} × {Value(value.Efficiency)}", $"{Measure(value.StopCapacity, 0, ResultMeasure.Supply)}대/시");
+            $"{Measure(value.BerthCapacity, 0, ResultMeasure.Supply)} × {Value(value.Efficiency)}", $"{Measure(value.StopCapacity, 0, ResultMeasure.Supply)} 대/시");
         report.Step("승객 용량", "식 15-5·15-6", $"{Measure(value.StopCapacity, 0, ResultMeasure.Supply)} × {Value(input.PassengersPerBus, "0.##")}",
-            $"{Measure(value.PersonCapacity, 0, ResultMeasure.Supply)}인/시");
-        report.Finish($"차내 LOS {value.Load.Los ?? "—"} · 배차 LOS {value.HeadwayLos ?? "—"} · 운행 LOS {value.HoursLos ?? "—"}",
+            $"{Measure(value.PersonCapacity, 0, ResultMeasure.Supply)} 인/시");
+        report.Finish($"정류장 용량 {Measure(value.StopCapacity, 0, ResultMeasure.Supply)} 대/시 · 차내 LOS {value.Load.Los ?? "—"} · 배차 LOS {value.HeadwayLos ?? "—"} · 운행 LOS {value.HoursLos ?? "—"}",
             string.Join(Environment.NewLine, value.Notices));
         return report;
     }
@@ -78,22 +78,22 @@ internal static class OtherFacilityReports
         var report = new FacilityReport($"{facility} 서비스수준", input.Name);
         if (waiting)
         {
-            report.Measures(design ? "대기공간 설계" : "대기공간 운영",
+            report.ApplicableMeasures(design ? "대기공간 설계" : "대기공간 운영",
                 ("최대 대기자 수", input.People, "인", "0.##", null), ("면적", value.Area, "㎡", "0.0", null),
                 ("점유공간", value.SpacePerPerson, "㎡/인", "0.00", design ? null : ResultMeasure.HigherInclusive), ("보행밀도", value.Density, "인/㎡", "0.00", null),
                 ("필요 면적", value.RequiredArea, "㎡", "0.00", null), ("권장 면적", value.RecommendedArea, "㎡", "0.0", null));
             report.Step(design ? "필요 면적" : "점유공간", design ? "식 13-11 · 표 13-3" : "식 13-7·13-8",
                 design ? $"{Value(input.People)} × {Value(value.SpacePerPerson)}" : $"{Value(value.Area)} ÷ {Value(input.People)}",
-                design ? $"{Value(value.RequiredArea)}㎡" : $"{Value(value.SpacePerPerson)}㎡/인");
+                design ? $"{Value(value.RequiredArea)} ㎡" : $"{Value(value.SpacePerPerson)} ㎡/인");
         }
         else
         {
             var directDesign = design && input.Direct;
             var perMinute = directDesign ? input.People : input.People / input.PeakMinutes;
-            report.Measures(design ? "계획·설계 분석" : "운영상태 분석",
+            report.ApplicableMeasures(design ? "계획·설계 분석" : "운영상태 분석",
                 ("실제 폭", design || input.Direct ? null : input.Width, "m", "0.0", null),
                 (walkway ? "방해폭원" : "손잡이 점유폭", !design && input.Direct ? null : obstruction, "m", "0.00", null),
-                ("관측·계획 보행량", input.People, directDesign ? "인/분" : $"인/{input.PeakMinutes}분", "0.##", null),
+                ("관측·계획 보행량", input.People, directDesign ? "인/분" : $"인/{input.PeakMinutes} 분", "0.##", null),
                 ("유효폭", value.EffectiveWidth, "m", design ? "0.00" : "0.0", null),
                 ("보행교통류율", value.Flow, "인/분/m", "0.0", ResultMeasure.LowerInclusive),
                 ("설계 서비스 보행교통류율", value.ServiceFlow, "인/분/m", "0.0", ResultMeasure.Supply),
@@ -103,22 +103,24 @@ internal static class OtherFacilityReports
             if (design)
             {
                 report.Step("필요 유효폭", walkway ? "식 13-9" : "식 13-10",
-                    $"{Value(perMinute)} ÷ {Measure(value.ServiceFlow, 1, ResultMeasure.Supply)}", $"{Value(value.EffectiveWidth)}m");
+                    $"{Value(perMinute)} ÷ {Measure(value.ServiceFlow, 1, ResultMeasure.Supply)}", $"{Value(value.EffectiveWidth)} m");
                 report.Step("최소 실제폭", walkway ? "3.4.1절 · 예제 4" : "3.4.2절 · 예제 5",
-                    $"{Value(value.RoundedEffectiveWidth)} + {Value(obstruction)}", $"{Value(value.RequiredWidth, "0.0")}m");
+                    $"{Value(value.RoundedEffectiveWidth)} + {Value(obstruction)}", $"{Value(value.RequiredWidth, "0.0")} m");
             }
             else
             {
                 report.Step("유효폭", input.Direct ? "직접 입력" : walkway ? "식 13-3" : "식 13-5",
-                    input.Direct ? Value(input.Width) : $"{Value(input.Width)} − {Value(obstruction)}", $"{Value(value.EffectiveWidth)}m");
+                    input.Direct ? Value(input.Width) : $"{Value(input.Width)} − {Value(obstruction)}", $"{Value(value.EffectiveWidth)} m");
                 report.Step("보행교통류율", walkway ? "식 13-4" : "식 13-6",
-                    $"{Value(input.People)} ÷ ({input.PeakMinutes} × {Value(value.EffectiveWidth)})", $"{Measure(value.Flow, 1, ResultMeasure.LowerInclusive)}인/분/m");
+                    $"{Value(input.People)} ÷ ({input.PeakMinutes} × {Value(value.EffectiveWidth)})", $"{Measure(value.Flow, 1, ResultMeasure.LowerInclusive)} 인/분/m");
             }
         }
         report.Step(design ? "목표 서비스수준" : "서비스수준", $"표 13-{last}",
             design ? "설계 입력값" : "효과척도별 기준 적용", value.Los);
-        report.Finish($"{(design ? "목표 서비스수준" : "서비스수준")} {value.Los}", value.StandardSpace is null ? null :
-            $"보행속도 미입력 · 표 13-1 기준 점유공간 {value.StandardSpace}㎡/인, 보행밀도 {value.StandardDensity}인/㎡.");
+        var effect = design ? waiting ? $"필요 면적 {Value(value.RequiredArea, "0.0")} ㎡" : $"최소 실제폭 {Value(value.RequiredWidth, "0.0")} m"
+            : waiting ? $"점유공간 {Value(value.SpacePerPerson, "0.0")} ㎡/인" : $"보행교통류율 {Measure(value.Flow, 1, ResultMeasure.LowerInclusive)} 인/분/m";
+        report.Finish($"{effect} · {(design ? "목표 서비스수준" : "서비스수준")} {value.Los}", value.StandardSpace is null ? null :
+            $"보행속도 미입력 · 표 13-1 기준 점유공간 {value.StandardSpace} ㎡/인, 보행밀도 {value.StandardDensity} 인/㎡.");
         return report;
     }
 
@@ -142,7 +144,7 @@ internal static class OtherFacilityReports
                     new(passing.OrdinaryLoss), new(passing.DelayedLoss), new(passing.Speed)]);
             report.Table("일반·지연 추월과 통행속도", rows);
             report.Measures("서비스척도", ("평균 통행속도", value.Speed, "km/h", "0.0", ResultMeasure.HigherExclusive), ("속도비", value.Ratio, "", "0.00", ResultMeasure.HigherExclusive));
-            report.Step("실질 유효폭", "3.1.3절", "통행로와 측방여유에서 장애물에 따른 폭 공제", $"{Value(value.Width)}m");
+            report.Step("실질 유효폭", "3.1.3절", "통행로와 측방여유에서 장애물에 따른 폭 공제", $"{Value(value.Width)} m");
             report.Step("통행속도비", "식 14-23 · 표 14-18", "분석방향 평균 통행속도 ÷ 평균 자유속도", Measure(value.Ratio, 2, ResultMeasure.HigherExclusive));
         }
         else
@@ -160,11 +162,11 @@ internal static class OtherFacilityReports
                     new(result.SaturationFactor, Format: "0.00"), new SheetCell(result.Capacity, Format: "0").AsResult(ResultMeasure.Supply), new SheetCell(result.Delay, Format: "0.00").AsResult(ResultMeasure.LowerExclusive)]);
                 if (signal.Pedestrian)
                     report.Step($"교차로 {i + 1} 유효녹색", "식 14-24",
-                        $"{Value(signal.Green)} − 출발손실 − 횡단시간({Value(signal.Crossing)}m)", $"{Value(result.EffectiveGreen)}초");
+                        $"{Value(signal.Green)} − 출발손실 − 횡단시간({Value(signal.Crossing)}m)", $"{Value(result.EffectiveGreen)} 초");
                 report.Step($"교차로 {i + 1} 용량", "식 14-25 · 표 14-21",
-                    $"3000 × {Value(result.SaturationFactor)} × {Value(result.EffectiveGreen)} ÷ {Value(signal.Cycle)}", $"{Measure(result.Capacity, 0, ResultMeasure.Supply)}대/시");
+                    $"3000 × {Value(result.SaturationFactor)} × {Value(result.EffectiveGreen)} ÷ {Value(signal.Cycle)}", $"{Measure(result.Capacity, 0, ResultMeasure.Supply)} 대/시");
                 report.Step($"교차로 {i + 1} 제어지체", "식 14-26",
-                    $"주기 {Value(signal.Cycle)}초 · 유효녹색 {Value(result.EffectiveGreen)}초 · 수요 {Value(result.Demand)}대/시", $"{Measure(result.Delay, 2, ResultMeasure.LowerExclusive)}초/대");
+                    $"주기 {Value(signal.Cycle)} 초 · 유효녹색 {Value(result.EffectiveGreen)} 초 · 수요 {Value(result.Demand)} 대/시", $"{Measure(result.Delay, 2, ResultMeasure.LowerExclusive)} 초/대");
             }
             report.Table("교차로 신호조건·용량·제어지체", rows);
             if (input.Mode == BicycleMode.Urban)
@@ -177,10 +179,16 @@ internal static class OtherFacilityReports
                 ]);
                 report.Measures("평균 통행속도", ("제어지체 합", signals.Sum(item => item.Delay), "초", "0.00", null),
                     ("총 통행시간", value.TravelTime, "초", "0.0", null), ("평균 통행속도", value.Speed, "km/h", "0.0", ResultMeasure.HigherExclusive));
-                report.Step("평균 통행속도", "식 14-27 · 표 14-25", $"3600 × 총연장 ÷ {Value(value.TravelTime)}", $"{Measure(value.Speed, 1, ResultMeasure.HigherExclusive)}km/h");
+                report.Step("평균 통행속도", "식 14-27 · 표 14-25", $"3600 × 총연장 ÷ {Value(value.TravelTime)}", $"{Measure(value.Speed, 1, ResultMeasure.HigherExclusive)} km/h");
             }
         }
-        report.Finish($"서비스수준 {value.Los}");
+        var effect = input.Mode switch
+        {
+            BicycleMode.Basic => $"통행속도비 {Measure(value.Ratio, 2, ResultMeasure.HigherExclusive)}",
+            BicycleMode.Signal => $"제어지체 {Measure(value.Signals?.FirstOrDefault()?.Delay, 2, ResultMeasure.LowerExclusive)} 초/대",
+            _ => $"평균 통행속도 {Measure(value.Speed, 1, ResultMeasure.HigherExclusive)} km/h",
+        };
+        report.Finish($"{effect} · 서비스수준 {value.Los}");
         return report;
     }
 }

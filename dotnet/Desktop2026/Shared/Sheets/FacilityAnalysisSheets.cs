@@ -61,6 +61,7 @@ internal static class FacilityAnalysisSheets
 
         return new("연결로 접속부 분석지", input.Name,
         [
+            new SheetResult($"결과 요약 · 밀도 {FacilityReport.Measure(value.Density, 1, ResultMeasure.LowerInclusive)} 승용차/km/차로 · 서비스수준 {value.Los}"),
             new SheetFields([("가로명", input.Route), ("접속 형태", input.Type == ConnectorType.Merge ? "합류" : "분류"),
                 ("분석 유형", input.Mode switch { HighwayMode.Operation => "운영분석", HighwayMode.Planning => "계획분석", _ => "설계" })]),
             new SheetHeading("시설 및 분석 조건", 0),
@@ -72,7 +73,6 @@ internal static class FacilityAnalysisSheets
             new SheetHeading("밀도 및 설계 길이", 0),
             new SheetTable(outcome, 1),
             CalculationSteps(HighwayReports.Explain(value)),
-            new SheetResult($"서비스수준 {value.Los}"),
         ]) { GroupNumbers = true };
 
         static SheetCell[] Flow(string label, ConnectorFlow flow) =>
@@ -110,7 +110,7 @@ internal static class FacilityAnalysisSheets
         };
         if (value.RecommendedLength is double recommended)
             blocks.Add(new SheetTable([["권장 길이", new(recommended), "m"]], 0));
-        blocks.Add(new SheetResult($"서비스수준 {value.Selected.Los}"));
+        blocks.Insert(0, new SheetResult($"결과 요약 · 밀도 {FacilityReport.Measure(value.Selected.Density, 1, ResultMeasure.LowerInclusive)} 승용차/km/차로 · 서비스수준 {value.Selected.Los}"));
         blocks.AddRange(value.Warnings.Select(warning => new SheetNote(warning)));
         return new("엇갈림구간 분석지", value.Input.Name, blocks) { GroupNumbers = true };
     }
