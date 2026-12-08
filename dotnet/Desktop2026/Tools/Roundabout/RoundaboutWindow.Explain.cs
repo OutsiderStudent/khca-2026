@@ -6,7 +6,7 @@ namespace Khcm.Desktop;
 internal sealed partial class RoundaboutWindow
 {
     private static string Show(double? value, string format = "N1") => value?.ToString(format) ?? "";
-    private static string Delay(double value) => Show(value, "N2");
+    private static string Delay(double value) => ResultNumber.Format(value, 2, ResultMeasure.LowerInclusive);
 
     internal static CalculationDialog.Explanation Explain(RoundaboutInput input, RoundaboutResult result,
         int? index, RoundaboutLaneResult? lane, string metric)
@@ -41,18 +41,18 @@ internal sealed partial class RoundaboutWindow
                 steps.Add(new("진입 또는 우회 수요", "식 11-9~17", $"{Show(lane.Vehicles)} 대/시 · PHF {Show(input.PeakHourFactor, "0.00")} · EHV {Show(input.HeavyEquivalent)}", $"{Show(lane.Demand)} 승용차/시"));
                 steps.Add(new("진입 또는 우회 용량", lane.CapacityEquation.Length > 0 ? $"식 {lane.CapacityEquation}" : "3.4.6절",
                     $"{Show(lane.CapacityCoefficientA, "0")} × exp({Show(lane.CapacityCoefficientB, "0.0000")} × {Show(applied)}) × {Show(pedestrian, "0.000")}",
-                    $"{Show(lane.Capacity)} 승용차/시"));
-                steps.Add(new("용량 (대/시)", "식 11-38~11-40", $"환산계수 적용 후 {Show(lane.Capacity)} → {Show(lane.CapacityVehicles)}", $"{Show(lane.CapacityVehicles)} 대/시"));
-                steps.Add(new("포화도", "식 11-34·11-35", $"{Show(lane.Vehicles)} / {Show(lane.CapacityVehicles)}", Show(lane.Saturation, "N3")));
-                steps.Add(new("평균제어지체", "식 11-41~11-48", $"용량 {Show(lane.CapacityVehicles)} 대/시 · v/c {Show(lane.Saturation, "N3")} · T {Show(input.Period, "0.00")} 시간", $"{Delay(lane.Delay)} 초/대"));
-                steps.Add(new("서비스수준", "표 11-4", $"지체 {Delay(lane.Delay)} 초/대 · v/c {Show(lane.Saturation, "N3")}", lane.Los));
+                    $"{ResultNumber.Format(lane.Capacity, 1, ResultMeasure.Supply)} 승용차/시"));
+                steps.Add(new("용량 (대/시)", "식 11-38~11-40", $"환산계수 적용 후 {ResultNumber.Format(lane.Capacity, 1, ResultMeasure.Supply)} → {ResultNumber.Format(lane.CapacityVehicles, 1, ResultMeasure.Supply)}", $"{ResultNumber.Format(lane.CapacityVehicles, 1, ResultMeasure.Supply)} 대/시"));
+                steps.Add(new("포화도", "식 11-34·11-35", $"{Show(lane.Vehicles)} / {ResultNumber.Format(lane.CapacityVehicles, 1, ResultMeasure.Supply)}", ResultNumber.Format(lane.Saturation, 3, ResultMeasure.LowerInclusive)));
+                steps.Add(new("평균제어지체", "식 11-41~11-48", $"용량 {ResultNumber.Format(lane.CapacityVehicles, 1, ResultMeasure.Supply)} 대/시 · v/c {ResultNumber.Format(lane.Saturation, 3, ResultMeasure.LowerInclusive)} · T {Show(input.Period, "0.00")} 시간", $"{Delay(lane.Delay)} 초/대"));
+                steps.Add(new("서비스수준", "표 11-4", $"지체 {Delay(lane.Delay)} 초/대 · v/c {ResultNumber.Format(lane.Saturation, 3, ResultMeasure.LowerInclusive)}", lane.Los));
             }
             else
             {
                 steps.Add(new("접근로 교통량", "제11장 3.4.1", "진입차로와 우회로 교통량 합계", $"{Show(Weight(approach))} 대/시"));
-                steps.Add(new("최대 포화도", "식 11-34·11-35", "접근로의 진입차로·우회로 포화도 중 최대값", Show(approach.Saturation, "N3")));
+                steps.Add(new("최대 포화도", "식 11-34·11-35", "접근로의 진입차로·우회로 포화도 중 최대값", ResultNumber.Format(approach.Saturation, 3, ResultMeasure.LowerInclusive)));
                 steps.Add(new("평균제어지체", "식 11-44·11-49", $"진입과 우회에 {Show(Weight(approach))} 대/시의 수요를 가중 적용", $"{Delay(approach.Delay)} 초/대"));
-                steps.Add(new("서비스수준", "표 11-4", $"지체 {Delay(approach.Delay)} 초/대 · 최대 v/c {Show(approach.Saturation, "N3")}", approach.Los));
+                steps.Add(new("서비스수준", "표 11-4", $"지체 {Delay(approach.Delay)} 초/대 · 최대 v/c {ResultNumber.Format(approach.Saturation, 3, ResultMeasure.LowerInclusive)}", approach.Los));
             }
         }
         if (input.Approaches.Any(road => road.Operation != RoundaboutApproachOperation.Both))

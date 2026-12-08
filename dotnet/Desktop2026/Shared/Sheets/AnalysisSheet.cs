@@ -1,4 +1,5 @@
 using System.Globalization;
+using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
@@ -114,6 +115,14 @@ internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan 
         int n => n.ToString(CultureInfo.InvariantCulture),
         _ => Value.ToString() ?? "",
     };
+    internal SheetCell AsResult(ResultMeasure measure)
+    {
+        if (Value is not double value || !double.IsFinite(value)) return this;
+        var separator = Format.IndexOf('.');
+        var digits = separator < 0 ? 0 : Format.Length - separator - 1;
+        return this with { Value = ResultNumber.Quantize(value, digits, measure) };
+    }
+
     internal bool IsNumber => Value is double n && double.IsFinite(n) || Value is int;
 
     // The cast picks the value constructor: with a plain string the record's copy constructor would be the better

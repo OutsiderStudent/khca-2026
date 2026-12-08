@@ -29,7 +29,10 @@ public sealed record ArterialInput
 public sealed record ArterialThreshold(string Los, double MinimumSpeed);
 public sealed record ArterialResult(double Length, double RunningTime, double Delay, double TravelTime, double Speed, string Los,
     IReadOnlyList<ArterialThreshold> Thresholds, IReadOnlyList<string> Notices, int? SurveySampleCount = null,
-    IReadOnlyList<double?>? AppliedSegmentDelays = null);
+    IReadOnlyList<double?>? AppliedSegmentDelays = null)
+{
+    public IReadOnlyList<double> SpeedBoundaries => Thresholds.Take(5).Select(threshold => threshold.MinimumSpeed).ToArray();
+}
 
 public static class ArterialAnalysis
 {
@@ -151,7 +154,7 @@ public static class ArterialAnalysis
                 notices.Add("묶은 횡단보도는 하류 횡단보도에 입력한 묶음 전체의 평균접근지체를 적용했습니다.");
         }
 
-        // Equation 12-1 includes the boundary. Allow one floating-point step for the sum of running time and delay.
+        // Equation 12-1 includes the boundary. Compare the same normalized speed used for display.
         var timeLimits = Enumerable.Range(0, 5)
             .Select(i => running + intersections * IntersectionDelay[i] + crosswalks * CrosswalkDelay[i]).ToArray();
         var thresholds = timeLimits.Select((seconds, i) => new ArterialThreshold(((char)('A' + i)).ToString(),
@@ -161,7 +164,7 @@ public static class ArterialAnalysis
         // The beta compares the calculated speeds directly, including representation error at the boundary.
         var level = betaComparison
             ? Array.FindIndex(thresholds, threshold => speed >= threshold.MinimumSpeed)
-            : Array.FindIndex(timeLimits, seconds => travelTime <= Math.BitIncrement(seconds));
+            : Array.FindIndex(thresholds, 0, 5, threshold => ResultNumber.Judgment(speed) >= ResultNumber.Judgment(threshold.MinimumSpeed));
         return new(length, running, delay, travelTime, speed,
             level < 0 ? "F" : thresholds[level].Los, thresholds, notices, surveySampleCount, appliedSegmentDelays);
     }

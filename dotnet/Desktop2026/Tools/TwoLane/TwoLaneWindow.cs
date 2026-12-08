@@ -311,7 +311,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             : ["일방향 교통량 (대/시)", effectLabel, "서비스수준", "용량 (대/시/차로)"];
         string[] summary = plan
             ? [Display(input.Aadt), Display(result.Rows[input.Target].DesignFlow), result.Rows[input.Target].Los, result.Lanes!.Value.ToString()]
-            : [input.Volume > 0 ? Display(input.Volume) : "—", effectValue, result.Los ?? "—", Display(result.Capacity)];
+            : [input.Volume > 0 ? Display(input.Volume) : "—", effectValue, result.Los ?? "—", ResultNumber.Format(result.Capacity, 1, ResultMeasure.Supply)];
         csv = [[input.Name, input.Route, input.Direction], summaryHeaders, summary];
         results.Controls.Add(ResultTable("분석 요약", summaryHeaders, [summary]));
         report = GeneralRoadReports.TwoLane(input, result);
@@ -322,7 +322,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var phfLabel = $"PHF {(result.Phf > 0 ? result.Phf.Value.ToString("F2") : "—")}";
         string[] metrics = plan
             ? [$"편도 {result.Lanes}차로 검토", result.NeedsFourLaneReview ? "4차로 확장 검토 · 상세 차로 수는 제6장 절차로 검토하세요." : "편도 1차로로 목표 수준 충족"]
-            : [$"첨두 환산 교통류율 {Effect(result.PeakFlow, "대/시")}", phfLabel,
+            : [$"첨두 환산 교통류율 {(result.PeakFlow is double flow ? ResultNumber.FormatBand(flow, 0, result.Rows.Select(row => row.Flow).ToArray(), ResultMeasure.LowerInclusive) + " 대/시" : "—")}", phfLabel,
                 $"환산 기준 {result.Rows[input.Target].Los}의 양방향 최대 시간교통량 {Effect(result.BothDirectionsHourly, "대/시")}"];
         results.Controls.Add(Note(string.Join("  ·  ", metrics)));
         csv.Add(metrics);
@@ -330,9 +330,9 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ? ["서비스수준", "서비스 교통량 (대/시/차로)", "PHF", "설계 교통량 (대/시)", "필요 차로 수 (편도)", "참고 AADT 한계 (대/일)"]
             : ["서비스수준", "서비스 교통량 (대/시/차로)", "최대 시간교통량 (대/시)", "기준 V/c", "기준 속도 (km/h)"];
         var rows = result.Rows.Select(row => plan
-            ? new[] { row.Los, Display(row.Flow), row.DesignPhf!.Value.ToString("F2"), Display(row.DesignFlow),
+            ? new[] { row.Los, ResultNumber.Format(row.Flow, 1, ResultMeasure.Supply), row.DesignPhf!.Value.ToString("F2"), Display(row.DesignFlow),
                 row.Lanes!.Value.ToString("F2"), Display(row.MaximumAadt) }
-            : new[] { row.Los, Display(row.Flow), Display(row.Hourly), row.Vc.ToString("F3"), Display(row.Speed) }).ToArray();
+            : new[] { row.Los, ResultNumber.Format(row.Flow, 1, ResultMeasure.Supply), Display(row.Hourly), row.Vc.ToString("F3"), Display(row.Speed) }).ToArray();
         results.Controls.Add(ResultTable("서비스수준별 기준", tableHeaders, rows));
         csv.Add(tableHeaders);
         csv.AddRange(rows);

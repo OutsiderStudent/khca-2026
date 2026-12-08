@@ -515,8 +515,9 @@ public static class RoundaboutAnalysis
 
     private static string Los(double delay, double saturation = 0, bool betaComparison = false)
     {
-        if (saturation > 1) return "F";
-        bool Within(double limit) => delay <= limit + (betaComparison ? 0 : 8 * (Math.BitIncrement(limit) - limit));
+        if ((betaComparison ? saturation : ResultNumber.Judgment(saturation)) > 1) return "F";
+        var judged = betaComparison ? delay : ResultNumber.Judgment(delay);
+        bool Within(double limit) => judged <= limit;
         return Within(10) ? "A" : Within(15) ? "B" : Within(25) ? "C" : Within(35) ? "D" : Within(50) ? "E" : "F";
     }
 }

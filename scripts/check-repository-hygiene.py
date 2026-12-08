@@ -17,6 +17,12 @@ ROOT_FILES = {
 }
 STATUS_LIMIT = 3000
 
+# Intermediate quantities and report/input labels retain their established formats.
+RESULT_ROUNDING = re.compile(
+    r'\b(?:Delay|Density|EstimatedDensity|Saturation|Capacity|CapacityVehicles|VolumeCapacityRatio)'
+    r'(?:\.Value)?(?:\.ToString\("(?:[FN][0-3]|0(?:\.0{1,3})?)"|:(?:[FN][0-3]|0\.0{1,3})\})'
+)
+
 
 def main() -> int:
     root = Path(subprocess.check_output(
@@ -42,6 +48,14 @@ def main() -> int:
         if path.parent == PurePosixPath("docs") and path.suffix.lower() == ".md":
             if path.name != "README.md" and path.name not in indexed:
                 errors.append(f"{path}: register this document in docs/README.md")
+
+        if path.suffix == ".cs" and (
+            path.parts[:3] == ("dotnet", "Desktop2026", "Tools")
+            or path.parts[:4] == ("dotnet", "Desktop2026", "Shared", "Sheets")
+        ):
+            for number, line in enumerate((root / path).read_text(encoding="utf-8-sig").splitlines(), 1):
+                if RESULT_ROUNDING.search(line):
+                    errors.append(f"{path}:{number}: use ResultNumber for LOS and capacity display")
 
     if errors:
         for error in errors:

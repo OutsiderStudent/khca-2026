@@ -358,15 +358,16 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         report = null;
         resultGrid.Rows.Add("서비스수준", result.Los, "");
         resultGrid.Rows.Add("계산 기준", "2026 도로용량편람", "");
-        void Row(string caption, double? value, string unit, int digits = 1)
+        void Row(string caption, double? value, string unit, int digits = 1, ResultMeasure? measure = null)
         {
             if (value is not double n) return;
             var scale = Math.Pow(10, digits);
-            var display = (Math.Floor(Math.Round(n * scale, 9)) / scale).ToString($"N{digits}");
+            var display = measure is { } rule ? ResultNumber.Format(n, digits, rule) :
+                (Math.Floor(Math.Round(n * scale, 9)) / scale).ToString($"N{digits}");
             resultGrid.Rows.Add(caption, display, unit);
         }
-        Row("평균 통행속도", result.Speed, "km/h");
-        Row("속도비", result.Ratio, "통행속도 / 자유속도", 3);
+        Row("평균 통행속도", result.Speed, "km/h", measure: ResultMeasure.HigherExclusive);
+        Row("속도비", result.Ratio, "통행속도 / 자유속도", 3, ResultMeasure.HigherExclusive);
         Row("실질 유효폭", result.Width, "m");
         Row("총 통행시간", result.TravelTime, "초");
         if (result.Signals is { } intersections)
@@ -391,8 +392,8 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                         Row($"{label} 베타 적용 전동PMD 교통량", applied.Pmd, "대/시");
                 }
                 Row($"{label} 유효녹색", intersection.EffectiveGreen, "초");
-                Row($"{label} 용량", intersection.Capacity, "대/시");
-                Row($"{label} 제어지체", intersection.Delay, "초/대");
+                Row($"{label} 용량", intersection.Capacity, "대/시", measure: ResultMeasure.Supply);
+                Row($"{label} 제어지체", intersection.Delay, "초/대", measure: ResultMeasure.LowerExclusive);
             }
         if (result.Passing is { } flows)
             foreach (var flow in flows.Where(row => row.Demand > 0))
@@ -400,9 +401,9 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         report = OtherFacilityReports.Bicycle(input, result);
         var measure = input.Mode switch
         {
-            BicycleMode.Basic => ("통행속도비", FacilityReport.Value(result.Ratio, "0.000")),
-            BicycleMode.Signal => ("제어지체 (초/대)", FacilityReport.Value(result.Signals?.FirstOrDefault()?.Delay)),
-            _ => ("평균 통행속도 (km/h)", FacilityReport.Value(result.Speed, "0.0")),
+            BicycleMode.Basic => ("통행속도비", ResultNumber.Format(result.Ratio, 3, ResultMeasure.HigherExclusive)),
+            BicycleMode.Signal => ("제어지체 (초/대)", ResultNumber.Format(result.Signals?.FirstOrDefault()?.Delay, 2, ResultMeasure.LowerExclusive)),
+            _ => ("평균 통행속도 (km/h)", ResultNumber.Format(result.Speed, 1, ResultMeasure.HigherExclusive)),
         };
         resultView.Present(report.Explain(), measure, ("서비스수준", result.Los));
         tabs.SelectedIndex = 4;

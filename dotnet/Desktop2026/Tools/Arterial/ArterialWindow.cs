@@ -231,16 +231,18 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var input = ReadInput();
         var result = ArterialAnalysis.Calculate(input);
         static string Show(double number) => number.ToString("N1");
+        var displayedSpeed = ResultNumber.PreserveBand(result.Speed, 1, result.SpeedBoundaries, ResultMeasure.HigherInclusive);
+        var speedText = ResultNumber.Format(displayedSpeed.Value, displayedSpeed.Digits, ResultMeasure.HigherInclusive);
         var delayLabel = input.Method == ArterialMethod.TravelTimeSurvey ? "추정 총지체" : "신호 접근지체 합계";
         const string basis = "2026 도로용량편람";
-        results.Text = $"{basis}\n구간 평균통행속도 {Show(result.Speed)}km/h    서비스수준 {result.Los}    평균통행시간 {Show(result.TravelTime)}초\n" +
+        results.Text = $"{basis}\n구간 평균통행속도 {speedText}km/h    서비스수준 {result.Los}    평균통행시간 {Show(result.TravelTime)}초\n" +
             $"구간 길이 {Show(result.Length)}m    순행시간 {Show(result.RunningTime)}초    {delayLabel} {Show(result.Delay)}초";
-        AnalysisPresentation.Publish(this, basis, ("구간 평균통행속도 (km/h)", Show(result.Speed)), ("서비스수준", result.Los ?? "—"),
+        AnalysisPresentation.Publish(this, basis, ("구간 평균통행속도 (km/h)", speedText), ("서비스수준", result.Los ?? "—"),
             ("평균통행시간 (초)", Show(result.TravelTime)), ("구간 길이 (m)", Show(result.Length)), (delayLabel + " (초)", Show(result.Delay)));
         if (result.SurveySampleCount is int sampleCount)
             results.Text += $"\n평균에 사용한 조사 표본 {sampleCount:N0} / {input.Samples.Count:N0}개";
         criteria.Rows.Clear();
-        foreach (var threshold in result.Thresholds) criteria.Rows.Add(threshold.Los, threshold.Los == "F" ? "E 기준 미만" : Show(threshold.MinimumSpeed));
+        foreach (var threshold in result.Thresholds) criteria.Rows.Add(threshold.Los, threshold.Los == "F" ? "E 기준 미만" : ResultNumber.Format(threshold.MinimumSpeed, displayedSpeed.Digits, ResultMeasure.HigherExclusive));
         segmentResults.Rows.Clear();
         segmentResults.Columns[5].Visible = input.Method == ArterialMethod.SignalDelay;
         for (var i = 0; i < input.Segments.Count; i++)
@@ -251,7 +253,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         }
         report = GeneralRoadReports.Arterial(input, result);
         resultView.Present(report.Explain(), ("구간 길이 (m)", result.Length.ToString("N0")),
-            ("평균 통행속도 (km/h)", Show(result.Speed)), ("서비스수준", result.Los ?? "—"));
+            ("평균 통행속도 (km/h)", speedText), ("서비스수준", result.Los ?? "—"));
         tabs.SelectedTab = resultPage;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }

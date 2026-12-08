@@ -420,10 +420,10 @@ public static class MultilaneAnalysis
     private static string SpeedLos(int speedClass, double speed, bool betaComparison = false, double[]? aggregateLengths = null)
     {
         double[] bounds = speedClass == 70 ? [70, 68, 61, 54, 46] : [86, 84, 76, 68, 58];
-        // The inclusive manual cutoffs need only absorb rounding from the speed calculation.
+        if (!betaComparison) return "ABCDEF"[ResultNumber.Band(speed, bounds, ResultMeasure.HigherInclusive)].ToString();
         var level = Array.FindIndex(bounds, threshold => speed >= (aggregateLengths is not null ?
             aggregateLengths.Sum() / aggregateLengths.Sum(length => length / threshold) :
-            threshold - (betaComparison ? 0 : 4 * (Math.BitIncrement(threshold) - threshold))));
+            threshold));
         return level < 0 ? "F" : "ABCDE"[level].ToString();
     }
 

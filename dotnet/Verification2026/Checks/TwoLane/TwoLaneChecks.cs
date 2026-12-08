@@ -371,10 +371,15 @@ internal static class TwoLaneChecks
                     Check(input.Volume == (double)(1700m * rates[band] * phf + offset), name + " PHF 적용 전 교통량");
                     var result = TwoLaneAnalysis.Calculate(input);
                     var expected = offset > 0 ? (char)(grade + 1) : grade;
-                    Check(result.Los == expected.ToString(), name + " 편람 서비스수준");
+                    var flow = result.PeakFlow!.Value;
+                    var normalizedExpected = (decimal.Round((decimal)flow, 9) <= decimal.Round((decimal)result.Rows[band].Flow, 9)
+                        ? grade : (char)(grade + 1)).ToString();
+                    Check(result.Los == normalizedExpected, name + " 편람 서비스수준");
                     var differs = name is "grade-D-exact" or "level-C-exact" or "level-E-exact";
-                    Check((result.Los != TwoLaneAnalysis.CalculateBetaComparison(input).Los) == differs,
-                        name + " 편람과 KHCS 베타 판정 차이");
+                    Check((expected.ToString() != TwoLaneAnalysis.CalculateBetaComparison(input).Los) == differs,
+                        name + " 기존 편람 경계와 KHCS 베타 판정 차이");
+                    if (result.Los != expected.ToString())
+                        Console.WriteLine(FormattableString.Invariant($"판정값 정리 · 2차로도로 {name} · {flow:R} · {expected} → {result.Los}"));
                     Near(result.Rows[band].Flow, (double)(1700m * rates[band]), name + " 서비스 교통량");
                     Check(result.ClimbingLaneReview == (input.Grade && expected is 'E' or 'F'), name + " 오르막차로 검토");
                     if (input.Grade && expected != 'F')

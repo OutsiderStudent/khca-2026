@@ -354,31 +354,35 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var input = ReadInput();
         var result = TransitAnalysis.Calculate(input);
         static string Display(double? value) => value is double n ? (Math.Floor(Math.Round(10 * n, 9)) / 10).ToString("N1") : "—";
+        string Space(double? area) => area is double measure
+            ? ResultNumber.FormatBand(measure, 1, TransitAnalysis.SpaceLimits(input.Bus), ResultMeasure.HigherExclusive)
+            : "—";
         summary.Rows.Clear();
         AnalysisPresentation.Publish(this, "2026 도로용량편람",
             ("탑승인원 (인)", result.Load.Persons.ToString()), ("탑승 서비스수준", result.Load.Los ?? "—"),
-            ("유효 배차간격 (분)", Display(result.EffectiveHeadway)), ("배차간격 서비스수준", result.HeadwayLos ?? "—"),
-            ("정류장 용량 (대/시)", Display(result.StopCapacity)));
+            ("유효 배차간격 (분)", ResultNumber.Format(result.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)), ("배차간격 서비스수준", result.HeadwayLos ?? "—"),
+            ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 1, ResultMeasure.Supply)));
         summary.Rows.Add("대상 정류장", result.TargetStop?.ToString() ?? "직접 입력", "", "");
         summary.Rows.Add("탑승인원", result.Load.Persons, "인", result.Load.Los ?? "—");
-        summary.Rows.Add("좌석당 탑승인원", Display(result.Load.PersonsPerSeat), "인/좌석", "");
-        summary.Rows.Add("1인당 점유면적", Display(result.Load.AreaPerPerson), "㎡/인", "");
-        summary.Rows.Add("유효 배차간격", Display(result.EffectiveHeadway), "분", result.HeadwayLos ?? "—");
-        summary.Rows.Add("일 운행시간", Display(result.Hours), "시간", result.HoursLos ?? "—");
+        summary.Rows.Add("좌석당 탑승인원", result.Load.PersonsPerSeat is double occupancy ? ResultNumber.FormatBand(occupancy, 1,
+            TransitAnalysis.OccupancyLimits, ResultMeasure.LowerInclusive) : "—", "인/좌석", "");
+        summary.Rows.Add("1인당 점유면적", Space(result.Load.AreaPerPerson), "㎡/인", "");
+        summary.Rows.Add("유효 배차간격", ResultNumber.Format(result.EffectiveHeadway, 1, ResultMeasure.LowerInclusive), "분", result.HeadwayLos ?? "—");
+        summary.Rows.Add("일 운행시간", ResultNumber.Format(result.Hours, 1, ResultMeasure.HigherExclusive), "시간", result.HoursLos ?? "—");
         summary.Rows.Add("정차시간", Display(result.Dwell), "초", "");
         summary.Rows.Add("소거시간", Display(result.Clearance), "초", "");
         summary.Rows.Add("정차면 수", result.Berths, "면", "");
-        summary.Rows.Add("정차면 용량", Display(result.BerthCapacity), "대/시", "");
-        summary.Rows.Add("정류장 용량", Display(result.StopCapacity), "대/시", "");
-        summary.Rows.Add("사람 용량", Display(result.PersonCapacity), "인/시", "");
+        summary.Rows.Add("정차면 용량", ResultNumber.Format(result.BerthCapacity, 1, ResultMeasure.Supply), "대/시", "");
+        summary.Rows.Add("정류장 용량", ResultNumber.Format(result.StopCapacity, 1, ResultMeasure.Supply), "대/시", "");
+        summary.Rows.Add("사람 용량", ResultNumber.Format(result.PersonCapacity, 1, ResultMeasure.Supply), "인/시", "");
         summary.Rows.Add("계산 기준", "2026 도로용량편람", "", "");
         stopResults.Rows.Clear();
         foreach (var item in result.Stops)
             stopResults.Rows.Add(item.Number, item.Stop.Name, item.Stop.Boarding, item.Stop.Alighting, item.Load.Persons,
-                Display(item.Dwell), Display(item.Load.AreaPerPerson), item.Load.Los ?? "—");
+                Display(item.Dwell), Space(item.Load.AreaPerPerson), item.Load.Los ?? "—");
         report = OtherFacilityReports.Transit(input, result);
         resultView.Present(report.Explain(), ("탑승 인원 (인)", result.Load.Persons.ToString()),
-            ("정류장 용량 (대/시)", FacilityReport.Value(result.StopCapacity, "0.0")),
+            ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 1, ResultMeasure.Supply)),
             ("차내 서비스수준", result.Load.Los ?? "—"));
         tabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;

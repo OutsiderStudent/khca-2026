@@ -341,7 +341,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
                 outputTable.Rows[idx].Cells[3].ToolTipText = $"역류 보정 전 본선 용량 {Display(row.NominalCapacity)}승용차/시";
             if (row.RoadChecks.Count > 0)
                 outputTable.Rows[idx].Cells[3].ToolTipText = string.Join(Environment.NewLine, row.RoadChecks.Select(check =>
-                    $"{check.Name} · {Display(check.Flow)} / {Display(check.Capacity)}승용차/시 · {(check.Pass ? "용량 미만" : "용량 도달·초과")}"));
+                    $"{check.Name} · {ResultNumber.Format(check.Flow, 1, ResultMeasure.Supply)} / {ResultNumber.Format(check.Capacity, 1, ResultMeasure.Supply)}승용차/시 · {(check.Pass ? "용량 미만" : "용량 도달·초과")}"));
             var cell = outputTable.Rows[idx].Cells[7];
             if (row.AdjustedWeavingMovements is { } movements)
                 outputTable.Rows[idx].Cells[9].ToolTipText =
@@ -350,7 +350,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
                     $"\n다음 구간 본선 진입 {Display((double)movements.MainLeaving)}";
             if (row.ConnectorComparison is { } comparison)
                 cell.ToolTipText = string.Join(Environment.NewLine, new[] { comparison.Isolated, comparison.Adjacent }.Select(item =>
-                    $"{item.Name} · 밀도 {Display(item.Density)}승용차/km/차로 · LOS {item.Los}"));
+                    $"{item.Name} · 밀도 {ResultNumber.Format(item.Density, 1, ResultMeasure.LowerInclusive)}승용차/km/차로 · LOS {item.Los}"));
             cell.Style.BackColor = CorridorSketch.GradeColor(row.Los);
             cell.Style.ForeColor = Color.White;
         }
@@ -362,8 +362,8 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     });
 
     private static string[] ResultColumns(CorridorRow row) =>
-        [row.Index.ToString(), row.Segment.Name, Display(row.Demand), Display(row.Capacity),
-            Display(row.IndependentDensity), DisplayLos(row.IndependentLos), Display(row.Density), DisplayLos(row.Los),
+        [row.Index.ToString(), row.Segment.Name, Display(row.Demand), ResultNumber.Format(row.Capacity, 1, ResultMeasure.Supply),
+            ResultNumber.Format(row.IndependentDensity, 1, ResultMeasure.LowerInclusive), DisplayLos(row.IndependentLos), ResultNumber.Format(row.Density, 1, ResultMeasure.LowerInclusive), DisplayLos(row.Los),
             row.RequiredLanes?.ToString("N0") ?? "—", Display(row.AdjustedFlow), Display(row.Share * 100),
             Display(row.ArrivalMinute), Display(row.WaveSpeed), Display(row.QueueLengthM)];
 
@@ -433,7 +433,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
                 Write("소구간", "부록 B.5 도로", "수요 (승용차/시)", "용량 (승용차/시)", "용량 검토");
                 foreach (var row in value.Rows)
                     foreach (var check in row.RoadChecks)
-                        Write(row.Index.ToString(), check.Name, Display(check.Flow), Display(check.Capacity),
+                        Write(row.Index.ToString(), check.Name, ResultNumber.Format(check.Flow, 1, ResultMeasure.Supply), ResultNumber.Format(check.Capacity, 1, ResultMeasure.Supply),
                             check.Pass ? "용량 미만" : "용량 도달·초과");
             }
             if (value.Rows.Any(row => row.ConnectorComparison is not null))
@@ -442,9 +442,9 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
                 foreach (var row in value.Rows)
                 {
                     if (row.ConnectorComparison is not { } comparison) continue;
-                    Write(row.Index.ToString(), comparison.Isolated.Name, Display(comparison.Isolated.Density), comparison.Isolated.Los,
+                    Write(row.Index.ToString(), comparison.Isolated.Name, ResultNumber.Format(comparison.Isolated.Density, 1, ResultMeasure.LowerInclusive), comparison.Isolated.Los,
                         comparison.UseAdjacent ? "" : "적용");
-                    Write(row.Index.ToString(), comparison.Adjacent.Name, Display(comparison.Adjacent.Density), comparison.Adjacent.Los,
+                    Write(row.Index.ToString(), comparison.Adjacent.Name, ResultNumber.Format(comparison.Adjacent.Density, 1, ResultMeasure.LowerInclusive), comparison.Adjacent.Los,
                         comparison.UseAdjacent ? "적용" : "");
                 }
             }

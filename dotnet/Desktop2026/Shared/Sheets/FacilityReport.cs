@@ -1,4 +1,5 @@
 using System.Globalization;
+using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
@@ -13,14 +14,8 @@ internal sealed class FacilityReport(string title, string name)
     private string? result;
     private string? notice;
 
-    internal void Section(string title, params (string Label, double? Value, string Unit, string Format)[] rows)
-    {
-        blocks.Add(new SheetHeading(title, 0));
-        var cells = new List<IReadOnlyList<SheetCell>> { new SheetCell[] { "항목", "값", "단위" } };
-        foreach (var (label, value, unit, format) in rows)
-            cells.Add([label, new(value, Format: format), unit]);
-        blocks.Add(new SheetTable(cells, 1));
-    }
+    internal void Section(string title, params (string Label, double? Value, string Unit, string Format)[] rows) =>
+        Measures(title, rows.Select(row => (row.Label, row.Value, row.Unit, row.Format, (ResultMeasure?)null)).ToArray());
 
     internal void Table(string title, IReadOnlyList<IReadOnlyList<SheetCell>> rows)
     {
@@ -53,7 +48,22 @@ internal sealed class FacilityReport(string title, string name)
         return new AnalysisSheet(title, name, content) { FitNotes = true };
     }
 
+    internal void Measures(string title, params (string Label, double? Value, string Unit, string Format, ResultMeasure? Measure)[] rows)
+    {
+        blocks.Add(new SheetHeading(title, 0));
+        var cells = new List<IReadOnlyList<SheetCell>> { new SheetCell[] { "항목", "값", "단위" } };
+        foreach (var (label, value, unit, format, measure) in rows)
+        {
+            var cell = new SheetCell(value, Format: format);
+            cells.Add([label, measure is { } rule ? cell.AsResult(rule) : cell, unit]);
+        }
+        blocks.Add(new SheetTable(cells, 1));
+    }
+
     internal CalculationDialog.Explanation Explain() => new(title, name, steps, Note: notice);
+
+    internal static string Measure(double? value, int digits, ResultMeasure measure) =>
+        ResultNumber.Format(value, digits, measure, grouped: false);
 
     internal static string Value(double? value, string format = "0.00") =>
         value?.ToString(format, CultureInfo.CurrentCulture) ?? "—";

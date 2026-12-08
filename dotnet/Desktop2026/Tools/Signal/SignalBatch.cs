@@ -35,14 +35,14 @@ internal static class SignalBatch
                 continue;
             }
             intersection.Add([file, input.Name, N(result.Cycle), N(result.Volume, "0"), N(result.Approaches.Sum(a => a.Demand)),
-                N(result.Delay), result.Los ?? "—", string.Join(" · ", new[]
+                ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive), result.Los ?? "—", string.Join(" · ", new[]
                 {
                     result.LeftRightLanes.Count > 0 ? "편람 확장 적용 포함" : null,
                     SignalCrosswalk.Shortfalls(input).Count is var shortfalls and > 0 ? $"보행시간 부족 {shortfalls}곳" : null,
                 }.OfType<string>())]);
             foreach (var approach in result.Approaches.OrderBy(a => Array.IndexOf(SignalWindow.ApproachOrder.ToArray(), a.Direction) is var i and >= 0 ? i : 99))
                 approaches.Add([file, SignalWindow.ApproachLabel(approach), N(approach.Volume, "0"), N(approach.Demand), N(approach.Capacity),
-                    N(approach.Delay), approach.Los ?? "—"]);
+                    ResultNumber.Format(approach.Delay, 1, ResultMeasure.LowerInclusive), approach.Los ?? "—"]);
         }
         var failed = items.Count(item => item.Error is not null);
         return new AnalysisSheet("신호교차로 일괄 분석 요약",
@@ -50,7 +50,7 @@ internal static class SignalBatch
             [
                 new SheetHeading("교차로별 결과", 0), new SheetTable(intersection, 1),
                 new SheetHeading("접근로별 결과", 0), new SheetTable(approaches, 1),
-                new SheetNote("각 파일의 분석 과정은 같은 폴더의 ‘파일명 분석지’에 있습니다. 결과는 분석 결과 탭과 같은 방식(0.1 내림)으로 표시합니다."),
+                new SheetNote("각 파일의 분석 과정은 같은 폴더의 ‘파일명 분석지’에 있습니다. 결과는 분석 결과 탭과 같은 서비스수준 표시 규칙을 적용합니다."),
             ]);
     }
 
@@ -59,7 +59,7 @@ internal static class SignalBatch
     {
         var (items, written) = Run(folder, output);
         var lines = items.Select(item => item.Error is null
-            ? $"완료\t{Path.GetFileName(item.File)}\t{item.Result!.Delay:0.0}\t{item.Result.Los}"
+            ? $"완료\t{Path.GetFileName(item.File)}\t{ResultNumber.Format(item.Result!.Delay, 1, ResultMeasure.LowerInclusive, grouped: false)}\t{item.Result.Los}"
             : $"실패\t{Path.GetFileName(item.File)}\t{item.Error}");
         File.WriteAllLines(Path.Combine(written, "batch-log.txt"), lines.Prepend($"출력 폴더\t{written}"));
         return items.Any(item => item.Error is not null) ? 1 : 0;

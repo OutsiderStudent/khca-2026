@@ -120,7 +120,7 @@ internal sealed partial class SignalWindow
 
         var approachDetail = AnalysisResultTable.Card("접근로별 평균접근지체", ["접근로", "교통량 (대/시)", "현재 (초/대)", "최적화안 (초/대)",
             "증감 (초/대)", "서비스수준", "개별 한도 (초/대)"], timing.Original.Approaches.Select(before =>
-                new[] { ApproachName(before), Volume(before.Volume), Display(before.Delay), "", "", "", "" }).ToArray());
+                new[] { ApproachName(before), Volume(before.Volume), ResultNumber.Format(before.Delay, 1, ResultMeasure.LowerInclusive), "", "", "", "" }).ToArray());
         var approachGrid = approachDetail.Controls.OfType<DataGridView>().Single();
         approachGrid.ReadOnly = false;
         approachGrid.EditMode = DataGridViewEditMode.EditOnEnter;
@@ -334,7 +334,7 @@ internal sealed partial class SignalWindow
             var candidateCycle = available ? timing.Candidate.Cycle : comparedCycle;
             var cycleText = Math.Abs(candidateCycle.GetValueOrDefault() - timing.Original.Cycle) < 1e-8 ? Display(timing.Original.Cycle) :
                 $"{Display(timing.Original.Cycle)} → {Display(candidateCycle)}";
-            summaryValues.SetValues($"{Display(timing.Original.Delay)} → {Display(candidateDelay)}",
+            summaryValues.SetValues($"{ResultNumber.Format(timing.Original.Delay, 1, ResultMeasure.LowerInclusive)} → {ResultNumber.Format(candidateDelay, 1, ResultMeasure.LowerInclusive)}",
                 DisplayDifference(timing.Original.Delay, candidateDelay),
                 CompareLos(timing.Original.Los, available ? timing.Candidate.Los : null), cycleText);
             for (var i = 0; i < timing.Original.Approaches.Count; i++)
@@ -594,9 +594,9 @@ internal sealed partial class SignalWindow
                     mostAffected = before;
                 }
                 double? headroom = cap is double applied && difference is double change ? Math.Max(0, applied - change) : null;
-                approachGrid.Rows[i].SetValues(ApproachName(before), Display(before.Delay), Display(after?.Delay),
+                approachGrid.Rows[i].SetValues(ApproachName(before), ResultNumber.Format(before.Delay, 1, ResultMeasure.LowerInclusive), ResultNumber.Format(after?.Delay, 1, ResultMeasure.LowerInclusive),
                     DisplayDifference(before.Delay, after?.Delay), cap is double allowed ? F(allowed) : "미설정", Display(headroom),
-                    Display(referenceDelay), DisplayDifference(referenceDelay, after?.Delay));
+                    ResultNumber.Format(referenceDelay, 1, ResultMeasure.LowerInclusive), DisplayDifference(referenceDelay, after?.Delay));
                 approachGrid[4, i].ToolTipText = individuals.ContainsKey(before.Direction) ? "접근로 개별 한도" :
                     cap.HasValue ? "공통 한도" : "";
             }

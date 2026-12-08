@@ -361,7 +361,7 @@ public static class WeavingAnalysis
         if (recommended is null) warnings.Add("검토 후보 중 목표 밀도·용량·교통량 적용 한계를 모두 만족하는 길이가 없습니다.");
         foreach (var trial in trials.Where(row => row.Density <= limit + BoundaryTolerance && !MeetsDesignCapacity(row.Capacity, total)))
             if (trial.Capacity is > 0 and var capacity)
-                warnings.Add($"{trial.Length:G}m는 밀도 {trial.Los}이나 Vp/c {total / capacity:0.00}으로 용량 초과 · 채택 제외.");
+                warnings.Add($"{trial.Length:G}m는 밀도 {trial.Los}이나 Vp/c {ResultNumber.Format(total / capacity, 2, ResultMeasure.LowerInclusive, grouped: false)}으로 용량 초과 · 채택 제외.");
         var selected = recommended ?? densityOnly ?? trials[0];
         var betaDesign = betaDemand is { } demand ? DesignBeta(search, demand) : null;
         return new(input, (double)observed, total, weaving, fhv, (double)ratioLimit, selected,
@@ -433,7 +433,8 @@ public static class WeavingAnalysis
 
     private static string Classify(double value, double[] limits, double tolerance = BoundaryTolerance)
     {
-        var index = Array.FindIndex(limits, limit => value <= limit + tolerance);
+        var judged = tolerance == 0 ? value : ResultNumber.Judgment(value);
+        var index = Array.FindIndex(limits, limit => judged <= limit);
         return index < 0 ? "F" : "ABCDE"[index].ToString();
     }
 

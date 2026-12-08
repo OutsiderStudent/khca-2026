@@ -322,16 +322,17 @@ public static class ConnectorAnalysis
         var density = merge ? .2048 + .003185 * vr + .005989 * outer - .00101 * effectiveLength
             : .5108 + .00589 * outer - .0043 * effectiveLength;
         if (!betaComparison) density = Math.Max(0, density);
-        return new(input, main, ramp, adjacent, proportion, outer, effectiveLength, checks, density, DensityLos(density))
+        return new(input, main, ramp, adjacent, proportion, outer, effectiveLength, checks, density, DensityLos(density, betaComparison))
         {
             FifthLaneFlow = fifthLaneFlow,
             IsBetaComparison = betaComparison,
         };
     }
 
-    internal static string DensityLos(double density)
+    internal static string DensityLos(double density, bool betaComparison = false)
     {
-        var band = Array.FindIndex(DensityLimit, max => density <= max);
+        var judged = betaComparison ? density : ResultNumber.Judgment(density);
+        var band = Array.FindIndex(DensityLimit, max => judged <= max);
         return band < 0 ? "E" : "ABCD"[band].ToString();
     }
 }

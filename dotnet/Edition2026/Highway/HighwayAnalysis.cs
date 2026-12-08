@@ -317,7 +317,8 @@ public static class HighwayAnalysis
         ratio = Math.Min(ratio, limits[band]);
         var density = previousDensity + (ratio - previousRatio) / (limits[band] - previousRatio) *
             (DensityLimits[band] - previousDensity);
-        return new(volume, peak, ratio, density, "ABCDE"[band].ToString());
+        return new(volume, peak, ratio, density,
+            "ABCDEF"[ResultNumber.Band(density, DensityLimits, ResultMeasure.LowerInclusive)].ToString());
     }
 
     internal static double WidthFactor(HighwayInput input, int lanes)

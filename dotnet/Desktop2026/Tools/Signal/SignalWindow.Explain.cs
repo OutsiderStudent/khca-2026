@@ -26,12 +26,12 @@ internal sealed partial class SignalWindow
         steps.Add(new("교통량 V", "접근로 교통량의 합", string.Join(" + ", result.Approaches.Select(a => N(a.Volume, "N0"))), $"{N(result.Volume, "N0")} 대/시"));
         steps.Add(new("보정교통량 v", "접근로 승용차환산 교통류율의 합", string.Join(" + ", result.Approaches.Select(a => N(a.Demand, "N0"))), $"{N(demand, "N0")} pcph"));
         foreach (var approach in approaches)
-            steps.Add(new($"{ApproachName(approach)} 평균접근지체", "접근로 결과", "", $"{N(approach.Delay!.Value)} 초/대",
+            steps.Add(new($"{ApproachName(approach)} 평균접근지체", "접근로 결과", "", $"{ResultNumber.Format(approach.Delay!.Value, 1, ResultMeasure.LowerInclusive)} 초/대",
                 () => ApproachExplanation(approach, null)));
         var average = demand > 0 ? weighted / demand : double.NaN;
         steps.Add(new("평균접근지체 d", "교통량 가중평균 Σ(vᵢ·dᵢ) / Σvᵢ (2.1.2)",
-            $"{N(weighted, "0")} / {N(demand)}", $"{N(result.Delay ?? double.NaN)} 초/대"));
-        steps.Add(new("서비스수준", "표 8-3 · " + LosRule, $"d = {N(result.Delay ?? double.NaN)}", result.Los ?? "—"));
+            $"{N(weighted, "0")} / {N(demand)}", $"{ResultNumber.Format(result.Delay ?? double.NaN, 1, ResultMeasure.LowerInclusive)} 초/대"));
+        steps.Add(new("서비스수준", "표 8-3 · " + LosRule, $"d = {ResultNumber.Format(result.Delay ?? double.NaN, 1, ResultMeasure.LowerInclusive)}", result.Los ?? "—"));
         steps.Add(new("신호 주기 C", "현시별 녹색 + 황색 + 전적색의 합", string.Join(" + ", (explainedInput?.Stages ?? []).Select(s => N(s.Green + s.Yellow + s.AllRed))), $"{N(result.Cycle)} 초"));
         var note = result.Delay is double delay && Same(average, delay) ? null
             : "교차로 평균접근지체는 이동류 단위로 산정한 지체를 교차로 수준으로 집계한 값입니다(2.1.2). 접근로 값의 단순 가중평균과 차이가 있으면 이동류 집계를 따른 것입니다.";
@@ -44,14 +44,14 @@ internal sealed partial class SignalWindow
         var groups = approach.Groups.Where(g => double.IsFinite(g.Delay)).ToArray();
         steps.Add(new("교통량", "차로군 교통량의 합", string.Join(" + ", approach.Groups.Select(g => N(g.Volume, "N0"))), $"{N(approach.Volume, "N0")} 대/시"));
         steps.Add(new("보정교통량 v", "차로군 승용차환산 교통류율의 합", string.Join(" + ", approach.Groups.Select(g => N(g.Demand, "N0"))), $"{N(approach.Demand, "N0")} pcph"));
-        steps.Add(new("승용차환산 용량", "차로군 용량의 합 (식 8-2)", string.Join(" + ", approach.Groups.Select(g => N(g.Capacity))), $"{N(approach.Capacity)} pcph"));
+        steps.Add(new("승용차환산 용량", "차로군 용량의 합 (식 8-2)", string.Join(" + ", approach.Groups.Select(g => ResultNumber.Format(g.Capacity, 1, ResultMeasure.Supply))), $"{ResultNumber.Format(approach.Capacity, 1, ResultMeasure.Supply)} pcph"));
         foreach (var group in groups)
             steps.Add(new($"{SignalAnalysis.TurnName(group.Turns)} 차로군 ({string.Join(",", group.Lanes)}차로)", "차로군 결과",
-                $"v = {N(group.Demand)}", $"{N(group.Delay)} 초/대", () => GroupExplanation(approach, group, null)));
+                $"v = {N(group.Demand)}", $"{ResultNumber.Format(group.Delay, 1, ResultMeasure.LowerInclusive)} 초/대", () => GroupExplanation(approach, group, null)));
         var weighted = groups.Sum(g => g.Demand * g.Delay);
         var demand = groups.Sum(g => g.Demand);
-        steps.Add(new("평균접근지체", "교통량 가중평균 Σ(vᵢ·dᵢ) / Σvᵢ", $"{N(weighted, "0")} / {N(demand)}", $"{N(approach.Delay ?? double.NaN)} 초/대"));
-        steps.Add(new("서비스수준", "표 8-3 · " + LosRule, $"d = {N(approach.Delay ?? double.NaN)}", approach.Los ?? "—"));
+        steps.Add(new("평균접근지체", "교통량 가중평균 Σ(vᵢ·dᵢ) / Σvᵢ", $"{N(weighted, "0")} / {N(demand)}", $"{ResultNumber.Format(approach.Delay ?? double.NaN, 1, ResultMeasure.LowerInclusive)} 초/대"));
+        steps.Add(new("서비스수준", "표 8-3 · " + LosRule, $"d = {ResultNumber.Format(approach.Delay ?? double.NaN, 1, ResultMeasure.LowerInclusive)}", approach.Los ?? "—"));
         var note = approach.Delay is double delay && demand > 0 && Same(weighted / demand, delay) ? null
             : "이 접근로는 이동류별 지체(공용차로·우회전·유턴 등)를 접근로 수준으로 집계했습니다. 차로군 값의 단순 가중평균과 다를 수 있습니다.";
         return new($"{ApproachName(approach)} 접근로", "평균접근지체는 차로의 이동류 단위로 산정해 접근로 수준으로 집계합니다(2.1.2).",
@@ -75,9 +75,9 @@ internal sealed partial class SignalWindow
         var capacityShown = Same(capacity, group.Capacity);
         if (!capacityShown) special.Add("용량");
         steps.Add(new("용량 c", "식 8-2 · c = s · g / C",
-            capacityShown ? $"{N(group.SaturationFlow)} × {N(group.Green)} / {N(cycle)}" : "공용차로·우회전 등 이동류별 용량의 합", $"{N(group.Capacity)} pcph"));
-        steps.Add(new("포화도 X", "X = v / c", $"{N(group.Demand)} / {N(group.Capacity)}",
-            double.IsPositiveInfinity(group.Saturation) ? "—" : N(group.Saturation, "0.000")));
+            capacityShown ? $"{N(group.SaturationFlow)} × {N(group.Green)} / {N(cycle)}" : "공용차로·우회전 등 이동류별 용량의 합", $"{ResultNumber.Format(group.Capacity, 1, ResultMeasure.Supply)} pcph"));
+        steps.Add(new("포화도 X", "X = v / c", $"{N(group.Demand)} / {ResultNumber.Format(group.Capacity, 1, ResultMeasure.Supply)}",
+            double.IsPositiveInfinity(group.Saturation) ? "—" : ResultNumber.Format(group.Saturation, 3, ResultMeasure.LowerInclusive)));
         var ratio = group.Green / cycle;
         var x = Math.Min(1, group.Saturation);
         var uniform = .5 * cycle * Math.Pow(1 - ratio, 2) / (1 - x * ratio);
@@ -96,15 +96,15 @@ internal sealed partial class SignalWindow
             variation = (root * root - difference * difference) * group.Capacity * period / (4 * Math.Max(1, group.Lanes.Length) * Math.Max(1e-9, group.Saturation));
         }
         steps.Add(new("증분지체 d₂", "식 8-6 · d₂ = 900·T·[(X−1) + √((X−1)² + 4·I·X / (c·T))] · 식 8-7 I = 1 − 0.91·Xᵤ^2.68",
-            $"T = {N(period, "0.00")} 시, X = {N(group.Saturation, "0.000")}, c = {N(group.Capacity)}" + (double.IsFinite(variation) && variation is > 0 and <= 1 ? $", I = {N(variation, "0.000")}" : ""),
+            $"T = {N(period, "0.00")} 시, X = {ResultNumber.Format(group.Saturation, 3, ResultMeasure.LowerInclusive)}, c = {ResultNumber.Format(group.Capacity, 1, ResultMeasure.Supply)}" + (double.IsFinite(variation) && variation is > 0 and <= 1 ? $", I = {N(variation, "0.000")}" : ""),
             $"{N(group.IncrementalDelay)} 초/대"));
         steps.Add(new("대기행렬지체 d₃", "초기대기행렬이 있을 때의 대기행렬지체 (표 8-7)", "", $"{N(group.QueueDelay)} 초/대"));
         var total = group.ProgressionFactor * group.UniformDelay + group.IncrementalDelay + group.QueueDelay;
         var totalShown = Same(total, group.Delay);
         if (!totalShown) special.Add("평균접근지체");
         steps.Add(new("평균접근지체 d", "d = PF·d₁ + d₂ + d₃",
-            totalShown ? $"{N(group.ProgressionFactor, "0.000")} × {N(group.UniformDelay)} + {N(group.IncrementalDelay)} + {N(group.QueueDelay)}" : "이동류별 지체를 교통량으로 가중평균", $"{N(group.Delay)} 초/대"));
-        steps.Add(new("서비스수준", "표 8-3 · " + LosRule, $"d = {N(group.Delay)}", group.Los ?? "—"));
+            totalShown ? $"{N(group.ProgressionFactor, "0.000")} × {N(group.UniformDelay)} + {N(group.IncrementalDelay)} + {N(group.QueueDelay)}" : "이동류별 지체를 교통량으로 가중평균", $"{ResultNumber.Format(group.Delay, 1, ResultMeasure.LowerInclusive)} 초/대"));
+        steps.Add(new("서비스수준", "표 8-3 · " + LosRule, $"d = {ResultNumber.Format(group.Delay, 1, ResultMeasure.LowerInclusive)}", group.Los ?? "—"));
         var note = special.Count == 0 ? null
             : $"{string.Join("·", special)}은(는) 이 차로군의 이동류별 산정(공용차로 배분, 우회전·유턴, 분리 녹색 등)을 따른 값입니다. 해당 절차는 결과 탭의 다른 표에 있습니다.";
         return new($"{ApproachName(approach)} {SignalAnalysis.TurnName(group.Turns)} 차로군 ({string.Join(",", group.Lanes)}차로)",

@@ -73,6 +73,10 @@ public static class TransitAnalysis
     private static readonly double[] HoursLimits = [20, 18, 16, 14, 13];
     private const string Grades = "ABCDEF";
 
+    public static IReadOnlyList<double> OccupancyLimits { get; } = Array.AsReadOnly(SeatLimits);
+    public static IReadOnlyList<double> SpaceLimits(TransitBus bus) =>
+        Array.AsReadOnly(bus == TransitBus.Circular ? CircularLimits : StandingLimits);
+
     public static (double Area, double StandingArea, int Seats, double DoorTime) StandardVehicle(TransitBus bus) => bus switch
     {
         TransitBus.Seated => (23.3, 3.77, 45, 3.2),
@@ -112,8 +116,8 @@ public static class TransitAnalysis
             if (betaComparison && input.Seats == 0) return new(people, null, null, null);
             double? perSeat = people > 0 && input.Seats > 0 ? (double)people / input.Seats : null;
             double? area = people > 0 && (input.Area > 0 || betaComparison) ? input.Area / people : null;
-            var los = input.Bus == TransitBus.Seated ? Grade(perSeat, SeatLimits, true) :
-                input.Seats > 0 ? Grade(area, input.Bus == TransitBus.Circular ? CircularLimits : StandingLimits, false) : null;
+            var los = input.Bus == TransitBus.Seated ? Grade(perSeat, SeatLimits, true, betaComparison) :
+                input.Seats > 0 ? Grade(area, input.Bus == TransitBus.Circular ? CircularLimits : StandingLimits, false, betaComparison) : null;
             return new(people, perSeat, area, los);
         }
 
@@ -184,7 +188,7 @@ public static class TransitAnalysis
         double? headway = input.Headway > 0 ? input.Headway / Math.Max(1, input.RouteCount) : null;
         if (headway.HasValue && input.RouteCount == 0)
             notices.Add("노선 수가 0이어서 유효 배차간격 계산에 노선 1개를 적용했습니다.");
-        var headwayLos = Grade(headway, input.Metro ? MetroHeadway : TownHeadway, true);
+        var headwayLos = Grade(headway, input.Metro ? MetroHeadway : TownHeadway, true, betaComparison);
         double? hours = null;
         var fromClock = false;
         if (!betaComparison || headway.HasValue)
@@ -213,7 +217,7 @@ public static class TransitAnalysis
         else
             notices.Add("KHCS 베타 비교 · 배차간격이 0이므로 운행간격과 일 운행시간을 평가하지 않았습니다.");
 
-        var hoursLos = Grade(hours, HoursLimits, false);
+        var hoursLos = Grade(hours, HoursLimits, false, betaComparison);
         var stopCapacity = capacity * efficiency;
         var passengers = input.PassengersPerBus;
         if (betaComparison && passengers != Math.Truncate(passengers))
@@ -243,9 +247,11 @@ public static class TransitAnalysis
             hour is >= 0 and <= 47 && minute is >= 0 and <= 59 ? hour * 60 + minute : null;
     }
 
-    private static string? Grade(double? measure, double[] limits, bool ascending)
+    private static string? Grade(double? measure, double[] limits, bool ascending, bool betaComparison)
     {
         if (measure is not double value) return null;
+        if (!betaComparison) return Grades[ResultNumber.Band(value, limits,
+            ascending ? ResultMeasure.LowerInclusive : ResultMeasure.HigherExclusive)].ToString();
         var index = Array.FindIndex(limits, limit => ascending ? value <= limit : value > limit);
         return Grades[index < 0 ? 5 : index].ToString();
     }

@@ -3735,7 +3735,7 @@ public static partial class SignalAnalysis
         return WithOptimizationStages(input, stages);
     }
 
-    public static string Los(double delay) => delay switch
+    public static string Los(double delay) => ResultNumber.Judgment(delay) switch
     {
         <= 15 => "A", <= 30 => "B", <= 50 => "C", <= 70 => "D", <= 100 => "E", <= 220 => "F", _ => "FF",
     };

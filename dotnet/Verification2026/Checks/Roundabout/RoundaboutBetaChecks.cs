@@ -444,8 +444,11 @@ internal static class RoundaboutBetaChecks
                     var expected = (relation == "above" ? (char)(grade + 1) : grade).ToString();
                     Check(lane.Capacity == capacity && lane.Saturation < 1, name + " 대상 차로 수용 한도");
                     Check(Math.Abs(lane.Delay - thresholds[level]) < 1e-8, name + " 식 11-6 지체 경계");
-                    Check(lane.Los == expected && approach.Los == expected && result.Los == expected,
+                    var normalizedExpected = ((char)(grade + (decimal.Round((decimal)lane.Delay, 9) > thresholds[level] ? 1 : 0))).ToString();
+                    Check(lane.Los == normalizedExpected && approach.Los == normalizedExpected && result.Los == normalizedExpected,
                         name + " 차로·접근로·교차로 서비스수준");
+                    if (normalizedExpected != expected)
+                        Console.WriteLine(FormattableString.Invariant($"판정값 정리 · 회전교차로 {name} · {lane.Delay:R} · {expected} → {normalizedExpected}"));
                 }
         VerifyBetaCorpus(directory, 45, Path.Combine(folder, "beta"));
         var grades = File.ReadLines(Path.Combine(directory, "beta-results.csv")).Skip(1)
