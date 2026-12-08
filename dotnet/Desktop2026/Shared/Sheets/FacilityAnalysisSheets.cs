@@ -106,49 +106,6 @@ internal static class FacilityAnalysisSheets
         return new("엇갈림구간 분석지", value.Input.Name, blocks);
     }
 
-    internal static AnalysisSheet Pedestrian(PedestrianInput input, PedestrianResult value)
-    {
-        var facility = input.Facility switch
-        {
-            PedestrianFacility.Walkway => "보행자도로",
-            PedestrianFacility.Stairway => "계단",
-            _ => "대기공간",
-        };
-        var rows = new List<IReadOnlyList<SheetCell>> { new SheetCell[] { "분석 항목", "값", "단위" } };
-        if (input.Facility != PedestrianFacility.WaitingArea)
-        {
-            if (!input.Direct)
-                Add(input.Facility == PedestrianFacility.Stairway ? "손잡이 점유 폭" : "방해물 점유 폭",
-                    input.Obstruction, "m");
-            Add(input.Mode == PedestrianMode.Design ? "필요 유효폭" : "유효폭", value.EffectiveWidth, "m");
-        }
-        Add("보행교통류율", value.Flow, "인/분/m");
-        if (input.Mode == PedestrianMode.Operation && input.Facility != PedestrianFacility.WaitingArea)
-            rows.Insert(1, [input.Direct ? "입력 유효폭" : "실제 폭", new(input.Width, Format: "0.00"), "m"]);
-        Add("설계 보행교통류율", value.ServiceFlow, "인/분/m");
-        Add("보행자당 점유공간", value.SpacePerPerson, "㎡/인");
-        Add("보행밀도", value.Density, "인/㎡");
-        Add("대기공간 면적", value.Area, "㎡");
-        Add("최소 실제폭", value.RequiredWidth, "m");
-        Add("필요 대기공간 면적", value.RequiredArea, "㎡");
-        Add("권장 대기공간 면적", value.RecommendedArea, "㎡");
-
-        return new($"{facility} 분석지", input.Name,
-        [
-            new SheetHeading("조사 및 시설 조건", 0),
-            new SheetTable(
-            [
-                [input.Mode == PedestrianMode.Design ? "계획 보행자 수 (인)" : "관측 보행자 수 (인)", "집계 시간 (분)"],
-                [new(input.People), new(input.PeakMinutes)],
-            ], 1),
-            new SheetHeading("보행 효과척도 및 설계 결과", 0),
-            new SheetTable(rows, 1),
-            new SheetResult($"{(input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준")} {value.Los}"),
-        ]);
-
-        void Add(string label, double? number, string unit)
-        {
-            if (number is double entered) rows.Add([label, new(entered, Format: "0.00"), unit]);
-        }
-    }
+    internal static AnalysisSheet Pedestrian(PedestrianInput input, PedestrianResult value) =>
+        OtherFacilityReports.Pedestrian(input, value).Sheet();
 }

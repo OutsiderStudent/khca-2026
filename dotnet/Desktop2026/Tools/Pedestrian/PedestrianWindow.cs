@@ -31,8 +31,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
     private readonly LinkLabel obstacleLink = new() { Text = "지장시설별로 입력", AutoSize = true, Margin = new(8, 6, 0, 0) };
     private static readonly string[] ObstaclePositions = ["왼쪽", "중앙", "오른쪽", "미지정"];
-    private readonly DataGridView results = new() { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
-        RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
+    private readonly DataGridView results = AnalysisResultTable.Grid(["분석 항목", "결과", "단위"], []);
+    private readonly FacilityResultView resultView;
     private readonly ToolStripStatusLabel status = new();
     private readonly TableLayoutPanel table = new() { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true, Padding = new Padding(10) };
     private readonly (Label Caption, TextBox Box) width;
@@ -82,9 +82,6 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         mode.SelectedIndexChanged += (_, _) => UpdateFields();
         direct.CheckedChanged += (_, _) => UpdateFields();
         peak.SelectedIndexChanged += (_, _) => UpdateFields();
-        results.Columns.Add("item", "분석 항목");
-        results.Columns.Add("value", "결과");
-        results.Columns.Add("unit", "단위");
         var side = new DataGridViewComboBoxColumn { HeaderText = "위치" };
         side.Items.AddRange(ObstaclePositions);
         obstacles.Columns.Add("name", "지장시설");
@@ -111,7 +108,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             catalog, addObstacle]);
         obstacleTab.Controls.Add(obstacles);
         obstacleTab.Controls.Add(catalogBar);
-        resultTab.Controls.Add(results);
+        resultView = new FacilityResultView(results);
+        resultTab.Controls.Add(resultView);
         obstacleLink.LinkClicked += (_, _) => tabs.SelectedTab = obstacleTab;
         tabs.TabPages.AddRange([
             new("분석 입력") { Controls = { new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { table } } } },
@@ -269,6 +267,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         analyzed = null;
         results.Rows.Clear();
         AnalysisPresentation.Clear(this);
+        resultView.Clear();
         status.Text = source is null ? "분석 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset();
     }
@@ -373,6 +372,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         analyzed = null;
         results.Rows.Clear();
         AnalysisPresentation.Clear(this);
+        resultView.Clear();
         status.Text = "분석 결과 없음 · 입력을 확인하세요.";
         var input = ReadInput();
         var result = PedestrianAnalysis.Calculate(input);
@@ -402,6 +402,16 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         Row("계산 대기공간 면적", result.RequiredArea, "㎡");
         if (result.RecommendedArea is double recommended && result.RequiredArea is double calculated && recommended - calculated > 1e-9)
             Row("설계 면적 (0.1㎡ 단위)", recommended, "㎡");
+        var measure = (result.RequiredWidth, result.RequiredArea, result.Flow) switch
+        {
+            (double width, _, _) => ("최소 실제폭 (m)", FacilityReport.Value(width, "0.0")),
+            (_, double area, _) => ("필요 면적 (㎡)", FacilityReport.Value(area, "0.0")),
+            (_, _, double flow) => ("보행교통류율 (인/분/m)", FacilityReport.Value(flow, "0.0")),
+            _ => ("점유공간 (㎡/인)", FacilityReport.Value(result.SpacePerPerson)),
+        };
+        resultView.Present(OtherFacilityReports.Pedestrian(input, result).Explain(),
+            ("보행 인원 (인)", FacilityReport.Value(input.People, "0.##")), measure,
+            (input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준", result.Los));
         tabs.SelectedTab = resultTab;
         AnalysisPresentation.Publish(this, "2026 도로용량편람", results);
         status.Text = input.Facility == PedestrianFacility.Walkway && input.Mode == PedestrianMode.Operation && input.WalkingSpeed == 0
