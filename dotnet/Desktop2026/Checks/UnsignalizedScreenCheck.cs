@@ -178,7 +178,7 @@ internal static class UnsignalizedScreenCheck
                         tables[2].Rows.Skip(1).Any(row => row[3].IsNumber && row[4].IsNumber) &&
                         tables[3].Rows.Any(row => row[2].Text == UnsignalizedAnalysisSheet.ResistanceText(result, movement)) &&
                         tables[4].Rows.Any(row => row[0].Text.EndsWith("◀", StringComparison.Ordinal) &&
-                            Equals(row[3].Value, worst.ReserveCapacity) && Equals(row[4].Value, worst.Delay)),
+                            Equals(row[3].Value, Math.Floor(worst.ReserveCapacity)) && row[4].Text == Examples[i].Value),
                         $"예제 {i + 1} 수요비·적용 저항계수·잔여용량·운영지체 연결");
                 }
                 else
@@ -198,7 +198,8 @@ internal static class UnsignalizedScreenCheck
                 var numeric = xml.Descendants().Where(cell => cell.Name.LocalName == "c" &&
                     (string?)cell.Attribute("t") != "inlineStr")
                     .SelectMany(cell => cell.Elements().Where(value => value.Name.LocalName == "v")).Select(cell => cell.Value).ToArray();
-                var exportedValue = i == 2 ? result.ConflictCoefficient!.Value : result.WorstDelay!.Value;
+                var exportedValue = i == 2 ? result.ConflictCoefficient!.Value :
+                    double.Parse(Examples[i].Value, System.Globalization.CultureInfo.InvariantCulture);
                 Require(numeric.Any(value => double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
                     Math.Abs(x - exportedValue) < 1e-8),
                     $"예제 {i + 1} XLSX 숫자 셀");
