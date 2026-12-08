@@ -27,6 +27,10 @@ internal sealed class PresentationGrid : DataGridView
             var value = Convert.ToString(e.Value);
             style.Alignment = double.TryParse(value, out _) ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.MiddleLeft;
         }
+        if (DesktopTheme.CustomColors && e.ColumnIndex == 1 && e.Value is string grade &&
+            Rows[e.RowIndex].Cells[0].Value is string label && label.Contains("서비스수준", StringComparison.Ordinal) &&
+            DesktopTheme.GradeColor(grade) is { } color)
+            style.BackColor = color;
         var normal = style.BackColor.IsEmpty ? DefaultCellStyle.BackColor : style.BackColor;
         if (DesktopTheme.CustomColors && e.RowIndex == hoveredRow && normal == DesktopTheme.Surface)
             style.BackColor = DesktopTheme.Hover;

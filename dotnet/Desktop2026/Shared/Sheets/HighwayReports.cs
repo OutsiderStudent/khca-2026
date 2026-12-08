@@ -100,7 +100,7 @@ internal static class HighwayReports
                 $"본선 {Value(value.Main.Peak, "0")} · 연결로 {Value(value.Ramp.Peak, "0")} 승용차/시"),
             new("영향권 교통량", "제3장 합류·분류 모형", $"영향권 이용률 {Value(value.InfluenceRatio, "0.000")}", $"{Value(value.OuterLaneFlow, "0")} 승용차/시"),
             new("밀도와 서비스수준", value.Input.Type == ConnectorType.Merge ? "식 3-25 · 표 3-3" : "식 3-26 · 표 3-3",
-                $"유효 길이 {Value(value.EffectiveLength, "0")} m 및 영향권 교통량", $"{Measure(value.Density, 2, ResultMeasure.LowerInclusive)} · LOS {value.Los}"),
+                $"유효 길이 {Value(value.EffectiveLength, "0")} m 및 영향권 교통량", $"{Measure(value.Density, 1, ResultMeasure.LowerInclusive)} · LOS {value.Los}"),
         ]);
 
     internal static CalculationDialog.Explanation Explain(WeavingResult value) =>
@@ -109,6 +109,6 @@ internal static class HighwayReports
             new("수요 보정", "제4장 교통류 보정", $"관측 {Value(value.ObservedVolume, "0")} 대/시, 중차량 보정 {Value(value.HeavyVehicleFactor, "0.000")}",
                 $"{Value(value.PeakVolume, "0")} 승용차/시"),
             new("밀도와 서비스수준", "제4장 효과척도", $"길이 {Value(value.Selected.Length, "0")} m · 속도 {Value(value.Selected.Speed, "0.0")} km/h",
-                $"{Measure(value.Selected.Density, 2, ResultMeasure.LowerInclusive)} · LOS {value.Selected.Los}"),
+                $"{Measure(value.Selected.Density, 1, ResultMeasure.LowerInclusive)} · LOS {value.Selected.Los}"),
         ], Note: string.Join(Environment.NewLine, value.Warnings));
 }

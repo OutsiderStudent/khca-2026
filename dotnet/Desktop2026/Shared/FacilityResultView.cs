@@ -60,15 +60,16 @@ internal sealed class FacilityResultView : Panel
         if (values.Length == 0) return;
         var row = new TableLayoutPanel
         {
-            Dock = DockStyle.Bottom, ColumnCount = values.Length, AutoSize = true,
+            Dock = DockStyle.Bottom, ColumnCount = values.Length, RowCount = 1, Height = DesktopTheme.Px(this, 66),
             Padding = new Padding(0, 3, 0, 5), AccessibleName = "보조 지표",
         };
+        row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         foreach (var (label, value) in values)
         {
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / values.Length));
             var card = new RoundedGroupBox
             {
-                Text = label, Dock = DockStyle.Fill, Height = 54, Padding = new Padding(9, 23, 9, 4),
+                Text = label, Dock = DockStyle.Fill, Padding = new Padding(9, 23, 9, 4),
                 Controls = { new Label { Text = value, Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft } },
             };
             row.Controls.Add(card);

@@ -455,10 +455,10 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         {
             yield return ("적용 분석 절차", ProcedureLabel(value.Procedure), "");
             if (value.Procedure == ConnectorProcedure.MajorDiverge && value.Density is { } upstreamDensity)
-                yield return ("분류부 상류 400m 평균밀도", Number(upstreamDensity), "승용차/km/차로");
+                yield return ("분류부 상류 400m 평균밀도", ResultNumber.Format(upstreamDensity, 1, ResultMeasure.LowerInclusive), "승용차/km/차로");
             yield break;
         }
-        yield return ("영향권 밀도", value.Density is { } density ? Number(density) : "—", "승용차/km/차로");
+        yield return ("영향권 밀도", ResultNumber.Format(value.Density, 1, ResultMeasure.LowerInclusive), "승용차/km/차로");
         yield return ("서비스수준", value.Los, "");
         if (value.Design is { } design)
             yield return ("50m 단위 권장 길이", design.RecommendedLength?.ToString("N0") ?? "미충족", "m");

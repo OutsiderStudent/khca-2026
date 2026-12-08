@@ -104,7 +104,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var output = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12), AutoScroll = true };
         var column = Stack();
         detail.Columns.Add("factor", "산정 항목");
-        detail.Columns.Add("value", "결과");
+        detail.Columns.Add("value", "값");
         detail.Columns.Add("unit", "단위·근거");
         detail.Columns[0].FillWeight = 145;
         forecast.Columns.Add("scenario", "시점");
