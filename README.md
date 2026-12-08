@@ -8,6 +8,10 @@
 
 [도구별 실무 배포 기준 캡처](baselines/README.md) · [이전 버전 복원 목록](archive-index.md)
 
+## beta.57 시설 도구 디자인 검토
+
+[11개 도구 화면과 분석지](review/beta.57-tools/README.md). 이 검토 폴더는 최근 3개 버전 정리에서 제외하고 검토 후 사용자 지시로 삭제합니다.
+
 ## beta.49 노면표시 검토 (PR #86)
 
 [벡터 시안, 치수와 검사 결과](road-markings-review/README.md)
