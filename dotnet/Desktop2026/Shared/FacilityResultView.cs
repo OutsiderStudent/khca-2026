@@ -6,7 +6,7 @@ internal sealed class FacilityResultView : Panel
     {
         Text = "계산 과정", AutoSize = true, Dock = DockStyle.Right, Enabled = false, TabIndex = 0,
     };
-    private readonly Panel heading = new() { Dock = DockStyle.Top, AutoSize = true };
+    private readonly Panel heading = new() { Dock = DockStyle.Top, AutoSize = true, TabIndex = 0 };
     private KeyFigures? summary;
     private CalculationDialog.Explanation? explanation;
 

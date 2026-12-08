@@ -39,7 +39,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly Label trafficHeading = new() { AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
-    private readonly DataGridView capacities = ResultTable(), calculations = ResultTable();
+    private readonly DataGridView capacities = AnalysisResultTable.StackedGrid(), calculations = AnalysisResultTable.StackedGrid();
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly Button openProcedure = new() { AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
@@ -49,6 +49,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
         FacilityAnalysisSheets.Connector(result ?? throw new InvalidDataException("연결로 접속부 분석을 먼저 실행하세요."));
     private string? path;
+    private FacilityResultView resultView = null!;
     private bool loading, dirty, secondLengthMissing;
 
     public ConnectorWindow(AnalysisWindows windows, string? startupPath)
@@ -101,7 +102,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
         sketch = new ConnectorSketch(ReadInput) { Dock = DockStyle.Fill, Height = 160 };
         tabs.TabPages.Add(new TabPage("입력") { Controls = { Scrolling(BuildInput()) } });
-        tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { Scrolling(BuildOutput()) } });
+        resultView = new FacilityResultView(Scrolling(BuildOutput()));
+        tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
         var bar = new StatusStrip { Dock = DockStyle.Fill };
         bar.Items.Add(status);
         var layout = Stack();
@@ -399,6 +401,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private void ClearCards()
     {
         AnalysisPresentation.Clear(this);
+        resultView.Clear();
         foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
     }
 
@@ -408,11 +411,12 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         var calculated = ConnectorAnalysis.Calculate(input);
         result = calculated;
         ClearCards();
-        foreach (var (label, value, unit) in Summary(calculated))
-            cards.Controls.Add(new GroupBox { Text = unit.Length == 0 ? label : $"{label} ({unit})",
-                Width = 190, Height = 59, Margin = new Padding(0, 0, 8, 8),
-                Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-                    Font = new Font(Font.FontFamily, 14, FontStyle.Bold) } } });
+        var figures = Summary(calculated)
+            .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
+        resultView.Present(HighwayReports.Explain(calculated), figures);
+        foreach (var (label, value) in figures.Skip(3))
+            cards.Controls.Add(new GroupBox { Text = label, Width = 190, Height = 59,
+                Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter } } });
         AnalysisPresentation.Publish(this, "2026 도로용량편람",
             Summary(calculated).Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray());
         capacities.Rows.Clear();
@@ -639,12 +643,6 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         grid.ClearSelection();
     }
 
-    private static DataGridView ResultTable() => new()
-    {
-        Dock = DockStyle.Top, Margin = new Padding(0, 4, 0, 6), ReadOnly = true,
-        AllowUserToAddRows = false, AllowUserToResizeRows = false, RowHeadersVisible = false,
-        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window, ScrollBars = ScrollBars.None,
-    };
 
     private static string Number(double value) => (Math.Floor(Math.Round(value * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture);
     private static NumericUpDown Num(decimal min, decimal max, int digits = 2) =>

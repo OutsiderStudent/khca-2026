@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class CorridorWindow : Form, IAnalysisDocument
+internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
@@ -21,7 +21,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument
     private readonly TextBox quarters = new() { Width = 265, PlaceholderText = "예: 5600 / 6701 / 5800 / 5500" };
     private readonly FlowLayoutPanel congestionSettings = Flow();
     private readonly FlowLayoutPanel designSettings = Flow();
-    private readonly DataGridView inputTable = Grid(), outputTable = Grid();
+    private readonly DataGridView inputTable = Grid(), outputTable = AnalysisResultTable.Grid([], []);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("소구간 입력"), resultPage = new("분석 결과");
     private readonly FlowLayoutPanel metrics = Flow();
@@ -31,6 +31,10 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument
     private readonly CorridorSketch sketch;
     private CorridorResult? result;
     private string? path;
+    private FacilityResultView resultView = null!;
+
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => result is { } value ? HighwayReports.Corridor(value).Sheet() :
+        throw new InvalidDataException("분석을 먼저 실행하세요.");
     private bool loading, dirty;
 
     public CorridorWindow(AnalysisWindows windows, string? startupPath)
@@ -143,8 +147,9 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument
         outputTable.Columns[1].FillWeight = 117;
         outputTable.Columns[2].FillWeight = 120;
         resultPage.Padding = new Padding(7);
-        resultPage.Controls.Add(outputTable);
-        resultPage.Controls.Add(top);
+        var body = new Panel { Dock = DockStyle.Fill, Controls = { outputTable, top } };
+        resultView = new FacilityResultView(body);
+        resultPage.Controls.Add(resultView);
     }
 
     private static readonly string[] Headers = ["번호", "소구간", "환산 수요", "용량", "개별 밀도", "개별 LOS",
@@ -292,6 +297,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument
         if (result is not null)
         {
             result = null;
+            resultView.Clear();
             outputTable.Rows.Clear();
             ClearMetrics();
         }
@@ -310,8 +316,8 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument
         ClearMetrics();
         AnalysisPresentation.Set(this, evaluated.Los, "2026 도로용량편람",
             ("소구간 수", evaluated.Rows.Count.ToString()), ("노선 최저 서비스수준", DisplayLos(evaluated.Los)));
-        Metric("소구간 수", evaluated.Rows.Count.ToString());
-        Metric("노선 최저 서비스수준", DisplayLos(evaluated.Los));
+        resultView.Present(HighwayReports.Corridor(evaluated).Explain(),
+            ("소구간 수", evaluated.Rows.Count.ToString()), ("노선 최저 서비스수준", DisplayLos(evaluated.Los)));
         if (evaluated.CriticalSegments.Count > 0)
             Metric("최저 LOS 소구간", string.Join(", ", evaluated.CriticalSegments.Take(10)) +
                 (evaluated.CriticalSegments.Count > 10 ? " 외" : ""));

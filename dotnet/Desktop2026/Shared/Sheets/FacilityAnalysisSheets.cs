@@ -31,10 +31,10 @@ internal static class FacilityAnalysisSheets
         {
             new SheetCell[] { "영향권 분석", "값", "단위" },
             new SheetCell[] { "영향권 차로 이용률", new(value.InfluenceRatio, Format: "0.000"), "" },
-            new SheetCell[] { "영향권 차로 교통량", new(value.OuterLaneFlow), "pcph" },
+            new SheetCell[] { "영향권 차로 교통량", new(value.OuterLaneFlow, Format: "0"), "pcph" },
             new SheetCell[] { "유효 길이", new(value.EffectiveLength), "m" },
         };
-        if (value.Density is double density) outcome.Add(["밀도", new(density), "pcpkm/ln"]);
+        if (value.Density is double density) outcome.Add(["밀도", new(density, Format: "0.00"), "승용차/km/차로"]);
         if (value.Design is { } design)
         {
             outcome.Add(["최소 길이", new(design.MinimumLength), "m"]);
@@ -71,6 +71,7 @@ internal static class FacilityAnalysisSheets
             new SheetTable(checks, 1),
             new SheetHeading("밀도 및 설계 길이", 0),
             new SheetTable(outcome, 1),
+            CalculationSteps(HighwayReports.Explain(value)),
             new SheetResult($"서비스수준 {value.Los}"),
         ]);
 
@@ -84,9 +85,15 @@ internal static class FacilityAnalysisSheets
         {
             new SheetCell[] { "길이 (m)", "엇갈림 속도 (km/h)", "비엇갈림 속도 (km/h)", "평균속도 (km/h)", "밀도 (pcpkm/ln)", "용량", "서비스수준" },
         };
-        foreach (var trial in value.Trials)
-            trials.Add([new(trial.Length), new(trial.WeavingSpeed), new(trial.NonweavingSpeed), new(trial.Speed),
-                new(trial.Density), new(trial.Capacity), trial.Los]);
+        var design = value.Trials.Count > 0;
+        if (design) trials[0] = [.. trials[0], "Vp/c", "판정"];
+        foreach (var trial in design ? value.Trials : [value.Selected])
+        {
+            SheetCell[] row = [new(trial.Length), new(trial.WeavingSpeed), new(trial.NonweavingSpeed), new(trial.Speed),
+                new(trial.Density, Format: "0.00"), new(trial.Capacity, Format: "0"), trial.Los];
+            trials.Add(design ? [.. row, new SheetCell(value.PeakVolume / trial.Capacity, Format: "0.00"),
+                value.DesignCandidateStatus(trial)] : row);
+        }
         var blocks = new List<SheetBlock>
         {
             new SheetHeading("수요 및 교통류 보정", 0),
@@ -98,13 +105,20 @@ internal static class FacilityAnalysisSheets
             ], 1),
             new SheetHeading("속도·밀도 및 길이 검토", 0),
             new SheetTable(trials, 1),
-            new SheetResult($"서비스수준 {value.Selected.Los}"),
+            CalculationSteps(HighwayReports.Explain(value)),
         };
         if (value.RecommendedLength is double recommended)
             blocks.Add(new SheetTable([["권장 길이", new(recommended), "m"]], 0));
+        blocks.Add(new SheetResult($"서비스수준 {value.Selected.Los}"));
         blocks.AddRange(value.Warnings.Select(warning => new SheetNote(warning)));
         return new("엇갈림구간 분석지", value.Input.Name, blocks);
     }
+
+    private static SheetTable CalculationSteps(CalculationDialog.Explanation explanation) => new(
+    [
+        new SheetCell[] { "계산 항목", "근거", "대입", "결과" },
+        .. explanation.Steps.Select(step => (IReadOnlyList<SheetCell>)[step.Quantity, step.Basis, step.Substitution, step.Result]),
+    ], 1);
 
     internal static AnalysisSheet Pedestrian(PedestrianInput input, PedestrianResult value) =>
         OtherFacilityReports.Pedestrian(input, value).Sheet();

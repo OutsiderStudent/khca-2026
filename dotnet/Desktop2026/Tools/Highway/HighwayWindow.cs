@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class HighwayWindow : Form, IAnalysisDocument
+internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => dirty;
@@ -40,18 +40,15 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly Panel metrics = new() { AutoSize = true, Dock = DockStyle.Top };
-    private readonly DataGridView detail = ResultGrid(), forecast = ResultGrid();
+    private readonly DataGridView detail = AnalysisResultTable.StackedGrid(), forecast = AnalysisResultTable.StackedGrid();
 
-    private static DataGridView ResultGrid() => new()
-    {
-        Dock = DockStyle.Top, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-        AllowUserToResizeRows = false, RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-        SelectionMode = DataGridViewSelectionMode.FullRowSelect, BackgroundColor = SystemColors.Window,
-        ScrollBars = ScrollBars.None, BorderStyle = BorderStyle.None,
-    };
     private readonly HighwayPlan plan, designPlan;
     private HighwayResult? result;
     private string? path;
+    private FacilityResultView resultView = null!;
+
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => result is { } value ? HighwayReports.Basic(value).Sheet() :
+        throw new InvalidDataException("분석을 먼저 실행하세요.");
     private bool loading, dirty;
 
     public HighwayWindow(AnalysisWindows windows, string? startupPath)
@@ -126,7 +123,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument
         };
         column.Controls.Add(designPlan);
         output.Controls.Add(column);
-        tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { output } });
+        resultView = new FacilityResultView(output);
+        tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
         var statusBar = new StatusStrip { Dock = DockStyle.Fill };
         statusBar.Items.Add(status);
         var layout = Stack();
@@ -314,6 +312,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument
             forecast.Rows.Clear();
         }
         result = null;
+        resultView.Clear();
         AnalysisPresentation.Set(this, null, null);
         detail.Visible = forecast.Visible = designPlan.Visible = false;
         export.Enabled = false;
@@ -329,14 +328,10 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument
         result = calculated;
         var summary = Summary(calculated).Select(metric =>
             (metric.Unit.Length == 0 ? metric.Label : $"{metric.Label} ({metric.Unit})", metric.Value)).ToArray();
-        // Basic analysis: volume → density → LOS as key figures, the rest as cards. Design and planning keep the cards.
-        if (calculated.Design is null && calculated.Planning is null && summary.Length > 3)
-        {
-            var rest = AnalysisPresentation.Cards(summary[3..]);
-            metrics.Controls.Add(rest);
-            metrics.Controls.Add(new KeyFigures(summary[..3]));
-        }
-        else metrics.Controls.Add(AnalysisPresentation.Cards(summary));
+        var cards = calculated.Design is not null ? summary.Where((_, index) => index != 1).ToArray() : summary;
+        resultView.Present(HighwayReports.Basic(calculated).Explain(), cards);
+        if (calculated.Design is null && summary.Length > 3)
+            metrics.Controls.Add(AnalysisPresentation.Cards(summary[3..]));
         AnalysisPresentation.Set(this, calculated.Design is null ? calculated.Grade : null,
             "2026 도로용량편람",
             calculated.Design is null ? [.. summary, ("교통량 대 용량비 (v/c)", Factor(calculated.VolumeCapacityRatio))] : summary);
