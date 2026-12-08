@@ -75,7 +75,7 @@ internal static partial class UiSnapshot
             target.Open();
             var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
             await Task.Delay(540);
-            await VisitTabs(active, "blank", "새 분석 · 모드 공통", Photo, includeResults: false);
+            await VisitTabs(active, "blank", "새 분석 · 모드 공통", Photo, Note, includeResults: false);
 
             foreach (var (mode, exampleIndex) in cases)
             {
@@ -113,7 +113,7 @@ internal static partial class UiSnapshot
                     }
                     tabs.SelectedIndex = 0;
                     await Task.Delay(540);
-                    await VisitTabs(active, "input", "편람 예제 입력", Photo, includeResults: false);
+                    await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
                     run.PerformClick();
                     await Task.Delay(620);
                     if (tabs.SelectedTab is not { } resultPage || !resultPage.Text.Contains("결과"))
@@ -124,7 +124,7 @@ internal static partial class UiSnapshot
                     var special = mode is "a1-design" or "variable-threshold" or "flat-service-flow" or "grade-service-flow" ||
                         mode == "lane-design" && key == "multilane";
                     await VisitTabs(resultPage, special ? "result-special" : "result",
-                        "결과 요약·표·사이드바(공간이 있는 창)", Photo, includeResults: true);
+                        "결과 요약·표·사이드바(공간이 있는 창)", Photo, Note, includeResults: true);
                     var button = DesktopTheme.Descendants(active).OfType<Button>()
                         .FirstOrDefault(control => control.Visible && control.Enabled && control.Text == "계산 과정");
                     if (button is null || !Modal<CalculationDialog>(button.PerformClick, dialog =>
@@ -221,12 +221,12 @@ internal static partial class UiSnapshot
     }
 
     private static async Task VisitTabs(Control root, string kind, string title,
-        Action<string, string, Form?> photo, bool includeResults)
+        Action<string, string, Form?> photo, Action<string> note, bool includeResults)
     {
         var tab = DesktopTheme.Descendants(root).OfType<TabControl>().FirstOrDefault(control => control.Visible);
         if (tab is null)
         {
-            CaptureScroll(root, kind, title, photo);
+            CaptureScroll(root, kind, title, photo, note);
             return;
         }
         var original = tab.SelectedTab;
@@ -235,12 +235,12 @@ internal static partial class UiSnapshot
         {
             tab.SelectedTab = page;
             await Task.Delay(500);
-            await VisitTabs(page, kind, $"{title} › {page.Text}", photo, includeResults);
+            await VisitTabs(page, kind, $"{title} › {page.Text}", photo, note, includeResults);
         }
         if (original is { Enabled: true }) tab.SelectedTab = original;
     }
 
-    private static void CaptureScroll(Control root, string kind, string title, Action<string, string, Form?> photo)
+    private static void CaptureScroll(Control root, string kind, string title, Action<string, string, Form?> photo, Action<string> note)
     {
         var controls = DesktopTheme.Descendants(root).Prepend(root).Where(control => control.Visible).ToArray();
         photo(kind, title + " · 상단", null);
@@ -264,6 +264,12 @@ internal static partial class UiSnapshot
             var label = grid.AccessibleName ?? grid.Columns.Cast<DataGridViewColumn>().FirstOrDefault()?.HeaderText ?? "표";
             var rows = grid.Rows.Cast<DataGridViewRow>().Where(row => row.Visible && !row.Frozen && !row.IsNewRow).ToArray();
             var original = grid.FirstDisplayedScrollingRowIndex;
+            var visibleRows = grid.DisplayedRowCount(true);
+            if (visibleRows == 0 && rows.Length > 0)
+            {
+                note($"캡처 중 관찰 · {label} 표의 행이 보이지 않음 ({rows.Length}행, 표 높이 {grid.Height}px)");
+                continue;
+            }
             var step = Math.Max(1, grid.DisplayedRowCount(false) - 1);
             for (var i = step; i < rows.Length; i += step)
             {
@@ -304,8 +310,14 @@ internal static partial class UiSnapshot
 
     private static (string Label, Action Restore)? MakeInvalid(string key, Form active)
     {
-        if (key is "highway" or "connector" or "weaving" or "multilane")
+        if (key is "highway" or "connector" or "multilane")
             return SetNumber(Member<NumericUpDown>(active, "phf"), 0, "PHF 0");
+        if (key == "weaving")
+        {
+            var light = SetNumber(Member<NumericUpDown>(active, "light"), 100, "중차량 비율 합계 100% 초과");
+            var heavy = SetNumber(Member<NumericUpDown>(active, "heavy"), 100, "중차량 비율 합계 100% 초과");
+            return (heavy.Item1, () => { heavy.Item2(); light.Item2(); });
+        }
         if (key == "twolane")
             return SetNumber(Member<NumericUpDown>(active, "small"), 100, "중차량 비율 합계 100% 초과");
         if (key == "arterial") return ChangeCell(Member<DataGridView>(active, "segments")[2, 0], "", "첫 소구간 길이 누락");
@@ -316,8 +328,21 @@ internal static partial class UiSnapshot
             return SetText(Member<Dictionary<string, (Label Label, TextBox Box)>>(active, "fields")["폭 (m)"].Box, "-1", "도로 폭 −1");
         if (key == "transit")
             return ChangeCell(Member<Dictionary<string, DataGridViewCell>>(active, "values")["headway"], "오류", "배차간격에 숫자가 아닌 값");
-        if (key == "corridor" && Member<TextBox>(active, "quarters") is { Visible: true } quarters)
-            return SetText(quarters, "100 / 200", "15분 환산 수요 두 구간 누락");
+        if (key == "corridor")
+        {
+            if (Member<TextBox>(active, "quarters") is { Visible: true } quarters)
+                return SetText(quarters, "100 / 200", "15분 환산 수요 두 구간 누락");
+            var grid = Member<DataGridView>(active, "inputTable");
+            var delete = DesktopTheme.Descendants(active).OfType<Button>().Single(button => button.Visible && button.Text == "삭제");
+            while (grid.Rows.Count > 0)
+            {
+                grid.CurrentCell = grid[0, 0];
+                var count = grid.Rows.Count;
+                delete.PerformClick();
+                if (grid.Rows.Count == count) return null;
+            }
+            return ("필수 소구간 전체 제거 · 저장하지 않을 임시 상태", () => { });
+        }
         return null;
     }
 
