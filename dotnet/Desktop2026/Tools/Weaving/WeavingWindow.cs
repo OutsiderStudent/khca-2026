@@ -102,8 +102,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(new Label { Text = "고속도로 엇갈림구간  ·  2026 도로용량편람 제4장",
-            AutoSize = true, Font = new Font(Font, FontStyle.Bold), Padding = new Padding(8) });
+        layout.Controls.Add(FacilityInputLayout.Heading("고속도로 엇갈림구간", 4));
         layout.Controls.Add(toolbar);
         layout.Controls.Add(tabs);
         layout.Controls.Add(bar);
@@ -122,6 +121,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         name.TextChanged += (_, _) => Changed();
 
         LoadInput(new(), null);
+        FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 
@@ -145,9 +145,10 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("현장 관측속도", observed), ("공간평균속도 (km/h)", observedSpeed), ("엇갈림 속도 (km/h, 0이면 미입력)", weavingSpeed),
             ("비엇갈림 속도 (km/h, 0이면 미입력)", nonweavingSpeed),
             ("KHCS 단일 속도 (km/h, 교환용)", mainKhcsSpeed), ("KHCS 속도 사용 여부", mainKhcsUse)));
-        content.Controls.Add(fields);
-        content.Controls.Add(geometry);
         content.Controls.Add(sketch);
+        content.Controls.Add(FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray()));
+        content.Controls.Add(geometry);
+        fields.Dispose();
         return content;
     }
 
@@ -534,22 +535,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return panel;
     }
 
-    private static GroupBox Fields(string title, params (string Label, Control Control)[] fields)
-    {
-        var table = Columns(2);
-        table.Padding = new Padding(5);
-        table.ColumnStyles[0].Width = 52;
-        table.ColumnStyles[1].Width = 48;
-        for (var row = 0; row < fields.Length; row++)
-        {
-            var (label, control) = fields[row];
-            table.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
-            control.AccessibleName = label;
-            control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            table.Controls.Add(control, 1, row);
-        }
-        return new GroupBox { Text = title, Dock = DockStyle.Top, AutoSize = true, Controls = { table } };
-    }
+    private static GroupBox Fields(string title, params (string Label, Control Control)[] fields) =>
+        FacilityInputLayout.Fields(title, fields);
 
     private static void ShowField(Control control, bool show, string? text = null)
     {

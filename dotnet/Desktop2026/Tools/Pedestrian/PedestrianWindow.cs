@@ -25,17 +25,19 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private static readonly int[] PeakDurations = [5, 10, 15];
     private readonly ComboBox target = Choice("A", "B", "C", "D", "E");
     private readonly CheckBox direct = new() { AutoSize = true };
+    private readonly TabControl mainTabs;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage obstacleTab = new("보행지장시설");
     private readonly TabPage resultTab = new("분석 결과");
     private readonly DataGridView obstacles = new() { Dock = DockStyle.Fill,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
-    private readonly LinkLabel obstacleLink = new() { Text = "지장시설별로 입력", AutoSize = true, Margin = new(8, 6, 0, 0) };
     private static readonly string[] ObstaclePositions = ["왼쪽", "중앙", "오른쪽", "미지정"];
     private readonly DataGridView results = AnalysisResultTable.Grid(["분석 항목", "결과", "단위"], [], hoverOnly: true);
     private readonly FacilityResultView resultView;
     private readonly ToolStripStatusLabel status = new();
-    private readonly TableLayoutPanel table = new() { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true, Padding = new Padding(10) };
+    private readonly TableLayoutPanel table = FacilityInputLayout.FormRows();
+    private readonly TableLayoutPanel geometry = FacilityInputLayout.FormRows();
+    private readonly TableLayoutPanel demand = FacilityInputLayout.FormRows();
     private readonly (Label Caption, TextBox Box) width;
     private readonly (Label Caption, TextBox Box) obstruction;
     private readonly (Label Caption, TextBox Box) people;
@@ -52,33 +54,22 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         ClientSize = new(800, 530);
         MinimumSize = new(645, 445);
         StartPosition = FormStartPosition.CenterScreen;
-        Label Add(string caption, Control control)
-        {
-            var label = new Label { Text = caption, AutoSize = true, Margin = new Padding(4, 6, 12, 4) };
-            control.AccessibleName = caption;
-            table.Controls.Add(label);
-            table.Controls.Add(control);
-            return label;
-        }
-        (Label, TextBox) NumberField(string label)
+        (Label, TextBox) NumberField(TableLayoutPanel rows, string label)
         {
             var box = new TextBox { Width = 115 };
-            return (Add(label, box), box);
+            return (FacilityInputLayout.AddField(rows, label, box), box);
         }
-        Add("시설 명칭", name);
-        Add("시설 유형", facility);
-        Add("분석 모드", mode);
-        Add("입력 방식", direct);
-        width = NumberField("폭 또는 면적");
-        length = NumberField("세로");
-        var obstructionBox = new TextBox { Width = 115 };
-        var obstructionEntry = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new(0) };
-        obstructionEntry.Controls.AddRange([obstructionBox, obstacleLink]);
-        obstruction = (Add("방해폭원", obstructionEntry), obstructionBox);
-        peakLabel = Add("첨두 조사 시간", peak);
-        people = NumberField("보행량");
-        speed = NumberField("보행속도");
-        targetLabel = Add("목표 서비스수준", target);
+        FacilityInputLayout.AddField(table, "시설 명칭", name);
+        FacilityInputLayout.AddField(table, "시설 유형", facility);
+        FacilityInputLayout.AddField(table, "분석 모드", mode);
+        FacilityInputLayout.AddField(table, "입력 방식", direct);
+        width = NumberField(geometry, "폭 또는 면적");
+        length = NumberField(geometry, "세로");
+        obstruction = NumberField(geometry, "방해폭원");
+        peakLabel = FacilityInputLayout.AddField(demand, "첨두 조사 시간", peak);
+        people = NumberField(demand, "보행량");
+        speed = NumberField(demand, "보행속도");
+        targetLabel = FacilityInputLayout.AddField(demand, "목표 서비스수준", target);
         facility.SelectedIndexChanged += (_, _) => UpdateFields();
         mode.SelectedIndexChanged += (_, _) => UpdateFields();
         direct.CheckedChanged += (_, _) => UpdateFields();
@@ -111,9 +102,10 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         obstacleTab.Controls.Add(catalogBar);
         resultView = new FacilityResultView(results);
         resultTab.Controls.Add(resultView);
-        obstacleLink.LinkClicked += (_, _) => tabs.SelectedTab = obstacleTab;
         tabs.TabPages.AddRange([
-            new("분석 입력") { Controls = { new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { table } } } },
+            new("기본 조건") { Controls = { FacilityInputLayout.Cards(
+                FacilityInputLayout.FormCard("기본 정보", table), FacilityInputLayout.FormCard("시설 조건", geometry),
+                FacilityInputLayout.FormCard("보행 조건", demand)) } },
             resultTab,
         ]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
@@ -146,52 +138,23 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         var strip = new StatusStrip();
         strip.Items.Add(status);
         facilityPreview = new FacilityPreview(DrawFacility);
-        var previewWidth = facilityPreview.AddInput("width", "폭 (m)", value => width.Box.Text = value);
-        var previewLength = facilityPreview.AddInput("length", "세로 (m)", value => length.Box.Text = value);
-        var previewLoss = facilityPreview.AddInput("obstruction", "차감폭 (m)", value => obstruction.Box.Text = value);
-        var previewPeople = facilityPreview.AddInput("people", "보행량", value => people.Box.Text = value);
-        var editWidth = facilityPreview.AddLink("시설 폭·면적 입력", () =>
-        {
-            tabs.SelectedIndex = 0;
-            (mode.SelectedIndex == 1 ? people.Box : width.Box).Focus();
-        });
-        var editObstacles = facilityPreview.AddLink("지장시설 입력", () => tabs.SelectedTab = obstacleTab);
-        void RefreshPreview()
-        {
-            editWidth.Text = mode.SelectedIndex == 1 ? "설계 수요 입력" : "시설 폭·면적 입력";
-            editObstacles.Visible = facility.SelectedIndex == 0;
-            var design = mode.SelectedIndex == 1;
-            var waiting = facility.SelectedIndex == 2;
-            var walkway = facility.SelectedIndex == 0;
-            var detailed = walkway && obstacles.Rows.Cast<DataGridViewRow>().Any(row => !row.IsNewRow);
-            previewWidth.Sync(width.Box.Text, !design, waiting && direct.Checked ? "면적 (㎡)" : waiting ? "가로 (m)" : "폭 (m)");
-            previewLength.Sync(length.Box.Text, waiting && !design && !direct.Checked);
-            previewLoss.Sync(obstruction.Box.Text, !waiting && !detailed && (walkway || design || !direct.Checked));
-            previewPeople.Sync(people.Box.Text, caption: waiting ? "대기자 (인)" : design && direct.Checked ? "보행량 (인/분)" :
-                $"보행자 (인/{(design ? 15 : SelectedPeakMinutes)}분)");
-            UpdateFacilityPreview();
-        }
-        peak.SelectedIndexChanged += (_, _) => RefreshPreview();
+        peak.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
         foreach (var box in new[] { width.Box, length.Box, obstruction.Box, people.Box })
-            box.TextChanged += (_, _) => RefreshPreview();
-        facility.SelectedIndexChanged += (_, _) => RefreshPreview();
-        mode.SelectedIndexChanged += (_, _) => RefreshPreview();
-        direct.CheckedChanged += (_, _) => RefreshPreview();
-        obstacles.CellValueChanged += (_, _) => RefreshPreview();
-        obstacles.RowsAdded += (_, _) => RefreshPreview();
-        obstacles.RowsRemoved += (_, _) => RefreshPreview();
-        tabs.SelectedIndexChanged += (_, _) =>
-        {
-            facilityPreview.Visible = tabs.SelectedTab != resultTab;
-            if (facilityPreview.Visible) RefreshPreview();
-        };
-        Controls.Add(FacilityPreview.Arrange(facilityPreview, tabs, "보행자시설"));
+            box.TextChanged += (_, _) => UpdateFacilityPreview();
+        facility.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
+        mode.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
+        direct.CheckedChanged += (_, _) => UpdateFacilityPreview();
+        obstacles.CellValueChanged += (_, _) => UpdateFacilityPreview();
+        obstacles.RowsAdded += (_, _) => UpdateFacilityPreview();
+        obstacles.RowsRemoved += (_, _) => UpdateFacilityPreview();
+        mainTabs = FacilityInputLayout.Pages(tabs, resultTab, facilityPreview);
+        Controls.Add(FacilityInputLayout.View("보행자시설", 13, mainTabs));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Changed += () => analyzed = null;
         edits.Attach(this, () => Guard(Save), name, facility, mode, peak, target, direct, width.Box, obstruction.Box, people.Box, speed.Box, length.Box, obstacles);
         LoadInput(new());
-        RefreshPreview();
+        UpdateFacilityPreview();
         if (requested is not null) Open(requested);
     }
 
@@ -220,8 +183,6 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         Configure(length, waiting && !design && !direct.Checked, "대기공간 세로 (m)");
         var showObstruction = !waiting && (design || walkway || !direct.Checked);
         Configure(obstruction, showObstruction, walkway ? "총 방해폭원 (m)" : "손잡이 폭 (m)");
-        obstruction.Box.Parent!.Visible = showObstruction;
-        obstacleLink.Visible = walkway;
         UpdateObstructionEntry();
         if (walkway && !tabs.TabPages.Contains(obstacleTab)) tabs.TabPages.Insert(1, obstacleTab);
         if (!walkway && tabs.TabPages.Contains(obstacleTab)) tabs.TabPages.Remove(obstacleTab);
@@ -238,8 +199,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private void UpdateObstructionEntry()
     {
         var hasObstacles = facility.SelectedIndex == 0 && obstacles.Rows.Cast<DataGridViewRow>().Any(row => !row.IsNewRow);
-        obstruction.Box.Visible = !hasObstacles;
-        obstacleLink.Text = hasObstacles ? "지장시설별 입력값 수정" : "지장시설별로 입력";
+        if (facility.SelectedIndex == 0)
+            obstruction.Caption.Visible = obstruction.Box.Visible = !hasObstacles;
     }
 
     private void LoadInput(PedestrianInput input, string? source = null)
@@ -264,6 +225,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         length.Box.Text = input.AreaLength.ToString(CultureInfo.CurrentCulture);
         target.SelectedItem = input.TargetLos;
         UpdateFields();
+        mainTabs.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
         analyzed = null;
         results.Rows.Clear();
@@ -417,7 +379,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         resultView.Present(OtherFacilityReports.Pedestrian(input, result).Explain(),
             ("보행 인원 (인)", FacilityReport.Value(input.People, "0.##")), measure,
             (input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준", result.Los));
-        tabs.SelectedTab = resultTab;
+        mainTabs.SelectedTab = resultTab;
         AnalysisPresentation.Publish(this, "2026 도로용량편람", results);
         status.Text = input.Facility == PedestrianFacility.Walkway && input.Mode == PedestrianMode.Operation && input.WalkingSpeed == 0
             ? "보행속도 미입력으로 표 13-1의 서비스수준별 기준값을 표시했습니다."

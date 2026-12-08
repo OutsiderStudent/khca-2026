@@ -11,6 +11,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly DocumentEdits edits = new();
 
     private readonly AnalysisWindows windows;
+    private readonly TabControl mainTabs;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TextBox name = new() { Width = 260 };
     private readonly Dictionary<string, TextBox> fields = new();
@@ -86,37 +87,42 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         routes.Columns[^1].FillWeight = 210;
         independentResults.Columns[^1].FillWeight = 210;
 
-        var basic = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10) };
-        void Field(string label, string key)
+        var identity = FacilityInputLayout.FormRows();
+        var geometryRows = FacilityInputLayout.FormRows();
+        var operation = FacilityInputLayout.FormRows();
+        var flow = FacilityInputLayout.FormRows();
+        void Field(TableLayoutPanel rows, string label, string key)
         {
             var box = new TextBox { Width = 130, AccessibleName = label };
             fields.Add(key, box);
-            basic.Controls.Add(new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false,
-                AutoSize = true, Margin = new Padding(6), Controls = { new Label { Text = label, AutoSize = true }, box } });
+            FacilityInputLayout.AddField(rows, label, box);
         }
-        basic.Controls.Add(new Label { Text = "결합부 명칭", AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
-        basic.Controls.Add(name);
-        basic.SetFlowBreak(name, true);
-        Field("조사시간", "surveyTime");
-        Field("조사자", "surveyor");
-        Field("교차로1 명칭", "westName");
-        Field("교차로2 명칭", "eastName");
-        Field("교차로 사이 거리 (m)", "length");
-        Field("첨두시간계수 (PHF)", "phf");
-        Field("중차량 비율 (%)", "heavy");
-        Field("기본포화교통류율 (pcphgpl)", "saturation");
-        Field("진행연장시간 (초)", "extension");
-        Field("출발손실시간 (초)", "startup");
-        Field("교차로1 주기 (초)", "west");
-        Field("교차로2 주기 (초)", "east");
-        Field("분석기간 (시간)", "period");
-        Field("차량 간 평균거리 (m)", "spacing");
-        Field("포화차두시간 (초/대)", "headway");
-        Field("상류 순행속도 (m/초)", "upSpeed");
-        Field("하류 순행속도 (m/초)", "downSpeed");
-        Field("상류 포화교통류율 (대/초)", "upFlow");
-        Field("하류 포화교통류율 (대/초)", "downFlow");
-        basic.Controls.Add(new Label { Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다.", AutoSize = true, Margin = new Padding(6) });
+        FacilityInputLayout.AddField(identity, "결합부 명칭", name);
+        Field(identity, "조사시간", "surveyTime");
+        Field(identity, "조사자", "surveyor");
+        Field(identity, "교차로1 명칭", "westName");
+        Field(identity, "교차로2 명칭", "eastName");
+        Field(geometryRows, "교차로 사이 거리 (m)", "length");
+        Field(flow, "첨두시간계수 (PHF)", "phf");
+        Field(flow, "중차량 비율 (%)", "heavy");
+        Field(flow, "기본포화교통류율 (pcphgpl)", "saturation");
+        Field(operation, "진행연장시간 (초)", "extension");
+        Field(operation, "출발손실시간 (초)", "startup");
+        Field(operation, "교차로1 주기 (초)", "west");
+        Field(operation, "교차로2 주기 (초)", "east");
+        Field(operation, "분석기간 (시간)", "period");
+        Field(geometryRows, "차량 간 평균거리 (m)", "spacing");
+        Field(flow, "포화차두시간 (초/대)", "headway");
+        Field(geometryRows, "상류 순행속도 (m/초)", "upSpeed");
+        Field(geometryRows, "하류 순행속도 (m/초)", "downSpeed");
+        Field(flow, "상류 포화교통류율 (대/초)", "upFlow");
+        Field(flow, "하류 포화교통류율 (대/초)", "downFlow");
+        var basic = FacilityInputLayout.Cards(FacilityInputLayout.FormCard("기본 정보", identity),
+            FacilityInputLayout.FormCard("도로 조건", geometryRows), FacilityInputLayout.FormCard("교통 조건", flow),
+            FacilityInputLayout.FormCard("신호 운영 조건", operation));
+        var formulaNote = new Label { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8),
+            Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다." };
+        basic.Controls.Add(formulaNote);
 
         timingPage.Controls.Add(timings);
         resultTabs.TabPages.AddRange([
@@ -175,7 +181,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         };
         var strip = new StatusStrip();
         strip.Items.Add(status);
-        Controls.Add(tabs);
+        mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
+        Controls.Add(FacilityInputLayout.View("연결로–일반도로 결합부", 9, mainTabs));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [name, geometry, traffic, originDestination, details, timings, useOriginDestination, .. fields.Values]);
@@ -249,6 +256,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultReport = null;
         routes.Rows.Clear();
         resultSummary.Text = "";
+        mainTabs.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "기본 조건과 접근로 교통량을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset();
@@ -376,7 +384,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             foreach (var row in independent)
                 independentResults.Rows.Add($"{row.Number} · {row.Name}", row.Result?.Volume.ToString("#,0.#") ?? "—",
                     ResultNumber.Format(row.Result?.Delay, 1, ResultMeasure.LowerInclusive), row.Result?.Los ?? "—", Show(row.Result?.Cycle), row.Issue ?? "분석 완료");
-            tabs.SelectedTab = resultPage;
+            mainTabs.SelectedTab = resultPage;
             resultTabs.SelectedTab = independentResultPage;
             status.Text = independent.All(row => row.Result is not null) ? "두 교차로 독립 분석 완료" : "개별 교차로의 분석 상태를 확인하세요.";
             return;
@@ -402,7 +410,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 ResultNumber.Format(route.Demand > 0 ? route.Delay : null, 1, ResultMeasure.LowerInclusive),
                 route.Demand > 0 ? route.Los ?? "—" : "—",
                 string.Join(" → ", route.Path.Select(group => $"{DiamondAnalysis.LegName(group.Leg)}-{group.Code}")));
-        tabs.SelectedTab = resultPage;
+        mainTabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }

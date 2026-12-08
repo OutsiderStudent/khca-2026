@@ -24,7 +24,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly FlowLayoutPanel designSettings = Flow();
     private readonly DataGridView inputTable = Grid(), outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly TabPage inputPage = new("소구간 입력"), resultPage = new("분석 결과");
+    private readonly TabPage inputPage = new("입력"), resultPage = new("분석 결과");
     private readonly FlowLayoutPanel metrics = Flow();
     private readonly Label notices = new() { AutoSize = true, Padding = new Padding(6) };
     private readonly ToolStripStatusLabel status = new();
@@ -84,8 +84,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(new Label { Text = "고속도로 종합분석  ·  2026 도로용량편람 제5장", Font = new Font(Font, FontStyle.Bold),
-            AutoSize = true, Padding = new Padding(8) });
+        layout.Controls.Add(FacilityInputLayout.Heading("고속도로 종합분석", 5));
         layout.Controls.Add(toolbar);
         layout.Controls.Add(tabs);
         layout.Controls.Add(statusBar);

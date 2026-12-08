@@ -23,6 +23,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly DataGridView criteria = AnalysisResultTable.Grid(["서비스수준", "최소 평균통행속도 (km/h)"], [], hoverOnly: true);
     private readonly DataGridView segmentResults = AnalysisResultTable.Grid(["소구간", "종점", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "적용 지체 (초/대)"], [], hoverOnly: true);
     private readonly Label results = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
+    private readonly TabControl mainTabs;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ToolStripStatusLabel status = new();
     private FacilityResultView resultView = null!;
@@ -65,11 +66,9 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             segments.Columns[5].Visible = method.SelectedIndex == 1;
             tabs.TabPages[1].Enabled = method.SelectedIndex == 0;
         };
-        var basics = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
-        Label LabelFor(string label) => new() { Text = label, AutoSize = true, Margin = new Padding(5, 7, 2, 4) };
-        basics.Controls.AddRange([LabelFor("도로명"), name, LabelFor("분석 시점"), startPoint,
-            LabelFor("분석 종점"), endPoint, LabelFor("방향"), direction,
-            LabelFor("기본차로"), lanes, LabelFor("분석 방법"), method]);
+        var basics = FacilityInputLayout.CardFlow(
+            FacilityInputLayout.Fields("기본 정보", ("도로명", name), ("분석 시점", startPoint), ("분석 종점", endPoint)),
+            FacilityInputLayout.Fields("도로 조건", ("방향", direction), ("기본차로", lanes), ("분석 방법", method)));
         var resultTables = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         resultTables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 72));
         resultTables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
@@ -79,7 +78,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         resultView = new FacilityResultView(resultBody);
         resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
-            new("소구간·신호") { Controls = { segments, basics } },
+            new("소구간·신호") { Controls = { FacilityInputLayout.GridCard("소구간 및 신호", segments), basics } },
             new("통행 조사자료")
             {
                 Controls = { samples, new Label
@@ -132,7 +131,8 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);
-        Controls.Add(tabs);
+        mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
+        Controls.Add(FacilityInputLayout.View("도시부 간선도로", 12, mainTabs));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), name, startPoint, endPoint, direction, lanes, method, segments, samples, unmatchedDelays);
@@ -186,7 +186,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             var row = unmatchedDelays.Rows.Add(delay.End, delay.EndType, delay.Delay);
             unmatchedDelays.Rows[row].Tag = delay.BetaDelayRow;
         }
-        if (input.UnmatchedDelays.Count > 0 && !tabs.TabPages.Contains(unmatchedPage)) tabs.TabPages.Insert(tabs.TabPages.IndexOf(resultPage), unmatchedPage);
+        if (input.UnmatchedDelays.Count > 0 && !tabs.TabPages.Contains(unmatchedPage)) tabs.TabPages.Add(unmatchedPage);
         if (input.UnmatchedDelays.Count == 0 && tabs.TabPages.Contains(unmatchedPage)) tabs.TabPages.Remove(unmatchedPage);
         criteria.Rows.Clear();
         results.Text = "";
@@ -194,6 +194,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         report = null;
         resultView.Clear();
         segmentResults.Rows.Clear();
+        mainTabs.SelectedIndex = 0;
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "소구간과 통행 조사자료를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset();
@@ -255,7 +256,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         report = GeneralRoadReports.Arterial(input, result);
         resultView.Present(report.Explain(), ("구간 길이 (m)", result.Length.ToString("N0")),
             ("평균 통행속도 (km/h)", speedText), ("서비스수준", result.Los ?? "—"));
-        tabs.SelectedTab = resultPage;
+        mainTabs.SelectedTab = resultPage;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }
 

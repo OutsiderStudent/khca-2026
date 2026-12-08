@@ -99,8 +99,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(new Label { Text = "다차로도로  ·  2026 도로용량편람 제6장", AutoSize = true,
-            Font = new Font(Font, FontStyle.Bold), Padding = new Padding(8) });
+        layout.Controls.Add(FacilityInputLayout.Heading("다차로도로", 6));
         layout.Controls.Add(toolbar);
         layout.Controls.Add(tabs);
         layout.Controls.Add(bar);
@@ -118,6 +117,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         separated.CheckedChanged += (_, _) => Changed();
         khcsUseDensity.CheckedChanged += (_, _) => Changed();
         LoadInput(new(), null);
+        FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 
@@ -156,7 +156,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         operating = new Panel { Dock = DockStyle.Top, Height = 218 };
         operating.Controls.Add(segmentGrid);
         operating.Controls.Add(tools);
-        content.Controls.Add(top);
+        content.Controls.Add(FacilityInputLayout.CardFlow(top.Controls.Cast<Control>().ToArray()));
+        top.Dispose();
         content.Controls.Add(classification);
         content.Controls.Add(operating);
         content.Controls.Add(sketch);
@@ -458,21 +459,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         var label = table.Controls.OfType<Label>().Single(item => table.GetRow(item) == table.GetRow(control));
         label.Visible = control.Visible = visible;
     }
-    private static GroupBox Fields(string title, params (string Label, Control Control)[] fields)
-    {
-        var table = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(6) };
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64));
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36));
-        for (var row = 0; row < fields.Length; row++)
-        {
-            var (label, control) = fields[row];
-            table.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
-            control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            control.AccessibleName = label;
-            table.Controls.Add(control, 1, row);
-        }
-        return new GroupBox { Text = title, Dock = DockStyle.Top, AutoSize = true, Controls = { table } };
-    }
+    private static GroupBox Fields(string title, params (string Label, Control Control)[] fields) =>
+        FacilityInputLayout.Fields(title, fields);
 
     private static void ActionButton(FlowLayoutPanel panel, string text, Action action)
     {
