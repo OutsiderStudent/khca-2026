@@ -1,0 +1,102 @@
+name: facility-review
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/facility-review.yml'
+      - '.github/scripts/render-tool-review.py'
+      - 'dotnet/Desktop2026/Checks/UiSnapshot.FacilityReview.cs'
+      - 'dotnet/Desktop2026/Shared/**'
+      - 'dotnet/Desktop2026/App/WorkspaceWindow.cs'
+      - 'dotnet/Desktop2026/Tools/Highway/**'
+      - 'dotnet/Desktop2026/Tools/Weaving/**'
+      - 'dotnet/Desktop2026/Tools/Connector/**'
+      - 'dotnet/Desktop2026/Tools/Diamond/**'
+      - 'dotnet/Desktop2026/Tools/Corridor/**'
+      - 'dotnet/Desktop2026/Tools/Multilane/**'
+      - 'dotnet/Desktop2026/Tools/TwoLane/**'
+      - 'dotnet/Desktop2026/Tools/Arterial/**'
+      - 'dotnet/Desktop2026/Tools/Pedestrian/**'
+      - 'dotnet/Desktop2026/Tools/Bicycle/**'
+      - 'dotnet/Desktop2026/Tools/Transit/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      max-parallel: 11
+      matrix:
+        tool: [highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build capture executable
+        run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
+      - name: Capture both window sizes at 96 DPI
+        shell: pwsh
+        env:
+          REVIEW_TOOL: ${{ matrix.tool }}
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1600 -MinHeight 950
+          $output = Join-Path $PWD 'artifacts/review'
+          $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$output`"", 'facility-review', $env:REVIEW_TOOL -PassThru
+          if (-not $process.WaitForExit(720000)) { $process.Kill(); throw 'Capture timed out' }
+          Get-Content (Join-Path $output 'log.txt'), (Join-Path $output 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-${{ matrix.tool }}-wide
+          path: artifacts/review/wide
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-${{ matrix.tool }}-narrow
+          path: artifacts/review/narrow
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-sheets-${{ matrix.tool }}
+          path: artifacts/review/sheets
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-log-${{ matrix.tool }}
+          path: artifacts/review/*.txt
+
+  render:
+    needs: capture
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: review-sheets-${{ matrix.tool }}
+          path: sheets
+      - name: Install workbook and page renderers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk
+      - name: Render each page at 150 DPI
+        run: python3 .github/scripts/render-tool-review.py sheets rendered
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-rendered-${{ matrix.tool }}
+          path: |
+            rendered/**/*.png
+            rendered/**/documents.tsv

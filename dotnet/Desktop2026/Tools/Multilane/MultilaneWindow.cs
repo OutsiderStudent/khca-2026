@@ -7,6 +7,7 @@ namespace Khcm.Desktop;
 internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => name.Text;
     bool IAnalysisDocument.IsDirty => dirty;
 
     private readonly AnalysisWindows windows;
@@ -17,15 +18,15 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly ComboBox demand = Choose("DDHV 직접 입력", "AADT 환산"), target = Choose("A", "B", "C", "D", "E");
     private readonly MultilaneLanePicker lanes = new(allowUnspecified: true);
     private readonly MultilaneLanePicker khcsLanes = new(allowUnspecified: true);
-    private readonly NumericUpDown khcsVolume = Num(100000);
+    private readonly NumericUpDown khcsVolume = Num(100000, 0);
     private readonly CheckBox khcsUseDensity = new() { Text = "신호등 밀도 직접 입력", AutoSize = true };
     private readonly NumericUpDown khcsSignal = Num(decimal.MaxValue, 4);
     private readonly CheckBox separated = new() { Text = "완전 입체교차", AutoSize = true };
-    private readonly NumericUpDown phf = Num(1), heavy = Num(100), ddhv = Num(100000), aadt = Num(10000000, 0);
+    private readonly NumericUpDown phf = Num(1), heavy = Num(100), ddhv = Num(100000, 0), aadt = Num(10000000, 0);
     private readonly NumericUpDown k = Num(1, 3), d = Num(1, 3);
     private readonly NumericUpDown signal = Num(decimal.MaxValue, 4), access = Num(1000, 3), green = Num(1), saturation = Num(4000);
     private readonly NumericUpDown signalLanes = Num(10, 0);
-    private readonly DataGridView segmentGrid = Grid(), output = AnalysisResultTable.Grid([], []);
+    private readonly DataGridView segmentGrid = Grid(), output = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력"), outputPage = new("분석 결과");
     private readonly ToolStripStatusLabel status = new();

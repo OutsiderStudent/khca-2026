@@ -46,7 +46,7 @@ KHCA 2026 실행파일은 저장소에 커밋하지 않습니다. 이 저장소 
 - [ ] [현재 상태](PROJECT-STATUS.md)는 3,000자 이내입니다.
 - [ ] 새 문서를 [문서 목록](README.md)에 등록했습니다.
 - [ ] 지난 문서와 검증 기록을 [보관소](archive/)로 옮겼습니다.
-- [ ] `release-screens`에서 최신 버전 폴더 3개와 `baselines/`의 신호·비신호·회전교차로 기준 캡처 각 1세트를 보존합니다. 그보다 오래된 버전은 버전과 해당 경로를 마지막으로 바꾼 커밋 SHA를 `archive-index.md`에 기록한 뒤 폴더를 삭제합니다. 목록의 SHA에서 원본을 복원할 수 있습니다. 버전과 무관한 리뷰 자료의 상태는 별도로 유지합니다. [캡처 보존 현황](https://github.com/OutsiderStudent/khca-2026/tree/release-screens) · [복원 목록](https://github.com/OutsiderStudent/khca-2026/blob/release-screens/archive-index.md)
+- [ ] `release-screens`에서 최신 버전 폴더 3개와 `baselines/`의 신호·비신호·회전교차로 기준 캡처 각 1세트를 보존합니다. 그보다 오래된 버전은 버전과 해당 경로를 마지막으로 바꾼 커밋 SHA를 `archive-index.md`에 기록한 뒤 폴더를 삭제합니다. 목록의 SHA에서 원본을 복원할 수 있습니다. 버전과 무관한 리뷰 자료의 상태는 별도로 유지합니다. 디자인 검토용 `review/beta.57-tools/`와 `review/beta.58-tools/`는 최근 3개 버전 정리에서 제외하고, 검토 종료 후 사용자 지시에 따라 제거합니다. [캡처 보존 현황](https://github.com/OutsiderStudent/khca-2026/tree/release-screens) · [복원 목록](https://github.com/OutsiderStudent/khca-2026/blob/release-screens/archive-index.md)
 
 로컬에서는 `python3 scripts/check-repository-hygiene.py`로 문서 길이와 목록 등록, 루트 파일 허용 목록을 검사합니다. 새 파일은 Git에 추가한 뒤 확인합니다.
 

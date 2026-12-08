@@ -102,10 +102,10 @@ internal static class NativeChrome
     {
         void Fit(object? sender, EventArgs e)
         {
-            if (spin.Controls.Count < 2) return;
-            var buttons = spin.Controls[0];
-            var edit = spin.Controls[1];
-            if (buttons.Visible) buttons.Visible = false;
+            var edit = spin.Controls.OfType<TextBox>().FirstOrDefault();
+            if (edit is null) return;
+            foreach (Control child in spin.Controls)
+                if (child != edit) child.Hide();
             var width = Math.Max(1, spin.ClientSize.Width - edit.Left - DesktopTheme.Px(spin, 2));
             if (edit.Width != width) edit.Width = width;
             // The inner box fills the spin box with its text at the top; give it its own text height and
@@ -119,6 +119,7 @@ internal static class NativeChrome
         }
         spin.Layout += (sender, _) => Fit(sender, EventArgs.Empty);
         spin.HandleCreated += Fit;
+        spin.VisibleChanged += Fit;
         Fit(spin, EventArgs.Empty);
     }
 
@@ -136,6 +137,17 @@ internal static class NativeChrome
             combo.Width = Math.Max(combo.Width, widest + DesktopTheme.Px(combo, 40));
         combo.IntegralHeight = false;
         combo.DropDown += (_, _) => FitListPopup(combo);
+        if (combo is not DataGridViewComboBoxEditingControl)
+        {
+            var tooltip = new ToolTip();
+            combo.Disposed += (_, _) => tooltip.Dispose();
+            combo.MouseEnter += (_, _) =>
+            {
+                var clipped = TextRenderer.MeasureText(combo.Text, combo.Font).Width >
+                    combo.ClientSize.Width - DesktopTheme.Px(combo, 32);
+                tooltip.SetToolTip(combo, clipped ? combo.Text : null);
+            };
+        }
         if (combo.DrawMode != DrawMode.Normal) return;
         combo.DrawMode = DrawMode.OwnerDrawFixed;
         void FitRowHeight() => combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, 26), combo.Font.Height + DesktopTheme.Px(combo, 4));

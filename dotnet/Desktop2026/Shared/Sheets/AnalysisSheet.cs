@@ -11,6 +11,7 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     internal bool SignalReport { get; init; }
     internal bool SignalPrintLayout { get; init; }
     internal bool FitNotes { get; init; }
+    internal bool GroupNumbers { get; init; }
     internal bool CompactPdfTables { get; init; }
     internal SheetTable? Worksheet { get; init; }
     internal string? Timestamp { get; init; }
@@ -90,7 +91,10 @@ internal sealed record SheetResult(string Text) : SheetBlock
     internal bool BlankInExcel { get; init; }
 }
 // Label/value pairs, two per line (일반사항).
-internal sealed record SheetFields(IReadOnlyList<(string Label, string Value)> Items) : SheetBlock;
+internal sealed record SheetFields(IReadOnlyList<(string Label, string Value)> Items) : SheetBlock
+{
+    internal bool SingleColumn { get; init; }
+}
 internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, int HeaderRows) : SheetBlock
 {
     internal IReadOnlyList<SheetPlacedCell> Placed { get; } = SheetLayout.Place(Rows);
@@ -122,6 +126,14 @@ internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan 
         var digits = separator < 0 ? 0 : Format.Length - separator - 1;
         return this with { Value = ResultNumber.Quantize(value, digits, measure) };
     }
+
+    internal string DisplayText(bool grouped) => grouped ? Value switch
+    {
+        int number => number.ToString("N0", CultureInfo.InvariantCulture),
+        double number when double.IsFinite(number) && Format.StartsWith('0') && !Format.Contains('E') =>
+            number.ToString("#,##" + Format, CultureInfo.InvariantCulture),
+        _ => Text,
+    } : Text;
 
     internal bool IsNumber => Value is double n && double.IsFinite(n) || Value is int;
 

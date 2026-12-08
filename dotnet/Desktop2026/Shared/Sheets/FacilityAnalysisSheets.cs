@@ -73,7 +73,7 @@ internal static class FacilityAnalysisSheets
             new SheetTable(outcome, 1),
             CalculationSteps(HighwayReports.Explain(value)),
             new SheetResult($"서비스수준 {value.Los}"),
-        ]);
+        ]) { GroupNumbers = true };
 
         static SheetCell[] Flow(string label, ConnectorFlow flow) =>
             [label, new(flow.Hourly), new(flow.Peak), new(flow.HeavyVehicleFactor, Format: "0.000")];
@@ -112,7 +112,7 @@ internal static class FacilityAnalysisSheets
             blocks.Add(new SheetTable([["권장 길이", new(recommended), "m"]], 0));
         blocks.Add(new SheetResult($"서비스수준 {value.Selected.Los}"));
         blocks.AddRange(value.Warnings.Select(warning => new SheetNote(warning)));
-        return new("엇갈림구간 분석지", value.Input.Name, blocks);
+        return new("엇갈림구간 분석지", value.Input.Name, blocks) { GroupNumbers = true };
     }
 
     private static SheetTable CalculationSteps(CalculationDialog.Explanation explanation) => new(

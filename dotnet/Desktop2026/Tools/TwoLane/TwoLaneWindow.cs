@@ -8,6 +8,7 @@ namespace Khcm.Desktop;
 internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text;
     bool IAnalysisDocument.IsDirty => dirty;
 
     private readonly AnalysisWindows windows;
@@ -23,9 +24,9 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ComboBox target = Choice("A", "B", "C", "D", "E"), expansion = Choice("A", "B", "C", "D", "E");
     private readonly NumericUpDown start = Number(100000, 3), end = Number(100000, 3), design = Number(150, 1);
     private readonly NumericUpDown slope = Number(100), length = Number(100000, 1), reference = Number(150, 1);
-    private readonly NumericUpDown volume = Number(100000), phf = Number(1), small = Number(100), medium = Number(100), large = Number(100);
+    private readonly NumericUpDown volume = Number(100000, 0), phf = Number(1), small = Number(100), medium = Number(100), large = Number(100);
     private readonly NumericUpDown aadt = Number(10000000, 0), k = Number(1, 3), d = Number(1, 3);
-    private readonly NumericUpDown current = Number(100000), growth = Number(100), construction = Number(100);
+    private readonly NumericUpDown current = Number(100000, 0), growth = Number(100), construction = Number(100);
     private readonly NumericUpDown turnoutSpeed = Number(150), turnoutLength = Number(100000), fourLaneLength = Number(100, 3);
     private readonly TextBox truckSpeed = new(), climbStart = new(), climbEnd = new();
     private readonly RoundedButton gradeSegmentsButton = new() { Text = "편집", AutoSize = true };

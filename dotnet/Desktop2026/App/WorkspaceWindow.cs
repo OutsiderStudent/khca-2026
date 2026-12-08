@@ -1010,7 +1010,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     {
         if (currentTool is null) return [];
         var open = DocumentsOf(currentTool).Select(form => AnalysisPresentation.Get(form) is { } state
-            ? new ResultSidebar.Entry(form, TabTitle(form), state.Grade, state.Metrics, form == ActiveAnalysis)
+            ? new ResultSidebar.Entry(form, TabTitle(form), state.Grade, state.Metrics, form == ActiveAnalysis, Completed: state.Basis is not null)
             : new ResultSidebar.Entry(form, TabTitle(form), null, [], form == ActiveAnalysis));
         var openFiles = DocumentsOf(currentTool).Select(form => (form as IAnalysisDocument)?.DocumentPath).OfType<string>()
             .Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);

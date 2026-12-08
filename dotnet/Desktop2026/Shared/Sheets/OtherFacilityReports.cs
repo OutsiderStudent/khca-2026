@@ -10,14 +10,14 @@ internal static class OtherFacilityReports
         var report = new FacilityReport("대중교통 용량 및 서비스수준", input.Name);
         report.Measures("차내 용량",
             ("대상 정류장", value.TargetStop, "번", "0", null), ("탑승 인원", value.Load.Persons, "인", "0", null),
-            ("좌석당 탑승인원", value.Load.PersonsPerSeat, "인/좌석", "0.00", ResultMeasure.LowerInclusive), ("점유면적", value.Load.AreaPerPerson, "㎡/인", "0.00", ResultMeasure.HigherExclusive));
+            ("좌석당 탑승인원", value.Load.PersonsPerSeat, "인/좌석", "0.0", ResultMeasure.LowerInclusive), ("점유면적", value.Load.AreaPerPerson, "㎡/인", "0.0", ResultMeasure.HigherExclusive));
         report.Measures("운행간격 및 운행시간", ("배차간격", input.Headway, "분", "0.00", null),
-            ("운행 노선", input.RouteCount, "개", "0", null), ("유효 배차간격", value.EffectiveHeadway, "분", "0.00", ResultMeasure.LowerInclusive),
-            ("일 운행시간", value.Hours, "시간", "0.00", ResultMeasure.HigherExclusive));
+            ("운행 노선", input.RouteCount, "개", "0", null), ("유효 배차간격", value.EffectiveHeadway, "분", "0.0", ResultMeasure.LowerInclusive),
+            ("일 운행시간", value.Hours, "시간", "0.0", ResultMeasure.HigherExclusive));
         report.Section("정차시간", ("출입문 개폐시간", input.DwellMode == TransitDwell.Observed ? null : input.DoorTime, "초", "0.0"),
-            ("정차시간", value.Dwell, "초", "0.0"));
+            ("정차시간", value.Dwell is { } dwell ? ResultNumber.Quantize(dwell, 1, ResultMeasure.Supply) : null, "초", "0.0"));
         report.Measures("정차면 용량",
-            ("소거시간", value.Clearance, "초", "0.0", null), ("버스 대기 비율", input.QueuePercentage, "%", "0.00", null),
+            ("소거시간", value.Clearance, "초", "0.0", ResultMeasure.Supply), ("버스 대기 비율", input.QueuePercentage, "%", "0.00", null),
             ("용량 보정계수", value.Adjustment, "", "0.000", null),
             ("유효녹색비", input.Interrupted ? input.GreenRatio : null, "", "0.00", null),
             ("정차면 용량", value.BerthCapacity, "대/시", "0", ResultMeasure.Supply));
@@ -34,15 +34,15 @@ internal static class OtherFacilityReports
             foreach (var stop in value.Stops)
                 rows.Add([$"{stop.Number}. {stop.Stop.Name}", new(stop.Stop.BoardingBlank ? null : stop.Stop.Boarding, Format: "0"),
                     new(stop.Stop.AlightingBlank ? null : stop.Stop.Alighting, Format: "0"), new(stop.Load.Persons),
-                    new(stop.Dwell, Format: "0.00"), new(stop.Load.Los)]);
+                    new SheetCell(stop.Dwell).AsResult(ResultMeasure.Supply), new(stop.Load.Los)]);
             report.Table("정류장별 결과", rows);
         }
         report.Step("차내 서비스수준", "표 15-3·15-4",
             $"{value.Load.Persons}인 ÷ {input.Seats}좌석 / {Value(input.Area)}㎡ ÷ {value.Load.Persons}인", value.Load.Los ?? "—");
         report.Step("유효 배차간격", "표 15-5", $"{Value(input.Headway)} ÷ {Math.Max(1, input.RouteCount)}",
-            $"{Measure(value.EffectiveHeadway, 2, ResultMeasure.LowerInclusive)}분 · {value.HeadwayLos ?? "—"}");
+            $"{Measure(value.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)}분 · {value.HeadwayLos ?? "—"}");
         report.Step("일 운행시간", "표 15-6", value.HoursFromClock ? $"{input.FirstBus} → {input.LastBus}" : "직접 입력",
-            $"{Measure(value.Hours, 2, ResultMeasure.HigherExclusive)}시간 · {value.HoursLos ?? "—"}");
+            $"{Measure(value.Hours, 1, ResultMeasure.HigherExclusive)}시간 · {value.HoursLos ?? "—"}");
         var target = value.Stops.FirstOrDefault(stop => stop.Number == value.TargetStop);
         var dwellBasis = input.DwellMode switch
         {
@@ -57,11 +57,11 @@ internal static class OtherFacilityReports
         var ratio = input.Interrupted ? input.GreenRatio : 1;
         report.Step("정차면 용량", input.Interrupted ? "식 15-2" : "식 15-1",
             $"3600 × {Value(value.Adjustment, "0.000")} × {Value(ratio)} ÷ ({Value(value.Clearance)} + {Value(value.Dwell)} × {Value(ratio)})",
-            $"{Measure(value.BerthCapacity, 2, ResultMeasure.Supply)}대/시");
+            $"{Measure(value.BerthCapacity, 0, ResultMeasure.Supply)}대/시");
         report.Step("정류장 용량", "식 15-3·15-4, 표 15-10",
-            $"{Measure(value.BerthCapacity, 2, ResultMeasure.Supply)} × {Value(value.Efficiency)}", $"{Measure(value.StopCapacity, 2, ResultMeasure.Supply)}대/시");
-        report.Step("승객 용량", "식 15-5·15-6", $"{Measure(value.StopCapacity, 2, ResultMeasure.Supply)} × {Value(input.PassengersPerBus, "0.##")}",
-            $"{Measure(value.PersonCapacity, 2, ResultMeasure.Supply)}인/시");
+            $"{Measure(value.BerthCapacity, 0, ResultMeasure.Supply)} × {Value(value.Efficiency)}", $"{Measure(value.StopCapacity, 0, ResultMeasure.Supply)}대/시");
+        report.Step("승객 용량", "식 15-5·15-6", $"{Measure(value.StopCapacity, 0, ResultMeasure.Supply)} × {Value(input.PassengersPerBus, "0.##")}",
+            $"{Measure(value.PersonCapacity, 0, ResultMeasure.Supply)}인/시");
         report.Finish($"차내 LOS {value.Load.Los ?? "—"} · 배차 LOS {value.HeadwayLos ?? "—"} · 운행 LOS {value.HoursLos ?? "—"}",
             string.Join(Environment.NewLine, value.Notices));
         return report;
@@ -141,9 +141,9 @@ internal static class OtherFacilityReports
                     new(passing.Demand, Format: "0.0"), new(passing.OrdinaryPasses), new(passing.DelayedPasses),
                     new(passing.OrdinaryLoss), new(passing.DelayedLoss), new(passing.Speed)]);
             report.Table("일반·지연 추월과 통행속도", rows);
-            report.Measures("서비스척도", ("평균 통행속도", value.Speed, "km/h", "0.0", null), ("속도비", value.Ratio, "", "0.000", ResultMeasure.HigherExclusive));
+            report.Measures("서비스척도", ("평균 통행속도", value.Speed, "km/h", "0.0", ResultMeasure.HigherExclusive), ("속도비", value.Ratio, "", "0.00", ResultMeasure.HigherExclusive));
             report.Step("실질 유효폭", "3.1.3절", "통행로와 측방여유에서 장애물에 따른 폭 공제", $"{Value(value.Width)}m");
-            report.Step("통행속도비", "식 14-23 · 표 14-18", "분석방향 평균 통행속도 ÷ 평균 자유속도", Value(value.Ratio, "0.000"));
+            report.Step("통행속도비", "식 14-23 · 표 14-18", "분석방향 평균 통행속도 ÷ 평균 자유속도", Measure(value.Ratio, 2, ResultMeasure.HigherExclusive));
         }
         else
         {

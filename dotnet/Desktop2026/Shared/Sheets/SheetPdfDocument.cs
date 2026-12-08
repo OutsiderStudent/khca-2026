@@ -254,7 +254,15 @@ internal sealed class SheetPdfDocument
             return map.Append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n").ToString();
         }
 
-        private ushort Glyph(Rune rune)
+        private ushort Glyph(Rune rune) => FaceGlyph(rune) is var glyph && glyph != 0 ? glyph : rune.Value switch
+        {
+            // Semantically preserve Unicode in the ToUnicode map, with a same-face substitute for painting.
+            0x2212 => FaceGlyph(new Rune('–')),
+            0x2248 => FaceGlyph(new Rune('~')),
+            _ => (ushort)0,
+        };
+
+        private ushort FaceGlyph(Rune rune)
         {
             var code = rune.Value;
             var segments = U16(cmap + 6) / 2;

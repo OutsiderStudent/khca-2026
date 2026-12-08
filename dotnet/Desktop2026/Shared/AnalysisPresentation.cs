@@ -143,7 +143,7 @@ internal sealed class ResultSidebar : Panel
     private bool hasGradeState;
     private static int ScrollbarGutter => SystemInformation.VerticalScrollBarWidth;
     private int ResultCardWidth => Math.Max(DesktopTheme.Px(this, 180), ClientSize.Width - Padding.Horizontal - ScrollbarGutter);
-    internal sealed record Entry(object Key, string Title, string? Grade, (string Label, string Value)[] Metrics, bool Active, bool Batch = false);
+    internal sealed record Entry(object Key, string Title, string? Grade, (string Label, string Value)[] Metrics, bool Active, bool Batch = false, bool Completed = false);
     internal Func<IReadOnlyList<Entry>>? Source { get; set; }
     internal event Action<object>? EntryClicked;
     private readonly MotionClock motion;
@@ -332,7 +332,8 @@ internal sealed class ResultSidebar : Panel
             var gradeChanged = entry.Grade != next.Grade;
             var activeChanged = entry.Active != next.Active;
             var titleChanged = entry.Title != next.Title;
-            if (!metricsChanged && !gradeChanged && !activeChanged && !titleChanged) return;
+            var completedChanged = entry.Completed != next.Completed;
+            if (!metricsChanged && !gradeChanged && !activeChanged && !titleChanged && !completedChanged) return;
             entry = next;
             if (metricsChanged)
             {
@@ -342,7 +343,7 @@ internal sealed class ResultSidebar : Panel
                 if (heightChanged) FitHeight();
             }
             if (metricsChanged || gradeChanged || titleChanged) UpdateAccessibleName();
-            if (metricsChanged || gradeChanged || activeChanged) Invalidate();
+            if (metricsChanged || gradeChanged || activeChanged || completedChanged) Invalidate();
             else Invalidate(TitleBounds());
         }
 
@@ -350,7 +351,13 @@ internal sealed class ResultSidebar : Panel
         {
             var observed = entry.Metrics.Where(metric => metric.Label.Contains("교통량", StringComparison.Ordinal))
                 .OrderBy(metric => metric.Label.Contains("보정", StringComparison.Ordinal)).Take(1);
-            return observed.Concat(entry.Metrics.Where(metric => metric.Label.Contains("지체", StringComparison.Ordinal)).Take(1)).ToArray();
+            var intersectionMetrics = observed.Concat(entry.Metrics.Where(metric => metric.Label.Contains("지체", StringComparison.Ordinal)).Take(1));
+            if (entry.Key is SignalWindow or RoundaboutWindow or UnsignalizedWindow || entry.Batch)
+                return intersectionMetrics.ToArray();
+            return intersectionMetrics.Concat(entry.Metrics.Where(metric =>
+                !metric.Label.Contains("서비스수준", StringComparison.Ordinal) &&
+                !metric.Label.Contains("계산 기준", StringComparison.Ordinal) && metric.Value.Length > 0))
+                .Distinct().Take(2).ToArray();
         }
 
         private void UpdateAccessibleName() => AccessibleName = $"{entry.Title}, 서비스수준 {entry.Grade ?? "없음"}, " +
@@ -427,7 +434,7 @@ internal sealed class ResultSidebar : Panel
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             var y = pad + HeaderHeight + DesktopTheme.Px(this, 4);
             if (shown.Length == 0)
-                TextRenderer.DrawText(g, "분석 실행 전", Font, new Point(pad, y), muted, TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, entry.Completed || entry.Batch ? "분석 완료" : "분석 실행 전", Font, new Point(pad, y), muted, TextFormatFlags.NoPrefix);
             foreach (var (label, value) in shown)
             {
                 var row = new Rectangle(pad, y, Width - 2 * pad, Font.Height + 2);

@@ -37,7 +37,7 @@ internal static class XlsxSheetWriter
             Entry(zip, "[Content_Types].xml", contentTypes);
             Entry(zip, "xl/workbook.xml", workbook);
             Entry(zip, "xl/_rels/workbook.xml.rels", relations);
-            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : sheet.Worksheet is not null ? WorksheetStyles : Styles);
+            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : sheet.Worksheet is not null ? WorksheetStyles : sheet.GroupNumbers ? GroupedStyles : Styles);
             Entry(zip, "xl/worksheets/sheet1.xml", Worksheet(sheet));
         }
         File.Move(temporary, path, overwrite: true);
@@ -144,6 +144,13 @@ internal static class XlsxSheetWriter
                         if (!sheet.SignalReport) grid.Row++;
                         grid.Span(grid.Row, 0, last, Result, result.BlankInExcel ? null : result.Text);
                         grid.Height(grid.Row++, sheet.SignalReport ? 27 : 26);
+                        break;
+                    case SheetFields { SingleColumn: true } fields:
+                        foreach (var (label, value) in fields.Items)
+                        {
+                            grid.Set(grid.Row, 0, FieldLabel, label);
+                            grid.Span(grid.Row++, 1, last, FieldValue, value);
+                        }
                         break;
                     case SheetFields fields:
                         var middle = Math.Max(2, grid.Columns / 2 - (sheet.SignalReport && grid.Columns % 2 == 0 ? 1 : 0));
@@ -365,6 +372,12 @@ internal static class XlsxSheetWriter
         <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
         </Relationships>
         """;
+
+    private static readonly string GroupedStyles = Styles
+        .Replace("numFmtId=\"1\"", "numFmtId=\"3\"")
+        .Replace("numFmtId=\"2\"", "numFmtId=\"4\"")
+        .Replace("formatCode=\"0.", "formatCode=\"#,##0.")
+        .Replace("formatCode=\"#,##0.0000E+0\"", "formatCode=\"0.0000E+0\"");
 
     private static readonly string SignalStyles = Styles
         .Replace("FF1F2430", "FF282D37").Replace("FF6B7280", "FF7C8A9C")

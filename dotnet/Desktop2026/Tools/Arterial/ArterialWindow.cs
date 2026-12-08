@@ -6,6 +6,7 @@ namespace Khcm.Desktop;
 internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
+    string? IAnalysisDocument.DocumentName => name.Text;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
 
@@ -19,8 +20,8 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly DataGridView samples = Grid(["차량 ID", "구간통행시간 (초)", "구간통행속도 (km/h)"], true);
     private readonly DataGridView unmatchedDelays = Grid(["종점", "종점 유형", "접근지체 (초/대)"], true);
     private readonly TabPage unmatchedPage = new("미연결 접근지체"), resultPage = new("분석 결과");
-    private readonly DataGridView criteria = AnalysisResultTable.Grid(["서비스수준", "최소 평균통행속도 (km/h)"], []);
-    private readonly DataGridView segmentResults = AnalysisResultTable.Grid(["소구간", "종점", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "적용 지체 (초/대)"], []);
+    private readonly DataGridView criteria = AnalysisResultTable.Grid(["서비스수준", "최소 평균통행속도 (km/h)"], [], hoverOnly: true);
+    private readonly DataGridView segmentResults = AnalysisResultTable.Grid(["소구간", "종점", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "적용 지체 (초/대)"], [], hoverOnly: true);
     private readonly Label results = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ToolStripStatusLabel status = new();

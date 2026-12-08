@@ -23,13 +23,13 @@ internal static class HighwayReports
         if (value.Design is { } design)
             report.Measures("필요 차로수", ("중방향 설계시간 교통량", design.Ddhv, "대/시", "0", null),
                 ("차로당 서비스 교통량", design.ServiceFlowPerLane, "대/시/차로", "0", ResultMeasure.Supply),
-                ("소요 차로 (연속값)", design.ExactLanes, "차로", "0.00", null), ("필요 편도 차로", design.RequiredLanes, "차로", "0", null));
+                ("산정 차로 수 (올림 전)", design.ExactLanes, "차로", "0.00", null), ("필요 편도 차로", design.RequiredLanes, "차로", "0", null));
         if (value.Planning is { } plan)
             report.Measures("장래 운영 및 확장 시기", ("장래 교통량", plan.Future.Volume, "대/시", "0", null),
                 ("장래 밀도", plan.Future.EstimatedDensity, "승용차/km/차로", "0.0", ResultMeasure.LowerInclusive),
                 ("확장 기준 서비스 교통량", plan.ExpansionServiceFlow, "대/시", "0", ResultMeasure.Supply),
                 ("확장 기준 도달", plan.YearsToExpansion, "년", "0.0", null));
-        report.Step("밀도 및 등급", "표 2-7", $"V/c {Measure(value.VolumeCapacityRatio, 3, ResultMeasure.LowerInclusive)}", $"{Measure(value.EstimatedDensity, 1, ResultMeasure.LowerInclusive)} · {value.Grade}");
+        report.Step("밀도 및 등급", "표 2-7", $"V/c {Measure(value.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive)}", $"{Measure(value.EstimatedDensity, 1, ResultMeasure.LowerInclusive)} · {value.Grade}");
         report.Finish(value.Design is { } planned ? $"필요 편도 {planned.RequiredLanes:0}차로" : $"서비스수준 {value.Grade}");
         return report;
     }
@@ -70,7 +70,9 @@ internal static class HighwayReports
         report.Table("기종점 이동류",
         [
             new SheetCell[] { "이동류", "보정교통량 (대/시)", "지체 (초/대)", "LOS" },
-            ..value.Routes.Select(route => (IReadOnlyList<SheetCell>)[route.Code, new(route.Demand), new SheetCell(route.Delay, Format: "0.0").AsResult(ResultMeasure.LowerInclusive), new(route.Los)]),
+            ..value.Routes.Select(route => (IReadOnlyList<SheetCell>)(route.Demand > 0
+                ? [route.Code, new(route.Demand, Format: "0"), new SheetCell(route.Delay, Format: "0.0").AsResult(ResultMeasure.LowerInclusive), new(route.Los)]
+                : new SheetCell[] { route.Code, "—", "—", "—" })),
         ]);
         report.Step("기종점 평균제어지체", "제9장 결합부 분석", "이동류별 지체 × 교통량의 합 ÷ 총교통량",
             $"{Measure(value.Delay, 1, ResultMeasure.LowerInclusive)}초/대");

@@ -1,0 +1,373 @@
+using System.Reflection;
+using System.Text;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal static partial class UiSnapshot
+{
+    private sealed record ReviewTool(string Name, string[] Modes);
+    private static readonly IReadOnlyDictionary<string, ReviewTool> ReviewTools = new Dictionary<string, ReviewTool>
+    {
+        ["highway"] = new(nameof(HighwayWindow), ["operation-flat", "operation-grade", "planning", "lane-design", "tunnel", "work-zone"]),
+        ["weaving"] = new(nameof(WeavingWindow), ["a1-design", "b1-operation", "ramp-ramp"]),
+        ["connector"] = new(nameof(ConnectorWindow), ["diverge", "merge", "independent-merge", "independent-diverge", "acceleration-design"]),
+        ["diamond"] = new(nameof(DiamondWindow), ["example-1", "example-2"]),
+        ["corridor"] = new(nameof(CorridorWindow), ["mainline-design", "side-road-design", "congestion"]),
+        ["multilane"] = new(nameof(MultilaneWindow), ["type-i-operation", "type-ii-operation", "lane-design", "capacity-review"]),
+        ["twolane"] = new(nameof(TwoLaneWindow), ["flat-service-flow", "flat-service-level", "grade-service-flow", "grade-service-level", "climbing-lane", "lane-planning", "expansion-planning"]),
+        ["arterial"] = new(nameof(ArterialWindow), ["travel-time", "approach-delay", "grade-separation"]),
+        ["pedestrian"] = new(nameof(PedestrianWindow), ["walkway-operation", "stairs-operation", "waiting-operation", "walkway-design", "stairs-design", "waiting-design"]),
+        ["bicycle"] = new(nameof(BicycleWindow), ["basic-1", "basic-2", "basic-3", "signal-4", "signal-5", "urban-6"]),
+        ["transit"] = new(nameof(TransitWindow), ["route-examples-1-6"]),
+    };
+
+    private static async Task CaptureFacilityReview(WorkspaceWindow workspace, string folder, StringBuilder log, string? key)
+    {
+        if (key is null || !ReviewTools.TryGetValue(key, out var tool))
+            throw new ArgumentException("캡처 도구 키를 지정하세요.");
+        var target = workspace.SnapshotTargets().Single(target => target.Name == tool.Name);
+        var cases = tool.Modes.Select((mode, index) => (Mode: mode, Index: index)).ToList();
+        if (key == "arterial") cases.Add(("variable-threshold", 0));
+        if (key == "corridor") cases.Add(("operation", 0));
+        if (key == "transit") cases.AddRange([("route-stop-dwell", 0), ("route-observed-dwell", 0)]);
+
+        foreach (var (size, variant) in new[] { (new Size(1600, 900), "wide"), (new Size(1024, 700), "narrow") })
+        {
+            var output = Directory.CreateDirectory(Path.Combine(folder, variant)).FullName;
+            var sheets = Directory.CreateDirectory(Path.Combine(folder, "sheets", variant)).FullName;
+            using var index = File.CreateText(Path.Combine(output, "index.tsv"));
+            using var issues = File.CreateText(Path.Combine(output, "observations.tsv"));
+            index.AutoFlush = issues.AutoFlush = true;
+            workspace.WindowState = FormWindowState.Normal;
+            workspace.Location = Screen.PrimaryScreen!.WorkingArea.Location;
+            workspace.Size = size;
+            var sequence = 0;
+            var selectedMode = "common";
+            var selectedExample = "새 분석 · 모드 공통";
+            string? lastCapture = null;
+            void Note(string message) => issues.WriteLine($"{selectedMode}\t{variant}\t{lastCapture ?? "—"}\t{Clean(message)}");
+
+            if (workspace.DeviceDpi != 96 || workspace.Size != size || !Screen.FromControl(workspace).WorkingArea.Contains(workspace.Bounds))
+            {
+                Note($"미실행 · 요청 {size.Width}×{size.Height}, 창 {workspace.Size}, DPI {workspace.DeviceDpi}, 작업영역 {Screen.FromControl(workspace).WorkingArea.Size}");
+                continue;
+            }
+
+            void Photo(string kind, string description, Form? dialog = null)
+            {
+                var name = $"{selectedMode}-{++sequence:00}-{kind}-{variant}.png";
+                (dialog ?? workspace).Activate();
+                (dialog ?? workspace).Refresh();
+                Application.DoEvents();
+                var bounds = workspace.Bounds;
+                ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, dialog ?? workspace);
+                if (!Screen.FromControl(workspace).WorkingArea.Contains(bounds))
+                    throw new InvalidOperationException("Windows 작업 영역에서 벗어난 창은 캡처할 수 없습니다.");
+                using var bitmap = new Bitmap(bounds.Width, bounds.Height);
+                using (var graphics = Graphics.FromImage(bitmap))
+                    graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+                bitmap.Save(Path.Combine(output, name), System.Drawing.Imaging.ImageFormat.Png);
+                index.WriteLine($"{name}\t{Clean(selectedExample)}\t{Clean(description)}");
+                lastCapture = name;
+            }
+
+            target.Open();
+            var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
+            await Task.Delay(540);
+            await VisitTabs(active, "blank", "새 분석 · 모드 공통", Photo, Note, includeResults: false);
+
+            foreach (var (mode, exampleIndex) in cases)
+            {
+                sequence = 0;
+                lastCapture = null;
+                selectedMode = mode;
+                try
+                {
+                    if (workspace.ActiveAnalysis != active) target.Open();
+                    active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
+                    var tabs = DesktopTheme.Descendants(active).OfType<TabControl>().First(control => control.Visible);
+                    var examples = workspace.SnapshotToolbar()!.Items.OfType<ToolStripDropDownItem>()
+                        .Single(item => item.Text.Contains("예제") && item.HasDropDownItems);
+                    selectedExample = examples.DropDownItems[exampleIndex].Text!;
+                    examples.DropDownItems[exampleIndex].PerformClick();
+                    var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령 없음");
+                    if (mode == "variable-threshold")
+                    {
+                        var edited = ApplyArterialBoundary(active);
+                        if (!edited) { Note("미실행 · 예제에서 가변 경계 변환을 재현하지 못함"); continue; }
+                        selectedExample += " · C 하한 바로 위로 통행시간 조정";
+                    }
+                    if (mode == "operation" && key == "corridor")
+                    {
+                        Member<ComboBox>(active, "mode").SelectedIndex = 0;
+                        selectedExample += " · 정상류 운영 선택";
+                    }
+                    if (mode is "route-stop-dwell" or "route-observed-dwell")
+                    {
+                        var inputs = Member<Dictionary<string, DataGridViewCell>>(active, "values");
+                        var direct = mode == "route-observed-dwell";
+                        inputs["dwellMode"].Value = direct ? "직접 입력" : "정류장 자료";
+                        if (direct) inputs["dwell"].Value = 46.4;
+                        selectedExample += direct ? " · 정차시간 46.4초 직접 지정" : " · 정류장 자료 산정 선택";
+                    }
+                    tabs.SelectedIndex = 0;
+                    await Task.Delay(540);
+                    await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
+                    run.PerformClick();
+                    await Task.Delay(620);
+                    if (tabs.SelectedTab is not { } resultPage || !resultPage.Text.Contains("결과"))
+                    {
+                        Note("미실행 · 분석 결과로 이동하지 않음");
+                        continue;
+                    }
+                    var special = mode is "a1-design" or "variable-threshold" or "flat-service-flow" or "grade-service-flow" ||
+                        mode == "lane-design" && key == "multilane";
+                    await VisitTabs(resultPage, special ? "result-special" : "result",
+                        "결과 요약·표·사이드바(공간이 있는 창)", Photo, Note, includeResults: true);
+                    var button = DesktopTheme.Descendants(active).OfType<Button>()
+                        .FirstOrDefault(control => control.Visible && control.Enabled && control.Text == "계산 과정");
+                    if (button is null || !Modal<CalculationDialog>(button.PerformClick, dialog =>
+                    {
+                        var grid = DesktopTheme.Descendants(dialog).OfType<DataGridView>().First();
+                        for (var row = 0; row < grid.Rows.Count; row++)
+                        {
+                            if (!grid.Rows[row].Visible) continue;
+                            grid.FirstDisplayedScrollingRowIndex = row;
+                            grid.CurrentCell = grid.Rows[row].Cells[0];
+                            Photo($"explain-step{row + 1:00}", $"계산 설명 · 단계 {row + 1} {grid.Rows[row].Cells[0].Value}", dialog);
+                        }
+                    })) Note("미실행 · 계산 과정 대화상자 없음");
+
+                    try
+                    {
+                        var sheet = ((IAnalysisSheetSource)active).BuildAnalysisSheet();
+                        AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
+                        AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
+                        File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
+                    }
+                    catch (Exception error) { Note("미실행 · 분석지 " + error.Message); }
+
+                    tabs.SelectedIndex = 0;
+                    await Task.Delay(520);
+                    var edit = MakeInvalid(key, active);
+                    if (edit is { } invalid)
+                    {
+                        Photo("error-field", $"오류 조건 · {invalid.Label}");
+                        if (!Modal<AppMessage.MessageDialog>(run.PerformClick,
+                            dialog => Photo("error-dialog", $"입력 오류 안내 · {invalid.Label}", dialog), DialogResult.OK))
+                            Note($"미실행 · 입력 오류 대화상자가 나타나지 않음 ({invalid.Label})");
+                        invalid.Restore();
+                    }
+                    else Note("미실행 · 이 모드의 입력 오류 재현 경로 없음");
+
+                    if (active is not IAnalysisDocument { IsDirty: true })
+                    {
+                        if (key == "transit")
+                        {
+                            var name = Member<Dictionary<string, DataGridViewCell>>(active, "values")["name"];
+                            name.Value += " ·";
+                        }
+                        else Member<TextBox>(active, "name").Text += " ·";
+                    }
+                    if (!Modal<AppMessage.MessageDialog>(active.Close,
+                        dialog => Photo("save-dialog", "입력 수정 후 닫기 · 저장 확인", dialog), DialogResult.No))
+                        Note("미실행 · 저장 확인 대화상자가 나타나지 않음");
+                }
+                catch (Exception error)
+                {
+                    Note("캡처 중 관찰 · " + error.Message);
+                    log.AppendLine($"{key}/{mode}/{variant}: {error}");
+                }
+            }
+            // A canceled/failed mode must not carry its edits into the next window size.
+            if (workspace.ActiveAnalysis is { } remaining)
+            {
+                var old = AppMessage.Automatic;
+                try { AppMessage.Automatic = (_, _) => DialogResult.No; remaining.Close(); }
+                finally { AppMessage.Automatic = old; }
+            }
+        }
+    }
+
+    private static string Clean(string value) => value.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+    private static T Member<T>(object owner, string field) => (T)(owner.GetType()
+        .GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(owner)
+        ?? throw new InvalidOperationException($"캡처 입력을 찾을 수 없습니다: {field}"));
+
+    private static bool Modal<T>(Action open, Action<T> capture, DialogResult answer = DialogResult.Cancel) where T : Form
+    {
+        var automatic = AppMessage.Automatic;
+        var captured = false;
+        Exception? failure = null;
+        using var timer = new System.Windows.Forms.Timer { Interval = 560 };
+        timer.Tick += (_, _) =>
+        {
+            if (Application.OpenForms.OfType<T>().LastOrDefault(form => form.Visible && form.Modal) is not { } dialog) return;
+            timer.Stop();
+            try { capture(dialog); captured = true; }
+            catch (Exception error) { failure = error; }
+            finally { dialog.DialogResult = answer; }
+        };
+        try
+        {
+            AppMessage.Automatic = null;
+            timer.Start();
+            open();
+        }
+        finally { timer.Stop(); AppMessage.Automatic = automatic; }
+        if (failure is not null) throw new InvalidOperationException("대화상자 캡처 실패", failure);
+        return captured;
+    }
+
+    private static async Task VisitTabs(Control root, string kind, string title,
+        Action<string, string, Form?> photo, Action<string> note, bool includeResults)
+    {
+        var tab = DesktopTheme.Descendants(root).OfType<TabControl>().FirstOrDefault(control => control.Visible);
+        if (tab is null)
+        {
+            CaptureScroll(root, kind, title, photo, note);
+            return;
+        }
+        var original = tab.SelectedTab;
+        foreach (var page in tab.TabPages.Cast<TabPage>().Where(page => page.Enabled &&
+            (includeResults || !page.Text.Contains("결과"))))
+        {
+            tab.SelectedTab = page;
+            await Task.Delay(500);
+            await VisitTabs(page, kind, $"{title} › {page.Text}", photo, note, includeResults);
+        }
+        if (original is { Enabled: true }) tab.SelectedTab = original;
+    }
+
+    private static void CaptureScroll(Control root, string kind, string title, Action<string, string, Form?> photo, Action<string> note)
+    {
+        var controls = DesktopTheme.Descendants(root).Prepend(root).Where(control => control.Visible).ToArray();
+        photo(kind, title + " · 상단", null);
+        foreach (var panel in controls.OfType<ScrollableControl>().Where(panel => panel.AutoScroll))
+        {
+            var scrolling = panel.VerticalScroll;
+            if (!scrolling.Visible) continue;
+            var original = -panel.AutoScrollPosition.Y;
+            var step = Math.Max(1, scrolling.LargeChange - 50);
+            var end = Math.Max(0, scrolling.Maximum - scrolling.LargeChange + 1);
+            for (var y = Math.Min(end, step); y > 0; y = Math.Min(end, y + step))
+            {
+                panel.AutoScrollPosition = new Point(0, y);
+                photo(kind + "-scroll", $"{title} · 세로 스크롤 {y}px", null);
+                if (y == end) break;
+            }
+            panel.AutoScrollPosition = new Point(0, original);
+        }
+        foreach (var grid in controls.OfType<DataGridView>())
+        {
+            var label = grid.AccessibleName ?? grid.Columns.Cast<DataGridViewColumn>().FirstOrDefault()?.HeaderText ?? "표";
+            var rows = grid.Rows.Cast<DataGridViewRow>().Where(row => row.Visible && !row.Frozen && !row.IsNewRow).ToArray();
+            var original = grid.FirstDisplayedScrollingRowIndex;
+            var visibleRows = grid.DisplayedRowCount(true);
+            if (visibleRows == 0 && rows.Length > 0)
+            {
+                note($"캡처 중 관찰 · {label} 표의 행이 보이지 않음 ({rows.Length}행, 표 높이 {grid.Height}px)");
+                continue;
+            }
+            var step = Math.Max(1, grid.DisplayedRowCount(false) - 1);
+            for (var i = step; i < rows.Length; i += step)
+            {
+                if (rows[i].Displayed && rows[^1].Displayed) break;
+                grid.FirstDisplayedScrollingRowIndex = rows[i].Index;
+                photo(kind + "-rows", $"{title} · {label} 표 {rows[i].Index + 1}행부터", null);
+            }
+            if (original >= 0 && rows.Length > 0 && !grid.Rows[original].Frozen) grid.FirstDisplayedScrollingRowIndex = original;
+
+            var horizontal = grid.Controls.OfType<HScrollBar>().FirstOrDefault(scroll => scroll.Visible);
+            if (horizontal is null) continue;
+            var offset = grid.HorizontalScrollingOffset;
+            var columns = grid.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).Sum(column => column.Width);
+            var width = Math.Max(1, grid.DisplayRectangle.Width - 40);
+            for (var x = width; x < columns; x += width)
+            {
+                grid.HorizontalScrollingOffset = x;
+                if (grid.HorizontalScrollingOffset == offset) break;
+                photo(kind + "-columns", $"{title} · {label} 표 가로 {grid.HorizontalScrollingOffset}px", null);
+                if (grid.HorizontalScrollingOffset < x) break;
+            }
+            grid.HorizontalScrollingOffset = offset;
+        }
+    }
+
+    private static bool ApplyArterialBoundary(Form active)
+    {
+        var input = ArterialExamples.Load(1);
+        var result = ArterialAnalysis.Calculate(input);
+        var boundary = result.SpeedBoundaries[2];
+        var speed = Math.Ceiling(boundary * 100) / 100 + .001;
+        if (ResultNumber.PreserveBand(speed, 1, result.SpeedBoundaries, ResultMeasure.HigherInclusive).Digits <= 1) return false;
+        var grid = Member<DataGridView>(active, "samples");
+        foreach (DataGridViewRow row in grid.Rows)
+            if (!row.IsNewRow) { row.Cells[1].Value = 3.6 * result.Length / speed; row.Cells[2].Value = null; }
+        return true;
+    }
+
+    private static (string Label, Action Restore)? MakeInvalid(string key, Form active)
+    {
+        if (key is "highway" or "connector" or "multilane")
+            return SetNumber(Member<NumericUpDown>(active, "phf"), 0, "PHF 0");
+        if (key == "weaving")
+        {
+            var light = SetNumber(Member<NumericUpDown>(active, "light"), 100, "중차량 비율 합계 100% 초과");
+            var heavy = SetNumber(Member<NumericUpDown>(active, "heavy"), 100, "중차량 비율 합계 100% 초과");
+            return (heavy.Item1, () => { heavy.Item2(); light.Item2(); });
+        }
+        if (key == "twolane")
+            return SetNumber(Member<NumericUpDown>(active, "small"), 100, "중차량 비율 합계 100% 초과");
+        if (key == "arterial") return ChangeCell(Member<DataGridView>(active, "segments")[2, 0], "", "첫 소구간 길이 누락");
+        if (key == "diamond") return SetText(Member<Dictionary<string, TextBox>>(active, "fields")["phf"], "0", "PHF 0");
+        if (key == "pedestrian")
+            return SetText(Member<(Label Caption, TextBox Box)>(active, "people").Box, "-1", "보행량 −1");
+        if (key == "bicycle")
+            return SetText(Member<Dictionary<string, (Label Label, TextBox Box)>>(active, "fields")["폭 (m)"].Box, "-1", "도로 폭 −1");
+        if (key == "transit")
+            return ChangeCell(Member<Dictionary<string, DataGridViewCell>>(active, "values")["headway"], "오류", "배차간격에 숫자가 아닌 값");
+        if (key == "corridor")
+        {
+            if (Member<TextBox>(active, "quarters") is { Visible: true } quarters)
+                return SetText(quarters, "100 / 200", "15분 환산 수요 두 구간 누락");
+            var grid = Member<DataGridView>(active, "inputTable");
+            var delete = DesktopTheme.Descendants(active).OfType<Button>().Single(button => button.Visible && button.Text == "삭제");
+            while (grid.Rows.Count > 0)
+            {
+                grid.CurrentCell = grid[0, 0];
+                var count = grid.Rows.Count;
+                delete.PerformClick();
+                if (grid.Rows.Count == count) return null;
+            }
+            return ("필수 소구간 전체 제거 · 저장하지 않을 임시 상태", () => { });
+        }
+        return null;
+    }
+
+    private static (string, Action) SetNumber(NumericUpDown field, decimal value, string label)
+    {
+        var original = field.Value;
+        field.Focus();
+        field.Value = Math.Clamp(value, field.Minimum, field.Maximum);
+        return (label, () => field.Value = original);
+    }
+
+    private static (string, Action) SetText(TextBox field, string value, string label)
+    {
+        var original = field.Text;
+        field.Focus();
+        field.Text = value;
+        return (label, () => field.Text = original);
+    }
+
+    private static (string, Action) ChangeCell(DataGridViewCell cell, string value, string label)
+    {
+        var original = cell.Value;
+        cell.DataGridView!.CurrentCell = cell;
+        cell.DataGridView.Focus();
+        cell.Value = value;
+        return (label, () => cell.Value = original);
+    }
+}
