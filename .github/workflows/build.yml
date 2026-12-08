@@ -50,7 +50,7 @@ jobs:
           $all = $env:GITHUB_EVENT_NAME -ne 'pull_request' -or
             @($paths -match '^docs/release-notes/|^\.github/workflows/build\.yml$|^scripts/set-check-desktop\.ps1$').Count -ne 0
           $shared = $all -or @($paths -match '^dotnet/Desktop2026/(Shared|App)/').Count -ne 0
-          $roundabout = $shared -or @($paths -match '^dotnet/(Desktop2026/Tools|Edition2026)/Roundabout/|^dotnet/Desktop2026/Checks/(Roundabout|LaneMeasure)|^dotnet/Verification2026/Fixtures/Roundabout/').Count -ne 0
+          $roundabout = $shared -or @($paths -match '^dotnet/(Desktop2026/Tools|Edition2026)/Roundabout/|^dotnet/Desktop2026/Checks/(Roundabout|LaneMeasure)|^dotnet/Verification2026/Fixtures/Roundabout/|^dotnet/Edition2026/Common/ResultNumber\.cs$|^scripts/check-package\.ps1$').Count -ne 0
           $unsignalized = $shared -or @($paths -match '^dotnet/(Desktop2026/Tools|Edition2026)/Unsignalized/|^dotnet/Desktop2026/Checks/Unsignalized|^dotnet/Verification2026/Fixtures/Unsignalized/').Count -ne 0
           $toolbar = $shared -or @($paths -match '^dotnet/Desktop2026/Tools/|^dotnet/Desktop2026/Checks/UiSnapshot\.cs$').Count -ne 0
           $cards = $roundabout -or $unsignalized -or @($paths -match '^dotnet/Desktop2026/Tools/Signal/|^dotnet/Desktop2026/Checks/MarkingCard').Count -ne 0
@@ -196,6 +196,11 @@ jobs:
           }
           Get-Content (Join-Path $out 'log.txt'), (Join-Path $out 'unhandled-exception.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 회전교차로 Excel 배포 기준 대조
+        if: steps.scope.outputs.roundabout == 'true'
+        shell: pwsh
+        run: ./scripts/check-package.ps1 -WorkbookDirectory artifacts/roundabout-screen
 
       - name: 회전교차로 검증 로그와 화면
         if: steps.scope.outputs.roundabout == 'true'

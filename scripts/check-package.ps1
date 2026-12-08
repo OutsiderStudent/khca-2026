@@ -1,8 +1,45 @@
+[CmdletBinding(DefaultParameterSetName = 'Package')]
 param(
-    [Parameter(Mandatory)] [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')] [string] $Version
+    [Parameter(Mandatory, ParameterSetName = 'Package')] [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')] [string] $Version,
+    [Parameter(Mandatory, ParameterSetName = 'Workbooks')] [string] $WorkbookDirectory
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Test-RoundaboutWorkbooks([string] $Directory) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $cases = @(
+        @{ Number = 1; Cell = 'C95'; RawDelay = 59.0284396356; Grade = 'F' },
+        @{ Number = 2; Cell = 'C102'; RawDelay = 17.4584107640; Grade = 'C' }
+    )
+    foreach ($case in $cases) {
+        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Directory "roundabout-example-$($case.Number).xlsx"))
+        try {
+            $reader = [IO.StreamReader]::new($zip.GetEntry('xl/worksheets/sheet1.xml').Open())
+            try { [xml]$sheet = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            $ns = [Xml.XmlNamespaceManager]::new($sheet.NameTable)
+            $ns.AddNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main')
+            $value = $sheet.SelectSingleNode("//x:c[@r='$($case.Cell)']/x:v", $ns).InnerText
+            $culture = [Globalization.CultureInfo]::InvariantCulture
+            $delay = [decimal]::Parse($value, $culture)
+            # ResultNumber.Judgment followed by LowerInclusive quantization at the workbook's two decimal places.
+            $judged = [decimal]::Round([decimal]$case.RawDelay, 9, [MidpointRounding]::ToEven)
+            $expected = [decimal]::Ceiling($judged * 100) / 100
+            if ($delay -ne $expected) {
+                throw "회전교차로 예제 $($case.Number) Excel 지체 불일치. 실제 $delay, 기대 $expected"
+            }
+            "회전교차로 예제 $($case.Number) Excel 지체 · $($delay.ToString('F2', $culture))초/대 $($case.Grade)"
+        }
+        finally { $zip.Dispose() }
+    }
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'Workbooks') {
+    Test-RoundaboutWorkbooks $WorkbookDirectory
+    return
+}
+
 $root = Join-Path $PWD 'artifacts'
 $package = Join-Path $root "KHCA-2026-$Version-win-x64.zip"
 $inputRoot = Join-Path $root 'packaged-app'
@@ -19,29 +56,7 @@ if (-not $process.WaitForExit(150000)) {
 }
 Get-Content (Join-Path $output 'log.txt') -Tail 20
 if ($process.ExitCode -ne 0) { exit $process.ExitCode }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$cases = @(
-    @{ Number = 1; Cell = 'C95'; Delay = 59.0284396356; Grade = 'F' },
-    @{ Number = 2; Cell = 'C102'; Delay = 17.4584107640; Grade = 'C' }
-)
-foreach ($case in $cases) {
-    $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $output "roundabout-example-$($case.Number).xlsx"))
-    try {
-        $reader = [IO.StreamReader]::new($zip.GetEntry('xl/worksheets/sheet1.xml').Open())
-        try { [xml]$sheet = $reader.ReadToEnd() }
-        finally { $reader.Dispose() }
-        $ns = [Xml.XmlNamespaceManager]::new($sheet.NameTable)
-        $ns.AddNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main')
-        $value = $sheet.SelectSingleNode("//x:c[@r='$($case.Cell)']/x:v", $ns).InnerText
-        $delay = [double]::Parse($value, [Globalization.CultureInfo]::InvariantCulture)
-        if ([math]::Abs($delay - $case.Delay) -gt 5e-10) {
-            throw "배포 ZIP의 회전교차로 예제 $($case.Number) 지체 불일치. 실제 $delay, 기대 $($case.Delay)"
-        }
-        "배포 ZIP 예제 $($case.Number) · $($delay.ToString('F10', [Globalization.CultureInfo]::InvariantCulture))초/대 $($case.Grade)"
-    }
-    finally { $zip.Dispose() }
-}
-
+Test-RoundaboutWorkbooks $output
 
 & "$PSScriptRoot/set-check-desktop.ps1" -MinWidth 1280 -MinHeight 850
 $pedestrian = Join-Path $root 'packaged-auto-pedestrian'
