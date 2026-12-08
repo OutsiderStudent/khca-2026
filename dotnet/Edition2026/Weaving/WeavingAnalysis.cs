@@ -143,6 +143,18 @@ public sealed record WeavingResult(WeavingInput Input, double ObservedVolume, do
     public bool? RampCapacityOk { get; init; }
     public double Ratio => PeakVolume > 0 ? WeavingVolume / PeakVolume : 0;
     public double PerLane => PeakVolume / Input.Lanes;
+
+    public bool IsOverDesignCapacity(WeavingTrial trial) =>
+        trial.Capacity is { } capacity && !WeavingAnalysis.MeetsDesignCapacity(capacity, PeakVolume);
+
+    public string DesignCandidateStatus(WeavingTrial trial)
+    {
+        var meetsDensity = trial.Los.Length == 1 && trial.Los[0] <= (char)('A' + (int)Input.Target);
+        var exceedsCapacity = IsOverDesignCapacity(trial);
+        if (trial.Length == RecommendedLength) return "권장";
+        if (exceedsCapacity) return meetsDensity ? "용량 초과 · 채택 제외" : "밀도 미달 · 용량 초과";
+        return meetsDensity ? "밀도·용량 충족" : "밀도 미달";
+    }
 }
 
 public static class WeavingAnalysis
@@ -187,6 +199,8 @@ public static class WeavingAnalysis
         if (!input.IsDesign && input.Length <= 0)
             throw new InvalidDataException("엇갈림 길이를 확인하세요.");
     }
+
+    internal static bool MeetsDesignCapacity(double? capacity, double demand) => capacity >= demand - BoundaryTolerance;
 
     public static WeavingResult Calculate(WeavingInput input) => Calculate(input, betaOnly: false);
 
@@ -342,9 +356,12 @@ public static class WeavingAnalysis
         var limit = MainDensity[(int)input.Target];
         var densityOnly = trials.LastOrDefault(row => row.Density <= limit + BoundaryTolerance);
         var recommended = limits.AllMet
-            ? trials.LastOrDefault(row => row.Density <= limit + BoundaryTolerance && row.Capacity >= total - BoundaryTolerance)
+            ? trials.LastOrDefault(row => row.Density <= limit + BoundaryTolerance && MeetsDesignCapacity(row.Capacity, total))
             : null;
         if (recommended is null) warnings.Add("검토 후보 중 목표 밀도·용량·교통량 적용 한계를 모두 만족하는 길이가 없습니다.");
+        foreach (var trial in trials.Where(row => row.Density <= limit + BoundaryTolerance && !MeetsDesignCapacity(row.Capacity, total)))
+            if (trial.Capacity is > 0 and var capacity)
+                warnings.Add($"{trial.Length:G}m는 밀도 {trial.Los}이나 Vp/c {total / capacity:0.00}으로 용량 초과 · 채택 제외.");
         var selected = recommended ?? densityOnly ?? trials[0];
         var betaDesign = betaDemand is { } demand ? DesignBeta(search, demand) : null;
         return new(input, (double)observed, total, weaving, fhv, (double)ratioLimit, selected,

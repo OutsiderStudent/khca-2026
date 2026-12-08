@@ -367,12 +367,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         foreach (var trial in value.Trials)
         {
-            var meetsDensity = trial.Los[0] - 'A' <= (int)value.Input.Target;
-            var meetsCapacity = trial.Capacity >= value.PeakVolume;
-            var label = trial.Length == value.RecommendedLength ? "권장" : meetsDensity && meetsCapacity ? "밀도·용량 충족" :
-                meetsDensity ? "밀도만 충족" : meetsCapacity ? "밀도 미달" : "밀도·용량 미달";
             yield return [Number(trial.Length), Number(trial.Density), trial.Los, Number(trial.Capacity),
-                Factor(value.PeakVolume / trial.Capacity), label];
+                Factor(value.PeakVolume / trial.Capacity), value.DesignCandidateStatus(trial)];
         }
     }
 

@@ -85,9 +85,15 @@ internal static class FacilityAnalysisSheets
         {
             new SheetCell[] { "길이 (m)", "엇갈림 속도 (km/h)", "비엇갈림 속도 (km/h)", "평균속도 (km/h)", "밀도 (pcpkm/ln)", "용량", "서비스수준" },
         };
-        foreach (var trial in value.Trials.Count == 0 ? [value.Selected] : value.Trials)
-            trials.Add([new(trial.Length), new(trial.WeavingSpeed), new(trial.NonweavingSpeed), new(trial.Speed),
-                new(trial.Density, Format: "0.00"), new(trial.Capacity, Format: "0"), trial.Los]);
+        var design = value.Trials.Count > 0;
+        if (design) trials[0] = [.. trials[0], "Vp/c", "판정"];
+        foreach (var trial in design ? value.Trials : [value.Selected])
+        {
+            SheetCell[] row = [new(trial.Length), new(trial.WeavingSpeed), new(trial.NonweavingSpeed), new(trial.Speed),
+                new(trial.Density, Format: "0.00"), new(trial.Capacity, Format: "0"), trial.Los];
+            trials.Add(design ? [.. row, new SheetCell(value.PeakVolume / trial.Capacity, Format: "0.00"),
+                value.DesignCandidateStatus(trial)] : row);
+        }
         var blocks = new List<SheetBlock>
         {
             new SheetHeading("수요 및 교통류 보정", 0),

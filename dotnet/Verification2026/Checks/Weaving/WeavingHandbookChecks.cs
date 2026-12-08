@@ -17,6 +17,10 @@ internal static partial class VerificationRunner
         Near(trial200.Capacity, 6366.666666666667, 1e-8, "공식 KHCS 예제 1의 200m 용량");
         Check(trial200.Capacity < weaveDesign.PeakVolume && weaveDesign.Selected.Capacity >= weaveDesign.PeakVolume &&
             weaveDesign.Selected.Los == "D", "표 4-1 용량과 목표 D");
+        Check(weaveDesign.DesignCandidateStatus(trial200) == "용량 초과 · 채택 제외" &&
+            weaveDesign.DesignCandidateStatus(weaveDesign.Selected) == "권장" && weaveDesign.Selected.Length == 300 &&
+            weaveDesign.Warnings.Any(note => note.Contains("200m") && note.Contains("용량 초과") && note.Contains("채택 제외")),
+            "엇갈림 예제 1의 공용 표 판정과 화면·분석지 안내");
         Check(WeavingAnalysis.Calculate(weaveDesignInput with { Maximum = 200, Minimum = 200 }).RecommendedLength is null,
             "밀도만 충족할 때 권장하지 않음");
         Check(WeavingAnalysis.Calculate(weaveDesignInput with { Entry = 3000, Exit = 1000 }).RecommendedLength is null,

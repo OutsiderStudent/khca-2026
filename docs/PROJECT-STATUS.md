@@ -14,7 +14,7 @@
 
 검증 전 11개 도구의 도구별 검증과 [공통 기반 다음 단계](SHARED-FOUNDATION.md)가 남았습니다.
 
-[기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md)에서 기타·일반도로·고속도로 11개 도구를 검토하고 KHCS 1.1 저장본 43세트 왕복을 확인했습니다. [결정 목록](DECISIONS-PENDING.md)의 두 항목을 검토 중입니다.
+[기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md)에서 기타·일반도로·고속도로 11개 도구를 검토하고 KHCS 1.1 저장본 43세트 왕복을 확인했습니다. 대중교통·엇갈림 결정을 반영했고 [정오표 원본](DECISIONS-PENDING.md)을 확인 중입니다.
 
 ## 남은 확인
 
