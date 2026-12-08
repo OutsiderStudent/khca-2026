@@ -4,9 +4,10 @@ namespace Khcm.Desktop;
 
 internal sealed class FacilityDetails : TableLayoutPanel
 {
-    internal sealed record Field(string Label, Func<string> Value);
+    internal sealed record Field(string Label, Func<string> Value, Control? Editor = null);
     private readonly DisclosureHeader header;
     private readonly Label summary;
+    private readonly ToolTip summaryTip = new();
     private readonly Control? contents;
     private readonly Action<bool>? apply;
     private readonly Field[] fields;
@@ -30,6 +31,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
         summary = new Label { AutoSize = false, Height = header.Font.Height + 2, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
         header.Summary = summary;
         header.Controls.Add(summary);
+        Disposed += (_, _) => summaryTip.Dispose();
         Controls.Add(header);
         if (contents is not null)
         {
@@ -73,7 +75,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
         NumericUpDown number => number.Value.ToString("G29", CultureInfo.CurrentCulture),
         CheckBox check => check.Checked ? "예" : "아니오",
         _ => editor.Text.Trim(),
-    });
+    }, editor);
 
     internal static void AfterLoad(Control form, bool openFile)
     {
@@ -114,15 +116,49 @@ internal sealed class FacilityDetails : TableLayoutPanel
     internal void UpdateSummary()
     {
         var values = fields.Select(field => field.Value()).ToArray();
-        var changed = defaults is null ? [] : Enumerable.Range(0, values.Length)
-            .Where(index => values[index] != defaults[index]).ToArray();
+        var changed = ChangedIndices(values).ToArray();
         var shown = (changed.Length > 0 ? changed : Enumerable.Range(0, fields.Length))
             .Select(index => $"{fields[index].Label} {(values[index].Length == 0 ? "—" : values[index])}");
         var description = string.Join(" · ", shown);
         summary.Text = changed.Length == 0 ? description : $"변경 {changed.Length} · {description}";
         summary.ForeColor = DesktopTheme.CustomColors && changed.Length > 0 ? DesktopTheme.AccentText : SystemColors.WindowText;
         header.AccessibleName = description.Length == 0 ? header.Text : $"{header.Text} · {summary.Text}";
+        summaryTip.SetToolTip(summary, summary.Text);
         header.PerformLayout();
+    }
+
+    private IEnumerable<int> ChangedIndices(string[] values) => defaults is null ? [] :
+        Enumerable.Range(0, values.Length).Where(index => values[index] != defaults[index]);
+
+    internal static void RevealForError(Control form, string message)
+    {
+        var matches = DesktopTheme.Descendants(form).OfType<FacilityDetails>()
+            .SelectMany(section => section.fields.Select(field => (Section: section, field.Editor)))
+            .Where(item => item.Editor?.AccessibleName is { } name &&
+                message.Contains(name.Split(" (", 2, StringSplitOptions.None)[0], StringComparison.Ordinal))
+            .ToArray();
+        if (matches.Length != 1 || matches[0] is not (var section, { Enabled: true } editor)) return;
+        var pages = new Stack<TabPage>();
+        for (var parent = editor.Parent; parent is not null; parent = parent.Parent)
+            if (parent is TabPage page) pages.Push(page);
+        foreach (var page in pages)
+            if (page.Parent is TabControl tabs && page.Enabled) tabs.SelectedTab = page;
+        section.Expand();
+        editor.Focus();
+    }
+
+    internal static AnalysisSheet ReportChanges(Control form, AnalysisSheet sheet)
+    {
+        var changes = new List<(string Label, string Value)>();
+        foreach (var section in DesktopTheme.Descendants(form).OfType<FacilityDetails>())
+        {
+            var values = section.fields.Select(field => field.Value()).ToArray();
+            changes.AddRange(section.ChangedIndices(values).Select(index =>
+                ($"{section.fields[index].Label} *", values[index].Length == 0 ? "—" : values[index])));
+        }
+        if (changes.Count == 0) return sheet;
+        return sheet with { Blocks = [.. sheet.Blocks, new SheetHeading("세부 조건 변경", 1),
+            new SheetFields(changes), new SheetNote("* 기본값에서 변경")] };
     }
 
     internal static FacilityDetails Fields(string tool, string section, TableLayoutPanel source, params Control[] editors)

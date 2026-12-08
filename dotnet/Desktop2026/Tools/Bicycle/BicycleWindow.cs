@@ -138,7 +138,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [mode, direction, name, segmentName, manager, surveyDate, timePeriod, bikeType, installType, traffic, signals, segments, .. fields.Values.Select(field => field.Box)]);
         FacilityDetails.InCard("bicycle", "survey", segmentName, manager, surveyDate, timePeriod);
-        FacilityDetails.InCard("bicycle", "geometry", bikeType, installType, fields["좌측 장애물 거리 (m, 선택)"].Box,
+        sectionGeometry = FacilityDetails.InCard("bicycle", "geometry", bikeType, installType, fields["좌측 장애물 거리 (m, 선택)"].Box,
             fields["우측 장애물 거리 (m, 선택)"].Box);
         Disposed += (_, _) => { trafficPage.Dispose(); signalPage.Dispose(); urbanPage.Dispose(); };
         LoadInput(new());
@@ -162,10 +162,13 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return grid;
     }
 
+    private FacilityDetails? sectionGeometry;
+
     private void UpdateMode()
     {
         var basic = mode.SelectedIndex == 0;
         var urban = mode.SelectedIndex == 2;
+        if (sectionGeometry is not null) sectionGeometry.Visible = basic;
         var width = fields["폭 (m)"];
         width.Label.Text = width.Box.AccessibleName = basic ? "주행 가능 노면폭 (m)" : "기본 유효폭 (m)";
         foreach (var (key, field) in fields)
@@ -251,7 +254,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             return new(Timing(row, 1), Timing(row, 2), pedestrian, Timing(row, 3), Cell(row, 4), Cell(row, 5), Cell(row, 6))
             {
                 KhcsSignalLabel = row.Tag is ValueTuple<BicycleMode, BicycleSignal> original &&
-                    original.Item1 == analysisMode && original.Item2.Pedestrian == pedestrian ? original.Item2.KhcsSignalLabel : null,
+                    (original.Item1 == analysisMode || preserveInactive && basic) && original.Item2.Pedestrian == pedestrian ? original.Item2.KhcsSignalLabel : null,
             };
         }
         BicycleFlow Flow(DataGridViewRow row) => new(Cell(row, 1), Cell(row, 2), Cell(row, 3));

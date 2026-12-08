@@ -114,6 +114,8 @@ internal static partial class UiSnapshot
                     tabs.SelectedIndex = 0;
                     await Task.Delay(540);
                     CheckApprovedFacilityTabs(active, key, mode, log);
+                    if (key == "bicycle" && mode == "urban-6")
+                        CheckBicycleHiddenInputs(active, output, log);
                     await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
                     WatchFacilityTabOrder(tabs.SelectedTab!, log, $"{key}/{mode}/{variant} 입력");
                     log.AppendLine($"{key}/{mode}/{variant} · 모션 사용 {MotionClock.Enabled}");
@@ -145,7 +147,7 @@ internal static partial class UiSnapshot
 
                     try
                     {
-                        var sheet = ((IAnalysisSheetSource)active).BuildAnalysisSheet();
+                        var sheet = FacilityDetails.ReportChanges(active, ((IAnalysisSheetSource)active).BuildAnalysisSheet());
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
@@ -284,6 +286,35 @@ internal static partial class UiSnapshot
         if (!actual.SequenceEqual(expected))
             throw new InvalidOperationException($"{key}/{mode} 입력 탭 불일치 · {string.Join(" / ", actual)}");
         log.AppendLine($"{key}/{mode} 입력 탭 확인 · {string.Join(" / ", actual)}");
+    }
+
+    private static void CheckBicycleHiddenInputs(Form window, string folder, StringBuilder log)
+    {
+        var method = typeof(BicycleWindow).GetMethod("ReadInput", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        BicycleInput Read(bool all) => (BicycleInput)method.Invoke(window, [all])!;
+        var mode = Member<ComboBox>(window, "mode");
+        var traffic = Member<DataGridView>(window, "traffic");
+        var original = traffic.Rows[0].Cells[3].Value;
+        var path = Path.Combine(folder, "bicycle-hidden-input-test.khcm26");
+        try
+        {
+            traffic.Rows[0].Cells[3].Value = 123;
+            var urban = Read(true);
+            mode.SelectedIndex = 0;
+            BicycleFiles.Write(path, Read(true));
+            var reopened = BicycleFiles.Read(path);
+            if (reopened.Mode != BicycleMode.Basic || reopened.Forward[0].Volume != 123 ||
+                !reopened.Segments.SequenceEqual(urban.Segments) ||
+                !reopened.Signals.SequenceEqual(urban.Signals) || Read(false).Signals.Count != 0)
+                throw new InvalidOperationException("자전거 분석 유형 변경 후 숨긴 입력의 자체 파일 왕복 불일치");
+            log.AppendLine("자전거 · 유형 전환 후 숨긴 신호·부분 구간의 자체 파일 왕복 확인");
+        }
+        finally
+        {
+            mode.SelectedIndex = 2;
+            traffic.Rows[0].Cells[3].Value = original;
+            File.Delete(path);
+        }
     }
 
     private static void CaptureScroll(Control root, string kind, string title, Action<string, string, Form?> photo, Action<string> note)

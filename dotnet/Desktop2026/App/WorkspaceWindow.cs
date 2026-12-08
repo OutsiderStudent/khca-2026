@@ -1232,7 +1232,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             return null;
 
         return analysis is IAnalysisSheetSource source
-            ? source.BuildAnalysisSheet()
+            ? FacilityDetails.ReportChanges(analysis, source.BuildAnalysisSheet())
             : GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
     }
 
