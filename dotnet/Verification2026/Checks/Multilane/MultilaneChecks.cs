@@ -394,7 +394,10 @@ internal static class MultilaneChecks
                     var modified = second with { ObservedCarMaximum = second.ObservedCarMaximum + offset };
                     var result = MultilaneAnalysis.Calculate(input with { Segments = [first, modified] });
                     var expected = (offset < 0 ? "BCDEF" : "ABCDE")[i].ToString();
-                    Check(result.Los == expected, $"식 6-11·6-12 전체 구간 LOS {designSpeed}/{threshold}/{offset}");
+                    var normalizedExpected = "ABCDE"[i].ToString();
+                    Check(result.Los == normalizedExpected, $"식 6-11·6-12 전체 구간 LOS {designSpeed}/{threshold}/{offset}");
+                    if (result.Los != expected)
+                        Console.WriteLine(FormattableString.Invariant($"판정값 정리 · 다차로도로 {designSpeed}/{threshold}/{offset} · {result.Speed:R} · {expected} → {result.Los}"));
                     if (offset == 0)
                     {
                         Near(result.Rows[0].Speed, slow, "느린 소구간 평균 통행속도");

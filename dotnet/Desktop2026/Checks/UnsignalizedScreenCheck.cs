@@ -4,12 +4,12 @@ namespace Khcm.Desktop;
 
 internal static class UnsignalizedScreenCheck
 {
-    // The screen rounds down to one decimal place. Verification2026 checks the underlying values.
+    // The result display rounds up at an inclusive upper LOS boundary. Verification2026 checks the underlying values.
     private static readonly (string Adjusted, string Label, string Value, string Grade, string Notice)[] Examples =
     [
-        ("929.6", "평균운영지체 d (초/대)", "10.08", "B", "평균운영지체 d가 가장 큰 차로"),
+        ("929.6", "평균운영지체 d (초/대)", "10.1", "B", "평균운영지체 d가 가장 큰 차로"),
         ("1,222.2", "평균운영지체 d (초/대)", "15.5", "C", "평균운영지체 d가 가장 큰 차로"),
-        ("775.8", "상충횟수 (회/시)", "116.9", "C", "상충횟수 기준 등급 B"),
+        ("775.8", "상충횟수 (회/시)", "117.0", "C", "상충횟수 기준 등급 B"),
     ];
 
     internal static int Run(string folder)

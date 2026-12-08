@@ -233,7 +233,7 @@ public static partial class TwoLaneAnalysis
             ? betaComparison ? index < 0 ? "F" : rows[index].Los
                 : "ABCDEF"[ResultNumber.Band(peakFlow, rows.Select(row => row.Flow).ToArray(), ResultMeasure.LowerInclusive)].ToString()
             : betaComparison && planning ? rows[input.Target].Los : null;
-        var climbingReview = input.Grade && !planning && los is "E" or "F";
+        var climbingReview = input.Grade && !planning && peak.HasValue && index is -1 or 4;
         double? speed = null;
         if (input.Grade && peak is double flowRate)
         {
