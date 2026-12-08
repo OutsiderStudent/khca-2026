@@ -23,6 +23,14 @@ internal static partial class VerificationRunner
             Near(printedCapacity, example.ManualCapacity, .5, $"편람 제2장 예제 {example.Number} 용량");
             Console.WriteLine($"제2장 예제 {example.Number} · {highway.Capacity:F4} 대/시 · 밀도 {highway.Density:F4} · LOS {highway.Grade}");
         }
+        var flatExample = HighwayAnalysis.Calculate(HighwayExamples.Load(1));
+        Near(flatExample.WidthFactor, .98, 1e-12, "제2장 예제 1 표 2-1 보정계수");
+        Near(flatExample.PeakFlow, 2000 / .95, 1e-9, "제2장 예제 1 첨두 교통류율");
+        var tunnelExample = HighwayAnalysis.Calculate(HighwayExamples.Load(5));
+        Near(tunnelExample.TunnelFactor, .933, 1e-12, "제2장 예제 5 식 2-4 터널 보정");
+        var workExample = HighwayAnalysis.Calculate(HighwayExamples.Load(6));
+        Near(workExample.ClosureFactor, .933, 1e-12, "제2장 예제 6 표 2-14 차로 폐쇄 보정");
+        Near(workExample.WorkLengthFactor, .95, 1e-12, "제2장 예제 6 공사 길이 보정");
         var basic = new HighwayInput { Volume = 2300, Phf = 1, DesignSpeed = 80 };
         Near(HighwayAnalysis.Calculate(basic).Capacity, 4000, 1e-9, "표 2-7 설계속도 80");
         Near(HighwayAnalysis.Calculate(basic with { Volume = 4000 }).Density, 28, 1e-9, "용량 경계 밀도");

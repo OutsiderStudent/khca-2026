@@ -38,6 +38,14 @@ internal static class AnalysisResultTable
         return grid;
     }
 
+    internal static DataGridView StackedGrid()
+    {
+        var grid = Grid([], []);
+        grid.Dock = DockStyle.Top;
+        grid.ScrollBars = ScrollBars.None;
+        return grid;
+    }
+
     internal static GroupBox Card(string title, string[] headers, string[][] rows, int? wrapColumn = null)
     {
         var grid = Grid(headers, rows);

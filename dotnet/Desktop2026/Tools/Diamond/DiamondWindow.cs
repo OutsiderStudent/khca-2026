@@ -3,7 +3,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class DiamondWindow : Form, IAnalysisDocument
+internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
@@ -24,16 +24,20 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
     private readonly DataGridView details = Grid("접근로", "정류장 거리 (m)", "좌회전 반경 (m)", "진입 교통량", "진출 교통량", "버스정류장 수",
         "노상주차", "주차 조작량", "보행교통량", "보행 녹색 (초)");
     private readonly DataGridView timings = Grid("차로군", "녹색 (초)", "내부링크 역할", "링크 대기 (대)", "하류 녹색 (초)", "초기 대기 (대)");
-    private readonly DataGridView output = Grid("차로군", "보정교통량", "포화교통류율", "녹색 손실 (초)", "유효 녹색 (초)",
-        "용량", "포화도", "균일 지체", "증분 지체", "추가 지체", "평균제어지체");
-    private readonly DataGridView routes = Grid("기종점", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "경로");
-    private readonly DataGridView independentResults = Grid("교차로", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "주기 (초)", "상태");
+    private readonly DataGridView output = AnalysisResultTable.Grid(["차로군", "보정교통량", "포화교통류율", "녹색 손실 (초)", "유효 녹색 (초)",
+        "용량", "포화도", "균일 지체", "증분 지체", "추가 지체", "평균제어지체"], []);
+    private readonly DataGridView routes = AnalysisResultTable.Grid(["기종점", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "경로"], []);
+    private readonly DataGridView independentResults = AnalysisResultTable.Grid(["교차로", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "주기 (초)", "상태"], []);
     private readonly TabPage timingPage = new("차로군 신호조건"), resultPage = new("분석 결과");
     private readonly TabPage independentPage = new("독립 교차로 연결"), independentResultPage = new("독립 교차로 결과");
     private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill };
     private readonly Label resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
     private readonly Label independentSources = new() { AutoSize = true, Padding = new Padding(6) };
     private string? path;
+    private FacilityResultView resultView = null!;
+
+    AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => resultReport?.Sheet() ?? GenericAnalysisSheet.Build(this, "연결로–일반도로 결합부", Text);
+    private FacilityReport? resultReport;
     private IReadOnlyList<DiamondSignal> inactiveTimings = [];
     private SignalInput? westSignal;
     private SignalInput? eastSignal;
@@ -119,7 +123,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
             new("기종점 이동류") { Controls = { routes } },
             independentResultPage,
         ]);
-        resultPage.Controls.Add(resultTabs);
+        resultView = new FacilityResultView(resultTabs);
+        resultPage.Controls.Add(resultView);
         var independentActions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
         for (var number = 1; number <= 2; number++)
         {
@@ -239,6 +244,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         FillTimings(input);
         output.Rows.Clear();
         AnalysisPresentation.Clear(this);
+        resultView.Clear();
+        resultReport = null;
         routes.Rows.Clear();
         resultSummary.Text = "";
         tabs.SelectedIndex = 0;
@@ -349,7 +356,9 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
     private void Run()
     {
         var linkLength = FieldValue("length");
-        static string Show(double? value) => value is double number ? (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("N1") : "—";
+        resultView.Clear();
+        resultReport = null;
+        static string Show(double? value) => value?.ToString("N1") ?? "—";
         if (DiamondAnalysis.RequiresIndependentAnalysis(linkLength))
         {
             var independent = DiamondAnalysis.CalculateIndependent(new()
@@ -375,7 +384,10 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument
         var result = DiamondAnalysis.Calculate(input);
         independentResults.Rows.Clear();
         const string basis = "2026 도로용량편람";
-        resultSummary.Text = $"{basis}  ·  기종점 보정교통량 {Show(result.Demand)}대/시    평균제어지체 {Show(result.Delay)}초/대    서비스수준 {result.Los}    최대 포화도 {result.MaximumSaturation:N2}";
+        resultSummary.Text = $"최대 포화도 {result.MaximumSaturation:N2}";
+        resultReport = HighwayReports.Diamond(input, result);
+        resultView.Present(resultReport.Explain(), ("기종점 보정교통량 (대/시)", Show(result.Demand)),
+            ("평균제어지체 (초/대)", Show(result.Delay)), ("서비스수준", result.Los ?? "—"));
         AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", Show(result.Demand)), ("평균제어지체 (초/대)", Show(result.Delay)),
             ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N2")));
         output.Rows.Clear();

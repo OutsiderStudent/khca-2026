@@ -39,6 +39,7 @@ internal static class UiSnapshot
             try
             {
                 if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
+                else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
                 else await Capture(workspace, folder, log, tool);
             }
@@ -339,6 +340,66 @@ internal static class UiSnapshot
 
             }
         }
+    }
+
+    private static async Task CaptureFacilityResults(WorkspaceWindow workspace, string folder, StringBuilder log)
+    {
+        var targets = workspace.SnapshotTargets().Where(tool =>
+            tool.Name is not (nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow))).ToArray();
+        if (targets.Length != 11) throw new InvalidOperationException("공용 결과 화면 검사 대상은 11개 도구여야 합니다.");
+        var desktop = Screen.PrimaryScreen?.WorkingArea.Size ?? Size.Empty;
+        var sizes = desktop.Width >= 1280 && desktop.Height >= 800
+            ? new[] { new Size(1280, 800), workspace.MinimumSize } : [workspace.MinimumSize];
+        if (sizes.Length == 1) log.AppendLine($"넓은 창 미실행 · 작업 영역 {desktop}");
+        if (MotionClock.Enabled) throw new InvalidOperationException("결과 카드의 전환 효과가 켜져 있습니다.");
+        log.AppendLine("공용 결과 카드 전환 효과 끔");
+        var temp = Directory.CreateTempSubdirectory("khca-report-check-");
+        try
+        {
+            foreach (var size in sizes)
+            {
+                workspace.WindowState = FormWindowState.Normal;
+                workspace.Location = Point.Empty;
+                workspace.Size = size;
+                foreach (var (title, name, open) in targets)
+                {
+                    open();
+                    await Task.Delay(200);
+                    var toolbar = workspace.SnapshotToolbar() ?? throw new InvalidOperationException(title);
+                    if (toolbar.Items.OfType<ToolStripDropDownItem>()
+                        .FirstOrDefault(item => item.Text.Contains("예제") && item.HasDropDownItems)
+                        is not { } examples || examples.DropDownItems.Count == 0)
+                        throw new InvalidOperationException($"{title}: 예제 명령이 없습니다.");
+                    examples.DropDownItems[0].PerformClick();
+                    workspace.SnapshotCommand("분석 실행")?.PerformClick();
+                    await Task.Delay(300);
+                    var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(title);
+                    var view = DesktopTheme.Descendants(active).OfType<FacilityResultView>().Single();
+                    var figures = DesktopTheme.Descendants(view).OfType<KeyFigures>().Single();
+                    if (!view.Visible || !figures.Visible || figures.Width <= 0 || figures.Height <= 0)
+                        throw new InvalidOperationException($"{title}: 핵심 결과 카드가 보이지 않습니다.");
+                    var explain = DesktopTheme.Descendants(view).OfType<Button>().Single(button => button.Text == "계산 과정");
+                    if (!view.SelectNextControl(null, true, true, true, false) || !explain.Focused)
+                        throw new InvalidOperationException($"{title}: Tab 순회에서 계산 과정에 포커스할 수 없습니다.");
+                    if (!view.SelectNextControl(explain, true, true, true, false) || !figures.Focused)
+                        throw new InvalidOperationException($"{title}: 계산 과정 다음에 핵심 결과 카드가 선택되지 않습니다.");
+                    if (size == sizes[0])
+                    {
+                        var sheet = ((IAnalysisSheetSource)active).BuildAnalysisSheet();
+                        var xlsx = Path.Combine(temp.FullName, name + ".xlsx");
+                        var pdf = Path.Combine(temp.FullName, name + ".pdf");
+                        AnalysisSheetExport.Write(sheet, xlsx);
+                        AnalysisSheetExport.Write(sheet, pdf);
+                        using var zip = System.IO.Compression.ZipFile.OpenRead(xlsx);
+                        if (zip.GetEntry("xl/worksheets/sheet1.xml") is null || new FileInfo(pdf).Length == 0)
+                            throw new InvalidOperationException($"{title}: Excel/PDF 분석지 생성 실패");
+                        log.AppendLine($"{title}: 자체 Excel/PDF 생성 확인");
+                    }
+                    Save(workspace, folder, $"{name}-{size.Width}x{size.Height}-result", log);
+                }
+            }
+        }
+        finally { temp.Delete(true); }
     }
 
     private static void Save(Form form, string folder, string name, StringBuilder log, bool includePopups = false)

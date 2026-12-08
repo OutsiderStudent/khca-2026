@@ -32,6 +32,19 @@ internal static partial class VerificationRunner
                 ConnectorFiles.Write(Path.Combine(args[0], $"connector-example-{number}.khcm26"), sample);
         }
 
+        // The printed solutions use rounded heavy-vehicle factors. Check the selected
+        // lengths and the density equations with the unrounded flows used by the app.
+        double[] handbookLengths = [220, 350, 225, 190];
+        for (var number = 1; number <= handbookLengths.Length; number++)
+        {
+            var computed = ConnectorAnalysis.Calculate(ConnectorExamples.Load(number));
+            Near(computed.EffectiveLength, handbookLengths[number - 1], 1e-12, $"제3장 예제 {number} 유효 길이");
+            var density = computed.Input.Type == ConnectorType.Merge
+                ? .2048 + .003185 * computed.Ramp.Peak + .005989 * computed.OuterLaneFlow - .00101 * computed.EffectiveLength
+                : .5108 + .00589 * computed.OuterLaneFlow - .0043 * computed.EffectiveLength;
+            Near(computed.Density, density, 1e-9, $"제3장 예제 {number} 식 3-25·26 결과");
+        }
+
         var twoRamp = ConnectorAnalysis.Calculate(ConnectorExamples.Load(1) with { RampLanes = 2, SecondLength = 70 });
         Near(twoRamp.EffectiveLength, 510, 1e-12, "식 3B-2 유효 감속차로 길이");
         Near(twoRamp.InfluenceRatio, .450, 1e-12, "표 3B-2 2차로 연결로");

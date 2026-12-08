@@ -70,6 +70,10 @@ internal static partial class VerificationRunner
         Check(corridorDesign.Rows[1].Los == "C" && corridorDesign.Rows[3].Los == "B" && corridorDesign.Rows[5].Los == "C",
             "편람 3.3절 접속부·엇갈림 서비스수준");
         Check(corridorDesign.Rows.All(row => row.RequiredLanes == 3), "표 5-2 목표 LOS C 최소 본선 차로");
+        var expectedCritical = corridorDesign.Rows.Where(row => row.Los == "C").Select(row => row.Index);
+        Check(corridorDesign.Los == "C" && corridorDesign.CriticalSegments.SequenceEqual(expectedCritical),
+            "제5장 설계 예제 소구간 최저 등급 종합");
+
         var sideRoadDesign = CorridorExamples.Load(3);
         var sideRoadResult = CorridorAnalysis.Calculate(sideRoadDesign);
         var sideRoadRows = sideRoadResult.Rows.Skip(3).Take(3).ToArray();

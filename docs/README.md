@@ -12,6 +12,6 @@
 | [배포](RELEASING.md) · [버전별 노트](release-notes/) | ZIP, 해시, 업데이트 확인과 배포 후 정리 |
 | [저작권](COPYRIGHT-REVIEW.md) · [UI 시안](../design-references/khca-2026-ui-spec.md) | 자료 이용과 구현 기준 |
 | [공통 기반](SHARED-FOUNDATION.md) | 검증 전 11개 도구의 화면 기반과 후속 범위 |
-| [기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md) | 대중교통·보행·자전거의 현황, 남은 작업과 KHCS 1.1 비교 입력 |
+| [기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md) | 11개 도구의 KHCS 1.1 내장 예제 대조와 실무 배포 준비 |
 | [KHCS 대조 결정 목록](DECISIONS-PENDING.md) | 편람 해석과 유지·수정 범위 검토 항목 |
 | [지난 기록](archive/) | 과거 상태, 계획, 검증 결과, 브랜치 복원 기록 |
