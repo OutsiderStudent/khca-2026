@@ -140,15 +140,12 @@ internal static class NativeChrome
         void MatchFill() => spin.BackColor = spin.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
         MatchFill();
         spin.EnabledChanged += (_, _) => MatchFill();
-        // Native hover paints the up/down buttons in a separate window. Clip it without
-        // adjusting the text editor during painting.
-        foreach (Control child in spin.Controls)
+        // Remove the native button window from the visual tree. The number control keeps
+        // its text editor, value validation and arrow-key handling.
+        foreach (var child in spin.Controls.Cast<Control>().Where(child => child is not TextBox).ToArray())
         {
-            if (child is TextBox) continue;
-            var clip = new Region();
-            clip.MakeEmpty();
-            child.Region = clip;
-            child.Disposed += (_, _) => clip.Dispose();
+            spin.Controls.Remove(child);
+            spin.Disposed += (_, _) => child.Dispose();
         }
     }
 
