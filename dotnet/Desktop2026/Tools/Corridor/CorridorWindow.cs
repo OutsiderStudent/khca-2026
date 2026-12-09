@@ -17,8 +17,8 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly TextBox name = new() { Width = 230, MaxLength = 300 };
     private readonly ComboBox mode = Select(ModeLabels), target = Select("A", "B", "C", "D", "E");
     private readonly ComboBox bottleneck = Select();
-    private readonly NumericUpDown drop = new FacilityNumberInput() { Minimum = 0, Maximum = 30, Value = 7, DecimalPlaces = 1, Width = 67 };
-    private readonly NumericUpDown jam = new FacilityNumberInput() { Minimum = 28m, Maximum = 300, Value = 120, DecimalPlaces = 1, Width = 73 };
+    private readonly NumericUpDown drop = new() { Minimum = 0, Maximum = 30, Value = 7, DecimalPlaces = 1, Width = 67 };
+    private readonly NumericUpDown jam = new() { Minimum = 28m, Maximum = 300, Value = 120, DecimalPlaces = 1, Width = 73 };
     private readonly TextBox quarters = new() { Width = 265, PlaceholderText = "예: 5600 / 6701 / 5800 / 5500" };
     private readonly FlowLayoutPanel congestionSettings = Flow();
     private readonly FlowLayoutPanel designSettings = Flow();

@@ -636,7 +636,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private static string Number(double value) => (Math.Floor(Math.Round(value * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture);
     private static NumericUpDown Num(decimal min, decimal max, int digits = 2) =>
-        new FacilityNumberInput() { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
+        new() { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
             Increment = max <= 1 ? .01m : 1 };
     private static ComboBox Select(params string[] labels)
     {

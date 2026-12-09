@@ -35,7 +35,9 @@ internal static class NativeChrome
             case UpDownBase spin:
                 if (FacilityNumbers.TryGetValue(spin, out _))
                 {
-                    SetupFacilityNumber(spin);
+                    Pill(spin);
+                    HideFacilitySpinButtons(spin);
+                    HideSpinButtons(spin);
                     break;
                 }
                 HideSpinButtons(spin);
@@ -132,70 +134,17 @@ internal static class NativeChrome
         Fit(spin, EventArgs.Empty);
     }
 
-    private static void SetupFacilityNumber(UpDownBase spin)
+    private static void HideFacilitySpinButtons(UpDownBase spin)
     {
-        var edit = spin.Controls.OfType<TextBox>().First();
-        spin.BorderStyle = BorderStyle.None;
-        edit.BorderStyle = BorderStyle.None;
-        spin.AutoSize = false;
-        void SizeNumber()
-        {
-            var height = DesktopTheme.Px(spin, 29);
-            spin.MinimumSize = new Size(spin.MinimumSize.Width, height);
-            spin.Height = height;
-        }
-        SizeNumber();
-        // The up/down control has a separate window for its buttons. Clip that window even if the native
-        // layout or a mouse hover repaints it; the edit window still supplies the caret and keyboard input.
+        // Native hover paints the up/down buttons in a separate window. Clip it without
+        // adjusting the text editor during painting.
         foreach (Control child in spin.Controls)
         {
-            if (child == edit) continue;
-            child.Hide();
+            if (child is TextBox) continue;
             var clip = new Region();
             clip.MakeEmpty();
             child.Region = clip;
             child.Disposed += (_, _) => clip.Dispose();
-        }
-        bool fitting = false;
-        void Fit()
-        {
-            if (fitting) return;
-            fitting = true;
-            try
-            {
-                var inset = DesktopTheme.Px(spin, 8);
-                var height = Math.Min(edit.PreferredHeight, spin.ClientSize.Height);
-                var bounds = new Rectangle(inset, (spin.ClientSize.Height - height) / 2,
-                    Math.Max(1, spin.ClientSize.Width - 2 * inset), height);
-                if (edit.Bounds != bounds) edit.Bounds = bounds;
-                edit.BackColor = spin.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
-            }
-            finally { fitting = false; }
-        }
-        spin.Layout += (_, _) => Fit();
-        spin.HandleCreated += (_, _) => Fit();
-        spin.EnabledChanged += (_, _) => Fit();
-        spin.Enter += (_, _) => spin.Invalidate();
-        spin.Leave += (_, _) => spin.Invalidate();
-        spin.DpiChangedAfterParent += (_, _) => { SizeNumber(); Fit(); };
-        _ = new FacilityNumberPainter(spin, edit, Fit);
-        Fit();
-    }
-
-    private sealed class FacilityNumberPainter(UpDownBase spin, TextBox edit, Action fit) : Painter(spin)
-    {
-        protected override void PaintOver()
-        {
-            fit();
-            using var graphics = Graphics.FromHwnd(spin.Handle);
-            graphics.ExcludeClip(edit.Bounds);
-            using var background = new SolidBrush(spin.Parent?.BackColor ?? DesktopTheme.Surface);
-            graphics.FillRectangle(background, spin.ClientRectangle);
-            var fill = spin.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
-            var border = !spin.Enabled ? DesktopTheme.DisabledBorder :
-                spin.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
-            var bounds = Rectangle.FromLTRB(0, 0, spin.ClientSize.Width - 1, spin.ClientSize.Height - 1);
-            DesktopTheme.Round(graphics, bounds, DesktopTheme.Px(spin, DesktopTheme.Radius), fill, border);
         }
     }
 

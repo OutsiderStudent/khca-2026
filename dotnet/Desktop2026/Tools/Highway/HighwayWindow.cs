@@ -522,7 +522,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return control;
     }
     private static NumericUpDown Number(decimal min, decimal max, int digits = 0, decimal step = 1) =>
-        new FacilityNumberInput() { Minimum = min, Maximum = max, DecimalPlaces = digits, Increment = step, ThousandsSeparator = max >= 1000 };
+        new() { Minimum = min, Maximum = max, DecimalPlaces = digits, Increment = step, ThousandsSeparator = max >= 1000 };
     private static ToolStripButton Button(string label, Action click)
     {
         var item = new ToolStripButton(label) { Padding = new Padding(7, 3, 7, 3), Margin = new Padding(2) };

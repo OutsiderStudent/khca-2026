@@ -14,7 +14,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly TextBox startPoint = new() { Width = 115, AccessibleName = "분석 시점" };
     private readonly TextBox endPoint = new() { Width = 115, AccessibleName = "분석 종점" };
     private readonly ComboBox direction = new() { Width = 130, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "진행 방향" };
-    private readonly NumericUpDown lanes = new FacilityNumberInput() { Minimum = 1, Maximum = 20, Value = 2, Width = 50, AccessibleName = "기본차로수" };
+    private readonly NumericUpDown lanes = new() { Minimum = 1, Maximum = 20, Value = 2, Width = 50, AccessibleName = "기본차로수" };
     private readonly ComboBox method = new() { Width = 175, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "분석 방법" };
     private readonly DataGridView segments = Grid(["시점", "종점", "길이 (m)", "제한속도 (km/h)", "종점 유형", "접근지체 (초/대)"], true);
     private readonly DataGridView samples = Grid(["차량 ID", "구간통행시간 (초)", "구간통행속도 (km/h)"], true);
