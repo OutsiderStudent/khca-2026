@@ -1,0 +1,23 @@
+tool	size	all PNG	input / blank / detail PNG	observations
+arterial	wide	52	24	0
+arterial	narrow	56	28	0
+bicycle	wide	76	34	0
+bicycle	narrow	81	38	0
+connector	wide	68	32	0
+connector	narrow	84	41	0
+corridor	wide	35	5	0
+corridor	narrow	57	9	0
+diamond	wide	64	50	0
+diamond	narrow	79	59	0
+highway	wide	104	68	0
+highway	narrow	112	70	0
+multilane	wide	44	24	0
+multilane	narrow	51	30	0
+pedestrian	wide	54	14	0
+pedestrian	narrow	60	20	0
+transit	wide	60	24	0
+transit	narrow	77	35	0
+twolane	wide	106	66	0
+twolane	narrow	129	81	0
+weaving	wide	43	24	0
+weaving	narrow	52	30	0
