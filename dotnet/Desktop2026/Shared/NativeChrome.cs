@@ -169,7 +169,6 @@ internal static class NativeChrome
                     Math.Max(1, spin.ClientSize.Width - 2 * inset), height);
                 if (edit.Bounds != bounds) edit.Bounds = bounds;
                 edit.BackColor = spin.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
-                spin.Invalidate();
             }
             finally { fitting = false; }
         }
@@ -179,14 +178,15 @@ internal static class NativeChrome
         spin.Enter += (_, _) => spin.Invalidate();
         spin.Leave += (_, _) => spin.Invalidate();
         spin.DpiChangedAfterParent += (_, _) => { SizeNumber(); Fit(); };
-        _ = new FacilityNumberPainter(spin, edit);
+        _ = new FacilityNumberPainter(spin, edit, Fit);
         Fit();
     }
 
-    private sealed class FacilityNumberPainter(UpDownBase spin, TextBox edit) : Painter(spin)
+    private sealed class FacilityNumberPainter(UpDownBase spin, TextBox edit, Action fit) : Painter(spin)
     {
         protected override void PaintOver()
         {
+            fit();
             using var graphics = Graphics.FromHwnd(spin.Handle);
             graphics.ExcludeClip(edit.Bounds);
             using var background = new SolidBrush(spin.Parent?.BackColor ?? DesktopTheme.Surface);

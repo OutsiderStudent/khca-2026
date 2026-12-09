@@ -34,7 +34,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly CheckBox appendixTruckCurves = new() { Text = "편람 곡선으로 자동 추정", AutoSize = true };
     private readonly Button truckProfileButton = new() { Text = "편집", AutoSize = true };
     private IReadOnlyList<TwoLaneTruckSpeedPoint>? truckSpeedProfile;
-    private readonly NumericUpDown truckDownstreamGrade = new() { Minimum = -100, Maximum = 100, DecimalPlaces = 2, Increment = .1m };
+    private readonly NumericUpDown truckDownstreamGrade = new FacilityNumberInput() { Minimum = -100, Maximum = 100, DecimalPlaces = 2, Increment = .1m };
     private readonly ToolStripButton khcsExport;
     private readonly GroupBox operating, planning, climbing, grade;
     private readonly TableLayoutPanel results = Stack();
@@ -503,7 +503,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     }
 
     private static string Display(double? value) => value is double n ? (Math.Floor(Math.Round(n * 10, 9)) / 10).ToString("N1") : "—";
-    private static NumericUpDown Number(decimal max, int decimals = 2) => new()
+    private static NumericUpDown Number(decimal max, int decimals = 2) => new FacilityNumberInput()
     {
         Maximum = max, DecimalPlaces = decimals, Increment = max <= 1 ? .01m : 1, ThousandsSeparator = max >= 1000,
     };
