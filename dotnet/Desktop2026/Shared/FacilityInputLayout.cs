@@ -93,13 +93,46 @@ internal static class FacilityInputLayout
 
     private sealed class FieldLabel : Label
     {
-        protected override void OnTextChanged(EventArgs e)
+        private const TextFormatFlags Flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+        private int LineHeight => Font.Height + 1;
+
+        public override Size GetPreferredSize(Size proposedSize)
         {
-            // Keep the final parenthesised unit together, including around a slash.
-            var open = Text.LastIndexOf(" (", StringComparison.Ordinal);
-            if (open >= 0 && Text.EndsWith(')') && !Text.Contains('⁠'))
-                Text = Text[..(open + 1)] + string.Join("⁠", Text[(open + 1)..].Replace(' ', ' ').ToCharArray());
-            base.OnTextChanged(e);
+            var available = MaximumSize.Width > 0 ? MaximumSize.Width : int.MaxValue;
+            if (proposedSize.Width > 0) available = Math.Min(available, proposedSize.Width);
+            var lines = Lines(available);
+            return new Size(Math.Min(available, lines.Max(Measure) + 1), LineHeight * lines.Count);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var lines = Lines(ClientSize.Width);
+            var top = Math.Max(0, (ClientSize.Height - lines.Count * LineHeight) / 2);
+            foreach (var line in lines)
+            {
+                TextRenderer.DrawText(e.Graphics, line, Font, new Rectangle(0, top, ClientSize.Width, LineHeight),
+                    Enabled ? ForeColor : SystemColors.GrayText, Flags | TextFormatFlags.EndEllipsis);
+                top += LineHeight;
+            }
+        }
+
+        private int Measure(string text) => TextRenderer.MeasureText(text, Font, Size.Empty, Flags).Width;
+
+        private List<string> Lines(int width)
+        {
+            var unit = Text.EndsWith(')') ? Text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+            var words = (unit < 0 ? Text : Text[..unit]).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (unit >= 0) words.Add(Text[(unit + 1)..]);
+            var lines = new List<string>();
+            var current = "";
+            foreach (var word in words)
+            {
+                var next = current.Length == 0 ? word : $"{current} {word}";
+                if (current.Length == 0 || Measure(next) <= width) current = next;
+                else { lines.Add(current); current = word; }
+            }
+            lines.Add(current);
+            return lines;
         }
     }
 

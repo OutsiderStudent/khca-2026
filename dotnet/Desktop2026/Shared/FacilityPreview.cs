@@ -5,11 +5,9 @@ namespace Khcm.Desktop;
 
 internal sealed class FacilityPreview : UserControl
 {
-    private readonly Label title = new() { Dock = DockStyle.Top, Height = 29, AutoEllipsis = true };
-    private readonly Label detail = new() { Dock = DockStyle.Fill, AutoEllipsis = true };
+    private readonly Label detail = new() { Dock = DockStyle.Bottom, Height = 21, AutoEllipsis = true, UseMnemonic = false };
     private readonly Diagram diagram;
     private readonly Font? koreanFont;
-    private readonly Font headingFont;
 
     internal FacilityPreview(Action<FacilityDiagram> draw)
     {
@@ -22,35 +20,21 @@ internal sealed class FacilityPreview : UserControl
             koreanFont = new Font(family, Font.Size);
             Font = koreanFont;
         }
-        headingFont = new Font(Font, FontStyle.Bold);
-        title.Font = headingFont;
         diagram = new Diagram(draw) { Dock = DockStyle.Fill };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(3) };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        detail.AutoEllipsis = false;
-        detail.AutoSize = true;
-        foreach (var control in new Control[] { title, diagram, detail })
-        {
-            control.Dock = DockStyle.Fill;
-            layout.Controls.Add(control);
-        }
-        Controls.Add(layout);
+        Controls.Add(diagram);
+        Controls.Add(detail);
     }
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
         if (!disposing) return;
-        headingFont.Dispose();
         koreanFont?.Dispose();
     }
 
     internal void UpdatePreview(string caption, string explanation)
     {
-        title.Text = caption;
-        detail.Text = explanation;
+        detail.Text = explanation.Replace("\n", " · ");
         diagram.AccessibleName = $"{caption}. {explanation}";
         diagram.Invalidate();
     }

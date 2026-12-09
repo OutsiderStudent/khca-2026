@@ -35,8 +35,7 @@ internal static class NativeChrome
             case UpDownBase spin:
                 if (FacilityNumbers.TryGetValue(spin, out _))
                 {
-                    Pill(spin);
-                    HideSpinButtons(spin, facility: true);
+                    SetupFacilityNumber(spin);
                     break;
                 }
                 HideSpinButtons(spin);
@@ -108,7 +107,7 @@ internal static class NativeChrome
     }
 
     // The canvas has plain number fields. Arrow keys and the mouse wheel still step the value.
-    private static void HideSpinButtons(UpDownBase spin, bool facility = false)
+    private static void HideSpinButtons(UpDownBase spin)
     {
         void Fit(object? sender, EventArgs e)
         {
@@ -116,8 +115,6 @@ internal static class NativeChrome
             if (edit is null) return;
             foreach (Control child in spin.Controls)
                 if (child != edit) child.Hide();
-            if (facility && edit.BorderStyle != BorderStyle.None) edit.BorderStyle = BorderStyle.None;
-            if (facility && edit.Left != 1) edit.Left = 1;
             var width = Math.Max(1, spin.ClientSize.Width - edit.Left - DesktopTheme.Px(spin, 2));
             if (edit.Width != width) edit.Width = width;
             // The inner box fills the spin box with its text at the top; give it its own text height and
@@ -136,6 +133,67 @@ internal static class NativeChrome
     }
 
     // Drop-down list rows: taller, inset text, accent tint for the highlighted row instead of system blue.
+    private static void SetupFacilityNumber(UpDownBase spin)
+    {
+        var edit = spin.Controls.OfType<TextBox>().First();
+        spin.BorderStyle = BorderStyle.None;
+        edit.BorderStyle = BorderStyle.None;
+        spin.AutoSize = false;
+        spin.Height = DesktopTheme.Px(spin, 29);
+        // The up/down control has a separate window for its buttons. Clip that window even if the native
+        // layout or a mouse hover repaints it; the edit window still supplies the caret and keyboard input.
+        foreach (Control child in spin.Controls)
+        {
+            if (child == edit) continue;
+            child.Hide();
+            var clip = new Region();
+            clip.MakeEmpty();
+            child.Region = clip;
+            child.Disposed += (_, _) => clip.Dispose();
+        }
+        bool fitting = false;
+        void Fit()
+        {
+            if (fitting) return;
+            fitting = true;
+            try
+            {
+                var inset = DesktopTheme.Px(spin, 8);
+                var height = Math.Min(edit.PreferredHeight, spin.ClientSize.Height);
+                var bounds = new Rectangle(inset, (spin.ClientSize.Height - height) / 2,
+                    Math.Max(1, spin.ClientSize.Width - 2 * inset), height);
+                if (edit.Bounds != bounds) edit.Bounds = bounds;
+                edit.BackColor = spin.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+                spin.Invalidate();
+            }
+            finally { fitting = false; }
+        }
+        spin.Layout += (_, _) => Fit();
+        spin.HandleCreated += (_, _) => Fit();
+        spin.EnabledChanged += (_, _) => Fit();
+        spin.Enter += (_, _) => spin.Invalidate();
+        spin.Leave += (_, _) => spin.Invalidate();
+        spin.DpiChangedAfterParent += (_, _) => { spin.Height = DesktopTheme.Px(spin, 29); Fit(); };
+        _ = new FacilityNumberPainter(spin, edit);
+        Fit();
+    }
+
+    private sealed class FacilityNumberPainter(UpDownBase spin, TextBox edit) : Painter(spin)
+    {
+        protected override void PaintOver()
+        {
+            using var graphics = Graphics.FromHwnd(spin.Handle);
+            graphics.ExcludeClip(edit.Bounds);
+            using var background = new SolidBrush(spin.Parent?.BackColor ?? DesktopTheme.Surface);
+            graphics.FillRectangle(background, spin.ClientRectangle);
+            var fill = spin.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+            var border = !spin.Enabled ? DesktopTheme.DisabledBorder :
+                spin.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            var bounds = Rectangle.FromLTRB(0, 0, spin.ClientSize.Width - 1, spin.ClientSize.Height - 1);
+            DesktopTheme.Round(graphics, bounds, DesktopTheme.Px(spin, DesktopTheme.Radius), fill, border);
+        }
+    }
+
     private static void StyleList(ComboBox combo)
     {
         // Short choices were cut to "1차…" in narrow free-standing combos: widen them to the longest choice,

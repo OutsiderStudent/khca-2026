@@ -85,16 +85,16 @@ internal sealed class FacilityDiagram(Graphics drawing, Size size, Font font, in
 
     internal void Diamond(string first, string second, string distance)
     {
-        var y = Math.Max(Px(24), size.Height / 2);
+        var y = Math.Max(Px(26), size.Height / 2);
         var x1 = X(.29f);
         var x2 = X(.71f);
         Box(Left, y - Px(6), Right, y + Px(6), Paving);
-        Box(x1 - Px(6), y - Px(21), x1 + Px(6), y + Px(21), Paving);
-        Box(x2 - Px(6), y - Px(21), x2 + Px(6), y + Px(21), Paving);
+        Box(x1 - Px(6), y - Px(13), x1 + Px(6), y + Px(13), Paving);
+        Box(x2 - Px(6), y - Px(13), x2 + Px(6), y + Px(13), Paving);
         Arrow(x1 + Px(14), y, x2 - Px(14), Color.White);
-        Caption(first, Left, y - Px(40), X(.48f));
-        Caption(second, X(.52f), y - Px(40), Right);
-        Caption($"내부링크 {distance}", Left, y + Px(23), Right);
+        Caption(first, Left, Math.Max(0, y - Px(34)), X(.48f));
+        Caption(second, X(.52f), Math.Max(0, y - Px(34)), Right);
+        Caption($"내부링크 {distance}", Left, y + Px(14), Right);
     }
 
     private void Caption(string text, int left, int top, int right) =>

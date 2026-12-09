@@ -46,6 +46,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private readonly Label targetLabel;
     private readonly Label peakLabel;
     private readonly FacilityPreview facilityPreview;
+    private readonly RoundedGroupBox geometryCard;
     private string? path;
 
     public PedestrianWindow(AnalysisWindows windows, string? requested = null)
@@ -102,9 +103,10 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         obstacleTab.Controls.Add(catalogBar);
         resultView = new FacilityResultView(results);
         resultTab.Controls.Add(resultView);
+        geometryCard = FacilityInputLayout.FormCard("시설 조건", geometry);
         tabs.TabPages.AddRange([
             new("기본 조건") { Controls = { FacilityInputLayout.Cards(
-                FacilityInputLayout.FormCard("기본 정보", table), FacilityInputLayout.FormCard("시설 조건", geometry),
+                FacilityInputLayout.FormCard("기본 정보", table), geometryCard,
                 FacilityInputLayout.FormCard("보행 조건", demand)) } },
             resultTab,
         ]);
@@ -186,6 +188,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             walkway ? "실제보도폭 (m)" : direct.Checked ? "유효계단폭 (m)" : "실제계단폭 (m)");
         Configure(length, waiting && !design && !direct.Checked, "대기공간 세로 (m)");
         var showObstruction = !waiting && (design || walkway || !direct.Checked);
+        if (geometryCard is not null) geometryCard.Visible = !design || !waiting;
         Configure(obstruction, showObstruction, walkway ? "총 방해폭원 (m)" : "손잡이 폭 (m)");
         if (obstructionDetails is not null)
         {
