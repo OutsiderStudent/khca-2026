@@ -93,6 +93,7 @@ internal static class FacilityInputLayout
         private string? caption;
         private TableLayoutPanel? host;
 
+        [System.Diagnostics.CodeAnalysis.AllowNull]
         public override string Text
         {
             get => base.Text;
@@ -134,8 +135,8 @@ internal static class FacilityInputLayout
             var unit = text.EndsWith(')') ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
             var layout = unit >= 0 && TextRenderer.MeasureText(text, Font).Width > width
                 ? text[..unit] + "\n" + text[(unit + 1)..] : text;
-            MaximumSize = new Size(width, 0);
-            base.Text = layout;
+            if (MaximumSize.Width != width) MaximumSize = new Size(width, 0);
+            if (base.Text != layout) base.Text = layout;
         }
     }
 
