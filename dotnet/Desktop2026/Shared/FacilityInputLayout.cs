@@ -57,9 +57,6 @@ internal static class FacilityInputLayout
             Text = caption, Anchor = AnchorStyles.Left, AutoSize = true, Margin = new Padding(3, 5, 8, 5),
             UseMnemonic = false, MinimumSize = editor is NumericUpDown ? new Size(0, DesktopTheme.Px(table, 30)) : Size.Empty,
         };
-        void FitLabel() => label.MaximumSize = new Size(Math.Max(1, (int)((table.ClientSize.Width
-            - table.Padding.Horizontal - DesktopTheme.Px(table, 32)) * .49) - label.Margin.Horizontal), 0);
-        table.SizeChanged += (_, _) => FitLabel();
         editor.AccessibleName = caption;
         editor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         var row = table.Controls.OfType<Label>().Count();
@@ -93,46 +90,52 @@ internal static class FacilityInputLayout
 
     private sealed class FieldLabel : Label
     {
-        private const TextFormatFlags Flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-        private int LineHeight => Font.Height + 1;
+        private string? caption;
+        private TableLayoutPanel? host;
 
-        public override Size GetPreferredSize(Size proposedSize)
+        public override string Text
         {
-            var available = MaximumSize.Width > 0 ? MaximumSize.Width : int.MaxValue;
-            if (proposedSize.Width > 0) available = Math.Min(available, proposedSize.Width);
-            var lines = Lines(available);
-            return new Size(Math.Min(available, lines.Max(Measure) + 1), Math.Max(MinimumSize.Height, LineHeight * lines.Count));
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var lines = Lines(ClientSize.Width);
-            var top = Math.Max(0, (ClientSize.Height - lines.Count * LineHeight) / 2);
-            foreach (var line in lines)
+            get => base.Text;
+            set
             {
-                TextRenderer.DrawText(e.Graphics, line, Font, new Rectangle(0, top, ClientSize.Width, LineHeight),
-                    Enabled ? ForeColor : SystemColors.GrayText, Flags | TextFormatFlags.EndEllipsis);
-                top += LineHeight;
+                caption = value;
+                Fit();
             }
         }
 
-        private int Measure(string text) => TextRenderer.MeasureText(text, Font, Size.Empty, Flags).Width;
-
-        private List<string> Lines(int width)
+        protected override void OnParentChanged(EventArgs e)
         {
-            var unit = Text.EndsWith(')') ? Text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
-            var words = (unit < 0 ? Text : Text[..unit]).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-            if (unit >= 0) words.Add(Text[(unit + 1)..]);
-            var lines = new List<string>();
-            var current = "";
-            foreach (var word in words)
+            if (host is not null) host.SizeChanged -= HostSizeChanged;
+            host = Parent as TableLayoutPanel;
+            if (host is not null) host.SizeChanged += HostSizeChanged;
+            base.OnParentChanged(e);
+            Fit();
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            Fit();
+        }
+
+        private void HostSizeChanged(object? sender, EventArgs e) => Fit();
+
+        private void Fit()
+        {
+            var text = caption ?? "";
+            if (host is not { ClientSize.Width: > 0 } rows)
             {
-                var next = current.Length == 0 ? word : $"{current} {word}";
-                if (current.Length == 0 || Measure(next) <= width) current = next;
-                else { lines.Add(current); current = word; }
+                base.Text = text;
+                return;
             }
-            lines.Add(current);
-            return lines;
+            // Keep the unit in one piece and let the native label size the other words.
+            var width = Math.Max(1, (int)((rows.ClientSize.Width - rows.Padding.Horizontal - DesktopTheme.Px(rows, 32)) * .49)
+                - Margin.Horizontal);
+            var unit = text.EndsWith(')') ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+            var layout = unit >= 0 && TextRenderer.MeasureText(text, Font).Width > width
+                ? text[..unit] + "\n" + text[(unit + 1)..] : text;
+            MaximumSize = new Size(width, 0);
+            base.Text = layout;
         }
     }
 
