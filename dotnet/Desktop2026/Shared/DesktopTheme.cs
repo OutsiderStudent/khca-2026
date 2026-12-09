@@ -537,6 +537,7 @@ internal static class DesktopTheme
         }
         else if (input && !currentInput && (e.State & DataGridViewElementStates.Selected) != 0)
         {
+            if (e.CellStyle is { } style) style.SelectionForeColor = style.ForeColor;
             e.Paint(e.ClipBounds, paint);
             e.Handled = true;
         }

@@ -132,14 +132,19 @@ internal static class NativeChrome
         Fit(spin, EventArgs.Empty);
     }
 
-    // Drop-down list rows: taller, inset text, accent tint for the highlighted row instead of system blue.
     private static void SetupFacilityNumber(UpDownBase spin)
     {
         var edit = spin.Controls.OfType<TextBox>().First();
         spin.BorderStyle = BorderStyle.None;
         edit.BorderStyle = BorderStyle.None;
         spin.AutoSize = false;
-        spin.Height = DesktopTheme.Px(spin, 29);
+        void SizeNumber()
+        {
+            var height = DesktopTheme.Px(spin, 29);
+            spin.MinimumSize = new Size(spin.MinimumSize.Width, height);
+            spin.Height = height;
+        }
+        SizeNumber();
         // The up/down control has a separate window for its buttons. Clip that window even if the native
         // layout or a mouse hover repaints it; the edit window still supplies the caret and keyboard input.
         foreach (Control child in spin.Controls)
@@ -173,7 +178,7 @@ internal static class NativeChrome
         spin.EnabledChanged += (_, _) => Fit();
         spin.Enter += (_, _) => spin.Invalidate();
         spin.Leave += (_, _) => spin.Invalidate();
-        spin.DpiChangedAfterParent += (_, _) => { spin.Height = DesktopTheme.Px(spin, 29); Fit(); };
+        spin.DpiChangedAfterParent += (_, _) => { SizeNumber(); Fit(); };
         _ = new FacilityNumberPainter(spin, edit);
         Fit();
     }
@@ -194,6 +199,7 @@ internal static class NativeChrome
         }
     }
 
+    // Drop-down list rows: taller, inset text, accent tint for the highlighted row instead of system blue.
     private static void StyleList(ComboBox combo)
     {
         // Short choices were cut to "1차…" in narrow free-standing combos: widen them to the longest choice,
