@@ -37,7 +37,7 @@ internal static class NativeChrome
                 {
                     Pill(spin);
                     HideFacilitySpinButtons(spin);
-                    HideSpinButtons(spin);
+                    HideSpinButtons(spin, facility: true);
                     break;
                 }
                 HideSpinButtons(spin);
@@ -109,7 +109,7 @@ internal static class NativeChrome
     }
 
     // The canvas has plain number fields. Arrow keys and the mouse wheel still step the value.
-    private static void HideSpinButtons(UpDownBase spin)
+    private static void HideSpinButtons(UpDownBase spin, bool facility = false)
     {
         void Fit(object? sender, EventArgs e)
         {
@@ -117,7 +117,8 @@ internal static class NativeChrome
             if (edit is null) return;
             foreach (Control child in spin.Controls)
                 if (child != edit) child.Hide();
-            var width = Math.Max(1, spin.ClientSize.Width - edit.Left - DesktopTheme.Px(spin, 2));
+            var trailing = DesktopTheme.Px(spin, facility ? 18 : 2);
+            var width = Math.Max(1, spin.ClientSize.Width - edit.Left - trailing);
             if (edit.Width != width) edit.Width = width;
             // The inner box fills the spin box with its text at the top; give it its own text height and
             // centre it, so the number sits in the middle of the field.
@@ -140,6 +141,18 @@ internal static class NativeChrome
         void MatchFill() => spin.BackColor = spin.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
         MatchFill();
         spin.EnabledChanged += (_, _) => MatchFill();
+        // The rounded parent owns the full field. Exclude the undrawn native gutter so a
+        // scroll repaint cannot expose pixels that were never painted by the numeric editor.
+        void ClipToEditor()
+        {
+            var width = Math.Max(1, spin.ClientSize.Width - DesktopTheme.Px(spin, 18));
+            var oldClip = spin.Region;
+            spin.Region = new Region(new Rectangle(0, 0, width, Math.Max(1, spin.ClientSize.Height)));
+            oldClip?.Dispose();
+        }
+        spin.SizeChanged += (_, _) => ClipToEditor();
+        spin.DpiChangedAfterParent += (_, _) => ClipToEditor();
+        ClipToEditor();
         // Remove the native button window from the visual tree. The number control keeps
         // its text editor, value validation and arrow-key handling.
         foreach (var child in spin.Controls.Cast<Control>().Where(child => child is not TextBox).ToArray())
