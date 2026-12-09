@@ -136,6 +136,10 @@ internal static class NativeChrome
 
     private static void HideFacilitySpinButtons(UpDownBase spin)
     {
+        // The edit and its native parent both paint, so match the field fill across their seam.
+        void MatchFill() => spin.BackColor = spin.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+        MatchFill();
+        spin.EnabledChanged += (_, _) => MatchFill();
         // Native hover paints the up/down buttons in a separate window. Clip it without
         // adjusting the text editor during painting.
         foreach (Control child in spin.Controls)
