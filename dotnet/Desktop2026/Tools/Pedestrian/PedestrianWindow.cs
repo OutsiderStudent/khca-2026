@@ -335,12 +335,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         return string.IsNullOrWhiteSpace(obstruction.Box.Text) ? 0 : FacilityPreview.Number(obstruction.Box.Text);
     }
 
-    private void DrawFacility(FacilityDiagram diagram)
-    {
-        var kind = facility.Text;
-        diagram.Title(kind);
-        diagram.Pedestrian(kind);
-    }
+    private void DrawFacility(FacilityDiagram diagram) => diagram.Pedestrian(facility.Text);
 
     private void Run()
     {

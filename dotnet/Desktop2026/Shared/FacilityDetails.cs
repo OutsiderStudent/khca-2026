@@ -14,6 +14,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
     private string[]? defaults;
     private readonly string key;
     private bool showAsMain;
+    private readonly bool reportMetadata;
 
     internal FacilityDetails(string tool, string section, Control? contents, Field[] fields, Action<bool>? apply = null,
         string title = "세부 조건")
@@ -21,6 +22,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
         this.contents = contents;
         this.apply = apply;
         this.fields = fields;
+        reportMetadata = section is "survey" or "route" or "location";
         key = $"facility.details.{tool}.{section}";
         Dock = DockStyle.Top;
         AutoSize = true;
@@ -39,6 +41,8 @@ internal sealed class FacilityDetails : TableLayoutPanel
             Controls.Add(contents);
         }
         header.Click += (_, _) => Toggle();
+        summary.MouseLeave += (_, _) => summaryTip.Hide(summary);
+        header.MouseLeave += (_, _) => { if (!summary.ClientRectangle.Contains(summary.PointToClient(Cursor.Position))) summaryTip.Hide(summary); };
         summary.Click += (_, _) => { header.Focus(); Toggle(); };
         SetExpanded(AppSettings.Get(key) == "1");
         UpdateSummary();
@@ -117,14 +121,57 @@ internal sealed class FacilityDetails : TableLayoutPanel
     {
         var values = fields.Select(field => field.Value()).ToArray();
         var changed = ChangedIndices(values).ToArray();
-        var shown = (changed.Length > 0 ? changed : Enumerable.Range(0, fields.Length))
-            .Select(index => $"{fields[index].Label} {(values[index].Length == 0 ? "—" : values[index])}");
-        var description = string.Join(" · ", shown);
-        summary.Text = changed.Length == 0 ? description : $"변경 {changed.Length} · {description}";
-        summary.ForeColor = DesktopTheme.CustomColors && changed.Length > 0 ? DesktopTheme.AccentText : SystemColors.WindowText;
-        header.AccessibleName = description.Length == 0 ? header.Text : $"{header.Text} · {summary.Text}";
-        summaryTip.SetToolTip(summary, summary.Text);
+        var selected = changed.Length > 0 ? changed : Enumerable.Range(0, fields.Length).ToArray();
+        var items = selected.Where(index => values[index].Length != 0).Select(index =>
+            ShortValue(fields[index].Editor?.AccessibleName ?? fields[index].Label, values[index])).ToList();
+        var median = Array.FindIndex(fields, field => field.Label.StartsWith("중앙분리대측 여유", StringComparison.Ordinal));
+        var shoulder = Array.FindIndex(fields, field => field.Label.StartsWith("길어깨측 여유", StringComparison.Ordinal));
+        if (median >= 0 && shoulder >= 0 && (selected.Contains(median) || selected.Contains(shoulder)))
+        {
+            items.Remove(ShortValue(fields[median].Label, values[median]));
+            items.Remove(ShortValue(fields[shoulder].Label, values[shoulder]));
+            var position = items.FindIndex(item => item.StartsWith("차로폭", StringComparison.Ordinal));
+            items.Insert(position + 1, $"측방 {values[median]}/{values[shoulder]}");
+        }
+        if (reportMetadata)
+        {
+            var entered = values.Count(value => value.Length > 0 && value != "선택 안 함");
+            summary.Text = entered == 0 ? "입력 없음" : $"입력 {entered}개";
+        }
+        else
+        {
+            var description = items.Count == 0 ? "입력 없음" : string.Join(" · ", items);
+            summary.Text = changed.Length == 0 ? description : $"변경 {changed.Length} · {description}";
+        }
+        summary.ForeColor = DesktopTheme.CustomColors && changed.Length > 0 && !reportMetadata
+            ? DesktopTheme.AccentText : SystemColors.WindowText;
+        header.AccessibleName = $"{header.Text} · {summary.Text}";
+        summaryTip.SetToolTip(summary, reportMetadata && items.Count > 0 ? string.Join(" · ", items) : summary.Text);
         header.PerformLayout();
+    }
+
+    private static string ShortValue(string label, string value)
+    {
+        var caption = label.Split(" (", 2, StringSplitOptions.None)[0];
+        var shortName = caption switch
+        {
+            "오르막 종단경사" or "공통 경사도" or "경사도" or "종단 경사도" => "경사",
+            "경사구간 길이" or "공통 경사구간 길이" => "경사 길이",
+            "측방여유폭" or "길어깨측 여유" => "측방",
+            "중앙분리대측 여유" => "중앙측 여유",
+            "상류 포화교통류율" => "상류 포화류율",
+            "하류 포화교통류율" => "하류 포화류율",
+            "차량 간 평균거리" => "차량 간 거리",
+            "출입문 개폐시간" => "개폐시간",
+            "버스 대기 비율" => "대기 비율",
+            "KHCS 지형 분류" => "지형",
+            "차감 폭" or "총 방해폭원" => "방해폭",
+            _ => caption,
+        };
+        var unit = label.Contains("(%)", StringComparison.Ordinal) ? "%" :
+            label.Contains("(시간)", StringComparison.Ordinal) ? "시간" :
+            label.Contains("(초)", StringComparison.Ordinal) ? "초" : "";
+        return $"{shortName} {value}{unit}";
     }
 
     private IEnumerable<int> ChangedIndices(string[] values) => defaults is null ? [] :

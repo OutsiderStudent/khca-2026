@@ -57,6 +57,7 @@ internal static partial class UiSnapshot
             void Photo(string kind, string description, Form? dialog = null)
             {
                 var name = $"{selectedMode}-{++sequence:00}-{kind}-{variant}.png";
+                Cursor.Position = new Point(workspace.Right + 20, workspace.Bottom + 20);
                 (dialog ?? workspace).Activate();
                 (dialog ?? workspace).Refresh();
                 Application.DoEvents();
@@ -105,10 +106,10 @@ internal static partial class UiSnapshot
                     }
                     if (mode is "route-stop-dwell" or "route-observed-dwell")
                     {
-                        var inputs = Member<Dictionary<string, DataGridViewCell>>(active, "values");
+                        var inputs = Member<Dictionary<string, Control>>(active, "values");
                         var direct = mode == "route-observed-dwell";
-                        inputs["dwellMode"].Value = direct ? "직접 입력" : "정류장 자료";
-                        if (direct) inputs["dwell"].Value = 46.4;
+                        ((ComboBox)inputs["dwellMode"]).SelectedItem = direct ? "직접 입력" : "정류장 자료";
+                        if (direct) inputs["dwell"].Text = 46.4.ToString(System.Globalization.CultureInfo.CurrentCulture);
                         selectedExample += direct ? " · 정차시간 46.4초 직접 지정" : " · 정류장 자료 산정 선택";
                     }
                     tabs.SelectedIndex = 0;
@@ -171,8 +172,8 @@ internal static partial class UiSnapshot
                     {
                         if (key == "transit")
                         {
-                            var name = Member<Dictionary<string, DataGridViewCell>>(active, "values")["name"];
-                            name.Value += " ·";
+                            var name = Member<Dictionary<string, Control>>(active, "values")["name"];
+                            name.Text += " ·";
                         }
                         else Member<TextBox>(active, "name").Text += " ·";
                     }
@@ -321,6 +322,12 @@ internal static partial class UiSnapshot
     {
         var controls = DesktopTheme.Descendants(root).Prepend(root).Where(control => control.Visible).ToArray();
         photo(kind, title + " · 상단", null);
+        if (kind is "input" or "blank")
+        {
+            foreach (var card in controls.OfType<RoundedGroupBox>().Where(card => card.AccessibleRole == AccessibleRole.Grouping))
+                if (!DesktopTheme.Descendants(card).Any(control => control.Visible && control is not Panel and not Label))
+                    note($"캡처 중 관찰 · 빈 입력 카드 {card.Text} ({title})");
+        }
         if (kind == "input")
         {
             foreach (var details in controls.OfType<FacilityDetails>().Where(details => details.CanToggle))
@@ -428,7 +435,7 @@ internal static partial class UiSnapshot
         if (key == "bicycle")
             return SetText(Member<Dictionary<string, (Label Label, TextBox Box)>>(active, "fields")["폭 (m)"].Box, "-1", "도로 폭 −1");
         if (key == "transit")
-            return ChangeCell(Member<Dictionary<string, DataGridViewCell>>(active, "values")["headway"], "오류", "배차간격에 숫자가 아닌 값");
+            return SetText((TextBox)Member<Dictionary<string, Control>>(active, "values")["headway"], "오류", "배차간격에 숫자가 아닌 값");
         if (key == "corridor")
         {
             if (Member<TextBox>(active, "quarters") is { Visible: true } quarters)

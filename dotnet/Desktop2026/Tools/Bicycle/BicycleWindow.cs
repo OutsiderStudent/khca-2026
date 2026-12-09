@@ -67,8 +67,9 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             Add(geometry, label, new TextBox { Width = 80 });
         foreach (var label in new[] { "일반자전거 교통량 (대/시)", "전동PMD 교통량 (대/시)" })
             Add(demand, label, new TextBox { Width = 80 });
+        demandCard = FacilityInputLayout.FormCard("교통 조건", demand);
         var options = FacilityInputLayout.Cards(FacilityInputLayout.FormCard("기본 정보", basics),
-            FacilityInputLayout.FormCard("시설 조건", geometry), FacilityInputLayout.FormCard("교통 조건", demand));
+            FacilityInputLayout.FormCard("시설 조건", geometry), demandCard);
         traffic.Columns[0].ReadOnly = true;
         var types = new DataGridViewComboBoxColumn { HeaderText = "신호 유형" };
         types.Items.AddRange(SignalKinds);
@@ -164,12 +165,14 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return grid;
     }
 
+    private Control? demandCard;
     private FacilityDetails? sectionGeometry;
 
     private void UpdateMode()
     {
         var basic = mode.SelectedIndex == 0;
         var urban = mode.SelectedIndex == 2;
+        if (demandCard is not null) demandCard.Visible = !basic;
         if (sectionGeometry is not null) sectionGeometry.Visible = basic;
         var width = fields["폭 (m)"];
         width.Label.Text = width.Box.AccessibleName = basic ? "주행 가능 노면폭 (m)" : "기본 유효폭 (m)";
@@ -303,22 +306,8 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         facilityPreview.UpdatePreview(road ? "자전거도로 기본구간" : urban ? "도시가로 분석 구간" : "자전거도로 신호교차로", detail);
     }
 
-    private void DrawFacility(FacilityDiagram diagram)
-    {
-        var kind = mode.SelectedIndex switch
-        {
-            2 => "도시가로상자전거도로",
-            1 => "노상자전거도로 - 신호교차로",
-            _ when bikeType.SelectedIndex == 3 => "자전거보행자겸용도로",
-            _ when direction.SelectedIndex == 1 => "노상자전거도로 - 양방통행",
-            _ when installType.SelectedIndex == 2 => "노상자전거도로 - 기본구간",
-            _ => "노상자전거도로 - 일방통행",
-        };
-        diagram.Title(kind);
-        var count = signals.Rows.Count - (signals.AllowUserToAddRows ? 1 : 0);
-        var selected = tabs.SelectedTab == urbanPage ? PreviewRow(segments) : PreviewSignalRow();
-        diagram.Bicycle(kind, count, selected?.Index ?? -1);
-    }
+    private void DrawFacility(FacilityDiagram diagram) => diagram.Bicycle(mode.SelectedIndex,
+        direction.SelectedIndex == 1, PreviewSignalRow()?.Cells[0].Value as string == SignalKinds[1]);
 
     private void Run()
     {

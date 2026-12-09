@@ -105,6 +105,11 @@ internal static class DesktopTheme
         var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
         if (pressed) bounds.Inflate(-(int)Math.Round(button.Width * .015), -(int)Math.Round(button.Height * .015));
         Round(e.Graphics, bounds, bounds.Height / 2, fill, border);
+        if (button.Image is { } image && button.Text.Length == 0)
+        {
+            var size = Px(button, 17);
+            e.Graphics.DrawImage(image, new Rectangle((bounds.Width - size) / 2, (bounds.Height - size) / 2, size, size));
+        }
         if (button.Text.Length == 0) return;
         var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,
             button.Width - button.Padding.Right - bounds.Height / 4, button.Height - button.Padding.Bottom);
@@ -471,10 +476,14 @@ internal static class DesktopTheme
         var grid = (DataGridView)sender!;
         if (e.Graphics is null) return;
         var bounds = e.CellBounds;
+        var input = FacilityInputLayout.IsInputGrid(grid);
+        var currentInput = grid.ContainsFocus && grid.CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex);
+        var paint = input && !currentInput ? DataGridViewPaintParts.All & ~DataGridViewPaintParts.SelectionBackground & ~DataGridViewPaintParts.Focus
+            : DataGridViewPaintParts.All;
         if (e.RowIndex == -1 || e.ColumnIndex == -1 && e.RowIndex >= 0)
         {
             var header = e.RowIndex == -1;
-            var current = !header && grid.CurrentCell?.RowIndex == e.RowIndex;
+            var current = !header && !input && grid.CurrentCell?.RowIndex == e.RowIndex;
             using (var fill = new SolidBrush(current ? AccentTint : HeaderFill))
                 e.Graphics.FillRectangle(fill, bounds);
             using (var rule = new Pen(header ? Border : Divider))
@@ -508,8 +517,8 @@ internal static class DesktopTheme
                 comboCell.FlatStyle = FlatStyle.Flat;
             }
             // Value as text with a thin chevron at the right; the list opens when the cell is edited.
-            e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
-            var selected = (e.State & DataGridViewElementStates.Selected) != 0;
+            e.Paint(e.ClipBounds, paint & ~DataGridViewPaintParts.ContentForeground);
+            var selected = (!input || currentInput) && (e.State & DataGridViewElementStates.Selected) != 0;
             var style = e.CellStyle;
             var textBox = Rectangle.FromLTRB(bounds.Left + Px(grid, 4), bounds.Top, bounds.Right - Px(grid, 22), bounds.Bottom - 1);
             var align = style?.Alignment is DataGridViewContentAlignment.MiddleLeft or DataGridViewContentAlignment.TopLeft or DataGridViewContentAlignment.BottomLeft
@@ -524,6 +533,11 @@ internal static class DesktopTheme
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.DrawLines(pen, new Point[] { new(center.X - half, center.Y - half / 2), new(center.X, center.Y + half / 2), new(center.X + half, center.Y - half / 2) });
             e.Graphics.SmoothingMode = smoothing;
+            e.Handled = true;
+        }
+        else if (input && !currentInput && (e.State & DataGridViewElementStates.Selected) != 0)
+        {
+            e.Paint(e.ClipBounds, paint);
             e.Handled = true;
         }
     }

@@ -74,24 +74,11 @@ internal sealed class FacilityPreview : UserControl
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            g.Clear(FacilityDiagram.Background);
+            g.Clear(SystemColors.Window);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            var width = FacilityDiagram.Width;
-            var height = FacilityDiagram.Height;
-            var scale = Math.Min((float)ClientSize.Width / width, (float)ClientSize.Height / height);
-            if (scale <= 0) return;
-            var saved = g.Save();
-            g.TranslateTransform((Width - scale * width) / 2, (Height - scale * height) / 2);
-            g.ScaleTransform(scale, scale);
-            draw(new FacilityDiagram(g, Font.FontFamily, null, null));
-            g.Restore(saved);
+            if (ClientSize.Width < 45 || ClientSize.Height < 25) return;
+            using var caption = new Font(Font.FontFamily, Math.Max(12f * DeviceDpi / 96, Font.SizeInPoints * DeviceDpi / 72), GraphicsUnit.Pixel);
+            draw(new FacilityDiagram(g, ClientSize, caption, DeviceDpi));
         }
     }
-
-    internal static void Arrow(Graphics g, Color color, float x, float y, float endX, float endY)
-    {
-        using var pen = new Pen(color, 2.5f) { EndCap = LineCap.ArrowAnchor };
-        g.DrawLine(pen, x, y, endX, endY);
-    }
-
 }

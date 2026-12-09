@@ -119,12 +119,23 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Field(flow, "하류 포화교통류율 (대/초)", "downFlow");
         var basicCards = FacilityInputLayout.CardFlow(FacilityInputLayout.FormCard("기본 정보", identity),
             FacilityInputLayout.FormCard("교차로 연결 조건", geometryRows));
-        var trafficCard = FacilityInputLayout.FormCard("교통량 공통 조건", flow);
-        var operationCard = FacilityInputLayout.FormCard("신호 운영 조건", operation);
+        var trafficCard = FacilityInputLayout.CardFlow(FacilityInputLayout.FormCard("교통량 공통 조건", flow));
+        var operationCard = FacilityInputLayout.CardFlow(FacilityInputLayout.FormCard("신호 운영 조건", operation));
         FacilityDetails.InCard("diamond", "survey", fields["surveyTime"], fields["surveyor"]);
         FacilityDetails.InCard("diamond", "link", fields["spacing"], fields["headway"], fields["upSpeed"], fields["downSpeed"]);
-        FacilityDetails.InCard("diamond", "traffic", fields["period"]);
+        FacilityDetails.InCard("diamond", "traffic", fields["period"], fields["upFlow"], fields["downFlow"]);
         FacilityDetails.InCard("diamond", "signal", fields["saturation"], fields["extension"], fields["startup"]);
+        var nameTip = new ToolTip();
+        Disposed += (_, _) => nameTip.Dispose();
+        name.TextChanged += (_, _) => nameTip.SetToolTip(name, name.Text);
+        var diagram = new FacilityPreview(canvas =>
+            canvas.Diamond(NameOf("westName", "교차로 1"), NameOf("eastName", "교차로 2"), Span()));
+        string NameOf(string key, string fallback) => fields[key].Text.Trim() is { Length: > 0 } text ? text : fallback;
+        string Span() => FacilityPreview.Display(FacilityPreview.Number(fields["length"].Text), " m");
+        void Preview() => diagram.UpdatePreview("두 교차로와 내부링크",
+            $"{NameOf("westName", "교차로 1")} ↔ {NameOf("eastName", "교차로 2")} · 내부링크 {Span()}");
+        foreach (var key in new[] { "westName", "eastName", "length" }) fields[key].TextChanged += (_, _) => Preview();
+        Preview();
         var formulaNote = new Label { AutoSize = true, Padding = new Padding(6),
             Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다." };
 
@@ -202,10 +213,10 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 || decimal.TryParse(value?.ToString(), out var number) && number == 0)).ToArray();
         var survey = new FacilityDetails("diamond", "approachSurvey", surveyGrid, surveyFields, title: "접근로 조사 자료");
         details.CellValueChanged += (_, _) => survey.UpdateSummary();
-        var trafficTab = InputPage("교통량", trafficCard, GridSection("교통량 및 보정계수", traffic, 265), useOriginDestination,
+        var trafficTab = InputPage("교통량", trafficCard, formulaNote, GridSection("교통량 및 보정계수", traffic, 265), useOriginDestination,
             GridSection("기종점 교통량", originDestinationLayout, 322), survey);
-        var signalTab = InputPage("신호조건", operationCard, formulaNote, GridSection("차로군 신호조건", timings, 300));
-        tabs.TabPages.AddRange([InputPage("기본·연결", basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
+        var signalTab = InputPage("신호조건", operationCard, GridSection("차로군 신호조건", timings, 300));
+        tabs.TabPages.AddRange([InputPage("기본·연결", FacilityInputLayout.DiagramCard(diagram), basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
         tabs.Selecting += (_, e) =>
         {
             if (e.TabPage != signalTab) return;

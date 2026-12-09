@@ -11,9 +11,13 @@ internal static class NativeChrome
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Attached = new();
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UpDownBase, object> FacilityNumbers = new();
+    internal static void MarkFacilityNumber(UpDownBase number) => FacilityNumbers.GetValue(number, static value => value);
+
     internal static void Attach(Control control)
     {
         // Apply runs again when a control is re-added; subclass each control once.
+        if (control.Parent is UpDownBase number && FacilityNumbers.TryGetValue(number, out _)) return;
         if (Attached.TryGetValue(control, out _)) return;
         Attached.Add(control, control);
         switch (control)
@@ -29,6 +33,12 @@ internal static class NativeChrome
                 _ = new GroupPainter(group);
                 break;
             case UpDownBase spin:
+                if (FacilityNumbers.TryGetValue(spin, out _))
+                {
+                    Pill(spin);
+                    HideSpinButtons(spin, facility: true);
+                    break;
+                }
                 HideSpinButtons(spin);
                 if (spin.BorderStyle != BorderStyle.None && !Pill(spin)) _ = new SpinBorderPainter(spin);
                 break;
@@ -98,7 +108,7 @@ internal static class NativeChrome
     }
 
     // The canvas has plain number fields. Arrow keys and the mouse wheel still step the value.
-    private static void HideSpinButtons(UpDownBase spin)
+    private static void HideSpinButtons(UpDownBase spin, bool facility = false)
     {
         void Fit(object? sender, EventArgs e)
         {
@@ -106,6 +116,8 @@ internal static class NativeChrome
             if (edit is null) return;
             foreach (Control child in spin.Controls)
                 if (child != edit) child.Hide();
+            if (facility && edit.BorderStyle != BorderStyle.None) edit.BorderStyle = BorderStyle.None;
+            if (facility && edit.Left != 1) edit.Left = 1;
             var width = Math.Max(1, spin.ClientSize.Width - edit.Left - DesktopTheme.Px(spin, 2));
             if (edit.Width != width) edit.Width = width;
             // The inner box fills the spin box with its text at the top; give it its own text height and

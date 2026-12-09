@@ -1086,6 +1086,8 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             if (root.Controls.OfType<Label>().FirstOrDefault() is { } heading) DesktopTheme.StyleTitle(heading);
         }
+        if (analysis is not (SignalWindow or UnsignalizedWindow or RoundaboutWindow))
+            FacilityInputLayout.PrepareInputs(analysis);
         DesktopTheme.Apply(analysis);
         if (analysis is SignalWindow or UnsignalizedWindow or RoundaboutWindow) DefaultHints.Record(analysis);
         DesktopTheme.StretchFieldGrids(analysis);

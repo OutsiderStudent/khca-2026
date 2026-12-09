@@ -20,24 +20,19 @@ internal static class FacilityInputLayout
         return heading;
     }
 
+    internal static RoundedGroupBox DiagramCard(Control diagram)
+    {
+        diagram.Dock = DockStyle.Fill;
+        return new RoundedGroupBox { Text = "시설 개요", Dock = DockStyle.Top, Height = 156,
+            Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
+    }
+
     internal static TabControl Pages(TabControl sections, TabPage result, Control? diagram = null)
     {
         sections.TabPages.Remove(result);
         sections.Multiline = true;
         var input = new TabPage("입력") { Controls = { sections } };
-        if (diagram is not null)
-        {
-            var card = new RoundedGroupBox
-            {
-                Text = "시설 개요", Dock = DockStyle.Top, Height = 234, Padding = new Padding(14, 24, 14, 8),
-                Controls = { diagram },
-            };
-            diagram.Dock = DockStyle.Fill;
-            input.Controls.Add(card);
-            void FitDiagram() => card.Height = DesktopTheme.Px(input, input.ClientSize.Height < 510 ? 116 : 198);
-            input.ClientSizeChanged += (_, _) => FitDiagram();
-            FitDiagram();
-        }
+        if (diagram is not null) input.Controls.Add(DiagramCard(diagram));
         var tabs = new TabControl { Dock = DockStyle.Fill };
         tabs.TabPages.AddRange([input, result]);
         return tabs;
@@ -45,23 +40,26 @@ internal static class FacilityInputLayout
 
     internal static RoundedGroupBox GridCard(string title, Control grid) => new()
     {
-        Text = title, Dock = DockStyle.Fill, Padding = new Padding(12, 24, 12, 8), Controls = { grid },
+        Text = title, Dock = DockStyle.Fill, Padding = new Padding(12, 10, 12, 3), Controls = { grid },
     };
 
     internal static TableLayoutPanel FormRows() => new()
     {
         AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3, Dock = DockStyle.Top,
-        Padding = new Padding(5),
-        ColumnStyles = { new ColumnStyle(SizeType.Percent, 48), new ColumnStyle(SizeType.Percent, 52), new ColumnStyle(SizeType.AutoSize) },
+        Padding = new Padding(3),
+        ColumnStyles = { new ColumnStyle(SizeType.Percent, 49), new ColumnStyle(SizeType.Percent, 51), new ColumnStyle(SizeType.Absolute, 32) },
     };
 
     internal static Label AddField(TableLayoutPanel table, string caption, Control editor)
     {
-        var label = new Label
+        var label = new FieldLabel
         {
             Text = caption, Anchor = AnchorStyles.Left, AutoSize = true, Margin = new Padding(3, 5, 8, 5),
             UseMnemonic = false,
         };
+        void FitLabel() => label.MaximumSize = new Size(Math.Max(1, (int)((table.ClientSize.Width
+            - table.Padding.Horizontal - DesktopTheme.Px(table, 32)) * .49) - label.Margin.Horizontal), 0);
+        table.SizeChanged += (_, _) => FitLabel();
         editor.AccessibleName = caption;
         editor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         var row = table.Controls.OfType<Label>().Count();
@@ -72,8 +70,8 @@ internal static class FacilityInputLayout
 
     internal static RoundedGroupBox FormCard(string title, Control rows) => new()
     {
-        Text = title, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        Padding = new Padding(10, 24, 10, 8), Controls = { rows },
+        Text = title, AccessibleRole = AccessibleRole.Grouping, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        Padding = new Padding(10, 10, 10, 3), Controls = { rows },
     };
 
     internal static RoundedGroupBox Fields(string title, params (string Label, Control Editor)[] items)
@@ -93,22 +91,36 @@ internal static class FacilityInputLayout
         label.Visible = editor.Visible = visible;
     }
 
+    private sealed class FieldLabel : Label
+    {
+        protected override void OnTextChanged(EventArgs e)
+        {
+            // Keep the final parenthesised unit together, including around a slash.
+            var open = Text.LastIndexOf(" (", StringComparison.Ordinal);
+            if (open >= 0 && Text.EndsWith(')') && !Text.Contains('⁠'))
+                Text = Text[..(open + 1)] + string.Join("⁠", Text[(open + 1)..].Replace(' ', ' ').ToCharArray());
+            base.OnTextChanged(e);
+        }
+    }
+
     internal static void RegisterNumericDefaults(Control root)
     {
+        var tip = new ToolTip();
+        root.Disposed += (_, _) => tip.Dispose();
         foreach (var editor in DesktopTheme.Descendants(root).OfType<NumericUpDown>().ToArray())
         {
-            if (editor.Value == 0 || editor.Parent is not TableLayoutPanel rows || rows.ColumnCount != 3 ||
+            if (editor.Parent is not TableLayoutPanel rows || rows.ColumnCount != 3 ||
                 rows.GetColumn(editor) != 1 || rows.GetControlFromPosition(0, rows.GetRow(editor)) is not Label) continue;
             var defaultValue = editor.Value;
+            var icon = Glyphs.Bitmap("refresh", 17, DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText);
             var reset = new RoundedButton
             {
-                Text = "↶", AccessibleName = $"{editor.AccessibleName} 기본값으로",
-                Size = new Size(28, 28), Margin = new Padding(2), Visible = false,
+                Image = icon, AccessibleName = $"{editor.AccessibleName} 기본값으로",
+                Size = new Size(27, 27), Margin = new Padding(2), Anchor = AnchorStyles.None, Visible = false,
             };
             rows.Controls.Add(reset, 2, rows.GetRow(editor));
-            var tip = new ToolTip();
             tip.SetToolTip(reset, "기본값으로");
-            reset.Disposed += (_, _) => tip.Dispose();
+            reset.Disposed += (_, _) => icon.Dispose();
             void Update() => reset.Visible = editor.Visible && editor.Enabled && editor.Value != defaultValue
                 && defaultValue >= editor.Minimum && defaultValue <= editor.Maximum;
             reset.Click += (_, _) => { editor.Value = defaultValue; editor.Focus(); };
@@ -117,6 +129,26 @@ internal static class FacilityInputLayout
             editor.EnabledChanged += (_, _) => Update();
             Update();
         }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView, object> InputGrids = new();
+
+    internal static void InputGrid(DataGridView grid)
+    {
+        if (InputGrids.TryGetValue(grid, out _)) return;
+        InputGrids.Add(grid, grid);
+        grid.Enter += (_, _) => grid.Invalidate();
+        grid.Leave += (_, _) => grid.Invalidate();
+    }
+
+    internal static bool IsInputGrid(DataGridView grid) => InputGrids.TryGetValue(grid, out _);
+
+    internal static void PrepareInputs(Control tool)
+    {
+        foreach (var grid in DesktopTheme.Descendants(tool).OfType<DataGridView>().Where(grid => !grid.ReadOnly))
+            InputGrid(grid);
+        foreach (var number in DesktopTheme.Descendants(tool).OfType<NumericUpDown>())
+            NativeChrome.MarkFacilityNumber(number);
     }
 
     internal static Panel Cards(params Control[] cards) =>
