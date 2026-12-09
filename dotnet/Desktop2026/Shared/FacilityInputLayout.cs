@@ -55,7 +55,7 @@ internal static class FacilityInputLayout
         var label = new FieldLabel
         {
             Text = caption, Anchor = AnchorStyles.Left, AutoSize = true, Margin = new Padding(3, 5, 8, 5),
-            UseMnemonic = false,
+            UseMnemonic = false, MinimumSize = editor is NumericUpDown ? new Size(0, DesktopTheme.Px(table, 30)) : Size.Empty,
         };
         void FitLabel() => label.MaximumSize = new Size(Math.Max(1, (int)((table.ClientSize.Width
             - table.Padding.Horizontal - DesktopTheme.Px(table, 32)) * .49) - label.Margin.Horizontal), 0);
@@ -101,7 +101,7 @@ internal static class FacilityInputLayout
             var available = MaximumSize.Width > 0 ? MaximumSize.Width : int.MaxValue;
             if (proposedSize.Width > 0) available = Math.Min(available, proposedSize.Width);
             var lines = Lines(available);
-            return new Size(Math.Min(available, lines.Max(Measure) + 1), LineHeight * lines.Count);
+            return new Size(Math.Min(available, lines.Max(Measure) + 1), Math.Max(MinimumSize.Height, LineHeight * lines.Count));
         }
 
         protected override void OnPaint(PaintEventArgs e)
