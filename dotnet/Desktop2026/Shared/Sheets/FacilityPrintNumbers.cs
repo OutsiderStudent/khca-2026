@@ -22,8 +22,8 @@ internal static class FacilityPrintNumbers
             return (IReadOnlyList<SheetCell>)row.Select((cell, column) =>
             {
                 var (label, unit) = FacilityResultNumbers.ColumnContext(headers, cells, column);
-                if (cell.Value is double number && double.IsFinite(number) && number == Math.Truncate(number) &&
-                    FacilityResultNumbers.IsCount(label, unit))
+                if (cell.Value is double && cell.IsNumber && FacilityResultNumbers.IsCount(label, unit) &&
+                    FacilityResultNumbers.HasDecimalInteger(label, cell.DisplayText(grouped: true), unit))
                     return cell with { Format = "0" };
                 return cell.Value is string text ? cell with { Value = FacilityResultNumbers.Display(label, text, unit) } : cell;
             }).ToArray();
