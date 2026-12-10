@@ -15,12 +15,35 @@ internal static partial class UiSnapshot
         var inputs = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"KHCA-Workspace-{Guid.NewGuid():N}"));
         using var instance = new ProjectOpenInstance();
         Require(instance.Primary, "Primary activation listener");
-        instance.Listen(workspace, files => windows.OpenProjects(files, foreground: true));
 
+        var fallbackFile = Path.Combine(inputs.FullName, "통신 실패 합성.khcm26");
         var first = Path.Combine(inputs.FullName, "~ 첫 교차로.khcm26");
         var second = Path.Combine(inputs.FullName, "둘째 교차로.khcs");
         var third = Path.Combine(inputs.FullName, "셋째 교차로.khcm26");
         var example = SignalExamples.ManualIntersection();
+        SignalFiles.Write(fallbackFile, example with { Name = "통신 실패 합성" });
+        using (var fallback = StartNewProcess(fallbackFile))
+        {
+            try
+            {
+                // The test owns the instance mutex but has not started its listener.
+                await WaitUntil(() =>
+                {
+                    fallback.Refresh();
+                    return !fallback.HasExited && fallback.MainWindowTitle.Contains("통신 실패 합성", StringComparison.Ordinal);
+                }, "Unreachable primary falls back to a separate process with the requested project");
+                Require(workspace.FindDocument(fallbackFile) is null, "Fallback did not open a second copy in the primary");
+                log.AppendLine("통과 · 기존 창 통신 실패 시 다른 창에서 합성 파일 열기");
+            }
+            finally
+            {
+                if (!fallback.HasExited && fallback.CloseMainWindow())
+                    await Task.WhenAny(fallback.WaitForExitAsync(), Task.Delay(2000));
+                if (!fallback.HasExited) fallback.Kill();
+            }
+        }
+        instance.Listen(workspace, files => windows.OpenProjects(files, foreground: true));
+        workspace.Activate();
         SignalFiles.Write(first, example with { Name = "합성 첫 교차로" });
         SignalFiles.WriteOfficial(second, example with { Name = "합성 둘째 교차로" });
         SignalFiles.Write(third, example with { Name = "합성 셋째 교차로" });
@@ -43,12 +66,16 @@ internal static partial class UiSnapshot
         }
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 11), "Badge supports two-digit tab counts");
         Save(workspace, folder, "workspace-badge-unread-1280x800", log);
+        workspace.SetSnapshotBadgeMotion(true);
+        await WaitUntil(() => workspace.SnapshotBadgeOffset > 2, "An unread badge bounces with UI animation enabled");
+        Save(workspace, folder, "workspace-badge-bounce-1280x800", log);
+        log.AppendLine("통과 · 확인하지 않은 탭 배지 바운스");
 
         workspace.Size = new Size(1024, 720);
         await Task.Delay(160);
         Require(workspace.SnapshotCompactNavigation, "Icon mode at 1024×720");
         Save(workspace, folder, "workspace-badge-icon-1024x720", log);
-        workspace.SnapshotReduceBadgeMotion();
+        workspace.SetSnapshotBadgeMotion(false);
         Require(!workspace.SnapshotBadgeAnimation, "Reduced motion stops bounce timer");
         Save(workspace, folder, "workspace-badge-reduced-1024x720", log);
 
@@ -74,11 +101,26 @@ internal static partial class UiSnapshot
             if (!result) throw new InvalidOperationException(scenario);
         }
 
-        static async Task Launch(params string[] paths)
+        static async Task WaitUntil(Func<bool> predicate, string scenario)
+        {
+            var elapsed = Stopwatch.StartNew();
+            while (!predicate())
+            {
+                if (elapsed.Elapsed > TimeSpan.FromSeconds(15)) throw new InvalidOperationException(scenario);
+                await Task.Delay(30);
+            }
+        }
+
+        static Process StartNewProcess(params string[] paths)
         {
             var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
             foreach (var path in paths) start.ArgumentList.Add(path);
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("Start KHCA");
+            return Process.Start(start) ?? throw new InvalidOperationException("Start KHCA");
+        }
+
+        static async Task Launch(params string[] paths)
+        {
+            using var process = StartNewProcess(paths);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
             try { await process.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException) { if (!process.HasExited) process.Kill(); throw; }
