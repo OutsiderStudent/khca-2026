@@ -1,0 +1,67 @@
+name: desktop-performance
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-performance.yml'
+      - 'scripts/measure-desktop-startup.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    if: github.head_ref == 'codex/overnight-integration'
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish comparable build variants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          function Publish-App($source, $name, [string[]]$options) {
+            dotnet publish "$source/dotnet/Desktop2026/Desktop2026.csproj" -c Release -r win-x64 --self-contained true -p:DebugType=none -o "builds/$name" @options
+          }
+          Publish-App baseline baseline @()
+          Publish-App candidate candidate @()
+          Publish-App candidate single @('-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true')
+          Publish-App candidate ready @('-p:PublishReadyToRun=true')
+      - name: Measure startup and package inventory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./candidate/scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          New-Item -ItemType Directory -Path metrics | Out-Null
+          Get-CimInstance Win32_ComputerSystem |
+            Select-Object NumberOfLogicalProcessors, TotalPhysicalMemory |
+            ConvertTo-Json | Set-Content metrics/runner.json
+          foreach ($name in 'baseline', 'candidate', 'single', 'ready') {
+            $files = Get-ChildItem "builds/$name" -File -Recurse
+            Compress-Archive -Path "builds/$name/*" -DestinationPath "builds/$name.zip"
+            [pscustomobject]@{
+              files = $files.Count
+              unpackedBytes = ($files | Measure-Object Length -Sum).Sum
+              zipBytes = (Get-Item "builds/$name.zip").Length
+            } | ConvertTo-Json | Set-Content "metrics/$name-size.json"
+            try {
+              & ./candidate/scripts/measure-desktop-startup.ps1 -App "builds/$name/KHCA-2026.exe" > "metrics/$name-startup.json"
+            } catch {
+              $_.Exception.Message | Set-Content "metrics/$name-startup-error.txt"
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-performance-results
+          path: metrics/

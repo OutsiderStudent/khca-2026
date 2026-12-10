@@ -1,3 +1,5 @@
+using Khcm.Edition2026;
+
 namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
@@ -6,6 +8,12 @@ internal static partial class UiSnapshot
     private static async Task AuditLocalImports(AnalysisWindows windows, WorkspaceWindow workspace,
         string output, string? sourceDirectory)
     {
+        if (sourceDirectory == "--synthetic")
+        {
+            sourceDirectory = Directory.CreateTempSubdirectory("KHCA-Import-").FullName;
+            SignalFiles.WriteOfficial(Path.Combine(sourceDirectory, "합성 신호 ~교차로.khcs"),
+                SignalExamples.ManualIntersection() with { Name = "합성 신호교차로" });
+        }
         if (sourceDirectory is null || !Directory.Exists(sourceDirectory))
             throw new DirectoryNotFoundException("로컬 KHCS 비교 폴더를 지정하세요.");
         string[] files = Directory.GetFiles(sourceDirectory, "*.khcs", SearchOption.AllDirectories)

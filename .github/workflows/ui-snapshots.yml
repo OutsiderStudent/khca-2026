@@ -105,6 +105,16 @@ jobs:
           Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
+      - name: 합성 KHCS 가져오기 안내 검사
+        if: github.head_ref == 'codex/overnight-integration'
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD 'artifacts/snapshots/import-review'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', ('"{0}"' -f $out), 'local-import-review', '--synthetic' -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw '가져오기 검사 시간 초과' }
+          Get-Content (Join-Path $out 'local-import-review.tsv')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
       - name: 검증 실패 로그 저장
         if: failure()
         uses: actions/upload-artifact@v4
