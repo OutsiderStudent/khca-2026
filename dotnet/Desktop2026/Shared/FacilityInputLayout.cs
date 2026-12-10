@@ -52,17 +52,24 @@ internal static class FacilityInputLayout
 
     internal static Label AddField(TableLayoutPanel table, string caption, Control editor)
     {
+        var shortCaption = caption switch
+        {
+            "현금 비율 · 거스름돈 없음 (%)" => "정액 현금 비율 (%)",
+            "현금 비율 · 거스름돈 있음 (%)" => "거스름 현금 (%)",
+            _ => caption,
+        };
         var label = new FieldLabel
         {
-            Text = caption, Anchor = AnchorStyles.Left, AutoSize = true, Margin = new Padding(3, 5, 8, 5),
+            Text = shortCaption, Anchor = AnchorStyles.Left, AutoSize = true, Margin = new Padding(3, 5, 8, 5),
             UseMnemonic = false, MinimumSize = editor is NumericUpDown or ComboBox ? new Size(0, DesktopTheme.Px(table, 32)) : Size.Empty,
         };
         editor.AccessibleName = caption;
         editor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        editor.Margin = new Padding(3, 5, 3, 5);
         var row = table.Controls.OfType<Label>().Count();
         table.Controls.Add(label, 0, row);
         table.Controls.Add(editor, 1, row);
-        if (caption.StartsWith("현금 비율 · 거스름돈", StringComparison.Ordinal))
+        if (shortCaption != caption)
         {
             label.AccessibleName = caption;
             var tip = new ToolTip();
@@ -148,12 +155,7 @@ internal static class FacilityInputLayout
             var available = rows.ClientSize.Width - rows.Padding.Horizontal;
             var width = Math.Max(1, (fullWidth ? available : (int)((available - DesktopTheme.Px(rows, 32)) * .49))
                 - Margin.Horizontal);
-            var layout = text switch
-            {
-                "현금 비율 · 거스름돈 없음 (%)" => "현금 비율(정액) (%)",
-                "현금 비율 · 거스름돈 있음 (%)" => "현금 비율(거스름) (%)",
-                _ => text,
-            };
+            var layout = text;
             var unit = layout.EndsWith(')') ? layout.LastIndexOf(" (", StringComparison.Ordinal) : -1;
             if (unit >= 0 && TextRenderer.MeasureText(layout, Font).Width > width)
                 layout = layout[..unit] + "\n" + layout[(unit + 1)..];
@@ -225,7 +227,8 @@ internal static class FacilityInputLayout
                 TextRenderer.MeasureText(name.Text, name.Font).Width > name.ClientSize.Width ? name.Text : null);
             if (name.Parent is not TableLayoutPanel { ColumnCount: 3 } rows || rows.GetColumn(name) != 1) continue;
             var row = rows.GetRow(name);
-            if (rows.GetControlFromPosition(0, row) is not FieldLabel label) continue;
+            var label = rows.Controls.OfType<FieldLabel>().SingleOrDefault(control => rows.GetRow(control) == row && rows.GetColumn(control) == 0);
+            if (label is null) continue;
             rows.SuspendLayout();
             foreach (var control in rows.Controls.Cast<Control>().Where(control => rows.GetRow(control) > row)
                 .OrderByDescending(rows.GetRow))

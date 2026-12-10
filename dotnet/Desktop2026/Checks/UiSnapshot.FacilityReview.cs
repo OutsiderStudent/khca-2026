@@ -7,6 +7,7 @@ namespace Khcm.Desktop;
 internal static partial class UiSnapshot
 {
     private sealed record ReviewTool(string Name, string[] Modes);
+    private sealed class FacilityLayoutFailure(string message) : Exception(message);
     private static readonly IReadOnlyDictionary<string, ReviewTool> ReviewTools = new Dictionary<string, ReviewTool>
     {
         ["highway"] = new(nameof(HighwayWindow), ["operation-flat", "operation-grade", "planning", "lane-design", "tunnel", "work-zone"]),
@@ -181,7 +182,7 @@ internal static partial class UiSnapshot
                         dialog => Photo("save-dialog", "입력 수정 후 닫기 · 저장 확인", dialog), DialogResult.No))
                         Note("미실행 · 저장 확인 대화상자가 나타나지 않음");
                 }
-                catch (Exception error)
+                catch (Exception error) when (error is not FacilityLayoutFailure)
                 {
                     Note("캡처 중 관찰 · " + error.Message);
                     log.AppendLine($"{key}/{mode}/{variant}: {error}");
@@ -326,16 +327,22 @@ internal static partial class UiSnapshot
         {
             foreach (var rows in controls.OfType<TableLayoutPanel>().Where(table => table.ColumnCount == 3))
             {
-                var inputs = rows.Controls.Cast<Control>().Where(control => control.Visible && control is ComboBox or NumericUpDown or TextBox)
+                var inputs = rows.Controls.Cast<Control>()
+                    .Where(control => control.Visible && control is ComboBox or NumericUpDown or TextBox)
                     .OrderBy(rows.GetRow).ToArray();
                 for (var index = 1; index < inputs.Length; index++)
                 {
                     var previous = inputs[index - 1];
                     var current = inputs[index];
                     if (previous is ComboBox && rows.GetRow(previous) < rows.GetRow(current) && current.Top - previous.Bottom < 2)
-                        note($"캡처 중 관찰 · 입력 행 간격 {previous.AccessibleName} / {current.AccessibleName} · {current.Top - previous.Bottom}px");
+                        throw new FacilityLayoutFailure($"입력 행 간격 {previous.AccessibleName} / {current.AccessibleName} · {current.Top - previous.Bottom}px");
                 }
             }
+            foreach (var name in controls.OfType<TextBox>().Where(box => box.AccessibleName is
+                "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명"))
+                if (name.Parent is TableLayoutPanel { ColumnCount: 3 } rows &&
+                    rows.GetColumnSpan(name) != rows.ColumnCount)
+                    throw new FacilityLayoutFailure($"이름 칸이 카드 폭을 사용하지 않습니다 · {name.AccessibleName}");
             foreach (var card in controls.OfType<RoundedGroupBox>().Where(card => card.AccessibleRole == AccessibleRole.Grouping))
                 if (!DesktopTheme.Descendants(card).Any(control => control.Visible && control is not Panel and not Label))
                     note($"캡처 중 관찰 · 빈 입력 카드 {card.Text} ({title})");
