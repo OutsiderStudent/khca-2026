@@ -461,6 +461,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private void Changed()
     {
         if (loading) return;
+        permissiveNoticeDirection = null;
+        permissiveNotice.Hide();
         loading = true;
         try
         {

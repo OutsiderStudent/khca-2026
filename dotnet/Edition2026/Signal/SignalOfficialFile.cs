@@ -280,6 +280,11 @@ public static partial class SignalFiles
             pedestrianWindows[id] = (timing.PedestrianGreenStart, timing.PedestrianGreenDuration);
         CheckOfficialSegments(sections["PhaseSegments"], sections["SegmentMovements"], phaseRows, permissions, approaches,
             throughGreenRight, dedicatedRight, permissiveLeft, combinedLeft, leftGreenUTurns, dedicatedUTurns, pedestrianWindows);
+        // KHCS 1.1 may record only circular green in the phase and segment tables.
+        // The approach's permissive mode supplies the corresponding left-turn permission.
+        foreach (var map in permissions.Values)
+            foreach (var id in permissiveLeft.Where(id => map.GetValueOrDefault(id).HasFlag(SignalTurn.Through)))
+                map[id] |= SignalTurn.Left;
         var stages = phaseRows.Select(row => new SignalStage
         {
             Green = Number(row[1]), Yellow = Number(row[2]), AllRed = Number(row[3]),
@@ -383,7 +388,10 @@ public static partial class SignalFiles
                     row[7].Equals("ProtectedPermissive", StringComparison.OrdinalIgnoreCase) ||
                     row[7].Equals("ProtectedUnprotected", StringComparison.OrdinalIgnoreCase) ||
                     (turns.HasFlag(SignalTurn.Left) && LeftKindMatches(row[7], turns.HasFlag(SignalTurn.Through))) :
-                    LeftKindMatches(row[7], permissiveLeft.Contains(id));
+                    LeftKindMatches(row[7], permissiveLeft.Contains(id)) ||
+                    phase == 0 && permissiveLeft.Contains(id) &&
+                    row[7].Equals("Protected", StringComparison.OrdinalIgnoreCase) &&
+                    permissions.Values.Any(map => map.GetValueOrDefault(id).HasFlag(SignalTurn.Through));
                 if (!matches) throw Bad("이동별 좌회전 통행 방법과 접근로 설정이 일치하지 않습니다.");
             }
             var key = (id, row[2]);

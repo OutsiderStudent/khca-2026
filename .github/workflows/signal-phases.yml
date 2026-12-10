@@ -94,6 +94,7 @@ jobs:
             artifacts/auto-pedestrian/u-turn-column/*.png
             artifacts/auto-pedestrian/signal-operation/**/*.png
             artifacts/auto-pedestrian/signal-operation/comparison.csv
+            artifacts/auto-pedestrian/shared-permissive-phf/**/*.png
             artifacts/auto-pedestrian/log.txt
           if-no-files-found: error
 

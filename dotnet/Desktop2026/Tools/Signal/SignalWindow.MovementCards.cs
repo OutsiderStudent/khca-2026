@@ -3,7 +3,7 @@ namespace Khcm.Desktop;
 internal sealed partial class SignalWindow
 {
     private static RoundedGroupBox BuildMovementCard(Control table, ToggleSwitch left, ToggleSwitch right,
-        Control? details = null, Control? tools = null)
+        Control? details = null, Control? tools = null, Control? notice = null)
     {
         var card = PhaseSection(DockStyle.Fill);
         card.AccessibleName = "이동 설정";
@@ -83,6 +83,7 @@ internal sealed partial class SignalWindow
             footer.Controls.AddRange([details, tools]);
             content.Controls.Add(footer, 0, 3);
         }
+        if (notice is not null) content.Controls.Add(notice, 0, 3);
         card.Controls.Add(content);
         return card;
 

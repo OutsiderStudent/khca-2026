@@ -19,12 +19,16 @@ internal sealed partial class SignalWindow
 
     private void LoadInput(SignalInput input, string? file)
     {
+        bulkPhfUndo = null;
+        permissiveNoticeDirection = null;
+        permissiveNotice.Hide();
         fourLegBeforeDiagonal = null;
         ApplyInput(input, file, input.FiveLegGeometry is null ? inputPage : lanePage);
     }
 
     private void LoadTopology(SignalInput input)
     {
+        bulkPhfUndo = null;
         const int setRedraw = 0x000B;
         var selectedPage = tabs.SelectedTab ?? lanePage;
         var direction = fiveLegTemplate?.FiveLegGeometry is { } old

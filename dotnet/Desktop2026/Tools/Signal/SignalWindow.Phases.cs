@@ -24,6 +24,11 @@ internal sealed partial class SignalWindow
         Dock = DockStyle.Fill, AutoSize = false, Margin = new Padding(8, 0, 8, 0), AccessibleName = "진입 → 진출 이동 허용",
     };
     private bool syncingPhase;
+    private readonly FlowLayoutPanel permissiveNotice = new()
+    {
+        AutoSize = true, Dock = DockStyle.Top, WrapContents = true, Visible = false, Margin = Padding.Empty,
+    };
+    private SignalDirection? permissiveNoticeDirection;
     private readonly ToggleSwitch cardinalRightRestriction = CreateRightRestrictionSwitch();
     private readonly ToggleSwitch permissiveMode = new()
     {
@@ -147,7 +152,19 @@ internal sealed partial class SignalWindow
         StyleMovementMatrix(movementTable);
         cardinalRightRestriction.CheckedChanged += (_, _) => RefreshMovementTable();
         permissiveMode.CheckedChanged += (_, _) => RefreshMovementTable();
-        return BuildMovementCard(movementTable, permissiveMode, cardinalRightRestriction);
+        var unlink = new RoundedButton { Text = "비보호 해제", AutoSize = true };
+        unlink.Click += (_, _) =>
+        {
+            if (permissiveNoticeDirection is not { } direction || !phases.EndEdit()) return;
+            traffic[LeftModeColumn, (int)direction].Value = ProtectedLeft;
+            var name = $"{Short(direction)} 좌회전";
+            movementTable.Controls.Cast<Control>().FirstOrDefault(control => control.AccessibleName == name)?.Focus();
+        };
+        permissiveNotice.Controls.AddRange([new Label
+        {
+            AutoSize = true, Text = "비보호 좌회전은 직진과 함께 켜고 꺼집니다", Margin = new Padding(0, 7, 6, 2),
+        }, unlink]);
+        return BuildMovementCard(movementTable, permissiveMode, cardinalRightRestriction, notice: permissiveNotice);
     }
 
     private void SelectPhase(int index)
@@ -368,7 +385,10 @@ internal sealed partial class SignalWindow
         var current = PhaseTurn(row, column);
         var exists = lanes.Any(lane => lane.HasFlag(turn));
         string? Choice(SignalTurn turns) => cell.Items.Cast<string>().FirstOrDefault(item => ParseTurn(item) == turns);
-        var target = current ^ turn;
+        var paired = turn is SignalTurn.Left or SignalTurn.Through && LeftMode(source) == PermissiveLeft &&
+            lanes.Any(lane => lane.HasFlag(SignalTurn.Left)) && lanes.Any(lane => lane.HasFlag(SignalTurn.Through));
+        var pair = SignalTurn.Left | SignalTurn.Through;
+        var target = paired ? (current.HasFlag(turn) ? current & ~pair : current | pair) : current ^ turn;
         var leftModeEditable = turn == SignalTurn.Left && exists && !traffic[LeftModeColumn, (int)source].ReadOnly;
         // With "비보호 좌회전 설정" on, a left turn switches between permissive and protected and stays permitted.
         var switchesMode = permissiveMode.Checked && leftModeEditable;
@@ -407,6 +427,7 @@ internal sealed partial class SignalWindow
             withThrough ? "직진 녹색에 우회전합니다. 누르면 현시 카드에서 이 우회전을 표시 대상으로 선택하거나 해제합니다. 오른쪽 클릭으로 우회전 녹색을 지정합니다." :
             onRed ? "누르면 도면의 적색 우회전 표시를 켜거나 끕니다. 오른쪽 클릭으로 우회전 녹색을 지정합니다." :
             switchesMode ? "눌러서 비보호/보호 좌회전 (모든 현시에 적용)" :
+            paired && !switchesMode ? "비보호 좌회전은 직진과 함께 켜고 꺼집니다." :
             !togglable ? "이 접근로의 허용 이동 목록에 없는 조합입니다." : "눌러서 허용/정지 · 오른쪽 클릭으로 좌회전 방식";
         if (turn == SignalTurn.Right && exists)
             help = DescribeRightOperation(rightRoad, five: false) + "\n" + (editsRightRestriction
@@ -445,8 +466,15 @@ internal sealed partial class SignalWindow
             }
             if (!togglable || Choice(target) is not { } choice) return;
             if (!phases.EndEdit()) return;
+            var movementName = tile.AccessibleName;
             cell.Value = choice;
-            SetStatus($"{row.Index + 1}현시 · {SignalDrawingMap.DirectionLabel(source)} {name} {(target.HasFlag(turn) ? "허용" : "정지")}");
+            if (paired)
+            {
+                permissiveNoticeDirection = source;
+                permissiveNotice.Show();
+            }
+            movementTable.Controls.Cast<Control>().FirstOrDefault(control => control.AccessibleName == movementName)?.Focus();
+            SetStatus($"{row.Index + 1}현시 · {SignalDrawingMap.DirectionLabel(source)} {(paired ? "좌·직" : name)} {(target.HasFlag(turn) ? "허용" : "정지")}");
         };
         if (turn == SignalTurn.Right && exists && Choice(target) is { } rightChoice)
         {
