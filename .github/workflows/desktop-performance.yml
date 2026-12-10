@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/desktop-performance.yml'
       - 'scripts/measure-desktop-startup.ps1'
+      - 'scripts/check-package-overwrite.ps1'
 
 permissions:
   contents: read
@@ -60,6 +61,12 @@ jobs:
               $_.Exception.Message | Set-Content "metrics/$name-startup-error.txt"
             }
           }
+      - name: Check portable package overwrite
+        shell: pwsh
+        run: |
+          & ./candidate/scripts/check-package-overwrite.ps1 -Baseline builds/baseline -Candidate builds/candidate `
+            -Fixture candidate/dotnet/Verification2026/Fixtures/SignalRightBay/4-exclusive-0-off.khcm26 |
+            Tee-Object -FilePath metrics/package-overwrite.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
