@@ -1,11 +1,11 @@
 namespace Khcm.Desktop;
 
-internal sealed class RoundaboutDisclosure : Control
+internal sealed class DisclosureHeader : Control
 {
     private bool expanded;
     internal Control? Summary { get; set; }
 
-    public RoundaboutDisclosure()
+    public DisclosureHeader()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.Opaque | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
@@ -44,7 +44,7 @@ internal sealed class RoundaboutDisclosure : Control
 
     protected override AccessibleObject CreateAccessibilityInstance() => new DisclosureAccessibleObject(this);
 
-    private sealed class DisclosureAccessibleObject(RoundaboutDisclosure owner) : ControlAccessibleObject(owner)
+    private sealed class DisclosureAccessibleObject(DisclosureHeader owner) : ControlAccessibleObject(owner)
     {
         public override string DefaultAction => owner.Expanded ? "접기" : "펼치기";
         public override void DoDefaultAction() => owner.OnClick(EventArgs.Empty);

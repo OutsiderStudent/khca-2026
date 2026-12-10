@@ -1,0 +1,294 @@
+namespace Khcm.Desktop;
+
+internal static class FacilityInputLayout
+{
+    internal static Panel View(string title, int chapter, Control body)
+    {
+        return new Panel { Dock = DockStyle.Fill, Controls = { body, Heading(title, chapter) } };
+    }
+
+    internal static Label Heading(string title, int chapter)
+    {
+        var heading = new Label
+        {
+            Text = $"{title} · 2026 도로용량편람 제{chapter}장",
+            Dock = DockStyle.Top,
+            Height = 42,
+            Padding = new Padding(15, 10, 0, 0),
+        };
+        DesktopTheme.StyleTitle(heading);
+        return heading;
+    }
+
+    internal static RoundedGroupBox DiagramCard(Control diagram)
+    {
+        diagram.Dock = DockStyle.Fill;
+        return new RoundedGroupBox { Text = "시설 개요", Dock = DockStyle.Top, Height = 156,
+            Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
+    }
+
+    internal static TabControl Pages(TabControl sections, TabPage result, Control? diagram = null)
+    {
+        sections.TabPages.Remove(result);
+        sections.Multiline = true;
+        var input = new TabPage("입력") { Controls = { sections } };
+        if (diagram is not null) input.Controls.Add(DiagramCard(diagram));
+        var tabs = new TabControl { Dock = DockStyle.Fill };
+        tabs.TabPages.AddRange([input, result]);
+        return tabs;
+    }
+
+    internal static RoundedGroupBox GridCard(string title, Control grid) => new()
+    {
+        Text = title, Dock = DockStyle.Fill, Padding = new Padding(12, 10, 12, 3), Controls = { grid },
+    };
+
+    internal static TableLayoutPanel FormRows() => new()
+    {
+        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3, Dock = DockStyle.Top,
+        Padding = new Padding(3),
+        ColumnStyles = { new ColumnStyle(SizeType.Percent, 49), new ColumnStyle(SizeType.Percent, 51), new ColumnStyle(SizeType.Absolute, 32) },
+    };
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableLayoutPanel, ToolTip> FieldTips = new();
+
+    internal static Label AddField(TableLayoutPanel table, string caption, Control editor)
+    {
+        var shortCaption = caption switch
+        {
+            "현금 비율 · 거스름돈 없음 (%)" => "정액 현금 비율 (%)",
+            "현금 비율 · 거스름돈 있음 (%)" => "거스름 현금 (%)",
+            "최대부하 탑승인원 (정류장 자료가 없을 때)" => "최대부하 탑승인원",
+            _ => caption,
+        };
+        var label = new FieldLabel
+        {
+            Text = shortCaption, Anchor = AnchorStyles.Left, AutoSize = true, AutoEllipsis = true, Margin = new Padding(3, 5, 8, 5),
+            UseMnemonic = false, MinimumSize = editor is NumericUpDown or ComboBox ? new Size(0, DesktopTheme.Px(table, 32)) : Size.Empty,
+        };
+        editor.AccessibleName = caption;
+        editor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        editor.Margin = new Padding(3, 5, 3, 5);
+        var row = table.Controls.OfType<Label>().Count();
+        table.Controls.Add(label, 0, row);
+        table.Controls.Add(editor, 1, row);
+        if (shortCaption != caption) label.AccessibleName = caption;
+        label.MouseEnter += (_, _) =>
+        {
+            var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+            var clipped = TextRenderer.MeasureText(label.Text, label.Font, new Size(label.Width, int.MaxValue), flags).Height > label.Height;
+            var fullCaption = label.AccessibleName ?? editor.AccessibleName;
+            if (clipped || shortCaption != caption)
+                FieldTips.GetValue(table, static host =>
+                {
+                    var tooltip = new ToolTip();
+                    host.Disposed += (_, _) => tooltip.Dispose();
+                    return tooltip;
+                }).SetToolTip(label, fullCaption);
+            else if (FieldTips.TryGetValue(table, out var tooltip))
+                tooltip.SetToolTip(label, null);
+        };
+        return label;
+    }
+
+    internal static RoundedGroupBox FormCard(string title, Control rows) => new()
+    {
+        Text = title, AccessibleRole = AccessibleRole.Grouping, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        Padding = new Padding(10, 10, 10, 3), Controls = { rows },
+    };
+
+    internal static RoundedGroupBox Fields(string title, params (string Label, Control Editor)[] items)
+    {
+        var rows = FormRows();
+        foreach (var (label, editor) in items) AddField(rows, label, editor);
+        var card = FormCard(title, rows);
+        card.Dock = DockStyle.Top;
+        return card;
+    }
+
+    internal static void SetField(Control editor, bool visible, string? caption = null)
+    {
+        var rows = (TableLayoutPanel)editor.Parent!;
+        var label = (Label)rows.GetControlFromPosition(0, rows.GetRow(editor))!;
+        if (caption is not null) label.Text = editor.AccessibleName = caption;
+        label.Visible = editor.Visible = visible;
+    }
+
+    private sealed class FieldLabel : Label
+    {
+        private string? caption;
+        private TableLayoutPanel? host;
+        private bool fullWidth;
+
+        internal void UseFullWidth()
+        {
+            fullWidth = true;
+            Margin = new Padding(3, 3, 3, 0);
+            Fit();
+        }
+
+        [System.Diagnostics.CodeAnalysis.AllowNull]
+        public override string Text
+        {
+            get => base.Text;
+            set
+            {
+                caption = value;
+                Fit();
+            }
+        }
+
+        protected override void OnParentChanged(EventArgs e)
+        {
+            if (host is not null) host.SizeChanged -= HostSizeChanged;
+            host = Parent as TableLayoutPanel;
+            if (host is not null) host.SizeChanged += HostSizeChanged;
+            base.OnParentChanged(e);
+            Fit();
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            Fit();
+        }
+
+        private void HostSizeChanged(object? sender, EventArgs e) => Fit();
+
+        private void Fit()
+        {
+            var text = caption ?? "";
+            if (host is not { ClientSize.Width: > 0 } rows)
+            {
+                base.Text = text;
+                return;
+            }
+            // Keep the unit in one piece and let the native label size the other words.
+            var available = rows.ClientSize.Width - rows.Padding.Horizontal;
+            var width = Math.Max(1, (fullWidth ? available : (int)((available - DesktopTheme.Px(rows, 32)) * .49))
+                - Margin.Horizontal);
+            var layout = text;
+            var unit = layout.EndsWith(')') ? layout.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+            if (unit >= 0 && TextRenderer.MeasureText(layout, Font).Width > width)
+                layout = layout[..unit] + "\n" + layout[(unit + 1)..];
+            var maximum = new Size(width, Math.Max(MinimumSize.Height, 2 * Font.Height + 4));
+            if (MaximumSize != maximum) MaximumSize = maximum;
+            if (base.Text != layout) base.Text = layout;
+        }
+    }
+
+    internal static void RegisterNumericDefaults(Control root)
+    {
+        var tip = new ToolTip();
+        root.Disposed += (_, _) => tip.Dispose();
+        foreach (var editor in DesktopTheme.Descendants(root).OfType<NumericUpDown>().ToArray())
+        {
+            if (editor.Parent is not TableLayoutPanel rows || rows.ColumnCount != 3 ||
+                rows.GetColumn(editor) != 1 || rows.GetControlFromPosition(0, rows.GetRow(editor)) is not Label) continue;
+            var defaultValue = editor.Value;
+            var icon = Glyphs.Bitmap("refresh", 17, DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText);
+            var reset = new RoundedButton
+            {
+                Image = icon, AccessibleName = $"{editor.AccessibleName} 기본값으로",
+                Size = new Size(27, 27), Margin = new Padding(2), Anchor = AnchorStyles.None, Visible = false,
+            };
+            rows.Controls.Add(reset, 2, rows.GetRow(editor));
+            tip.SetToolTip(reset, "기본값으로");
+            reset.Disposed += (_, _) => icon.Dispose();
+            void Update() => reset.Visible = editor.Visible && editor.Enabled && editor.Value != defaultValue
+                && defaultValue >= editor.Minimum && defaultValue <= editor.Maximum;
+            reset.Click += (_, _) => { editor.Value = defaultValue; editor.Focus(); };
+            editor.ValueChanged += (_, _) => Update();
+            editor.VisibleChanged += (_, _) => Update();
+            editor.EnabledChanged += (_, _) => Update();
+            Update();
+        }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView, object> InputGrids = new();
+
+    internal static void InputGrid(DataGridView grid)
+    {
+        if (InputGrids.TryGetValue(grid, out _)) return;
+        InputGrids.Add(grid, grid);
+        grid.Enter += (_, _) => grid.Invalidate();
+        grid.Leave += (_, _) => grid.Invalidate();
+    }
+
+    internal static bool IsInputGrid(DataGridView grid) => InputGrids.TryGetValue(grid, out _);
+
+    internal static void PrepareInputs(Control tool)
+    {
+        ExpandNameFields(tool);
+        foreach (var grid in DesktopTheme.Descendants(tool).OfType<DataGridView>().Where(grid => !grid.ReadOnly))
+            InputGrid(grid);
+        foreach (var number in DesktopTheme.Descendants(tool).OfType<NumericUpDown>())
+            NativeChrome.MarkFacilityNumber(number);
+    }
+
+    private static void ExpandNameFields(Control tool)
+    {
+        var names = DesktopTheme.Descendants(tool).OfType<TextBox>()
+            .Where(box => box.AccessibleName is "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명")
+            .ToArray();
+        if (names.Length == 0) return;
+        var tooltip = new ToolTip();
+        tool.Disposed += (_, _) => tooltip.Dispose();
+        foreach (var name in names)
+        {
+            name.MouseEnter += (_, _) => tooltip.SetToolTip(name,
+                TextRenderer.MeasureText(name.Text, name.Font).Width > name.ClientSize.Width ? name.Text : null);
+            if (name.Parent is not TableLayoutPanel { ColumnCount: 3 } rows || rows.GetColumn(name) != 1) continue;
+            var row = rows.GetRow(name);
+            var label = rows.Controls.OfType<FieldLabel>().SingleOrDefault(control => rows.GetRow(control) == row && rows.GetColumn(control) == 0);
+            if (label is null) continue;
+            rows.SuspendLayout();
+            foreach (var control in rows.Controls.Cast<Control>().Where(control => rows.GetRow(control) > row)
+                .OrderByDescending(rows.GetRow))
+                rows.SetRow(control, rows.GetRow(control) + 1);
+            rows.SetColumnSpan(label, 3);
+            label.UseFullWidth();
+            rows.SetCellPosition(name, new TableLayoutPanelCellPosition(0, row + 1));
+            rows.SetColumnSpan(name, 3);
+            rows.ResumeLayout();
+        }
+    }
+
+    internal static Panel Cards(params Control[] cards) =>
+        new() { Dock = DockStyle.Fill, AutoScroll = true, Controls = { CardFlow(cards) } };
+
+    internal static FlowLayoutPanel CardFlow(params Control[] cards)
+    {
+        var flow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(8), WrapContents = true,
+        };
+        foreach (var card in cards)
+        {
+            card.Dock = DockStyle.None;
+            card.Margin = new Padding(4);
+            flow.Controls.Add(card);
+        }
+
+        void Fit()
+        {
+            // Reserve the scrollbar gutter at every width so wrapped rows stay stable as cards change.
+            var available = flow.ClientSize.Width - flow.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth;
+            if (available <= 0) return;
+            var columns = Math.Clamp(available / DesktopTheme.Px(flow, 302), 1, 3);
+            foreach (var card in cards)
+            {
+                var width = Math.Max(1, available / columns - card.Margin.Horizontal);
+                if (width == card.MinimumSize.Width) continue;
+                card.MinimumSize = Size.Empty;
+                card.MaximumSize = new Size(width, 0);
+                card.MinimumSize = new Size(width, 0);
+                card.Width = width;
+            }
+        }
+        flow.ClientSizeChanged += (_, _) => Fit();
+        Fit();
+        return flow;
+    }
+}

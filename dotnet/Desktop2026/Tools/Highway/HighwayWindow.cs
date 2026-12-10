@@ -135,8 +135,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(new Label { Text = "고속도로 기본구간  ·  2026 도로용량편람 제2장", AutoSize = true,
-            Font = new Font(Font, FontStyle.Bold), Padding = new Padding(8) }, 0, 0);
+        layout.Controls.Add(FacilityInputLayout.Heading("고속도로 기본구간", 2), 0, 0);
         layout.Controls.Add(toolbar, 0, 1);
         layout.Controls.Add(tabs, 0, 2);
         layout.Controls.Add(statusBar, 0, 3);
@@ -152,7 +151,12 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var box in new[] { name, route, routeNumber, direction, start, end })
             box.TextChanged += (_, _) => Changed();
         work.CheckedChanged += (_, _) => Changed();
+        FacilityDetails.InCard("highway", "geometry", width, median, shoulder, obstacle, slope, slopeLength, betaTerrain);
+        FacilityDetails.InCard("highway", "weather", weather, dayNight);
+        FacilityDetails.InCard("highway", "route", route, routeNumber, direction);
+        FacilityDetails.InCard("highway", "location", start, end);
         LoadInput(new(), null);
+        FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 
@@ -166,41 +170,30 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("수요 입력 방식", designDemand), ("편도 교통량 (대/시)", volume),
             ("목표연도 AADT (대/일)", aadt), ("설계시간계수 (K)", k), ("중방향계수 (D)", d),
             ("첨두시간계수 (PHF)", phf),
-            ("소형 중차량 (%)", light), ("중형 중차량 (%)", middle), ("대형 중차량 (%)", heavy));
+            ("소형 중차량 (%)", light), ("중형 중차량 (%)", middle), ("대형 중차량 (%)", heavy), ("기상", weather), ("시간 조건", dayNight));
         var special = Fields("특수 조건",
             ("구간 유형", facility), ("터널 길이 (m)", tunnelLength),
             ("차로 운영", work), ("개방 차로 수", openLanes), ("공사 연장 (km)", workLength),
-            ("기상", weather), ("시간 조건", dayNight), ("제한속도 (km/h)", speedLimit));
+            ("제한속도 (km/h)", speedLimit));
         var planning = Fields("계획·설계 기준", ("예측 기간 (년)", years),
             ("연평균 증가율 (%)", growth), ("확장 기준 LOS", expansionLevel), ("목표 서비스수준", targetLevel));
-        var main = Stack();
-        main.Controls.Add(Fields("기본 정보", ("구간명", name), ("분석 방식", mode)));
-        foreach (var group in new Control[] { road, traffic, special, planning, plan })
-            main.Controls.Add(group);
-        var metadata = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 2 };
-        metadata.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        metadata.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        metadata.Controls.Add(Fields("노선 정보", ("노선명", route), ("노선 번호", routeNumber), ("분석 방향", direction)));
-        metadata.Controls.Add(Fields("구간 위치", ("시점 (km)", start), ("종점 (km)", end)));
-        var inputTabs = new TabControl { Dock = DockStyle.Fill };
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(8) };
-        scroll.Controls.Add(main);
+        var conditions = FacilityInputLayout.CardFlow(Fields("기본 정보", ("구간명", name), ("분석 방식", mode)),
+            road, traffic, special, planning);
+        var stack = Stack();
+        stack.Controls.Add(plan);
+        stack.Controls.Add(conditions);
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(8), Controls = { stack } };
+        var metadata = FacilityInputLayout.Cards(
+            Fields("노선 정보", ("노선명", route), ("노선 번호", routeNumber), ("분석 방향", direction)),
+            Fields("구간 위치", ("시점 (km)", start), ("종점 (km)", end)));
+        var inputTabs = new TabControl { Dock = DockStyle.Fill, Multiline = true };
         inputTabs.TabPages.Add(new TabPage("분석 조건") { Controls = { scroll } });
         inputTabs.TabPages.Add(new TabPage("노선·위치") { Controls = { metadata } });
         return inputTabs;
     }
 
-    private static GroupBox Fields(string heading, params (string Label, Control Control)[] fields)
-    {
-        var table = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = Math.Min(3, fields.Length), Padding = new Padding(10, 5, 0, 0) };
-        for (var i = 0; i < table.ColumnCount; i++) table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / table.ColumnCount));
-        for (var i = 0; i < fields.Length; i++)
-        {
-            var (label, control) = fields[i];
-            table.Controls.Add(new ReferenceField(label, control, i), i % table.ColumnCount, i / table.ColumnCount);
-        }
-        return new RoundedGroupBox { Text = heading, AutoSize = true, Dock = DockStyle.Top, Controls = { table } };
-    }
+    private static GroupBox Fields(string title, params (string Label, Control Control)[] fields) =>
+        FacilityInputLayout.Fields(title, fields);
 
     private HighwayMode Mode => (HighwayMode)mode.SelectedIndex;
 
@@ -251,6 +244,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         ClearResults();
         tabs.SelectedIndex = 0;
         RefreshFields();
+        FacilityDetails.AfterLoad(this, destination is not null);
         UpdateTitle(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
     }
 
@@ -288,7 +282,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         ShowField(growth, isPlanning);
         ShowField(expansionLevel, isPlanning);
         ShowField(targetLevel, isDesign);
-        ReferenceField.Of(targetLevel).Parent!.Parent!.Visible = isPlanning || isDesign;
+        targetLevel.Parent!.Parent!.Visible = isPlanning || isDesign;
         plan.Visible = !isDesign;
         slopeLength.Enabled = slope.Value >= 2 || betaTerrain.SelectedIndex == 2;
         tunnelLength.Enabled = facility.SelectedIndex == 1;
@@ -297,12 +291,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         plan.Invalidate();
     }
 
-    private static void ShowField(Control control, bool show, string? text = null)
-    {
-        var field = ReferenceField.Of(control);
-        if (text is not null) field.SetLabel(text);
-        field.Visible = show;
-    }
+    private static void ShowField(Control control, bool show, string? text = null) =>
+        FacilityInputLayout.SetField(control, show, text);
 
     private void ClearResults()
     {

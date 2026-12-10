@@ -54,3 +54,7 @@
 [노면표시 대조와 검증 기록](archive/ROAD-MARKINGS-VECTOR-PLAN.md)
 
 beta.50의 차로 구성 카드와 선택창에는 도로교통법 시행규칙 별표 6을 참고해 프로젝트에서 직접 그린 beta.48의 PNG를 사용합니다. [생성 스크립트](../tools/road-markings/draw_markings.py)
+
+### 시설 개요 도식
+
+[FacilityDiagram](../dotnet/Desktop2026/Shared/FacilityDiagram.cs)의 자전거도로·보행자시설·다이아몬드 도식은 사용 가능한 카드 폭에 맞춰 사각형, 선, 화살표와 현재 입력값으로 직접 그립니다. 글자는 배율에 맞춘 별도 픽셀 크기로 그립니다. 도식은 시설 관계를 설명하는 약도이며 축척 도면으로 쓰지 않습니다.

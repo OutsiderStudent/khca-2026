@@ -290,7 +290,9 @@ internal static class AppMessage
             ArgumentException or System.Text.Json.JsonException)
         {
             report?.Invoke(error.Message);
-            Show(owner, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            var answer = Show(owner, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (answer == DialogResult.OK && error is InvalidDataException && owner is Control form)
+                FacilityDetails.RevealForError(form, error.Message);
             return false;
         }
     }

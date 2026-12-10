@@ -127,7 +127,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             { Dock = DockStyle.Top, Height = 109, Margin = new Padding(4, 3, 4, 6) };
         var inputs = Stack();
         inputs.Controls.Add(sketch);
-        inputs.Controls.Add(columns);
+        inputs.Controls.Add(FacilityInputLayout.CardFlow(columns.Controls.Cast<Control>().ToArray()));
+        columns.Dispose();
         inputs.Controls.Add(Note("교통량이 많은 한 방향을 입력하세요. 제7장은 직진 통행이 유지되는 연속류 구간에 적용합니다. 신호교차로 간격은 약 3 km 이상이 기본 조건입니다."));
         var inputScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10) };
         inputScroll.Controls.Add(inputs);
@@ -144,7 +145,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var heading = Note("2차로도로  ·  2026 도로용량편람 제7장");
+        var heading = FacilityInputLayout.Heading("2차로도로", 7);
         heading.Font = new Font(Font, FontStyle.Bold);
         layout.Controls.Add(heading);
         layout.Controls.Add(tools);
@@ -162,9 +163,17 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         appendixTruckCurves.CheckedChanged += (_, _) => Changed();
         truckProfileButton.Click += (_, _) => EditTruckSpeedProfile();
         gradeSegmentsButton.Click += (_, _) => EditGradeSegments();
+        FacilityDetails.InCard("twolane", "location", route, direction, start, end);
+        FacilityDetails.InCard("twolane", "geometry", width, clearance);
+        slopeDetails = FacilityDetails.InCard("twolane", "slope", slope, length);
+        FacilityDetails.InCard("twolane", "truck", appendixTruckCurves, truckDownstreamGrade, truckProfileButton, truckSpeed);
+        FacilityDetails.InCard("twolane", "improvements", turnoutSpeed, turnoutLength, fourLaneLength);
         LoadInput(new(), null);
+        FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
+
+    private FacilityDetails? slopeDetails;
 
     private void UpdateMode()
     {
@@ -177,7 +186,12 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         khcsExport.ToolTipText = composite ? "합계 길이와 길이 가중평균 경사를 KHCS 파일로 저장합니다. 구간별 입력은 자체 프로젝트에 저장합니다."
             : climb ? "경사지 운영에 쓰는 입력을 KHCS 파일로 저장합니다. 표준트럭 판독값은 자체 프로젝트에 저장합니다." : "";
         terrain.Enabled = !climb;
-        grade.Visible = terrain.SelectedIndex == 1;
+        slopeDetails?.ShowAsMain(terrain.SelectedIndex == 1);
+        if (slopeDetails is not null)
+        {
+            FacilityInputLayout.SetField(gradeSegmentsButton, terrain.SelectedIndex == 1);
+            FacilityInputLayout.SetField(reference, terrain.SelectedIndex == 1);
+        }
         passing.Enabled = terrain.SelectedIndex == 0;
         slope.Enabled = length.Enabled = !composite;
         gradeSegmentsButton.Text = equivalent is { } geometry ? $"{gradeSegments!.Count}구간 · {geometry.SlopePercent:0.###}%" : "편집";
@@ -278,6 +292,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             UpdateMode();
             ClearResults();
             pages.SelectedTab = inputPage;
+            FacilityDetails.AfterLoad(this, file is not null);
             SetStatus(file is null ? "입력 또는 편람 예제를 선택하세요." : $"{Path.GetFileName(file)} 열기 완료 · 입력값을 확인하세요.");
         }
         finally { loading = false; }
@@ -580,22 +595,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (editor.ShowDialog(this) == DialogResult.OK) Changed();
     }
     private static TableLayoutPanel Stack() => new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-    private static GroupBox Fields(string title, params (string Label, Control Control)[] fields)
-    {
-        var table = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(5) };
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64));
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36));
-        for (var row = 0; row < fields.Length; row++)
-        {
-            var (label, control) = fields[row];
-            table.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
-            if (control.GetType() == typeof(Control)) continue;
-            control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            control.AccessibleName = label;
-            table.Controls.Add(control, 1, row);
-        }
-        return new GroupBox { Text = title, Dock = DockStyle.Top, AutoSize = true, Controls = { table } };
-    }
+    private static GroupBox Fields(string title, params (string Label, Control Control)[] fields) =>
+        FacilityInputLayout.Fields(title, fields);
 
     private static Control ResultTable(string title, string[] headers, string[][] rows) =>
         AnalysisResultTable.Card(title, headers, rows);

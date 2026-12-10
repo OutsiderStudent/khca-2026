@@ -24,7 +24,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly FlowLayoutPanel designSettings = Flow();
     private readonly DataGridView inputTable = Grid(), outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly TabPage inputPage = new("소구간 입력"), resultPage = new("분석 결과");
+    private readonly TabPage inputPage = new("입력"), resultPage = new("분석 결과");
     private readonly FlowLayoutPanel metrics = Flow();
     private readonly Label notices = new() { AutoSize = true, Padding = new Padding(6) };
     private readonly ToolStripStatusLabel status = new();
@@ -84,8 +84,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(new Label { Text = "고속도로 종합분석  ·  2026 도로용량편람 제5장", Font = new Font(Font, FontStyle.Bold),
-            AutoSize = true, Padding = new Padding(8) });
+        layout.Controls.Add(FacilityInputLayout.Heading("고속도로 종합분석", 5));
         layout.Controls.Add(toolbar);
         layout.Controls.Add(tabs);
         layout.Controls.Add(statusBar);
@@ -104,9 +103,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private void BuildInput()
     {
         var top = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true };
-        var common = Flow();
-        Field(common, "노선명", name);
-        Field(common, "분석 방식", mode);
+        var common = FacilityInputLayout.Fields("기본 정보", ("노선명", name), ("분석 방식", mode));
         Field(designSettings, "목표 서비스수준", target);
         Field(congestionSettings, "병목 소구간", bottleneck);
         Field(congestionSettings, "용량 감소율 (%)", drop);
@@ -126,6 +123,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         top.Controls.Add(new Label { Text = "상류부터 하류 순서로 배치합니다. 교통량은 첨두환산승용차교통류율(승용차/시)입니다.",
             Padding = new Padding(6), AutoSize = true });
         AddColumns(inputTable, ["번호", "소구간", "유형", "길이 (m)", "편도 차로", "본선 진입", "유입 / R1", "유출 / R2"]);
+        FacilityInputLayout.InputGrid(inputTable);
         inputTable.Columns[0].FillWeight = 45;
         inputTable.Columns[1].FillWeight = 150;
         inputTable.Columns[2].FillWeight = 140;
@@ -287,6 +285,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         ClearResults();
         UpdateMode();
         tabs.SelectedTab = inputPage;
+        FacilityDetails.AfterLoad(this, destination is not null);
         SetStatus(destination is null ? "상류에서 하류 순서로 소구간을 추가하세요." : "파일 열기 완료 · 소구간을 확인하세요.");
     }
 

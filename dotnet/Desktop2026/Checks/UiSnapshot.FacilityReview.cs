@@ -7,6 +7,7 @@ namespace Khcm.Desktop;
 internal static partial class UiSnapshot
 {
     private sealed record ReviewTool(string Name, string[] Modes);
+    private sealed class FacilityLayoutFailure(string message) : Exception(message);
     private static readonly IReadOnlyDictionary<string, ReviewTool> ReviewTools = new Dictionary<string, ReviewTool>
     {
         ["highway"] = new(nameof(HighwayWindow), ["operation-flat", "operation-grade", "planning", "lane-design", "tunnel", "work-zone"]),
@@ -57,6 +58,7 @@ internal static partial class UiSnapshot
             void Photo(string kind, string description, Form? dialog = null)
             {
                 var name = $"{selectedMode}-{++sequence:00}-{kind}-{variant}.png";
+                Cursor.Position = new Point(workspace.Right + 20, workspace.Bottom + 20);
                 (dialog ?? workspace).Activate();
                 (dialog ?? workspace).Refresh();
                 Application.DoEvents();
@@ -105,15 +107,20 @@ internal static partial class UiSnapshot
                     }
                     if (mode is "route-stop-dwell" or "route-observed-dwell")
                     {
-                        var inputs = Member<Dictionary<string, DataGridViewCell>>(active, "values");
+                        var inputs = Member<Dictionary<string, Control>>(active, "values");
                         var direct = mode == "route-observed-dwell";
-                        inputs["dwellMode"].Value = direct ? "직접 입력" : "정류장 자료";
-                        if (direct) inputs["dwell"].Value = 46.4;
+                        ((ComboBox)inputs["dwellMode"]).SelectedItem = direct ? "직접 입력" : "정류장 자료";
+                        if (direct) inputs["dwell"].Text = 46.4.ToString(System.Globalization.CultureInfo.CurrentCulture);
                         selectedExample += direct ? " · 정차시간 46.4초 직접 지정" : " · 정류장 자료 산정 선택";
                     }
                     tabs.SelectedIndex = 0;
                     await Task.Delay(540);
+                    CheckApprovedFacilityTabs(active, key, mode, log);
+                    if (key == "bicycle" && mode == "urban-6")
+                        CheckBicycleHiddenInputs(active, output, log);
                     await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
+                    WatchFacilityTabOrder(tabs.SelectedTab!, log, $"{key}/{mode}/{variant} 입력");
+                    log.AppendLine($"{key}/{mode}/{variant} · 모션 사용 {MotionClock.Enabled}");
                     run.PerformClick();
                     await Task.Delay(620);
                     if (tabs.SelectedTab is not { } resultPage || !resultPage.Text.Contains("결과"))
@@ -125,6 +132,7 @@ internal static partial class UiSnapshot
                         mode == "lane-design" && key == "multilane";
                     await VisitTabs(resultPage, special ? "result-special" : "result",
                         "결과 요약·표·사이드바(공간이 있는 창)", Photo, Note, includeResults: true);
+                    WatchFacilityTabOrder(resultPage, log, $"{key}/{mode}/{variant} 결과");
                     var button = DesktopTheme.Descendants(active).OfType<Button>()
                         .FirstOrDefault(control => control.Visible && control.Enabled && control.Text == "계산 과정");
                     if (button is null || !Modal<CalculationDialog>(button.PerformClick, dialog =>
@@ -141,7 +149,7 @@ internal static partial class UiSnapshot
 
                     try
                     {
-                        var sheet = ((IAnalysisSheetSource)active).BuildAnalysisSheet();
+                        var sheet = FacilityDetails.ReportChanges(active, ((IAnalysisSheetSource)active).BuildAnalysisSheet());
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
@@ -165,8 +173,8 @@ internal static partial class UiSnapshot
                     {
                         if (key == "transit")
                         {
-                            var name = Member<Dictionary<string, DataGridViewCell>>(active, "values")["name"];
-                            name.Value += " ·";
+                            var name = Member<Dictionary<string, Control>>(active, "values")["name"];
+                            name.Text += " ·";
                         }
                         else Member<TextBox>(active, "name").Text += " ·";
                     }
@@ -174,7 +182,7 @@ internal static partial class UiSnapshot
                         dialog => Photo("save-dialog", "입력 수정 후 닫기 · 저장 확인", dialog), DialogResult.No))
                         Note("미실행 · 저장 확인 대화상자가 나타나지 않음");
                 }
-                catch (Exception error)
+                catch (Exception error) when (error is not FacilityLayoutFailure)
                 {
                     Note("캡처 중 관찰 · " + error.Message);
                     log.AppendLine($"{key}/{mode}/{variant}: {error}");
@@ -188,6 +196,23 @@ internal static partial class UiSnapshot
                 finally { AppMessage.Automatic = old; }
             }
         }
+    }
+
+    private static void WatchFacilityTabOrder(Control root, StringBuilder log, string scenario)
+    {
+        var previousFocus = DesktopTheme.Descendants(root).FirstOrDefault(control => control.Focused);
+        var seen = new HashSet<Control>();
+        var names = new List<string>();
+        Control? current = null;
+        while (root.SelectNextControl(current, forward: true, tabStopOnly: true, nested: true, wrap: false))
+        {
+            var next = DesktopTheme.Descendants(root).FirstOrDefault(control => control.Focused);
+            if (next is null || !seen.Add(next)) break;
+            names.Add(Clean(next.AccessibleName ?? (next.Text.Length > 0 ? next.Text : next.GetType().Name)));
+            current = next;
+        }
+        if (previousFocus?.CanFocus == true) previousFocus.Focus();
+        log.AppendLine($"{scenario} · WinForms Tab 순회 {names.Count}개 · {string.Join(" → ", names)}");
     }
 
     private static string Clean(string value) => value.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
@@ -240,16 +265,118 @@ internal static partial class UiSnapshot
         if (original is { Enabled: true }) tab.SelectedTab = original;
     }
 
+    private static ScrollableControl? AncestorScrollPanel(Control control)
+    {
+        for (var ancestor = control.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (ancestor is ScrollableControl { AutoScroll: true } scroll) return scroll;
+        return null;
+    }
+
+    private static void CheckApprovedFacilityTabs(Form window, string key, string mode, StringBuilder log)
+    {
+        string[]? expected = key switch
+        {
+            "diamond" => ["기본·연결", "차로·기하구조", "교통량", "신호조건"],
+            "bicycle" when mode.StartsWith("basic-") => ["기본 조건", "방향별 교통량"],
+            "bicycle" when mode.StartsWith("signal-") => ["기본 조건", "교차로 신호조건"],
+            "bicycle" when mode.StartsWith("urban-") => ["기본 조건", "도시가로 부분 구간"],
+            _ => null,
+        };
+        if (expected is null) return;
+        var tabs = Member<TabControl>(window, "tabs");
+        var actual = tabs.TabPages.Cast<TabPage>().Select(page => page.Text).ToArray();
+        if (!actual.SequenceEqual(expected))
+            throw new InvalidOperationException($"{key}/{mode} 입력 탭 불일치 · {string.Join(" / ", actual)}");
+        log.AppendLine($"{key}/{mode} 입력 탭 확인 · {string.Join(" / ", actual)}");
+    }
+
+    private static void CheckBicycleHiddenInputs(Form window, string folder, StringBuilder log)
+    {
+        var method = typeof(BicycleWindow).GetMethod("ReadInput", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        BicycleInput Read(bool all) => (BicycleInput)method.Invoke(window, [all])!;
+        var mode = Member<ComboBox>(window, "mode");
+        var traffic = Member<DataGridView>(window, "traffic");
+        var original = traffic.Rows[0].Cells[3].Value;
+        var path = Path.Combine(folder, "bicycle-hidden-input-test.khcm26");
+        try
+        {
+            traffic.Rows[0].Cells[3].Value = 123;
+            var urban = Read(true);
+            mode.SelectedIndex = 0;
+            BicycleFiles.Write(path, Read(true));
+            var reopened = BicycleFiles.Read(path);
+            if (reopened.Mode != BicycleMode.Basic || reopened.Forward[0].Volume != 123 ||
+                !reopened.Segments.SequenceEqual(urban.Segments) ||
+                !reopened.Signals.SequenceEqual(urban.Signals) || Read(false).Signals.Count != 0)
+                throw new InvalidOperationException("자전거 분석 유형 변경 후 숨긴 입력의 자체 파일 왕복 불일치");
+            log.AppendLine("자전거 · 유형 전환 후 숨긴 신호·부분 구간의 자체 파일 왕복 확인");
+        }
+        finally
+        {
+            mode.SelectedIndex = 2;
+            traffic.Rows[0].Cells[3].Value = original;
+            File.Delete(path);
+        }
+    }
+
     private static void CaptureScroll(Control root, string kind, string title, Action<string, string, Form?> photo, Action<string> note)
     {
         var controls = DesktopTheme.Descendants(root).Prepend(root).Where(control => control.Visible).ToArray();
         photo(kind, title + " · 상단", null);
+        if (kind is "input" or "blank")
+        {
+            foreach (var rows in controls.OfType<TableLayoutPanel>().Where(table => table.ColumnCount == 3))
+            {
+                var inputs = rows.Controls.Cast<Control>()
+                    .Where(control => control.Visible && control is ComboBox or NumericUpDown or TextBox)
+                    .OrderBy(rows.GetRow).ToArray();
+                for (var index = 1; index < inputs.Length; index++)
+                {
+                    var previous = inputs[index - 1];
+                    var current = inputs[index];
+                    if (previous is ComboBox && rows.GetRow(previous) < rows.GetRow(current) && current.Top - previous.Bottom < 2)
+                        throw new FacilityLayoutFailure($"입력 행 간격 {previous.AccessibleName} / {current.AccessibleName} · {current.Top - previous.Bottom}px");
+                }
+            }
+            foreach (var name in controls.OfType<TextBox>().Where(box => box.AccessibleName is
+                "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명"))
+                if (name.Parent is TableLayoutPanel { ColumnCount: 3 } rows &&
+                    rows.GetColumnSpan(name) != rows.ColumnCount)
+                    throw new FacilityLayoutFailure($"이름 칸이 카드 폭을 사용하지 않습니다 · {name.AccessibleName}");
+            foreach (var card in controls.OfType<RoundedGroupBox>().Where(card => card.AccessibleRole == AccessibleRole.Grouping))
+                if (!DesktopTheme.Descendants(card).Any(control => control.Visible && control is not Panel and not Label))
+                    note($"캡처 중 관찰 · 빈 입력 카드 {card.Text} ({title})");
+        }
+        if (kind == "input")
+        {
+            foreach (var details in controls.OfType<FacilityDetails>().Where(details => details.CanToggle))
+            {
+                var scroll = AncestorScrollPanel(details);
+                var originalPosition = scroll is null ? 0 : -scroll.AutoScrollPosition.Y;
+                var expanded = details.Expanded;
+                try
+                {
+                    foreach (var open in new[] { false, true })
+                    {
+                        details.SetExpanded(open);
+                        root.PerformLayout();
+                        scroll?.ScrollControlIntoView(details);
+                        photo(open ? "details-open" : "details-closed", $"{title} · {details.SectionName} {(open ? "펼침" : "접힘")}", null);
+                    }
+                }
+                finally
+                {
+                    details.SetExpanded(expanded);
+                    if (scroll is not null) scroll.AutoScrollPosition = new Point(0, originalPosition);
+                }
+            }
+        }
         foreach (var panel in controls.OfType<ScrollableControl>().Where(panel => panel.AutoScroll))
         {
             var scrolling = panel.VerticalScroll;
-            if (!scrolling.Visible) continue;
+            if (!scrolling.Visible || scrolling.LargeChange <= 1) continue;
             var original = -panel.AutoScrollPosition.Y;
-            var step = Math.Max(1, scrolling.LargeChange - 50);
+            var step = Math.Max(1, scrolling.LargeChange - Math.Min(50, scrolling.LargeChange / 4));
             var end = Math.Max(0, scrolling.Maximum - scrolling.LargeChange + 1);
             for (var y = Math.Min(end, step); y > 0; y = Math.Min(end, y + step))
             {
@@ -327,7 +454,7 @@ internal static partial class UiSnapshot
         if (key == "bicycle")
             return SetText(Member<Dictionary<string, (Label Label, TextBox Box)>>(active, "fields")["폭 (m)"].Box, "-1", "도로 폭 −1");
         if (key == "transit")
-            return ChangeCell(Member<Dictionary<string, DataGridViewCell>>(active, "values")["headway"], "오류", "배차간격에 숫자가 아닌 값");
+            return SetText((TextBox)Member<Dictionary<string, Control>>(active, "values")["headway"], "오류", "배차간격에 숫자가 아닌 값");
         if (key == "corridor")
         {
             if (Member<TextBox>(active, "quarters") is { Visible: true } quarters)

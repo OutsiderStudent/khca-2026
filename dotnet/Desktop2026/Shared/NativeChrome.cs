@@ -11,9 +11,13 @@ internal static class NativeChrome
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Attached = new();
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UpDownBase, object> FacilityNumbers = new();
+    internal static void MarkFacilityNumber(UpDownBase number) => FacilityNumbers.GetValue(number, static value => value);
+
     internal static void Attach(Control control)
     {
         // Apply runs again when a control is re-added; subclass each control once.
+        if (control.Parent is UpDownBase number && FacilityNumbers.TryGetValue(number, out _)) return;
         if (Attached.TryGetValue(control, out _)) return;
         Attached.Add(control, control);
         switch (control)
@@ -29,6 +33,13 @@ internal static class NativeChrome
                 _ = new GroupPainter(group);
                 break;
             case UpDownBase spin:
+                if (FacilityNumbers.TryGetValue(spin, out _))
+                {
+                    Pill(spin);
+                    HideFacilitySpinButtons(spin);
+                    HideSpinButtons(spin, facility: true);
+                    break;
+                }
                 HideSpinButtons(spin);
                 if (spin.BorderStyle != BorderStyle.None && !Pill(spin)) _ = new SpinBorderPainter(spin);
                 break;
@@ -98,7 +109,7 @@ internal static class NativeChrome
     }
 
     // The canvas has plain number fields. Arrow keys and the mouse wheel still step the value.
-    private static void HideSpinButtons(UpDownBase spin)
+    private static void HideSpinButtons(UpDownBase spin, bool facility = false)
     {
         void Fit(object? sender, EventArgs e)
         {
@@ -106,7 +117,8 @@ internal static class NativeChrome
             if (edit is null) return;
             foreach (Control child in spin.Controls)
                 if (child != edit) child.Hide();
-            var width = Math.Max(1, spin.ClientSize.Width - edit.Left - DesktopTheme.Px(spin, 2));
+            var trailing = DesktopTheme.Px(spin, facility ? 18 : 2);
+            var width = Math.Max(1, spin.ClientSize.Width - edit.Left - trailing);
             if (edit.Width != width) edit.Width = width;
             // The inner box fills the spin box with its text at the top; give it its own text height and
             // centre it, so the number sits in the middle of the field.
@@ -121,6 +133,33 @@ internal static class NativeChrome
         spin.HandleCreated += Fit;
         spin.VisibleChanged += Fit;
         Fit(spin, EventArgs.Empty);
+    }
+
+    private static void HideFacilitySpinButtons(UpDownBase spin)
+    {
+        // The edit and its native parent both paint, so match the field fill across their seam.
+        void MatchFill() => spin.BackColor = spin.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
+        MatchFill();
+        spin.EnabledChanged += (_, _) => MatchFill();
+        // The rounded parent owns the full field. Exclude the undrawn native gutter so a
+        // scroll repaint cannot expose pixels that were never painted by the numeric editor.
+        void ClipToEditor()
+        {
+            var width = Math.Max(1, spin.ClientSize.Width - DesktopTheme.Px(spin, 18));
+            var oldClip = spin.Region;
+            spin.Region = new Region(new Rectangle(0, 0, width, Math.Max(1, spin.ClientSize.Height)));
+            oldClip?.Dispose();
+        }
+        spin.SizeChanged += (_, _) => ClipToEditor();
+        spin.DpiChangedAfterParent += (_, _) => ClipToEditor();
+        ClipToEditor();
+        // Remove the native button window from the visual tree. The number control keeps
+        // its text editor, value validation and arrow-key handling.
+        foreach (var child in spin.Controls.Cast<Control>().Where(child => child is not TextBox).ToArray())
+        {
+            spin.Controls.Remove(child);
+            spin.Disposed += (_, _) => child.Dispose();
+        }
     }
 
     // Drop-down list rows: taller, inset text, accent tint for the highlighted row instead of system blue.

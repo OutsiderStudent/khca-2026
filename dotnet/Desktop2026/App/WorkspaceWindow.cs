@@ -245,7 +245,6 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         };
         layout.Panel1.Controls.Add(navigation);
         layout.Panel1.Controls.Add(navigationHeader);
-        AutoHideScroll.Attach(navigation);
         layout.Panel2.Controls.Add(content);
         layout.Panel2.Controls.Add(summaryHost);
         layout.Panel2.Controls.Add(tabStrip);
@@ -1087,8 +1086,10 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             if (root.Controls.OfType<Label>().FirstOrDefault() is { } heading) DesktopTheme.StyleTitle(heading);
         }
+        if (analysis is not (SignalWindow or UnsignalizedWindow or RoundaboutWindow))
+            FacilityInputLayout.PrepareInputs(analysis);
         DesktopTheme.Apply(analysis);
-        DefaultHints.Record(analysis);
+        if (analysis is SignalWindow or UnsignalizedWindow or RoundaboutWindow) DefaultHints.Record(analysis);
         DesktopTheme.StretchFieldGrids(analysis);
         AutoHideScroll.Wrap(analysis);
         var entry = new AnalysisChrome(analysis);
@@ -1233,7 +1234,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             return null;
 
         return analysis is IAnalysisSheetSource source
-            ? source.BuildAnalysisSheet()
+            ? FacilityDetails.ReportChanges(analysis, source.BuildAnalysisSheet())
             : GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
     }
 
