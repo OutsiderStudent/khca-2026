@@ -251,6 +251,7 @@ jobs:
         if: steps.scope.outputs.toolbar == 'true'
         shell: pwsh
         run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
           $out = Join-Path $PWD 'artifacts/toolbar-overflow'
           $process = Start-Process -FilePath $app -ArgumentList '--ui-snapshot', "`"$out`"", 'toolbar-overflow' -PassThru

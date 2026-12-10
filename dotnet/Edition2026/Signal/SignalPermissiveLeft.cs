@@ -26,6 +26,11 @@ public sealed record SignalCombinedLeftResult(SignalLeftMovement Protected, Sign
 
 public static partial class SignalAnalysis
 {
+    private static bool PermissiveOnLeftThrough(SignalApproach approach) => approach.PermissiveLeft &&
+        approach.Lanes.Count >= 2 && approach.Lanes[0].Turns == All &&
+        approach.Lanes.Skip(1).SkipLast(1).All(lane => lane.Turns == SignalTurn.Through) &&
+        approach.Lanes[^1].Turns is SignalTurn.Through or ThroughRight;
+
     private static SignalDirection Opposite(SignalDirection direction) => Clockwise(Clockwise(direction));
     private static bool SharedPureLeft(SignalApproach approach) => approach.PermissiveLeft && approach.Lanes.All(lane => lane.Turns == All);
     private static bool MixedPureLeft(SignalApproach approach) => approach.PermissiveLeft &&
@@ -68,14 +73,14 @@ public static partial class SignalAnalysis
     {
         var description = DirectionName(approach.Direction);
         var exchangeShared = allowExchangeOnlyPlans && groups.Contains(All);
-        if (!exchangeShared && !ExclusiveCombinedLeft(approach, includeSeparateRight: true) && (approach.Lanes.Count(l => l.Turns == SignalTurn.Left) != 1 || groups.Contains(All) ||
+        if (!exchangeShared && !PermissiveOnLeftThrough(approach) && !ExclusiveCombinedLeft(approach, includeSeparateRight: true) && (approach.Lanes.Count(l => l.Turns == SignalTurn.Left) != 1 || groups.Contains(All) ||
             !groups.Any(g => g.HasFlag(SignalTurn.Through))))
-            throw new InvalidDataException($"{description} 비보호 좌회전은 좌회전 전용차로 한 개와 직진 차로가 필요합니다.");
+            throw new InvalidDataException($"{description} 비보호 좌회전은 좌회전 전용차로 한 개와 직진 차로, 또는 좌·직 공용차로와 직진 가능한 차로를 지정하세요.");
         var other = input.Approaches.FirstOrDefault(a => a.Direction == Opposite(approach.Direction));
-        bool OpposingThrough(SignalLane lane) => lane.Turns is SignalTurn.Through or ThroughRight;
+        bool OpposingThrough(SignalLane lane) => lane.Turns is SignalTurn.Through or ThroughRight or All;
         if (other is null || !other.Lanes.Any(OpposingThrough) ||
             other.Lanes.Any(l => l.Turns.HasFlag(SignalTurn.Through) && !OpposingThrough(l)))
-            throw new InvalidDataException($"{description} 비보호 좌회전에는 대향 접근로의 직진 전용차로 또는 직·우 공용차로와 교통량을 입력하세요.");
+            throw new InvalidDataException($"{description} 비보호 좌회전에는 대향 접근로의 직진 가능한 차로와 직진 교통량을 입력하세요.");
 
         if (approach.CombinedLeft)
         {
@@ -103,8 +108,9 @@ public static partial class SignalAnalysis
             return own.HasFlag(SignalTurn.Left) == own.HasFlag(SignalTurn.Through) &&
                 own.HasFlag(SignalTurn.Left) == opposing.HasFlag(SignalTurn.Through);
         }
-        if (input.Stages.Any(stage => !SharesGreen(stage)))
-            throw new InvalidDataException($"{description} 비보호 좌회전과 양방향 직진에 같은 녹색 구간을 지정하세요.");
+        for (var i = 0; i < input.Stages.Count; i++)
+            if (!SharesGreen(input.Stages[i]))
+                throw new InvalidDataException($"{description} 비보호 좌회전과 양방향 직진에 같은 녹색 구간을 지정하세요. {i + 1}현시를 확인하세요.");
     }
 
     private static (int[] Protected, int[] Permissive) CombinedStages(SignalInput input, SignalApproach approach)
@@ -237,7 +243,7 @@ public static partial class SignalAnalysis
     private static (int Count, double Saturation, double Queue) OpposingThroughDischarge(SignalInput input,
         SignalApproach opposing, double demand, bool compareKhcsBeta)
     {
-        var dedicated = opposing.Lanes.Where(lane => lane.Turns == SignalTurn.Through).ToArray();
+        var dedicated = opposing.Lanes.Where(lane => lane.Turns is SignalTurn.Through or All).ToArray();
         var shared = opposing.Lanes.SingleOrDefault(lane => lane.Turns == ThroughRight);
         var count = dedicated.Length;
         if (compareKhcsBeta)
@@ -247,8 +253,10 @@ public static partial class SignalAnalysis
             return (count, 2200 * count, 0);
         }
 
+        if (dedicated.Any(lane => lane.Turns == All && lane.Queue > 0 && !lane.ThroughQueue.HasValue))
+            throw new InvalidDataException($"{DirectionName(opposing.Direction)} 좌·직 공용차로의 관측 직진 초기대기를 입력하세요.");
         var saturation = dedicated.Sum(lane => BaseSaturation(lane.Width, opposing.Grade));
-        var queue = dedicated.Sum(lane => lane.Queue);
+        var queue = dedicated.Sum(lane => lane.Turns == All ? lane.ThroughQueue.GetValueOrDefault() : lane.Queue);
         if (shared is null) return (count, saturation, queue);
         var nominal = BaseSaturation(shared.Width, opposing.Grade);
         var right = opposing.Right.Equivalent(opposing.Phf);
@@ -417,7 +425,7 @@ public static partial class SignalAnalysis
 
     private static SignalApproachResult EvaluateBetaLeftAndThrough(SignalInput input, SignalApproach approach,
         SignalLaneGroup? right = null, bool withSharedRight = false, bool timingDisplay = false,
-        double reclassifiedThroughSaturation = 0)
+        double reclassifiedThroughSaturation = 0, bool blockUnservedLeft = false)
     {
         var cycle = input.Cycle;
         var left = approach.Left.Equivalent(approach.Phf);
@@ -555,7 +563,8 @@ public static partial class SignalAnalysis
                 var separateGroup = EvaluateBetaPermissiveSeparateRight(input, separate, timingDisplay, reclassifiedRight: reclassifiedRight);
                 if (approach.UnassignedInitialQueue is double unassigned)
                 {
-                    var baseline = EvaluateBetaLeftAndThrough(input, straightAndLeft with { UnassignedInitialQueue = null }, separateGroup);
+                    var baseline = EvaluateBetaLeftAndThrough(input, straightAndLeft with { UnassignedInitialQueue = null }, separateGroup,
+                        blockUnservedLeft: blockUnservedLeft);
                     var leftAndThrough = baseline.Groups.Where(group => group.Turns != SignalTurn.Right).ToArray();
                     var connected = baseline.LaneAllocation?.Any(lane => lane.Left > 0 && lane.Through > 0) == true;
                     var maximumSaturation = connected ? GroupSaturation(leftAndThrough.Sum(group => group.Demand),
@@ -569,7 +578,7 @@ public static partial class SignalAnalysis
                 // The original straight/right marking still contributes to the
                 // progression denominator after its through capacity becomes zero.
                 return EvaluateBetaLeftAndThrough(input, straightAndLeft, separateGroup,
-                    reclassifiedThroughSaturation: rightSaturation / 1.2);
+                    reclassifiedThroughSaturation: rightSaturation / 1.2, blockUnservedLeft: blockUnservedLeft);
             }
             var otherCapacity = (throughSaturation - rightSaturation) * throughGreen / cycle;
             var otherThrough = mixedAllocation.Take(rightIndex).Sum(lane => lane.Through);
@@ -730,6 +739,10 @@ public static partial class SignalAnalysis
             }
             else if (turn == SignalTurn.Right && greenConnected)
                 adjusted *= x < 1 ? throughProgression : 1 - (1 - throughProgression) * x;
+            // An opposing queue that consumes the whole green leaves no service for
+            // permissive left traffic, even if the straight/right lane group still has capacity.
+            if (blockUnservedLeft && turn == SignalTurn.Left && demand > 0 && movementCapacity == 0)
+                return (double.PositiveInfinity, 0, double.PositiveInfinity);
             if (demand == 0 || !shared && movementCapacity == 0) return (0, 0, adjusted);
             bool UsesGroup(SignalLaneDemand lane) => separatesDirections
                 ? (turn == SignalTurn.Left ? lane.Left > 0 : lane.Through > 0)

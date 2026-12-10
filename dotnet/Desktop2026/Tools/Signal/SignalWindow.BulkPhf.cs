@@ -1,0 +1,89 @@
+using System.Globalization;
+
+namespace Khcm.Desktop;
+
+internal sealed partial class SignalWindow
+{
+    private Action? refreshCardinalBulkPhf, refreshFiveBulkPhf;
+    private (DataGridViewCell[] Cells, object?[] Before, string Applied)? bulkPhfUndo;
+
+    private Control BuildBulkPhf(Func<DataGridViewCell[]> activeCells, bool five = false)
+    {
+        var field = new TextBox { AccessibleName = "PHF 일괄 적용", PlaceholderText = "접근로별" };
+        var apply = new RoundedButton { Text = "모든 접근로에 적용", AutoSize = true };
+        var undo = new RoundedButton { Text = "일괄 적용 취소", AutoSize = true };
+        var flow = FieldFlow();
+        flow.Controls.Add(new ReferenceField("PHF 일괄 적용", field, 0) { Width = DesktopTheme.Px(flow, 150) });
+        apply.Margin = undo.Margin = new Padding(0, 23, 8, 0);
+        flow.Controls.AddRange([apply, undo]);
+        var previous = Array.Empty<(DataGridViewCell Cell, string Value)>();
+
+        bool CanUndo(DataGridViewCell[] cells) => bulkPhfUndo is { } edit && edit.Cells.SequenceEqual(cells) &&
+            cells.All(cell => Equals(cell.Value, edit.Applied));
+
+        void Refresh()
+        {
+            var cells = activeCells();
+            var snapshot = cells.Select(cell => (Cell: cell, Value: cell.Value?.ToString() ?? "")).ToArray();
+            apply.Enabled = cells.Length > 0;
+            undo.Enabled = CanUndo(cells);
+            if (!undo.Enabled && bulkPhfUndo is { } edit && edit.Cells.SequenceEqual(cells))
+                bulkPhfUndo = null;
+            if (snapshot.SequenceEqual(previous)) return;
+            previous = snapshot;
+            field.Text = snapshot.Length > 0 && TryPhf(snapshot[0].Value, out var first) &&
+                snapshot.All(item => TryPhf(item.Value, out var next) && next == first) ? F(first) : "";
+            field.AccessibleDescription = field.Text.Length == 0 ? "접근로별" : "";
+        }
+
+        void Assign(DataGridViewCell[] cells, object?[] values)
+        {
+            loading = true;
+            try
+            {
+                for (var i = 0; i < cells.Length; i++) cells[i].Value = values[i];
+            }
+            finally { loading = false; }
+            Changed();
+            Refresh();
+        }
+
+        apply.Click += (_, _) =>
+        {
+            if (!TryPhf(field.Text, out var value))
+            {
+                SetStatus("PHF 일괄 적용 값은 0.01~1로 입력하세요.");
+                field.Focus();
+                return;
+            }
+            var cells = activeCells();
+            var format = F(value);
+            if (cells.Length == 0 || cells.All(cell => TryPhf(cell.Value?.ToString(), out var current) && current == value))
+                return;
+            bulkPhfUndo = (cells, cells.Select(cell => cell.Value).ToArray(), format);
+            Assign(cells, Enumerable.Repeat<object?>(format, cells.Length).ToArray());
+            SetStatus($"모든 접근로에 PHF {format}을 적용했습니다.");
+        };
+        undo.Click += (_, _) =>
+        {
+            var cells = activeCells();
+            if (!CanUndo(cells) || bulkPhfUndo is not { } edit) return;
+            bulkPhfUndo = null;
+            Assign(cells, edit.Before);
+            SetStatus("PHF 일괄 적용을 취소했습니다.");
+        };
+        field.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            apply.PerformClick();
+        };
+
+        if (five) refreshFiveBulkPhf = Refresh;
+        else refreshCardinalBulkPhf = Refresh;
+        return flow;
+    }
+
+    private static bool TryPhf(string? text, out double value) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value) && value is >= .01 and <= 1;
+}

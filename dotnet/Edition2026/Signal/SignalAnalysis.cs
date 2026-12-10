@@ -365,9 +365,9 @@ public static partial class SignalAnalysis
                 lane.Turns is SignalTurn.Left or SignalTurn.Through ||
                 lane.Turns == SignalTurn.UTurn && !approach.DedicatedUTurnSignal ||
                 (lane.Turns is SignalTurn.Right or ThroughRight) && SupportsRightLane(approach));
-            if (!SharedPureLeft(approach) && !MixedPureLeft(approach) && !PermissiveWithSeparateRight(approach) &&
+            if (!PermissiveOnLeftThrough(approach) && !SharedPureLeft(approach) && !MixedPureLeft(approach) && !PermissiveWithSeparateRight(approach) &&
                 !PermissiveWithSharedRight(approach) && !exclusiveLeft ||
-                opposing.Lanes.Any(lane => lane.Turns != SignalTurn.Through &&
+                opposing.Lanes.Any(lane => lane.Turns is not (SignalTurn.Through or All) &&
                     !(lane.Turns == ThroughRight && SupportsRightLane(opposing))) ||
                 input.Stages.Count(stage => stage.For(approach.Direction).HasFlag(SignalTurn.Left)) != 1)
                 throw new InvalidDataException("KHCS 베타 비교의 비보호 좌회전은 한 녹색 구간의 전용차로 또는 좌·직 공용차로만으로 구성된 접근로를 지원합니다.");
@@ -1295,6 +1295,15 @@ public static partial class SignalAnalysis
             if (!compareCardinalBeta && geometry is null && AdjacentUTurnAndThrough(approach))
             {
                 approaches.Add(EvaluateManualAdjacentUTurnAndThrough(input, approach));
+                continue;
+            }
+            // Table 8-12 and Eq. 8-18 supply the permissive left movement. Reuse the
+            // shared-lane allocation and delay path when the marked left/through lane shares straight demand.
+            if (geometry is null && PermissiveOnLeftThrough(approach))
+            {
+                approaches.Add(EvaluateBetaLeftAndThrough(input, approach,
+                    withSharedRight: approach.Lanes[^1].Turns == ThroughRight, timingDisplay: timingDisplay,
+                    blockUnservedLeft: !compareKhcsBeta));
                 continue;
             }
             if (compareKhcsBeta && (SharedPureLeft(approach) || MixedPureLeft(approach) ||

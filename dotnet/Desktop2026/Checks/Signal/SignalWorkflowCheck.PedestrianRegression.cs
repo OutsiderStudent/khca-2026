@@ -135,6 +135,7 @@ internal static partial class SignalWorkflowCheck
                 }
                 await CheckUTurnColumns(signal, workspace, uTurnFolder, Require);
                 await CheckRightTurnOperations(signal, workspace, Subfolder(output, "signal-operation"), Require);
+                await CheckSharedPermissiveAndPhf(signal, workspace, Subfolder(output, "shared-permissive-phf"), Require);
                 Environment.Exit(0);
             }
             catch (Exception error)

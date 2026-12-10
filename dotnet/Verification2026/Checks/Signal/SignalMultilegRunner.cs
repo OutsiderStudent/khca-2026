@@ -528,6 +528,7 @@ internal static partial class VerificationRunner
         SignalDrawingChecks.Verify();
         SignalDedicatedRightParityChecks.Verify(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Cardinal"));
         SignalPermissiveLeftBetaChecks.Verify(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Cardinal"));
+        SignalSharedPermissiveChecks.Verify();
         SignalArrivalParityChecks.Verify(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Cardinal"));
         foreach (var (fixture, delay, demand) in new[] { ("embedded", 45.564612717827977, 2686d), ("beta-saved", 45.064545467171136, 2539d) })
         {

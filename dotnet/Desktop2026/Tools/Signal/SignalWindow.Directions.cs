@@ -158,6 +158,7 @@ internal sealed partial class SignalWindow
         Bind(conditions, "녹색신호 도착률", d => traffic[11, (int)d], lanePage: false);
         Bind(conditions, "상류 포화도", d => traffic[10, (int)d], lanePage: false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
+        trafficEditor.Controls.Add(BuildBulkPhf(() => Geometry().Keys.Select(direction => traffic[6, (int)direction]).ToArray()));
         trafficEditor.Controls.Add(WrappedNote("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
             "우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
@@ -474,6 +475,7 @@ internal sealed partial class SignalWindow
         }
         finally { syncingDirections = false; }
         RefreshBoundFields(direction, lanePage: false);
+        refreshCardinalBulkPhf?.Invoke();
     }
 
 
