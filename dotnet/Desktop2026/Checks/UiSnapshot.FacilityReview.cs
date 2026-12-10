@@ -206,6 +206,8 @@ internal static partial class UiSnapshot
                                 throw new FacilityReviewFailure("출입문 개폐시간의 세부 조건 펼침 또는 포커스 복원 실패");
                             log.AppendLine($"PASS {key}/{mode}/{variant} · 오류 확인 후 세부 조건 펼침 및 입력 포커스");
                         }
+                        if (key == "pedestrian" && (hint is null || !Member<(Label Caption, TextBox Box)>(active, "people").Box.ContainsFocus))
+                            throw new FacilityReviewFailure("보행량 오류 확인 후 안내 또는 입력칸 포커스 누락");
                         if (hint is not null)
                             Photo("error-inline", $"오류 확인 후 입력 위치 · {hint.Text}");
                         else
