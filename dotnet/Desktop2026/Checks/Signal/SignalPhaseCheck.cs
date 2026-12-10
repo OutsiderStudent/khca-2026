@@ -2298,7 +2298,8 @@ internal static class SignalPhaseCheck
             check(speed.Parent == basicLayout && basicLayout.GetRow(speed) == basicLayout.GetRow(survey) &&
                 basicLayout.GetColumn(speed) == basicLayout.GetColumn(survey) + basicLayout.GetColumnSpan(survey),
                 "보행속도 선택기가 조사시간과 같은 줄 오른쪽에 표시");
-            var pedestrianSwitch = Descendants(signal).OfType<ToggleSwitch>().First();
+            var pedestrianSwitch = Descendants(signal).OfType<ToggleSwitch>()
+                .Single(toggle => Equals(toggle.Tag, "보행녹색 시작·지속시간 (우회전·유턴)"));
             var guide = (TableLayoutPanel)pedestrianSwitch.Parent!;
             var explanation = (Label)guide.GetControlFromPosition(1, 0)!;
             pedestrianSwitch.Checked = true;
