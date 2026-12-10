@@ -163,3 +163,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 [pdf]: ../dotnet/Desktop2026/Shared/Sheets/PdfSheetWriter.cs
 [rounded]: ../dotnet/Desktop2026/Shared/RoundedChrome.cs
 [tab-header]: ../dotnet/Desktop2026/Shared/TabHeader.cs
+
+### 로컬 KHCS 파일 열기 안내 집계
+
+Windows에서 `KHCA-2026.exe --ui-snapshot <로컬출력폴더> local-import-review <KHCS파일폴더>`로 안내창을 집계합니다. 파일명이나 안내 내용, 화면은 저장하지 않고 정렬 순번·도구·열기 성공·안내 유형별 개수만 TSV에 작성합니다. KHCS 원본이 없는 CI에서는 실행하지 않습니다.
