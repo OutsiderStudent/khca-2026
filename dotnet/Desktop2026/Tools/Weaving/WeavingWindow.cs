@@ -36,6 +36,11 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView trials = AnalysisResultTable.StackedGrid(hoverOnly: true), detail = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly Label notice = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(5) };
+    private readonly Label comparison = new()
+    {
+        AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(7), Visible = false,
+        AccessibleName = "KHCS 베타 비교",
+    };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly WeavingSketch sketch;
@@ -165,6 +170,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         content.Controls.Add(notice);
         content.Controls.Add(trials);
         content.Controls.Add(detail);
+        content.Controls.Add(comparison);
         return content;
     }
 
@@ -302,7 +308,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             detail.Rows.Clear();
         }
         result = null;
-        export.Enabled = trials.Visible = detail.Visible = notice.Visible = false;
+        export.Enabled = trials.Visible = detail.Visible = notice.Visible = comparison.Visible = false;
     }
 
     private void ClearCards()
@@ -336,6 +342,13 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             notes.Add("관측속도 미입력 · 표 4-7의 환산 교통량 기준으로 판정했습니다.");
         notice.Text = string.Join(Environment.NewLine, notes);
         notice.Visible = notes.Count > 0;
+        comparison.Visible = false;
+        if (calculated.Input.IsDesign && !calculated.MainlineBetaOnly && calculated.BetaDesign is { } reference)
+        {
+            var length = LengthOrUnmet(reference.MinimumLength);
+            comparison.Text = $"비교 · KHCS 베타 선정 길이 {(reference.MinimumLength.HasValue ? $"{length} m" : length)}";
+            comparison.Visible = true;
+        }
         tabs.SelectedIndex = 1;
         if (calculated.Input.IsDesign && !calculated.MainlineBetaOnly) Fit(trials);
         else trials.Visible = false;
@@ -353,7 +366,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (value.Input.IsDesign)
         {
             if (!value.MainlineBetaOnly) yield return ("편람 기준 권장 길이", LengthOrUnmet(value.RecommendedLength), "m");
-            if (value.BetaDesign is { } beta)
+            else if (value.BetaDesign is { } beta)
                 yield return ("KHCS 베타 선정 길이", LengthOrUnmet(beta.MinimumLength), "m");
         }
         else if (value.Selected.Speed is not null)
