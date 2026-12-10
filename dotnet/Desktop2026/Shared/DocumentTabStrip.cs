@@ -187,6 +187,15 @@ internal sealed class DocumentTabStrip : Control
         Invalidate();
     }
 
+    private Rectangle LabelBounds(int index)
+    {
+        var rect = bounds[index];
+        var inset = DesktopTheme.Px(this, tabs[index].Tool is null ? 10 : 28);
+        return new Rectangle(rect.X + inset, rect.Y, Math.Max(1, closes[index].X - rect.X - inset - 2), rect.Height);
+    }
+
+    internal string[] SnapshotLabels() => tabs.Select((tab, index) => ShortLabel(tab, LabelBounds(index).Width)).ToArray();
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -213,8 +222,7 @@ internal sealed class DocumentTabStrip : Control
         {
             var tab = tabs[i];
             var rect = bounds[i];
-            var insetForIcon = DesktopTheme.Px(this, tab.Tool is null ? 10 : 28);
-            var text = new Rectangle(rect.X + insetForIcon, rect.Y, Math.Max(1, closes[i].X - rect.X - insetForIcon - 2), rect.Height);
+            var text = LabelBounds(i);
             var overPill = moving.Contains(text.Left + text.Width / 2, text.Top + text.Height / 2);
             var ink = overPill ? (DesktopTheme.CustomColors ? Color.White : SystemColors.HighlightText) :
                 DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText;
