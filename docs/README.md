@@ -17,3 +17,5 @@
 | [기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md) | 11개 도구의 KHCS 1.1 내장 예제 대조와 실무 배포 준비 |
 | [KHCS 대조 결정 목록](DECISIONS-PENDING.md) | 편람 해석과 유지·수정 범위 검토 항목 |
 | [지난 기록](archive/) | 과거 상태, 계획, 검증 결과, 브랜치 복원 기록 |
+
+- [분석지 대조 실행 방법](OVERNIGHT-REPORT-AUDIT.md) — 로컬 Excel·PDF 대조와 자체 형식 왕복 검사

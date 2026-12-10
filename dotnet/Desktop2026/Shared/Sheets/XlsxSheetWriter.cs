@@ -22,7 +22,7 @@ internal static class XlsxSheetWriter
         {
             var contentTypes = ContentTypes;
             Entry(zip, "_rels/.rels", RootRelations);
-            var workbook = sheet.SignalReport ? Workbook.Replace("분석지", "분석결과") : Workbook;
+            var workbook = sheet.SignalReport || sheet.KhcsExcelPrint ? Workbook.Replace("분석지", "분석결과") : Workbook;
             var relations = WorkbookRelations;
             if (sheet.WideSignalReport)
             {
@@ -217,6 +217,7 @@ internal static class XlsxSheetWriter
         xml.Append($"""<dimension ref="A1:{Reference(Math.Max(1, grid.Row - 1), last)}"/>""");
         xml.Append("""<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>""");
         xml.Append(sheet.SignalReport || sheet.Worksheet is not null ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
+            : sheet.KhcsExcelPrint ? """<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>"""
             : """<sheetFormatPr defaultRowHeight="16.5"/>""");
         if (sheet.SignalReport || sheet.Worksheet is not null || sheet.FitNotes)
         {
@@ -264,8 +265,14 @@ internal static class XlsxSheetWriter
             foreach (var merge in grid.Merges) xml.Append($"""<mergeCell ref="{merge}"/>""");
             xml.Append("</mergeCells>");
         }
-        if (!sheet.SignalReport && sheet.Worksheet is null) xml.Append("""<printOptions horizontalCentered="1"/>""");
-        if (sheet.Worksheet is not null)
+        if (sheet.KhcsExcelPrint)
+        {
+            // Print defaults observed across the 43 KHCS 1.1 reference workbooks.
+            xml.Append("""<printOptions horizontalCentered="0" verticalCentered="0" headings="0" gridLines="0"/>""");
+            xml.Append("""<pageMargins left="0.75" right="0.75" top="0.75" bottom="0.5" header="0.5" footer="0.75"/>""");
+            xml.Append("""<pageSetup paperSize="9" orientation="landscape" fitToHeight="0" pageOrder="downThenOver" blackAndWhite="0" draft="0" errors="displayed"/>""");
+        }
+        else if (sheet.Worksheet is not null)
         {
             xml.Append("""<pageMargins left="0.75" right="0.75" top="0.75" bottom="0.5" header="0.5" footer="0.75"/>""");
             xml.Append("""<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0" pageOrder="downThenOver"/>""");
@@ -283,13 +290,14 @@ internal static class XlsxSheetWriter
         }
         else
         {
+            if (!sheet.SignalReport) xml.Append("""<printOptions horizontalCentered="1"/>""");
             xml.Append(sheet.SignalReport ? """<pageMargins left="0.75" right="0.75" top="0.75" bottom="0.5" header="0.5" footer="0.75"/>"""
                 : """<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
             var orientation = sheet.GroupNumbers && !sheet.FacilityLandscape ? "portrait" : "landscape";
             var order = sheet.SignalReport ? " pageOrder=\"downThenOver\"" : "";
             xml.Append($"""<pageSetup paperSize="9" orientation="{orientation}" fitToWidth="1" fitToHeight="0"{order}/>""");
         }
-        if (!sheet.SignalReport && sheet.Worksheet is null)
+        if (!sheet.SignalReport && sheet.Worksheet is null && !sheet.KhcsExcelPrint)
             xml.Append($"""<headerFooter><oddFooter>&amp;L&amp;8{Escape(sheet.Title)} · {Escape(Program.ProductName)}&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
         xml.Append("</worksheet>");
         return xml.ToString();

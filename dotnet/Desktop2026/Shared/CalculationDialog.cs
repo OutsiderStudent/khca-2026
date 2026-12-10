@@ -3,11 +3,8 @@ namespace Khcm.Desktop;
 // How a result number was obtained (user request 2026-11-30: 결과 숫자를 누르면 계산 과정): the steps from the
 // inputs to the number, each with its quantity, the handbook formula or table, the values put in and the result.
 // The step of the number that was clicked is highlighted. A step may open the steps of one of its terms.
-internal sealed class CalculationDialog : ThemedDialog
+internal sealed partial class CalculationDialog : ThemedDialog
 {
-    internal sealed record Step(string Quantity, string Basis, string Substitution, string Result, Func<CalculationDialog.Explanation>? Detail = null);
-    internal sealed record Explanation(string Title, string Subtitle, IReadOnlyList<Step> Steps, int Highlight = -1, string? Note = null, bool Facility = false);
-
     private readonly PresentationGrid grid = new()
     {
         Dock = DockStyle.Top, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,

@@ -52,7 +52,7 @@ internal sealed class FacilityReport(string title, string name)
             ], 1),
         ]);
         if (!string.IsNullOrWhiteSpace(notice)) content.Add(new SheetNote(notice));
-        return new AnalysisSheet(title, name, content) { FitNotes = true, GroupNumbers = true, FacilityLandscape = landscape };
+        return new AnalysisSheet(title, name, content) { FitNotes = true, GroupNumbers = true, FacilityLandscape = landscape, KhcsExcelPrint = true };
     }
 
     internal void Measures(string title, params (string Label, double? Value, string Unit, string Format, ResultMeasure? Measure)[] rows)

@@ -5,9 +5,8 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal static class Program
+internal static partial class Program
 {
-    internal const string ProductName = "KHCA 2026";
     internal const string ConvertKhcsCommand = "KHCS 파일로 변환하기";
     internal const string OpenProjectFilter = ProductName + " 및 KHCS 분석 파일|*.khcm26;*.khcs";
     internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khcm26";

@@ -73,7 +73,7 @@ internal static class FacilityAnalysisSheets
             new SheetHeading("밀도 및 설계 길이", 0),
             new SheetTable(outcome, 1),
             CalculationSteps(HighwayReports.Explain(value)),
-        ]) { GroupNumbers = true };
+        ]) { GroupNumbers = true, KhcsExcelPrint = true };
 
         static SheetCell[] Flow(string label, ConnectorFlow flow) =>
             [label, new(flow.Hourly, Format: "0"), new(flow.Peak, Format: "0"), new(flow.HeavyVehicleFactor, Format: "0.000")];
@@ -112,7 +112,7 @@ internal static class FacilityAnalysisSheets
             blocks.Add(new SheetTable([["권장 길이", new(recommended), "m"]], 0));
         blocks.Insert(0, new SheetResult($"결과 요약 · 밀도 {FacilityReport.Measure(value.Selected.Density, 1, ResultMeasure.LowerInclusive)} 승용차/km/차로 · 서비스수준 {value.Selected.Los}"));
         blocks.AddRange(value.Warnings.Select(warning => new SheetNote(warning)));
-        return new("엇갈림구간 분석지", value.Input.Name, blocks) { GroupNumbers = true };
+        return new("엇갈림구간 분석지", value.Input.Name, blocks) { GroupNumbers = true, KhcsExcelPrint = true };
     }
 
     private static SheetTable CalculationSteps(CalculationDialog.Explanation explanation) => new(
