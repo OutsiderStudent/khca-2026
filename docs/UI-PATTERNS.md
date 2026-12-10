@@ -163,3 +163,14 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 [pdf]: ../dotnet/Desktop2026/Shared/Sheets/PdfSheetWriter.cs
 [rounded]: ../dotnet/Desktop2026/Shared/RoundedChrome.cs
 [tab-header]: ../dotnet/Desktop2026/Shared/TabHeader.cs
+
+## 모션
+
+| 적용 위치 | 효과 | 시간 | 모션 줄이기 |
+| --- | --- | --- | --- |
+| 공용 입력 토글 | 노브 슬라이드, 이즈 아웃 | 120ms | 즉시 이동 |
+| 공용 탭 선택 | 활성 알약 슬라이드, 이즈 인 아웃 | 120ms | 즉시 이동 |
+
+공용 토큰은 `Shared/MotionClock.cs`의 120·200·320ms입니다. Windows 애니메이션 효과 또는 도움말 메뉴의 모션 줄이기가 전환을 제어합니다. 숫자는 계산 결과를 그대로 표시합니다. 상호작용을 기다리게 하는 타이머는 쓰지 않습니다.
+
+시작 화면·드롭다운·대화상자 진입, 결과와 오류 강조, 도구별 도면 전환 및 모션 프레임/GIF 전수 비교는 남았습니다.
