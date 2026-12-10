@@ -39,6 +39,13 @@ internal static class SignalSharedPermissiveChecks
                         $"{layout} {Path.GetExtension(file)} 왕복");
                 }
             }
+            var blocked = Input("opposite-through");
+            blocked = blocked with { Approaches = blocked.Approaches.Select(a =>
+                a.Direction == SignalDirection.Southbound ? a with { Through = new(1350) } : a).ToArray() };
+            var northBlocked = SignalAnalysis.Calculate(blocked).Approaches.Single(a => a.Direction == SignalDirection.Northbound);
+            Require(northBlocked.PermissiveLeft is { EffectiveGreen: 0, Capacity: 0 } &&
+                northBlocked.Groups.Single(g => g.Turns == SignalTurn.Left) is { Los: "FF", Delay: double.PositiveInfinity },
+                "대향 대기행렬이 녹색 내 해소되지 않으면 좌회전 처리 불가");
             Console.WriteLine("신호 좌·직 공용 비보호 · 2·3차로 및 대향 직진 전용 · 두 형식·원형녹색 왕복");
         }
         finally { folder.Delete(recursive: true); }

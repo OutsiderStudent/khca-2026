@@ -425,7 +425,7 @@ public static partial class SignalAnalysis
 
     private static SignalApproachResult EvaluateBetaLeftAndThrough(SignalInput input, SignalApproach approach,
         SignalLaneGroup? right = null, bool withSharedRight = false, bool timingDisplay = false,
-        double reclassifiedThroughSaturation = 0)
+        double reclassifiedThroughSaturation = 0, bool blockUnservedLeft = false)
     {
         var cycle = input.Cycle;
         var left = approach.Left.Equivalent(approach.Phf);
@@ -563,7 +563,8 @@ public static partial class SignalAnalysis
                 var separateGroup = EvaluateBetaPermissiveSeparateRight(input, separate, timingDisplay, reclassifiedRight: reclassifiedRight);
                 if (approach.UnassignedInitialQueue is double unassigned)
                 {
-                    var baseline = EvaluateBetaLeftAndThrough(input, straightAndLeft with { UnassignedInitialQueue = null }, separateGroup);
+                    var baseline = EvaluateBetaLeftAndThrough(input, straightAndLeft with { UnassignedInitialQueue = null }, separateGroup,
+                        blockUnservedLeft: blockUnservedLeft);
                     var leftAndThrough = baseline.Groups.Where(group => group.Turns != SignalTurn.Right).ToArray();
                     var connected = baseline.LaneAllocation?.Any(lane => lane.Left > 0 && lane.Through > 0) == true;
                     var maximumSaturation = connected ? GroupSaturation(leftAndThrough.Sum(group => group.Demand),
@@ -577,7 +578,7 @@ public static partial class SignalAnalysis
                 // The original straight/right marking still contributes to the
                 // progression denominator after its through capacity becomes zero.
                 return EvaluateBetaLeftAndThrough(input, straightAndLeft, separateGroup,
-                    reclassifiedThroughSaturation: rightSaturation / 1.2);
+                    reclassifiedThroughSaturation: rightSaturation / 1.2, blockUnservedLeft: blockUnservedLeft);
             }
             var otherCapacity = (throughSaturation - rightSaturation) * throughGreen / cycle;
             var otherThrough = mixedAllocation.Take(rightIndex).Sum(lane => lane.Through);
@@ -738,6 +739,10 @@ public static partial class SignalAnalysis
             }
             else if (turn == SignalTurn.Right && greenConnected)
                 adjusted *= x < 1 ? throughProgression : 1 - (1 - throughProgression) * x;
+            // An opposing queue that consumes the whole green leaves no service for
+            // permissive left traffic, even if the straight/right lane group still has capacity.
+            if (blockUnservedLeft && turn == SignalTurn.Left && demand > 0 && movementCapacity == 0)
+                return (double.PositiveInfinity, 0, double.PositiveInfinity);
             if (demand == 0 || !shared && movementCapacity == 0) return (0, 0, adjusted);
             bool UsesGroup(SignalLaneDemand lane) => separatesDirections
                 ? (turn == SignalTurn.Left ? lane.Left > 0 : lane.Through > 0)

@@ -88,8 +88,7 @@ internal static partial class SignalWorkflowCheck
 
                 tabs.SelectedTab = traffic;
                 await Task.Delay(150);
-                var bulk = DesktopTheme.Descendants(traffic).OfType<TextBox>()
-                    .Single(box => box.Visible && box.AccessibleName == "PHF 일괄 적용");
+                var bulk = BulkField();
                 require(bulk.Text == "0.87", "모든 접근로의 공통 PHF 표시");
                 Capture(workspace.Bounds, Path.Combine(gallery, "03-phf-before.png"));
                 bulk.Text = "0.91";
@@ -111,6 +110,20 @@ internal static partial class SignalWorkflowCheck
                 await Task.Delay(120);
                 require(Read().Approaches.All(a => a.Phf == .92), "PHF 접근로별 값 재열기");
             }
+            foreach (var legs in new[] { 5, 6 })
+            {
+                var topology = SignalFiveLegGeometry.NewSingleApproachPlan(legs);
+                Call(signal, "LoadInput", topology, null);
+                tabs.SelectedTab = traffic;
+                await Task.Delay(150);
+                var bulk = BulkField();
+                bulk.Text = "0.89";
+                await Press(bulk, "{ENTER}");
+                require(Read().Approaches.All(a => a.Phf == .89), $"{legs}지 PHF 모든 진입 접근로 적용");
+                await Press(Button(traffic, "일괄 적용 취소"), " ");
+                require(Read().Approaches.Zip(topology.Approaches).All(pair => pair.First.Phf == pair.Second.Phf),
+                    $"{legs}지 PHF 일괄 적용 취소");
+            }
         }
         finally
         {
@@ -122,6 +135,8 @@ internal static partial class SignalWorkflowCheck
             control.Visible && control.AccessibleName == name);
         static Button Button(Control host, string name) => DesktopTheme.Descendants(host).OfType<Button>()
             .Single(button => button.Visible && button.Text == name);
+        TextBox BulkField() => DesktopTheme.Descendants(traffic).OfType<TextBox>()
+            .Single(box => box.Visible && box.AccessibleName == "PHF 일괄 적용");
         SignalInput Read() => (SignalInput)Call(signal, "ReadInput")!;
         async Task Press(Control control, string keys)
         {

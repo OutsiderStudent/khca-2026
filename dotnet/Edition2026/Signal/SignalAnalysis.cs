@@ -1302,7 +1302,8 @@ public static partial class SignalAnalysis
             if (geometry is null && PermissiveOnLeftThrough(approach))
             {
                 approaches.Add(EvaluateBetaLeftAndThrough(input, approach,
-                    withSharedRight: approach.Lanes[^1].Turns == ThroughRight, timingDisplay: timingDisplay));
+                    withSharedRight: approach.Lanes[^1].Turns == ThroughRight, timingDisplay: timingDisplay,
+                    blockUnservedLeft: !compareKhcsBeta));
                 continue;
             }
             if (compareKhcsBeta && (SharedPureLeft(approach) || MixedPureLeft(approach) ||
