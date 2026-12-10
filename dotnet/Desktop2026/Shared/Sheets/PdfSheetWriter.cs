@@ -113,7 +113,8 @@ internal sealed class SheetFonts : IDisposable
     {
         SignalReport = sheet.SignalReport;
         GroupNumbers = sheet.GroupNumbers;
-        var portrait = GroupNumbers && !sheet.FacilityLandscape;
+        var portrait = GroupNumbers && !sheet.FacilityLandscape && !sheet.KhcsExcelPrint;
+        ReferencePrint = sheet.KhcsExcelPrint;
         PageWidth = portrait ? SheetPages.PageHeight : SheetPages.PageWidth;
         PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
         CompactTables = sheet.CompactPdfTables;
@@ -137,13 +138,14 @@ internal sealed class SheetFonts : IDisposable
     internal float MinimumSize { get; }
     internal bool SignalReport { get; }
     internal bool GroupNumbers { get; }
+    internal bool ReferencePrint { get; }
     internal float PageWidth { get; }
     internal float PageHeight { get; }
     private bool CompactTables { get; }
     internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : 15;
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
     internal float Scale { get; }
-    internal float SideMargin => SignalReport ? 42.52f : SheetPages.Left;
+    internal float SideMargin => ReferencePrint ? 54 : SignalReport ? 42.52f : SheetPages.Left;
     internal float TableWidth { get; }
     internal float TableLeft => SideMargin + 14 * Scale;
     internal Font Title { get; }
@@ -200,9 +202,9 @@ internal static class SheetPages
                 : specifiedWidth > 0 ? width * (float)(sheet.ColumnWidth(c) / specifiedWidth)
                 : (c == 1 ? LabelUnits : DataUnits) * unit);
         var pages = new List<Page> { new([]) };
-        var top = fonts.SignalReport ? 36.85f : Top;
+        var top = fonts.ReferencePrint ? 54 : fonts.SignalReport ? 36.85f : Top;
         var y = top;
-        var limit = fonts.PageHeight - (fonts.SignalReport ? 57 : Bottom);
+        var limit = fonts.PageHeight - (fonts.ReferencePrint ? 36 : fonts.SignalReport ? 57 : Bottom);
 
         void NewPage() { pages.Add(new([])); y = top; }
         void Add(Item item) { pages[^1].Items.Add(item); y += item.Height; }
@@ -338,7 +340,7 @@ internal static class SheetPages
         var heights = Enumerable.Repeat(fonts.TableRowHeight, table.RowCount).ToArray();
         foreach (var cell in table.Placed.OrderBy(cell => cell.RowSpan))
         {
-            var text = cell.Cell.DisplayText(fonts.GroupNumbers);
+            var text = cell.Cell.BlankInExcel ? "" : cell.Cell.DisplayText(fonts.GroupNumbers);
             if (text.Length == 0) continue;
             var cellWidth = CellWidth(cell, columnX) - 4;
             var font = cell.Row < table.HeaderRows || cell.Cell.Header ? fonts.Bold : fonts.Body;
@@ -373,14 +375,14 @@ internal static class SheetPages
                 case TextKind.Band:
                     canvas.Rectangle(new RectangleF(X, fonts.SignalReport ? Y : Y + 2, Width, fonts.SignalReport ? Height : Height - 4),
                         fonts.SignalReport ? Color.FromArgb(120, 130, 140) : BandFill);
-                    canvas.Text(Text, fonts.Band, Color.White, new RectangleF(X + 6, Y, Width - 6, Height));
+                    canvas.Text(Text, fonts.Band, Color.White, new RectangleF(X + 6, Y, Width - 12, Height), fit: true);
                     break;
                 case TextKind.Section: canvas.Text(Text, fonts.Section, Ink, box); break;
                 case TextKind.Item: canvas.Text(Text, fonts.Body, Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
                 case TextKind.Note: canvas.Text(Text, fonts.Small, Muted, box, vertical: StringAlignment.Near); break;
                 case TextKind.Result:
                     canvas.Rectangle(box, fonts.SignalReport ? Color.FromArgb(234, 242, 251) : HeaderFill, Line, .6f);
-                    canvas.Text(Text, fonts.Result, Accent, box, StringAlignment.Center);
+                    canvas.Text(Text, fonts.Result, Accent, RectangleF.Inflate(box, -8, -3), StringAlignment.Center, fit: true);
                     break;
             }
         }
@@ -423,7 +425,7 @@ internal static class SheetPages
                 var box = new RectangleF(x, top, CellWidth(cell, ColumnX), height);
                 var isHeader = cell.Row < Table.HeaderRows || cell.Cell.Header;
                 canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport ? LabelFill : null, Line);
-                var text = cell.Cell.DisplayText(fonts.GroupNumbers);
+                var text = cell.Cell.BlankInExcel ? "" : cell.Cell.DisplayText(fonts.GroupNumbers);
                 if (text.Length > 0)
                     canvas.Text(text, isHeader ? fonts.Bold : fonts.Body, Ink, RectangleF.Inflate(box, -2, -1),
                         StringAlignment.Center, fit: KeepTogether(cell.Cell, fonts));

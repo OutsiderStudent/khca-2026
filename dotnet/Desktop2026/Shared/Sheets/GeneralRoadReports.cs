@@ -142,11 +142,11 @@ internal static class GeneralRoadReports
         report.Table("소구간 순행시간 및 접근지체", [
             new SheetCell[] { "소구간", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "접근지체 (초/대)" },
             .. input.Segments.Select((segment, index) => (IReadOnlyList<SheetCell>)[$"{segment.Start} → {segment.End}",
-                new(segment.Length, Format: "0"), new(segment.SpeedLimit), new(segment.RunningTime), new(value.AppliedSegmentDelays?[index])]),
+                new(segment.Length, Format: "0"), new(segment.SpeedLimit, Format: "#,0.##"), new(segment.RunningTime), new(value.AppliedSegmentDelays?[index])]),
         ]);
         report.Table("서비스수준 기준", [
             new SheetCell[] { "LOS", "최소 통행속도 (km/h)" },
-            .. value.Thresholds.Select(item => (IReadOnlyList<SheetCell>)[item.Los, new(item.Los == "F" ? null : item.MinimumSpeed)]),
+            .. value.Thresholds.Select(item => (IReadOnlyList<SheetCell>)[item.Los, item.Los == "F" ? new SheetCell("E 기준 미만") : new SheetCell(item.MinimumSpeed)]),
         ]);
         var speed = ResultNumber.PreserveBand(value.Speed, 1, value.SpeedBoundaries, ResultMeasure.HigherInclusive);
         var speedFormat = "0." + new string('0', speed.Digits);
@@ -154,6 +154,7 @@ internal static class GeneralRoadReports
         report.Section("평균 통행속도", ("총연장", value.Length, "m", "0"), ("순행시간", value.RunningTime, "초", "0.0"),
             (survey ? "추정 총지체" : "접근지체 합계", value.Delay, "초", "0.0"), ("사용 표본 수", value.SurveySampleCount, "대", "0"),
             ("평균 통행시간", value.TravelTime, "초", "0.0"), ("평균 통행속도", double.IsFinite(speed.Value) ? speed.Value : null, "km/h", speedFormat));
+        if (value.SurveySampleCount is null) report.Note("사용 표본 수: 해당 없음");
         if (speed.Digits > 1)
         {
             var index = value.Los[0] - 'A';
