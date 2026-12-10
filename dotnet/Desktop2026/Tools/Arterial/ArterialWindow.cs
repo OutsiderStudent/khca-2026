@@ -111,6 +111,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
         Add("저장", Save);
+        Add("다른 이름으로 저장", () => Save(saveAs: true));
         Add(Program.ConvertKhcsCommand, () =>
         {
             Program.ExportKhcs(this, path, file =>

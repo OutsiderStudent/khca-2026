@@ -102,6 +102,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         AddCommand("새 분석", () => LoadInput(new()));
         AddCommand("파일 열기", () => Open());
         AddCommand("저장", Save);
+        AddCommand("다른 이름으로 저장", () => Save(saveAs: true));
         AddCommand(Program.ConvertKhcsCommand, () =>
         {
             var input = ReadInput();

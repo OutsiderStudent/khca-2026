@@ -72,7 +72,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
     private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{h + 1:00}:00").ToArray());
     private readonly ComboBox walkingSpeed = Choose(WalkingSpeeds.Select(item => item.Label).ToArray());
-    private readonly CheckBox separateSurvey = new() { Text = "별도 기록", AutoSize = true };
+    private readonly ToggleSwitch separateSurvey = new() { Text = "별도 기록", AutoSize = true };
     private readonly TextBox surveyStart = new() { Width = 86, AccessibleName = "조사 시작시간", Enabled = false };
     private readonly TextBox surveyEnd = new() { Width = 86, AccessibleName = "조사 종료시간", Enabled = false };
     private readonly Label singlePointSurveyNote = new() { AutoSize = true, MaximumSize = new Size(650, 0), Padding = new Padding(6, 7, 6, 7) };

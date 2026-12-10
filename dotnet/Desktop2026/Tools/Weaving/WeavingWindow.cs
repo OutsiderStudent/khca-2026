@@ -17,7 +17,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ComboBox mainUp = Select("2", "3", "4", "5"), mainDown = Select("2", "3", "4", "5");
     private readonly ComboBox rampUp = Select("1", "2"), rampDown = Select("1", "2");
     private readonly ComboBox rampOneLanes = Select("1", "2"), rampTwoLanes = Select("1", "2");
-    private readonly CheckBox observed = new() { Text = "관측값 사용", AutoSize = true };
+    private readonly ToggleSwitch observed = new() { Text = "관측값 사용", AutoSize = true };
     private readonly CheckBox mainKhcsUse = new() { Text = "사용으로 기록", AutoSize = true };
     private readonly TextBox mainKhcsSpeed = new() { Width = 100 };
     private readonly CheckBox explicitPassenger = new() { Text = "직접 입력", AutoSize = true };

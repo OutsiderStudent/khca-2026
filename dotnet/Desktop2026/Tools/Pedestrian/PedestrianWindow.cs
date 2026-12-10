@@ -24,7 +24,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private readonly ComboBox peak = Choice("5분", "10분", "15분");
     private static readonly int[] PeakDurations = [5, 10, 15];
     private readonly ComboBox target = Choice("A", "B", "C", "D", "E");
-    private readonly CheckBox direct = new() { AutoSize = true };
+    private readonly ToggleSwitch direct = new() { AutoSize = true };
     private readonly TabControl mainTabs;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage obstacleTab = new("보행지장시설");
@@ -119,6 +119,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         Command("새 분석", () => LoadInput(new()));
         Command("파일 열기", () => Open());
         Command("저장", Save);
+        Command("다른 이름으로 저장", () => Save(saveAs: true));
         Command(Program.ConvertKhcsCommand, () =>
         {
             var input = ReadInput();

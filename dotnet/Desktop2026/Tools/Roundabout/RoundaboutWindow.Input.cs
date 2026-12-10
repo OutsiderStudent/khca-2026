@@ -90,7 +90,7 @@ internal sealed partial class RoundaboutWindow
         var from = new TextBox();
         var to = new TextBox();
         var width = new TextBox();
-        var island = new CheckBox { Text = "분리섬 있음", AutoSize = true };
+        var island = new ToggleSwitch { Text = "분리섬 있음", AutoSize = true };
         foreach (var (column, editor) in new (int, Control)[] { (0, roadName), (2, conflict), (3, pedestrian),
             (5, operation), (6, from), (7, to), (8, width), (9, island) })
             BindRoadEditor(column, editor);

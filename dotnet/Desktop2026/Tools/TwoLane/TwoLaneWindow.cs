@@ -182,7 +182,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (climb) terrain.SelectedIndex = 1;
         var equivalent = terrain.SelectedIndex == 1 ? TwoLaneGradeSegment.Equivalent(gradeSegments) : null;
         var composite = equivalent is not null;
-        khcsExport.Text = composite ? "KHCS 환산 조건 내보내기" : climb ? "KHCS 운영 입력 내보내기" : Program.ConvertKhcsCommand;
+        khcsExport.Text = Program.ConvertKhcsCommand;
+        khcsExport.ToolTipText = composite ? "KHCS 환산 조건 내보내기" : climb ? "KHCS 운영 입력 내보내기" : Program.ConvertKhcsCommand;
         khcsExport.ToolTipText = composite ? "합계 길이와 길이 가중평균 경사를 KHCS 파일로 저장합니다. 구간별 입력은 자체 프로젝트에 저장합니다."
             : climb ? "경사지 운영에 쓰는 입력을 KHCS 파일로 저장합니다. 표준트럭 판독값은 자체 프로젝트에 저장합니다." : "";
         terrain.Enabled = !climb;
