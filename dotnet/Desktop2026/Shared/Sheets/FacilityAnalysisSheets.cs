@@ -83,14 +83,14 @@ internal static class FacilityAnalysisSheets
     {
         var trials = new List<IReadOnlyList<SheetCell>>
         {
-            new SheetCell[] { "길이 (m)", "엇갈림 속도 (km/h)", "비엇갈림 속도 (km/h)", "평균속도 (km/h)", "밀도 (pcpkm/ln)", "용량", "서비스수준" },
+            new SheetCell[] { "길이 (m)", "엇갈림 속도 (km/h)", "비엇갈림 속도 (km/h)", "평균속도 (km/h)", "밀도 (승용차/km/차로)", "용량 (승용차/시)", "서비스수준" },
         };
         var design = value.Trials.Count > 0;
-        if (design) trials[0] = [.. trials[0], "Vp/c", "판정"];
+        if (design) trials[0] = [.. trials[0], "V/c", "판정"];
         foreach (var trial in design ? value.Trials : [value.Selected])
         {
-            SheetCell[] row = [new(trial.Length), new(trial.WeavingSpeed), new(trial.NonweavingSpeed), new(trial.Speed),
-                new SheetCell(trial.Density, Format: "0.00").AsResult(ResultMeasure.LowerInclusive),
+            SheetCell[] row = [new(trial.Length, Format: "0.##"), new(trial.WeavingSpeed), new(trial.NonweavingSpeed), new(trial.Speed),
+                new SheetCell(trial.Density, Format: "0.0").AsResult(ResultMeasure.LowerInclusive),
                 new SheetCell(trial.Capacity, Format: "0").AsResult(ResultMeasure.Supply), trial.Los];
             trials.Add(design ? [.. row, new SheetCell(value.PeakVolume / trial.Capacity, Format: "0.00").AsResult(ResultMeasure.LowerInclusive),
                 value.DesignCandidateStatus(trial)] : row);
@@ -109,7 +109,7 @@ internal static class FacilityAnalysisSheets
             CalculationSteps(HighwayReports.Explain(value)),
         };
         if (value.RecommendedLength is double recommended)
-            blocks.Add(new SheetTable([["권장 길이", new(recommended), "m"]], 0));
+            blocks.Add(new SheetTable([["권장 길이", new(recommended, Format: "0.##"), "m"]], 0));
         blocks.Insert(0, new SheetResult($"결과 요약 · 밀도 {FacilityReport.Measure(value.Selected.Density, 1, ResultMeasure.LowerInclusive)} 승용차/km/차로 · 서비스수준 {value.Selected.Los}"));
         blocks.AddRange(value.Warnings.Select(warning => new SheetNote(warning)));
         return new("엇갈림구간 분석지", value.Input.Name, blocks) { GroupNumbers = true, KhcsExcelPrint = true };
