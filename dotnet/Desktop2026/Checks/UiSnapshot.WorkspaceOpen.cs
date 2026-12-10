@@ -115,6 +115,7 @@ internal static partial class UiSnapshot
         foreach (var file in duplicates) SignalFiles.Write(file, example with { Name = "같은 이름의 합성 교차로" });
         windows.OpenProjects(duplicates);
         var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
+        log.AppendLine($"중복 이름 캡션 · {strip.AccessibleDescription}");
         Require(duplicates.All(file => workspace.FindDocument(file) is SignalWindow) &&
             strip.AccessibleDescription is { } titles && titles.Contains("교차로.khcm26 · 남측 대안 #", StringComparison.Ordinal) &&
             titles.Contains("교차로.khcm26 · 북측 대안 #", StringComparison.Ordinal),
