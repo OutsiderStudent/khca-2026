@@ -1,6 +1,6 @@
 namespace Khcm.Desktop;
 
-internal sealed class WorkspaceWindow : Form, IMessageFilter
+internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 {
     private readonly NavigationTree navigation = new()
     {
@@ -122,10 +122,15 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         // (start page, navigation, windows without drop support) the workspace opens the file
         // in the analysis that matches its type.
         AllowDrop = true;
-        DragEnter += (_, e) => e.Effect = DroppedProject(e.Data) is null ? DragDropEffects.None : DragDropEffects.Copy;
-        DragDrop += (_, e) =>
+        DragEnter += (_, e) => e.Effect = DroppedProjects(e.Data).Length == 0 ? DragDropEffects.None : DragDropEffects.Copy;
+        DragDrop += (_, e) => owner.OpenProjects(DroppedProjects(e.Data));
+        Activated += (_, _) => { badgeWindowActive = true; UpdateBadgeTimer(); };
+        Deactivate += (_, _) => { badgeWindowActive = false; UpdateBadgeTimer(); };
+        badgeTimer.Tick += (_, _) =>
         {
-            if (DroppedProject(e.Data) is { } file) owner.Start(file);
+            UpdateBadgeTimer();
+            foreach (var pending in unreadDocuments.Select(form => form.GetType().Name).Distinct())
+                InvalidateNode(navigation.Nodes.Find(pending, searchAllChildren: true).FirstOrDefault());
         };
 
         layout = new SplitContainer
@@ -176,8 +181,8 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         };
         void Open()
         {
-            using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
-            if (dialog.ShowDialog(this) == DialogResult.OK) windows.Start(dialog.FileName);
+            using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter, Multiselect = true };
+            if (dialog.ShowDialog(this) == DialogResult.OK) windows.OpenProjects(dialog.FileNames);
         }
         var open = new ToolStripButton("파일 열기");
         open.Click += (_, _) => Open();
@@ -233,6 +238,13 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         // A click opens the item, and Enter or Space opens the focused item from the keyboard.
         // Initial focus and programmatic selections must not open an analysis either.
         navigation.AccessibleDescription = "위아래 방향키로 이동하고 Enter 키로 분석을 엽니다.";
+        navigation.KeyUp += (_, e) =>
+        {
+            if (compactNavigation && e.KeyCode is Keys.Up or Keys.Down or Keys.Home or Keys.End &&
+                navigation.SelectedNode is ToolNode item)
+                workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width - 5, item.Bounds.Bottom), 2400);
+        };
+        navigation.Leave += (_, _) => workspaceTips.Hide(navigation);
         navigation.NodeMouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left && e.Node?.Tag is Action select) select();
@@ -316,6 +328,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         }
         Controls.Add(frame);
         layout.SizeChanged += (_, _) => ResizeNavigation();
+        Resize += (_, _) => { ResizeNavigation(); UpdateBadgeTimer(); };
         ResizeNavigation();
         content.ClientSizeChanged += (_, _) => SizeAnalysis();
         layout.Panel2.SizeChanged += (_, _) => UpdateSidebar();
@@ -561,7 +574,8 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
 
     private void ResizeNavigation()
     {
-        var compact = DesktopTheme.CustomColors && layout.ClientSize.Width < DesktopTheme.Px(this, 950);
+        var compact = DesktopTheme.CustomColors && (layout.ClientSize.Width < DesktopTheme.Px(this, 950) ||
+            Height < DesktopTheme.Px(this, CompactNavigationHeight));
         var wasCompact = compactNavigation;
         if (compact && !wasCompact) expandedNavigationWidth = layout.SplitterDistance;
         compactNavigation = compact;
@@ -755,9 +769,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         }
     }
 
-    private static string? DroppedProject(IDataObject? data) =>
-        data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-        Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs" ? files[0] : null;
+    private static string[] DroppedProjects(IDataObject? data) =>
+        data?.GetData(DataFormats.FileDrop) is string[] files ? files.Where(file =>
+            Path.GetExtension(file).ToLowerInvariant() is ".khcm26" or ".khcs").ToArray() : [];
 
     private void Mount(Form? analysis)
     {
@@ -785,7 +799,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     // Used only by UiSnapshot (CI screen check).
     internal IEnumerable<(string Title, string Name, Action Open)> SnapshotTargets() =>
         navigation.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>())
-            .Where(node => node.Tag is Action).Select(node => (node.Text, node.Name, (Action)node.Tag!)).ToArray();
+            .Where(node => node.Tag is Action).Select(node => (((ToolNode)node).Label, node.Name, (Action)node.Tag!)).ToArray();
     internal ToolStripItem? SnapshotCommand(string text) => FindCommand(text);
     internal ToolStrip? SnapshotToolbar() => ActiveAnalysis is { } active ? chrome[active].Toolbar : idleTools;
 
@@ -795,6 +809,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     {
         internal string Title { get; } = title;
         internal bool Verified { get; } = verified;
+        internal string Label => Verified ? Title : Title + ValidationSuffix;
     }
 
     private static TreeNode Item<T>(string title, Action select) where T : Form
@@ -810,7 +825,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     {
         if (navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault() is not ToolNode { Verified: false } node) return;
         AppMessage.Show(this, "이 분석 도구는 아직 완성 및 검증이 끝나지 않았습니다. 결과는 기능 확인에만 사용해 주세요.",
-            node.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            node.Label, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void AddGroup(string title, params TreeNode[] items)
@@ -848,7 +863,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         var textBounds = bounds;
         textBounds.X += DesktopTheme.Px(navigation, compactNavigation ? 2 : group ? 10 : 20);
         textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
-        var text = compactNavigation ? ShortName(node) : node.Text;
+        var text = node is ToolNode tool ? tool.Title : node.Text;
         if (!group && Glyphs.ForAnalysis(node.Name) is { } glyph)
         {
             var size = DesktopTheme.Px(navigation, compactNavigation ? 20 : 17);
@@ -866,7 +881,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
                 textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
             }
         }
-        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine |
             (compactNavigation ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
         if (group)
         {
@@ -875,16 +890,16 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             flags = (flags & ~TextFormatFlags.VerticalCenter) | TextFormatFlags.Bottom;
         }
         var font = group ? navigationGroup : selected ? navigationBold : null;
-        if (!compactNavigation && !group && text.EndsWith(ValidationSuffix, StringComparison.Ordinal))
+        if (node is ToolNode item)
         {
-            var innerFont = navigationGroup ?? navigation.Font;
-            var suffixWidth = TextRenderer.MeasureText(e.Graphics, ValidationSuffix, innerFont).Width;
-            if (textBounds.Width > suffixWidth)
+            DrawNavigationBadge(e.Graphics, item, bounds, ref textBounds);
+            if (!item.Verified && !compactNavigation)
             {
-                var suffixBounds = new Rectangle(textBounds.Right - suffixWidth, textBounds.Y, suffixWidth, textBounds.Height);
-                TextRenderer.DrawText(e.Graphics, ValidationSuffix, innerFont, suffixBounds, DesktopTheme.Muted, flags);
-                textBounds.Width -= suffixWidth;
-                text = text[..^ValidationSuffix.Length];
+                var suffixBounds = new Rectangle(textBounds.X, bounds.Top + bounds.Height / 2,
+                    textBounds.Width, bounds.Height - bounds.Height / 2);
+                TextRenderer.DrawText(e.Graphics, ValidationSuffix, navigationGroup ?? navigation.Font,
+                    suffixBounds, DesktopTheme.Muted, flags | TextFormatFlags.SingleLine);
+                textBounds.Height /= 2;
             }
         }
         TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
@@ -893,13 +908,6 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             DesktopTheme.Round(e.Graphics, Rectangle.Inflate(bounds, -1, -1), DesktopTheme.Px(navigation, DesktopTheme.Radius),
                 Color.Transparent, DesktopTheme.Accent, DesktopTheme.Px(navigation, 2));
     }
-
-    private static string ShortName(TreeNode node) => node.Name switch
-    {
-        nameof(HighwayWindow) => "기본", nameof(CorridorWindow) => "종합",
-        nameof(ConnectorWindow) => "접속", nameof(DiamondWindow) => "결합",
-        _ => node.Text.Length > 2 ? node.Text[..2] : node.Text,
-    };
 
     // Current: the tool's last shown analysis (a new one when it has none). Fresh: always a new tab.
     internal enum DocumentReuse { Current, Fresh }
@@ -932,7 +940,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     {
         var full = Path.GetFullPath(file);
         return documents.Values.SelectMany(list => list).FirstOrDefault(form => form is IAnalysisDocument { DocumentPath: { } open } &&
-            string.Equals(Path.GetFullPath(open), full, StringComparison.OrdinalIgnoreCase));
+            string.Equals(Path.GetFullPath(open), full, StringComparison.OrdinalIgnoreCase) ||
+            (form as IAnalysisDocument)?.DocumentPath is null &&
+            string.Equals(openSources.GetValueOrDefault(form), full, StringComparison.OrdinalIgnoreCase));
     }
 
     private string TabTitle(Form form)
@@ -974,9 +984,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     // "파일 열기": the file opens in a new tab of its own tool, see AnalysisWindows.Start.
     internal void OpenDocument()
     {
-        using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
+        using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter, Multiselect = true };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        owner.Start(dialog.FileName);
+        owner.OpenProjects(dialog.FileNames);
     }
 
     // Closes one tab; a changed analysis asks to save first (its own FormClosing), so it is shown before.
@@ -1074,6 +1084,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         var list = DocumentsOf(tool);
         untitledCounters[tool] = list.Count == 0 ? 1 : untitledCounters.GetValueOrDefault(tool) + 1;
         untitledNumbers[analysis] = untitledCounters[tool];
+        analysis.AllowDrop = false; // File drops on hosted tools use the workspace's previous/new tab routing.
         analysis.TopLevel = false;
         analysis.FormBorderStyle = FormBorderStyle.None;
         analysis.MinimumSize = Size.Empty;
@@ -1130,6 +1141,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         {
             var index = list.IndexOf(analysis);
             list.Remove(analysis);
+            openSources.Remove(analysis);
+            unreadDocuments.Remove(analysis);
+            RefreshToolBadge(tool);
             chrome.Remove(analysis);
             untitledNumbers.Remove(analysis);
             if (lastActive.GetValueOrDefault(tool) == analysis) lastActive.Remove(tool);
@@ -1147,10 +1161,18 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         };
         list.Add(analysis);
         content.Controls.Add(analysis);
+        if (OpenInBackground)
+        {
+            unreadDocuments.Add(analysis);
+            _ = analysis.Handle; // Closing an unseen embedded form must raise FormClosed too.
+            if (tool == currentTool) RefreshTabs();
+        }
+        RefreshToolBadge(tool);
     }
 
     internal void ShowAnalysis(Form analysis)
     {
+        if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
         switching = true;
         if (ActiveAnalysis is { } previous)
@@ -1251,6 +1273,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         {
             Application.RemoveMessageFilter(this);
             navigationMotion.Dispose();
+            badgeTimer.Dispose();
             navigationBold?.Dispose();
             navigationGroup?.Dispose();
             RecentFiles.Changed -= OnRecentChanged;

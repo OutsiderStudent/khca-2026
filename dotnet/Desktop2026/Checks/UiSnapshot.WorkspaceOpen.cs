@@ -1,0 +1,88 @@
+using System.Diagnostics;
+using System.Text;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal static partial class UiSnapshot
+{
+    private static async Task CaptureWorkspaceOpen(AnalysisWindows windows, WorkspaceWindow workspace, string folder, StringBuilder log)
+    {
+        Require(workspace.DeviceDpi == 96, "Windows 96 DPI");
+        workspace.WindowState = FormWindowState.Normal;
+        workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
+        workspace.Size = new Size(1280, 800);
+        var inputs = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"KHCA-Workspace-{Guid.NewGuid():N}"));
+        using var instance = new ProjectOpenInstance();
+        Require(instance.Primary, "Primary activation listener");
+        instance.Listen(workspace, files => windows.OpenProjects(files, foreground: true));
+
+        var first = Path.Combine(inputs.FullName, "~ 첫 교차로.khcm26");
+        var second = Path.Combine(inputs.FullName, "둘째 교차로.khcs");
+        var third = Path.Combine(inputs.FullName, "셋째 교차로.khcm26");
+        var example = SignalExamples.ManualIntersection();
+        SignalFiles.Write(first, example with { Name = "합성 첫 교차로" });
+        SignalFiles.WriteOfficial(second, example with { Name = "합성 둘째 교차로" });
+        SignalFiles.Write(third, example with { Name = "합성 셋째 교차로" });
+        windows.OpenProjects([first]);
+        await Task.Delay(200);
+        Save(workspace, folder, "workspace-open-initial-1280x800", log);
+
+        workspace.WindowState = FormWindowState.Minimized;
+        await Launch(second, third);
+        await Task.Delay(350);
+        Require(workspace.WindowState != FormWindowState.Minimized && workspace.SnapshotBadgeCounts<SignalWindow>() == (3, 1) &&
+            workspace.ActiveAnalysis == workspace.FindDocument(third), "Secondary process restored existing window and left one unread tab");
+        Require(workspace.FindDocument(second) is not null, "KHCS source retained for duplicate detection");
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var file = Path.Combine(inputs.FullName, $"합성 대안 {attempt}.khcm26");
+            SignalFiles.Write(file, example with { Name = $"합성 대안 {attempt}" });
+            windows.OpenProjects([file, third]);
+        }
+        Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 11), "Badge supports two-digit tab counts");
+        Save(workspace, folder, "workspace-badge-unread-1280x800", log);
+
+        workspace.Size = new Size(1024, 720);
+        await Task.Delay(160);
+        Require(workspace.SnapshotCompactNavigation, "Icon mode at 1024×720");
+        Save(workspace, folder, "workspace-badge-icon-1024x720", log);
+        workspace.SnapshotReduceBadgeMotion();
+        Require(!workspace.SnapshotBadgeAnimation, "Reduced motion stops bounce timer");
+        Save(workspace, folder, "workspace-badge-reduced-1024x720", log);
+
+        var boundary = WorkspaceWindow.CompactNavigationHeight;
+        workspace.Size = new Size(1280, boundary - 1);
+        await Task.Delay(125);
+        Require(workspace.SnapshotCompactNavigation, "Immediately below icon threshold");
+        Save(workspace, folder, $"workspace-icon-below-1280x{boundary - 1}", log);
+        workspace.Size = new Size(1280, boundary + 1);
+        await Task.Delay(125);
+        Require(!workspace.SnapshotCompactNavigation, "Immediately above icon threshold");
+        Save(workspace, folder, $"workspace-icon-above-1280x{boundary + 1}", log);
+
+        await Launch(second);
+        Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 10) &&
+            workspace.ActiveAnalysis == workspace.FindDocument(second), "Reopening KHCS selects existing tab and clears unread state");
+        workspace.ActiveAnalysis!.Close();
+        Require(workspace.SnapshotBadgeCounts<SignalWindow>().Open == 12, "Closing updates badge");
+        log.AppendLine("통과 · 배지·파일 연결 Windows 검사");
+
+        static void Require(bool result, string scenario)
+        {
+            if (!result) throw new InvalidOperationException(scenario);
+        }
+
+        static async Task Launch(params string[] paths)
+        {
+            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            foreach (var path in paths) start.ArgumentList.Add(path);
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("Start KHCA");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { if (!process.HasExited) process.Kill(); throw; }
+            Require(process.ExitCode == 0, "Secondary activation process exited normally");
+        }
+    }
+}

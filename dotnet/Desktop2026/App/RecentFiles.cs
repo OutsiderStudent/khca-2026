@@ -15,6 +15,7 @@ internal static class RecentFiles
     private static List<string>? items;
 
     internal static event EventHandler? Changed;
+    internal static event Action<string>? Added;
 
     internal static IReadOnlyList<string> Items => items ??= Load();
 
@@ -23,6 +24,7 @@ internal static class RecentFiles
     internal static void Add(string? path)
     {
         if (Normalize(path) is not { } full) return;
+        Added?.Invoke(full);
         var list = items ??= Load();
         if (list.Count > 0 && Same(list[0], full)) return;
         list.RemoveAll(existing => Same(existing, full));
