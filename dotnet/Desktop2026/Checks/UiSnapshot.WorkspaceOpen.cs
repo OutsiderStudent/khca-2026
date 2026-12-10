@@ -55,7 +55,14 @@ internal static partial class UiSnapshot
         SignalFiles.Write(third, example with { Name = "합성 셋째 교차로" });
         windows.OpenProjects([first]);
         await Task.Delay(200);
+        var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
+        Require(strip.SnapshotLabels().SequenceEqual(new[] { "합성 첫 교차로" }), "Single tab shows the whole intersection name");
         Save(workspace, folder, "workspace-open-initial-1280x800", log);
+        workspace.Size = new Size(1024, 720);
+        await Task.Delay(160);
+        Require(strip.SnapshotLabels().SequenceEqual(new[] { "합성 첫 교차로" }), "Single tab stays readable in the narrow workspace");
+        Save(workspace, folder, "workspace-open-initial-1024x720", log);
+        workspace.Size = new Size(1280, 800);
 
         workspace.WindowState = FormWindowState.Minimized;
         await Launch(second, third);
@@ -71,6 +78,8 @@ internal static partial class UiSnapshot
             windows.OpenProjects([file, third]);
         }
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 11), "Badge supports two-digit tab counts");
+        Require(Enumerable.Range(0, 10).All(number => strip.SnapshotLabels().Any(label => label.EndsWith($"대안 {number}", StringComparison.Ordinal))),
+            "All alternatives preserve their distinguishing numbers");
         Save(workspace, folder, "workspace-badge-unread-1280x800", log);
         workspace.SetSnapshotBadgeMotion(true);
         await WaitUntil(() => workspace.SnapshotBadgeOffset > 2, "An unread badge bounces with UI animation enabled");
@@ -127,7 +136,6 @@ internal static partial class UiSnapshot
             Path.Combine(Directory.CreateDirectory(Path.Combine(inputs.FullName, name)).FullName, "교차로.khcm26")).ToArray();
         foreach (var file in duplicates) SignalFiles.Write(file, example with { Name = "같은 이름의 합성 교차로" });
         windows.OpenProjects(duplicates);
-        var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
         log.AppendLine($"중복 이름 캡션 · {strip.AccessibleDescription}");
         Require(duplicates.All(file => workspace.FindDocument(file) is SignalWindow) &&
             strip.AccessibleDescription is { } titles && titles.Contains("교차로.khcm26 · 남측 대안 #", StringComparison.Ordinal) &&
