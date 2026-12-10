@@ -13,6 +13,7 @@
 | v0.1.0-beta.53 | `136a0ee37b18cf1fcd0e29d1e88e10d70699e681` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/136a0ee37b18cf1fcd0e29d1e88e10d70699e681/v0.1.0-beta.53) |
 | v0.1.0-beta.54 | `d17e5b2b0b9360de029c1957453809ca1ec428dd` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/d17e5b2b0b9360de029c1957453809ca1ec428dd/v0.1.0-beta.54) |
 | v0.1.0-beta.55 | `5c61fbaabc516b634ca8649b99e758e3ae37bc0f` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/5c61fbaabc516b634ca8649b99e758e3ae37bc0f/v0.1.0-beta.55) |
+| v0.1.0-beta.56 | `34239a6d8fce150a6f25c43a2068818e0935b407` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/34239a6d8fce150a6f25c43a2068818e0935b407/v0.1.0-beta.56) |
 
 ## 시설 도구 디자인 검토 복원 목록
 
