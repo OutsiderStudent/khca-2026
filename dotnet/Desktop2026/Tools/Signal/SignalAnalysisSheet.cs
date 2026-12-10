@@ -283,7 +283,7 @@ internal static class SignalAnalysisSheet
         if (input.Approaches.Any(approach => approach.CrosswalkMetres > 0 &&
                 SignalCrosswalk.AssignedGreen(input, approach) is not null))
             blocks.Add(new SheetNote(SignalCrosswalk.AssignedMinimumNote));
-        blocks.Add(new SheetNote("해당 없음: 적용 대상 없음 · 미입력: 기본 정보 미등록\n미산정: 해당 단위의 결과 없음 · 차로군 참조: 같은 차로군의 앞 열 참조", IncludeInExcel: false));
+        blocks.Add(new SheetNote("해당 없음: 적용 대상 없음\n미산정: 해당 단위의 결과 없음 · 차로군 참조: 같은 차로군의 앞 열 참조", IncludeInExcel: false));
         var columns = Math.Max(blocks.OfType<SheetTable>().Max(t => t.Columns), geometryColumns - 1 + approaches.Length);
         var columnWidths = Enumerable.Range(1, columns).Select(i => i switch
         {
@@ -345,7 +345,7 @@ internal static class SignalAnalysisSheet
     private const string NotApplicable = "해당 없음";
     private const string NotCalculated = "미산정";
 
-    private static string Entered(string value) => string.IsNullOrWhiteSpace(value) ? "미입력" : value;
+    private static string Entered(string value) => string.IsNullOrWhiteSpace(value) ? "" : value;
 
     private static string IntersectionRoads(SignalInput input)
     {
