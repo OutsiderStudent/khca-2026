@@ -12,10 +12,16 @@ internal sealed class FacilityReport(string title, string name)
     ];
     private readonly List<CalculationDialog.Step> steps = [];
     private string? result;
+    private bool landscape;
     private string? notice;
+
+    internal void UseLandscape() => landscape = true;
 
     internal void Section(string title, params (string Label, double? Value, string Unit, string Format)[] rows) =>
         Measures(title, rows.Select(row => (row.Label, row.Value, row.Unit, row.Format, (ResultMeasure?)null)).ToArray());
+
+    internal void ApplicableMeasures(string title, params (string Label, double? Value, string Unit, string Format, ResultMeasure? Measure)[] rows) =>
+        Measures(title, rows.Where(row => row.Value.HasValue).ToArray());
 
     internal void Table(string title, IReadOnlyList<IReadOnlyList<SheetCell>> rows)
     {
@@ -34,28 +40,31 @@ internal sealed class FacilityReport(string title, string name)
 
     internal AnalysisSheet Sheet()
     {
-        var content = new List<SheetBlock>(blocks)
-        {
+        var content = new List<SheetBlock>();
+        if (result is not null) content.Add(new SheetResult($"결과 요약 · {result}"));
+        content.AddRange(blocks);
+        content.AddRange([
             new SheetHeading("계산 근거", 0),
             new SheetTable([
-                new SheetCell[] { "항목", "근거", "대입", "결과" },
+                new SheetCell[] { "단계", "식·표 번호", "대입", "결과·단위" },
                 ..steps.Select(step => (IReadOnlyList<SheetCell>)[step.Quantity, step.Basis,
                     new SheetCell(step.Substitution) { FitText = true }, step.Result]),
             ], 1),
-        };
+        ]);
         if (!string.IsNullOrWhiteSpace(notice)) content.Add(new SheetNote(notice));
-        if (result is not null) content.Add(new SheetResult(result));
-        return new AnalysisSheet(title, name, content) { FitNotes = true, GroupNumbers = true };
+        return new AnalysisSheet(title, name, content) { FitNotes = true, GroupNumbers = true, FacilityLandscape = landscape };
     }
 
     internal void Measures(string title, params (string Label, double? Value, string Unit, string Format, ResultMeasure? Measure)[] rows)
     {
         blocks.Add(new SheetHeading(title, 0));
-        var cells = new List<IReadOnlyList<SheetCell>> { new SheetCell[] { "항목", "값", "단위" } };
+        var hasBasis = rows.Any(row => !string.IsNullOrWhiteSpace(row.Unit));
+        var cells = new List<IReadOnlyList<SheetCell>> { hasBasis ? ["산정 항목", "값", "단위·근거"] : ["산정 항목", "값"] };
         foreach (var (label, value, unit, format, measure) in rows)
         {
             var cell = new SheetCell(value, Format: format);
-            cells.Add([label, measure is { } rule ? cell.AsResult(rule) : cell, unit]);
+            if (measure is { } rule) cell = cell.AsResult(rule);
+            cells.Add(hasBasis ? [label, cell, unit] : [label, cell]);
         }
         blocks.Add(new SheetTable(cells, 1));
     }

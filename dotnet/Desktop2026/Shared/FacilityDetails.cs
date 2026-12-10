@@ -196,16 +196,18 @@ internal sealed class FacilityDetails : TableLayoutPanel
 
     internal static AnalysisSheet ReportChanges(Control form, AnalysisSheet sheet)
     {
-        var changes = new List<(string Label, string Value)>();
+        var changes = new List<IReadOnlyList<SheetCell>>();
         foreach (var section in DesktopTheme.Descendants(form).OfType<FacilityDetails>())
         {
             var values = section.fields.Select(field => field.Value()).ToArray();
             changes.AddRange(section.ChangedIndices(values).Select(index =>
-                ($"{section.fields[index].Label} *", values[index].Length == 0 ? "—" : values[index])));
+                (IReadOnlyList<SheetCell>)[$"{section.fields[index].Label} *", Shown(values[index]), Shown(section.defaults![index])]));
         }
         if (changes.Count == 0) return sheet;
         return sheet with { Blocks = [.. sheet.Blocks, new SheetHeading("세부 조건 변경", 1),
-            new SheetFields(changes), new SheetNote("* 기본값에서 변경")] };
+            new SheetTable([["항목", "값", "기본값"], .. changes], 1), new SheetNote("* 기본값에서 변경")] };
+
+        static string Shown(string value) => value.Length == 0 ? "—" : value;
     }
 
     internal static FacilityDetails Fields(string tool, string section, TableLayoutPanel source, params Control[] editors)

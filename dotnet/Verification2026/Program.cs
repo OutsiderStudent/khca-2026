@@ -20,7 +20,11 @@ internal static partial class VerificationRunner
         }
 
         bool Include(string tool) => selected is null || selected == tool;
-        if (selected is null) RunResultNumberChecks();
+        if (selected is null)
+        {
+            RunResultNumberChecks();
+            RunFacilityIntegerDisplayChecks();
+        }
 
         if (Include("signal"))
         {

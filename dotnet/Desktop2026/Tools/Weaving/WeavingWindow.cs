@@ -34,7 +34,6 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly NumericUpDown weavingSpeed = Num(0, 150), nonweavingSpeed = Num(0, 150);
     private readonly Label geometry = new() { AutoSize = true, Padding = new Padding(8, 0, 0, 5) };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top };
     private readonly DataGridView trials = AnalysisResultTable.StackedGrid(hoverOnly: true), detail = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly Label notice = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(5) };
     private readonly ToolStripStatusLabel status = new();
@@ -163,7 +162,6 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var label in new[] { "산정 항목", "값", "단위·근거" })
             detail.Columns.Add($"c{detail.Columns.Count}", label);
         detail.Columns[0].FillWeight = 145;
-        content.Controls.Add(cards);
         content.Controls.Add(notice);
         content.Controls.Add(trials);
         content.Controls.Add(detail);
@@ -209,9 +207,9 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         if (IsRamp && !string.IsNullOrWhiteSpace(observedSpeed.Text) &&
             (ReadRampSpeed() is null or < 0 or > 150))
-            throw new InvalidDataException("공간평균속도는 0~150km/h 또는 공란으로 입력하세요.");
+            throw new FacilityInputError("공간평균속도는 0~150 km/h 또는 공란으로 입력하세요.", observedSpeed);
         if (!IsRamp && !string.IsNullOrWhiteSpace(mainKhcsSpeed.Text) && !TryReadMainKhcsSpeed(out _))
-            throw new InvalidDataException("KHCS 단일 속도는 0 이상의 숫자 또는 공란으로 입력하세요.");
+            throw new FacilityInputError("KHCS 단일 속도는 0 이상의 숫자 또는 공란으로 입력하세요.", mainKhcsSpeed);
         return ReadInput();
     }
 
@@ -305,19 +303,18 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         result = null;
         export.Enabled = trials.Visible = detail.Visible = notice.Visible = false;
-        if (cards.Controls.Count == 0)
-            cards.Controls.Add(new Label { AutoSize = true, Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다." });
     }
 
     private void ClearCards()
     {
         AnalysisPresentation.Clear(this);
         resultView.Clear();
-        foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
     }
 
     private void Run() => Guard(() =>
     {
+        if (light.Value + middle.Value + heavy.Value > 100)
+            throw new FacilityInputError("중차량 구성비의 합은 100% 이하여야 합니다.", new[] { light, middle, heavy }.FirstOrDefault(field => field.ContainsFocus) ?? light);
         if (observed.Checked && !IsRamp && !IsDesign && weavingSpeed.Value == 0 && nonweavingSpeed.Value == 0)
             throw new InvalidDataException("교통량이 있는 엇갈림·비엇갈림 교통류의 관측속도를 입력하세요.");
         var input = ReadValidatedInput();
@@ -325,13 +322,9 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             input.IsRampRamp && !input.HasManualRampGeometry
             ? WeavingAnalysis.CalculateRampBeta(input) : WeavingAnalysis.Calculate(input);
         result = calculated;
-        ClearCards();
         var figures = Summary(calculated)
             .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
         resultView.Present(HighwayReports.Explain(calculated), figures);
-        foreach (var (label, value) in figures.Skip(3))
-            cards.Controls.Add(new GroupBox { Text = label, Width = 190, Height = 59,
-                Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter } } });
         AnalysisPresentation.Publish(this, "2026 도로용량편람",
             Summary(calculated).Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray());
         trials.Rows.Clear();
@@ -353,7 +346,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private static IEnumerable<(string Label, string Value, string Unit)> Summary(WeavingResult value)
     {
-        yield return ("구간 교통량", Number(value.ObservedVolume), "대/시");
+        yield return ("구간 교통량", FacilityReport.Value(value.ObservedVolume, "0"), "대/시");
         var prefix = value.IsBetaOnly ? "KHCS 베타 " : "";
         yield return (prefix + "밀도", ResultNumber.Format(value.Selected.Density, 1, ResultMeasure.LowerInclusive), "승용차/km/차로");
         yield return (prefix + "서비스수준", value.Selected.Los, "");
@@ -373,7 +366,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         foreach (var trial in value.Trials)
         {
-            yield return [Number(trial.Length), ResultNumber.Format(trial.Density, 1, ResultMeasure.LowerInclusive), trial.Los, ResultNumber.Format(trial.Capacity, 1, ResultMeasure.Supply),
+            yield return [Number(trial.Length), ResultNumber.Format(trial.Density, 1, ResultMeasure.LowerInclusive), trial.Los, ResultNumber.Format(trial.Capacity, 0, ResultMeasure.Supply),
                 Factor(value.PeakVolume / trial.Capacity), value.DesignCandidateStatus(trial)];
         }
     }
@@ -386,7 +379,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         yield return ["분석 유형", value.Input.TypeLabel, $"{value.Input.Lanes}차로"];
         var prefix = value.IsBetaOnly ? "KHCS 베타 " : "";
-        yield return [prefix + "첨두승용차환산교통류율", Number(value.PeakVolume), value.IsBetaOnly ? "승용차/시" : "승용차/시 · 식 4-7"];
+        yield return [prefix + "첨두승용차환산교통류율", FacilityReport.Value(value.PeakVolume, "0"), value.IsBetaOnly ? "승용차/시" : "승용차/시 · 식 4-7"];
         yield return [prefix + "중차량 보정계수", Factor(value.HeavyVehicleFactor), "식 2-3"];
         if (value.Input.IsRampRamp)
         {
@@ -397,8 +390,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 yield return ["편람 서비스수준", value.Selected.Los, RampLosBasis(value.Selected, value.RampCapacityOk == true)];
             if (value.RampBeta is { } beta)
             {
-                yield return ["KHCS 베타 첨두 교통량", Number(beta.PeakVolume), "승용차/시 · 전체 2차로 적용"];
-                yield return ["KHCS 베타 연결로 1 / 2 보정교통량", $"{Number(beta.RampOneFlow)} / {Number(beta.RampTwoFlow)}", "승용차/시"];
+                yield return ["KHCS 베타 첨두 교통량", FacilityReport.Value(beta.PeakVolume, "0"), "승용차/시 · 전체 2차로 적용"];
+                yield return ["KHCS 베타 연결로 1 / 2 보정교통량", $"{FacilityReport.Value(beta.RampOneFlow, "0")} / {FacilityReport.Value(beta.RampTwoFlow, "0")}", "승용차/시"];
                 yield return ["KHCS 베타 밀도 / LOS", $"{ResultNumber.Format(beta.Evaluated.Density, 1, ResultMeasure.LowerInclusive)} / {beta.Evaluated.Los}",
                     RampLosBasis(beta.Evaluated, beta.CapacityOk)];
             }
@@ -408,16 +401,16 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         {
             var ratioLimit = value.Input.Lanes > 5
                 ? $"{Factor(value.RatioLimit)} · 5차로 기준 준용" : Factor(value.RatioLimit);
-            yield return ["엇갈림 교통량", Number(value.WeavingVolume), $"한계 2,800승용차/시 · {LimitStatus(limits.VolumeOk)}"];
-            yield return ["엇갈림 교통량비 (VR)", ResultNumber.Format(value.Ratio, 3, ResultMeasure.LowerInclusive, grouped: false), $"한계 {ratioLimit} · {LimitStatus(limits.RatioOk)}"];
+            yield return ["엇갈림 교통량", FacilityReport.Value(value.WeavingVolume, "0"), $"한계 2,800승용차/시 · {LimitStatus(limits.VolumeOk)}"];
+            yield return ["엇갈림 교통량비 (VR)", ResultNumber.Format(value.Ratio, 2, ResultMeasure.LowerInclusive), $"한계 {ratioLimit} · {LimitStatus(limits.RatioOk)}"];
             yield return ["차로당 교통량", Number(value.PerLane), $"한계 2,000승용차/시/차로 · {LimitStatus(limits.PerLaneOk)}"];
         }
         yield return [prefix + "엇갈림 / 비엇갈림 속도", $"{Number(value.Selected.WeavingSpeed)} / {Number(value.Selected.NonweavingSpeed)}", "km/h"];
         if (value.BetaDemand is { } demand)
         {
-            yield return ["KHCS 베타 엇갈림 교통량", Number(demand.WeavingVolume), $"승용차/시 · {LimitStatus(demand.Limits.VolumeOk)}"];
-            yield return ["KHCS 베타 엇갈림 교통량비 (VR)", ResultNumber.Format(demand.Ratio, 3, ResultMeasure.LowerInclusive, grouped: false), LimitStatus(demand.Limits.RatioOk)];
-            yield return ["KHCS 베타 차로당 교통량", Number(demand.PeakVolume / value.Input.Lanes),
+            yield return ["KHCS 베타 엇갈림 교통량", FacilityReport.Value(demand.WeavingVolume, "0"), $"승용차/시 · {LimitStatus(demand.Limits.VolumeOk)}"];
+            yield return ["KHCS 베타 엇갈림 교통량비 (VR)", ResultNumber.Format(demand.Ratio, 2, ResultMeasure.LowerInclusive), LimitStatus(demand.Limits.RatioOk)];
+            yield return ["KHCS 베타 차로당 교통량", FacilityReport.Value(demand.PeakVolume / value.Input.Lanes, "0"),
                 $"승용차/시/차로 · {LimitStatus(demand.Limits.PerLaneOk)}"];
         }
         if (value.BetaOperation is { } operation)
@@ -430,7 +423,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             {
                 yield return ["편람 목표 LOS 최소 길이", LengthOrUnmet(value.DensityOnlyLength), $"m · 표 4-5·4-6 · LOS {value.Input.Target}"];
                 yield return ["편람 결과의 평가 길이", Number(value.Selected.Length), "m"];
-                yield return ["편람 결과의 평가 길이 용량", ResultNumber.Format(value.Selected.Capacity, 1, ResultMeasure.Supply), "승용차/시 · 표 4-1~4"];
+                yield return ["편람 결과의 평가 길이 용량", ResultNumber.Format(value.Selected.Capacity, 0, ResultMeasure.Supply), "승용차/시 · 표 4-1~4"];
             }
             if (value.BetaDesign is { } beta)
             {
@@ -439,7 +432,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                     beta.MinimumLength.HasValue ? "m · 목표 밀도 충족" : "m · 목표 미달 시 검토 상한"];
                 yield return ["KHCS 베타 밀도 / LOS", $"{ResultNumber.Format(candidate.Density, 1, ResultMeasure.LowerInclusive)} / {candidate.Los}", "승용차/km/차로"];
                 yield return ["KHCS 베타 첨두 수요 / 용량",
-                    $"{Number(beta.PeakVolume)} / {ResultNumber.Format(candidate.Capacity, 1, ResultMeasure.Supply)}", "승용차/시"];
+                    $"{FacilityReport.Value(beta.PeakVolume, "0")} / {ResultNumber.Format(candidate.Capacity, 0, ResultMeasure.Supply)}", "승용차/시"];
                 yield return ["KHCS 베타 교통량 대 용량비 (V/c)", Factor(beta.PeakVolume / candidate.Capacity),
                     beta.PeakVolume > candidate.Capacity ? "용량 초과" : ""];
             }

@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Khcm.Desktop;
 
-internal sealed class SheetPdfDocument
+internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float minimumSize = 0)
 {
     private readonly PdfFont regular = new("KHCASquare-Regular");
     private readonly PdfFont bold = new("KHCASquare-Bold");
@@ -16,7 +16,7 @@ internal sealed class SheetPdfDocument
     {
         var content = new StringBuilder();
         pages.Add(content);
-        return new PageCanvas(content, regular, bold);
+        return new PageCanvas(content, regular, bold, pageHeight, minimumSize);
     }
 
     internal void Write(string path, string title)
@@ -55,7 +55,7 @@ internal sealed class SheetPdfDocument
         foreach (var page in pages)
         {
             var id = offsets.Count;
-            Object($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {N(SheetPages.PageWidth)} {N(SheetPages.PageHeight)}] " +
+            Object($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {N(pageWidth)} {N(pageHeight)}] " +
                 $"/Resources << /Font << /R 4 0 R /B 10 0 R >> >> /Contents {id + 1} 0 R >>");
             Stream(Encoding.ASCII.GetBytes(page.ToString()));
         }
@@ -83,11 +83,11 @@ internal sealed class SheetPdfDocument
     private static string N(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
     private static string Rgb(Color color) => $"{N(color.R / 255f)} {N(color.G / 255f)} {N(color.B / 255f)}";
 
-    private sealed class PageCanvas(StringBuilder content, PdfFont regular, PdfFont bold) : SheetCanvas
+    private sealed class PageCanvas(StringBuilder content, PdfFont regular, PdfFont bold, float pageHeight, float minimumSize) : SheetCanvas
     {
         internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
         {
-            var rect = $"{N(box.X)} {N(SheetPages.PageHeight - box.Bottom)} {N(box.Width)} {N(box.Height)} re";
+            var rect = $"{N(box.X)} {N(pageHeight - box.Bottom)} {N(box.Width)} {N(box.Height)} re";
             if (fill is { } color) content.AppendLine($"{Rgb(color)} rg {rect} f");
             if (line is { } outline) content.AppendLine($"{Rgb(outline)} RG {N(stroke)} w {rect} S");
         }
@@ -97,12 +97,12 @@ internal sealed class SheetPdfDocument
         {
             if (text.Length == 0 || box.Width <= 0) return;
             var face = font.Bold ? bold : regular;
-            var size = font.SizeInPoints;
+            var size = Math.Max(minimumSize, font.SizeInPoints);
             var lines = text.Replace("\r", "").Split('\n');
             if (fit)
             {
                 var widest = lines.Max(line => face.Measure(line)) * size;
-                if (widest > box.Width) size *= box.Width / widest;
+                if (widest > box.Width) size = Math.Max(minimumSize, size * box.Width / widest);
             }
             else
                 lines = lines.SelectMany(line => Wrap(line, box.Width / size, face)).ToArray();
@@ -111,14 +111,14 @@ internal sealed class SheetPdfDocument
             if (lineHeight * lines.Length > box.Height && box.Height > 0)
             {
                 lineHeight = box.Height / lines.Length;
-                size = lineHeight / 1.18f;
+                size = Math.Max(minimumSize, lineHeight / 1.18f);
             }
             var top = vertical == StringAlignment.Center ? box.Y + (box.Height - lineHeight * lines.Length) / 2 : box.Y;
             foreach (var line in lines)
             {
                 var remaining = box.Width - face.Measure(line) * size;
                 var x = box.X + (horizontal == StringAlignment.Center ? remaining / 2 : horizontal == StringAlignment.Far ? remaining : 0);
-                var baseline = SheetPages.PageHeight - top - size * .91f;
+                var baseline = pageHeight - top - size * .91f;
                 content.AppendLine($"BT /{(font.Bold ? "B" : "R")} {N(size)} Tf {Rgb(ink)} rg 1 0 0 1 {N(x)} {N(baseline)} Tm {face.ShowText(line)} ET");
                 top += lineHeight;
             }

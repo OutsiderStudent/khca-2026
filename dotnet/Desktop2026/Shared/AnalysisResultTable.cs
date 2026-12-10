@@ -46,9 +46,10 @@ internal static class AnalysisResultTable
         return grid;
     }
 
-    internal static GroupBox Card(string title, string[] headers, string[][] rows, int? wrapColumn = null)
+    internal static GroupBox Card(string title, string[] headers, string[][] rows, int? wrapColumn = null, bool facility = false)
     {
-        var grid = Grid(headers, rows);
+        var grid = (PresentationGrid)Grid(headers, rows, hoverOnly: facility);
+        grid.FacilityResults = facility;
         grid.Dock = DockStyle.Top;
         grid.ScrollBars = ScrollBars.None;
         grid.BorderStyle = BorderStyle.None;

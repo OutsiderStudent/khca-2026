@@ -25,12 +25,17 @@ internal sealed class CalculationDialog : ThemedDialog
         ShowClose = true;
         Body.Controls.Add(new Label { Text = explanation.Title, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 0, 0, 2) });
         Body.Controls.Add(new Label { Text = explanation.Subtitle, AutoSize = true, ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 0, 0, 10) });
-        foreach (var (title, weight) in new[] { ("항목", 22f), ("식·근거", 26f), ("대입", 34f), ("결과", 18f) })
+        var headers = explanation.Facility
+            ? new[] { ("단계", 22f), ("식·표 번호", 21f), ("대입", 37f), ("결과·단위", 20f) }
+            : new[] { ("항목", 22f), ("식·근거", 26f), ("대입", 34f), ("결과", 18f) };
+        foreach (var (title, weight) in headers)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = title, FillWeight = weight, SortMode = DataGridViewColumnSortMode.NotSortable });
         grid.Columns[3].DefaultCellStyle.Font = new Font(Font, FontStyle.Bold);
         foreach (var step in explanation.Steps)
         {
-            var index = grid.Rows.Add(step.Quantity, step.Basis, step.Substitution, step.Detail is null ? step.Result : step.Result + "  ▸");
+            var substitution = explanation.Facility ? FacilityResultNumbers.Inline(step.Substitution) : step.Substitution;
+            var result = explanation.Facility ? FacilityResultNumbers.Display(step.Quantity, step.Result) : step.Result;
+            var index = grid.Rows.Add(step.Quantity, step.Basis, substitution, step.Detail is null ? result : result + "  ▸");
             if (step.Detail is not null) grid.Rows[index].Cells[3].ToolTipText = "눌러서 이 값의 계산 과정을 봅니다";
         }
         grid.CellDoubleClick += (_, e) => OpenDetail(e.RowIndex);
@@ -59,7 +64,14 @@ internal sealed class CalculationDialog : ThemedDialog
             grid.CurrentCell = grid[0, explanation.Highlight];
             grid.Rows[explanation.Highlight].Selected = true;
         }
-        FitHeight(DesktopTheme.Px(this, 820));
+        var preferred = explanation.Facility && explanation.Steps.All(step => step.Substitution.Length <= 36) ? 690 : 820;
+        FitHeight(DesktopTheme.Px(this, preferred));
+        if (explanation.Facility)
+        {
+            grid.Height = Math.Min(DesktopTheme.Px(this, 460),
+                grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 4);
+            FitHeight(DesktopTheme.Px(this, preferred));
+        }
     }
 
     private void OpenDetail(int row)

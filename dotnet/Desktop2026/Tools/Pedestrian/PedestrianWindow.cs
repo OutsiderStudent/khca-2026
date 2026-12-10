@@ -32,7 +32,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private readonly DataGridView obstacles = new() { Dock = DockStyle.Fill,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
     private static readonly string[] ObstaclePositions = ["왼쪽", "중앙", "오른쪽", "미지정"];
-    private readonly DataGridView results = AnalysisResultTable.Grid(["분석 항목", "결과", "단위"], [], hoverOnly: true);
+    private readonly DataGridView results = AnalysisResultTable.Grid(["산정 항목", "값", "단위·근거"], [], hoverOnly: true);
     private readonly FacilityResultView resultView;
     private readonly ToolStripStatusLabel status = new();
     private readonly TableLayoutPanel table = FacilityInputLayout.FormRows();
@@ -260,7 +260,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         return row;
     }
 
-    private PedestrianInput ReadInput()
+    private PedestrianInput ReadInput(bool forAnalysis = false)
     {
         // Input controls are on the first tab. Their labels determine which values the active analysis uses.
         var design = mode.SelectedIndex == 1;
@@ -276,7 +276,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
                 var obstacleName = Convert.ToString(row.Cells[0].Value) ?? "";
                 if (!double.TryParse(Convert.ToString(row.Cells[2].Value), NumberStyles.Float, CultureInfo.CurrentCulture, out var amount) ||
                     !double.IsFinite(amount) || amount < 0)
-                    throw new InvalidDataException($"지장시설 {row.Index + 1}행의 방해폭원을 확인하세요.");
+                    throw new FacilityInputError($"지장시설 {row.Index + 1}행의 방해폭원에 0 이상의 숫자를 입력하세요.", row.Cells[2]);
                 var position = Array.IndexOf(ObstaclePositions, row.Cells[1].Value as string);
                 var side = position is >= 0 and <= 2 ? (PedestrianObstacleSide)position : PedestrianObstacleSide.Unspecified;
                 var catalogIndex = row.Tag is PedestrianObstacle previous && previous.Width == amount
@@ -288,8 +288,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         {
             if (!applies || string.IsNullOrWhiteSpace(field.Box.Text)) return 0;
             if (double.TryParse(field.Box.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var n) &&
-                double.IsFinite(n)) return n;
-            throw new InvalidDataException($"{field.Caption.Text} 값을 확인하세요.");
+                double.IsFinite(n) && (!forAnalysis || n >= 0)) return n;
+            throw new FacilityInputError($"{field.Box.AccessibleName}에 0 이상의 숫자를 입력하세요.", field.Box);
         }
         return new()
         {
@@ -348,7 +348,16 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         AnalysisPresentation.Clear(this);
         resultView.Clear();
         status.Text = "분석 결과 없음 · 입력을 확인하세요.";
-        var input = ReadInput();
+        var input = ReadInput(forAnalysis: true);
+        if (input.Facility == PedestrianFacility.WaitingArea)
+        {
+            if (input.People == 0)
+                throw new FacilityInputError($"{people.Box.AccessibleName}에 0보다 큰 값을 입력하세요.", people.Box);
+            if (input.Mode == PedestrianMode.Operation && input.Width == 0)
+                throw new FacilityInputError($"{width.Box.AccessibleName}에 0보다 큰 값을 입력하세요.", width.Box);
+            if (input.Mode == PedestrianMode.Operation && !input.Direct && input.AreaLength == 0)
+                throw new FacilityInputError($"{length.Box.AccessibleName}에 0보다 큰 값을 입력하세요.", length.Box);
+        }
         var result = PedestrianAnalysis.Calculate(input);
         analyzed = (input, result);
         results.Rows.Add(input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준", result.Los, "");

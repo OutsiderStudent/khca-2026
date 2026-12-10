@@ -39,7 +39,6 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly NumericUpDown[] gradeLengths = [Num(0, 100000), Num(0, 100000), Num(0, 100000)];
     private readonly Label trafficHeading = new() { AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly FlowLayoutPanel cards = new() { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
     private readonly DataGridView capacities = AnalysisResultTable.StackedGrid(hoverOnly: true), calculations = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
@@ -231,7 +230,6 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
             calculations.Columns.Add($"c{calculations.Columns.Count}", label);
         capacities.Columns[0].FillWeight = 125;
         calculations.Columns[0].FillWeight = 140;
-        content.Controls.Add(cards);
         content.Controls.Add(openProcedure);
         content.Controls.Add(capacities);
         content.Controls.Add(calculations);
@@ -398,29 +396,24 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         }
         result = null;
         export.Enabled = capacities.Visible = calculations.Visible = openProcedure.Visible = false;
-        if (cards.Controls.Count == 0)
-            cards.Controls.Add(new Label { AutoSize = true, Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다." });
     }
 
     private void ClearCards()
     {
         AnalysisPresentation.Clear(this);
         resultView.Clear();
-        foreach (Control card in cards.Controls.Cast<Control>().ToArray()) card.Dispose();
     }
 
     private void Run() => Guard(() =>
     {
+        if (phf.Value <= 0)
+            throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
         var input = ReadInput();
         var calculated = ConnectorAnalysis.Calculate(input);
         result = calculated;
-        ClearCards();
         var figures = Summary(calculated)
             .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
         resultView.Present(HighwayReports.Explain(calculated), figures);
-        foreach (var (label, value) in figures.Skip(3))
-            cards.Controls.Add(new GroupBox { Text = label, Width = 190, Height = 59,
-                Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter } } });
         AnalysisPresentation.Publish(this, "2026 도로용량편람",
             Summary(calculated).Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray());
         capacities.Rows.Clear();
@@ -459,15 +452,18 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private static IEnumerable<(string Label, string Value, string Unit)> Summary(ConnectorResult value)
     {
-        yield return ("접속부 통과 교통량", Number(value.Observed), "대/시");
+        yield return ("접속부 통과 교통량", FacilityReport.Value(value.Observed, "0"), "대/시");
         if (value.Procedure != ConnectorProcedure.InfluenceArea)
         {
-            yield return ("적용 분석 절차", ProcedureLabel(value.Procedure), "");
             if (value.Procedure == ConnectorProcedure.MajorDiverge && value.Density is { } upstreamDensity)
-                yield return ("분류부 상류 400m 평균밀도", Number(upstreamDensity), "승용차/km/차로");
+                yield return ("분류부 상류 400m 평균밀도", ResultNumber.Format(upstreamDensity, 1, ResultMeasure.LowerInclusive), "승용차/km/차로");
+            else
+                yield return ("용량 검토", value.Checks.All(check => check.Pass) ? "충족" : "한계 도달", "");
+            yield return ("서비스수준", AnalysisResultDisplay.NotApplicable, "");
+            yield return ("적용 분석 절차", ProcedureLabel(value.Procedure), "");
             yield break;
         }
-        yield return ("영향권 밀도", value.Density is { } density ? Number(density) : "—", "승용차/km/차로");
+        yield return ("영향권 밀도", ResultNumber.Format(value.Density, 1, ResultMeasure.LowerInclusive), "승용차/km/차로");
         yield return ("서비스수준", value.Los, "");
         if (value.Design is { } design)
             yield return ("50m 단위 권장 길이", design.RecommendedLength?.ToString("N0") ?? "미충족", "m");
@@ -476,7 +472,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private static IEnumerable<string[]> CapacityRows(ConnectorResult value)
     {
         foreach (var check in value.Checks)
-            yield return [check.Name, Number(check.Flow), ResultNumber.Format(check.Capacity, 1, ResultMeasure.Supply), check.Pass ? "충족" : "한계 도달"];
+            yield return [check.Name, FacilityReport.Value(check.Flow, "0"), ResultNumber.Format(check.Capacity, 0, ResultMeasure.Supply), check.Pass ? "충족" : "한계 도달"];
     }
 
     private static IEnumerable<string[]> DetailRows(ConnectorResult value)
@@ -499,27 +495,27 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
                 }
             }
             if (value.Procedure is ConnectorProcedure.DownstreamBasic or ConnectorProcedure.RampCapacity)
-                yield return ["연결로 첨두승용차환산교통류율", Number(value.Ramp.Peak), "승용차/시 · 식 3-1"];
+                yield return ["연결로 첨두승용차환산교통류율", FacilityReport.Value(value.Ramp.Peak, "0"), "승용차/시 · 식 3-1"];
             yield break;
         }
-        yield return ["본선 첨두승용차환산교통류율", Number(value.Main.Peak), "승용차/시 · 식 3-1"];
+        yield return ["본선 첨두승용차환산교통류율", FacilityReport.Value(value.Main.Peak, "0"), "승용차/시 · 식 3-1"];
         if (value.Input.MainLanes == 5)
         {
-            yield return ["제5차로 추정 교통량", Number(value.FifthLaneFlow), "승용차/시 · 표 3B-3·3B-4"];
-            yield return ["본선 유효 4차로 교통량", Number(value.EffectiveMainFlow), "승용차/시 · 식 3B-3·3B-4"];
+            yield return ["제5차로 추정 교통량", FacilityReport.Value(value.FifthLaneFlow, "0"), "승용차/시 · 표 3B-3·3B-4"];
+            yield return ["본선 유효 4차로 교통량", FacilityReport.Value(value.EffectiveMainFlow, "0"), "승용차/시 · 식 3B-3·3B-4"];
         }
-        yield return ["연결로 첨두승용차환산교통류율", Number(value.Ramp.Peak), "승용차/시 · 식 3-1"];
+        yield return ["연결로 첨두승용차환산교통류율", FacilityReport.Value(value.Ramp.Peak, "0"), "승용차/시 · 식 3-1"];
         yield return ["본선 중차량 보정계수", value.Main.HeavyVehicleFactor.ToString("0.000"), "식 3-2"];
         yield return ["연결로 중차량 보정계수", value.Ramp.HeavyVehicleFactor.ToString("0.000"), "식 3-2"];
         if (value.Adjacent is { } adjacent)
         {
-            yield return ["인접 연결로 첨두승용차환산교통류율", Number(adjacent.Peak), "승용차/시 · 식 3-1"];
+            yield return ["인접 연결로 첨두승용차환산교통류율", FacilityReport.Value(adjacent.Peak, "0"), "승용차/시 · 식 3-1"];
             yield return ["인접 연결로 중차량 보정계수", adjacent.HeavyVehicleFactor.ToString("0.000"), "식 3-2"];
         }
         var leftSide = value.Input.Side == ConnectorSide.Left;
         var ratioSource = leftSide ? "표 3B-5" : "표 3-5·3-6 / 부록 B.1";
         yield return ["영향권 비율", value.InfluenceRatio.ToString("0.000"), ratioSource];
-        yield return [leftSide ? "좌측 2차로 교통량" : "우측 2차로 교통량", Number(value.OuterLaneFlow), "승용차/시 · 식 3-11·3-12"];
+        yield return [leftSide ? "좌측 2차로 교통량" : "우측 2차로 교통량", FacilityReport.Value(value.OuterLaneFlow, "0"), "승용차/시 · 식 3-11·3-12"];
         if (value.Input.RampLanes == 2)
             yield return ["유효 가·감속차로 길이", Number(value.EffectiveLength), "m · 2L1 + L2"];
         if (value.Design is { } design)

@@ -77,7 +77,11 @@ internal sealed class KeyFigures : Control
             : (label, "", value);
     }
 
-    private bool Wide(int width) => width >= DesktopTheme.Px(this, WideMinimum);
+    internal bool KeepThreeColumns { get; init; }
+
+    internal static int Gap(Control control) => DesktopTheme.Px(control, Arrow);
+
+    private bool Wide(int width) => width >= DesktopTheme.Px(this, KeepThreeColumns ? 440 : WideMinimum);
 
     private int HeightFor(int width) => Wide(width)
         ? DesktopTheme.Px(this, CardHeight)
@@ -127,7 +131,7 @@ internal sealed class KeyFigures : Control
 
     private Rectangle CardBounds(int index, bool wide)
     {
-        var arrow = DesktopTheme.Px(this, Arrow);
+        var arrow = Gap(this);
         var width = (Width - arrow * (figures.Length - 1)) / figures.Length;
         var rowHeight = DesktopTheme.Px(this, RowHeight);
         return wide
@@ -147,7 +151,7 @@ internal sealed class KeyFigures : Control
         var surface = custom ? DesktopTheme.Surface : SystemColors.Window;
         var radius = DesktopTheme.Px(this, DesktopTheme.Radius);
         var wide = Wide(Width);
-        var arrow = DesktopTheme.Px(this, Arrow);
+        var arrow = Gap(this);
         var inset = DesktopTheme.Px(this, 16);
 
         for (var i = 0; i < figures.Length; i++)

@@ -312,6 +312,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void Run() => Guard(() =>
     {
+        if (small.Value + medium.Value + large.Value > 100)
+            throw new FacilityInputError("중차량 구성비의 합은 100% 이하여야 합니다.", new[] { small, medium, large }.FirstOrDefault(field => field.ContainsFocus) ?? small);
         var input = ReadInput();
         var result = TwoLaneAnalysis.Calculate(input);
         while (results.Controls.Count > 0) results.Controls[0].Dispose();
@@ -326,14 +328,20 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ? ["계획 교통량 (대/일)", "첨두 설계시간 교통량 (대/시)", "목표 서비스수준", "검토 차로 수 (편도)"]
             : ["일방향 교통량 (대/시)", effectLabel, "서비스수준", "용량 (대/시/차로)"];
         string[] summary = plan
-            ? [Display(input.Aadt), Display(result.Rows[input.Target].DesignFlow), result.Rows[input.Target].Los, result.Lanes!.Value.ToString()]
-            : [input.Volume > 0 ? Display(input.Volume) : "—", effectValue, result.Los ?? "—", ResultNumber.Format(result.Capacity, 1, ResultMeasure.Supply)];
+            ? [FacilityReport.Value(input.Aadt, "0"), FacilityReport.Value(result.Rows[input.Target].DesignFlow, "0"), result.Rows[input.Target].Los, result.Lanes!.Value.ToString()]
+            : [input.Volume > 0 ? FacilityReport.Value(input.Volume, "0") : "—", effectValue, result.Los ?? "—", ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply)];
         csv = [[input.Name, input.Route, input.Direction], summaryHeaders, summary];
-        results.Controls.Add(ResultTable("분석 요약", summaryHeaders, [summary]));
+        string[][] summaryRows = plan
+            ? [[ "계획 교통량", summary[0], "대/일"], ["첨두 설계시간 교통량", summary[1], "대/시"],
+                ["목표 서비스수준", summary[2], ""], ["검토 차로 수", summary[3], "차로/방향"]]
+            : [["일방향 교통량", summary[0], "대/시"], [effectLabel, effectValue.Replace(" km/h", "").Replace(" %", ""), input.Grade ? "km/h" : "%"],
+                ["서비스수준", summary[2], ""], ["용량", summary[3], "대/시/차로"]];
+        results.Controls.Add(ResultTable("산정 항목", ["산정 항목", "값", "단위·근거"], summaryRows));
         report = GeneralRoadReports.TwoLane(input, result);
         resultView.Present(report.Explain(), plan
             ? [("첨두 설계교통량 (대/시)", summary[1]), ("소요 차로 (편도)", summary[3]), ("목표 서비스수준", summary[2])]
-            : [(summaryHeaders[0], summary[0]), (effectLabel, effectValue), ("서비스수준", summary[2])]);
+            : [(summaryHeaders[0], summary[0]), (effectLabel + (input.Grade ? " (km/h)" : " (%)"), effectValue.Replace(" km/h", "").Replace(" %", "")),
+                ("서비스수준", summary[2]), ("용량 (대/시/차로)", summary[3])]);
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summaryHeaders.Zip(summary).ToArray());
         var phfLabel = $"PHF {(result.Phf > 0 ? result.Phf.Value.ToString("F2") : "—")}";
         string[] metrics = plan
@@ -346,9 +354,9 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ? ["서비스수준", "서비스 교통량 (대/시/차로)", "PHF", "설계 교통량 (대/시)", "필요 차로 수 (편도)", "참고 AADT 한계 (대/일)"]
             : ["서비스수준", "서비스 교통량 (대/시/차로)", "최대 시간교통량 (대/시)", "기준 V/c", "기준 속도 (km/h)"];
         var rows = result.Rows.Select(row => plan
-            ? new[] { row.Los, ResultNumber.Format(row.Flow, 1, ResultMeasure.Supply), row.DesignPhf!.Value.ToString("F2"), Display(row.DesignFlow),
-                row.Lanes!.Value.ToString("F2"), Display(row.MaximumAadt) }
-            : new[] { row.Los, ResultNumber.Format(row.Flow, 1, ResultMeasure.Supply), Display(row.Hourly), row.Vc.ToString("F3"), Display(row.Speed) }).ToArray();
+            ? new[] { row.Los, ResultNumber.Format(row.Flow, 0, ResultMeasure.Supply), row.DesignPhf!.Value.ToString("F2"), FacilityReport.Value(row.DesignFlow, "0"),
+                row.Lanes!.Value.ToString("F2"), FacilityReport.Value(row.MaximumAadt, "0") }
+            : new[] { row.Los, ResultNumber.Format(row.Flow, 0, ResultMeasure.Supply), FacilityReport.Value(row.Hourly, "0"), row.Vc.ToString("F3"), Display(row.Speed) }).ToArray();
         results.Controls.Add(ResultTable("서비스수준별 기준", tableHeaders, rows));
         csv.Add(tableHeaders);
         csv.AddRange(rows);
@@ -599,7 +607,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         FacilityInputLayout.Fields(title, fields);
 
     private static Control ResultTable(string title, string[] headers, string[][] rows) =>
-        AnalysisResultTable.Card(title, headers, rows);
+        AnalysisResultTable.Card(title, headers, rows, facility: true);
 
     private static ToolStripButton Command(string text, Action action)
     {
