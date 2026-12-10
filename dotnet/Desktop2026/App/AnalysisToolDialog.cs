@@ -105,7 +105,7 @@ internal sealed class AnalysisToolDialog : ThemedDialog
         internal ToolButton(TreeNode tool)
         {
             Glyph = Glyphs.ForAnalysis(tool.Name);
-            Text = tool.Text;
+            Text = WorkspaceWindow.ToolSelectionLabel(tool);
             TextAlign = ContentAlignment.MiddleLeft;
             Padding = new Padding(36, 1, 5, 1);
             Dock = DockStyle.Top;

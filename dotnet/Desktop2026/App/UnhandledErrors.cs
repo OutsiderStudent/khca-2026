@@ -49,7 +49,7 @@ internal static class UnhandledErrors
         catch (Exception dialogError) { WriteAppError(dialogError); }
     }
 
-    private static string? WriteAppError(Exception error)
+    internal static string? WriteAppError(Exception error)
     {
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Program.ProductName);
         return WriteError(folder, "errors.log", error);

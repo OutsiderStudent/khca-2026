@@ -67,7 +67,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
@@ -444,7 +444,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(HighwayFiles.Read(file), imported ? null : file);
             RecentFiles.Add(file);
-            if (imported) UpdateTitle($"{Path.GetFileName(file)} 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다.");
+            if (imported) UpdateTitle($"{Path.GetFileName(file)} 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다.");
         });
     }
 
@@ -453,15 +453,18 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var destination = path;
         if (destination is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
         return Guard(() =>
         {
             HighwayFiles.Write(destination, ReadInput());
             path = destination; RecentFiles.Add(destination); dirty = false;
-            UpdateTitle("저장 완료");
+            UpdateTitle(migration + "저장 완료");
         });
     }
 

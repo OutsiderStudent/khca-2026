@@ -6,7 +6,7 @@ internal static class AnalysisBatch
         where TInput : class where TResult : class;
 
     internal static IReadOnlyList<string> Files(string folder, Func<string, bool> matches) => Directory.EnumerateFiles(folder)
-        .Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khcm26" or ".khcs")
+        .Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs")
         .Where(path =>
         {
             try { return matches(path); }

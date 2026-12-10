@@ -1,0 +1,106 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace Khcm.Desktop;
+
+internal sealed partial class WorkspaceWindow
+{
+    private const int BadgeBounceIntervalMs = 4000;
+    private const int BadgeBounceDurationMs = 600;
+    private readonly Dictionary<Form, string> openSources = [];
+    private readonly HashSet<Form> unreadDocuments = [];
+    private readonly System.Windows.Forms.Timer badgeTimer = new() { Interval = 32 };
+    private readonly Stopwatch badgeClock = new();
+    private bool badgeWindowActive;
+    internal bool OpenInBackground { get; set; }
+    internal bool SnapshotBadgeAnimation => badgeTimer.Enabled;
+    internal int SnapshotBadgeOffset => BounceOffset();
+    private bool? snapshotBadgeMotion;
+    internal void SetSnapshotBadgeMotion(bool enabled)
+    {
+        snapshotBadgeMotion = enabled;
+        UpdateBadgeTimer();
+        navigation.Invalidate();
+    }
+
+    internal (int Open, int Unread) SnapshotBadgeCounts<T>() where T : Form =>
+        (DocumentsOf(typeof(T)).Count, unreadDocuments.Count(form => form is T));
+
+    internal void RememberSource(Form analysis, string source)
+    {
+        // Native projects already track their current path, including Save As.
+        if (analysis is IAnalysisDocument { DocumentPath: null }) openSources[analysis] = source;
+        if (currentTool == analysis.GetType()) RefreshTabs();
+    }
+
+    internal void RestoreForProjectOpen()
+    {
+        if (WindowState == FormWindowState.Minimized) ShowWindow(Handle, 9); // SW_RESTORE
+        Activate();
+    }
+
+    private void RefreshToolBadge(Type tool)
+    {
+        if (navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault() is not ToolNode node) return;
+        var count = DocumentsOf(tool).Count;
+        node.Text = count == 0 ? node.Label : $"{node.Label}, 열린 탭 {count}개";
+        node.ToolTipText = node.Label;
+        UpdateBadgeTimer();
+        InvalidateNode(node);
+    }
+
+    private void UpdateBadgeTimer()
+    {
+        bool animate = badgeWindowActive && WindowState != FormWindowState.Minimized && unreadDocuments.Count > 0 &&
+            DesktopTheme.CustomColors && (snapshotBadgeMotion ??
+                (SystemParametersInfo(0x1042, 0, out var enabled, 0) && enabled));
+        if (animate == badgeTimer.Enabled) return;
+        badgeTimer.Enabled = animate;
+        if (animate) badgeClock.Restart();
+        else
+        {
+            badgeClock.Reset();
+            navigation.Invalidate();
+        }
+    }
+
+    private void DrawNavigationBadge(Graphics graphics, ToolNode item, Rectangle row, ref Rectangle title)
+    {
+        var entry = documents.FirstOrDefault(itemType => itemType.Key.Name == item.Name);
+        if (entry.Value is not { Count: > 0 } tabs) return;
+        var label = tabs.Count > 99 ? "99+" : tabs.Count.ToString();
+        var font = navigationGroup ?? navigation.Font;
+        var height = DesktopTheme.Px(navigation, 18);
+        var width = Math.Max(height, TextRenderer.MeasureText(graphics, label, font,
+            Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(navigation, 7));
+        bool pending = tabs.Any(unreadDocuments.Contains);
+        int offset = pending ? BounceOffset() : 0;
+        var badge = new Rectangle(row.Right - width - DesktopTheme.Px(navigation, 4),
+            row.Top + (row.Height - height) / 2 - offset, width, height);
+        var ink = pending ? Color.White : DesktopTheme.AccentText;
+        var fill = pending ? (badgeTimer.Enabled ? DesktopTheme.Accent : DesktopTheme.AccentText) : DesktopTheme.AccentTint;
+        DesktopTheme.Round(graphics, badge, height / 2, fill, fill);
+        TextRenderer.DrawText(graphics, label, font, badge, ink,
+            TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        title.Width = Math.Max(1, badge.Left - title.X - DesktopTheme.Px(navigation, 4));
+    }
+
+    private int BounceOffset()
+    {
+        if (!badgeTimer.Enabled) return 0;
+        var time = (badgeClock.ElapsedMilliseconds + BadgeBounceDurationMs) % BadgeBounceIntervalMs;
+        if (time >= BadgeBounceDurationMs) return 0;
+        // Easing (이징): a high hop followed by a smaller bounce.
+        var progress = time / (double)BadgeBounceDurationMs;
+        var arc = progress < .7 ? Math.Sin(Math.PI * progress / .7) : .35 * Math.Sin(Math.PI * (progress - .7) / .3);
+        return (int)Math.Round(DesktopTheme.Px(navigation, 5) * arc);
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(IntPtr window, int showCommand);
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(uint action, uint parameter, [MarshalAs(UnmanagedType.Bool)] out bool result, uint flags);
+}

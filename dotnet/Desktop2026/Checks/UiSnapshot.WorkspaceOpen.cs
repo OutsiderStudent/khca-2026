@@ -1,0 +1,204 @@
+using System.Diagnostics;
+using System.Text;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal static partial class UiSnapshot
+{
+    private static async Task CaptureWorkspaceOpen(AnalysisWindows windows, WorkspaceWindow workspace, string folder, StringBuilder log)
+    {
+        Require(workspace.DeviceDpi == 96, "Windows 96 DPI");
+        workspace.WindowState = FormWindowState.Normal;
+        workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
+        workspace.Size = new Size(1280, 800);
+        var inputs = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"KHCA-Workspace-{Guid.NewGuid():N}"));
+        var fallbackFile = Path.Combine(inputs.FullName, "통신 실패 합성.khcm26");
+        var first = Path.Combine(inputs.FullName, "~ 첫 교차로.khcm26");
+        var second = Path.Combine(inputs.FullName, "둘째 교차로.khcs");
+        var third = Path.Combine(inputs.FullName, "셋째 교차로.khcm26");
+        var example = SignalExamples.ManualIntersection();
+        SignalFiles.Write(fallbackFile, example with { Name = "통신 실패 합성" });
+        ProjectOpenInstance? unavailable = new();
+        using (var fallback = StartNewProcess(fallbackFile))
+        {
+            try
+            {
+                // The test owns the instance mutex but has not started its listener.
+                await WaitUntil(() =>
+                {
+                    fallback.Refresh();
+                    return !fallback.HasExited && fallback.MainWindowTitle.Contains("통신 실패 합성", StringComparison.Ordinal);
+                }, "Unreachable primary falls back to a separate process with the requested project");
+                Require(workspace.FindDocument(fallbackFile) is null, "Fallback did not open a second copy in the primary");
+                log.AppendLine("통과 · 기존 창 통신 실패 시 다른 창에서 합성 파일 열기");
+                unavailable.Dispose();
+                unavailable = null;
+                using var elected = new ProjectOpenInstance();
+                Require(elected.Primary && !fallback.HasExited, "A living fallback does not retain primary ownership");
+                log.AppendLine("통과 · 별도 창이 열린 채 원래 대표 창 종료 후 대표 창 재선출");
+            }
+            finally
+            {
+                unavailable?.Dispose();
+                if (!fallback.HasExited && fallback.CloseMainWindow())
+                    await Task.WhenAny(fallback.WaitForExitAsync(), Task.Delay(2000));
+                if (!fallback.HasExited) fallback.Kill();
+            }
+        }
+        using var instance = new ProjectOpenInstance();
+        Require(instance.Primary, "Primary activation listener");
+        instance.Listen(workspace, files => windows.OpenProjects(files, foreground: true));
+        workspace.Activate();
+        SignalFiles.Write(first, example with { Name = "합성 첫 교차로" });
+        SignalFiles.WriteOfficial(second, example with { Name = "합성 둘째 교차로" });
+        SignalFiles.Write(third, example with { Name = "합성 셋째 교차로" });
+        windows.OpenProjects([first]);
+        await Task.Delay(200);
+        Save(workspace, folder, "workspace-open-initial-1280x800", log);
+
+        workspace.WindowState = FormWindowState.Minimized;
+        await Launch(second, third);
+        await Task.Delay(350);
+        Require(workspace.WindowState != FormWindowState.Minimized && workspace.SnapshotBadgeCounts<SignalWindow>() == (3, 1) &&
+            workspace.ActiveAnalysis == workspace.FindDocument(third), "Secondary process restored existing window and left one unread tab");
+        Require(workspace.FindDocument(second) is not null, "KHCS source retained for duplicate detection");
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var file = Path.Combine(inputs.FullName, $"합성 대안 {attempt}.khcm26");
+            SignalFiles.Write(file, example with { Name = $"합성 대안 {attempt}" });
+            windows.OpenProjects([file, third]);
+        }
+        Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 11), "Badge supports two-digit tab counts");
+        Save(workspace, folder, "workspace-badge-unread-1280x800", log);
+        workspace.SetSnapshotBadgeMotion(true);
+        await WaitUntil(() => workspace.SnapshotBadgeOffset > 2, "An unread badge bounces with UI animation enabled");
+        Save(workspace, folder, "workspace-badge-bounce-1280x800", log);
+        log.AppendLine("통과 · 확인하지 않은 탭 배지 바운스");
+
+        workspace.Size = new Size(1024, 720);
+        await Task.Delay(160);
+        var toolList = DesktopTheme.Descendants(workspace).OfType<TreeView>().Single(tree => tree.Nodes.Count == 4);
+        var groups = toolList.Nodes.Cast<TreeNode>().ToArray();
+        var toolRows = groups.SelectMany(group => group.Nodes.Cast<TreeNode>()).ToArray();
+        Require(toolRows.Length == 14 && groups.All(group => group.IsExpanded) && !toolList.ShowPlusMinus,
+            "All 14 named tools stay expanded in the narrow workspace");
+        foreach (var group in groups) group.Collapse();
+        Require(groups.All(group => group.IsExpanded), "Tool headings cannot collapse their tools");
+        toolRows[0].EnsureVisible();
+        Require(toolRows.All(row => row.Bounds.Top >= 0 && row.Bounds.Bottom <= toolList.ClientSize.Height),
+            "All 14 tools fit without scrolling at 1024×720");
+        var width = toolList.Width;
+        var last = toolRows[^1];
+        last.EnsureVisible();
+        Require(last.IsVisible, "The last tool can be reached when the list scrolls");
+        toolRows[0].EnsureVisible();
+        Save(workspace, folder, "workspace-tool-list-1024x720", log);
+        workspace.SetSnapshotBadgeMotion(false);
+        Require(!workspace.SnapshotBadgeAnimation, "Reduced motion stops bounce timer");
+        Save(workspace, folder, "workspace-badge-reduced-1024x720", log);
+
+        workspace.Height -= 1;
+        await Task.Delay(125);
+        Require(toolList.Width == width && groups.All(group => group.IsExpanded),
+            "Changing window height does not collapse the list or hide tool names");
+        workspace.Size = new Size(1280, 800);
+        await Task.Delay(125);
+        Require(groups.All(group => group.IsExpanded), "The full list stays open in a wide window");
+        Save(workspace, folder, "workspace-tool-list-1280x800", log);
+
+        await Launch(second);
+        Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 10) &&
+            workspace.ActiveAnalysis == workspace.FindDocument(second), "Reopening KHCS selects existing tab and clears unread state");
+        workspace.ActiveAnalysis!.Close();
+        Require(workspace.SnapshotBadgeCounts<SignalWindow>().Open == 12, "Closing updates badge");
+        var singlePoint = Path.Combine(inputs.FullName, "합성 1점 교차형.khcs");
+        File.WriteAllLines(singlePoint, ["2026KHCS-DIAMOND|v3", "Kind=1", "Name=합성 1점 교차형", "SurveyTime=07:00~08:00"]);
+        var beforeDraft = workspace.SnapshotBadgeCounts<SignalWindow>().Open;
+        windows.OpenProjects([singlePoint]);
+        var draft = workspace.FindDocument(singlePoint);
+        windows.OpenProjects([singlePoint]);
+        Require(draft is SignalWindow && workspace.ActiveAnalysis == draft &&
+            workspace.SnapshotBadgeCounts<SignalWindow>().Open == beforeDraft + 1,
+            "Opening the same single-point KHCS draft activates the existing signal tab");
+        log.AppendLine("통과 · 1점 교차형 KHCS 합성 초안의 중복 열기");
+        var duplicates = new[] { "남측 대안", "북측 대안" }.Select(name =>
+            Path.Combine(Directory.CreateDirectory(Path.Combine(inputs.FullName, name)).FullName, "교차로.khcm26")).ToArray();
+        foreach (var file in duplicates) SignalFiles.Write(file, example with { Name = "같은 이름의 합성 교차로" });
+        windows.OpenProjects(duplicates);
+        var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
+        log.AppendLine($"중복 이름 캡션 · {strip.AccessibleDescription}");
+        Require(duplicates.All(file => workspace.FindDocument(file) is SignalWindow) &&
+            strip.AccessibleDescription is { } titles && titles.Contains("교차로.khcm26 · 남측 대안 #", StringComparison.Ordinal) &&
+            titles.Contains("교차로.khcm26 · 북측 대안 #", StringComparison.Ordinal),
+            "Same title and file name disambiguate by folder without replacing either tab");
+        Save(workspace, folder, "workspace-same-file-names-1280x800", log);
+        log.AppendLine("통과 · 같은 이름·파일명인 탭에 폴더와 순번 표시");
+        var original = File.ReadAllBytes(duplicates[1]);
+        var migrated = Path.ChangeExtension(duplicates[1], HighwayFiles.ProjectExtension);
+        var save = workspace.SnapshotCommand("저장") ?? throw new InvalidOperationException("저장 명령 없음");
+        Require(RecentFiles.Items.Contains(duplicates[1]), "Legacy documents remain in the recent list");
+        save.PerformClick();
+        Require(File.Exists(migrated) && File.ReadAllBytes(duplicates[1]).SequenceEqual(original) &&
+            workspace.FindDocument(migrated) == workspace.ActiveAnalysis &&
+            RecentFiles.Items.Contains(migrated),
+            "Saving a legacy project creates a new project with the same format and leaves the original untouched");
+        var oldResult = SignalAnalysis.Calculate(SignalFiles.ReadForAnalysis(duplicates[1]));
+        var migratedResult = SignalAnalysis.Calculate(SignalFiles.ReadForAnalysis(migrated));
+        Require((oldResult.Volume, oldResult.Cycle, oldResult.Delay, oldResult.Los) ==
+            (migratedResult.Volume, migratedResult.Cycle, migratedResult.Delay, migratedResult.Los),
+            "Legacy migration preserves calculated totals and LOS");
+        Save(workspace, folder, "workspace-project-migration-1280x800", log);
+        windows.OpenProjects([duplicates[1]]);
+        var confirmations = 0;
+        var automatic = AppMessage.Automatic;
+        try
+        {
+            AppMessage.Automatic = (text, _) =>
+            {
+                Require(text.Contains(migrated, StringComparison.Ordinal), "The confirmation names the migrated file");
+                confirmations++;
+                return DialogResult.Cancel;
+            };
+            (workspace.SnapshotCommand("저장") ?? throw new InvalidOperationException("저장 명령 없음")).PerformClick();
+        }
+        finally { AppMessage.Automatic = automatic; }
+        Require(confirmations == 1 && workspace.FindDocument(duplicates[1]) == workspace.ActiveAnalysis &&
+            File.ReadAllBytes(duplicates[1]).SequenceEqual(original),
+            "Declining a collision keeps the legacy file and tab");
+        log.AppendLine("통과 · 이전 파일에서 새 확장자로 저장, 최근 파일 및 덮어쓰기 취소");
+        log.AppendLine("통과 · 배지·파일 연결 Windows 검사");
+
+        static void Require(bool result, string scenario)
+        {
+            if (!result) throw new InvalidOperationException(scenario);
+        }
+
+        static async Task WaitUntil(Func<bool> predicate, string scenario)
+        {
+            var elapsed = Stopwatch.StartNew();
+            while (!predicate())
+            {
+                if (elapsed.Elapsed > TimeSpan.FromSeconds(15)) throw new InvalidOperationException(scenario);
+                await Task.Delay(30);
+            }
+        }
+
+        static Process StartNewProcess(params string[] paths)
+        {
+            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            foreach (var path in paths) start.ArgumentList.Add(path);
+            return Process.Start(start) ?? throw new InvalidOperationException("Start KHCA");
+        }
+
+        static async Task Launch(params string[] paths)
+        {
+            using var process = StartNewProcess(paths);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { if (!process.HasExited) process.Kill(); throw; }
+            Require(process.ExitCode == 0, "Secondary activation process exited normally");
+        }
+    }
+}

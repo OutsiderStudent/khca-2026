@@ -198,6 +198,7 @@ internal sealed partial class SignalWindow
             {
                 if (!ConfirmLeave()) return;
                 LoadInput(draft, null);
+                windows.RememberImportedSource(this, file);
                 SetStatus($"{Path.GetFileName(file)} · 1점 교차형 기본정보 가져오기 완료. 접근로·교통량·현시를 입력하세요.");
                 return;
             }
@@ -210,7 +211,7 @@ internal sealed partial class SignalWindow
             if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
                 SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
             else if (imported)
-                SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khcm26으로 저장할 수 있습니다."}");
+                SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khca26으로 저장할 수 있습니다."}");
             if (MissingVolumeMessage() is { } missing)
                 AppMessage.Show(this, missing, "교통량 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         });
@@ -223,18 +224,21 @@ internal sealed partial class SignalWindow
         var intersection = string.Concat(name.Text.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         if (location is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26", FileName = intersection };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26", FileName = intersection };
             if (location is not null) dialog.InitialDirectory = Path.GetDirectoryName(location);
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             location = dialog.FileName;
         }
-        else if (intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
+        else if (!HighwayFiles.IsLegacyProjectPath(location) && intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
         {
-            var renamed = Path.Combine(Path.GetDirectoryName(location) ?? "", intersection + ".khcm26");
+            var renamed = Path.Combine(Path.GetDirectoryName(location) ?? "", intersection + HighwayFiles.ProjectExtension);
             if (File.Exists(renamed) && AppMessage.Show(this, $"같은 이름의 파일이 있습니다. 덮어쓸까요?\n{renamed}", "저장",
                     MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return false;
             location = renamed;
         }
+
+        if (ProjectSavePath.Resolve(this, location, out var migration) is not { } target) return false;
+        location = target;
         return Guard(() =>
         {
             var input = ReadInput();
@@ -259,11 +263,10 @@ internal sealed partial class SignalWindow
             path = location;
             RecentFiles.Add(location);
             dirty = false;
-            SetStatus("저장 완료");
+            SetStatus(migration + "저장 완료");
         });
     }
-    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
-        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+    private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
     {
         DialogResult.Yes => Save(),
         DialogResult.No => true,
@@ -287,13 +290,13 @@ internal sealed partial class SignalWindow
 
     private void RunBatch()
     {
-        using var dialog = new FolderBrowserDialog { Description = "분석할 신호교차로 파일(.khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
+        using var dialog = new FolderBrowserDialog { Description = "분석할 신호교차로 파일(.khca26, .khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
         if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var count = SignalBatch.Files(dialog.SelectedPath).Count;
         if (count == 0)
         {
-            AppMessage.Show(this, "이 폴더에 신호교차로 파일(.khcm26, .khcs)이 없습니다.", "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            AppMessage.Show(this, "이 폴더에 신호교차로 파일(.khca26, .khcm26, .khcs)이 없습니다.", "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         Guard(() =>

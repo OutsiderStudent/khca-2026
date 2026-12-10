@@ -18,6 +18,7 @@ internal static class ProjectFileAssociations
             using var currentUser = Registry.CurrentUser;
             var changed = false;
 
+            RegisterType(".khca26", "KHCA.2026.Project", "KHCA 2026 분석 프로젝트");
             RegisterType(".khcm26", "KHCA.2026.Project", "KHCA 2026 분석 프로젝트");
             RegisterType(".khcs", "KHCA.2026.Exchange", "KHCS 분석 파일");
             SetValue(Capabilities, "ApplicationName", Program.ProductName);

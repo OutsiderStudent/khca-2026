@@ -5,12 +5,14 @@ namespace Khcm.Desktop;
 // analysis; a tab can be dragged to another place. The workspace handles Ctrl+W and Ctrl+Page Up / Ctrl+Page Down.
 internal sealed class DocumentTabStrip : Control
 {
-    internal sealed record Tab(object Key, string Title, bool Dirty, bool Active);
+    internal sealed record Tab(object Key, string Title, bool Dirty, bool Active, string? Tool = null, string? Path = null, string? ToolTitle = null);
 
     private readonly SlidingTabPill pill;
     private Tab[] tabs = [];
     private Rectangle[] bounds = [], closes = [];
-    private Rectangle plus;
+    private Rectangle plus, viewport, previousButton, nextButton, listButton;
+    private readonly ToolTip tips = new();
+    private int scroll, maximumScroll;
     private int hover = -1, hoverClose = -1, pressed = -1;
     private bool hoverPlus, dragging;
     private Point pressPoint;
@@ -29,6 +31,7 @@ internal sealed class DocumentTabStrip : Control
         AccessibleDescription = "이전 분석은 Ctrl+Page Up, 다음 분석은 Ctrl+Page Down";
         AccessibleRole = AccessibleRole.PageTabList;
         TabStop = false;
+        Disposed += (_, _) => tips.Dispose();
     }
 
     protected override void OnFontChanged(EventArgs e)
@@ -49,7 +52,8 @@ internal sealed class DocumentTabStrip : Control
         var previous = tabs.FirstOrDefault(tab => tab.Active)?.Key;
         tabs = items.ToArray();
         AccessibleDescription = string.Join(", ", tabs.Select(tab => tab.Title + (tab.Active ? " (선택됨)" : "")));
-        Arrange();
+        tips.Hide(this);
+        Arrange(revealActive: true);
         pill.MoveTo(ActiveBounds(), animate: previous is not null && !Equals(previous, tabs.FirstOrDefault(tab => tab.Active)?.Key));
         Invalidate();
     }
@@ -63,29 +67,39 @@ internal sealed class DocumentTabStrip : Control
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
-        Arrange();
+        Arrange(revealActive: true);
     }
 
-    private void Arrange()
+    private void Arrange(bool revealActive = false)
     {
         var gap = DesktopTheme.Px(this, 2);
         var left = DesktopTheme.Px(this, 8);
         var plusWidth = DesktopTheme.Px(this, 30);
         var available = Math.Max(0, Width - left - plusWidth - DesktopTheme.Px(this, 12));
-        var widths = tabs.Select(tab => Math.Min(DesktopTheme.Px(this, 230),
-            TextRenderer.MeasureText(Label(tab), Font).Width + DesktopTheme.Px(this, 46))).ToArray();
-        // Shrink every tab alike when they do not fit, down to a readable minimum.
+        var widths = tabs.Select(tab => Math.Clamp(
+            TextRenderer.MeasureText(Label(tab), Font, Size.Empty, TabTextFlags).Width +
+                DesktopTheme.Px(this, tab.Tool is null ? 36 : 54),
+            DesktopTheme.Px(this, 116), DesktopTheme.Px(this, 240))).ToArray();
         var total = widths.Sum() + gap * Math.Max(0, widths.Length - 1);
-        if (total > available && widths.Length > 0)
-        {
-            var each = Math.Max(DesktopTheme.Px(this, 84), (available - gap * (widths.Length - 1)) / widths.Length);
-            widths = widths.Select(width => Math.Min(width, each)).ToArray();
-        }
-        bounds = new Rectangle[tabs.Length];
-        closes = new Rectangle[tabs.Length];
         var top = DesktopTheme.Px(this, 1);
         var height = Height - top - DesktopTheme.Px(this, 4);
-        var x = left;
+        var arrow = DesktopTheme.Px(this, 23);
+        var overflow = total > available;
+        viewport = new Rectangle(left, top, Math.Max(0, available - (overflow ? 3 * arrow : 0)), height);
+        maximumScroll = Math.Max(0, total - viewport.Width);
+        if (revealActive && Array.FindIndex(tabs, tab => tab.Active) is var active && active >= 0)
+        {
+            var position = widths.Take(active).Sum() + gap * active;
+            scroll = position < scroll ? position :
+                position + widths[active] > scroll + viewport.Width ? position + widths[active] - viewport.Width : scroll;
+        }
+        scroll = Math.Clamp(scroll, 0, maximumScroll);
+        previousButton = overflow ? new Rectangle(viewport.Right, top, arrow, height) : Rectangle.Empty;
+        nextButton = overflow ? new Rectangle(previousButton.Right, top, arrow, height) : Rectangle.Empty;
+        listButton = overflow ? new Rectangle(nextButton.Right, top, arrow, height) : Rectangle.Empty;
+        bounds = new Rectangle[tabs.Length];
+        closes = new Rectangle[tabs.Length];
+        var x = left - scroll;
         var box = DesktopTheme.Px(this, 18);
         for (var i = 0; i < tabs.Length; i++)
         {
@@ -93,11 +107,81 @@ internal sealed class DocumentTabStrip : Control
             closes[i] = new Rectangle(bounds[i].Right - box - DesktopTheme.Px(this, 6), top + (height - box) / 2, box, box);
             x += widths[i] + gap;
         }
-        plus = new Rectangle(x + DesktopTheme.Px(this, 2), top + (height - DesktopTheme.Px(this, 24)) / 2,
+        plus = new Rectangle((overflow ? listButton.Right : x) + DesktopTheme.Px(this, 2), top + (height - DesktopTheme.Px(this, 24)) / 2,
             DesktopTheme.Px(this, 26), DesktopTheme.Px(this, 24));
     }
 
     private static string Label(Tab tab) => tab.Dirty ? tab.Title + " *" : tab.Title;
+
+    private const TextFormatFlags TabTextFlags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left |
+        TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+
+    private string ShortLabel(Tab tab, int width)
+    {
+        var label = Label(tab);
+        bool Fits(string text) => TextRenderer.MeasureText(text, Font, Size.Empty, TabTextFlags).Width <= width;
+        if (Fits(label)) return label;
+        var nearest = tabs.Where(other => other != tab)
+            .Select(other => (Prefix: SharedStart(tab.Title, other.Title), Suffix: SharedEnd(tab.Title, other.Title)))
+            .Where(other => other.Prefix > 0)
+            .OrderByDescending(other => other.Prefix + other.Suffix)
+            .FirstOrDefault();
+        if (nearest.Prefix > 0)
+        {
+            var end = Math.Max(nearest.Prefix, tab.Title.Length - nearest.Suffix);
+            var keep = Math.Min(tab.Title.Length, Math.Max(end, nearest.Prefix + 8));
+            var start = nearest.Prefix;
+            while (keep > start)
+            {
+                var candidate = "…" + label[start..keep] + (keep < tab.Title.Length ? "…" : "") + (tab.Dirty ? " *" : "");
+                if (Fits(candidate)) return candidate;
+                if (keep <= end) break;
+                keep--;
+            }
+        }
+        var parts = System.Globalization.StringInfo.ParseCombiningCharacters(label);
+        for (var count = parts.Length - 1; count > 0; count--)
+        {
+            var head = count / 3;
+            var candidate = label[..parts[head]] + "…" + label[parts[parts.Length - (count - head)]..];
+            if (Fits(candidate)) return candidate;
+        }
+        return "…";
+    }
+
+    private static int SharedStart(string first, string second)
+    {
+        var count = 0;
+        while (count < Math.Min(first.Length, second.Length) && first[count] == second[count]) count++;
+        return count;
+    }
+
+    private static int SharedEnd(string first, string second)
+    {
+        var count = 0;
+        while (count < Math.Min(first.Length, second.Length) && first[^(count + 1)] == second[^(count + 1)]) count++;
+        return count;
+    }
+
+    private void BrowseTabs()
+    {
+        var menu = new ContextMenuStrip { Renderer = new MenuRenderer() };
+        foreach (var tab in tabs)
+        {
+            var item = new ToolStripMenuItem(Label(tab).Replace("&", "&&")) { Checked = tab.Active };
+            item.Click += (_, _) => Selected?.Invoke(tab.Key);
+            menu.Items.Add(item);
+        }
+        menu.Closed += (_, _) => menu.Dispose();
+        menu.Show(this, new Point(listButton.Left, listButton.Top), ToolStripDropDownDirection.AboveRight);
+    }
+
+    private void Scroll(int amount)
+    {
+        scroll = Math.Clamp(scroll + amount, 0, maximumScroll);
+        Arrange();
+        Invalidate();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -107,6 +191,8 @@ internal sealed class DocumentTabStrip : Control
         g.Clear(background);
         using (var line = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Border : SystemColors.ControlDark))
             g.DrawLine(line, 0, 0, Width, 0);
+        var clip = g.Save();
+        g.SetClip(viewport, System.Drawing.Drawing2D.CombineMode.Intersect);
         pill.MoveTo(ActiveBounds(), animate: false);
         var moving = pill.Bounds;
         for (var i = 0; i < tabs.Length; i++)
@@ -123,12 +209,19 @@ internal sealed class DocumentTabStrip : Control
         {
             var tab = tabs[i];
             var rect = bounds[i];
-            var text = new Rectangle(rect.X + DesktopTheme.Px(this, 10), rect.Y, closes[i].X - rect.X - DesktopTheme.Px(this, 12), rect.Height);
+            var insetForIcon = DesktopTheme.Px(this, tab.Tool is null ? 10 : 28);
+            var text = new Rectangle(rect.X + insetForIcon, rect.Y, Math.Max(1, closes[i].X - rect.X - insetForIcon - 2), rect.Height);
             var overPill = moving.Contains(text.Left + text.Width / 2, text.Top + text.Height / 2);
             var ink = overPill ? (DesktopTheme.CustomColors ? Color.White : SystemColors.HighlightText) :
                 DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText;
-            TextRenderer.DrawText(g, Label(tab), Font, text, ink,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (tab.Tool is { } tool && Glyphs.ForAnalysis(tool) is { } glyph)
+            {
+                var size = DesktopTheme.Px(this, 14);
+                Glyphs.Draw(g, glyph, new RectangleF(rect.Left + DesktopTheme.Px(this, 9),
+                    rect.Top + (rect.Height - size) / 2f, size, size), ink);
+            }
+            TextRenderer.DrawText(g, ShortLabel(tab, text.Width), Font, text, ink,
+                TabTextFlags | TextFormatFlags.EndEllipsis);
             var close = closes[i];
             if (i == hoverClose)
                 DesktopTheme.Round(g, close, DesktopTheme.Px(this, 4), DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight,
@@ -141,6 +234,10 @@ internal sealed class DocumentTabStrip : Control
             g.DrawLine(cross, close.X + inset, close.Y + inset, close.Right - inset, close.Bottom - inset);
             g.DrawLine(cross, close.Right - inset, close.Y + inset, close.X + inset, close.Bottom - inset);
         }
+        g.Restore(clip);
+        foreach (var (button, label) in new[] { (previousButton, "‹"), (nextButton, "›"), (listButton, "▾") })
+            if (!button.IsEmpty) TextRenderer.DrawText(g, label, Font, button, DesktopTheme.Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         if (hoverPlus)
             DesktopTheme.Round(g, plus, DesktopTheme.Px(this, 5), DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight,
                 DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight);
@@ -151,7 +248,7 @@ internal sealed class DocumentTabStrip : Control
         g.DrawLine(plusPen, c.X, c.Y - arm, c.X, c.Y + arm);
     }
 
-    private int TabAt(Point point) => Array.FindIndex(bounds, rect => rect.Contains(point));
+    private int TabAt(Point point) => viewport.Contains(point) ? Array.FindIndex(bounds, rect => rect.Contains(point)) : -1;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -173,6 +270,13 @@ internal sealed class DocumentTabStrip : Control
         var onClose = index >= 0 && closes[index].Contains(e.Location) ? index : -1;
         var onPlus = plus.Contains(e.Location);
         if (index == hover && onClose == hoverClose && onPlus == hoverPlus) return;
+        if (hover != index)
+        {
+            tips.Hide(this);
+            tips.SetToolTip(this, index >= 0
+                ? $"{Label(tabs[index])}\n{tabs[index].ToolTitle}\n{tabs[index].Path ?? "파일 없음"}\n{(tabs[index].Dirty ? "저장하지 않은 변경 있음" : "변경 없음")}"
+                : null);
+        }
         hover = index;
         hoverClose = onClose;
         hoverPlus = onPlus;
@@ -190,6 +294,7 @@ internal sealed class DocumentTabStrip : Control
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+        tips.Hide(this);
         var index = TabAt(e.Location);
         if (e.Button == MouseButtons.Left && index >= 0 && !closes[index].Contains(e.Location))
         {
@@ -210,6 +315,12 @@ internal sealed class DocumentTabStrip : Control
         var index = TabAt(e.Location);
         if (e.Button == MouseButtons.Middle && index >= 0) CloseRequested?.Invoke(tabs[index].Key);
         else if (e.Button == MouseButtons.Left && index >= 0 && closes[index].Contains(e.Location)) CloseRequested?.Invoke(tabs[index].Key);
-        else if (e.Button == MouseButtons.Left && plus.Contains(e.Location)) NewRequested?.Invoke();
+        else if (e.Button == MouseButtons.Left)
+        {
+            if (plus.Contains(e.Location)) NewRequested?.Invoke();
+            else if (previousButton.Contains(e.Location)) Scroll(-viewport.Width / 2);
+            else if (nextButton.Contains(e.Location)) Scroll(viewport.Width / 2);
+            else if (listButton.Contains(e.Location)) BrowseTabs();
+        }
     }
 }

@@ -9,8 +9,8 @@ internal static class Program
 {
     internal const string ProductName = "KHCA 2026";
     internal const string ConvertKhcsCommand = "KHCS 파일로 변환하기";
-    internal const string OpenProjectFilter = ProductName + " 및 KHCS 분석 파일|*.khcm26;*.khcs";
-    internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khcm26";
+    internal const string OpenProjectFilter = "모든 분석 파일|*.khca26;*.khcm26;*.khcs|KHCA 분석 파일 (*.khca26;*.khcm26)|*.khca26;*.khcm26|KHCS 분석 파일 (*.khcs)|*.khcs";
+    internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khca26";
     // Program font (user decision 2026-11-29): NAVER NanumSquare, bundled as "KHCA Square" (Fonts/README.md).
     // If it cannot be loaded, an installed Korean font is used as before.
     private static readonly PrivateFontCollection BundledFonts = new();
@@ -200,10 +200,25 @@ internal static class Program
             Environment.ExitCode = RoundaboutScreenCheck.Run(args[1]);
             return;
         }
+        var files = new List<string>();
+        foreach (var path in args.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs"))
+        {
+            try { files.Add(Path.GetFullPath(path)); }
+            catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
+            {
+                UnhandledErrors.WriteAppError(error);
+                AppMessage.Show($"파일 경로를 확인하세요.\n{path}", ProductName, icon: MessageBoxIcon.Warning);
+            }
+        }
+        using var instance = new ProjectOpenInstance();
+        if (!instance.Primary && instance.Forward(files.ToArray())) return;
         ProjectFileAssociations.Register();
         using (var intro = new StartupSplash()) intro.ShowDialog();
         using var windows = new AnalysisWindows();
-        windows.Start(args.FirstOrDefault());
+        windows.Start(null);
+        var workspace = (WorkspaceWindow)windows.MainForm!;
+        instance.Listen(workspace, paths => windows.OpenProjects(paths, foreground: true));
+        windows.OpenProjects(files);
         Application.Run(windows);
     }
 }
@@ -310,22 +325,42 @@ internal sealed class AnalysisWindows : ApplicationContext
         return workspace;
     }
 
-    // A file opens in a new tab of its tool. A file that is already open is
-    // shown with a notice (user decisions 2026-12-01).
+    internal void RememberImportedSource(Form form, string path) => EnsureWorkspace().RememberSource(form, Path.GetFullPath(path));
+
+    internal void OpenProjects(IReadOnlyList<string> paths, bool foreground = false)
+    {
+        var workspace = EnsureWorkspace();
+        if (foreground) workspace.RestoreForProjectOpen();
+        for (var i = 0; i < paths.Count; i++)
+        {
+            var previous = workspace.OpenInBackground;
+            workspace.OpenInBackground = i < paths.Count - 1;
+            try { Start(paths[i]); }
+            finally { workspace.OpenInBackground = previous; }
+        }
+    }
+
     private void ShowAnalysis<T>(Func<T> create, Action<T, string> open, string? path,
         bool showValidationNotice = true) where T : Form
     {
         var workspace = EnsureWorkspace();
         if (path is not null && workspace.FindDocument(path) is { } already)
         {
-            workspace.ShowAnalysis(already);
-            AppMessage.Show(workspace, $"이미 열려 있는 파일입니다.\n{path}", Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!workspace.OpenInBackground) workspace.ShowAnalysis(already);
             return;
         }
         if (showValidationNotice && (path is not null || workspace.ActiveAnalysis is not T))
             workspace.ShowValidationNotice(typeof(T));
         var analysis = workspace.GetAnalysis(create, path is null ? WorkspaceWindow.DocumentReuse.Current : WorkspaceWindow.DocumentReuse.Fresh);
-        workspace.ShowAnalysis(analysis);
-        if (path is not null) open(analysis, path);
+        if (!workspace.OpenInBackground) workspace.ShowAnalysis(analysis);
+        if (path is null) return;
+        void Remember(string recentPath)
+        {
+            if (string.Equals(Path.GetFullPath(path), recentPath, StringComparison.OrdinalIgnoreCase))
+                workspace.RememberSource(analysis, recentPath);
+        }
+        RecentFiles.Added += Remember;
+        try { open(analysis, path); }
+        finally { RecentFiles.Added -= Remember; }
     }
 }

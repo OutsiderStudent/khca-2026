@@ -17,8 +17,15 @@ public static class HighwayFiles
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
-    public static bool IsProjectPath(string path) => Path.GetExtension(path).Equals(
-        UnsignalizedFiles.Extension, StringComparison.OrdinalIgnoreCase);
+    public const string ProjectExtension = ".khca26";
+    public const string LegacyProjectExtension = ".khcm26";
+
+    public static bool IsProjectPath(string path) =>
+        Path.GetExtension(path).Equals(ProjectExtension, StringComparison.OrdinalIgnoreCase) ||
+        IsLegacyProjectPath(path);
+
+    public static bool IsLegacyProjectPath(string path) =>
+        Path.GetExtension(path).Equals(LegacyProjectExtension, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsHighway(string path)
     {

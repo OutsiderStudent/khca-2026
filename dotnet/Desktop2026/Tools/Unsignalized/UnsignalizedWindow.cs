@@ -80,7 +80,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
@@ -446,7 +446,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             UpdateInputs();
             dirty = imported;
             tabs.SelectedIndex = 0;
-            UpdateTitle(imported ? "공식 파일 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다." : "입력값을 확인하고 분석을 실행하세요.");
+            UpdateTitle(imported ? "공식 파일 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다." : "입력값을 확인하고 분석을 실행하세요.");
         }
         finally { loading = false; }
     }
@@ -681,7 +681,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             var imported = string.Equals(Path.GetExtension(file), ".khcs", StringComparison.OrdinalIgnoreCase);
             LoadInput(UnsignalizedFiles.Read(file), imported ? null : file, imported);
             RecentFiles.Add(file);
-            if (imported) status.Text = $"{Path.GetFileName(file)} 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다.";
+            if (imported) status.Text = $"{Path.GetFileName(file)} 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다.";
         });
     }
 
@@ -690,22 +690,24 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var destination = path;
         if (saveAs || destination is null)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
         return Guard(() =>
         {
             UnsignalizedFiles.Write(destination, ReadInput());
             path = destination;
             RecentFiles.Add(destination);
             dirty = false;
-            UpdateTitle("저장 완료");
+            UpdateTitle(migration + "저장 완료");
         });
     }
 
-    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
-        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+    private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
     {
         DialogResult.Yes => Save(),
         DialogResult.No => true,
@@ -714,14 +716,14 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
     private void RunBatch()
     {
-        using var dialog = new FolderBrowserDialog { Description = "분석할 비신호교차로 파일(.khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
+        using var dialog = new FolderBrowserDialog { Description = "분석할 비신호교차로 파일(.khca26, .khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
         if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
             if (UnsignalizedBatch.Files(dialog.SelectedPath).Count == 0)
             {
-                AppMessage.Show(this, "이 폴더에 비신호교차로 파일(.khcm26, .khcs)이 없습니다.", "일괄 분석",
+                AppMessage.Show(this, "이 폴더에 비신호교차로 파일(.khca26, .khcm26, .khcs)이 없습니다.", "일괄 분석",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -769,7 +771,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             var omitted = new List<string>();
             if (input.SurveyedAt.HasValue || input.SurveyDate.HasValue) omitted.Add("조사일시");
             if (omitted.Count > 0 && AppMessage.Show(this,
-                    $"KHCS 파일 형식에 저장할 수 없는 항목은 .khcm26 프로젝트에 보관할 수 있습니다. 다음 항목을 제외하고 내보낼까요?\n\n{string.Join("· ", omitted)}",
+                    $"KHCS 파일 형식에 저장할 수 없는 항목은 .khca26 프로젝트에 보관할 수 있습니다. 다음 항목을 제외하고 내보낼까요?\n\n{string.Join("· ", omitted)}",
                     Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
                 return;
             using var dialog = Program.CreateKhcsExportDialog(this, path);

@@ -415,14 +415,17 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var destination = saveAs ? null : path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
+        destination = target;
         BicycleFiles.Write(destination, ReadInput(preserveInactive: true));
         path = destination;
         RecentFiles.Add(destination);
-        status.Text = "자전거도로 프로젝트 저장 완료";
+        status.Text = migration + "자전거도로 프로젝트 저장 완료";
         edits.Reset();
     }
 
