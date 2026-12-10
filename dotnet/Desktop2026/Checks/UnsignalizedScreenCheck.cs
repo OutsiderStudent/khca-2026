@@ -244,12 +244,12 @@ internal static class UnsignalizedScreenCheck
                 "비신호교차로 1024px에서 분석지 내보내기와 분석 실행 버튼 노출");
             var batchInput = Path.Combine(folder, "unsignalized-batch-input");
             Directory.CreateDirectory(batchInput);
-            UnsignalizedFiles.Write(Path.Combine(batchInput, "3지.khcm26"), UnsignalizedExamples.Load(1));
+            UnsignalizedFiles.Write(Path.Combine(batchInput, "3지.khca26"), UnsignalizedExamples.Load(1));
             UnsignalizedFiles.WriteOfficial(Path.Combine(batchInput, "무통제.khcs"), UnsignalizedExamples.Load(3));
             File.WriteAllText(Path.Combine(batchInput, "입력오류.khcs"), "2026KHCS-UNSIGNAL|v1");
             var unsupported = UnsignalizedExamples.Load(2);
             unsupported.Approaches[0] = unsupported.Approaches[0] with { AdditionalLanes = 1 };
-            UnsignalizedFiles.Write(Path.Combine(batchInput, "추가차로.khcm26"), unsupported);
+            UnsignalizedFiles.Write(Path.Combine(batchInput, "추가차로.khca26"), unsupported);
             var (batchItems, batchOutput) = UnsignalizedBatch.Run(batchInput);
             var failures = batchItems.Where(item => item.Result is null).ToArray();
             Require(batchItems.Where(item => item.Result is not null).Select(item => item.Result!.Grade).Order().SequenceEqual(["B", "C"]) &&
@@ -396,7 +396,7 @@ internal static class UnsignalizedScreenCheck
                 label.Visible && label.Text == "비신호교차로 · 새 분석 또는 파일 열기"),
                 "마지막 탭을 닫으면 빈 작업 화면에 도구 이름 표시");
 
-            var reportProject = Path.Combine(folder, "분석지-비신호.khcm26");
+            var reportProject = Path.Combine(folder, "분석지-비신호.khca26");
             UnsignalizedFiles.Write(reportProject, UnsignalizedExamples.Load(1));
             context.ShowUnsignalized(reportProject);
             var reportJunction = workspace.ActiveAnalysis!;
@@ -405,7 +405,7 @@ internal static class UnsignalizedScreenCheck
                 workspace.AnalyzeForExport(reportJunction)?.Blocks.OfType<SheetResult>().Single().Text.EndsWith("(LOS) B") == true,
                 "비신호교차로는 분석 전에도 내보내기가 가능하고 최신 전용 분석지를 생성");
 
-            var roundaboutProject = Path.Combine(folder, "분석지-회전교차로.khcm26");
+            var roundaboutProject = Path.Combine(folder, "분석지-회전교차로.khca26");
             RoundaboutFiles.Write(roundaboutProject, RoundaboutExamples.Load(1));
             context.ShowRoundabout(roundaboutProject);
             var roundabout = workspace.ActiveAnalysis!;
@@ -431,7 +431,7 @@ internal static class UnsignalizedScreenCheck
                 exportError.Contains("PHF", StringComparison.Ordinal),
                 "분석 실패 시 이전 결과 내보내기를 차단하고 오류 원인을 한 창에서 안내");
 
-            var signalProject = Path.Combine(folder, "분석지-신호.khcm26");
+            var signalProject = Path.Combine(folder, "분석지-신호.khca26");
             SignalFiles.Write(signalProject, SignalExamples.ManualIntersection());
             context.ShowSignal(signalProject);
             var signal = (SignalWindow)workspace.ActiveAnalysis!;
@@ -529,7 +529,7 @@ internal static class UnsignalizedScreenCheck
         Directory.CreateDirectory(directory);
         try
         {
-            var path = Path.Combine(directory, "입력 확인.khcm26");
+            var path = Path.Combine(directory, "입력 확인.khca26");
             foreach (var mode in Enum.GetValues<ControlType>())
             foreach (var absent in new Approach?[] { null, Approach.North, Approach.East, Approach.South, Approach.West })
             {
@@ -626,7 +626,7 @@ internal static class UnsignalizedScreenCheck
         }
         finally
         {
-            RecentFiles.Remove(Path.Combine(directory, "입력 확인.khcm26"));
+            RecentFiles.Remove(Path.Combine(directory, "입력 확인.khca26"));
             Directory.Delete(directory, recursive: true);
         }
     }
@@ -769,7 +769,7 @@ internal static class UnsignalizedScreenCheck
         var marked = Model();
         require(marked.Approaches[1].CustomLaneMarkings!.SequenceEqual([left | through, SignalTurn.None, left | through, through | right]),
             "숫자 0으로 선택한 차로의 표시만 지우고 차로 수와 나머지 노면표시 유지");
-        var markingsProject = Path.Combine(Path.GetTempPath(), $"khca-markings-{Guid.NewGuid():N}.khcm26");
+        var markingsProject = Path.Combine(Path.GetTempPath(), $"khca-markings-{Guid.NewGuid():N}.khca26");
         try
         {
             UnsignalizedFiles.Write(markingsProject, marked);
@@ -852,7 +852,7 @@ internal static class UnsignalizedScreenCheck
         var projectDirectory = Directory.CreateTempSubdirectory("khca-lanes-");
         try
         {
-            var project = Path.Combine(projectDirectory.FullName, "10차로.khcm26");
+            var project = Path.Combine(projectDirectory.FullName, "10차로.khca26");
             UnsignalizedFiles.Write(project, design);
             require(UnsignalizedFiles.Read(project).Approaches[1].AdditionalLanes == 6, "10차로 도면의 KHCA 프로젝트 저장·재열기");
             Reject(() => UnsignalizedAnalysis.Calculate(design), "추가 차로를 편람 분석 범위로 계산하지 않음");

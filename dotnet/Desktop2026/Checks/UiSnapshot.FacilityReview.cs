@@ -443,7 +443,7 @@ internal static partial class UiSnapshot
         var mode = Member<ComboBox>(window, "mode");
         var traffic = Member<DataGridView>(window, "traffic");
         var original = traffic.Rows[0].Cells[3].Value;
-        var path = Path.Combine(folder, "bicycle-hidden-input-test.khcm26");
+        var path = Path.Combine(folder, "bicycle-hidden-input-test.khca26");
         try
         {
             traffic.Rows[0].Cells[3].Value = 123;

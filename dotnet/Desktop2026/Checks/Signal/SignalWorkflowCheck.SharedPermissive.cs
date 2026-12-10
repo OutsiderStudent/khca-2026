@@ -38,7 +38,7 @@ internal static partial class SignalWorkflowCheck
             foreach (var size in new[] { new Size(1024, 720), new Size(1280, 800) })
             {
                 var gallery = Subfolder(output, $"{size.Width}x{size.Height}");
-                var project = Path.Combine(scratch.FullName, input.Name + ".khcm26");
+                var project = Path.Combine(scratch.FullName, input.Name + ".khca26");
                 SignalFiles.Write(project, input);
                 workspace.Size = size;
                 Call(signal, "LoadInput", input, project);
