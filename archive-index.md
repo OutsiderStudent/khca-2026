@@ -12,6 +12,14 @@
 | v0.1.0-beta.52 | `472a2d8c332dabc746f9f8e7c2296d537d207ed7` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/472a2d8c332dabc746f9f8e7c2296d537d207ed7/v0.1.0-beta.52) |
 | v0.1.0-beta.53 | `136a0ee37b18cf1fcd0e29d1e88e10d70699e681` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/136a0ee37b18cf1fcd0e29d1e88e10d70699e681/v0.1.0-beta.53) |
 | v0.1.0-beta.54 | `d17e5b2b0b9360de029c1957453809ca1ec428dd` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/d17e5b2b0b9360de029c1957453809ca1ec428dd/v0.1.0-beta.54) |
+| v0.1.0-beta.55 | `5c61fbaabc516b634ca8649b99e758e3ae37bc0f` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/5c61fbaabc516b634ca8649b99e758e3ae37bc0f/v0.1.0-beta.55) |
+
+## 시설 도구 디자인 검토 복원 목록
+
+| 검토 폴더 | 마지막 커밋 SHA | 보관 화면 |
+| --- | --- | --- |
+| review/beta.57-tools | `97dcda51788d4fbdd2412902aab89c22e2cbf0b6` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/97dcda51788d4fbdd2412902aab89c22e2cbf0b6/review/beta.57-tools) |
+| review/beta.58-tools | `ca1585aa834351b241072199d8e096c01fc13adf` | [폴더](https://github.com/OutsiderStudent/khca-2026/tree/ca1585aa834351b241072199d8e096c01fc13adf/review/beta.58-tools) |
 
 ## 최종 검증 참고 자료
 

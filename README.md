@@ -2,19 +2,11 @@
 
 ## 최신 배포
 
+- [v0.1.0-beta.58](v0.1.0-beta.58/README.md)
 - [v0.1.0-beta.57](v0.1.0-beta.57/README.md)
 - [v0.1.0-beta.56](v0.1.0-beta.56/README.md)
-- [v0.1.0-beta.55](v0.1.0-beta.55/README.md)
 
 [도구별 실무 배포 기준 캡처](baselines/README.md) · [이전 버전 복원 목록](archive-index.md)
-
-## beta.58 시설 도구 정비 검토
-
-[11개 도구의 단계별 전후 캡처](review/beta.58-tools/README.md). 검토 종료 후 사용자 지시에 따라 정리합니다.
-
-## beta.57 시설 도구 디자인 검토
-
-[11개 도구 화면과 분석지](review/beta.57-tools/README.md). 이 검토 폴더는 최근 3개 버전 정리에서 제외하고 검토 후 사용자 지시로 삭제합니다.
 
 ## beta.49 노면표시 검토 (PR #86)
 
