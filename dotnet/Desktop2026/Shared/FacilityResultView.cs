@@ -62,7 +62,7 @@ internal sealed class FacilityResultView : Panel
         if (values.Length == 0) return;
         var row = new TableLayoutPanel
         {
-            Dock = DockStyle.Bottom, ColumnCount = values.Length, RowCount = 1, Height = DesktopTheme.Px(this, 66),
+            Dock = DockStyle.Bottom, ColumnCount = values.Length, RowCount = 1, Height = DesktopTheme.Px(this, 72),
             Padding = new Padding(0, 3, 0, 5), AccessibleName = "보조 지표",
         };
         row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -71,7 +71,7 @@ internal sealed class FacilityResultView : Panel
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / values.Length));
             var card = new RoundedGroupBox
             {
-                Text = label, Dock = DockStyle.Fill, Padding = new Padding(9, 23, 9, 4),
+                Text = label, AccessibleName = $"{label} {value}", Dock = DockStyle.Fill, Padding = new Padding(9, 4, 9, 4),
                 Controls = { new Label { Text = value, Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft } },
             };
             row.Controls.Add(card);

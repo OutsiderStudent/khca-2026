@@ -132,6 +132,11 @@ internal static partial class UiSnapshot
                         mode == "lane-design" && key == "multilane";
                     await VisitTabs(resultPage, special ? "result-special" : "result",
                         "결과 요약·표·사이드바(공간이 있는 창)", Photo, Note, includeResults: true);
+                    foreach (var indicator in DesktopTheme.Descendants(resultPage).OfType<TableLayoutPanel>()
+                        .Where(table => table.AccessibleName == "보조 지표" && table.Visible)
+                        .SelectMany(DesktopTheme.Descendants).OfType<Label>().Where(label => label.Text.Length > 0))
+                        if (indicator.ClientSize.Height < indicator.Font.Height)
+                            throw new FacilityReviewFailure($"보조 지표 값이 잘렸습니다 · {indicator.Text}");
                     WatchFacilityTabOrder(resultPage, log, $"{key}/{mode}/{variant} 결과");
                     var button = DesktopTheme.Descendants(active).OfType<Button>()
                         .FirstOrDefault(control => control.Visible && control.Enabled && control.Text == "계산 과정");
