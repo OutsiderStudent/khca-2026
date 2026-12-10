@@ -81,7 +81,7 @@ internal sealed class ProjectOpenInstance : IDisposable
                 await pipe.ReadExactlyAsync(body, token).ConfigureAwait(false);
                 var paths = JsonSerializer.Deserialize<string[]>(body);
                 if (paths is null || paths.Any(p => string.IsNullOrEmpty(p) || !Path.IsPathFullyQualified(p) ||
-                    Path.GetExtension(p).ToLowerInvariant() is not (".khcm26" or ".khcs")))
+                    Path.GetExtension(p).ToLowerInvariant() is not (".khca26" or ".khcm26" or ".khcs")))
                     throw new IOException("파일 열기 요청의 경로를 확인하세요.");
 
                 var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

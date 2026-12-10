@@ -818,7 +818,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private static string[] DroppedProjects(IDataObject? data) =>
         data?.GetData(DataFormats.FileDrop) is string[] files ? files.Where(file =>
-            Path.GetExtension(file).ToLowerInvariant() is ".khcm26" or ".khcs").ToArray() : [];
+            Path.GetExtension(file).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs").ToArray() : [];
 
     private void Mount(Form? analysis)
     {

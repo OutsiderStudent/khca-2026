@@ -478,7 +478,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ConnectSignal(int number, string? requested = null)
     {
-        using var dialog = new OpenFileDialog { Filter = "2026 신호교차로 파일|*.khcm26;*.khcs" };
+        using var dialog = new OpenFileDialog { Filter = "2026 신호교차로 파일|*.khca26;*.khcm26;*.khcs" };
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         SetSignal(number, SignalFiles.Read(file));
@@ -530,14 +530,17 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var destination = path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
+        destination = target;
         DiamondFiles.Write(destination, ReadInput());
         path = destination;
         RecentFiles.Add(destination);
-        status.Text = "결합부 프로젝트 저장 완료";
+        status.Text = migration + "결합부 프로젝트 저장 완료";
         edits.Reset();
     }
 
@@ -547,7 +550,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var changes = DiamondFiles.KhcsPrecisionChanges(input);
         var useBetaPrecision = changes.Count > 0;
         if (useBetaPrecision && AppMessage.Show(this,
-                $"KHCS 베타에 맞춰 다음 항목의 소수 자릿수를 줄여 내보낼까요?\n{string.Join(", ", changes)}\n원래 입력은 .khcm26 프로젝트로 저장할 수 있습니다.",
+                $"KHCS 베타에 맞춰 다음 항목의 소수 자릿수를 줄여 내보낼까요?\n{string.Join(", ", changes)}\n원래 입력은 .khca26 프로젝트로 저장할 수 있습니다.",
                 Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
             return;
         if (Program.ExportKhcs(this, path, destination => DiamondFiles.WriteOfficial(destination, input, useBetaPrecision)))
