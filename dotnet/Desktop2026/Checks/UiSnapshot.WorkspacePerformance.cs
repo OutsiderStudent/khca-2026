@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
@@ -10,11 +11,11 @@ internal static partial class UiSnapshot
     {
         if (path is null || !File.Exists(path)) throw new ArgumentException("합성 신호 검증 파일이 필요합니다.");
         var tabs = new List<Form>();
-        var extension = Path.GetExtension(path);
+        var input = SignalFiles.ReadForAnalysis(path);
         for (var i = 0; i < 11; i++)
         {
-            var copy = Path.Combine(folder, $"대안 {i + 1}{extension}");
-            File.Copy(path, copy, overwrite: true);
+            var copy = Path.Combine(folder, $"대안 {i + 1}.khcm26");
+            SignalFiles.Write(copy, input with { Name = $"합성 {input.Approaches.Count}지 대안 {i + 1}" });
             windows.ShowSignal(copy);
             tabs.Add(workspace.ActiveAnalysis ?? throw new InvalidOperationException("신호 작업 창 없음"));
         }
@@ -74,7 +75,7 @@ internal static partial class UiSnapshot
                 gdi = WorkspaceGuiResources(process.Handle, 0), user = WorkspaceGuiResources(process.Handle, 1) };
         }
         // Two warm-up opens let WinForms create shared menu, fonts and toolbar resources.
-        var repeated = Path.Combine(folder, $"대안 2{extension}");
+        var repeated = Path.Combine(folder, "대안 2.khcm26");
         for (var i = 0; i < 2; i++)
         {
             windows.ShowSignal(repeated);
