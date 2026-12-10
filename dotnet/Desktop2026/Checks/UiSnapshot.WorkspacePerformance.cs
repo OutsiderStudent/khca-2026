@@ -1,0 +1,104 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+namespace Khcm.Desktop;
+
+internal static partial class UiSnapshot
+{
+    private static async Task MeasureWorkspace(AnalysisWindows windows, WorkspaceWindow workspace, string folder, string? path)
+    {
+        if (path is null || !File.Exists(path)) throw new ArgumentException("합성 신호 검증 파일이 필요합니다.");
+        var tabs = new List<Form>();
+        var extension = Path.GetExtension(path);
+        for (var i = 0; i < 11; i++)
+        {
+            var copy = Path.Combine(folder, $"대안 {i + 1}{extension}");
+            File.Copy(path, copy, overwrite: true);
+            windows.ShowSignal(copy);
+            tabs.Add(workspace.ActiveAnalysis ?? throw new InvalidOperationException("신호 작업 창 없음"));
+        }
+        if (tabs.Distinct().Count() != tabs.Count)
+            throw new InvalidOperationException("대안별 작업 탭이 열리지 않았습니다.");
+
+        workspace.ShowAnalysis(tabs[0]);
+        workspace.Update();
+        var open = new List<double>();
+        var mainTab = new List<double>();
+        var innerTab = new List<double>();
+        var analysis = new List<double>();
+        var export = new List<double>();
+        double Measure(Action action)
+        {
+            var elapsed = Stopwatch.StartNew();
+            action();
+            workspace.Update();
+            return Math.Round(elapsed.Elapsed.TotalMilliseconds, 3);
+        }
+
+        var signalTabs = DesktopTheme.Descendants(tabs[0]).OfType<TabControl>()
+            .First(tab => tab.Visible && tab.TabPages.Count > 1);
+        for (var i = 0; i < 20; i++)
+        {
+            var next = tabs[(i + 1) % tabs.Count];
+            mainTab.Add(Measure(() => workspace.ShowAnalysis(next)));
+            if (workspace.ActiveAnalysis != next) throw new InvalidOperationException("선택한 작업 탭이 열리지 않았습니다.");
+            await Task.Yield();
+        }
+        workspace.ShowAnalysis(tabs[0]);
+        for (var i = 0; i < 20; i++)
+        {
+            var index = (i + 1) % 2;
+            innerTab.Add(Measure(() => signalTabs.SelectedIndex = index));
+            if (signalTabs.SelectedIndex != index) throw new InvalidOperationException("하위 탭이 전환되지 않았습니다.");
+            await Task.Yield();
+        }
+        var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령 없음");
+        for (var i = 0; i < 5; i++)
+        {
+            analysis.Add(Measure(run.PerformClick));
+            export.Add(Measure(() =>
+            {
+                var sheet = ((SignalWindow)tabs[0]).BuildAnalysisSheet() ??
+                    throw new InvalidOperationException("분석지 데이터 없음");
+                XlsxSheetWriter.Write(sheet, Path.Combine(folder, "신호 분석지.xlsx"));
+            }));
+        }
+        foreach (var tab in tabs.Skip(1)) tab.Close();
+        await Task.Yield();
+        using var process = Process.GetCurrentProcess();
+        object Memory()
+        {
+            process.Refresh();
+            return new { workingSetBytes = process.WorkingSet64, handles = process.HandleCount,
+                gdi = WorkspaceGuiResources(process.Handle, 0), user = WorkspaceGuiResources(process.Handle, 1) };
+        }
+        // Two warm-up opens let WinForms create shared menu, fonts and toolbar resources.
+        var repeated = Path.Combine(folder, $"대안 2{extension}");
+        for (var i = 0; i < 2; i++)
+        {
+            windows.ShowSignal(repeated);
+            workspace.ActiveAnalysis?.Close();
+        }
+        await Task.Yield();
+        var before = Memory();
+        for (var i = 0; i < 50; i++)
+        {
+            open.Add(Measure(() => windows.ShowSignal(repeated)));
+            var active = workspace.ActiveAnalysis;
+            if (active is null || active == tabs[0]) throw new InvalidOperationException("반복 열기 실패");
+            active.Close();
+            if (!active.IsDisposed) throw new InvalidOperationException("반복 닫기 실패");
+            await Task.Yield();
+        }
+        var after = Memory();
+        File.WriteAllText(Path.Combine(folder, "workspace-performance.json"), JsonSerializer.Serialize(new
+        {
+            mainTabMs = mainTab, innerTabMs = innerTab, openMs = open, analysisMs = analysis,
+            xlsxMs = export, before, after, iterations = 50,
+        }, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetGuiResources")]
+    private static extern uint WorkspaceGuiResources(IntPtr process, uint flags);
+}

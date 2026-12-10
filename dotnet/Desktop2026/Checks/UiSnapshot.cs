@@ -39,7 +39,9 @@ internal static partial class UiSnapshot
         {
             try
             {
-                if (tool == "local-import-review")
+                if (tool == "workspace-performance")
+                    await MeasureWorkspace(windows, workspace, folder, args.ElementAtOrDefault(3));
+                else if (tool == "local-import-review")
                     await AuditLocalImports(windows, workspace, folder, args.ElementAtOrDefault(3));
                 else if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3), args.Contains("--full-review"));
                 else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
