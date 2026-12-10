@@ -76,7 +76,7 @@ jobs:
         shell: pwsh
         run: |
           & ./candidate/scripts/check-package-overwrite.ps1 -Baseline builds/baseline -Candidate builds/candidate `
-            -Fixture candidate/dotnet/Verification2026/Fixtures/SignalRightBay/4-exclusive-0-off.khcm26 |
+            -Fixture candidate/dotnet/Verification2026/Fixtures/SignalRightBay/4-exclusive-0-off.khcm26 -RequireKhca26 |
             Tee-Object -FilePath metrics/package-overwrite.json
       - name: Measure document workflow and process resources
         shell: pwsh

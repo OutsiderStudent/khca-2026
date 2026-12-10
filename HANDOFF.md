@@ -4,6 +4,8 @@
 
 ## 구성
 
+- beta.60 후보는 새 자체 파일에 `.khca26`을 사용합니다. 아래의 `.khcm26`은 이전 버전 호환을 확인하는 기록입니다.
+
 - `dotnet/`에 2013·2026 데스크톱 앱, 계산 엔진, 파일 처리, 검증 프로젝트와 회귀 검증 데이터를 포함했습니다.
 - `design-references/`에 원본 HTML 2개를 넣었습니다. `los-program-layout-reference.html`의 상단 주석과 `design-spec`부터 확인합니다.
 - `samples/windows-beta/`에는 Windows 베타 검증에 쓰던 `.khcs` 14개와 `corridor.khcm26` 1개가 있습니다. 신호교차로의 추가 예제와 예상 결과는 `dotnet/Verification2026/Fixtures/`에 있습니다.
