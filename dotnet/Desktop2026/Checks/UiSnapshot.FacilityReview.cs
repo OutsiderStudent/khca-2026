@@ -399,6 +399,13 @@ internal static partial class UiSnapshot
         {
             tab.SelectedTab = page;
             await Task.Delay(500);
+            if (page.Text == "독립 교차로 결과" && page.Controls.OfType<Label>()
+                .FirstOrDefault(label => label.Text.Contains("200 m 미만", StringComparison.Ordinal)) is { } empty)
+            {
+                var center = new Point(page.ClientSize.Width / 2, page.ClientSize.Height / 2);
+                if (!empty.Visible || page.GetChildAtPoint(center, GetChildAtPointSkip.Invisible) != empty)
+                    throw new InvalidOperationException("독립 교차로 결과의 해당 없음 안내가 가려졌습니다.");
+            }
             await VisitTabs(page, kind, $"{title} › {page.Text}", photo, note, includeResults);
         }
         if (original is { Enabled: true }) tab.SelectedTab = original;
