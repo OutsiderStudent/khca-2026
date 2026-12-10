@@ -230,6 +230,16 @@ internal static partial class UiSnapshot
                         else
                             log.AppendLine($"{key}/{mode}/{variant} · 해당 입력칸의 인라인 오류 안내 확인 안 됨");
                         invalid.Restore();
+                        if (key == "corridor" && invalid.Label.StartsWith("필수 소구간", StringComparison.Ordinal))
+                            log.AppendLine($"{key}/{mode}/{variant} · 소구간 삭제 시나리오 복구 미실행");
+                        else
+                        {
+                            var warnedAgain = Modal<AppMessage.MessageDialog>(run.PerformClick, _ => { }, DialogResult.OK);
+                            await Task.Delay(200);
+                            if (warnedAgain || tabs.SelectedTab is not { } recovered || !recovered.Text.Contains("결과"))
+                                throw new FacilityReviewFailure($"{key}/{mode}/{variant} · 입력 수정 후 재분석 실패");
+                            log.AppendLine($"PASS {key}/{mode}/{variant} · 잘못된 값 수정 후 재분석");
+                        }
                     }
                     else Note("미실행 · 이 모드의 입력 오류 재현 경로 없음");
 
