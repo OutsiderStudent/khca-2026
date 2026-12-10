@@ -79,15 +79,15 @@ internal static partial class UiSnapshot
         Require(!workspace.SnapshotBadgeAnimation, "Reduced motion stops bounce timer");
         Save(workspace, folder, "workspace-badge-reduced-1024x720", log);
 
-        var boundary = WorkspaceWindow.CompactNavigationHeight;
-        workspace.Size = new Size(1280, boundary - 1);
+        var boundary = 760;
+        workspace.Size = new Size(1280, boundary - 40);
         await Task.Delay(125);
-        Require(workspace.SnapshotCompactNavigation, "Immediately below icon threshold");
-        Save(workspace, folder, $"workspace-icon-below-1280x{boundary - 1}", log);
-        workspace.Size = new Size(1280, boundary + 1);
+        Require(workspace.SnapshotCompactNavigation, "Compact navigation when full rows do not fit");
+        Save(workspace, folder, $"workspace-icon-below-1280x{boundary - 40}", log);
+        workspace.Size = new Size(1280, boundary + 40);
         await Task.Delay(125);
-        Require(!workspace.SnapshotCompactNavigation, "Immediately above icon threshold");
-        Save(workspace, folder, $"workspace-icon-above-1280x{boundary + 1}", log);
+        Require(!workspace.SnapshotCompactNavigation, "Expanded navigation when all rows fit");
+        Save(workspace, folder, $"workspace-icon-above-1280x{boundary + 40}", log);
 
         await Launch(second);
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 10) &&

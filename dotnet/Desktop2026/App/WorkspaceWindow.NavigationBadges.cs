@@ -5,7 +5,6 @@ namespace Khcm.Desktop;
 
 internal sealed partial class WorkspaceWindow
 {
-    internal const int CompactNavigationHeight = 740;
     private const int BadgeBounceIntervalMs = 4000;
     private const int BadgeBounceDurationMs = 600;
     private readonly Dictionary<Form, string> openSources = [];
@@ -69,7 +68,7 @@ internal sealed partial class WorkspaceWindow
     {
         var entry = documents.FirstOrDefault(itemType => itemType.Key.Name == item.Name);
         if (entry.Value is not { Count: > 0 } tabs) return;
-        var label = tabs.Count.ToString();
+        var label = tabs.Count > 99 ? "99+" : tabs.Count.ToString();
         var font = navigationGroup ?? navigation.Font;
         var height = DesktopTheme.Px(navigation, compactNavigation ? 14 : 18);
         var width = Math.Max(height, TextRenderer.MeasureText(graphics, label, font,
@@ -77,9 +76,9 @@ internal sealed partial class WorkspaceWindow
         bool pending = tabs.Any(unreadDocuments.Contains);
         int offset = pending ? BounceOffset() : 0;
         var badge = new Rectangle(row.Right - width - DesktopTheme.Px(navigation, 4),
-            (compactNavigation ? row.Top + DesktopTheme.Px(navigation, 4) : row.Top + (row.Height - height) / 2) - offset, width, height);
+            (compactNavigation ? row.Top + DesktopTheme.Px(navigation, 3) : row.Top + (row.Height - height) / 2) - offset, width, height);
         var ink = pending ? Color.White : DesktopTheme.AccentText;
-        var fill = pending ? DesktopTheme.Accent : DesktopTheme.AccentTint;
+        var fill = pending ? (badgeTimer.Enabled ? DesktopTheme.Accent : DesktopTheme.AccentText) : DesktopTheme.AccentTint;
         DesktopTheme.Round(graphics, badge, height / 2, fill, fill);
         TextRenderer.DrawText(graphics, label, font, badge, ink,
             TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);

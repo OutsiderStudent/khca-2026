@@ -153,11 +153,10 @@ internal static class UpdateFlow
 // ("배포 페이지 열기" when this copy cannot update itself).
 internal sealed class UpdateOfferForm : ThemedDialog
 {
-    private readonly TextBox notes = new()
+    private readonly Label notes = new()
     {
-        // No Windows scroll bar: the wheel and the keyboard still scroll long notes.
-        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.None, Dock = DockStyle.Fill,
-        BorderStyle = BorderStyle.None, AccessibleName = "업데이트 내용", TabStop = true,
+        AutoSize = true, Dock = DockStyle.Top, UseMnemonic = false,
+        AccessibleName = "업데이트 내용", TabStop = false,
     };
     private readonly Panel notesCard = new() { Dock = DockStyle.Fill, Visible = false, Margin = new Padding(0, 6, 0, 2) };
     private readonly RoundedButton details = new() { Text = "업데이트 내용 보기", AutoSize = false };
@@ -189,7 +188,11 @@ internal sealed class UpdateOfferForm : ThemedDialog
         // Notes sit on a light rounded card.
         notesCard.Padding = new Padding(14, 12, 6, 12);
         notesCard.BackColor = DesktopTheme.Surface;
+        notesCard.AutoScroll = true;
         notesCard.Controls.Add(notes);
+        notesCard.SizeChanged += (_, _) =>
+            notes.MaximumSize = new Size(Math.Max(1, notesCard.ClientSize.Width - notesCard.Padding.Horizontal -
+                SystemInformation.VerticalScrollBarWidth), 0);
         notesCard.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -218,15 +221,15 @@ internal sealed class UpdateOfferForm : ThemedDialog
 
         details.Click += (_, _) =>
         {
+            if (text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length <= 1)
+            {
+                UpdateFlow.OpenPage(offer.PageUrl);
+                return;
+            }
             notesCard.Visible = !notesCard.Visible;
             details.Text = notesCard.Visible ? "업데이트 내용 닫기" : "업데이트 내용 보기";
             SizeFor(notesCard.Visible);
-            if (notesCard.Visible)
-            {
-                notes.SelectionStart = 0;
-                notes.SelectionLength = 0;
-                notes.Focus();
-            }
+
         };
         Shown += (_, _) => accept.Focus();
     }

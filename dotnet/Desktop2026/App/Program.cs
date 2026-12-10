@@ -325,6 +325,8 @@ internal sealed class AnalysisWindows : ApplicationContext
         return workspace;
     }
 
+    internal void RememberImportedSource(Form form, string path) => EnsureWorkspace().RememberSource(form, Path.GetFullPath(path));
+
     internal void OpenProjects(IReadOnlyList<string> paths, bool foreground = false)
     {
         var workspace = EnsureWorkspace();
