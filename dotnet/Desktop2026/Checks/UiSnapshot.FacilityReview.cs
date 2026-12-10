@@ -124,10 +124,7 @@ internal static partial class UiSnapshot
                     run.PerformClick();
                     await Task.Delay(620);
                     if (tabs.SelectedTab is not { } resultPage || !resultPage.Text.Contains("결과"))
-                    {
-                        Note("미실행 · 분석 결과로 이동하지 않음");
-                        continue;
-                    }
+                        throw new FacilityReviewFailure($"{key}/{mode}/{variant} · 분석 결과로 이동하지 않음");
                     var special = mode is "a1-design" or "variable-threshold" or "flat-service-flow" or "grade-service-flow" ||
                         mode == "lane-design" && key == "multilane";
                     await VisitTabs(resultPage, special ? "result-special" : "result",
@@ -154,7 +151,7 @@ internal static partial class UiSnapshot
                             CheckIntegerDisplay(label, Convert.ToString(grid.Rows[row].Cells[3].FormattedValue) ?? "", "", "계산 과정 결과");
                             Photo($"explain-step{row + 1:00}", $"계산 설명 · 단계 {row + 1} {grid.Rows[row].Cells[0].Value}", dialog);
                         }
-                    })) Note("미실행 · 계산 과정 대화상자 없음");
+                    })) throw new FacilityReviewFailure($"{key}/{mode}/{variant} · 계산 과정 대화상자 없음");
 
                     try
                     {
@@ -196,7 +193,10 @@ internal static partial class UiSnapshot
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
                         log.AppendLine($"PASS {key}/{mode}/{variant} · 정수 표시 (요약·보조·표·패널·계산 과정·분석지)");
                     }
-                    catch (Exception error) when (error is not FacilityReviewFailure) { Note("미실행 · 분석지 " + error.Message); }
+                    catch (Exception error) when (error is not FacilityReviewFailure)
+                    {
+                        throw new FacilityReviewFailure($"{key}/{mode}/{variant} · 분석지 {error.Message}");
+                    }
 
                     tabs.SelectedIndex = 0;
                     await Task.Delay(520);
@@ -378,6 +378,7 @@ internal static partial class UiSnapshot
             open();
         }
         finally { timer.Stop(); AppMessage.Automatic = automatic; }
+        if (failure is FacilityReviewFailure reviewFailure) throw reviewFailure;
         if (failure is not null) throw new InvalidOperationException("대화상자 캡처 실패", failure);
         return captured;
     }
