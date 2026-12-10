@@ -438,6 +438,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             independentResults.Rows.Clear();
             independentEmpty.Visible = false;
             independentResults.Visible = true;
+            AutoHideScroll.LayoutHost(independentResults).Visible = true;
             foreach (var row in independent)
                 independentResults.Rows.Add($"{row.Number} · {row.Name}", row.Result?.Volume.ToString("#,0.#") ?? "—",
                     ResultNumber.Format(row.Result?.Delay, 1, ResultMeasure.LowerInclusive), row.Result?.Los ?? "—", Show(row.Result?.Cycle), row.Issue ?? "분석 완료");
@@ -504,8 +505,10 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         independentResults.Rows.Clear();
         independentResults.Visible = false;
+        AutoHideScroll.LayoutHost(independentResults).Visible = false;
         independentEmpty.Text = message;
         independentEmpty.Visible = true;
+        independentEmpty.BringToFront();
     }
 
     internal void Open(string? requested = null) => Guard(() =>
