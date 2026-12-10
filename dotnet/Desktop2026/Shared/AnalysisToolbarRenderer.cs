@@ -274,10 +274,12 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
     private sealed class ButtonMotion
     {
         private readonly MotionClock hover, press;
+        private readonly ToolStripItem item;
         private double hoverFrom, hoverTo, pressFrom, pressTo;
 
         internal ButtonMotion(ToolStripItem item, ToolStrip owner)
         {
+            this.item = item;
             hover = new MotionClock(item.Invalidate, animateTabs: true, owner: owner);
             press = new MotionClock(item.Invalidate, animateTabs: true, owner: owner);
             item.MouseEnter += (_, _) => SetHover(1);
