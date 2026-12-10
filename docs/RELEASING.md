@@ -64,6 +64,8 @@ KHCA 2026 실행파일은 저장소에 커밋하지 않습니다. 이 저장소 
 | `KHCA-2026-<버전>-win-x64.zip` | `dotnet publish` 결과 폴더의 내용. ZIP 맨 위에 `KHCA-2026.exe`가 있어야 합니다. |
 | `SHA256SUMS.txt` | `<SHA-256 소문자 16진수>  <ZIP 파일명>` 한 줄 |
 
+게시 구성은 Windows x64 자체 포함 다중 파일입니다. 위성 리소스는 `ko`이며 PDB와 XML 문서 파일은 배포 ZIP에서 제외합니다. `check-package.ps1`이 ZIP 파일 구성을 확인합니다. `.khca26` 도입 뒤 덮어 설치 검증은 `check-package-overwrite.ps1 -RequireKhca26`으로 이전 `.khcm26`의 최근 파일 보존과 두 자체 확장자의 등록·열기를 확인합니다.
+
 둘 중 하나라도 없거나 이름이 다르면 프로그램은 그 릴리스를 업데이트로 제안하지 않습니다.
 
 ## 프로그램 쪽 동작
