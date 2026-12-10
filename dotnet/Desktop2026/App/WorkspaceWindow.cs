@@ -202,6 +202,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText },
             fileMenu, analysisMenu, resultMenu, helpMenu]);
         BuildHelpMenu();
+        var reduceMotion = new ToolStripMenuItem("모션 줄이기") { CheckOnClick = true, Checked = AppSettings.ReduceMotion };
+        reduceMotion.CheckedChanged += (_, _) => AppSettings.ReduceMotion = reduceMotion.Checked;
+        helpMenu.DropDownItems.Insert(0, reduceMotion);
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
             item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || item.Text is Program.ConvertKhcsCommand or "KHCS 환산 조건 내보내기" or "KHCS 운영 입력 내보내기");
         fileMenu.DropDownOpening += (_, _) => AddRecentMenu();

@@ -6,8 +6,13 @@ internal sealed class ToggleSwitch : CheckBox
     private const TextFormatFlags CaptionFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
         TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
 
+    private readonly MotionClock motion;
+    private double from;
+    private bool displayedChecked;
+
     internal ToggleSwitch()
     {
+        motion = new MotionClock(Invalidate, animateTabs: true, owner: this);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Opaque, true);
     }
@@ -20,8 +25,23 @@ internal sealed class ToggleSwitch : CheckBox
 
     protected override void OnCheckedChanged(EventArgs e)
     {
+        from = ThumbPosition();
+        displayedChecked = Checked;
+        if (IsHandleCreated) motion.Start(MotionClock.Short);
         base.OnCheckedChanged(e);
         Invalidate();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) motion.Dispose();
+        base.Dispose(disposing);
+    }
+
+    private double ThumbPosition()
+    {
+        var target = displayedChecked ? 1 : 0;
+        return from + (target - from) * motion.At(MotionClock.Short, 0, MotionClock.Out);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -38,7 +58,7 @@ internal sealed class ToggleSwitch : CheckBox
 
         var inset = DesktopTheme.Px(this, 3);
         var diameter = height - 2 * inset;
-        var x = Checked ? track.Right - inset - diameter : track.Left + inset;
+        var x = track.Left + inset + (int)Math.Round((track.Width - 2 * inset - diameter) * ThumbPosition());
         using var thumb = new SolidBrush(Checked && Enabled ? (custom ? Color.White : SystemColors.HighlightText) :
             (custom ? DesktopTheme.Muted : SystemColors.WindowText));
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
