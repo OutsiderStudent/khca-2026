@@ -63,20 +63,27 @@ internal sealed partial class SignalWindow
         return panel;
     }
 
-    private SignalInput ReadBasic(IReadOnlyList<SignalApproach> approaches) => new()
+    private const string AnalysisTimeError = "분석시간대는 HH:mm~HH:mm 형식의 1시간 구간이어야 합니다.";
+
+    private SignalInput ReadBasic(IReadOnlyList<SignalApproach> approaches)
     {
-        CrossRoadA = legacyCrossRoads.A, CrossRoadB = legacyCrossRoads.B, CrossRoadC = legacyCrossRoads.C,
-        Name = name.Text, Surveyor = surveyor.Text, Analyst = analyst.Text, Hour = hour.SelectedIndex,
-        SurveyWindow = separateSurvey.Checked ? new(surveyStart.Text, surveyEnd.Text) : null,
-        SinglePointSurveyTime = singlePointSurveyTime,
-        SurveyDate = DateOnly.FromDateTime(surveyDate.Value), AnalysisDate = DateOnly.FromDateTime(analysisDate.Value),
-        StartupLoss = Parse(loss.Text, loss.AccessibleName!), Extension = Parse(extension.Text, extension.AccessibleName!),
-        AnalysisPeriod = Parse(period.Text, period.AccessibleName!),
-        PedestrianWalkingSpeed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : null,
-        Approaches = approaches,
-        AutomaticPedestrianGreen = !UsesSurveyedPedestrianGreens && approaches.Any(approach =>
-            approach.CrosswalkSignalized != false && (approach.CrosswalkMetres > 0 || approach.CrosswalkSignalized == true)),
-    };
+        if (!SurveyTimeEditor.TryReadStart(hour.Text, out var time))
+            throw new InvalidDataException(AnalysisTimeError);
+        return new SignalInput
+        {
+            CrossRoadA = legacyCrossRoads.A, CrossRoadB = legacyCrossRoads.B, CrossRoadC = legacyCrossRoads.C,
+            Name = name.Text, Surveyor = surveyor.Text, Analyst = analyst.Text, Hour = time.Hour, HourMinute = time.Minute,
+            SurveyWindow = separateSurvey.Checked ? new(surveyStart.Text, surveyEnd.Text) : null,
+            SinglePointSurveyTime = singlePointSurveyTime,
+            SurveyDate = DateOnly.FromDateTime(surveyDate.Value), AnalysisDate = DateOnly.FromDateTime(analysisDate.Value),
+            StartupLoss = Parse(loss.Text, loss.AccessibleName!), Extension = Parse(extension.Text, extension.AccessibleName!),
+            AnalysisPeriod = Parse(period.Text, period.AccessibleName!),
+            PedestrianWalkingSpeed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : null,
+            Approaches = approaches,
+            AutomaticPedestrianGreen = !UsesSurveyedPedestrianGreens && approaches.Any(approach =>
+                approach.CrosswalkSignalized != false && (approach.CrosswalkMetres > 0 || approach.CrosswalkSignalized == true)),
+        };
+    }
 
     private void LoadBasic(SignalInput input)
     {
@@ -87,7 +94,7 @@ internal sealed partial class SignalWindow
         loss.Text = F(input.StartupLoss);
         extension.Text = F(input.Extension);
         period.Text = F(input.AnalysisPeriod);
-        hour.SelectedIndex = input.Hour;
+        hour.Text = SurveyTimeEditor.Display(new TimeOnly(input.Hour, input.HourMinute));
         var speedIndex = Array.FindIndex(WalkingSpeeds, item => Math.Abs(item.Speed - (input.PedestrianWalkingSpeed ?? 1.0)) < 1e-9);
         walkingSpeed.SelectedIndex = speedIndex >= 0 ? speedIndex : 0;
         surveyStart.Text = input.SurveyWindow?.Start ?? "";

@@ -70,7 +70,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private (string? A, string? B, string? C) legacyCrossRoads;
     private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new(), period = new();
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
-    private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{h + 1:00}:00").ToArray());
+    private readonly SurveyTimeEditor hour = new(allowBlank: false);
     private readonly ComboBox walkingSpeed = Choose(WalkingSpeeds.Select(item => item.Label).ToArray());
     private readonly ToggleSwitch separateSurvey = new() { Text = "별도 기록", AutoSize = true };
     private readonly TextBox surveyStart = new() { Width = 86, AccessibleName = "조사 시작시간", Enabled = false };
@@ -147,6 +147,13 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (minimumGreens.Length > 0)
                 omitted.Add($"신호 최적화용 최소녹색 ({string.Join(", ", minimumGreens)})");
             if (input.AnalysisPeriod != SignalAnalysis.DefaultAnalysisPeriod) omitted.Add($"분석기간 {F(input.AnalysisPeriod)}시간 (KHCS 파일에는 항목이 없어 0.25시간으로 읽힙니다)");
+            var analysisTimeNotice = input.HourMinute == 0 ? null
+                : input.SurveyWindow is null
+                    ? $"분석시간대 {SurveyTimeEditor.Display(new TimeOnly(input.Hour, input.HourMinute))}는 KHCS 파일에 {SurveyTimeEditor.Display(new TimeOnly(input.Hour, 0))}으로 저장됩니다."
+                    : "KHCS 파일에는 별도로 입력한 조사시간이 저장되며, 분석시간대는 자체 프로젝트에 보존됩니다.";
+            if (analysisTimeNotice is not null && AppMessage.Show(this, $"{analysisTimeNotice}\nKHCS 사본을 내보낼까요?",
+                    Program.ConvertKhcsCommand, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
+                != DialogResult.Yes) return;
             if (omitted.Count > 0 && AppMessage.Show(this,
                 $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
                 Program.ConvertKhcsCommand, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
@@ -306,7 +313,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         };
         surveyDate.ValueChanged += (_, _) => Changed();
         analysisDate.ValueChanged += (_, _) => Changed();
-        hour.SelectedIndexChanged += (_, _) => Changed();
+        hour.TextChanged += (_, _) => Changed();
         foreach (var grid in new[] { lanes, traffic, phases, rightTraffic, uTurnTraffic })
         {
             grid.CellValueChanged += (_, _) => Changed();
@@ -491,6 +498,13 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (error is InvalidDataException)
             {
                 var message = error.Message;
+                if (message == AnalysisTimeError)
+                {
+                    AppMessage.Show(this, message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    tabs.SelectedIndex = 0;
+                    hour.Focus();
+                    return false;
+                }
                 if (RightPedestrianWarningDirection(message) is { } direction)
                 {
                     if (AppMessage.ShowWarningWithAction(this, DescribeInputError(message), "입력 및 파일 확인", "해당 현시로 이동"))

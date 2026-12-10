@@ -147,6 +147,8 @@ public sealed record SignalInput
     public DateOnly SurveyDate { get; init; } = DateOnly.FromDateTime(DateTime.Today);
     public DateOnly AnalysisDate { get; init; } = DateOnly.FromDateTime(DateTime.Today);
     public int Hour { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int HourMinute { get; init; }
     public SignalSurveyWindow? SurveyWindow { get; init; }
     public string? SinglePointSurveyTime { get; init; }
     public double StartupLoss { get; init; } = DefaultStartupLoss;

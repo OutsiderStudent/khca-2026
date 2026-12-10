@@ -69,7 +69,7 @@ public static partial class SignalFiles
     {
         static bool ValidDate(DateOnly value) => value.Year is >= 1753 and <= 9998;
         if (input.Approaches is null || input.Approaches.Count > (input.FiveLegGeometry?.Legs.Count ?? 4) || input.Stages is null || input.Stages.Count > 12 ||
-            input.Hour is < 0 or > 23 || !ValidDate(input.SurveyDate) || !ValidDate(input.AnalysisDate) || input.Approaches.Select(a => a?.Direction).Distinct().Count() != input.Approaches.Count ||
+            input.Hour is < 0 or > 23 || input.HourMinute is < 0 or > 59 || !ValidDate(input.SurveyDate) || !ValidDate(input.AnalysisDate) || input.Approaches.Select(a => a?.Direction).Distinct().Count() != input.Approaches.Count ||
             input.Approaches.Any(a => a is null || !Enum.IsDefined(a.Direction) ||
                 (input.FiveLegGeometry is null && ((int)a.Direction >= 4 || a.BranchDemand is not null)) ||
                 a.Lanes is null || a.Lanes.Count > 8 ||
