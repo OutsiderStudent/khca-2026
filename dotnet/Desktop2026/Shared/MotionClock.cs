@@ -33,8 +33,16 @@ internal sealed class MotionClock : IDisposable
     internal static bool Enabled => false;
     internal static bool Allowed => DesktopTheme.CustomColors && !AppSettings.ReduceMotion &&
         SystemParametersInfo(0x1042, 0, out var animation, 0) && animation;
-    private bool OwnerActive => owner?.FindForm() is not { } form ||
-        form.WindowState != FormWindowState.Minimized && Form.ActiveForm == form;
+    private bool OwnerActive
+    {
+        get
+        {
+            var form = owner?.FindForm();
+            while (form is { TopLevel: false, Parent: { } parent })
+                form = parent.FindForm();
+            return form is null || form.WindowState != FormWindowState.Minimized && Form.ActiveForm == form;
+        }
+    }
     private int Duration { get; set; }
     internal void Start(int duration)
     {

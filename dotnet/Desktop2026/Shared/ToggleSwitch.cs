@@ -44,6 +44,12 @@ internal sealed class ToggleSwitch : CheckBox
         return from + (target - from) * motion.At(MotionClock.Short, 0, MotionClock.Out);
     }
 
+    private static Color Blend(Color start, Color end, double amount)
+    {
+        int Channel(int from, int to) => (int)Math.Round(from + (to - from) * amount);
+        return Color.FromArgb(Channel(start.R, end.R), Channel(start.G, end.G), Channel(start.B, end.B));
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         using var background = new SolidBrush(BackColor);
@@ -53,12 +59,14 @@ internal sealed class ToggleSwitch : CheckBox
         var track = new Rectangle(1, (Height - height) / 2, DesktopTheme.Px(this, 34), height);
         var on = custom ? DesktopTheme.Accent : SystemColors.Highlight;
         var off = custom ? DesktopTheme.DisabledFill : SystemColors.Window;
-        var border = Checked && Enabled ? on : custom ? DesktopTheme.InputBorder : SystemColors.WindowText;
-        DesktopTheme.Round(e.Graphics, track, height / 2, Checked && Enabled ? on : off, border);
+        var position = ThumbPosition();
+        var offBorder = custom ? DesktopTheme.InputBorder : SystemColors.WindowText;
+        var amount = Enabled ? position : 0;
+        DesktopTheme.Round(e.Graphics, track, height / 2, Blend(off, on, amount), Blend(offBorder, on, amount));
 
         var inset = DesktopTheme.Px(this, 3);
         var diameter = height - 2 * inset;
-        var x = track.Left + inset + (int)Math.Round((track.Width - 2 * inset - diameter) * ThumbPosition());
+        var x = track.Left + inset + (int)Math.Round((track.Width - 2 * inset - diameter) * position);
         using var thumb = new SolidBrush(Checked && Enabled ? (custom ? Color.White : SystemColors.HighlightText) :
             (custom ? DesktopTheme.Muted : SystemColors.WindowText));
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
