@@ -173,7 +173,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 공용 탭 선택 | 활성 알약 슬라이드, 이즈 인 아웃 | 120ms | 즉시 이동 | `Shared/SlidingTabPill.cs` |
 | 확인 안 한 도구 탭의 배지 | 고정된 항목 안에서 배지 바운스 | 4초 간격 | 강조색 | `App/WorkspaceWindow.cs` |
 
-공용 시간은 `Shared/MotionClock.cs`의 120·200·320ms입니다. Windows 애니메이션 효과 또는 도움말 메뉴의 모션 줄이기가 전환을 제어합니다. 숫자와 계산 결과는 즉시 최종 상태를 표시합니다. 교통량 표의 셀 편집과 이동에는 효과를 넣지 않습니다.
+공용 시간은 `Shared/MotionClock.cs`의 120·200·320ms입니다. Windows 애니메이션 효과 또는 보기 메뉴의 모션 줄이기가 전환을 제어합니다. 숫자와 계산 결과는 즉시 최종 상태를 표시합니다. 교통량 표의 셀 편집과 이동에는 효과를 넣지 않습니다.
 
 아래 표에서 별도 구현 위치를 적지 않은 모션은 적용 예정입니다. 현재 구현은 입력 토글의 `Shared/ToggleSwitch.cs`, 탭 헤더의 `Shared/TabHeader.cs`, 툴바 색의 `Shared/AnalysisToolbarRenderer.cs`를 확인합니다. 미확인 배지 바운스와 모션 줄이기의 강조색은 통합 브랜치의 `App/WorkspaceWindow.NavigationBadges.cs`에 있습니다.
 
