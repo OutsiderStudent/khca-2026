@@ -175,7 +175,14 @@ internal sealed partial class SignalWindow
         trafficEditor.Controls.Add(BuildBulkPhf(() => fiveRoads.Rows.Cast<DataGridViewRow>()
             .Where(road => road.Cells[19].Value is true).Select(road => road.Cells[3]).ToArray(), five: true));
         trafficEditor.Controls.Add(WrappedNote("우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
-        foreach (var note in traffic.OfType<Label>()) trafficEditor.Controls.Add(WrappedNote(note.Text));
+        foreach (var note in traffic.OfType<Label>())
+        {
+            trafficEditor.Controls.Add(WrappedNote(note.Text));
+            note.Dispose();
+        }
+        // The hidden backing grid was detached from the temporary tabs and has no parent owner.
+        var volumeStorage = fiveVolumes;
+        trafficTabs.Disposed += (_, _) => volumeStorage.Dispose();
         foreach (var leg in order.Where(leg => leg.HasEntry))
             fiveTrafficTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(6) });
         var odPage = new TabPage("기종점 기록") { Padding = new Padding(6) };
