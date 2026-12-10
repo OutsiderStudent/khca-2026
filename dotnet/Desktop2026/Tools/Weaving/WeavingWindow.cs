@@ -380,7 +380,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var trial in value.Trials)
         {
             yield return [trial.Length.ToString("#,0.##"), ResultNumber.Format(trial.Density, 1, ResultMeasure.LowerInclusive), trial.Los, ResultNumber.Format(trial.Capacity, 0, ResultMeasure.Supply),
-                Factor(value.PeakVolume / trial.Capacity), value.DesignCandidateStatus(trial)];
+                ResultNumber.Format(value.PeakVolume / trial.Capacity, 2, ResultMeasure.LowerInclusive), value.DesignCandidateStatus(trial)];
         }
     }
 
@@ -397,8 +397,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (value.Input.IsRampRamp)
         {
             yield return ["입력 차로 수", $"{value.Input.RampOneLanes} + {value.Input.RampTwoLanes}", "연결로 1 + 연결로 2"];
-            yield return ["연결로–연결로 용량", "3,000.0", "승용차/시 · 표 4-7"];
-            yield return ["교통량 대 용량비 (V/c)", Factor(value.PeakVolume / 3000), "표 4-7"];
+            yield return ["연결로–연결로 용량", "3,000", "승용차/시 · 표 4-7"];
+            yield return ["교통량 대 용량비 (V/c)", ResultNumber.Format(value.PeakVolume / 3000, 2, ResultMeasure.LowerInclusive), "표 4-7"];
             if (!value.RampBetaOnly)
                 yield return ["편람 서비스수준", value.Selected.Los, RampLosBasis(value.Selected, value.RampCapacityOk == true)];
             if (value.RampBeta is { } beta)
@@ -446,7 +446,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 yield return ["KHCS 베타 밀도 / LOS", $"{ResultNumber.Format(candidate.Density, 1, ResultMeasure.LowerInclusive)} / {candidate.Los}", "승용차/km/차로"];
                 yield return ["KHCS 베타 첨두 수요 / 용량",
                     $"{FacilityReport.Value(beta.PeakVolume, "0")} / {ResultNumber.Format(candidate.Capacity, 0, ResultMeasure.Supply)}", "승용차/시"];
-                yield return ["KHCS 베타 교통량 대 용량비 (V/c)", Factor(beta.PeakVolume / candidate.Capacity),
+                yield return ["KHCS 베타 교통량 대 용량비 (V/c)", ResultNumber.Format(beta.PeakVolume / candidate.Capacity, 2, ResultMeasure.LowerInclusive),
                     beta.PeakVolume > candidate.Capacity ? "용량 초과" : ""];
             }
             else
