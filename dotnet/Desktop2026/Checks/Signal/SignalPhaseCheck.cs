@@ -1923,8 +1923,13 @@ internal static class SignalPhaseCheck
         try
         {
             AppMessage.Automatic = (text, _) => { notice = text; return DialogResult.OK; };
+            var processKey = typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!;
+            var workspaceMessage = Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero);
+            processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.PageUp]);
+            check(workspace.ActiveAnalysis == fresh, "중복 파일 검사: 먼저 다른 문서로 이동");
             context.ShowUnsignalized(fixture);
-            check(workspace.ActiveAnalysis == opened && notice.Contains("이미 열려 있는 파일"), "중복 파일 안내 및 기존 탭 선택");
+            check(workspace.ActiveAnalysis == opened && notice.Length == 0 &&
+                workspace.SnapshotBadgeCounts<UnsignalizedWindow>().Open == 2, "중복 파일 열기: 대화상자 없이 기존 탭 선택");
 
             var key = typeof(UnsignalizedWindow).GetMethod("HandleShortcut", Private)!;
             key.Invoke(opened, [Keys.Control | Keys.N]);
@@ -1933,7 +1938,6 @@ internal static class SignalPhaseCheck
             var tabs = Descendants(fromShortcut).OfType<TabControl>().First(tab => tab.TabCount > 1);
             var selected = tabs.SelectedIndex;
             var message = Message.Create(tabs.Handle, 0, IntPtr.Zero, IntPtr.Zero);
-            var processKey = typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!;
             processKey.Invoke(workspace, [message, Keys.Control | Keys.Tab]);
             check(workspace.ActiveAnalysis == fromShortcut && tabs.SelectedIndex == (selected + 1) % tabs.TabCount,
                 "Ctrl+Tab: 분석 창 내부 탭 이동");
@@ -1942,7 +1946,6 @@ internal static class SignalPhaseCheck
             processKey.Invoke(workspace, [message, Keys.Control | Keys.PageUp]);
             check(workspace.ActiveAnalysis == opened && tabs.SelectedIndex == selectedAfterTab,
                 "Ctrl+Page Up: 내부 탭에서 이전 문서 탭으로 이동");
-            var workspaceMessage = Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero);
             processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.PageDown]);
             check(workspace.ActiveAnalysis == fromShortcut, "Ctrl+Page Down: 다음 문서 탭으로 이동");
             processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.PageDown]);
