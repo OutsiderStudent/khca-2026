@@ -13,15 +13,13 @@ internal static partial class UiSnapshot
         workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
         workspace.Size = new Size(1280, 800);
         var inputs = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"KHCA-Workspace-{Guid.NewGuid():N}"));
-        using var instance = new ProjectOpenInstance();
-        Require(instance.Primary, "Primary activation listener");
-
         var fallbackFile = Path.Combine(inputs.FullName, "통신 실패 합성.khcm26");
         var first = Path.Combine(inputs.FullName, "~ 첫 교차로.khcm26");
         var second = Path.Combine(inputs.FullName, "둘째 교차로.khcs");
         var third = Path.Combine(inputs.FullName, "셋째 교차로.khcm26");
         var example = SignalExamples.ManualIntersection();
         SignalFiles.Write(fallbackFile, example with { Name = "통신 실패 합성" });
+        ProjectOpenInstance? unavailable = new();
         using (var fallback = StartNewProcess(fallbackFile))
         {
             try
@@ -34,14 +32,22 @@ internal static partial class UiSnapshot
                 }, "Unreachable primary falls back to a separate process with the requested project");
                 Require(workspace.FindDocument(fallbackFile) is null, "Fallback did not open a second copy in the primary");
                 log.AppendLine("통과 · 기존 창 통신 실패 시 다른 창에서 합성 파일 열기");
+                unavailable.Dispose();
+                unavailable = null;
+                using var elected = new ProjectOpenInstance();
+                Require(elected.Primary && !fallback.HasExited, "A living fallback does not retain primary ownership");
+                log.AppendLine("통과 · 별도 창이 열린 채 원래 대표 창 종료 후 대표 창 재선출");
             }
             finally
             {
+                unavailable?.Dispose();
                 if (!fallback.HasExited && fallback.CloseMainWindow())
                     await Task.WhenAny(fallback.WaitForExitAsync(), Task.Delay(2000));
                 if (!fallback.HasExited) fallback.Kill();
             }
         }
+        using var instance = new ProjectOpenInstance();
+        Require(instance.Primary, "Primary activation listener");
         instance.Listen(workspace, files => windows.OpenProjects(files, foreground: true));
         workspace.Activate();
         SignalFiles.Write(first, example with { Name = "합성 첫 교차로" });
@@ -98,6 +104,16 @@ internal static partial class UiSnapshot
             workspace.ActiveAnalysis == workspace.FindDocument(second), "Reopening KHCS selects existing tab and clears unread state");
         workspace.ActiveAnalysis!.Close();
         Require(workspace.SnapshotBadgeCounts<SignalWindow>().Open == 12, "Closing updates badge");
+        var singlePoint = Path.Combine(inputs.FullName, "합성 1점 교차형.khcs");
+        File.WriteAllLines(singlePoint, ["2026KHCS-DIAMOND|v3", "Kind=1", "Name=합성 1점 교차형", "SurveyTime=07:00~08:00"]);
+        var beforeDraft = workspace.SnapshotBadgeCounts<SignalWindow>().Open;
+        windows.OpenProjects([singlePoint]);
+        var draft = workspace.FindDocument(singlePoint);
+        windows.OpenProjects([singlePoint]);
+        Require(draft is SignalWindow && workspace.ActiveAnalysis == draft &&
+            workspace.SnapshotBadgeCounts<SignalWindow>().Open == beforeDraft + 1,
+            "Opening the same single-point KHCS draft activates the existing signal tab");
+        log.AppendLine("통과 · 1점 교차형 KHCS 합성 초안의 중복 열기");
         log.AppendLine("통과 · 배지·파일 연결 Windows 검사");
 
         static void Require(bool result, string scenario)
