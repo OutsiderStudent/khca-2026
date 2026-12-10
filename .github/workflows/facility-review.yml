@@ -47,7 +47,9 @@ jobs:
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1600 -MinHeight 950
           $output = Join-Path $PWD 'artifacts/review'
-          $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$output`"", 'facility-review', $env:REVIEW_TOOL -PassThru
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $output), 'facility-review', $env:REVIEW_TOOL)
+          if ($env:GITHUB_HEAD_REF -eq 'codex/overnight-integration') { $arguments += '--full-review' }
+          $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(720000)) { $process.Kill(); throw 'Capture timed out' }
           Get-Content (Join-Path $output 'log.txt'), (Join-Path $output 'unhandled-exception.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }

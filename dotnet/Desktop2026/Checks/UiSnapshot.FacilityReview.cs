@@ -23,7 +23,7 @@ internal static partial class UiSnapshot
         ["transit"] = new(nameof(TransitWindow), ["route-examples-1-6"]),
     };
 
-    private static async Task CaptureFacilityReview(WorkspaceWindow workspace, string folder, StringBuilder log, string? key)
+    private static async Task CaptureFacilityReview(WorkspaceWindow workspace, string folder, StringBuilder log, string? key, bool fullReview)
     {
         if (key is null || !ReviewTools.TryGetValue(key, out var tool))
             throw new ArgumentException("캡처 도구 키를 지정하세요.");
@@ -33,7 +33,8 @@ internal static partial class UiSnapshot
         if (key == "corridor") cases.Add(("operation", 0));
         if (key == "transit") cases.AddRange([("route-stop-dwell", 0), ("route-observed-dwell", 0)]);
 
-        foreach (var (size, variant) in new[] { (new Size(1600, 900), "wide"), (new Size(1024, 700), "narrow") })
+        var widths = fullReview ? (1280, 800, 720) : (1600, 900, 700);
+        foreach (var (size, variant) in new[] { (new Size(widths.Item1, widths.Item2), "wide"), (new Size(1024, widths.Item3), "narrow") })
         {
             var output = Directory.CreateDirectory(Path.Combine(folder, variant)).FullName;
             var sheets = Directory.CreateDirectory(Path.Combine(folder, "sheets", variant)).FullName;

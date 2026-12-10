@@ -19,3 +19,5 @@
 | [지난 기록](archive/) | 과거 상태, 계획, 검증 결과, 브랜치 복원 기록 |
 
 - [분석지 대조 실행 방법](OVERNIGHT-REPORT-AUDIT.md) — 로컬 Excel·PDF 대조와 자체 형식 왕복 검사
+
+- [beta.59 이후 아침 검토](MORNING-REPORT.md) — 통합 초안의 결과와 아침 결정

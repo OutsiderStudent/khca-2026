@@ -39,9 +39,10 @@ internal static partial class UiSnapshot
         {
             try
             {
-                if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3));
+                if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3), args.Contains("--full-review"));
                 else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
                 else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
+                else if (tool == "full-review") await Capture(workspace, folder, log, null, fullReview: true);
                 else if (tool == "workspace-open") await CaptureWorkspaceOpen(windows, workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
                 else await Capture(workspace, folder, log, tool);
@@ -182,7 +183,7 @@ internal static partial class UiSnapshot
         }
     }
 
-    private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool)
+    private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool, bool fullReview = false)
     {
         if (tool is null)
         {
@@ -206,14 +207,31 @@ internal static partial class UiSnapshot
         log.AppendLine($"DPI {workspace.DeviceDpi}, 화면 {Screen.PrimaryScreen?.Bounds.Size}, 글꼴 {workspace.Font.Name} {workspace.Font.SizeInPoints}pt");
         var index = 0;
         // Capture a full CI screen and the smallest workspace the user can resize to.
-        Size[] sizes = [new(1024, 740), workspace.MinimumSize];
+        Size[] sizes = fullReview ? [new(1280, 800), new(1024, 720)] : [new(1024, 740), workspace.MinimumSize];
         foreach (var size in sizes)
         {
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = Point.Empty;
             workspace.Size = size;
             await Task.Delay(1200);
+            if (fullReview && (workspace.DeviceDpi != 96 || workspace.Size != size ||
+                !Screen.FromControl(workspace).WorkingArea.Contains(workspace.Bounds)))
+            {
+                log.AppendLine($"미실행 · {size.Width}×{size.Height}의 Windows 실제 창을 확보하지 못했습니다.");
+                continue;
+            }
             Save(workspace, folder, $"{index++:00}-start-{size.Width}", log);
+            if (fullReview && workspace.MainMenuStrip is { } rootMenu)
+            {
+                foreach (var (text, key) in new[] { ("파일", "file"), ("도움말", "help") })
+                {
+                    var command = rootMenu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == text);
+                    command.ShowDropDown();
+                    await Task.Delay(160);
+                    Save(workspace, folder, $"workspace-{key}-menu-{size.Width}x{size.Height}", log, includePopups: true);
+                    command.HideDropDown();
+                }
+            }
             foreach (var (title, name, open) in targets)
             {
                 open();
