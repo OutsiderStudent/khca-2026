@@ -57,8 +57,8 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         CancelButton = close;
         previous = DialogButton("이전 차로", DialogResult.None);
         next = DialogButton("다음 차로", DialogResult.None);
-        previous.Click += (_, _) => Move(-1);
-        next.Click += (_, _) => Move(1);
+        previous.Click += (_, _) => MoveSelection(-1);
+        next.Click += (_, _) => MoveSelection(1);
         LeftButtons.Controls.Add(previous);
         LeftButtons.Controls.Add(next);
         ShowLane(false);
@@ -120,7 +120,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         if (Visible) Close();
     }
 
-    private void Move(int step)
+    private void MoveSelection(int step)
     {
         Lane = Math.Clamp(Lane + step, 0, count - 1);
         ShowLane(true);
@@ -181,9 +181,9 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     }
 
     private string CurrentName(SignalTurn turns) => style == RoadMarkingStyle.Roundabout && turns != SignalTurn.None
-        ? RoadMarkings.Directions(turns) : Name(turns);
+        ? RoadMarkings.Directions(turns) : MovementName(turns);
 
-    private static string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
+    private static string MovementName(SignalTurn turns) => turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns);
 
     protected override void Dispose(bool disposing)
     {
@@ -197,7 +197,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         private readonly int number;
 
         internal SignalTurn Turns { get; }
-        private string Caption => Turns == SignalTurn.None ? "초기화" : Name(Turns);
+        private string Caption => Turns == SignalTurn.None ? "초기화" : MovementName(Turns);
 
         internal bool Selected
         {

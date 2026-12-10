@@ -369,7 +369,7 @@ internal static partial class UiSnapshot
                     await Task.Delay(200);
                     var toolbar = workspace.SnapshotToolbar() ?? throw new InvalidOperationException(title);
                     if (toolbar.Items.OfType<ToolStripDropDownItem>()
-                        .FirstOrDefault(item => item.Text.Contains("예제") && item.HasDropDownItems)
+                        .FirstOrDefault(item => item.Text?.Contains("예제", StringComparison.Ordinal) == true && item.HasDropDownItems)
                         is not { } examples || examples.DropDownItems.Count == 0)
                         throw new InvalidOperationException($"{title}: 예제 명령이 없습니다.");
                     examples.DropDownItems[0].PerformClick();

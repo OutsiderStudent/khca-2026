@@ -90,7 +90,7 @@ internal static partial class UiSnapshot
                     active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
                     var tabs = DesktopTheme.Descendants(active).OfType<TabControl>().First(control => control.Visible);
                     var examples = workspace.SnapshotToolbar()!.Items.OfType<ToolStripDropDownItem>()
-                        .Single(item => item.Text.Contains("예제") && item.HasDropDownItems);
+                        .Single(item => item.Text?.Contains("예제", StringComparison.Ordinal) == true && item.HasDropDownItems);
                     selectedExample = examples.DropDownItems[exampleIndex].Text!;
                     examples.DropDownItems[exampleIndex].PerformClick();
                     var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령 없음");

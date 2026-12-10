@@ -158,7 +158,7 @@ internal sealed class SignalPlanSketch : Control
     }
 
     // 2013 RoadPlanGeometry.Layout with the 2026 legs: lane width and junction size follow the widest leg.
-    private Leg[] Layout()
+    private Leg[] PlaceLegs()
     {
         var roads = Roads();
         var top = DesktopTheme.Px(this, 26);
@@ -221,7 +221,7 @@ internal sealed class SignalPlanSketch : Control
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         markingHints.Clear();
-        legs = Layout();
+        legs = PlaceLegs();
         entryBays = new EntryBay?[legs.Length];
         reusedSlipLanes.Clear();
         var caption = Caption ?? (LaneSelected is not null ? LaneAddRequested is not null

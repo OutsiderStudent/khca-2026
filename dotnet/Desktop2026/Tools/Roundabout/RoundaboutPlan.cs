@@ -89,7 +89,7 @@ internal sealed class RoundaboutPlan : Control
     private static PointF Beside(PointF center, PointF outward, float across) =>
         new(center.X - across * outward.Y, center.Y + across * outward.X);
 
-    private (float Lane, float Ring, float Inner, float Reach, float Gap, PointF Center) Layout(Leg[] rows)
+    private (float Lane, float Ring, float Inner, float Reach, float Gap, PointF Center) PlanGeometry(Leg[] rows)
     {
         var top = DesktopTheme.Px(this, 26);
         var side = Math.Min(ClientSize.Width, ClientSize.Height - top);
@@ -138,7 +138,7 @@ internal sealed class RoundaboutPlan : Control
         arms = [];
         bypassPaths.Clear();
         if (rows.Length < 2 || ClientSize.Width < 120 || ClientSize.Height < 120) return;
-        var (w, ring, inner, reach, gap, center) = Layout(rows);
+        var (w, ring, inner, reach, gap, center) = PlanGeometry(rows);
         if (w < 1 || reach <= ring + w) return;
         var horizontal = Math.Max(reach, ClientSize.Width / 2f - DesktopTheme.Px(this, 42));
         var vertical = Math.Max(reach, (ClientSize.Height - DesktopTheme.Px(this, 26)) / 2f - Font.Height);
