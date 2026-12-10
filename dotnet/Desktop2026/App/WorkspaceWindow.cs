@@ -156,7 +156,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         summaryHost.Visible = false;
         layout.Panel1.Padding = new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
         navigation.ShowNodeToolTips = true;
-        navigation.ItemHeight = Math.Max(DesktopTheme.Px(navigation, 30), 2 * navigation.Font.Height + 2);
+        navigation.ItemHeight = Math.Max(DesktopTheme.Px(navigation, 28),
+            navigation.Font.Height + DesktopTheme.Px(navigation, 12));
         if (DesktopTheme.CustomColors)
         {
             BackColor = layout.BackColor = content.BackColor = emptyPage.BackColor = DesktopTheme.Background;
