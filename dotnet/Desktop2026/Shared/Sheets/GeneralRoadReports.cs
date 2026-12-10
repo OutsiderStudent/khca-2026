@@ -152,9 +152,10 @@ internal static class GeneralRoadReports
         var speedFormat = "0." + new string('0', speed.Digits);
         var speedText = Measure(speed.Value, speed.Digits, ResultMeasure.HigherInclusive);
         report.Section("평균 통행속도", ("총연장", value.Length, "m", "0"), ("순행시간", value.RunningTime, "초", "0.0"),
-            (survey ? "추정 총지체" : "접근지체 합계", value.Delay, "초", "0.0"), ("사용 표본 수", value.SurveySampleCount, "대", "0"),
+            (survey ? "추정 총지체" : "접근지체 합계", value.Delay, "초", "0.0"),
             ("평균 통행시간", value.TravelTime, "초", "0.0"), ("평균 통행속도", double.IsFinite(speed.Value) ? speed.Value : null, "km/h", speedFormat));
-        if (value.SurveySampleCount is null) report.Note("사용 표본 수: 해당 없음");
+        report.Table("관측 자료", [["항목", "값", "단위"], ["사용 표본 수",
+            value.SurveySampleCount is { } count ? new SheetCell(count, Format: "0") : new SheetCell("해당 없음"), "대"]]);
         if (speed.Digits > 1)
         {
             var index = value.Los[0] - 'A';
