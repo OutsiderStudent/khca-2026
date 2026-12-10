@@ -6,7 +6,7 @@
 
 | 묶음 | 반영한 내용 | 남은 일 |
 | --- | --- | --- |
-| [P1 · #131](https://github.com/OutsiderStudent/khca-2026/pull/131) | 탭 중간 줄임, 아이콘·경로 툴팁·넘침 목록, 높이 기반 도구 목록, 최근 파일 수정 시각, 공통 창 제목·메뉴, 다중 탭 저장 대상 선택. 1점 교차형 원본 경로 등록과 별도 창의 mutex 보유를 수정했습니다. 같은 제목·파일명에는 폴더와 순번을 추가하고 최근 파일 행에 도구 아이콘을 표시합니다. | 탐색기 연결 프로그램·끌어놓기·실제 UI 무응답, 레거시 검사 하네스의 전환과 다중 저장 화면 전수 검증 |
+| [P1 · #131](https://github.com/OutsiderStudent/khca-2026/pull/131) | 탭 중간 줄임, 아이콘·경로 툴팁·넘침 목록, 4개 그룹을 상시 펼친 도구 목록, 최근 파일 수정 시각, 공통 창 제목·메뉴, 다중 탭 저장 대상 선택. 1점 교차형 원본 경로 등록과 별도 창의 mutex 보유를 수정했습니다. 같은 제목·파일명에는 폴더와 순번을 추가하고 최근 파일 행에 도구 아이콘을 표시합니다. | 탐색기 연결 프로그램·끌어놓기·실제 UI 무응답, 레거시 검사 하네스의 전환과 다중 저장 화면 전수 검증 |
 | [P2 · #137](https://github.com/OutsiderStudent/khca-2026/pull/137) | 공용 툴바 순서·넘침, 네 도구의 다른 이름으로 저장, 일부 토글·정수 표기·결과 요약, 계산 창의 너비와 선택색, 회전·비신호 분석시간대 표시, 결합부 독립 결과의 해당 없음 안내, 종합분석 충격파 속도 열과 연결로 판정 칸을 수정했습니다. 엇갈림의 KHCS 비교를 별도로 표시하고 비신호 차로 설정을 닫으면 입력표를 다시 그립니다. | 신호 비정시 보존 결정, 숫자·표·오류·화면 14개 도구의 전체 점검 |
 | [P3 · #132](https://github.com/OutsiderStudent/khca-2026/pull/132) | PDF A4 방향·여백·빈칸 정책, Excel 글꼴·테두리·채우기와 띠 텍스트, 신호 PHF 2자리, 간선도로 F 기준과 표본 수, 보행량 대입식과 종합분석 충격파 속도 자릿수를 수정했습니다. Windows 자체 PDF 레이아웃과 Excel은 기존 공통 분석지 데이터 정의를 사용합니다. | KHCS와 Excel 셀 단위 완전 일치, Excel 인쇄와 PDF 페이지 배치의 직접 대조, 회전교차로 KHCS 분석지(파일 없음) |
 | [P4 · #135](https://github.com/OutsiderStudent/khca-2026/pull/135) | 모션 줄이기 사용자 설정, 공용 시간 토큰, 노브·탭 전환, 툴바 호버·누름 색 전환을 적용했습니다. 통합 브랜치에서 배지도 프로그램 설정에 연결했습니다. | 나머지 화면별 모션, 20회 전환 지연과 효과별 프레임·GIF |
@@ -18,12 +18,13 @@
 
 - **Linux**. P1~P7과 통합 코드에서 Verification2026 출력은 기준 1,726줄과 순서까지 일치했습니다. Windows 대상 교차 빌드도 성공했습니다. 교차 빌드 컴파일 경고는 기준 12건에서 0건으로 줄었습니다.
 - **Linux 분석지**. KHCS 예제 43세트는 KHCA 저장·재열기 후 입력과 계산 결과가 43/43 유지됐습니다. 합성 신호 PHF 적용 셀 12개가 0.87과 `0.00` 형식입니다. Excel 공통 인쇄 설정은 43/43 일치하지만, 셀 서식 속성 차이는 41,986건에서 **31,037건**으로 줄었고 셀 위치 기준 값 차이 **6,302건**이 남았습니다. 위치 차이로 생긴 값 차이도 이 집계에 포함됩니다.
-- **Windows CI**. 통합 코드 `f3e7eb68`에서 [빌드와 교차로 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719781), [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719820), [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719710)이 통과했습니다. 화면 검사에서 1024×720의 도구 아이콘 14개, 1점 교차형 중복 열기 방지, 파일 전달 실패 후 별도 창과 대표 창 재선출을 확인했습니다. 합성 KHCS 1개 열기는 안내 0건이었습니다.
+- **Windows CI**. 통합 코드 `f3e7eb68`에서 [빌드와 교차로 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719781), [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719820), [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719710)이 통과했습니다. 화면 검사에서 당시 1024×720의 도구 아이콘 14개, 1점 교차형 중복 열기 방지, 파일 전달 실패 후 별도 창과 대표 창 재선출을 확인했습니다. 합성 KHCS 1개 열기는 안내 0건이었습니다.
 - **이전 통합 Windows CI**. 통합 코드 `cef26f59`의 [빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/48597628286), [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48597628501), [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48597628361), [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48597628299)이 통과했습니다. [Linux 기준 출력](https://github.com/OutsiderStudent/khca-2026/actions/runs/48597628286)도 1,726줄이 일치했습니다.
-- **후속 Windows CI**. 통합 `81f22860`의 Windows 빌드·공용 화면·현시·도면과 결합부 화면 검사가 통과했습니다. [빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097970), [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097940), [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097947), [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097958), [시설 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097977), [계측·덮어 설치](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097938) 링크에서 결과를 볼 수 있습니다. 교통량 저장 그리드 해제 후 `82e2dd79`의 [Windows 계측](https://github.com/OutsiderStudent/khca-2026/actions/runs/48672753819)과 [현시 재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48672753824)를 실행합니다.
+- **후속 Windows CI**. 통합 `81f22860`의 Windows 빌드·공용 화면·현시·도면과 결합부 화면 검사가 통과했습니다. [빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097970), [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097940), [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097947), [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097958), [시설 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097977), [계측·덮어 설치](https://github.com/OutsiderStudent/khca-2026/actions/runs/48671097938) 링크에서 결과를 볼 수 있습니다. 교통량 저장 그리드 해제 후 `82e2dd79`의 Windows 계측과 신호 현시 검사가 통과했습니다. [Windows 계측](https://github.com/OutsiderStudent/khca-2026/actions/runs/48672753819)과 [현시 재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48672753824)
 - **캡처**. 14개 도구 및 공용 화면의 대표 장면과 시설 도구 11개의 넓은·좁은 창 모드별 검사를 포함해 2,486장을 게시했습니다. 통합 `f3e7eb68` Windows CI 96 DPI 캡처, P1 `d9ad1570` 업데이트 안내 2장, 최종 통합 `cef26f59` 현시 검사의 보완 화면 35장, KHCA 분석지의 Linux 렌더가 들어 있습니다. [캡처 색인](https://github.com/OutsiderStudent/khca-2026/tree/444ee3207901ca0af9675f685ad00871fe0c62e3/full-review-f3e7eb68) · [같은 파일명 탭 후속 캡처](https://github.com/OutsiderStudent/khca-2026/tree/823e1445b32b038e120d996a9c33f38a06968e64/full-review-bf796e19) · [시설 결과 후속 캡처](https://github.com/OutsiderStudent/khca-2026/tree/2a87e2251ee8775cb92a00e3bd80afae9f380e6c/full-review-798da32c) · [후속 통합 빌드의 대표 화면 84장](https://github.com/OutsiderStudent/khca-2026/tree/c67677bc43c202b3374a9f73f599c6698dd7ff78/full-review-81f22860)
+- **좌측 분석 도구 후속 결정**. 좁은 창에서도 14개 도구의 이름과 아이콘을 유지하고 4개 그룹은 접히지 않게 했습니다. 1024×720에서도 자전거도로까지 14개 모두 스크롤 없이 보이고, 더 낮은 창에서는 세로로 스크롤합니다. [P1 변경](https://github.com/OutsiderStudent/khca-2026/commit/d9e78d65) · [Windows 화면 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48674452063) · [두 창 크기 캡처](https://github.com/OutsiderStudent/khca-2026/tree/4d505538c84a16b6e6544b7bdbd981a154b34d9b/full-review-d9e78d65)
 - **덮어 설치**. Windows에서 같은 경로에 후보 파일을 덮은 후 두 설정 파일의 SHA256과 두 파일 형식의 등록 명령·아이콘을 확인했습니다. 합성 4지 파일 제목 표시까지 기준 4,479.6ms, 후보 4,903.0ms로 각 1회입니다. [Windows 덮어 설치 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48666578839)
-- **성능**. Windows에서 시작 시간과 별도로 합성 6지·대안 11개의 전후 계측을 실행했습니다. 아래 수치는 신호 입력 툴팁·글꼴과 툴바 아이콘 해제를 보완한 후보 `81b1a8eb`입니다. [시작 시간 측정](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593376220) · [6지 작업 계측](https://github.com/OutsiderStudent/khca-2026/actions/runs/48670273180)
+- **성능**. Windows에서 시작 시간과 별도로 합성 6지·대안 11개의 전후 계측을 실행했습니다. 아래 수치는 신호 입력 툴팁·글꼴, 툴바 아이콘 및 5·6지 저장 그리드 해제를 보완한 후보 `82e2dd79`입니다. [시작 시간 측정](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593376220) · [6지 작업 계측](https://github.com/OutsiderStudent/khca-2026/actions/runs/48672753819)
 
 시설 도구 11개의 Windows 모드별 캡처 작업은 모두 통과했습니다. 같은 실행의 Linux 분석지 렌더도 통과했습니다. Windows에서 내보낸 Excel·PDF를 로컬 Linux에서 150dpi로 다시 렌더해, 시설 도구 11개의 두 창 크기 색인에 추가했습니다. 바이트가 같은 페이지의 중복을 제외한 시설 분석지 이미지는 204장입니다. [시설 도구 모드별 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593720025)
 
@@ -50,11 +51,11 @@
 | Windows 첫 실행 | 3,301.10ms | 3,044.70ms | 작업 창 제목 감지, 각 첫 표본 |
 | Windows 재시작 | 3,038.25ms | 3,036.20ms | 이후 각 4회 중앙값 |
 | 시작 직후 메모리 | 77,901,824 B | 78,757,888 B | 작업 집합, 이후 각 4회 중앙값 |
-| 6지 열기, 50회 중앙값 | 1,587.69ms | 1,508.68ms | 합성 6지 반복 열기 |
-| 분석 실행, 5회 중앙값 | 173.21ms | 159.05ms | 같은 6지 대안 |
-| 작업 탭·하위 탭, 각 20회 중앙값 | 55.14ms · 91.07ms | 50.91ms · 84.02ms | 대안 11개, 작업 호출부터 UI 갱신까지 |
-| Excel 내보내기, 5회 중앙값 | 11.15ms | 15.29ms | 여러 표가 있는 합성 6지 |
-| 50회 후 작업 집합·프로세스 핸들 | +84,398,080 B · −4 | +20,561,920 B · −4 | 같은 파일을 반복해 열고 닫음 |
+| 6지 열기, 50회 중앙값 | 2,158.84ms | 1,971.98ms | 합성 6지 반복 열기 |
+| 분석 실행, 5회 중앙값 | 211.30ms | 200.84ms | 같은 6지 대안 |
+| 작업 탭·하위 탭, 각 20회 중앙값 | 68.55ms · 118.35ms | 63.91ms · 110.12ms | 대안 11개, 작업 호출부터 UI 갱신까지 |
+| Excel 내보내기, 5회 중앙값 | 10.72ms | 17.53ms | 여러 표가 있는 합성 6지 |
+| 50회 후 작업 집합·프로세스 핸들 | +68,390,912 B · −8 | +15,130,624 B · −8 | 같은 파일을 반복해 열고 닫음 |
 | 50회 후 GDI·USER 객체 | +300 · +450 | 0 · +300 | 툴팁·글꼴·아이콘 해제 보완 후 |
 | CI build 작업 시간 | Windows 7분 20초 · Linux 49초 | Windows 6분 32초 · Linux 78초 | 서로 다른 러너의 각 1회 기록. 큐 대기 제외, 반복 비교 미실행 |
 
