@@ -26,6 +26,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - name: Add only the measurement harness to the baseline checkout
+        shell: pwsh
+        run: |
+          $relative = 'dotnet/Desktop2026/Checks'
+          Copy-Item "candidate/$relative/UiSnapshot.WorkspacePerformance.cs" "baseline/$relative"
+          $entry = "baseline/$relative/UiSnapshot.cs"
+          $code = Get-Content -LiteralPath $entry -Raw
+          $marker = 'if (review) await CaptureFacilityReview('
+          if ($code.IndexOf($marker) -lt 0) { throw 'Could not locate the baseline snapshot dispatcher.' }
+          $code = $code.Replace($marker, 'if (tool == "workspace-performance") await MeasureWorkspace(windows, workspace, folder, args.ElementAtOrDefault(3)); else ' + $marker)
+          Set-Content -LiteralPath $entry -Value $code
       - name: Publish comparable build variants
         shell: pwsh
         run: |
@@ -70,13 +81,15 @@ jobs:
       - name: Measure document workflow and process resources
         shell: pwsh
         run: |
-          $folder = Join-Path $PWD 'metrics/workspace'
           $fixture = Join-Path $PWD 'candidate/dotnet/Verification2026/Fixtures/SignalRightBay/4-exclusive-0-off.khcm26'
-          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'workspace-performance', ('"{0}"' -f $fixture))
-          $process = Start-Process builds/candidate/KHCA-2026.exe -ArgumentList $arguments -PassThru
-          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'Workspace measurement timed out.' }
-          Get-Content -LiteralPath (Join-Path $folder 'log.txt')
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          foreach ($name in 'baseline', 'candidate') {
+            $folder = Join-Path $PWD "metrics/workspace-$name"
+            $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'workspace-performance', ('"{0}"' -f $fixture))
+            $process = Start-Process "builds/$name/KHCA-2026.exe" -ArgumentList $arguments -PassThru
+            if (-not $process.WaitForExit(180000)) { $process.Kill(); throw "Workspace measurement timed out. $name" }
+            Get-Content -LiteralPath (Join-Path $folder 'log.txt')
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -84,5 +97,5 @@ jobs:
           path: |
             metrics/*.json
             metrics/*.txt
-            metrics/workspace/*.json
-            metrics/workspace/*.txt
+            metrics/workspace-*/*.json
+            metrics/workspace-*/*.txt
