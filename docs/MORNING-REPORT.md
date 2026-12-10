@@ -41,9 +41,11 @@
 | 시작 직후 메모리 | 77,901,824 B | 78,757,888 B | 작업 집합, 이후 각 4회 중앙값 |
 | 큰 파일 열기·분석·탭 전환·분석지 내보내기 | 미실행 | 미실행 | 동일 Windows 러너 및 합성 입력 필요 |
 | 50회 열고 닫은 뒤 메모리·핸들 변화 | 미실행 | 미실행 | 같은 조작을 반복해 측정 필요 |
-| CI 시간 | 미실행 | 미실행 | 같은 검증 묶음의 반복 중앙값 필요 |
+| CI build 작업 시간 | Windows 7분 20초 · Linux 49초 | Windows 6분 32초 · Linux 78초 | 서로 다른 러너의 각 1회 기록. 큐 대기 제외, 반복 비교 미실행 |
 
 Windows Server 2025 러너는 논리 프로세서 4개, 메모리 약 16GB입니다. 시작 비교는 기준 70cb3efe와 후보 23e4a714의 실행 각각 5회입니다. 캐시를 비운 냉시작은 미실행입니다. 압축 단일 파일은 Windows ZIP 63,060,305 B로 작아졌지만, 후보보다 재시작이 약 251ms 길고 작업 집합이 약 71MB 컸습니다. ReadyToRun은 재시작에서 약 16ms 줄고 ZIP이 약 3.73MB 커졌습니다. Windows 실행 검증과 비교 범위는 [성능 측정](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/PERFORMANCE.md)에 기록합니다.
+
+CI 시간은 기준 main과 후보 `f3e7eb68`의 build 작업 기록입니다. 동일 러너 반복 측정은 미실행입니다. [기준 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48565237716) · [후보 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719781)
 
 ## 아침에 고를 것
 
@@ -57,6 +59,6 @@ Windows Server 2025 러너는 논리 프로세서 4개, 메모리 약 16GB입니
 
 ## 미실행과 검토 순서
 
-Windows 실제 PC 125%·150% 배율과 Microsoft Excel 인쇄는 최종 단계로 이관합니다. 14개 도구 클릭·입력·시간의 실측, 비정상 입력 전수, 모든 분석 방식의 결과 캡처, 로컬 원본 43세트의 Windows 안내창 실측은 남았습니다. 원본 자료와 비교 이미지는 로컬에만 뒀습니다.
+Windows 실제 PC 125%·150% 배율과 Microsoft Excel 인쇄는 최종 단계로 이관합니다. 14개 도구 클릭·입력·시간의 실측, 비정상 입력 전수, 모든 분석 방식의 결과 캡처, 로컬 원본 43세트의 Windows 안내창 실측은 남았습니다. 원본 자료와 비교 이미지는 로컬에만 뒀습니다. [14개 도구의 반복 입력 위치와 단계 단축 제안](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/OVERNIGHT-WORKFLOW-REVIEW.md)
 
 작업 창 저장과 열기 → 공통 툴바와 시간대 → 분석지 잔여 차이 → 모션 줄이기와 성능·설치 순으로 검토합니다. 검증과 Claude 검토 완료 뒤 P1~P6을 beta.60으로 한 번에 배포하는 안이 기본입니다. P1·P2 우선 배포가 대안입니다.
