@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.57** Windows x64 공개 베타입니다. KHCS 1.1 편람 예제 대조 결과를 반영하고 결과값의 표시와 서비스수준 판정을 맞췄습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.57)
+최신 배포는 **v0.1.0-beta.58** Windows x64 공개 베타입니다. 교차로 외 11개 도구의 입력·결과 화면과 분석지를 정비했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.58)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -28,4 +28,4 @@
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.57](release-notes/0.1.0-beta.57.md) · [beta.56](release-notes/0.1.0-beta.56.md) · [beta.55](release-notes/0.1.0-beta.55.md)
+- 최근 릴리스 노트 [beta.58](release-notes/0.1.0-beta.58.md) · [beta.57](release-notes/0.1.0-beta.57.md) · [beta.56](release-notes/0.1.0-beta.56.md)
