@@ -13,7 +13,7 @@ internal sealed class ProjectOpenInstance : IDisposable
     private const int MaximumPayload = 256 * 1024;
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(4);
     private readonly string name;
-    private readonly Mutex mutex;
+    private readonly Mutex? mutex;
     private readonly CancellationTokenSource stop = new();
     internal bool Primary { get; }
 
@@ -23,8 +23,10 @@ internal sealed class ProjectOpenInstance : IDisposable
         var elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         using var process = Process.GetCurrentProcess();
         name = $"KHCA.2026.{identity.User!.Value}.{process.SessionId}.{elevated}";
-        mutex = new Mutex(true, @"Local\" + name, out var created);
+        var candidate = new Mutex(true, @"Local\" + name, out var created);
         Primary = created;
+        if (created) mutex = candidate;
+        else candidate.Dispose();
     }
 
     internal bool Forward(string[] paths)
@@ -105,8 +107,8 @@ internal sealed class ProjectOpenInstance : IDisposable
     public void Dispose()
     {
         stop.Cancel();
-        if (Primary) mutex.ReleaseMutex();
-        mutex.Dispose();
+        mutex?.ReleaseMutex();
+        mutex?.Dispose();
         stop.Dispose();
     }
 

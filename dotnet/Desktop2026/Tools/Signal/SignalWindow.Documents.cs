@@ -198,6 +198,7 @@ internal sealed partial class SignalWindow
             {
                 if (!ConfirmLeave()) return;
                 LoadInput(draft, null);
+                windows.RememberImportedSource(this, file);
                 SetStatus($"{Path.GetFileName(file)} · 1점 교차형 기본정보 가져오기 완료. 접근로·교통량·현시를 입력하세요.");
                 return;
             }

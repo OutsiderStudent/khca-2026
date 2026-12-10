@@ -99,7 +99,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private TreeNode? hovered;
     private Font? navigationBold, navigationGroup;
     private readonly Label navigationHeader;
-    private bool switching, compactNavigation;
+    private bool switching, compactNavigation, fittingNavigation;
     private int expandedNavigationWidth;
 
     internal Form? ActiveAnalysis { get; private set; }
@@ -209,7 +209,17 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         BuildHelpMenu();
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
             item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || item.Text is Program.ConvertKhcsCommand or "KHCS 환산 조건 내보내기" or "KHCS 운영 입력 내보내기");
-        fileMenu.DropDownOpening += (_, _) => AddRecentMenu();
+        fileMenu.DropDownOpening += (_, _) =>
+        {
+            AddRecentMenu();
+            var exit = new ToolStripMenuItem("끝내기") { ShortcutKeyDisplayString = "Alt+F4" };
+            exit.Click += (_, _) => Close();
+            fileMenu.DropDownItems.Add(new ToolStripSeparator());
+            fileMenu.DropDownItems.Add(exit);
+        };
+        foreach (var item in menu.Items.OfType<ToolStripMenuItem>())
+            item.DropDownOpening += (_, _) => HideWorkspaceTips();
+        Move += (_, _) => HideWorkspaceTips();
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
         resultMenu.DropDownOpening += (_, _) => FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
@@ -410,10 +420,15 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         for (var i = 0; i < paths.Length; i++)
         {
             var file = paths[i];
-            var folder = Path.GetFileName(Path.GetDirectoryName(file));
+            var folder = paths.Count(other => string.Equals(Path.GetFileName(file),
+                Path.GetFileName(other), StringComparison.OrdinalIgnoreCase)) > 1
+                ? Path.GetFileName(Path.GetDirectoryName(file)) : null;
+            var stamp = ModifiedLabel(file);
+            var caption = string.Join(" · ", new[] { Path.GetFileName(file), folder, stamp }
+                .Where(value => !string.IsNullOrEmpty(value)));
             var button = new Button
             {
-                Text = string.IsNullOrEmpty(folder) ? Path.GetFileName(file) : $"{Path.GetFileName(file)}  ·  {folder}",
+                Text = caption,
                 AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
                 Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 32), Width = 1,
                 Margin = new Padding(0, 0, 0, 2), TabIndex = i,
@@ -429,7 +444,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 button.ForeColor = DesktopTheme.Text;
             }
             workspaceTips.SetToolTip(button, file);
-            button.Click += (_, _) => OpenRecent(file);
+            button.Click += (_, _) => { workspaceTips.Hide(button); OpenRecent(file); };
             group.Controls.Add(button);
         }
         group.Paint += (_, e) =>
@@ -442,6 +457,19 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             e.Graphics.DrawLine(pen, x, 2, x, group.ClientSize.Height - DesktopTheme.Px(this, 10));
         };
         recentGroups.Add(group);
+    }
+
+    private void HideWorkspaceTips()
+    {
+        workspaceTips.Active = false;
+        workspaceTips.Active = true;
+    }
+
+    private static string? ModifiedLabel(string file)
+    {
+        try { return File.Exists(file) ? File.GetLastWriteTime(file).ToString("yyyy-MM-dd HH:mm") : null; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     private void LayoutRecentColumns()
@@ -522,7 +550,18 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         about.Click += (_, _) => AppMessage.Show(this,
             $"{Program.ProductName} {UpdateService.Current}\n2026 도로용량편람 준용\n.NET {Environment.Version}\n\n업데이트: {UpdateService.ReleasesPage}",
             Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
-        helpMenu.DropDownItems.AddRange([check, automatic, releases, new ToolStripSeparator(), about]);
+        var keys = new ToolStripMenuItem("단축키 안내");
+        keys.Click += (_, _) => AppMessage.Show(this,
+            "새 분석 Ctrl+N\n파일 열기 Ctrl+O\n저장 Ctrl+S\n다른 이름으로 저장 Ctrl+Shift+S\n분석 실행 F5\n분석 탭 이동 Ctrl+Page Up / Page Down\n입력 탭 이동 Ctrl+Tab / Ctrl+Shift+Tab\n현재 분석 닫기 Ctrl+W",
+            "단축키 안내", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        var notices = new ToolStripMenuItem("제3자 고지 (라이선스)");
+        notices.Click += (_, _) =>
+        {
+            var file = Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt");
+            if (File.Exists(file)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
+            else AppMessage.Show(this, "설치 폴더에 제3자 고지 파일이 없습니다.", "제3자 고지");
+        };
+        helpMenu.DropDownItems.AddRange([check, automatic, releases, new ToolStripSeparator(), keys, notices, about]);
     }
 
     // Closing asks about unsaved input in every analysis. Only when the window really closes does the
@@ -574,11 +613,29 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private void ResizeNavigation()
     {
-        var compact = DesktopTheme.CustomColors && (layout.ClientSize.Width < DesktopTheme.Px(this, 950) ||
-            Height < DesktopTheme.Px(this, CompactNavigationHeight));
+        if (fittingNavigation) return;
+        fittingNavigation = true;
+        try { FitNavigation(); }
+        finally { fittingNavigation = false; }
+    }
+
+    private int NavigationRowHeight(bool compact) =>
+        DesktopTheme.Px(navigation, compact ? 27 : 32);
+
+    private int ExpandedNavigationHeight =>
+        (navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count)) *
+        NavigationRowHeight(false) + DesktopTheme.Px(this, 58);
+
+    private void FitNavigation()
+    {
+        var hysteresis = compactNavigation ? DesktopTheme.Px(this, 12) : 0;
+        var compact = DesktopTheme.CustomColors &&
+            (layout.ClientSize.Width < DesktopTheme.Px(this, 950) + hysteresis ||
+             layout.Panel1.ClientSize.Height < ExpandedNavigationHeight + hysteresis);
         var wasCompact = compactNavigation;
         if (compact && !wasCompact) expandedNavigationWidth = layout.SplitterDistance;
         compactNavigation = compact;
+        navigation.ItemHeight = NavigationRowHeight(compact);
         var minimum = DesktopTheme.Px(this, compact ? 72 : 150);
         SetNavigationWidth(minimum, compact ? minimum : wasCompact ? expandedNavigationWidth : layout.SplitterDistance);
         if (compact == wasCompact) return;
@@ -625,7 +682,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         // At narrow widths the full results stay in the central, scrollable tab.
         summaryHost.Width = DesktopTheme.Px(this, DesktopTheme.SummaryWidth);
         summaryHost.Visible = (state is not null || currentTool is not null) &&
-            layout.Panel2.ClientSize.Width >= DesktopTheme.Px(this, DesktopTheme.SummaryWidth + 715);
+            ClientSize.Width >= DesktopTheme.Px(this, DesktopTheme.SummaryWidth + 715 + 230 +
+                (summaryHost.Visible ? 0 : 16));
         SizeAnalysis();
         analysisMenu.Enabled = view?.Toolbar is not null;
         resultMenu.Enabled = FindExport()?.Enabled == true;
@@ -956,12 +1014,31 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         return untitledNumbers.TryGetValue(form, out var number) && number > 1 ? $"새 분석 {number}" : "새 분석";
     }
 
+    private string WindowCaption(Form form)
+    {
+        var document = form as IAnalysisDocument;
+        var name = document?.DocumentPath is { } path ? Path.GetFileName(path) : TabTitle(form);
+        return $"{ToolTitle(form.GetType())} · {Program.ProductName} · {name}{(document?.IsDirty == true ? " *" : "")}";
+    }
+
     private void RefreshTabs()
     {
+        if (ActiveAnalysis is { } current) Text = WindowCaption(current);
         tabStrip.Visible = currentTool is not null;
         if (currentTool is null) return;
-        tabStrip.SetTabs(DocumentsOf(currentTool).Select(form => new DocumentTabStrip.Tab(form, TabTitle(form),
-            (form as IAnalysisDocument)?.IsDirty == true, form == ActiveAnalysis)).ToArray());
+        var forms = DocumentsOf(currentTool);
+        var sameNames = forms.GroupBy(TabTitle).Where(group => group.Count() > 1)
+            .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        tabStrip.SetTabs(forms.Select(form =>
+        {
+            var document = form as IAnalysisDocument;
+            var path = document?.DocumentPath ?? openSources.GetValueOrDefault(form);
+            var title = TabTitle(form);
+            if (sameNames.Contains(title))
+                title += path is null ? $" · {forms.IndexOf(form) + 1}" : $" · {Path.GetFileName(path)}";
+            return new DocumentTabStrip.Tab(form, title, document?.IsDirty == true, form == ActiveAnalysis,
+                form.GetType().Name, path);
+        }).ToArray());
     }
 
     // The start page lets the user choose a tool. Within a tool, this command adds a tab of that tool.
@@ -1136,7 +1213,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         };
         analysis.TextChanged += (_, _) =>
         {
-            if (ActiveAnalysis == analysis) Text = analysis.Text;
+            if (ActiveAnalysis == analysis) Text = WindowCaption(analysis);
         };
         analysis.FormClosed += (_, _) =>
         {
@@ -1173,6 +1250,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     internal void ShowAnalysis(Form analysis)
     {
+        HideWorkspaceTips();
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
         switching = true;
@@ -1193,7 +1271,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         analysis.Show();
         switching = false;
         UpdateSidebar();
-        Text = analysis.Text;
+        Text = WindowCaption(analysis);
         navigation.SelectedNode = navigation.Nodes.Find(analysis.GetType().Name, searchAllChildren: true)[0];
         navigation.Invalidate();
     }
