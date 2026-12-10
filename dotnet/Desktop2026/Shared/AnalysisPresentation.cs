@@ -12,11 +12,11 @@ internal sealed class AnalysisPresentation
 
     internal static void Clear(Form form) => Set(form, null, null);
 
-    // Key results of a tool: the grade is the value of the first "서비스수준" figure when it is A–F.
+    // Key results of a tool: the grade is the value of the first "서비스수준" figure including oversaturated grades.
     internal static void Publish(Form form, string basis, params (string Label, string Value)[] metrics)
     {
         var grade = metrics.Where(metric => metric.Label.Contains("서비스수준", StringComparison.Ordinal))
-            .Select(metric => metric.Value.Trim()).FirstOrDefault(value => value is "A" or "B" or "C" or "D" or "E" or "F");
+            .Select(metric => metric.Value.Trim()).FirstOrDefault(value => value is "A" or "B" or "C" or "D" or "E" or "F" or "FF" or "FFF");
         Set(form, grade, basis, metrics);
     }
 
@@ -33,6 +33,10 @@ internal sealed class AnalysisPresentation
     internal static void Set(Form form, string? grade, string? basis, params (string Label, string Value)[] metrics)
     {
         var state = Presentations.GetOrCreateValue(form);
+        // Clearing an already empty presentation does not require rebuilding the sidebar.
+        if (basis is null && grade is null && metrics.Length == 0 &&
+            state.Basis is null && state.Grade is null && state.Metrics.Length == 0)
+            return;
         state.Grade = grade;
         state.Basis = basis;
         state.Metrics = form is SignalWindow or UnsignalizedWindow or RoundaboutWindow ? metrics

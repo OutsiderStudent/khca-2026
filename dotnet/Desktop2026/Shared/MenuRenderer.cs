@@ -15,9 +15,9 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
 
     protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
     {
-        if (!overflow) { base.OnRenderItemImage(e); return; }
+        if (!overflow || e.ToolStrip is not { } strip) { base.OnRenderItemImage(e); return; }
         var bounds = e.ImageRectangle;
-        bounds.X = DesktopTheme.Px(e.ToolStrip, 8);
+        bounds.X = DesktopTheme.Px(strip, 8);
         base.OnRenderItemImage(new ToolStripItemImageRenderEventArgs(e.Graphics, e.Item, e.Image, bounds));
     }
 
@@ -44,23 +44,23 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
-        if (!e.Item.Selected && !e.Item.Pressed) return;
+        if (e.ToolStrip is not { } strip || !e.Item.Selected && !e.Item.Pressed) return;
         var topLevel = e.Item.Owner is MenuStrip;
         var bounds = new Rectangle(Point.Empty, e.Item.Size);
-        bounds = topLevel ? Rectangle.Inflate(bounds, -1, -DesktopTheme.Px(e.ToolStrip, 3)) : Rectangle.FromLTRB(3, 1, bounds.Width - 3, bounds.Height - 1);
+        bounds = topLevel ? Rectangle.Inflate(bounds, -1, -DesktopTheme.Px(strip, 3)) : Rectangle.FromLTRB(3, 1, bounds.Width - 3, bounds.Height - 1);
         if (!e.Item.Enabled) return;
         var fill = e.Item.Pressed && topLevel ? DesktopTheme.AccentTint : DesktopTheme.Hover;
-        DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(e.ToolStrip, 6), fill, fill);
+        DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(strip, 6), fill, fill);
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        if (overflow)
+        if (overflow && e.ToolStrip is { } strip)
         {
             var bounds = e.TextRectangle;
-            var textLeft = OverflowTextInset(e.ToolStrip);
+            var textLeft = OverflowTextInset(strip);
             bounds.X = textLeft;
-            bounds.Width = Math.Max(0, e.Item.Width - textLeft - OverflowRightInset(e.ToolStrip, e.Item));
+            bounds.Width = Math.Max(0, e.Item.Width - textLeft - OverflowRightInset(strip, e.Item));
             var ink = e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
             OverflowTextPosition?.Invoke(e.Item, e.Item.Bounds.Left + bounds.Left);
             TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, ink,
