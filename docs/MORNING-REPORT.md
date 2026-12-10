@@ -11,14 +11,17 @@
 | [P3 · #132](https://github.com/OutsiderStudent/khca-2026/pull/132) | PDF A4 방향·여백·빈칸 정책, Excel 글꼴·테두리·채우기와 띠 텍스트, 신호 PHF 2자리, 간선도로 F 기준과 표본 수를 수정했습니다. Windows 자체 PDF 레이아웃과 Excel은 기존 공통 분석지 데이터 정의를 사용합니다. | KHCS와 Excel 셀 단위 완전 일치, Excel 인쇄와 PDF 페이지 배치의 직접 대조, 회전교차로 KHCS 분석지(파일 없음) |
 | [P4 · #135](https://github.com/OutsiderStudent/khca-2026/pull/135) | 모션 줄이기 사용자 설정, 공용 시간 토큰, 노브·탭 전환을 적용했습니다. 통합 브랜치에서 배지도 프로그램 설정에 연결했습니다. | 나머지 화면별 모션, 20회 전환 지연과 효과별 프레임·GIF |
 | [P5 · #138](https://github.com/OutsiderStudent/khca-2026/pull/138) | 빈 결과 패널의 반복 갱신 감소, FF·FFF 표시, 메뉴 nullable 경고 정리, APT 재시도와 Windows 시작 계측 경로를 추가했습니다. | 무거운 탭 지연 생성, 비동기 I/O, 도면 캐시, 전체 자원 측정과 CI 시간 비교 |
-| [P6 · #134](https://github.com/OutsiderStudent/khca-2026/pull/134) | ZIP 구조 확인, 배포 크기와 상위 파일 집계, 압축 단일 파일·ReadyToRun 교차 게시 시험을 했습니다. 자체 포함 다중 파일은 현재 기본입니다. | 설치 변형별 Windows 실행, 덮어 설치 후 설정·최근 파일·파일 연결 유지 |
+| [P6 · #134](https://github.com/OutsiderStudent/khca-2026/pull/134) | ZIP 구조 확인, 배포 크기와 상위 파일 집계, 압축 단일 파일·ReadyToRun 교차 게시 시험을 했습니다. 자체 포함 다중 파일은 현재 기본입니다. | 덮어 설치 후 설정·최근 파일·파일 연결 유지, 최종 배포 ZIP 설치 확인 |
 | [P7 · #136](https://github.com/OutsiderStudent/khca-2026/pull/136) | 로컬 Windows에서 KHCS 가져오기 안내 건수를 파일명 없이 집계하는 검사와 합성 실행 경로를 추가했습니다. | 실제 원본 43세트의 Windows 안내 판정, 반복 조작 수·비정상 입력 전수, 모든 분석 방식의 새 캡처 |
 
 ## 검증
 
 - **Linux**. P1~P7과 통합 코드에서 Verification2026 출력은 기준 1,726줄과 순서까지 일치했습니다. Windows 대상 교차 빌드도 성공했습니다. 최종 컴파일 경고는 8건으로 기준의 12건에서 줄었습니다.
 - **Linux 분석지**. KHCS 예제 43세트는 KHCA 저장·재열기 후 입력과 계산 결과가 43/43 유지됐습니다. 합성 신호 PHF 적용 셀 12개가 0.87과 `0.00` 형식입니다. Excel 공통 인쇄 설정은 43/43 일치하지만, 셀 서식 속성 차이는 41,986건에서 **31,037건**으로 줄었고 셀 위치 기준 값 차이 **6,302건**이 남았습니다. 위치 차이로 생긴 값 차이도 이 집계에 포함됩니다.
-- **Windows CI**. 통합 코드 `f3e7eb68`의 [빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719781), [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719820), [신호 현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719794), [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719710), [시설 도구](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593720025), [시작 시간 측정](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593376220)을 예약했습니다. 완료 여부는 각 실행에서 확인할 수 있습니다. 통합 캡처의 전체 게시와 최종 Windows 검증이 남아 있습니다.
+- **Windows CI**. 통합 코드 `f3e7eb68`에서 [빌드와 교차로 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719781), [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719820), [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719710)이 통과했습니다. 화면 검사에서 1024×720의 도구 아이콘 14개, 1점 교차형 중복 열기 방지, 파일 전달 실패 후 별도 창과 대표 창 재선출을 확인했습니다. 합성 KHCS 1개 열기는 안내 0건이었습니다.
+- **현시 재검사**. 통합 현시 검사에서 한 줄짜리 업데이트 변경 항목을 제목으로 잘못 읽는 결함을 발견했습니다. P1 `d9ad1570`에서 수정하고 [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48594574690)와 [화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48594574836) 검사를 통과했습니다. 해당 수정이 들어간 통합 `78fa689b`의 [빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/48595910163), [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48595910120), [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48595910196), [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48595910114), [시설 도구](https://github.com/OutsiderStudent/khca-2026/actions/runs/48595910161) 재실행 상태는 각 링크에 표시됩니다.
+- **캡처**. 14개 도구 및 공용 화면의 대표 장면을 포함해 287장을 게시했습니다. 통합 `f3e7eb68` Windows CI 96 DPI 캡처, P1 `d9ad1570` 업데이트 안내 2장, KHCA 분석지의 Linux 렌더가 들어 있습니다. [캡처 색인](https://github.com/OutsiderStudent/khca-2026/tree/096b3ebb9f70d3e0ff187238ca3e8d3b12253dbb/full-review-f3e7eb68)
+- **성능**. Windows 비교 실행이 완료됐습니다. 아래 표의 실행 시간과 메모리를 같은 러너에서 측정했습니다. [시작 시간 측정](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593376220)
 
 ## 발견한 결함과 확인한 범위
 
@@ -33,12 +36,14 @@
 | 배포 파일 수 | 262 | 262 | 같은 SDK, Windows x64 자체 포함 |
 | 압축 전 크기 | 157,633,728 B | 157,682,368 B | Linux 교차 게시 |
 | ZIP | 66,525,499 B | 66,543,376 B | Python ZIP deflate 레벨 6 |
-| 냉시작·재시작 | 미실행 | 미실행 | Windows 실행 결과 기준 |
+| Windows 첫 실행 | 3,301.10ms | 3,044.70ms | 작업 창 제목 감지, 각 첫 표본 |
+| Windows 재시작 | 3,038.25ms | 3,036.20ms | 이후 각 4회 중앙값 |
+| 시작 직후 메모리 | 77,901,824 B | 78,757,888 B | 작업 집합, 이후 각 4회 중앙값 |
 | 큰 파일 열기·분석·탭 전환·분석지 내보내기 | 미실행 | 미실행 | 동일 Windows 러너 및 합성 입력 필요 |
-| 메모리·50회 열고 닫은 뒤 핸들 | 미실행 | 미실행 | 같은 조작을 반복해 측정 필요 |
+| 50회 열고 닫은 뒤 메모리·핸들 변화 | 미실행 | 미실행 | 같은 조작을 반복해 측정 필요 |
 | CI 시간 | 미실행 | 미실행 | 같은 검증 묶음의 반복 중앙값 필요 |
 
-압축 단일 파일 시험은 8파일·72,804,128 B·ZIP 62,744,476 B, ReadyToRun은 262파일·164,827,840 B·ZIP 70,064,411 B였습니다. Windows 실행 검증과 비교 범위는 [성능 측정](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/PERFORMANCE.md)에 기록합니다.
+Windows Server 2025 러너는 논리 프로세서 4개, 메모리 약 16GB입니다. 시작 비교는 기준 70cb3efe와 후보 23e4a714의 실행 각각 5회입니다. 캐시를 비운 냉시작은 미실행입니다. 압축 단일 파일은 Windows ZIP 63,060,305 B로 작아졌지만, 후보보다 재시작이 약 251ms 길고 작업 집합이 약 71MB 컸습니다. ReadyToRun은 재시작에서 약 16ms 줄고 ZIP이 약 3.73MB 커졌습니다. Windows 실행 검증과 비교 범위는 [성능 측정](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/PERFORMANCE.md)에 기록합니다.
 
 ## 아침에 고를 것
 
