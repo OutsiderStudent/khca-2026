@@ -112,7 +112,6 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var interaction = motion.TryGetValue(item, out var value) ? value : null;
         var compression = interaction?.Pressed ?? (item.Pressed ? 1 : 0);
         var hover = interaction?.Hovered ?? (item.Selected ? 1 : 0);
-        bounds.Inflate(-(int)Math.Round(bounds.Width * .015 * compression), -(int)Math.Round(bounds.Height * .015 * compression));
         PaintButton(graphics, item, parent, bounds, hover, compression);
     }
 
@@ -120,7 +119,8 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         double hover, double compression)
     {
         var active = item.Enabled && item == primary;
-        var fill = active ? DesktopTheme.Accent : !item.Enabled ? DesktopTheme.DisabledFill :
+        var fill = active ? DesktopTheme.Blend(DesktopTheme.Accent, DesktopTheme.AccentText, compression * .12) :
+            !item.Enabled ? DesktopTheme.DisabledFill :
             DesktopTheme.Blend(DesktopTheme.Blend(DesktopTheme.Surface, DesktopTheme.Hover, hover), DesktopTheme.AccentTint, compression);
         var border = active || item.Selected && item.Enabled ? DesktopTheme.Accent :
             item.Enabled ? DesktopTheme.InputBorder : DesktopTheme.DisabledBorder;
@@ -214,7 +214,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
                 item.TextImageRelation = TextImageRelation.ImageBeforeText;
             }
             if (strip.Renderer is not AnalysisToolbarRenderer renderer) continue;
-            renderer.motion.Add(item, new ButtonMotion(item));
+            renderer.motion.Add(item, new ButtonMotion(item, strip));
             // The main command is bold in the canvas. Set the font before layout so the button is measured with it.
             if (item == renderer.Primary)
             {
@@ -276,10 +276,10 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         private readonly MotionClock hover, press;
         private double hoverFrom, hoverTo, pressFrom, pressTo;
 
-        internal ButtonMotion(ToolStripItem item)
+        internal ButtonMotion(ToolStripItem item, ToolStrip owner)
         {
-            hover = new MotionClock(item.Invalidate);
-            press = new MotionClock(item.Invalidate);
+            hover = new MotionClock(item.Invalidate, animateTabs: true, owner: owner);
+            press = new MotionClock(item.Invalidate, animateTabs: true, owner: owner);
             item.MouseEnter += (_, _) => SetHover(1);
             item.MouseLeave += (_, _) => { SetHover(0); SetPress(0); };
             item.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) SetPress(1); };
@@ -287,21 +287,23 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             item.Disposed += (_, _) => { hover.Dispose(); press.Dispose(); };
         }
 
-        internal double Hovered => hoverFrom + (hoverTo - hoverFrom) * hover.At(200, 0, MotionClock.Out);
-        internal double Pressed => pressFrom + (pressTo - pressFrom) * press.At(120, 0, MotionClock.Out);
+        internal double Hovered => hoverFrom + (hoverTo - hoverFrom) * hover.At(MotionClock.Short, 0, MotionClock.Out);
+        internal double Pressed => pressFrom + (pressTo - pressFrom) * press.At(MotionClock.Short, 0, MotionClock.Out);
 
         private void SetHover(double target)
         {
             hoverFrom = Hovered;
             hoverTo = target;
-            hover.Start(200);
+            hover.Start(MotionClock.Short);
+            item.Invalidate();
         }
 
         private void SetPress(double target)
         {
             pressFrom = Pressed;
             pressTo = target;
-            press.Start(120);
+            press.Start(MotionClock.Short);
+            item.Invalidate();
         }
     }
 }
