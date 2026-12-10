@@ -813,7 +813,7 @@ internal static class UnsignalizedScreenCheck
         require(sketch.TabStop && sketch.Focus(), "키보드로 도면 편집에 포커스");
         using var menu = sketch.BuildLaneMenu(eastLane)!;
         var layout = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "차로 구성");
-        layout.DropDownItems.OfType<ToolStripMenuItem>().Single(item => item.Text.StartsWith("우회전 전용", StringComparison.Ordinal)).PerformClick();
+        layout.DropDownItems.OfType<ToolStripMenuItem>().Single(item => item.Text?.StartsWith("우회전 전용", StringComparison.Ordinal) == true).PerformClick();
         require(Model().Approaches[1].Lanes == LanePlan.RightExclusive &&
             Equals(traffic.Rows[1].Cells[1].Value, "우회전 전용"), "도면 메뉴의 차로 구성이 교통량 표와 저장 입력에 반영");
 

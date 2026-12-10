@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 // analysis; a tab can be dragged to another place. The workspace handles Ctrl+W and Ctrl+Page Up / Ctrl+Page Down.
 internal sealed class DocumentTabStrip : Control
 {
-    internal sealed record Tab(object Key, string Title, bool Dirty, bool Active, string? Tool = null, string? Path = null);
+    internal sealed record Tab(object Key, string Title, bool Dirty, bool Active, string? Tool = null, string? Path = null, string? ToolTitle = null);
 
     private readonly SlidingTabPill pill;
     private Tab[] tabs = [];
@@ -236,7 +236,7 @@ internal sealed class DocumentTabStrip : Control
         {
             tips.Hide(this);
             tips.SetToolTip(this, index >= 0
-                ? $"{Label(tabs[index])}\n{tabs[index].Path ?? "파일 없음"}\n{(tabs[index].Dirty ? "저장하지 않은 변경 있음" : "변경 없음")}"
+                ? $"{Label(tabs[index])}\n{tabs[index].ToolTitle}\n{tabs[index].Path ?? "파일 없음"}\n{(tabs[index].Dirty ? "저장하지 않은 변경 있음" : "변경 없음")}"
                 : null);
         }
         hover = index;
