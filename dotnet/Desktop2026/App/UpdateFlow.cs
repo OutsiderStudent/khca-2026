@@ -181,6 +181,8 @@ internal sealed class UpdateOfferForm : ThemedDialog
         message.Text = cannotInstall is null
             ? "다운로드가 끝나면 프로그램을 다시 시작합니다.\n저장하지 않은 작업이 있으면 먼저 저장 여부를 묻습니다."
             : $"자동 업데이트를 설치할 수 없습니다.\n{cannotInstall}\n배포 페이지에서 내려받아 설치하세요.";
+        var markup = offer.Notes.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var headingOnly = markup.Length == 1 && (markup[0].StartsWith('#') || ReleaseVersion.TryParse(markup[0], out _));
         var text = UpdateFlow.PlainNotes(offer.Notes);
         notes.Text = text.Length > 0 ? text : "이 버전에는 업데이트 내용이 기록되어 있지 않습니다.";
         notes.BackColor = DesktopTheme.HeaderFill;
@@ -221,7 +223,7 @@ internal sealed class UpdateOfferForm : ThemedDialog
 
         details.Click += (_, _) =>
         {
-            if (text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length <= 1)
+            if (text.Length == 0 || headingOnly)
             {
                 UpdateFlow.OpenPage(offer.PageUrl);
                 return;
