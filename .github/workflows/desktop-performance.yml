@@ -67,8 +67,22 @@ jobs:
           & ./candidate/scripts/check-package-overwrite.ps1 -Baseline builds/baseline -Candidate builds/candidate `
             -Fixture candidate/dotnet/Verification2026/Fixtures/SignalRightBay/4-exclusive-0-off.khcm26 |
             Tee-Object -FilePath metrics/package-overwrite.json
+      - name: Measure document workflow and process resources
+        shell: pwsh
+        run: |
+          $folder = Join-Path $PWD 'metrics/workspace'
+          $fixture = Join-Path $PWD 'candidate/dotnet/Verification2026/Fixtures/SignalRightBay/4-exclusive-0-off.khcm26'
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'workspace-performance', ('"{0}"' -f $fixture))
+          $process = Start-Process builds/candidate/KHCA-2026.exe -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'Workspace measurement timed out.' }
+          Get-Content -LiteralPath (Join-Path $folder 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: desktop-performance-results
-          path: metrics/
+          path: |
+            metrics/*.json
+            metrics/*.txt
+            metrics/workspace/*.json
+            metrics/workspace/*.txt
