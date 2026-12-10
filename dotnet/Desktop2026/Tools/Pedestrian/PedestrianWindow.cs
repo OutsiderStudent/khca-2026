@@ -32,7 +32,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private readonly DataGridView obstacles = new() { Dock = DockStyle.Fill,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
     private static readonly string[] ObstaclePositions = ["왼쪽", "중앙", "오른쪽", "미지정"];
-    private readonly DataGridView results = AnalysisResultTable.Grid(["분석 항목", "결과", "단위"], [], hoverOnly: true);
+    private readonly DataGridView results = AnalysisResultTable.Grid(["산정 항목", "값", "단위·근거"], [], hoverOnly: true);
     private readonly FacilityResultView resultView;
     private readonly ToolStripStatusLabel status = new();
     private readonly TableLayoutPanel table = FacilityInputLayout.FormRows();
@@ -289,7 +289,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             if (!applies || string.IsNullOrWhiteSpace(field.Box.Text)) return 0;
             if (double.TryParse(field.Box.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var n) &&
                 double.IsFinite(n)) return n;
-            throw new InvalidDataException($"{field.Caption.Text} 값을 확인하세요.");
+            throw new FacilityInputError($"{field.Caption.Text}에 0 이상의 숫자를 입력하세요.", field.Box);
         }
         return new()
         {

@@ -25,7 +25,6 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly DataGridView inputTable = Grid(), outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력"), resultPage = new("분석 결과");
-    private readonly FlowLayoutPanel metrics = Flow();
     private readonly Label notices = new() { AutoSize = true, Padding = new Padding(6) };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
@@ -138,7 +137,6 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var top = new Panel { Dock = DockStyle.Top, AutoScroll = true, TabStop = false };
         var overview = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         overview.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        overview.Controls.Add(metrics);
         overview.Controls.Add(sketch);
         var noteBox = new Panel { Dock = DockStyle.Top, Height = 46, AutoScroll = true };
         noteBox.Controls.Add(notices);
@@ -255,9 +253,9 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         if (Mode == CorridorMode.Congestion && value.Length > 0)
         {
             var items = value.Split('/');
-            if (items.Length != 4) throw new InvalidDataException("15분 환산 수요 4개를 슬래시(/)로 구분해 입력하세요.");
+            if (items.Length != 4) throw new FacilityInputError("15분 환산 수요 4개를 슬래시(/)로 구분해 입력하세요.", quarters);
             rates = items.Select(item => decimal.TryParse(item, NumberStyles.Number, CultureInfo.CurrentCulture, out var rate)
-                ? rate : throw new InvalidDataException("15분 환산 수요 값을 확인하세요.")).ToArray();
+                ? rate : throw new FacilityInputError("15분 환산 수요 값을 확인하세요.", quarters)).ToArray();
         }
         return new CorridorInput { Name = name.Text.Trim(), Mode = Mode, Target = (HighwayServiceLevel)target.SelectedIndex,
             Segments = segments.ToArray(), Bottleneck = Math.Max(1, bottleneck.SelectedIndex + 1), CapacityDrop = drop.Value,
@@ -310,25 +308,27 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             result = null;
             resultView.Clear();
             outputTable.Rows.Clear();
-            ClearMetrics();
         }
         AnalysisPresentation.Set(this, null, null);
         export.Enabled = false;
-        if (metrics.Controls.Count == 0)
-            metrics.Controls.Add(new Label { AutoSize = true, Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다." });
         notices.Text = "";
         sketch.Invalidate();
     }
 
     private void Run() => Guard(() =>
     {
+        if (segments.Count == 0)
+            throw new FacilityInputError("소구간을 한 개 이상 추가하세요.", inputTable);
         var evaluated = CorridorAnalysis.Calculate(ReadInput());
         result = evaluated;
-        ClearMetrics();
+        var indicators = new List<(string Label, string Value)>();
+        void Metric(string label, string value) => indicators.Add((label, value));
         AnalysisPresentation.Set(this, evaluated.Los, "2026 도로용량편람",
             ("소구간 수", evaluated.Rows.Count.ToString()), ("노선 최저 서비스수준", DisplayLos(evaluated.Los)));
-        resultView.Present(HighwayReports.Corridor(evaluated).Explain(),
-            ("소구간 수", evaluated.Rows.Count.ToString()), ("노선 최저 서비스수준", DisplayLos(evaluated.Los)));
+        var maximumDensity = evaluated.Rows.Where(row => row.Density.HasValue).Select(row => row.Density).DefaultIfEmpty().Max();
+        resultView.Present(HighwayReports.Corridor(evaluated).Explain(), ("최대 소구간 수요 (승용차/시)", FacilityReport.Value(evaluated.Rows.Max(row => row.Demand), "0")),
+            ("최대 평가 밀도 (승용차/km/차로)", ResultNumber.Format(maximumDensity, 1, ResultMeasure.LowerInclusive)),
+            ("노선 최저 서비스수준", DisplayLos(evaluated.Los)));
         if (evaluated.CriticalSegments.Count > 0)
             Metric("최저 LOS 소구간", string.Join(", ", evaluated.CriticalSegments.Take(10)) +
                 (evaluated.CriticalSegments.Count > 10 ? " 외" : ""));
@@ -341,6 +341,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             var rated = evaluated.Rows.Where(row => row.Los.Length > 0).ToArray();
             Metric("목표 충족 소구간", $"{rated.Count(row => row.Los[0] - 'A' <= target.SelectedIndex)} / {rated.Length}");
         }
+        resultView.SetIndicators(indicators.ToArray());
         outputTable.Rows.Clear();
         outputTable.Columns[4].Visible = outputTable.Columns[5].Visible = Mode == CorridorMode.Congestion;
         outputTable.Columns[8].Visible = Mode == CorridorMode.Design;
@@ -349,10 +350,10 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         {
             var idx = outputTable.Rows.Add(ResultColumns(row));
             if (row.SpillbackLimited)
-                outputTable.Rows[idx].Cells[3].ToolTipText = $"역류 보정 전 본선 용량 {Display(row.NominalCapacity)}승용차/시";
+                outputTable.Rows[idx].Cells[3].ToolTipText = $"역류 보정 전 본선 용량 {FacilityReport.Value(row.NominalCapacity, "0")}승용차/시";
             if (row.RoadChecks.Count > 0)
                 outputTable.Rows[idx].Cells[3].ToolTipText = string.Join(Environment.NewLine, row.RoadChecks.Select(check =>
-                    $"{check.Name} · {ResultNumber.Format(check.Flow, 1, ResultMeasure.Supply)} / {ResultNumber.Format(check.Capacity, 1, ResultMeasure.Supply)}승용차/시 · {(check.Pass ? "용량 미만" : "용량 도달·초과")}"));
+                    $"{check.Name} · {ResultNumber.Format(check.Flow, 0, ResultMeasure.Supply)} / {ResultNumber.Format(check.Capacity, 0, ResultMeasure.Supply)}승용차/시 · {(check.Pass ? "용량 미만" : "용량 도달·초과")}"));
             var cell = outputTable.Rows[idx].Cells[7];
             if (row.AdjustedWeavingMovements is { } movements)
                 outputTable.Rows[idx].Cells[9].ToolTipText =
@@ -362,8 +363,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             if (row.ConnectorComparison is { } comparison)
                 cell.ToolTipText = string.Join(Environment.NewLine, new[] { comparison.Isolated, comparison.Adjacent }.Select(item =>
                     $"{item.Name} · 밀도 {ResultNumber.Format(item.Density, 1, ResultMeasure.LowerInclusive)}승용차/km/차로 · LOS {item.Los}"));
-            cell.Style.BackColor = CorridorSketch.GradeColor(row.Los);
-            cell.Style.ForeColor = Color.White;
+
         }
         notices.Text = string.Join(Environment.NewLine, evaluated.Warnings);
         tabs.SelectedTab = resultPage;
@@ -373,22 +373,10 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     });
 
     private static string[] ResultColumns(CorridorRow row) =>
-        [row.Index.ToString(), row.Segment.Name, Display(row.Demand), ResultNumber.Format(row.Capacity, 1, ResultMeasure.Supply),
+        [row.Index.ToString(), row.Segment.Name, FacilityReport.Value(row.Demand, "0"), ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply),
             ResultNumber.Format(row.IndependentDensity, 1, ResultMeasure.LowerInclusive), DisplayLos(row.IndependentLos), ResultNumber.Format(row.Density, 1, ResultMeasure.LowerInclusive), DisplayLos(row.Los),
-            row.RequiredLanes?.ToString("N0") ?? "—", Display(row.AdjustedFlow), Display(row.Share * 100),
+            row.RequiredLanes?.ToString("N0") ?? "—", FacilityReport.Value(row.AdjustedFlow, "0"), Display(row.Share * 100),
             Display(row.ArrivalMinute), Display(row.WaveSpeed), Display(row.QueueLengthM)];
-
-    private void ClearMetrics()
-    {
-        foreach (Control item in metrics.Controls.Cast<Control>().ToArray()) item.Dispose();
-    }
-
-    private void Metric(string title, string value) => metrics.Controls.Add(new GroupBox
-    {
-        Text = title, Width = 185, Height = 56,
-        Controls = { new Label { Text = value, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font(Font, FontStyle.Bold), AutoEllipsis = true } },
-    });
 
     internal void Open(string? requested = null)
     {
@@ -444,7 +432,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
                 Write("소구간", "부록 B.5 도로", "수요 (승용차/시)", "용량 (승용차/시)", "용량 검토");
                 foreach (var row in value.Rows)
                     foreach (var check in row.RoadChecks)
-                        Write(row.Index.ToString(), check.Name, ResultNumber.Format(check.Flow, 1, ResultMeasure.Supply), ResultNumber.Format(check.Capacity, 1, ResultMeasure.Supply),
+                        Write(row.Index.ToString(), check.Name, ResultNumber.Format(check.Flow, 0, ResultMeasure.Supply), ResultNumber.Format(check.Capacity, 0, ResultMeasure.Supply),
                             check.Pass ? "용량 미만" : "용량 도달·초과");
             }
             if (value.Rows.Any(row => row.ConnectorComparison is not null))

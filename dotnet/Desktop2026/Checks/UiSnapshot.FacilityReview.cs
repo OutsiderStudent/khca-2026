@@ -7,7 +7,7 @@ namespace Khcm.Desktop;
 internal static partial class UiSnapshot
 {
     private sealed record ReviewTool(string Name, string[] Modes);
-    private sealed class FacilityLayoutFailure(string message) : Exception(message);
+    private sealed class FacilityReviewFailure(string message) : Exception(message);
     private static readonly IReadOnlyDictionary<string, ReviewTool> ReviewTools = new Dictionary<string, ReviewTool>
     {
         ["highway"] = new(nameof(HighwayWindow), ["operation-flat", "operation-grade", "planning", "lane-design", "tunnel", "work-zone"]),
@@ -150,21 +150,61 @@ internal static partial class UiSnapshot
                     try
                     {
                         var sheet = FacilityDetails.ReportChanges(active, ((IAnalysisSheetSource)active).BuildAnalysisSheet());
+                        if (key == "diamond" && mode == "example-2") VerifyEmptyDiamondRoutes(active, sheet, log);
+                        if (key == "transit")
+                        {
+                            var doorEditor = Member<Dictionary<string, Control>>(active, "values")["door"];
+                            var original = doorEditor.Text;
+                            try
+                            {
+                                doorEditor.Text = "123";
+                                var changed = FacilityDetails.ReportChanges(active, ((IAnalysisSheetSource)active).BuildAnalysisSheet());
+                                if (!changed.Blocks.OfType<SheetFields>().Any(fields => fields.Items.Any(item =>
+                                        item.Label.Contains("개폐", StringComparison.Ordinal) && item.Label.EndsWith(" *", StringComparison.Ordinal)
+                                        && item.Value.Contains("123", StringComparison.Ordinal)))
+                                    || !changed.Blocks.OfType<SheetNote>().Any(note => note.Text == "* 기본값에서 변경"))
+                                    throw new FacilityReviewFailure("변경된 출입문 개폐시간의 별표 또는 분석지 각주 누락");
+                                AnalysisSheetExport.Write(changed, Path.Combine(sheets, $"{mode}-changed-details.xlsx"));
+                                AnalysisSheetExport.Write(changed, Path.Combine(sheets, $"{mode}-changed-details.pdf"));
+                                File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}-changed-details\t{Clean(selectedExample)} · 출입문 개폐시간 변경\n");
+                                log.AppendLine($"PASS {key}/{mode}/{variant} · 분석지 변경값, 별표 및 각주");
+                            }
+                            finally { doorEditor.Text = original; }
+                        }
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
                     }
-                    catch (Exception error) { Note("미실행 · 분석지 " + error.Message); }
+                    catch (Exception error) when (error is not FacilityReviewFailure) { Note("미실행 · 분석지 " + error.Message); }
 
                     tabs.SelectedIndex = 0;
                     await Task.Delay(520);
-                    var edit = MakeInvalid(key, active);
+                    var transitDoor = key == "transit" ? Member<Dictionary<string, Control>>(active, "values")["door"] : null;
+                    var transitDetails = transitDoor?.Parent?.Parent as FacilityDetails;
+                    var edit = transitDoor is TextBox door && transitDetails is not null
+                        ? SetText(door, "오류", "세부 조건 출입문 개폐시간")
+                        : MakeInvalid(key, active);
+                    transitDetails?.SetExpanded(false);
                     if (edit is { } invalid)
                     {
                         Photo("error-field", $"오류 조건 · {invalid.Label}");
                         if (!Modal<AppMessage.MessageDialog>(run.PerformClick,
                             dialog => Photo("error-dialog", $"입력 오류 안내 · {invalid.Label}", dialog), DialogResult.OK))
                             Note($"미실행 · 입력 오류 대화상자가 나타나지 않음 ({invalid.Label})");
+                        await Task.Delay(350);
+                        var hint = DesktopTheme.Descendants(active).OfType<Label>()
+                            .FirstOrDefault(label => label.Visible && label.AccessibleName == label.Text
+                                && label.ForeColor == Color.Firebrick);
+                        if (transitDetails is not null)
+                        {
+                            if (!transitDetails.Expanded || transitDoor?.ContainsFocus != true || hint is null)
+                                throw new FacilityReviewFailure("출입문 개폐시간의 세부 조건 펼침 또는 포커스 복원 실패");
+                            log.AppendLine($"PASS {key}/{mode}/{variant} · 오류 확인 후 세부 조건 펼침 및 입력 포커스");
+                        }
+                        if (hint is not null)
+                            Photo("error-inline", $"오류 확인 후 입력 위치 · {hint.Text}");
+                        else
+                            log.AppendLine($"{key}/{mode}/{variant} · 해당 입력칸의 인라인 오류 안내 확인 안 됨");
                         invalid.Restore();
                     }
                     else Note("미실행 · 이 모드의 입력 오류 재현 경로 없음");
@@ -182,7 +222,7 @@ internal static partial class UiSnapshot
                         dialog => Photo("save-dialog", "입력 수정 후 닫기 · 저장 확인", dialog), DialogResult.No))
                         Note("미실행 · 저장 확인 대화상자가 나타나지 않음");
                 }
-                catch (Exception error) when (error is not FacilityLayoutFailure)
+                catch (Exception error) when (error is not FacilityReviewFailure)
                 {
                     Note("캡처 중 관찰 · " + error.Message);
                     log.AppendLine($"{key}/{mode}/{variant}: {error}");
@@ -196,6 +236,23 @@ internal static partial class UiSnapshot
                 finally { AppMessage.Automatic = old; }
             }
         }
+    }
+
+    private static void VerifyEmptyDiamondRoutes(Form active, AnalysisSheet sheet, StringBuilder log)
+    {
+        var example = DiamondAnalysis.Calculate(DiamondExamples.Load(2));
+        var zero = example.Routes.Where(route => route.Demand == 0).Select(route => route.Code).ToHashSet();
+        var computed = example.Routes.Where(route => route.Demand > 0 && route.Delay.HasValue).ToArray();
+        var total = computed.Sum(route => route.Demand);
+        var delay = computed.Sum(route => route.Demand * route.Delay!.Value) / total;
+        var screen = Member<DataGridView>(active, "routes");
+        var table = sheet.Blocks.OfType<SheetTable>().Single(block => block.Rows[0][0].Text == "이동류");
+        if (zero.Count == 0 || total != example.Demand || Math.Abs(example.Delay - delay) > 1e-8 ||
+            !zero.All(code => table.Rows.Any(row => row[0].Text == code && row.Skip(1).All(cell => cell.Text == "—")) &&
+                screen.Rows.Cast<DataGridViewRow>().Any(row => Equals(row.Cells[0].Value, code) &&
+                    row.Cells.Cast<DataGridViewCell>().Skip(1).Take(3).All(cell => Equals(cell.Value, "—")))))
+            throw new FacilityReviewFailure("무수요 기종점 행의 화면·분석지 또는 원래 가중 지체가 다릅니다.");
+        log.AppendLine($"다이아몬드 예제 2 · 무수요 {string.Join(" ", zero.Order())} 화면·분석지 — · 교통량 {total:F4} · 지체 {delay:F8}");
     }
 
     private static void WatchFacilityTabOrder(Control root, StringBuilder log, string scenario)
@@ -335,14 +392,14 @@ internal static partial class UiSnapshot
                     var previous = inputs[index - 1];
                     var current = inputs[index];
                     if (previous is ComboBox && rows.GetRow(previous) < rows.GetRow(current) && current.Top - previous.Bottom < 2)
-                        throw new FacilityLayoutFailure($"입력 행 간격 {previous.AccessibleName} / {current.AccessibleName} · {current.Top - previous.Bottom}px");
+                        throw new FacilityReviewFailure($"입력 행 간격 {previous.AccessibleName} / {current.AccessibleName} · {current.Top - previous.Bottom}px");
                 }
             }
             foreach (var name in controls.OfType<TextBox>().Where(box => box.AccessibleName is
                 "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명"))
                 if (name.Parent is TableLayoutPanel { ColumnCount: 3 } rows &&
                     rows.GetColumnSpan(name) != rows.ColumnCount)
-                    throw new FacilityLayoutFailure($"이름 칸이 카드 폭을 사용하지 않습니다 · {name.AccessibleName}");
+                    throw new FacilityReviewFailure($"이름 칸이 카드 폭을 사용하지 않습니다 · {name.AccessibleName}");
             foreach (var card in controls.OfType<RoundedGroupBox>().Where(card => card.AccessibleRole == AccessibleRole.Grouping))
                 if (!DesktopTheme.Descendants(card).Any(control => control.Visible && control is not Panel and not Label))
                     note($"캡처 중 관찰 · 빈 입력 카드 {card.Text} ({title})");

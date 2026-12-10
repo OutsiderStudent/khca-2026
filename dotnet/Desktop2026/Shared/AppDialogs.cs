@@ -291,8 +291,12 @@ internal static class AppMessage
         {
             report?.Invoke(error.Message);
             var answer = Show(owner, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            if (answer == DialogResult.OK && error is InvalidDataException && owner is Control form)
-                FacilityDetails.RevealForError(form, error.Message);
+            if (answer == DialogResult.OK)
+            {
+                if (error is FacilityInputError input) input.FocusField();
+                else if (error is InvalidDataException && owner is Control form)
+                    FacilityDetails.RevealForError(form, error.Message);
+            }
             return false;
         }
     }

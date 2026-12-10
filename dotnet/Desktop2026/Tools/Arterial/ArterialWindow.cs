@@ -78,7 +78,9 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         resultTables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
         resultTables.Controls.Add(new GroupBox { Text = "소구간별 결과", Dock = DockStyle.Fill, Controls = { segmentResults } }, 0, 0);
         resultTables.Controls.Add(new GroupBox { Text = "서비스수준 기준", Dock = DockStyle.Fill, Controls = { criteria } }, 1, 0);
-        var resultBody = new Panel { Dock = DockStyle.Fill, Controls = { resultTables, results } };
+        var overview = FacilityInputLayout.FormCard("분석 요약", results);
+        overview.Dock = DockStyle.Top;
+        var resultBody = new Panel { Dock = DockStyle.Fill, Controls = { resultTables, overview } };
         resultView = new FacilityResultView(resultBody);
         resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
@@ -215,7 +217,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         {
             if (double.TryParse(TextAt(row, column), NumberStyles.Float | NumberStyles.AllowThousands,
                 CultureInfo.CurrentCulture, out var number) && double.IsFinite(number)) return number;
-            throw new InvalidDataException($"{row.Index + 1}행의 {row.DataGridView!.Columns[column].HeaderText} 값을 입력하세요.");
+            throw new FacilityInputError($"{row.Index + 1}행의 {row.DataGridView!.Columns[column].HeaderText} 값을 입력하세요.", row.Cells[column]);
         }
         static double? Optional(DataGridViewRow row, int column) =>
             string.IsNullOrWhiteSpace(TextAt(row, column)) ? null : Number(row, column);

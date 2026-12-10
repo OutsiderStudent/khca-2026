@@ -182,7 +182,10 @@ internal static class XlsxSheetWriter
                             var fitText = sheet.FitNotes && placed.Cell.FitText && placed.Cell.Text.Length > 0;
                             var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
                             var row = grid.Row + placed.Row;
-                            grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
+                            var from = sheet.GroupNumbers ? placed.Column * grid.Columns / table.Columns : placed.Column;
+                            var end = sheet.GroupNumbers ? (placed.Column + placed.ColumnSpan) * grid.Columns / table.Columns
+                                : placed.Column + placed.ColumnSpan;
+                            grid.Span(row, from, end - 1, style,
                                 blank ? null : placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
                             var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
                             if (!sheet.SignalReport && lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
@@ -281,9 +284,9 @@ internal static class XlsxSheetWriter
         {
             xml.Append(sheet.SignalReport ? """<pageMargins left="0.75" right="0.75" top="0.75" bottom="0.5" header="0.5" footer="0.75"/>"""
                 : """<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
-            xml.Append(sheet.SignalReport
-                ? """<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0" pageOrder="downThenOver"/>"""
-                : """<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>""");
+            var orientation = sheet.GroupNumbers && !sheet.FacilityLandscape ? "portrait" : "landscape";
+            var order = sheet.SignalReport ? " pageOrder=\"downThenOver\"" : "";
+            xml.Append($"""<pageSetup paperSize="9" orientation="{orientation}" fitToWidth="1" fitToHeight="0"{order}/>""");
         }
         if (!sheet.SignalReport && sheet.Worksheet is null)
             xml.Append($"""<headerFooter><oddFooter>&amp;L&amp;8{Escape(sheet.Title)} · {Escape(Program.ProductName)}&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");

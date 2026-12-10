@@ -28,7 +28,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly DataGridView signals = Grid("신호 유형", "녹색시간 (초)", "주기 (초)", "횡단길이 (m)",
         "유효폭 (m, 선택)", "자전거 (대/시, 선택)", "전동PMD (대/시, 선택)");
     private readonly DataGridView segments = Grid("길이 (km)", "평균 통행속도 (km/h)");
-    private readonly DataGridView resultGrid = AnalysisResultTable.Grid(["결과 항목", "값", "단위"], [], hoverOnly: true);
+    private readonly DataGridView resultGrid = AnalysisResultTable.Grid(["산정 항목", "값", "단위·근거"], [], hoverOnly: true);
     private readonly FacilityResultView resultView;
     private FacilityReport? report;
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => report?.Sheet() ??
@@ -246,9 +246,18 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 double.IsFinite(result)) return result;
             throw new InvalidDataException($"{label} 값을 확인하세요.");
         }
-        double? Field(string key) => Number(fields[key].Box.Text, key);
-        static double? Cell(DataGridViewRow row, int column) =>
-            Number(row.Cells[column].Value, $"{row.Index + 1}행 {row.DataGridView!.Columns[column].HeaderText}");
+        double? Field(string key)
+        {
+            var box = fields[key].Box;
+            try { return Number(box.Text, key); }
+            catch (InvalidDataException error) { throw new FacilityInputError(error.Message, box); }
+        }
+        static double? Cell(DataGridViewRow row, int column)
+        {
+            var cell = row.Cells[column];
+            try { return Number(cell.Value, $"{row.Index + 1}행 {row.DataGridView!.Columns[column].HeaderText}"); }
+            catch (InvalidDataException error) { throw new FacilityInputError(error.Message, cell); }
+        }
         var basic = mode.SelectedIndex == 0;
         var urban = mode.SelectedIndex == 2;
         var analysisMode = (BicycleMode)(mode.SelectedIndex + 1);
@@ -312,6 +321,9 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void Run()
     {
         var input = ReadInput();
+        if (input.Width < 0 || input.Mode != BicycleMode.Basic && input.Width > 3.5)
+            throw new FacilityInputError(input.Mode == BicycleMode.Basic ? "자전거도로 폭에 0 이상의 값을 입력하세요."
+                : "자전거도로 폭에 0~3.5 m를 입력하세요.", fields["폭 (m)"].Box);
         var result = BicycleAnalysis.Calculate(input);
         resultGrid.Rows.Clear();
         AnalysisPresentation.Clear(this);
@@ -353,7 +365,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                         Row($"{label} 베타 적용 전동PMD 교통량", applied.Pmd, "대/시");
                 }
                 Row($"{label} 유효녹색", intersection.EffectiveGreen, "초");
-                Row($"{label} 용량", intersection.Capacity, "대/시", measure: ResultMeasure.Supply);
+                Row($"{label} 용량", intersection.Capacity, "대/시", 0, ResultMeasure.Supply);
                 Row($"{label} 제어지체", intersection.Delay, "초/대", measure: ResultMeasure.LowerExclusive);
             }
         if (result.Passing is { } flows)
@@ -363,10 +375,16 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var measure = input.Mode switch
         {
             BicycleMode.Basic => ("통행속도비", ResultNumber.Format(result.Ratio, 2, ResultMeasure.HigherExclusive)),
-            BicycleMode.Signal => ("제어지체 (초/대)", ResultNumber.Format(result.Signals?.FirstOrDefault()?.Delay, 2, ResultMeasure.LowerExclusive)),
+            BicycleMode.Signal => ("제어지체 (초/대)", ResultNumber.Format(result.Signals?.FirstOrDefault()?.Delay, 1, ResultMeasure.LowerExclusive)),
             _ => ("평균 통행속도 (km/h)", ResultNumber.Format(result.Speed, 1, ResultMeasure.HigherExclusive)),
         };
-        resultView.Present(report.Explain(), measure, ("서비스수준", result.Los));
+        var primary = input.Mode switch
+        {
+            BicycleMode.Basic => ("분석 방향 교통량 (대/시)", FacilityReport.Value(input.Forward.Sum(row => row.Volume ?? 0), "0")),
+            BicycleMode.Signal => ("교차로 수요 (대/시)", FacilityReport.Value(result.Signals?.FirstOrDefault()?.Demand, "0")),
+            _ => ("교통량 (대/시)", FacilityReport.Value(input.Bikes + input.Pmd, "0")),
+        };
+        resultView.Present(report.Explain(), primary, measure, ("서비스수준", result.Los));
         mainTabs.SelectedTab = resultPage;
         var notices = new List<string>();
         if (result.UsesDefaultSpeedRatio)

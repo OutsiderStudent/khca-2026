@@ -307,7 +307,12 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) && double.IsFinite(value)
             ? value : throw new InvalidDataException($"{label}에 숫자를 입력하세요.");
 
-    private double FieldValue(string key) => Parse(fields[key].Text, fields[key].AccessibleName!);
+    private double FieldValue(string key)
+    {
+        var editor = fields[key];
+        try { return Parse(editor.Text, editor.AccessibleName!); }
+        catch (InvalidDataException error) { throw new FacilityInputError(error.Message, editor); }
+    }
 
     private double[]? ReadOriginDestination()
     {
@@ -315,7 +320,9 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return originDestination.Rows.Cast<DataGridViewRow>().Select(row =>
         {
             var value = Convert.ToString(row.Cells[2].Value);
-            return string.IsNullOrWhiteSpace(value) ? 0 : Parse(value, $"기종점 {row.Cells[0].Value} 교통량");
+            if (string.IsNullOrWhiteSpace(value)) return 0d;
+            try { return Parse(value, $"기종점 {row.Cells[0].Value} 교통량"); }
+            catch (InvalidDataException error) { throw new FacilityInputError(error.Message, row.Cells[2]); }
         }).ToArray();
     }
 
@@ -431,18 +438,20 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             return;
         }
         var input = ReadInput();
+        if (input.PeakHourFactor is < .25 or > 1)
+            throw new FacilityInputError("첨두시간계수(PHF)는 0.25~1이어야 합니다.", fields["phf"]);
         var result = DiamondAnalysis.Calculate(input);
         independentResults.Rows.Clear();
         const string basis = "2026 도로용량편람";
         resultSummary.Text = $"최대 포화도 {ResultNumber.Format(result.MaximumSaturation, 2, ResultMeasure.LowerInclusive)}";
         resultReport = HighwayReports.Diamond(input, result);
-        resultView.Present(resultReport.Explain(), ("기종점 보정교통량 (대/시)", Show(result.Demand)),
+        resultView.Present(resultReport.Explain(), ("기종점 보정교통량 (대/시)", FacilityReport.Value(result.Demand, "0")),
             ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)), ("서비스수준", result.Los ?? "—"));
-        AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", Show(result.Demand)), ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
+        AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", FacilityReport.Value(result.Demand, "0")), ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
             ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N2")));
         output.Rows.Clear();
         foreach (var row in result.Groups)
-            output.Rows.Add($"{DiamondAnalysis.LegName(row.Group.Leg)}-{row.Group.Code}", Show(row.Group.Demand),
+            output.Rows.Add($"{DiamondAnalysis.LegName(row.Group.Leg)}-{row.Group.Code}", FacilityReport.Value(row.Group.Demand, "0"),
                 Show(row.Group.SaturationFlow), Show(row.GreenLoss), Show(row.EffectiveGreen), Show(row.Capacity),
                 ResultNumber.Format(row.Saturation, 2, ResultMeasure.LowerInclusive), Show(row.UniformDelay), Show(row.IncrementalDelay), Show(row.QueueDelay), ResultNumber.Format(row.Delay, 1, ResultMeasure.LowerInclusive));
         routes.Rows.Clear();
