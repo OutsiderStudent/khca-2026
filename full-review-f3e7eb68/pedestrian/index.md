@@ -150,3 +150,36 @@
 | [126](waiting-design-06-error-dialog-1024x720.png) | 예제 6 · 입력 오류 안내 · 보행량 −1 |
 | [127](waiting-design-07-error-inline-1024x720.png) | 예제 6 · 오류 확인 후 입력 위치 · 목표 대기자 수 (인)에 0 이상의 숫자를 입력하세요. |
 | [128](waiting-design-08-save-dialog-1024x720.png) | 예제 6 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](walkway-operation-report-excel-page01-1280x800.png) | 예제 1 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](walkway-operation-report-excel-page02-1280x800.png) | 예제 1 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](walkway-operation-report-pdf-page01-1280x800.png) | 예제 1 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](stairs-operation-report-excel-page01-1280x800.png) | 예제 2 · report-excel 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](stairs-operation-report-pdf-page01-1280x800.png) | 예제 2 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](waiting-operation-report-excel-page01-1280x800.png) | 예제 3 · report-excel 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](waiting-operation-report-pdf-page01-1280x800.png) | 예제 3 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](walkway-design-report-excel-page01-1280x800.png) | 예제 4 · report-excel 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](walkway-design-report-pdf-page01-1280x800.png) | 예제 4 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](stairs-design-report-excel-page01-1280x800.png) | 예제 5 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](stairs-design-report-excel-page02-1280x800.png) | 예제 5 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](stairs-design-report-pdf-page01-1280x800.png) | 예제 5 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [13](waiting-design-report-excel-page01-1280x800.png) | 예제 6 · report-excel 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](waiting-design-report-pdf-page01-1280x800.png) | 예제 6 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](walkway-operation-report-excel-page01-1280x800.png) | 예제 1 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](walkway-operation-report-excel-page02-1280x800.png) | 예제 1 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](walkway-operation-report-pdf-page01-1280x800.png) | 예제 1 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](stairs-operation-report-excel-page01-1280x800.png) | 예제 2 · report-excel 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](stairs-operation-report-pdf-page01-1280x800.png) | 예제 2 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](waiting-operation-report-excel-page01-1280x800.png) | 예제 3 · report-excel 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](waiting-operation-report-pdf-page01-1280x800.png) | 예제 3 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](walkway-design-report-excel-page01-1280x800.png) | 예제 4 · report-excel 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](walkway-design-report-pdf-page01-1280x800.png) | 예제 4 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](stairs-design-report-excel-page01-1280x800.png) | 예제 5 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](stairs-design-report-excel-page02-1280x800.png) | 예제 5 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](stairs-design-report-pdf-page01-1280x800.png) | 예제 5 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [13](waiting-design-report-excel-page01-1280x800.png) | 예제 6 · report-excel 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](waiting-design-report-pdf-page01-1280x800.png) | 예제 6 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |

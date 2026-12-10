@@ -144,3 +144,42 @@
 | [120](variable-threshold-15-error-dialog-1024x720.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · 입력 오류 안내 · 첫 소구간 길이 누락 |
 | [121](variable-threshold-16-error-inline-1024x720.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · 오류 확인 후 입력 위치 · 1행의 길이 (m) 값을 입력하세요. |
 | [122](variable-threshold-17-save-dialog-1024x720.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](travel-time-report-excel-page01-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](travel-time-report-excel-page02-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](travel-time-report-pdf-page01-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](travel-time-report-pdf-page02-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](approach-delay-report-excel-page01-1280x800.png) | 예제 2 · 교통신호 지체산정 결과 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](approach-delay-report-excel-page02-1280x800.png) | 예제 2 · 교통신호 지체산정 결과 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](approach-delay-report-pdf-page01-1280x800.png) | 예제 2 · 교통신호 지체산정 결과 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](approach-delay-report-pdf-page02-1280x800.png) | 예제 2 · 교통신호 지체산정 결과 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](grade-separation-report-excel-page01-1280x800.png) | 예제 3 · 신호교차로 입체화 후 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](grade-separation-report-excel-page02-1280x800.png) | 예제 3 · 신호교차로 입체화 후 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](grade-separation-report-pdf-page01-1280x800.png) | 예제 3 · 신호교차로 입체화 후 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](grade-separation-report-pdf-page02-1280x800.png) | 예제 3 · 신호교차로 입체화 후 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [13](variable-threshold-report-excel-page01-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-excel 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](variable-threshold-report-excel-page02-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-excel 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [15](variable-threshold-report-excel-page03-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-excel 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [16](variable-threshold-report-pdf-page01-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [17](variable-threshold-report-pdf-page02-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](travel-time-report-excel-page01-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](travel-time-report-excel-page02-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](travel-time-report-pdf-page01-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](travel-time-report-pdf-page02-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](approach-delay-report-excel-page01-1280x800.png) | 예제 2 · 교통신호 지체산정 결과 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](approach-delay-report-excel-page02-1280x800.png) | 예제 2 · 교통신호 지체산정 결과 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](approach-delay-report-pdf-page01-1280x800.png) | 예제 2 · 교통신호 지체산정 결과 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](approach-delay-report-pdf-page02-1280x800.png) | 예제 2 · 교통신호 지체산정 결과 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](grade-separation-report-excel-page01-1280x800.png) | 예제 3 · 신호교차로 입체화 후 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](grade-separation-report-excel-page02-1280x800.png) | 예제 3 · 신호교차로 입체화 후 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](grade-separation-report-pdf-page01-1280x800.png) | 예제 3 · 신호교차로 입체화 후 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](grade-separation-report-pdf-page02-1280x800.png) | 예제 3 · 신호교차로 입체화 후 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [13](variable-threshold-report-excel-page01-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-excel 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](variable-threshold-report-excel-page02-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-excel 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [15](variable-threshold-report-excel-page03-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-excel 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [16](variable-threshold-report-pdf-page01-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [17](variable-threshold-report-pdf-page02-1280x800.png) | 예제 1 · 구간통행시간 조사자료 · C 하한 바로 위로 통행시간 조정 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |

@@ -194,3 +194,48 @@
 | [170](urban-6-19-error-dialog-1024x720.png) | 예제 6 · 입력 오류 안내 · 도로 폭 −1 |
 | [171](urban-6-20-error-inline-1024x720.png) | 예제 6 · 오류 확인 후 입력 위치 · 자전거도로 폭에 0~3.5 m를 입력하세요. |
 | [172](urban-6-21-save-dialog-1024x720.png) | 예제 6 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](basic-1-report-excel-page01-1280x800.png) | 예제 1 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](basic-1-report-excel-page02-1280x800.png) | 예제 1 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](basic-1-report-pdf-page01-1280x800.png) | 예제 1 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](basic-1-report-pdf-page02-1280x800.png) | 예제 1 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](basic-2-report-excel-page01-1280x800.png) | 예제 2 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](basic-2-report-excel-page02-1280x800.png) | 예제 2 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](basic-2-report-pdf-page01-1280x800.png) | 예제 2 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](basic-2-report-pdf-page02-1280x800.png) | 예제 2 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](basic-3-report-excel-page01-1280x800.png) | 예제 3 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](basic-3-report-excel-page02-1280x800.png) | 예제 3 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](basic-3-report-pdf-page01-1280x800.png) | 예제 3 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](basic-3-report-pdf-page02-1280x800.png) | 예제 3 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [13](signal-4-report-excel-page01-1280x800.png) | 예제 4 · report-excel 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](signal-4-report-pdf-page01-1280x800.png) | 예제 4 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [15](signal-5-report-excel-page01-1280x800.png) | 예제 5 · report-excel 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [16](signal-5-report-pdf-page01-1280x800.png) | 예제 5 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [17](urban-6-report-excel-page01-1280x800.png) | 예제 6 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [18](urban-6-report-excel-page02-1280x800.png) | 예제 6 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [19](urban-6-report-pdf-page01-1280x800.png) | 예제 6 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [20](urban-6-report-pdf-page02-1280x800.png) | 예제 6 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](basic-1-report-excel-page01-1280x800.png) | 예제 1 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](basic-1-report-excel-page02-1280x800.png) | 예제 1 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](basic-1-report-pdf-page01-1280x800.png) | 예제 1 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](basic-1-report-pdf-page02-1280x800.png) | 예제 1 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](basic-2-report-excel-page01-1280x800.png) | 예제 2 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](basic-2-report-excel-page02-1280x800.png) | 예제 2 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](basic-2-report-pdf-page01-1280x800.png) | 예제 2 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](basic-2-report-pdf-page02-1280x800.png) | 예제 2 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](basic-3-report-excel-page01-1280x800.png) | 예제 3 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](basic-3-report-excel-page02-1280x800.png) | 예제 3 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](basic-3-report-pdf-page01-1280x800.png) | 예제 3 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](basic-3-report-pdf-page02-1280x800.png) | 예제 3 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [13](signal-4-report-excel-page01-1280x800.png) | 예제 4 · report-excel 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](signal-4-report-pdf-page01-1280x800.png) | 예제 4 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [15](signal-5-report-excel-page01-1280x800.png) | 예제 5 · report-excel 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [16](signal-5-report-pdf-page01-1280x800.png) | 예제 5 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [17](urban-6-report-excel-page01-1280x800.png) | 예제 6 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [18](urban-6-report-excel-page02-1280x800.png) | 예제 6 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [19](urban-6-report-pdf-page01-1280x800.png) | 예제 6 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [20](urban-6-report-pdf-page02-1280x800.png) | 예제 6 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |

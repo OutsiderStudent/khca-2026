@@ -146,3 +146,36 @@
 | [122](capacity-review-14-error-dialog-1024x720.png) | 예제 4 · 설계안 용량·속도 · 입력 오류 안내 · PHF 0 |
 | [123](capacity-review-15-error-inline-1024x720.png) | 예제 4 · 설계안 용량·속도 · 오류 확인 후 입력 위치 · 첨두시간계수(PHF)는 0 초과 1 이하여야 합니다. |
 | [124](capacity-review-16-save-dialog-1024x720.png) | 예제 4 · 설계안 용량·속도 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](type-i-operation-report-excel-page01-1280x800.png) | 예제 1 · 유형 I 운영 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](type-i-operation-report-excel-page02-1280x800.png) | 예제 1 · 유형 I 운영 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](type-i-operation-report-pdf-page01-1280x800.png) | 예제 1 · 유형 I 운영 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](type-i-operation-report-pdf-page02-1280x800.png) | 예제 1 · 유형 I 운영 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](type-ii-operation-report-excel-page01-1280x800.png) | 예제 2 · 유형 II 운영 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](type-ii-operation-report-excel-page02-1280x800.png) | 예제 2 · 유형 II 운영 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](type-ii-operation-report-pdf-page01-1280x800.png) | 예제 2 · 유형 II 운영 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](lane-design-report-excel-page01-1280x800.png) | 예제 3 · 필요 차로 수 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](lane-design-report-excel-page02-1280x800.png) | 예제 3 · 필요 차로 수 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](lane-design-report-pdf-page01-1280x800.png) | 예제 3 · 필요 차로 수 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](capacity-review-report-excel-page01-1280x800.png) | 예제 4 · 설계안 용량·속도 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](capacity-review-report-excel-page02-1280x800.png) | 예제 4 · 설계안 용량·속도 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [13](capacity-review-report-pdf-page01-1280x800.png) | 예제 4 · 설계안 용량·속도 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](capacity-review-report-pdf-page02-1280x800.png) | 예제 4 · 설계안 용량·속도 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](type-i-operation-report-excel-page01-1280x800.png) | 예제 1 · 유형 I 운영 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](type-i-operation-report-excel-page02-1280x800.png) | 예제 1 · 유형 I 운영 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](type-i-operation-report-pdf-page01-1280x800.png) | 예제 1 · 유형 I 운영 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](type-i-operation-report-pdf-page02-1280x800.png) | 예제 1 · 유형 I 운영 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](type-ii-operation-report-excel-page01-1280x800.png) | 예제 2 · 유형 II 운영 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](type-ii-operation-report-excel-page02-1280x800.png) | 예제 2 · 유형 II 운영 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](type-ii-operation-report-pdf-page01-1280x800.png) | 예제 2 · 유형 II 운영 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](lane-design-report-excel-page01-1280x800.png) | 예제 3 · 필요 차로 수 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](lane-design-report-excel-page02-1280x800.png) | 예제 3 · 필요 차로 수 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](lane-design-report-pdf-page01-1280x800.png) | 예제 3 · 필요 차로 수 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](capacity-review-report-excel-page01-1280x800.png) | 예제 4 · 설계안 용량·속도 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](capacity-review-report-excel-page02-1280x800.png) | 예제 4 · 설계안 용량·속도 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [13](capacity-review-report-pdf-page01-1280x800.png) | 예제 4 · 설계안 용량·속도 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](capacity-review-report-pdf-page02-1280x800.png) | 예제 4 · 설계안 용량·속도 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |

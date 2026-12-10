@@ -293,3 +293,64 @@
 | [269](work-zone-20-error-dialog-1024x720.png) | 예제 6 · 공사 · 입력 오류 안내 · PHF 0 |
 | [270](work-zone-21-error-inline-1024x720.png) | 예제 6 · 공사 · 오류 확인 후 입력 위치 · 첨두시간계수(PHF)는 0 초과 1 이하여야 합니다. |
 | [271](work-zone-22-save-dialog-1024x720.png) | 예제 6 · 공사 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](operation-flat-report-excel-page01-1280x800.png) | 예제 1 · 일반 평지 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](operation-flat-report-excel-page02-1280x800.png) | 예제 1 · 일반 평지 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](operation-flat-report-pdf-page01-1280x800.png) | 예제 1 · 일반 평지 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](operation-flat-report-pdf-page02-1280x800.png) | 예제 1 · 일반 평지 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](operation-grade-report-excel-page01-1280x800.png) | 예제 2 · 일반 경사지 · report-excel 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](operation-grade-report-excel-page02-1280x800.png) | 예제 2 · 일반 경사지 · report-excel 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](operation-grade-report-excel-page03-1280x800.png) | 예제 2 · 일반 경사지 · report-excel 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](operation-grade-report-pdf-page01-1280x800.png) | 예제 2 · 일반 경사지 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](operation-grade-report-pdf-page02-1280x800.png) | 예제 2 · 일반 경사지 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](planning-report-excel-page01-1280x800.png) | 예제 3 · 확장 시기 · report-excel 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](planning-report-excel-page02-1280x800.png) | 예제 3 · 확장 시기 · report-excel 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](planning-report-excel-page03-1280x800.png) | 예제 3 · 확장 시기 · report-excel 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [13](planning-report-pdf-page01-1280x800.png) | 예제 3 · 확장 시기 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](planning-report-pdf-page02-1280x800.png) | 예제 3 · 확장 시기 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [15](lane-design-report-excel-page01-1280x800.png) | 예제 4 · 설계 차로 수 · report-excel 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [16](lane-design-report-excel-page02-1280x800.png) | 예제 4 · 설계 차로 수 · report-excel 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [17](lane-design-report-excel-page03-1280x800.png) | 예제 4 · 설계 차로 수 · report-excel 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [18](lane-design-report-pdf-page01-1280x800.png) | 예제 4 · 설계 차로 수 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [19](lane-design-report-pdf-page02-1280x800.png) | 예제 4 · 설계 차로 수 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [20](tunnel-report-excel-page01-1280x800.png) | 예제 5 · 터널 · report-excel 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [21](tunnel-report-excel-page02-1280x800.png) | 예제 5 · 터널 · report-excel 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [22](tunnel-report-excel-page03-1280x800.png) | 예제 5 · 터널 · report-excel 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [23](tunnel-report-pdf-page01-1280x800.png) | 예제 5 · 터널 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [24](tunnel-report-pdf-page02-1280x800.png) | 예제 5 · 터널 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [25](work-zone-report-excel-page01-1280x800.png) | 예제 6 · 공사 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [26](work-zone-report-excel-page02-1280x800.png) | 예제 6 · 공사 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [27](work-zone-report-pdf-page01-1280x800.png) | 예제 6 · 공사 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [28](work-zone-report-pdf-page02-1280x800.png) | 예제 6 · 공사 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](operation-flat-report-excel-page01-1280x800.png) | 예제 1 · 일반 평지 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](operation-flat-report-excel-page02-1280x800.png) | 예제 1 · 일반 평지 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](operation-flat-report-pdf-page01-1280x800.png) | 예제 1 · 일반 평지 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](operation-flat-report-pdf-page02-1280x800.png) | 예제 1 · 일반 평지 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](operation-grade-report-excel-page01-1280x800.png) | 예제 2 · 일반 경사지 · report-excel 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](operation-grade-report-excel-page02-1280x800.png) | 예제 2 · 일반 경사지 · report-excel 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](operation-grade-report-excel-page03-1280x800.png) | 예제 2 · 일반 경사지 · report-excel 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](operation-grade-report-pdf-page01-1280x800.png) | 예제 2 · 일반 경사지 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](operation-grade-report-pdf-page02-1280x800.png) | 예제 2 · 일반 경사지 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](planning-report-excel-page01-1280x800.png) | 예제 3 · 확장 시기 · report-excel 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](planning-report-excel-page02-1280x800.png) | 예제 3 · 확장 시기 · report-excel 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](planning-report-excel-page03-1280x800.png) | 예제 3 · 확장 시기 · report-excel 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [13](planning-report-pdf-page01-1280x800.png) | 예제 3 · 확장 시기 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](planning-report-pdf-page02-1280x800.png) | 예제 3 · 확장 시기 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [15](lane-design-report-excel-page01-1280x800.png) | 예제 4 · 설계 차로 수 · report-excel 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [16](lane-design-report-excel-page02-1280x800.png) | 예제 4 · 설계 차로 수 · report-excel 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [17](lane-design-report-excel-page03-1280x800.png) | 예제 4 · 설계 차로 수 · report-excel 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [18](lane-design-report-pdf-page01-1280x800.png) | 예제 4 · 설계 차로 수 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [19](lane-design-report-pdf-page02-1280x800.png) | 예제 4 · 설계 차로 수 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [20](tunnel-report-excel-page01-1280x800.png) | 예제 5 · 터널 · report-excel 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [21](tunnel-report-excel-page02-1280x800.png) | 예제 5 · 터널 · report-excel 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [22](tunnel-report-excel-page03-1280x800.png) | 예제 5 · 터널 · report-excel 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [23](tunnel-report-pdf-page01-1280x800.png) | 예제 5 · 터널 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [24](tunnel-report-pdf-page02-1280x800.png) | 예제 5 · 터널 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [25](work-zone-report-excel-page01-1280x800.png) | 예제 6 · 공사 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [26](work-zone-report-excel-page02-1280x800.png) | 예제 6 · 공사 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [27](work-zone-report-pdf-page01-1280x800.png) | 예제 6 · 공사 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [28](work-zone-report-pdf-page02-1280x800.png) | 예제 6 · 공사 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |

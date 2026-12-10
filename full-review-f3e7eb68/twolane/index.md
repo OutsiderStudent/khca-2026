@@ -302,3 +302,68 @@
 | [278](expansion-planning-19-error-dialog-1024x720.png) | 예제 7 · 도로 확장 시기 · 입력 오류 안내 · 중차량 비율 합계 100% 초과 |
 | [279](expansion-planning-20-error-inline-1024x720.png) | 예제 7 · 도로 확장 시기 · 오류 확인 후 입력 위치 · 중차량 구성비의 합은 100% 이하여야 합니다. |
 | [280](expansion-planning-21-save-dialog-1024x720.png) | 예제 7 · 도로 확장 시기 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](flat-service-flow-report-excel-page01-1280x800.png) | 예제 1 · 평지 서비스 교통량 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](flat-service-flow-report-excel-page02-1280x800.png) | 예제 1 · 평지 서비스 교통량 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](flat-service-flow-report-pdf-page01-1280x800.png) | 예제 1 · 평지 서비스 교통량 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](flat-service-flow-report-pdf-page02-1280x800.png) | 예제 1 · 평지 서비스 교통량 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](flat-service-level-report-excel-page01-1280x800.png) | 예제 2 · 평지 서비스수준 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](flat-service-level-report-excel-page02-1280x800.png) | 예제 2 · 평지 서비스수준 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](flat-service-level-report-pdf-page01-1280x800.png) | 예제 2 · 평지 서비스수준 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](flat-service-level-report-pdf-page02-1280x800.png) | 예제 2 · 평지 서비스수준 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](grade-service-flow-report-excel-page01-1280x800.png) | 예제 3 · 경사지 서비스 교통량 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](grade-service-flow-report-excel-page02-1280x800.png) | 예제 3 · 경사지 서비스 교통량 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](grade-service-flow-report-pdf-page01-1280x800.png) | 예제 3 · 경사지 서비스 교통량 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](grade-service-flow-report-pdf-page02-1280x800.png) | 예제 3 · 경사지 서비스 교통량 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [13](grade-service-level-report-excel-page01-1280x800.png) | 예제 4 · 경사지 서비스수준 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](grade-service-level-report-excel-page02-1280x800.png) | 예제 4 · 경사지 서비스수준 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [15](grade-service-level-report-pdf-page01-1280x800.png) | 예제 4 · 경사지 서비스수준 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [16](grade-service-level-report-pdf-page02-1280x800.png) | 예제 4 · 경사지 서비스수준 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [17](climbing-lane-report-excel-page01-1280x800.png) | 예제 5 · 오르막차로 설치 · report-excel 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [18](climbing-lane-report-excel-page02-1280x800.png) | 예제 5 · 오르막차로 설치 · report-excel 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [19](climbing-lane-report-excel-page03-1280x800.png) | 예제 5 · 오르막차로 설치 · report-excel 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [20](climbing-lane-report-pdf-page01-1280x800.png) | 예제 5 · 오르막차로 설치 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [21](climbing-lane-report-pdf-page02-1280x800.png) | 예제 5 · 오르막차로 설치 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [22](lane-planning-report-excel-page01-1280x800.png) | 예제 6 · 계획 차로 수 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [23](lane-planning-report-excel-page02-1280x800.png) | 예제 6 · 계획 차로 수 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [24](lane-planning-report-pdf-page01-1280x800.png) | 예제 6 · 계획 차로 수 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [25](lane-planning-report-pdf-page02-1280x800.png) | 예제 6 · 계획 차로 수 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [26](expansion-planning-report-excel-page01-1280x800.png) | 예제 7 · 도로 확장 시기 · report-excel 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [27](expansion-planning-report-excel-page02-1280x800.png) | 예제 7 · 도로 확장 시기 · report-excel 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [28](expansion-planning-report-excel-page03-1280x800.png) | 예제 7 · 도로 확장 시기 · report-excel 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [29](expansion-planning-report-pdf-page01-1280x800.png) | 예제 7 · 도로 확장 시기 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [30](expansion-planning-report-pdf-page02-1280x800.png) | 예제 7 · 도로 확장 시기 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](flat-service-flow-report-excel-page01-1280x800.png) | 예제 1 · 평지 서비스 교통량 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](flat-service-flow-report-excel-page02-1280x800.png) | 예제 1 · 평지 서비스 교통량 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](flat-service-flow-report-pdf-page01-1280x800.png) | 예제 1 · 평지 서비스 교통량 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](flat-service-flow-report-pdf-page02-1280x800.png) | 예제 1 · 평지 서비스 교통량 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](flat-service-level-report-excel-page01-1280x800.png) | 예제 2 · 평지 서비스수준 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](flat-service-level-report-excel-page02-1280x800.png) | 예제 2 · 평지 서비스수준 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](flat-service-level-report-pdf-page01-1280x800.png) | 예제 2 · 평지 서비스수준 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](flat-service-level-report-pdf-page02-1280x800.png) | 예제 2 · 평지 서비스수준 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](grade-service-flow-report-excel-page01-1280x800.png) | 예제 3 · 경사지 서비스 교통량 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](grade-service-flow-report-excel-page02-1280x800.png) | 예제 3 · 경사지 서비스 교통량 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](grade-service-flow-report-pdf-page01-1280x800.png) | 예제 3 · 경사지 서비스 교통량 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](grade-service-flow-report-pdf-page02-1280x800.png) | 예제 3 · 경사지 서비스 교통량 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [13](grade-service-level-report-excel-page01-1280x800.png) | 예제 4 · 경사지 서비스수준 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](grade-service-level-report-excel-page02-1280x800.png) | 예제 4 · 경사지 서비스수준 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [15](grade-service-level-report-pdf-page01-1280x800.png) | 예제 4 · 경사지 서비스수준 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [16](grade-service-level-report-pdf-page02-1280x800.png) | 예제 4 · 경사지 서비스수준 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [17](climbing-lane-report-excel-page01-1280x800.png) | 예제 5 · 오르막차로 설치 · report-excel 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [18](climbing-lane-report-excel-page02-1280x800.png) | 예제 5 · 오르막차로 설치 · report-excel 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [19](climbing-lane-report-excel-page03-1280x800.png) | 예제 5 · 오르막차로 설치 · report-excel 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [20](climbing-lane-report-pdf-page01-1280x800.png) | 예제 5 · 오르막차로 설치 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [21](climbing-lane-report-pdf-page02-1280x800.png) | 예제 5 · 오르막차로 설치 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [22](lane-planning-report-excel-page01-1280x800.png) | 예제 6 · 계획 차로 수 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [23](lane-planning-report-excel-page02-1280x800.png) | 예제 6 · 계획 차로 수 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [24](lane-planning-report-pdf-page01-1280x800.png) | 예제 6 · 계획 차로 수 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [25](lane-planning-report-pdf-page02-1280x800.png) | 예제 6 · 계획 차로 수 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [26](expansion-planning-report-excel-page01-1280x800.png) | 예제 7 · 도로 확장 시기 · report-excel 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [27](expansion-planning-report-excel-page02-1280x800.png) | 예제 7 · 도로 확장 시기 · report-excel 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [28](expansion-planning-report-excel-page03-1280x800.png) | 예제 7 · 도로 확장 시기 · report-excel 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [29](expansion-planning-report-pdf-page01-1280x800.png) | 예제 7 · 도로 확장 시기 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [30](expansion-planning-report-pdf-page02-1280x800.png) | 예제 7 · 도로 확장 시기 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |

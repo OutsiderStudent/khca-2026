@@ -143,3 +143,24 @@
 | [119](ramp-ramp-17-error-dialog-1024x720.png) | 예제 3 · 연결로–연결로 · 입력 오류 안내 · 중차량 비율 합계 100% 초과 |
 | [120](ramp-ramp-18-error-inline-1024x720.png) | 예제 3 · 연결로–연결로 · 오류 확인 후 입력 위치 · 중차량 구성비의 합은 100% 이하여야 합니다. |
 | [121](ramp-ramp-19-save-dialog-1024x720.png) | 예제 3 · 연결로–연결로 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](a1-design-report-excel-page01-1280x800.png) | 예제 1 · A1 길이 설계 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](a1-design-report-excel-page02-1280x800.png) | 예제 1 · A1 길이 설계 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](a1-design-report-pdf-page01-1280x800.png) | 예제 1 · A1 길이 설계 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](b1-operation-report-excel-page01-1280x800.png) | 예제 2 · B1 운영분석 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](b1-operation-report-excel-page02-1280x800.png) | 예제 2 · B1 운영분석 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](b1-operation-report-pdf-page01-1280x800.png) | 예제 2 · B1 운영분석 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](ramp-ramp-report-excel-page01-1280x800.png) | 예제 3 · 연결로–연결로 · report-excel 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](ramp-ramp-report-pdf-page01-1280x800.png) | 예제 3 · 연결로–연결로 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](a1-design-report-excel-page01-1280x800.png) | 예제 1 · A1 길이 설계 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](a1-design-report-excel-page02-1280x800.png) | 예제 1 · A1 길이 설계 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](a1-design-report-pdf-page01-1280x800.png) | 예제 1 · A1 길이 설계 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](b1-operation-report-excel-page01-1280x800.png) | 예제 2 · B1 운영분석 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](b1-operation-report-excel-page02-1280x800.png) | 예제 2 · B1 운영분석 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](b1-operation-report-pdf-page01-1280x800.png) | 예제 2 · B1 운영분석 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](ramp-ramp-report-excel-page01-1280x800.png) | 예제 3 · 연결로–연결로 · report-excel 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](ramp-ramp-report-pdf-page01-1280x800.png) | 예제 3 · 연결로–연결로 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |

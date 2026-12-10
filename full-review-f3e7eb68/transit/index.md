@@ -178,3 +178,88 @@
 | [154](route-observed-dwell-24-error-dialog-1024x720.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 입력 오류 안내 · 세부 조건 출입문 개폐시간 |
 | [155](route-observed-dwell-25-error-inline-1024x720.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 오류 확인 후 입력 위치 · 출입문 개폐시간 (초) 값을 확인하세요. |
 | [156](route-observed-dwell-26-save-dialog-1024x720.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](route-examples-1-6-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-excel 1/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](route-examples-1-6-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-excel 2/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](route-examples-1-6-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-excel 3/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](route-examples-1-6-changed-details-report-excel-page04-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-excel 4/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](route-examples-1-6-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-pdf 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](route-examples-1-6-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-pdf 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](route-examples-1-6-changed-details-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-pdf 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](route-examples-1-6-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · report-excel 1/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](route-examples-1-6-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · report-excel 2/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](route-examples-1-6-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · report-excel 3/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](route-examples-1-6-report-excel-page04-1280x800.png) | 편람 예제 1~6 · report-excel 4/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](route-examples-1-6-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · report-pdf 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](route-examples-1-6-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · report-pdf 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](route-examples-1-6-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · report-pdf 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](route-stop-dwell-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-excel 1/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](route-stop-dwell-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-excel 2/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](route-stop-dwell-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-excel 3/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [13](route-stop-dwell-changed-details-report-excel-page04-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-excel 4/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](route-stop-dwell-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-pdf 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [15](route-stop-dwell-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-pdf 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [16](route-stop-dwell-changed-details-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-pdf 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](route-stop-dwell-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-excel 1/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](route-stop-dwell-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-excel 2/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](route-stop-dwell-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-excel 3/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [17](route-stop-dwell-report-excel-page04-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-excel 4/4쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](route-stop-dwell-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-pdf 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [15](route-stop-dwell-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-pdf 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [18](route-stop-dwell-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-pdf 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [19](route-observed-dwell-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-excel 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](route-examples-1-6-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-excel 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [20](route-observed-dwell-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-excel 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [21](route-observed-dwell-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-pdf 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](route-examples-1-6-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-pdf 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [22](route-observed-dwell-changed-details-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-pdf 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [19](route-observed-dwell-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-excel 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](route-examples-1-6-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-excel 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [23](route-observed-dwell-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-excel 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [21](route-observed-dwell-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-pdf 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](route-examples-1-6-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-pdf 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [24](route-observed-dwell-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-pdf 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](route-examples-1-6-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-excel 1/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](route-examples-1-6-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-excel 2/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](route-examples-1-6-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-excel 3/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](route-examples-1-6-changed-details-report-excel-page04-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-excel 4/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](route-examples-1-6-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-pdf 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](route-examples-1-6-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-pdf 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](route-examples-1-6-changed-details-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 출입문 개폐시간 변경 · report-pdf 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [01](route-examples-1-6-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · report-excel 1/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](route-examples-1-6-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · report-excel 2/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](route-examples-1-6-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · report-excel 3/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](route-examples-1-6-report-excel-page04-1280x800.png) | 편람 예제 1~6 · report-excel 4/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](route-examples-1-6-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · report-pdf 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](route-examples-1-6-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · report-pdf 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](route-examples-1-6-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · report-pdf 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](route-stop-dwell-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-excel 1/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](route-stop-dwell-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-excel 2/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](route-stop-dwell-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-excel 3/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [13](route-stop-dwell-changed-details-report-excel-page04-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-excel 4/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](route-stop-dwell-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-pdf 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [15](route-stop-dwell-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-pdf 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [16](route-stop-dwell-changed-details-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · 출입문 개폐시간 변경 · report-pdf 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](route-stop-dwell-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-excel 1/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](route-stop-dwell-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-excel 2/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](route-stop-dwell-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-excel 3/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [17](route-stop-dwell-report-excel-page04-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-excel 4/4쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](route-stop-dwell-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-pdf 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [15](route-stop-dwell-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-pdf 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [18](route-stop-dwell-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 정류장 자료 산정 선택 · report-pdf 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [19](route-observed-dwell-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-excel 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](route-examples-1-6-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-excel 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [20](route-observed-dwell-changed-details-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-excel 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [21](route-observed-dwell-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-pdf 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](route-examples-1-6-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-pdf 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [22](route-observed-dwell-changed-details-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · 출입문 개폐시간 변경 · report-pdf 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [19](route-observed-dwell-changed-details-report-excel-page01-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-excel 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](route-examples-1-6-changed-details-report-excel-page02-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-excel 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [23](route-observed-dwell-report-excel-page03-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-excel 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [21](route-observed-dwell-changed-details-report-pdf-page01-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-pdf 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](route-examples-1-6-changed-details-report-pdf-page02-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-pdf 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [24](route-observed-dwell-report-pdf-page03-1280x800.png) | 편람 예제 1~6 · 정차시간 46.4초 직접 지정 · report-pdf 3/3쪽 · 150dpi · 1024×720에서 내보냄 |

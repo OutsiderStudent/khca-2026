@@ -229,3 +229,48 @@
 | [205](acceleration-design-21-error-dialog-1024x720.png) | 예제 5 · 가속차로 길이 설계 · 입력 오류 안내 · PHF 0 |
 | [206](acceleration-design-22-error-inline-1024x720.png) | 예제 5 · 가속차로 길이 설계 · 오류 확인 후 입력 위치 · 첨두시간계수(PHF)는 0 초과 1 이하여야 합니다. |
 | [207](acceleration-design-23-save-dialog-1024x720.png) | 예제 5 · 가속차로 길이 설계 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](diverge-report-excel-page01-1280x800.png) | 예제 1 · 연속 구간 분류부 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](diverge-report-excel-page02-1280x800.png) | 예제 1 · 연속 구간 분류부 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](diverge-report-pdf-page01-1280x800.png) | 예제 1 · 연속 구간 분류부 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](diverge-report-pdf-page02-1280x800.png) | 예제 1 · 연속 구간 분류부 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](merge-report-excel-page01-1280x800.png) | 예제 2 · 연속 구간 합류부 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](merge-report-excel-page02-1280x800.png) | 예제 2 · 연속 구간 합류부 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](merge-report-pdf-page01-1280x800.png) | 예제 2 · 연속 구간 합류부 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](merge-report-pdf-page02-1280x800.png) | 예제 2 · 연속 구간 합류부 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](independent-merge-report-excel-page01-1280x800.png) | 예제 3 · 본선 2차로 독립 합류부 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](independent-merge-report-excel-page02-1280x800.png) | 예제 3 · 본선 2차로 독립 합류부 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](independent-merge-report-pdf-page01-1280x800.png) | 예제 3 · 본선 2차로 독립 합류부 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](independent-merge-report-pdf-page02-1280x800.png) | 예제 3 · 본선 2차로 독립 합류부 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [13](independent-diverge-report-excel-page01-1280x800.png) | 예제 4 · 본선 4차로 독립 분류부 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](independent-diverge-report-excel-page02-1280x800.png) | 예제 4 · 본선 4차로 독립 분류부 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [15](independent-diverge-report-pdf-page01-1280x800.png) | 예제 4 · 본선 4차로 독립 분류부 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [16](independent-diverge-report-pdf-page02-1280x800.png) | 예제 4 · 본선 4차로 독립 분류부 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [17](acceleration-design-report-excel-page01-1280x800.png) | 예제 5 · 가속차로 길이 설계 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [18](acceleration-design-report-excel-page02-1280x800.png) | 예제 5 · 가속차로 길이 설계 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [19](acceleration-design-report-pdf-page01-1280x800.png) | 예제 5 · 가속차로 길이 설계 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [20](acceleration-design-report-pdf-page02-1280x800.png) | 예제 5 · 가속차로 길이 설계 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](diverge-report-excel-page01-1280x800.png) | 예제 1 · 연속 구간 분류부 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](diverge-report-excel-page02-1280x800.png) | 예제 1 · 연속 구간 분류부 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](diverge-report-pdf-page01-1280x800.png) | 예제 1 · 연속 구간 분류부 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](diverge-report-pdf-page02-1280x800.png) | 예제 1 · 연속 구간 분류부 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](merge-report-excel-page01-1280x800.png) | 예제 2 · 연속 구간 합류부 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](merge-report-excel-page02-1280x800.png) | 예제 2 · 연속 구간 합류부 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](merge-report-pdf-page01-1280x800.png) | 예제 2 · 연속 구간 합류부 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](merge-report-pdf-page02-1280x800.png) | 예제 2 · 연속 구간 합류부 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](independent-merge-report-excel-page01-1280x800.png) | 예제 3 · 본선 2차로 독립 합류부 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](independent-merge-report-excel-page02-1280x800.png) | 예제 3 · 본선 2차로 독립 합류부 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](independent-merge-report-pdf-page01-1280x800.png) | 예제 3 · 본선 2차로 독립 합류부 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](independent-merge-report-pdf-page02-1280x800.png) | 예제 3 · 본선 2차로 독립 합류부 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [13](independent-diverge-report-excel-page01-1280x800.png) | 예제 4 · 본선 4차로 독립 분류부 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](independent-diverge-report-excel-page02-1280x800.png) | 예제 4 · 본선 4차로 독립 분류부 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [15](independent-diverge-report-pdf-page01-1280x800.png) | 예제 4 · 본선 4차로 독립 분류부 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [16](independent-diverge-report-pdf-page02-1280x800.png) | 예제 4 · 본선 4차로 독립 분류부 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [17](acceleration-design-report-excel-page01-1280x800.png) | 예제 5 · 가속차로 길이 설계 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [18](acceleration-design-report-excel-page02-1280x800.png) | 예제 5 · 가속차로 길이 설계 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [19](acceleration-design-report-pdf-page01-1280x800.png) | 예제 5 · 가속차로 길이 설계 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [20](acceleration-design-report-pdf-page02-1280x800.png) | 예제 5 · 가속차로 길이 설계 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |

@@ -265,3 +265,42 @@
 | [242](example-2-52-error-dialog-1024x720.png) | 예제 2 · 사이육 다이아몬드형 · 입력 오류 안내 · PHF 0 |
 | [243](example-2-53-error-inline-1024x720.png) | 예제 2 · 사이육 다이아몬드형 · 오류 확인 후 입력 위치 · 첨두시간계수(PHF)는 0.25~1이어야 합니다. |
 | [244](example-2-54-save-dialog-1024x720.png) | 예제 2 · 사이육 다이아몬드형 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](example-1-report-excel-page01-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 1/6쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](example-1-report-excel-page02-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 2/6쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](example-1-report-excel-page03-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 3/6쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](example-1-report-excel-page04-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 4/6쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](example-1-report-excel-page05-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 5/6쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](example-1-report-excel-page06-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 6/6쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](example-1-report-pdf-page01-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-pdf 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](example-1-report-pdf-page02-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-pdf 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](example-1-report-pdf-page03-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-pdf 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](example-2-report-excel-page01-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 1/5쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](example-2-report-excel-page02-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 2/5쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](example-2-report-excel-page03-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 3/5쪽 · 150dpi · 1280×800에서 내보냄 |
+| [13](example-2-report-excel-page04-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 4/5쪽 · 150dpi · 1280×800에서 내보냄 |
+| [14](example-2-report-excel-page05-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 5/5쪽 · 150dpi · 1280×800에서 내보냄 |
+| [15](example-2-report-pdf-page01-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-pdf 1/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [16](example-2-report-pdf-page02-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-pdf 2/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [17](example-2-report-pdf-page03-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-pdf 3/3쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](example-1-report-excel-page01-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 1/6쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](example-1-report-excel-page02-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 2/6쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](example-1-report-excel-page03-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 3/6쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](example-1-report-excel-page04-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 4/6쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](example-1-report-excel-page05-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 5/6쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](example-1-report-excel-page06-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-excel 6/6쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](example-1-report-pdf-page01-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-pdf 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](example-1-report-pdf-page02-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-pdf 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](example-1-report-pdf-page03-1280x800.png) | 예제 1 · 오공구 다이아몬드형 · report-pdf 3/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](example-2-report-excel-page01-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 1/5쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](example-2-report-excel-page02-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 2/5쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](example-2-report-excel-page03-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 3/5쪽 · 150dpi · 1024×720에서 내보냄 |
+| [13](example-2-report-excel-page04-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 4/5쪽 · 150dpi · 1024×720에서 내보냄 |
+| [14](example-2-report-excel-page05-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-excel 5/5쪽 · 150dpi · 1024×720에서 내보냄 |
+| [15](example-2-report-pdf-page01-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-pdf 1/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [16](example-2-report-pdf-page02-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-pdf 2/3쪽 · 150dpi · 1024×720에서 내보냄 |
+| [17](example-2-report-pdf-page03-1280x800.png) | 예제 2 · 사이육 다이아몬드형 · report-pdf 3/3쪽 · 150dpi · 1024×720에서 내보냄 |

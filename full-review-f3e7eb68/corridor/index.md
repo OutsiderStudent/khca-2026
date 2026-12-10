@@ -157,3 +157,34 @@
 | [133](operation-15-error-dialog-1024x720.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · 정상류 운영 선택 · 입력 오류 안내 · 필수 소구간 전체 제거 · 저장하지 않을 임시 상태 |
 | [134](operation-16-error-inline-1024x720.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · 정상류 운영 선택 · 오류 확인 후 입력 위치 · 소구간을 한 개 이상 추가하세요. |
 | [135](operation-17-save-dialog-1024x720.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · 정상류 운영 선택 · 입력 수정 후 닫기 · 저장 확인 |
+
+## 계산서 페이지 · Linux 렌더
+
+| 순번 | 예제와 결과 쪽 |
+| --- | --- |
+| [01](mainline-design-report-excel-page01-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](mainline-design-report-excel-page02-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [03](mainline-design-report-pdf-page01-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [04](side-road-design-report-excel-page01-1280x800.png) | 3.3절 · 측도–연결로 엇갈림 설계안 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [05](side-road-design-report-excel-page02-1280x800.png) | 3.3절 · 측도–연결로 엇갈림 설계안 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [06](side-road-design-report-pdf-page01-1280x800.png) | 3.3절 · 측도–연결로 엇갈림 설계안 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [07](congestion-report-excel-page01-1280x800.png) | 5.5절 · 첨두 15분 혼잡 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [08](congestion-report-excel-page02-1280x800.png) | 5.5절 · 첨두 15분 혼잡 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [09](congestion-report-pdf-page01-1280x800.png) | 5.5절 · 첨두 15분 혼잡 · report-pdf 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [10](congestion-report-pdf-page02-1280x800.png) | 5.5절 · 첨두 15분 혼잡 · report-pdf 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [11](operation-report-excel-page01-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · 정상류 운영 선택 · report-excel 1/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [02](mainline-design-report-excel-page02-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · 정상류 운영 선택 · report-excel 2/2쪽 · 150dpi · 1280×800에서 내보냄 |
+| [12](operation-report-pdf-page01-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · 정상류 운영 선택 · report-pdf 1/1쪽 · 150dpi · 1280×800에서 내보냄 |
+| [01](mainline-design-report-excel-page01-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](mainline-design-report-excel-page02-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [03](mainline-design-report-pdf-page01-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [04](side-road-design-report-excel-page01-1280x800.png) | 3.3절 · 측도–연결로 엇갈림 설계안 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [05](side-road-design-report-excel-page02-1280x800.png) | 3.3절 · 측도–연결로 엇갈림 설계안 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [06](side-road-design-report-pdf-page01-1280x800.png) | 3.3절 · 측도–연결로 엇갈림 설계안 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
+| [07](congestion-report-excel-page01-1280x800.png) | 5.5절 · 첨두 15분 혼잡 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [08](congestion-report-excel-page02-1280x800.png) | 5.5절 · 첨두 15분 혼잡 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [09](congestion-report-pdf-page01-1280x800.png) | 5.5절 · 첨두 15분 혼잡 · report-pdf 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [10](congestion-report-pdf-page02-1280x800.png) | 5.5절 · 첨두 15분 혼잡 · report-pdf 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [11](operation-report-excel-page01-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · 정상류 운영 선택 · report-excel 1/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [02](mainline-design-report-excel-page02-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · 정상류 운영 선택 · report-excel 2/2쪽 · 150dpi · 1024×720에서 내보냄 |
+| [12](operation-report-pdf-page01-1280x800.png) | 3.3절 · 본선–연결로 엇갈림 설계안 · 정상류 운영 선택 · report-pdf 1/1쪽 · 150dpi · 1024×720에서 내보냄 |
