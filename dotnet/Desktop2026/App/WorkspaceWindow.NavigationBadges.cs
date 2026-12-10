@@ -31,6 +31,7 @@ internal sealed partial class WorkspaceWindow
     {
         // Native projects already track their current path, including Save As.
         if (analysis is IAnalysisDocument { DocumentPath: null }) openSources[analysis] = source;
+        if (currentTool == analysis.GetType()) RefreshTabs();
     }
 
     internal void RestoreForProjectOpen()
