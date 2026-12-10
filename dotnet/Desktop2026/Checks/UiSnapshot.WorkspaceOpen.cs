@@ -110,6 +110,17 @@ internal static partial class UiSnapshot
             workspace.SnapshotBadgeCounts<SignalWindow>().Open == beforeDraft + 1,
             "Opening the same single-point KHCS draft activates the existing signal tab");
         log.AppendLine("통과 · 1점 교차형 KHCS 합성 초안의 중복 열기");
+        var duplicates = new[] { "남측 대안", "북측 대안" }.Select(name =>
+            Path.Combine(Directory.CreateDirectory(Path.Combine(inputs.FullName, name)).FullName, "교차로.khcm26")).ToArray();
+        foreach (var file in duplicates) SignalFiles.Write(file, example with { Name = "같은 이름의 합성 교차로" });
+        windows.OpenProjects(duplicates);
+        var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
+        Require(duplicates.All(file => workspace.FindDocument(file) is SignalWindow) &&
+            strip.AccessibleDescription is { } titles && titles.Contains("교차로.khcm26 · 남측 대안 #", StringComparison.Ordinal) &&
+            titles.Contains("교차로.khcm26 · 북측 대안 #", StringComparison.Ordinal),
+            "Same title and file name disambiguate by folder without replacing either tab");
+        Save(workspace, folder, "workspace-same-file-names-1280x800", log);
+        log.AppendLine("통과 · 같은 이름·파일명인 탭에 폴더와 순번 표시");
         log.AppendLine("통과 · 배지·파일 연결 Windows 검사");
 
         static void Require(bool result, string scenario)
