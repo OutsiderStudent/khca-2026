@@ -208,7 +208,9 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             {
                 var size = DesktopTheme.Px(strip, 16);
                 strip.ImageScalingSize = new Size(size, size);
-                item.Image = Glyphs.Bitmap(glyph, size, primaryItem ? Color.White : DesktopTheme.Muted);
+                var icon = Glyphs.Bitmap(glyph, size, primaryItem ? Color.White : DesktopTheme.Muted);
+                item.Image = icon;
+                item.Disposed += (_, _) => icon.Dispose();
                 item.ImageScaling = ToolStripItemImageScaling.None;
                 item.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
                 item.TextImageRelation = TextImageRelation.ImageBeforeText;
