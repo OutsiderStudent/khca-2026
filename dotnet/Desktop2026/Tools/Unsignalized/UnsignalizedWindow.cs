@@ -640,6 +640,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
     private static UnsignalizedInput NewInput() => UnsignalizedInput.Empty() with
     {
+        SurveyedAt = DateTime.Today,
         SurveyDate = DateOnly.FromDateTime(DateTime.Today),
     };
 

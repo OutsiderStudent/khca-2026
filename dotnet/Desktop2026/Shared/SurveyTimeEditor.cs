@@ -4,12 +4,12 @@ namespace Khcm.Desktop;
 
 internal sealed class SurveyTimeEditor : ComboBox
 {
-    internal SurveyTimeEditor()
+    internal SurveyTimeEditor(bool allowBlank = true)
     {
         DropDownStyle = ComboBoxStyle.DropDown;
         MaxLength = 11;
         MaxDropDownItems = 8;
-        Items.Add("");
+        if (allowBlank) Items.Add("");
         for (var hour = 0; hour < 24; hour++) Items.Add(Display(new TimeOnly(hour, 0)));
     }
 
