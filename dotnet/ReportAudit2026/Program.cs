@@ -19,7 +19,7 @@ for (var index = 1; index < args.Length; index++)
 {
     var source = Path.GetFullPath(args[index]);
     var id = index.ToString("D3");
-    var native = Path.Combine(output, id + ".khcm26");
+    var native = Path.Combine(output, id + HighwayFiles.ProjectExtension);
     var workbook = Path.Combine(output, id + ".xlsx");
     try
     {
