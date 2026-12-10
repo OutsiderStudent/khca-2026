@@ -1366,10 +1366,21 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         base.OnFormClosing(e);
         if (e.Cancel) return;
 
-        // Every tab of every tool asks for itself (only when changed since it was saved).
-        foreach (var analysis in documents.Values.SelectMany(list => list).ToArray())
+        var all = documents.Values.SelectMany(list => list).ToArray();
+        var changed = all.Where(form => form is IAnalysisDocument { IsDirty: true }).ToArray();
+        HashSet<Form>? selected = null;
+        if (changed.Length > 1 && AppMessage.Automatic is null)
         {
-            analysis.Close();
+            using var dialog = new WorkspaceSaveSelection(changed.Select(form =>
+                $"{ToolTitle(form.GetType())} · {TabTitle(form)}").ToArray());
+            if (dialog.ShowDialog(this) != DialogResult.OK) { e.Cancel = true; return; }
+            selected = dialog.SelectedIndices.Select(index => changed[index]).ToHashSet();
+        }
+        // Attempt selected saves before discarding or closing other documents.
+        foreach (var analysis in selected is null ? all.AsEnumerable() : all.OrderByDescending(selected.Contains))
+        {
+            if (selected is null) analysis.Close();
+            else AppMessage.CloseWithSaveChoice(analysis, selected.Contains(analysis));
             if (analysis.IsDisposed) continue;
             ShowAnalysis(analysis);
             e.Cancel = true;

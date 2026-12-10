@@ -276,8 +276,26 @@ internal static class AppMessage
         return dialog.ShowDialog(owner);
     }
 
-    internal static DialogResult AskToSaveChanges(IWin32Window owner) =>
-        Show(owner, "변경한 입력값을 저장할까요?", Program.ProductName, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+    [ThreadStatic]
+    private static (IWin32Window Owner, DialogResult Reply)? saveChoice;
+
+    internal static DialogResult AskToSaveChanges(IWin32Window owner)
+    {
+        if (saveChoice is { } choice && ReferenceEquals(owner, choice.Owner)) return choice.Reply;
+        var caption = owner is IAnalysisDocument document
+            ? document.DocumentPath is { } path ? Path.GetFileName(path) : document.DocumentName
+            : null;
+        return Show(owner, "변경한 입력값을 저장할까요?", string.IsNullOrWhiteSpace(caption) ? Program.ProductName : caption,
+            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+    }
+
+    internal static void CloseWithSaveChoice(Form document, bool save)
+    {
+        var previous = saveChoice;
+        saveChoice = (document, save ? DialogResult.Yes : DialogResult.No);
+        try { document.Close(); }
+        finally { saveChoice = previous; }
+    }
 
     internal static bool TryInputAction(IWin32Window owner, Action action, Action<string>? report = null)
     {
