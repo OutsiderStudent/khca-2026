@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.58** Windows x64 공개 베타입니다. 교차로 외 11개 도구의 입력·결과 화면과 분석지를 정비했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.58)
+최신 배포는 **v0.1.0-beta.59** Windows x64 공개 베타입니다. 신호교차로 좌·직 공용차로 비보호 좌회전, 현시의 좌·직 연동 편집, PHF 일괄 적용을 지원합니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.59)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -28,4 +28,4 @@
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.58](release-notes/0.1.0-beta.58.md) · [beta.57](release-notes/0.1.0-beta.57.md) · [beta.56](release-notes/0.1.0-beta.56.md)
+- 최근 릴리스 노트 [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md) · [beta.57](release-notes/0.1.0-beta.57.md)
