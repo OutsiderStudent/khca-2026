@@ -151,11 +151,15 @@ internal static class GeneralRoadReports
         var speed = ResultNumber.PreserveBand(value.Speed, 1, value.SpeedBoundaries, ResultMeasure.HigherInclusive);
         var speedFormat = "0." + new string('0', speed.Digits);
         var speedText = Measure(speed.Value, speed.Digits, ResultMeasure.HigherInclusive);
-        report.Section("평균 통행속도", ("총연장", value.Length, "m", "0"), ("순행시간", value.RunningTime, "초", "0.0"),
-            (survey ? "추정 총지체" : "접근지체 합계", value.Delay, "초", "0.0"),
-            ("평균 통행시간", value.TravelTime, "초", "0.0"), ("평균 통행속도", double.IsFinite(speed.Value) ? speed.Value : null, "km/h", speedFormat));
-        report.Table("관측 자료", [["항목", "값", "단위"], ["사용 표본 수",
-            value.SurveySampleCount is { } count ? new SheetCell(count, Format: "0") : new SheetCell("해당 없음"), "대"]]);
+        report.Table("평균 통행속도", [
+            ["산정 항목", "값", "단위·근거"],
+            ["총연장", new SheetCell(value.Length, Format: "0"), "m"],
+            ["순행시간", new SheetCell(value.RunningTime), "초"],
+            [survey ? "추정 총지체" : "접근지체 합계", new SheetCell(value.Delay), "초"],
+            ["사용 표본 수", value.SurveySampleCount is { } count ? new SheetCell(count, Format: "0") : new SheetCell("해당 없음"), "대"],
+            ["평균 통행시간", new SheetCell(value.TravelTime), "초"],
+            ["평균 통행속도", new SheetCell(double.IsFinite(speed.Value) ? speed.Value : null, Format: speedFormat), "km/h"],
+        ]);
         if (speed.Digits > 1)
         {
             var index = value.Los[0] - 'A';
