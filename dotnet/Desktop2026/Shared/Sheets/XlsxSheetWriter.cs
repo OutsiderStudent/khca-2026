@@ -38,7 +38,7 @@ internal static class XlsxSheetWriter
             Entry(zip, "[Content_Types].xml", contentTypes);
             Entry(zip, "xl/workbook.xml", workbook);
             Entry(zip, "xl/_rels/workbook.xml.rels", relations);
-            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : sheet.Worksheet is not null ? WorksheetStyles : sheet.GroupNumbers ? GroupedStyles : Styles);
+            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : sheet.Worksheet is not null ? WorksheetStyles : sheet.GroupNumbers ? (sheet.KhcsExcelPrint ? ReferencePrintStyles : GroupedStyles) : Styles);
             Entry(zip, "xl/worksheets/sheet1.xml", Worksheet(sheet));
         }
         File.Move(temporary, path, overwrite: true);
@@ -418,6 +418,26 @@ internal static class XlsxSheetWriter
             </cellXfs>
             """,
             StringComparison.Ordinal);
+
+    // Match workbook typography and bands for facility print forms. Keep cell styles and print geometry stable.
+    private static string ReferencePrintStyles => GroupedStyles
+        .Replace("FF1F2430", "FF282D37", StringComparison.Ordinal)
+        .Replace("FF4A4F63", "FF78828C", StringComparison.Ordinal)
+        .Replace("FFECEBFB", "FFE8F1FA", StringComparison.Ordinal)
+        .Replace("FFF6F7F9", "FFEAF2FB", StringComparison.Ordinal)
+        .Replace("FF3C2A8C", "FF1F3864", StringComparison.Ordinal)
+        .Replace("FFC9CDD6", "FFCED8E5", StringComparison.Ordinal)
+        .Replace("""<bgColor indexed="64"/>""", "", StringComparison.Ordinal)
+        .Replace("fillId=\"4\"", "fillId=\"0\"", StringComparison.Ordinal)
+        .Replace("<left/><right/><top/><bottom/>", PlainReferenceEdges, StringComparison.Ordinal)
+        .Replace("<diagonal/>", """<diagonal><color rgb="FF000000"/></diagonal>""", StringComparison.Ordinal)
+        .Replace("""<family val="3"/><charset val="129"/>""", """<family val="2"/><vertAlign val="baseline"/>""", StringComparison.Ordinal)
+        .Replace("""<sz val="14"/><color rgb="FF282D37"/>""", """<sz val="10.5"/><color rgb="FF1F3864"/>""", StringComparison.Ordinal)
+        .Replace("""<sz val="10"/><color rgb="FFFFFFFF"/>""", """<sz val="9.5"/><color rgb="FFFFFFFF"/>""", StringComparison.Ordinal);
+
+    private const string PlainReferenceEdges = """
+        <left><color rgb="FF000000"/></left><right><color rgb="FF000000"/></right><top><color rgb="FF000000"/></top><bottom><color rgb="FF000000"/></bottom>
+        """;
 
     private const string Styles = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
