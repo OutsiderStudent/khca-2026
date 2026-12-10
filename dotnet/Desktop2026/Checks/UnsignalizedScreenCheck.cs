@@ -277,7 +277,7 @@ internal static class UnsignalizedScreenCheck
             var surveyEditors = DesktopTheme.Descendants(tabs.TabPages[0]).ToArray();
             var exportDate = surveyEditors.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
             exportDate.SetDate(new DateOnly(2026, 11, 23));
-            surveyEditors.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대").Text = "08:30";
+            surveyEditors.OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대").Text = "08:30";
             var convert = toolbar.Items.OfType<ToolStripButton>().Single(item => item.Text == Program.ConvertKhcsCommand);
             messages.Clear();
             convert.PerformClick();
@@ -333,7 +333,7 @@ internal static class UnsignalizedScreenCheck
                     $"{width}px 창에서 특수 입력 설명을 스위치·행의 마우스 안내로 제공");
                 var dateEditor = inputs.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
                 var dateField = ReferenceField.Of(dateEditor);
-                var timeEditor = inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                var timeEditor = inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");
                 var timeField = ReferenceField.Of(timeEditor);
                 Require(dateField.Parent == timeField.Parent && dateField.Top == timeField.Top && dateField.Right < timeField.Left &&
                     dateField.Height <= DesktopTheme.Px(dateField, 70) && timeField.Height <= DesktopTheme.Px(timeField, 70),
@@ -512,7 +512,7 @@ internal static class UnsignalizedScreenCheck
         var majorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "주도로 우회전 전용차로");
         var minorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "부도로 우회전 광폭·양보 조건");
         var surveyDate = editors.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
-        var surveyTime = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+        var surveyTime = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");
         foreach (var (control, glyph) in new (Control, string)[] { (surveyDate, "calendar"), (surveyTime, "clock") })
         {
             var caption = ReferenceField.Of(control).Controls.OfType<Label>().Single();
@@ -618,7 +618,7 @@ internal static class UnsignalizedScreenCheck
                 junction.Open(path);
                 require(name.Text == label && roadFields.Select(field => field.Text).SequenceEqual(roadValues) &&
                         hours.Text.Length == 0 && surveyDate.Text == "2026-11-23" &&
-                        surveyTime.Text == "08:30" &&
+                        surveyTime.Text == "08:30~09:30" &&
                         !majorRight.Checked && minorRight.Checked == stop,
                     $"{label} 프로젝트 재열기");
                 Save(workspace, folder, $"unsignalized-input-{mode}-{absent?.ToString() ?? "four"}");

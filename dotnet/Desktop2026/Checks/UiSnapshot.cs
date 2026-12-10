@@ -109,7 +109,7 @@ internal static partial class UiSnapshot
                 text => remaining.Any(item => item.Text == text)), "필수 명령 3개 표시");
             Check(commands.All(item => item.Placement != ToolStripItemPlacement.None), "모든 명령을 툴바 또는 넘침 메뉴에 배치");
             var moved = commands.Where(item => item.Placement == ToolStripItemPlacement.Overflow).ToArray();
-            var order = new[] { "다른 이름으로 저장", "일괄 분석", Program.ConvertKhcsCommand, "편람 예제", "저장", "파일 열기" }
+            var order = new[] { "일괄 분석", "결과 CSV", Program.ConvertKhcsCommand, "편람 예제", "다른 이름으로 저장", "저장", "파일 열기" }
                 .Where(text => commands.Any(item => item.Text == text)).ToArray();
             Check(order.TakeWhile(text => moved.Any(item => item.Text == text)).Count() ==
                 order.Count(text => moved.Any(item => item.Text == text)), "지정한 우선순위대로 넘김");
@@ -325,7 +325,7 @@ internal static partial class UiSnapshot
                     scroll.AutoScrollPosition = Point.Empty;
                     await Task.Delay(350);
                     Save(workspace, folder, $"unsignalized-approaches-{size.Width}", log);
-                    var surveyTime = inputs.OfType<ComboBox>().Single(control => control.AccessibleName == "조사시간대");
+                    var surveyTime = inputs.OfType<ComboBox>().Single(control => control.AccessibleName == "분석시간대");
                     surveyTime.Focus();
                     await Task.Delay(200);
                     Save(workspace, folder, $"unsignalized-survey-focus-{size.Width}", log);

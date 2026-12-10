@@ -231,7 +231,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         if (!preserveUndo) removedLegs.Clear();
         path = source;
         surveyDate.SetDate(input.SurveyDate);
-        surveyTime.Text = input.SurveyTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
+        surveyTime.Text = SurveyTimeEditor.Display(input.SurveyTime);
         circulation.SelectedIndex = input.CirculatingLanes ?? 0;
         name.Text = input.Name;
         kind.SelectedIndex = (int)input.Form;
@@ -304,8 +304,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         }
         if (!string.IsNullOrWhiteSpace(surveyTime.Text))
         {
-            if (!TimeOnly.TryParseExact(surveyTime.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entered))
-                throw new InvalidDataException("조사시간대를 HH:mm 형식으로 입력하세요.");
+            if (!SurveyTimeEditor.TryReadStart(surveyTime.Text, out var entered))
+                throw new InvalidDataException("분석시간대는 HH:mm~HH:mm 형식의 1시간 구간이어야 합니다.");
             time = entered;
         }
         return new()

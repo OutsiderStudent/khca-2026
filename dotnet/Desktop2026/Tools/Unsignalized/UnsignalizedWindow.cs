@@ -266,7 +266,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         survey.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         survey.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         survey.Controls.Add(new ReferenceField("조사일자", surveyDate, 1), 0, 0);
-        survey.Controls.Add(new ReferenceField("조사시간대", surveyTime, 2), 1, 0);
+        survey.Controls.Add(new ReferenceField("분석시간대", surveyTime, 2), 1, 0);
         fields.Controls.Add(survey);
         fields.Controls.Add(Caption("운영 유형"));
 
@@ -411,7 +411,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             path = savedPath;
             name.Text = input.Name;
             surveyDate.SetDate(input.SurveyedAt is { } surveyed ? DateOnly.FromDateTime(surveyed) : input.SurveyDate);
-            surveyTime.Text = input.SurveyedAt?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
+            surveyTime.Text = SurveyTimeEditor.Display(input.SurveyedAt is { } surveyedAt ? TimeOnly.FromDateTime(surveyedAt) : null);
             (input.Control == ControlType.TwoWayStop ? twoWayStop : uncontrolled).Checked = true;
             missingArm = input.Missing;
             currentAxis = input.Major;
@@ -514,9 +514,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         if (!string.IsNullOrWhiteSpace(surveyTime.Text))
         {
             if (day is not { } surveyDay) throw new InvalidDataException("조사시간대를 사용하려면 조사일자도 입력하세요.");
-            if (!TimeOnly.TryParseExact(surveyTime.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var time))
-                throw new InvalidDataException("조사시간대를 HH:mm 형식으로 입력하세요.");
+            if (!SurveyTimeEditor.TryReadStart(surveyTime.Text, out var time))
+                throw new InvalidDataException("분석시간대는 HH:mm~HH:mm 형식의 1시간 구간이어야 합니다.");
             survey = surveyDay.ToDateTime(time);
         }
         return new UnsignalizedInput(name.Text, IsStop ? ControlType.TwoWayStop : ControlType.Uncontrolled, missingArm, currentAxis, twoLaneMajor,

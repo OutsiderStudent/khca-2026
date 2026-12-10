@@ -360,13 +360,13 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             yield return (prefix + "공간평균속도", Number(value.Selected.Speed), "km/h");
     }
 
-    private static string LengthOrUnmet(double? value) => value.HasValue ? Number(value) : "미충족";
+    private static string LengthOrUnmet(double? value) => value is { } length ? length.ToString("#,0.##") : "미충족";
 
     private static IEnumerable<string[]> TrialRows(WeavingResult value)
     {
         foreach (var trial in value.Trials)
         {
-            yield return [Number(trial.Length), ResultNumber.Format(trial.Density, 1, ResultMeasure.LowerInclusive), trial.Los, ResultNumber.Format(trial.Capacity, 0, ResultMeasure.Supply),
+            yield return [trial.Length.ToString("#,0.##"), ResultNumber.Format(trial.Density, 1, ResultMeasure.LowerInclusive), trial.Los, ResultNumber.Format(trial.Capacity, 0, ResultMeasure.Supply),
                 Factor(value.PeakVolume / trial.Capacity), value.DesignCandidateStatus(trial)];
         }
     }

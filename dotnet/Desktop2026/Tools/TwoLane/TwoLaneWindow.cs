@@ -340,7 +340,11 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         report = GeneralRoadReports.TwoLane(input, result);
         resultView.Present(report.Explain(), plan
             ? [("첨두 설계교통량 (대/시)", summary[1]), ("소요 차로 (편도)", summary[3]), ("목표 서비스수준", summary[2])]
-            : [(summaryHeaders[0], summary[0]), (effectLabel + (input.Grade ? " (km/h)" : " (%)"), effectValue.Replace(" km/h", "").Replace(" %", "")),
+            : result.PeakFlow is null
+                ? [("양방향 최대 시간교통량 (대/시)", FacilityReport.Value(result.BothDirectionsHourly, "0")),
+                    ("용량 (대/시/차로)", ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply)),
+                    ("목표 서비스수준", result.Rows[input.Target].Los)]
+                : [(summaryHeaders[0], summary[0]), (effectLabel + (input.Grade ? " (km/h)" : " (%)"), effectValue.Replace(" km/h", "").Replace(" %", "")),
                 ("서비스수준", summary[2]), ("용량 (대/시/차로)", summary[3])]);
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summaryHeaders.Zip(summary).ToArray());
         var phfLabel = $"PHF {(result.Phf > 0 ? result.Phf.Value.ToString("F2") : "—")}";

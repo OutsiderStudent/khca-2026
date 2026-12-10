@@ -70,7 +70,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private (string? A, string? B, string? C) legacyCrossRoads;
     private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new(), period = new();
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
-    private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{(h + 1) % 24:00}:00").ToArray());
+    private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{h + 1:00}:00").ToArray());
     private readonly ComboBox walkingSpeed = Choose(WalkingSpeeds.Select(item => item.Label).ToArray());
     private readonly CheckBox separateSurvey = new() { Text = "별도 기록", AutoSize = true };
     private readonly TextBox surveyStart = new() { Width = 86, AccessibleName = "조사 시작시간", Enabled = false };

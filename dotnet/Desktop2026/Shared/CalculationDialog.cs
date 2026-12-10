@@ -9,7 +9,7 @@ internal sealed partial class CalculationDialog : ThemedDialog
     {
         Dock = DockStyle.Top, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
-        SelectionMode = DataGridViewSelectionMode.FullRowSelect, ScrollBars = ScrollBars.Vertical,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect, ScrollBars = ScrollBars.Both,
         AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells, BackgroundColor = SystemColors.Window,
         DefaultCellStyle = new DataGridViewCellStyle { WrapMode = DataGridViewTriState.True },
     };
@@ -18,7 +18,7 @@ internal sealed partial class CalculationDialog : ThemedDialog
     internal CalculationDialog(Explanation explanation) : base(explanation.Title.EndsWith(" · 이전 결과", StringComparison.Ordinal) ? "계산 과정 · 이전 결과" : "계산 과정")
     {
         this.explanation = explanation;
-        grid.HoverOnly = explanation.Facility;
+        grid.HoverOnly = true;
         ShowClose = true;
         Body.Controls.Add(new Label { Text = explanation.Title, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 0, 0, 2) });
         Body.Controls.Add(new Label { Text = explanation.Subtitle, AutoSize = true, ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 0, 0, 10) });
@@ -61,13 +61,16 @@ internal sealed partial class CalculationDialog : ThemedDialog
             grid.CurrentCell = grid[0, explanation.Highlight];
             grid.Rows[explanation.Highlight].Selected = true;
         }
+        var available = Screen.FromControl(Owner ?? this).WorkingArea.Size;
+        if (Owner is { } owner) available = new Size(Math.Min(available.Width, owner.Width), Math.Min(available.Height, owner.Height));
+        grid.Height = Math.Min(grid.Height, Math.Max(DesktopTheme.Px(this, 120), available.Height - DesktopTheme.Px(this, 210)));
         var preferred = explanation.Facility && explanation.Steps.All(step => step.Substitution.Length <= 36) ? 690 : 820;
-        FitHeight(DesktopTheme.Px(this, preferred));
+        FitHeight(Math.Min(DesktopTheme.Px(this, preferred), available.Width - DesktopTheme.Px(this, 24)));
         if (explanation.Facility)
         {
-            grid.Height = Math.Min(DesktopTheme.Px(this, 460),
+            grid.Height = Math.Min(grid.Height,
                 grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 4);
-            FitHeight(DesktopTheme.Px(this, preferred));
+            FitHeight(Math.Min(DesktopTheme.Px(this, preferred), available.Width - DesktopTheme.Px(this, 24)));
         }
     }
 

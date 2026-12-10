@@ -74,7 +74,7 @@ internal static partial class RoundaboutScreenCheck
                     tabs.SelectedIndex = 0;
                     var sketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
                     var surveyDate = DesktopTheme.Descendants(junction).OfType<SurveyDateEditor>().Single();
-                    var surveyTime = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                    var surveyTime = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");
                     var scroll = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<Panel>()
                         .Single(panel => panel.Name == "roundaboutInputScroll");
                     var grids = DesktopTheme.Descendants(scroll).OfType<DataGridView>().ToArray();
