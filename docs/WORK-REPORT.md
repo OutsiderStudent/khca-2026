@@ -1,4 +1,4 @@
-# KHCA 2026 beta.60 아침 검토
+# KHCA 2026 beta.60 통합 작업 보고
 
 기준은 공개 beta.59와 main `70cb3efe`입니다. P1~P7은 초안으로 열어 두었고, [통합 #133](https://github.com/OutsiderStudent/khca-2026/pull/133)에서 변경을 합쳤습니다.
 
@@ -7,14 +7,14 @@
 | 묶음 | 반영한 내용 | 남은 일 |
 | --- | --- | --- |
 | [P1 · #131](https://github.com/OutsiderStudent/khca-2026/pull/131) | 탭 중간 줄임, 아이콘·경로 툴팁·넘침 목록, 4개 그룹을 상시 펼친 도구 목록, 최근 파일 수정 시각, 공통 창 제목·메뉴, 다중 탭 저장 대상 선택. 1점 교차형 원본 경로 등록과 별도 창의 mutex 보유를 수정했습니다. 같은 제목·파일명에는 폴더와 순번을 추가하고 최근 파일 행에 도구 아이콘을 표시합니다. | 탐색기 연결 프로그램·끌어놓기·실제 UI 무응답, 레거시 검사 하네스의 전환과 다중 저장 화면 전수 검증 |
-| [P2 · #137](https://github.com/OutsiderStudent/khca-2026/pull/137) | 공용 툴바 순서·넘침, 네 도구의 다른 이름으로 저장, 일부 토글·정수 표기·결과 요약, 계산 창의 너비와 선택색, 회전·비신호 분석시간대 표시, 결합부 독립 결과의 해당 없음 안내, 종합분석 충격파 속도 열과 연결로 판정 칸을 수정했습니다. 엇갈림의 KHCS 비교를 별도로 표시하고 비신호 차로 설정을 닫으면 입력표를 다시 그립니다. | 신호 비정시 보존 결정, 숫자·표·오류·화면 14개 도구의 전체 점검 |
+| [P2 · #137](https://github.com/OutsiderStudent/khca-2026/pull/137) | 공용 툴바 순서·넘침, 네 도구의 다른 이름으로 저장, 일부 토글·정수 표기·결과 요약, 계산 창의 너비와 선택색, 회전·비신호 분석시간대 표시, 결합부 독립 결과의 해당 없음 안내, 종합분석 충격파 속도 열과 연결로 판정 칸을 수정했습니다. 엇갈림의 KHCS 비교를 별도로 표시하고 비신호 차로 설정을 닫으면 입력표를 다시 그립니다. | 숫자·표·오류·화면 14개 도구의 전체 점검 |
 | [P3 · #132](https://github.com/OutsiderStudent/khca-2026/pull/132) | PDF A4 방향·여백·빈칸 정책, Excel 글꼴·테두리·채우기와 띠 텍스트, 신호 PHF 2자리, 간선도로 F 기준과 표본 수, 보행량 대입식과 종합분석 충격파 속도 자릿수를 수정했습니다. Windows 자체 PDF 레이아웃과 Excel은 기존 공통 분석지 데이터 정의를 사용합니다. | KHCS와 Excel 셀 단위 완전 일치, Excel 인쇄와 PDF 페이지 배치의 직접 대조, 회전교차로 KHCS 분석지(파일 없음) |
 | [P4 · #135](https://github.com/OutsiderStudent/khca-2026/pull/135) | 모션 줄이기 사용자 설정, 공용 시간 토큰, 노브·탭 전환, 툴바 호버·누름 색 전환을 적용했습니다. 통합 브랜치에서 배지도 프로그램 설정에 연결했습니다. | 나머지 화면별 모션, 20회 전환 지연과 효과별 프레임·GIF |
 | [P5 · #138](https://github.com/OutsiderStudent/khca-2026/pull/138) | 빈 결과 패널의 반복 갱신 감소, FF·FFF 표시, WinForms 이름 가림·nullable 경고 정리, APT 재시도와 Windows 시작 계측 경로를 추가했습니다. | 무거운 탭 지연 생성, 비동기 I/O, 도면 캐시, 전체 자원 측정과 CI 시간 비교 |
 | [P6 · #134](https://github.com/OutsiderStudent/khca-2026/pull/134) | ZIP 구조 확인, 배포 크기와 상위 파일 집계, 압축 단일 파일·ReadyToRun 교차 게시 시험을 했습니다. Windows CI용 덮어 설치 회귀 검사를 추가했습니다. 자체 포함 다중 파일은 현재 기본입니다. | 최종 배포 ZIP과 실제 PC의 탐색기 기본 앱 설정 확인 |
 | [P7 · #136](https://github.com/OutsiderStudent/khca-2026/pull/136) | 로컬 Windows에서 KHCS 가져오기 안내 건수를 파일명 없이 집계하는 검사와 합성 실행 경로를 추가했습니다. 합성 6지 11개 대안의 작업 탭·하위 탭 각 20회, 50회 열고 닫기, 분석과 Excel 내보내기 계측을 추가했습니다. | 실제 원본 43세트의 Windows 안내 판정, 반복 조작 수·비정상 입력 전수, 교차로와 공용 창의 남은 상태 |
 
-## 검증
+## 1차 검증 기준
 
 - **Linux**. P1~P7과 통합 코드에서 Verification2026 출력은 기준 1,726줄과 순서까지 일치했습니다. Windows 대상 교차 빌드도 성공했습니다. 교차 빌드 컴파일 경고는 기준 12건에서 0건으로 줄었습니다.
 - **Linux 분석지**. KHCS 예제 43세트는 KHCA 저장·재열기 후 입력과 계산 결과가 43/43 유지됐습니다. 합성 신호 PHF 적용 셀 12개가 0.87과 `0.00` 형식입니다. Excel 공통 인쇄 설정은 43/43 일치하지만, 셀 서식 속성 차이는 41,986건에서 **31,037건**으로 줄었고 셀 위치 기준 값 차이 **6,302건**이 남았습니다. 위치 차이로 생긴 값 차이도 이 집계에 포함됩니다.
@@ -27,6 +27,22 @@
 - **성능**. Windows에서 시작 시간과 별도로 합성 6지·대안 11개의 전후 계측을 실행했습니다. 아래 수치는 신호 입력 툴팁·글꼴, 툴바 아이콘 및 5·6지 저장 그리드 해제를 보완한 후보 `82e2dd79`입니다. [시작 시간 측정](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593376220) · [6지 작업 계측](https://github.com/OutsiderStudent/khca-2026/actions/runs/48672753819)
 
 시설 도구 11개의 Windows 모드별 캡처 작업은 모두 통과했습니다. 같은 실행의 Linux 분석지 렌더도 통과했습니다. Windows에서 내보낸 Excel·PDF를 로컬 Linux에서 150dpi로 다시 렌더해, 시설 도구 11개의 두 창 크기 색인에 추가했습니다. 바이트가 같은 페이지의 중복을 제외한 시설 분석지 이미지는 204장입니다. [시설 도구 모드별 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593720025)
+
+## 2차 변경과 확인
+
+- **P1**. 새 저장 확장자를 `.khca26`으로 바꾸고, 두 자체 확장자의 열기·최근 파일·탐색기 등록을 유지했습니다. 이전 파일의 첫 저장은 동명 새 사본을 만들고, 사본이 이미 있으면 확인합니다. 탭의 글자 폭과 공통 이름 줄임을 보완했습니다. [구현](https://github.com/OutsiderStudent/khca-2026/commit/c7fc745a)
+- **P2**. 신호의 비정시 분석시간대를 선택형 분 필드로 저장하고, 비신호 새 문서는 00:00으로 시작합니다. 정시·비정시·KHCS 왕복을 Linux에서 검사했습니다. Linux에서 beta.59 읽기 코드에 이전 확장자를 붙인 새 파일을 읽혀 09:00을 확인했습니다. [구현](https://github.com/OutsiderStudent/khca-2026/commit/fb271a8a)
+- **P3**. 신호의 미입력 일반사항을 두 출력 모두 빈칸으로 맞췄습니다. Linux의 `.khcs → .khca26 → 재열기`에서 43/43 입력·결과가 유지됐습니다. KHCS 양식과의 별도 완전 일치 시험은 남았습니다. [빈칸 수정](https://github.com/OutsiderStudent/khca-2026/commit/9e50137a) · [왕복 검사](https://github.com/OutsiderStudent/khca-2026/commit/b5913c61)
+- **P4**. 화면별 모션과 모션 줄이기 대체를 설계 문서에 기록했습니다. 전체 효과 구현과 프레임·GIF는 미실행입니다. [모션](UI-PATTERNS.md#모션)
+- **P6**. 덮어 설치 검사에 두 자체 확장자와 KHCS 등록, 새 확장자 열기 옵션을 추가했습니다. 이번 변경의 Windows 덮어 설치는 미실행입니다. [스크립트 수정](https://github.com/OutsiderStudent/khca-2026/commit/c3725f5e)
+- **P5·P7**. 기존 초안과 검증을 유지했습니다. 2차 동일 조건 성능 재계측과 14개 도구 반복 입력·이상값 전수 UI 검사는 미실행입니다.
+
+### 자체 반복 검토
+
+| 회차 | 범위 | 확인한 문제 | 조치 |
+| --- | --- | ---: | --- |
+| 1 | P1 · Windows build | 1 | 비신호 저장 후 일반 재열기 검사가 이전 경로를 열었습니다. 일반 합성 검사 파일은 `.khca26`으로 옮기고 이전 파일 호환 검사는 유지했습니다. [실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676456252) · [수정](https://github.com/OutsiderStudent/khca-2026/commit/0d247911) |
+| 2 | P1 및 통합 · Linux | 0 | Verification2026 1,726줄과 자체 확장자 43건 왕복을 검사했습니다. Windows 캡처 전수 검토 완료 여부는 별도입니다. |
 
 ## 발견한 결함과 확인한 범위
 
@@ -63,15 +79,15 @@ Windows Server 2025 러너는 논리 프로세서 4개, 메모리 약 16GB입니
 
 CI 시간은 기준 main과 후보 `f3e7eb68`의 build 작업 기록입니다. 동일 러너 반복 측정은 미실행입니다. [기준 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48565237716) · [후보 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719781)
 
-## 아침에 고를 것
+## 이번에 적용한 결정과 검토할 항목
 
-1. 정시만 저장되는 신호교차로의 분석시간대는 기존 파일 표현 유지가 기본입니다.
+1. 신호 분석시간대는 자체 파일에 분을 선택 저장합니다. 정시는 기존 표현을 유지하고, KHCS 사본의 정시 변환을 알립니다.
 2. KHCS 양식의 목표는 수정할 차이 0으로 유지합니다. 도구별 표 정의를 근거에 맞춰 고치는 방식을 기본으로 두었습니다.
 3. PHF 범위는 현재 도구별 계산·교환 기준 유지가 기본입니다.
 4. 패키지는 런타임과 시작 시간 검증을 마칠 때까지 자체 포함 다중 파일을 기본으로 둡니다.
 5. 반복 분석의 단축은 현재 다른 이름으로 저장 흐름을 유지합니다. 대안 복제와 교통량 붙여넣기는 전수 계측 뒤 검토합니다.
 
-선택지와 코드 위치는 [아침 선택](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/DECISIONS-PENDING.md#아침-선택), 분석지 잔여 수치는 [KHCS 비교](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/KHCS-COMPARISON.md#beta60-분석지-재대조)에 있습니다.
+결정 근거와 코드 위치는 [beta.60 기본안](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/DECISIONS.md#beta60-기본안과-확인-범위), 분석지 잔여 수치는 [KHCS 비교](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/KHCS-COMPARISON.md#beta60-분석지-재대조)에 있습니다.
 
 ## 미실행과 검토 순서
 
