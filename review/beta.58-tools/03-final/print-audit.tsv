@@ -1,0 +1,7 @@
+도구	창	예제	결과
+highway	wide	operation-flat	통과
+highway	narrow	operation-flat	통과
+connector	wide	acceleration-design	통과
+connector	narrow	acceleration-design	통과
+transit	wide	route-examples-1-6-changed-details	통과
+transit	narrow	route-examples-1-6-changed-details	통과
