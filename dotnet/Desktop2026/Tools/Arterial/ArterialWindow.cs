@@ -278,9 +278,11 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         RecentFiles.Add(file);
     });
 
-    private void Save()
+    private void Save() => Save(saveAs: false);
+
+    private void Save(bool saveAs)
     {
-        var destination = path;
+        var destination = saveAs ? null : path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
             using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
