@@ -52,8 +52,7 @@ internal sealed partial class WorkspaceWindow
     private void UpdateBadgeTimer()
     {
         bool animate = badgeWindowActive && WindowState != FormWindowState.Minimized && unreadDocuments.Count > 0 &&
-            DesktopTheme.CustomColors && (snapshotBadgeMotion ??
-                (SystemParametersInfo(0x1042, 0, out var enabled, 0) && enabled));
+            DesktopTheme.CustomColors && (snapshotBadgeMotion ?? MotionClock.Allowed);
         if (animate == badgeTimer.Enabled) return;
         badgeTimer.Enabled = animate;
         if (animate) badgeClock.Restart();
@@ -100,7 +99,4 @@ internal sealed partial class WorkspaceWindow
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ShowWindow(IntPtr window, int showCommand);
 
-    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SystemParametersInfo(uint action, uint parameter, [MarshalAs(UnmanagedType.Bool)] out bool result, uint flags);
 }

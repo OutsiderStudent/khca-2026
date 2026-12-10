@@ -74,6 +74,10 @@ internal static partial class UiSnapshot
         workspace.Size = new Size(1024, 720);
         await Task.Delay(160);
         Require(workspace.SnapshotCompactNavigation, "Icon mode at 1024×720");
+        var toolList = DesktopTheme.Descendants(workspace).OfType<TreeView>().Single(tree => tree.Nodes.Count == 4);
+        var toolRows = toolList.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>()).ToArray();
+        Require(toolRows.Length == 14 && toolRows.All(node => node.Bounds.Top >= 0 &&
+            node.Bounds.Bottom <= toolList.ClientSize.Height), "All 14 tool icons fit at 1024×720");
         Save(workspace, folder, "workspace-badge-icon-1024x720", log);
         workspace.SetSnapshotBadgeMotion(false);
         Require(!workspace.SnapshotBadgeAnimation, "Reduced motion stops bounce timer");

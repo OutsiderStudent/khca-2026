@@ -1,9 +1,8 @@
 # KHCA 2026 문서 목록
- 
-- [beta.60 성능 측정](PERFORMANCE.md)
 
 | 현재 참조 | 내용 |
 | --- | --- |
+| [성능 측정](PERFORMANCE.md) | 시작·배포 크기와 성능 검증 기록 |
 | [현재 상태](PROJECT-STATUS.md) | 최신 배포, 도구 상태, 남은 검증 |
 | [사용자 결정](DECISIONS.md) | 도구별 목차와 날짜순 사용자 결정 |
 | [결과값과 서비스수준 표시](RESULT-DISPLAY.md) | 지표별 표시 방향과 LOS 경계 검증 |
