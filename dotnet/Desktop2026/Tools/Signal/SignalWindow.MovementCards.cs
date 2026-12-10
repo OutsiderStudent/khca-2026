@@ -48,8 +48,17 @@ internal sealed partial class SignalWindow
             Text = "이동 칸을 선택하세요.", AutoSize = true, Margin = new Padding(0, 2, 0, 4),
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
         };
-        header.Controls.Add(hint, 0, 2);
-        header.SetColumnSpan(hint, 2);
+        Control guidance = hint;
+        if (notice is not null)
+        {
+            var messages = new Panel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+            hint.Dock = DockStyle.Top;
+            messages.Controls.AddRange([notice, hint]);
+            notice.VisibleChanged += (_, _) => hint.Visible = !notice.Visible;
+            guidance = messages;
+        }
+        header.Controls.Add(guidance, 0, 2);
+        header.SetColumnSpan(guidance, 2);
         header.SizeChanged += (_, _) =>
         {
             var sameLine = header.ClientSize.Width >= title.PreferredWidth + title.Margin.Horizontal + toggles.PreferredSize.Width;
@@ -83,7 +92,6 @@ internal sealed partial class SignalWindow
             footer.Controls.AddRange([details, tools]);
             content.Controls.Add(footer, 0, 3);
         }
-        if (notice is not null) content.Controls.Add(notice, 0, 3);
         card.Controls.Add(content);
         return card;
 

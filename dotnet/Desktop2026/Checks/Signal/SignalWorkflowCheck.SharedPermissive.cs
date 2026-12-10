@@ -63,6 +63,12 @@ internal static partial class SignalWorkflowCheck
                     require(false, "엇갈린 대향 녹색 분석 차단");
                 }
                 catch (InvalidDataException ex) { require(ex.Message.Contains("1현시"), "엇갈린 대향 녹색은 분석할 때 1현시 안내"); }
+                var hint = DesktopTheme.Descendants(phase).OfType<Label>().Single(label => label.Visible &&
+                    label.Text == "비보호 좌회전은 직진과 함께 켜고 꺼집니다");
+                var unlink = Button(phase, "비보호 해제");
+                require(workspace.Bounds.Contains(hint.RectangleToScreen(hint.ClientRectangle)) &&
+                    workspace.Bounds.Contains(unlink.RectangleToScreen(unlink.ClientRectangle)),
+                    "비보호 안내와 해제 버튼이 창 안에 표시");
                 Cursor.Position = workspace.PointToScreen(new Point(12, 12));
                 Capture(workspace.Bounds, Path.Combine(gallery, "02-permissive-pair-off.png"));
 
