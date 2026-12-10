@@ -20,4 +20,5 @@
 
 - [분석지 대조 실행 방법](OVERNIGHT-REPORT-AUDIT.md) — 로컬 Excel·PDF 대조와 자체 형식 왕복 검사
 
+- [반복 분석 작업 흐름](OVERNIGHT-WORKFLOW-REVIEW.md) — 교통량 변경 위치와 반복 분석 단축 제안
 - [beta.59 이후 아침 검토](MORNING-REPORT.md) — 통합 초안의 결과와 아침 결정
