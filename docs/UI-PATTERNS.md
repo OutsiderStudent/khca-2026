@@ -169,6 +169,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 위치 | 적용한 효과 | 시간 | 모션 줄이기 | 구현 |
 | --- | --- | --- | --- | --- |
 | 공용 입력 토글 | 노브 슬라이드와 트랙 색 전환 | 120ms | 즉시 전환 | `Shared/ToggleSwitch.cs` |
+| 툴바 호버·누름 | 배경색 전환 | 120ms | 즉시 색 변경 | `Shared/AnalysisToolbarRenderer.cs` |
 | 공용 탭 선택 | 활성 알약 슬라이드, 이즈 인 아웃 | 120ms | 즉시 이동 | `Shared/SlidingTabPill.cs` |
 | 확인 안 한 도구 탭의 배지 | 고정된 항목 안에서 배지 바운스 | 4초 간격 | 강조색 | `App/WorkspaceWindow.cs` |
 
