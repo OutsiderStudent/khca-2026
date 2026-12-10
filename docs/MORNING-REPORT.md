@@ -1,57 +1,57 @@
-# beta.59 이후 아침 검토
+# KHCA 2026 beta.60 아침 검토
 
-## 변경과 완료한 것
+기준은 공개 beta.59와 main `70cb3efe`입니다. P1~P7은 초안으로 열어 두었고, [통합 #133](https://github.com/OutsiderStudent/khca-2026/pull/133)에서 변경을 합쳤습니다.
 
-| 초안 | 변경 및 재현 |
-| --- | --- |
-| [A · #131](https://github.com/OutsiderStudent/khca-2026/pull/131) | 실행 중인 창의 새 탭으로 다중 파일 열기, 기존 탭 재선택, 최소화 복원, 검증 전 보조 문구, 열린 탭 수와 미확인 배지, 높이 기반 아이콘 모드. Windows UI의 workspace-open 검사에서 합성 .khcm26·.khcs를 열어 재현합니다. |
-| [B · #132](https://github.com/OutsiderStudent/khca-2026/pull/132) | Excel·PDF 비교 스크립트와 Excel 공통 인쇄 속성. 공통 속성은 43/43 일치했고, 같은 KHCA 입력에서 적용 전후 셀 값 차이는 0건입니다. [예제별 Excel·PDF 차이](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/OVERNIGHT-REPORT-AUDIT.md#예제별-실행-결과) |
-| [통합 · #133](https://github.com/OutsiderStudent/khca-2026/pull/133) | 두 변경을 합치고 96 DPI, 1280×800·1024×720 Windows 캡처 경로를 추가했습니다. [반복 분석 흐름과 단축 제안](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/OVERNIGHT-WORKFLOW-REVIEW.md) |
+## 완료한 것과 남은 일
 
-시작 기준은 #129가 병합된 main 70cb3efe와 공개 beta.59입니다. 이후 작업은 초안 세 개에 담았습니다.
+| 묶음 | 반영한 내용 | 남은 일 |
+| --- | --- | --- |
+| [P1 · #131](https://github.com/OutsiderStudent/khca-2026/pull/131) | 탭 중간 줄임, 아이콘·경로 툴팁·넘침 목록, 높이 기반 도구 목록, 최근 파일 수정 시각, 공통 창 제목·메뉴, 다중 탭 저장 대상 선택. 1점 교차형 원본 경로 등록과 별도 창의 mutex 보유를 수정했습니다. | 탐색기 연결 프로그램·끌어놓기·실제 UI 무응답, 파일명까지 같은 탭, 레거시 검사 하네스의 전환과 다중 저장 화면 전수 검증 |
+| [P2 · #137](https://github.com/OutsiderStudent/khca-2026/pull/137) | 공용 툴바 순서·넘침, 네 도구의 다른 이름으로 저장, 일부 토글·정수 표기·결과 요약, 계산 창의 너비와 선택색, 회전·비신호 분석시간대 표시를 수정했습니다. | 신호 비정시 보존 결정, 숫자·표·오류·화면 14개 도구의 전체 점검 |
+| [P3 · #132](https://github.com/OutsiderStudent/khca-2026/pull/132) | PDF A4 방향·여백·빈칸 정책, Excel 글꼴·테두리·채우기와 띠 텍스트, 신호 PHF 2자리, 간선도로 F 기준과 표본 수를 수정했습니다. Windows 자체 PDF 레이아웃과 Excel은 기존 공통 분석지 데이터 정의를 사용합니다. | KHCS와 Excel 셀 단위 완전 일치, Excel 인쇄와 PDF 페이지 배치의 직접 대조, 회전교차로 KHCS 분석지(파일 없음) |
+| [P4 · #135](https://github.com/OutsiderStudent/khca-2026/pull/135) | 모션 줄이기 사용자 설정, 공용 시간 토큰, 노브·탭 전환을 적용했습니다. 통합 브랜치에서 배지도 프로그램 설정에 연결했습니다. | 나머지 화면별 모션, 20회 전환 지연과 효과별 프레임·GIF |
+| [P5 · #138](https://github.com/OutsiderStudent/khca-2026/pull/138) | 빈 결과 패널의 반복 갱신 감소, FF·FFF 표시, 메뉴 nullable 경고 정리, APT 재시도와 Windows 시작 계측 경로를 추가했습니다. | 무거운 탭 지연 생성, 비동기 I/O, 도면 캐시, 전체 자원 측정과 CI 시간 비교 |
+| [P6 · #134](https://github.com/OutsiderStudent/khca-2026/pull/134) | ZIP 구조 확인, 배포 크기와 상위 파일 집계, 압축 단일 파일·ReadyToRun 교차 게시 시험을 했습니다. 자체 포함 다중 파일은 현재 기본입니다. | 설치 변형별 Windows 실행, 덮어 설치 후 설정·최근 파일·파일 연결 유지 |
+| [P7 · #136](https://github.com/OutsiderStudent/khca-2026/pull/136) | 로컬 Windows에서 KHCS 가져오기 안내 건수를 파일명 없이 집계하는 검사와 합성 실행 경로를 추가했습니다. | 실제 원본 43세트의 Windows 안내 판정, 반복 조작 수·비정상 입력 전수, 모든 분석 방식의 새 캡처 |
 
 ## 검증
 
-- **Linux**. Verification2026의 실행 출력 1,726줄이 기준 main과 순서까지 일치했습니다. KHCS 1.1 예제 43세트와 제공 신호·비신호 사례 2세트는 KHCA 저장·재열기 후 입력과 계산 결과가 모두 유지됐습니다. beta.58에서 만든 신호·회전 합성 파일 2건은 한글·공백·물결표가 있는 260자 초과 경로에서 왕복했습니다.
-- **Linux LibreOffice**. KHCA Excel을 PDF로 렌더링한 43세트를 대조했습니다. 공통 81쪽에 픽셀 차이가 있었고 17세트에서 22쪽이 대응하지 않았습니다. KHCA 자체 PDF의 직접 대조는 미실행입니다.
-- **Windows CI**. A의 UI 검사에서 실제 두 번째 프로세스의 파일 전달과 최소화 복원, KHCS 중복 탭 선택, 13개 탭 배지, 모션 줄이기, 높이 739/741px 경계를 확인했습니다. 대표 창이 요청을 받을 수 없으면 합성 프로젝트가 별도 창에서 열렸고, 모션을 켠 조건의 배지 바운스도 캡처했습니다. [Windows 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48580618671)
-- **Windows CI**. B의 회전·비신호 화면 검증과 신호 현시·도면, 공용 화면 검사가 통과했습니다. [빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/48576935452) · [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48576935283) · [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48576935424) · [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48576935447)
+- **Linux**. P1~P7과 통합 코드에서 Verification2026 출력은 기준 1,726줄과 순서까지 일치했습니다. Windows 대상 교차 빌드도 성공했습니다. 최종 컴파일 경고는 8건으로 기준의 12건에서 줄었습니다.
+- **Linux 분석지**. KHCS 예제 43세트는 KHCA 저장·재열기 후 입력과 계산 결과가 43/43 유지됐습니다. 합성 신호 PHF 적용 셀 12개가 0.87과 `0.00` 형식입니다. Excel 공통 인쇄 설정은 43/43 일치하지만, 셀 서식 속성 차이는 41,986건에서 **31,037건**으로 줄었고 셀 위치 기준 값 차이 **6,302건**이 남았습니다. 위치 차이로 생긴 값 차이도 이 집계에 포함됩니다.
+- **Windows CI**. 통합 코드 `f3e7eb68`의 [빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719781), [공용 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719820), [신호 현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719794), [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593719710), [시설 도구](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593720025), [시작 시간 측정](https://github.com/OutsiderStudent/khca-2026/actions/runs/48593376220)을 예약했습니다. 완료 여부는 각 실행에서 확인할 수 있습니다. 통합 캡처의 전체 게시와 최종 Windows 검증이 남아 있습니다.
 
-## 통합 Windows 캡처
+## 발견한 결함과 확인한 범위
 
-[화면 및 분석지 색인](https://github.com/OutsiderStudent/khca-2026/tree/3fd287be8f0051b6bf275c289b026ae193c453ca/full-review-24edeca9)에는 14개 도구와 공통 화면의 PNG 2,807장이 있습니다. Windows Server 2025 96 DPI 캡처, 현시 검사의 보조 렌더와 KHCA 분석지 페이지를 포함합니다.
+- 첫 P1 Windows 현시 검사에서 넓은 창의 결과 카드가 숨겨졌고, 업데이트 내용 검사는 기존 텍스트 입력 컨트롤을 기대했습니다. 결과 패널은 1280px에서 유지되도록 보정했고 새 읽기 전용 레이블을 검사하도록 바꿨습니다. [첫 Windows 실패](https://github.com/OutsiderStudent/khca-2026/actions/runs/48589983807)
+- P2를 통합하면서 세 기존 도구의 저장 경로 변수 이름이 달라 다른 이름으로 저장 호출이 컴파일되지 않았습니다. 기존 각 도구의 저장 처리 안에 분기를 추가해 통합 교차 빌드를 다시 통과했습니다. [수정 커밋](https://github.com/OutsiderStudent/khca-2026/commit/64e47550)
+- 신호 현시의 사이드바 없는 창은 신호 화면 검사와 도면 렌더 경로에서도 생성됩니다. 일반 작업 창의 신호 도구 생성은 `AnalysisWindows.ShowAnalysis`를 통해 작업 창에 올라갑니다. 기존 현시 검사 전체를 작업 창 하네스로 이전하는 일은 미완료입니다.
 
-- [공용 화면과 파일 전달](https://github.com/OutsiderStudent/khca-2026/actions/runs/48580618671), [회전·비신호 화면과 Linux 검증](https://github.com/OutsiderStudent/khca-2026/actions/runs/48580619005), [신호 현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48580618802), [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48580618642)이 통과했습니다.
-- [11개 도구 화면 검사와 페이지 렌더](https://github.com/OutsiderStudent/khca-2026/actions/runs/48577738689)가 통과했습니다. 도시부 간선도로의 Ubuntu 렌더 도구 설치에 실패해 해당 작업만 두 번째 시도에서 통과했습니다. Windows에서는 도구별 오류·저장 확인을 열고 Tab 순회를 기록했습니다. PHF 0, 길이 빈칸, 보행량·자전거도로 폭 음수, 중차량비 초과와 배차 숫자 오류를 비롯한 기존 시나리오를 실행했습니다. 예제별 미촬영 항목은 캡처 색인에 적었습니다.
+## 전후 측정
+
+| 항목 | 기준 교차 게시 | 후보 | 환경 |
+| --- | ---: | ---: | --- |
+| 배포 파일 수 | 262 | 262 | 같은 SDK, Windows x64 자체 포함 |
+| 압축 전 크기 | 157,633,728 B | 157,682,368 B | Linux 교차 게시 |
+| ZIP | 66,525,499 B | 66,543,376 B | Python ZIP deflate 레벨 6 |
+| 냉시작·재시작 | 미실행 | 미실행 | Windows 실행 결과 기준 |
+| 큰 파일 열기·분석·탭 전환·분석지 내보내기 | 미실행 | 미실행 | 동일 Windows 러너 및 합성 입력 필요 |
+| 메모리·50회 열고 닫은 뒤 핸들 | 미실행 | 미실행 | 같은 조작을 반복해 측정 필요 |
+| CI 시간 | 미실행 | 미실행 | 같은 검증 묶음의 반복 중앙값 필요 |
+
+압축 단일 파일 시험은 8파일·72,804,128 B·ZIP 62,744,476 B, ReadyToRun은 262파일·164,827,840 B·ZIP 70,064,411 B였습니다. Windows 실행 검증과 비교 범위는 [성능 측정](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/PERFORMANCE.md)에 기록합니다.
 
 ## 아침에 고를 것
 
-1. **아이콘 모드**. 기본안은 기존 폭 조건에 창 높이 740px를 더하는 것입니다. Git에서 원래 높이 상수는 확인되지 않았습니다.
-2. **분석지**. 기본안은 공통 인쇄 설정을 적용하고, 시설별 표 구조의 대조와 개편은 별도로 진행하는 것입니다.
-3. **PHF 일괄 적용**. 기본안은 기존처럼 적용 직후 상태 표시와 취소를 제공하는 것입니다.
-4. **열기 전달 실패**. 기본안은 최대 4초 내 확인을 받지 못하면 별도 창을 여는 것입니다.
-5. **1점 교차형 KHCS 초안**. 기본안은 가져온 원본 경로만 창에서 기억하는 것입니다.
-6. **통신 실패 이후의 대표 창**. 기본안은 별도 창을 독립 상태로 두고 원래 창이 닫힌 뒤 다음 실행이 대표 창을 다시 선출하게 하는 것입니다.
+1. 정시만 저장되는 신호교차로의 분석시간대는 기존 파일 표현 유지가 기본입니다.
+2. KHCS 양식의 목표는 수정할 차이 0으로 유지합니다. 도구별 표 정의를 근거에 맞춰 고치는 방식을 기본으로 두었습니다.
+3. PHF 범위는 현재 도구별 계산·교환 기준 유지가 기본입니다.
+4. 패키지는 런타임과 시작 시간 검증을 마칠 때까지 자체 포함 다중 파일을 기본으로 둡니다.
+5. 반복 분석의 단축은 현재 다른 이름으로 저장 흐름을 유지합니다. 대안 복제와 교통량 붙여넣기는 전수 계측 뒤 검토합니다.
 
-선택지, 이유, 변경 파일은 [아침 선택](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/DECISIONS-PENDING.md#아침-선택)에 적었습니다.
+선택지와 코드 위치는 [아침 선택](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/DECISIONS-PENDING.md#아침-선택), 분석지 잔여 수치는 [KHCS 비교](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/KHCS-COMPARISON.md#beta60-분석지-재대조)에 있습니다.
 
-## 발견한 결함과 차이
+## 미실행과 검토 순서
 
-- 이전 코드에 폭 950px 기준 아이콘 모드가 남아 있었지만 1024×720에서는 작동하지 않았습니다. 높이 조건을 추가했습니다.
-- A의 첫 Windows 회전교차로 검사에서 새 분석 선택창 텍스트에도 열린 탭 수가 붙었습니다. 회전교차로를 연 뒤 새 분석 선택창을 열면 재현됩니다. 도구 목록의 접근성 텍스트와 선택창에 표시하는 제목을 분리했습니다. [수정 커밋](https://github.com/OutsiderStudent/khca-2026/commit/224282d6) · [첫 검사 로그](https://github.com/OutsiderStudent/khca-2026/actions/runs/48576386097)
-- 통합 신호 현시 검사는 중복 열기에 이전 안내창이 뜬다는 기대 때문에 실패했습니다. 73db6c6b에서 다른 탭에서 출발해 창 없이 기존 탭으로 이동하고 탭 수가 유지되는지 확인하도록 검사했습니다. [첫 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48577738886) · [갱신 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48580618802)
-- 코드 점검에서 1점 교차형 KHCS를 신호교차로 초안으로 열 때 원본 경로 등록 전에 반환하는 흐름을 찾았습니다. 같은 .khcs를 다시 열 때 기존 탭을 찾지 못할 수 있습니다. 합성 픽스처가 없어 Windows 재현은 미실행이며, 원인과 수정 위치를 아침 선택에 적었습니다.
-- 별도 창의 mutex 핸들이 원래 창 종료 후에도 유지될 가능성을 코드에서 확인했습니다. 기존 창 종료 후 후속 파일 실행의 Windows 재현은 미실행입니다. 원인과 대안은 아침 선택에 적었습니다.
-- KHCS 분석지와의 셀 위치·병합·글꼴·문구 차이는 남아 있습니다. 43세트 기준 서식 속성 41,986건이 다릅니다. 분석지의 LOS 표시와 RTOR 분할 표기에는 기존 사용자 결정을 적용합니다. [도구별 비교](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/KHCS-COMPARISON.md#분석지-셀인쇄-설정-대조)
+Windows 실제 PC 125%·150% 배율과 Microsoft Excel 인쇄는 최종 단계로 이관합니다. 14개 도구 클릭·입력·시간의 실측, 비정상 입력 전수, 모든 분석 방식의 결과 캡처, 로컬 원본 43세트의 Windows 안내창 실측은 남았습니다. 원본 자료와 비교 이미지는 로컬에만 뒀습니다.
 
-## 남은 일과 미실행 검증
-
-- 동일 입력의 회전교차로 KHCS 분석지 대조는 미실행(파일 없음)입니다.
-- 전체 14개 도구의 클릭·입력 수 실측과 비정상값 5종의 입력→오류→수정→재계산 전수 검사는 미실행입니다. 43세트 비교에서 경고창의 표시 여부를 판정하는 Windows UI 검증은 미실행입니다.
-- Windows에서 대표 창이 통신할 수 없는 경우는 합성 예제로 확인했습니다. 실제 UI 무응답 상태, Explorer에서 다중 파일을 동시에 열 때와 사용자·관리자 경계의 교차 실행은 미실행입니다.
-- 1024×720 시작 화면, 일부 공통 메뉴 및 파일 대화상자의 전수 캡처는 미실행입니다. 신호교차로 분석지는 합성 Excel과 편람·합성 사례의 KHCA 자체 PDF 페이지를 담았습니다.
-- 실제 PC 125%·150%와 Microsoft Excel 인쇄는 최종 단계로 이관합니다.
-
-## 검토 순서
-
-파일 열기와 배지 → Windows 캡처 → Excel 인쇄 속성과 시설별 양식 차이 → 남은 검증과 아침 선택 순서로 확인합니다.
+작업 창 저장과 열기 → 공통 툴바와 시간대 → 분석지 잔여 차이 → 모션 줄이기와 성능·설치 순으로 검토합니다. 검증과 Claude 검토 완료 뒤 P1~P6을 beta.60으로 한 번에 배포하는 안이 기본입니다. P1·P2 우선 배포가 대안입니다.
