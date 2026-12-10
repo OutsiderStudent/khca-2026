@@ -86,6 +86,9 @@ internal static partial class UiSnapshot
             "All 14 named tools stay expanded in the narrow workspace");
         foreach (var group in groups) group.Collapse();
         Require(groups.All(group => group.IsExpanded), "Tool headings cannot collapse their tools");
+        toolRows[0].EnsureVisible();
+        Require(toolRows.All(row => row.Bounds.Top >= 0 && row.Bounds.Bottom <= toolList.ClientSize.Height),
+            "All 14 tools fit without scrolling at 1024×720");
         var width = toolList.Width;
         var last = toolRows[^1];
         last.EnsureVisible();
