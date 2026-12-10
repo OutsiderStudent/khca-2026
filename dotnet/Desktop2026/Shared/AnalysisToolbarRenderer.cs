@@ -140,6 +140,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
 
     internal static void Prepare(ToolStrip strip)
     {
+        OrderCommands(strip);
         strip.AccessibleName = "분석 명령";
         strip.CanOverflow = true;
         strip.AutoSize = false;
@@ -227,19 +228,54 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         strip.Padding = new Padding(strip.Padding.Left, DesktopTheme.Px(strip, 8), strip.Padding.Right, DesktopTheme.Px(strip, 8));
     }
 
+    private static readonly string[] commandOrder =
+        ["새 분석", "파일 열기", "저장", "다른 이름으로 저장", "편람 예제", "분석 실행",
+            Program.ConvertKhcsCommand, "분석지 내보내기", "결과 CSV", "일괄 분석"];
+
+    private static void OrderCommands(ToolStrip strip)
+    {
+        var commands = strip.Items.Cast<ToolStripItem>().Where(item => item is not ToolStripSeparator)
+            .OrderBy(item =>
+            {
+                var rank = Array.IndexOf(commandOrder, item.Text);
+                return rank < 0 ? 11 : rank * 2;
+            }).ToArray();
+        var rules = strip.Items.OfType<ToolStripSeparator>().ToArray();
+        var divider = rules.FirstOrDefault();
+        strip.SuspendLayout();
+        try
+        {
+            foreach (ToolStripItem item in strip.Items.Cast<ToolStripItem>().ToArray()) strip.Items.Remove(item);
+            foreach (var command in commands)
+            {
+                if (divider is not null && command.Text is "편람 예제" or "분석 실행")
+                {
+                    strip.Items.Add(divider);
+                    divider = null;
+                }
+                strip.Items.Add(command);
+            }
+            foreach (var rule in rules.Where(rule => rule.Owner is null)) rule.Dispose();
+        }
+        finally { strip.ResumeLayout(false); }
+    }
+
     private static readonly string[] overflowOrder =
-        ["다른 이름으로 저장", "일괄 분석", Program.ConvertKhcsCommand, "편람 예제", "저장", "파일 열기"];
+        ["일괄 분석", "결과 CSV", Program.ConvertKhcsCommand, "편람 예제",
+            "다른 이름으로 저장", "저장", "파일 열기"];
+
+    private static int OverflowRank(ToolStripItem item)
+    {
+        var rank = Array.IndexOf(overflowOrder, item.Text);
+        return rank < 0 ? 5 : rank < 3 ? rank * 2 : (rank + 1) * 2;
+    }
 
     private static void LayoutOverflow(ToolStrip strip)
     {
         var items = strip.Items.Cast<ToolStripItem>().Where(item => item.Available).ToArray();
         var candidates = items.Where(item => item is not ToolStripSeparator &&
                 item.Text is not ("새 분석" or "분석 실행" or "분석지 내보내기"))
-            .Reverse().OrderBy(item =>
-            {
-                var rank = Array.IndexOf(overflowOrder, item.Text);
-                return rank < 0 ? overflowOrder.Length : rank;
-            });
+            .Reverse().OrderBy(OverflowRank);
         static int Width(ToolStripItem item) =>
             (item.AutoSize ? item.GetPreferredSize(Size.Empty).Width : item.Width) + item.Margin.Horizontal;
 

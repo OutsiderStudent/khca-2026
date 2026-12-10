@@ -112,7 +112,7 @@ internal sealed partial class RoundaboutWindow
     private void PresentResults(RoundaboutInput input, RoundaboutResult result)
     {
         ClearResultCards();
-        (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
+        (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume, "#,0.##")),
             ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
         keyFigures = new KeyFigures(headline)
         {
@@ -142,7 +142,7 @@ internal sealed partial class RoundaboutWindow
         var adjusted = result.Approaches.SelectMany(ResultLanes).Sum(lane => lane.Demand);
         AddResultTable("교차로 요약", ["교통량\n(대/시)", "평균제어지체\n(초/대)", "서비스수준"],
             ["교차로 교통량", "평균제어지체", "서비스수준"],
-            [new(null, null, [$"{Show(result.Volume)}\n보정 {Show(adjusted)} pcph", Delay(result.Delay), RoundaboutAnalysis.LosText(result)])]);
+            [new(null, null, [$"{Show(result.Volume, "#,0.##")}\n보정 {Show(adjusted)} pcph", Delay(result.Delay), RoundaboutAnalysis.LosText(result)])]);
         resultContent.Controls.Add(resultPlanCard);
         var approaches = new List<ResultRow>();
         var laneRows = new List<ResultRow>();

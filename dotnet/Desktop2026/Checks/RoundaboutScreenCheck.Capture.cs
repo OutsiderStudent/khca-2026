@@ -87,7 +87,7 @@ internal static partial class RoundaboutScreenCheck
                 var traffic = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "접근로별 첨두 교통량 입력표");
                 var laneGrid = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "차로별 허용 이동");
                 var strip = DesktopTheme.Descendants(page).OfType<LaneRoadStrip>().Single();
-                var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");
 
                 void Capture(string state, Form? expectedDialog = null) => CaptureDesktop(workspace, folder, size, name, state, canCapture, expectedDialog);
                 void ScrollTo(Control control, bool top = false)
@@ -105,7 +105,7 @@ internal static partial class RoundaboutScreenCheck
                 workspace.SnapshotCommand("저장")!.PerformClick();
                 junction.Open(file);
                 var restored = RoundaboutFiles.Read(file);
-                require(restored.SurveyDate == day && restored.SurveyTime == time && surveyTime.Text == "09:15",
+                require(restored.SurveyDate == day && restored.SurveyTime == time && surveyTime.Text == "09:15~10:15",
                     $"{name} 조사일시 저장·재열기");
                 Capture("01-intersection");
                 if (input.Approaches.Count == 4)

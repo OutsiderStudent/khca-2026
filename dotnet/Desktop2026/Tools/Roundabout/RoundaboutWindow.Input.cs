@@ -17,7 +17,7 @@ internal sealed partial class RoundaboutWindow
         fields.Padding = new Padding(8, 6, 0, 4);
         fields.Controls.Add(new ReferenceField("교차로명", name, 0));
         fields.Controls.Add(JunctionInputLayout.Columns(new ReferenceField("조사일자", surveyDate, 1),
-            new ReferenceField("조사시간대", surveyTime, 2), 50));
+            new ReferenceField("분석시간대", surveyTime, 2), 50));
         fields.Controls.Add(new Label { Text = "유형", AutoSize = true });
         fields.Controls.Add(ChoiceCards("유형", kind));
         var defaults = new RoundaboutInput();
