@@ -135,6 +135,39 @@ internal static partial class UiSnapshot
             "Same title and file name disambiguate by folder without replacing either tab");
         Save(workspace, folder, "workspace-same-file-names-1280x800", log);
         log.AppendLine("통과 · 같은 이름·파일명인 탭에 폴더와 순번 표시");
+        var original = File.ReadAllBytes(duplicates[1]);
+        var migrated = Path.ChangeExtension(duplicates[1], HighwayFiles.ProjectExtension);
+        var save = workspace.SnapshotCommand("저장") ?? throw new InvalidOperationException("저장 명령 없음");
+        Require(RecentFiles.Items.Contains(duplicates[1]), "Legacy documents remain in the recent list");
+        save.PerformClick();
+        Require(File.Exists(migrated) && File.ReadAllBytes(duplicates[1]).SequenceEqual(original) &&
+            workspace.FindDocument(migrated) == workspace.ActiveAnalysis &&
+            RecentFiles.Items.Contains(migrated),
+            "Saving a legacy project creates a new project with the same format and leaves the original untouched");
+        var oldResult = SignalAnalysis.Calculate(SignalFiles.ReadForAnalysis(duplicates[1]));
+        var migratedResult = SignalAnalysis.Calculate(SignalFiles.ReadForAnalysis(migrated));
+        Require((oldResult.Volume, oldResult.Cycle, oldResult.Delay, oldResult.Los) ==
+            (migratedResult.Volume, migratedResult.Cycle, migratedResult.Delay, migratedResult.Los),
+            "Legacy migration preserves calculated totals and LOS");
+        Save(workspace, folder, "workspace-project-migration-1280x800", log);
+        windows.OpenProjects([duplicates[1]]);
+        var confirmations = 0;
+        var automatic = AppMessage.Automatic;
+        try
+        {
+            AppMessage.Automatic = (text, _) =>
+            {
+                Require(text.Contains(migrated, StringComparison.Ordinal), "The confirmation names the migrated file");
+                confirmations++;
+                return DialogResult.Cancel;
+            };
+            (workspace.SnapshotCommand("저장") ?? throw new InvalidOperationException("저장 명령 없음")).PerformClick();
+        }
+        finally { AppMessage.Automatic = automatic; }
+        Require(confirmations == 1 && workspace.FindDocument(duplicates[1]) == workspace.ActiveAnalysis &&
+            File.ReadAllBytes(duplicates[1]).SequenceEqual(original),
+            "Declining a collision keeps the legacy file and tab");
+        log.AppendLine("통과 · 이전 파일에서 새 확장자로 저장, 최근 파일 및 덮어쓰기 취소");
         log.AppendLine("통과 · 배지·파일 연결 Windows 검사");
 
         static void Require(bool result, string scenario)

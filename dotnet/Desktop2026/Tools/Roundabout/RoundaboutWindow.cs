@@ -447,17 +447,20 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         {
             using var dialog = new SaveFileDialog
             {
-                Filter = Program.SaveProjectFilter, DefaultExt = "khcm26",
+                Filter = Program.SaveProjectFilter, DefaultExt = "khca26",
                 FileName = string.Concat(name.Text.Trim().Split(Path.GetInvalidFileNameChars())),
             };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
+        destination = target;
         RoundaboutFiles.Write(destination, ReadInput());
         path = destination;
         RecentFiles.Add(destination);
         edits.Reset();
-        UpdateTitle("회전교차로 프로젝트 저장 완료");
+        UpdateTitle(migration + "회전교차로 프로젝트 저장 완료");
     }
 
     private void ExportKhcs()

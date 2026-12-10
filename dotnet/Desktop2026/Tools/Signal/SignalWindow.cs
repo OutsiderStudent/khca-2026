@@ -96,7 +96,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     // 분석지 (xlsx·pdf) in the order of the handbook's 분석 과정 (user request #33, 2026-12-01).
     private readonly ToolStripButton sheetExport = new("분석지 내보내기") { ToolTipText = "현재 입력을 분석하고 분석지를 저장합니다 (Excel·PDF)." };
-    private readonly ToolStripButton batch = new("일괄 분석") { ToolTipText = "폴더 안의 신호교차로 파일(.khcm26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
+    private readonly ToolStripButton batch = new("일괄 분석") { ToolTipText = "폴더 안의 신호교차로 파일(.khca26, .khcm26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
     private readonly SignalPlanSketch sketch, phaseSketch;
     private string? path;
     private bool loading, dirty;
@@ -181,7 +181,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
                     messages.Add("미배정 초기대기는 접근로 합계로 기록했습니다.");
                 if (input.SurveyWindow is not null)
-                    messages.Add("조사 시작·종료를 기록했습니다. 분석시간대는 .khcm26에 별도로 저장할 수 있습니다.");
+                    messages.Add("조사 시작·종료를 기록했습니다. 분석시간대는 .khca26에 별도로 저장할 수 있습니다.");
                 if (input.Approaches.Any(approach => approach.BranchDemand is not null))
                     messages.Add("분기 교통량을 기종점에 저장했습니다. 베타는 기종점 반영 후 분기 교통량을 사용하며 자체판과 차로 배분이 다를 수 있습니다.");
                 else if (input.FiveLegGeometry?.HasRecordedDemand(input.Approaches) == true)

@@ -50,7 +50,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
@@ -181,7 +181,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private void ImportSegment()
     {
         if (segments.Count >= 150) return;
-        using var dialog = new OpenFileDialog { Filter = "개별 고속도로 분석|*.khcm26;*.khcs" };
+        using var dialog = new OpenFileDialog { Filter = "개별 고속도로 분석|*.khca26;*.khcm26;*.khcs" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
@@ -395,11 +395,14 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var destination = path;
         if (destination is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { CorridorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
+        return Guard(() => { CorridorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus(migration + "저장 완료"); });
     }
 
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch

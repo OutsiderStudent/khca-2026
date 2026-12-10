@@ -339,14 +339,17 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var file = path;
         if (file is null || !HighwayFiles.IsProjectPath(file))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             file = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, file, out var migration) is not { } target) return;
+        file = target;
         TransitFiles.Write(file, ReadInput());
         path = file;
         RecentFiles.Add(file);
-        status.Text = "대중교통 프로젝트 저장 완료";
+        status.Text = migration + "대중교통 프로젝트 저장 완료";
         edits.Reset();
     }
 

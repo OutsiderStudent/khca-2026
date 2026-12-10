@@ -282,14 +282,17 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var destination = path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
+        destination = target;
         ArterialFiles.Write(destination, ReadInput());
         path = destination;
         RecentFiles.Add(destination);
-        status.Text = "간선도로 프로젝트 저장 완료";
+        status.Text = migration + "간선도로 프로젝트 저장 완료";
         edits.Reset();
     }
 

@@ -7,7 +7,7 @@ internal sealed partial class RoundaboutWindow
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "분석할 회전교차로 파일(.khcm26, .khcs)이 있는 폴더",
+            Description = "분석할 회전교차로 파일(.khca26, .khcm26, .khcs)이 있는 폴더",
             UseDescriptionForTitle = true,
         };
         if (path is { } current && Path.GetDirectoryName(current) is { } directory) dialog.InitialDirectory = directory;
@@ -16,7 +16,7 @@ internal sealed partial class RoundaboutWindow
         var files = RoundaboutBatch.Files(dialog.SelectedPath);
         if (files.Count == 0)
         {
-            AppMessage.Show(this, "이 폴더에 회전교차로 파일(.khcm26, .khcs)이 없습니다.", "일괄 분석",
+            AppMessage.Show(this, "이 폴더에 회전교차로 파일(.khca26, .khcm26, .khcs)이 없습니다.", "일괄 분석",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }

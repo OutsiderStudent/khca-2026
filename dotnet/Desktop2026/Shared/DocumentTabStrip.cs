@@ -76,8 +76,10 @@ internal sealed class DocumentTabStrip : Control
         var left = DesktopTheme.Px(this, 8);
         var plusWidth = DesktopTheme.Px(this, 30);
         var available = Math.Max(0, Width - left - plusWidth - DesktopTheme.Px(this, 12));
-        var widths = tabs.Select(tab => Math.Min(DesktopTheme.Px(this, 230),
-            TextRenderer.MeasureText(Label(tab), Font).Width + DesktopTheme.Px(this, 46))).ToArray();
+        var widths = tabs.Select(tab => Math.Clamp(
+            TextRenderer.MeasureText(Label(tab), Font, Size.Empty, TabTextFlags).Width +
+                DesktopTheme.Px(this, tab.Tool is null ? 36 : 54),
+            DesktopTheme.Px(this, 116), DesktopTheme.Px(this, 240))).ToArray();
         var total = widths.Sum() + gap * Math.Max(0, widths.Length - 1);
         var top = DesktopTheme.Px(this, 1);
         var height = Height - top - DesktopTheme.Px(this, 4);
@@ -111,18 +113,54 @@ internal sealed class DocumentTabStrip : Control
 
     private static string Label(Tab tab) => tab.Dirty ? tab.Title + " *" : tab.Title;
 
+    private const TextFormatFlags TabTextFlags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left |
+        TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+
     private string ShortLabel(Tab tab, int width)
     {
         var label = Label(tab);
-        if (TextRenderer.MeasureText(label, Font).Width <= width) return label;
+        bool Fits(string text) => TextRenderer.MeasureText(text, Font, Size.Empty, TabTextFlags).Width <= width;
+        if (Fits(label)) return label;
+        var nearest = tabs.Where(other => other != tab)
+            .Select(other => (Prefix: SharedStart(tab.Title, other.Title), Suffix: SharedEnd(tab.Title, other.Title)))
+            .Where(other => other.Prefix > 0)
+            .OrderByDescending(other => other.Prefix + other.Suffix)
+            .FirstOrDefault();
+        if (nearest.Prefix > 0)
+        {
+            var end = Math.Max(nearest.Prefix, tab.Title.Length - nearest.Suffix);
+            var keep = Math.Min(tab.Title.Length, Math.Max(end, nearest.Prefix + 8));
+            var start = nearest.Prefix;
+            while (keep > start)
+            {
+                var candidate = "…" + label[start..keep] + (keep < tab.Title.Length ? "…" : "") + (tab.Dirty ? " *" : "");
+                if (Fits(candidate)) return candidate;
+                if (keep <= end) break;
+                keep--;
+            }
+        }
         var parts = System.Globalization.StringInfo.ParseCombiningCharacters(label);
         for (var count = parts.Length - 1; count > 0; count--)
         {
             var head = count / 3;
             var candidate = label[..parts[head]] + "…" + label[parts[parts.Length - (count - head)]..];
-            if (TextRenderer.MeasureText(candidate, Font).Width <= width) return candidate;
+            if (Fits(candidate)) return candidate;
         }
         return "…";
+    }
+
+    private static int SharedStart(string first, string second)
+    {
+        var count = 0;
+        while (count < Math.Min(first.Length, second.Length) && first[count] == second[count]) count++;
+        return count;
+    }
+
+    private static int SharedEnd(string first, string second)
+    {
+        var count = 0;
+        while (count < Math.Min(first.Length, second.Length) && first[^(count + 1)] == second[^(count + 1)]) count++;
+        return count;
     }
 
     private void BrowseTabs()
@@ -183,7 +221,7 @@ internal sealed class DocumentTabStrip : Control
                     rect.Top + (rect.Height - size) / 2f, size, size), ink);
             }
             TextRenderer.DrawText(g, ShortLabel(tab, text.Width), Font, text, ink,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                TabTextFlags | TextFormatFlags.EndEllipsis);
             var close = closes[i];
             if (i == hoverClose)
                 DesktopTheme.Round(g, close, DesktopTheme.Px(this, 4), DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight,

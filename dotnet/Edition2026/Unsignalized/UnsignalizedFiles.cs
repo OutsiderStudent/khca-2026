@@ -16,7 +16,7 @@ public static class UnsignalizedFiles
             ? "베타에서 재저장하면 소수 속도 입력이 빈칸으로 바뀝니다." : null;
     }
 
-    public const string Extension = ".khcm26";
+    public const string Extension = HighwayFiles.ProjectExtension;
 
     private sealed record Project(int StandardEdition, int Version, string Facility, UnsignalizedInput Input);
 
@@ -29,7 +29,7 @@ public static class UnsignalizedFiles
     public static UnsignalizedInput Read(string path)
     {
         UnsignalizedInput input;
-        if (string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase))
+        if (HighwayFiles.IsProjectPath(path))
         {
             using var stream = File.OpenRead(path);
             var project = JsonSerializer.Deserialize<Project>(stream, Options);
@@ -52,7 +52,7 @@ public static class UnsignalizedFiles
 
     public static void Write(string path, UnsignalizedInput input)
     {
-        if (!string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase))
+        if (!HighwayFiles.IsProjectPath(path))
             throw new InvalidDataException("2026 프로젝트는 .khcm26 확장자로 저장하세요.");
         input.Validate();
         var destination = Path.GetFullPath(path);
