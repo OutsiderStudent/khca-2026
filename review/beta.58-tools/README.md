@@ -9,3 +9,4 @@ Windows Server 2025, 96 DPI에서 KHCA 내장 예제를 넓은 창 1600×900과 
 - [② 승인한 틀의 화면 구성](02-approved/README.md)
 - [② #126 보완 전후 비교](02-refined/README.md)
 - [② 입력 카드 마무리 비교](02-final/README.md)
+- [③ 결과·계산 과정·오류·분석지](03/README.md)

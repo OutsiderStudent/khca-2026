@@ -1,0 +1,353 @@
+suite	image	status	changed_bounds
+ui-snapshots	all/01-SignalWindow-1024-input.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/02-SignalWindow-1024-dropdown.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/03-SignalWindow-1024-result.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/04-UnsignalizedWindow-1024-input.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/05-UnsignalizedWindow-1024-dropdown.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/06-UnsignalizedWindow-1024-result.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/07-RoundaboutWindow-1024-input.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/08-RoundaboutWindow-1024-dropdown.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/09-RoundaboutWindow-1024-result.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/43-SignalWindow-1024-input.png	different	(51, 26, 1024, 680)
+ui-snapshots	all/44-SignalWindow-1024-result.png	different	(51, 26, 1024, 680)
+ui-snapshots	all/45-UnsignalizedWindow-1024-input.png	different	(51, 26, 1024, 680)
+ui-snapshots	all/46-UnsignalizedWindow-1024-result.png	different	(51, 26, 1024, 680)
+ui-snapshots	all/47-RoundaboutWindow-1024-input.png	different	(51, 26, 1024, 680)
+ui-snapshots	all/48-RoundaboutWindow-1024-result.png	different	(51, 26, 1024, 680)
+ui-snapshots	all/handbook-menu-SignalWindow.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/handbook-menu-UnsignalizedWindow.png	different	(946, 26, 1024, 740)
+ui-snapshots	all/sidebar-RoundaboutWindow.png	same	—
+ui-snapshots	all/sidebar-SignalWindow.png	same	—
+ui-snapshots	all/sidebar-UnsignalizedWindow.png	same	—
+signal-drawings	plan-01-4지-부가차로없음-360.png	same	—
+signal-drawings	plan-01-4지-부가차로없음-640.png	same	—
+signal-drawings	plan-02-4지-도류화-감가속-360.png	same	—
+signal-drawings	plan-02-4지-도류화-감가속-640.png	same	—
+signal-drawings	plan-03-4지-도류화꺼짐-감가속-360.png	same	—
+signal-drawings	plan-03-4지-도류화꺼짐-감가속-640.png	same	—
+signal-drawings	plan-04-4지-감속차로만-360.png	same	—
+signal-drawings	plan-04-4지-감속차로만-640.png	same	—
+signal-drawings	plan-05-4지-가속차로만-360.png	same	—
+signal-drawings	plan-05-4지-가속차로만-640.png	same	—
+signal-drawings	plan-06-4지-도류화-감속만-360.png	same	—
+signal-drawings	plan-06-4지-도류화-감속만-640.png	same	—
+signal-drawings	plan-07-4지-도류화-가속만-360.png	same	—
+signal-drawings	plan-07-4지-도류화-가속만-640.png	same	—
+signal-drawings	plan-08-3지-도류화-360.png	same	—
+signal-drawings	plan-08-3지-도류화-640.png	same	—
+signal-drawings	plan-09-3지-도류화꺼짐-360.png	same	—
+signal-drawings	plan-09-3지-도류화꺼짐-640.png	same	—
+signal-drawings	plan-10-6차로이상-360.png	same	—
+signal-drawings	plan-10-6차로이상-640.png	same	—
+signal-drawings	plan-11-5지-360.png	same	—
+signal-drawings	plan-11-5지-640.png	same	—
+signal-drawings	plan-12-6지-360.png	same	—
+signal-drawings	plan-12-6지-640.png	same	—
+signal-drawings	plan-13-현시미리보기-360.png	same	—
+signal-drawings	plan-13-현시미리보기-640.png	same	—
+signal-drawings	plan-channelized-right-guide-360.png	same	—
+signal-drawings	plan-channelized-right-guide-640.png	same	—
+signal-drawings	plan-channelized-right-traffic-360.png	same	—
+signal-drawings	plan-channelized-right-traffic-640.png	same	—
+signal-drawings	plan-r1-4지-1차로-380.png	same	—
+signal-drawings	plan-r1-4지-1차로-640.png	same	—
+signal-drawings	plan-r2-3지-소형-380.png	same	—
+signal-drawings	plan-r2-3지-소형-640.png	same	—
+signal-drawings	plan-r3-4지-2차로-우회로-380.png	same	—
+signal-drawings	plan-r3-4지-2차로-우회로-640.png	same	—
+signal-drawings	plan-r4-5지-분리섬없음-진입전용-380.png	same	—
+signal-drawings	plan-r4-5지-분리섬없음-진입전용-640.png	same	—
+signal-drawings	plan-r5-6지-2차로-380.png	same	—
+signal-drawings	plan-r5-6지-2차로-640.png	same	—
+signal-drawings	plan-u1-4지-정지-공용-380.png	same	—
+signal-drawings	plan-u1-4지-정지-공용-640.png	same	—
+signal-drawings	plan-u2-4지-정지-2차로-전용-380.png	same	—
+signal-drawings	plan-u2-4지-정지-2차로-전용-640.png	same	—
+signal-drawings	plan-u3-3지-남측없음-380.png	same	—
+signal-drawings	plan-u3-3지-남측없음-640.png	same	—
+signal-drawings	plan-u4-4지-무통제-380.png	same	—
+signal-drawings	plan-u4-4지-무통제-640.png	same	—
+signal-phases	geometry-card/1024x720-auxiliary-85m.png	same	—
+signal-phases	geometry-card/1024x720-both.png	same	—
+signal-phases	geometry-card/1024x720-channelized.png	same	—
+signal-phases	geometry-card/1024x720-off.png	same	—
+signal-phases	geometry-card/1280x800-auxiliary-85m.png	same	—
+signal-phases	geometry-card/1280x800-both.png	same	—
+signal-phases	geometry-card/1280x800-channelized.png	same	—
+signal-phases	geometry-card/1280x800-off.png	same	—
+signal-phases	lane-guides-5-narrow.png	same	—
+signal-phases	lane-guides-5-wide.png	same	—
+signal-phases	lane-guides-6-narrow.png	same	—
+signal-phases	lane-guides-6-wide.png	same	—
+signal-phases	phase-0-basic-1280.png	same	—
+signal-phases	phase-0-basic-guide-1280.png	same	—
+signal-phases	phase-0-basic-guide-980.png	same	—
+signal-phases	phase-0-calculation-steps.png	same	—
+signal-phases	phase-0-crosswalk-1280.png	same	—
+signal-phases	phase-0-diagonal-seb-1280.png	same	—
+signal-phases	phase-0-lanes-tab-1280.png	same	—
+signal-phases	phase-0-lanes-tab-980.png	same	—
+signal-phases	phase-0-marking-picker.png	same	—
+signal-phases	phase-0-new-basic-1280.png	same	—
+signal-phases	phase-0-new-blank-1280.png	same	—
+signal-phases	phase-0-new-blank-diagonal-1280.png	same	—
+signal-phases	phase-0-new-four-leg-result-1280.png	same	—
+signal-phases	phase-0-plan-four-leg-1280.png	same	—
+signal-phases	phase-0-plan-lanes-1280.png	same	—
+signal-phases	phase-0-six-leg-1280.png	same	—
+signal-phases	phase-0-six-leg-crosswalk-1280.png	same	—
+signal-phases	phase-0-traffic-1280.png	same	—
+signal-phases	phase-1-example-1280.png	same	—
+signal-phases	phase-2-nine-phases-1280.png	same	—
+signal-phases	phase-3-movement-1280.png	same	—
+signal-phases	phase-4-reopened-1280.png	same	—
+signal-phases	phase-5-reopened-820.png	same	—
+signal-phases	phase-6-five-leg-1280.png	same	—
+signal-phases	phase-6-five-leg-lanes-1280.png	same	—
+signal-phases	phase-6-five-leg-traffic-1280.png	same	—
+signal-phases	phase-cycle-left-empty.png	same	—
+signal-phases	phase-opposing-left-curves.png	same	—
+signal-phases	phase-pedestrian-edge-3.png	same	—
+signal-phases	phase-pedestrian-edge-4.png	same	—
+signal-phases	phase-pedestrian-edge-5.png	same	—
+signal-phases	phase-pedestrian-edge-6.png	same	—
+signal-phases	phase-pedestrian-select-phases.png	same	—
+signal-phases	phase-pedestrian-styled-1024.png	same	—
+signal-phases	phase-pedestrian-styled-800.png	same	—
+signal-phases	phase-pedestrian-whole-green-settings.png	same	—
+signal-phases	protected-5-movements.png	same	—
+signal-phases	protected-5-phase-1280.png	same	—
+signal-phases	protected-5-phase-980.png	same	—
+signal-phases	protected-5-plan.png	same	—
+signal-phases	protected-6-movements.png	same	—
+signal-phases	protected-6-phase-1280.png	same	—
+signal-phases	protected-6-phase-980.png	same	—
+signal-phases	protected-6-plan.png	same	—
+signal-phases	save-confirmation-1280.png	same	—
+signal-phases	save-confirmation-800.png	same	—
+signal-phases	sheet-example-1-p1.png	different	(751, 194, 1181, 861)
+signal-phases	sheet-example-1-p2.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-1-p3.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-1-p4.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-1-p5.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-1-p6.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-1-p7.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-1-p8.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-2-p1.png	different	(615, 167, 1181, 861)
+signal-phases	sheet-example-2-p2.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-2-p3.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-2-p4.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-2-p5.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-2-p6.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-2-p7.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-existing-p1.png	different	(615, 167, 1181, 861)
+signal-phases	sheet-example-3-existing-p2.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-existing-p3.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-existing-p4.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-existing-p5.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-existing-p6.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-existing-p7.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-improved-p1.png	different	(588, 161, 1181, 861)
+signal-phases	sheet-example-3-improved-p2.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-improved-p3.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-improved-p4.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-improved-p5.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-improved-p6.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-example-3-improved-p7.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-five-leg-baseline-p1.png	different	(474, 139, 1181, 861)
+signal-phases	sheet-five-leg-baseline-p2.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-five-leg-baseline-p3.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-five-leg-baseline-p4.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-five-leg-baseline-p5.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-five-leg-p1.png	different	(492, 142, 1181, 861)
+signal-phases	sheet-five-leg-p2.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-five-leg-p3.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-five-leg-p4.png	different	(1169, 852, 1181, 861)
+signal-phases	sheet-five-leg-p5.png	different	(1169, 852, 1181, 861)
+signal-phases	signal-blank-phase-times.png	same	—
+signal-phases	signal-optimization-comparison.png	same	—
+signal-phases	signal-optimization-menu.png	same	—
+signal-phases	signal-result-prompt-centered.png	same	—
+signal-phases	traffic-guide-5-980.png	same	—
+signal-phases	traffic-guide-6-980.png	same	—
+signal-phases	update-offer-closed.png	same	—
+signal-phases	update-offer-notes.png	same	—
+signal-phases	workspace-basic-input-alignment.png	same	—
+signal-phases	workspace-example3-existing-sb.png	same	—
+signal-phases	workspace-example3-improved-nb-1280.png	same	—
+signal-phases	workspace-example3-improved-nb-800.png	same	—
+signal-phases	workspace-lane-input-card-narrow.png	same	—
+signal-phases	workspace-lane-input-card.png	same	—
+signal-phases	workspace-navigation-1280.png	same	—
+signal-phases	workspace-navigation-800.png	different	(1017, 17, 1024, 679)
+signal-phases	workspace-opposing-lanes-auto.png	same	—
+signal-phases	workspace-phase-input-1024.png	same	—
+signal-phases	workspace-phase-input-800.png	same	—
+signal-phases	workspace-phase-origin-destination.png	same	—
+signal-phases	workspace-recent-1280.png	same	—
+signal-phases	workspace-recent-800.png	different	(60, 17, 1024, 679)
+signal-phases	workspace-result-export-280.png	same	—
+signal-phases	workspace-result-export-340.png	same	—
+signal-phases	workspace-result-grade-c.png	same	—
+signal-phases	workspace-start-centered-empty.png	same	—
+signal-phases	workspace-start-tool-picker-800.png	same	—
+signal-phases	workspace-start-tool-picker.png	same	—
+unsignalized-screen	unsignalized-example-1-1024.png	same	—
+unsignalized-screen	unsignalized-example-2-1024.png	same	—
+unsignalized-screen	unsignalized-example-3-1024.png	same	—
+unsignalized-screen	unsignalized-input-TwoWayStop-East.png	same	—
+unsignalized-screen	unsignalized-input-TwoWayStop-North.png	same	—
+unsignalized-screen	unsignalized-input-TwoWayStop-South.png	same	—
+unsignalized-screen	unsignalized-input-TwoWayStop-West.png	same	—
+unsignalized-screen	unsignalized-input-TwoWayStop-four.png	same	—
+unsignalized-screen	unsignalized-input-Uncontrolled-East.png	same	—
+unsignalized-screen	unsignalized-input-Uncontrolled-North.png	same	—
+unsignalized-screen	unsignalized-input-Uncontrolled-South.png	same	—
+unsignalized-screen	unsignalized-input-Uncontrolled-West.png	same	—
+unsignalized-screen	unsignalized-input-Uncontrolled-four.png	same	—
+unsignalized-screen	unsignalized-lane-markings-2x4-783.png	same	—
+unsignalized-screen	unsignalized-lane-markings-2x4-803.png	same	—
+unsignalized-screen	unsignalized-plan-editing-1024.png	same	—
+unsignalized-screen	unsignalized-plan-editing-1200.png	same	—
+roundabout-screen	windows-desktop/1024x680/example-2/20-bypass-lane-confirmation-minimum.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/SignalWindow/input-after-shared-move.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/SignalWindow/result-comparison.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/UnsignalizedWindow/input-after-shared-move.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/UnsignalizedWindow/result-comparison.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/01-intersection.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/02-road.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/03-traffic.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/04-lanes.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/04b-lane-destination.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/05-bypass-off.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/05b-bypass-off-result.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/05c-bypass-off-notes.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/06-bypass-yield.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/07-bypass-free.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/08-result-top.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/09-result-middle.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/10-result-bottom.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/11-result-stale.png	different	(724, 140, 1024, 679)
+roundabout-screen	windows-desktop/1024x720/example-1/12-calc-pedestrian.png	different	(1017, 140, 1024, 209)
+roundabout-screen	windows-desktop/1024x720/example-1/13-calc-delay.png	different	(1017, 140, 1024, 209)
+roundabout-screen	windows-desktop/1024x720/example-1/14-five-leg.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/15-six-leg.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/16-three-leg.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-1/17-plan-menu.png	different	(1006, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/01-intersection.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/02-road.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/03-traffic.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/04-lanes.png	different	(1006, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/04b-lane-destination.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/05-bypass-off.png	different	(859, 140, 1024, 679)
+roundabout-screen	windows-desktop/1024x720/example-2/05b-bypass-off-result.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/05c-bypass-off-notes.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/06-bypass-yield.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/07-bypass-free.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/08-result-top.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/09-result-middle.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/10-result-bottom.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/11-result-stale.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/12-calc-pedestrian.png	different	(1017, 140, 1024, 209)
+roundabout-screen	windows-desktop/1024x720/example-2/13-calc-delay.png	different	(1017, 140, 1024, 209)
+roundabout-screen	windows-desktop/1024x720/example-2/14-five-leg.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/15-six-leg.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/16-three-leg.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/17-plan-menu.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/20-bypass-lane-confirmation.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/21-unassigned-lane-warning.png	different	(859, 140, 1024, 679)
+roundabout-screen	windows-desktop/1024x720/example-2/22-unassigned-result-notice.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/30-marking-uturn-selected.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/example-2/31-marking-custom.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/01-intersection.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/02-road.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/03-traffic.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/04-lanes.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/04b-lane-destination.png	different	(1006, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/04c-lane-detail.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/05-bypass-off.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/05b-bypass-off-result.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/05c-bypass-off-notes.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/06-bypass-yield.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/07-bypass-free.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/08-result-top.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/09-result-middle.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/10-result-bottom.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/11-result-stale.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/12-calc-pedestrian.png	different	(1017, 140, 1024, 209)
+roundabout-screen	windows-desktop/1024x720/six-leg/13-calc-delay.png	different	(1017, 140, 1024, 209)
+roundabout-screen	windows-desktop/1024x720/six-leg/17-plan-menu.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/six-leg/18-all-approaches.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/verified-entry/01-tool-list.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/verified-entry/02-open-recent.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1024x720/verified-entry/03-open-khcs.png	different	(1017, 140, 1024, 646)
+roundabout-screen	windows-desktop/1280x800/SignalWindow/input-after-shared-move.png	same	—
+roundabout-screen	windows-desktop/1280x800/SignalWindow/result-comparison.png	same	—
+roundabout-screen	windows-desktop/1280x800/UnsignalizedWindow/input-after-shared-move.png	same	—
+roundabout-screen	windows-desktop/1280x800/UnsignalizedWindow/result-comparison.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/01-intersection.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/02-road.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/03-traffic.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/04-lanes.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/04b-lane-destination.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/05-bypass-off.png	different	(1184, 735, 1253, 759)
+roundabout-screen	windows-desktop/1280x800/example-1/05b-bypass-off-result.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/05c-bypass-off-notes.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/06-bypass-yield.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/07-bypass-free.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/08-result-top.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/09-result-middle.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/10-result-bottom.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/11-result-stale.png	different	(1184, 735, 1253, 759)
+roundabout-screen	windows-desktop/1280x800/example-1/12-calc-pedestrian.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/13-calc-delay.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/14-five-leg.png	different	(1184, 735, 1253, 759)
+roundabout-screen	windows-desktop/1280x800/example-1/15-six-leg.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/16-three-leg.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-1/17-plan-menu.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/01-intersection.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/02-road.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/03-traffic.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/04-lanes.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/04b-lane-destination.png	different	(1262, 432, 1267, 692)
+roundabout-screen	windows-desktop/1280x800/example-2/05-bypass-off.png	different	(1179, 741, 1188, 751)
+roundabout-screen	windows-desktop/1280x800/example-2/05b-bypass-off-result.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/05c-bypass-off-notes.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/06-bypass-yield.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/07-bypass-free.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/08-result-top.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/09-result-middle.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/10-result-bottom.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/11-result-stale.png	different	(1179, 741, 1188, 751)
+roundabout-screen	windows-desktop/1280x800/example-2/12-calc-pedestrian.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/13-calc-delay.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/14-five-leg.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/15-six-leg.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/16-three-leg.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/17-plan-menu.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/20-bypass-lane-confirmation.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/21-unassigned-lane-warning.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/22-unassigned-result-notice.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/30-marking-uturn-selected.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/31-marking-custom.png	same	—
+roundabout-screen	windows-desktop/1280x800/example-2/32-right-marking-lane-and-plan.png	different	(1179, 741, 1188, 751)
+roundabout-screen	windows-desktop/1280x800/example-2/33-right-marking-picker.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/01-intersection.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/02-road.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/03-traffic.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/04-lanes.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/04b-lane-destination.png	different	(1262, 439, 1267, 693)
+roundabout-screen	windows-desktop/1280x800/six-leg/04c-lane-detail.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/05-bypass-off.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/05b-bypass-off-result.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/05c-bypass-off-notes.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/06-bypass-yield.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/07-bypass-free.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/08-result-top.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/09-result-middle.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/10-result-bottom.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/11-result-stale.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/12-calc-pedestrian.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/13-calc-delay.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/17-plan-menu.png	same	—
+roundabout-screen	windows-desktop/1280x800/six-leg/18-all-approaches.png	different	(1262, 414, 1267, 727)
