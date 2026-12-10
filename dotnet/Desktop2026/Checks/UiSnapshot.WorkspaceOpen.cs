@@ -79,21 +79,31 @@ internal static partial class UiSnapshot
 
         workspace.Size = new Size(1024, 720);
         await Task.Delay(160);
-        Require(workspace.SnapshotCompactNavigation, "Icon mode at 1024×720");
-        Save(workspace, folder, "workspace-badge-icon-1024x720", log);
+        var toolList = DesktopTheme.Descendants(workspace).OfType<TreeView>().Single(tree => tree.Nodes.Count == 4);
+        var groups = toolList.Nodes.Cast<TreeNode>().ToArray();
+        var toolRows = groups.SelectMany(group => group.Nodes.Cast<TreeNode>()).ToArray();
+        Require(toolRows.Length == 14 && groups.All(group => group.IsExpanded) && !toolList.ShowPlusMinus,
+            "All 14 named tools stay expanded in the narrow workspace");
+        foreach (var group in groups) group.Collapse();
+        Require(groups.All(group => group.IsExpanded), "Tool headings cannot collapse their tools");
+        var width = toolList.Width;
+        var last = toolRows[^1];
+        last.EnsureVisible();
+        Require(last.IsVisible, "The last tool can be reached when the list scrolls");
+        toolRows[0].EnsureVisible();
+        Save(workspace, folder, "workspace-tool-list-1024x720", log);
         workspace.SetSnapshotBadgeMotion(false);
         Require(!workspace.SnapshotBadgeAnimation, "Reduced motion stops bounce timer");
         Save(workspace, folder, "workspace-badge-reduced-1024x720", log);
 
-        var boundary = 760;
-        workspace.Size = new Size(1280, boundary - 40);
+        workspace.Height -= 1;
         await Task.Delay(125);
-        Require(workspace.SnapshotCompactNavigation, "Compact navigation when full rows do not fit");
-        Save(workspace, folder, $"workspace-icon-below-1280x{boundary - 40}", log);
-        workspace.Size = new Size(1280, boundary + 40);
+        Require(toolList.Width == width && groups.All(group => group.IsExpanded),
+            "Changing window height does not collapse the list or hide tool names");
+        workspace.Size = new Size(1280, 800);
         await Task.Delay(125);
-        Require(!workspace.SnapshotCompactNavigation, "Expanded navigation when all rows fit");
-        Save(workspace, folder, $"workspace-icon-above-1280x{boundary + 40}", log);
+        Require(groups.All(group => group.IsExpanded), "The full list stays open in a wide window");
+        Save(workspace, folder, "workspace-tool-list-1280x800", log);
 
         await Launch(second);
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 10) &&
