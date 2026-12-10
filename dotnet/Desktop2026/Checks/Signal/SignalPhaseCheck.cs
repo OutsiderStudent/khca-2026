@@ -64,7 +64,7 @@ internal static class SignalPhaseCheck
                 details.PerformClick();
                 Pump();
                 Check(message.MaximumSize.Width > originalWidth &&
-                    Descendants(update).OfType<TextBox>().Any(box => box.AccessibleName == "업데이트 내용" && box.Visible),
+                    Descendants(update).OfType<Label>().Any(label => label.AccessibleName == "업데이트 내용" && label.Visible && !label.TabStop),
                     "업데이트 내용을 펼치면 안내 폭이 창 너비에 맞게 늘어남");
                 SaveVisibleForm(update, folder, "update-offer-notes");
             }

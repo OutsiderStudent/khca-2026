@@ -682,7 +682,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         // At narrow widths the full results stay in the central, scrollable tab.
         summaryHost.Width = DesktopTheme.Px(this, DesktopTheme.SummaryWidth);
         summaryHost.Visible = (state is not null || currentTool is not null) &&
-            ClientSize.Width >= DesktopTheme.Px(this, DesktopTheme.SummaryWidth + 715 + 230 +
+            ClientSize.Width >= DesktopTheme.Px(this, DesktopTheme.SummaryWidth + 715 + 200 +
                 (summaryHost.Visible ? 0 : 16));
         SizeAnalysis();
         analysisMenu.Enabled = view?.Toolbar is not null;
