@@ -54,7 +54,7 @@ internal static class LaneMeasure
                         string? file = null;
                         if (sample is not null)
                         {
-                            file = Path.Combine(output, $"{activeSize}-{name}.khcm26");
+                            file = Path.Combine(output, $"{activeSize}-{name}.khca26");
                             RoundaboutFiles.Write(file, sample with { SurveyDate = new DateOnly(2026, 12, 5), SurveyTime = new TimeOnly(9, 15) });
                         }
                         if (file is null && workspace.ActiveAnalysis is RoundaboutWindow)

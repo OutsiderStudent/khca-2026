@@ -9,7 +9,7 @@ internal static partial class RoundaboutScreenCheck
         const string unverified = "(검증 전)";
         var example = RoundaboutExamples.Load(1);
         var recent = Path.Combine(folder, "verified-recent.khcm26");
-        var native = Path.Combine(folder, "verified-native.khcm26");
+        var native = Path.Combine(folder, "verified-native.khca26");
         var official = Path.Combine(folder, "verified-official.khcs");
         RoundaboutFiles.Write(recent, example);
         RoundaboutFiles.Write(native, example);
@@ -51,7 +51,7 @@ internal static partial class RoundaboutScreenCheck
             examples.DropDownItems[0].PerformClick();
             CheckRoundabout("편람 예제");
             windows.Start(native);
-            CheckRoundabout(".khcm26 열기");
+            CheckRoundabout(".khca26 열기");
             windows.Start(official);
             CheckRoundabout(".khcs 열기");
             CaptureDesktop(workspace, folder, size, "verified-entry", "03-open-khcs", capture);

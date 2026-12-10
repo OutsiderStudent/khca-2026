@@ -190,7 +190,7 @@ internal static partial class SignalWorkflowCheck
 
         string WriteFixture(string key, SignalInput input)
         {
-            var path = Path.Combine(output, key + ".khcm26");
+            var path = Path.Combine(output, key + ".khca26");
             SignalFiles.Write(path, input with { Name = key });
             return path;
         }

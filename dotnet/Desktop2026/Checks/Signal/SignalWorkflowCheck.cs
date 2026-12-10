@@ -92,7 +92,7 @@ internal static partial class SignalWorkflowCheck
             phases = Field<DataGridView>(signal, "phases");
             Require(phases.Rows.Cast<DataGridViewRow>().Select(row => Convert.ToString(row.Cells[2].Value)).SequenceEqual(["0", "1", "2", "3"]),
                 "5→4지 기존 황색 복원");
-            var native = Path.Combine(folder, "synthetic-yellow-zero.khcm26");
+            var native = Path.Combine(folder, "synthetic-yellow-zero.khca26");
             var official = Path.Combine(folder, "synthetic-yellow-zero.khcs");
             var yellowBox = DesktopTheme.Descendants(Field<PhaseCardStrip>(signal, "phaseCards")).OfType<TextBox>()
                 .Single(box => box.AccessibleName == "2현시 황색 (초)");
@@ -164,7 +164,7 @@ internal static partial class SignalWorkflowCheck
             Require(warning.Contains("4현시 황색이 0초", StringComparison.Ordinal) && warning.Contains("2초 겹칩니다", StringComparison.Ordinal) &&
                 DesktopTheme.Descendants(stagePage).OfType<Label>().Any(label => label.Visible && label.AccessibleName == "보행녹색 겹침 안내"),
                 "합성 A 보행 지정 후 현시 카드에서 주기 경계 2초 겹침 안내");
-            SignalFiles.Write(Path.Combine(folder, "synthetic-pedestrian-A.khcm26"), (SignalInput)Call(signal, "ReadInput")!);
+            SignalFiles.Write(Path.Combine(folder, "synthetic-pedestrian-A.khca26"), (SignalInput)Call(signal, "ReadInput")!);
             Capture(frame.Bounds, Path.Combine(gallery, "01-inline-warning.png"));
 
             string? dialogText = null;
@@ -202,7 +202,7 @@ internal static partial class SignalWorkflowCheck
             Call(signal, "LoadInput", b, null);
             Require((string)Call(signal, "PhasePedestrianWarning", false)! == "" && Call(signal, "TryRun") is true,
                 "합성 B 황색 3초·주기 148초 기본 분석 정상");
-            SignalFiles.Write(Path.Combine(folder, "synthetic-pedestrian-B.khcm26"), (SignalInput)Call(signal, "ReadInput")!);
+            SignalFiles.Write(Path.Combine(folder, "synthetic-pedestrian-B.khca26"), (SignalInput)Call(signal, "ReadInput")!);
             signal.Close();
         }
 
@@ -210,9 +210,9 @@ internal static partial class SignalWorkflowCheck
         {
             var gallery = Subfolder(folder, "result-panel-flicker");
             var csv = new List<string> { "tool,frame,elapsed_ms,visible_cards,changed_sidebar_pixels" };
-            var fileSignal = Path.Combine(folder, "sidebar-signal.khcm26");
-            var fileUnsignalized = Path.Combine(folder, "sidebar-unsignalized.khcm26");
-            var fileRoundabout = Path.Combine(folder, "sidebar-roundabout.khcm26");
+            var fileSignal = Path.Combine(folder, "sidebar-signal.khca26");
+            var fileUnsignalized = Path.Combine(folder, "sidebar-unsignalized.khca26");
+            var fileRoundabout = Path.Combine(folder, "sidebar-roundabout.khca26");
             SignalFiles.Write(fileSignal, SignalExamples.ManualIntersection());
             UnsignalizedFiles.Write(fileUnsignalized, UnsignalizedExamples.Load(1));
             RoundaboutFiles.Write(fileRoundabout, RoundaboutExamples.Load(1));
@@ -267,7 +267,7 @@ internal static partial class SignalWorkflowCheck
                 Call(document, "Run");
                 sidebar.RefreshList();
                 Require(Cards()[0].AccessibleName?.Contains("서비스수준 없음", StringComparison.Ordinal) == false, $"{key} · 분석 후 등급 표시");
-                frame.SetBatchResults(document, [(Path.Combine(folder, $"{key}-batch.khcm26"), "합성 일괄", "A", [])]);
+                frame.SetBatchResults(document, [(Path.Combine(folder, $"{key}-batch.khca26"), "합성 일괄", "A", [])]);
                 Require(Cards().Length == 2 && Cards()[1].AccessibleName!.StartsWith("합성 일괄", StringComparison.Ordinal),
                     $"{key} · 일괄 분석 묶음 표시");
             }

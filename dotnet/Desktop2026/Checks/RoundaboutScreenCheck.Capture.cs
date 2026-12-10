@@ -65,7 +65,7 @@ internal static partial class RoundaboutScreenCheck
             if (!canCapture) log.WriteLine($"미실행: {size.Width}×{size.Height} 실제 데스크톱 캡처 (작업 영역 부족)");
             foreach (var (name, input) in inputs)
             {
-                var file = Path.Combine(folder, $"{name}-{size.Width}-review.khcm26");
+                var file = Path.Combine(folder, $"{name}-{size.Width}-review.khca26");
                 var day = new DateOnly(2026, 12, 5);
                 var time = new TimeOnly(9, 15);
                 RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });

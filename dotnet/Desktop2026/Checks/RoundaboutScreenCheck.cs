@@ -44,7 +44,7 @@ internal static partial class RoundaboutScreenCheck
             for (var number = 1; number <= 2; number++)
             {
                 var input = RoundaboutExamples.Load(number);
-                var project = Path.Combine(folder, $"example-{number}.khcm26");
+                var project = Path.Combine(folder, $"example-{number}.khca26");
                 RoundaboutFiles.Write(project, input);
                 context.ShowRoundabout(project);
                 var workspace = (WorkspaceWindow)context.MainForm!;
@@ -325,7 +325,7 @@ internal static partial class RoundaboutScreenCheck
             FromName = "시청", ToName = "역", ApproachWidth = 3.725, HasSplitterIsland = false,
         };
         input = input with { Approaches = approaches, CirculatingLanes = 1, PeakHourFactor = .87, HeavyEquivalent = 2.1, Period = .5 };
-        var file = Path.Combine(folder, "exchange-notices.khcm26");
+        var file = Path.Combine(folder, "exchange-notices.khca26");
         RoundaboutFiles.Write(file, input);
         context.ShowRoundabout(file);
         var workspace = (WorkspaceWindow)context.MainForm!;
@@ -422,15 +422,15 @@ internal static partial class RoundaboutScreenCheck
     {
         var mixed = Path.Combine(folder, "roundabout-batch-input");
         Directory.CreateDirectory(mixed);
-        RoundaboutFiles.Write(Path.Combine(mixed, "예제.khcm26"), RoundaboutExamples.Load(1));
+        RoundaboutFiles.Write(Path.Combine(mixed, "예제.khca26"), RoundaboutExamples.Load(1));
         RoundaboutFiles.WriteOfficial(Path.Combine(mixed, "예제.khcs"), RoundaboutExamples.Load(2));
         File.WriteAllText(Path.Combine(mixed, "입력오류.khcs"), "2026KHCS-ROUNDABOUT|v1");
-        UnsignalizedFiles.Write(Path.Combine(mixed, "다른도구.khcm26"), UnsignalizedExamples.Load(1));
+        UnsignalizedFiles.Write(Path.Combine(mixed, "다른도구.khca26"), UnsignalizedExamples.Load(1));
         var invalid = RoundaboutExamples.Load(1) with { PeakHourFactor = 0 };
-        RoundaboutFiles.Write(Path.Combine(mixed, "PHF오류.khcm26"), invalid);
+        RoundaboutFiles.Write(Path.Combine(mixed, "PHF오류.khca26"), invalid);
         var disabled = RoundaboutExamples.Load(1);
         disabled = disabled with { Approaches = disabled.Approaches.Select(road => road with { Bypass = RoundaboutBypass.None }).ToArray() };
-        const string disabledName = "우회로끔.khcm26";
+        const string disabledName = "우회로끔.khca26";
         RoundaboutFiles.Write(Path.Combine(mixed, disabledName), disabled);
         var (items, output) = RoundaboutBatch.Run(mixed, RoundaboutBatch.Files(mixed));
         var failures = items.Where(item => item.Error is not null).ToArray();
@@ -438,7 +438,7 @@ internal static partial class RoundaboutScreenCheck
             items.Where(item => item.Result is not null && Path.GetFileName(item.File) != disabledName)
                 .Select(item => item.Result!.Los).Order().SequenceEqual(["C", "F"]) &&
             Directory.GetFiles(output, "*.xlsx").Length == 4 && Directory.GetFiles(output, "*.pdf").Length == 3 &&
-            File.Exists(Path.Combine(output, "예제.khcm26 분석지.xlsx")) &&
+            File.Exists(Path.Combine(output, "예제.khca26 분석지.xlsx")) &&
             File.Exists(Path.Combine(output, "예제.khcs 분석지.xlsx")),
             "혼합 폴더 두 형식 일괄 분석, 파일명 충돌 방지 및 입력 오류 분리");
         using var workbook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(output, "일괄분석_요약.xlsx"));

@@ -399,7 +399,7 @@ internal static class SignalPhaseCheck
                 editSixCrosswalk.DynamicInvoke(SignalDirection.Southbound);
                 Pump();
                 var withoutCrosswalk = (SignalInput)Call("ReadInput")!;
-                var sixFile = Path.Combine(folder, "six-crosswalk-deleted.khcm26");
+                var sixFile = Path.Combine(folder, "six-crosswalk-deleted.khca26");
                 SignalFiles.Write(sixFile, withoutCrosswalk);
                 Check(sixPlan.Crosswalk?.Invoke(SignalDirection.Southbound) == 0 &&
                     SignalFiles.Read(sixFile).Approaches.Single(a => a.Direction == SignalDirection.Southbound)
@@ -855,9 +855,9 @@ internal static class SignalPhaseCheck
             // 일괄 분석: the handbook examples saved to a folder, analysed in one go (summary and 분석지 per file).
             var batchFolder = Path.Combine(folder, "batch-input");
             Directory.CreateDirectory(batchFolder);
-            SignalFiles.Write(Path.Combine(batchFolder, "예제1.khcm26"), SignalExamples.ManualIntersection());
-            SignalFiles.Write(Path.Combine(batchFolder, "예제2.khcm26"), SignalExamples.ManualCombinedLeft(true));
-            SignalFiles.Write(Path.Combine(batchFolder, "예제3 개선.khcm26"), SignalExamples.ManualExample3(true));
+            SignalFiles.Write(Path.Combine(batchFolder, "예제1.khca26"), SignalExamples.ManualIntersection());
+            SignalFiles.Write(Path.Combine(batchFolder, "예제2.khca26"), SignalExamples.ManualCombinedLeft(true));
+            SignalFiles.Write(Path.Combine(batchFolder, "예제3 개선.khca26"), SignalExamples.ManualExample3(true));
             File.WriteAllText(Path.Combine(batchFolder, "메모.txt"), "분석 파일이 아님");
             var (batchItems, batchOutput) = SignalBatch.Run(batchFolder, Path.Combine(folder, "batch-output"));
             Check(batchItems.Count == 3 && batchItems.All(item => item.Error is null) &&
@@ -932,7 +932,7 @@ internal static class SignalPhaseCheck
             check(edited.FiveLegGeometry!.Phases[0].ExplicitProtected &&
                 edited.Stages[0].Permissions.Count == 2 && edited.Stages[0].Permissions.All(permission => permission.Turns == SignalTurn.Through),
                 $"{count}지 현시 카드와 같은 탭에서 대향 두 접근로의 주 직진을 한 현시에 지정");
-            var scenarioPath = Path.Combine(Path.GetTempPath(), $"khca-protected-{Guid.NewGuid():N}.khcm26");
+            var scenarioPath = Path.Combine(Path.GetTempPath(), $"khca-protected-{Guid.NewGuid():N}.khca26");
             try
             {
                 SignalFiles.Write(scenarioPath, edited);
@@ -1015,7 +1015,7 @@ internal static class SignalPhaseCheck
         {
             var plan = count == 4 ? four : SignalFiveLegGeometry.NewSingleApproachPlan(count);
             var name = $"{count}지 보행 현시";
-            var file = Path.Combine(folder, name + ".khcm26");
+            var file = Path.Combine(folder, name + ".khca26");
             SignalFiles.Write(file, plan with
             {
                 Name = name, AutomaticPedestrianGreen = true,
@@ -1159,7 +1159,7 @@ internal static class SignalPhaseCheck
             CheckPedestrianCardEdge(window, reopenedStrip, sb, count, count == 4 ? 1 : 0, folder, check);
         }
 
-        var fullPhaseFile = Path.Combine(folder, "횡단보도 길이 없이 보행현시 입력.khcm26");
+        var fullPhaseFile = Path.Combine(folder, "횡단보도 길이 없이 보행현시 입력.khca26");
         SignalFiles.Write(fullPhaseFile, four with
         {
             Name = "횡단보도 길이 없이 보행현시 입력",
@@ -1239,7 +1239,7 @@ internal static class SignalPhaseCheck
                 button.Visible && button.AccessibleName?.StartsWith("SB 횡단보도(북측) 보행녹색 1, 3현시 · 현시 지정·녹색 전체", StringComparison.Ordinal) == true) == 2,
             "재열기 후 선택한 두 현시 카드에만 보행 현시 지정 표시");
 
-        var threePath = Path.Combine(folder, "3지 보행 현시.khcm26");
+        var threePath = Path.Combine(folder, "3지 보행 현시.khca26");
         SignalFiles.Write(threePath, four with
         {
             Name = "3지 보행 현시",
@@ -1304,7 +1304,7 @@ internal static class SignalPhaseCheck
 
     private static void CheckOptimizationMenuAndApply(AnalysisWindows windows, string folder, Action<bool, string> check)
     {
-        var file = Path.Combine(folder, "signal-optimize-menu.khcm26");
+        var file = Path.Combine(folder, "signal-optimize-menu.khca26");
         var input = SignalExamples.Protected() with { Name = Path.GetFileNameWithoutExtension(file) };
         SignalFiles.Write(file, input);
         using var window = new SignalWindow(windows, null) { Size = new Size(1100, 800) };
@@ -1432,7 +1432,7 @@ internal static class SignalPhaseCheck
     private static void CheckSaveConfirmation(AnalysisWindows windows, string source, string folder, Action<bool, string> check)
     {
         const string name = "저장 확인 검증";
-        var file = Path.Combine(folder, name + ".khcm26");
+        var file = Path.Combine(folder, name + ".khca26");
         SignalFiles.Write(file, SignalFiles.ReadForAnalysis(source) with { Name = name });
         using var window = new SignalWindow(windows, null) { StartPosition = FormStartPosition.Manual, Location = Point.Empty };
         window.Show();
@@ -1672,7 +1672,7 @@ internal static class SignalPhaseCheck
                 applied.FiveLegGeometry?.GuidePaths is [{ ToLane: 2 }] &&
                 (count == 5 || applied.FiveLegGeometry.Branches.Any(branch => branch.From == origin.Id && branch.Lane == 2 && branch.Left)),
                 $"{count}지 적용 후 신호시간·기존 차로 유지와 이동류·확정선 저장");
-            var path = Path.Combine(Path.GetTempPath(), $"khca-guides-{Guid.NewGuid():N}.khcm26");
+            var path = Path.Combine(Path.GetTempPath(), $"khca-guides-{Guid.NewGuid():N}.khca26");
             try
             {
                 SignalFiles.Write(path, applied);
@@ -1718,7 +1718,7 @@ internal static class SignalPhaseCheck
                 ReportRoads(input) == "기존대로 · 기존길", "기본 정보 도로 항목 제거 및 기존 교차로 도로명 표시");
             editor.Text = "가람대로";
             var named = (SignalInput)read.Invoke(window, null)!;
-            var file = Path.Combine(Path.GetTempPath(), $"khca-road-{Guid.NewGuid():N}.khcm26");
+            var file = Path.Combine(Path.GetTempPath(), $"khca-road-{Guid.NewGuid():N}.khca26");
             var exchange = Path.ChangeExtension(file, ".khcs");
             try
             {
@@ -1837,7 +1837,7 @@ internal static class SignalPhaseCheck
         var before = RecentFiles.Items.ToArray();
         var automatic = AppMessage.Automatic;
         var signal = Path.Combine(folder, "최근 신호 예제.khcs");
-        var unsignal = Path.Combine(folder, "최근 비신호 예제.khcm26");
+        var unsignal = Path.Combine(folder, "최근 비신호 예제.khca26");
         try
         {
             File.Copy(cardinalFile, signal, overwrite: true);
@@ -1912,7 +1912,7 @@ internal static class SignalPhaseCheck
         context.ShowUnsignalized();
         var workspace = (WorkspaceWindow)context.MainForm!;
         var fresh = workspace.ActiveAnalysis!;
-        var fixture = Path.Combine(folder, "workspace-unsignalized.khcm26");
+        var fixture = Path.Combine(folder, "workspace-unsignalized.khca26");
         UnsignalizedFiles.Write(fixture, UnsignalizedInput.Empty());
         context.ShowUnsignalized(fixture);
         var opened = workspace.ActiveAnalysis!;
@@ -1978,7 +1978,7 @@ internal static class SignalPhaseCheck
             vehicles[3, 2].Value = "4";
             var readInput = typeof(SignalWindow).GetMethod("ReadInput", Private)!;
             var draft = (SignalInput)readInput.Invoke(signal, null)!;
-            var rightDraft = Path.Combine(folder, "workspace-right-volume-draft.khcm26");
+            var rightDraft = Path.Combine(folder, "workspace-right-volume-draft.khca26");
             try
             {
                 SignalFiles.Write(rightDraft, draft);
@@ -2121,7 +2121,7 @@ internal static class SignalPhaseCheck
             Pump();
             check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 2 &&
                 Southbound() is { OpposingLanes: 2, AutomaticOpposingLanes: true }, "자동 차로 수를 선택하면 도면 산정값으로 복귀");
-            var exitDraft = Path.Combine(folder, "workspace-exit-lanes.khcm26");
+            var exitDraft = Path.Combine(folder, "workspace-exit-lanes.khca26");
             var modifiedSignal = (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!;
             SignalFiles.Write(exitDraft, modifiedSignal);
             check(SignalFiles.Read(exitDraft).Approaches.Single() is { OpposingLanes: 2, AutomaticOpposingLanes: true },
@@ -2227,7 +2227,7 @@ internal static class SignalPhaseCheck
                 { CrosswalkMetres: 0, RightTiming: { NoPedestrianConflict: true, PedestrianGreenDuration: 0 } } &&
                 drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 0,
                 "횡단보도를 끄면 도면 표시를 지우고 보행녹색이 필요 없는 적색 우회전으로 전환");
-            var crossingFile = Path.Combine(folder, "workspace-crosswalk-deleted.khcm26");
+            var crossingFile = Path.Combine(folder, "workspace-crosswalk-deleted.khca26");
             SignalFiles.Write(crossingFile, (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!);
             check(SignalFiles.Read(crossingFile).Approaches.Single().RightTiming?.NoPedestrianConflict == true,
                 "삭제한 횡단보도의 우회전 운영을 자체 파일에 보존");
@@ -2260,7 +2260,7 @@ internal static class SignalPhaseCheck
             Pump();
             var pickedRight = (SignalInput)readInput.Invoke(signal, null)!;
             var phasePlan = (SignalPlanSketch)typeof(SignalWindow).GetField("phaseSketch", Private)!.GetValue(signal)!;
-            var previewFile = Path.Combine(folder, "workspace-conditional-right.khcm26");
+            var previewFile = Path.Combine(folder, "workspace-conditional-right.khca26");
             SignalFiles.Write(previewFile, pickedRight);
             check(RightTile().AccessibleDescription?.Contains("표시 선택", StringComparison.Ordinal) == true &&
                 phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) == true &&
@@ -2404,7 +2404,7 @@ internal static class SignalPhaseCheck
                 }
             }
 
-            var exampleFile = Path.Combine(folder, "workspace-example3-improved.khcm26");
+            var exampleFile = Path.Combine(folder, "workspace-example3-improved.khca26");
             var example = SignalExamples.ManualExample3(true);
             SignalFiles.Write(exampleFile, example with
             {

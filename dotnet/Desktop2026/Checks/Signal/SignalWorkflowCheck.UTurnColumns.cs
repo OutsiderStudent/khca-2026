@@ -73,7 +73,7 @@ internal static partial class SignalWorkflowCheck
                 Approaches = input.Approaches.Select(approach => approach.Direction == sb
                     ? approach with { UTurn = new(37, 3, 5) } : approach).ToArray(),
             };
-            var source = Path.Combine(output, invalid.Name + ".khcm26");
+            var source = Path.Combine(output, invalid.Name + ".khca26");
             SignalFiles.Write(source, invalid);
             string? message = null;
             AppMessage.Automatic = (text, buttons) =>
