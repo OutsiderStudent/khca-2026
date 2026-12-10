@@ -129,7 +129,7 @@ internal sealed class SheetFonts : IDisposable
         Section = Face(8, 9, FontStyle.Bold);
         Body = Face(GroupNumbers ? 8 : 7, 9, FontStyle.Regular);
         Bold = Face(GroupNumbers ? 8 : 7, 9, FontStyle.Bold);
-        MinimumSize = sheet.FacilityLandscape ? 8 : 0;
+        MinimumSize = sheet.FacilityLandscape ? 8 : GroupNumbers ? 6.5f : 0;
         Small = Face(Math.Max(6.5f, MinimumSize), 7 / Scale, FontStyle.Regular);
         Result = Face(10, 10.5f, FontStyle.Bold);
     }
@@ -329,8 +329,9 @@ internal static class SheetPages
             .Where(table.CanBreakBefore).ToHashSet();
     }
 
-    private static bool KeepTogether(SheetCell cell) => cell.FitText || cell.IsNumber ||
-        (cell.Text.Length > 0 && cell.Text.All(character => character is '\n' or >= '!' and <= '~'));
+    private static bool KeepTogether(SheetCell cell, SheetFonts fonts) =>
+        fonts.GroupNumbers ? cell.IsNumber : cell.FitText || cell.IsNumber ||
+            (cell.Text.Length > 0 && cell.Text.All(character => character is '\n' or >= '!' and <= '~'));
 
     private static float[] RowHeights(SheetTable table, Graphics g, SheetFonts fonts, float[] columnX)
     {
@@ -341,7 +342,7 @@ internal static class SheetPages
             if (text.Length == 0) continue;
             var cellWidth = CellWidth(cell, columnX) - 4;
             var font = cell.Row < table.HeaderRows || cell.Cell.Header ? fonts.Bold : fonts.Body;
-            var measured = (fonts.MinimumSize == 0 && KeepTogether(cell.Cell) ? g.MeasureString(text, font).Height
+            var measured = (KeepTogether(cell.Cell, fonts) ? g.MeasureString(text, font).Height
                 : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + (fonts.SignalReport ? 2 : 5);
             if (fonts.SignalReport)
                 measured = Math.Max(measured, fonts.TableRowHeight + 13.5f * text.Count(character => character == '\n') * fonts.Scale);
@@ -425,7 +426,7 @@ internal static class SheetPages
                 var text = cell.Cell.DisplayText(fonts.GroupNumbers);
                 if (text.Length > 0)
                     canvas.Text(text, isHeader ? fonts.Bold : fonts.Body, Ink, RectangleF.Inflate(box, -2, -1),
-                        StringAlignment.Center, fit: fonts.MinimumSize == 0 && KeepTogether(cell.Cell));
+                        StringAlignment.Center, fit: KeepTogether(cell.Cell, fonts));
             }
         }
     }
