@@ -290,7 +290,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var title = Note("신호교차로 · 2026 도로용량편람 제8장 · 운영분석");
-        title.Font = new Font(Font, FontStyle.Bold);
+        var titleFont = new Font(Font, FontStyle.Bold);
+        title.Font = titleFont;
+        title.Disposed += (_, _) => titleFont.Dispose();
         layout.Controls.Add(title);
         layout.Controls.Add(tools);
         layout.Controls.Add(tabs);
