@@ -443,6 +443,16 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 button.BackColor = DesktopTheme.Surface;
                 button.ForeColor = DesktopTheme.Text;
             }
+            if (glyph is not null)
+            {
+                button.Padding = new Padding(DesktopTheme.Px(button, 22), 0, 0, 0);
+                button.Paint += (_, e) =>
+                {
+                    var size = DesktopTheme.Px(button, 14);
+                    Glyphs.Draw(e.Graphics, glyph, new RectangleF(DesktopTheme.Px(button, 5),
+                        (button.Height - size) / 2f, size, size), button.ForeColor);
+                };
+            }
             workspaceTips.SetToolTip(button, file);
             button.Click += (_, _) => { workspaceTips.Hide(button); OpenRecent(file); };
             group.Controls.Add(button);
@@ -1029,7 +1039,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var forms = DocumentsOf(currentTool);
         var sameNames = forms.GroupBy(TabTitle).Where(group => group.Count() > 1)
             .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
-        tabStrip.SetTabs(forms.Select(form =>
+        var tabs = forms.Select(form =>
         {
             var document = form as IAnalysisDocument;
             var path = document?.DocumentPath ?? openSources.GetValueOrDefault(form);
@@ -1037,8 +1047,13 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             if (sameNames.Contains(title))
                 title += path is null ? $" · {forms.IndexOf(form) + 1}" : $" · {Path.GetFileName(path)}";
             return new DocumentTabStrip.Tab(form, title, document?.IsDirty == true, form == ActiveAnalysis,
-                form.GetType().Name, path);
-        }).ToArray());
+                form.GetType().Name, path, ToolTitle(form.GetType()));
+        }).ToArray();
+        var duplicateTitles = tabs.GroupBy(tab => tab.Title, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        tabStrip.SetTabs(tabs.Select((tab, index) => duplicateTitles.Contains(tab.Title)
+            ? tab with { Title = $"{tab.Title} · {Path.GetFileName(Path.GetDirectoryName(tab.Path))} #{index + 1}" }
+            : tab).ToArray());
     }
 
     // The start page lets the user choose a tool. Within a tool, this command adds a tab of that tool.
