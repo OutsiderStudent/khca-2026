@@ -374,7 +374,7 @@ internal static class SheetPages
                 case TextKind.Subtitle: canvas.Text(Text, fonts.Small, Muted, box, fit: true); break;
                 case TextKind.Band:
                     canvas.Rectangle(new RectangleF(X, fonts.SignalReport ? Y : Y + 2, Width, fonts.SignalReport ? Height : Height - 4),
-                        fonts.SignalReport ? Color.FromArgb(120, 130, 140) : BandFill);
+                        fonts.SignalReport || fonts.ReferencePrint ? Color.FromArgb(120, 130, 140) : BandFill);
                     canvas.Text(Text, fonts.Band, Color.White, new RectangleF(X + 6, Y, Width - 12, Height), fit: true);
                     break;
                 case TextKind.Section: canvas.Text(Text, fonts.Section, Ink, box); break;
@@ -416,7 +416,7 @@ internal static class SheetPages
             var y = Y;
             for (var r = 0; r < Table.HeaderRows; r++) { tops[r] = y; y += Heights[r]; }
             for (var r = Start; r < End; r++) { tops[r] = y; y += Heights[r]; }
-            var header = fonts.SignalReport ? Color.FromArgb(232, 241, 250) : HeaderFill;
+            var header = fonts.SignalReport || fonts.ReferencePrint ? Color.FromArgb(232, 241, 250) : HeaderFill;
             foreach (var cell in Table.Placed)
             {
                 if (!tops.TryGetValue(cell.Row, out var top)) continue;
@@ -424,7 +424,7 @@ internal static class SheetPages
                 var x = ColumnX[Math.Min(cell.Column, ColumnX.Length - 1)];
                 var box = new RectangleF(x, top, CellWidth(cell, ColumnX), height);
                 var isHeader = cell.Row < Table.HeaderRows || cell.Cell.Header;
-                canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport ? LabelFill : null, Line);
+                canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport && !fonts.ReferencePrint ? LabelFill : null, Line);
                 var text = cell.Cell.BlankInExcel ? "" : cell.Cell.DisplayText(fonts.GroupNumbers);
                 if (text.Length > 0)
                     canvas.Text(text, isHeader ? fonts.Bold : fonts.Body, Ink, RectangleF.Inflate(box, -2, -1),
