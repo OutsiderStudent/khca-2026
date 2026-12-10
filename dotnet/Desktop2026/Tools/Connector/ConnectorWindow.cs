@@ -452,7 +452,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private static IEnumerable<(string Label, string Value, string Unit)> Summary(ConnectorResult value)
     {
-        yield return ("접속부 통과 교통량", Number(value.Observed), "대/시");
+        yield return ("접속부 통과 교통량", FacilityReport.Value(value.Observed, "0"), "대/시");
         if (value.Procedure != ConnectorProcedure.InfluenceArea)
         {
             if (value.Procedure == ConnectorProcedure.MajorDiverge && value.Density is { } upstreamDensity)

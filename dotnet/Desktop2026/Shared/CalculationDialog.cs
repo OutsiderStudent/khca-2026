@@ -33,7 +33,9 @@ internal sealed class CalculationDialog : ThemedDialog
         grid.Columns[3].DefaultCellStyle.Font = new Font(Font, FontStyle.Bold);
         foreach (var step in explanation.Steps)
         {
-            var index = grid.Rows.Add(step.Quantity, step.Basis, step.Substitution, step.Detail is null ? step.Result : step.Result + "  ▸");
+            var substitution = explanation.Facility ? FacilityResultNumbers.Inline(step.Substitution) : step.Substitution;
+            var result = explanation.Facility ? FacilityResultNumbers.Display(step.Quantity, step.Result) : step.Result;
+            var index = grid.Rows.Add(step.Quantity, step.Basis, substitution, step.Detail is null ? result : result + "  ▸");
             if (step.Detail is not null) grid.Rows[index].Cells[3].ToolTipText = "눌러서 이 값의 계산 과정을 봅니다";
         }
         grid.CellDoubleClick += (_, e) => OpenDetail(e.RowIndex);

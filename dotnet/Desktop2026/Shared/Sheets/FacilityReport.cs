@@ -58,11 +58,13 @@ internal sealed class FacilityReport(string title, string name)
     internal void Measures(string title, params (string Label, double? Value, string Unit, string Format, ResultMeasure? Measure)[] rows)
     {
         blocks.Add(new SheetHeading(title, 0));
-        var cells = new List<IReadOnlyList<SheetCell>> { new SheetCell[] { "산정 항목", "값", "단위·근거" } };
+        var hasBasis = rows.Any(row => !string.IsNullOrWhiteSpace(row.Unit));
+        var cells = new List<IReadOnlyList<SheetCell>> { hasBasis ? ["산정 항목", "값", "단위·근거"] : ["산정 항목", "값"] };
         foreach (var (label, value, unit, format, measure) in rows)
         {
             var cell = new SheetCell(value, Format: format);
-            cells.Add([label, measure is { } rule ? cell.AsResult(rule) : cell, unit]);
+            if (measure is { } rule) cell = cell.AsResult(rule);
+            cells.Add(hasBasis ? [label, cell, unit] : [label, cell]);
         }
         blocks.Add(new SheetTable(cells, 1));
     }

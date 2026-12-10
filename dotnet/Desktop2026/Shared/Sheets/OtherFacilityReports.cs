@@ -18,7 +18,7 @@ internal static class OtherFacilityReports
             ("정차시간", value.Dwell is { } dwell ? ResultNumber.Quantize(dwell, 1, ResultMeasure.Supply) : null, "초", "0.0"));
         report.Measures("정차면 용량",
             ("소거시간", value.Clearance, "초", "0.0", ResultMeasure.Supply), ("버스 대기 비율", input.QueuePercentage, "%", "0.00", null),
-            ("용량 보정계수", value.Adjustment, "", "0.000", null),
+            ("용량 보정계수", value.Adjustment, input.Interrupted ? "식 15-2" : "식 15-1", "0.000", null),
             ("유효녹색비", input.Interrupted ? input.GreenRatio : null, "", "0.00", null),
             ("정차면 용량", value.BerthCapacity, "대/시", "0", ResultMeasure.Supply));
         report.Measures("정류장 및 승객 용량",

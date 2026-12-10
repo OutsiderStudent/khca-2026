@@ -66,11 +66,14 @@ internal static class GeneralRoadReports
     {
         var planning = input.Mode == TwoLaneMode.Planning;
         var report = new FacilityReport("2차로도로 용량 및 서비스수준", input.Name);
-        report.Section("교통 조건과 보정 계수",
-            ("일방향 교통량", input.Volume > 0 ? input.Volume : null, "대/시", "0"), ("PHF", value.Phf, "", "0.00"),
-            ("차로폭·측방여유 보정", value.WidthFactor, "", "0.000"), ("중차량 보정", value.HeavyFactor, "", "0.000"),
-            ("소형 환산계수", value.SmallPce, "", "0.000"), ("중형 환산계수", value.MediumPce, "", "0.000"),
-            ("대형 환산계수", value.LargePce, "", "0.000"));
+        report.Section("교통 조건",
+            ("일방향 교통량", input.Volume > 0 ? input.Volume : null, "대/시", "0"), ("PHF", value.Phf, "", "0.00"));
+        report.Section("보정 계수",
+            ("차로폭·측방여유 보정", value.WidthFactor, input.Grade ? "식 7-7" : "식 7-5", "0.000"),
+            ("중차량 보정", value.HeavyFactor, input.Grade ? "식 7-7" : "식 7-5", "0.000"),
+            ("소형 환산계수", value.SmallPce, input.Grade ? "표 7-8" : "식 7-5", "0.000"),
+            ("중형 환산계수", value.MediumPce, input.Grade ? "표 7-9" : "식 7-5", "0.000"),
+            ("대형 환산계수", value.LargePce, input.Grade ? "표 7-10" : "식 7-5", "0.000"));
         if (planning)
             report.Table("서비스수준별 소요 차로수", [
                 ["등급", "서비스 교통량 (대/시/차로)", "첨두 설계 교통량 (대/시)", "편도 소요 차로"],

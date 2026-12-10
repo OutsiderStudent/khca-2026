@@ -1,4 +1,3 @@
-using System.Globalization;
 using Khcm.Edition2026;
 using System.Runtime.CompilerServices;
 
@@ -37,20 +36,9 @@ internal sealed class AnalysisPresentation
         state.Grade = grade;
         state.Basis = basis;
         state.Metrics = form is SignalWindow or UnsignalizedWindow or RoundaboutWindow ? metrics
-            : metrics.Select(metric => (metric.Label, IntegerMetric(metric.Label, metric.Value))).ToArray();
+            : metrics.Select(metric => (metric.Label, FacilityResultNumbers.Display(metric.Label, metric.Value))).ToArray();
         if (basis is not null) state.ResultVersion++;
         (form.Parent?.FindForm() as WorkspaceWindow)?.PresentationChanged(form);
-    }
-
-    private static string IntegerMetric(string label, string text)
-    {
-        if (!label.EndsWith(" (대/시)", StringComparison.Ordinal) &&
-            !label.EndsWith(" (대/일)", StringComparison.Ordinal) &&
-            !label.EndsWith(" (인)", StringComparison.Ordinal) &&
-            !label.EndsWith(" (차로)", StringComparison.Ordinal)) return text;
-        if (!double.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out var value) ||
-            !double.IsFinite(value) || value != Math.Truncate(value)) return text;
-        return ResultNumber.Format(value, 0, ResultMeasure.Supply);
     }
 
     internal int ResultVersion { get; private set; }

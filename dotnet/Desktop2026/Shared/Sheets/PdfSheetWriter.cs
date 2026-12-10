@@ -8,7 +8,7 @@ internal static class PdfSheetWriter
 {
     internal static void Write(AnalysisSheet sheet, string path)
     {
-        sheet = sheet.ForPrint();
+        sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
         var document = new SheetPdfDocument(fonts.PageWidth, fonts.PageHeight, fonts.MinimumSize);
@@ -26,7 +26,7 @@ internal static class PdfSheetWriter
     // One page as an image (also used by the UI check to capture the PDF).
     internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110)
     {
-        sheet = sheet.ForPrint();
+        sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
         return Draw(sheet, pages[Math.Clamp(page, 0, pages.Count - 1)], page + 1, pages.Count, fonts, dpi);
@@ -34,7 +34,7 @@ internal static class PdfSheetWriter
 
     internal static int PageCount(AnalysisSheet sheet)
     {
-        sheet = sheet.ForPrint();
+        sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
         using var fonts = new SheetFonts(sheet);
         return SheetPages.Layout(sheet, fonts).Count;
     }

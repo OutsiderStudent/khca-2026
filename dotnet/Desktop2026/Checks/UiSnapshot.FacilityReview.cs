@@ -137,6 +137,7 @@ internal static partial class UiSnapshot
                         .SelectMany(DesktopTheme.Descendants).OfType<Label>().Where(label => label.Text.Length > 0))
                         if (indicator.ClientSize.Height < indicator.Font.Height)
                             throw new FacilityReviewFailure($"보조 지표 값이 잘렸습니다 · {indicator.Text}");
+                    VerifyFacilityResultNumbers(active, resultPage);
                     WatchFacilityTabOrder(resultPage, log, $"{key}/{mode}/{variant} 결과");
                     var button = DesktopTheme.Descendants(active).OfType<Button>()
                         .FirstOrDefault(control => control.Visible && control.Enabled && control.Text == "계산 과정");
@@ -148,6 +149,9 @@ internal static partial class UiSnapshot
                             if (!grid.Rows[row].Visible) continue;
                             grid.FirstDisplayedScrollingRowIndex = row;
                             grid.CurrentCell = grid.Rows[row].Cells[0];
+                            var label = Convert.ToString(grid.Rows[row].Cells[0].Value) ?? "";
+                            CheckIntegerDisplay("", Convert.ToString(grid.Rows[row].Cells[2].FormattedValue) ?? "", "", "계산 과정 대입");
+                            CheckIntegerDisplay(label, Convert.ToString(grid.Rows[row].Cells[3].FormattedValue) ?? "", "", "계산 과정 결과");
                             Photo($"explain-step{row + 1:00}", $"계산 설명 · 단계 {row + 1} {grid.Rows[row].Cells[0].Value}", dialog);
                         }
                     })) Note("미실행 · 계산 과정 대화상자 없음");
@@ -155,6 +159,14 @@ internal static partial class UiSnapshot
                     try
                     {
                         var sheet = FacilityDetails.ReportChanges(active, ((IAnalysisSheetSource)active).BuildAnalysisSheet());
+                        VerifyFacilityPrintNumbers(FacilityPrintNumbers.Format(sheet));
+                        if (key == "highway")
+                        {
+                            var factors = sheet.Blocks.OfType<SheetTable>().FirstOrDefault(table =>
+                                table.Rows.Any(row => row[0].Text == "차로폭·측방여유폭 보정"));
+                            if (factors is null || factors.Rows.Skip(1).Any(row => row.Count != 3 || row[2].Text.Length == 0))
+                                throw new FacilityReviewFailure("고속도로 분석지 보정계수 근거 누락");
+                        }
                         if (key == "diamond" && mode == "example-2") VerifyEmptyDiamondRoutes(active, sheet, log);
                         if (key == "transit")
                         {
@@ -164,11 +176,14 @@ internal static partial class UiSnapshot
                             {
                                 doorEditor.Text = "123";
                                 var changed = FacilityDetails.ReportChanges(active, ((IAnalysisSheetSource)active).BuildAnalysisSheet());
-                                if (!changed.Blocks.OfType<SheetFields>().Any(fields => fields.Items.Any(item =>
-                                        item.Label.Contains("개폐", StringComparison.Ordinal) && item.Label.EndsWith(" *", StringComparison.Ordinal)
-                                        && item.Value.Contains("123", StringComparison.Ordinal)))
-                                    || !changed.Blocks.OfType<SheetNote>().Any(note => note.Text == "* 기본값에서 변경"))
-                                    throw new FacilityReviewFailure("변경된 출입문 개폐시간의 별표 또는 분석지 각주 누락");
+                                var changes = changed.Blocks.OfType<SheetTable>().SingleOrDefault(table =>
+                                    table.Rows[0].Select(cell => cell.Text).SequenceEqual(new[] { "항목", "값", "기본값" }));
+                                if (changes is null || !changes.Rows.Any(row =>
+                                        row[0].Text.Contains("개폐", StringComparison.Ordinal) &&
+                                        row[0].Text.EndsWith(" *", StringComparison.Ordinal) &&
+                                        row[1].Text == "123" && row[2].Text.Length > 0 && row[2].Text != "123") ||
+                                    (changed.Blocks.SkipWhile(block => block != changes).Skip(1).FirstOrDefault() as SheetNote)?.Text != "* 기본값에서 변경")
+                                    throw new FacilityReviewFailure("출입문 개폐시간의 현재값·기본값·별표 또는 각주 누락");
                                 AnalysisSheetExport.Write(changed, Path.Combine(sheets, $"{mode}-changed-details.xlsx"));
                                 AnalysisSheetExport.Write(changed, Path.Combine(sheets, $"{mode}-changed-details.pdf"));
                                 File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}-changed-details\t{Clean(selectedExample)} · 출입문 개폐시간 변경\n");
@@ -179,6 +194,7 @@ internal static partial class UiSnapshot
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
+                        log.AppendLine($"PASS {key}/{mode}/{variant} · 정수 표시 (요약·보조·표·패널·계산 과정·분석지)");
                     }
                     catch (Exception error) when (error is not FacilityReviewFailure) { Note("미실행 · 분석지 " + error.Message); }
 
@@ -241,6 +257,63 @@ internal static partial class UiSnapshot
                 var old = AppMessage.Automatic;
                 try { AppMessage.Automatic = (_, _) => DialogResult.No; remaining.Close(); }
                 finally { AppMessage.Automatic = old; }
+            }
+        }
+    }
+
+    private static void CheckIntegerDisplay(string label, string value, string unit, string surface)
+    {
+        if (FacilityResultNumbers.HasDecimalInteger(label, value, unit))
+            throw new FacilityReviewFailure($"{surface} 정수 표시 · {label} / {value} / {unit}");
+    }
+
+    private static void VerifyFacilityResultNumbers(Form active, Control result)
+    {
+        var controls = DesktopTheme.Descendants(result).ToArray();
+        foreach (var summary in controls.OfType<KeyFigures>())
+            foreach (var (label, unit, value) in Member<(string Label, string Unit, string Value)[]>(summary, "figures"))
+                CheckIntegerDisplay(label, value, unit, "요약 카드");
+        foreach (var row in controls.OfType<TableLayoutPanel>().Where(table => table.AccessibleName == "보조 지표"))
+        {
+            var cards = row.Controls.OfType<RoundedGroupBox>().ToArray();
+            if (row.ColumnCount != 5 || cards.Any(card => Math.Abs(card.Width - (row.Width - 2 * KeyFigures.Gap(row)) / 3) > 4))
+                throw new FacilityReviewFailure("보조 지표의 1/3 카드 너비 불일치");
+            foreach (var card in cards)
+                CheckIntegerDisplay(card.Text, card.Controls.OfType<Label>().Single().Text, "", "보조 카드");
+        }
+        foreach (var grid in controls.OfType<PresentationGrid>())
+        {
+            var headers = grid.Columns.Cast<DataGridViewColumn>().Select(column => column.HeaderText).ToArray();
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                var cells = row.Cells.Cast<DataGridViewCell>().Select(cell => cell.Value).ToArray();
+                foreach (DataGridViewCell cell in row.Cells)
+                {
+                    var (label, unit) = FacilityResultNumbers.ColumnContext(headers, cells, cell.ColumnIndex);
+                    CheckIntegerDisplay(label, Convert.ToString(cell.FormattedValue) ?? "", unit, "결과 표");
+                }
+            }
+        }
+        foreach (var (label, value) in AnalysisPresentation.Get(active)?.Metrics ?? [])
+            CheckIntegerDisplay(label, value, "", "결과 패널");
+    }
+
+    private static void VerifyFacilityPrintNumbers(AnalysisSheet sheet)
+    {
+        foreach (var result in sheet.Blocks.OfType<SheetResult>())
+            CheckIntegerDisplay("", result.Text, "", "분석지 요약");
+        foreach (var table in sheet.Blocks.OfType<SheetTable>().Where(table => table.HeaderRows == 1))
+        {
+            var headers = table.Rows[0].Select(cell => cell.Text).ToArray();
+            if (headers.LastOrDefault() == "기본값") continue;
+            foreach (var row in table.Rows.Skip(1))
+            {
+                var cells = row.Select(cell => cell.Value).ToArray();
+                for (var column = 0; column < row.Count; column++)
+                {
+                    var (label, unit) = FacilityResultNumbers.ColumnContext(headers, cells, column);
+                    CheckIntegerDisplay(label, row[column].DisplayText(grouped: true), unit, "분석지 표");
+                }
             }
         }
     }

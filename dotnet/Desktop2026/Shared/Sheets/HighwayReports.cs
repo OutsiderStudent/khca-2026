@@ -12,10 +12,14 @@ internal static class HighwayReports
         report.Section("도로 및 교통 조건", ("설계속도", input.DesignSpeed, "km/h", "0"),
             ("편도 차로수", input.Lanes, "차로", "0"), ("교통량", (double)input.Volume, "대/시", "0"),
             ("PHF", (double)input.Phf, "", "0.00"));
-        report.ApplicableMeasures("보정계수", ("차로폭·측방여유", value.WidthFactor, "", "0.000", null), ("중차량", value.HeavyVehicleFactor, "", "0.000", null),
-            ("터널", input.Tunnel ? value.TunnelFactor : null, "", "0.000", null), ("공사 차로", input.UsesWorkZone ? value.ClosureFactor : null, "", "0.000", null),
-            ("공사 길이", input.UsesWorkZone ? value.WorkLengthFactor : null, "", "0.000", null),
-            ("기상", value.WeatherFactor, "", "0.000", null), ("야간", value.NightFactor, "", "0.000", null));
+        report.ApplicableMeasures("보정계수",
+            ("차로폭·측방여유폭 보정", value.WidthFactor, "표 2-1", "0.000", null),
+            ("중차량 보정", value.HeavyVehicleFactor, "식 2-3", "0.000", null),
+            ("터널 연장 보정", input.Tunnel ? value.TunnelFactor : null, "표 2-6", "0.000", null),
+            ("차로폐쇄 보정", input.UsesWorkZone ? value.ClosureFactor : null, "표 2-14", "0.000", null),
+            ("공사 연장 보정", input.UsesWorkZone ? value.WorkLengthFactor : null, "표 2-15", "0.000", null),
+            ("기상 보정", input.Weather != HighwayWeather.Clear ? value.WeatherFactor : null, "표 2-20", "0.000", null),
+            ("야간 보정", input.Night ? value.NightFactor : null, "표 2-20", "0.000", null));
         report.Measures("용량 및 효과척도", ("차로당 기본 용량", value.BaseCapacity, "승용차/시/차로", "0", ResultMeasure.Supply),
             ("보정 용량", value.Capacity, "대/시", "0", ResultMeasure.Supply), ("첨두 교통류율", value.PeakFlow, "대/시", "0", null),
             ("V/c", value.VolumeCapacityRatio, "", "0.00", ResultMeasure.LowerInclusive), ("밀도", value.EstimatedDensity, "승용차/km/차로", "0.0", ResultMeasure.LowerInclusive));

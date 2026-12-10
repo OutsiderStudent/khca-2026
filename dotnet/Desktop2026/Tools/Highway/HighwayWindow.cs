@@ -410,7 +410,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             else
                 yield return ("교통량 대 용량비 (V/c)", ResultNumber.Format(value.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive), "표 2-7");
         }
-        yield return ("차로당 기본 용량", Display(value.BaseCapacity), value.Input.UsesWorkZone ? "승용차/시/차로 · 표 2-13" : "승용차/시/차로 · 표 2-7");
+        yield return ("차로당 기본 용량", ResultNumber.Format(value.BaseCapacity, 0, ResultMeasure.Supply), value.Input.UsesWorkZone ? "승용차/시/차로 · 표 2-13" : "승용차/시/차로 · 표 2-7");
         yield return ("차로폭·측방여유폭 보정", Factor(value.WidthFactor), "표 2-1");
         yield return ("중차량 보정", Factor(value.HeavyVehicleFactor), "용량 산정 · 식 2-3");
         if (value.Input.LightPercent > 0) yield return ("소형 중차량 환산계수", Factor(value.LightPce), "승용차/대");

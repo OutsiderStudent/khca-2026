@@ -546,7 +546,8 @@ internal static class DesktopTheme
     private static void FormatGrade(object? sender, DataGridViewCellFormattingEventArgs e)
     {
         var grid = (DataGridView)sender!;
-        if (!grid.ReadOnly || e.ColumnIndex < 0 || e.CellStyle is null || e.Value is not string value) return;
+        if (grid is PresentationGrid { FacilityResults: true } ||
+            !grid.ReadOnly || e.ColumnIndex < 0 || e.CellStyle is null || e.Value is not string value) return;
         var header = grid.Columns[e.ColumnIndex].HeaderText;
         if ((!header.Contains("서비스수준") && !header.Contains("LOS", StringComparison.OrdinalIgnoreCase)) ||
             GradeColor(value) is not { } color) return;

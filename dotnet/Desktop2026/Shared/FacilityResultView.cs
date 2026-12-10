@@ -34,6 +34,7 @@ internal sealed class FacilityResultView : Panel
     internal void Present(CalculationDialog.Explanation details, params (string Label, string Value)[] figures)
     {
         Clear();
+        figures = figures.Select(figure => (figure.Label, FacilityResultNumbers.Display(figure.Label, figure.Value))).ToArray();
         explanation = details;
         var gradeIndex = Array.FindIndex(figures, figure => figure.Label.Contains("서비스수준", StringComparison.Ordinal));
         var grade = gradeIndex < 0 ? ("서비스수준", AnalysisResultDisplay.NotApplicable) : figures[gradeIndex];
@@ -42,7 +43,7 @@ internal sealed class FacilityResultView : Panel
         if (main.Count < 2) main.Add(("효과척도", "—"));
         if (main.Count < 2) main.Insert(0, ("주요 입력", "—"));
         main.Add(grade);
-        summary = new KeyFigures(main.ToArray()) { TabIndex = 1, OpenCalculation = _ => Open() };
+        summary = new KeyFigures(main.ToArray()) { TabIndex = 1, KeepThreeColumns = true, OpenCalculation = _ => Open() };
         summary.EnableKeyboardCalculation();
         DesktopTheme.Apply(summary);
         if (measures.Length > 2)
@@ -60,21 +61,30 @@ internal sealed class FacilityResultView : Panel
         indicators?.Dispose();
         indicators = null;
         if (values.Length == 0) return;
+        const int columns = 3;
+        var rows = (values.Length + columns - 1) / columns;
         var row = new TableLayoutPanel
         {
-            Dock = DockStyle.Bottom, ColumnCount = values.Length, RowCount = 1, Height = DesktopTheme.Px(this, 72),
+            Dock = DockStyle.Bottom, ColumnCount = 5, RowCount = rows, Height = DesktopTheme.Px(this, 72 * rows),
             Padding = new Padding(0, 3, 0, 5), AccessibleName = "보조 지표",
         };
-        row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        foreach (var (label, value) in values)
+        for (var column = 0; column < 5; column++)
+            row.ColumnStyles.Add(column % 2 == 0
+                ? new ColumnStyle(SizeType.Percent, 100f / columns)
+                : new ColumnStyle(SizeType.Absolute, KeyFigures.Gap(row)));
+        for (var index = 0; index < rows; index++)
+            row.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / rows));
+        for (var index = 0; index < values.Length; index++)
         {
-            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / values.Length));
+            var (label, raw) = values[index];
+            var value = FacilityResultNumbers.Display(label, raw);
             var card = new RoundedGroupBox
             {
                 Text = label, AccessibleName = $"{label} {value}", Dock = DockStyle.Fill, Padding = new Padding(9, 4, 9, 4),
+                Margin = new Padding(1, 3, 1, 3),
                 Controls = { new Label { Text = value, Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft } },
             };
-            row.Controls.Add(card);
+            row.Controls.Add(card, (index % columns) * 2, index / columns);
         }
         indicators = row;
         heading.Controls.Add(row);

@@ -15,6 +15,7 @@ internal static class XlsxSheetWriter
 
     internal static void Write(AnalysisSheet sheet, string path)
     {
+        sheet = FacilityPrintNumbers.Format(sheet);
         var temporary = path + ".tmp";
         using (var file = File.Create(temporary))
         using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
