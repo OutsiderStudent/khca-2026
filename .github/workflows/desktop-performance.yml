@@ -81,7 +81,7 @@ jobs:
       - name: Measure document workflow and process resources
         shell: pwsh
         run: |
-          $fixture = Join-Path $PWD 'candidate/dotnet/Verification2026/Fixtures/FiveLeg/CommonAndTimedBranch/six-parallel-low.khcs'
+          $fixture = Join-Path $PWD 'candidate/dotnet/Verification2026/Fixtures/FiveLeg/six.khcs'
           foreach ($name in 'baseline', 'candidate') {
             $folder = Join-Path $PWD "metrics/workspace-$name"
             $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'workspace-performance', ('"{0}"' -f $fixture))
