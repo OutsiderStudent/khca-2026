@@ -11,6 +11,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         FullRowSelect = true,
         ShowLines = false,
         ShowRootLines = false,
+        ShowPlusMinus = false,
         AccessibleName = "분석 목록",
     };
     private sealed class NavigationTree : TreeView
@@ -20,7 +21,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             get
             {
                 var style = base.CreateParams;
-                style.Style |= 0x8000; // TVS_NOHSCROLL. Compact rows have full names in tooltips and accessibility.
+                style.Style |= 0x8000; // TVS_NOHSCROLL. When needed, the list scrolls vertically.
                 return style;
             }
         }
@@ -50,6 +51,12 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             }
             if (e.Node is { Parent: not null } item) lastItem = item;
             base.OnAfterSelect(e);
+        }
+
+        protected override void OnBeforeCollapse(TreeViewCancelEventArgs e)
+        {
+            base.OnBeforeCollapse(e);
+            e.Cancel = true;
         }
 
         private TreeNode? lastItem;
@@ -99,8 +106,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private TreeNode? hovered;
     private Font? navigationBold, navigationGroup;
     private readonly Label navigationHeader;
-    private bool switching, compactNavigation, fittingNavigation;
-    private int expandedNavigationWidth;
+    private bool switching, fittingNavigation;
 
     internal Form? ActiveAnalysis { get; private set; }
 
@@ -110,7 +116,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (Program.AppIcon is { } icon) Icon = icon;
         Program.UseTitleIcon(this);
         if (DesktopTheme.CustomColors) DesktopTheme.TitleBar(this);
-        expandedNavigationWidth = DesktopTheme.Px(this, DesktopTheme.NavigationWidth);
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
         ClientSize = new Size(Math.Min(1440, workArea.Width - 24), Math.Min(900, workArea.Height - 54));
@@ -151,7 +156,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         summaryHost.Visible = false;
         layout.Panel1.Padding = new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
         navigation.ShowNodeToolTips = true;
-        navigation.ItemHeight = Math.Max(DesktopTheme.Px(navigation, 32), Font.Height + 6);
+        navigation.ItemHeight = Math.Max(DesktopTheme.Px(navigation, 30), 2 * navigation.Font.Height + 2);
         if (DesktopTheme.CustomColors)
         {
             BackColor = layout.BackColor = content.BackColor = emptyPage.BackColor = DesktopTheme.Background;
@@ -255,12 +260,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         // A click opens the item, and Enter or Space opens the focused item from the keyboard.
         // Initial focus and programmatic selections must not open an analysis either.
         navigation.AccessibleDescription = "위아래 방향키로 이동하고 Enter 키로 분석을 엽니다.";
-        navigation.KeyUp += (_, e) =>
-        {
-            if (compactNavigation && e.KeyCode is Keys.Up or Keys.Down or Keys.Home or Keys.End &&
-                navigation.SelectedNode is ToolNode item)
-                workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width - 5, item.Bounds.Bottom), 2400);
-        };
         navigation.Leave += (_, _) => workspaceTips.Hide(navigation);
         navigation.NodeMouseClick += (_, e) =>
         {
@@ -632,36 +631,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     {
         if (fittingNavigation) return;
         fittingNavigation = true;
-        try { FitNavigation(); }
+        try { SetNavigationWidth(DesktopTheme.Px(this, 150), layout.SplitterDistance); }
         finally { fittingNavigation = false; }
-    }
-
-    private int NavigationRowHeight(bool compact) =>
-        DesktopTheme.Px(navigation, compact ? 27 : 32);
-
-    private int ExpandedNavigationHeight =>
-        (navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count)) *
-        NavigationRowHeight(false) + DesktopTheme.Px(this, 58);
-
-    private void FitNavigation()
-    {
-        var hysteresis = compactNavigation ? DesktopTheme.Px(this, 12) : 0;
-        var compact = DesktopTheme.CustomColors &&
-            (layout.ClientSize.Width < DesktopTheme.Px(this, 950) + hysteresis ||
-             layout.Panel1.ClientSize.Height < ExpandedNavigationHeight + hysteresis);
-        var wasCompact = compactNavigation;
-        if (compact && !wasCompact) expandedNavigationWidth = layout.SplitterDistance;
-        compactNavigation = compact;
-        navigation.ItemHeight = NavigationRowHeight(compact);
-        var minimum = DesktopTheme.Px(this, compact ? 72 : 150);
-        SetNavigationWidth(minimum, compact ? minimum : wasCompact ? expandedNavigationWidth : layout.SplitterDistance);
-        if (compact == wasCompact) return;
-
-        layout.IsSplitterFixed = compact;
-        navigationHeader.Visible = !compact;
-        layout.Panel1.Padding = compact ? new Padding(DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 2), DesktopTheme.Px(this, 8))
-            : new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
-        navigation.Invalidate();
     }
 
     private void FillMenu(ToolStripMenuItem menu, Predicate<ToolStripItem> include)
@@ -920,16 +891,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             (1 - navigationMotion.At(500, 0, MotionClock.Sheet)));
         var bounds = new Rectangle(1 + offset, e.Bounds.Y + 1,
             Math.Max(1, navigation.ClientSize.Width - 4), e.Bounds.Height - 2);
-        if (group && compactNavigation)
-        {
-            // The narrow list drops group headings and keeps a short divider between groups.
-            using var divider = new Pen(DesktopTheme.Divider);
-            var middle = bounds.Top + bounds.Height / 2;
-            var inset = DesktopTheme.Px(navigation, 14);
-            e.Graphics.DrawLine(divider, bounds.Left + inset, middle, bounds.Right - inset, middle);
-            return;
-        }
-
         if (!group && (selected || node == hovered))
         {
             var fill = selected ? DesktopTheme.AccentTint : DesktopTheme.Hover;
@@ -937,28 +898,18 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         }
 
         var textBounds = bounds;
-        textBounds.X += DesktopTheme.Px(navigation, compactNavigation ? 2 : group ? 10 : 20);
+        textBounds.X += DesktopTheme.Px(navigation, group ? 10 : 20);
         textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
         var text = node is ToolNode tool ? tool.Title : node.Text;
         if (!group && Glyphs.ForAnalysis(node.Name) is { } glyph)
         {
-            var size = DesktopTheme.Px(navigation, compactNavigation ? 20 : 17);
+            var size = DesktopTheme.Px(navigation, 17);
             var ink = selected ? DesktopTheme.Accent : DesktopTheme.Muted;
-            if (compactNavigation)
-            {
-                // The narrow list shows the pictogram alone; the name is in the tooltip and accessible name.
-                Glyphs.Draw(e.Graphics, glyph, new RectangleF(bounds.X + (bounds.Width - size) / 2f, bounds.Y + (bounds.Height - size) / 2f, size, size), ink);
-                text = "";
-            }
-            else
-            {
-                Glyphs.Draw(e.Graphics, glyph, new RectangleF(textBounds.X, bounds.Y + (bounds.Height - size) / 2f, size, size), ink);
-                textBounds.X += size + DesktopTheme.Px(navigation, 9);
-                textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
-            }
+            Glyphs.Draw(e.Graphics, glyph, new RectangleF(textBounds.X, bounds.Y + (bounds.Height - size) / 2f, size, size), ink);
+            textBounds.X += size + DesktopTheme.Px(navigation, 9);
+            textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
         }
-        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine |
-            (compactNavigation ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         if (group)
         {
             // Group headings are small muted labels that sit just above their items.
@@ -969,7 +920,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (node is ToolNode item)
         {
             DrawNavigationBadge(e.Graphics, item, bounds, ref textBounds);
-            if (!item.Verified && !compactNavigation)
+            if (!item.Verified)
             {
                 var suffixBounds = new Rectangle(textBounds.X, bounds.Top + bounds.Height / 2,
                     textBounds.Width, bounds.Height - bounds.Height / 2);

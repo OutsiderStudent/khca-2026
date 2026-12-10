@@ -13,7 +13,6 @@ internal sealed partial class WorkspaceWindow
     private readonly Stopwatch badgeClock = new();
     private bool badgeWindowActive;
     internal bool OpenInBackground { get; set; }
-    internal bool SnapshotCompactNavigation => compactNavigation;
     internal bool SnapshotBadgeAnimation => badgeTimer.Enabled;
     internal int SnapshotBadgeOffset => BounceOffset();
     private bool? snapshotBadgeMotion;
@@ -70,19 +69,19 @@ internal sealed partial class WorkspaceWindow
         if (entry.Value is not { Count: > 0 } tabs) return;
         var label = tabs.Count > 99 ? "99+" : tabs.Count.ToString();
         var font = navigationGroup ?? navigation.Font;
-        var height = DesktopTheme.Px(navigation, compactNavigation ? 14 : 18);
+        var height = DesktopTheme.Px(navigation, 18);
         var width = Math.Max(height, TextRenderer.MeasureText(graphics, label, font,
             Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(navigation, 7));
         bool pending = tabs.Any(unreadDocuments.Contains);
         int offset = pending ? BounceOffset() : 0;
         var badge = new Rectangle(row.Right - width - DesktopTheme.Px(navigation, 4),
-            (compactNavigation ? row.Top + DesktopTheme.Px(navigation, 3) : row.Top + (row.Height - height) / 2) - offset, width, height);
+            row.Top + (row.Height - height) / 2 - offset, width, height);
         var ink = pending ? Color.White : DesktopTheme.AccentText;
         var fill = pending ? (badgeTimer.Enabled ? DesktopTheme.Accent : DesktopTheme.AccentText) : DesktopTheme.AccentTint;
         DesktopTheme.Round(graphics, badge, height / 2, fill, fill);
         TextRenderer.DrawText(graphics, label, font, badge, ink,
             TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        if (!compactNavigation) title.Width = Math.Max(1, badge.Left - title.X - DesktopTheme.Px(navigation, 4));
+        title.Width = Math.Max(1, badge.Left - title.X - DesktopTheme.Px(navigation, 4));
     }
 
     private int BounceOffset()
