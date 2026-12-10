@@ -163,3 +163,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 [pdf]: ../dotnet/Desktop2026/Shared/Sheets/PdfSheetWriter.cs
 [rounded]: ../dotnet/Desktop2026/Shared/RoundedChrome.cs
 [tab-header]: ../dotnet/Desktop2026/Shared/TabHeader.cs
+
+### 분석 명령 모음
+
+새 분석, 파일 열기, 저장, 다른 이름으로 저장, 구분선, 편람 예제, 분석 실행, 도구 전용 명령, KHCS 파일로 변환하기, 분석지 내보내기, 결과 CSV, 일괄 분석 순입니다. 도구마다 제공하는 실제 명령만 보입니다. 매우 좁은 창은 일괄 분석·CSV·KHCS 변환·전용 명령·편람 예제를 먼저 넘깁니다.

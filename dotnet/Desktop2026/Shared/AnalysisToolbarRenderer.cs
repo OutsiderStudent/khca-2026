@@ -241,7 +241,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
                 return rank < 0 ? 11 : rank * 2;
             }).ToArray();
         var rules = strip.Items.OfType<ToolStripSeparator>().ToArray();
-        var divider = rules.FirstOrDefault();
+        var divider = rules.FirstOrDefault() ?? (commands.Any(command => command.Text == "저장") ? new ToolStripSeparator() : null);
         strip.SuspendLayout();
         try
         {

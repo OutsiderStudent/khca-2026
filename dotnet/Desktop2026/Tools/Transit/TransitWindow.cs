@@ -70,6 +70,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
         Add("저장", Save);
+        Add("다른 이름으로 저장", () => Save(saveAs: true));
         Add(Program.ConvertKhcsCommand, ExportKhcs);
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
@@ -334,9 +335,11 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         RecentFiles.Add(file);
     });
 
-    private void Save()
+    private void Save() => Save(saveAs: false);
+
+    private void Save(bool saveAs)
     {
-        var file = path;
+        var file = saveAs ? null : path;
         if (file is null || !HighwayFiles.IsProjectPath(file))
         {
             using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
