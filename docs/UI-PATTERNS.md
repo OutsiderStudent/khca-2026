@@ -173,7 +173,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 
 공용 토큰은 `Shared/MotionClock.cs`의 120·200·320ms입니다. Windows 애니메이션 효과 또는 도움말 메뉴의 모션 줄이기가 전환을 제어합니다. 숫자는 계산 결과를 그대로 표시합니다. 상호작용을 기다리게 하는 타이머는 쓰지 않습니다.
 
-아래 표에서 별도 구현 위치를 적지 않은 모션은 적용 예정입니다. 현재 구현은 입력 토글의 `Shared/ToggleSwitch.cs`, 탭 헤더의 `Shared/TabHeader.cs`, 툴바 색의 `Shared/ToolbarChrome.cs`를 확인합니다. 미확인 배지 바운스와 모션 줄이기의 강조색은 통합 브랜치의 `App/WorkspaceWindow.NavigationBadges.cs`에 있습니다.
+아래 표에서 별도 구현 위치를 적지 않은 모션은 적용 예정입니다. 현재 구현은 입력 토글의 `Shared/ToggleSwitch.cs`, 탭 헤더의 `Shared/TabHeader.cs`, 툴바 색의 `Shared/AnalysisToolbarRenderer.cs`를 확인합니다. 미확인 배지 바운스와 모션 줄이기의 강조색은 통합 브랜치의 `App/WorkspaceWindow.NavigationBadges.cs`에 있습니다.
 
 ### 1. 공통 창
 | 위치·동작 | 효과 | 시간 | 모션 줄이기 대체 |
