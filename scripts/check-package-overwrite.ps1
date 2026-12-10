@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)] [string] $Baseline,
     [Parameter(Mandatory)] [string] $Candidate,
-    [Parameter(Mandatory)] [string] $Fixture
+    [Parameter(Mandatory)] [string] $Fixture,
+    [switch] $RequireKhca26
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,9 +22,9 @@ function Install-Package([string] $Source) {
     Get-ChildItem -LiteralPath $Source | Copy-Item -Destination $install -Recurse -Force
 }
 
-function Open-Fixture {
+function Open-Fixture([string] $Path = $fixture) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $process = Start-Process -FilePath $app -ArgumentList ('"{0}"' -f $fixture) -PassThru
+    $process = Start-Process -FilePath $app -ArgumentList ('"{0}"' -f $Path) -PassThru
     try {
         do {
             Start-Sleep -Milliseconds 25
@@ -32,7 +33,7 @@ function Open-Fixture {
                 throw 'The installed application did not open the synthetic document.'
             }
         } until ($process.MainWindowHandle -ne 0 -and
-            $process.MainWindowTitle.Contains([IO.Path]::GetFileName($fixture)))
+            $process.MainWindowTitle.Contains([IO.Path]::GetFileName($Path)))
         [math]::Round($timer.Elapsed.TotalMilliseconds, 1)
     } finally {
         if (-not $process.HasExited) {
@@ -77,9 +78,24 @@ $hashesAfter = @(Get-FileHash -LiteralPath $settings, $recent | ForEach-Object H
 if (($hashesBefore -join ',') -ne ($hashesAfter -join ',')) { throw 'The settings or recent list changed after overwrite.' }
 if (($associationBefore -join ',') -ne ($associationAfter -join ',')) { throw 'File associations changed after overwrite.' }
 
+$currentFixtureMs = $null
+if ($RequireKhca26) {
+    $capabilities = Get-Item 'HKCU:\Software\KHCA\2026\Capabilities\FileAssociations'
+    foreach ($extension in '.khca26', '.khcm26', '.khcs') {
+        $type = if ($extension -eq '.khcs') { 'Exchange' } else { 'Project' }
+        if ($capabilities.GetValue($extension) -ne "KHCA.2026.$type") {
+            throw "The installed application did not register $extension."
+        }
+    }
+    $currentFixture = Join-Path $install ([IO.Path]::GetFileNameWithoutExtension($fixture) + '.khca26')
+    Copy-Item -LiteralPath $fixture -Destination $currentFixture
+    $currentFixtureMs = Open-Fixture $currentFixture
+}
+
 [pscustomobject]@{
     baselineFixtureMs = $baselineMs
     candidateFixtureMs = $candidateMs
+    candidateKhca26Ms = $currentFixtureMs
     settingsAndRecentUnchanged = $true
     registeredCommandsAndIconsUnchanged = $true
 } | ConvertTo-Json
