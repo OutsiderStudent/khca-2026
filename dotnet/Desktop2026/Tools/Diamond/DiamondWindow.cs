@@ -125,9 +125,6 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         FacilityDetails.InCard("diamond", "link", fields["spacing"], fields["headway"], fields["upSpeed"], fields["downSpeed"]);
         FacilityDetails.InCard("diamond", "traffic", fields["period"], fields["upFlow"], fields["downFlow"]);
         FacilityDetails.InCard("diamond", "signal", fields["saturation"], fields["extension"], fields["startup"]);
-        var nameTip = new ToolTip();
-        Disposed += (_, _) => nameTip.Dispose();
-        name.TextChanged += (_, _) => nameTip.SetToolTip(name, name.Text);
         var diagram = new FacilityPreview(canvas =>
             canvas.Diamond(NameOf("westName", "교차로 1"), NameOf("eastName", "교차로 2"), Span()));
         string NameOf(string key, string fallback) => fields[key].Text.Trim() is { Length: > 0 } text ? text : fallback;

@@ -55,13 +55,20 @@ internal static class FacilityInputLayout
         var label = new FieldLabel
         {
             Text = caption, Anchor = AnchorStyles.Left, AutoSize = true, Margin = new Padding(3, 5, 8, 5),
-            UseMnemonic = false, MinimumSize = editor is NumericUpDown ? new Size(0, DesktopTheme.Px(table, 30)) : Size.Empty,
+            UseMnemonic = false, MinimumSize = editor is NumericUpDown or ComboBox ? new Size(0, DesktopTheme.Px(table, 32)) : Size.Empty,
         };
         editor.AccessibleName = caption;
         editor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         var row = table.Controls.OfType<Label>().Count();
         table.Controls.Add(label, 0, row);
         table.Controls.Add(editor, 1, row);
+        if (caption.StartsWith("현금 비율 · 거스름돈", StringComparison.Ordinal))
+        {
+            label.AccessibleName = caption;
+            var tip = new ToolTip();
+            tip.SetToolTip(label, caption);
+            label.Disposed += (_, _) => tip.Dispose();
+        }
         return label;
     }
 
@@ -92,6 +99,14 @@ internal static class FacilityInputLayout
     {
         private string? caption;
         private TableLayoutPanel? host;
+        private bool fullWidth;
+
+        internal void UseFullWidth()
+        {
+            fullWidth = true;
+            Margin = new Padding(3, 3, 3, 0);
+            Fit();
+        }
 
         [System.Diagnostics.CodeAnalysis.AllowNull]
         public override string Text
@@ -130,11 +145,18 @@ internal static class FacilityInputLayout
                 return;
             }
             // Keep the unit in one piece and let the native label size the other words.
-            var width = Math.Max(1, (int)((rows.ClientSize.Width - rows.Padding.Horizontal - DesktopTheme.Px(rows, 32)) * .49)
+            var available = rows.ClientSize.Width - rows.Padding.Horizontal;
+            var width = Math.Max(1, (fullWidth ? available : (int)((available - DesktopTheme.Px(rows, 32)) * .49))
                 - Margin.Horizontal);
-            var unit = text.EndsWith(')') ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
-            var layout = unit >= 0 && TextRenderer.MeasureText(text, Font).Width > width
-                ? text[..unit] + "\n" + text[(unit + 1)..] : text;
+            var layout = text switch
+            {
+                "현금 비율 · 거스름돈 없음 (%)" => "현금 비율(정액) (%)",
+                "현금 비율 · 거스름돈 있음 (%)" => "현금 비율(거스름) (%)",
+                _ => text,
+            };
+            var unit = layout.EndsWith(')') ? layout.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+            if (unit >= 0 && TextRenderer.MeasureText(layout, Font).Width > width)
+                layout = layout[..unit] + "\n" + layout[(unit + 1)..];
             if (MaximumSize.Width != width) MaximumSize = new Size(width, 0);
             if (base.Text != layout) base.Text = layout;
         }
@@ -182,10 +204,38 @@ internal static class FacilityInputLayout
 
     internal static void PrepareInputs(Control tool)
     {
+        ExpandNameFields(tool);
         foreach (var grid in DesktopTheme.Descendants(tool).OfType<DataGridView>().Where(grid => !grid.ReadOnly))
             InputGrid(grid);
         foreach (var number in DesktopTheme.Descendants(tool).OfType<NumericUpDown>())
             NativeChrome.MarkFacilityNumber(number);
+    }
+
+    private static void ExpandNameFields(Control tool)
+    {
+        var names = DesktopTheme.Descendants(tool).OfType<TextBox>()
+            .Where(box => box.AccessibleName is "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명")
+            .ToArray();
+        if (names.Length == 0) return;
+        var tooltip = new ToolTip();
+        tool.Disposed += (_, _) => tooltip.Dispose();
+        foreach (var name in names)
+        {
+            name.MouseEnter += (_, _) => tooltip.SetToolTip(name,
+                TextRenderer.MeasureText(name.Text, name.Font).Width > name.ClientSize.Width ? name.Text : null);
+            if (name.Parent is not TableLayoutPanel { ColumnCount: 3 } rows || rows.GetColumn(name) != 1) continue;
+            var row = rows.GetRow(name);
+            if (rows.GetControlFromPosition(0, row) is not FieldLabel label) continue;
+            rows.SuspendLayout();
+            foreach (var control in rows.Controls.Cast<Control>().Where(control => rows.GetRow(control) > row)
+                .OrderByDescending(rows.GetRow))
+                rows.SetRow(control, rows.GetRow(control) + 1);
+            rows.SetColumnSpan(label, 3);
+            label.UseFullWidth();
+            rows.SetCellPosition(name, new TableLayoutPanelCellPosition(0, row + 1));
+            rows.SetColumnSpan(name, 3);
+            rows.ResumeLayout();
+        }
     }
 
     internal static Panel Cards(params Control[] cards) =>

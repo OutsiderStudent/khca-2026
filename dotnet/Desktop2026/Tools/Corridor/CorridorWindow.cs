@@ -103,9 +103,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private void BuildInput()
     {
         var top = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true };
-        var common = Flow();
-        Field(common, "노선명", name);
-        Field(common, "분석 방식", mode);
+        var common = FacilityInputLayout.Fields("기본 정보", ("노선명", name), ("분석 방식", mode));
         Field(designSettings, "목표 서비스수준", target);
         Field(congestionSettings, "병목 소구간", bottleneck);
         Field(congestionSettings, "용량 감소율 (%)", drop);

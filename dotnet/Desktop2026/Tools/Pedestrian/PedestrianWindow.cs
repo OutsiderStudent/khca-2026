@@ -46,6 +46,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private readonly Label targetLabel;
     private readonly Label peakLabel;
     private readonly FacilityPreview facilityPreview;
+    private readonly Label directLabel;
     private readonly RoundedGroupBox geometryCard;
     private string? path;
 
@@ -63,7 +64,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         FacilityInputLayout.AddField(table, "시설 명칭", name);
         FacilityInputLayout.AddField(table, "시설 유형", facility);
         FacilityInputLayout.AddField(table, "분석 모드", mode);
-        FacilityInputLayout.AddField(table, "입력 방식", direct);
+        directLabel = FacilityInputLayout.AddField(table, "입력 방식", direct);
         width = NumberField(geometry, "폭 또는 면적");
         length = NumberField(geometry, "세로");
         obstruction = NumberField(geometry, "방해폭원");
@@ -182,7 +183,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             field.Caption.Text = field.Box.AccessibleName = caption;
         }
         var showVariant = design ? !waiting : !walkway;
-        table.GetControlFromPosition(0, 3)!.Visible = direct.Visible = showVariant;
+        directLabel.Visible = direct.Visible = showVariant;
         direct.Text = design ? "분당 보행량 직접 입력" : waiting ? "면적 직접 입력" : "유효계단폭 직접 입력";
         Configure(width, !design, waiting ? direct.Checked ? "대기공간 면적 (㎡)" : "대기공간 가로 (m)" :
             walkway ? "실제보도폭 (m)" : direct.Checked ? "유효계단폭 (m)" : "실제계단폭 (m)");

@@ -324,6 +324,18 @@ internal static partial class UiSnapshot
         photo(kind, title + " · 상단", null);
         if (kind is "input" or "blank")
         {
+            foreach (var rows in controls.OfType<TableLayoutPanel>().Where(table => table.ColumnCount == 3))
+            {
+                var inputs = rows.Controls.Cast<Control>().Where(control => control.Visible && control is ComboBox or NumericUpDown or TextBox)
+                    .OrderBy(rows.GetRow).ToArray();
+                for (var index = 1; index < inputs.Length; index++)
+                {
+                    var previous = inputs[index - 1];
+                    var current = inputs[index];
+                    if (previous is ComboBox && rows.GetRow(previous) < rows.GetRow(current) && current.Top - previous.Bottom < 2)
+                        note($"캡처 중 관찰 · 입력 행 간격 {previous.AccessibleName} / {current.AccessibleName} · {current.Top - previous.Bottom}px");
+                }
+            }
             foreach (var card in controls.OfType<RoundedGroupBox>().Where(card => card.AccessibleRole == AccessibleRole.Grouping))
                 if (!DesktopTheme.Descendants(card).Any(control => control.Visible && control is not Panel and not Label))
                     note($"캡처 중 관찰 · 빈 입력 카드 {card.Text} ({title})");
