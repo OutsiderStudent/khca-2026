@@ -23,7 +23,7 @@ internal static partial class FacilityResultNumbers
     {
         var name = label.Split(" (", 2, StringSplitOptions.None)[0];
         if (name.Contains("비율") || name.Contains("1인당") || name.Contains("좌석당") ||
-            name.Contains("올림 전") || name.Contains("증가율") || name.Contains("초과율") ||
+            label.Contains("올림 전", StringComparison.Ordinal) || name.Contains("증가율") || name.Contains("초과율") ||
             name.Contains("계수") || name.StartsWith("밀도", StringComparison.Ordinal)) return false;
         return CountUnits().IsMatch(unit) || CountUnits().IsMatch(label) ||
             name.Contains("교통량") || name.EndsWith("교통류율") || name.EndsWith("환산류율") ||
@@ -51,6 +51,8 @@ internal static partial class FacilityResultNumbers
     {
         if (headers.Length >= 2 && (headers[0] is "산정 항목" or "항목" or "계산 항목") && column == 1)
             return (Convert.ToString(cells[0]) ?? "", cells.Length > 2 ? Convert.ToString(cells[2]) ?? "" : "");
+        if (headers.Length == 4 && headers[0] == "단계" && column == 3)
+            return (Convert.ToString(cells[0]) ?? "", "");
         return (column < headers.Length ? headers[column] : "", "");
     }
 }
