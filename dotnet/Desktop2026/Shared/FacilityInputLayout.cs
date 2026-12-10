@@ -50,17 +50,20 @@ internal static class FacilityInputLayout
         ColumnStyles = { new ColumnStyle(SizeType.Percent, 49), new ColumnStyle(SizeType.Percent, 51), new ColumnStyle(SizeType.Absolute, 32) },
     };
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableLayoutPanel, ToolTip> FieldTips = new();
+
     internal static Label AddField(TableLayoutPanel table, string caption, Control editor)
     {
         var shortCaption = caption switch
         {
             "현금 비율 · 거스름돈 없음 (%)" => "정액 현금 비율 (%)",
             "현금 비율 · 거스름돈 있음 (%)" => "거스름 현금 (%)",
+            "최대부하 탑승인원 (정류장 자료가 없을 때)" => "최대부하 탑승인원",
             _ => caption,
         };
         var label = new FieldLabel
         {
-            Text = shortCaption, Anchor = AnchorStyles.Left, AutoSize = true, Margin = new Padding(3, 5, 8, 5),
+            Text = shortCaption, Anchor = AnchorStyles.Left, AutoSize = true, AutoEllipsis = true, Margin = new Padding(3, 5, 8, 5),
             UseMnemonic = false, MinimumSize = editor is NumericUpDown or ComboBox ? new Size(0, DesktopTheme.Px(table, 32)) : Size.Empty,
         };
         editor.AccessibleName = caption;
@@ -69,13 +72,22 @@ internal static class FacilityInputLayout
         var row = table.Controls.OfType<Label>().Count();
         table.Controls.Add(label, 0, row);
         table.Controls.Add(editor, 1, row);
-        if (shortCaption != caption)
+        if (shortCaption != caption) label.AccessibleName = caption;
+        label.MouseEnter += (_, _) =>
         {
-            label.AccessibleName = caption;
-            var tip = new ToolTip();
-            tip.SetToolTip(label, caption);
-            label.Disposed += (_, _) => tip.Dispose();
-        }
+            var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+            var clipped = TextRenderer.MeasureText(label.Text, label.Font, new Size(label.Width, int.MaxValue), flags).Height > label.Height;
+            var fullCaption = label.AccessibleName ?? editor.AccessibleName;
+            if (clipped || shortCaption != caption)
+                FieldTips.GetValue(table, static host =>
+                {
+                    var tooltip = new ToolTip();
+                    host.Disposed += (_, _) => tooltip.Dispose();
+                    return tooltip;
+                }).SetToolTip(label, fullCaption);
+            else if (FieldTips.TryGetValue(table, out var tooltip))
+                tooltip.SetToolTip(label, null);
+        };
         return label;
     }
 
@@ -159,7 +171,8 @@ internal static class FacilityInputLayout
             var unit = layout.EndsWith(')') ? layout.LastIndexOf(" (", StringComparison.Ordinal) : -1;
             if (unit >= 0 && TextRenderer.MeasureText(layout, Font).Width > width)
                 layout = layout[..unit] + "\n" + layout[(unit + 1)..];
-            if (MaximumSize.Width != width) MaximumSize = new Size(width, 0);
+            var maximum = new Size(width, Math.Max(MinimumSize.Height, 2 * Font.Height + 4));
+            if (MaximumSize != maximum) MaximumSize = maximum;
             if (base.Text != layout) base.Text = layout;
         }
     }
