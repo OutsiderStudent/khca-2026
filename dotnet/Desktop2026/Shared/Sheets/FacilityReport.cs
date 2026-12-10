@@ -29,6 +29,8 @@ internal sealed class FacilityReport(string title, string name)
         blocks.Add(new SheetTable(rows, 1));
     }
 
+    internal void Note(string text) => blocks.Add(new SheetNote(text));
+
     internal void Step(string label, string basis, string substitution, string value) =>
         steps.Add(new(label, basis, substitution, value));
 

@@ -62,10 +62,11 @@ internal static class HighwayReports
         if (value.BottleneckDischarge.HasValue)
         {
             report.Table("혼잡 연계 및 대기행렬", [
-                new SheetCell[] { "구간", "통과량 (승용차/시)", "충격파 (km/h)", "도달 (분)", "대기행렬 (m)" },
+                new SheetCell[] { "구간", "통과량 (승용차/시)", "충격파 속도 (km/h)", "도달 (분)", "대기행렬 (m)" },
                 ..value.Rows.Select(row => (IReadOnlyList<SheetCell>)[new(row.Index), new(row.AdjustedFlow, Format: "0"),
-                    new(row.WaveSpeed, Format: "0.00"), new(row.ArrivalMinute), new(row.QueueLengthM, Format: "0")]),
+                    new(row.WaveSpeed, Format: "0.0"), new(row.ArrivalMinute), new(row.QueueLengthM, Format: "0")]),
             ]);
+            report.Note("충격파 속도는 진행 방향을 양수, 상류 방향을 음수로 표시합니다.");
             report.Step("병목 방출과 혼잡 전이", "제5장 5.5절 · 표 5-3",
                 $"방출량 {Value(value.BottleneckDischarge, "0")} 승용차/시", $"대기행렬 {Value(value.QueueLengthM, "0")} m");
         }
@@ -81,7 +82,7 @@ internal static class HighwayReports
         report.Table("차로군 용량 및 제어지체", [
             new SheetCell[] { "차로군", "교통량 (대/시)", "유효녹색 (초)", "용량 (대/시)", "포화도", "균일지체", "증분지체", "초기대기지체", "지체 (초/대)" },
             ..value.Groups.Select(group => (IReadOnlyList<SheetCell>)[$"{DiamondAnalysis.LegName(group.Group.Leg)}-{group.Group.Code}",
-                new(group.Group.Demand, Format: "0.0"), new(group.EffectiveGreen), new SheetCell(group.Capacity, Format: "0").AsResult(ResultMeasure.Supply),
+                new(group.Group.Demand, Format: "0"), new(group.EffectiveGreen), new SheetCell(group.Capacity, Format: "0").AsResult(ResultMeasure.Supply),
                 new SheetCell(group.Saturation, Format: "0.00").AsResult(ResultMeasure.LowerInclusive), new(group.UniformDelay), new(group.IncrementalDelay), new(group.QueueDelay), new SheetCell(group.Delay, Format: "0.0").AsResult(ResultMeasure.LowerInclusive)]),
         ]);
         report.Table("기종점 이동류",
