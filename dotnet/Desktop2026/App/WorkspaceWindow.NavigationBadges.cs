@@ -16,10 +16,11 @@ internal sealed partial class WorkspaceWindow
     internal bool OpenInBackground { get; set; }
     internal bool SnapshotCompactNavigation => compactNavigation;
     internal bool SnapshotBadgeAnimation => badgeTimer.Enabled;
-    private bool snapshotReduceBadgeMotion;
-    internal void SnapshotReduceBadgeMotion()
+    internal int SnapshotBadgeOffset => BounceOffset();
+    private bool? snapshotBadgeMotion;
+    internal void SetSnapshotBadgeMotion(bool enabled)
     {
-        snapshotReduceBadgeMotion = true;
+        snapshotBadgeMotion = enabled;
         UpdateBadgeTimer();
         navigation.Invalidate();
     }
@@ -52,7 +53,8 @@ internal sealed partial class WorkspaceWindow
     private void UpdateBadgeTimer()
     {
         bool animate = badgeWindowActive && WindowState != FormWindowState.Minimized && unreadDocuments.Count > 0 &&
-            !snapshotReduceBadgeMotion && DesktopTheme.CustomColors && SystemParametersInfo(0x1042, 0, out var enabled, 0) && enabled;
+            DesktopTheme.CustomColors && (snapshotBadgeMotion ??
+                (SystemParametersInfo(0x1042, 0, out var enabled, 0) && enabled));
         if (animate == badgeTimer.Enabled) return;
         badgeTimer.Enabled = animate;
         if (animate) badgeClock.Restart();
