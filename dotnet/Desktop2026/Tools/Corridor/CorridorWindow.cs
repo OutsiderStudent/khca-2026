@@ -161,7 +161,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     }
 
     private static readonly string[] Headers = ["번호", "소구간", "환산 수요", "용량", "개별 밀도", "개별 LOS",
-        "평가 밀도", "평가 LOS", "최소 본선 차로", "조정 교통량", "혼잡 비율 (%)", "도달 시간 (분)", "충격파 (km/h)", "대기행렬 (m)"];
+        "평가 밀도", "평가 LOS", "최소 본선 차로", "조정 교통량", "혼잡 비율 (%)", "도달 시간 (분)", "충격파 속도 (km/h)", "대기행렬 (m)"];
 
     private int Selected => inputTable.CurrentCell?.RowIndex ?? -1;
     private CorridorMode Mode => (CorridorMode)mode.SelectedIndex;
@@ -354,6 +354,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             if (row.RoadChecks.Count > 0)
                 outputTable.Rows[idx].Cells[3].ToolTipText = string.Join(Environment.NewLine, row.RoadChecks.Select(check =>
                     $"{check.Name} · {ResultNumber.Format(check.Flow, 0, ResultMeasure.Supply)} / {ResultNumber.Format(check.Capacity, 0, ResultMeasure.Supply)}승용차/시 · {(check.Pass ? "용량 미만" : "용량 도달·초과")}"));
+            outputTable.Rows[idx].Cells[12].ToolTipText = "정방향은 진행 방향, 음수는 상류 방향의 충격파입니다.";
             var cell = outputTable.Rows[idx].Cells[7];
             if (row.AdjustedWeavingMovements is { } movements)
                 outputTable.Rows[idx].Cells[9].ToolTipText =
@@ -376,7 +377,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         [row.Index.ToString(), row.Segment.Name, FacilityReport.Value(row.Demand, "0"), ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply),
             ResultNumber.Format(row.IndependentDensity, 1, ResultMeasure.LowerInclusive), DisplayLos(row.IndependentLos), ResultNumber.Format(row.Density, 1, ResultMeasure.LowerInclusive), DisplayLos(row.Los),
             row.RequiredLanes?.ToString("N0") ?? "—", FacilityReport.Value(row.AdjustedFlow, "0"), Display(row.Share * 100),
-            Display(row.ArrivalMinute), Display(row.WaveSpeed), Display(row.QueueLengthM)];
+            Display(row.ArrivalMinute), FacilityReport.Value(row.WaveSpeed, "0.0"), Display(row.QueueLengthM)];
 
     internal void Open(string? requested = null)
     {

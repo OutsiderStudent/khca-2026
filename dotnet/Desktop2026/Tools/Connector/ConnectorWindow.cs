@@ -229,6 +229,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var label in new[] { "산정 항목", "값", "단위·근거" })
             calculations.Columns.Add($"c{calculations.Columns.Count}", label);
         capacities.Columns[0].FillWeight = 125;
+        capacities.Columns[3].MinimumWidth = DesktopTheme.Px(capacities, 72);
         calculations.Columns[0].FillWeight = 140;
         content.Controls.Add(openProcedure);
         content.Controls.Add(capacities);
