@@ -161,7 +161,10 @@ internal sealed class SheetFonts : IDisposable
     internal float PageHeight { get; }
     private bool CompactTables { get; }
     internal bool CompactSections { get; }
-    internal int NotePadding => CompactSections ? 2 : 4;
+    internal int NotePadding => CompactSections ? 1 : 4;
+    internal int FieldBlockSpacing => CompactSections ? 2 : 4;
+    internal int ResultSpacing => CompactSections ? 3 : 6;
+    internal float ResultHeight => SignalReport ? 22 * Scale : CompactSections ? 24 : 28;
     internal int TableVerticalPadding => SignalReport ? 2 : CompactSections ? 3 : 5;
     internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : CompactTables && GroupNumbers ? 12 : 15;
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
@@ -252,9 +255,9 @@ internal static class SheetPages
             return Enumerable.Range(0, table.Columns + 1).Select(column => fonts.TableLeft + (column == 0 ? 0
                 : label + (fonts.TableWidth - label) * (column - 1) / Math.Max(1, table.Columns - 1))).ToArray();
         }
-        var headingGap = fonts.SignalReport ? 7 * fonts.Scale : fonts.CompactSections ? 3 : 6;
+        var headingGap = fonts.SignalReport ? 7 * fonts.Scale : fonts.CompactSections ? 2 : 6;
         float HeadingHeight(SheetHeading heading) => fonts.SignalReport ? (heading.Level == 0 ? 19 : 16) * fonts.Scale
-            : heading.Level == 0 ? fonts.CompactSections ? 19 : 22 : 16;
+            : fonts.CompactSections ? (heading.Level == 0 ? 16 : 14) : heading.Level == 0 ? 22 : 16;
         var titleLeft = margin + fonts.TitleInset;
         var stamp = sheet.Subtitle.LastIndexOf("   ·   분석 일시 ", StringComparison.Ordinal);
         var subtitle = fonts.SignalReport && stamp >= 0 ? sheet.Subtitle[..stamp] : sheet.Subtitle;
@@ -304,14 +307,13 @@ internal static class SheetPages
                     Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin, width));
                     break;
                 case SheetResult result:
-                    var resultHeight = fonts.SignalReport ? 22 * fonts.Scale : 28;
-                    if (!Fits(resultHeight + 6)) NewPage();
-                    if (!fonts.SignalReport) y += 6;
-                    Add(new TextItem(y, resultHeight, result.Text, TextKind.Result,
+                    if (!Fits(fonts.ResultHeight + fonts.ResultSpacing)) NewPage();
+                    if (!fonts.SignalReport) y += fonts.ResultSpacing;
+                    Add(new TextItem(y, fonts.ResultHeight, result.Text, TextKind.Result,
                         fonts.SignalReport ? titleLeft : margin, fonts.SignalReport ? fonts.TableWidth : width));
                     break;
                 case SheetFields fields:
-                    var fieldsHeight = fonts.FieldRowHeight * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2) + 4;
+                    var fieldsHeight = FirstHeight(fields, g, fonts, columnX);
                     if (!Fits(fieldsHeight)) NewPage();
                     Add(new FieldsItem(y, fieldsHeight, fields, fonts.SignalReport ? fonts.TableLeft : margin,
                         fonts.SignalReport ? fonts.TableWidth : width));
@@ -362,9 +364,9 @@ internal static class SheetPages
     {
         SheetTable table => RowHeights(table, g, fonts, columnX).Take(Enumerable.Range(table.HeaderRows + 1,
             table.RowCount - table.HeaderRows).FirstOrDefault(table.CanBreakBefore, table.RowCount)).Sum(),
-        SheetFields fields => fonts.FieldRowHeight * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2) + 4,
+        SheetFields fields => fonts.FieldRowHeight * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2) + fonts.FieldBlockSpacing,
         SheetNote note => g.MeasureString(note.Text, fonts.Small, (int)(fonts.PageWidth - 2 * fonts.SideMargin)).Height + fonts.NotePadding,
-        SheetResult => fonts.SignalReport ? 22 * fonts.Scale + 6 : 34,
+        SheetResult => fonts.ResultHeight + fonts.ResultSpacing,
         _ => 20,
     };
 
