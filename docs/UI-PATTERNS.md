@@ -171,7 +171,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 공용 입력 토글 | 노브 슬라이드, 이즈 아웃 | 120ms | 즉시 이동 |
 | 공용 탭 선택 | 활성 알약 슬라이드, 이즈 인 아웃 | 120ms | 즉시 이동 |
 | 입력칸 포커스 (`Shared/ReferenceField.cs`) | 테두리와 포커스 링 색 전환 | 120ms | 즉시 변경 |
-| 공용 테마 창 열기 (`Shared/AppDialogs.cs`) | 페이드 인 | 200ms | 즉시 표시 |
+| 공용 모달 테마 창 열기 (`Shared/AppDialogs.cs`, `Shared/AppDialogs.Entrance.cs`) | 페이드 인과 가운데 기준 0.96→1 확대 | 200ms | 즉시 표시 |
 | 공용 모달 확인·오류·업데이트 창 닫기 (`Shared/AppDialogs.cs`) | 처음 선택한 응답을 유지하면서 페이드 아웃 | 120ms | 즉시 닫기 |
 | 인라인 오류 문구 (`Shared/FacilityInputError.cs`) | 고정된 문구 영역 안에서 4px 내려오며 페이드 인 | 120ms | 즉시 표시 |
 | 교차로 입력의 기존 기본값 힌트 (`App/DefaultHints.cs`) | 표시·숨김 시 글자색 전환 | 120ms | 즉시 표시·숨김 |

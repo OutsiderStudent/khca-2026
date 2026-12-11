@@ -48,8 +48,20 @@ internal static partial class UiSnapshot
                 {
                     try
                     {
-                        await Task.Delay(250);
+                        await Task.Yield();
                         elapsed.Start();
+                        foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 35), ("end", MotionClock.Normal) })
+                        {
+                            MotionClock.ElapsedMillisecondsForCheck = sample;
+                            if (sample > 0) await Task.Delay(50);
+                            var scale = dialog.SnapshotEntranceScale;
+                            var valid = reduced || stage == "end" ? scale is null && dialog.Opacity == 1 :
+                                stage == "start" ? scale == .96 : scale is > .96 and < 1;
+                            if (!valid || Form.ActiveForm != dialog ||
+                                dialog.AcceptButton is not Control { Focused: true })
+                                throw new InvalidOperationException($"저장 확인창 열기 검사 · {mode}/{stage} · 배율 {scale:0.000}, 활성 {Form.ActiveForm == dialog}");
+                            SaveFrame($"confirmation-open-{mode}-{stage}", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
+                        }
                         SaveFrame($"confirmation-close-{mode}-start", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
                         MotionClock.ElapsedMillisecondsForCheck = 0;
                         DesktopTheme.Descendants(dialog).OfType<Button>()
@@ -70,6 +82,7 @@ internal static partial class UiSnapshot
                         if (dialogError is not null && closeEvents == 0) dialog.Close();
                     }
                 };
+                MotionClock.ElapsedMillisecondsForCheck = 0;
                 var answer = dialog.ShowDialog(workspace);
                 MotionClock.ElapsedMillisecondsForCheck = null;
                 if (dialogError is not null || answer != DialogResult.No || closeEvents != 1 || !reduced && !middleCaptured)

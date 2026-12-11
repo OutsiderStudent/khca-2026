@@ -12,7 +12,7 @@ namespace Khcm.Desktop;
 // Main action of a dialog: accent fill and white text (DesktopTheme.PaintButton).
 internal class AccentButton : RoundedButton;
 
-internal class ThemedDialog : Form
+internal partial class ThemedDialog : Form
 {
     private const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
     private readonly Panel header = new() { Dock = DockStyle.Top };
@@ -53,10 +53,7 @@ internal class ThemedDialog : Form
 
     internal ThemedDialog(string caption)
     {
-        entrance = new MotionClock(() =>
-        {
-            if (!fadingOut) Opacity = entrance!.At(MotionClock.Normal, 0, MotionClock.Out);
-        }, animateTabs: true, owner: this);
+        entrance = new MotionClock(DrawEntrance, animateTabs: true, owner: this, sampleInCapture: true);
         exit = new MotionClock(UpdateExit, animateTabs: true, owner: this, sampleInCapture: true);
         Text = caption;
         if (Program.AppIcon is { } icon) Icon = icon;
@@ -147,8 +144,9 @@ internal class ThemedDialog : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        if (Modal && MotionClock.Allowed && MotionClock.IsOwnerActive(this)) StartEntrancePreview();
         entrance.Start(MotionClock.Normal);
-        Opacity = entrance.At(MotionClock.Normal, 0, MotionClock.Out);
+        DrawEntrance();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -167,6 +165,7 @@ internal class ThemedDialog : Form
 
         base.OnFormClosing(e);
         if (e.Cancel || !Modal || !Visible || !MotionClock.Allowed || !MotionClock.IsOwnerActive(this)) return;
+        EndEntrancePreview(restoreVisible: true);
 
         // Keep the first accepted modal response while the window fades. WinForms clears
         // DialogResult when this close is deferred, so restore it on the final close.
@@ -193,6 +192,7 @@ internal class ThemedDialog : Form
     {
         if (disposing)
         {
+            EndEntrancePreview(restoreVisible: false);
             entrance.Dispose();
             exit.Dispose();
         }
