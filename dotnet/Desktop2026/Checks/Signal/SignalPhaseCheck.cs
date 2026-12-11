@@ -158,6 +158,23 @@ internal static class SignalPhaseCheck
                 ((PhaseCardStrip.Content)Call("PhaseCard", 1)!) is { Pending: true, Valid: false },
                 "새 현시의 0초는 입력 대기 상태로 표시");
             SaveVisibleForm(window, folder, "signal-blank-phase-times");
+            var phaseInputs = Descendants(cards).OfType<TextBox>().ToArray();
+            var greenTime = phaseInputs.Single(editor => editor.AccessibleName == "1현시 녹색 (초)");
+            var yellowTime = phaseInputs.Single(editor => editor.AccessibleName == "1현시 황색 (초)");
+            greenTime.Text = "20";
+            yellowTime.Text = "21";
+            Pump();
+            const string yellowError = "1현시 황색 (초)은 0 이상 20 이하여야 합니다.";
+            Check(yellowTime.AccessibleDescription == yellowError &&
+                Descendants(phasePage).OfType<Label>().Any(label => label.Visible && label.Text == yellowError),
+                "현시 카드의 황색 범위 오류를 입력 중 표시");
+            SaveVisibleForm(window, folder, "signal-phase-yellow-inline-error");
+            yellowTime.Text = "3";
+            Pump();
+            Check(string.IsNullOrEmpty(yellowTime.AccessibleDescription) &&
+                !Descendants(phasePage).OfType<Label>().Any(label => label.Visible && label.Text == yellowError),
+                "황색을 고치면 현시 카드의 인라인 안내를 닫음");
+            typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [newSignal, null]);
             tabs.SelectedTab = Field<TabPage>("resultPage");
             Pump();
             var resultPrompt = Field<Label>("resultPrompt");
