@@ -209,6 +209,7 @@ internal static partial class UiSnapshot
                         {
                             ("highway", "operation-flat" or "operation-grade") => 1,
                             ("highway", "planning" or "lane-design" or "tunnel" or "work-zone") => 2,
+                            ("arterial", "travel-time" or "approach-delay" or "grade-separation" or "variable-threshold") => 2,
                             ("weaving", "a1-design" or "b1-operation") => 3,
                             ("weaving", "ramp-ramp") => 2,
                             ("bicycle", "basic-1" or "basic-2" or "basic-3") => 4,
@@ -364,10 +365,11 @@ internal static partial class UiSnapshot
     private static void CompareReportFontPreview(AnalysisSheet sheet, string tool, string mode, string output, StringBuilder log)
     {
         Directory.CreateDirectory(output);
-        int Capture(string font, FontFamily? family, float? fieldBodySize = null, float? fieldSideMargin = null,
+        var baseline = sheet with { CompactPdfTables = true };
+        int Capture(string font, FontFamily? family, float fieldBodySize = 8, float? fieldSideMargin = null,
             AnalysisSheet? printVariant = null)
         {
-            var outputSheet = printVariant ?? sheet;
+            var outputSheet = printVariant ?? baseline;
             var pages = PdfSheetWriter.PageCount(outputSheet, family, fieldBodySize, fieldSideMargin);
             for (var page = 0; page < pages; page++)
             {
@@ -382,7 +384,7 @@ internal static partial class UiSnapshot
         var workbookMargin = Capture("khca-square-margin-48", null, fieldSideMargin: 48.52f);
         var combined = Capture("khca-square-9pt-margin-48", null, 9, fieldSideMargin: 48.52f);
         var workbookRows = Capture("khca-square-rows-15", null, fieldSideMargin: 48.52f,
-            printVariant: sheet with { CompactPdfTables = false });
+            printVariant: baseline with { CompactPdfTables = false });
         log.AppendLine($"{tool}/{mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · Excel 본문 9pt {workbookSize}쪽 · 여백 48.52pt {workbookMargin}쪽 · 9pt 및 48.52pt {combined}쪽 · 최소 행 높이 15pt {workbookRows}쪽");
 
         FontFamily malgun;

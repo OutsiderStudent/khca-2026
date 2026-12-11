@@ -149,7 +149,8 @@ internal sealed class SheetFonts : IDisposable
         Title = Face(FieldWorksheet ? 10.5f : 14, 10.5f, FontStyle.Bold);
         Band = Face(FieldWorksheet ? 9.5f : 9, 9.5f, FontStyle.Bold);
         Section = Face(8, 9, FontStyle.Bold);
-        var bodySize = FieldWorksheet && fieldBodySize is { } previewSize ? previewSize : GroupNumbers ? 8 : 7;
+        var bodySize = FieldWorksheet && (fieldBodySize ?? sheet.FieldPdfBodySize) is { } fieldSize
+            ? fieldSize : GroupNumbers ? 8 : 7;
         Body = Face(bodySize, 9, FontStyle.Regular);
         Bold = Face(bodySize, 9, FontStyle.Bold);
         MinimumSize = sheet.FacilityLandscape || FieldWorksheet ? 8 : GroupNumbers ? 6.5f : 0;
