@@ -82,6 +82,16 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         timings.Columns.RemoveAt(2);
         timings.Columns.Insert(2, roleColumn);
         foreach (var table in new[] { geometry, traffic, details, timings }) table.Columns[0].ReadOnly = true;
+        foreach (var column in traffic.Columns.Cast<DataGridViewColumn>())
+            column.HeaderCell.ToolTipText = column.HeaderText switch
+            {
+                "El" => "좌회전 직진환산계수 (편람 9장 558쪽)",
+                "Ep" => "좌회전곡선반경 영향 (편람 9장 558쪽)",
+                "Eu" => "유턴 영향 (편람 9장 558쪽)",
+                "ER" => "우회전차로 직진환산계수 (편람 9장 547·558쪽)",
+                var text when text.EndsWith(" FU", StringComparison.Ordinal) => $"{text[..^3]} 차로이용률계수 (편람 9장 556쪽)",
+                _ => column.HeaderCell.ToolTipText,
+            };
         originDestination.Columns[0].ReadOnly = originDestination.Columns[1].ReadOnly = true;
         originDestination.Columns[0].FillWeight = 33;
         originDestination.Columns[1].FillWeight = 175;
