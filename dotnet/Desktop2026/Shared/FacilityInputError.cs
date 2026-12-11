@@ -40,6 +40,69 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
         }
     }
 
+    private sealed class ErrorScroll : IDisposable
+    {
+        private readonly ScrollableControl pane;
+        private readonly Control field;
+        private readonly Point start;
+        private readonly Point destination;
+        private readonly MotionClock motion;
+        private Point last;
+
+        internal ErrorScroll(ScrollableControl pane, Control field, Point start, Point destination)
+        {
+            this.pane = pane;
+            this.field = field;
+            this.start = start;
+            this.destination = destination;
+            motion = new MotionClock(Draw, animateTabs: true, owner: field, sampleInCapture: true);
+            motion.Start(MotionClock.Normal);
+            if (motion.At(MotionClock.Normal, 0, MotionClock.Out) >= 1)
+            {
+                motion.Dispose();
+                return;
+            }
+
+            pane.AutoScrollPosition = new Point(-start.X, -start.Y);
+            last = pane.AutoScrollPosition;
+            field.KeyDown += FinishWithInput;
+            field.Disposed += Cleanup;
+            pane.Disposed += Cleanup;
+        }
+
+        private void Draw()
+        {
+            if (!field.ContainsFocus || pane.AutoScrollPosition != last)
+            {
+                Dispose();
+                return;
+            }
+
+            var progress = motion.At(MotionClock.Normal, 0, MotionClock.Out);
+            pane.AutoScrollPosition = new Point(
+                (int)Math.Round(-start.X + (start.X - destination.X) * progress),
+                (int)Math.Round(-start.Y + (start.Y - destination.Y) * progress));
+            last = pane.AutoScrollPosition;
+            if (progress >= 1) Dispose();
+        }
+
+        private void FinishWithInput(object? sender, KeyEventArgs e)
+        {
+            pane.AutoScrollPosition = new Point(-destination.X, -destination.Y);
+            Dispose();
+        }
+
+        private void Cleanup(object? sender, EventArgs e) => Dispose();
+
+        public void Dispose()
+        {
+            field.KeyDown -= FinishWithInput;
+            field.Disposed -= Cleanup;
+            pane.Disposed -= Cleanup;
+            motion.Dispose();
+        }
+    }
+
     internal FacilityInputError(string message, DataGridViewCell cell) : this(message, cell.DataGridView!, cell) { }
 
     internal void FocusField()
@@ -130,7 +193,22 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
             cell.ErrorText = Message;
             owner.CurrentCell = cell;
         }
+        ScrollableControl? nearest = null;
+        var previousScroll = Point.Empty;
+        for (var parent = host.Parent; parent is not null; parent = parent.Parent)
+            if (parent is ScrollableControl { AutoScroll: true } scrolling)
+            {
+                var before = scrolling.AutoScrollPosition;
+                scrolling.ScrollControlIntoView(host);
+                if (nearest is null && scrolling.AutoScrollPosition != before)
+                {
+                    nearest = scrolling;
+                    previousScroll = before;
+                }
+            }
         field.Focus();
+        if (nearest is not null && field.ContainsFocus && MotionClock.Allowed && nearest.AutoScrollPosition != previousScroll)
+            _ = new ErrorScroll(nearest, field, previousScroll, nearest.AutoScrollPosition);
         addedHint?.Start();
     }
 }

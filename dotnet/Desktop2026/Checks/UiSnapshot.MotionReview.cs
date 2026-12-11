@@ -93,6 +93,50 @@ internal static partial class UiSnapshot
             }
             log.AppendLine("통과 · 저장 안 함 선택 유지, 닫기 통지 1회, 모션 줄이기 적용");
 
+            using (var scrollCard = new Panel
+            {
+                AutoScroll = true, AutoScrollMinSize = new Size(390, 610),
+                BackColor = DesktopTheme.Surface, Bounds = new Rectangle(350, 255, 420, 220),
+            })
+            {
+                using var top = new Button { Text = "접근로 교통 입력", Location = new Point(12, 15), Size = new Size(145, 34) };
+                using var bottom = new TextBox { Text = "-1", AccessibleName = "보행량", Location = new Point(14, 550), Width = 170 };
+                scrollCard.Controls.Add(top);
+                scrollCard.Controls.Add(bottom);
+                workspace.Controls.Add(scrollCard);
+                scrollCard.BringToFront();
+                foreach (var reduced in new[] { false, true })
+                {
+                    AppSettings.ReduceMotion = reduced;
+                    var mode = reduced ? "reduced" : "default";
+                    top.Focus();
+                    scrollCard.AutoScrollPosition = Point.Empty;
+                    MotionClock.ElapsedMillisecondsForCheck = 0;
+                    var elapsed = Stopwatch.StartNew();
+                    new FacilityInputError("보행량은 0 이상이어야 합니다.", bottom).FocusField();
+                    var initialY = scrollCard.AutoScrollPosition.Y;
+                    if (bottom.Focused == false || (reduced ? initialY >= 0 : initialY != 0))
+                        throw new InvalidOperationException($"오류 칸 스크롤 시작 · {mode} · 초점 {bottom.Focused}, 위치 {initialY}");
+                    SaveFrame($"error-reveal-scroll-{mode}-start", elapsed, repaint: scrollCard);
+                    MotionClock.ElapsedMillisecondsForCheck = 45;
+                    for (var attempt = 0; !reduced && scrollCard.AutoScrollPosition.Y == initialY && attempt < 20; attempt++)
+                        await Task.Delay(16);
+                    var middleY = scrollCard.AutoScrollPosition.Y;
+                    SaveFrame($"error-reveal-scroll-{mode}-middle", elapsed, repaint: scrollCard);
+                    MotionClock.ElapsedMillisecondsForCheck = MotionClock.Normal;
+                    for (var attempt = 0; !reduced && scrollCard.AutoScrollPosition.Y == middleY && attempt < 20; attempt++)
+                        await Task.Delay(16);
+                    var finalY = scrollCard.AutoScrollPosition.Y;
+                    if ((reduced ? initialY != finalY : !(initialY > middleY && middleY > finalY)) ||
+                        !bottom.Focused || !scrollCard.ClientRectangle.Contains(scrollCard.RectangleToClient(bottom.RectangleToScreen(bottom.ClientRectangle))))
+                        throw new InvalidOperationException($"오류 칸 스크롤 완료 · {mode} · 위치 {initialY}/{middleY}/{finalY}");
+                    SaveFrame($"error-reveal-scroll-{mode}-end", elapsed, repaint: scrollCard);
+                    MotionClock.ElapsedMillisecondsForCheck = null;
+                    bottom.Text = bottom.Text == "-1" ? "-2" : "-1";
+                }
+            }
+            log.AppendLine("통과 · 오류 칸 포커스를 유지하면서 스크롤, 모션 줄이기는 즉시 이동");
+
             const int stepIndex = 37;
             var calculationSteps = Enumerable.Range(1, 45).Select(index =>
                 new CalculationDialog.Step($"{index}단계 산정 항목", "합성 검토", $"{index} × 2", $"{index * 2} 대/시")).ToArray();
