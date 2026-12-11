@@ -93,6 +93,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
+        if (ToolbarActivity.StillCaption(e.Item) is { } caption) e.Text = caption;
         if (e.ToolStrip is ToolStripOverflow)
         {
             OverflowMenu.DrawItemText(e);

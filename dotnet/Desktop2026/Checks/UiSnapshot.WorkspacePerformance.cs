@@ -65,7 +65,7 @@ internal static partial class UiSnapshot
         var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령 없음");
         for (var i = 0; i < 5; i++)
         {
-            analysis.Add(Measure(run.PerformClick));
+            analysis.Add(Measure(() => AnalysisRunButton.RunImmediately(run)));
             export.Add(Measure(() =>
             {
                 var elapsed = Stopwatch.StartNew();
@@ -159,7 +159,7 @@ internal static partial class UiSnapshot
             var calculate = workspace.SnapshotCommand("분석 실행");
             if (active is null || active == tabs[0] || calculate is null)
                 throw new InvalidOperationException("처음 분석할 신호 대안을 열 수 없습니다.");
-            signalFirstAnalysisByDocument.Add(Measure(calculate.PerformClick));
+            signalFirstAnalysisByDocument.Add(Measure(() => AnalysisRunButton.RunImmediately(calculate)));
             if (active.BuildAnalysisSheet() is null)
                 throw new InvalidOperationException("신호 대안을 처음 분석한 뒤 분석지를 만들 수 없습니다.");
             active.Close();

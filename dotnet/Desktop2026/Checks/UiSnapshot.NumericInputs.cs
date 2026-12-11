@@ -55,7 +55,7 @@ internal static partial class UiSnapshot
                 var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException("분석 탭이 열리지 않았습니다.");
                 var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령이 없습니다.");
                 if (active != previousAnalysis) baseline = 0;
-                if (!PublishedSince(baseline)) run.PerformClick();
+                if (!PublishedSince(baseline)) AnalysisRunButton.RunImmediately(run);
                 if (!PublishedSince(baseline))
                 {
                     log.WriteLine($"{target.Title}\t{example.Text}\t기준 입력\t\t\t{string.Join(" / ", messages)}\t\t\t\t기준 분석 실패");
@@ -164,7 +164,7 @@ internal static partial class UiSnapshot
                         }))
                             throw new InvalidOperationException("소구간 편집 창이 열리지 않았습니다.");
                         var version = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
-                        run.PerformClick();
+                        AnalysisRunButton.RunImmediately(run);
                         var reanalyzed = (AnalysisPresentation.Get(active)?.ResultVersion ?? 0) > version;
                         foreach (var (record, restored) in results)
                         {
@@ -187,7 +187,7 @@ internal static partial class UiSnapshot
                     if (messages.Count > 0) unexpectedEntryDialogs++;
                     var entryInline = VisibleInputAlert(active, cell);
                     messages.Clear();
-                    run.PerformClick();
+                    AnalysisRunButton.RunImmediately(run);
                     var validation = string.Join(" / ", messages);
                     var after = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
                     var calculated = PublishedSince(before) || CachedSignalResultVisible();
@@ -208,7 +208,7 @@ internal static partial class UiSnapshot
                     Reveal(editor);
                     restore();
                     messages.Clear();
-                    run.PerformClick();
+                    AnalysisRunButton.RunImmediately(run);
                     var recovered = PublishedSince(after) || CachedSignalResultVisible();
                     if (!recovered) failures++;
                     var result = calculated ? "계산" : validation.Length > 0 || inline.Length > 0 ? "안내" : "안내 없이 중단";

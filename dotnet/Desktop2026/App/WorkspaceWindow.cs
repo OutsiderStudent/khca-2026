@@ -1478,7 +1478,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var version = AnalysisPresentation.Get(analysis)?.ResultVersion ?? 0;
         if (!AppMessage.RunForAnalysisSheet(analysis, () =>
             {
-                run.PerformClick();
+                AnalysisRunButton.RunImmediately(run);
                 return AnalysisPresentation.Get(analysis) is { Basis: not null } result && result.ResultVersion != version;
             }))
             return null;

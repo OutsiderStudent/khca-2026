@@ -2134,7 +2134,7 @@ internal static class SignalPhaseCheck
                 var reopened = SignalFiles.Read(rightDraft).Approaches.Single(approach => approach.Direction == SignalDirection.Southbound);
                 check(reopened.Lanes.Count == 0 && reopened.Right == new SignalVolume(27, 4, 2),
                     "차로 지정 전 우회전 교통량 저장·재열기");
-                typeof(SignalWindow).GetMethod("Run", Private)!.Invoke(signal, null);
+                typeof(SignalWindow).GetMethod("RunImmediately", Private)!.Invoke(signal, null);
                 check(notice.Contains("우회전 차로") && notice.Contains("SB"), "우회전 차로 없이 분석하면 접근로와 조치 안내");
             }
             finally { File.Delete(rightDraft); }
@@ -2488,7 +2488,7 @@ internal static class SignalPhaseCheck
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
                 .Invoke(signal, [SignalExamples.ManualIntersection(), null]);
             var run = workspace.SnapshotCommand("분석 실행");
-            run?.PerformClick();
+            if (run is not null) AnalysisRunButton.RunImmediately(run);
             Pump();
             workspace.Size = new Size(800, 600);
             Pump();
@@ -2508,7 +2508,7 @@ internal static class SignalPhaseCheck
                 "정수인 신호 주기는 현시 결과 표에서 불필요한 소수 없이 표시");
             signalTabs.SelectedTab = phase;
             Pump();
-            run?.PerformClick();
+            if (run is not null) AnalysisRunButton.RunImmediately(run);
             Pump();
             check(signalTabs.SelectedTab == results && figures is { Visible: true, IsDisposed: false } &&
                 ReferenceEquals(figures, Descendants(results).OfType<KeyFigures>().SingleOrDefault()),

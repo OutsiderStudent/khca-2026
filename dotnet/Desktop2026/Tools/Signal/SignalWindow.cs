@@ -109,16 +109,18 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         MinimumSize = new Size(930, 620);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = new AnalysisRunButton(RunImmediately, command => RunInteractive(command, SignalAnalysis.Calculate))
+        {
+            Margin = new Padding(2), Padding = new Padding(7, 3, 7, 3), ToolTipText = "F5",
+        };
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
-        var run = Command("분석 실행", Run);
-        run.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         // Only the examples of the handbook (제8장 4. 예제, 표 8-87; user request 2026-12-01). The other cases stay
         // in Verification2026.
         foreach (var sample in new[] { SignalExamples.ManualIntersection(), SignalExamples.ManualCombinedLeft(true),
             SignalExamples.ManualExample3(false), SignalExamples.ManualExample3(true) })
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); RunImmediately(); } });
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
         optimizeDelay.Click += (_, _) => Optimize();

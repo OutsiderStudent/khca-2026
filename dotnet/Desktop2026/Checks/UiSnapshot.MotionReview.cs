@@ -103,13 +103,14 @@ internal static partial class UiSnapshot
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
                 var timer = Stopwatch.StartNew();
-                using var activity = new ToolbarActivity(run);
+                using var activity = new ToolbarActivity(run, "분석 중");
                 if (ToolbarActivity.Snapshot(run) != default)
                     throw new InvalidOperationException("300ms 전에 도구 모음 진행 표시가 나타났습니다.");
                 SaveFrame($"toolbar-progress-{mode}-start", timer, repaint: workspace);
                 while (ToolbarActivity.Snapshot(run).Opacity == 0 && timer.ElapsedMilliseconds < 1000)
                     await Task.Delay(15);
-                if (ToolbarActivity.Snapshot(run) != (1d, !reduced) || timer.ElapsedMilliseconds < 300)
+                if (ToolbarActivity.Snapshot(run) != (1d, !reduced) || timer.ElapsedMilliseconds < 300 ||
+                    ToolbarActivity.StillCaption(run) != (reduced ? "분석 중" : null))
                     throw new InvalidOperationException($"도구 모음 진행 표시의 지연 또는 대체 표시 오류 · {mode}");
                 SaveFrame($"toolbar-progress-{mode}-middle", timer, repaint: workspace);
                 MotionClock.ElapsedMillisecondsForCheck = 35;
@@ -630,7 +631,7 @@ internal static partial class UiSnapshot
                 loadSignal.Invoke(optimizedSignal, [SignalExamples.ManualIntersection(), null]);
                 var analyze = workspace.SnapshotCommand("분석 실행") ??
                     throw new InvalidOperationException("신호교차로 분석 명령이 없습니다.");
-                analyze.PerformClick();
+                await RunSignal();
                 var signalResults = Member<TableLayoutPanel>(optimizedSignal, "resultLayout");
                 var original = ResultTable("교차로 요약")[0, 0].Value?.ToString();
                 var originalApproaches = ResultTable("접근로별 결과").Rows.Cast<DataGridViewRow>()
@@ -641,7 +642,7 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("신호 접근로 직진 교통량을 읽지 못했습니다.");
                 laneVolume.Value = (volume + 123).ToString(CultureInfo.InvariantCulture);
                 var timer = Stopwatch.StartNew();
-                analyze.PerformClick();
+                await RunSignal();
                 var summary = ResultTable("교차로 요약");
                 var approaches = ResultTable("접근로별 결과");
                 var labels = Member<Dictionary<(int Row, int Column), string>>(summary, "changed");
@@ -663,6 +664,16 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("신호 결과의 변경 강조가 시간이 지나도 남았습니다.");
                 SaveFrame($"signal-result-changes-{mode}-end", timer, repaint: optimizedTabs);
 
+                async Task RunSignal()
+                {
+                    var version = AnalysisPresentation.Get(optimizedSignal)?.ResultVersion ?? 0;
+                    analyze.PerformClick();
+                    var wait = Stopwatch.StartNew();
+                    while (!analyze.Enabled && wait.ElapsedMilliseconds < 5_000) await Task.Delay(15);
+                    if (!analyze.Enabled || (AnalysisPresentation.Get(optimizedSignal)?.ResultVersion ?? 0) <= version)
+                        throw new InvalidOperationException("신호교차로 분석 실행 버튼으로 새 결과를 내지 못했습니다.");
+                }
+
                 PresentationGrid ResultTable(string title) => signalResults.Controls.OfType<GroupBox>().Single(card => card.Text == title)
                     .Controls.OfType<PresentationGrid>().Single();
                 static bool TryVolume(string? input, out int value) =>
@@ -670,6 +681,38 @@ internal static partial class UiSnapshot
             }
             loadSignal.Invoke(optimizedSignal, [SignalExamples.ManualIntersection(), null]);
             log.AppendLine("통과 · 신호 재분석 후 다시 구성한 요약·접근로 결과의 변경 교통량 강조");
+
+            if (workspace.SnapshotCommand("분석 실행") is not AnalysisRunButton signalRun)
+                throw new InvalidOperationException("신호교차로 비동기 분석 명령이 없습니다.");
+            using (var releaseCalculation = new ManualResetEventSlim())
+            {
+                var oldVersion = AnalysisPresentation.Get(optimizedSignal)?.ResultVersion ?? 0;
+                var pending = optimizedSignal.RunInteractive(signalRun, input =>
+                {
+                    if (!releaseCalculation.Wait(TimeSpan.FromSeconds(5)))
+                        throw new InvalidOperationException("신호교차로 합성 계산 대기 시간 초과");
+                    return SignalAnalysis.Calculate(input);
+                });
+                try
+                {
+                    var elapsed = Stopwatch.StartNew();
+                    while (ToolbarActivity.Snapshot(signalRun).Opacity == 0 && elapsed.ElapsedMilliseconds < 1000)
+                        await Task.Delay(15);
+                    if (signalRun.Enabled || pending.IsCompleted || ToolbarActivity.StillCaption(signalRun) != "분석 중")
+                        throw new InvalidOperationException("신호교차로의 진행 상태를 표시하지 못했습니다.");
+                    Member<TextBox>(optimizedSignal, "name").Text = "합성 · 계산 중 입력 변경";
+                }
+                finally
+                {
+                    releaseCalculation.Set();
+                    await pending;
+                }
+                if (!signalRun.Enabled || AnalysisPresentation.Get(optimizedSignal)?.Basis is not null ||
+                    (AnalysisPresentation.Get(optimizedSignal)?.ResultVersion ?? 0) != oldVersion)
+                    throw new InvalidOperationException("변경 전 입력으로 계산한 결과가 나중에 표시됐습니다.");
+            }
+            loadSignal.Invoke(optimizedSignal, [SignalExamples.ManualIntersection(), null]);
+            log.AppendLine("통과 · 신호 계산 중 입력이 바뀌면 이전 입력의 결과를 표시하지 않음");
 
             workspace.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
             var roundabout = workspace.ActiveAnalysis as RoundaboutWindow

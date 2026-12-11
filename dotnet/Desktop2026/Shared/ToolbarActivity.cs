@@ -10,6 +10,7 @@ internal sealed class ToolbarActivity : IDisposable
     private static readonly ConditionalWeakTable<ToolStripItem, ToolbarActivity> Activities = new();
     private readonly ToolStripItem item;
     private readonly Form? window;
+    private readonly string? stillCaption;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
     private readonly System.Windows.Forms.Timer timer = new();
     private bool visible;
@@ -18,9 +19,10 @@ internal sealed class ToolbarActivity : IDisposable
     private double opacity = 1;
     private bool disposed;
 
-    internal ToolbarActivity(ToolStripItem item)
+    internal ToolbarActivity(ToolStripItem item, string? stillCaption = null)
     {
         this.item = item;
+        this.stillCaption = stillCaption;
         window = item.Owner?.FindForm();
         while (window is { TopLevel: false, Parent: { } parent }) window = parent.FindForm();
         if (Activities.TryGetValue(item, out var previous)) previous.Finish();
@@ -109,6 +111,9 @@ internal sealed class ToolbarActivity : IDisposable
 
     internal static (double Opacity, bool Animated) Snapshot(ToolStripItem item) =>
         Activities.TryGetValue(item, out var activity) && activity.visible ? (activity.opacity, activity.animated) : default;
+
+    internal static string? StillCaption(ToolStripItem item) =>
+        Activities.TryGetValue(item, out var activity) && activity.visible && !activity.animated ? activity.stillCaption : null;
 
     private void Finish()
     {

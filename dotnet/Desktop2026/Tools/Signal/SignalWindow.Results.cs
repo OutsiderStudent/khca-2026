@@ -14,11 +14,13 @@ internal sealed partial class SignalWindow
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
     private byte[]? analyzedSignalInput;
+    private int analysisGeneration;
     private Dictionary<string, (string[] Headers, string[][] Rows)> resultTableValues = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, (string[] Headers, string[][] Rows)>? previousResultTableValues;
 
     private void ClearResult()
     {
+        analysisGeneration++;
         analyzedSignalInput = null;
         if (csv is null && resultPrompt.Visible) return;
         csv = null;
@@ -33,9 +35,45 @@ internal sealed partial class SignalWindow
         while (resultLayout.Controls.Count > 0) resultLayout.Controls[0].Dispose();
     }
 
-    private void Run() => TryRun();
+    private void RunImmediately() => TryRun();
 
-    private bool TryRun() => ConfirmBasicTiming() && ConfirmTrafficConditions() && Guard(() =>
+    private bool TryRun()
+    {
+        if (!PrepareAnalysis(out var request)) return false;
+        return request is not { } input ||
+            Guard(() => PublishAnalysis(input.Input, input.Snapshot, SignalAnalysis.Calculate(input.Input)));
+    }
+
+    internal async Task RunInteractive(AnalysisRunButton command, Func<SignalInput, SignalResult> calculate)
+    {
+        if (!command.Enabled || !PrepareAnalysis(out var input) || input is not { } request) return;
+        var generation = analysisGeneration;
+        command.Enabled = false;
+        using var activity = new ToolbarActivity(command, "분석 중");
+        try
+        {
+            var calculation = Task.Run(() => calculate(request.Input));
+            await Task.WhenAny(calculation);
+            if (!IsDisposed && generation == analysisGeneration)
+                Guard(() => PublishAnalysis(request.Input, request.Snapshot, calculation.GetAwaiter().GetResult()));
+            else if (calculation.Exception is { } error)
+                System.Diagnostics.Trace.WriteLine(error);
+        }
+        finally
+        {
+            if (!command.IsDisposed) command.Enabled = true;
+        }
+    }
+
+    private bool PrepareAnalysis(out (SignalInput Input, byte[] Snapshot)? request)
+    {
+        (SignalInput Input, byte[] Snapshot)? captured = null;
+        var ready = ConfirmBasicTiming() && ConfirmTrafficConditions() && Guard(() => captured = CaptureAnalysisInput());
+        request = captured;
+        return ready;
+    }
+
+    private (SignalInput Input, byte[] Snapshot)? CaptureAnalysisInput()
     {
         if (!(fiveLegTemplate is null ? volumeMatrix.EndEdit() : fiveVolumeMatrix?.EndEdit() != false))
             throw new InvalidDataException("교통량·기타에서 선택한 칸의 값을 확인하세요.");
@@ -51,14 +89,20 @@ internal sealed partial class SignalWindow
         {
             // ClearResult invalidates both the input snapshot and the displayed tables.
             SelectCompletedResult();
-            return;
+            return null;
         }
-        ShowResult(input, SignalAnalysis.Calculate(input));
+        return (input, snapshot);
+    }
+
+    private void PublishAnalysis(SignalInput input, byte[] snapshot, SignalResult result)
+    {
+        ShowResult(input, result);
         analyzedSignalInput = snapshot;
-    });
+    }
 
     private void ShowResult(SignalInput input, SignalResult result)
     {
+        analysisGeneration++;
         // Optimization also renders results here. Only the regular analysis command populates the cache.
         analyzedSignalInput = null;
         previousResultTableValues = resultTableValues;
