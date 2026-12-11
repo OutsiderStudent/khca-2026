@@ -98,7 +98,13 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         convertedTraffic.ReadOnly = true;
         output.ReadOnly = routes.ReadOnly = independentResults.ReadOnly = true;
         foreach (DataGridViewColumn col in traffic.Columns) col.MinimumWidth = col.Index == 0 ? 112 : 68;
-        foreach (DataGridViewColumn col in output.Columns) col.MinimumWidth = col.Index == 0 ? 125 : 68;
+        foreach (DataGridViewColumn col in output.Columns)
+            col.MinimumWidth = DesktopTheme.Px(output, col.HeaderText switch
+            {
+                "차로군" => 125,
+                "포화교통류율" or "평균제어지체" => 96,
+                _ => 68,
+            });
         routes.Columns[^1].FillWeight = 210;
         independentResults.Columns[^1].FillWeight = 210;
 

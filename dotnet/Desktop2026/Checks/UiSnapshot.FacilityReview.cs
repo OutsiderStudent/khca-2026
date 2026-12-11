@@ -159,6 +159,15 @@ internal static partial class UiSnapshot
                         if (indicator.ClientSize.Height < indicator.Font.Height)
                             throw new FacilityReviewFailure($"보조 지표 값이 잘렸습니다 · {indicator.Text}");
                     VerifyFacilityResultNumbers(active, resultPage);
+                    if (key == "diamond")
+                    {
+                        var grid = Member<DataGridView>(active, "output");
+                        var headers = grid.Columns.Cast<DataGridViewColumn>()
+                            .Where(column => column.HeaderText is "포화교통류율" or "평균제어지체").ToArray();
+                        if (headers.Length != 2 || headers.Any(column => column.Width < DesktopTheme.Px(grid, 96)) ||
+                            grid.ScrollBars is not (ScrollBars.Horizontal or ScrollBars.Both))
+                            throw new FacilityReviewFailure($"결합부/{variant} · 결과 머리글 너비 또는 가로 스크롤이 부족합니다.");
+                    }
                     WatchFacilityTabOrder(resultPage, log, $"{key}/{mode}/{variant} 결과");
                     var button = DesktopTheme.Descendants(active).OfType<Button>()
                         .FirstOrDefault(control => control.Visible && control.Enabled && control.Text == "계산 과정");
