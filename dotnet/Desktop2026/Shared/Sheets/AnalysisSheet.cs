@@ -90,6 +90,7 @@ internal sealed record SheetPageBreak : SheetBlock;
 internal sealed record SheetHeading(string Text, int Level) : SheetBlock
 {
     internal bool StartsPdfPage { get; init; }
+    internal bool PlainCaption { get; init; }
 }
 internal sealed record SheetNote(string Text, bool IncludeInExcel = true) : SheetBlock
 {
@@ -132,7 +133,9 @@ internal enum FieldSheetStyle
     TableRightMergedInteger, TableRightMergedGroupedInteger, TableRightMergedDecimal,
     TableMergedText, TableSelectedMergedHundredths, TableSelectedDecimal, TableMergedScientific,
     SignalHeaderInteger, SignalCellGroupedDecimal, SignalCellFourDecimals, SignalCellFiveDecimals, SignalColumnDefault,
-    SignalMergedText, SignalItemCaption,
+    SignalMergedText, SignalItemCaption, SignalVerticalGroupLabel,
+    SignalGroupDecimal, SignalGroupGroupedDecimal, SignalGroupHundredths, SignalGroupThousandths,
+    SignalGroupDemandDecimal, SignalGroupDemandGroupedDecimal,
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.
@@ -141,6 +144,7 @@ internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan 
     internal FieldSheetStyle FieldStyle { get; init; }
     internal bool FitText { get; init; }
     internal bool BlankInExcel { get; init; }
+    internal bool EndSignalColumnGroup { get; init; }
     internal string Text => Value switch
     {
         null => "",

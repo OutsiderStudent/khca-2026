@@ -135,7 +135,8 @@ internal static class XlsxSheetWriter
                         break;
                     case SheetHeading heading:
                         if (sheet.SignalReport)
-                            grid.Set(grid.Row++, 0, heading.Level == 1 ? Section : Item, heading.Text);
+                            grid.Set(grid.Row++, 0, heading.Level == 1 ? Section :
+                                signalFieldStyles && heading.PlainCaption ? Note : Item, heading.Text);
                         else
                             grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, heading.Text);
                         break;
@@ -186,8 +187,19 @@ internal static class XlsxSheetWriter
                             var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
                             if (signalFieldStyles && (placed.ColumnSpan > 1 || placed.RowSpan > 1) && !placed.Cell.IsNumber)
                                 style = header ? MergedHeader : MergedText;
+                            if (signalFieldStyles && !header && placed.Column == 0 && placed.RowSpan > 1)
+                                style = -(int)FieldSheetStyle.SignalVerticalGroupLabel;
                             if (signalFieldStyles && blank && !header && placed.Cell.IsNumber)
                                 style = placed.ColumnSpan > 1 || placed.RowSpan > 1 ? MergedText : Text;
+                            if (signalFieldStyles && placed.Cell.EndSignalColumnGroup)
+                                style = -((int)(SignalCellStyle(style, placed.Cell.Value) switch
+                                {
+                                    FieldSheetStyle.TableCenteredDecimal => FieldSheetStyle.SignalGroupDecimal,
+                                    FieldSheetStyle.SignalCellGroupedDecimal => FieldSheetStyle.SignalGroupGroupedDecimal,
+                                    FieldSheetStyle.TableCenteredHundredths => FieldSheetStyle.SignalGroupHundredths,
+                                    FieldSheetStyle.TableCenteredThousandths => FieldSheetStyle.SignalGroupThousandths,
+                                    var normal => normal,
+                                }));
                             if (signalFieldStyles && placed.Cell.FieldStyle != FieldSheetStyle.Default)
                                 style = -(int)placed.Cell.FieldStyle;
                             var row = grid.Row + placed.Row;
