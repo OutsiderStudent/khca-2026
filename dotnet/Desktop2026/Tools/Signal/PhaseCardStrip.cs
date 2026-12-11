@@ -46,8 +46,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private const int PedestrianRowHeight = 30;
     private const int PedestrianTopInset = 3;
     private const int PedestrianBottomInset = 8;
-    private const int PedestrianDirectionWidth = 44;
+    private const int MinimumPedestrianDirectionWidth = 52;
     private int pedestrianTextWidth;
+    private int pedestrianDirectionWidth;
     private readonly ToolTip pedestrianHelp = new();
     private readonly Label warning = new() { Dock = DockStyle.Top, Visible = false, UseMnemonic = false,
         ForeColor = Color.FromArgb(0x83, 0x4D, 0x00), BackColor = Color.FromArgb(0xFF, 0xF4, 0xE0),
@@ -236,6 +237,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         pedestrianTextWidth = greens.SelectMany(group => group)
             .Select(green => TextRenderer.MeasureText(green.Text, Font).Width)
             .DefaultIfEmpty(0).Max();
+        pedestrianDirectionWidth = Math.Max(LogicalToDeviceUnits(MinimumPedestrianDirectionWidth),
+            greens.SelectMany(group => group).Select(green => TextRenderer.MeasureText(green.Direction, Font).Width)
+                .DefaultIfEmpty(0).Max() + LogicalToDeviceUnits(28));
         SuspendLayout();
         var cards = Controls.OfType<Card>().ToList();
         while (cards.Count > wanted)
@@ -287,7 +291,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         if (hasPedestrianGreens)
         {
             // The remaining width covers the inset of the timing fields, the gap and the rounded button padding.
-            minimum = Math.Max(minimum, pedestrianTextWidth + LogicalToDeviceUnits(PedestrianDirectionWidth + 42));
+            minimum = Math.Max(minimum, pedestrianTextWidth + pedestrianDirectionWidth + LogicalToDeviceUnits(42));
         }
         var maximum = Math.Max(minimum, LogicalToDeviceUnits(146));
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
@@ -551,7 +555,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 times[field].SetBounds(pad + lamp, top, fieldWidth, height);
             }
             var timeBounds = TimeFrameBounds(times[0]);
-            var directionWidth = LogicalToDeviceUnits(PedestrianDirectionWidth);
+            var directionWidth = Math.Max(LogicalToDeviceUnits(MinimumPedestrianDirectionWidth), strip.pedestrianDirectionWidth);
             var gap = LogicalToDeviceUnits(4);
             var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight) + LogicalToDeviceUnits(PedestrianTopInset);
             pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, PedestrianControlHeight);
