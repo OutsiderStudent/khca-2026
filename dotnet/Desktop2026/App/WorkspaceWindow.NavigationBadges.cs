@@ -70,19 +70,33 @@ internal sealed partial class WorkspaceWindow
         if (entry.Value is not { Count: > 0 } tabs) return;
         var label = tabs.Count > 99 ? "99+" : tabs.Count.ToString();
         var font = navigationGroup ?? navigation.Font;
-        var height = DesktopTheme.Px(navigation, 18);
-        var width = Math.Max(height, TextRenderer.MeasureText(graphics, label, font,
-            Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(navigation, 7));
         bool pending = tabs.Any(unreadDocuments.Contains);
         int offset = pending ? BounceOffset() : 0;
-        var badge = new Rectangle(row.Right - width - DesktopTheme.Px(navigation, 4),
-            row.Top + (row.Height - height) / 2 - offset, width, height);
+        var badge = NavigationBadgeBounds(graphics, row, label, offset);
         var ink = pending ? Color.White : DesktopTheme.AccentText;
         var fill = pending ? (badgeTimer.Enabled ? DesktopTheme.Accent : DesktopTheme.AccentText) : DesktopTheme.AccentTint;
-        DesktopTheme.Round(graphics, badge, height / 2, fill, fill);
+        DesktopTheme.Round(graphics, badge, badge.Height / 2, fill, fill);
         TextRenderer.DrawText(graphics, label, font, badge, ink,
             TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        title.Width = Math.Max(1, badge.Left - title.X - DesktopTheme.Px(navigation, 4));
+        if (!compactNavigation) title.Width = Math.Max(1, badge.Left - title.X - DesktopTheme.Px(navigation, 4));
+    }
+
+    private Rectangle CompactNavigationIcon(Rectangle row)
+    {
+        var size = DesktopTheme.Px(navigation, 20);
+        return new Rectangle(row.Left + DesktopTheme.Px(navigation, 12), row.Top + (row.Height - size) / 2 + 1, size, size);
+    }
+
+    private Rectangle NavigationBadgeBounds(Graphics graphics, Rectangle row, string label, int offset)
+    {
+        var height = DesktopTheme.Px(navigation, compactNavigation ? 14 : 18);
+        var width = Math.Max(height, TextRenderer.MeasureText(graphics, label, navigationGroup ?? navigation.Font,
+            Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(navigation, 7));
+        if (compactNavigation)
+            return new Rectangle(CompactNavigationIcon(row).Right + DesktopTheme.Px(navigation, 2),
+                row.Top + DesktopTheme.Px(navigation, 5) - offset, width, height);
+        return new Rectangle(row.Right - width - DesktopTheme.Px(navigation, 4),
+            row.Top + (row.Height - height) / 2 - offset, width, height);
     }
 
     private int BounceOffset()

@@ -84,6 +84,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private readonly ToolStripMenuItem fileMenu = new("파일"), analysisMenu = new("분석"), resultMenu = new("결과"),
         helpMenu = new("도움말");
     private readonly MotionClock navigationMotion;
+    private readonly MotionClock navigationWidthMotion;
+    private int expandedNavigationWidth, navigationFrom, navigationTo;
     private readonly SplitContainer layout;
     private readonly ResultSidebar sidebar;
     private readonly AnalysisWindows owner;
@@ -106,7 +108,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private TreeNode? hovered;
     private Font? navigationBold, navigationGroup;
     private readonly Label navigationHeader;
-    private bool switching, fittingNavigation;
+    private bool switching, fittingNavigation, compactNavigation;
 
     internal Form? ActiveAnalysis { get; private set; }
 
@@ -119,7 +121,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
         ClientSize = new Size(Math.Min(1440, workArea.Width - 24), Math.Min(900, workArea.Height - 54));
-        MinimumSize = new Size(1024, 680);
+        MinimumSize = new Size(900, 500);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
 
@@ -149,6 +151,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             SplitterWidth = 5,
         };
         navigationMotion = new MotionClock(navigation.Invalidate);
+        navigationWidthMotion = new MotionClock(ApplyNavigationWidth, animateTabs: true);
+        expandedNavigationWidth = layout.SplitterDistance;
         sidebar = new ResultSidebar { Dock = DockStyle.Fill };
         sidebar.ExportRequested += (_, _) => FindExport()?.PerformClick();
         summaryHost.Controls.Add(sidebar);
@@ -156,8 +160,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         summaryHost.Visible = false;
         layout.Panel1.Padding = new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
         navigation.ShowNodeToolTips = true;
-        navigation.ItemHeight = Math.Max(DesktopTheme.Px(navigation, 28),
-            navigation.Font.Height + DesktopTheme.Px(navigation, 12));
+        navigation.ItemHeight = NavigationRowHeight(compact: false);
         if (DesktopTheme.CustomColors)
         {
             BackColor = layout.BackColor = content.BackColor = emptyPage.BackColor = DesktopTheme.Background;
@@ -254,6 +257,15 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         // A click opens the item, and Enter or Space opens the focused item from the keyboard.
         // Initial focus and programmatic selections must not open an analysis either.
         navigation.AccessibleDescription = "위아래 방향키로 이동하고 Enter 키로 분석을 엽니다.";
+        navigation.GotFocus += (_, _) => ShowFocusedToolTip();
+        navigation.AfterSelect += (_, e) =>
+        {
+            if (e.Action == TreeViewAction.ByKeyboard) ShowFocusedToolTip();
+        };
+        navigation.KeyUp += (_, e) =>
+        {
+            if (e.KeyCode is Keys.Up or Keys.Down or Keys.Home or Keys.End) ShowFocusedToolTip();
+        };
         navigation.Leave += (_, _) => workspaceTips.Hide(navigation);
         navigation.NodeMouseClick += (_, e) =>
         {
@@ -621,12 +633,80 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         layout.SplitterDistance = Math.Clamp(wanted, minimum, maximum);
     }
 
+    private const int NavigationTransitionMs = 200;
+
+    private int NavigationRowHeight(bool compact) => compact ? DesktopTheme.Px(navigation, 27)
+        : Math.Max(DesktopTheme.Px(navigation, 34), navigation.Font.Height * 2 + DesktopTheme.Px(navigation, 4));
+
+    private int ExpandedNavigationHeight =>
+        (navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count)) *
+        NavigationRowHeight(compact: false) + navigationHeader.Height + DesktopTheme.Px(this, 20);
+
     private void ResizeNavigation()
+    {
+        if (fittingNavigation || layout.ClientSize.Height <= 0) return;
+        fittingNavigation = true;
+        try
+        {
+            var margin = compactNavigation ? DesktopTheme.Px(this, 12) : 0;
+            var compact = DesktopTheme.CustomColors &&
+                (Width <= DesktopTheme.Px(this, 950) + margin || layout.ClientSize.Height < ExpandedNavigationHeight + margin);
+            if (compact == compactNavigation)
+            {
+                if (navigationWidthMotion.At(NavigationTransitionMs, 0, MotionClock.Out) >= 1)
+                {
+                    var minimum = DesktopTheme.Px(this, compact ? 76 : 150);
+                    SetNavigationWidth(minimum, compact ? minimum : layout.SplitterDistance);
+                }
+                return;
+            }
+
+            if (compact) expandedNavigationWidth = layout.SplitterDistance;
+            compactNavigation = compact;
+            navigationFrom = layout.SplitterDistance;
+            navigationTo = compact ? DesktopTheme.Px(this, 76) : expandedNavigationWidth;
+            layout.IsSplitterFixed = compact;
+            layout.Panel1.Padding = compact
+                ? new Padding(DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 8))
+                : new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
+            navigationHeader.Visible = !compact;
+            navigation.BeginUpdate();
+            try
+            {
+                navigation.ItemHeight = NavigationRowHeight(compact);
+                navigation.ExpandAll();
+                if (navigation.Nodes.Count > 0) navigation.TopNode = navigation.Nodes[0];
+            }
+            finally { navigation.EndUpdate(); }
+            if (AppSettings.Get("appearance.reduceMotion") != "1")
+                navigationWidthMotion.Start(NavigationTransitionMs);
+            UpdateNavigationWidth();
+            navigation.Invalidate();
+        }
+        finally { fittingNavigation = false; }
+    }
+
+    private void ApplyNavigationWidth()
     {
         if (fittingNavigation) return;
         fittingNavigation = true;
-        try { SetNavigationWidth(DesktopTheme.Px(this, 150), layout.SplitterDistance); }
+        try { UpdateNavigationWidth(); }
         finally { fittingNavigation = false; }
+    }
+
+    private void UpdateNavigationWidth()
+    {
+        var progress = AppSettings.Get("appearance.reduceMotion") == "1" ? 1 :
+            navigationWidthMotion.At(NavigationTransitionMs, 0, MotionClock.Out);
+        var width = (int)Math.Round(navigationFrom + (navigationTo - navigationFrom) * progress);
+        var minimum = DesktopTheme.Px(this, !compactNavigation && progress >= 1 ? 150 : 76);
+        SetNavigationWidth(minimum, width);
+    }
+
+    private void ShowFocusedToolTip()
+    {
+        if (!compactNavigation || !navigation.Focused || navigation.SelectedNode is not ToolNode item) return;
+        workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width - 4, item.Bounds.Bottom), 2400);
     }
 
     private void FillMenu(ToolStripMenuItem menu, Predicate<ToolStripItem> include)
@@ -841,6 +921,14 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         navigation.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>())
             .Where(node => node.Tag is Action).Select(node => (((ToolNode)node).Label, node.Name, (Action)node.Tag!)).ToArray();
     internal static string ToolSelectionLabel(TreeNode node) => node is ToolNode tool ? tool.Label : node.Text;
+    internal bool SnapshotCompactNavigation => compactNavigation;
+    internal int SnapshotNavigationHeight => Height + ExpandedNavigationHeight - layout.ClientSize.Height;
+    internal (Rectangle Icon, Rectangle Badge) SnapshotCompactBadgeBounds(string label)
+    {
+        var row = new Rectangle(1, 1, navigation.ClientSize.Width - 4, navigation.ItemHeight - 2);
+        using var graphics = navigation.CreateGraphics();
+        return (CompactNavigationIcon(row), NavigationBadgeBounds(graphics, row, label, 5));
+    }
     internal ToolStripItem? SnapshotCommand(string text) => FindCommand(text);
     internal ToolStrip? SnapshotToolbar() => ActiveAnalysis is { } active ? chrome[active].Toolbar : idleTools;
 
@@ -885,6 +973,15 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             (1 - navigationMotion.At(500, 0, MotionClock.Sheet)));
         var bounds = new Rectangle(1 + offset, e.Bounds.Y + 1,
             Math.Max(1, navigation.ClientSize.Width - 4), e.Bounds.Height - 2);
+        if (group && compactNavigation)
+        {
+            using var divider = new Pen(DesktopTheme.Divider);
+            var center = bounds.Top + bounds.Height / 2;
+            var inset = DesktopTheme.Px(navigation, 12);
+            e.Graphics.DrawLine(divider, bounds.Left + inset, center, bounds.Right - inset, center);
+            return;
+        }
+
         if (!group && (selected || node == hovered))
         {
             var fill = selected ? DesktopTheme.AccentTint : DesktopTheme.Hover;
@@ -899,7 +996,10 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         {
             var size = DesktopTheme.Px(navigation, 17);
             var ink = selected ? DesktopTheme.Accent : DesktopTheme.Muted;
-            Glyphs.Draw(e.Graphics, glyph, new RectangleF(textBounds.X, bounds.Y + (bounds.Height - size) / 2f, size, size), ink);
+            if (compactNavigation)
+                Glyphs.Draw(e.Graphics, glyph, CompactNavigationIcon(bounds), ink);
+            else
+                Glyphs.Draw(e.Graphics, glyph, new RectangleF(textBounds.X, bounds.Y + (bounds.Height - size) / 2f, size, size), ink);
             textBounds.X += size + DesktopTheme.Px(navigation, 9);
             textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
         }
@@ -914,7 +1014,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (node is ToolNode item)
         {
             DrawNavigationBadge(e.Graphics, item, bounds, ref textBounds);
-            if (!item.Verified)
+            if (!compactNavigation && !item.Verified)
             {
                 var suffixBounds = new Rectangle(textBounds.X, bounds.Top + bounds.Height / 2,
                     textBounds.Width, bounds.Height - bounds.Height / 2);
@@ -923,7 +1023,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 textBounds.Height /= 2;
             }
         }
-        TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
+        if (!compactNavigation) TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
             group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text, flags);
         if (!group && navigation.Focused && navigation.KeyboardCues && node == navigation.SelectedNode)
             DesktopTheme.Round(e.Graphics, Rectangle.Inflate(bounds, -1, -1), DesktopTheme.Px(navigation, DesktopTheme.Radius),
@@ -1318,6 +1418,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (disposing)
         {
             Application.RemoveMessageFilter(this);
+            navigationWidthMotion.Dispose();
             navigationMotion.Dispose();
             badgeTimer.Dispose();
             navigationBold?.Dispose();
