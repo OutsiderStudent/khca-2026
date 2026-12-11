@@ -11,7 +11,7 @@ Windows CI 캡처 · Windows Server 2025 · 96 DPI · 통합 커밋 `3dd5c4e9`.
 - 회전교차로 도면의 설정을 바꾸어도 접근로가 그대로 선택됩니다.
 - 바운스와 탭 넘침은 열려 있는 실제 문서가 있는 상태에서 확인합니다.
 
-작업 창의 [배지 바운스](../../full-review-6bdc2dc7/workspace/index.md) · [넘침 스크롤](../../full-review-fcf4cfe5/motion/index.md)
+작업 창의 [배지 바운스](badge.gif) · [배지 시나리오 원본](../workspace/index.md) · [넘침 스크롤](../../full-review-fcf4cfe5/motion/index.md)
 
 | 화면·연 방법 | 일반 시작·중간·끝 | 모션 줄이기 시작·중간·끝 | GIF |
 | --- | --- | --- | --- |
