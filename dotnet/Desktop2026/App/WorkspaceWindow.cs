@@ -708,6 +708,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var minimum = DesktopTheme.Px(this, !compactNavigation && progress >= 1 ? 150 : 76);
         SetNavigationWidth(minimum, width);
         navigationHeader.Visible = !DrawCompactNavigation;
+        if (currentTool is { } tool) UpdateNavigationSelection(tool, previousSelection: null);
         navigation.Invalidate();
     }
 
@@ -960,6 +961,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             .Where(node => node.Tag is Action).Select(node => (((ToolNode)node).Label, node.Name, (Action)node.Tag!)).ToArray();
     internal static string ToolSelectionLabel(TreeNode node) => node is ToolNode tool ? tool.Label : node.Text;
     internal bool SnapshotCompactNavigation => compactNavigation;
+    internal void SnapshotUpdateNavigationWidth() => ApplyNavigationWidth();
     internal Rectangle SnapshotNavigationSelectionBounds => navigationSelection.Bounds;
     internal int SnapshotNavigationHeight => Height + ExpandedNavigationHeight - layout.ClientSize.Height;
     internal (Rectangle Icon, Rectangle Badge) SnapshotCompactBadgeBounds(string label)

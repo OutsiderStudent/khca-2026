@@ -952,11 +952,13 @@ internal static partial class UiSnapshot
                     var timer = Stopwatch.StartNew();
                     workspace.Size = size;
                     if (delay > 0) await Task.Delay(delay);
+                    // Paint the actual elapsed width even when the runner has not dispatched a timer tick yet.
+                    if (stage == "middle") workspace.SnapshotUpdateNavigationWidth();
                     widths.Add(layout.SplitterDistance);
                     log.AppendLine($"도구 목록 전환 · {mode} {stage} · 폭 {widths[^1]}px (아이콘 모드 {compactWidth}px)");
                     SaveFrame($"navigation-{mode}-{stage}", timer, size, repaint: layout);
                 }
-                if (reduced ? widths.Any(width => width != widths[^1]) : widths[0] >= widths[^1])
+                if (reduced ? widths.Any(width => width != widths[^1]) : widths[0] >= widths[1] || widths[1] >= widths[2])
                     throw new InvalidOperationException($"도구 목록의 {mode} 전환이 기대한 폭과 다릅니다 ({string.Join(", ", widths)}px).");
                 workspace.Size = new Size(1280, 800);
                 foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 36), ("end", 150) })
