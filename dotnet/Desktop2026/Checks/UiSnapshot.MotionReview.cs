@@ -98,6 +98,49 @@ internal static partial class UiSnapshot
             examples.DropDownItems[0].PerformClick();
             log.AppendLine("통과 · 변경 탭 별표 페이드와 모션 줄이기 즉시 표시");
 
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                var elapsed = new Stopwatch();
+                Exception? dialogError = null;
+                var closeEvents = 0;
+                using var dialog = new AppMessage.MessageDialog("변경한 입력값을 저장할까요?", "저장 확인",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+                dialog.FormClosing += (_, _) => closeEvents++;
+                dialog.Shown += async (_, _) =>
+                {
+                    try
+                    {
+                        await Task.Delay(250);
+                        elapsed.Start();
+                        SaveFrame($"confirmation-close-{mode}-start", elapsed, includePopups: true, repaint: dialog);
+                        MotionClock.ElapsedMillisecondsForCheck = 0;
+                        dialog.CancelButton?.PerformClick();
+                        if (reduced) return;
+                        for (var attempt = 0; closeEvents == 0 && attempt < 20; attempt++) await Task.Delay(15);
+                        MotionClock.ElapsedMillisecondsForCheck = 35;
+                        for (var attempt = 0; dialog.Opacity == 1 && attempt < 20; attempt++) await Task.Delay(15);
+                        if (!dialog.Visible || dialog.Opacity is <= 0 or >= 1)
+                            throw new InvalidOperationException("저장 확인창 닫기 중간 프레임이 없습니다.");
+                        SaveFrame($"confirmation-close-{mode}-middle", elapsed, includePopups: true, repaint: dialog);
+                    }
+                    catch (Exception error) { dialogError = error; }
+                    finally
+                    {
+                        MotionClock.ElapsedMillisecondsForCheck = MotionClock.Short;
+                        if (dialogError is not null && closeEvents == 0) dialog.Close();
+                    }
+                };
+                var answer = dialog.ShowDialog(workspace);
+                MotionClock.ElapsedMillisecondsForCheck = null;
+                if (dialogError is not null || answer != DialogResult.No || closeEvents != 1)
+                    throw new InvalidOperationException($"저장 확인창 닫기 검사 · {mode} · {answer} · 닫기 {closeEvents}회", dialogError);
+                if (reduced) SaveFrame($"confirmation-close-{mode}-middle", elapsed, repaint: workspace);
+                SaveFrame($"confirmation-close-{mode}-end", elapsed, repaint: workspace);
+            }
+            log.AppendLine("통과 · 저장 안 함 선택 유지, 닫기 통지 1회, 모션 줄이기 적용");
+
             async Task WaitForTabMark(bool expected)
             {
                 var wait = Stopwatch.StartNew();
