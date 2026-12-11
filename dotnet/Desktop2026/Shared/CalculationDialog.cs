@@ -45,7 +45,9 @@ internal sealed class CalculationDialog : ThemedDialog
         grid.CellClick += (_, e) => { if (e.ColumnIndex == 3) OpenDetail(e.RowIndex); };
         grid.KeyDown += (_, e) =>
         {
+            var finish = scrollToStep && e.KeyCode == Keys.Enter;
             scrollToStep = false;
+            if (finish) SelectStep();
             if (e.KeyCode != Keys.Enter || grid.CurrentRow is null) return;
             OpenDetail(grid.CurrentRow.Index);
             e.Handled = true;
@@ -67,11 +69,7 @@ internal sealed class CalculationDialog : ThemedDialog
     {
         base.OnLoad(e);
         grid.Height = Math.Min(DesktopTheme.Px(this, 460), grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 4);
-        if (explanation.Highlight >= 0 && explanation.Highlight < grid.Rows.Count)
-        {
-            grid.CurrentCell = grid[0, explanation.Highlight];
-            grid.Rows[explanation.Highlight].Selected = true;
-        }
+        if (!MotionClock.Allowed) SelectStep();
         var preferred = explanation.Facility && explanation.Steps.All(step => step.Substitution.Length <= 36) ? 690 : 820;
         FitHeight(DesktopTheme.Px(this, preferred));
         if (explanation.Facility)
@@ -85,10 +83,13 @@ internal sealed class CalculationDialog : ThemedDialog
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        grid.HighlightLinkedRow(explanation.Highlight);
-        if (!MotionClock.Allowed || explanation.Highlight < 0 ||
-            grid.FirstDisplayedScrollingRowIndex is not > 0) return;
-        targetFirstRow = grid.FirstDisplayedScrollingRowIndex;
+        if (explanation.Highlight < 0 || explanation.Highlight >= grid.Rows.Count) return;
+        if (!MotionClock.Allowed || grid.Rows[explanation.Highlight].Displayed)
+        {
+            SelectStep();
+            return;
+        }
+        targetFirstRow = Math.Max(0, explanation.Highlight - Math.Max(1, grid.DisplayedRowCount(includePartialRow: false)) + 1);
         rowScroll = new MotionClock(ScrollStep, animateTabs: true, owner: this);
         scrollToStep = true;
         rowScroll.Start(MotionClock.Normal);
@@ -100,10 +101,23 @@ internal sealed class CalculationDialog : ThemedDialog
         if (!scrollToStep || rowScroll is null) return;
         var position = rowScroll.At(MotionClock.Normal, 0, MotionClock.Out);
         var row = (int)Math.Round(targetFirstRow * position);
-        settingScrollPosition = true;
-        grid.FirstDisplayedScrollingRowIndex = row;
-        settingScrollPosition = false;
+        if (grid.FirstDisplayedScrollingRowIndex != row)
+        {
+            settingScrollPosition = true;
+            try { grid.FirstDisplayedScrollingRowIndex = row; }
+            finally { settingScrollPosition = false; }
+        }
         scrollToStep = position < 1;
+        if (!scrollToStep) SelectStep();
+    }
+
+    private void SelectStep()
+    {
+        var step = explanation.Highlight;
+        if (step < 0 || step >= grid.Rows.Count) return;
+        grid.CurrentCell = grid[0, step];
+        grid.Rows[step].Selected = true;
+        if (Visible) grid.HighlightLinkedRow(step);
     }
 
     private void OpenDetail(int row)
