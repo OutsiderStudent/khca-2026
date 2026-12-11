@@ -167,6 +167,38 @@ internal static partial class UiSnapshot
             await Task.Yield();
         }
         Mark("프로세스 예열 후 처음 분석하는 신호 대안 5건 완료");
+        const System.Reflection.BindingFlags privateInstance =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var readInput = typeof(SignalWindow).GetMethod("ReadInput", privateInstance) ??
+            throw new InvalidOperationException("신호 입력 읽기 단계가 없습니다.");
+        var showResult = typeof(SignalWindow).GetMethod("ShowResult", privateInstance) ??
+            throw new InvalidOperationException("신호 결과 구성 단계가 없습니다.");
+        var signalFirstReadInput = new List<double>();
+        var signalFirstShowResult = new List<double>();
+        var signalFirstUpdateWindow = new List<double>();
+        for (var i = 7; i <= 11; i++)
+        {
+            windows.ShowSignal(Path.Combine(folder, $"대안 {i}.khcm26"));
+            var active = workspace.ActiveAnalysis as SignalWindow ??
+                throw new InvalidOperationException("단계별로 계측할 신호 대안이 없습니다.");
+            workspace.Update();
+            var elapsed = Stopwatch.StartNew();
+            var liveInput = (SignalInput)readInput.Invoke(active, null)!;
+            signalFirstReadInput.Add(Math.Round(elapsed.Elapsed.TotalMilliseconds, 3));
+            var evaluated = SignalAnalysis.Calculate(liveInput);
+            elapsed.Restart();
+            showResult.Invoke(active, [liveInput, evaluated]);
+            signalFirstShowResult.Add(Math.Round(elapsed.Elapsed.TotalMilliseconds, 3));
+            elapsed.Restart();
+            workspace.Update();
+            signalFirstUpdateWindow.Add(Math.Round(elapsed.Elapsed.TotalMilliseconds, 3));
+            if (active.BuildAnalysisSheet() is null)
+                throw new InvalidOperationException("단계별 계측 뒤 신호 분석지를 만들 수 없습니다.");
+            active.Close();
+            if (!active.IsDisposed) throw new InvalidOperationException("단계별 계측용 신호 탭 닫기 실패");
+            await Task.Yield();
+        }
+        Mark("신호 대안 5건 입력 읽기·표 구성·창 갱신 분리 계측 완료");
         var signalEngine = new List<double>(200);
         for (var i = 0; i < 225; i++)
         {
@@ -182,7 +214,8 @@ internal static partial class UiSnapshot
         {
             mainTabMs = mainTab, innerTabMs = innerTab, openMs = open, analysisMs = analysis,
             signalFirstAnalysisByDocumentMs = signalFirstAnalysisByDocument,
-            signalEngineMs = signalEngine,
+            signalEngineMs = signalEngine, signalFirstReadInputMs = signalFirstReadInput,
+            signalFirstShowResultMs = signalFirstShowResult, signalFirstUpdateWindowMs = signalFirstUpdateWindow,
             xlsxMs = export, xlsxBuildMs = exportBuild, xlsxWriteMs = exportWrite,
             xlsxBytes = new FileInfo(xlsxPath).Length, before, after, windowsBefore, windowsAfter, leakedComboLists, iterations = 50,
             roundaboutOpenMs = roundaboutOpen, roundaboutFirstResultMs = roundaboutFirstResult,
