@@ -285,6 +285,22 @@ internal static partial class UiSnapshot
                 if (previousRow.IsEmpty || lastFrame.IsEmpty || previousRow == lastFrame ||
                     (reduced ? firstFrame != lastFrame : firstFrame == lastFrame))
                     throw new InvalidOperationException($"도구 선택 배경 위치가 기대와 다릅니다. {(reduced ? "모션 줄이기" : "일반")} {firstFrame} → {lastFrame}");
+
+                var mode = reduced ? "reduced" : "normal";
+                var timer = Stopwatch.StartNew();
+                var hover = workspace.SnapshotHoverTool(nameof(HighwayWindow));
+                var initialHover = hover();
+                SaveFrame($"navigation-hover-{mode}-start", timer);
+                await Task.Delay(24);
+                SaveFrame($"navigation-hover-{mode}-middle", timer);
+                await Task.Delay(150);
+                SaveFrame($"navigation-hover-{mode}-end", timer);
+                if ((reduced ? initialHover != 1 : initialHover >= 1) || hover() != 1)
+                    throw new InvalidOperationException($"도구 항목 호버 배경이 기대와 다릅니다. {mode} {initialHover:0.000} → {hover():0.000}");
+                workspace.SnapshotLeaveNavigation();
+                await Task.Delay(150);
+                if (hover() != 0)
+                    throw new InvalidOperationException($"포인터가 떠난 도구 항목의 호버 배경이 남았습니다. {mode}");
             }
         }
         finally
