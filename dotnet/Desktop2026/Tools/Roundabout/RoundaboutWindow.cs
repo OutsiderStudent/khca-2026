@@ -149,8 +149,11 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         circulation.SelectedIndexChanged += (_, _) => plan.Invalidate();
         kind.SelectedIndexChanged += (_, _) => UpdateRoadCard();
         inputPage.Controls.Add(BuildInput(plan));
-        resultPage.Controls.Add(BuildResultPlan());
         tabs.TabPages.AddRange([inputPage, resultPage]);
+        tabs.SelectedIndexChanged += (_, _) =>
+        {
+            if (tabs.SelectedTab == resultPage) EnsureResultPlan();
+        };
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         var run = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
         run.Click += (_, _) => Guard(() => Run());
@@ -402,6 +405,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         evaluated = result;
         analyzedAt = DateTime.Now;
         resultPlanCurrent = true;
+        EnsureResultPlan();
         PresentResults(input, result);
         refreshResultPlan?.Invoke();
         tabs.SelectedTab = resultPage;

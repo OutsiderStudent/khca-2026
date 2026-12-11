@@ -18,6 +18,13 @@ internal sealed partial class RoundaboutWindow
 
     private sealed record ResultRow(int? Approach, RoundaboutLaneResult? Lane, string[] Cells);
 
+    internal bool ResultPlanReady => refreshResultPlan is not null;
+
+    private void EnsureResultPlan()
+    {
+        if (!ResultPlanReady) resultPage.Controls.Add(BuildResultPlan());
+    }
+
     private Control BuildResultPlan()
     {
         var view = Choice(["서비스수준", "평균제어지체", "포화도", "보정 교통량"]);
@@ -162,7 +169,7 @@ internal sealed partial class RoundaboutWindow
 
     private void ClearResultCards()
     {
-        resultContent.Controls.Remove(resultPlanCard);
+        if (resultPlanCard is not null) resultContent.Controls.Remove(resultPlanCard);
         foreach (Control control in resultContent.Controls.Cast<Control>().ToArray()) control.Dispose();
         resultTables.Clear();
         keyFigures = null;
