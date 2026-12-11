@@ -297,12 +297,30 @@ def pdf_differences(reference, candidate, local, dpi):
                         "bounds": diff.getbbox(),
                         "reference_ink_bounds": ink_bounds(a),
                         "candidate_ink_bounds": ink_bounds(b),
+                        "ink_overlap": ink_overlap(left, right),
                     }
 
 
 def ink_bounds(image):
     # The paper is white in both renders. Count content including small print and footers.
     return ImageChops.difference(image, Image.new("RGB", image.size, "white")).getbbox()
+
+
+def ink_overlap(reference, candidate):
+    # Ignore very faint antialiasing and report only numeric geometry, never page text.
+    threshold = [255 if level < 225 else 0 for level in range(256)]
+    before = reference.convert("L").point(threshold)
+    after = candidate.convert("L").point(threshold)
+    shared = ImageChops.darker(before, after).histogram()[255]
+    reference_only = before.histogram()[255] - shared
+    candidate_only = after.histogram()[255] - shared
+    union = shared + reference_only + candidate_only
+    return {
+        "shared_pixels": shared,
+        "reference_only_pixels": reference_only,
+        "candidate_only_pixels": candidate_only,
+        "mismatched_ink_percent": round(100 * (reference_only + candidate_only) / union, 2) if union else 0,
+    }
 
 
 def property_fingerprint(row, ignore_generated_time=False):
