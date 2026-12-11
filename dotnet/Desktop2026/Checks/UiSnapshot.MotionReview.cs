@@ -205,9 +205,11 @@ internal static partial class UiSnapshot
                 SaveFrame($"phf-apply-{mode}-middle", timer);
                 await Task.Delay(210);
                 SaveFrame($"phf-apply-{mode}-end", timer);
-                undoPhf.PerformClick();
-                if (approachPhf.Text != startValue)
-                    throw new InvalidOperationException("PHF 변경값을 한 번에 되돌리지 못했습니다.");
+                var toast = signal.Controls.OfType<AnalysisToast>().Single();
+                var undo = DesktopTheme.Descendants(toast).OfType<Button>().Single(button => button.Text == "취소");
+                undo.PerformClick();
+                if (approachPhf.Text != startValue || !toast.IsDisposed)
+                    throw new InvalidOperationException("PHF 변경값을 알림에서 한 번에 되돌리지 못했습니다.");
                 await Task.Delay(160);
             }
             workspace.ShowAnalysis(active);
