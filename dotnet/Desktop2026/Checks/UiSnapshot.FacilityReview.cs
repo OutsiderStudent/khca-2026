@@ -159,9 +159,11 @@ internal static partial class UiSnapshot
                         VerifyFacilityPrintNumbers(FacilityPrintNumbers.Format(sheet));
                         if (key == "highway")
                         {
-                            var factors = sheet.Blocks.OfType<SheetTable>().FirstOrDefault(table =>
-                                table.Rows.Any(row => row[0].Text == "차로폭·측방여유폭 보정"));
-                            if (factors is null || factors.Rows.Skip(1).Any(row => row.Count != 3 || row[2].Text.Length == 0))
+                            var formats = sheet.Worksheet?.Rows ?? throw new FacilityReviewFailure("고속도로 분석지 표가 없습니다.");
+                            var factors = formats.SingleOrDefault(row => row.Count == 4 && row[0].Text == "차로폭·측방여유폭 fW" &&
+                                row[2].Text == "중차량 보정계수 fHV");
+                            if (factors is null || !factors[1].Text.Contains("(표 2-1)", StringComparison.Ordinal) ||
+                                !factors[3].Text.Contains("(식 2-3)", StringComparison.Ordinal))
                                 throw new FacilityReviewFailure("고속도로 분석지 보정계수 근거 누락");
                         }
                         if (key == "diamond" && mode == "example-2") VerifyEmptyDiamondRoutes(active, sheet, log);
@@ -179,7 +181,9 @@ internal static partial class UiSnapshot
                                         row[0].Text.Contains("개폐", StringComparison.Ordinal) &&
                                         row[0].Text.EndsWith(" *", StringComparison.Ordinal) &&
                                         row[1].Text == "123" && row[2].Text.Length > 0 && row[2].Text != "123") ||
-                                    (changed.Blocks.SkipWhile(block => block != changes).Skip(1).FirstOrDefault() as SheetNote)?.Text != "* 기본값에서 변경")
+                                    (changed.Blocks.SkipWhile(block => block != changes).Skip(1).FirstOrDefault() as SheetNote)?.Text != "* 기본값에서 변경" ||
+                                    !DefaultsPrinted(changed.Worksheet?.Rows) ||
+                                    !DefaultsPrinted(changed.ForPrint().Blocks.OfType<SheetTable>().SelectMany(table => table.Rows)))
                                     throw new FacilityReviewFailure("출입문 개폐시간의 현재값·기본값·별표 또는 각주 누락");
                                 AnalysisSheetExport.Write(changed, Path.Combine(sheets, $"{mode}-changed-details.xlsx"));
                                 AnalysisSheetExport.Write(changed, Path.Combine(sheets, $"{mode}-changed-details.pdf"));
@@ -260,6 +264,10 @@ internal static partial class UiSnapshot
             }
         }
     }
+
+    private static bool DefaultsPrinted(IEnumerable<IReadOnlyList<SheetCell>>? rows) =>
+        rows?.Any(row => row.Count == 3 && row[0].Text.EndsWith(" *", StringComparison.Ordinal) &&
+            row[0].Text.Contains("개폐", StringComparison.Ordinal) && row[1].Text == "123" && row[2].Text.Length > 0 && row[2].Text != "123") == true;
 
     private static void CheckIntegerDisplay(string label, string value, string unit, string surface)
     {

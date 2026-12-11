@@ -204,8 +204,33 @@ internal sealed class FacilityDetails : TableLayoutPanel
                 (IReadOnlyList<SheetCell>)[$"{section.fields[index].Label} *", Shown(values[index]), Shown(section.defaults![index])]));
         }
         if (changes.Count == 0) return sheet;
-        return sheet with { Blocks = [.. sheet.Blocks, new SheetHeading("세부 조건 변경", 1),
-            new SheetTable([["항목", "값", "기본값"], .. changes], 1), new SheetNote("* 기본값에서 변경")] };
+        const string title = "세부 조건 변경";
+        const string footnote = "* 기본값에서 변경";
+        var sections = new SheetBlock[] { new SheetHeading(title, 1),
+            new SheetTable([["항목", "값", "기본값"], .. changes], 1), new SheetNote(footnote) };
+        var updated = sheet with { Blocks = [.. sheet.Blocks, .. sections] };
+        if (!sheet.FieldWorksheet || sheet.Worksheet is not { } worksheet) return updated;
+
+        // The authored workbook grid drives both exports and therefore also needs the
+        // supplemental rows. Project-only exports without modified defaults stay unchanged.
+        var columns = sheet.Columns;
+        var valueSpan = Math.Max(1, columns / 4);
+        var labelSpan = Math.Max(1, columns - 2 * valueSpan);
+        SheetCell Heading(string value, int span) => new(value, span, Header: true) { FieldStyle = FieldSheetStyle.TableHeader };
+        List<IReadOnlyList<SheetCell>> printRows =
+        [
+            [],
+            [new(title, columns, Header: true) { FieldStyle = FieldSheetStyle.Band }],
+            [Heading("항목", labelSpan), Heading("값", valueSpan), Heading("기본값", valueSpan)],
+        ];
+        printRows.AddRange(changes.Select(row => (IReadOnlyList<SheetCell>)
+        [
+            row[0] with { ColumnSpan = labelSpan, FieldStyle = FieldSheetStyle.TableRowTitle },
+            row[1] with { ColumnSpan = valueSpan, FieldStyle = FieldSheetStyle.TableText },
+            row[2] with { ColumnSpan = valueSpan, FieldStyle = FieldSheetStyle.TableText },
+        ]));
+        printRows.Add([new(footnote, columns) { FieldStyle = FieldSheetStyle.Note }]);
+        return updated with { Worksheet = new SheetTable([.. worksheet.Rows, .. printRows], worksheet.HeaderRows) };
 
         static string Shown(string value) => value.Length == 0 ? "—" : value;
     }
