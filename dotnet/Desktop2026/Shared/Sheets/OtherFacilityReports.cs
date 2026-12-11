@@ -61,6 +61,10 @@ internal static class OtherFacilityReports
         return report;
     }
 
+    internal static string WaitingSpace(double? value, bool grouped = true) => value is double area
+        ? ResultNumber.FormatBand(area, 2, PedestrianAnalysis.WaitingSpaceLimits, ResultMeasure.HigherInclusive, grouped)
+        : "—";
+
     internal static FacilityReport Pedestrian(PedestrianInput input, PedestrianResult value)
     {
         var walkway = input.Facility == PedestrianFacility.Walkway;
@@ -79,7 +83,7 @@ internal static class OtherFacilityReports
                 ("필요 면적", value.RequiredArea, "㎡", "0.00", null), ("권장 면적", value.RecommendedArea, "㎡", "0.0", null));
             report.Step(design ? "필요 면적" : "점유공간", design ? "식 13-11 · 표 13-3" : "식 13-7·13-8",
                 design ? $"{Value(input.People, "0.##")} × {Value(value.SpacePerPerson)}" : $"{Value(value.Area)} ÷ {Value(input.People, "0.##")}",
-                design ? $"{Value(value.RequiredArea)} ㎡" : $"{Value(value.SpacePerPerson)} ㎡/인");
+                design ? $"{Value(value.RequiredArea)} ㎡" : $"{WaitingSpace(value.SpacePerPerson)} ㎡/인");
         }
         else
         {
@@ -113,7 +117,7 @@ internal static class OtherFacilityReports
         report.Step(design ? "목표 서비스수준" : "서비스수준", $"표 13-{last}",
             design ? "설계 입력값" : "효과척도별 기준 적용", value.Los);
         var effect = design ? waiting ? $"필요 면적 {Value(value.RequiredArea, "0.0")} ㎡" : $"최소 실제폭 {Value(value.RequiredWidth, "0.0")} m"
-            : waiting ? $"점유공간 {Value(value.SpacePerPerson, "0.0")} ㎡/인" : $"보행교통류율 {Measure(value.Flow, 1, ResultMeasure.LowerInclusive)} 인/분/m";
+            : waiting ? $"점유공간 {WaitingSpace(value.SpacePerPerson)} ㎡/인" : $"보행교통류율 {Measure(value.Flow, 1, ResultMeasure.LowerInclusive)} 인/분/m";
         report.Finish($"{effect} · {(design ? "목표 서비스수준" : "서비스수준")} {value.Los}", value.StandardSpace is null ? null :
             $"보행속도 미입력 · 표 13-1 기준 점유공간 {value.StandardSpace} ㎡/인, 보행밀도 {value.StandardDensity} 인/㎡.");
         return report;
