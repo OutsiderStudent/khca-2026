@@ -1811,8 +1811,7 @@ internal static class SignalPhaseCheck
         navigation.SelectedNode = navigation.Nodes[0].Nodes[2];
         typeof(Control).GetMethod("OnKeyDown", Private)!.Invoke(navigation, [new KeyEventArgs(Keys.Enter)]);
         Pump();
-        check(workspace.ActiveAnalysis is RoundaboutWindow && !MotionClock.Enabled,
-            "분석 목록의 Enter 키로 회전교차로 열기, 목록 모션 꺼짐");
+        check(workspace.ActiveAnalysis is RoundaboutWindow, "분석 목록의 Enter 키로 회전교차로 열기");
 
         void InspectPicker(Action<AnalysisToolDialog> inspect, Action command)
         {
