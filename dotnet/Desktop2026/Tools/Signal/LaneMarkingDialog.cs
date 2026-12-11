@@ -24,7 +24,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly Action<int, SignalTurn> apply;
     private readonly Func<int, SignalTurn, bool>? canApply;
     private readonly string? instructions;
-    private readonly Label heading = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
+    private readonly LaneHeading heading = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
     private readonly Label progress = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 12), ForeColor = DesktopTheme.Muted };
     private readonly FlowLayoutPanel tiles = new() { AutoSize = true, WrapContents = true, Margin = Padding.Empty };
     private readonly RoundedButton previous, next;
@@ -144,7 +144,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             }
             tiles.ResumeLayout();
         }
-        heading.Text = $"{approach} 접근로 · {Lane + 1}차로 노면표시";
+        heading.ShowLane(Lane, $"{approach} 접근로 · {Lane + 1}차로 노면표시");
         var shortcuts = choices.Length switch
         {
             1 => "\n숫자 키 0으로 초기화할 수 있습니다.",
@@ -191,10 +191,50 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         base.Dispose(disposing);
     }
 
+    private sealed class LaneHeading : Label
+    {
+        private MotionClock? transition;
+        private int lane = -1, direction;
+
+        internal void ShowLane(int nextLane, string title)
+        {
+            if (lane >= 0 && lane != nextLane && IsHandleCreated && Visible)
+            {
+                direction = Math.Sign(nextLane - lane);
+                transition ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+                transition.Start(MotionClock.Short);
+            }
+            lane = nextLane;
+            Text = title;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var progress = transition?.At(MotionClock.Short, 0, MotionClock.Out) ?? 1;
+            if (progress >= 1)
+            {
+                base.OnPaint(e);
+                return;
+            }
+            var offset = (int)Math.Round(direction * DesktopTheme.Px(this, 8) * (1 - progress));
+            var color = DesktopTheme.Blend(Parent?.BackColor ?? BackColor, ForeColor, progress);
+            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(offset, 0, Width, Height), color,
+                TextFormatFlags.Top | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) transition?.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     private sealed class Tile : Control
     {
         private bool selected, hovered;
         private readonly int number;
+        private MotionClock? selectionMotion;
+        private double priorSelection;
 
         internal SignalTurn Turns { get; }
         private string Caption => Turns == SignalTurn.None ? "초기화" : Name(Turns);
@@ -202,8 +242,22 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         internal bool Selected
         {
             get => selected;
-            set { selected = value; Invalidate(); }
+            set
+            {
+                if (selected == value) return;
+                priorSelection = SelectionAmount;
+                selected = value;
+                if (IsHandleCreated && Visible)
+                {
+                    selectionMotion ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+                    selectionMotion.Start(MotionClock.Short);
+                }
+                Invalidate();
+            }
         }
+
+        private double SelectionAmount => priorSelection + ((selected ? 1 : 0) - priorSelection) *
+            (selectionMotion?.At(MotionClock.Short, 0, MotionClock.Out) ?? 1);
 
         internal Tile(SignalTurn turns, int number)
         {
@@ -248,8 +302,10 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.Clear(Parent?.BackColor ?? DesktopTheme.Surface);
             var card = new Rectangle(0, 0, Width - 1, Height - 1);
-            var border = selected || Focused || hovered ? DesktopTheme.Accent : DesktopTheme.Border;
-            DesktopTheme.Round(graphics, card, DesktopTheme.Px(this, DesktopTheme.Radius), selected ? DesktopTheme.AccentTint : DesktopTheme.Surface, border);
+            var amount = SelectionAmount;
+            var border = Focused || hovered ? DesktopTheme.Accent : DesktopTheme.Blend(DesktopTheme.Border, DesktopTheme.Accent, amount);
+            DesktopTheme.Round(graphics, card, DesktopTheme.Px(this, DesktopTheme.Radius),
+                DesktopTheme.Blend(DesktopTheme.Surface, DesktopTheme.AccentTint, amount), border);
             var line = Font.Height + 2;
             // Lane: dark road with the marking pointing up (DrawMarking draws traffic running down, so turn it).
             var road = new RectangleF(Width * 0.3f, 8, Width * 0.4f, Height - line - 18);
@@ -266,8 +322,14 @@ internal sealed class LaneMarkingDialog : ThemedDialog
                 graphics.Restore(state);
             }
             TextRenderer.DrawText(graphics, $"{number % 10}  {Caption}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
-                selected ? DesktopTheme.AccentText : DesktopTheme.Text,
+                DesktopTheme.Blend(DesktopTheme.Text, DesktopTheme.AccentText, amount),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) selectionMotion?.Dispose();
+            base.Dispose(disposing);
         }
 
         private void DrawReset(Graphics graphics, RectangleF area)
