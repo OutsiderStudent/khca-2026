@@ -108,7 +108,7 @@ internal static class MultilaneFieldSheet
         }
         else
         {
-            Fields("설계속도", $"{input.DesignSpeed} km/h", "차로폭·측방여유폭", width);
+            Fields("설계속도", $"{input.DesignSpeed} km/h", "차로폭 · 측방여유폭", width);
             var basic = input.DesignSpeed switch { 70 => 70, 100 => 97, _ => 87 };
             Fields("기본 조건 최대 통행속도 BSP", $"{basic} km/h", "PHF · 중형 중차량", $"{phf} · {heavy}");
             grid.Add([Cell("소구간 수", FieldSheetStyle.Label), Cell($"{input.Segments.Length} 개", FieldSheetStyle.Value, 3)]);
@@ -122,20 +122,25 @@ internal static class MultilaneFieldSheet
                     TableNumber((double)row.Segment.Hilliness), TableNumber(row.Segment.Signals), TableNumber((double)row.Segment.Cycle),
                     TableNumber((double)row.Segment.GreenRatio, "0.00")]),
             ]);
-            Heading("4. 승용차 최대 통행속도 SP1 · 표 6-2~5, 식 6-4");
+            Heading("4. 승용차 최대 통행속도 SP1 산출  〈표 6-2〉 ~ 〈표 6-5〉 · 〈식 6-4〉");
             foreach (var (row, index) in result.Rows.Select((row, index) => (row, index)))
             {
-                Line($"{Name(row.Segment, index)} ({Value((double)row.Segment.LengthKm, "0.0")} km)", FieldSheetStyle.Subheading);
+                Line($"▶ {Name(row.Segment, index)} ({Value((double)row.Segment.LengthKm, "0.0")} km)", FieldSheetStyle.Subheading);
                 Line(row.Segment.ObservedCarMaximum.HasValue ? $"관측 최대속도 SP1 = {Speed(row.MaxCar)}" :
                     $"SP1 = {basic} − {Value(row.GeometryLoss, "0.0")} = {Speed(row.MaxCar)}");
             }
-            Heading("5. 구간별 평균 통행속도 S · 표 6-6, 6-7, 식 6-5~10");
+            Heading("5. 구간별 평균 통행속도 S 산출  〈표 6-6〉 · 〈표 6-7〉 · 〈식 6-5〉 ~ 〈식 6-10〉");
+            var heavyShare = (double)(input.Heavy / 100);
             foreach (var (row, index) in result.Rows.Select((row, index) => (row, index)))
             {
-                Line(Name(row.Segment, index), FieldSheetStyle.Subheading);
+                var laneDemand = row.Peak / (row.Segment.WorkOpenLanes > 0 ? row.Segment.WorkOpenLanes : row.Segment.Lanes);
+                var signalDensity = row.Segment.Signals / row.Segment.LengthKm;
+                Line($"▶ {Name(row.Segment, index)}   (차로당 {Value(laneDemand, "0")} 대/시/차로" +
+                    $" · 신호등 밀도 {Value((double)signalDensity, "0.00")} 개/km)", FieldSheetStyle.Subheading);
                 Line($"승용차 최대 통행속도 {Speed(row.MaxCar)} · 신호 손실 {Speed(row.CarSignalLoss)} · 교통량 손실 {Speed(row.CarVolumeLoss)} → {Speed(row.Car)}");
                 Line($"중차량 신호 손실 {Speed(row.TruckSignalLoss)} · 교통량 손실 {Speed(row.TruckVolumeLoss)} → {Speed(row.Truck)}");
-                Line($"중차량 구성비 {heavy}를 반영한 구간 평균 통행속도 S = {Speed(row.Speed, los: true)}");
+                Line($"S ≈ (1 − {Value(heavyShare, "0.####")}) × {Value(row.Car, "0.0")}" +
+                    $" + {Value(heavyShare, "0.####")} × {Value(row.Truck, "0.0")} → {Speed(row.Speed, los: true)} · LOS {row.Los}");
             }
             Heading("6. 전체 구간 종합");
             Table([
@@ -143,9 +148,15 @@ internal static class MultilaneFieldSheet
                 .. result.Rows.Select((row, index) => (IReadOnlyList<SheetCell>)[Cell(Name(row.Segment, index), FieldSheetStyle.TableRowTitle),
                     TableNumber((double)row.Segment.LengthKm, "0.0"), TableNumber(row.Speed, "0.0").AsResult(ResultMeasure.HigherInclusive), Label(row.Los)]),
             ]);
-            Line("전체 평균 통행속도 (길이 가중 조화평균)", FieldSheetStyle.Subheading);
-            Line($"총 연장 ÷ 소구간별 통행시간의 합 = {Speed(result.Speed, los: true)}");
-            Line("전체 구간 서비스수준 기준값", FieldSheetStyle.Subheading);
+            Line("▪ 전체 평균 통행속도 (길이가중 조화평균)   〈식6-12〉", FieldSheetStyle.Subheading);
+            var routeLength = Value((double)input.Segments.Sum(segment => segment.LengthKm), "0.0");
+            var terms = result.Rows.Select(row => $"{Value((double)row.Segment.LengthKm, "0.0")}/" +
+                Measure(row.Speed, 1, ResultMeasure.HigherInclusive));
+            var travelTime = result.Rows.Count <= 4
+                ? $"({string.Join(" + ", terms)})"
+                : "Σ(소구간 길이 / 소구간 평균 통행속도)";
+            Line($"{routeLength} / {travelTime} ≈ {Speed(result.Speed, los: true)}");
+            Line("▪ 전체 구간 서비스수준 경계값 (소구간 경계값의 길이가중 조화평균)   〈식6-11〉", FieldSheetStyle.Subheading);
             Line(string.Join(" · ", MultilaneAnalysis.SpeedThresholds(input.DesignSpeed).Select((bound, index) => $"{(char)('A' + index)} ≥ {Value(bound, "0")} km/h")));
             Fields("전체 연장", $"{Value((double)input.Segments.Sum(segment => segment.LengthKm), "0.0")} km", "전체 평균 통행속도", Speed(result.Speed, los: true));
             summary = $"전체 평균 통행속도 {Speed(result.Speed, los: true)} · 서비스수준 (LOS) {result.Los}";
