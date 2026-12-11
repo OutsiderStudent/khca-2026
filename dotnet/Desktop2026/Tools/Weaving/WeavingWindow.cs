@@ -21,11 +21,11 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly CheckBox mainKhcsUse = new() { Text = "사용으로 기록", AutoSize = true };
     private readonly TextBox mainKhcsSpeed = new() { Width = 100 };
     private readonly CheckBox explicitPassenger = new() { Text = "직접 입력", AutoSize = true };
-    private readonly NumericUpDown length = Num(0, 5000);
+    private readonly NumericUpDown length = Num(0, 5000, compact: true);
     private readonly NumericUpDown minimum = DesignLength(), maximum = DesignLength(), step = DesignLength();
-    private readonly NumericUpDown grade = PrecisionNumber(100), gradeLength = Num(0, 100000),
+    private readonly NumericUpDown grade = PrecisionNumber(100), gradeLength = Num(0, 100000, compact: true),
         phf = PrecisionNumber(decimal.MaxValue, .01m);
-    private readonly NumericUpDown width = Num(2.75m, 10), shoulder = Num(0, 100);
+    private readonly NumericUpDown width = Num(2.75m, 10, compact: true), shoulder = Num(0, 100, compact: true);
     private readonly NumericUpDown passenger = PrecisionNumber(100), light = PrecisionNumber(100),
         middle = PrecisionNumber(100), heavy = PrecisionNumber(100);
     private readonly NumericUpDown through = Num(0, 1000000, 0), entry = Num(0, 1000000, 0), exit = Num(0, 1000000, 0),
@@ -584,8 +584,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return control;
     }
 
-    private static NumericUpDown Num(decimal min, decimal max, int digits = 2) =>
-        new() { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
+    private static NumericUpDown Num(decimal min, decimal max, int digits = 2, bool compact = false) =>
+        new FacilityNumberInput(compact) { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
             Increment = max <= 1 ? .01m : 1 };
     private static ComboBox Select(params string[] labels)
     {

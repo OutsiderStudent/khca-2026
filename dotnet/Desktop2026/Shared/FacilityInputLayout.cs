@@ -292,3 +292,19 @@ internal static class FacilityInputLayout
         return flow;
     }
 }
+
+// Keep the editor's range, increment and underlying decimal value while omitting padding in its display.
+internal sealed class FacilityNumberInput(bool trimDecimalPadding) : NumericUpDown
+{
+    protected override void UpdateEditText()
+    {
+        base.UpdateEditText();
+        if (!trimDecimalPadding) return;
+        var format = ThousandsSeparator ? "#,##0" : "0";
+        if (DecimalPlaces > 0) format += "." + new string('#', DecimalPlaces);
+        var display = Value.ToString(format, System.Globalization.CultureInfo.CurrentCulture);
+        if (Text == display) return;
+        ChangingText = true;
+        Text = display;
+    }
+}

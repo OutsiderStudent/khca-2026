@@ -362,6 +362,14 @@ internal static partial class RoundaboutScreenCheck
                 $"{width}px KHCS 변환 확인 대화상자의 차로폭 변경 목록과 취소");
         }
 
+        var invalidPhf = saved with { PeakHourFactor = .24 };
+        var blockedPath = Path.Combine(folder, "phf-out-of-range.khcs");
+        var blocked = false;
+        try { RoundaboutFiles.WriteOfficial(blockedPath, invalidPhf); }
+        catch (InvalidDataException error) { blocked = error.Message == RoundaboutFiles.KhcsPhfNotice(invalidPhf); }
+        require(blocked && !File.Exists(blockedPath) && RoundaboutFiles.KhcsPhfNotice(saved with { PeakHourFactor = .25 }) is null,
+            "KHCS 변환은 PHF 0.24에서 값 안내 후 차단, 경계 0.25 허용");
+
         var shortcut = typeof(RoundaboutWindow).GetMethod("ProcessCmdKey",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         require(shortcut.Invoke(junction, [default(Message), Keys.F5]) is true, "F5로 회전교차로 분석 실행");

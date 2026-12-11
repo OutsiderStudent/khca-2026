@@ -468,6 +468,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         var input = ReadInput();
         if (RoundaboutFiles.KhcsDisabledBypassNotice(input, "변환을") is { } blocked)
             throw new InvalidDataException(blocked);
+        if (RoundaboutFiles.KhcsPhfNotice(input) is { } phfNotice)
+            throw new InvalidDataException(phfNotice);
         var warnings = new List<string>();
         if (input.SurveyDate.HasValue || input.SurveyTime.HasValue)
             warnings.Add("KHCS 파일에 조사일자와 조사시간대를 저장할 수 없습니다.");

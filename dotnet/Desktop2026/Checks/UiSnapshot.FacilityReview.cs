@@ -27,6 +27,16 @@ internal static partial class UiSnapshot
     {
         if (key is null || !ReviewTools.TryGetValue(key, out var tool))
             throw new ArgumentException("캡처 도구 키를 지정하세요.");
+        using (var numeric = new FacilityNumberInput(true) { Maximum = 5000, ThousandsSeparator = true, DecimalPlaces = 2 })
+        {
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            numeric.Value = 1000;
+            if (numeric.Text != 1000m.ToString("N0", culture))
+                throw new FacilityReviewFailure("정수 입력에 소수 자릿수가 붙거나 천 단위 쉼표가 없습니다.");
+            numeric.Value = 3.50m;
+            if (numeric.Text != 3.5m.ToString("0.#", culture) || numeric.Value != 3.50m)
+                throw new FacilityReviewFailure("거리 입력의 표시를 줄일 때 소수값이 보존되지 않았습니다.");
+        }
         var target = workspace.SnapshotTargets().Single(target => target.Name == tool.Name);
         var cases = tool.Modes.Select((mode, index) => (Mode: mode, Index: index)).ToList();
         if (key == "arterial") cases.Add(("variable-threshold", 0));

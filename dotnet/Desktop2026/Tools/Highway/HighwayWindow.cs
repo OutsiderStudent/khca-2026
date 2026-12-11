@@ -28,11 +28,11 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         "약한 눈 · 0.1 cm/h 미만", "눈 · 0.1~2 cm/h", "강한 눈 · 2 cm/h 이상");
     private readonly ComboBox dayNight = Choose("주간", "야간");
     private readonly NumericUpDown lanes = Number(2, 5);
-    private readonly NumericUpDown width = Number(2.75m, 10, 2, .25m);
-    private readonly NumericUpDown median = Number(0, 100, 2, .5m), shoulder = Number(0, 100, 2, .5m);
-    private readonly NumericUpDown slope = Number(0, 100, 2, .25m), slopeLength = Number(0, 100000, 2, 100);
+    private readonly NumericUpDown width = Number(2.75m, 10, 2, .25m, compact: true);
+    private readonly NumericUpDown median = Number(0, 100, 2, .5m, compact: true), shoulder = Number(0, 100, 2, .5m, compact: true);
+    private readonly NumericUpDown slope = Number(0, 100, 2, .25m), slopeLength = Number(0, 100000, 2, 100, compact: true);
     private readonly NumericUpDown openLanes = Number(1, 3);
-    private readonly NumericUpDown tunnelLength = Number(0, 100000, 2, 100), workLength = Number(0, 100, 2, .5m);
+    private readonly NumericUpDown tunnelLength = Number(0, 100000, 2, 100, compact: true), workLength = Number(0, 100, 2, .5m, compact: true);
     private readonly NumericUpDown volume = Number(0, 1000000, 0, 100), phf = Number(0, 1, 2, .01m);
     private readonly NumericUpDown light = Number(0, 100, 2), middle = Number(0, 100, 2), heavy = Number(0, 100, 2);
     private readonly ComboBox facility = Choose("일반구간", "터널", "교량");
@@ -519,8 +519,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         control.Items.AddRange(values);
         return control;
     }
-    private static NumericUpDown Number(decimal min, decimal max, int digits = 0, decimal step = 1) =>
-        new() { Minimum = min, Maximum = max, DecimalPlaces = digits, Increment = step, ThousandsSeparator = max >= 1000 };
+    private static NumericUpDown Number(decimal min, decimal max, int digits = 0, decimal step = 1, bool compact = false) =>
+        new FacilityNumberInput(compact) { Minimum = min, Maximum = max, DecimalPlaces = digits, Increment = step, ThousandsSeparator = max >= 1000 };
     private static ToolStripButton Button(string label, Action click)
     {
         var item = new ToolStripButton(label) { Padding = new Padding(7, 3, 7, 3), Margin = new Padding(2) };
