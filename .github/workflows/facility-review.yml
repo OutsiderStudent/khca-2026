@@ -34,6 +34,11 @@ on:
 permissions:
   contents: read
 
+# Keep the latest automatic capture for each PR. Explicit review runs have independent inputs and artifacts.
+concurrency:
+  group: facility-review-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   capture:
     runs-on: windows-2025
