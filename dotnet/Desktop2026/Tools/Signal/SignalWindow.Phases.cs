@@ -319,6 +319,8 @@ internal sealed partial class SignalWindow
         SignalDirection.Northbound => "NB", SignalDirection.Southbound => "SB", SignalDirection.Eastbound => "EB", _ => "WB",
     };
 
+    private DataGridViewRow? displayedMovementPhase;
+
     // Both axes name physical legs clockwise from the north. U-turns keep their editor in a separate row.
     private void RefreshMovementTable()
     {
@@ -326,6 +328,12 @@ internal sealed partial class SignalWindow
         var sources = Directions.Where(geometry.ContainsKey).OrderBy(SignalDrawingMap.CardinalClock).ToArray();
         var index = SelectedPhase;
         var hasUTurn = index >= 0 && sources.Any(source => geometry[source].Any(lane => lane.HasFlag(SignalTurn.UTurn)));
+        var selectedRow = index >= 0 ? phases.Rows[index] : null;
+        var previousTiles = selectedRow is not null && ReferenceEquals(selectedRow, displayedMovementPhase) &&
+            movementTable.Visible && MotionClock.Allowed
+            ? movementTable.Controls.OfType<MovementTile>().ToDictionary(tile => tile.Identity, tile => tile.Visual)
+            : null;
+        displayedMovementPhase = selectedRow;
         movementTable.SuspendLayout();
         while (movementTable.Controls.Count > 0) movementTable.Controls[0].Dispose();
         movementTable.ColumnStyles.Clear();
@@ -370,6 +378,9 @@ internal sealed partial class SignalWindow
             }
         }
         movementTable.ResumeLayout();
+        if (previousTiles is not null)
+            foreach (var tile in movementTable.Controls.OfType<MovementTile>())
+                if (previousTiles.TryGetValue(tile.Identity, out var visual)) tile.AnimateFrom(visual);
         UpdatePhaseScrollHeight();
     }
 
@@ -625,6 +636,41 @@ internal sealed partial class SignalWindow
         private readonly bool highlightedRight;
         private readonly bool prohibited;
         private bool hovered;
+        private MotionClock? transition;
+        private Appearance previous;
+        internal (SignalDirection Source, SignalTurn Turn) Identity => (source, turn);
+        internal Appearance Visual => new(state, highlightedRight, prohibited);
+
+        internal readonly record struct Appearance(State State, bool HighlightedRight, bool Prohibited)
+        {
+            internal bool Ticked => !Prohibited && (HighlightedRight || State is State.Allowed or State.Permissive or State.Combined);
+
+            internal (Color Fill, Color Ink) Palette => (State, HighlightedRight, Prohibited) switch
+            {
+                (State.Allowed, _, _) => (Color.FromArgb(0x13, 0x72, 0x56), Color.White),
+                (State.Permissive, _, _) => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
+                (State.Combined, _, _) => (Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A)),
+                (State.WithThrough or State.OnRed, true, _) => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
+                (State.WithThrough or State.OnRed, false, _) => (Color.White, Color.FromArgb(0x9A, 0x5B, 0x00)),
+                (State.Stopped, _, true) => (RightProhibitionFill, RightProhibitionInk),
+                _ => (Color.White, Color.FromArgb(0x5B, 0x66, 0x75)),
+            };
+        }
+
+        internal void AnimateFrom(Appearance appearance)
+        {
+            if (appearance.State == State.None || state == State.None || appearance == Visual) return;
+            previous = appearance;
+            transition = new MotionClock(Invalidate, animateTabs: true, owner: this);
+            transition.Start(MotionClock.Short);
+            Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) transition?.Dispose();
+            base.Dispose(disposing);
+        }
 
         internal MovementTile(SignalDirection source, SignalTurn turn, State state, string name, bool enabled, bool highlightedRight, bool prohibited)
         {
@@ -671,17 +717,14 @@ internal sealed partial class SignalWindow
                 graphics.DrawPath(dashed, path);
                 return;
             }
-            var (fill, ink) = state switch
+            var (fill, ink) = Visual.Palette;
+            var progress = transition?.At(MotionClock.Short, 0, MotionClock.Out) ?? 1;
+            if (progress < 1)
             {
-                State.Allowed => (Color.FromArgb(0x13, 0x72, 0x56), Color.White),
-                State.Permissive => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
-                State.Combined => (Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A)),
-                // A right turn without its own signal is permissive: the permissive colour, outlined, not ticked.
-                State.WithThrough or State.OnRed => (highlightedRight ? Color.FromArgb(0xFF, 0xF1, 0xD6) : Color.White,
-                    Color.FromArgb(0x9A, 0x5B, 0x00)),
-                _ => (Color.White, Color.FromArgb(0x5B, 0x66, 0x75)),
-            };
-            if (prohibited && state == State.Stopped) (fill, ink) = (RightProhibitionFill, RightProhibitionInk);
+                var (beforeFill, beforeInk) = previous.Palette;
+                fill = DesktopTheme.Blend(beforeFill, fill, progress);
+                ink = DesktopTheme.Blend(beforeInk, ink, progress);
+            }
             if (contrast) (fill, ink) = (state == State.Allowed ? SystemColors.Highlight : SystemColors.Window,
                 state == State.Allowed ? SystemColors.HighlightText : SystemColors.WindowText);
             var border = Focused || hovered && Enabled ? Color.FromArgb(0x6C, 0x47, 0xE8) : state == State.Stopped ? Color.FromArgb(0xD5, 0xD9, 0xE0)
@@ -705,6 +748,7 @@ internal sealed partial class SignalWindow
             {
                 // Tick in the top-right corner.
                 var size = Math.Max(8, Font.Height * 0.6f);
+                if (progress < 1 && !previous.Ticked) size *= .65f + .35f * (float)progress;
                 var x = Width - size - 4;
                 using var tick = new Pen(ink, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                 graphics.DrawLines(tick, [new PointF(x, 4 + size * .55f), new PointF(x + size * .38f, 4 + size * .9f), new PointF(x + size, 4 + size * .15f)]);
