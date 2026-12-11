@@ -874,24 +874,26 @@ internal static partial class UiSnapshot
 
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
+            var navigation = Member<TreeView>(workspace, "navigation");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                workspace.Height = threshold - 1;
-                await Task.Delay(240);
-                var compactWidth = layout.SplitterDistance;
-                if (!workspace.SnapshotCompactNavigation) throw new InvalidOperationException("아이콘 모드에 진입하지 못했습니다.");
                 var size = new Size(1280, threshold + DesktopTheme.Px(workspace, 20));
-                var timer = Stopwatch.StartNew();
-                workspace.Size = size;
                 var widths = new List<int>();
-                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 52), ("end", 160) })
+                // Start the transition separately for each frame. Encoding the preceding PNG can outlast the slide.
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 37), ("end", 240) })
                 {
+                    workspace.Height = threshold - 1;
+                    await Task.Delay(240);
+                    var compactWidth = layout.SplitterDistance;
+                    if (!workspace.SnapshotCompactNavigation) throw new InvalidOperationException("아이콘 모드에 진입하지 못했습니다.");
+                    var timer = Stopwatch.StartNew();
+                    workspace.Size = size;
                     if (delay > 0) await Task.Delay(delay);
                     widths.Add(layout.SplitterDistance);
                     log.AppendLine($"도구 목록 전환 · {mode} {stage} · 폭 {widths[^1]}px (아이콘 모드 {compactWidth}px)");
-                    SaveFrame($"navigation-{mode}-{stage}", timer, size);
+                    SaveFrame($"navigation-{mode}-{stage}", timer, size, repaint: navigation);
                 }
                 if (reduced ? widths.Any(width => width != widths[^1]) : widths[0] >= widths[^1])
                     throw new InvalidOperationException($"도구 목록의 {mode} 전환이 기대한 폭과 다릅니다 ({string.Join(", ", widths)}px).");
