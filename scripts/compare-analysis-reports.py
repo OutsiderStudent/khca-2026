@@ -89,8 +89,11 @@ def xlsx_differences(reference, candidate, include_values=False):
                 for column in range(1, max(before.max_column, after.max_column) + 1):
                     a, b = before.cell(row, column), after.cell(row, column)
                     for item in different(index, a.coordinate, cell_settings(a), cell_settings(b), include_values):
-                        if item["property"] == "value" and generated_timestamp(before, a) and generated_timestamp(after, b):
-                            item["generated_timestamp"] = True
+                        if item["property"] == "value":
+                            if generated_timestamp(before, a) and generated_timestamp(after, b):
+                                item["generated_timestamp"] = True
+                            if a.coordinate == "A2" and reference_branding(a.value, b.value, after):
+                                item["reference_branding"] = True
                         yield item
     finally:
         left.close()
@@ -100,6 +103,30 @@ def xlsx_differences(reference, candidate, include_values=False):
 _SMALL_CELL_DELTA = Decimal(".001")
 _TENTH_CELL_DELTA = Decimal(".1")
 _RULE_CELL_KEYS = ("sheet", "page", "at", "property")
+_KHCS_SUBTITLE = re.compile(
+    r"한국도로용량편람 2026 · 2026KHCS v1\.1\s+·\s+(?P<name>.+?)\s+·\s+"
+    r"분석 일시 (?P<stamp>\d{4}-\d\d-\d\d \d\d:\d\d)"
+)
+
+
+def reference_branding(reference, candidate, sheet):
+    if not isinstance(reference, str) or not isinstance(candidate, str):
+        return False
+    match = _KHCS_SUBTITLE.fullmatch(reference)
+    if match is None:
+        return False
+    try:
+        datetime.strptime(match["stamp"], "%Y-%m-%d %H:%M")
+    except ValueError:
+        return False
+    name = " ".join(match["name"].split())
+    prefix = "2026 도로용량편람 · "
+    if candidate.startswith(prefix):
+        return " ".join(candidate[len(prefix):].split()) == name
+    if not re.fullmatch(r"2026 도로용량편람 제\d+장", candidate):
+        return False
+    return any(isinstance(value, str) and " ".join(value.split()) == name
+               for row in sheet.iter_rows(min_row=3, max_row=10, values_only=True) for value in row)
 
 
 def generated_timestamp(sheet, cell):
@@ -208,6 +235,8 @@ def classify(row, rules, case=None):
         return "equivalent", "Both numeric cells display the same text with their number formats."
     if row.get("generated_timestamp"):
         return "intentional", "The reports were generated at different times."
+    if row.get("reference_branding"):
+        return "intentional", "The candidate keeps the example name and omits the reference product and generation stamp."
     return ("intentional", reason) if reason else ("review", None)
 
 
