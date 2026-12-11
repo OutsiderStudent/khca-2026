@@ -608,31 +608,31 @@ internal static partial class UiSnapshot
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                using var calculation = new CalculationDialog(new("긴 계산 과정", "선택 단계 표시 및 키보드 검사",
-                    calculationSteps, stepIndex, Facility: true));
-                Exception? calculationError = null;
-                calculation.Shown += async (_, _) =>
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 48), ("end", 245) })
                 {
-                    try
+                    using var calculation = new CalculationDialog(new("긴 계산 과정", "선택 단계 표시 및 키보드 검사",
+                        calculationSteps, stepIndex, Facility: true));
+                    Exception? calculationError = null;
+                    calculation.Shown += async (_, _) =>
                     {
-                        await Task.Yield();
-                        var steps = DesktopTheme.Descendants(calculation).OfType<PresentationGrid>().Single();
-                        var timer = Stopwatch.StartNew();
-                        if (steps.CurrentRow?.Index != stepIndex || reduced && !steps.Rows[stepIndex].Displayed)
-                            throw new InvalidOperationException("선택한 계산 단계가 즉시 적용되지 않았습니다.");
-                        SaveFrame($"calculation-step-{mode}-start", timer, includePopups: true);
-                        await Task.Delay(42);
-                        SaveFrame($"calculation-step-{mode}-middle", timer, includePopups: true);
-                        await Task.Delay(218);
-                        if (!steps.Rows[stepIndex].Displayed || !workspace.Bounds.Contains(calculation.Bounds))
-                            throw new InvalidOperationException("선택한 단계와 계산 과정 창이 모두 보여야 합니다.");
-                        SaveFrame($"calculation-step-{mode}-end", timer, includePopups: true);
-                    }
-                    catch (Exception error) { calculationError = error; }
-                    finally { calculation.Close(); }
-                };
-                calculation.ShowDialog(workspace);
-                if (calculationError is not null) throw new InvalidOperationException("계산 과정 모션 검사 실패", calculationError);
+                        try
+                        {
+                            var timer = Stopwatch.StartNew();
+                            if (delay == 0) await Task.Yield();
+                            else await Task.Delay(delay);
+                            var steps = DesktopTheme.Descendants(calculation).OfType<PresentationGrid>().Single();
+                            if (steps.CurrentRow?.Index != stepIndex || !workspace.Bounds.Contains(calculation.Bounds) ||
+                                ((reduced || stage == "end") && !steps.Rows[stepIndex].Displayed))
+                                throw new InvalidOperationException("선택한 단계와 계산 과정 창이 기대한 위치에 없습니다.");
+                            SaveFrame($"calculation-step-{mode}-{stage}", timer, includePopups: true);
+                        }
+                        catch (Exception error) { calculationError = error; }
+                        finally { calculation.Close(); }
+                    };
+                    calculation.ShowDialog(workspace);
+                    if (calculationError is not null)
+                        throw new InvalidOperationException($"계산 과정 모션 검사 실패 · {mode}/{stage}", calculationError);
+                }
             }
 
             workspace.SnapshotTargets().Single(target => target.Name == nameof(ArterialWindow)).Open();
