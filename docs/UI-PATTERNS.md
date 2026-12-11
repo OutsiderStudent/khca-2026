@@ -205,8 +205,8 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 하단 분석 탭: 활성 표시 | 활성 배경 슬라이드 | 짧게 | 즉시 |
 | 하단 분석 탭: 넘침 스크롤 (`Shared/DocumentTabStrip.cs`) | 부드러운 스크롤 | 보통 | 즉시 |
 | 저장 안 됨 '*' 표시 | 페이드 인 | 짧게 | 즉시 |
-| 분석 탭 전환(내용) | 페이드만 | 짧게 | 즉시 |
-| 하위 탭 전환 | 활성 알약 슬라이드 + 내용 페이드 | 짧게 | 즉시 |
+| 분석 탭 전환(내용) (`App/WorkspaceWindow.cs`, `Shared/ContentAppearance.cs`) | 표시 문구 페이드 | 짧게 | 즉시 |
+| 하위 탭 전환 (`Shared/DesktopTheme.cs`, `Shared/ContentAppearance.cs`) | 활성 알약 슬라이드 + 표시 문구 페이드 | 짧게 | 즉시 |
 | 상태 표시줄 문구 (`Shared/StatusMotionRenderer.cs`) | 크로스페이드 | 짧게 | 즉시 |
 | 분석 도구 선택창 | 열기: 페이드 + 스케일(0.96→1) / 그룹: 아코디언 + 화살표 회전 · `App/AnalysisToolDialog.cs` | 보통 | 즉시 |
 | 확인창·오류창·업데이트 안내창 | 열기: 페이드 + 스케일(0.96→1) / 닫기: 페이드 | 보통 / 짧게 | 즉시 |
