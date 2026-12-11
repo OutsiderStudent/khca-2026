@@ -303,29 +303,15 @@ internal sealed partial class SignalWindow
     internal AnalysisSheet? BuildAnalysisSheet() => explainedInput is { } input && explainedResult is { } result && csv is not null
         ? SignalAnalysisSheet.Build(input, result) : null;
 
-    private async void RunBatch()
-    {
-        if (BatchJob.Cancel(batch, SetStatus)) return;
-        using var dialog = new FolderBrowserDialog { Description = "분석할 신호교차로 파일(.khca26, .khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
-        if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-
-        if (await BatchJob.Run(this, batch, dialog.SelectedPath, "이 폴더에 신호교차로 파일이 없습니다.",
-            SignalBatch.Files, (directory, files, progress, token) => SignalBatch.Run(directory,
-                files: files, progress: progress, cancellation: token), SetStatus) is not { } completed) return;
-        var (items, output, total) = completed;
-        var failed = items.Where(item => item.Error is not null).ToArray();
-        (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
+    private Task RunBatch() => AnalysisBatchCommand.Run<SignalInput, SignalResult>(
+        this, batch, "신호교차로", path, SignalBatch.Files,
+        (folder, files, progress, cancellation) => SignalBatch.Run(folder,
+            files: files, progress: progress, cancellation: cancellation), SetStatus,
+        items => (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
             .Where(item => item.Result is not null).Select(item => (item.File,
                 item.Input?.Name is { Length: > 0 } title ? title : Path.GetFileNameWithoutExtension(item.File), item.Result!.Los,
-                new[] { ("교통량 (대/시)", Volume(item.Result.Volume)), ("평균접근지체 (초/대)", ResultNumber.Format(item.Result.Delay, 1, ResultMeasure.LowerInclusive)) })));
-        var message = BatchJob.ProgressSummary(items.Count, total) + $"\n결과: {output}" +
-            (failed.Length > 0 ? $"\n\n분석하지 못한 파일 {failed.Length}개:\n" + string.Join("\n", failed.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
-        SetStatus($"일괄 분석 {(items.Count == total ? "완료" : "중단")} · {items.Count - failed.Length}/{total}");
-        if (AppMessage.Show(this, message + "\n\n결과 폴더를 열까요?", "일괄 분석", MessageBoxButtons.YesNo,
-                failed.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information) == DialogResult.Yes)
-            Guard(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(output) { UseShellExecute = true }));
-    }
+                new[] { ("교통량 (대/시)", Volume(item.Result.Volume)),
+                    ("평균접근지체 (초/대)", ResultNumber.Format(item.Result.Delay, 1, ResultMeasure.LowerInclusive)) }))));
 
     internal AnalysisSheet? AnalyzeForExport() =>
         AppMessage.RunForAnalysisSheet(this, TryRun) ? BuildAnalysisSheet() : null;

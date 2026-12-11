@@ -456,6 +456,16 @@ internal static partial class RoundaboutScreenCheck
             File.Exists(Path.Combine(output, "예제.khca26 분석지.xlsx")) &&
             File.Exists(Path.Combine(output, "예제.khcs 분석지.xlsx")),
             "혼합 폴더 두 형식 일괄 분석, 파일명 충돌 방지 및 입력 오류 분리");
+        using (var cancellation = new CancellationTokenSource())
+        {
+            var valid = items.Where(item => item.Result is not null).Select(item => item.File).ToArray();
+            var (completed, partialOutput) = RoundaboutBatch.Run(mixed, valid,
+                progress: (_, _, _) => cancellation.Cancel(), cancellation: cancellation.Token);
+            require(completed.Count == 1 && completed[0].Result is not null && partialOutput != output &&
+                Directory.GetFiles(partialOutput, "*.xlsx").Length == 2 && Directory.GetFiles(partialOutput, "*.pdf").Length == 1 &&
+                Directory.GetFiles(output, "*.xlsx").Length == 4,
+                "회전교차로 일괄 분석 중단은 현재 파일의 분석지와 요약을 남기며 앞선 분석을 덮어쓰지 않음");
+        }
         using var workbook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(output, "일괄분석_요약.xlsx"));
         using var sheet = workbook.GetEntry("xl/worksheets/sheet1.xml")!.Open();
         var xml = XDocument.Load(sheet);

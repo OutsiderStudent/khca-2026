@@ -256,6 +256,16 @@ internal static class UnsignalizedScreenCheck
                 failures.Length == 2 && failures.Any(item => item.Error?.Contains("추가 차로", StringComparison.Ordinal) == true) &&
                 Directory.GetFiles(batchOutput, "*.xlsx").Length == 3 && Directory.GetFiles(batchOutput, "*.pdf").Length == 2,
                 "비신호교차로 두 형식 일괄 분석과 오류 파일 건너뛰기");
+            using (var cancellation = new CancellationTokenSource())
+            {
+                var valid = batchItems.Where(item => item.Result is not null).Select(item => item.File).ToArray();
+                var (completed, partialOutput) = UnsignalizedBatch.Run(batchInput, files: valid,
+                    progress: (_, _, _) => cancellation.Cancel(), cancellation: cancellation.Token);
+                Require(completed.Count == 1 && completed[0].Result is not null && partialOutput != batchOutput &&
+                    Directory.GetFiles(partialOutput, "*.xlsx").Length == 2 && Directory.GetFiles(partialOutput, "*.pdf").Length == 1 &&
+                    Directory.GetFiles(batchOutput, "*.xlsx").Length == 3,
+                    "비신호교차로 일괄 분석 중단은 현재 파일의 분석지와 요약을 남기며 앞선 분석을 덮어쓰지 않음");
+            }
             using (var summaryBook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(batchOutput, "일괄분석_요약.xlsx")))
             using (var summarySheet = summaryBook.GetEntry("xl/worksheets/sheet1.xml")!.Open())
             {

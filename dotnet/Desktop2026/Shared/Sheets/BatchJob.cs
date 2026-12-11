@@ -28,10 +28,17 @@ internal static class BatchJob
         command.ToolTipText = "현재 파일을 마친 뒤 일괄 분석을 중단합니다.";
         try
         {
+            status("일괄 분석 · 파일을 찾는 중");
             var files = await Task.Run(() => find(folder));
-            if (owner.IsDisposed || cancellation.IsCancellationRequested) return null;
+            if (owner.IsDisposed) return null;
+            if (cancellation.IsCancellationRequested)
+            {
+                status("일괄 분석 중단");
+                return null;
+            }
             if (files.Count == 0)
             {
+                status("일괄 분석 · 분석할 파일 없음");
                 AppMessage.Show(owner, emptyMessage, "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return null;
             }
@@ -44,7 +51,7 @@ internal static class BatchJob
             var (items, output) = await Task.Run(() => run(folder, files, (i, n, file) => progress.Report((i, n, file)), cancellation.Token));
             return owner.IsDisposed ? null : (items, output, files.Count);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Text.Json.JsonException)
         {
             if (!owner.IsDisposed) AppMessage.Show(owner, error.Message, "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return null;
