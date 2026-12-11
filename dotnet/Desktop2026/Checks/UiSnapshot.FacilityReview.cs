@@ -174,6 +174,20 @@ internal static partial class UiSnapshot
                         throw new FacilityReviewFailure($"{key}/{mode}/{variant} · 분석 결과로 이동하지 않음");
                     if (active is PedestrianWindow pedestrian && mode is "waiting-operation" or "walkway-operation" or "stairs-operation")
                         VerifyPedestrianResultDisplay(pedestrian, mode, variant, log);
+                    if (active is CorridorWindow corridor && mode == "congestion")
+                    {
+                        var result = Member<CorridorResult>(corridor, "result");
+                        var expected = FacilityReport.Value(result.QueueLengthM, "0");
+                        var card = DesktopTheme.Descendants(resultPage).OfType<RoundedGroupBox>()
+                            .Single(control => control.Text == "15분 후 대기행렬 (m)");
+                        var step = HighwayReports.Corridor(result).Explain().Steps.Single(step => step.Quantity == "병목 방출과 혼잡 전이");
+                        var resultRows = Member<DataGridView>(corridor, "outputTable").Rows.Cast<DataGridViewRow>();
+                        if (card.Controls.OfType<Label>().Single().Text != expected || step.Result != $"대기행렬 {expected} m" ||
+                            !result.Rows.Select(row => FacilityReport.Value(row.QueueLengthM, "0"))
+                                .SequenceEqual(resultRows.Where(row => !row.IsNewRow).Select(row => (string?)row.Cells[13].Value)))
+                            throw new FacilityReviewFailure($"{mode}/{variant} · 15분 후 대기행렬의 표시 자릿수가 다릅니다.");
+                        log.AppendLine($"{mode}/{variant} · 대기행렬 {expected} m를 보조 카드와 계산 설명에 표시하고 소구간 대기행렬도 정수로 표시");
+                    }
                     if (mode is "flat-service-flow" or "grade-service-flow")
                     {
                         var example = TwoLaneExamples.Load(mode == "flat-service-flow" ? 1 : 3);

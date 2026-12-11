@@ -353,7 +353,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var roadChecks = evaluated.Rows.SelectMany(row => row.RoadChecks).ToArray();
         if (roadChecks.Length > 0)
             Metric("용량 도달·초과 도로", $"{roadChecks.Count(check => !check.Pass)} / {roadChecks.Length}");
-        if (evaluated.BottleneckDischarge.HasValue) Metric("15분 후 대기행렬 (m)", Display(evaluated.QueueLengthM));
+        if (evaluated.BottleneckDischarge.HasValue) Metric("15분 후 대기행렬 (m)", FacilityReport.Value(evaluated.QueueLengthM, "0"));
         if (Mode == CorridorMode.Design && evaluated.Los.Length > 0)
         {
             var rated = evaluated.Rows.Where(row => row.Los.Length > 0).ToArray();
@@ -395,7 +395,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         [row.Index.ToString(), row.Segment.Name, FacilityReport.Value(row.Demand, "0"), ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply),
             ResultNumber.Format(row.IndependentDensity, 1, ResultMeasure.LowerInclusive), DisplayLos(row.IndependentLos), ResultNumber.Format(row.Density, 1, ResultMeasure.LowerInclusive), DisplayLos(row.Los),
             row.RequiredLanes?.ToString("N0") ?? "—", FacilityReport.Value(row.AdjustedFlow, "0"), Display(row.Share * 100),
-            Display(row.ArrivalMinute), FacilityReport.Value(row.WaveSpeed, "0.0"), Display(row.QueueLengthM)];
+            Display(row.ArrivalMinute), FacilityReport.Value(row.WaveSpeed, "0.0"), FacilityReport.Value(row.QueueLengthM, "0")];
 
     internal void Open(string? requested = null)
     {
