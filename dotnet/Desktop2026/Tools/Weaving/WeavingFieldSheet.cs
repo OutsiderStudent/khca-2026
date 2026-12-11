@@ -95,7 +95,10 @@ internal static class WeavingFieldSheet
             Line("④ 차로당 교통량", FieldSheetStyle.Subheading);
             Line($"Vp,p/N = {Value(result.PeakVolume, "0")} / {input.Lanes} = {Value(result.PerLane, "0")} 승용차/시/차로");
         }
-        Line(ramp ? "③ 변수 한계 점검" : "⑤ 변수 한계 점검", FieldSheetStyle.Subheading);
+        var limits = result.DemandLimits;
+        var demandChecked = limits is { VolumeOk: true, RatioOk: true, PerLaneOk: true };
+        Line(ramp ? "③ 변수 한계 점검" : demandChecked ? "⑤ 변수 한계 점검 : 이상 없음" : "⑤ 변수 한계 점검",
+            FieldSheetStyle.Subheading);
         if (ramp)
         {
             Line($"엇갈림 교통량 {Volume(result.WeavingVolume)} · 용량 {Supply(trial.Capacity)}");
@@ -103,10 +106,9 @@ internal static class WeavingFieldSheet
         }
         else
         {
-            var limits = result.DemandLimits;
-            Line($"엇갈림 교통량 {Volume(result.WeavingVolume)} · {Status(limits?.VolumeOk)}");
-            Line($"엇갈림 교통량비 {Value(result.Ratio, "0.00")} · {Status(limits?.RatioOk)}");
-            Line($"차로당 교통량 {Value(result.PerLane, "0")} 승용차/시/차로 · {Status(limits?.PerLaneOk)}");
+            Line($"Vp,pW = {Value(result.WeavingVolume, "0")} (한계 {Value(WeavingAnalysis.WeavingVolumeLimit, "0")} 승용차/시) · {Status(limits?.VolumeOk)}");
+            Line($"VR = {Measure(result.Ratio, 2, ResultMeasure.LowerInclusive)} (한계 {Value(result.RatioLimit, "0.00")}) · {Status(limits?.RatioOk)}");
+            Line($"Vp,p/N = {Value(result.PerLane, "0")} (한계 {Value(WeavingAnalysis.PerLaneVolumeLimit, "0")} 승용차/시/차로) · {Status(limits?.PerLaneOk)}");
             if (design.HasValue) Line($"용량 c = {Supply(trial.Capacity)} (표 4-1~4)");
         }
 
@@ -137,22 +139,23 @@ internal static class WeavingFieldSheet
                 Line("엇갈림 교통류에는 입력한 관측속도를 적용합니다.");
                 Line("비엇갈림 교통류에도 입력한 관측속도를 적용합니다.");
             }
-            Line("③ 속도와 밀도 · 식 4-1, 4-2, 4-5, 4-6", FieldSheetStyle.Subheading);
+            Line("③ 속도 · 밀도 계산   〈식 4-1〉·〈식 4-2〉·〈식 4-5〉·〈식 4-6〉", FieldSheetStyle.Subheading);
             Line($"엇갈림 속도 SW = {Value(trial.WeavingSpeed, "0.0")} km/h");
             Line($"비엇갈림 속도 SNW = {Value(trial.NonweavingSpeed, "0.0")} km/h");
             Line($"공간평균속도 S = Vp,p ÷ (Vp,pW / SW + Vp,pNW / SNW) ≈ {Value(trial.Speed, "0.0")} km/h",
                 startsPdfPage: design.HasValue);
             Line($"밀도 D = (Vp,p / N) ÷ S ≈ {Density(trial)}", startsPdfPage: !design.HasValue);
-            if (design.HasValue)
+            if (design is { } range)
             {
                 Line($"채택 길이 {Metres(result.RecommendedLength)} · 목표 서비스수준 {input.Target}", FieldSheetStyle.Note);
-                Line("④ 길이별 속도, 밀도, 수요/용량과 채택 여부", FieldSheetStyle.Subheading);
+                Line($"④ 길이별 속도·밀도·수요/용량 (검토 {Value((double)range.Minimum, "0")}~{Metres((double)range.Maximum)} · 간격 {Metres((double)range.Step)})",
+                    FieldSheetStyle.Subheading);
                 foreach (var candidate in result.Trials.OrderByDescending(row => row.Length))
                     Line($"{Metres(candidate.Length)} · 속도 {Value(candidate.Speed, "0.0")} km/h · 밀도 {Density(candidate)} · {candidate.Los} · {DemandCapacityRatio} {Ratio(candidate)} · {result.DesignCandidateStatus(candidate)}");
                 if (result.DensityOnlyLength.HasValue)
                     Line($"밀도만 충족하는 최소 길이 {Metres(result.DensityOnlyLength)}에는 용량을 추가로 확인합니다.", FieldSheetStyle.Note);
-                Fields("적정 엇갈림구간 길이", Metres(result.RecommendedLength), "목표 서비스수준", input.Target.ToString());
-                Line("⑤ 수요에 따른 한계 검토 · 표 4-1~4", FieldSheetStyle.Subheading);
+                Fields("적정 엇갈림 구간 길이", Metres(result.RecommendedLength), "목표 서비스수준", input.Target.ToString());
+                Line("⑤ 수요에 따른 한계값 점검 (편람 2.1.2 · 표4-1~4-4)", FieldSheetStyle.Subheading);
                 Line($"{DemandCapacityRatio} = {Ratio(trial)}");
             }
         }
