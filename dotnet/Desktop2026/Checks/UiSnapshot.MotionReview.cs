@@ -142,7 +142,10 @@ internal static partial class UiSnapshot
                     people.Text = volume.ToString(CultureInfo.CurrentCulture);
                     await Task.Delay(140);
                 }
+                if (!people.Focus()) throw new InvalidOperationException("보행량 수정에 포커스를 줄 수 없습니다.");
                 people.Text = (volume + 360).ToString(CultureInfo.CurrentCulture);
+                if (!Member<ComboBox>(active, "peak").Focus())
+                    throw new InvalidOperationException("보행량 수정을 마칠 수 없습니다.");
                 var before = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
                 elapsed.Restart();
                 run.PerformClick();
@@ -388,22 +391,22 @@ internal static partial class UiSnapshot
                 await Task.Delay(220);
                 var height = DesktopTheme.Px(warning, 28);
                 foreach (var show in new[] { true, false })
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 42), ("end", 240) })
                 {
+                    foreach (var cell in allowed) cell.Value = show;
+                    await Task.Delay(220);
                     var direction = show ? "open" : "close";
                     var timer = Stopwatch.StartNew();
                     foreach (var cell in allowed) cell.Value = !show;
                     if (show && !warning.Text.Contains("받을 차로가 없습니다", StringComparison.Ordinal))
                         throw new InvalidOperationException("허용 차로를 제거한 이동류의 경고가 나타나지 않았습니다.");
-                    if (reduced && warning.Height != (show ? height : 0))
-                        throw new InvalidOperationException("모션 줄이기에서 차로 미배정 경고가 즉시 바뀌지 않았습니다.");
-                    SaveFrame($"roundabout-lane-warning-{direction}-{mode}-start", timer);
-                    await Task.Delay(48);
-                    if (reduced || warning.Height > 0 && warning.Height < height)
-                        SaveFrame($"roundabout-lane-warning-{direction}-{mode}-middle", timer);
-                    await Task.Delay(220);
-                    if (warning.Height != (show ? height : 0) || warning.Visible != show)
-                        throw new InvalidOperationException("차로 미배정 경고의 최종 높이 또는 표시 상태가 다릅니다.");
-                    SaveFrame($"roundabout-lane-warning-{direction}-{mode}-end", timer);
+                    if (delay > 0) await Task.Delay(delay);
+                    if ((reduced || stage == "end") && (warning.Height != (show ? height : 0) || warning.Visible != show))
+                        throw new InvalidOperationException($"차로 미배정 경고의 높이 또는 표시 상태가 다릅니다. {mode}/{direction}/{stage}");
+                    if (reduced || stage != "middle" || warning.Height > 0 && warning.Height < height)
+                        SaveFrame($"roundabout-lane-warning-{direction}-{mode}-{stage}", timer);
+                    else
+                        log.AppendLine($"차로 미배정 경고 · {direction} 중간 프레임을 건너뜀 ({timer.ElapsedMilliseconds} ms)");
                 }
             }
 
