@@ -245,6 +245,45 @@ internal static partial class UiSnapshot
                 }
             }
 
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                roundExamples.DropDownItems[0].PerformClick();
+                roundTabs.SelectedIndex = 0;
+                Member<TabControl>(roundabout, "approachTabs").SelectedIndex = 0;
+                var warning = DesktopTheme.Descendants(roundabout).OfType<Label>()
+                    .Single(label => label.AccessibleName == "허용 진입 차로 없음");
+                var lanes = Member<DataGridView>(roundabout, "lanes");
+                var allowed = lanes.Rows.Cast<DataGridViewRow>()
+                    .Where(row => row.Tag is (DataGridViewRow source, int _) && source.Index == 0)
+                    .SelectMany(row => row.Cells.Cast<DataGridViewCell>().Skip(3)).Where(cell => cell.Value is true).ToArray();
+                if (allowed.Length == 0) throw new InvalidOperationException("회전교차로 경고 캡처에서 진입 차로를 찾지 못했습니다.");
+                var card = warning.Parent!;
+                for (var parent = card.Parent; parent is not null; parent = parent.Parent)
+                    if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(card);
+                await Task.Delay(220);
+                var height = DesktopTheme.Px(warning, 28);
+                foreach (var show in new[] { true, false })
+                {
+                    var direction = show ? "open" : "close";
+                    var timer = Stopwatch.StartNew();
+                    foreach (var cell in allowed) cell.Value = !show;
+                    if (show && !warning.Text.Contains("받을 차로가 없습니다", StringComparison.Ordinal))
+                        throw new InvalidOperationException("허용 차로를 제거한 이동류의 경고가 나타나지 않았습니다.");
+                    if (reduced && warning.Height != (show ? height : 0))
+                        throw new InvalidOperationException("모션 줄이기에서 차로 미배정 경고가 즉시 바뀌지 않았습니다.");
+                    SaveFrame($"roundabout-lane-warning-{direction}-{mode}-start", timer);
+                    await Task.Delay(48);
+                    if (reduced || warning.Height > 0 && warning.Height < height)
+                        SaveFrame($"roundabout-lane-warning-{direction}-{mode}-middle", timer);
+                    await Task.Delay(220);
+                    if (warning.Height != (show ? height : 0) || warning.Visible != show)
+                        throw new InvalidOperationException("차로 미배정 경고의 최종 높이 또는 표시 상태가 다릅니다.");
+                    SaveFrame($"roundabout-lane-warning-{direction}-{mode}-end", timer);
+                }
+            }
+
             workspace.ShowAnalysis(active);
             foreach (var reduced in new[] { false, true })
             {
@@ -287,20 +326,28 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException($"도구 선택 배경 위치가 기대와 다릅니다. {(reduced ? "모션 줄이기" : "일반")} {firstFrame} → {lastFrame}");
 
                 var mode = reduced ? "reduced" : "normal";
-                var timer = Stopwatch.StartNew();
-                var hover = workspace.SnapshotHoverTool(nameof(HighwayWindow));
-                var initialHover = hover();
-                SaveFrame($"navigation-hover-{mode}-start", timer);
-                await Task.Delay(24);
-                SaveFrame($"navigation-hover-{mode}-middle", timer);
-                await Task.Delay(150);
-                SaveFrame($"navigation-hover-{mode}-end", timer);
-                if ((reduced ? initialHover != 1 : initialHover >= 1) || hover() != 1)
-                    throw new InvalidOperationException($"도구 항목 호버 배경이 기대와 다릅니다. {mode} {initialHover:0.000} → {hover():0.000}");
-                workspace.SnapshotLeaveNavigation();
-                await Task.Delay(150);
-                if (hover() != 0)
-                    throw new InvalidOperationException($"포인터가 떠난 도구 항목의 호버 배경이 남았습니다. {mode}");
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 36), ("end", 150) })
+                {
+                    workspace.SnapshotLeaveNavigation();
+                    await Task.Delay(150);
+                    var hoverTimer = Stopwatch.StartNew();
+                    var hover = workspace.SnapshotHoverTool(nameof(HighwayWindow));
+                    if (delay > 0) await Task.Delay(delay);
+                    var amount = hover();
+                    var matches = reduced ? amount == 1 : stage switch
+                    {
+                        "start" => amount < 1,
+                        "middle" => amount is > 0 and < 1,
+                        _ => amount == 1,
+                    };
+                    if (!matches)
+                        throw new InvalidOperationException($"도구 항목 호버 배경이 기대와 다릅니다. {mode}/{stage} · {amount:0.000} ({hoverTimer.ElapsedMilliseconds} ms)");
+                    SaveFrame($"navigation-hover-{mode}-{stage}", hoverTimer);
+                    workspace.SnapshotLeaveNavigation();
+                    await Task.Delay(150);
+                    if (hover() != 0)
+                        throw new InvalidOperationException($"포인터가 떠난 도구 항목의 호버 배경이 남았습니다. {mode}");
+                }
             }
         }
         finally
