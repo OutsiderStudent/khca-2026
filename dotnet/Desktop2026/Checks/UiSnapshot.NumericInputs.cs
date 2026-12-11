@@ -12,7 +12,7 @@ internal static partial class UiSnapshot
         await Task.Yield();
         using var log = File.CreateText(Path.Combine(folder, "numeric-inputs.tsv"));
         log.AutoFlush = true;
-        log.WriteLine("도구\t예제\t입력\t검사값\t입력 중 창\t분석 시 창\t인라인\t입력으로 포커스\t수정 후 재분석\t결과\t확정 뒤 값\t입력 중 인라인");
+        log.WriteLine("도구\t예제\t입력\t검사값\t입력 중 창\t분석 시 창\t인라인\t입력으로 포커스\t수정 후 재분석\t결과\t확정 뒤 값\t입력 중 인라인\t오류 항목으로 포커스");
         string[] cases = ["0", "", "-1", "99999999", "1,2.3", "잘못된 입력"];
         var examples = workspace.SnapshotToolbar()?.Items.OfType<ToolStripDropDownItem>()
             .Single(item => item.Text?.Contains("편람 예제", StringComparison.Ordinal) == true && item.HasDropDownItems)
@@ -34,6 +34,7 @@ internal static partial class UiSnapshot
         var failures = 0;
         var unexpectedEntryDialogs = 0;
         var silentFailures = 0;
+        var invalidErrorFocus = 0;
         try
         {
             foreach (var example in examples.DropDownItems.OfType<ToolStripMenuItem>().Where(item => item.Enabled))
@@ -187,6 +188,17 @@ internal static partial class UiSnapshot
                     var calculated = PublishedSince(before) || CachedSignalResultVisible();
                     var inline = VisibleInputAlert(active, cell);
                     var focused = editor.ContainsFocus;
+                    var errorFocus = "";
+                    if (active is WeavingWindow && !focused &&
+                        validation.Contains("경사구간 길이 (m)는 0보다 커야 합니다.", StringComparison.Ordinal))
+                    {
+                        var lengthEditor = Member<NumericUpDown>(active, "gradeLength");
+                        errorFocus = lengthEditor.ContainsFocus && inline.Contains(validation, StringComparison.Ordinal) ? "예" : "아니오";
+                    }
+                    else if (active is TwoLaneWindow && validation.Length > 0 && example.Text?.Contains("오르막차로", StringComparison.Ordinal) == true &&
+                        label is "경사 끝 속도 (km/h)" or "차로 시점 (m)" or "차로 종점 (m)" or "경사 길이 (m)")
+                        errorFocus = focused && inline.Length > 0 ? "예" : "아니오";
+                    if (errorFocus == "아니오") invalidErrorFocus++;
                     var committed = cell is null || cell.DataGridView is null ? editor.Text : Convert.ToString(cell.Value) ?? "";
                     Reveal(editor);
                     restore();
@@ -197,7 +209,7 @@ internal static partial class UiSnapshot
                     var result = calculated ? "계산" : validation.Length > 0 || inline.Length > 0 ? "안내" : "안내 없이 중단";
                     if (result == "안내 없이 중단") silentFailures++;
                     log.WriteLine(string.Join('\t', new[] { target.Title, example.Text ?? "", label, sample, entry, validation,
-                        inline, focused ? "예" : "아니오", recovered ? "예" : "아니오", result, committed, entryInline }.Select(Clean)));
+                        inline, focused ? "예" : "아니오", recovered ? "예" : "아니오", result, committed, entryInline, errorFocus }.Select(Clean)));
                 }
 
                 bool PublishedSince(int version) => AnalysisPresentation.Get(active) is { Basis: not null } result && result.ResultVersion > version;
@@ -209,9 +221,9 @@ internal static partial class UiSnapshot
             }
         }
         finally { AppMessage.Automatic = previous; }
-        if (failures + unexpectedEntryDialogs + silentFailures > 0)
+        if (failures + unexpectedEntryDialogs + silentFailures + invalidErrorFocus > 0)
             throw new InvalidOperationException(
-                $"입력 복구 후 재분석 실패 {failures}건 · 입력 중 대화상자 {unexpectedEntryDialogs}건 · 안내 없이 분석 중단 {silentFailures}건");
+                $"입력 복구 후 재분석 실패 {failures}건 · 입력 중 대화상자 {unexpectedEntryDialogs}건 · 안내 없이 분석 중단 {silentFailures}건 · 오류 입력 포커스 실패 {invalidErrorFocus}건");
 
         static string VisibleInputAlert(Control view, DataGridViewCell? gridCell = null) =>
             gridCell?.ErrorText is { Length: > 0 } cellMessage ? cellMessage : string.Join(" / ", DesktopTheme.Descendants(view)

@@ -368,7 +368,7 @@ internal static partial class UiSnapshot
                 var analyze = workspace.SnapshotCommand("분석 실행") ??
                     throw new InvalidOperationException("신호교차로 분석 명령이 없습니다.");
                 analyze.PerformClick();
-                var layout = Member<TableLayoutPanel>(optimizedSignal, "resultLayout");
+                var signalResults = Member<TableLayoutPanel>(optimizedSignal, "resultLayout");
                 var original = ResultTable("교차로 요약")[0, 0].Value?.ToString();
                 var originalApproaches = ResultTable("접근로별 결과").Rows.Cast<DataGridViewRow>()
                     .Select(row => row.Cells[1].Value?.ToString()).ToArray();
@@ -400,7 +400,7 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("신호 결과의 변경 강조가 시간이 지나도 남았습니다.");
                 SaveFrame($"signal-result-changes-{mode}-end", timer, repaint: summary);
 
-                PresentationGrid ResultTable(string title) => layout.Controls.OfType<GroupBox>().Single(card => card.Text == title)
+                PresentationGrid ResultTable(string title) => signalResults.Controls.OfType<GroupBox>().Single(card => card.Text == title)
                     .Controls.OfType<PresentationGrid>().Single();
                 static bool TryVolume(string? input, out int value) =>
                     int.TryParse(input, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value);
