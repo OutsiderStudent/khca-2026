@@ -69,6 +69,8 @@
 
 선택지 2는 `dotnet/Desktop2026/Shared/Sheets/SheetPdfDocument.cs`의 글꼴 선택과 `PdfSheetWriter.cs`의 폭·높이 측정을 같이 수정합니다. 영향 범위는 여기서 집계한 `ba8144a3` Windows 후보와 비교하면 됩니다.
 
+Windows 글꼴을 문서에 삽입하는 경우 폰트의 OpenType `OS/2.fsType` 조건을 확인해야 합니다. 미리보기·인쇄용 플래그는 문서를 읽기 전용으로 열어야 하며, 서브세트를 금지하거나 비트맵 삽입만 허용하는 플래그도 확인해야 합니다. 삽입 범위는 사용자가 내보내는 PDF로 한정합니다. [Windows 글꼴 삽입 안내](https://learn.microsoft.com/en-us/typography/fonts/font-faq#document-embedding) · [OpenType OS/2 명세](https://learn.microsoft.com/en-us/typography/opentype/spec/os2#fstype)
+
 ### 수요가 없는 자전거 추월 주체의 1회 손실시간
 
 질문: 자전거 기본구간 분석지에서 추월 주체의 교통량이 0인 경우 1회 지연추월 손실시간을 어떻게 표시할지 결정합니다. KHCS 1.1과 비교한 세 칸은 4.92·6.65·17.85초와 KHCA의 0초입니다. 해당 추월 건수는 0이며 총손실과 최종 서비스수준에는 영향이 없습니다.
