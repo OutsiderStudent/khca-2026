@@ -175,6 +175,8 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 입력칸 포커스 | 테두리와 포커스 링 색 전환 | 120ms | 즉시 변경 | `Shared/ReferenceField.cs` |
 | 공용 테마 창 열기 | 페이드 인 | 200ms | 즉시 표시 | `Shared/AppDialogs.cs` |
 | 다시 분석한 공용 결과 표 | 같은 행·열에서 값이 바뀐 칸의 강조색 페이드 | 1.5초 | 1.5초 강조 후 즉시 해제 | `Shared/PresentationGrid.cs` |
+| 세부 조건의 펼침 화살표 | 90° 회전 | 200ms | 즉시 이동 | `Shared/DisclosureHeader.cs` |
+| 공용 결과 표의 LOS 칩 | 등급 변경 시 색 전환과 크기 변화 | 200ms | 새 등급 색으로 즉시 변경 | `Shared/PresentationGrid.cs` |
 
 공용 시간은 `Shared/MotionClock.cs`의 120·200·320ms입니다. Windows 애니메이션 효과 또는 보기 메뉴의 모션 줄이기가 전환을 제어합니다. 숫자와 계산 결과는 즉시 최종 상태를 표시합니다. 교통량 표의 셀 편집과 이동에는 효과를 넣지 않습니다.
 

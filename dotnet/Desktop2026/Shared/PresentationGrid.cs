@@ -7,7 +7,7 @@ internal sealed class PresentationGrid : DataGridView
     private int hoveredRow = -1;
     private string[][]? previousResult;
     private string[]? previousColumns;
-    private readonly HashSet<(int Row, int Column)> changed = [];
+    private readonly Dictionary<(int Row, int Column), string> changed = [];
     private System.Windows.Forms.Timer? changeTimer;
     private long changeStarted;
     private bool fadeChanges;
@@ -33,7 +33,7 @@ internal sealed class PresentationGrid : DataGridView
             {
                 if (rows[row].Length == 0 || rows[row][0] != previous[row][0]) continue;
                 for (var column = 1; column < rows[row].Length; column++)
-                    if (rows[row][column] != previous[row][column]) changed.Add((row, column));
+                    if (rows[row][column] != previous[row][column]) changed[(row, column)] = previous[row][column];
             }
         previousResult = rows;
         previousColumns = columns;
@@ -104,7 +104,7 @@ internal sealed class PresentationGrid : DataGridView
                 : double.TryParse(formatted, out _) ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.MiddleLeft;
         }
         var normal = style.BackColor.IsEmpty ? DefaultCellStyle.BackColor : style.BackColor;
-        if (DesktopTheme.CustomColors && changed.Contains((e.RowIndex, e.ColumnIndex)))
+        if (DesktopTheme.CustomColors && changed.ContainsKey((e.RowIndex, e.ColumnIndex)))
         {
             var elapsed = Environment.TickCount64 - changeStarted;
             var highlight = fadeChanges ? 1d - Math.Clamp(elapsed / (double)ChangeHighlightMilliseconds, 0d, 1d) : 1d;
@@ -132,8 +132,19 @@ internal sealed class PresentationGrid : DataGridView
         const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
         var font = e.CellStyle?.Font ?? Font;
         var size = TextRenderer.MeasureText(graphics, grade, font, Size.Empty, flags);
-        var width = Math.Min(e.CellBounds.Width - 4, size.Width + DesktopTheme.Px(this, 12));
-        var height = Math.Min(e.CellBounds.Height - 4, size.Height + DesktopTheme.Px(this, 3));
+        var scale = 1d;
+        if (fadeChanges && changed.TryGetValue((e.RowIndex, e.ColumnIndex), out var oldGrade) &&
+            DesktopTheme.GradeColor(oldGrade) is { } oldColor)
+        {
+            var progress = (Environment.TickCount64 - changeStarted) / (double)MotionClock.Normal;
+            if (progress is >= 0 and < 1)
+            {
+                color = DesktopTheme.Blend(oldColor, color, MotionClock.Out.At(progress));
+                scale += .12 * Math.Sin(Math.PI * progress);
+            }
+        }
+        var width = Math.Min(e.CellBounds.Width - 4, (int)Math.Round((size.Width + DesktopTheme.Px(this, 12)) * scale));
+        var height = Math.Min(e.CellBounds.Height - 4, (int)Math.Round((size.Height + DesktopTheme.Px(this, 3)) * scale));
         if (width > 0 && height > 0)
         {
             var chip = new Rectangle(e.CellBounds.X + (e.CellBounds.Width - width) / 2,

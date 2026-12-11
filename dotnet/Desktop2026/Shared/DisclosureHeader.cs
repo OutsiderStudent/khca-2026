@@ -3,6 +3,8 @@ namespace Khcm.Desktop;
 internal sealed class DisclosureHeader : Control
 {
     private bool expanded;
+    private readonly MotionClock turn;
+    private double turnFrom;
     internal Control? Summary { get; set; }
 
     public DisclosureHeader()
@@ -11,7 +13,9 @@ internal sealed class DisclosureHeader : Control
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         TabStop = true;
         AccessibleRole = AccessibleRole.PushButton;
+        AccessibleDescription = "접힘";
         Cursor = Cursors.Hand;
+        turn = new MotionClock(Invalidate, animateTabs: true, owner: this);
     }
 
     protected override bool IsInputKey(Keys keyData) => keyData == Keys.Enter || base.IsInputKey(keyData);
@@ -61,8 +65,18 @@ internal sealed class DisclosureHeader : Control
     internal bool Expanded
     {
         get => expanded;
-        set { expanded = value; AccessibleDescription = value ? "펼쳐짐" : "접힘"; Invalidate(); }
+        set
+        {
+            if (expanded == value) return;
+            turnFrom = Turn;
+            expanded = value;
+            AccessibleDescription = value ? "펼쳐짐" : "접힘";
+            turn.Start(MotionClock.Normal);
+            Invalidate();
+        }
     }
+
+    private double Turn => turnFrom + ((expanded ? 1d : 0d) - turnFrom) * turn.At(MotionClock.Normal, 0, MotionClock.InOut);
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -81,13 +95,21 @@ internal sealed class DisclosureHeader : Control
         var x = DesktopTheme.Px(this, 11);
         var y = Height / 2;
         var tip = DesktopTheme.Px(this, 4);
-        Point[] arrow = Expanded
-            ? [new(x - tip, y - tip / 2), new(x + tip, y - tip / 2), new(x, y + tip)]
-            : [new(x - tip / 2, y - tip), new(x - tip / 2, y + tip), new(x + tip, y)];
+        var state = e.Graphics.Save();
+        e.Graphics.TranslateTransform(x, y);
+        e.Graphics.RotateTransform((float)(Turn * 90));
+        Point[] arrow = [new(-tip / 2, -tip), new(-tip / 2, tip), new(tip, 0)];
         using var brush = new SolidBrush(ink);
         e.Graphics.FillPolygon(brush, arrow);
+        e.Graphics.Restore(state);
         if (Summary is { } summary) summary.BackColor = fill;
         var label = Rectangle.FromLTRB(DesktopTheme.Px(this, 21), 0, Summary?.Left ?? Width - 2, Height);
         TextRenderer.DrawText(e.Graphics, Text, Font, label, ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) turn.Dispose();
+        base.Dispose(disposing);
     }
 }
