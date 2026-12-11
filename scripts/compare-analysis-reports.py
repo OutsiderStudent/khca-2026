@@ -250,6 +250,19 @@ def check_native_number_display(workbook_path, pdf_path, include_values=False):
     return {"checked": checked, "unsupported_number_format": skipped, "missing": missing}
 
 
+def check_native_report_set(workbooks, pdfs, include_values=False):
+    pairs = []
+    for workbook in sorted(workbooks.rglob("*.xlsx")):
+        name = workbook.relative_to(workbooks)
+        pdf = (pdfs / name).with_suffix(".pdf")
+        result = (check_native_number_display(workbook, pdf, include_values) if pdf.is_file()
+                  else {"checked": 0, "unsupported_number_format": 0, "missing": [{"reason": "missing PDF"}]})
+        pairs.append({"workbook": name.as_posix(), **result})
+    return {"pairs": pairs, "checked": sum(pair["checked"] for pair in pairs),
+            "unsupported_number_format": sum(pair["unsupported_number_format"] for pair in pairs),
+            "missing": sum(len(pair["missing"]) for pair in pairs)}
+
+
 def pdf_differences(reference, candidate, local, dpi):
     local.mkdir(parents=True, exist_ok=False)
     with TemporaryDirectory(dir=local) as scratch:
@@ -386,14 +399,21 @@ def main():
     parser.add_argument("--audit-log", type=Path, help="compare numbered Excel outputs using ReportAudit2026's TSV")
     parser.add_argument("--review-index", type=Path, help="new TSV of review locations, without original cell contents")
     parser.add_argument("--native-number-display", action="store_true",
-                        help="check fixed-format numeric cells from a KHCA XLSX against searchable text in its companion KHCA PDF")
+                        help="check fixed-format numeric cells of KHCA workbooks in matching native PDFs")
 
     args = parser.parse_args()
     if args.native_number_display:
         if args.audit_log or args.review_index or args.intentional:
-            parser.error("--native-number-display only applies to one KHCA workbook and its PDF")
+            parser.error("--native-number-display only applies to KHCA workbook and native PDF pairs")
+        if args.reference.is_dir() and args.candidate.is_dir():
+            result = check_native_report_set(args.reference, args.candidate, args.include_cell_values)
+            with args.output.open("x", encoding="utf-8") as output:
+                json.dump(result, output, ensure_ascii=False, indent=2)
+            print(f"pairs={len(result['pairs'])} checked={result['checked']} "
+                  f"unsupported_format={result['unsupported_number_format']} missing={result['missing']}")
+            return int(not result["pairs"] or result["missing"] > 0)
         if args.reference.suffix.lower() != ".xlsx" or args.candidate.suffix.lower() != ".pdf":
-            parser.error("--native-number-display expects a KHCA .xlsx and its .pdf")
+            parser.error("--native-number-display expects a KHCA .xlsx and its .pdf, or two matching directories")
         result = check_native_number_display(args.reference, args.candidate, args.include_cell_values)
         with args.output.open("x", encoding="utf-8") as output:
             json.dump(result, output, ensure_ascii=False, indent=2)
