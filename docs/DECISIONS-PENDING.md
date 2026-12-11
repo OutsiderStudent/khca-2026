@@ -59,3 +59,12 @@
 - 선택지 3: 조사 시각과 분석지 생성 시각을 모두 표시합니다. 일반사항 블록의 열 배치와 Excel·PDF 쪽 나눔을 다시 검사합니다.
 
 다른 안은 `dotnet/Desktop2026/Tools/TwoLane/TwoLaneFieldSheet.cs`의 일반사항과 필요 시 `dotnet/Edition2026/TwoLane/TwoLaneFiles.cs`에서 시작합니다. 현재 대조 기준은 `e2a06939`입니다.
+
+### 분석지 PDF 글꼴
+
+질문: Windows에서 제공하는 글꼴을 쓸 수 있는 환경의 분석지 PDF를 KHCS 글꼴과 맞출지 결정합니다. 43건의 참조 PDF 모두 맑은 고딕 보통·굵게를 사용했고 일부 페이지는 Consolas와 Segoe UI도 사용했습니다. KHCA의 Windows 출력은 배포 글꼴 KHCA Square를 사용합니다. 서체 차이는 95쪽에서 확인한 렌더 차이의 한 요인입니다. 쪽 수는 43건 모두 같습니다. [Windows 분석지 생성](https://github.com/OutsiderStudent/khca-2026/actions/runs/48750436768)
+
+- **기본안: KHCA Square를 유지합니다.** 동일한 앱 배포물에서 글꼴과 결과를 재현할 수 있습니다. 배치 차이는 계속 확인하고 글꼴까지 일치했다고 기록하지 않습니다.
+- 선택지 2: Windows 설치 글꼴이 있고 PDF 임베딩이 허용될 때 맑은 고딕 등을 적용합니다. 글꼴이 없는 환경의 대체 동작, 글리프·쪽 수와 PDF 크기를 비교하고 사용한 글꼴을 기록합니다. 상대 프로그램의 PDF에 들어 있는 글꼴은 재사용하지 않습니다.
+
+선택지 2는 `dotnet/Desktop2026/Shared/Sheets/SheetPdfDocument.cs`의 글꼴 선택과 `PdfSheetWriter.cs`의 폭·높이 측정을 같이 수정합니다. 영향 범위는 여기서 집계한 `ba8144a3` Windows 후보와 비교하면 됩니다.
