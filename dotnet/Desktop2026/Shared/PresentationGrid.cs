@@ -20,8 +20,7 @@ internal sealed class PresentationGrid : DataGridView
         changeTimer?.Stop();
         if (!hasResult)
         {
-            previousResult = null;
-            previousColumns = null;
+            // Input edits invalidate the current result, but the next run still compares with the last completed rows.
             Invalidate();
             return;
         }

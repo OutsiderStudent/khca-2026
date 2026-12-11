@@ -33,7 +33,7 @@ internal sealed class AnalysisPresentation
     internal static void Set(Form form, string? grade, string? basis, params (string Label, string Value)[] metrics)
     {
         var state = Presentations.GetOrCreateValue(form);
-        var wasAnalyzed = state.ResultVersion > 0 && state.Basis is not null;
+        var wasAnalyzed = state.ResultVersion > 0;
         state.Grade = grade;
         state.Basis = basis;
         state.Metrics = form is SignalWindow or UnsignalizedWindow or RoundaboutWindow ? metrics
