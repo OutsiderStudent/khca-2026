@@ -10,9 +10,10 @@ internal static class SignalBatch
     internal static IReadOnlyList<string> Files(string folder) => AnalysisBatch.Files(folder, SignalFiles.IsSignal);
 
     internal static (IReadOnlyList<AnalysisBatch.Item<SignalInput, SignalResult>> Items, string Output) Run(
-        string folder, string? output = null, bool pdf = true, Action<int, int, string>? progress = null) =>
-        AnalysisBatch.Run(folder, Files(folder), SignalFiles.ReadForAnalysis, SignalAnalysis.Calculate,
-            (input, result) => SignalAnalysisSheet.Build(input, result), Summary, output, pdf, progress);
+        string folder, string? output = null, bool pdf = true, Action<int, int, string>? progress = null,
+        IReadOnlyList<string>? files = null, CancellationToken cancellation = default) =>
+        AnalysisBatch.Run(folder, files ?? Files(folder), SignalFiles.ReadForAnalysis, SignalAnalysis.Calculate,
+            (input, result) => SignalAnalysisSheet.Build(input, result), Summary, output, pdf, progress, cancellation);
 
     private static AnalysisSheet Summary(string folder, IReadOnlyList<AnalysisBatch.Item<SignalInput, SignalResult>> items)
     {

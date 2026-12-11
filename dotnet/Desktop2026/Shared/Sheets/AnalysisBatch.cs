@@ -17,7 +17,7 @@ internal static class AnalysisBatch
     internal static (IReadOnlyList<Item<TInput, TResult>> Items, string Output) Run<TInput, TResult>(
         string folder, IReadOnlyList<string> files, Func<string, TInput> read, Func<TInput, TResult> calculate,
         Func<TInput, TResult, AnalysisSheet> report, Func<string, IReadOnlyList<Item<TInput, TResult>>, AnalysisSheet> summary,
-        string? output = null, bool pdf = true, Action<int, int, string>? progress = null)
+        string? output = null, bool pdf = true, Action<int, int, string>? progress = null, CancellationToken cancellation = default)
         where TInput : class where TResult : class
     {
         output ??= Path.Combine(folder, $"일괄분석_{DateTime.Now:yyyyMMdd_HHmm}");
@@ -26,6 +26,8 @@ internal static class AnalysisBatch
         var stems = files.ToLookup(file => Path.GetFileNameWithoutExtension(file), StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < files.Count; i++)
         {
+            // Finish the current file and summarize the completed files when the user requests cancellation.
+            if (cancellation.IsCancellationRequested) break;
             var file = files[i];
             progress?.Invoke(i + 1, files.Count, Path.GetFileName(file));
             try
