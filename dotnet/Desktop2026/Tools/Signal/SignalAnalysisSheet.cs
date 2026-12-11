@@ -50,9 +50,18 @@ internal static class SignalAnalysisSheet
                 (SheetCell)SignalAnalysis.TurnName(t)))];
         SheetCell[] LaneHead(string label, int offset = 1) => Header(label, approaches, a => a.Lanes.Length, offset);
         SheetCell[] LaneNumbers(int offset = 1) => LaneRow(new("차로", offset), (_, lane) => lane.Label);
-        SheetCell[] LaneMarkings(int offset = 1) => LaneRow(new("진행방향", offset), (_, lane) => SignalAnalysis.TurnName(lane.Turns));
-        SheetCell[] ApproachRow(string label, Func<Approach, SheetCell> value, Func<Approach, int> span, int offset = 1) =>
-            [new(label, offset), .. approaches.Select(a => value(a) with { ColumnSpan = span(a) })];
+        SheetCell RowHeading(string label, int span = 1) => new(label, span)
+        {
+            FieldStyle = span > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader,
+        };
+        SheetCell[] LaneMarkings(int offset = 1, bool highlightTurns = false) => LaneRow(RowHeading("진행방향", offset),
+            (_, lane) => new SheetCell(SignalAnalysis.TurnName(lane.Turns))
+            {
+                FieldStyle = highlightTurns ? FieldSheetStyle.TableHeader : FieldSheetStyle.TableStatus,
+            });
+        SheetCell[] ApproachRow(string label, Func<Approach, SheetCell> value, Func<Approach, int> span, int offset = 1,
+            bool highlightLabel = false) =>
+            [highlightLabel ? RowHeading(label, offset) : new(label, offset), .. approaches.Select(a => value(a) with { ColumnSpan = span(a) })];
         IEnumerable<SheetCell[]> MovementRows(Func<Approach, Movement, IEnumerable<SheetCell>> cells)
         {
             foreach (var group in codes.GroupBy(m => m.Turn))
@@ -193,10 +202,11 @@ internal static class SignalAnalysisSheet
         Heading("○ 승용차환산 포화교통류율", 2);
         var width = 2 + approaches.Sum(a => a.Lanes.Length);
         Table([LaneHead("접근로", 2),
-            ApproachRow("접근경사 (%)", a => N(a.Input.Grade, "0.00"), a => a.Lanes.Length, 2),
-            ApproachRow("경사 보정계수 fG", a => N(SignalAnalysis.SaturationGradeFactor(a.Input.Grade), "0.000"), a => a.Lanes.Length, 2),
-            LaneNumbers(2), LaneRow(new("차로폭 (m)", 2), (a, l) => N(a.LaneWidth(l))),
-            LaneRow(new("차로폭 보정계수 fw", 2), (a, l) => N(a.LaneWidth(l) is double laneWidth
+            ApproachRow("접근경사 (%)", a => N(a.Input.Grade, "0.00"), a => a.Lanes.Length, 2, highlightLabel: true),
+            ApproachRow("경사 보정계수 fG", a => N(SignalAnalysis.SaturationGradeFactor(a.Input.Grade), "0.000"), a => a.Lanes.Length,
+                2, highlightLabel: true),
+            LaneRow(RowHeading("차로", 2), (_, lane) => RowHeading(lane.Label)), LaneRow(RowHeading("차로폭 (m)", 2), (a, l) => N(a.LaneWidth(l))),
+            LaneRow(RowHeading("차로폭 보정계수 fw", 2), (a, l) => N(a.LaneWidth(l) is double laneWidth
                 ? SignalAnalysis.SaturationWidthFactor(laneWidth) : null, "0.000")),
             LaneMarkings(2), new SheetCell[] { new("이동류 직진환산계수 EM", width, Header: true) },
             .. MovementRows((a, m) => a.Lanes.Select(l => LaneMovementValue(a, l, m, a.Equivalent(l, m), "0.00"))),
@@ -224,7 +234,7 @@ internal static class SignalAnalysisSheet
         {
             Heading(section);
             Heading(item, 2);
-            Table([LaneHead("접근로"), LaneNumbers(), LaneMarkings(),
+            Table([LaneHead("접근로"), LaneNumbers(), LaneMarkings(highlightTurns: true),
                 .. turns.Select(t => LaneRow(SignalAnalysis.TurnName(t), (a, l) => value(a, l, t)))], 3);
         }
         DirectionByLane("4.3 차로 방향별 용량 산정", "○ 방향별 승용차환산 용량 cpce (승용차/시)",
@@ -248,7 +258,8 @@ internal static class SignalAnalysisSheet
             approaches.Select(a => f(a) with { ColumnSpan = a.Lanes.Length }).ToArray();
         Table([LaneHead("접근로"), GroupValue("차로", (_, g) =>
                 g.Lanes.Length == 1 ? $"{g.Lanes[0]}차로" : $"{g.Lanes.Min()}-{g.Lanes.Max()}차로"),
-            GroupValue("차로군", (_, g) => SignalAnalysis.TurnName(g.Turns)),
+            GroupRow(RowHeading("차로군"), approaches, (_, g) => new SheetCell(SignalAnalysis.TurnName(g.Turns))
+                { FieldStyle = FieldSheetStyle.TableMergedHeader }),
             GroupValue("승용차환산 교통량", (_, g) => N(g.Demand), 2),
             LaneTotal(a => N(a.Result.Demand)),
             GroupValue("승용차환산 용량", (_, g) => N(g.Capacity, measure: ResultMeasure.Supply), 2),

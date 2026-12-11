@@ -186,6 +186,8 @@ internal static class XlsxSheetWriter
                             var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
                             if (signalFieldStyles && (placed.ColumnSpan > 1 || placed.RowSpan > 1) && !placed.Cell.IsNumber)
                                 style = header ? MergedHeader : MergedText;
+                            if (signalFieldStyles && placed.Cell.FieldStyle != FieldSheetStyle.Default)
+                                style = -(int)placed.Cell.FieldStyle;
                             var row = grid.Row + placed.Row;
                             var from = sheet.GroupNumbers ? placed.Column * grid.Columns / table.Columns : placed.Column;
                             var end = sheet.GroupNumbers ? (placed.Column + placed.ColumnSpan) * grid.Columns / table.Columns
@@ -322,6 +324,7 @@ internal static class XlsxSheetWriter
 
     private static FieldSheetStyle SignalCellStyle(int style, object? value) => style switch
     {
+        < 0 => (FieldSheetStyle)(-style),
         Title => FieldSheetStyle.Title,
         Subtitle => FieldSheetStyle.Subtitle,
         Band => FieldSheetStyle.Band,
