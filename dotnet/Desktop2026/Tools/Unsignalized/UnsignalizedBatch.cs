@@ -7,9 +7,10 @@ internal static class UnsignalizedBatch
     internal static IReadOnlyList<string> Files(string folder) => AnalysisBatch.Files(folder, UnsignalizedFiles.IsUnsignalized);
 
     internal static (IReadOnlyList<AnalysisBatch.Item<UnsignalizedInput, UnsignalizedResult>> Items, string Output) Run(
-        string folder, string? output = null, Action<int, int, string>? progress = null) =>
-        AnalysisBatch.Run(folder, Files(folder), UnsignalizedFiles.Read, UnsignalizedAnalysis.Calculate,
-            (input, result) => UnsignalizedAnalysisSheet.Build(input, result, DateTime.Now), Summary, output, progress: progress);
+        string folder, string? output = null, Action<int, int, string>? progress = null,
+        IReadOnlyList<string>? files = null, CancellationToken cancellation = default) =>
+        AnalysisBatch.Run(folder, files ?? Files(folder), UnsignalizedFiles.Read, UnsignalizedAnalysis.Calculate,
+            (input, result) => UnsignalizedAnalysisSheet.Build(input, result, DateTime.Now), Summary, output, progress: progress, cancellation: cancellation);
 
     private static AnalysisSheet Summary(string folder, IReadOnlyList<AnalysisBatch.Item<UnsignalizedInput, UnsignalizedResult>> items)
     {

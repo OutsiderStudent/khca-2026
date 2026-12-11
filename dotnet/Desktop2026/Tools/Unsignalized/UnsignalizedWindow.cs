@@ -167,7 +167,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         export.Click += (_, _) => Export();
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
-        var batch = Command("일괄 분석", RunBatch);
+        var batch = new ToolStripButton("일괄 분석");
+        batch.Click += (_, _) => RunBatch(batch);
         batch.ToolTipText = "폴더 안의 비신호교차로 파일을 모두 분석합니다.";
         toolbar.Items.AddRange([Command("새 분석", () => NewProject()), Command("파일 열기", () => Open()),
             Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
@@ -714,51 +715,38 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         _ => false,
     };
 
-    private void RunBatch()
+    private async void RunBatch(ToolStripItem command)
     {
+        if (BatchJob.Cancel(command, message => status.Text = message)) return;
         using var dialog = new FolderBrowserDialog { Description = "분석할 비신호교차로 파일(.khca26, .khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
         if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        Guard(() =>
-        {
-            if (UnsignalizedBatch.Files(dialog.SelectedPath).Count == 0)
+        if (await BatchJob.Run(this, command, dialog.SelectedPath,
+            "이 폴더에 비신호교차로 파일(.khca26, .khcm26, .khcs)이 없습니다.", UnsignalizedBatch.Files,
+            (directory, files, progress, token) => UnsignalizedBatch.Run(directory, files: files, progress: progress, cancellation: token),
+            message => status.Text = message) is not { } completed) return;
+        var (items, output, total) = completed;
+        var failures = items.Where(item => item.Error is not null).ToArray();
+        (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this,
+            items.Where(item => item.Result is not null && item.Input is not null).Select(item =>
             {
-                AppMessage.Show(this, "이 폴더에 비신호교차로 파일(.khca26, .khcm26, .khcs)이 없습니다.", "일괄 분석",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            UseWaitCursor = true;
-            try
-            {
-                var (items, output) = UnsignalizedBatch.Run(dialog.SelectedPath, progress: (i, total, file) =>
+                var result = item.Result!;
+                var title = string.IsNullOrWhiteSpace(item.Input!.Name) ? Path.GetFileNameWithoutExtension(item.File) : item.Input.Name;
+                return (item.File, title, result.Grade, new[]
                 {
-                    status.Text = $"일괄 분석 {i}/{total} · {file}";
-                    status.Owner?.Refresh();
+                    ("보정교통량 (pcph)", Number(result.Adjusted)),
+                    item.Input.Control == ControlType.TwoWayStop
+                        ? ("평균운영지체 d (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))
+                        : ("상충횟수 (회/시)", ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive)),
                 });
-                var failures = items.Where(item => item.Error is not null).ToArray();
-                (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this,
-                    items.Where(item => item.Result is not null && item.Input is not null).Select(item =>
-                    {
-                        var result = item.Result!;
-                        var title = string.IsNullOrWhiteSpace(item.Input!.Name) ? Path.GetFileNameWithoutExtension(item.File) : item.Input.Name;
-                        return (item.File, title, result.Grade, new[]
-                        {
-                            ("보정교통량 (pcph)", Number(result.Adjusted)),
-                            item.Input.Control == ControlType.TwoWayStop
-                                ? ("평균운영지체 d (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))
-                                : ("상충횟수 (회/시)", ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive)),
-                        });
-                    }));
-                UpdateTitle($"일괄 분석 완료 · {items.Count - failures.Length}/{items.Count}");
-                var message = $"{items.Count}개 파일을 분석했습니다.\n결과: {output}" +
-                    (failures.Length > 0 ? $"\n\n분석하지 못한 파일 {failures.Length}개:\n" +
-                        string.Join("\n", failures.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
-                if (AppMessage.Show(this, message + "\n\n결과 폴더를 열까요?", "일괄 분석", MessageBoxButtons.YesNo,
-                        failures.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information) == DialogResult.Yes)
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(output) { UseShellExecute = true });
-            }
-            finally { UseWaitCursor = false; }
-        });
+            }));
+        UpdateTitle($"일괄 분석 {(items.Count == total ? "완료" : "중단")} · {items.Count - failures.Length}/{total}");
+        var message = BatchJob.ProgressSummary(items.Count, total) + $"\n결과: {output}" +
+            (failures.Length > 0 ? $"\n\n분석하지 못한 파일 {failures.Length}개:\n" +
+                string.Join("\n", failures.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
+        if (AppMessage.Show(this, message + "\n\n결과 폴더를 열까요?", "일괄 분석", MessageBoxButtons.YesNo,
+                failures.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information) == DialogResult.Yes)
+            Guard(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(output) { UseShellExecute = true }));
     }
 
     private void ExportKhcs()

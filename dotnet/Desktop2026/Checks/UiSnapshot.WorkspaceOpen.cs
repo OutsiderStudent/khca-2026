@@ -282,6 +282,28 @@ internal static partial class UiSnapshot
         }
         log.AppendLine("통과 · Windows Shell 파일 연결 열기 명령이 기존 창 탭으로 전달");
 
+        var batchCommand = workspace.SnapshotCommand("일괄 분석")
+            ?? throw new InvalidOperationException("신호 일괄 분석 명령이 없습니다.");
+        var firstFileStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var batchOutput = Path.Combine(inputs.FullName, "일괄 분석 중단");
+        var batch = BatchJob.Run(workspace, batchCommand, inputs.FullName, "합성 파일이 없습니다.",
+            _ => [first, third], (directory, files, progress, token) => SignalBatch.Run(directory, output: batchOutput,
+                files: files, cancellation: token, progress: (index, total, name) =>
+                {
+                    progress(index, total, name);
+                    firstFileStarted.TrySetResult();
+                    token.WaitHandle.WaitOne(TimeSpan.FromSeconds(4));
+                }), message => log.AppendLine(message));
+        await firstFileStarted.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        Require(batchCommand.Text == "일괄 분석 중단", "The running batch exposes a cancel command");
+        Save(workspace, folder, "workspace-batch-progress-1280x800", log);
+        Require(BatchJob.Cancel(batchCommand, message => log.AppendLine(message)), "Cancelling the batch queues a stop after the current file");
+        var partial = await batch;
+        Require(partial is { Total: 2 } checkedBatch && checkedBatch.Items.Count == 1 &&
+            checkedBatch.Items[0].Result is not null && File.Exists(Path.Combine(batchOutput, "일괄분석_요약.xlsx")),
+            "Batch cancellation keeps one completed result and writes its summary");
+        log.AppendLine("통과 · 일괄 분석 중단 후 완료한 결과와 요약 유지");
+
         foreach (var (file, name) in new[] { (first, "합성 첫 교차로 · 변경안 A"), (dropped, "끌어 놓기 합성 · 변경안 B") })
         {
             var document = workspace.FindDocument(file) ?? throw new InvalidOperationException("저장 확인용 파일을 찾을 수 없습니다.");
