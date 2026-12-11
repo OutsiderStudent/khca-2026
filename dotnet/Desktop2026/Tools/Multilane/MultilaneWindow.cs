@@ -24,7 +24,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly ToggleSwitch separated = new() { Text = "완전 입체교차", AutoSize = true };
     private readonly NumericUpDown phf = Num(1), heavy = Num(100), ddhv = Num(100000, 0), aadt = Num(10000000, 0);
     private readonly NumericUpDown k = Num(1, 3), d = Num(1, 3);
-    private readonly NumericUpDown signal = Num(decimal.MaxValue, 4), access = Num(1000, 3), green = Num(1), saturation = Num(4000);
+    private readonly NumericUpDown signal = Num(decimal.MaxValue, 4), access = Num(1000, 3), green = Num(1), saturation = Num(4000, compact: true);
     private readonly NumericUpDown signalLanes = Num(10, 0);
     private readonly DataGridView segmentGrid = Grid(), output = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
@@ -453,7 +453,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private static string Display(double? n) => n is { } v
         ? (Math.Floor(Math.Round(v * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture) : "—";
     private static string Factor(double n) => n.ToString("0.000", CultureInfo.CurrentCulture);
-    private static NumericUpDown Num(decimal max, int digits = 2) => new() { Maximum = max, DecimalPlaces = digits,
+    private static NumericUpDown Num(decimal max, int digits = 2, bool compact = false) => new FacilityNumberInput(compact) { Maximum = max, DecimalPlaces = digits,
         Increment = max <= 1 ? .01m : 1m, ThousandsSeparator = max >= 1000 };
     private static ComboBox Choose(params string[] items)
     {

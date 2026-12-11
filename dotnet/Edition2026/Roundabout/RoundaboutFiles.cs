@@ -155,12 +155,18 @@ public static class RoundaboutFiles
             $"KHCS {action} 할 수 없습니다. 우회로 행을 지우거나 우회로를 켜세요.";
     }
 
+    public static string? KhcsPhfNotice(RoundaboutInput input) =>
+        input.PeakHourFactor is >= .25 and <= 1 ? null :
+            "첨두시간계수 (PHF)는 0.25 이상 1 이하여야 합니다. 현재 값으로는 KHCS 파일로 변환할 수 없습니다.";
+
     public static void WriteOfficial(string path, RoundaboutInput input)
     {
         if (!string.Equals(Path.GetExtension(path), ".khcs", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("KHCS 파일은 .khcs 확장자로 저장하세요.");
         if (KhcsDisabledBypassNotice(input, "변환을") is { } notice)
             throw new InvalidDataException(notice);
+        if (KhcsPhfNotice(input) is { } phfNotice)
+            throw new InvalidDataException(phfNotice);
         static string Format(FormattableString line) => line.ToString(CultureInfo.InvariantCulture);
         static string SingleLine(string value) => value.Contains('\r') || value.Contains('\n')
             ? throw new InvalidDataException("명칭을 한 줄로 입력하세요.") : value;
@@ -168,10 +174,10 @@ public static class RoundaboutFiles
         if (count is < 3 or > 6 || !Enum.IsDefined(input.Form))
             throw new InvalidDataException("회전교차로 유형과 접근로 수를 확인하세요.");
         static bool InRange(double number, double min, double max) => double.IsFinite(number) && number >= min && number <= max;
-        if (!InRange(input.Diameter, 12, 65) || !InRange(input.PeakHourFactor, .25, 1) ||
+        if (!InRange(input.Diameter, 12, 65) ||
             !InRange(input.HeavyEquivalent, 1, 5) || !InRange(input.Period, .1, 1) ||
             input.CirculatingLanes is < 1 or > 2)
-            throw new InvalidDataException("KHCS에서 열 수 있는 내접원 직경은 12~65m, PHF는 0.25~1, 중차량 환산계수는 1~5입니다. 분석기간(0.1~1시간)과 회전차로수도 확인하세요.");
+            throw new InvalidDataException("KHCS에서 열 수 있는 내접원 직경은 12~65m, 중차량 환산계수는 1~5입니다. 분석기간(0.1~1시간)과 회전차로수도 확인하세요.");
         var lines = new List<string>
         {
             Header, $"Name={SingleLine(input.Name)}", $"RType={(int)input.Form}", Format($"Diameter={input.Diameter}"),

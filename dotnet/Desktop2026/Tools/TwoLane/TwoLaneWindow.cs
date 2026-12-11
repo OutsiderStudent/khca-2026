@@ -22,12 +22,12 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ComboBox clearance = Choice("1.50 이상", "1.00 이상", "0.50 이상", "0.00 이상");
     private readonly ComboBox passing = Choice("0 (전 구간 금지)", "20 이하", "40 이하", "60 이하", "80 이하", "100 이하");
     private readonly ComboBox target = Choice("A", "B", "C", "D", "E"), expansion = Choice("A", "B", "C", "D", "E");
-    private readonly NumericUpDown start = Number(100000, 3), end = Number(100000, 3), design = Number(150, 1);
-    private readonly NumericUpDown slope = Number(100), length = Number(100000, 1), reference = Number(150, 1);
-    private readonly NumericUpDown volume = Number(100000, 0), phf = Number(1), small = Number(100), medium = Number(100), large = Number(100);
-    private readonly NumericUpDown aadt = Number(10000000, 0), k = Number(1, 3), d = Number(1, 3);
+    private readonly NumericUpDown start = Number(100000, 3, compact: true), end = Number(100000, 3, compact: true), design = Number(150, 1);
+    private readonly NumericUpDown slope = Number(100), length = Number(100000, 1, compact: true), reference = Number(150, 1);
+    private readonly NumericUpDown volume = Number(100000, 0, compact: true), phf = Number(1), small = Number(100), medium = Number(100), large = Number(100);
+    private readonly NumericUpDown aadt = Number(10000000, 0, compact: true), k = Number(1, 3), d = Number(1, 3);
     private readonly NumericUpDown current = Number(100000, 0), growth = Number(100), construction = Number(100);
-    private readonly NumericUpDown turnoutSpeed = Number(150), turnoutLength = Number(100000), fourLaneLength = Number(100, 3);
+    private readonly NumericUpDown turnoutSpeed = Number(150), turnoutLength = Number(100000, compact: true), fourLaneLength = Number(100, 3, compact: true);
     private readonly TextBox truckSpeed = new(), climbStart = new(), climbEnd = new();
     private readonly RoundedButton gradeSegmentsButton = new() { Text = "편집", AutoSize = true };
     private IReadOnlyList<TwoLaneGradeSegment>? gradeSegments;
@@ -519,7 +519,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     }
 
     private static string Display(double? value) => value is double n ? (Math.Floor(Math.Round(n * 10, 9)) / 10).ToString("N1") : "—";
-    private static NumericUpDown Number(decimal max, int decimals = 2) => new()
+    private static NumericUpDown Number(decimal max, int decimals = 2, bool compact = false) => new FacilityNumberInput(compact)
     {
         Maximum = max, DecimalPlaces = decimals, Increment = max <= 1 ? .01m : 1, ThousandsSeparator = max >= 1000,
     };

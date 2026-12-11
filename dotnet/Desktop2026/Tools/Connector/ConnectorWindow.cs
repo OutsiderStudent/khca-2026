@@ -21,22 +21,22 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly ComboBox demand = Select("시간 교통량 직접 입력", "AADT에서 환산");
     private readonly ComboBox target = Select("A", "B", "C", "D");
     private readonly NumericUpDown mainSpeed = Num(90, 120), rampSpeed = Num(0, 120);
-    private readonly NumericUpDown length = Num(0, 10000), secondLength = Num(0, 10000), distance = Num(0, 10000);
+    private readonly NumericUpDown length = Num(0, 10000, compact: true), secondLength = Num(0, 10000, compact: true), distance = Num(0, 10000, compact: true);
     private readonly CheckBox laneChange = new() { AutoSize = true };
     private readonly CheckBox major = new() { AutoSize = true };
-    private readonly NumericUpDown pairedDistance = Num(0, 10000);
+    private readonly NumericUpDown pairedDistance = Num(0, 10000, compact: true);
     private readonly (Label Name, NumericUpDown Lanes, ComboBox Speed, NumericUpDown Capacity)[] majorRoads =
-        Enumerable.Range(0, 3).Select(_ => (new Label { AutoSize = true }, Num(1, 10, 0), Select("80", "100", "120"), Num(0, 100000))).ToArray();
+        Enumerable.Range(0, 3).Select(_ => (new Label { AutoSize = true }, Num(1, 10, 0), Select("80", "100", "120"), Num(0, 100000, compact: true))).ToArray();
     private readonly GroupBox majorFields = new() { Text = "접속 전후 도로별 용량", Dock = DockStyle.Top, AutoSize = true };
-    private readonly NumericUpDown slope = Num(0, 100), slopeLength = Num(0, 100000), phf = Num(0, 1);
+    private readonly NumericUpDown slope = Num(0, 100), slopeLength = Num(0, 100000, compact: true), phf = Num(0, 1);
     private readonly NumericUpDown k = Num(0, 1, 3), d = Num(0, 1, 3);
     private readonly NumericUpDown[][] traffic = Enumerable.Range(0, 3).Select(_ =>
-        new[] { Num(0, 10000000), Num(0, 100), Num(0, 100), Num(0, 100) }).ToArray();
+        new[] { Num(0, 10000000, compact: true), Num(0, 100), Num(0, 100), Num(0, 100) }).ToArray();
     private readonly Label[] legLabels = [new(), new(), new()];
     private readonly Label[] gradeLabels = [new(), new(), new()];
     private readonly CheckBox[] individualGrade = [new(), new(), new()];
     private readonly NumericUpDown[] gradePercent = [Num(0, 100), Num(0, 100), Num(0, 100)];
-    private readonly NumericUpDown[] gradeLengths = [Num(0, 100000), Num(0, 100000), Num(0, 100000)];
+    private readonly NumericUpDown[] gradeLengths = [Num(0, 100000, compact: true), Num(0, 100000, compact: true), Num(0, 100000, compact: true)];
     private readonly Label trafficHeading = new() { AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView capacities = AnalysisResultTable.StackedGrid(hoverOnly: true), calculations = AnalysisResultTable.StackedGrid(hoverOnly: true);
@@ -635,8 +635,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
 
     private static string Number(double value) => (Math.Floor(Math.Round(value * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture);
-    private static NumericUpDown Num(decimal min, decimal max, int digits = 2) =>
-        new() { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
+    private static NumericUpDown Num(decimal min, decimal max, int digits = 2, bool compact = false) =>
+        new FacilityNumberInput(compact) { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
             Increment = max <= 1 ? .01m : 1 };
     private static ComboBox Select(params string[] labels)
     {
