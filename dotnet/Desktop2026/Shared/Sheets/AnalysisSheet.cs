@@ -118,7 +118,7 @@ internal enum FieldSheetStyle
     TableCenteredHundredths, TableCenteredThousandths, TableMergedHeader, TableMergedInteger, TableMergedGroupedInteger,
     TableSelectedStatus, TableSelectedInteger, TableSelectedGroupedInteger, TableSelectedHundredths,
     TableSelectedThousandths, TableSelectedMergedInteger, TableSelectedMergedGroupedInteger,
-    TableMergedLabel, TableMergedThousandths, IndentedNote,
+    TableMergedLabel, TableMergedThousandths, IndentedNote, FieldInteger, FieldGroupedInteger,
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.

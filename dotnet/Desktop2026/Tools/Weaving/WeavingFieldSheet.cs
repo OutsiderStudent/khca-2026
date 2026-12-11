@@ -1,0 +1,181 @@
+using Khcm.Edition2026;
+using static Khcm.Desktop.FacilityReport;
+
+namespace Khcm.Desktop;
+
+internal static class WeavingFieldSheet
+{
+    internal static AnalysisSheet Build(WeavingResult result)
+    {
+        var input = result.Input;
+        var trial = result.Selected;
+        var ramp = input.IsRampRamp;
+        var design = result.DesignRange;
+        var title = design is not null ? "엇갈림구간 계획·설계 분석" : $"엇갈림구간 ({(ramp ? "연결로–연결로" : "본선–연결로")}) 운영 분석";
+        const string subtitle = "2026 도로용량편람 제4장";
+        const string densityUnit = "승용차/km/차로";
+        List<IReadOnlyList<SheetCell>> grid = [[Cell(title, FieldSheetStyle.Title)], [Cell(subtitle, FieldSheetStyle.Subtitle)]];
+        var blocks = new List<SheetBlock>();
+        var fields = new List<IReadOnlyList<SheetCell>>();
+
+        Heading("1. 일반사항");
+        Fields("조사지점", input.Name, "조사일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+
+        Heading("2. 도로조건");
+        if (ramp)
+        {
+            Fields("연결로 1 차로수", $"{input.RampOneLanes} 차로", "경사도", Percent(input.Grade));
+            Fields("연결로 2 차로수", $"{input.RampTwoLanes} 차로", "경사구간 길이", Km(input.GradeLength));
+            Single("엇갈림구간 길이", Metres((double)input.Length));
+        }
+        else
+        {
+            Fields("본선 상류부 차로수", $"{input.MainUp} 차로", "설계속도", $"{input.DesignSpeed} km/h");
+            Fields("본선 하류부 차로수", $"{input.MainDown} 차로", "경사도", Percent(input.Grade));
+            Fields("합류 연결로 차로수", $"{input.RampUp} 차로", "경사구간 길이", Km(input.GradeLength));
+            Fields("분류 연결로 차로수", $"{input.RampDown} 차로", design is null ? "엇갈림구간 길이" : "엇갈림 길이 검토 범위",
+                design is { } range ? $"{Value((double)range.Minimum, "0")} ~ {Metres((double)range.Maximum)}" : Metres((double)input.Length));
+        }
+
+        Heading("3. 교통조건");
+        var passenger = input.PassengerPercent ?? 100m - input.Light - input.Middle - input.Heavy;
+        (string Label, decimal Hourly, string Class, decimal Share)[] streams = ramp
+            ? [("연결로1 R1", input.RampOne, "승용차", passenger), ("연결로2 R2", input.RampTwo, "소형 중차량", input.Light)]
+            : [("본선통과 MT", input.MainThrough, "승용차", passenger), ("본선유입 MI", input.Entry, "소형 중차량", input.Light),
+                ("본선유출 MO", input.Exit, "중형 중차량", input.Middle), ("연결로통과 RT", input.RampThrough, "대형 중차량", input.Heavy)];
+        foreach (var stream in streams)
+            Fields(stream.Label + " (대/시)", Count((double)stream.Hourly), stream.Class + " (%)", Count((double)stream.Share));
+        var phf = Numeric((double)input.Phf, "0.00", FieldSheetStyle.FieldHundredths);
+        if (ramp)
+        {
+            Fields("관측 공간평균속도", input.ObservedSpeed.HasValue ? $"{Value((double)input.ObservedSpeed.Value, "0.##")} km/h" : "—",
+                "중형 중차량 (%)", Count((double)input.Middle));
+            Fields("첨두시간계수 PHF", phf, "대형 중차량 (%)", Count((double)input.Heavy));
+        }
+        else Single("첨두시간계수 PHF", phf);
+
+        Heading("4. 교통량 환산 및 변수 한계 점검");
+        Line("① 첨두환산 승용차 교통류율 · 식 4-7", FieldSheetStyle.Subheading);
+        Line($"교통류율 = 교통량 ÷ PHF ÷ fHV · fHV = {Value(result.HeavyVehicleFactor, "0.000")}");
+        foreach (var stream in streams)
+        {
+            var divisor = input.HasManualPhf ? (double)input.Phf * result.HeavyVehicleFactor : 0;
+            var corrected = divisor > 0 ? (double)stream.Hourly / divisor : (double?)null;
+            Line($"{stream.Label} · {Value((double)stream.Hourly, "0")} ÷ {Value((double)input.Phf)} ÷ {Value(result.HeavyVehicleFactor, "0.000")} = {Volume(corrected)}");
+        }
+        Line("② 엇갈림·비엇갈림 교통량", FieldSheetStyle.Subheading);
+        if (!ramp)
+        {
+            Line($"엇갈림 Vp,pW = {Volume(result.WeavingVolume)}");
+            Line($"비엇갈림 Vp,pNW = {Volume(result.PeakVolume - result.WeavingVolume)}");
+        }
+        Line($"전체 환산 교통량 Vp,p = {Volume(result.PeakVolume)}");
+        if (!ramp)
+        {
+            Line("③ 엇갈림 교통량비", FieldSheetStyle.Subheading);
+            Line($"VR = Vp,pW ÷ Vp,p = {Value(result.Ratio, "0.00")}");
+            Line("④ 차로당 교통량", FieldSheetStyle.Subheading);
+            Line($"Vp,p ÷ N = {Volume(result.PeakVolume)} ÷ {input.Lanes} = {Value(result.PerLane, "0")} 승용차/시/차로");
+        }
+        Line(ramp ? "③ 변수 한계 점검" : "⑤ 변수 한계 점검", FieldSheetStyle.Subheading);
+        if (ramp)
+        {
+            Line($"엇갈림 교통량 {Volume(result.WeavingVolume)} · 용량 {Supply(trial.Capacity)}");
+            Line($"Vp,p/c = {Ratio(trial)}");
+        }
+        else
+        {
+            var limits = result.DemandLimits;
+            Line($"엇갈림 교통량 {Volume(result.WeavingVolume)} · {Status(limits?.VolumeOk)}");
+            Line($"엇갈림 교통량비 {Value(result.Ratio, "0.00")} · {Status(limits?.RatioOk)}");
+            Line($"차로당 교통량 {Value(result.PerLane, "0")} 승용차/시/차로 · {Status(limits?.PerLaneOk)}");
+            if (design.HasValue) Line($"용량 c = {Supply(trial.Capacity)} (표 4-1~4)");
+        }
+
+        Heading("5. 서비스수준 분석");
+        if (ramp)
+        {
+            Line("① 관측속도를 적용한 밀도 · 식 4-8", FieldSheetStyle.Subheading);
+            Line($"D = {Value(result.PeakVolume, "0")} ÷ {Value(trial.Speed)} ÷ {input.Lanes} = {Density(trial)}");
+            Line($"Vp,p/c = {Ratio(trial)}");
+            Line($"② 표 4-6의 밀도 기준 → 서비스수준 {trial.Los}", FieldSheetStyle.Subheading);
+        }
+        else
+        {
+            Line($"① 엇갈림 유형 {input.TypeLabel} · 강도계수 (표 4-5)", FieldSheetStyle.Subheading);
+            Line($"선택 길이 L = {Metres(trial.Length)} · 설계속도 {input.DesignSpeed} km/h");
+            Line($"환산 교통량 {Volume(result.PeakVolume)} · 엇갈림 비율 {Value(result.Ratio, "0.00")}");
+            Line("② 엇갈림 강도 계산 · 식 4-3, 4-4", FieldSheetStyle.Subheading);
+            Line("식 4-3 · 엇갈림 강도는 엇갈림 비율, 차로당 교통량과 길이를 적용합니다.");
+            Line("식 4-4 · 비엇갈림 강도도 같은 구간 길이와 교통 조건으로 산정합니다.");
+            Line("③ 속도와 밀도 · 식 4-1, 4-2, 4-8", FieldSheetStyle.Subheading);
+            Line($"엇갈림 속도 SW = {Value(trial.WeavingSpeed, "0.0")} km/h");
+            Line($"비엇갈림 속도 SNW = {Value(trial.NonweavingSpeed, "0.0")} km/h");
+            Line($"공간평균속도 S = {Value(trial.Speed, "0.0")} km/h");
+            Line($"밀도 D = {Density(trial)}");
+            if (design.HasValue)
+            {
+                Line($"채택 길이 {Metres(result.RecommendedLength)} · 목표 서비스수준 {input.Target}", FieldSheetStyle.Note);
+                Line("④ 길이별 속도, 밀도, 수요/용량과 채택 여부", FieldSheetStyle.Subheading);
+                foreach (var candidate in result.Trials.OrderByDescending(row => row.Length))
+                    Line($"{Metres(candidate.Length)} · 속도 {Value(candidate.Speed, "0.0")} km/h · 밀도 {Density(candidate)} · {candidate.Los} · Vp/c {Ratio(candidate)} · {result.DesignCandidateStatus(candidate)}");
+                if (result.DensityOnlyLength.HasValue)
+                    Line($"밀도만 충족하는 최소 길이 {Metres(result.DensityOnlyLength)}에는 용량을 추가로 확인합니다.", FieldSheetStyle.Note);
+                Fields("적정 엇갈림구간 길이", Metres(result.RecommendedLength), "목표 서비스수준", input.Target.ToString());
+                Line("⑤ 수요에 따른 한계 검토 · 표 4-1~4", FieldSheetStyle.Subheading);
+                Line($"Vp,p/c = {Ratio(trial)}");
+            }
+        }
+
+        Heading("결과");
+        var summary = $"밀도 {Density(trial)} · 서비스수준 (LOS) {trial.Los}";
+        grid.Add([Cell(summary, FieldSheetStyle.Result, 4) with { Header = true }]);
+        blocks.Add(new SheetResult(summary));
+        blocks.AddRange(result.Warnings.Select(warning => new SheetNote(warning)));
+        return new(title, subtitle, blocks)
+        {
+            Worksheet = new SheetTable(grid, 0), FieldWorksheet = true, ColumnWidths = [12.710625, 7.710625, 7.710625, 7.710625],
+            KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
+        };
+
+        void Heading(string text)
+        {
+            Flush();
+            grid.Add([]);
+            grid.Add([Cell(text, FieldSheetStyle.Band, 4) with { Header = true }]);
+            blocks.Add(new SheetHeading(text, 0));
+        }
+        void Fields(string a, SheetCell b, string c, SheetCell d) =>
+            AddFields(Cell(a, FieldSheetStyle.Label), StyleField(b, 1), Cell(c, FieldSheetStyle.Label), StyleField(d, 1));
+        void Single(string a, SheetCell b) => AddFields(Cell(a, FieldSheetStyle.Label), StyleField(b, 3));
+        void AddFields(params SheetCell[] row) { fields.Add(row); grid.Add(row); }
+        void Flush()
+        {
+            if (fields.Count == 0) return;
+            blocks.Add(new SheetFields(fields.SelectMany(row => row.Chunk(2)).Select(pair =>
+                (pair[0].Text, pair[1].DisplayText(grouped: true))).ToArray()));
+            fields.Clear();
+        }
+        void Line(string text, FieldSheetStyle style = FieldSheetStyle.Equation)
+        {
+            Flush();
+            grid.Add([Cell(text, style)]);
+            blocks.Add(style == FieldSheetStyle.Subheading ? new SheetHeading(text, 2) : new SheetNote(text));
+        }
+        string Ratio(WeavingTrial value) => Measure(result.PeakVolume / value.Capacity, 2, ResultMeasure.LowerInclusive);
+        static string Density(WeavingTrial value) => value.Density.HasValue
+            ? $"{Measure(value.Density, 1, ResultMeasure.LowerInclusive)} {densityUnit}" : "—";
+    }
+
+    private static string Percent(decimal value) => $"{Value((double)value, "0.##")} %";
+    private static string Km(decimal value) => $"{Value((double)value / 1000, "0.0")} km";
+    private static string Metres(double? value) => value.HasValue ? $"{Value(value, "0.##")} m" : "—";
+    private static string Volume(double? value) => value.HasValue ? $"{Value(value, "0")} 승용차/시" : "—";
+    private static string Supply(double? value) => value.HasValue ? $"{Measure(value, 0, ResultMeasure.Supply)} 승용차/시" : "—";
+    private static string Status(bool? pass) => pass switch { true => "충족", false => "미충족", _ => "해당 없음" };
+    private static SheetCell Count(double value) => Numeric(value, "0", value >= 1000 ? FieldSheetStyle.FieldGroupedInteger : FieldSheetStyle.FieldInteger);
+    private static SheetCell Numeric(double? value, string format, FieldSheetStyle style) => new(value, Format: format) { FieldStyle = style };
+    private static SheetCell StyleField(SheetCell cell, int span) =>
+        cell with { ColumnSpan = span, FieldStyle = cell.FieldStyle == FieldSheetStyle.Default ? FieldSheetStyle.Value : cell.FieldStyle };
+    private static SheetCell Cell(string text, FieldSheetStyle style, int span = 1) => new(text, ColumnSpan: span) { FieldStyle = style };
+}
