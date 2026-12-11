@@ -141,6 +141,13 @@ internal static class SignalPhaseCheck
                     Pump();
                     Check(messages.Count == 0 && Shown("첨두시간계수 (PHF)은 0.01 이상 1 이하여야 합니다.") &&
                         Shown("녹색신호 도착률은 0 이상 1 이하여야 합니다."), $"{layout} 교통 조건 오류를 입력 중 인라인으로 표시");
+                    tabs.SelectedTab = phasePage;
+                    Check(Call("TryRun") is false && messages.Count == 1 &&
+                        messages[0].StartsWith("입력 오류 2개\n", StringComparison.Ordinal) &&
+                        messages[0].EndsWith("첨두시간계수 (PHF)은 0.01 이상 1 이하여야 합니다.", StringComparison.Ordinal) &&
+                        tabs.SelectedTab == trafficPage && factor.ContainsFocus,
+                        $"{layout} 분석 오류 수 안내와 첫 교통 조건 입력칸 포커스");
+                    messages.Clear();
                     factor.Text = "0.01";
                     arrival.Text = "";
                     Pump();
@@ -155,8 +162,6 @@ internal static class SignalPhaseCheck
                     AppMessage.Automatic = previous;
                 }
             }
-            CheckTrafficConditionHints("3·4지");
-
             // Lanes added and removed on the plan (new analysis starts as a four-leg intersection).
             var lanesGrid = Field<DataGridView>("lanes");
             var sketch = Field<SignalPlanSketch>("sketch");
@@ -758,6 +763,7 @@ internal static class SignalPhaseCheck
                     pair.First.AllRed == pair.Second.AllRed && pair.First.MinimumGreen == pair.Second.MinimumGreen),
                 $"{Path.GetFileName(cardinalFile)} 재열기 현시 {read.Stages.Count}개 시간 보존 (황색 {string.Join("/", read.Stages.Select(s => s.Yellow))}, 전적색 {string.Join("/", read.Stages.Select(s => s.AllRed))})");
             Check(picker.Items.Count == expected.Stages.Count && cards.CardCount == expected.Stages.Count, $"재열기 후 드롭다운 {picker.Items.Count} · 카드 {cards.CardCount}");
+            CheckTrafficConditionHints("3·4지");
             tabs.SelectedTab = phasePage;
             Pump();
             Save(window, folder, "phase-4-reopened-1280");
