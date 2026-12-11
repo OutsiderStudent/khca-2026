@@ -538,7 +538,7 @@ internal static class SignalPhaseCheck
             var messages = new List<string>();
             var answer = AppMessage.Automatic;
             AppMessage.Automatic = (text, _) => { messages.Add(text); return DialogResult.OK; };
-            Call("Run");
+            window.RunImmediately();
             Pump();
             Check(messages.Any(text => text.Contains("교통량", StringComparison.Ordinal)), $"교통량 없이 분석 → \"{string.Join(" / ", messages)}\"");
             messages.Clear();
@@ -619,7 +619,7 @@ internal static class SignalPhaseCheck
             Save(window, folder, "phase-0-lanes-tab-980");
             window.Width = 1280;
             Pump();
-            Call("Run");
+            window.RunImmediately();
             Pump();
             AppMessage.Automatic = answer;
             var presented = AnalysisPresentation.Get(window);
@@ -648,7 +648,7 @@ internal static class SignalPhaseCheck
             Pump();
             var startsAfter = Enumerable.Range(0, 4).Select(row => Cell(rightGrid.Rows[row], 3)).ToArray();
             AppMessage.Automatic = (text, _) => { messages.Add(text); return DialogResult.OK; };
-            Call("Run");
+            window.RunImmediately();
             Pump();
             AppMessage.Automatic = answer;
             Check(!startsBefore.SequenceEqual(startsAfter) && messages.Count == 0 && AnalysisPresentation.Get(window)?.Grade is not null,
@@ -739,7 +739,7 @@ internal static class SignalPhaseCheck
             phases[1, 4].Value = "abc";
             Pump();
             tabs.SelectedIndex = 0;
-            Call("Run");
+            window.RunImmediately();
             Pump();
             Check(tabs.SelectedTab == phasePage && phases.CurrentCell?.RowIndex == 4 && phases.CurrentCell?.ColumnIndex == 1 &&
                 cards.Controls[4].Controls.OfType<TextBox>().Any(box => box.Focused && box.AccessibleName == "5현시 녹색 (초)"),
@@ -747,7 +747,7 @@ internal static class SignalPhaseCheck
             phases[1, 4].Value = "30";
             phases[4, 2].Value = "999";
             Pump();
-            Call("Run");
+            window.RunImmediately();
             Pump();
             Check(phases.CurrentCell?.RowIndex == 2 && phases.CurrentCell?.ColumnIndex == 4,
                 $"최소 녹색 범위 오류 → {phases.CurrentCell?.RowIndex + 1}현시 {phases.CurrentCell?.ColumnIndex}열");
@@ -866,7 +866,7 @@ internal static class SignalPhaseCheck
             void Sheet(string label, string file)
             {
                 AppMessage.Automatic = (text, _) => { log.WriteLine($"메시지: {text}"); return DialogResult.OK; };
-                Call("Run");
+                window.RunImmediately();
                 Pump();
                 var sheet = window.BuildAnalysisSheet();
                 Check(sheet is not null, $"분석지 {label} · " + (sheet is null ? "결과 없음"
@@ -2134,7 +2134,7 @@ internal static class SignalPhaseCheck
                 var reopened = SignalFiles.Read(rightDraft).Approaches.Single(approach => approach.Direction == SignalDirection.Southbound);
                 check(reopened.Lanes.Count == 0 && reopened.Right == new SignalVolume(27, 4, 2),
                     "차로 지정 전 우회전 교통량 저장·재열기");
-                typeof(SignalWindow).GetMethod("RunImmediately", Private)!.Invoke(signal, null);
+                signal.RunImmediately();
                 check(notice.Contains("우회전 차로") && notice.Contains("SB"), "우회전 차로 없이 분석하면 접근로와 조치 안내");
             }
             finally { File.Delete(rightDraft); }

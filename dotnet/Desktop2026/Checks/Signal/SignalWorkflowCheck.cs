@@ -315,7 +315,8 @@ internal static partial class SignalWorkflowCheck
                 active.Close();
                 await Task.Delay(160);
                 Require(Cards().Length == 1 && ReferenceEquals(document, frame.ActiveAnalysis), $"{key} · 문서 닫기 후 카드 1개");
-                Call(document, "Run");
+                var analyze = frame.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령이 없습니다.");
+                await UiSnapshot.ClickAnalysisCommand(analyze);
                 sidebar.RefreshList();
                 Require(Cards()[0].AccessibleName?.Contains("서비스수준 없음", StringComparison.Ordinal) == false, $"{key} · 분석 후 등급 표시");
                 frame.SetBatchResults(document, [(Path.Combine(folder, $"{key}-batch.khca26"), "합성 일괄", "A", [])]);

@@ -35,7 +35,7 @@ internal sealed partial class SignalWindow
         while (resultLayout.Controls.Count > 0) resultLayout.Controls[0].Dispose();
     }
 
-    private void RunImmediately() => TryRun();
+    internal void RunImmediately() => TryRun();
 
     private bool TryRun()
     {
