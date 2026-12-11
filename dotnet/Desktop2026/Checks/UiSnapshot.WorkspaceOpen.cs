@@ -26,11 +26,7 @@ internal static partial class UiSnapshot
             try
             {
                 // The test owns the instance mutex but has not started its listener.
-                await WaitUntil(() =>
-                {
-                    fallback.Refresh();
-                    return !fallback.HasExited && fallback.MainWindowTitle.Contains("통신 실패 합성", StringComparison.Ordinal);
-                }, "Unreachable primary falls back to a separate process with the requested project");
+                await WaitForFallback(fallback, "통신 실패 합성", freezeUi: false);
                 Require(workspace.FindDocument(fallbackFile) is null, "Fallback did not open a second copy in the primary");
                 log.AppendLine("통과 · 기존 창 통신 실패 시 다른 창에서 합성 파일 열기");
                 unavailable.Dispose();
@@ -248,14 +244,9 @@ internal static partial class UiSnapshot
             try
             {
                 // Keep the established listener alive and deliberately stop pumping the workspace's UI queue.
-                Thread.Sleep(5500);
-                await WaitUntil(() =>
-                {
-                    fallback.Refresh();
-                    return !fallback.HasExited && fallback.MainWindowTitle.Contains("대표 창 응답 지연 합성", StringComparison.Ordinal);
-                }, "A stalled primary UI falls back to its own window after the request timeout");
+                await WaitForFallback(fallback, "대표 창 응답 지연 합성", freezeUi: true);
                 Require(workspace.FindDocument(stalled) is null, "The expired request does not open again after the UI resumes");
-                log.AppendLine("통과 · 대표 창 UI 5.5초 지연 시 별도 창 열기, 응답 복구 뒤 중복 열기 없음");
+                log.AppendLine("통과 · 대표 창 UI 응답 정지 시 별도 창 열기, 응답 복구 뒤 중복 열기 없음");
             }
             finally
             {
@@ -292,6 +283,23 @@ internal static partial class UiSnapshot
                 return !found;
             }, IntPtr.Zero);
             return found;
+        }
+
+        static async Task WaitForFallback(Process process, string project, bool freezeUi)
+        {
+            var elapsed = Stopwatch.StartNew();
+            while (elapsed.Elapsed < TimeSpan.FromSeconds(25))
+            {
+                process.Refresh();
+                if (process.HasExited)
+                    throw new InvalidOperationException($"별도 창에서 {project}을 열기 전에 프로세스가 종료됐습니다. 종료 코드 {process.ExitCode}.");
+                if (process.MainWindowTitle.Contains(project, StringComparison.Ordinal)) return;
+                // A slow child process may only send its request after a fixed delay would have ended.
+                // Keep the primary UI stalled until the child has actually opened its own file.
+                if (freezeUi) Thread.Sleep(40);
+                else await Task.Delay(40);
+            }
+            throw new InvalidOperationException($"25초 안에 별도 창에서 {project}을 열지 못했습니다. 마지막 제목: {process.MainWindowTitle}");
         }
 
         static async Task WaitUntil(Func<bool> predicate, string scenario)
