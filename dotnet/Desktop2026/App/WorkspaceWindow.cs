@@ -100,6 +100,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     private Font? navigationBold, navigationGroup;
     private readonly Label navigationHeader;
     private bool switching, compactNavigation;
+    private int sidebarUpdateDepth;
     private int expandedNavigationWidth;
 
     internal Form? ActiveAnalysis { get; private set; }
@@ -605,7 +606,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
 
     private void UpdateSidebar()
     {
-        if (switching) return;
+        if (switching || sidebarUpdateDepth != 0) return;
         var view = ActiveAnalysis is { } active ? chrome[active] : null;
         var state = ActiveAnalysis is { } form ? AnalysisPresentation.Get(form) : null;
         // At narrow widths the full results stay in the central, scrollable tab.
@@ -622,6 +623,16 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         }
         sidebar.Update(state, view?.Tabs?.SelectedTab?.Text.Contains("결과") == true, resultMenu.Enabled);
         if (summaryHost.Visible) sidebar.Present();
+    }
+
+    internal void CoalesceSidebarUpdates(Action update)
+    {
+        sidebarUpdateDepth++;
+        try { update(); }
+        finally
+        {
+            if (--sidebarUpdateDepth == 0) UpdateSidebar();
+        }
     }
 
     private void SizeAnalysis()

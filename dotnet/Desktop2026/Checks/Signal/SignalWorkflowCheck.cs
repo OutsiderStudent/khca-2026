@@ -226,6 +226,17 @@ internal static partial class SignalWorkflowCheck
                 open();
                 await Task.Delay(200);
                 var document = frame.ActiveAnalysis!;
+                if (document is SignalWindow)
+                {
+                    var analyze = frame.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령 없음");
+                    analyze.PerformClick();
+                    var resultTab = Field<TabPage>(document, "resultPage");
+                    var documentTabs = Field<TabControl>(document, "tabs");
+                    Require(documentTabs.SelectedTab == resultTab &&
+                        AnalysisPresentation.Get(document) is { Basis: not null, ResultVersion: > 0 } &&
+                        frame.SnapshotCommand("분석지 내보내기")?.Enabled == true,
+                        "신호 결과 창과 분석지 내보내기가 분석 완료 직후 함께 갱신됩니다.");
+                }
                 frame.NewDocument();
                 layout.SplitterDistance = Math.Max(layout.Panel1MinSize, 170);
                 Call(frame, "UpdateSidebar");

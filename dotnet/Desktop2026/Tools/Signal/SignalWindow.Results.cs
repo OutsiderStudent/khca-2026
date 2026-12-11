@@ -59,9 +59,17 @@ internal sealed partial class SignalWindow
     {
         // Optimization also renders results here. Only the regular analysis command populates the cache.
         analyzedSignalInput = null;
-        resultLayout.SuspendLayout();
-        try { RenderResult(input, result); }
-        finally { resultLayout.ResumeLayout(performLayout: true); }
+        if (Parent?.FindForm() is WorkspaceWindow workspace) workspace.CoalesceSidebarUpdates(Render);
+        else Render();
+
+        void Render()
+        {
+            // Result publication, tool availability and tab selection can all refresh the sidebar.
+            // The workspace only needs the completed result state after it shows the new table.
+            resultLayout.SuspendLayout();
+            try { RenderResult(input, result); }
+            finally { resultLayout.ResumeLayout(performLayout: true); }
+        }
     }
 
     private void RenderResult(SignalInput input, SignalResult result)
