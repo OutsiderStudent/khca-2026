@@ -17,7 +17,7 @@ internal static class PedestrianFieldSheet
         var obstacle = walkway ? "방해폭원" : "계단 손잡이 폭";
         var obstruction = walkway && input.Obstacles is { } obstacles ? obstacles.Sum(item => item.Width) : input.Obstruction;
         var flow = Measure(result.Flow, 1, ResultMeasure.LowerInclusive);
-        var space = Measure(result.SpacePerPerson, 2, ResultMeasure.HigherInclusive);
+        var space = OtherFacilityReports.WaitingSpace(result.SpacePerPerson);
         var area = Value(design ? result.RequiredArea : result.Area, "0.0");
         var los = $"LOS {result.Los}";
         var peopleUnit = design && input.Direct ? "인/분" : $"인/{input.PeakMinutes}분";
