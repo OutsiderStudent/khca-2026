@@ -19,13 +19,18 @@ on:
         description: 14개 도구의 숫자 입력 복구 검사
         type: boolean
         default: false
+      numeric_scope:
+        description: 숫자 입력 검사 범위
+        type: choice
+        options: [전체, 소구간]
+        default: 전체
   workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ui-snapshots-${{ github.head_ref || github.ref_name }}-${{ inputs.numeric_inputs && 'numeric' || 'screens' }}
+  group: ui-snapshots-${{ github.head_ref || github.ref_name }}-${{ inputs.numeric_inputs && (inputs.numeric_scope == '소구간' && 'numeric-segments' || 'numeric') || 'screens' }}
   cancel-in-progress: true
 
 env:
@@ -41,7 +46,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        tool: [SignalWindow, UnsignalizedWindow, RoundaboutWindow, HighwayWindow, ConnectorWindow, WeavingWindow, CorridorWindow, MultilaneWindow, TwoLaneWindow, ArterialWindow, DiamondWindow, TransitWindow, PedestrianWindow, BicycleWindow]
+        tool: ${{ fromJSON(inputs.numeric_scope == '소구간' && '["CorridorWindow","MultilaneWindow"]' || '["SignalWindow","UnsignalizedWindow","RoundaboutWindow","HighwayWindow","ConnectorWindow","WeavingWindow","CorridorWindow","MultilaneWindow","TwoLaneWindow","ArterialWindow","DiamondWindow","TransitWindow","PedestrianWindow","BicycleWindow"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
