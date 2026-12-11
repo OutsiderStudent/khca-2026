@@ -7,6 +7,17 @@ internal static class FacilityInputLayout
     internal static string WholeQuantity(double value) => value.ToString(
         double.IsFinite(value) && Math.Truncate(value) == value ? "N0" : "G", CultureInfo.CurrentCulture);
 
+    internal static void GroupWholeQuantities(TextBox editor)
+    {
+        editor.Leave += (_, _) =>
+        {
+            var culture = CultureInfo.CurrentCulture;
+            if (!long.TryParse(editor.Text, NumberStyles.Integer, culture, out var count)) return;
+            var formatted = count.ToString("N0", culture);
+            if (editor.Text != formatted) editor.Text = formatted;
+        };
+    }
+
     internal static void GroupWholeQuantities(DataGridView grid, params int[] columns)
     {
         grid.CellFormatting += (_, e) =>

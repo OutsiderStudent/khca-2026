@@ -136,6 +136,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                     editor = combo;
                 }
                 FacilityInputLayout.AddField(table, label, editor);
+                if (editor is TextBox countEditor && (value is int || key is "peakBoard" or "peakAlight" or "persons"))
+                    FacilityInputLayout.GroupWholeQuantities(countEditor);
                 values.Add(key, editor);
             }
             var text = value switch

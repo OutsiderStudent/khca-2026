@@ -153,6 +153,7 @@ internal static partial class UiSnapshot
                             throw new FacilityReviewFailure("보행자도로 예제의 1,827인 보행량에 천 단위 구분 표시가 없습니다.");
                     }
                     if (key == "diamond" && mode == "example-2") VerifyGridHeaderWrapping(active.Font, log);
+                    if (key == "pedestrian" && mode == "walkway-operation") VerifyPedestrianQuantityEntry(active, log);
                     if (key == "bicycle" && mode == "urban-6")
                         CheckBicycleHiddenInputs(active, output, log);
                     await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
@@ -479,6 +480,20 @@ internal static partial class UiSnapshot
             !DesktopTheme.GridHeaderLines("개별 밀도 (승용차/km/차로)", font, 500).SequenceEqual(new[] { "개별 밀도", "(승용차/km/차로)" }))
             throw new FacilityReviewFailure("표 머리글이 단어 또는 단위 괄호 안에서 나뉩니다.");
         log.AppendLine("PASS diamond · 표 머리글 단어와 괄호 단위 보존");
+    }
+
+    private static void VerifyPedestrianQuantityEntry(Form active, StringBuilder log)
+    {
+        var editor = Member<(Label Caption, TextBox Box)>(active, "people").Box;
+        var next = Member<ComboBox>(active, "peak");
+        var original = editor.Text;
+        if (!editor.Focus()) throw new FacilityReviewFailure("보행량 입력칸에 포커스를 줄 수 없습니다.");
+        editor.Text = "2187";
+        if (!next.Focus() || editor.Text != 2187.ToString("N0", System.Globalization.CultureInfo.CurrentCulture))
+            throw new FacilityReviewFailure("보행량 입력을 마친 뒤 천 단위 구분이 표시되지 않습니다.");
+        editor.Text = original;
+        Member<DocumentEdits>(active, "edits").Reset();
+        log.AppendLine("PASS pedestrian · 보행량 입력에서 포커스를 옮길 때 천 단위 표시");
     }
 
     private static void VerifyEmptyDiamondRoutes(Form active, AnalysisSheet sheet, StringBuilder log)
