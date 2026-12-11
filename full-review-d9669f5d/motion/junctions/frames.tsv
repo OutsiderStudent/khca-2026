@@ -1,0 +1,25 @@
+파일	경과 ms	모션 사용 가능
+control-type-show-default-start.png	3.0	True
+control-type-show-default-middle.png	41.4	True
+control-type-show-default-end.png	228.2	True
+control-type-hide-default-start.png	2.8	True
+control-type-hide-default-middle.png	40.0	True
+control-type-hide-default-end.png	227.3	True
+control-type-show-reduced-start.png	2.2	False
+control-type-show-reduced-middle.png	39.5	False
+control-type-show-reduced-end.png	228.0	False
+control-type-hide-reduced-start.png	2.4	False
+control-type-hide-reduced-middle.png	37.5	False
+control-type-hide-reduced-end.png	230.4	False
+roundabout-lane-warning-open-default-start.png	23.4	True
+roundabout-lane-warning-open-default-middle.png	67.0	True
+roundabout-lane-warning-open-default-end.png	265.3	True
+roundabout-lane-warning-close-default-start.png	17.9	True
+roundabout-lane-warning-close-default-middle.png	65.5	True
+roundabout-lane-warning-close-default-end.png	264.2	True
+roundabout-lane-warning-open-reduced-start.png	38.9	False
+roundabout-lane-warning-open-reduced-middle.png	78.4	False
+roundabout-lane-warning-open-reduced-end.png	270.4	False
+roundabout-lane-warning-close-reduced-start.png	34.6	False
+roundabout-lane-warning-close-reduced-middle.png	79.3	False
+roundabout-lane-warning-close-reduced-end.png	274.6	False
