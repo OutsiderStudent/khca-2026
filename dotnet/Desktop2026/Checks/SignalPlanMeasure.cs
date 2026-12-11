@@ -19,6 +19,7 @@ internal static class SignalPlanMeasure
     {
         shoulders?.Add(new(start, end, width, strip, pavement, corner));
     }
+    internal static bool MeasuringIslands => islands is not null;
 
     internal static void RecordIsland(int approach, PointF[] perimeter, PointF[] centreline)
     {

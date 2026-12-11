@@ -25,6 +25,9 @@ internal sealed class SignalPlanSketch : Control
     private Leg[] legs = [];
     private EntryBay?[] entryBays = [];
     private readonly Dictionary<int, ChannelizedTurn> reusedSlipLanes = new();
+    private readonly Dictionary<int, SlipGeometry> slipGeometry = new();
+    private readonly record struct SlipKey(RoadArm From, RoadArm To, decimal Deceleration, decimal Acceleration, bool Reuse, bool ExitBay);
+    private sealed record SlipGeometry(SlipKey Key, ChannelizedTurn Turn, PointF[] Island);
 
     internal event Action<SignalDirection, int>? LaneSelected;
     internal event Action<SignalDirection>? ApproachSelected;
@@ -244,9 +247,17 @@ internal sealed class SignalPlanSketch : Control
         for (var i = 0; i < legs.Length; i++)
         {
             if (!IsChannelized(legs[i].Direction) || ChannelizedDestination(outward, i) is not int destination) continue;
-            var plan = RoadPlanGeometry.RightTurn(legs[i].Arm, legs[destination].Arm, (decimal)Decel(legs[i].Direction),
-                (decimal)Accel(legs[destination].Direction), reserveEntryLane: ReusesRightLane(legs[i]));
-            if (ReusesRightLane(legs[i])) reusedSlipLanes.Add(i, plan);
+            var acceleration = Accel(legs[destination].Direction);
+            var key = new SlipKey(legs[i].Arm, legs[destination].Arm, (decimal)Decel(legs[i].Direction),
+                (decimal)acceleration, ReusesRightLane(legs[i]), acceleration > 0);
+            if (!slipGeometry.TryGetValue(i, out var geometry) || geometry.Key != key)
+            {
+                var turn = RoadPlanGeometry.RightTurn(key.From, key.To, key.Deceleration, key.Acceleration, key.Reuse);
+                geometry = new SlipGeometry(key, turn, RoadPlanGeometry.SignalIsland(key.From, key.To, turn, key.ExitBay));
+                slipGeometry[i] = geometry;
+            }
+            var plan = geometry.Turn;
+            if (key.Reuse) reusedSlipLanes.Add(i, plan);
             sourceSlips[i] = plan;
             entryJoins[i] = plan.EntryJoin;
             exitJoins[destination] = Math.Max(exitJoins[destination] ?? 0, plan.ExitJoin);
@@ -316,7 +327,8 @@ internal sealed class SignalPlanSketch : Control
             if (entryBays[i] is { } bay) DrawEntryBay(graphics, legs[i], bay);
             DrawExitAuxiliaryLane(graphics, legs[i], Accel(legs[i].Direction), exitJoins[i]);
         }
-        foreach (var (route, plan) in slipLanes) DrawChannelizedTurn(graphics, legs[route.Source], legs[route.Destination], plan);
+        foreach (var route in slipLanes.Keys)
+            DrawChannelizedTurn(graphics, legs[route.Source], legs[route.Destination], slipGeometry[route.Source]);
         for (var i = 0; i < legs.Length; i++) DrawRoad(graphics, legs[i], entryBays[i], sourceSlips[i], exitJoins[i]);
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
@@ -729,8 +741,9 @@ internal sealed class SignalPlanSketch : Control
         graphics.DrawLine(arrow, start, end);
     }
 
-    private void DrawChannelizedTurn(Graphics graphics, Leg source, Leg destination, ChannelizedTurn plan)
+    private void DrawChannelizedTurn(Graphics graphics, Leg source, Leg destination, SlipGeometry geometry)
     {
+        var plan = geometry.Turn;
         // Pave the corner between both carriageways before drawing the slip and its raised island.
         // Otherwise the small wedges between the chamfer and the island appear as gaps in the pavement.
         using (var connectingPavement = new SolidBrush(Asphalt))
@@ -745,8 +758,9 @@ internal sealed class SignalPlanSketch : Control
         graphics.FillPolygon(pavement, [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()]);
         using var edge = new Pen(IsSelected(source) ? Color.LightSkyBlue : Color.WhiteSmoke, 1.2f) { LineJoin = LineJoin.Round };
         graphics.DrawLines(edge, plan.OuterKerb);
-        var island = RoadPlanGeometry.SignalIsland(source.Arm, destination.Arm, plan, Accel(destination.Direction) > 0);
-        SignalPlanMeasure.RecordIsland(source.Arm.Index, island, Flatten(plan.Curve));
+        var island = geometry.Island;
+        if (SignalPlanMeasure.MeasuringIslands)
+            SignalPlanMeasure.RecordIsland(source.Arm.Index, island, Flatten(plan.Curve));
         if (island.Length < 3) return;
         using var islandFill = new SolidBrush(Island);
         using var kerb = new Pen(Color.WhiteSmoke, 1.05f) { LineJoin = LineJoin.Round };
