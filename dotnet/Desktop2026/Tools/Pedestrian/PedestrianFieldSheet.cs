@@ -93,7 +93,7 @@ internal static class PedestrianFieldSheet
                 design ? "입력" : $"입력(첨두 {input.PeakMinutes}분 관측 최대)", span: 2);
             Step("", design ? "대기공간 면적 A" : "점유공간 M", design ? $"{area} ㎡" : $"{space} ㎡/인",
                 design ? "식13-11 (N × M)" : "식13-8");
-            if (!design) Step("보조", "보행밀도 DP", $"{Value(result.Density)} 인/㎡", "점유공간의 역수");
+            if (!design) Step("보조", "보행밀도 DP", $"{Value(result.Density)} 인/㎡", "점유공간의 역수 · 표 13-3");
             Step("③", design ? "설계 결론" : "서비스수준", design ? $"면적 {area} ㎡ 이상" : los,
                 design ? $"목표 {los} 유지" : "표13-3 (점유공간 기준)");
         }

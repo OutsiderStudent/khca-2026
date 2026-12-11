@@ -56,7 +56,7 @@ internal static class BicycleBasicSheet
         if (input.TwoWay)
         {
             form.Heading("지연 추월의 영향 산정 (양방통행일 경우만)", startsPdfPage: true);
-            form.Equation("대향 교통을 기다리는 동안의 감속·대기·가속에 걸린 1회 평균 손실시간에 지연 추월 횟수를 곱합니다.",
+            form.Equation("대향 교통으로 지연된 추월의 1회 평균 손실시간에 횟수를 곱합니다. 지연 추월이 없으면 1회 손실시간도 0으로 표시합니다.",
                 FieldSheetStyle.Note);
             form.Table(InteractionHeader, Interactions("1회 평균 손실시간 (초)", item => item.DelayedSeconds, "0.00", total: false)
                 .Concat(Interactions("지연추월영향 (초/시간)", item => item.DelayedLoss, "0.0")));
