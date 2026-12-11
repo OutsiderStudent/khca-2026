@@ -69,8 +69,11 @@ internal static class ConnectorFieldSheet
         var main = Value(result.EffectiveMainFlow, "0");
         var ramp = Value(result.Ramp.Peak, "0");
         var outer = Value(result.OuterLaneFlow, "0");
-        Line($"{ratioName} = {ratio}");
-        Line("본선 외측 2개 차로 교통량", FieldSheetStyle.Subheading);
+        var adjustedMain = input.MainLanes == 5
+            ? $" · 유효 4차로 VF ≈ {Value(result.Main.Peak, "0")} − {Value(result.FifthLaneFlow, "0")} → {main} 승용차/시"
+            : "";
+        Line($"{ratioName} = {ratio}{adjustedMain}");
+        Line(input.Side == ConnectorSide.Left ? "본선 좌측 2개 차로 교통량" : "본선 우측 2개 차로 교통량", FieldSheetStyle.Subheading);
         Line(merge
             ? $"V12 = VF × PFM ≈ {main} × {ratio} → {outer} 승용차/시"
             : $"V12 = VR + (VF − VR) × PFD ≈ {ramp} + ({main} − {ramp}) × {ratio} → {outer} 승용차/시");
@@ -94,6 +97,7 @@ internal static class ConnectorFieldSheet
         Heading($"6. 서비스수준 판정 · {densityFormula} · 표 3-3");
         var densityExpression = merge ? "0.2048 + 0.003185 × VR + 0.005989 × V12 − 0.00101 × LA"
             : "0.5108 + 0.00589 × V12 − 0.0043 × LD";
+        if (!result.IsBetaComparison) densityExpression = $"max(0, {densityExpression})";
         Line($"{(merge ? "DMR" : "DDR")} = {densityExpression}");
         if (result.Density.HasValue)
         {
