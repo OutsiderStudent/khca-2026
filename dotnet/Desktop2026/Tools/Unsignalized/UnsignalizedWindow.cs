@@ -516,7 +516,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         DateTime? survey = null;
         if (!string.IsNullOrWhiteSpace(surveyTime.Text))
         {
-            if (day is not { } surveyDay) throw new InvalidDataException("조사시간대를 사용하려면 조사일자도 입력하세요.");
+            if (day is not { } surveyDay) throw new InvalidDataException("분석시간대를 입력하려면 조사일자도 입력하세요.");
             if (!SurveyTimeEditor.TryReadStart(surveyTime.Text, out var time))
                 throw new InvalidDataException("분석시간대는 HH:mm~HH:mm 형식의 1시간 구간이어야 합니다.");
             survey = surveyDay.ToDateTime(time);
