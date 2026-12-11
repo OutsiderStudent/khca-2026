@@ -68,6 +68,7 @@ public static class BicycleAnalysis
     public const double PassingDeceleration = .85;
 
     public static (double Bicycle, double Pmd) PassingAccelerations => (Accelerations[0], Accelerations[1]);
+    public static (double Bicycle, double Pmd) SignalFreeSpeeds => (FreeSpeeds[0], FreeSpeeds[1]);
 
     private static readonly double[,] PassingLengths = { { 35, 70, 25 }, { 30, 70, 20 } };
     private static readonly double[] BasicLevels = [.83, .77, .71, .67, .63];
@@ -320,7 +321,7 @@ public static class BicycleAnalysis
         return Math.Exp(-.5 * z * z) / (flow.Deviation * Math.Sqrt(2 * Math.PI));
     }
 
-    internal static (double Width, double Bikes, double Pmd) SignalInputs(BicycleInput input, BicycleSignal signal)
+    public static (double Width, double Bikes, double Pmd) SignalInputs(BicycleInput input, BicycleSignal signal)
     {
         var width = signal.Width is null or 0 ? input.Width : signal.Width.Value;
         var usesLocal = (signal.Bikes ?? 0) > 0 || (signal.Pmd ?? 0) > 0;

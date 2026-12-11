@@ -8,6 +8,7 @@ internal static class BicycleSignalSheet
     internal static AnalysisSheet Build(BicycleInput input, BicycleSignalResult result)
     {
         var signal = result.AdjustedInput ?? input.Signals[0];
+        var (width, bikes, pmd) = BicycleAnalysis.SignalInputs(input, signal);
         var form = new BicycleFieldForm(input, "자전거도로 신호교차로 운영 분석", "신호교차로");
         var cycle = signal.Cycle.GetValueOrDefault();
         var greenRatio = result.EffectiveGreen / cycle;
@@ -18,21 +19,23 @@ internal static class BicycleSignalSheet
         var widthFactorText = widthFactor.DisplayText(grouped: true);
         var summary = $"제어지체 {delay} 초/대 · 서비스수준 (LOS) {result.Los}";
         form.Heading("분석 조건");
-        form.Fields("자전거도로 폭", $"{Value(signal.Width ?? input.Width)} m", "신호 방식",
+        form.Fields("자전거도로 폭", $"{Value(width)} m", "신호 방식",
             signal.Pedestrian ? "횡단보도 횡단신호에 따라 통행" : "차량 직진신호에 따라 통행");
         form.Fields(signal.Pedestrian ? "횡단보도 보행자 횡단신호 녹색시간  ĝ" : "차량 직진신호 유효 녹색시간  g",
             $"{Value(signal.Green, "0.##")} 초", "주기  C", $"{Value(cycle, "0.##")} 초");
         if (signal.Pedestrian) form.Single("자전거횡단도의 길이", $"{Value(signal.Crossing, "0.0")} m");
-        form.Fields("일반 자전거 교통량", $"{Value(signal.Bikes ?? input.Bikes, "0")} 대/h",
-            "전동PMD 교통량", $"{Value(signal.Pmd ?? input.Pmd, "0")} 대/h");
+        form.Fields("일반 자전거 교통량", $"{Value(bikes, "0")} 대/h",
+            "전동PMD 교통량", $"{Value(pmd, "0")} 대/h");
         form.Single("자전거등의 교통량", $"{Value(result.Demand, "0")} 대/h");
 
         if (result.CrossingTiming is { } crossingTiming)
         {
             form.Heading("유효녹색시간 계산");
             var crossingSpeed = $"{Value(crossingTiming.WeightedSpeed)} m/s";
+            var (bicycleSpeed, pmdSpeed) = BicycleAnalysis.SignalFreeSpeeds;
             form.Equation(result.Demand > 0
-                ? $"식 14-24 · 교통량 가중 횡단속도 u = Σ(Vi × qi) ÷ (3.6 × Σqi) → {crossingSpeed}"
+                ? $"식 14-24 · u ≈ ({Value(bicycleSpeed, "0.##")} × {Value(bikes, "0.##")} + {Value(pmdSpeed, "0.##")} × {Value(pmd, "0.##")})" +
+                    $" ÷ (3.6 × {Value(result.Demand, "0.##")}) = {crossingSpeed}"
                 : $"식 14-24 · 교통량이 0일 때 일반 자전거 자유속도 적용 → {crossingSpeed}");
             form.Equation($"횡단시간 = 거리 ÷ u ≈ {Value(signal.Crossing, "0.0")} ÷ {Value(crossingTiming.WeightedSpeed)} → {Value(crossingTiming.CrossingTime)} 초");
             form.Equation($"g = max(0, 관측 녹색 − 출발 지연 − 횡단시간) ≈ {GreenSubstitution(signal, crossingTiming)} → {Value(result.EffectiveGreen, "0.0")} 초");

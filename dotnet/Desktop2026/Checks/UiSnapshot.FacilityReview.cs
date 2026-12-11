@@ -172,6 +172,7 @@ internal static partial class UiSnapshot
                             VerifyDiamondGreenLoss(baseSheet, mode, variant, log);
                             if (mode == "example-2") VerifyEmptyDiamondRoutes(active, sheet, log);
                         }
+                        if (key == "bicycle" && mode == "signal-5") VerifyBicycleCrossingReport(log);
                         if (key == "transit")
                         {
                             var doorEditor = Member<Dictionary<string, Control>>(active, "values")["door"];
@@ -372,6 +373,32 @@ internal static partial class UiSnapshot
                     line.Contains(remaining, StringComparison.Ordinal) && line.EndsWith("직진-우회전 공용", StringComparison.Ordinal));
         }
         log.AppendLine($"PASS diamond/{mode}/{variant} · 내부링크 대기행렬과 미사용 녹색의 분석지 대입");
+    }
+
+    private static void VerifyBicycleCrossingReport(StringBuilder log)
+    {
+        var signal = new BicycleSignal(40, 100, Pedestrian: true, Crossing: 30, Width: 0, Bikes: 150);
+        var input = new BicycleInput { Mode = BicycleMode.Signal, Width = 2.4, Bikes = 120, Pmd = 50, Signals = [signal] };
+        var local = BicycleAnalysis.Calculate(input).Signals!.Single();
+        var localSheet = BicycleSignalSheet.Build(input, local);
+        RequireReport(localSheet, "150 대/h", "0 대/h", "150 대/h", "18.5 × 150 + 22 × 0");
+
+        var defaultInput = input with { Signals = [signal with { Bikes = 0, Pmd = 0 }] };
+        var defaults = BicycleAnalysis.Calculate(defaultInput).Signals!.Single();
+        RequireReport(BicycleSignalSheet.Build(defaultInput, defaults), "120 대/h", "50 대/h", "170 대/h", "18.5 × 120 + 22 × 50");
+        log.AppendLine("PASS bicycle/signal-5 · 횡단속도 대입과 입력 폭·교통량의 실제 적용값");
+
+        static void RequireReport(AnalysisSheet sheet, string bicycles, string pmds, string total, string terms)
+        {
+            var rows = sheet.Worksheet?.Rows ?? throw new FacilityReviewFailure("자전거 신호교차로 분석지 표가 없습니다.");
+            var fields = rows.SelectMany(row => row).Select(cell => cell.Text).ToArray();
+            var printed = sheet.ForPrint().Blocks.OfType<SheetNote>().Select(note => note.Text);
+            var traffic = Array.IndexOf(fields, "일반 자전거 교통량");
+            if (!fields.Contains("2.40 m") || traffic < 0 || traffic + 5 >= fields.Length ||
+                fields[traffic + 1] != bicycles || fields[traffic + 3] != pmds || fields[traffic + 5] != total ||
+                !fields.Any(line => line.Contains(terms, StringComparison.Ordinal)) || !printed.Any(line => line.Contains(terms, StringComparison.Ordinal)))
+                throw new FacilityReviewFailure("자전거 횡단속도에 사용한 도로 폭·교통량과 분석지 대입값이 다릅니다.");
+        }
     }
 
     private static void VerifyEmptyDiamondRoutes(Form active, AnalysisSheet sheet, StringBuilder log)
