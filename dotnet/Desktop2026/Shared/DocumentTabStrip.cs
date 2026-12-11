@@ -297,10 +297,10 @@ internal sealed class DocumentTabStrip : Control
         {
             var tab = tabs[i];
             var rect = drawingBounds[i];
-            var inset = DesktopTheme.Px(this, tab.Tool is null ? 10 : 28);
-            if (rect.Width < inset + DesktopTheme.Px(this, 28)) continue;
+            var textInset = DesktopTheme.Px(this, tab.Tool is null ? 10 : 28);
+            if (rect.Width < textInset + DesktopTheme.Px(this, 28)) continue;
             var close = CloseBounds(i, rect);
-            var text = new Rectangle(rect.X + inset, rect.Y, Math.Max(1, close.X - rect.X - inset - 2), rect.Height);
+            var text = new Rectangle(rect.X + textInset, rect.Y, Math.Max(1, close.X - rect.X - textInset - 2), rect.Height);
             var overPill = moving.Contains(text.Left + text.Width / 2, text.Top + text.Height / 2);
             var ink = overPill ? (DesktopTheme.CustomColors ? Color.White : SystemColors.HighlightText) :
                 DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText;
