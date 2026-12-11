@@ -53,7 +53,7 @@ internal static class TwoLaneFieldSheet
         {
             Fields("연평균 일교통량 AADT", $"{Value(input.Aadt, "0")} 대/일", "설계시간계수 K", FieldNumber(input.K));
             Fields("중방향계수 D", FieldNumber(input.D, "0.0"), "설계 서비스수준", target.Los);
-            Single("첨두시간계수 PHF (표 7-12)", FieldNumber(target.DesignPhf));
+            Single("설계 첨두시간계수 PHFD (표 7-12)", FieldNumber(target.DesignPhf));
         }
         else
         {
@@ -74,7 +74,7 @@ internal static class TwoLaneFieldSheet
         if (isGrade)
         {
             FlushFields();
-            var note = $"표 7-8~10의 속도 열을 식 7-8로 보간 · 적용 속도 {Value(result.ReferenceSpeedForPce, "0.##")} km/h (40~60 km/h 범위)";
+            var note = $"평균 오르막속도 SG = {Value(result.ReferenceSpeedForPce, "0.##")} km/h를 적용해 표 7-8~10을 식 7-8로 보간합니다 (40 미만은 40, 60 초과는 60 적용).";
             grid.Add([Styled(note, FieldSheetStyle.Note)]);
             blocks.Add(new SheetNote(note));
         }
@@ -119,12 +119,18 @@ internal static class TwoLaneFieldSheet
                 Styled($"{Value(target.Lanes)} → {result.Lanes} 차로", FieldSheetStyle.Value),
                 Styled("4차로 (방향별 2차로) 검토", FieldSheetStyle.Label, 2),
                 Styled(result.NeedsFourLaneReview ? "필요" : "불필요", FieldSheetStyle.Value, 2));
-            if (result.ExpansionYears.HasValue)
+            if (result.ExpansionYears is { } expansionYears)
             {
                 Heading("6. 확장 시기 검토");
                 Fields("현재 교통량", $"{Value(input.CurrentVolume, "0")} 대/시", "연평균 증가율", Percent(input.GrowthPercent));
                 Fields("확장 기준 서비스수준", result.Rows[input.ExpansionTarget].Los, "공사 소요기간", $"{Value(input.ConstructionYears, "0.##")} 년");
-                Fields("도달 연수", $"{Value(result.ExpansionYears)} 년", "공사 착수 시기", $"{Value(result.ConstructionStartYears)} 년");
+                var start = result.ConstructionStartYears switch
+                {
+                    null => "—",
+                    <= 0 => "즉시 착수 검토 (0.00 년)",
+                    { } years => $"{PlanningDuration(years)} 이내",
+                };
+                Fields("도달 연수", PlanningDuration(expansionYears), "공사 착수 시기", start);
             }
         }
         else if (isGrade && hasLos)
@@ -205,6 +211,13 @@ internal static class TwoLaneFieldSheet
     }
 
     private static string Percent(double value) => $"{Value(value, "0.##")} %";
+    private static string PlanningDuration(double years)
+    {
+        if (!double.IsFinite(years)) return $"{Value(years)} 년";
+        var months = Math.Round(years % 1 * 12, MidpointRounding.AwayFromZero);
+        var wholeYears = Math.Floor(years) + Math.Floor(months / 12);
+        return $"{Value(years)} 년 (약 {Value(wholeYears, "0")}년 {Value(months % 12, "0")}개월)";
+    }
     private static SheetCell Styled(string value, FieldSheetStyle style, int span = 1) =>
         new(value, ColumnSpan: span) { FieldStyle = style };
     private static SheetCell Header(string value, int span = 1) =>
