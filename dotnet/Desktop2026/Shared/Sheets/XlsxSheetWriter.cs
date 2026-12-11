@@ -54,7 +54,7 @@ internal static class XlsxSheetWriter
     private sealed class Grid(int columns)
     {
         internal int Columns { get; } = columns;
-        internal readonly SortedDictionary<int, SortedDictionary<int, (int Style, object? Value)>> Cells = new();
+        internal readonly SortedList<int, SortedList<int, (int Style, object? Value)>> Cells = new();
         internal readonly List<string> Merges = [];
         internal readonly Dictionary<int, double> Heights = new();
         internal readonly SortedSet<int> SafeBreaks = new();
