@@ -44,6 +44,26 @@ internal static partial class UiSnapshot
             return Math.Round(elapsed.Elapsed.TotalMilliseconds, 3);
         }
 
+        async Task<double> MeasureAnalysis(ToolStripItem command)
+        {
+            if (!command.Enabled) throw new InvalidOperationException("분석 명령이 비활성인 상태에서 시간을 잴 수 없습니다.");
+            var completed = new TaskCompletionSource();
+            void EnabledChanged(object? sender, EventArgs args)
+            {
+                if (command.Enabled) completed.TrySetResult();
+            }
+            command.EnabledChanged += EnabledChanged;
+            try
+            {
+                var elapsed = Stopwatch.StartNew();
+                command.PerformClick();
+                if (!command.Enabled) await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                workspace.Update();
+                return Math.Round(elapsed.Elapsed.TotalMilliseconds, 3);
+            }
+            finally { command.EnabledChanged -= EnabledChanged; }
+        }
+
         var signalTabs = DesktopTheme.Descendants(tabs[0]).OfType<TabControl>()
             .First(tab => tab.Visible && tab.TabPages.Count > 1);
         for (var i = 0; i < 20; i++)
@@ -65,7 +85,7 @@ internal static partial class UiSnapshot
         var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령 없음");
         for (var i = 0; i < 5; i++)
         {
-            analysis.Add(Measure(() => AnalysisRunButton.RunImmediately(run)));
+            analysis.Add(await MeasureAnalysis(run));
             export.Add(Measure(() =>
             {
                 var elapsed = Stopwatch.StartNew();
@@ -141,7 +161,7 @@ internal static partial class UiSnapshot
             {
                 var calculate = workspace.SnapshotCommand("분석 실행") ??
                     throw new InvalidOperationException("회전교차로 분석 실행 명령이 없습니다.");
-                roundaboutFirstAnalysis.Add(Measure(() => AnalysisRunButton.RunImmediately(calculate)));
+                roundaboutFirstAnalysis.Add(await MeasureAnalysis(calculate));
             }
             if (roundaboutTabs.SelectedIndex != 1 || roundaboutTabs.TabPages[1].Controls.Count != 1)
                 throw new InvalidOperationException("회전교차로 결과 탭을 준비하지 못했습니다.");
@@ -159,7 +179,7 @@ internal static partial class UiSnapshot
             var calculate = workspace.SnapshotCommand("분석 실행");
             if (active is null || active == tabs[0] || calculate is null)
                 throw new InvalidOperationException("처음 분석할 신호 대안을 열 수 없습니다.");
-            signalFirstAnalysisByDocument.Add(Measure(() => AnalysisRunButton.RunImmediately(calculate)));
+            signalFirstAnalysisByDocument.Add(await MeasureAnalysis(calculate));
             if (active.BuildAnalysisSheet() is null)
                 throw new InvalidOperationException("신호 대안을 처음 분석한 뒤 분석지를 만들 수 없습니다.");
             active.Close();
