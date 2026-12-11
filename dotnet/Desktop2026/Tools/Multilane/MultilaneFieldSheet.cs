@@ -72,10 +72,13 @@ internal static class MultilaneFieldSheet
                 Fields(design.Density.HasValue ? "밀도" : "평균 통행속도 S",
                     design.Density.HasValue ? Density(design.Density) : Speed(design.Speed), "서비스수준",
                     design.Los is null ? "—" : typeOne ? design.Los : $"{design.Los}   〈표 6-9〉");
-                Line(summary, FieldSheetStyle.Note);
+                var planFinding = design.Speed.HasValue
+                    ? $" · 설계안 편도 {input.PlanLanes} 차로, 최대 {Speed(design.MaximumSpeed)}, 평균 {Speed(design.Speed, los: true)}"
+                    : $" · 설계안 편도 {input.PlanLanes} 차로, 밀도 {Density(design.Density)}";
+                Line($"{summary} · 목표 LOS {input.Target}{planFinding}", FieldSheetStyle.Note);
                 if (design.Los is { } los) summary += $" · 서비스수준 (LOS) {los}";
             }
-            else Line(summary, FieldSheetStyle.Note);
+            else Line($"{summary} · 목표 LOS {input.Target} · 설계안 차로수를 입력하면 용량과 서비스수준을 검토합니다.", FieldSheetStyle.Note);
         }
         else if (typeOne)
         {
@@ -103,7 +106,9 @@ internal static class MultilaneFieldSheet
             }
             Fields("첨두환산교통류율 VP", Volume(row.Peak), "용량 c", Supply(row.Capacity));
             Fields("교통량 대 용량비(보조)", FieldRatio(row.Ratio, quantize: true), "밀도(주 서비스척도)", Density(row.Density));
-            Line("유형 I의 서비스수준은 고속도로 기본구간의 밀도 기준을 적용합니다 (표 2-7).", FieldSheetStyle.Note);
+            Line(row.Density.HasValue
+                ? "표 2-7의 교통량 대 용량비 경계 사이를 보간해 유형 I의 밀도를 구하고, 밀도로 서비스수준을 판정합니다."
+                : "유형 I의 수요가 용량을 초과하면 밀도 보간 없이 서비스수준 F로 판정합니다.", FieldSheetStyle.Note);
             if (result.Rows.Count > 1)
                 Table([[Header("소구간"), Header("용량 (대/시)"), Header("밀도"), Header("LOS")],
                     .. result.Rows.Select((item, index) => (IReadOnlyList<SheetCell>)[Label(Name(item.Segment, index)), Label(Supply(item.Capacity)), Label(Density(item.Density)), Label(item.Los)])]);
