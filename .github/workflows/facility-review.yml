@@ -20,6 +20,11 @@ on:
       - 'dotnet/Desktop2026/Tools/Bicycle/**'
       - 'dotnet/Desktop2026/Tools/Transit/**'
   workflow_dispatch:
+    inputs:
+      pagination_only:
+        description: PDF 쪽 수를 바꾼 도구의 분석지 확인
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,7 +37,8 @@ jobs:
       fail-fast: false
       max-parallel: 11
       matrix:
-        tool: [highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
+        tool: ${{ fromJSON(inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
+          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -80,7 +86,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
+        tool: ${{ fromJSON(inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
+          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
