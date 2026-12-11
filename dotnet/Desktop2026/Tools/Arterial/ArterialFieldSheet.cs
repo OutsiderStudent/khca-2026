@@ -34,10 +34,10 @@ internal static class ArterialFieldSheet
                 DimensionCell(segment.SpeedLimit), Label(segment.CombineWithNextCrosswalk ? "하류 횡단보도에 포함" : ArterialAnalysis.EndName(segment.EndType)),
                 Decimal(segment.RunningTime), Decimal(result.AppliedSegmentDelays?[index])]),
             [Cell("구간 Σ", FieldSheetStyle.TableCenteredLabel), DimensionCell(result.Length, emphasized: true),
-                Label("—"), Cell("구간순행시간", FieldSheetStyle.TableCenteredLabel), Decimal(result.RunningTime, emphasized: true),
+                Label("–"), Cell("구간순행시간", FieldSheetStyle.TableCenteredLabel), Decimal(result.RunningTime, emphasized: true),
                 Decimal(survey ? null : result.Delay, emphasized: true)],
         ]);
-        Line("TiR = 3.6 × li ÷ SiL · 제한속도에 따른 소구간 순행시간");
+        Line("TiR = 3.6 · li / SiL");
 
         Heading("3. 서비스수준 등급 기준표 〈식 12-1〉 · 〈표 12-4〉");
         Single("종점 유형 개수", $"신호교차로 nSI = {intersections} 개   ·   신호횡단보도 nSC = {crosswalks} 개");
@@ -56,10 +56,10 @@ internal static class ArterialFieldSheet
                     RightText($"≤ {Value(maximumTime, "0.0")}", selected), RightText($"≥ {boundary}", selected, 2)];
             }),
             [Cell("F", result.Los == "F" ? FieldSheetStyle.TableSelectedStatus : FieldSheetStyle.TableStatus),
-                RightText("—"), RightText("—"), RightText($"> {Value(3.6 * result.Length / result.Thresholds[4].MinimumSpeed, "0.0")}", result.Los == "F"),
+                RightText("–"), RightText("–"), RightText($"> {Value(3.6 * result.Length / result.Thresholds[4].MinimumSpeed, "0.0")}", result.Los == "F"),
                 RightText("E 기준 미만", result.Los == "F", 2)],
         ]);
-        Line("Smin,X = 3.6 × Σli ÷ (ΣTiR + nSI × da,Xmax,SI + nSC × da,Xmax,SC)");
+        Line("SminX = 3.6 · Σli / ( ΣTiR + nSI · da,Xmax,SI + nSC · da,Xmax,SC )");
         var approachLimits = Enumerable.Range(0, 5).Select(ArterialAnalysis.ApproachDelayLimits).ToArray();
         Line($"표 12-1 최대평균접근지체 A~E (초) · 신호교차로 {Limits(approachLimits.Select(limit => limit.Intersection))} · 신호횡단보도 {Limits(approachLimits.Select(limit => limit.Crosswalk))}");
 
