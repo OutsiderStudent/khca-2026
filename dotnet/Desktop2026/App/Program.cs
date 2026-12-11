@@ -135,6 +135,7 @@ internal static partial class Program
             "--capture-signal-plan-comparison" or "--measure-signal-lanes" or "--measure-lanes" or "--render-signal-drawings"
             ? args[1] : null;
         UnhandledErrors.Install(checkFolder);
+        SheetPdfDocument.ValidateGlyphsForChecks = checkFolder is not null;
         using var wheelScroll = new PanelWheelScroll();
         Application.AddMessageFilter(wheelScroll);
         ConfigureDefaultFont();
