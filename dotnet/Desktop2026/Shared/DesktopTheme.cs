@@ -207,10 +207,15 @@ internal static class DesktopTheme
                 if (!TabTransitions.TryGetValue(tabs, out _))
                 {
                     TabTransitions.Add(tabs, tabs);
-                    tabs.Selected += (_, e) =>
+                    tabs.SelectedIndexChanged += (_, _) =>
                     {
                         MotionToolTip.HideShown();
-                        if (e.TabPage is { Visible: true } selected) ContentAppearance.FadeText(selected, MotionClock.Short);
+                        if (tabs.SelectedTab is not { } selected || !tabs.IsHandleCreated || !MotionClock.Allowed) return;
+                        tabs.BeginInvoke(() =>
+                        {
+                            if (tabs.IsDisposed || tabs.SelectedTab != selected || !selected.Visible) return;
+                            ContentAppearance.FadeText(selected, MotionClock.Short);
+                        });
                     };
                 }
                 break;

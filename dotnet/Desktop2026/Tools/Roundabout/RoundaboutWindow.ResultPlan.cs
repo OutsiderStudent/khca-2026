@@ -24,6 +24,7 @@ internal sealed partial class RoundaboutWindow
         view.Width = 175;
         view.AccessibleName = "도면 결과 표시";
         view.SelectedIndex = 0;
+        var displayedMetric = view.SelectedIndex;
         resultPlan = new RoundaboutPlan(PlanLegs,
             () => circulation.SelectedIndex == 0 ? (kind.SelectedIndex == 2 ? 2 : 1) : circulation.SelectedIndex,
             () => kind.SelectedIndex == 0,
@@ -38,7 +39,7 @@ internal sealed partial class RoundaboutWindow
         {
             if (Value(index) is not { } approach) return null;
             if (approach.Lanes.Count == 0) return "진출 전용";
-            return view.SelectedIndex switch
+            return displayedMetric switch
             {
                 0 => approach.Los,
                 1 => $"{Delay(approach.Delay)} 초/대",
@@ -47,7 +48,7 @@ internal sealed partial class RoundaboutWindow
                 _ => null,
             };
         };
-        resultPlan.BadgeFill = index => view.SelectedIndex == 0 ? DesktopTheme.GradeColor(Value(index)?.Los) : null;
+        resultPlan.BadgeFill = index => displayedMetric == 0 ? DesktopTheme.GradeColor(Value(index)?.Los) : null;
         MotionClock? resultScrollMotion = null;
         var scrollFrom = 0;
         var scrollTo = 0;
@@ -129,7 +130,7 @@ internal sealed partial class RoundaboutWindow
             foreach (var (grid, _, _) in resultTables) grid.Invalidate();
         }
         refreshResultPlan = Update;
-        view.SelectedIndexChanged += (_, _) => Update();
+        view.SelectedIndexChanged += (_, _) => resultPlan.TransitionBadgeValues(() => displayedMetric = view.SelectedIndex);
         fold.Click += (_, _) => { resultFolded = !resultFolded; Update(); };
         page.SizeChanged += (_, _) => Update();
         edits.Changed += () =>

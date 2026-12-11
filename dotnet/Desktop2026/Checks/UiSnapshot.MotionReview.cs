@@ -166,6 +166,21 @@ internal static partial class UiSnapshot
                 if (reduced && scrollHost.AutoScrollPosition.Y != initialScroll)
                     throw new InvalidOperationException("모션 줄이기에서 접근로 결과로 즉시 이동하지 않았습니다.");
                 SaveFrame($"result-plan-link-{mode}-end", timer);
+
+                var metric = DesktopTheme.Descendants(roundabout).OfType<ComboBox>()
+                    .Single(combo => combo.AccessibleName == "도면 결과 표시");
+                metric.SelectedIndex = 0;
+                scrollHost.ScrollControlIntoView(resultPlan);
+                await Task.Delay(150);
+                timer.Restart();
+                metric.SelectedIndex = 1;
+                if (resultPlan.BadgeValue?.Invoke(expectedRow)?.EndsWith("초/대", StringComparison.Ordinal) != true)
+                    throw new InvalidOperationException("도면 표시 항목을 바꾸면 각 접근로의 평균제어지체를 바로 읽을 수 있어야 합니다.");
+                SaveFrame($"result-plan-metric-{mode}-start", timer);
+                await Task.Delay(33);
+                SaveFrame($"result-plan-metric-{mode}-middle", timer);
+                await Task.Delay(125);
+                SaveFrame($"result-plan-metric-{mode}-end", timer);
             }
 
             workspace.ShowAnalysis(active);
@@ -331,8 +346,9 @@ internal static partial class UiSnapshot
                 await Task.Delay(160);
                 timer.Restart();
                 tabs.SelectedIndex = 0;
+                await Task.Yield();
                 if (!people.Visible || (caption.ForeColor == originalInk) != reduced)
-                    throw new InvalidOperationException("입력 하위 탭의 내용 전환이 기대와 다릅니다.");
+                    throw new InvalidOperationException($"입력 하위 탭의 내용 전환이 기대와 다릅니다. 표시 {people.Visible}, 글자색 {caption.ForeColor}, 기본 {originalInk}, 설정 {mode}.");
                 SaveFrame($"inner-tab-content-{mode}-start", timer);
                 await Task.Delay(32);
                 SaveFrame($"inner-tab-content-{mode}-middle", timer);
