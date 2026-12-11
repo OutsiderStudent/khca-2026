@@ -80,6 +80,39 @@ internal static class SignalPhaseCheck
             var cards = Field<PhaseCardStrip>("phaseCards");
             var cycle = Field<Label>("cycle");
 
+            var lossEditor = Field<TextBox>("loss");
+            var periodEditor = Field<TextBox>("period");
+            var savedLoss = lossEditor.Text;
+            var savedPeriod = periodEditor.Text;
+            var timingMessages = new List<string>();
+            var answerBeforeTiming = AppMessage.Automatic;
+            AppMessage.Automatic = (text, _) => { timingMessages.Add(text); return DialogResult.OK; };
+            try
+            {
+                tabs.SelectedIndex = 0;
+                lossEditor.Text = "-1";
+                periodEditor.Text = "4.01";
+                Pump();
+                var hints = Descendants(tabs.SelectedTab!).OfType<Label>()
+                    .Where(label => label.Visible && label.AccessibleRole == AccessibleRole.Alert).ToArray();
+                Check(timingMessages.Count == 0 && hints.Length == 2 &&
+                    hints.Any(label => label.Text == "출발손실시간 (초)은 0 이상 10 이하여야 합니다.") &&
+                    hints.Any(label => label.Text == "분석기간 (시간)은 0.05 이상 4 이하여야 합니다."),
+                    "기본 시간 입력 중에는 범위를 벗어난 각 칸의 문구만 표시");
+                tabs.SelectedTab = phasePage;
+                Check(Call("TryRun") is false && timingMessages.Count == 1 &&
+                    timingMessages[0] == "입력 오류 2개\n출발손실시간 (초)은 0 이상 10 이하여야 합니다." &&
+                    tabs.SelectedIndex == 0 && lossEditor.ContainsFocus, "분석 실행 시 오류 수 안내와 첫 시간 입력칸 포커스");
+            }
+            finally
+            {
+                lossEditor.Text = savedLoss;
+                periodEditor.Text = savedPeriod;
+                AppMessage.Automatic = answerBeforeTiming;
+            }
+            Check(!Descendants(tabs.SelectedTab!).OfType<Label>().Any(label => label.Visible && label.AccessibleRole == AccessibleRole.Alert),
+                "시간 입력을 바로잡으면 인라인 안내를 닫음");
+
             // Lanes added and removed on the plan (new analysis starts as a four-leg intersection).
             var lanesGrid = Field<DataGridView>("lanes");
             var sketch = Field<SignalPlanSketch>("sketch");

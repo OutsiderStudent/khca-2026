@@ -8,6 +8,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     private readonly Label caption = new() { Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
     private readonly FieldFrame frame;
     private readonly Control editor;
+    private Label? validationHint;
     private string? glyph;
 
     internal ReferenceField(string label, Control editor, int index)
@@ -37,6 +38,30 @@ internal sealed class ReferenceField : TableLayoutPanel
     // The label as given ("폭 (m)") and the editor, for the generic analysis sheet (GenericAnalysisSheet).
     internal string FullLabel { get; private set; } = "";
     internal Control EditorControl => editor;
+
+    internal void SetValidationMessage(string? message)
+    {
+        frame.Invalid = message is not null;
+        frame.Invalidate();
+        if (message is null && validationHint is null) return;
+        if (validationHint is null)
+        {
+            validationHint = new Label
+            {
+                Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 2),
+                ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
+                AccessibleRole = AccessibleRole.Alert,
+            };
+            RowCount = 3;
+            RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            Controls.Add(validationHint, 0, 2);
+            void Fit() => validationHint.MaximumSize = new Size(Math.Max(1, Width - validationHint.Margin.Horizontal), 0);
+            SizeChanged += (_, _) => Fit();
+            Fit();
+        }
+        validationHint.Text = message ?? "";
+        validationHint.Visible = message is not null;
+    }
 
     internal void SetLabel(string label)
     {
@@ -143,6 +168,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         }
 
         internal Rectangle FrameBounds => Rectangle.Inflate(ClientRectangle, -DesktopTheme.Px(this, 3), -DesktopTheme.Px(this, 3));
+        internal bool Invalid { get; set; }
 
         private void FitComboClip()
         {
@@ -198,7 +224,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             }
             var border = DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, ring);
             var enterBorder = DesktopTheme.Blend(DesktopTheme.Background, border, progress);
-            if (FacilityInputError.HasInlineError(editor)) enterBorder = Color.Firebrick;
+            if (Invalid || FacilityInputError.HasInlineError(editor)) enterBorder = Color.Firebrick;
             // A disabled field is filled grey as a whole, matching its box.
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius),
                 editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill, editor.Enabled ? enterBorder : DesktopTheme.DisabledBorder);

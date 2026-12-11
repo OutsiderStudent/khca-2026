@@ -24,7 +24,7 @@ internal sealed partial class SignalWindow
 
     private void Run() => TryRun();
 
-    private bool TryRun() => Guard(() =>
+    private bool TryRun() => ConfirmBasicTiming() && Guard(() =>
     {
         if (!(fiveLegTemplate is null ? volumeMatrix.EndEdit() : fiveVolumeMatrix?.EndEdit() != false))
             throw new InvalidDataException("교통량·기타에서 선택한 칸의 값을 확인하세요.");

@@ -601,7 +601,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             throw new InvalidDataException($"'{row.DataGridView!.Columns[column].HeaderText}' 항목은 정수를 입력하세요.");
         return (int)value;
     }
-    private static double Parse(string value, string field) => double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var parsed) && double.IsFinite(parsed)
+    private static bool TrySignalNumber(string value, out double parsed) =>
+        double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out parsed) && double.IsFinite(parsed);
+
+    private static double Parse(string value, string field) => TrySignalNumber(value, out var parsed)
         ? parsed : throw new InvalidDataException($"'{field}' 항목을 숫자로 입력하세요.");
     private static string F(double n) => n.ToString("G", CultureInfo.CurrentCulture);
     private static double ResultTenths(double value) => Math.Floor(Math.Round(value * 10, 9)) / 10;

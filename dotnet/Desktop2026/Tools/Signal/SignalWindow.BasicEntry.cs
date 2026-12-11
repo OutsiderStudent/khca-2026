@@ -33,6 +33,8 @@ internal sealed partial class SignalWindow
             ("출발손실시간 (초)", loss), ("진입신호 연장시간 (초)", extension), ("분석기간 (시간)", period)];
         for (var i = 0; i < inputs.Length; i++)
             fields.Controls.Add(new ReferenceField(inputs[i].Label, inputs[i].Editor, i), i % 3, i / 3);
+        foreach (var editor in BasicTimingEditors)
+            editor.TextChanged += (_, _) => ReferenceField.Of(editor).SetValidationMessage(BasicTimingMessage(editor));
         var survey = new ReferenceField("조사시간", surveyTimes, inputs.Length);
         fields.Controls.Add(survey, 0, 3);
         fields.SetColumnSpan(survey, 2);
@@ -64,6 +66,32 @@ internal sealed partial class SignalWindow
     }
 
     private const string AnalysisTimeError = "분석시간대는 HH:mm~HH:mm 형식의 1시간 구간이어야 합니다.";
+
+    private Control[] BasicTimingEditors => [hour, loss, extension, period];
+
+    private string? BasicTimingMessage(Control editor)
+    {
+        if (editor == hour)
+            return SurveyTimeEditor.TryReadStart(editor.Text, out _) ? null : AnalysisTimeError;
+        var name = editor.AccessibleName;
+        if (!TrySignalNumber(editor.Text, out var value)) return $"{name}은 숫자여야 합니다.";
+        if (editor == period)
+            return value is >= .05 and <= 4 ? null : $"{name}은 0.05 이상 4 이하여야 합니다.";
+        return value is >= 0 and <= 10 ? null : $"{name}은 0 이상 10 이하여야 합니다.";
+    }
+
+    private bool ConfirmBasicTiming()
+    {
+        var errors = BasicTimingEditors.Select(editor => (Editor: editor, Message: BasicTimingMessage(editor)))
+            .Where(error => error.Message is not null).ToArray();
+        if (errors.Length == 0) return true;
+        foreach (var (editor, message) in errors) ReferenceField.Of(editor).SetValidationMessage(message);
+        var first = errors[0];
+        AppMessage.Show(this, $"입력 오류 {errors.Length}개\n{first.Message}", "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        tabs.SelectedIndex = 0;
+        first.Editor.Focus();
+        return false;
+    }
 
     private SignalInput ReadBasic(IReadOnlyList<SignalApproach> approaches)
     {
