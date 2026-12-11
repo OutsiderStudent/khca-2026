@@ -24,9 +24,9 @@ internal static class BicycleBasicSheet
         form.Equation("자전거 통행로를 함께 사용하는 보행자만 보행 교통량에 포함합니다.", FieldSheetStyle.Note);
 
         form.Heading("실질 유효폭(w) 산정");
-        form.Equation("식 14-1 · 통행 폭과 측방여유를 더하고 장애물의 측방 영향을 뺍니다.");
-        form.Equation($"입력 폭 합계 = {Value(input.Width)} + {Value(input.LeftClearance)} + {Value(input.RightClearance)} m");
-        form.Equation($"장애물 위치 · 왼쪽 {Offset(input.LeftObstacleDistance)} / 오른쪽 {Offset(input.RightObstacleDistance)}");
+        form.Equation("표 14-7 · 실질 유효폭 = 주행 가능 노면폭 − 왼쪽 차감폭 − 오른쪽 차감폭");
+        form.Equation($"주행 가능 노면폭 = {Value(input.Width)} + {Value(input.LeftClearance)} + {Value(input.RightClearance)} m");
+        form.Equation($"차감폭 · 왼쪽 {ObstacleDeduction(input.LeftObstacleDistance)} · 오른쪽 {ObstacleDeduction(input.RightObstacleDistance)}");
         form.Equation($"실질 유효폭 = {Metres(width)}");
         form.Fields("실질 유효폭 w", Metres(width), "도로폭 영향 보정값 Fw", new SheetCell(widthFactor, Format: "0.000"));
 
@@ -37,7 +37,7 @@ internal static class BicycleBasicSheet
         form.Table(InteractionHeader, Interactions("전체추월횟수 (회/시간)", item => item.Total, "0.0"));
         if (input.TwoWay)
         {
-            form.Heading("지연 추월 횟수(DPN) 산정");
+            form.Heading("지연 추월 횟수(DPN) 산정 (양방통행)");
             form.Table(InteractionHeader, Interactions("지연추월횟수 (회/시간)", item => item.Delayed, "0.0"));
         }
         form.Heading("일반 추월 횟수(GPN) 산정");
@@ -51,7 +51,7 @@ internal static class BicycleBasicSheet
             .Concat(Interactions("일반추월영향 (초/시간)", item => item.OrdinaryLoss, "0.0")));
         if (input.TwoWay)
         {
-            form.Heading("지연 추월의 영향 산정", startsPdfPage: true);
+            form.Heading("지연 추월의 영향 산정 (양방통행)", startsPdfPage: true);
             form.Equation("지연 손실에는 감속, 대향 교통 대기 및 가속 시간을 적용합니다.", FieldSheetStyle.Note);
             form.Table(InteractionHeader, Interactions("1회 평균 손실시간 (초)", item => item.DelayedSeconds, "0.00", total: false)
                 .Concat(Interactions("지연추월영향 (초/시간)", item => item.DelayedLoss, "0.0")));
@@ -86,14 +86,14 @@ internal static class BicycleBasicSheet
                 var items = input.Forward.Select((flow, mode) => targets.TryGetValue(mode, out var interaction)
                     ? new SheetCell(value(interaction), Format: format)
                     : flow.Volume.GetValueOrDefault() > 0 ? new SheetCell(0d, Format: format) : new SheetCell("-"));
-                SheetCell[] data = [Mode(actor.Mode), .. items,
+                SheetCell[] data = [ActorLabel(actor.Mode), .. items,
                     total ? new SheetCell(actor.Interactions.Sum(value), Format: format) : new SheetCell((object?)null)];
                 return (IReadOnlyList<SheetCell>)(index == 0 ? [new SheetCell(title, RowSpan: forward.Length), .. data] : data);
             });
     }
 
     private static IReadOnlyList<SheetCell> InteractionHeader =>
-        ["항목", "추월주체", "일반자전거", "전동 PMD", "보행자", "합계"];
+        ["항목", "추월주체", "i=1(일반)", "i=2(전동)", "i=3(보행)", "합계"];
     private static IReadOnlyList<SheetCell> SpeedHeader =>
         [new SheetCell("", ColumnSpan: 2), "", "통행속도 (km/h)", "자유속도 (km/h)", "서비스척도"];
 
@@ -110,13 +110,15 @@ internal static class BicycleBasicSheet
         actors.Select((actor, index) =>
         {
             SheetCell[] values = actor.Demand > 0
-                ? [Mode(actor.Mode), new SheetCell(actor.Speed, Format: "0.0").AsResult(ResultMeasure.HigherExclusive),
+                ? [ActorLabel(actor.Mode), new SheetCell(actor.Speed, Format: "0.0").AsResult(ResultMeasure.HigherExclusive),
                     new(actor.FreeSpeed, Format: "0.0"), new SheetCell(actor.Speed / actor.FreeSpeed, Format: "0.00").AsResult(ResultMeasure.HigherExclusive)]
-                : [Mode(actor.Mode), "-", "-", "-"];
+                : [ActorLabel(actor.Mode), "-", "-", "-"];
             return (IReadOnlyList<SheetCell>)(index == 0 ? [new SheetCell(name, ColumnSpan: 2, RowSpan: span), .. values] : values);
         });
 
     private static string Metres(double value) => $"{Value(value)} m";
     private static string Offset(double? value) => value is { } distance ? Metres(distance) : "장애물 없음";
-    private static string Mode(int mode) => mode == 0 ? "일반자전거" : "전동 PMD";
+    private static string ObstacleDeduction(double? value) =>
+        value is { } distance ? $"max(0.25 − {Value(distance)}, 0) m" : "0 m";
+    private static string ActorLabel(int mode) => mode == 0 ? "l=1(일반)" : "l=2(전동)";
 }
