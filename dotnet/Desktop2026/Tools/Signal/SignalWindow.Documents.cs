@@ -83,6 +83,8 @@ internal sealed partial class SignalWindow
 
     private void ApplyInput(SignalInput input, string? file, TabPage selectedPage)
     {
+        phaseCards?.ClearTimingHighlight();
+        fiveCards?.ClearTimingHighlight();
         loading = true;
         loadingFile = true;
         crossingBaseline = null;

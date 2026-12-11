@@ -141,6 +141,49 @@ internal static partial class UiSnapshot
                 SaveFrame($"major-axis-{mode}-end", timer);
             }
 
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(SignalWindow)).Open();
+            var signal = workspace.ActiveAnalysis as SignalWindow
+                ?? throw new InvalidOperationException("신호교차로를 열 수 없습니다.");
+            var signalTabs = Member<TabControl>(signal, "tabs");
+            var signalPhases = Member<TabPage>(signal, "phasePage");
+            var signalResult = Member<TabPage>(signal, "resultPage");
+            var phaseCards = Member<PhaseCardStrip>(signal, "phaseCards");
+            var loadSignal = typeof(SignalWindow).GetMethod("LoadInput", planFlags)!;
+            var commitTiming = typeof(SignalWindow).GetMethod("CommitOptimizedTiming", planFlags)!;
+            var opacity = typeof(PhaseCardStrip).GetProperty("TimingHighlightOpacity", planFlags)!;
+            var originalTiming = SignalExamples.ManualIntersection();
+            var changedTiming = originalTiming with
+            {
+                Stages = [originalTiming.Stages[0] with { Green = originalTiming.Stages[0].Green + 2 }, .. originalTiming.Stages.Skip(1)],
+            };
+            var changedResult = SignalAnalysis.Calculate(changedTiming);
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                loadSignal.Invoke(signal, [originalTiming, null]);
+                signalTabs.SelectedTab = signalPhases;
+                workspace.Activate();
+                commitTiming.Invoke(signal, [originalTiming, changedTiming, changedResult]);
+                if (signalTabs.SelectedTab != signalResult ||
+                    !Member<int[]>(phaseCards, "optimizedGreens").SequenceEqual([0]) ||
+                    !Member<bool>(phaseCards, "optimizedCycle") || !Member<bool>(phaseCards, "timingHighlightPending"))
+                    throw new InvalidOperationException("적용한 녹색시간과 주기만 강조 대상으로 두고 결과 탭을 여는 동작이 필요합니다.");
+                signalTabs.SelectedTab = signalPhases;
+                var clock = Stopwatch.StartNew();
+                var mode = reduced ? "reduced" : "default";
+                SaveFrame($"signal-timing-applied-{mode}-start", clock);
+                await Task.Delay(520);
+                var middle = (double)opacity.GetValue(phaseCards)!;
+                if (reduced ? middle != 1 : middle is <= 0 or >= .9)
+                    throw new InvalidOperationException("적용한 현시값의 모션 줄이기 또는 점진적 강조 표시를 확인할 수 없습니다.");
+                SaveFrame($"signal-timing-applied-{mode}-middle", clock);
+                await Task.Delay(1150);
+                if ((double)opacity.GetValue(phaseCards)! != 0 || Member<int[]>(phaseCards, "optimizedGreens").Length != 0)
+                    throw new InvalidOperationException("적용한 현시값의 강조 표시가 종료되지 않았습니다.");
+                SaveFrame($"signal-timing-applied-{mode}-end", clock);
+            }
+            log.AppendLine("통과 · 최적화 적용 뒤 결과 탭을 유지하고 바뀐 녹색과 주기만 현시 탭에서 강조");
+
             workspace.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
             var roundabout = workspace.ActiveAnalysis as RoundaboutWindow
                 ?? throw new InvalidOperationException("회전교차로를 열 수 없습니다.");

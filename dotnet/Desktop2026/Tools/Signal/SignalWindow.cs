@@ -462,6 +462,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private void Changed()
     {
         if (loading) return;
+        phaseCards?.ClearTimingHighlight();
+        fiveCards?.ClearTimingHighlight();
         permissiveNoticeDirection = null;
         permissiveNotice.Hide();
         loading = true;

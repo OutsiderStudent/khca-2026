@@ -32,8 +32,21 @@ internal sealed partial class SignalWindow
         using var dialog = BuildTimingComparison(input, SignalAnalysis.Optimize(input), selectedPhase);
         DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Tag is not SignalTimingResult timing) return;
-        ApplySignalTiming(timing.Input, timing.Candidate);
+        CommitOptimizedTiming(input, timing.Input, timing.Candidate);
     });
+
+    private void CommitOptimizedTiming(SignalInput original, SignalInput applied, SignalResult result)
+    {
+        ApplySignalTiming(applied, result);
+        var changedGreens = original.Stages.Zip(applied.Stages)
+            .Select((stages, index) => F(stages.First.Green) == F(stages.Second.Green) ? -1 : index)
+            .Where(index => index >= 0).ToArray();
+        var cycleChanged = original.Cycle.ToString("0.#") != applied.Cycle.ToString("0.#");
+        var cards = applied.FiveLegGeometry is null ? phaseCards : fiveCards;
+        cards?.MarkOptimizedTiming(changedGreens, cycleChanged);
+        if (cycleChanged || changedGreens.Length > 0)
+            SetStatus("신호 현시 적용 완료 · 현시 탭에서 변경 시간을 확인할 수 있습니다.");
+    }
 
     private void ApplySignalTiming(SignalInput input, SignalResult result)
     {
