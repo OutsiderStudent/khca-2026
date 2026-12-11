@@ -184,6 +184,24 @@ internal static class SignalPlanMeasure
         var direction = delta / length;
         var normal = new Vector2(-direction.Y, direction.X);
         var radius = shoulder.PenWidth / 2 + 1.5f;
+        var first = length * .25f;
+        var sampleCount = (int)(length * .5f);
+        var start = new Vector2(shoulder.Start.X, shoulder.Start.Y);
+        var visible = new bool[sampleCount];
+        for (var i = 0; i < visible.Length; i++)
+        {
+            var point = start + direction * (first + i + .5f);
+            var offset = normal * (radius + 1);
+            var a = Sample(point + offset);
+            var b = Sample(point - offset);
+            // A hull edge at a diagonal road mouth can be covered by the approach pavement.
+            // Identify exposed shoulders by sampling both sides beyond the stroke.
+            visible[i] = a == outside.ToArgb() && b == shoulder.Pavement.ToArgb() ||
+                b == outside.ToArgb() && a == shoulder.Pavement.ToArgb();
+        }
+        var measuredLength = visible.Count(exposed => exposed);
+        if (measuredLength < 6) return null;
+
         var left = Math.Max(0, (int)Math.Floor(Math.Min(shoulder.Start.X, shoulder.End.X) - radius));
         var right = Math.Min(bitmap.Width, (int)Math.Ceiling(Math.Max(shoulder.Start.X, shoulder.End.X) + radius));
         var top = Math.Max(0, (int)Math.Floor(Math.Min(shoulder.Start.Y, shoulder.End.Y) - radius));
@@ -198,15 +216,17 @@ internal static class SignalPlanMeasure
         for (var y = top; y < bottom; y++)
             for (var x = left; x < right; x++)
             {
-                var offset = new Vector2(x + .5f - shoulder.Start.X, y + .5f - shoulder.Start.Y);
-                var along = Vector2.Dot(offset, direction);
-                if (along < length * .25f || along >= length * .75f ||
+                var offset = new Vector2(x + .5f, y + .5f) - start;
+                var along = Vector2.Dot(offset, direction) - first;
+                if (along < 0 || along >= visible.Length || !visible[(int)along] ||
                     Math.Abs(Vector2.Dot(offset, normal)) > radius) continue;
                 var color = Rgb(bitmap.GetPixel(x, y)) - field;
                 area += Math.Clamp(Vector3.Dot(color, paintOnly) / weight, 0, 1);
             }
-        return area / (length * .5);
+        return area / measuredLength;
 
+        int? Sample(Vector2 point) => point.X >= 0 && point.X < bitmap.Width && point.Y >= 0 && point.Y < bitmap.Height
+            ? bitmap.GetPixel((int)point.X, (int)point.Y).ToArgb() : null;
         static Vector3 Rgb(Color color) => new(color.R, color.G, color.B);
     }
 
