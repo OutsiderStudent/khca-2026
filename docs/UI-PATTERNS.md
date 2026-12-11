@@ -255,6 +255,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
   - 삭제: 폭 축소 + 페이드 아웃, 나머지 카드가 자리 슬라이드 (보통)
   - 끌기: 그림자 + 1.02배 확대, 나머지 카드는 자리 슬라이드, 놓으면 스냅 (짧게)
 - 주기 값 변경 (`Shared/PulseValueLabel.cs`): 스케일 팝 (짧게)
+- 재분석: 교차로 요약과 접근로별 결과를 다시 그릴 때 직전 결과에서 달라진 칸만 1.5초 동안 강조합니다. 모션 줄이기에서는 같은 시간을 고정 색으로 표시합니다. `Tools/Signal/SignalWindow.Results.cs`, `Shared/PresentationGrid.cs`.
 - 이동 설정 격자 칸: 변경 칸의 배경과 이동 화살표 색을 전환합니다. 일반 현시의 새 체크는 짧게 확대합니다. 모션 줄이기에서는 즉시 표시합니다. `Tools/Signal/SignalWindow.Phases.cs`, `SignalWindow.FiveLegProtected.cs`.
 - 현시 선택 시
   - 이전과 새 현시의 안내 화살표 크로스페이드 (보통). 모션 줄이기에서는 즉시 전환합니다. `Tools/Signal/SignalPlanSketch.cs`

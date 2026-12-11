@@ -19,6 +19,7 @@ internal sealed partial class SignalWindow
 
     private void LoadInput(SignalInput input, string? file)
     {
+        resultTableValues.Clear();
         bulkPhfUndo = null;
         permissiveNoticeDirection = null;
         permissiveNotice.Hide();

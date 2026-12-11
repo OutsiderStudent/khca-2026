@@ -361,6 +361,53 @@ internal static partial class UiSnapshot
             }
             log.AppendLine("통과 · 신호 4→5→6→5→4지를 즉시 적용하고 접근로 추가·삭제의 기본·모션 줄이기 캡처");
 
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                loadSignal.Invoke(optimizedSignal, [SignalExamples.ManualIntersection(), null]);
+                var analyze = workspace.SnapshotCommand("분석 실행") ??
+                    throw new InvalidOperationException("신호교차로 분석 명령이 없습니다.");
+                analyze.PerformClick();
+                var layout = Member<TableLayoutPanel>(optimizedSignal, "resultLayout");
+                var original = ResultTable("교차로 요약")[0, 0].Value?.ToString();
+                var originalApproaches = ResultTable("접근로별 결과").Rows.Cast<DataGridViewRow>()
+                    .Select(row => row.Cells[1].Value?.ToString()).ToArray();
+                optimizedTabs.SelectedTab = Member<TabPage>(optimizedSignal, "trafficPage");
+                var laneVolume = Member<TrafficVolumeGrid>(optimizedSignal, "volumeMatrix")[2, 0];
+                if (laneVolume.ReadOnly || !TryVolume(laneVolume.Value?.ToString(), out var volume))
+                    throw new InvalidOperationException("신호 접근로 직진 교통량을 읽지 못했습니다.");
+                laneVolume.Value = (volume + 123).ToString(CultureInfo.InvariantCulture);
+                var timer = Stopwatch.StartNew();
+                analyze.PerformClick();
+                var summary = ResultTable("교차로 요약");
+                var approaches = ResultTable("접근로별 결과");
+                var labels = Member<Dictionary<(int Row, int Column), string>>(summary, "changed");
+                var changes = Member<Dictionary<(int Row, int Column), string>>(approaches, "changed");
+                var updated = approaches.Rows.Cast<DataGridViewRow>()
+                    .Select(row => row.Cells[1].Value?.ToString()).ToArray();
+                var changedVolumes = originalApproaches.Zip(updated).Count(pair => pair.First != pair.Second);
+                if (summary[0, 0].Value?.ToString() == original || !labels.TryGetValue((0, 0), out var previousTotalDisplay) ||
+                    previousTotalDisplay != original || changedVolumes != 1 || changes.Keys.Count(cell => cell.Column == 1) != changedVolumes)
+                    throw new InvalidOperationException("신호 결과를 다시 그린 뒤 변경된 교통량 강조가 올바르지 않습니다.");
+                var mode = reduced ? "reduced" : "default";
+                SaveFrame($"signal-result-changes-{mode}-start", timer, repaint: summary);
+                await Task.Delay(450);
+                SaveFrame($"signal-result-changes-{mode}-middle", timer, repaint: summary);
+                var wait = Stopwatch.StartNew();
+                while ((labels.Count > 0 || changes.Count > 0) && wait.ElapsedMilliseconds < 1_500)
+                    await Task.Delay(25);
+                if (labels.Count != 0 || changes.Count != 0)
+                    throw new InvalidOperationException("신호 결과의 변경 강조가 시간이 지나도 남았습니다.");
+                SaveFrame($"signal-result-changes-{mode}-end", timer, repaint: summary);
+
+                PresentationGrid ResultTable(string title) => layout.Controls.OfType<GroupBox>().Single(card => card.Text == title)
+                    .Controls.OfType<PresentationGrid>().Single();
+                static bool TryVolume(string? input, out int value) =>
+                    int.TryParse(input, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value);
+            }
+            loadSignal.Invoke(optimizedSignal, [SignalExamples.ManualIntersection(), null]);
+            log.AppendLine("통과 · 신호 재분석 후 다시 구성한 요약·접근로 결과의 변경 교통량 강조");
+
             workspace.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
             var roundabout = workspace.ActiveAnalysis as RoundaboutWindow
                 ?? throw new InvalidOperationException("회전교차로를 열 수 없습니다.");
