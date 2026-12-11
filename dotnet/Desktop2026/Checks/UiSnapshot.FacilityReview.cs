@@ -385,9 +385,15 @@ internal static partial class UiSnapshot
         var total = computed.Sum(route => route.Demand);
         var delay = computed.Sum(route => route.Demand * route.Delay!.Value) / total;
         var screen = Member<DataGridView>(active, "routes");
-        var table = sheet.Blocks.OfType<SheetTable>().Single(block => block.Rows[0][0].Text == "이동류");
+        var table = sheet.Blocks.OfType<SheetTable>().SingleOrDefault(block =>
+            block.Rows[0][0].Text == "기종점 이동류") ??
+            throw new FacilityReviewFailure("분석지에서 기종점 이동류 표를 찾지 못했습니다.");
+        static bool ShowsNoDemand(IReadOnlyList<SheetCell> row, string code) =>
+            row.Count == 4 && row[0].Text.StartsWith(code + " · ", StringComparison.Ordinal) &&
+            row.Skip(1).All(cell => cell.Text == "—");
         if (zero.Count == 0 || total != example.Demand || Math.Abs(example.Delay - delay) > 1e-8 ||
-            !zero.All(code => table.Rows.Any(row => row[0].Text == code && row.Skip(1).All(cell => cell.Text == "—")) &&
+            !zero.All(code => table.Rows.Any(row => ShowsNoDemand(row, code)) &&
+                sheet.Worksheet?.Rows.Any(row => ShowsNoDemand(row, code)) == true &&
                 screen.Rows.Cast<DataGridViewRow>().Any(row => Equals(row.Cells[0].Value, code) &&
                     row.Cells.Cast<DataGridViewCell>().Skip(1).Take(3).All(cell => Equals(cell.Value, "—")))))
             throw new FacilityReviewFailure("무수요 기종점 행의 화면·분석지 또는 원래 가중 지체가 다릅니다.");
