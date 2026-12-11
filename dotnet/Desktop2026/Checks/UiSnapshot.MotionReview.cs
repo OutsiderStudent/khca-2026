@@ -271,6 +271,21 @@ internal static partial class UiSnapshot
                     workspace.ShowAnalysis(active);
                 }
             }
+
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                workspace.ShowAnalysis(active);
+                await Task.Delay(250);
+                var previousRow = workspace.SnapshotNavigationSelectionBounds;
+                workspace.ShowAnalysis(optimizedSignal);
+                var firstFrame = workspace.SnapshotNavigationSelectionBounds;
+                await Task.Delay(250);
+                var lastFrame = workspace.SnapshotNavigationSelectionBounds;
+                if (previousRow.IsEmpty || lastFrame.IsEmpty || previousRow == lastFrame ||
+                    (reduced ? firstFrame != lastFrame : firstFrame == lastFrame))
+                    throw new InvalidOperationException($"도구 선택 배경 위치가 기대와 다릅니다. {(reduced ? "모션 줄이기" : "일반")} {firstFrame} → {lastFrame}");
+            }
         }
         finally
         {

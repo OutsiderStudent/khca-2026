@@ -14,10 +14,10 @@ internal sealed class SlidingTabPill
         owner.Disposed += (_, _) => clock.Dispose();
     }
 
-    internal void MoveTo(Rectangle target, bool animate)
+    internal void MoveTo(Rectangle target, bool animate, Rectangle? start = null)
     {
-        if (to == target) return;
-        var previous = Bounds;
+        if (to == target && start is null) return;
+        var previous = start ?? Bounds;
         to = target;
         from = animate && !previous.IsEmpty && !target.IsEmpty ? previous : target;
         if (from != to) clock.Start(duration);
