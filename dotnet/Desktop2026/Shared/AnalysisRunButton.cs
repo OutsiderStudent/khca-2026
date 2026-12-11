@@ -10,6 +10,23 @@ internal sealed class AnalysisRunButton : ToolStripButton
         Click += async (_, _) => await runInteractive(this);
     }
 
+    internal static AnalysisRunButton For<TInput, TResult>(Form owner, Func<int> revision, Func<Action, bool> guard,
+        Func<TInput> capture, Func<TInput, TResult> calculate, Action<TResult> publish) where TInput : class
+    {
+        Task Run(AnalysisRunButton command)
+        {
+            TInput? input = null;
+            if (!command.Enabled || !guard(() => input = capture()) || input is null) return Task.CompletedTask;
+            var capturedRevision = revision();
+            return command.Calculate(() => calculate(input), () => !owner.IsDisposed && revision() == capturedRevision, publish, guard);
+        }
+
+        return new(() => guard(() => publish(calculate(capture()))), Run)
+        {
+            Padding = new Padding(7, 3, 7, 3), Margin = new Padding(2), ToolTipText = "F5",
+        };
+    }
+
     // Exports and check code may need the finished result before proceeding.
     internal static void RunImmediately(ToolStripItem command)
     {

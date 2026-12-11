@@ -44,6 +44,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private readonly HighwayPlan plan, designPlan;
     private HighwayResult? result;
+    private int analysisGeneration;
     private string? path;
     private FacilityResultView resultView = null!;
 
@@ -58,9 +59,11 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new Size(870, 650);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
+        var calculate = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
+            ReadAnalysisInput, HighwayAnalysis.Calculate, ShowResult);
         KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; }
+            if (e.KeyCode == Keys.F5) { calculate.PerformClick(); e.SuppressKeyPress = true; }
         };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
@@ -74,8 +77,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
 
-        var calculate = Button("분석 실행", Run);
-        calculate.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 6))
         {
@@ -84,7 +85,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             {
                 if (!ConfirmLeave()) return;
                 LoadInput(example, null);
-                Run();
+                AnalysisRunButton.RunImmediately(calculate);
             });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
@@ -294,6 +295,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null)
         {
             detail.Rows.Clear();
@@ -306,12 +308,16 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         export.Enabled = false;
     }
 
-    private void Run() => Guard(() =>
+    private HighwayInput ReadAnalysisInput()
     {
         if (phf.Value <= 0)
             throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
-        var input = ReadInput();
-        var calculated = HighwayAnalysis.Calculate(input);
+        return ReadInput();
+    }
+
+    private void ShowResult(HighwayResult calculated)
+    {
+        analysisGeneration++;
         result = calculated;
         var summary = Summary(calculated).Select(metric =>
             (metric.Unit.Length == 0 ? metric.Label : $"{metric.Label} ({metric.Unit})", metric.Value)).ToArray();
@@ -334,7 +340,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var basis = ModeLabels[(int)Mode];
         UpdateTitle(calculated.CapacityExceeded || calculated.Planning?.Future.CapacityExceeded == true
             ? $"{basis} 완료 · 용량을 초과한 시점의 밀도는 등급 경계인 28.0 초과로 표시합니다." : $"{basis} 완료");
-    });
+    }
 
     private static void FitTable(DataGridView grid)
     {

@@ -328,7 +328,7 @@ internal static partial class UiSnapshot
                     if (edit is { } invalid)
                     {
                         Photo("error-field", $"오류 조건 · {invalid.Label}");
-                        if (!Modal<AppMessage.MessageDialog>(run.PerformClick,
+                        if (!Modal<AppMessage.MessageDialog>(() => AnalysisRunButton.RunImmediately(run),
                             dialog => Photo("error-dialog", $"입력 오류 안내 · {invalid.Label}", dialog), DialogResult.OK))
                             Note($"미실행 · 입력 오류 대화상자가 나타나지 않음 ({invalid.Label})");
                         await Task.Delay(350);
@@ -354,7 +354,7 @@ internal static partial class UiSnapshot
                             log.AppendLine($"{key}/{mode}/{variant} · 소구간 삭제 시나리오 복구 미실행");
                         else
                         {
-                            var warnedAgain = Modal<AppMessage.MessageDialog>(run.PerformClick, _ => { }, DialogResult.OK);
+                            var warnedAgain = Modal<AppMessage.MessageDialog>(() => AnalysisRunButton.RunImmediately(run), _ => { }, DialogResult.OK);
                             await Task.Delay(200);
                             if (warnedAgain || tabs.SelectedTab is not { } recovered || !recovered.Text.Contains("결과"))
                                 throw new FacilityReviewFailure($"{key}/{mode}/{variant} · 입력 수정 후 재분석 실패");

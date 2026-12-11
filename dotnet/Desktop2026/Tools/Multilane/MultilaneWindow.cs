@@ -38,6 +38,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private GroupBox planning = null!;
     private GroupBox khcsExchange = null!;
     private MultilaneResult? result;
+    private int analysisGeneration;
     private FacilityResultView resultView = null!;
     private FacilityReport? report;
 
@@ -54,7 +55,9 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         MinimumSize = new Size(885, 645);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
+            ReadAnalysisInput, MultilaneAnalysis.Calculate, ShowResult);
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
         DragEnter += (_, e) =>
@@ -66,13 +69,11 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
-        var run = Command("분석 실행", () => Run());
-        run.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 4))
         {
             var sample = MultilaneExamples.Load(n);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); AnalysisRunButton.RunImmediately(run); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -294,12 +295,16 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         sketch.Invalidate();
     }
 
-    private void Run() => Guard(() =>
+    private MultilaneInput ReadAnalysisInput()
     {
         if (phf.Value <= 0)
             throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
-        var input = ReadInput();
-        var evaluated = MultilaneAnalysis.Calculate(input);
+        return ReadInput();
+    }
+
+    private void ShowResult(MultilaneResult evaluated)
+    {
+        analysisGeneration++;
         result = evaluated;
         var summary = Summary(evaluated).ToArray();
         report = GeneralRoadReports.Multilane(evaluated);
@@ -313,7 +318,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         tabs.SelectedTab = outputPage;
         export.Enabled = true;
         SetStatus(evaluated.Warnings.Count == 0 ? "분석 완료" : "분석 완료 · 검토 사항을 확인하세요.");
-    });
+    }
 
     private static IEnumerable<(string Label, string Value)> Summary(MultilaneResult value)
     {
@@ -378,6 +383,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null) { result = null; output.Rows.Clear(); AnalysisPresentation.Clear(this); }
         resultView.Clear();
         report = null;

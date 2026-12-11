@@ -45,6 +45,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly Button openProcedure = new() { AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
     private readonly ConnectorSketch sketch;
     private ConnectorResult? result;
+    private int analysisGeneration;
 
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
         FacilityAnalysisSheets.Connector(result ?? throw new InvalidDataException("연결로 접속부 분석을 먼저 실행하세요."));
@@ -59,7 +60,10 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         MinimumSize = new Size(870, 650);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
+            ReadAnalysisInput, input => (Input: input, Result: ConnectorAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
         DragEnter += (_, e) =>
@@ -72,13 +76,11 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
 
-        var run = Button("분석 실행", Run);
-        run.ToolTipText = "F5";
         var samples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 5))
         {
             var sample = ConnectorExamples.Load(n);
-            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); AnalysisRunButton.RunImmediately(run); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -389,6 +391,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null)
         {
             ClearCards();
@@ -405,12 +408,16 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         resultView.Clear();
     }
 
-    private void Run() => Guard(() =>
+    private ConnectorInput ReadAnalysisInput()
     {
         if (phf.Value <= 0)
             throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
-        var input = ReadInput();
-        var calculated = ConnectorAnalysis.Calculate(input);
+        return ReadInput();
+    }
+
+    private void ShowResult(ConnectorInput input, ConnectorResult calculated)
+    {
+        analysisGeneration++;
         result = calculated;
         var figures = Summary(calculated)
             .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
@@ -439,7 +446,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         if (input.HasAdjacentRamp && !calculated.Input.HasAdjacentRamp)
             message += " · 연결로 간격이 500m를 초과해 독립 모형을 적용했습니다.";
         SetStatus(message);
-    });
+    }
 
     private static string ProcedureLabel(ConnectorProcedure procedure) => procedure switch
     {
