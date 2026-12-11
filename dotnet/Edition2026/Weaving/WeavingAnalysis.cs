@@ -97,7 +97,11 @@ public sealed record WeavingTrial(double Length, double? Density, string Los, do
 {
     public double? WeavingStrength { get; init; }
     public double? NonweavingStrength { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public (WeavingStrengthFactors Weaving, WeavingStrengthFactors Nonweaving)? StrengthFactors { get; init; }
 }
+
+public readonly record struct WeavingStrengthFactors(double Alpha, double Beta1, double Beta2, double Beta3);
 
 public readonly record struct WeavingDesignRange(decimal Minimum, decimal Maximum, decimal Step)
 {
@@ -288,6 +292,9 @@ public static class WeavingAnalysis
         if (!input.IsDesign && input.Length is < 150 or > 750) warnings.Add("엇갈림 길이가 150~750m 범위 밖입니다.");
 
         var coefficients = Strength[input.TypeIndex * 2 + (input.DesignSpeed == 80 ? 0 : 1)];
+        WeavingStrengthFactors ReportFactors(int offset) => new(coefficients[offset],
+            coefficients[offset + 1], coefficients[offset + 2], coefficients[offset + 3]);
+        var strengthFactors = (ReportFactors(0), ReportFactors(4));
         var widthFactor = HighwayAnalysis.WidthFactor(new HighwayInput
         {
             LaneWidth = input.LaneWidth, ShoulderClearance = input.Shoulder,
@@ -320,6 +327,7 @@ public static class WeavingAnalysis
             {
                 WeavingStrength = w,
                 NonweavingStrength = nw,
+                StrengthFactors = useMainObservation ? null : strengthFactors,
             };
         }
 
