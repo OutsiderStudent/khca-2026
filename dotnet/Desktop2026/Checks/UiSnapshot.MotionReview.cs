@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
@@ -259,6 +260,53 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException($"도움말의 {mode} 목록 투명도가 기대와 다릅니다. {opacity:F2}");
                 help.HideDropDown();
             }
+
+            var movementDirectory = Directory.CreateTempSubdirectory("khca-movement-motion-");
+            foreach (var legs in new[] { 4, 6 })
+            {
+                var fixture = Path.Combine(movementDirectory.FullName, $"합성 {legs}지.khca26");
+                var input = legs == 4 ? SignalExamples.ManualIntersection() : SignalFiveLegGeometry.NewSingleApproachPlan(6);
+                SignalFiles.Write(fixture, input);
+                workspace.ShowAnalysis(signal);
+                workspace.NewDocument();
+                var movement = workspace.ActiveAnalysis as SignalWindow
+                    ?? throw new InvalidOperationException("이동 모션을 확인할 새 신호 문서가 열리지 않았습니다.");
+                movement.Open(fixture);
+                var phasePage = Member<TabPage>(movement, "phasePage");
+                Member<TabControl>(movement, "tabs").SelectedTab = phasePage;
+                await Task.Delay(240);
+
+                foreach (var reduced in new[] { false, true })
+                {
+                    AppSettings.ReduceMotion = reduced;
+                    var mode = reduced ? "reduced" : "default";
+                    var selected = DesktopTheme.Descendants(phasePage).First(control => control.Visible && control.Enabled &&
+                        (legs == 4 && control.GetType().Name == "MovementTile" && control.AccessibleName?.EndsWith(" 직진") == true ||
+                         legs == 6 && control.GetType().Name == "FiveMovementTile" && control is CheckBox { AutoCheck: true }));
+                    var name = selected.AccessibleName;
+                    var selectedKind = selected.GetType().Name;
+                    string ReadState(Control control) => control is CheckBox box ? box.Checked.ToString() : control.AccessibleDescription ?? "";
+                    Control FindTile() => DesktopTheme.Descendants(phasePage).First(control => control.Visible &&
+                        control.GetType().Name == selectedKind && control.AccessibleName == name);
+                    if (!selected.Focus()) throw new InvalidOperationException($"{legs}지 이동 칸에 포커스를 줄 수 없습니다.");
+                    var previous = ReadState(selected);
+                    var timer = Stopwatch.StartNew();
+                    SendKeys.SendWait(" ");
+                    if (ReadState(FindTile()) == previous)
+                        throw new InvalidOperationException($"{legs}지 이동 칸의 허용·정지 상태가 바뀌지 않았습니다.");
+                    SaveFrame($"movement-{legs}-{mode}-start", timer);
+                    await Task.Delay(30);
+                    SaveFrame($"movement-{legs}-{mode}-middle", timer);
+                    await Task.Delay(150);
+                    SaveFrame($"movement-{legs}-{mode}-end", timer);
+                    FindTile().Focus();
+                    SendKeys.SendWait(" ");
+                    if (ReadState(FindTile()) != previous)
+                        throw new InvalidOperationException($"{legs}지 이동 칸의 변경을 원래 상태로 되돌리지 못했습니다.");
+                    await Task.Delay(180);
+                }
+            }
+            workspace.ShowAnalysis(active);
 
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");

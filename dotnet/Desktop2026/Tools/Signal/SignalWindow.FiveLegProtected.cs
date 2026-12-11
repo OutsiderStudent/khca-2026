@@ -327,6 +327,9 @@ internal sealed partial class SignalWindow
     {
         private int from, to;
         private bool prohibited;
+        private bool hasRoute;
+        private MotionClock? transition;
+        private (Color Fill, Color Ink) previous, last;
         internal SignalTurn Turn { get; private set; }
         internal SignalThroughRoutes Branch { get; private set; }
         internal bool Conditional { get; private set; }
@@ -354,7 +357,44 @@ internal sealed partial class SignalWindow
             Text = label;
             AccessibleName = accessibleName;
             Checked = selected;
+            UpdatePalette();
+        }
+
+        protected override void OnCheckedChanged(EventArgs e)
+        {
+            UpdatePalette();
+            base.OnCheckedChanged(e);
+        }
+
+        private (Color Fill, Color Ink) RoutePalette()
+        {
+            var available = Turn != SignalTurn.None || Branch != SignalThroughRoutes.None;
+            var fill = !available ? DesktopTheme.Background : !Checked ? DesktopTheme.Surface :
+                Conditional ? Color.FromArgb(0xFF, 0xF1, 0xD6) : ProtectedInk;
+            var ink = Conditional ? Color.FromArgb(0x9A, 0x5B, 0x00) : Checked ? Color.White : DesktopTheme.Text;
+            if (prohibited && !Checked) (fill, ink) = (RightProhibitionFill, RightProhibitionInk);
+            return DesktopTheme.CustomColors ? (fill, ink)
+                : Checked ? (SystemColors.Highlight, SystemColors.HighlightText) : (SystemColors.Window, SystemColors.WindowText);
+        }
+
+        private void UpdatePalette()
+        {
+            var palette = RoutePalette();
+            if (hasRoute && Visible && IsHandleCreated && last != palette && MotionClock.Allowed)
+            {
+                previous = last;
+                transition ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+                transition.Start(MotionClock.Short);
+            }
+            hasRoute = true;
+            last = palette;
             Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) transition?.Dispose();
+            base.Dispose(disposing);
         }
 
         protected override bool IsInputKey(Keys keyData) => keyData == Keys.Enter || base.IsInputKey(keyData);
@@ -376,12 +416,13 @@ internal sealed partial class SignalWindow
             graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             graphics.Clear(Parent?.BackColor ?? DesktopTheme.Background);
             var available = Turn != SignalTurn.None || Branch != SignalThroughRoutes.None;
-            var fill = !available ? DesktopTheme.Background : !Checked ? DesktopTheme.Surface :
-                Conditional ? Color.FromArgb(0xFF, 0xF1, 0xD6) : ProtectedInk;
-            var ink = Conditional ? Color.FromArgb(0x9A, 0x5B, 0x00) : Checked ? Color.White : DesktopTheme.Text;
-            if (prohibited && !Checked) (fill, ink) = (RightProhibitionFill, RightProhibitionInk);
-            if (!DesktopTheme.CustomColors)
-                (fill, ink) = Checked ? (SystemColors.Highlight, SystemColors.HighlightText) : (SystemColors.Window, SystemColors.WindowText);
+            var (fill, ink) = RoutePalette();
+            var progress = transition?.At(MotionClock.Short, 0, MotionClock.Out) ?? 1;
+            if (progress < 1 && DesktopTheme.CustomColors)
+            {
+                fill = DesktopTheme.Blend(previous.Fill, fill, progress);
+                ink = DesktopTheme.Blend(previous.Ink, ink, progress);
+            }
             RoundedChrome.Draw(graphics, new Rectangle(0, 0, Width - 1, Height - 1), DeviceDpi, fill,
                 Focused ? DesktopTheme.Accent : DesktopTheme.Border);
             if (!available) return;
