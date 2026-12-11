@@ -228,7 +228,14 @@ internal static class NativeChrome
         if (combo.DrawMode != DrawMode.Normal) return;
         combo.DrawMode = DrawMode.OwnerDrawFixed;
         ComboStyleProbe?.Invoke(combo, "목록 그리기 모드 지정 후");
-        void FitRowHeight() => combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, 26), combo.Font.Height + DesktopTheme.Px(combo, 4));
+        void FitRowHeight()
+        {
+            // WinForms sends a native message when setting ItemHeight in owner-drawn mode.
+            // In a phase card still being built, that would create an unparented native list.
+            if (combo.IsHandleCreated)
+                combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, 26), combo.Font.Height + DesktopTheme.Px(combo, 4));
+        }
+        combo.HandleCreated += (_, _) => FitRowHeight();
         combo.FontChanged += (_, _) => FitRowHeight();
         combo.DpiChangedAfterParent += (_, _) => FitRowHeight();
         FitRowHeight();

@@ -223,6 +223,8 @@ internal static partial class UiSnapshot
             .ToArray();
         File.WriteAllText(Path.Combine(folder, "remaining-combo-lists.json"),
             JsonSerializer.Serialize(remaining, new JsonSerializerOptions { WriteIndented = true }));
+        if (remaining.Length != 0)
+            throw new InvalidOperationException($"신호 문서를 닫은 뒤 콤보 목록 {remaining.Length}개가 남았습니다.");
     }
 
     // During a single diagnostic open, attribute lists at creation time, before a parent handle can be recreated.
