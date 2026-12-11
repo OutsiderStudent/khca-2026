@@ -37,4 +37,4 @@
 
 - **기본안: 분석과 교환의 범위를 유지합니다.** 기존 파일의 분석 가능 범위를 보존합니다. 회전교차로에서 0.25 미만을 KHCS로 변환할 때는 범위를 알리고 변환을 중지합니다. [변환 검사 변경](https://github.com/OutsiderStudent/khca-2026/commit/d3a1bea7)
 - 선택지 2: 관측 PHF가 0.25 미만이면 분석 전에 안내하고 입력값은 유지합니다. 기존에 열리는 파일의 안내 문구와 표시 위치를 공용 검증 및 각 입력 표에 추가합니다.
-- 선택지 3: 새 분석의 직접 입력 하한을 0.25로 통일합니다. 과거 파일의 작은 값과 두차로 자동 지정의 처리 기준을 먼저 확정해야 합니다. 변경 시 `Edition2026/{Highway,Weaving,Connector,Multilane,TwoLane,Signal,Roundabout}`의 입력 검증, 각 `Desktop2026/Tools` 입력 범위, 두 형식의 경계 왕복 검사를 함께 갱신합니다.
+- 선택지 3: 새 분석의 직접 입력 하한을 0.25로 통일합니다. 과거 파일의 작은 값과 2차로 자동 지정의 처리 기준을 먼저 확정해야 합니다. 변경 시 `Edition2026/{Highway,Weaving,Connector,Multilane,TwoLane,Signal,Roundabout}`의 입력 검증, 각 `Desktop2026/Tools` 입력 범위, 두 형식의 경계 왕복 검사를 함께 갱신합니다.
