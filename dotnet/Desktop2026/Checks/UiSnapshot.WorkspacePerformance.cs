@@ -33,6 +33,9 @@ internal static partial class UiSnapshot
         var innerTab = new List<double>();
         var analysis = new List<double>();
         var export = new List<double>();
+        var exportBuild = new List<double>();
+        var exportWrite = new List<double>();
+        var xlsxPath = Path.Combine(folder, "신호 분석지.xlsx");
         double Measure(Action action)
         {
             var elapsed = Stopwatch.StartNew();
@@ -65,9 +68,13 @@ internal static partial class UiSnapshot
             analysis.Add(Measure(run.PerformClick));
             export.Add(Measure(() =>
             {
+                var elapsed = Stopwatch.StartNew();
                 var sheet = ((SignalWindow)tabs[0]).BuildAnalysisSheet() ??
                     throw new InvalidOperationException("분석지 데이터 없음");
-                XlsxSheetWriter.Write(sheet, Path.Combine(folder, "신호 분석지.xlsx"));
+                exportBuild.Add(Math.Round(elapsed.Elapsed.TotalMilliseconds, 3));
+                elapsed.Restart();
+                XlsxSheetWriter.Write(sheet, xlsxPath);
+                exportWrite.Add(Math.Round(elapsed.Elapsed.TotalMilliseconds, 3));
             }));
         }
         Mark("분석·Excel 내보내기 각각 5회 완료");
@@ -137,7 +144,8 @@ internal static partial class UiSnapshot
         File.WriteAllText(Path.Combine(folder, "workspace-performance.json"), JsonSerializer.Serialize(new
         {
             mainTabMs = mainTab, innerTabMs = innerTab, openMs = open, analysisMs = analysis,
-            xlsxMs = export, before, after, windowsBefore, windowsAfter, leakedComboLists, iterations = 50,
+            xlsxMs = export, xlsxBuildMs = exportBuild, xlsxWriteMs = exportWrite,
+            xlsxBytes = new FileInfo(xlsxPath).Length, before, after, windowsBefore, windowsAfter, leakedComboLists, iterations = 50,
         }, new JsonSerializerOptions { WriteIndented = true }));
     }
 
