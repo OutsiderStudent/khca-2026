@@ -559,6 +559,7 @@ internal static class SignalAnalysisSheet
         internal Measures? LaneMovement(Lane lane, Movement movement)
         {
             if (!Assigned(lane, movement)) return null;
+            if (movement.Code == "THOG" && SharedThroughLane(lane) is { } shared) return shared;
             if (movement.Code == "THOG" && ExclusiveThroughLane(lane) is { } through) return through;
             if (movement.Code == "LTOG" && ExclusiveProtectedLeftLane(lane) is { } left) return left;
             if (Result.ReportDelayGroups is not null && movement.Turn is SignalTurn.Left or SignalTurn.Right)
@@ -626,10 +627,23 @@ internal static class SignalAnalysisSheet
 
         internal Measures? LaneDirection(Lane lane, SignalTurn turn)
         {
+            if (turn == SignalTurn.Through && SharedThroughLane(lane) is { } shared) return shared;
             if (turn == SignalTurn.Through && ExclusiveThroughLane(lane) is { } through) return through;
             if (turn == SignalTurn.Left && ExclusiveProtectedLeftLane(lane) is { } left) return left;
+            if (Result.ReportDelayGroups is not null && turn is SignalTurn.Left or SignalTurn.Right &&
+                Unique(SupplyRows.Where(group => group.Turns == turn && group.Lanes is [var number] && number == lane.Number)) is { } supply)
+                return GroupDirection(supply, turn);
             if (lane.Supply is not { Lanes.Length: 1 } group) return null;
             return GroupDirection(group, turn);
+        }
+
+        private Measures? SharedThroughLane(Lane lane)
+        {
+            if (lane.Number != Input.Lanes.Count || lane.Input is not { Turns: SignalTurn.Through | SignalTurn.Right } rightLane ||
+                Result.ReportSharedThrough is not { } straight) return null;
+            return new(straight.EffectiveGreen, straight.AnalysisWindow ?? cycle, straight.Demand,
+                straight.PotentialCapacity ?? straight.Capacity, straight.Capacity, straight.UniformDelay, straight.AccessDelay,
+                Flow: straight.NominalSaturationFlow ?? SignalAnalysis.ThroughLaneBaseSaturation(rightLane.Width, Input.Grade));
         }
 
         // A protected left group without separate supply rows uses the same green and

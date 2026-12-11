@@ -892,6 +892,7 @@ public static partial class SignalAnalysis
         if (!PermissiveOnLeftThrough(approach) || !greenConnected || right is null || auxiliaryGeometry is not null || mixedAllocation is null)
             return evaluated;
 
+        evaluated = evaluated with { ReportSharedThrough = sharedRight?.Movements.FirstOrDefault(move => move.Turn == SignalTurn.Through) };
         // Straight traffic shares the delay group when it is assigned to the left/straight lane.
         // Use the assigned traffic for the split case, since lane markings alone include both movements.
         if (shared)

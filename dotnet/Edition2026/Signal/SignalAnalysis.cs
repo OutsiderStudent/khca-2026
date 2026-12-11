@@ -199,6 +199,8 @@ public sealed record SignalApproachResult(SignalDirection Direction, string Name
     public IReadOnlyList<SignalUTurnMovement>? UngroupedUTurnMovements { get; init; }
     [JsonIgnore]
     public IReadOnlyList<SignalLaneGroup>? ReportDelayGroups { get; init; }
+    [JsonIgnore]
+    public SignalRightMovement? ReportSharedThrough { get; init; }
 }
 public readonly record struct SignalMovementDetails(double? PotentialCapacity, double? UniformDelay);
 
