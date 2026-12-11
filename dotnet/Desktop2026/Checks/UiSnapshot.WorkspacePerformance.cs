@@ -173,7 +173,7 @@ internal static partial class UiSnapshot
             var start = Stopwatch.GetTimestamp();
             var result = SignalAnalysis.Calculate(input);
             var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            if (!double.IsFinite(result.Delay) || result.Los is null)
+            if (result.Delay is not { } delay || !double.IsFinite(delay) || result.Los is null)
                 throw new InvalidOperationException("신호 계산 엔진의 성능 예제 결과를 확인하지 못했습니다.");
             if (i >= 25) signalEngine.Add(Math.Round(elapsed, 4));
         }
