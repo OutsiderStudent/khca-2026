@@ -45,9 +45,13 @@ internal sealed partial class SignalWindow
         CheckPhaseTimes(ranges: true);
         // Lists and timing records may be rebuilt by the editor without a change in their contents.
         var snapshot = JsonSerializer.SerializeToUtf8Bytes(input, SignalSnapshotOptions);
-        var result = analyzedSignalInput is { } previous && snapshot.AsSpan().SequenceEqual(previous) && explainedResult is { } cached
-            ? cached : SignalAnalysis.Calculate(input);
-        ShowResult(input, result);
+        if (analyzedSignalInput is { } previous && snapshot.AsSpan().SequenceEqual(previous))
+        {
+            // ClearResult invalidates both the input snapshot and the displayed tables.
+            SelectCompletedResult();
+            return;
+        }
+        ShowResult(input, SignalAnalysis.Calculate(input));
         analyzedSignalInput = snapshot;
     });
 
@@ -321,6 +325,11 @@ internal sealed partial class SignalWindow
             }))).ToArray();
         if (directionRows.Length > 0)
             AddResult("직·우 공용차로 방향별 접근지체", ["접근로", "이동 방향", "보정교통량 (pcph)", "용량 (pcph)", "평균접근지체 (초/대)", "서비스수준"], directionRows);
+        SelectCompletedResult();
+    }
+
+    private void SelectCompletedResult()
+    {
         export.Enabled = true;
         tabs.SelectedTab = resultPage;
         SetStatus("분석 완료 · 신호교차로 운영분석");
