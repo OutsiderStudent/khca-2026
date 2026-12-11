@@ -247,7 +247,7 @@ internal static class SignalPlanMeasure
             ("signal-handbook-2", SignalExamples.ManualCombinedLeft(true)), ("signal-handbook-3-existing", SignalExamples.ManualExample3(false)),
             ("signal-handbook-3-improved", SignalExamples.ManualExample3(true)) })
         {
-            var file = Path.Combine(output, name + ".khcm26");
+            var file = Path.Combine(output, name + ".khca26");
             SignalFiles.Write(file, input);
             yield return new("signal", name, file);
         }
@@ -269,7 +269,7 @@ internal static class SignalPlanMeasure
         foreach (var number in Enumerable.Range(1, 3))
         {
             var name = $"unsignalized-handbook-{number}";
-            var file = Path.Combine(output, name + ".khcm26");
+            var file = Path.Combine(output, name + ".khca26");
             UnsignalizedFiles.Write(file, UnsignalizedExamples.Load(number));
             yield return new("unsignalized", name, file);
         }

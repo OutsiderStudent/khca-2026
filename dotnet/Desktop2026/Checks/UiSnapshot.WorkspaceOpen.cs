@@ -55,7 +55,14 @@ internal static partial class UiSnapshot
         SignalFiles.Write(third, example with { Name = "합성 셋째 교차로" });
         windows.OpenProjects([first]);
         await Task.Delay(200);
+        var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
+        Require(strip.SnapshotLabels().SequenceEqual(new[] { "합성 첫 교차로" }), "Single tab shows the whole intersection name");
         Save(workspace, folder, "workspace-open-initial-1280x800", log);
+        workspace.Size = new Size(1024, 720);
+        await Task.Delay(160);
+        Require(strip.SnapshotLabels().SequenceEqual(new[] { "합성 첫 교차로" }), "Single tab stays readable in the narrow workspace");
+        Save(workspace, folder, "workspace-open-initial-1024x720", log);
+        workspace.Size = new Size(1280, 800);
 
         workspace.WindowState = FormWindowState.Minimized;
         await Launch(second, third);
@@ -71,42 +78,64 @@ internal static partial class UiSnapshot
             windows.OpenProjects([file, third]);
         }
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 11), "Badge supports two-digit tab counts");
+        Require(Enumerable.Range(0, 10).All(number => strip.SnapshotLabels().Any(label => label.EndsWith($"대안 {number}", StringComparison.Ordinal))),
+            "All alternatives preserve their distinguishing numbers");
         Save(workspace, folder, "workspace-badge-unread-1280x800", log);
         workspace.SetSnapshotBadgeMotion(true);
         await WaitUntil(() => workspace.SnapshotBadgeOffset > 2, "An unread badge bounces with UI animation enabled");
         Save(workspace, folder, "workspace-badge-bounce-1280x800", log);
         log.AppendLine("통과 · 확인하지 않은 탭 배지 바운스");
 
-        workspace.Size = new Size(1024, 720);
-        await Task.Delay(160);
         var toolList = DesktopTheme.Descendants(workspace).OfType<TreeView>().Single(tree => tree.Nodes.Count == 4);
         var groups = toolList.Nodes.Cast<TreeNode>().ToArray();
         var toolRows = groups.SelectMany(group => group.Nodes.Cast<TreeNode>()).ToArray();
-        Require(toolRows.Length == 14 && groups.All(group => group.IsExpanded) && !toolList.ShowPlusMinus,
-            "All 14 named tools stay expanded in the narrow workspace");
-        foreach (var group in groups) group.Collapse();
-        Require(groups.All(group => group.IsExpanded), "Tool headings cannot collapse their tools");
-        toolRows[0].EnsureVisible();
-        Require(toolRows.All(row => row.Bounds.Top >= 0 && row.Bounds.Bottom <= toolList.ClientSize.Height),
-            "All 14 tools fit without scrolling at 1024×720");
-        var width = toolList.Width;
-        var last = toolRows[^1];
-        last.EnsureVisible();
-        Require(last.IsVisible, "The last tool can be reached when the list scrolls");
-        toolRows[0].EnsureVisible();
-        Save(workspace, folder, "workspace-tool-list-1024x720", log);
+        foreach (var group in groups.Skip(1))
+            ((Action)group.FirstNode!.Tag!)();
+        workspace.Size = new Size(1024, 720);
+        await Task.Delay(280);
+        Require(workspace.SnapshotCompactNavigation && workspace.SnapshotBadgeCounts<SignalWindow>().Open == 13 &&
+            groups.All(group => group.IsExpanded && group.FirstNode?.Text.Contains("열린 탭", StringComparison.Ordinal) == true),
+            "Icon mode shows all four groups with an open analysis per group");
+        Require(toolRows.Length == 14 && toolList.TopNode == groups[0] &&
+            toolRows.All(row => row.Bounds.Top >= 0 && row.Bounds.Bottom <= toolList.ClientSize.Height),
+            "All 14 icons fit without scrolling at 1024×720");
+        Require(toolRows.Count(row => row.ToolTipText.Contains("(검증 전)", StringComparison.Ordinal)) == 11,
+            "Unverified tool names are available in the native tooltips");
+        var (icon, badge) = workspace.SnapshotCompactBadgeBounds("99+");
+        Require(badge.Left >= icon.Right && badge.Right <= toolList.ClientSize.Width && badge.Top >= 0,
+            "The 99+ badge fits above and to the right of an icon during a bounce");
+        Save(workspace, folder, "workspace-icons-four-groups-1024x720", log);
+
         workspace.SetSnapshotBadgeMotion(false);
         Require(!workspace.SnapshotBadgeAnimation, "Reduced motion stops bounce timer");
         Save(workspace, folder, "workspace-badge-reduced-1024x720", log);
 
-        workspace.Height -= 1;
-        await Task.Delay(125);
-        Require(toolList.Width == width && groups.All(group => group.IsExpanded),
-            "Changing window height does not collapse the list or hide tool names");
+        var threshold = workspace.SnapshotNavigationHeight;
+        workspace.Size = new Size(1024, threshold + 20);
+        await Task.Delay(280);
+        Require(!workspace.SnapshotCompactNavigation, "The list expands above its hysteresis boundary");
+        workspace.Height = threshold + 1;
+        await Task.Delay(280);
+        Require(!workspace.SnapshotCompactNavigation && toolRows[^1].Bounds.Bottom <= toolList.ClientSize.Height,
+            "Expanded list shows the bicycle tool just above the height threshold");
+        Save(workspace, folder, "workspace-navigation-above-height-threshold", log);
+        workspace.Height = threshold - 1;
+        await Task.Delay(280);
+        Require(workspace.SnapshotCompactNavigation, "The list changes to icons once the names no longer fit");
+        Save(workspace, folder, "workspace-navigation-below-height-threshold", log);
+        workspace.Height = threshold + 1;
+        Require(workspace.SnapshotCompactNavigation, "One extra pixel does not reopen the list");
+        workspace.Size = new Size(950, threshold + 20);
+        await Task.Delay(280);
+        Require(workspace.SnapshotCompactNavigation, "The 950px width uses icon mode even at a sufficient height");
         workspace.Size = new Size(1280, 800);
-        await Task.Delay(125);
-        Require(groups.All(group => group.IsExpanded), "The full list stays open in a wide window");
+        await Task.Delay(280);
+        Require(!workspace.SnapshotCompactNavigation && toolRows[^1].Bounds.Bottom <= toolList.ClientSize.Height,
+            $"The wide workspace restores the complete named tool list (compact={workspace.SnapshotCompactNavigation}, " +
+            $"height={workspace.Height}, fit={workspace.SnapshotNavigationHeight}, " +
+            $"last={toolRows[^1].Bounds.Bottom}, available={toolList.ClientSize.Height})");
         Save(workspace, folder, "workspace-tool-list-1280x800", log);
+        log.AppendLine("통과 · 아이콘 14개, 창 전환 기준과 여유값, 99+ 배지 위치");
 
         await Launch(second);
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 10) &&
@@ -127,7 +156,6 @@ internal static partial class UiSnapshot
             Path.Combine(Directory.CreateDirectory(Path.Combine(inputs.FullName, name)).FullName, "교차로.khcm26")).ToArray();
         foreach (var file in duplicates) SignalFiles.Write(file, example with { Name = "같은 이름의 합성 교차로" });
         windows.OpenProjects(duplicates);
-        var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
         log.AppendLine($"중복 이름 캡션 · {strip.AccessibleDescription}");
         Require(duplicates.All(file => workspace.FindDocument(file) is SignalWindow) &&
             strip.AccessibleDescription is { } titles && titles.Contains("교차로.khcm26 · 남측 대안 #", StringComparison.Ordinal) &&

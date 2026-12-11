@@ -76,10 +76,14 @@ internal sealed class DocumentTabStrip : Control
         var left = DesktopTheme.Px(this, 8);
         var plusWidth = DesktopTheme.Px(this, 30);
         var available = Math.Max(0, Width - left - plusWidth - DesktopTheme.Px(this, 12));
-        var widths = tabs.Select(tab => Math.Clamp(
-            TextRenderer.MeasureText(Label(tab), Font, Size.Empty, TabTextFlags).Width +
-                DesktopTheme.Px(this, tab.Tool is null ? 36 : 54),
-            DesktopTheme.Px(this, 116), DesktopTheme.Px(this, 240))).ToArray();
+        var minTextWidth = TextRenderer.MeasureText("가나다라마바사아", Font, Size.Empty, TabTextFlags).Width;
+        var widths = tabs.Select(tab =>
+        {
+            var inset = DesktopTheme.Px(this, tab.Tool is null ? 36 : 54);
+            return Math.Clamp(TextRenderer.MeasureText(Label(tab), Font, Size.Empty, TabTextFlags).Width + inset,
+                Math.Min(DesktopTheme.Px(this, 240), Math.Max(DesktopTheme.Px(this, 116), minTextWidth + inset)),
+                DesktopTheme.Px(this, 240));
+        }).ToArray();
         var total = widths.Sum() + gap * Math.Max(0, widths.Length - 1);
         var top = DesktopTheme.Px(this, 1);
         var height = Height - top - DesktopTheme.Px(this, 4);
@@ -121,6 +125,7 @@ internal sealed class DocumentTabStrip : Control
         var label = Label(tab);
         bool Fits(string text) => TextRenderer.MeasureText(text, Font, Size.Empty, TabTextFlags).Width <= width;
         if (Fits(label)) return label;
+        var parts = System.Globalization.StringInfo.ParseCombiningCharacters(tab.Title);
         var nearest = tabs.Where(other => other != tab)
             .Select(other => (Prefix: SharedStart(tab.Title, other.Title), Suffix: SharedEnd(tab.Title, other.Title)))
             .Where(other => other.Prefix > 0)
@@ -128,18 +133,17 @@ internal sealed class DocumentTabStrip : Control
             .FirstOrDefault();
         if (nearest.Prefix > 0)
         {
-            var end = Math.Max(nearest.Prefix, tab.Title.Length - nearest.Suffix);
-            var keep = Math.Min(tab.Title.Length, Math.Max(end, nearest.Prefix + 8));
-            var start = nearest.Prefix;
-            while (keep > start)
+            var start = Array.FindLastIndex(parts, index => index <= nearest.Prefix);
+            var end = Array.FindIndex(parts, index => index >= Math.Max(nearest.Prefix, tab.Title.Length - nearest.Suffix));
+            if (end == -1) end = parts.Length;
+            for (var keep = Math.Min(parts.Length, Math.Max(end, start + 8)); keep >= end && keep > start; keep--)
             {
-                var candidate = "…" + label[start..keep] + (keep < tab.Title.Length ? "…" : "") + (tab.Dirty ? " *" : "");
+                var tail = keep == parts.Length ? tab.Title.Length : parts[keep];
+                var candidate = "…" + tab.Title[parts[start]..tail] + (keep < parts.Length ? "…" : "") + (tab.Dirty ? " *" : "");
                 if (Fits(candidate)) return candidate;
-                if (keep <= end) break;
-                keep--;
             }
         }
-        var parts = System.Globalization.StringInfo.ParseCombiningCharacters(label);
+        parts = System.Globalization.StringInfo.ParseCombiningCharacters(label);
         for (var count = parts.Length - 1; count > 0; count--)
         {
             var head = count / 3;
@@ -183,6 +187,15 @@ internal sealed class DocumentTabStrip : Control
         Invalidate();
     }
 
+    private Rectangle LabelBounds(int index)
+    {
+        var rect = bounds[index];
+        var inset = DesktopTheme.Px(this, tabs[index].Tool is null ? 10 : 28);
+        return new Rectangle(rect.X + inset, rect.Y, Math.Max(1, closes[index].X - rect.X - inset - 2), rect.Height);
+    }
+
+    internal string[] SnapshotLabels() => tabs.Select((tab, index) => ShortLabel(tab, LabelBounds(index).Width)).ToArray();
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -209,8 +222,7 @@ internal sealed class DocumentTabStrip : Control
         {
             var tab = tabs[i];
             var rect = bounds[i];
-            var insetForIcon = DesktopTheme.Px(this, tab.Tool is null ? 10 : 28);
-            var text = new Rectangle(rect.X + insetForIcon, rect.Y, Math.Max(1, closes[i].X - rect.X - insetForIcon - 2), rect.Height);
+            var text = LabelBounds(i);
             var overPill = moving.Contains(text.Left + text.Width / 2, text.Top + text.Height / 2);
             var ink = overPill ? (DesktopTheme.CustomColors ? Color.White : SystemColors.HighlightText) :
                 DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText;
