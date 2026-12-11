@@ -146,6 +146,26 @@ internal static partial class UiSnapshot
                 cell.Value = initial.ToString(CultureInfo.CurrentCulture);
                 roundRun.PerformClick();
                 await Task.Delay(220);
+
+                var resultPlan = Member<RoundaboutPlan>(roundabout, "resultPlan");
+                var linkedTable = Member<DataGridView>(roundabout, "approachResults");
+                var scrollHost = Member<Panel>(roundabout, "resultScroll");
+                if (!resultPlan.Focus()) throw new InvalidOperationException("서비스수준 도면에 포커스를 줄 수 없습니다.");
+                scrollHost.AutoScrollPosition = Point.Empty;
+                var startRow = linkedTable.CurrentRow?.Index ?? 0;
+                var expectedRow = (startRow + 1) % linkedTable.Rows.Count;
+                timer.Restart();
+                SendKeys.SendWait("{RIGHT}");
+                if (linkedTable.CurrentRow?.Index != expectedRow || !linkedTable.ContainsFocus || Member<int>(linkedTable, "linkedRow") != expectedRow)
+                    throw new InvalidOperationException("도면에서 접근로 결과 행을 열거나 강조하지 못했습니다.");
+                var initialScroll = scrollHost.AutoScrollPosition.Y;
+                SaveFrame($"result-plan-link-{mode}-start", timer);
+                await Task.Delay(43);
+                SaveFrame($"result-plan-link-{mode}-middle", timer);
+                await Task.Delay(210);
+                if (reduced && scrollHost.AutoScrollPosition.Y != initialScroll)
+                    throw new InvalidOperationException("모션 줄이기에서 접근로 결과로 즉시 이동하지 않았습니다.");
+                SaveFrame($"result-plan-link-{mode}-end", timer);
             }
 
             workspace.ShowAnalysis(active);

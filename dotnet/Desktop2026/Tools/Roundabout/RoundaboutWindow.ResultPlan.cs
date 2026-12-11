@@ -48,12 +48,38 @@ internal sealed partial class RoundaboutWindow
             };
         };
         resultPlan.BadgeFill = index => view.SelectedIndex == 0 ? DesktopTheme.GradeColor(Value(index)?.Los) : null;
+        MotionClock? resultScrollMotion = null;
+        var scrollFrom = 0;
+        var scrollTo = 0;
+        var smoothScroll = false;
+        void ScrollFrame()
+        {
+            if (!smoothScroll) return;
+            var progress = resultScrollMotion!.At(MotionClock.Normal, 0, MotionClock.Out);
+            resultScroll.AutoScrollPosition = new Point(-resultScroll.AutoScrollPosition.X,
+                scrollFrom + (int)Math.Round((scrollTo - scrollFrom) * progress));
+            smoothScroll = progress < 1;
+        }
+        resultScroll.MouseWheel += (_, _) => smoothScroll = false;
+        resultScroll.Scroll += (_, e) => { if (e.Type != ScrollEventType.EndScroll) smoothScroll = false; };
+        resultScroll.Disposed += (_, _) => resultScrollMotion?.Dispose();
         resultPlan.ApproachSelected += index =>
         {
             if (approachResults is not { } grid || index >= grid.Rows.Count) return;
+            smoothScroll = false;
+            scrollFrom = -resultScroll.AutoScrollPosition.Y;
             grid.CurrentCell = grid.Rows[index].Cells[0];
             resultScroll.ScrollControlIntoView(grid);
             grid.Focus();
+            scrollTo = -resultScroll.AutoScrollPosition.Y;
+            if (MotionClock.Allowed && scrollFrom != scrollTo)
+            {
+                resultScrollMotion ??= new MotionClock(ScrollFrame, animateTabs: true, owner: resultScroll);
+                resultScrollMotion.Start(MotionClock.Normal);
+                smoothScroll = true;
+                ScrollFrame();
+            }
+            if (grid is PresentationGrid resultGrid) resultGrid.HighlightLinkedRow(index);
         };
         var fold = new RoundedButton { Text = "도면 접기", AutoSize = true };
         var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Controls = { view, fold } };

@@ -124,6 +124,43 @@ internal static partial class UiSnapshot
         log.AppendLine("통과 · 확인하지 않은 탭 배지 바운스의 시작·중간·끝과 모션 줄이기 강조색");
         workspace.SetSnapshotBadgeMotion(true);
 
+        var priorWindowsAnimations = MotionClock.WindowsAnimationsForCheck;
+        var priorReducedMotion = AppSettings.ReduceMotion;
+        try
+        {
+            MotionClock.WindowsAnimationsForCheck = true;
+            AppSettings.ReduceMotion = false;
+            var originalScroll = Member<int>(strip, "scroll");
+            var click = typeof(DocumentTabStrip).GetMethod("OnMouseUp", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            void Arrow(string field)
+            {
+                var arrow = Member<Rectangle>(strip, field);
+                Require(!arrow.IsEmpty, "Tab overflow arrows are available");
+                click.Invoke(strip, [new MouseEventArgs(MouseButtons.Left, 1, arrow.Left + 6, arrow.Top + 6, 0)]);
+            }
+            Arrow("nextButton");
+            var startScroll = Member<int>(strip, "scroll");
+            var targetScroll = Member<int>(strip, "scrollTo");
+            Require(originalScroll <= startScroll && startScroll < targetScroll, "Tab overflow begins moving toward its target");
+            Save(workspace, folder, "workspace-tab-scroll-default-start-1280x800", log);
+            await Task.Delay(45);
+            Save(workspace, folder, "workspace-tab-scroll-default-middle-1280x800", log);
+            await Task.Delay(205);
+            Require(Member<int>(strip, "scroll") == targetScroll, "Tab overflow reaches its target");
+            Save(workspace, folder, "workspace-tab-scroll-default-end-1280x800", log);
+            AppSettings.ReduceMotion = true;
+            Arrow("previousButton");
+            Require(Member<int>(strip, "scroll") == Member<int>(strip, "scrollTo") && Member<int>(strip, "scroll") < targetScroll,
+                "Reduced-motion tab overflow moves immediately");
+            Save(workspace, folder, "workspace-tab-scroll-reduced-1280x800", log);
+        }
+        finally
+        {
+            MotionClock.WindowsAnimationsForCheck = priorWindowsAnimations;
+            AppSettings.ReduceMotion = priorReducedMotion;
+        }
+        log.AppendLine("통과 · 탭 넘침 화살표 스크롤과 모션 줄이기 즉시 이동");
+
         var toolList = DesktopTheme.Descendants(workspace).OfType<TreeView>().Single(tree => tree.Nodes.Count == 4);
         var groups = toolList.Nodes.Cast<TreeNode>().ToArray();
         var toolRows = groups.SelectMany(group => group.Nodes.Cast<TreeNode>()).ToArray();

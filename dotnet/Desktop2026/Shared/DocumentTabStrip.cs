@@ -9,13 +9,14 @@ internal sealed class DocumentTabStrip : Control
 
     private readonly SlidingTabPill pill;
     private readonly MotionClock stripMotion;
+    private readonly MotionClock scrollMotion;
     private Dictionary<object, Rectangle> previousBounds = [];
     private (string Label, Rectangle Bounds)[] closedTabs = [];
     private Tab[] tabs = [];
     private Rectangle[] bounds = [], closes = [];
     private Rectangle plus, viewport, previousButton, nextButton, listButton;
     private readonly MotionToolTip tips = new();
-    private int scroll, maximumScroll;
+    private int scroll, maximumScroll, scrollFrom, scrollTo;
     private int hover = -1, hoverClose = -1, pressed = -1;
     private bool hoverPlus, dragging;
     private Point pressPoint;
@@ -30,7 +31,8 @@ internal sealed class DocumentTabStrip : Control
             ControlStyles.AllPaintingInWmPaint, true);
         pill = new SlidingTabPill(this);
         stripMotion = new MotionClock(Invalidate, animateTabs: true, owner: this);
-        Disposed += (_, _) => stripMotion.Dispose();
+        scrollMotion = new MotionClock(ApplyScroll, animateTabs: true, owner: this);
+        Disposed += (_, _) => { stripMotion.Dispose(); scrollMotion.Dispose(); };
         Dock = DockStyle.Bottom;
         AccessibleName = "열린 분석 탭";
         AccessibleDescription = "이전 분석은 Ctrl+Page Up, 다음 분석은 Ctrl+Page Down";
@@ -139,6 +141,7 @@ internal sealed class DocumentTabStrip : Control
                 position + widths[active] > scroll + viewport.Width ? position + widths[active] - viewport.Width : scroll;
         }
         scroll = Math.Clamp(scroll, 0, maximumScroll);
+        scrollFrom = scrollTo = scroll;
         previousButton = overflow ? new Rectangle(viewport.Right, top, arrow, height) : Rectangle.Empty;
         nextButton = overflow ? new Rectangle(previousButton.Right, top, arrow, height) : Rectangle.Empty;
         listButton = overflow ? new Rectangle(nextButton.Right, top, arrow, height) : Rectangle.Empty;
@@ -223,8 +226,26 @@ internal sealed class DocumentTabStrip : Control
 
     private void Scroll(int amount)
     {
-        scroll = Math.Clamp(scroll + amount, 0, maximumScroll);
-        Arrange();
+        var next = Math.Clamp(scrollTo + amount, 0, maximumScroll);
+        if (next == scrollTo) return;
+        scrollFrom = scroll;
+        scrollTo = next;
+        scrollMotion.Start(MotionClock.Normal);
+        ApplyScroll();
+    }
+
+    private void ApplyScroll()
+    {
+        var progress = scrollMotion.At(MotionClock.Normal, 0, MotionClock.Out);
+        var next = scrollFrom + (int)Math.Round((scrollTo - scrollFrom) * progress);
+        var offset = scroll - next;
+        if (offset == 0) return;
+        scroll = next;
+        for (var i = 0; i < bounds.Length; i++)
+        {
+            bounds[i].Offset(offset, 0);
+            closes[i].Offset(offset, 0);
+        }
         Invalidate();
     }
 
@@ -398,6 +419,7 @@ internal sealed class DocumentTabStrip : Control
         base.OnMouseDown(e);
         tips.Hide(this);
         var index = TabAt(e.Location);
+        if (index >= 0) scrollFrom = scrollTo = scroll;
         if (e.Button == MouseButtons.Left && index >= 0 && !OverClose(index, e.Location))
         {
             pressed = index;
