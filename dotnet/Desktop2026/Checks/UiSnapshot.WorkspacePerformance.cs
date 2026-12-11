@@ -92,6 +92,9 @@ internal static partial class UiSnapshot
         var windowsBefore = WindowClasses();
         var leakedComboLists = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var comboOwners = new Dictionary<IntPtr, string>();
+        // The workflow copies this harness onto the old source tree without product changes.
+        var styleProbe = typeof(NativeChrome).GetProperty("ComboStyleProbe",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
         void RegisterCombo(ComboBox combo, string step)
         {
             if (!combo.IsHandleCreated) return;
@@ -105,9 +108,9 @@ internal static partial class UiSnapshot
         for (var i = 0; i < 50; i++)
         {
             var previousLists = i == 0 ? NativeComboLists().Select(list => list.Handle).ToHashSet() : [];
-            if (i == 0) NativeChrome.ComboStyleProbe = RegisterCombo;
+            if (i == 0) styleProbe?.SetValue(null, (Action<ComboBox, string>)RegisterCombo);
             try { open.Add(Measure(() => windows.ShowSignal(repeated))); }
-            finally { NativeChrome.ComboStyleProbe = null; }
+            finally { if (i == 0) styleProbe?.SetValue(null, null); }
             var active = workspace.ActiveAnalysis;
             if (active is null || active == tabs[0]) throw new InvalidOperationException("반복 열기 실패");
             var lists = i == 0 ? NativeComboLists().Where(list => !previousLists.Contains(list.Handle)).ToArray() : [];
