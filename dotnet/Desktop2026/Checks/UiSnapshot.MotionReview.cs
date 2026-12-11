@@ -283,6 +283,8 @@ internal static partial class UiSnapshot
             }
 
             await CaptureResultPlanMotion(roundabout, roundExamples, roundRun);
+            await CaptureClimbingSection();
+            workspace.ShowAnalysis(roundabout);
 
             foreach (var reduced in new[] { false, true })
             {
@@ -410,6 +412,33 @@ internal static partial class UiSnapshot
         {
             MotionClock.WindowsAnimationsForCheck = previousWindowsAnimations;
             AppSettings.ReduceMotion = previous;
+        }
+
+        async Task CaptureClimbingSection()
+        {
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(TwoLaneWindow)).Open();
+            var tool = workspace.ActiveAnalysis as TwoLaneWindow
+                ?? throw new InvalidOperationException("오르막차로 검토 화면을 열 수 없습니다.");
+            var mode = Member<ComboBox>(tool, "mode");
+            var section = Member<CollapsibleCard>(tool, "climbingSection");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var style = reduced ? "reduced" : "default";
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 60), ("end", 235) })
+                {
+                    mode.SelectedIndex = 0;
+                    await Task.Delay(225);
+                    if (section.Visible) throw new InvalidOperationException("운영분석에서는 표준트럭 곡선 카드가 접혀야 합니다.");
+                    var clock = Stopwatch.StartNew();
+                    mode.SelectedIndex = 2;
+                    if (delay > 0) await Task.Delay(delay);
+                    if (!section.Visible || (reduced || stage == "end") && !section.AutoSize ||
+                        !reduced && stage == "middle" && clock.ElapsedMilliseconds < 175 && section.AutoSize)
+                        throw new InvalidOperationException($"오르막차로 카드의 펼침 상태가 다릅니다. {style}/{stage}");
+                    SaveFrame($"twolane-climbing-{style}-{stage}", clock);
+                }
+            }
         }
 
         async Task CaptureResultPlanMotion(RoundaboutWindow tool, ToolStripDropDownItem examples, ToolStripItem runAnalysis)

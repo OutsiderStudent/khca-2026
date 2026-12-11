@@ -37,6 +37,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly NumericUpDown truckDownstreamGrade = new() { Minimum = -100, Maximum = 100, DecimalPlaces = 2, Increment = .1m };
     private readonly ToolStripButton khcsExport;
     private readonly GroupBox operating, planning, climbing, grade;
+    private readonly CollapsibleCard climbingSection;
     private readonly TableLayoutPanel results = Stack();
     private readonly TwoLaneSketch sketch;
     private FacilityResultView resultView = null!;
@@ -109,7 +110,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         for (var i = 0; i < 3; i++) columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
         var identity = Stack();
         identity.Controls.Add(setup);
-        identity.Controls.Add(climbing);
+        climbingSection = new CollapsibleCard(climbing);
+        identity.Controls.Add(climbingSection);
         var geometry = Stack();
         geometry.Controls.Add(road);
         geometry.Controls.Add(grade);
@@ -203,7 +205,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         operating.Visible = !plan;
         planning.Visible = plan;
-        climbing.Visible = climb;
+        climbingSection.SetExpanded(climb, animate: !loading);
         var useCurve = appendixTruckCurves.Checked;
         truckDownstreamGrade.Enabled = useCurve;
         truckProfileButton.Text = truckSpeedProfile is { Count: > 0 } items ? $"편집 ({items.Count})" : "편집";
