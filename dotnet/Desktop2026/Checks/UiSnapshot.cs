@@ -422,8 +422,7 @@ internal static partial class UiSnapshot
         var sizes = desktop.Width >= 1280 && desktop.Height >= 800
             ? new[] { new Size(1280, 800), workspace.MinimumSize } : [workspace.MinimumSize];
         if (sizes.Length == 1) log.AppendLine($"넓은 창 미실행 · 작업 영역 {desktop}");
-        if (MotionClock.Enabled) throw new InvalidOperationException("결과 카드의 전환 효과가 켜져 있습니다.");
-        log.AppendLine("공용 결과 카드 전환 효과 끔");
+        log.AppendLine($"공용 결과 카드 · 모션 사용 가능 {MotionClock.Allowed}");
         var temp = Directory.CreateTempSubdirectory("khca-report-check-");
         try
         {

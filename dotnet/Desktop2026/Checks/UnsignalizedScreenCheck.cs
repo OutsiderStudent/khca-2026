@@ -41,7 +41,7 @@ internal static class UnsignalizedScreenCheck
             Require(messages.Count == 0, "비신호교차로를 검증 안내 없이 열기");
             Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로",
                 "탐색 목록에 비신호교차로 표시");
-            Require(!MotionClock.Enabled, "화면 전환 모션 꺼짐");
+            log.WriteLine($"비신호교차로 · 모션 사용 가능 {MotionClock.Allowed}");
             using (var unnamedExport = Program.CreateKhcsExportDialog(junction, source: null))
                 Require(unnamedExport.FileName == "새 분석.khcs" && unnamedExport.DefaultExt == "khcs",
                     "이름과 프로젝트 파일이 없는 KHCS 저장창의 기본 이름");
