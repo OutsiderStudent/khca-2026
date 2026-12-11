@@ -126,7 +126,7 @@ internal static class PedestrianFieldSheet
 
         if (design || !waiting)
         {
-            Heading("주의");
+            Heading("주의", startsPdfPage: !waiting && (design || walkway && result.StandardSpace is not null));
             if (design)
             {
                 if (walkway && obstruction == 0) Line("산정된 방해폭원은 0 m입니다.");
@@ -159,11 +159,11 @@ internal static class PedestrianFieldSheet
             KhcsExcelPrint = true, CompactPdfTables = true, GroupNumbers = true, FitNotes = true,
         };
 
-        void Heading(string label)
+        void Heading(string label, bool startsPdfPage = false)
         {
             grid.Add([]);
             grid.Add([Cell(label, FieldSheetStyle.Band, 4) with { Header = true }]);
-            blocks.Add(new SheetHeading(label, 0));
+            blocks.Add(new SheetHeading(label, 0) { StartsPdfPage = startsPdfPage });
         }
         void MeasureRow(string label, SheetCell value, string unit) =>
             measures.Add([Cell(label, FieldSheetStyle.TableMeasureLabel, 2), Data(value), Cell(unit, FieldSheetStyle.TableStatus)]);

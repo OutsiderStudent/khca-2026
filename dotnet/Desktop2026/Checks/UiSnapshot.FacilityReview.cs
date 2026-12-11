@@ -195,6 +195,22 @@ internal static partial class UiSnapshot
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
+                        var expectedPages = (key, mode) switch
+                        {
+                            ("weaving", "a1-design" or "b1-operation") => 3,
+                            ("weaving", "ramp-ramp") => 2,
+                            ("bicycle", "basic-1" or "basic-2" or "basic-3") => 4,
+                            ("pedestrian", "walkway-operation" or "walkway-design" or "stairs-design") => 2,
+                            ("pedestrian", "stairs-operation" or "waiting-operation" or "waiting-design") => 1,
+                            _ => 0,
+                        };
+                        if (expectedPages > 0)
+                        {
+                            var pages = PdfSheetWriter.PageCount(sheet);
+                            if (pages != expectedPages)
+                                throw new FacilityReviewFailure($"PDF {pages}쪽 · 기대 {expectedPages}쪽 ({key}/{mode})");
+                            log.AppendLine($"PASS {key}/{mode}/{variant} · PDF {pages}쪽");
+                        }
                         log.AppendLine($"PASS {key}/{mode}/{variant} · 정수 표시 (요약·보조·표·패널·계산 과정·분석지)");
                     }
                     catch (Exception error) when (error is not FacilityReviewFailure)
