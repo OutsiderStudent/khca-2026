@@ -147,7 +147,7 @@ public static class DiamondAnalysis
         }
     }
 
-    private static (double L, double T, double R, double U) Demand(DiamondApproach a, double phf) => a.Enabled
+    public static (double L, double T, double R, double U) AdjustedDemand(DiamondApproach a, double phf) => a.Enabled
         ? (a.Left * a.LeftUse / phf, a.Through * a.ThroughUse / phf, a.Right * a.RightUse * a.RedRightFactor / phf, a.UTurn * a.UTurnUse / phf)
         : (0, 0, 0, 0);
 
@@ -164,7 +164,7 @@ public static class DiamondAnalysis
         var groups = new List<DiamondGroup>();
         foreach (var approach in input.Approaches)
         {
-            var (left, through, right, uTurn) = Demand(approach, input.PeakHourFactor);
+            var (left, through, right, uTurn) = AdjustedDemand(approach, input.PeakHourFactor);
             left += uTurn;
             var leftEquivalent = approach.LeftGeometry * approach.LeftPedestrians * approach.LeftUTurns;
             var rightEquivalent = approach.RightEquivalent;
@@ -314,7 +314,7 @@ public static class DiamondAnalysis
             throw new InvalidDataException("차로군의 신호 입력이 중복됩니다.");
         var timings = input.Signals.ToDictionary(signal => (signal.Leg, signal.Group));
         var results = groups.Select(group => AnalyzeGroup(input, group, timings.GetValueOrDefault((group.Leg, group.Code)))).ToArray();
-        var demand = input.Approaches.ToDictionary(a => a.Leg, a => Demand(a, input.PeakHourFactor));
+        var demand = input.Approaches.ToDictionary(a => a.Leg, a => AdjustedDemand(a, input.PeakHourFactor));
         var w = demand[DiamondLeg.WestRoad];
         var wl = demand[DiamondLeg.WestLink];
         var n = demand[DiamondLeg.NorthRamp];
