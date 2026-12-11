@@ -428,6 +428,31 @@ internal sealed partial class SignalWindow
         CancellationTokenSource? running = null;
         var stop = Button(settings, "중지", () => running?.Cancel());
         stop.Enabled = false;
+        var indicator = new ProgressBar
+        {
+            Width = 85, Height = 8, Visible = false, Margin = new Padding(6, 10, 0, 0),
+            Style = ProgressBarStyle.Marquee, AccessibleName = "주기 범위 검색 진행 중",
+        };
+        var stillIndicator = Note("● 검색 중");
+        stillIndicator.Visible = false;
+        settings.Controls.AddRange([indicator, stillIndicator]);
+        var indicatorDelay = new System.Windows.Forms.Timer { Interval = 300 };
+        void UpdateIndicator(bool active)
+        {
+            var animated = active && MotionClock.Allowed;
+            indicator.MarqueeAnimationSpeed = animated ? 30 : 0;
+            indicator.Visible = animated;
+            stillIndicator.Visible = !animated;
+        }
+        indicatorDelay.Tick += (_, _) =>
+        {
+            indicatorDelay.Stop();
+            if (running is null) return;
+            UpdateIndicator(Form.ActiveForm == dialog);
+        };
+        dialog.Activated += (_, _) => { if (indicator.Visible || stillIndicator.Visible) UpdateIndicator(active: true); };
+        dialog.Deactivate += (_, _) => { if (indicator.Visible || stillIndicator.Visible) UpdateIndicator(active: false); };
+        dialog.Disposed += (_, _) => indicatorDelay.Dispose();
 
         var limitText = limit is double cap ? $"공통 한도 {F(cap)}초/대 · 개별 한도 {individuals.Count}곳" : "지체 증가 한도 미설정";
         var boundText = $"{minimum:0.######}~{maximum:0.######}초";
@@ -643,6 +668,7 @@ internal sealed partial class SignalWindow
 
             using var cancellation = new CancellationTokenSource();
             running = cancellation;
+            indicatorDelay.Start();
             try
             {
                 var trials = await Task.Run(() => SignalAnalysis.OptimizeRange(input, start, end, step, limit, individuals, cancellation.Token));
@@ -670,6 +696,9 @@ internal sealed partial class SignalWindow
                 running = null;
                 if (!dialog.IsDisposed && dialog.DialogResult == DialogResult.None)
                 {
+                    indicatorDelay.Stop();
+                    indicator.Hide();
+                    stillIndicator.Hide();
                     foreach (var field in fields) field.Enabled = true;
                     search.Enabled = true;
                     stop.Enabled = false;
