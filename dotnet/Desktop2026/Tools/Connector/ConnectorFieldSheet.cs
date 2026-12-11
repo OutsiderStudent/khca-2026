@@ -92,11 +92,18 @@ internal static class ConnectorFieldSheet
 
         var densityFormula = merge ? "식 3-25" : "식 3-26";
         Heading($"6. 서비스수준 판정 · {densityFormula} · 표 3-3");
-        Line(merge ? "DMR = 0.2048 + 0.003185 × VR + 0.005989 × V12 − 0.00101 × LA" :
-            "DDR = 0.5108 + 0.00589 × V12 − 0.0043 × LD");
-        Line(result.Density.HasValue
-            ? $"V12 {outer} 승용차/시 · VR {ramp} 승용차/시 · 유효 길이 {Value(result.EffectiveLength, "0.##")} m → {density} {densityUnit}"
-            : "용량을 초과하여 영향권 밀도를 산정하지 않습니다.");
+        var densityExpression = merge ? "0.2048 + 0.003185 × VR + 0.005989 × V12 − 0.00101 × LA"
+            : "0.5108 + 0.00589 × V12 − 0.0043 × LD";
+        Line($"{(merge ? "DMR" : "DDR")} = {densityExpression}");
+        if (result.Density.HasValue)
+        {
+            var effectiveLength = Value(result.EffectiveLength, "0.##");
+            var substitution = densityExpression.Replace("VR", ramp, StringComparison.Ordinal)
+                .Replace("V12", outer, StringComparison.Ordinal)
+                .Replace(merge ? "LA" : "LD", effectiveLength, StringComparison.Ordinal);
+            Line($"≈ {substitution} → {density} {densityUnit}");
+        }
+        else Line("용량을 초과하여 영향권 밀도를 산정하지 않습니다.");
         Single("영향권 밀도", result.Density.HasValue ? $"{density} {densityUnit}" : "해당 없음");
 
         if (result.Design is { } design)
