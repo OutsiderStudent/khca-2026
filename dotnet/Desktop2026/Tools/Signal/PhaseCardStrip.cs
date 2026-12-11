@@ -32,6 +32,12 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private readonly Control legend;
     private readonly PulseValueLabel cycleSummary = new() { Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter,
         AccessibleName = "전체 신호 주기" };
+    private const int TimingHighlightMilliseconds = 1500;
+    private readonly System.Windows.Forms.Timer timingHighlightTimer = new();
+    private int[] optimizedGreens = [];
+    private bool optimizedCycle, timingHighlightPending, fadeTimingHighlight;
+    private long timingHighlightStart;
+    private Color cycleSummaryBackground;
     private const string DragFormat = "KHCA.PhaseCard";
 
     private readonly Func<int> count;
@@ -95,10 +101,73 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         cycleSummary.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText;
         cycleSummary.Disposed += (_, _) => cycleFont.Dispose();
         legend.Controls.Add(cycleSummary);
-        Disposed += (_, _) => pedestrianHelp.Dispose();
+        timingHighlightTimer.Tick += (_, _) => UpdateTimingHighlight();
+        Disposed += (_, _) =>
+        {
+            pedestrianHelp.Dispose();
+            timingHighlightTimer.Dispose();
+        };
     }
 
     internal const int HeaderHeight = 240;
+
+    internal void MarkOptimizedTiming(int[] changedGreens, bool cycleChanged)
+    {
+        ClearTimingHighlight();
+        optimizedGreens = changedGreens;
+        optimizedCycle = cycleChanged;
+        timingHighlightPending = cycleChanged || changedGreens.Length > 0;
+        StartTimingHighlight();
+    }
+
+    internal void ClearTimingHighlight()
+    {
+        if (timingHighlightTimer.Enabled)
+        {
+            timingHighlightTimer.Stop();
+            cycleSummary.BackColor = cycleSummaryBackground;
+            foreach (var card in Controls.OfType<Card>().Where(card => optimizedGreens.Contains(card.Index)))
+                card.Invalidate();
+        }
+        optimizedGreens = [];
+        optimizedCycle = timingHighlightPending = false;
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (Visible) StartTimingHighlight();
+        else if (timingHighlightTimer is { Enabled: true }) ClearTimingHighlight();
+    }
+
+    private void StartTimingHighlight()
+    {
+        if (!timingHighlightPending || !Visible || !DesktopTheme.CustomColors) return;
+        timingHighlightPending = false;
+        fadeTimingHighlight = MotionClock.Allowed;
+        timingHighlightStart = Environment.TickCount64;
+        cycleSummaryBackground = cycleSummary.BackColor;
+        timingHighlightTimer.Interval = fadeTimingHighlight ? 16 : TimingHighlightMilliseconds;
+        timingHighlightTimer.Start();
+        UpdateTimingHighlight();
+    }
+
+    private double TimingHighlightOpacity => !timingHighlightTimer.Enabled ? 0 : !fadeTimingHighlight ? 1 :
+        1 - Math.Clamp((Environment.TickCount64 - timingHighlightStart) / (double)TimingHighlightMilliseconds, 0, 1);
+
+    private void UpdateTimingHighlight()
+    {
+        if (!Visible || !MotionClock.IsOwnerActive(this) ||
+            Environment.TickCount64 - timingHighlightStart >= TimingHighlightMilliseconds)
+        {
+            ClearTimingHighlight();
+            return;
+        }
+        if (optimizedCycle)
+            cycleSummary.BackColor = DesktopTheme.Blend(cycleSummaryBackground, DesktopTheme.AccentTint, TimingHighlightOpacity);
+        foreach (var card in Controls.OfType<Card>().Where(card => optimizedGreens.Contains(card.Index)))
+            card.Invalidate();
+    }
 
     internal void FocusTime(int index, int field)
     {
@@ -674,6 +743,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 var editor = times[field];
                 var fieldBounds = TimeFrameBounds(editor);
                 var fieldBorder = contrast ? SystemColors.WindowText : editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+                if (field == 0 && !contrast && strip.optimizedGreens.Contains(Index))
+                    fieldBorder = DesktopTheme.Blend(fieldBorder, DesktopTheme.AccentText, strip.TimingHighlightOpacity);
                 RoundedChrome.Draw(graphics, fieldBounds, DeviceDpi, editor.BackColor, fieldBorder);
             }
             if (HasPedestrianGreens)
