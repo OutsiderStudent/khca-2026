@@ -367,7 +367,9 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         if (result.EquivalentGrade is { } equivalent)
             Detail("복합 상향 경사", $"{input.GradeSegments!.Count}구간 · 합계 {equivalent.LengthM:0.###}m · 길이 가중평균 {equivalent.SlopePercent:0.###}%");
-        Detail("보정계수", $"차로폭·측방여유폭 {result.WidthFactor:F3}  ·  중차량 {result.HeavyFactor:F3}  ·  소형 / 중형 / 대형 환산계수 {result.SmallPce:F3} / {result.MediumPce:F3} / {result.LargePce:F3}");
+        var pceFormat = GeneralRoadReports.TwoLanePceFormat(input.Grade);
+        Detail("보정계수", $"차로폭·측방여유폭 {result.WidthFactor:F3}  ·  중차량 {result.HeavyFactor:F3}  ·  소형 / 중형 / 대형 환산계수 " +
+            $"{FacilityReport.Value(result.SmallPce, pceFormat)} / {FacilityReport.Value(result.MediumPce, pceFormat)} / {FacilityReport.Value(result.LargePce, pceFormat)}");
         if (result.BeyondGradeCapacityTable)
             Detail("경사 길이", "표 7-6에 제시된 길이 범위를 넘어 해당 경사의 마지막 V/c 구간을 적용했습니다.");
         if (!input.Grade && !plan && result.DelayedPercent.HasValue)

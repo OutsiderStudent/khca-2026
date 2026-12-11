@@ -23,6 +23,7 @@ internal static class TwoLaneFieldSheet
         const string subtitle = "2026 도로용량편람 제7장";
         var target = result.Rows[input.Target];
         var suffix = isGrade ? "G" : "";
+        var pceFormat = GeneralRoadReports.TwoLanePceFormat(isGrade);
         var rules = result.Rows.Select(row => row.Flow).ToArray();
         string? peak = result.PeakFlow is { } flow
             ? ResultNumber.FormatBand(flow, 0, rules, ResultMeasure.LowerInclusive) + " 대/시/차로" : null;
@@ -66,9 +67,9 @@ internal static class TwoLaneFieldSheet
         Heading("4. 보정·환산계수");
         Fields("기본용량", "1,700 승용차/시/차로", $"차로폭·측방여유폭 fW{suffix}",
             $"{Value(result.WidthFactor, "0.000")} (표 {(isGrade ? "7-7" : "7-3")})");
-        Fields($"승용차 환산계수 EHVS{suffix}", $"{Value(result.SmallPce, "0.000")} (표 {(isGrade ? "7-8" : "7-4")})",
-            $"EHVM{suffix}", $"{Value(result.MediumPce, "0.000")} (표 {(isGrade ? "7-9" : "7-4")})");
-        Fields($"EHVL{suffix}", $"{Value(result.LargePce, "0.000")} (표 {(isGrade ? "7-10" : "7-4")})",
+        Fields($"승용차 환산계수 EHVS{suffix}", $"{Value(result.SmallPce, pceFormat)} (표 {(isGrade ? "7-8" : "7-4")})",
+            $"EHVM{suffix}", $"{Value(result.MediumPce, pceFormat)} (표 {(isGrade ? "7-9" : "7-4")})");
+        Fields($"EHVL{suffix}", $"{Value(result.LargePce, pceFormat)} (표 {(isGrade ? "7-10" : "7-4")})",
             $"중차량 보정계수 fHV{suffix}", $"{Value(result.HeavyFactor, "0.000")} (식 {(isGrade ? "7-7" : "7-5")})");
         if (isGrade)
         {
