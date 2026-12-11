@@ -21,10 +21,10 @@ Windows CI 캡처입니다. Windows Server 2025, 96 DPI에서 통합 커밋 `785
 | [다차로도로](multilane/index.md) | 5 |
 | [보행자시설](pedestrian/index.md) | 5 |
 | [회전교차로](roundabout/index.md) | 5 |
-| [신호교차로](signal/index.md) | 6 |
+| [신호교차로](signal/index.md) | 22 |
 | [대중교통](transit/index.md) | 5 |
 | [2차로도로](twolane/index.md) | 5 |
 | [비신호교차로](unsignalized/index.md) | 22 |
 | [엇갈림구간](weaving/index.md) | 5 |
 | [프로그램 공통](workspace/index.md) | 37 |
-| 전체 | 124 |
+| 전체 | 140 |
