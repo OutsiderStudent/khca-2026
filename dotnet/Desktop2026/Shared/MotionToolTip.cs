@@ -48,12 +48,13 @@ internal sealed class MotionToolTip : ToolTip
 
     private static void VisitVisibleNativeTips(Func<IntPtr, bool> visit)
     {
-        var kind = new StringBuilder(32);
+        var kind = new StringBuilder(128);
         EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
         {
             if (!IsWindowVisible(window)) return true;
             GetClassName(window, kind, kind.Capacity);
-            return !kind.ToString().Equals("tooltips_class32", StringComparison.OrdinalIgnoreCase) || visit(window);
+            // WinForms can register a derived window class such as WindowsForms10.tooltips_class32.app.0…
+            return !kind.ToString().Contains("tooltips_class32", StringComparison.OrdinalIgnoreCase) || visit(window);
         }, IntPtr.Zero);
     }
 
