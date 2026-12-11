@@ -40,7 +40,7 @@
 - **P4**. 화면별 모션과 모션 줄이기 대체를 설계 문서에 기록했습니다. 전체 효과 구현과 프레임·GIF는 미실행입니다. 모션 줄이기는 보기 메뉴에서 설정합니다. [모션](UI-PATTERNS.md#모션)
 - **P6**. 덮어 설치 검사에 두 자체 확장자와 KHCS 등록, 새 확장자 열기 옵션을 추가했습니다. 이번 변경의 Windows 덮어 설치는 미실행입니다. [스크립트 수정](https://github.com/OutsiderStudent/khca-2026/commit/c3725f5e)
 - **P5**. Linux 교차 게시 후보 파일은 262개, 전체 157,706,432 B, ZIP 66,551,581 B였습니다. 기준은 각각 262개, 157,633,728 B, 66,525,499 B입니다. 2차 Windows 성능 재계측은 이 Linux 결과에 포함되지 않습니다. [성능 표](PERFORMANCE.md#2차-windows-x64-게시-크기)
-- **P7**. Linux에서 한글·공백·물결표가 포함된 344자 합성 경로의 입력 및 결과 왕복을 확인했습니다. 시설 도구의 오류 수정 후 재분석 검사를 추가했습니다. 14개 도구 클릭·키 입력·시간 측정과 이상값 전수 UI 검사는 미실행입니다. [재분석 검사](https://github.com/OutsiderStudent/khca-2026/commit/8b8b341a)
+- **P7**. Linux에서 한글·공백·물결표가 포함된 344자 합성 경로의 입력 및 결과 왕복을 확인했습니다. 시설 도구의 오류 수정 후 재분석 검사를 추가했습니다. 14개 도구별 한 번씩 편집·재분석·Excel 저장을 실행했고, 입력칸별 이상값 검사와 복제 작업의 클릭 계측은 별도로 추적합니다. [반복 작업 실측](OVERNIGHT-WORKFLOW-REVIEW.md#windows-반복-작업-계측) · [재분석 검사](https://github.com/OutsiderStudent/khca-2026/commit/8b8b341a)
 
 **이번 Windows에서 확인한 범위**. P1의 셸 열기 단계에서 `.khca26`, `.khcm26`, `.khcs`가 통과했습니다. 통합 `b0f9ce11`의 파일 열기·배지 단계에서 이전 파일 원본 보존, 새 사본 저장, 최근 파일 등록과 덮어쓰기 취소가 통과했습니다. 그 실행 전체는 새 커밋의 CI로 교체됐습니다. [Windows 파일 연결](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676456252) · [작업 창 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676903148)
 
@@ -109,7 +109,7 @@ CI 시간은 기준 main과 후보 `f3e7eb68`의 build 작업 기록입니다. �
 
 ## 미실행과 검토 순서
 
-Windows 실제 PC 125%·150% 배율과 Microsoft Excel 인쇄는 최종 단계로 이관합니다. 14개 도구 클릭·입력·시간의 실측, 비정상 입력 전수, 교차로·공용 창의 남은 상태와 모션 프레임·GIF 캡처, 로컬 원본 43세트의 Windows 안내창 실측은 남았습니다. 원본 자료와 비교 이미지는 로컬에만 뒀습니다. [14개 도구의 반복 입력 위치와 단계 단축 제안](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/OVERNIGHT-WORKFLOW-REVIEW.md)
+Windows 실제 PC 125%·150% 배율과 Microsoft Excel 인쇄는 최종 단계로 이관합니다. 교차로·공용 창의 나머지 상태와 모션 프레임·GIF, 원본 43세트의 Windows 안내창 판정이 남았습니다. 반복 분석의 도구별 실측은 완료했습니다. 원본 자료와 비교 이미지는 로컬에만 뒀습니다. [14개 도구의 반복 입력 위치와 단계 단축 제안](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/OVERNIGHT-WORKFLOW-REVIEW.md)
 
 | 범위 | 남은 검증과 이유 |
 | --- | --- |
@@ -118,7 +118,7 @@ Windows 실제 PC 125%·150% 배율과 Microsoft Excel 인쇄는 최종 단계�
 | 6 · 분석지 | Excel 서식과 PDF 페이지 차이의 해소. 회전교차로 KHCS 분석지와 Windows 실제 PC의 Microsoft Excel 출력은 각각 파일 없음과 최종 단계 이관입니다. |
 | 7~8 · 모션 | 문서에 적용 예정으로 표시한 효과, 프레임·GIF, 모션이 켜진 상태의 키 입력 지연 계측. |
 | 9~13 · 성능·패키지 | 지연 생성·비동기 입출력·도면 캐시 후보와 같은 러너 반복 CI 시간 비교. Windows 6지 장시간 기준 실행과 새 확장자의 덮어 설치는 재검사 결과가 필요합니다. |
-| 14~15 · 점검·캡처 | 모든 숫자 칸의 이상값 검사, 반복 흐름의 조작 수 실측, 나머지 통합 화면. 실제 KHCS 43세트의 Windows 입력 경고는 Windows에 로컬 원본이 없어 미실행입니다. |
+| 14~15 · 점검·캡처 | 숫자 칸의 이상값 검사 집계와 편집 후 분석 품질 확인, 나머지 통합 화면. 실제 KHCS 43세트의 Windows 입력 경고는 Windows에 로컬 원본이 없어 미실행입니다. |
 | 16~17 · 보고·검토 | 측정한 전후 값과 검토한 화면만 기록했습니다. 모든 화면에 대한 반복 시각 검토 완료 판정은 남았습니다. |
 
 작업 창 저장과 열기 → 공통 툴바와 시간대 → 분석지 잔여 차이 → 모션 줄이기와 성능·설치 순으로 검토합니다. 검증과 Claude 검토 완료 뒤 P1~P6을 beta.60으로 한 번에 배포하는 안이 기본입니다. P1·P2 우선 배포가 대안입니다.
