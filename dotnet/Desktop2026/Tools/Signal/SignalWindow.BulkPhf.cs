@@ -63,7 +63,9 @@ internal sealed partial class SignalWindow
             bulkPhfUndo = (cells, cells.Select(cell => cell.Value).ToArray(), format);
             Assign(cells, Enumerable.Repeat<object?>(format, cells.Length).ToArray());
             phf.PulseOutline();
-            SetStatus($"모든 접근로에 PHF {format}을 적용했습니다.");
+            var message = $"모든 접근로에 PHF {format}을 적용했습니다.";
+            SetStatus(message);
+            AnalysisToast.Show(this, message, "취소", undo.PerformClick);
         };
         undo.Click += (_, _) =>
         {
@@ -72,6 +74,11 @@ internal sealed partial class SignalWindow
             bulkPhfUndo = null;
             Assign(cells, edit.Before);
             SetStatus("PHF 일괄 적용을 취소했습니다.");
+            AnalysisToast.Dismiss(this);
+        };
+        undo.EnabledChanged += (_, _) =>
+        {
+            if (!undo.Enabled && flow.Visible) AnalysisToast.Dismiss(this);
         };
         field.KeyDown += (_, e) =>
         {
