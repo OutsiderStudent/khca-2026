@@ -149,6 +149,38 @@ internal static partial class UiSnapshot
             var roundRun = workspace.SnapshotCommand("분석 실행")
                 ?? throw new InvalidOperationException("회전교차로 분석 명령이 없습니다.");
             var traffic = Member<DataGridView>(roundabout, "traffic");
+            var roundPlan = Member<RoundaboutPlan>(roundabout, "InputPlan");
+            var roundTabs = Member<TabControl>(roundabout, "tabs");
+            var form = Member<ComboBox>(roundabout, "kind");
+            var geometry = Member<DataGridView>(roundabout, "geometry");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                roundExamples.DropDownItems[0].PerformClick();
+                roundTabs.SelectedIndex = 0;
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 240) })
+                {
+                    form.SelectedIndex = (int)RoundaboutForm.Mini;
+                    roundPlan.Refresh();
+                    await Task.Delay(210);
+                    var timer = Stopwatch.StartNew();
+                    form.SelectedIndex = (int)RoundaboutForm.TwoLanes;
+                    roundPlan.Refresh();
+                    if (delay > 0) await Task.Delay(delay);
+                    SaveFrame($"roundabout-form-{mode}-{stage}", timer);
+
+                    var bypass = geometry[4, 0];
+                    bypass.Value = "없음";
+                    roundPlan.Refresh();
+                    await Task.Delay(210);
+                    timer.Restart();
+                    bypass.Value = "양보형";
+                    roundPlan.Refresh();
+                    if (delay > 0) await Task.Delay(delay);
+                    SaveFrame($"roundabout-bypass-{mode}-{stage}", timer);
+                }
+            }
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
