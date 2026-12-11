@@ -364,12 +364,14 @@ internal static partial class UiSnapshot
     private static void CompareReportFontPreview(AnalysisSheet sheet, string tool, string mode, string output, StringBuilder log)
     {
         Directory.CreateDirectory(output);
-        int Capture(string font, FontFamily? family, float? fieldBodySize = null, float? fieldSideMargin = null)
+        int Capture(string font, FontFamily? family, float? fieldBodySize = null, float? fieldSideMargin = null,
+            AnalysisSheet? printVariant = null)
         {
-            var pages = PdfSheetWriter.PageCount(sheet, family, fieldBodySize, fieldSideMargin);
+            var outputSheet = printVariant ?? sheet;
+            var pages = PdfSheetWriter.PageCount(outputSheet, family, fieldBodySize, fieldSideMargin);
             for (var page = 0; page < pages; page++)
             {
-                using var bitmap = PdfSheetWriter.RenderPage(sheet, page, 96, family, fieldBodySize, fieldSideMargin);
+                using var bitmap = PdfSheetWriter.RenderPage(outputSheet, page, 96, family, fieldBodySize, fieldSideMargin);
                 bitmap.Save(Path.Combine(output, $"{mode}-{font}-{page + 1:D2}.png"));
             }
             return pages;
@@ -378,7 +380,9 @@ internal static partial class UiSnapshot
         var bundled = Capture("khca-square", null, fieldSideMargin: 42.52f);
         var workbookSize = Capture("khca-square-9pt", null, 9, fieldSideMargin: 42.52f);
         var workbookMargin = Capture("khca-square-margin-48", null, fieldSideMargin: 48.52f);
-        log.AppendLine($"{tool}/{mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · Excel 본문 9pt {workbookSize}쪽 · 여백 48.52pt {workbookMargin}쪽");
+        var workbookRows = Capture("khca-square-rows-15", null, fieldSideMargin: 48.52f,
+            printVariant: sheet with { CompactPdfTables = false });
+        log.AppendLine($"{tool}/{mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · Excel 본문 9pt {workbookSize}쪽 · 여백 48.52pt {workbookMargin}쪽 · 최소 행 높이 15pt {workbookRows}쪽");
 
         FontFamily malgun;
         try { malgun = new FontFamily("Malgun Gothic"); }
