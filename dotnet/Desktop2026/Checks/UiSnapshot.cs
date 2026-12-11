@@ -41,6 +41,8 @@ internal static partial class UiSnapshot
             {
                 if (tool == "workspace-performance")
                     await MeasureWorkspace(windows, workspace, folder, args.ElementAtOrDefault(3));
+                else if (tool == "workspace-resources")
+                    await TraceWorkspaceResources(windows, folder, args.ElementAtOrDefault(3));
                 else if (tool == "repeat-analysis")
                     await RepeatAnalysis(workspace, folder, args.ElementAtOrDefault(3));
                 else if (tool == "numeric-inputs")

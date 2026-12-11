@@ -200,6 +200,31 @@ internal static partial class UiSnapshot
         return owners.Select(handle => (handle, lists.GetValueOrDefault(handle, "이미 연결이 끊긴 목록"))).ToList();
     }
 
+    private static async Task TraceWorkspaceResources(AnalysisWindows windows, string folder, string? path)
+    {
+        if (path is null || !File.Exists(path)) throw new ArgumentException("합성 신호 검증 파일이 필요합니다.");
+        var project = Path.Combine(Directory.CreateTempSubdirectory("khca-resource-check-").FullName, "합성 6지.khcm26");
+        SignalFiles.Write(project, SignalFiles.ReadForAnalysis(path));
+        var existing = NativeComboLists().Select(list => list.Handle).ToHashSet();
+        var origins = new Dictionary<IntPtr, string>();
+        TraceComboCreation(origins, () =>
+        {
+            windows.ShowSignal(project);
+            return 0;
+        });
+        var workspace = (WorkspaceWindow)windows.MainForm!;
+        var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException("계측할 신호교차로가 열리지 않았습니다.");
+        var created = NativeComboLists().Where(list => !existing.Contains(list.Handle)).ToArray();
+        active.Close();
+        if (!active.IsDisposed) throw new InvalidOperationException("계측할 신호교차로가 닫히지 않았습니다.");
+        await Task.Yield();
+        var remaining = created.Where(list => WorkspaceWindowExists(list.Handle))
+            .Select(list => new { Owner = list.Source, Creation = origins.GetValueOrDefault(list.Handle, "생성 위치 미확인") })
+            .ToArray();
+        File.WriteAllText(Path.Combine(folder, "remaining-combo-lists.json"),
+            JsonSerializer.Serialize(remaining, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
     // During a single diagnostic open, attribute lists at creation time, before a parent handle can be recreated.
     private static double TraceComboCreation(Dictionary<IntPtr, string> origins, Func<double> open)
     {
@@ -210,7 +235,7 @@ internal static partial class UiSnapshot
             if (code == createWindow &&
                 GetClassName(window, className, className.Capacity) > 0 && className.ToString() == "ComboLBox")
             {
-                var callsite = new StackTrace().GetFrames().Skip(1).Take(15)
+                var callsite = new StackTrace().GetFrames().Skip(1).Take(48)
                     .Select(frame => frame.GetMethod()).Where(method => method is not null)
                     .Select(method => $"{method!.DeclaringType?.Name}.{method.Name}");
                 origins[window] = string.Join(" → ", callsite);

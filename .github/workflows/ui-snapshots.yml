@@ -24,6 +24,10 @@ on:
         type: choice
         options: [전체, 소구간]
         default: 전체
+      resources_only:
+        description: 신호 문서 탭을 닫은 뒤 네이티브 목록 객체만 확인
+        type: boolean
+        default: false
       motion_only:
         description: 모션·모션 줄이기 프레임만 검사
         type: boolean
@@ -34,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ui-snapshots-${{ github.head_ref || github.ref_name }}-${{ inputs.numeric_inputs && (inputs.numeric_scope == '소구간' && 'numeric-segments' || 'numeric') || (inputs.motion_only && 'motion' || 'screens') }}
+  group: ui-snapshots-${{ github.head_ref || github.ref_name }}-${{ inputs.numeric_inputs && (inputs.numeric_scope == '소구간' && 'numeric-segments' || 'numeric') || (inputs.motion_only && 'motion' || inputs.resources_only && 'resources' || 'screens') }}
   cancel-in-progress: true
 
 env:
@@ -94,7 +98,7 @@ jobs:
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
 
       - name: 화면 캡처
-        if: ${{ !inputs.motion_only }}
+        if: ${{ !inputs.motion_only && !inputs.resources_only }}
         shell: pwsh
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -124,7 +128,7 @@ jobs:
           }
 
       - name: 공용 결과 화면과 분석지 확인
-        if: ${{ !inputs.motion_only }}
+        if: ${{ !inputs.motion_only && !inputs.resources_only }}
         shell: pwsh
         run: |
           & ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
@@ -135,7 +139,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 파일 열기·배지·아이콘 모드
-        if: ${{ !inputs.motion_only }}
+        if: ${{ !inputs.motion_only && !inputs.resources_only }}
         shell: pwsh
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
@@ -147,7 +151,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 두 창 크기의 통합 검토 화면
-        if: github.head_ref == 'codex/overnight-integration' && !inputs.motion_only
+        if: github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only
         shell: pwsh
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
@@ -159,7 +163,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 합성 KHCS 가져오기 안내 검사
-        if: github.head_ref == 'codex/overnight-integration' && !inputs.motion_only
+        if: github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only
         shell: pwsh
         run: |
           $out = Join-Path $PWD 'artifacts/snapshots/import-review'
@@ -169,7 +173,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 14개 도구 반복 분석 흐름 측정
-        if: ${{ !inputs.motion_only }}
+        if: ${{ !inputs.motion_only && !inputs.resources_only }}
         shell: pwsh
         run: |
           $folder = Join-Path $PWD 'artifacts/snapshots/repeat-analysis'
@@ -186,8 +190,22 @@ jobs:
           path: artifacts/snapshots/**/*.txt
           if-no-files-found: ignore
 
+      - name: 신호 문서 탭의 네이티브 목록 객체 추적
+        if: inputs.resources_only
+        shell: pwsh
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $folder = Join-Path $PWD 'artifacts/snapshots/workspace-resources'
+          $fixture = Join-Path $PWD 'dotnet/Verification2026/Fixtures/FiveLeg/six.khcs'
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'workspace-resources', ('"{0}"' -f $fixture))
+          $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw '네이티브 목록 추적 시간 초과' }
+          Get-Content (Join-Path $folder 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          Get-Content (Join-Path $folder 'remaining-combo-lists.json')
+
       - name: 공용 모션과 모션 줄이기 화면
-        if: always()
+        if: always() && !inputs.resources_only
         shell: pwsh
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
