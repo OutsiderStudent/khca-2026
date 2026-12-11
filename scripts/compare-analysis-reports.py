@@ -92,6 +92,10 @@ def xlsx_differences(reference, candidate, include_values=False):
         right.close()
 
 
+_SMALL_CELL_DELTA = Decimal(".001")
+_TENTH_CELL_DELTA = Decimal(".1")
+
+
 def different(sheet, at, reference, candidate, include_values):
     for key in reference:
         if reference[key] != candidate[key]:
@@ -103,9 +107,9 @@ def different(sheet, at, reference, candidate, include_values):
                 if a in (None, "") and b in (None, ""):
                     row["value_comparison"] = "equivalent_blank"
                 elif type(a) in (int, float) and type(b) in (int, float):
-                    difference = abs(a - b)
-                    row["value_comparison"] = ("numeric_0.001" if difference <= .001 else
-                                               "numeric_0.1" if difference <= .1 else "numeric_over_0.1")
+                    difference = abs(Decimal(str(a)) - Decimal(str(b)))
+                    row["value_comparison"] = ("numeric_0.001" if difference <= _SMALL_CELL_DELTA else
+                                               "numeric_0.1" if difference <= _TENTH_CELL_DELTA else "numeric_over_0.1")
                     before = numeric_display(a, reference["number_format"])
                     if before is not None and before == numeric_display(b, candidate["number_format"]):
                         row["same_display"] = True
