@@ -75,6 +75,8 @@ internal static partial class UiSnapshot
                 Application.DoEvents();
                 var bounds = workspace.Bounds;
                 ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, dialog ?? workspace);
+                if (dialog is not null && !bounds.Contains(dialog.Bounds))
+                    throw new FacilityReviewFailure($"{selectedMode}/{variant} · 대화상자가 작업 창을 벗어납니다. {dialog.Bounds}, 작업 창 {bounds}");
                 if (!Screen.FromControl(workspace).WorkingArea.Contains(bounds))
                     throw new InvalidOperationException("Windows 작업 영역에서 벗어난 창은 캡처할 수 없습니다.");
                 using var bitmap = new Bitmap(bounds.Width, bounds.Height);
