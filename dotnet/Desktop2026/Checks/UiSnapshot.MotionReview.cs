@@ -627,7 +627,7 @@ internal static partial class UiSnapshot
                             if (!reduced && stage == "start" && steps.FirstDisplayedScrollingRowIndex != 0)
                                 throw new InvalidOperationException("계산 과정의 일반 모션은 표 위쪽에서 시작해야 합니다.");
                             log.AppendLine($"계산 과정 · {mode}/{stage} · 첫 표시 행 {steps.FirstDisplayedScrollingRowIndex + 1}, 선택 행 {steps.CurrentRow?.Index + 1}");
-                            SaveFrame($"calculation-step-{mode}-{stage}", timer, includePopups: true);
+                            SaveFrame($"calculation-step-{mode}-{stage}", timer, includePopups: true, repaint: calculation);
                         }
                         catch (Exception error) { calculationError = error; }
                         finally { calculation.Close(); }
@@ -733,7 +733,7 @@ internal static partial class UiSnapshot
                                 !Member<Label>(picker, "heading").Text.Contains("2차로", StringComparison.Ordinal))
                                 throw new InvalidOperationException("노면표시 적용과 다음 차로 제목이 즉시 반영되지 않았습니다.");
                             if (delay > 0) await Task.Delay(delay);
-                            SaveFrame($"lane-marking-picker-{mode}-{stage}", timer, includePopups: true);
+                            SaveFrame($"lane-marking-picker-{mode}-{stage}", timer, includePopups: true, repaint: picker);
                         }
                         catch (Exception error) { pickerError = error; }
                         finally { picker.Close(); }
@@ -807,14 +807,14 @@ internal static partial class UiSnapshot
             AppSettings.ReduceMotion = previous;
         }
 
-        void SaveFrame(string label, Stopwatch time, Size? expected = null, bool includePopups = false)
+        void SaveFrame(string label, Stopwatch time, Size? expected = null, bool includePopups = false, Control? repaint = null)
         {
             var size = expected ?? new Size(1280, 800);
             if (workspace.DeviceDpi != 96 || workspace.Size != size ||
                 !Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds))
                 throw new InvalidOperationException($"모션 캡처에 96 DPI, {size.Width}×{size.Height} Windows 화면이 필요합니다. {workspace.Bounds}");
             frames.WriteLine(FormattableString.Invariant($"{label}.png\t{time.Elapsed.TotalMilliseconds:0.0}\t{MotionClock.Allowed}"));
-            Save(workspace, folder, label, log, includePopups: includePopups);
+            Save(workspace, folder, label, log, includePopups: includePopups, repaint: repaint);
         }
     }
 }
