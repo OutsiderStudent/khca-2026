@@ -33,7 +33,7 @@ internal static partial class UiSnapshot
         var closer = new System.Windows.Forms.Timer { Interval = 250 };
         closer.Tick += (_, _) => CloseDialogs(log);
         var review = tool == "facility-review";
-        if (!review) closer.Start();
+        if (!review && tool != "repeat-analysis") closer.Start();
         var workspace = (WorkspaceWindow)windows.MainForm!;
         workspace.Shown += async (_, _) =>
         {
@@ -41,6 +41,8 @@ internal static partial class UiSnapshot
             {
                 if (tool == "workspace-performance")
                     await MeasureWorkspace(windows, workspace, folder, args.ElementAtOrDefault(3));
+                else if (tool == "repeat-analysis")
+                    await RepeatAnalysis(workspace, folder, args.ElementAtOrDefault(3));
                 else if (tool == "local-import-review")
                     await AuditLocalImports(windows, workspace, folder, args.ElementAtOrDefault(3));
                 else if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3), args.Contains("--full-review"));
