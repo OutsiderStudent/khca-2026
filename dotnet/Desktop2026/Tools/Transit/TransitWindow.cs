@@ -44,6 +44,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         stops.AllowUserToAddRows = stops.AllowUserToDeleteRows = true;
         stops.RowHeadersVisible = true;
         stops.RowHeadersWidth = 58;
+        FacilityInputLayout.GroupWholeQuantities(stops, 1, 2);
         stops.RowsAdded += (_, _) => RefreshTargetStops();
         stops.RowsRemoved += (_, _) => RefreshTargetStops();
         summary.ReadOnly = stopResults.ReadOnly = true;
@@ -137,7 +138,12 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 FacilityInputLayout.AddField(table, label, editor);
                 values.Add(key, editor);
             }
-            var text = value is int count ? count.ToString("N0", CultureInfo.CurrentCulture) : Convert.ToString(value, CultureInfo.CurrentCulture);
+            var text = value switch
+            {
+                int count => FacilityInputLayout.WholeQuantity(count),
+                double count when key is "peakBoard" or "peakAlight" or "persons" => FacilityInputLayout.WholeQuantity(count),
+                _ => Convert.ToString(value, CultureInfo.CurrentCulture),
+            };
             if (editor is ComboBox list) list.SelectedItem = text;
             else editor.Text = text;
         }

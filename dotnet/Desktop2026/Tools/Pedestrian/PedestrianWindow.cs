@@ -236,7 +236,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         obstruction.Box.Text = (input.Obstacles is { Count: > 0 } ? 0 : input.Obstruction).ToString(CultureInfo.CurrentCulture);
         obstacles.Rows.Clear();
         foreach (var obstacle in input.Obstacles ?? []) AddObstacle(obstacle);
-        people.Box.Text = input.People.ToString(CultureInfo.CurrentCulture);
+        people.Box.Text = FacilityInputLayout.WholeQuantity(input.People);
         speed.Box.Text = input.WalkingSpeed == 0 ? "" : input.WalkingSpeed.ToString(CultureInfo.CurrentCulture);
         length.Box.Text = input.AreaLength.ToString(CultureInfo.CurrentCulture);
         target.SelectedItem = input.TargetLos;

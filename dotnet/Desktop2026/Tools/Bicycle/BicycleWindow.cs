@@ -71,10 +71,12 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var options = FacilityInputLayout.Cards(FacilityInputLayout.FormCard("기본 정보", basics),
             FacilityInputLayout.FormCard("시설 조건", geometry), demandCard);
         traffic.Columns[0].ReadOnly = true;
+        FacilityInputLayout.GroupWholeQuantities(traffic, 3);
         var types = new DataGridViewComboBoxColumn { HeaderText = "신호 유형" };
         types.Items.AddRange(SignalKinds);
         signals.Columns.RemoveAt(0);
         signals.Columns.Insert(0, types);
+        FacilityInputLayout.GroupWholeQuantities(signals, 5, 6);
         signals.AllowUserToAddRows = signals.AllowUserToDeleteRows = true;
         signals.DefaultValuesNeeded += (_, e) => e.Row.Cells[0].Value = SignalKinds[0];
         segments.AllowUserToAddRows = segments.AllowUserToDeleteRows = true;
@@ -209,7 +211,9 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         double?[] values = [input.Width, input.LeftClearance, input.RightClearance, input.LeftObstacleDistance,
             input.RightObstacleDistance, input.Bikes, input.Pmd];
         for (var i = 0; i < values.Length; i++)
-            fields.Values.ElementAt(i).Box.Text = values[i]?.ToString(CultureInfo.CurrentCulture) ?? "";
+            fields.Values.ElementAt(i).Box.Text = values[i] is { } value
+                ? i < 5 ? value.ToString(CultureInfo.CurrentCulture) : FacilityInputLayout.WholeQuantity(value)
+                : "";
         traffic.Rows.Clear();
         string[] trafficLabels = ["분석방향 일반자전거", "분석방향 전동PMD", "분석방향 보행자",
             "반대방향 일반자전거", "반대방향 전동PMD", "반대방향 보행자"];
