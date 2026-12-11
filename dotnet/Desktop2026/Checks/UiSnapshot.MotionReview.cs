@@ -119,7 +119,7 @@ internal static partial class UiSnapshot
                 speed.Text = originalSpeed;
 
                 var volume = decimal.Parse(people.Text, NumberStyles.Number, CultureInfo.CurrentCulture);
-                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 52), ("end", 240) })
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 36), ("end", 240) })
                 {
                     people.Text = "-1";
                     run.PerformClick();
@@ -127,7 +127,18 @@ internal static partial class UiSnapshot
                         throw new InvalidOperationException("보행량의 인라인 오류를 표시하지 못했습니다.");
                     elapsed.Restart();
                     if (delay > 0) await Task.Delay(delay);
-                    SaveFrame($"input-error-{mode}-{stage}", elapsed);
+                    var offset = FacilityInputError.OutlineOffset(people);
+                    if (stage == "middle" && !reduced && offset == 0)
+                    {
+                        while (offset == 0 && elapsed.ElapsedMilliseconds < 80)
+                        {
+                            await Task.Delay(8);
+                            offset = FacilityInputError.OutlineOffset(people);
+                        }
+                        if (offset == 0)
+                            throw new InvalidOperationException("입력 오류의 중간 프레임에 테두리 이동이 없습니다.");
+                    }
+                    SaveFrame($"input-error-{mode}-{stage}", elapsed, repaint: people.Parent ?? people);
                     people.Text = volume.ToString(CultureInfo.CurrentCulture);
                     await Task.Delay(140);
                 }
@@ -358,30 +369,32 @@ internal static partial class UiSnapshot
             }
 
             workspace.ShowAnalysis(active);
+            var tabStrip = Member<Control>(workspace, "tabStrip");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                workspace.NewDocument();
-                var closing = workspace.ActiveAnalysis;
-                if (closing is not PedestrianWindow || closing == active)
-                    throw new InvalidOperationException("닫기 효과를 캡처할 분석 탭을 추가할 수 없습니다.");
-                workspace.NewDocument();
-                var neighbor = workspace.ActiveAnalysis;
-                if (neighbor is not PedestrianWindow || neighbor == closing)
-                    throw new InvalidOperationException("이동을 캡처할 다음 분석 탭을 추가할 수 없습니다.");
-                workspace.ShowAnalysis(closing);
-                await Task.Delay(160);
-                var timer = Stopwatch.StartNew();
-                closing.Close();
-                if (!closing.IsDisposed) throw new InvalidOperationException("새 분석 탭을 닫을 수 없습니다.");
-                SaveFrame($"tab-close-{mode}-start", timer);
-                await Task.Delay(35);
-                SaveFrame($"tab-close-{mode}-middle", timer);
-                await Task.Delay(125);
-                SaveFrame($"tab-close-{mode}-end", timer);
-                neighbor.Close();
-                workspace.ShowAnalysis(active);
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 37), ("end", 240) })
+                {
+                    workspace.NewDocument();
+                    var closing = workspace.ActiveAnalysis;
+                    if (closing is not PedestrianWindow || closing == active)
+                        throw new InvalidOperationException("닫기 효과를 캡처할 분석 탭을 추가할 수 없습니다.");
+                    workspace.NewDocument();
+                    var neighbor = workspace.ActiveAnalysis;
+                    if (neighbor is not PedestrianWindow || neighbor == closing)
+                        throw new InvalidOperationException("이동을 캡처할 다음 분석 탭을 추가할 수 없습니다.");
+                    workspace.ShowAnalysis(closing);
+                    await Task.Delay(160);
+                    var timer = Stopwatch.StartNew();
+                    closing.Close();
+                    if (!closing.IsDisposed) throw new InvalidOperationException("새 분석 탭을 닫을 수 없습니다.");
+                    if (delay > 0) await Task.Delay(delay);
+                    SaveFrame($"tab-close-{mode}-{stage}", timer, repaint: tabStrip);
+                    neighbor.Close();
+                    workspace.ShowAnalysis(active);
+                    await Task.Delay(160);
+                }
             }
 
             workspace.SnapshotTargets().Single(target => target.Name == nameof(SignalWindow)).Open();
