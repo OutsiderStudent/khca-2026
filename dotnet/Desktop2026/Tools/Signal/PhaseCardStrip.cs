@@ -336,7 +336,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             card.Refresh();
             card.SetPedestrianGreens(greens[card.Index]);
         }
-        RefreshTimingErrors(notifyHeight: false);
+        RefreshTimingErrors();
         var timeLabels = string.Join(", ", TimeNames.Take(minimumGreen ? 4 : 3));
         legend.AccessibleName = $"현시 시간 항목: {timeLabels} (초)" +
             (hasPedestrianGreens ? " · 보행녹색 시작과 지속시간 (초)" : "");
@@ -346,10 +346,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         if (current >= 0 && current < cards.Count) ScrollControlIntoView(cards[current]);
     }
 
-    private void RefreshTimingErrors(bool notifyHeight = true)
+    private void RefreshTimingErrors()
     {
         if (ReadTimeError is null) return;
-        var previousHeight = PreferredHeaderHeight;
         string? first = null;
         foreach (var card in Controls.OfType<Card>())
         {
@@ -360,7 +359,6 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         timingError.Text = first ?? "";
         timingError.AccessibleName = first;
         timingError.Visible = first is not null;
-        if (notifyHeight && PreferredHeaderHeight != previousHeight) HeaderHeightChanged?.Invoke();
     }
 
     internal void ResetTimeEdits()
@@ -591,7 +589,6 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                     if (refreshing) return;
                     TimeEdited = true;
                     strip.writeTime(Index, column, times[column].Text);
-                    strip.RefreshTimingErrors();
                 };
                 times[field].Enter += (_, _) => { if (strip.selected() != Index) strip.PhaseSelected?.Invoke(Index); };
                 times[field].GotFocus += (_, _) => Invalidate();
