@@ -4,6 +4,7 @@
 
 - XLSX 작성과 자체 형식 왕복은 dotnet run --project dotnet/ReportAudit2026 -c Release -- <로컬출력폴더> <로컬입력파일…> 명령으로 확인합니다. 이 도구는 앱과 같은 분석·Excel 작성 소스를 사용합니다. 창에서 수집하는 세부 조건 변경 부록과 Windows PDF 출력을 별도로 검증합니다.
 - python3 scripts/compare-analysis-reports.py <기존xlsx> <새xlsx> --output <로컬diff.json> 명령으로 비교하거나 두 PDF를 지정합니다. PDF는 새 출력 하위 폴더에서 페이지 겹침·차이 PNG를 생성합니다. 출력에는 대조 원본이 들어 있으므로 게시하지 않습니다.
+- PDF JSON에는 페이지마다 양쪽에 공통인 잉크 픽셀, 기준에만 있는 픽셀, 후보에만 있는 픽셀을 적습니다. 회색 밝기 225 미만이 잉크이며, 차이율의 분모는 양쪽 잉크의 합집합입니다. 페이지 크기나 원문이 바뀌는 원인 판정은 별도로 검토합니다.
 - 의미를 확인한 표시 차이만 JSON의 sheet, at, property, reason 매치로 지정하고 --intentional로 전달합니다. 신호 RTOR 구간 표기는 사용자 결정입니다. 대조 방법 전체에서 계산 및 결과 표시 기준을 유지합니다.
 - 검토용 문서에는 원본 자료 대신 집계와 근거만 남깁니다. 실제 Excel 인쇄는 최종 검증 단계로 이관합니다.
 
