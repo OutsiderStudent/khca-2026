@@ -44,7 +44,10 @@ internal static partial class UiSnapshot
                 timer.Start();
                 FileCommand(workspace.OpenDocument, project, KeysToDialog);
                 clicks++;
-                await WaitUntil(() => !workspace.ProjectOpenPending, "파일 읽기 완료");
+                var openTimeout = Stopwatch.StartNew();
+                while (workspace.ProjectOpenPending && openTimeout.Elapsed < TimeSpan.FromSeconds(10))
+                    await Task.Delay(10);
+                if (workspace.ProjectOpenPending) throw new InvalidOperationException("파일 열기가 10초 안에 완료되지 않았습니다.");
                 var active = workspace.ActiveAnalysis;
                 if (active?.GetType().Name != target.Name)
                     throw new InvalidDataException("파일이 지정한 도구에서 열리지 않았습니다.");
