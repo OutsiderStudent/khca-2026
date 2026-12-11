@@ -890,7 +890,6 @@ internal static partial class UiSnapshot
 
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
-            var navigation = Member<TreeView>(workspace, "navigation");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
@@ -909,7 +908,7 @@ internal static partial class UiSnapshot
                     if (delay > 0) await Task.Delay(delay);
                     widths.Add(layout.SplitterDistance);
                     log.AppendLine($"도구 목록 전환 · {mode} {stage} · 폭 {widths[^1]}px (아이콘 모드 {compactWidth}px)");
-                    SaveFrame($"navigation-{mode}-{stage}", timer, size, repaint: navigation);
+                    SaveFrame($"navigation-{mode}-{stage}", timer, size, repaint: layout.Panel1);
                 }
                 if (reduced ? widths.Any(width => width != widths[^1]) : widths[0] >= widths[^1])
                     throw new InvalidOperationException($"도구 목록의 {mode} 전환이 기대한 폭과 다릅니다 ({string.Join(", ", widths)}px).");
