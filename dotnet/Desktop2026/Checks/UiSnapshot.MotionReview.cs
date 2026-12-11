@@ -167,7 +167,7 @@ internal static partial class UiSnapshot
                             throw new InvalidOperationException("주도로 화살표 전환이 완료되지 않았습니다.");
                         if (!reduced && frame == "middle" && timer.ElapsedMilliseconds < 175 && (opacity is <= 0 or >= 1))
                             throw new InvalidOperationException("주도로 화살표의 중간 투명도가 표시되지 않았습니다.");
-                        SaveFrame($"control-type-{transition}-{mode}-{frame}", timer);
+                        SaveFrame($"control-type-{transition}-{mode}-{frame}", timer, repaint: junctionSketch);
                     }
                 }
             }
@@ -309,7 +309,24 @@ internal static partial class UiSnapshot
                     if ((reduced || stage == "end") && (warning.Height != (show ? height : 0) || warning.Visible != show))
                         throw new InvalidOperationException($"차로 미배정 경고의 높이 또는 표시 상태가 다릅니다. {mode}/{direction}/{stage}");
                     if (reduced || stage != "middle" || warning.Height > 0 && warning.Height < height)
-                        SaveFrame($"roundabout-lane-warning-{direction}-{mode}-{stage}", timer);
+                    {
+                        var frame = $"roundabout-lane-warning-{direction}-{mode}-{stage}";
+                        var expectedHeight = warning.Height;
+                        var origin = warning.PointToScreen(new(0, 0));
+                        var sampleX = origin.X - workspace.Left + warning.Width - 8;
+                        var sampleY = origin.Y - workspace.Top;
+                        log.AppendLine($"차로 미배정 경고 · {mode}/{direction}/{stage} · {expectedHeight}px");
+                        SaveFrame(frame, timer, repaint: card);
+                        if (stage == "middle" && !reduced)
+                        {
+                            using var screenshot = new Bitmap(Path.Combine(folder, frame + ".png"));
+                            var paintedHeight = Enumerable.Range(sampleY, height)
+                                .Count(y => screenshot.GetPixel(sampleX, y).ToArgb() == warning.BackColor.ToArgb());
+                            if (Math.Abs(paintedHeight - expectedHeight) > 1)
+                                throw new InvalidOperationException(
+                                    $"차로 미배정 경고의 중간 캡처 높이가 다릅니다. {direction}: {paintedHeight}/{expectedHeight}px");
+                        }
+                    }
                     else
                         log.AppendLine($"차로 미배정 경고 · {direction} 중간 프레임을 건너뜀 ({timer.ElapsedMilliseconds} ms)");
                 }
@@ -387,10 +404,10 @@ internal static partial class UiSnapshot
             AppSettings.ReduceMotion = previous;
         }
 
-        void SaveFrame(string label, Stopwatch time)
+        void SaveFrame(string label, Stopwatch time, Control? repaint = null)
         {
             frames.WriteLine(FormattableString.Invariant($"{label}.png\t{time.Elapsed.TotalMilliseconds:0.0}\t{MotionClock.Allowed}"));
-            Save(workspace, folder, label, log);
+            Save(workspace, folder, label, log, repaint: repaint);
         }
     }
 }

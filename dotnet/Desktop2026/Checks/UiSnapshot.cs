@@ -411,11 +411,16 @@ internal static partial class UiSnapshot
         finally { temp.Delete(true); }
     }
 
-    private static void Save(Form form, string folder, string name, StringBuilder log, bool includePopups = false)
+    private static void Save(Form form, string folder, string name, StringBuilder log, bool includePopups = false,
+        Control? repaint = null)
     {
         if (!includePopups) form.Activate();
-        form.Refresh();
-        Application.DoEvents();
+        if (repaint is null)
+        {
+            form.Refresh();
+            Application.DoEvents();
+        }
+        else repaint.Refresh();
         var bounds = form.Bounds;
         ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, form);
         using var bitmap = new Bitmap(bounds.Width, bounds.Height);
