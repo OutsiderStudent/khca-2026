@@ -616,6 +616,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     // Volumes without decimals (user request 2026-12-01).
     private static string Volume(double? value) => value is double n && double.IsFinite(n) ? n.ToString("N0") : "—";
     private static string Display(double? value) => value == double.PositiveInfinity ? "처리 불가" : value is double n ? ResultTenths(n).ToString("N1") : "—";
+    private static string DisplayCycle(double? value) => value is double seconds && double.IsFinite(seconds)
+        ? ResultTenths(seconds).ToString("#,##0.#", CultureInfo.CurrentCulture) : Display(value);
 
     private static DateTimePicker Calendar() => new() { Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd", Value = DateTime.Today };
     private static void SetDate(DateTimePicker box, DateOnly date)

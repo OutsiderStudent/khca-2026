@@ -78,7 +78,7 @@ internal sealed partial class SignalWindow
         resultView.Show();
         EmptyResults();
         csv = [[input.Name]];
-        var cycleDisplay = ResultTenths(result.Cycle).ToString("#,##0.#", CultureInfo.CurrentCulture);
+        var cycleDisplay = DisplayCycle(result.Cycle);
         (string Label, string Value)[] metrics = [
             ("교통량 (대/시)", Volume(result.Volume)), ("평균접근지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
             ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", cycleDisplay)];
