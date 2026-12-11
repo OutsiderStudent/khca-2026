@@ -479,6 +479,7 @@ internal static partial class UiSnapshot
             await CaptureClimbingSection();
             await CaptureCorridorRows();
             await CaptureFacilityRows();
+            await CaptureHighwayLaneBands();
             workspace.ShowAnalysis(roundabout);
 
             foreach (var reduced in new[] { false, true })
@@ -1142,6 +1143,40 @@ internal static partial class UiSnapshot
         {
             MotionClock.WindowsAnimationsForCheck = previousWindowsAnimations;
             AppSettings.ReduceMotion = previous;
+        }
+
+        async Task CaptureHighwayLaneBands()
+        {
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(HighwayWindow)).Open();
+            var highway = (HighwayWindow)workspace.ActiveAnalysis!;
+            var plan = Member<HighwayPlan>(highway, "plan");
+            var lanes = Member<NumericUpDown>(highway, "lanes");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                workspace.Activate();
+                lanes.Value = 2;
+                plan.Refresh();
+                await Task.Delay(240);
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (operation, count) in new[] { ("expand", 4), ("collapse", 2) })
+                {
+                    var elapsed = Stopwatch.StartNew();
+                    lanes.Value = count;
+                    plan.Refresh();
+                    if (plan.LaneMotionActive == reduced || lanes.Value != count)
+                        throw new InvalidOperationException($"차로 수 {operation}의 입력이나 모션 줄이기 표시가 잘못됐습니다.");
+                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 240) })
+                    {
+                        if (delay > 0) await Task.Delay(delay);
+                        plan.Refresh();
+                        if (stage == "end" && plan.LaneMotionActive)
+                            throw new InvalidOperationException("차로 높이 전환이 종료되지 않았습니다.");
+                        SaveFrame($"highway-lanes-{operation}-{mode}-{stage}", elapsed);
+                    }
+                }
+            }
+            log.AppendLine("통과 · 고속도로 차로 수 2↔4 변경 즉시 반영과 모션 줄이기 프레임");
         }
 
         async Task CaptureFacilityRows()
