@@ -288,7 +288,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
   - 첫 표시: 왼쪽에서 오른쪽으로 와이프 1회 (길게)
   - 재분석: 바뀐 구간만 색 전환
 - 막대 클릭: 해당 행으로 부드러운 스크롤 + 하이라이트 펄스. 모션 줄이기는 즉시 이동 후 강조를 표시합니다. `Tools/Corridor/CorridorWindow.cs`, `Shared/PresentationGrid.cs`.
-- 소구간 추가·삭제·이동: 행 높이 확장·축소 + 위치 슬라이드 (짧게)
+- 소구간 추가·삭제·이동: 추가·삭제는 행이 위에서 펼쳐지거나 접히면서 페이드하고, 이동하는 두 행은 서로의 위치로 슬라이드합니다(120ms). 표의 행 높이와 순서 변경은 한 번만 적용하고, 전환 중에는 이미 그린 행을 사용합니다. 모션 줄이기, 표 스크롤, 탭 전환에서는 최종 상태를 즉시 표시합니다. `Shared/AnimatedRowGrid.cs`, `Tools/Corridor/CorridorWindow.cs`.
 
 **다차로·2차로·간선**
 - 간선 기준표: 분석 직후 구간 LOS의 기준 행에 하이라이트 펄스 1회. 소구간 표의 순행시간·접근지체에 별도 등급은 부여하지 않습니다. `Tools/Arterial/ArterialWindow.cs`, `Shared/PresentationGrid.cs`.

@@ -477,6 +477,7 @@ internal static partial class UiSnapshot
 
             await CaptureResultPlanMotion(roundabout, roundExamples, roundRun);
             await CaptureClimbingSection();
+            await CaptureCorridorRows();
             workspace.ShowAnalysis(roundabout);
 
             foreach (var reduced in new[] { false, true })
@@ -1140,6 +1141,53 @@ internal static partial class UiSnapshot
         {
             MotionClock.WindowsAnimationsForCheck = previousWindowsAnimations;
             AppSettings.ReduceMotion = previous;
+        }
+
+        async Task CaptureCorridorRows()
+        {
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(CorridorWindow)).Open();
+            var tool = workspace.ActiveAnalysis as CorridorWindow
+                ?? throw new InvalidOperationException("고속도로 종합분석을 열 수 없습니다.");
+            var grid = Member<AnimatedRowGrid>(tool, "inputTable");
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic;
+            var load = typeof(CorridorWindow).GetMethod("LoadInput", flags)!;
+            var add = typeof(CorridorWindow).GetMethod("AddSegment", flags)!;
+            var swap = typeof(CorridorWindow).GetMethod("MoveSegment", flags)!;
+            var remove = typeof(CorridorWindow).GetMethod("RemoveSegment", flags)!;
+            var read = typeof(CorridorWindow).GetMethod("ReadInput", flags)!;
+            var original = new CorridorInput { Name = "소구간 편집 · 합성", Segments =
+                [new CorridorSegment { Name = "상류" }, new CorridorSegment { Name = "하류" }] };
+            string[] Names() => grid.Rows.Cast<DataGridViewRow>().Select(row => Convert.ToString(row.Cells[1].Value) ?? "").ToArray();
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                load.Invoke(tool, [original, null]);
+                workspace.Activate();
+                workspace.Refresh();
+                var mode = reduced ? "reduced" : "default";
+                await Step("insert", () => add.Invoke(tool, [new CorridorSegment { Name = "추가" }]), ["상류", "하류", "추가"]);
+                await Step("move", () => swap.Invoke(tool, [-1]), ["상류", "추가", "하류"]);
+                await Step("remove", () => remove.Invoke(tool, null), ["상류", "하류"]);
+
+                async Task Step(string name, Action edit, string[] expected)
+                {
+                    var timer = Stopwatch.StartNew();
+                    edit();
+                    var input = (CorridorInput)read.Invoke(tool, null)!;
+                    if (!Names().SequenceEqual(expected) || !input.Segments.Select(segment => segment.Name).SequenceEqual(expected) ||
+                        grid.HasRowMotion == reduced)
+                        throw new InvalidOperationException($"소구간 {name}에서 분석 순서나 모션 상태가 잘못됐습니다.");
+                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 42), ("end", 165) })
+                    {
+                        if (delay > 0) await Task.Delay(delay);
+                        grid.Refresh();
+                        if (stage == "end" && grid.HasRowMotion) throw new InvalidOperationException("소구간 모션이 종료되지 않았습니다.");
+                        SaveFrame($"corridor-row-{name}-{mode}-{stage}", timer);
+                    }
+                }
+            }
+            log.AppendLine("통과 · 소구간 추가·이동·삭제의 즉시 반영 및 기본 모션·모션 줄이기");
         }
 
         async Task CaptureClimbingSection()
