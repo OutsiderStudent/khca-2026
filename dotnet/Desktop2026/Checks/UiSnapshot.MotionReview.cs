@@ -368,21 +368,38 @@ internal static partial class UiSnapshot
                     if (editor is ComboBox box) box.DroppedDown = true;
                     else SendKeys.SendWait("%{DOWN}");
                     var positions = new List<int>();
+                    var popupBounds = Rectangle.Empty;
                     try
                     {
                         foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 25), ("end", 120) })
                         {
                             MotionClock.ElapsedMillisecondsForCheck = sample;
                             await Task.Delay(65);
-                            var (y, alpha) = NativeChrome.SnapshotPopup(editor)
+                            var (bounds, alpha) = NativeChrome.SnapshotPopup(editor)
                                 ?? throw new InvalidOperationException($"{label} {mode}/{stage} 팝업이 열리지 않았습니다.");
-                            positions.Add(y);
+                            positions.Add(bounds.Top);
+                            bounds.Offset(-workspace.Left, -workspace.Top);
+                            popupBounds = popupBounds.IsEmpty ? bounds : Rectangle.Union(popupBounds, bounds);
                             var valid = reduced || stage == "end" ? alpha == 255 : stage == "start" ? alpha == 153 : alpha is > 153 and < 255;
                             if (!valid) throw new InvalidOperationException($"{label} {mode}/{stage} 팝업 투명도 {alpha}");
                             SaveFrame($"{label}-{mode}-{stage}", timer, includePopups: true, repaint: editor);
                         }
                         if (positions[2] - positions[0] != (reduced ? 0 : 4) || positions[1] < positions[0] || positions[1] > positions[2])
                             throw new InvalidOperationException($"{label} {mode} 팝업 위치 {string.Join(", ", positions)}");
+                        using var start = new Bitmap(Path.Combine(folder, $"{label}-{mode}-start.png"));
+                        using var end = new Bitmap(Path.Combine(folder, $"{label}-{mode}-end.png"));
+                        popupBounds = Rectangle.Intersect(popupBounds, new Rectangle(Point.Empty, end.Size));
+                        var darkPixels = 0;
+                        var changedPixels = 0;
+                        for (var y = popupBounds.Top + 4; y < popupBounds.Bottom - 4; y += 2)
+                        for (var x = popupBounds.Left + 4; x < popupBounds.Right - 4; x += 2)
+                        {
+                            var pixel = end.GetPixel(x, y);
+                            if (pixel.R < 128 && pixel.G < 128 && pixel.B < 128) darkPixels++;
+                            if (pixel != start.GetPixel(x, y)) changedPixels++;
+                        }
+                        if (darkPixels < 40 || !reduced && changedPixels < 25)
+                            throw new InvalidOperationException($"{label} {mode} 캡처의 항목이 비었거나 전환이 없습니다. 글자 픽셀 {darkPixels}, 바뀐 픽셀 {changedPixels}");
                     }
                     finally
                     {
