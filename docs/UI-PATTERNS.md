@@ -220,7 +220,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | '(기본값)' 힌트 | 값을 바꾸면 페이드 아웃, 되돌리면 페이드 인 | 짧게 | 즉시 |
 | 토글 스위치 | 노브 슬라이드 + 트랙 색 전환 | 짧게 | 즉시 |
 | 특수 입력 행 (`Shared/SpecialInputCard.cs`) | 배경 색 전환 | 짧게 | 즉시 |
-| 세그먼트 선택 | 선택 배경 슬라이드 | 보통 | 즉시 |
+| 세그먼트 선택 (`Shared/JunctionInputLayout.cs`) | 버튼 위치를 유지하면서 선택 배경 슬라이드 | 보통 | 즉시 |
 | 접근로 칩 | 선택 알약 슬라이드 + 내용 페이드 | 짧게 | 즉시 |
 | 세부 조건 펼침·접힘 (`Shared/FacilityDetails.cs`) | 아코디언 + ▸ 90° 회전 | 보통 | 즉시 |
 | '변경 n' 숫자 (`Shared/FacilityDetails.cs`) | 숫자만 한 번 확대 후 복원 | 짧게 | 즉시 |
@@ -267,12 +267,12 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 - 신호 최적화의 주기 범위 검색: 300ms 이상이면 진행 인디케이터를 표시합니다. 모션 줄이기와 비활성 창에는 정지 문구를 사용합니다. `Tools/Signal/SignalWindow.Optimization.cs`. 최적화 적용 직후 결과 탭에서 계산 결과를 확인할 수 있습니다. 현시 탭으로 돌아오면 바뀐 녹색시간과 주기가 1.5초 동안 강조됩니다. 모션 줄이기에서는 강조를 고정했다가 끕니다. 새 입력이나 파일로 바꾸면 강조를 지웁니다. `Tools/Signal/PhaseCardStrip.cs`.
 
 **비신호교차로**
-- 운영 유형을 바꾸면 중앙 주도로 화살표의 표시·숨김을 200ms 동안 페이드합니다. 차로 끝의 흰 선은 두 유형에 공통이므로 그대로 그립니다. 모션 줄이기에서는 화살표를 즉시 반영합니다. `Tools/Unsignalized/UnsignalizedWindow.cs`, `Tools/Signal/SignalPlanSketch.cs`. 운영 유형 선택 배경의 슬라이드는 별도 작업입니다.
+- 운영 유형을 바꾸면 선택 배경을 옮기고 중앙 주도로 화살표의 표시·숨김을 200ms 동안 페이드합니다. 차로 끝의 흰 선은 두 유형에 공통이므로 그대로 그립니다. 모션 줄이기에서는 배경과 화살표를 즉시 반영합니다. `Shared/JunctionInputLayout.cs`, `Tools/Unsignalized/UnsignalizedWindow.cs`, `Tools/Signal/SignalPlanSketch.cs`.
 - 주도로 변경: 중앙 화살표 90° 회전(보통). 분석 방향은 클릭 즉시 적용합니다. 모션 줄이기에서는 새 각도를 즉시 표시합니다. `Tools/Signal/SignalPlanSketch.cs`, `Tools/Unsignalized/UnsignalizedWindow.cs`.
 - 접근로 행 추가·삭제: 높이 확장·축소
 
 **회전교차로**
-- 유형 변경: 도면 크로스페이드 (보통)
+- 유형 변경: 선택 배경 슬라이드와 도면 크로스페이드 (보통)
 - 우회로 전환: 우회로 도형 페이드 인·아웃 (보통)
 - 적용 위치는 `Tools/Roundabout/RoundaboutPlan.cs`의 유형 및 우회로 변경입니다. 공용 `DiagramCrossfade`가 이전 도면을 200ms 동안 겹쳐 그리고, 입력 버튼과 접근로 선택은 새 도면에 바로 반영합니다. 모션 줄이기에서는 즉시 그립니다.
 - 5·6지 접근로 추가: 도면 중심에서 슬라이드 아웃 (보통)

@@ -228,6 +228,8 @@ internal static partial class UiSnapshot
                             throw new InvalidOperationException("주도로 화살표 전환이 완료되지 않았습니다.");
                         if (!reduced && frame == "middle" && timer.ElapsedMilliseconds < 175 && (opacity is <= 0 or >= 1))
                             throw new InvalidOperationException("주도로 화살표의 중간 투명도가 표시되지 않았습니다.");
+                        CheckChoiceSlide(previousChoice, nextChoice, reduced, frame, timer);
+                        nextChoice.Parent!.Refresh();
                         SaveFrame($"control-type-{transition}-{mode}-{frame}", timer, repaint: junctionSketch);
                     }
                 }
@@ -288,6 +290,9 @@ internal static partial class UiSnapshot
             var roundTabs = Member<TabControl>(roundabout, "tabs");
             var form = Member<ComboBox>(roundabout, "kind");
             var geometry = Member<DataGridView>(roundabout, "geometry");
+            var formChoices = DesktopTheme.Descendants(roundabout).OfType<JunctionInputLayout.ChoiceRadio>().ToArray();
+            var miniChoice = formChoices.Single(choice => choice.Text == "소형");
+            var twoLaneChoice = formChoices.Single(choice => choice.Text == "2차로형");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
@@ -303,6 +308,7 @@ internal static partial class UiSnapshot
                     form.SelectedIndex = (int)RoundaboutForm.TwoLanes;
                     roundPlan.Refresh();
                     if (delay > 0) await Task.Delay(delay);
+                    CheckChoiceSlide(miniChoice, twoLaneChoice, reduced, stage, timer);
                     SaveFrame($"roundabout-form-{mode}-{stage}", timer);
 
                     var bypass = geometry[4, 0];
@@ -1063,6 +1069,16 @@ internal static partial class UiSnapshot
         {
             MotionClock.WindowsAnimationsForCheck = previousWindowsAnimations;
             AppSettings.ReduceMotion = previous;
+        }
+
+        static void CheckChoiceSlide(RadioButton previous, RadioButton next, bool reduced, string stage, Stopwatch timer)
+        {
+            var selection = ((JunctionInputLayout.ChoiceRadio)next).Selection?.Bounds ?? Rectangle.Empty;
+            if (!next.Checked || ((reduced || stage == "end") && selection != next.Bounds))
+                throw new InvalidOperationException($"선택 배경이 {next.Text}에 도달하지 않았습니다.");
+            if (!reduced && stage == "middle" && timer.ElapsedMilliseconds < 175 &&
+                (selection == previous.Bounds || selection == next.Bounds))
+                throw new InvalidOperationException($"{previous.Text}에서 {next.Text}로 이동하는 중간 배경이 없습니다.");
         }
 
         void SaveFrame(string label, Stopwatch time, Size? expected = null, bool includePopups = false, Control? repaint = null)

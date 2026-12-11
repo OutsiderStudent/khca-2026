@@ -288,6 +288,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         modes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         modes.Controls.Add(twoWayStop, 0, 0);
         modes.Controls.Add(uncontrolled, 1, 0);
+        JunctionInputLayout.AnimateChoices(modes);
         fields.Controls.Add(modes);
         fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 3));
 
