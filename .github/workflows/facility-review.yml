@@ -57,6 +57,29 @@ jobs:
           dotnet-version: 8.0.x
       - name: Build capture executable
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
+      - name: Windows 글꼴의 문서 삽입 조건 확인
+        if: matrix.tool == 'highway'
+        shell: pwsh
+        run: |
+          $fontDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::Fonts)
+          foreach ($fontName in @('malgun.ttf', 'malgunbd.ttf')) {
+            $path = Join-Path $fontDirectory $fontName
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              Write-Output "$fontName 미설치"
+              continue
+            }
+            $font = [IO.File]::ReadAllBytes($path)
+            $tables = ([int]$font[4] -shl 8) -bor $font[5]
+            for ($i = 0; $i -lt $tables; $i++) {
+              $record = 12 + 16 * $i
+              if ([Text.Encoding]::ASCII.GetString($font, $record, 4) -ne 'OS/2') { continue }
+              $offset = 0
+              for ($j = 8; $j -lt 12; $j++) { $offset = ($offset -shl 8) -bor $font[$record + $j] }
+              $flags = ([int]$font[$offset + 8] -shl 8) -bor $font[$offset + 9]
+              Write-Output ('{0} | fsType 0x{1:X4} | {2} bytes' -f $fontName, $flags, $font.Length)
+              break
+            }
+          }
       - name: Capture both window sizes at 96 DPI
         shell: pwsh
         env:
