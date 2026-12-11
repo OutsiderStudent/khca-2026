@@ -104,6 +104,33 @@ internal static partial class UiSnapshot
                     await Task.Delay(220);
                 }
             }
+
+            workspace.ShowAnalysis(active);
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 54), ("end", 180) })
+                {
+                    workspace.NewDocument();
+                    var closing = workspace.ActiveAnalysis;
+                    if (closing is not PedestrianWindow || closing == active)
+                        throw new InvalidOperationException("닫기 효과를 캡처할 분석 탭을 추가할 수 없습니다.");
+                    workspace.NewDocument();
+                    var neighbor = workspace.ActiveAnalysis;
+                    if (neighbor is not PedestrianWindow || neighbor == closing)
+                        throw new InvalidOperationException("이동을 캡처할 다음 분석 탭을 추가할 수 없습니다.");
+                    workspace.ShowAnalysis(closing);
+                    await Task.Delay(160);
+                    var timer = Stopwatch.StartNew();
+                    closing.Close();
+                    if (!closing.IsDisposed) throw new InvalidOperationException("새 분석 탭을 닫을 수 없습니다.");
+                    if (delay > 0) await Task.Delay(delay);
+                    SaveFrame($"tab-close-{mode}-{stage}", timer);
+                    neighbor.Close();
+                    workspace.ShowAnalysis(active);
+                }
+            }
         }
         finally
         {
