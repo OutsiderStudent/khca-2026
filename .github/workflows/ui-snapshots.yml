@@ -12,7 +12,7 @@ on:
       - 'dotnet/Desktop2026/Shared/**'
       - 'dotnet/Desktop2026/App/**'
       - 'dotnet/Desktop2026/Tools/**'
-      - 'dotnet/Desktop2026/Checks/UiSnapshot.cs'
+      - 'dotnet/Desktop2026/Checks/UiSnapshot*.cs'
   workflow_dispatch:
   workflow_call:
 
@@ -80,6 +80,15 @@ jobs:
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$folder`"", 'facility-results' -PassThru
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw '공용 결과 화면 검사 시간 초과' }
           Get-Content (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 14개 도구 반복 분석 흐름 측정
+        shell: pwsh
+        run: |
+          $folder = Join-Path $PWD 'artifacts/snapshots/repeat-analysis'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$folder`"", 'repeat-analysis' -PassThru
+          if (-not $process.WaitForExit(240000)) { $process.Kill(); throw '반복 분석 흐름 검사 시간 초과' }
+          Get-Content (Join-Path $folder 'repeat-analysis.tsv'), (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 검증 실패 로그 저장
