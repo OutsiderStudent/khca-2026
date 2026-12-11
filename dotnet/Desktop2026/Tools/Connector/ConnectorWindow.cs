@@ -62,7 +62,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         KeyPreview = true;
         var run = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
             ReadAnalysisInput, input => (Input: input, Result: ConnectorAnalysis.Calculate(input)),
-            calculation => ShowResult(calculation.Input, calculation.Result));
+            calculation => ShowResult(calculation.Input, calculation.Result), useF5: true);
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
@@ -80,7 +80,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var n in Enumerable.Range(1, 5))
         {
             var sample = ConnectorExamples.Load(n);
-            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); AnalysisRunButton.RunImmediately(run); } });
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);

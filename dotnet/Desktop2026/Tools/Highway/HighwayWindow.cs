@@ -60,7 +60,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
         var calculate = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
-            ReadAnalysisInput, HighwayAnalysis.Calculate, ShowResult);
+            ReadAnalysisInput, HighwayAnalysis.Calculate, ShowResult, useF5: true);
         KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.F5) { calculate.PerformClick(); e.SuppressKeyPress = true; }
@@ -85,7 +85,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             {
                 if (!ConfirmLeave()) return;
                 LoadInput(example, null);
-                AnalysisRunButton.RunImmediately(calculate);
+                calculate.RunPreset();
             });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };

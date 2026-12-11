@@ -18,6 +18,17 @@ internal static partial class UiSnapshot
         if (!command.Enabled) throw new InvalidOperationException("분석 실행 명령이 완료되지 않았습니다.");
     }
 
+    internal static void WaitForAnalysisCommand(ToolStripItem command)
+    {
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (!command.Enabled && wait.ElapsedMilliseconds < 5_000)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        if (!command.Enabled) throw new InvalidOperationException("분석 실행 명령이 완료되지 않았습니다.");
+    }
+
     internal static bool TryRun(string[] args)
     {
         if (args.Length < 2 || args[0] != "--ui-snapshot") return false;
@@ -314,7 +325,7 @@ internal static partial class UiSnapshot
                 if (workspace.SnapshotCommand("분석 실행") is { Enabled: true } run)
                 {
                     log.AppendLine($"{title}: 분석 실행");
-                    run.PerformClick();
+                    await ClickAnalysisCommand(run);
                     await Task.Delay(1500);
                     Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-result", log);
                     // The right result panel shows only on wide screens (not this 1024px runner): log what it
@@ -450,7 +461,7 @@ internal static partial class UiSnapshot
                         is not { } examples || examples.DropDownItems.Count == 0)
                         throw new InvalidOperationException($"{title}: 예제 명령이 없습니다.");
                     examples.DropDownItems[0].PerformClick();
-                    workspace.SnapshotCommand("분석 실행")?.PerformClick();
+                    if (workspace.SnapshotCommand("분석 실행") is { } run) await ClickAnalysisCommand(run);
                     await Task.Delay(300);
                     var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(title);
                     var view = DesktopTheme.Descendants(active).OfType<FacilityResultView>().Single();

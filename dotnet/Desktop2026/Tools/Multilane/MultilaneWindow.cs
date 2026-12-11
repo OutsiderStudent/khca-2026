@@ -56,7 +56,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
         var run = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
-            ReadAnalysisInput, MultilaneAnalysis.Calculate, ShowResult);
+            ReadAnalysisInput, MultilaneAnalysis.Calculate, ShowResult, useF5: true);
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
@@ -73,7 +73,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var n in Enumerable.Range(1, 4))
         {
             var sample = MultilaneExamples.Load(n);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); AnalysisRunButton.RunImmediately(run); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);

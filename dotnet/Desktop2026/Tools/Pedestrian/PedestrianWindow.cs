@@ -113,8 +113,9 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             resultTab,
         ]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var run = new ToolStripButton("분석 실행");
-        run.Click += (_, _) => Guard(() => Run());
+        var run = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadAnalysisInput, input => (Input: input, Result: PedestrianAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         void Command(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
         Command("새 분석", () => LoadInput(new()));
@@ -250,7 +251,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         resultView.Clear();
         FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "분석 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private int AddObstacle(PedestrianObstacle obstacle)
@@ -343,7 +344,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
 
     private void DrawFacility(FacilityDiagram diagram) => diagram.Pedestrian(facility.Text);
 
-    private void Run()
+    private PedestrianInput ReadAnalysisInput()
     {
         analyzed = null;
         results.Rows.Clear();
@@ -360,7 +361,11 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             if (input.Mode == PedestrianMode.Operation && !input.Direct && input.AreaLength == 0)
                 throw new FacilityInputError($"{length.Box.AccessibleName}에 0보다 큰 값을 입력하세요.", length.Box);
         }
-        var result = PedestrianAnalysis.Calculate(input);
+        return input;
+    }
+
+    private void ShowResult(PedestrianInput input, PedestrianResult result)
+    {
         analyzed = (input, result);
         results.Rows.Add(input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준", result.Los, "");
         void Row(string label, double? value, string unit, ResultMeasure? measure = null, int digits = 1)
@@ -441,5 +446,5 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         edits.Reset();
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

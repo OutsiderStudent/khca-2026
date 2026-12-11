@@ -58,6 +58,9 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly RoundedGroupBox resultDetails = new() { Text = "이동류 상세", Dock = DockStyle.Top, AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage resultPage = new("분석 결과");
+    private readonly AnalysisRunButton runCommand;
+    internal ToolStripItem AnalysisCommand => runCommand;
+    private int analysisGeneration;
     private readonly ToolStripStatusLabel status = new();
     private readonly IntersectionPlan plan;
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
@@ -157,8 +160,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             RefreshApproachEditor();
             Changed();
         };
-        var calculate = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
-        calculate.Click += (_, _) => Run();
+        var calculate = runCommand = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
+            ReadInput, input => (Input: input, Result: UnsignalizedAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
+        calculate.ToolTipText = "F5";
         var sample = AnalysisToolbarRenderer.HandbookExamples();
         for (var number = 1; number <= 3; number++)
         {
@@ -167,7 +172,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             {
                 if (!ConfirmLeave()) return;
                 LoadInput(UnsignalizedExamples.Load(selected), null, false);
-                Run();
+                calculate.RunPreset();
             });
         }
         export.Click += (_, _) => Export();
@@ -550,10 +555,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         }
     }
 
-    private void Run() => Guard(() =>
+    private void ShowResult(UnsignalizedInput input, UnsignalizedResult calculation)
     {
-        var input = ReadInput();
-        var calculation = UnsignalizedAnalysis.Calculate(input);
         ClearResult();
         result = calculation;
         analyzedInput = input;
@@ -623,10 +626,11 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         resultScroll.AutoScrollPosition = Point.Empty;
         export.Enabled = true;
         UpdateTitle("분석 완료");
-    });
+    }
 
     private void ClearResult()
     {
+        analysisGeneration++;
         result = null;
         analyzedInput = null;
         plan.Invalidate();
@@ -643,6 +647,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         if (loading) return;
         if (result is not null) ClearResult();
+        else analysisGeneration++;
         dirty = true;
         UpdateTitle("입력 변경 · 분석 실행으로 결과를 갱신할 수 있습니다.");
     }
@@ -831,7 +836,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         switch (keyData)
         {
-            case Keys.F5: Run(); return true;
+            case Keys.F5: runCommand.PerformClick(); return true;
             case Keys.Control | Keys.N:
                 if (Parent?.FindForm() is WorkspaceWindow workspace) workspace.NewDocument();
                 else NewProject();

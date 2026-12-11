@@ -47,6 +47,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         throw new InvalidDataException("2차로도로 분석을 먼저 실행하세요.");
 
     private string? path;
+    private int analysisGeneration;
     private bool loading, dirty;
     private List<string[]>? csv;
 
@@ -57,18 +58,18 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new Size(930, 610);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = AnalysisRunButton.For(this, () => analysisGeneration, GuardAnalysis,
+            ReadAnalysisInput, input => (Input: input, Result: TwoLaneAnalysis.Calculate(input)), calculation => ShowResult(calculation.Input, calculation.Result), useF5: true);
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
 
-        var run = Command("분석 실행", () => Run());
-        run.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var number in Enumerable.Range(1, 7))
         {
             var sample = TwoLaneExamples.Load(number);
             examples.DropDownItems.Add(sample.Name, null, (_, _) =>
             {
-                if (ConfirmLeave()) { LoadInput(sample, null); Run(); }
+                if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); }
             });
         }
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
@@ -303,6 +304,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (csv is null && results.Controls.Count > 0) return;
         csv = null;
         export.Enabled = false;
@@ -313,17 +315,20 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         results.Controls.Add(Note("입력값을 확인하고 분석 실행(F5)을 누르세요."));
     }
 
-    private void Run() => Guard(() =>
+    private TwoLaneInput ReadAnalysisInput()
     {
         if (small.Value + medium.Value + large.Value > 100)
             throw new FacilityInputError("중차량 구성비의 합은 100% 이하여야 합니다.", new[] { small, medium, large }.FirstOrDefault(field => field.ContainsFocus) ?? small);
-        var input = ReadInput();
-        TwoLaneResult result;
-        try { result = TwoLaneAnalysis.Calculate(input); }
+        return ReadInput();
+    }
+
+    private bool GuardAnalysis(Action action) => Guard(() =>
+    {
+        try { action(); }
         catch (InvalidDataException error) when (error.Data[nameof(TwoLaneInput)] is string field &&
             error.Data["Minimum"] is double minimum && error.Data["Maximum"] is double maximum)
         {
-            if (length.ContainsFocus && input.GradeSegments is not { Count: > 0 } &&
+            if (length.ContainsFocus && (terrain.SelectedIndex != 1 || gradeSegments is not { Count: > 0 }) &&
                 field is nameof(TwoLaneInput.StartOffset) or nameof(TwoLaneInput.EndOffset))
                 throw new FacilityInputError("경사 길이 (m)는 차로 시점 이상이고 차로 종점 이하여야 합니다.", length);
 
@@ -338,6 +343,11 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             throw new FacilityInputError(
                 $"{editor.AccessibleName}은 {Display(minimum)} 이상 {Display(maximum)} 이하여야 합니다.", editor);
         }
+    });
+
+    private void ShowResult(TwoLaneInput input, TwoLaneResult result)
+    {
+        analysisGeneration++;
         while (results.Controls.Count > 0) results.Controls[0].Dispose();
         var plan = input.Mode == TwoLaneMode.Planning;
         var serviceFlowOnly = !plan && result.PeakFlow is null;
@@ -486,7 +496,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         export.Enabled = true;
         pages.SelectedTab = outputPage;
         SetStatus("분석 완료");
-    });
+    }
 
     internal void Open(string? requested = null)
     {

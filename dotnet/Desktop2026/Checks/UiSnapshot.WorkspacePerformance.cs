@@ -141,7 +141,7 @@ internal static partial class UiSnapshot
             {
                 var calculate = workspace.SnapshotCommand("분석 실행") ??
                     throw new InvalidOperationException("회전교차로 분석 실행 명령이 없습니다.");
-                roundaboutFirstAnalysis.Add(Measure(calculate.PerformClick));
+                roundaboutFirstAnalysis.Add(Measure(() => AnalysisRunButton.RunImmediately(calculate)));
             }
             if (roundaboutTabs.SelectedIndex != 1 || roundaboutTabs.TabPages[1].Controls.Count != 1)
                 throw new InvalidOperationException("회전교차로 결과 탭을 준비하지 못했습니다.");

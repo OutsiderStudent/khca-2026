@@ -97,8 +97,9 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.TabPages.AddRange([basicPage, resultPage]);
         mode.SelectedIndexChanged += (_, _) => UpdateMode();
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var calculate = new ToolStripButton("분석 실행");
-        calculate.Click += (_, _) => Guard(() => Run());
+        var calculate = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadAnalysisInput, input => (Input: input, Result: BicycleAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         void AddCommand(string text, Action action) => toolbar.Items.Add(text, null, (_, _) => Guard(action));
         AddCommand("새 분석", () => LoadInput(new()));
@@ -237,7 +238,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "분석 유형과 교통조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         FacilityDetails.AfterLoad(this, source is not null);
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private BicycleInput ReadInput(bool preserveInactive = false)
@@ -323,13 +324,17 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void DrawFacility(FacilityDiagram diagram) => diagram.Bicycle(mode.SelectedIndex,
         direction.SelectedIndex == 1, PreviewSignalRow()?.Cells[0].Value as string == SignalKinds[1]);
 
-    private void Run()
+    private BicycleInput ReadAnalysisInput()
     {
         var input = ReadInput();
         if (input.Width < 0 || input.Mode != BicycleMode.Basic && input.Width > 3.5)
             throw new FacilityInputError(input.Mode == BicycleMode.Basic ? "자전거도로 폭에 0 이상의 값을 입력하세요."
                 : "자전거도로 폭에 0~3.5 m를 입력하세요.", fields["폭 (m)"].Box);
-        var result = BicycleAnalysis.Calculate(input);
+        return input;
+    }
+
+    private void ShowResult(BicycleInput input, BicycleResult result)
+    {
         resultGrid.Rows.Clear();
         AnalysisPresentation.Clear(this);
         resultView.Clear();
@@ -433,5 +438,5 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         edits.Reset();
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

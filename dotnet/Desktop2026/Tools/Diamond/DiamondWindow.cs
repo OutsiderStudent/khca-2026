@@ -59,8 +59,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new(820, 500);
         StartPosition = FormStartPosition.CenterScreen;
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var calculate = new ToolStripButton("분석 실행");
-        calculate.Click += (_, _) => Guard(() => Run());
+        var calculate = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadAnalysisInput, Calculate, ShowResult);
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         void Command(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
         Command("새 분석", () => LoadInput(DiamondExamples.Blank()));
@@ -70,8 +70,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Command("차로군 갱신", RefreshTimings);
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(1)); Run(); }));
-        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(2)); Run(); }));
+        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(1)); calculate.RunPreset(); }));
+        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(2)); calculate.RunPreset(); }));
         toolbar.Items.Add(examples);
         Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());
 
@@ -354,7 +354,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "기본 조건과 접근로 교통량을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         FacilityDetails.AfterLoad(this, source is not null);
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private static double Parse(string? text, string label) =>
@@ -464,19 +464,35 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void RefreshTimings() => FillTimings(ReadInput());
 
-    private void Run()
+    private DiamondInput ReadAnalysisInput()
     {
         var linkLength = FieldValue("length");
         resultView.Clear();
         resultReport = null;
-        static string Show(double? value) => FacilityReport.Value(value, "0.#");
         if (DiamondAnalysis.RequiresIndependentAnalysis(linkLength))
         {
-            var independent = DiamondAnalysis.CalculateIndependent(new()
+            return new()
             {
                 LinkLength = linkLength, WestName = fields["westName"].Text, EastName = fields["eastName"].Text,
                 WestSignal = westSignal, EastSignal = eastSignal,
-            });
+            };
+        }
+        var input = ReadInput();
+        if (input.PeakHourFactor is < .25 or > 1)
+            throw new FacilityInputError("첨두시간계수(PHF)는 0.25~1이어야 합니다.", fields["phf"]);
+        return input;
+    }
+
+    private static (DiamondInput Input, DiamondResult? Combined, IReadOnlyList<DiamondIndependentIntersection>? Independent)
+        Calculate(DiamondInput input) => DiamondAnalysis.RequiresIndependentAnalysis(input.LinkLength)
+            ? (input, null, DiamondAnalysis.CalculateIndependent(input))
+            : (input, DiamondAnalysis.Calculate(input), null);
+
+    private void ShowResult((DiamondInput Input, DiamondResult? Combined, IReadOnlyList<DiamondIndependentIntersection>? Independent) calculation)
+    {
+        static string Show(double? value) => FacilityReport.Value(value, "0.#");
+        if (calculation.Independent is { } independent)
+        {
             output.Rows.Clear();
             routes.Rows.Clear();
             resultSummary.Text = "";
@@ -494,10 +510,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             status.Text = independent.All(row => row.Result is not null) ? "두 교차로 독립 분석 완료" : "개별 교차로의 분석 상태를 확인하세요.";
             return;
         }
-        var input = ReadInput();
-        if (input.PeakHourFactor is < .25 or > 1)
-            throw new FacilityInputError("첨두시간계수(PHF)는 0.25~1이어야 합니다.", fields["phf"]);
-        var result = DiamondAnalysis.Calculate(input);
+        var input = calculation.Input;
+        var result = calculation.Combined!;
         ShowIndependentNotice("내부링크가 200 m 미만이어서 독립 교차로 분석에 해당하지 않습니다.");
         const string basis = "2026 도로용량편람";
         resultSummary.Text = $"최대 포화도 {ResultNumber.Format(result.MaximumSaturation, 2, ResultMeasure.LowerInclusive)}";
@@ -610,5 +624,5 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

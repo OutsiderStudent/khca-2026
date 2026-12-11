@@ -126,8 +126,8 @@ internal static class UnsignalizedScreenCheck
                 Require(disabled.Style.BackColor == (DesktopTheme.CustomColors ? DesktopTheme.DisabledFill : SystemColors.Control) &&
                     disabled.Style.ForeColor == (DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText),
                     $"{size.Width}px 3지 교통량 비활성 칸의 공통 테마");
-                Require(junction.HandleShortcut(Keys.F5) && tabs.SelectedTab!.Text == "분석 결과",
-                    $"{size.Width}px F5 분석 실행");
+                var analyzed = RunWithF5(junction);
+                Require(analyzed && tabs.SelectedTab!.Text == "분석 결과", $"{size.Width}px F5 분석 실행");
                 var detail = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedGroupBox>().Single(group => group.Text == "이동류 상세");
                 CheckPageEnd(tabs.SelectedTab!, detail, $"{size.Width}px 결과 이동류 상세", Require);
             }
@@ -218,6 +218,7 @@ internal static class UnsignalizedScreenCheck
                 .Single(item => item.Text == "편람 예제");
             bikeExamples.DropDownItems[0].PerformClick();
             workspace.SnapshotCommand("분석 실행")!.PerformClick();
+            UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
             var speedCell = DesktopTheme.Descendants(bicycle).OfType<DataGridView>().SelectMany(grid => grid.Rows.Cast<DataGridViewRow>())
                 .Single(row => Equals(row.Cells[0].Value, "평균 통행속도")).Cells[1];
             var speed = Convert.ToString(speedCell.Value);
@@ -464,6 +465,7 @@ internal static class UnsignalizedScreenCheck
             factor.Text = "입력 오류";
             messages.Clear();
             workspace.SnapshotCommand("분석 실행")!.PerformClick();
+            UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
             Require(messages is [{ Text: var runError }] && runError.Contains("PHF", StringComparison.Ordinal) &&
                 !runError.Contains(AppMessage.AnalysisSheetFailure, StringComparison.Ordinal),
                 "일반 분석 실행 오류는 기존 입력 오류 안내 유지");
@@ -616,7 +618,7 @@ internal static class UnsignalizedScreenCheck
                 if (!stop)
                 {
                     require(sketch.DisplayedMajorAxis?.Invoke() is null, $"{label} 분석 전에는 주도로 화살표 표시 대기");
-                    junction.HandleShortcut(Keys.F5);
+                    RunWithF5(junction);
                     tabs.SelectedIndex = 0;
                     var major = UnsignalizedAnalysis.Calculate(model).Major;
                     require(sketch.DisplayedMajorAxis?.Invoke() == major && sketch.CanToggleMajorAxis?.Invoke() == false,
@@ -634,7 +636,7 @@ internal static class UnsignalizedScreenCheck
                 surveyDate.Text = "2026-11-23";
                 if (stop && absent is null)
                 {
-                    junction.HandleShortcut(Keys.F5);
+                    RunWithF5(junction);
                     require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23")),
                         "조사시간대를 비워도 분석하고 분석지에 날짜만 표시");
                     require(junction.HandleShortcut(Keys.Control | Keys.S), "조사일자만 저장");
@@ -643,7 +645,7 @@ internal static class UnsignalizedScreenCheck
                         UnsignalizedFiles.Read(path).SurveyDate == new DateOnly(2026, 11, 23), "조사일자만 저장한 프로젝트 재열기");
                 }
                 surveyTime.Text = "08:30";
-                junction.HandleShortcut(Keys.F5);
+                RunWithF5(junction);
                 require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23 08:30")),
                     $"{label} 조사일시를 분석지에 반영");
                 tabs.SelectedIndex = 0;
@@ -698,9 +700,16 @@ internal static class UnsignalizedScreenCheck
         hours.Text = 0.25.ToString("R", culture);
         name.Focus();
         require(hours.Text == 0.25.ToString("0.00", culture) && Model().Hours == 0.25 &&
-            junction.HandleShortcut(Keys.F5) &&
+            RunWithF5(junction) &&
             junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("분석 시간 주기 T", "0.25 시"))),
             "15분 분석시간을 입력하고 분석지에 0.25 시로 표시");
+    }
+
+    private static bool RunWithF5(UnsignalizedWindow junction)
+    {
+        var handled = junction.HandleShortcut(Keys.F5);
+        UiSnapshot.WaitForAnalysisCommand(junction.AnalysisCommand);
+        return handled;
     }
 
     private static void CheckPlanEditing(UnsignalizedWindow junction, TabControl tabs,

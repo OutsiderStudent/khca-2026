@@ -93,7 +93,7 @@ internal sealed partial class RoundaboutWindow
             Image = SystemIcons.Warning.ToBitmap() };
         icon.Disposed += (_, _) => icon.Image?.Dispose();
         var rerun = new RoundedButton { Text = "다시 분석 (F5)", AccessibleName = "다시 분석 (F5)", Dock = DockStyle.Right, AutoSize = true };
-        rerun.Click += (_, _) => Guard(Run);
+        rerun.Click += (_, _) => runCommand.PerformClick();
         notice.Controls.AddRange([new Label { Text = "입력이 바뀌었습니다. F5로 다시 분석하세요",
             AccessibleName = "결과 갱신 안내", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, icon, rerun]);
         resultContent.Padding = new Padding(8);

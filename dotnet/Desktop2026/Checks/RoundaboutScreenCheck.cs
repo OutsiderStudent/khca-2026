@@ -169,6 +169,7 @@ internal static partial class RoundaboutScreenCheck
                         .Any(item => item.Text == Program.ConvertKhcsCommand), $"{width}px 파일 메뉴 KHCS 변환");
                     file.HideDropDown();
                     workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                    UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                     Require(tabs.SelectedTab?.Text == "분석 결과" &&
                         AnalysisPresentation.Get(junction)?.Grade == (number == 1 ? "F" : "C"),
                         $"{width}px 예제 {number} 분석 결과");
@@ -201,6 +202,7 @@ internal static partial class RoundaboutScreenCheck
                     surveyTime.Text = "09:15";
                     DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedButton>()
                         .Single(button => button.AccessibleName == "다시 분석 (F5)").PerformClick();
+                    UiSnapshot.WaitForAnalysisCommand(junction.AnalysisCommand);
                     Require(!resultSketch.Stale && !DesktopTheme.Descendants(tabs.SelectedTab!).Any(control =>
                         control.AccessibleName == "결과 갱신 안내" && control.Visible), "안내 띠에서 다시 분석하면 현재 결과로 복원");
                     CheckGradeColors(tabs.SelectedTab!, stale: false, Require);
@@ -380,6 +382,7 @@ internal static partial class RoundaboutScreenCheck
         var shortcut = typeof(RoundaboutWindow).GetMethod("ProcessCmdKey",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         require(shortcut.Invoke(junction, [default(Message), Keys.F5]) is true, "F5로 회전교차로 분석 실행");
+        UiSnapshot.WaitForAnalysisCommand(junction.AnalysisCommand);
         var noticeLabel = DesktopTheme.Descendants(junction).OfType<Label>()
             .SingleOrDefault(label => label.Text.Contains(RoundaboutAnalysisSheet.KhcsOperationNotice, StringComparison.Ordinal));
         var sheet = ((IAnalysisSheetSource)junction).BuildAnalysisSheet();

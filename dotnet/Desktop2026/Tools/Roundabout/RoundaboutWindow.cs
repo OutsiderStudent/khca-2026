@@ -39,6 +39,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
 
     private RoundaboutInput? evaluatedInput;
     private RoundaboutResult? evaluated;
+    private readonly AnalysisRunButton runCommand;
+    internal ToolStripItem AnalysisCommand => runCommand;
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton csv = new("결과 CSV") { Name = WorkspaceWindow.KeepResultCsv, Enabled = false,
         ToolTipText = "현재 분석 결과를 CSV로 저장합니다." };
@@ -152,8 +154,10 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         resultPage.Controls.Add(BuildResultPlan());
         tabs.TabPages.AddRange([inputPage, resultPage]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var run = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
-        run.Click += (_, _) => Guard(() => Run());
+        var run = runCommand = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadInput, input => (Input: input, Result: RoundaboutAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
+        run.ToolTipText = "F5";
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         void Button(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
         Button("새 분석", () => LoadInput(NewInput()));
@@ -170,7 +174,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             examples.DropDownItems.Add(title, null, (_, _) => Guard(() =>
             {
                 LoadInput(RoundaboutExamples.Load(number) with { Name = title });
-                Run();
+                run.RunPreset();
             }));
         }
         toolbar.Items.Add(examples);
@@ -272,7 +276,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             refreshResultPlan?.Invoke();
         }
         tabs.SelectedTab = inputPage;
-        edits.Reset();
+        edits.Reset(replaceInput: true);
         UpdateTitle(source is null ? "입력값을 확인하고 분석 실행(F5)을 누르세요." : $"{Path.GetFileName(source)} 열기 완료");
     }
 
@@ -394,10 +398,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         }
     }
 
-    private void Run()
+    private void ShowResult(RoundaboutInput input, RoundaboutResult result)
     {
-        var input = ReadInput();
-        var result = RoundaboutAnalysis.Calculate(input);
         evaluatedInput = input;
         evaluated = result;
         analyzedAt = DateTime.Now;
@@ -423,7 +425,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     {
         switch (keyData)
         {
-            case Keys.F5: Guard(Run); return true;
+            case Keys.F5: runCommand.PerformClick(); return true;
             case Keys.Control | Keys.N:
                 if (Parent?.FindForm() is WorkspaceWindow workspace) workspace.NewDocument();
                 else LoadInput(NewInput());
@@ -516,10 +518,13 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         }
     }
 
-    private void Guard(Action action)
+    private bool Guard(Action action)
     {
-        try { action(); }
+        try { action(); return true; }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        { AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        {
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
     }
 }

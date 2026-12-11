@@ -110,8 +110,9 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         void Add(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
-        var run = new ToolStripButton("분석 실행");
-        run.Click += (_, _) => Guard(Run);
+        var run = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadInput, input => (Input: input, Result: ArterialAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
@@ -137,9 +138,9 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         });
         toolbar.Items.Add(run);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 구간통행시간 조사자료", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(1)); Run(); }));
-        examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(2)); Run(); }));
-        examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(3)); Run(); }));
+        examples.DropDownItems.Add("예제 1 · 구간통행시간 조사자료", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(1)); run.RunPreset(); }));
+        examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(2)); run.RunPreset(); }));
+        examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(3)); run.RunPreset(); }));
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);
@@ -213,7 +214,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         tabs.SelectedIndex = 0;
         FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "소구간과 통행 조사자료를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private ArterialInput ReadInput()
@@ -244,10 +245,8 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             StartPoint = startPoint.Text, EndPoint = endPoint.Text, Segments = road, Samples = travel, UnmatchedDelays = unmatched };
     }
 
-    private void Run()
+    private void ShowResult(ArterialInput input, ArterialResult result)
     {
-        var input = ReadInput();
-        var result = ArterialAnalysis.Calculate(input);
         static string Show(double number) => number.ToString("N1");
         var displayedSpeed = ResultNumber.PreserveBand(result.Speed, 1, result.SpeedBoundaries, ResultMeasure.HigherInclusive);
         var speedText = ResultNumber.Format(displayedSpeed.Value, displayedSpeed.Digits, ResultMeasure.HigherInclusive);
@@ -313,5 +312,5 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         edits.Reset();
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

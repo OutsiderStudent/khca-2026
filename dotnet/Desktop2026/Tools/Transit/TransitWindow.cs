@@ -64,8 +64,9 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             resultPage,
         ]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var calculate = new ToolStripButton("분석 실행");
-        calculate.Click += (_, _) => Guard(() => Run());
+        var calculate = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadInput, input => (Input: input, Result: TransitAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         void Add(string text, Action action) => toolbar.Items.Add(text, null, (_, _) => Guard(action));
         Add("새 분석", () => LoadInput(new()));
@@ -119,7 +120,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.SelectedIndex = 0;
         FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "노선 및 정류장 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private void FillFields(TransitInput input)
@@ -288,10 +289,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         };
     }
 
-    private void Run()
+    private void ShowResult(TransitInput input, TransitResult result)
     {
-        var input = ReadInput();
-        var result = TransitAnalysis.Calculate(input);
         static string Display(double? value) => ResultNumber.Format(value, 1, ResultMeasure.Supply);
         string Space(double? area) => area is double measure
             ? ResultNumber.FormatBand(measure, 1, TransitAnalysis.SpaceLimits(input.Bus), ResultMeasure.HigherExclusive)
@@ -370,5 +369,5 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             status.Text = "KHCS 파일 변환 완료";
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

@@ -272,7 +272,7 @@ internal static partial class UiSnapshot
                 var mode = reduced ? "reduced" : "default";
                 examples.DropDownItems[0].PerformClick();
                 var startingVersion = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
-                run.PerformClick();
+                await ClickAnalysisCommand(run);
                 if ((AnalysisPresentation.Get(active)?.ResultVersion ?? 0) <= startingVersion)
                     throw new InvalidOperationException("비교할 보행자시설 결과를 만들지 못했습니다.");
                 tabs.SelectedIndex = 0;
@@ -339,7 +339,7 @@ internal static partial class UiSnapshot
                 {
                     MotionClock.ElapsedMillisecondsForCheck = delay;
                     people.Text = "-1";
-                    run.PerformClick();
+                    await ClickAnalysisCommand(run);
                     if (!FacilityInputError.HasInlineError(people))
                         throw new InvalidOperationException("보행량의 인라인 오류를 표시하지 못했습니다.");
                     elapsed.Restart();
@@ -369,7 +369,7 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("보행량 수정을 마칠 수 없습니다.");
                 var before = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
                 elapsed.Restart();
-                run.PerformClick();
+                await ClickAnalysisCommand(run);
                 if ((AnalysisPresentation.Get(active)?.ResultVersion ?? 0) <= before)
                     throw new InvalidOperationException("강조 캡처를 위한 재분석에 실패했습니다.");
                 elapsed.Restart();
@@ -504,7 +504,7 @@ internal static partial class UiSnapshot
             {
                 AppSettings.ReduceMotion = reduced;
                 loadUnsignalized.Invoke(unsignalized, [UnsignalizedExamples.Load(2), null, false]);
-                unsignalizedRun.PerformClick();
+                await ClickAnalysisCommand(unsignalizedRun);
                 var previousVolume = UnsignalizedSummary()[0, 0].Value?.ToString();
                 var previousObserved = Member<UnsignalizedResult>(unsignalized, "result").Observed;
                 unsignalizedTabs.SelectedTab = unsignalizedInput;
@@ -514,7 +514,7 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("남향 직진 교통량 편집 칸이 보이고 활성화되어야 합니다.");
                 turningVolume.Value = Convert.ToInt32(turningVolume.Value, CultureInfo.CurrentCulture) + 15;
                 var timer = Stopwatch.StartNew();
-                unsignalizedRun.PerformClick();
+                await ClickAnalysisCommand(unsignalizedRun);
                 var summary = UnsignalizedSummary();
                 var changed = Member<Dictionary<(int Row, int Column), string>>(summary, "changed");
                 var currentObserved = Member<UnsignalizedResult>(unsignalized, "result").Observed;
@@ -682,8 +682,13 @@ internal static partial class UiSnapshot
 
             if (workspace.SnapshotCommand("분석 실행") is not AnalysisRunButton signalRun)
                 throw new InvalidOperationException("신호교차로 비동기 분석 명령이 없습니다.");
-            using (var releaseCalculation = new ManualResetEventSlim())
+            foreach (var reduced in new[] { false, true })
             {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                loadSignal.Invoke(optimizedSignal, [SignalExamples.ManualIntersection(), null]);
+                using var releaseCalculation = new ManualResetEventSlim();
+                var elapsed = Stopwatch.StartNew();
                 var oldVersion = AnalysisPresentation.Get(optimizedSignal)?.ResultVersion ?? 0;
                 var pending = optimizedSignal.RunInteractive(signalRun, input =>
                 {
@@ -693,11 +698,13 @@ internal static partial class UiSnapshot
                 });
                 try
                 {
-                    var elapsed = Stopwatch.StartNew();
+                    SaveFrame($"signal-analysis-progress-{mode}-start", elapsed, repaint: workspace);
                     while (ToolbarActivity.Snapshot(signalRun).Opacity == 0 && elapsed.ElapsedMilliseconds < 1000)
                         await Task.Delay(15);
-                    if (signalRun.Enabled || pending.IsCompleted || ToolbarActivity.StillCaption(signalRun) != "분석 중")
-                        throw new InvalidOperationException("신호교차로의 진행 상태를 표시하지 못했습니다.");
+                    if (signalRun.Enabled || pending.IsCompleted || ToolbarActivity.Snapshot(signalRun) != (1d, !reduced) ||
+                        ToolbarActivity.StillCaption(signalRun) != (reduced ? "분석 중" : null))
+                        throw new InvalidOperationException($"신호교차로의 진행 상태를 표시하지 못했습니다 · {mode}");
+                    SaveFrame($"signal-analysis-progress-{mode}-middle", elapsed, repaint: workspace);
                     Member<TextBox>(optimizedSignal, "name").Text = "합성 · 계산 중 입력 변경";
                 }
                 finally
@@ -708,6 +715,11 @@ internal static partial class UiSnapshot
                 if (!signalRun.Enabled || AnalysisPresentation.Get(optimizedSignal)?.Basis is not null ||
                     (AnalysisPresentation.Get(optimizedSignal)?.ResultVersion ?? 0) != oldVersion)
                     throw new InvalidOperationException("변경 전 입력으로 계산한 결과가 나중에 표시됐습니다.");
+                var endTime = elapsed.ElapsedMilliseconds + 500;
+                while (ToolbarActivity.Snapshot(signalRun).Opacity != 0 && elapsed.ElapsedMilliseconds < endTime) await Task.Delay(15);
+                if (ToolbarActivity.Snapshot(signalRun) != default)
+                    throw new InvalidOperationException($"신호교차로의 진행 표시가 완료 후에도 남았습니다 · {mode}");
+                SaveFrame($"signal-analysis-progress-{mode}-end", elapsed, repaint: workspace);
             }
             loadSignal.Invoke(optimizedSignal, [SignalExamples.ManualIntersection(), null]);
             log.AppendLine("통과 · 신호 계산 중 입력이 바뀌면 이전 입력의 결과를 표시하지 않음");
@@ -789,7 +801,7 @@ internal static partial class UiSnapshot
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
                 roundExamples.DropDownItems[0].PerformClick();
-                roundRun.PerformClick();
+                await ClickAnalysisCommand(roundRun);
                 var cell = traffic.Rows.Cast<DataGridViewRow>().SelectMany(row => row.Cells.Cast<DataGridViewCell>())
                     .First(item => !item.ReadOnly && int.TryParse(Convert.ToString(item.Value), out var volume) && volume > 0);
                 var initial = Convert.ToInt32(cell.Value, CultureInfo.CurrentCulture);
@@ -807,7 +819,7 @@ internal static partial class UiSnapshot
                 await Task.Delay(180);
                 SaveFrame($"stale-result-{mode}-end", timer);
                 cell.Value = initial.ToString(CultureInfo.CurrentCulture);
-                roundRun.PerformClick();
+                await ClickAnalysisCommand(roundRun);
                 await Task.Delay(220);
 
                 var resultPlan = Member<RoundaboutPlan>(roundabout, "resultPlan");
@@ -1456,7 +1468,7 @@ internal static partial class UiSnapshot
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
                 var timer = Stopwatch.StartNew();
-                runArterial.PerformClick();
+                await ClickAnalysisCommand(runArterial);
                 var highlighted = Member<int>(criteria, "linkedRow");
                 if (!criteria.Visible || highlighted < 0 || !Equals(criteria.Rows[highlighted].Cells[0].Value, grade))
                     throw new InvalidOperationException("간선도로 결과 등급과 강조 행이 일치해야 합니다.");

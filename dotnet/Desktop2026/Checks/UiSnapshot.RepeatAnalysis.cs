@@ -74,7 +74,9 @@ internal static partial class UiSnapshot
                 edits++;
 
                 var before = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
-                await ClickAnalysisCommand(Command("분석 실행"));
+                var analyze = Command("분석 실행");
+                if (analyze is not AnalysisRunButton) throw new InvalidOperationException("공용 분석 실행 명령이 연결되지 않았습니다.");
+                await ClickAnalysisCommand(analyze);
                 clicks++;
                 if (AnalysisPresentation.Get(active) is not { Basis: not null } result || result.ResultVersion <= before)
                     throw new InvalidOperationException("교통량 수정 뒤 새 결과가 생성되지 않았습니다.");

@@ -51,6 +51,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         FacilityAnalysisSheets.Weaving(result ?? throw new InvalidDataException("엇갈림구간 분석을 먼저 실행하세요."));
     private string? path;
     private FacilityResultView resultView = null!;
+    private int analysisGeneration;
     private bool loading, dirty;
 
     public WeavingWindow(AnalysisWindows windows, string? startupPath)
@@ -60,7 +61,9 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new Size(870, 650);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = AnalysisRunButton.For(this, () => analysisGeneration, GuardAnalysis,
+            ReadAnalysisInput, Calculate, ShowResult, useF5: true);
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
         DragEnter += (_, e) =>
@@ -73,13 +76,11 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
 
-        var run = Button("분석 실행", Run);
-        run.ToolTipText = "F5";
         var samples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 3))
         {
             var sample = WeavingExamples.Load(n);
-            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -318,6 +319,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null)
         {
             ClearCards();
@@ -334,24 +336,32 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultView.Clear();
     }
 
-    private void Run() => Guard(() =>
+    private WeavingInput ReadAnalysisInput()
     {
         if (light.Value + middle.Value + heavy.Value > 100)
             throw new FacilityInputError("중차량 구성비의 합은 100% 이하여야 합니다.", new[] { light, middle, heavy }.FirstOrDefault(field => field.ContainsFocus) ?? light);
         if (observed.Checked && !IsRamp && !IsDesign && weavingSpeed.Value == 0 && nonweavingSpeed.Value == 0)
             throw new InvalidDataException("교통량이 있는 엇갈림·비엇갈림 교통류의 관측속도를 입력하세요.");
-        var input = ReadValidatedInput();
-        WeavingResult calculated;
-        try
-        {
-            calculated = !input.HasManualPhf ? WeavingAnalysis.CalculateOutsideManualPhf(input) :
-                input.IsRampRamp && !input.HasManualRampGeometry
-                ? WeavingAnalysis.CalculateRampBeta(input) : WeavingAnalysis.Calculate(input);
-        }
+        return ReadValidatedInput();
+    }
+
+    private static WeavingResult Calculate(WeavingInput input) =>
+        !input.HasManualPhf ? WeavingAnalysis.CalculateOutsideManualPhf(input) :
+        input.IsRampRamp && !input.HasManualRampGeometry ? WeavingAnalysis.CalculateRampBeta(input) :
+        WeavingAnalysis.Calculate(input);
+
+    private bool GuardAnalysis(Action action) => Guard(() =>
+    {
+        try { action(); }
         catch (InvalidDataException error) when (error.Message == "경사구간 길이를 입력하세요.")
         {
             throw new FacilityInputError("경사구간 길이 (m)는 0보다 커야 합니다.", gradeLength);
         }
+    });
+
+    private void ShowResult(WeavingResult calculated)
+    {
+        analysisGeneration++;
         result = calculated;
         var figures = Summary(calculated)
             .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
@@ -380,7 +390,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Fit(detail);
         export.Enabled = true;
         SetStatus(calculated.IsBetaOnly ? "KHCS 베타 비교 완료" : calculated.Input.IsDesign ? "길이 설계 완료" : "운영분석 완료");
-    });
+    }
 
     private static IEnumerable<(string Label, string Value, string Unit)> Summary(WeavingResult value)
     {

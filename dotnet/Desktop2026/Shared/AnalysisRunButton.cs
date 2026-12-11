@@ -11,7 +11,7 @@ internal sealed class AnalysisRunButton : ToolStripButton
     }
 
     internal static AnalysisRunButton For<TInput, TResult>(Form owner, Func<int> revision, Func<Action, bool> guard,
-        Func<TInput> capture, Func<TInput, TResult> calculate, Action<TResult> publish) where TInput : class
+        Func<TInput> capture, Func<TInput, TResult> calculate, Action<TResult> publish, bool useF5 = false) where TInput : class
     {
         Task Run(AnalysisRunButton command)
         {
@@ -21,11 +21,17 @@ internal sealed class AnalysisRunButton : ToolStripButton
             return command.Calculate(() => calculate(input), () => !owner.IsDisposed && revision() == capturedRevision, publish, guard);
         }
 
-        return new(() => guard(() => publish(calculate(capture()))), Run)
+        var command = new AnalysisRunButton(() => guard(() => publish(calculate(capture()))), Run);
+        if (useF5)
         {
-            Padding = new Padding(7, 3, 7, 3), Margin = new Padding(2), ToolTipText = "F5",
-        };
+            command.Padding = new Padding(7, 3, 7, 3);
+            command.Margin = new Padding(2);
+            command.ToolTipText = "F5";
+        }
+        return command;
     }
+
+    internal void RunPreset() => runImmediately();
 
     // Exports and check code may need the finished result before proceeding.
     internal static void RunImmediately(ToolStripItem command)
