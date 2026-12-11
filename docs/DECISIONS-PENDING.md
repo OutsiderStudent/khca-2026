@@ -43,3 +43,10 @@
 
 - **기본안은 프로젝트의 조사일을 표시하는 것입니다.** KHCA는 조사시간이 비어 있어도 기존 프로젝트의 날짜를 보존합니다. KHCS 대조 사례의 조사일시 셀은 공란입니다. 이 차이는 계산과 무관합니다.
 - 대안은 조사시간까지 기록된 사례에만 일시를 표시하는 것입니다. 조사일만 있는 실제 작업의 요구를 확인한 후 `dotnet/Desktop2026/Tools/Signal/SignalAnalysisSheet.cs`의 `Survey`에서 표시를 바꾸고 파일 저장 방식은 유지합니다. [대조 기준 #132](https://github.com/OutsiderStudent/khca-2026/pull/132)
+
+### KHCS Excel의 열 너비와 인쇄 시 구역 폭
+
+대중교통 예제 1~6에서 KHCS 1.1 원본 Excel과 KHCA Excel은 A~D열 너비, A4 가로, 페이지 폭 맞춤 설정이 같습니다. 같은 LibreOfficeDev 26.8에서 두 통합문서를 인쇄하면 구역 띠가 용지 폭의 약 24%이고 일부 항목 이름이 옆 값과 붙어 보입니다. 양쪽 자체 PDF의 띠 폭은 약 90%입니다. KHCA는 앱의 LOS 일치 표시와 화면·PDF 숫자를 유지하며, Microsoft Excel의 실제 인쇄는 최종 검증 단계입니다.
+
+- **기본안은 기존 Excel 열 너비와 인쇄 설정을 유지하는 것입니다.** KHCS 원본도 같은 렌더러에서 좁아지므로 현재 인쇄 설정을 바꾸면 Excel 속성의 대조 기준도 달라집니다. KHCA PDF는 표 폭을 넓게 생성합니다.
+- 인쇄 폭을 우선한다면 공용 Excel 작성기의 시설별 열 너비 또는 인쇄 배율을 조정합니다. 별도 인쇄용 Excel을 선택지로 추가하면 KHCS 기준 파일을 유지하면서 넓은 출력도 만들 수 있습니다. 다음 변경 후보는 `dotnet/Desktop2026/Shared/Sheets/XlsxSheetWriter.cs`, `FieldWorksheetPrint.cs`와 각 도구의 `*FieldSheet.cs`입니다. [5f3a912f 출력 대조](https://github.com/OutsiderStudent/khca-2026/blob/16da3dbb/full-review-5f3a912f/index.md)
