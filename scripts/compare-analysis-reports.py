@@ -226,9 +226,13 @@ def check_native_number_display(workbook_path, pdf_path, include_values=False):
         for index, sheet in enumerate(workbook.worksheets, 1):
             for row in sheet:
                 for cell in row:
-                    if type(cell.value) not in (int, float):
+                    number = cell.value
+                    if type(number) not in (int, float):
                         continue
-                    display = numeric_display(cell.value, cell.number_format)
+                    if cell.number_format == "General" and type(number) is int and abs(number) < 1000:
+                        display = str(number)
+                    else:
+                        display = numeric_display(number, cell.number_format)
                     if display is None:
                         skipped += 1
                         continue
