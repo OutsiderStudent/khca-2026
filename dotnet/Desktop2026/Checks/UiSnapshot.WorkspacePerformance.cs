@@ -91,10 +91,23 @@ internal static partial class UiSnapshot
         var before = Memory();
         var windowsBefore = WindowClasses();
         var leakedComboLists = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var comboOwners = new Dictionary<IntPtr, string>();
+        void RegisterCombo(ComboBox combo, string step)
+        {
+            if (!combo.IsHandleCreated) return;
+            var info = new WorkspaceComboInfo { Size = Marshal.SizeOf<WorkspaceComboInfo>() };
+            if (WorkspaceComboInfoFor(combo.Handle, ref info) && info.List != IntPtr.Zero)
+            {
+                var label = combo.AccessibleName ?? (combo.Name.Length == 0 ? combo.GetItemText(combo.Items.Cast<object>().FirstOrDefault()) : combo.Name);
+                comboOwners.TryAdd(info.List, $"{combo.GetType().Name} / {label} / {step}");
+            }
+        }
         for (var i = 0; i < 50; i++)
         {
             var previousLists = i == 0 ? NativeComboLists().Select(list => list.Handle).ToHashSet() : [];
-            open.Add(Measure(() => windows.ShowSignal(repeated)));
+            if (i == 0) NativeChrome.ComboStyleProbe = RegisterCombo;
+            try { open.Add(Measure(() => windows.ShowSignal(repeated))); }
+            finally { NativeChrome.ComboStyleProbe = null; }
             var active = workspace.ActiveAnalysis;
             if (active is null || active == tabs[0]) throw new InvalidOperationException("반복 열기 실패");
             var lists = i == 0 ? NativeComboLists().Where(list => !previousLists.Contains(list.Handle)).ToArray() : [];
@@ -102,7 +115,10 @@ internal static partial class UiSnapshot
             if (!active.IsDisposed) throw new InvalidOperationException("반복 닫기 실패");
             await Task.Yield();
             foreach (var list in lists.Where(list => WorkspaceWindowExists(list.Handle)))
-                leakedComboLists[list.Source] = leakedComboLists.GetValueOrDefault(list.Source) + 1;
+            {
+                var source = comboOwners.GetValueOrDefault(list.Handle, list.Source);
+                leakedComboLists[source] = leakedComboLists.GetValueOrDefault(source) + 1;
+            }
             if ((i + 1) % 10 == 0) Mark($"열고 닫기 {i + 1}/50회 완료");
         }
         var after = Memory();
