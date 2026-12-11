@@ -214,6 +214,26 @@ internal static partial class UiSnapshot
             }
             workspace.ShowAnalysis(active);
 
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                workspace.ShowAnalysis(active);
+                await Task.Delay(250);
+                var timer = Stopwatch.StartNew();
+                workspace.ShowAnalysis(signal);
+                var start = workspace.SnapshotNavigationSelectionBounds;
+                SaveFrame($"navigation-selection-{mode}-start", timer);
+                await Task.Delay(48);
+                SaveFrame($"navigation-selection-{mode}-middle", timer);
+                await Task.Delay(210);
+                var end = workspace.SnapshotNavigationSelectionBounds;
+                SaveFrame($"navigation-selection-{mode}-end", timer);
+                if (start.IsEmpty || end.IsEmpty || (reduced ? start != end : start == end))
+                    throw new InvalidOperationException($"도구 선택 배경의 {mode} 시작·종료 위치가 기대와 다릅니다. {start} → {end}");
+            }
+            workspace.ShowAnalysis(active);
+
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
             foreach (var reduced in new[] { false, true })

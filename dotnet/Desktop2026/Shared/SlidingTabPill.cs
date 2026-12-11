@@ -1,14 +1,15 @@
 namespace Khcm.Desktop;
 
-// Selection moves across the tab strip. The tab pages themselves still switch natively.
+// Selection moves between labels without moving the controls or blocking selection.
 internal sealed class SlidingTabPill
 {
-    private const int Duration = MotionClock.Short;
+    private readonly int duration;
     private readonly MotionClock clock;
     private Rectangle from, to;
 
-    internal SlidingTabPill(Control owner)
+    internal SlidingTabPill(Control owner, int duration = MotionClock.Short)
     {
+        this.duration = duration;
         clock = new MotionClock(owner.Invalidate, animateTabs: true, owner: owner);
         owner.Disposed += (_, _) => clock.Dispose();
     }
@@ -19,7 +20,7 @@ internal sealed class SlidingTabPill
         var previous = Bounds;
         to = target;
         from = animate && !previous.IsEmpty && !target.IsEmpty ? previous : target;
-        if (from != to) clock.Start(Duration);
+        if (from != to) clock.Start(duration);
     }
 
     internal Rectangle Bounds
@@ -27,7 +28,7 @@ internal sealed class SlidingTabPill
         get
         {
             if (from == to) return to;
-            var progress = clock.At(Duration, 0, MotionClock.InOut);
+            var progress = clock.At(duration, 0, MotionClock.InOut);
             int Fit(int start, int end) => (int)Math.Round(start + (end - start) * progress);
             return new Rectangle(Fit(from.X, to.X), Fit(from.Y, to.Y),
                 Math.Max(1, Fit(from.Width, to.Width)), Math.Max(1, Fit(from.Height, to.Height)));
