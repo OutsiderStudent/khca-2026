@@ -601,6 +601,40 @@ internal static partial class UiSnapshot
                 if (pickerError is not null) throw new InvalidOperationException("분석 도구 선택 모션 검사 실패", pickerError);
             }
 
+            const int stepIndex = 37;
+            var calculationSteps = Enumerable.Range(1, 45).Select(index =>
+                new CalculationDialog.Step($"{index}단계 산정 항목", "합성 검토", $"{index} × 2", $"{index * 2} 대/시")).ToArray();
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                using var calculation = new CalculationDialog(new("긴 계산 과정", "선택 단계 표시 및 키보드 검사",
+                    calculationSteps, stepIndex, Facility: true));
+                Exception? calculationError = null;
+                calculation.Shown += async (_, _) =>
+                {
+                    try
+                    {
+                        await Task.Yield();
+                        var steps = DesktopTheme.Descendants(calculation).OfType<PresentationGrid>().Single();
+                        var timer = Stopwatch.StartNew();
+                        if (steps.CurrentRow?.Index != stepIndex || reduced && !steps.Rows[stepIndex].Displayed)
+                            throw new InvalidOperationException("선택한 계산 단계가 즉시 적용되지 않았습니다.");
+                        SaveFrame($"calculation-step-{mode}-start", timer, includePopups: true);
+                        await Task.Delay(42);
+                        SaveFrame($"calculation-step-{mode}-middle", timer, includePopups: true);
+                        await Task.Delay(218);
+                        if (!steps.Rows[stepIndex].Displayed || !workspace.Bounds.Contains(calculation.Bounds))
+                            throw new InvalidOperationException("선택한 단계와 계산 과정 창이 모두 보여야 합니다.");
+                        SaveFrame($"calculation-step-{mode}-end", timer, includePopups: true);
+                    }
+                    catch (Exception error) { calculationError = error; }
+                    finally { calculation.Close(); }
+                };
+                calculation.ShowDialog(workspace);
+                if (calculationError is not null) throw new InvalidOperationException("계산 과정 모션 검사 실패", calculationError);
+            }
+
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
             foreach (var reduced in new[] { false, true })
