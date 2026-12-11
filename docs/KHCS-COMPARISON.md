@@ -121,3 +121,5 @@ Windows에서 새로 내보낸 다이아몬드 예제 1의 첫 쪽은 두 프로
 Windows Server 2025 앱에서 만든 분석지 PDF 43건을 KHCS PDF와 로컬에서 96dpi로 대조했습니다. 고속도로 기본구간은 `d44be6d0`, 나머지 도구는 `fcf4cfe5` Windows 출력입니다. 40건의 쪽 수가 같고 고속도로 운영 예제 1·2와 다차로 유형 I 운영은 각각 1→2쪽입니다. 세 경우의 추가 내용은 기본값에서 바꾼 세부 조건 표입니다. 참조 95쪽과 대응하는 쪽 모두 렌더 차이가 있으며, 첫 쪽의 내용 외곽은 43건에서 각 변 기준 3px 이내입니다. KHCS 렌더와 차이 이미지는 로컬에 보관합니다. [고속도로 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48712819684) · [그 밖의 시설 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48711387887)
 
 다차로 유형 I 운영은 기본값 변경표가 두 쪽에 걸쳐 나뉘던 것을 고쳤습니다. Windows 재검사에서 1280×800과 1024×720으로 내보낸 PDF 모두 변경표의 제목과 두 행, 각주를 둘째 쪽에 배치했습니다. 쪽 수 2쪽은 같았습니다. [Windows 재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48715571352)
+
+후속 `2203331c`의 Windows 앱 PDF에서 고속도로 운영 평지·경사 모두 두 창 크기에서 1쪽입니다. 각 PDF의 결과·변경표·각주를 확인했습니다. `8ed002ca` 다차로 및 나머지 시설의 실측과 합치면 43건 모두 쪽 수가 같습니다. 이 집계는 여러 후보에서 확인한 쪽 수를 합친 결과입니다. PDF 이미지 차이는 남아 있습니다. [고속도로 전후 출력](https://github.com/OutsiderStudent/khca-2026/tree/f22af7f1/full-review-2203331c/highway/pagination) · [다차로 한 쪽 출력](https://github.com/OutsiderStudent/khca-2026/tree/74c0cba8/full-review-8ed002ca/multilane/pagination)
