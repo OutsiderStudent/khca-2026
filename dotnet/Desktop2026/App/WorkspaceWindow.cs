@@ -104,7 +104,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     };
     private readonly List<TableLayoutPanel> recentGroups = [];
     private int recentColumnCount;
-    private readonly ToolTip workspaceTips = new();
+    private readonly MotionToolTip workspaceTips = new();
     private TreeNode? hovered;
     private Font? navigationBold, navigationGroup;
     private readonly Label navigationHeader;

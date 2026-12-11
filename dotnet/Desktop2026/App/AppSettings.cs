@@ -18,10 +18,17 @@ internal static class AppSettings
         set => Set("update.check", value ? "1" : "0");
     }
 
+    internal static event Action? MotionPreferenceChanged;
+
     internal static bool ReduceMotion
     {
         get => Get("appearance.reduceMotion") == "1";
-        set => Set("appearance.reduceMotion", value ? "1" : "0");
+        set
+        {
+            if (ReduceMotion == value) return;
+            Set("appearance.reduceMotion", value ? "1" : "0");
+            MotionPreferenceChanged?.Invoke();
+        }
     }
 
     internal static string? Get(string key) => (values ??= Load()).TryGetValue(key, out var value) ? value : null;

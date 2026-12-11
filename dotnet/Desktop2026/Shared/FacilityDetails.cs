@@ -7,7 +7,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
     internal sealed record Field(string Label, Func<string> Value, Control? Editor = null);
     private readonly DisclosureHeader header;
     private readonly Label summary;
-    private readonly ToolTip summaryTip = new();
+    private readonly MotionToolTip summaryTip = new();
     private readonly Control? contents;
     private readonly Action<bool>? apply;
     private readonly Field[] fields;
