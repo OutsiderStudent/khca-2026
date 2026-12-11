@@ -30,7 +30,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
     // Column of the time names before the cards.
     private readonly Control legend;
-    private readonly Label cycleSummary = new() { Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter,
+    private readonly PulseValueLabel cycleSummary = new() { Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter,
         AccessibleName = "전체 신호 주기" };
     private const string DragFormat = "KHCA.PhaseCard";
 
