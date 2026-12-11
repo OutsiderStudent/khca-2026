@@ -15,6 +15,9 @@ internal sealed class PresentationGrid : DataGridView
     private int linkedRow = -1;
     private long linkedAt;
     private System.Windows.Forms.Timer? linkedTimer;
+    private MotionClock? linkedScroll;
+    private int linkedScrollFrom, linkedScrollTo;
+    private bool revealingLink, settingLinkedScroll;
     internal bool HoverOnly { get; set; } = true;
     internal bool FacilityResults { get; set; }
 
@@ -69,6 +72,56 @@ internal sealed class PresentationGrid : DataGridView
         return timer;
     }
 
+    internal void RevealLinkedRow(int row)
+    {
+        if (row < 0 || row >= Rows.Count || !Rows[row].Visible) return;
+        revealingLink = false;
+        var first = FirstDisplayedScrollingRowIndex;
+        CurrentCell = Rows[row].Cells.Cast<DataGridViewCell>().First(cell => cell.Visible);
+        Focus();
+        linkedScrollFrom = first;
+        linkedScrollTo = FirstDisplayedScrollingRowIndex;
+        if (MotionClock.Allowed && first >= 0 && linkedScrollTo >= 0 && first != linkedScrollTo)
+        {
+            linkedScroll ??= new MotionClock(RevealFrame, animateTabs: true, owner: this);
+            linkedScroll.Start(MotionClock.Normal);
+            revealingLink = true;
+            RevealFrame();
+        }
+        HighlightLinkedRow(row);
+    }
+
+    private void RevealFrame()
+    {
+        if (!revealingLink || linkedScroll is null) return;
+        if (!Visible || Math.Max(linkedScrollFrom, linkedScrollTo) >= Rows.Count)
+        {
+            revealingLink = false;
+            return;
+        }
+        var progress = linkedScroll.At(MotionClock.Normal, 0, MotionClock.Out);
+        var position = linkedScrollFrom + (int)Math.Round((linkedScrollTo - linkedScrollFrom) * progress);
+        if (Rows[position].Visible)
+        {
+            settingLinkedScroll = true;
+            try { FirstDisplayedScrollingRowIndex = position; }
+            finally { settingLinkedScroll = false; }
+        }
+        revealingLink = progress < 1;
+    }
+
+    protected override void OnScroll(ScrollEventArgs e)
+    {
+        if (!settingLinkedScroll) revealingLink = false;
+        base.OnScroll(e);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        revealingLink = false;
+        base.OnKeyDown(e);
+    }
+
     internal void HighlightLinkedRow(int row)
     {
         if (!DesktopTheme.CustomColors || row < 0 || row >= Rows.Count) return;
@@ -105,6 +158,7 @@ internal sealed class PresentationGrid : DataGridView
         {
             changeTimer?.Dispose();
             linkedTimer?.Dispose();
+            linkedScroll?.Dispose();
         }
         base.Dispose(disposing);
     }

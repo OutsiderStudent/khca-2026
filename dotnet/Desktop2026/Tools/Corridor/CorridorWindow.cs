@@ -73,6 +73,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         export.Click += (_, _) => Export();
 
         sketch = new CorridorSketch(() => result?.Rows) { Dock = DockStyle.Top, Height = 117 };
+        sketch.SegmentSelected += index => ((PresentationGrid)outputTable).RevealLinkedRow(index);
         BuildInput();
         BuildResult();
         tabs.TabPages.AddRange([inputPage, resultPage]);
@@ -264,6 +265,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     private void LoadInput(CorridorInput value, string? destination)
     {
+        sketch.ResetGrades();
         loading = true;
         try
         {
@@ -367,7 +369,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         }
         notices.Text = string.Join(Environment.NewLine, evaluated.Warnings);
         tabs.SelectedTab = resultPage;
-        sketch.Invalidate();
+        sketch.ShowGrades(evaluated.Rows);
         export.Enabled = true;
         SetStatus(evaluated.Warnings.Count > 0 ? "분석 완료 · 검토 사항을 확인하세요." : "분석 완료");
     });
