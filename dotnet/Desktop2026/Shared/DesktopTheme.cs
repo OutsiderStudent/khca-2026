@@ -467,9 +467,13 @@ internal static class DesktopTheme
         // Tall enough for the longest wrapped header, so narrow columns are not cut off at the bottom.
         var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
         var text = grid.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).Select(column =>
-            TextRenderer.MeasureText(SplitHeader(column.HeaderText), font,
-                new Size(Math.Max(1, column.Width - Px(grid, 8)), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height)
-            .DefaultIfEmpty(font.Height).Max();
+        {
+            var width = Math.Max(1, column.Width - Px(grid, 8));
+            var lines = GridHeaderLines(column.HeaderText, font, width);
+            if (column.ToolTipText.Length == 0 && lines.Any(line => GridHeaderWidth(line, font) > width))
+                column.ToolTipText = column.HeaderText;
+            return lines.Length * font.Height;
+        }).DefaultIfEmpty(font.Height).Max();
         var height = Math.Max(font.Height, text) + Px(grid, 14);
         if (grid.ColumnHeadersHeight >= height) return;
         try
@@ -489,6 +493,36 @@ internal static class DesktopTheme
         if (text.Contains('\n') || !text.EndsWith(')')) return text;
         var open = text.LastIndexOf(" (", StringComparison.Ordinal);
         return open <= 0 ? text : text[..open] + "\n" + text[(open + 1)..];
+    }
+
+    private const TextFormatFlags HeaderLineFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+
+    private static int GridHeaderWidth(string line, Font font) => TextRenderer.MeasureText(line, font, Size.Empty, HeaderLineFlags).Width;
+
+    internal static string[] GridHeaderLines(string header, Font font, int width)
+    {
+        var lines = new List<string>();
+        foreach (var segment in SplitHeader(header).Split('\n'))
+        {
+            if (segment.StartsWith('(') && segment.EndsWith(')'))
+            {
+                lines.Add(segment);
+                continue;
+            }
+            var line = "";
+            foreach (var word in segment.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var joined = line.Length == 0 ? word : line + " " + word;
+                if (line.Length > 0 && GridHeaderWidth(joined, font) > width)
+                {
+                    lines.Add(line);
+                    joined = word;
+                }
+                line = joined;
+            }
+            lines.Add(line);
+        }
+        return lines.ToArray();
     }
 
     private static void PaintGridCell(object? sender, DataGridViewCellPaintingEventArgs e)
@@ -515,13 +549,25 @@ internal static class DesktopTheme
                 using var bar = new SolidBrush(Accent);
                 e.Graphics.FillRectangle(bar, bounds.Left, bounds.Top, Px(grid, 3), bounds.Height);
             }
-            var text = header
-                ? e.ColumnIndex >= 0 ? SplitHeader(grid.Columns[e.ColumnIndex].HeaderText) : ""
-                : e.FormattedValue?.ToString() ?? grid.Rows[e.RowIndex].HeaderCell.Value?.ToString() ?? "";
             var box = Rectangle.Inflate(bounds, -Px(grid, 4), 0);
-            TextRenderer.DrawText(e.Graphics, text, grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font, box,
-                current ? AccentText : Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
+            const TextFormatFlags alignment = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+            if (header && e.ColumnIndex >= 0)
+            {
+                var lines = GridHeaderLines(grid.Columns[e.ColumnIndex].HeaderText, font, Math.Max(1, box.Width));
+                var y = box.Top + Math.Max(0, (box.Height - lines.Length * font.Height) / 2);
+                foreach (var line in lines)
+                {
+                    if (y + font.Height > box.Bottom) break;
+                    TextRenderer.DrawText(e.Graphics, line, font, new Rectangle(box.Left, y, box.Width, font.Height), Muted, HeaderLineFlags | alignment);
+                    y += font.Height;
+                }
+            }
+            else if (!header)
+            {
+                var text = e.FormattedValue?.ToString() ?? grid.Rows[e.RowIndex].HeaderCell.Value?.ToString() ?? "";
+                TextRenderer.DrawText(e.Graphics, text, font, box, current ? AccentText : Muted, HeaderLineFlags | alignment);
+            }
             e.Handled = true;
             return;
         }
