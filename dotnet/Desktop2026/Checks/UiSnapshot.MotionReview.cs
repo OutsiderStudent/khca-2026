@@ -273,6 +273,42 @@ internal static partial class UiSnapshot
             }
             log.AppendLine("통과 · 비신호교차로 4→3→4지 접근로 탭과 도면 전환");
 
+            var loadUnsignalized = typeof(UnsignalizedWindow).GetMethod("LoadInput", planFlags)!;
+            var unsignalizedRun = workspace.SnapshotCommand("분석 실행") ??
+                throw new InvalidOperationException("비신호교차로 분석 명령이 없습니다.");
+            var unsignalizedResults = Member<TableLayoutPanel>(unsignalized, "resultOverview");
+            var unsignalizedTabs = Member<TabControl>(unsignalized, "tabs");
+            var unsignalizedTraffic = Member<DataGridView>(unsignalized, "traffic");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                loadUnsignalized.Invoke(unsignalized, [UnsignalizedExamples.Load(2), null, false]);
+                unsignalizedRun.PerformClick();
+                string? previousVolume = UnsignalizedSummary()[0, 0].Value?.ToString();
+                unsignalizedTabs.SelectedIndex = 1;
+                var turningVolume = unsignalizedTraffic[4, (int)Approach.South];
+                turningVolume.Value = Convert.ToInt32(turningVolume.Value, CultureInfo.CurrentCulture) + 15;
+                var timer = Stopwatch.StartNew();
+                unsignalizedRun.PerformClick();
+                var summary = UnsignalizedSummary();
+                var changed = Member<Dictionary<(int Row, int Column), string>>(summary, "changed");
+                if (summary[0, 0].Value?.ToString() == previousVolume ||
+                    !changed.TryGetValue((0, 0), out var previousDisplay) || previousDisplay != previousVolume)
+                    throw new InvalidOperationException("비신호교차로 요약의 변경 교통량이 강조되지 않았습니다.");
+                var mode = reduced ? "reduced" : "default";
+                SaveFrame($"unsignalized-result-changes-{mode}-start", timer, repaint: unsignalizedTabs);
+                await Task.Delay(450);
+                SaveFrame($"unsignalized-result-changes-{mode}-middle", timer, repaint: unsignalizedTabs);
+                var wait = Stopwatch.StartNew();
+                while (changed.Count > 0 && wait.ElapsedMilliseconds < 1500) await Task.Delay(25);
+                if (changed.Count > 0)
+                    throw new InvalidOperationException("비신호교차로 요약에 변경 강조가 남았습니다.");
+                SaveFrame($"unsignalized-result-changes-{mode}-end", timer, repaint: unsignalizedTabs);
+            }
+            log.AppendLine("통과 · 비신호교차로의 새로운 결과표에서 이전 교통량과 달라진 칸을 강조");
+            PresentationGrid UnsignalizedSummary() => unsignalizedResults.Controls.OfType<GroupBox>()
+                .Single(card => card.Text == "교차로 요약").Controls.OfType<PresentationGrid>().Single();
+
             workspace.SnapshotTargets().Single(target => target.Name == nameof(SignalWindow)).Open();
             var optimizedSignal = workspace.ActiveAnalysis as SignalWindow
                 ?? throw new InvalidOperationException("신호교차로를 열 수 없습니다.");

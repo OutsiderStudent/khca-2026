@@ -269,6 +269,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 - 신호 최적화의 주기 범위 검색: 300ms 이상이면 진행 인디케이터를 표시합니다. 모션 줄이기와 비활성 창에는 정지 문구를 사용합니다. `Tools/Signal/SignalWindow.Optimization.cs`. 최적화 적용 직후 결과 탭에서 계산 결과를 확인할 수 있습니다. 현시 탭으로 돌아오면 바뀐 녹색시간과 주기가 1.5초 동안 강조됩니다. 모션 줄이기에서는 강조를 고정했다가 끕니다. 새 입력이나 파일로 바꾸면 강조를 지웁니다. `Tools/Signal/PhaseCardStrip.cs`.
 
 **비신호교차로**
+- 재분석 뒤 교차로 요약과 접근로·배분된 차로별 결과에서 값이 달라진 칸을 1.5초 동안 표시합니다. 파일을 열거나 새 분석을 시작하면 이전 표 기록을 비웁니다. `Tools/Unsignalized/UnsignalizedWindow.Explain.cs`, `Shared/PresentationGrid.cs`.
 - 운영 유형을 바꾸면 선택 배경을 옮기고 중앙 주도로 화살표의 표시·숨김을 200ms 동안 페이드합니다. 차로 끝의 흰 선은 두 유형에 공통이므로 그대로 그립니다. 모션 줄이기에서는 배경과 화살표를 즉시 반영합니다. `Shared/JunctionInputLayout.cs`, `Tools/Unsignalized/UnsignalizedWindow.cs`, `Tools/Signal/SignalPlanSketch.cs`.
 - 주도로 변경: 중앙 화살표 90° 회전(보통). 분석 방향은 클릭 즉시 적용합니다. 모션 줄이기에서는 새 각도를 즉시 표시합니다. `Tools/Signal/SignalPlanSketch.cs`, `Tools/Unsignalized/UnsignalizedWindow.cs`.
 - 접근로 삭제·복원: 4→3→4지의 접근로 탭과 편집 가능 칸은 즉시 갱신합니다. 도면의 해당 접근로만 200ms 동안 중심 쪽으로 사라지거나 다시 나타납니다. 모션 줄이기에서는 도면도 즉시 갱신합니다. `Shared/Drawing/IntersectionPlan.cs`, `Tools/Unsignalized/UnsignalizedWindow.cs`.

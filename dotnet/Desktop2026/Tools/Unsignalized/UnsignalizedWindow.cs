@@ -42,6 +42,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly DataGridView traffic = Grid(readOnly: false);
     private readonly Label trafficCaption = Caption("접근로별 첨두 교통량 (대/시)");
     private readonly DataGridView movements = Grid();
+    private readonly Dictionary<string, (string[] Headers, string[][] Rows)> resultTableValues = new(StringComparer.Ordinal);
     private readonly Label resultPrompt = new()
     {
         Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(12),
@@ -421,6 +422,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         loading = true;
         try
         {
+            resultTableValues.Clear();
             path = savedPath;
             name.Text = input.Name;
             surveyDate.SetDate(input.SurveyedAt is { } surveyed ? DateOnly.FromDateTime(surveyed) : input.SurveyDate);
@@ -596,6 +598,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         }
         else
         {
+            resultTableValues.Remove("접근로·배분된 차로별 결과");
             AddExplainedResult("교차로 요약",
                 ["교통량 (대/시)", "주도로 비율 (%)", "상충횟수 (회/시)", "교통량 기준 서비스수준"],
                 [[volume, Number(result.MajorShare * 100), ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive), result.Grade ?? NotCalculated]],
