@@ -32,6 +32,11 @@ internal sealed class ReferenceField : TableLayoutPanel
         Controls.Add(caption, 0, 0);
         Controls.Add(frame, 0, 1);
         SetLabel(label);
+        // Set the WinForms list styles before this field can create a native ComboBox handle.
+        // Changing DrawMode or IntegralHeight on an already visible combo recreates the
+        // native list and can leave an unowned popup during repeated document construction.
+        if (DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple })
+            NativeChrome.Attach(editor);
     }
 
     // The label as given ("폭 (m)") and the editor, for the generic analysis sheet (GenericAnalysisSheet).
