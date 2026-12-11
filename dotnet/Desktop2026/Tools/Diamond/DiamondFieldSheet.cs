@@ -88,13 +88,21 @@ internal static class DiamondFieldSheet
             var back = Value(queue.BackWaveSpeed);
             var front = Value(queue.FrontWaveSpeed);
             var freeTime = Value(queue.FreeTravelTime);
-            Line($"QL = {Value(timing.LinkQueue)} × {queueSpacing} = {length} m (D = {linkLength} m)");
+            Line($"QL = QV × lQ = {Value(timing.LinkQueue)} × {queueSpacing} = {length} m (D = {linkLength} m)");
             Line($"μB ≈ {backFlow} / ({backFlow} / {upstreamSpeed} − 1 / {queueSpacing}) → {back} m/초 · 식 9-4");
             Line($"μF ≈ {frontFlow} / ({frontFlow} / {downstreamSpeed} − 1 / {queueSpacing}) → {front} m/초 · 식 9-5");
             Line($"τ0 ≈ ({linkLength} − {length}) / {upstreamSpeed} → {freeTime} 초 · 식 9-2");
             Line($"τ1 ≈ ({linkLength} − {length}) / |{back}| → {Value(queue.BackWaveTravelTime)} 초 · 식 9-3");
-            Line($"QL + μF × τ0 ≈ {length} + ({front}) × {freeTime} → {Value(queue.QueueAtArrival)} m");
-            if (row.GreenLoss > 0) Line($"대기행렬에 의한 추가녹색손실 LQ = {Value(row.GreenLoss, "0.0")} 초");
+            var queueAtArrival = Value(queue.QueueAtArrival);
+            var queueState = queue.QueueAtArrival < 0 ? "도착 전에 대기행렬 해소" : "도착할 때 대기행렬 잔여";
+            Line($"QL + μF × τ0 ≈ {length} + ({front}) × {freeTime} → {queueAtArrival} m · {queueState}");
+            if (row.GreenLoss > 0)
+            {
+                // Both wave speeds are signed in the report. Use their difference as
+                // magnitudes when reconstructing the queue term used by equation 9-1.
+                var waveCorrection = (queue.FrontWaveSpeed - queue.BackWaveSpeed) * queue.BackWaveTravelTime;
+                Line($"LQ ≈ ({queueAtArrival} + ({Value(waveCorrection)})) / |{front}| → {Value(row.GreenLoss)} 초 · 식 9-1");
+            }
             Green(row, timing);
         }
 
@@ -104,7 +112,8 @@ internal static class DiamondFieldSheet
             var timing = timings[(row.Group.Leg, row.Group.Code)];
             if (timing.Role != DiamondLinkRole.Downstream) continue;
             Subheading(Label(row.Group));
-            Line($"미사용 녹색 LDS = max(0, {Value(timing.OverlapGreen)} − {Value(timing.LinkQueue)} × {Value(input.SaturationHeadway, "0.0")}) = {Value(row.GreenLoss, "0.0")} 초");
+            Line($"LDS = max(0, CGDS − QV × hS) = max(0, {Value(timing.OverlapGreen)} − {Value(timing.LinkQueue)} × " +
+                $"{Value(input.SaturationHeadway, "0.0")}) = {Value(row.GreenLoss, "0.0")} 초 · 식 9-6");
             Green(row, timing);
         }
 
