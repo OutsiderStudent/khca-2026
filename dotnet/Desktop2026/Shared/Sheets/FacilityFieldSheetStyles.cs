@@ -63,6 +63,7 @@ internal static class FacilityFieldSheetStyles
             Format(9, "center", "center", border: 3, number: 3, wrap: true),
             Format(4, "center", "center", border: 3, wrap: true),
             Format(5, "center", "center", border: 3, number: 165, wrap: true),
+            Format(5, "left", "bottom", indent: 2),
         ];
         return $"""
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -84,8 +85,8 @@ internal static class FacilityFieldSheetStyles
     private static string Font(string family, double points, string color, bool bold = false) =>
         FormattableString.Invariant($"""<font>{(bold ? "<b/>" : "")}<sz val="{points}"/><color rgb="{color}"/><name val="{family}"/><family val="2"/><vertAlign val="baseline"/></font>""");
 
-    private static string Format(int font, string horizontal, string vertical, int fill = 0, int border = 0, int number = 164, bool wrap = false) =>
-        $"""<xf numFmtId="{number}" fontId="{font}" fillId="{fill}" borderId="{border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="{horizontal}" vertical="{vertical}" wrapText="{(wrap ? 1 : 0)}" shrinkToFit="0" justifyLastLine="0"/></xf>""";
+    private static string Format(int font, string horizontal, string vertical, int fill = 0, int border = 0, int number = 164, bool wrap = false, int indent = 0) =>
+        $"""<xf numFmtId="{number}" fontId="{font}" fillId="{fill}" borderId="{border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="{horizontal}" vertical="{vertical}" indent="{indent}" wrapText="{(wrap ? 1 : 0)}" shrinkToFit="0" justifyLastLine="0"/></xf>""";
 
     private static string Border(string color, bool thin, string? rightColor = null)
     {

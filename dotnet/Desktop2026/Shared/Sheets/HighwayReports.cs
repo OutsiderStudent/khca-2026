@@ -9,6 +9,7 @@ internal static class HighwayReports
     {
         var input = value.Input;
         var report = new FacilityReport("고속도로 기본구간 용량 및 서비스수준", input.Name);
+        report.SheetLayout = () => HighwayFieldSheet.Build(value);
         report.Section("도로 및 교통 조건", ("설계속도", input.DesignSpeed, "km/h", "0"),
             ("편도 차로수", input.Lanes, "차로", "0"), ("교통량", (double)input.Volume, "대/시", "0"),
             ("PHF", (double)input.Phf, "", "0.00"));
