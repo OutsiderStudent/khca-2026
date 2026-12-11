@@ -566,7 +566,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             notes.Add("서비스수준은 평균운영지체 d가 가장 큰 차로를 기준으로 판정합니다.");
         }
         if (result.MajorShare is { } share)
-            notes.Add($"주도로 교통량 {Number(result.MajorVolume)} pcph · 주도로 비율 {Number(share * 100)}% · 상충계수 {result.ConflictCoefficient:0.0000} · 상충횟수 기준 등급 {result.ConflictGrade}.");
+            notes.Add($"주도로 보정교통량 {Number(result.MajorVolume)} pcph · 주도로 비율 {Number(share * 100)} % · 상충계수 {result.ConflictCoefficient:0.0000} · 상충횟수 기준 등급 {result.ConflictGrade}.");
         if (UnsignalizedExamples.Comparison(input) is { } comparison) notes.Add(comparison);
         notes.AddRange(result.Notices);
         var volume = $"{result.Observed:N0}\n보정 {Number(result.Adjusted)} pcph";
