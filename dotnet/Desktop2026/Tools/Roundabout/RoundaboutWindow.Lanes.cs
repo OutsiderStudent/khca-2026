@@ -8,7 +8,7 @@ internal sealed partial class RoundaboutWindow
     private readonly MotionToolTip bypassHints = new();
     private LaneRoadStrip? laneStrip;
     private LaneCountEditor? laneStepper;
-    private Label? laneTrafficWarning;
+    private Action<string>? showLaneTrafficWarning;
     private bool syncingLanes;
     private int? displayedLaneApproach;
 
@@ -27,11 +27,36 @@ internal sealed partial class RoundaboutWindow
                 Guard(() => ChangeLaneCount(index, Convert.ToInt32(geometry.Rows[index].Cells[1].Value) + direction));
         }
         strip.AttachBypassEditor(BypassEditor("차로 구성 우회전 우회로", compact: true));
-        var warning = laneTrafficWarning = new Label
+        var warning = new Label
         {
-            AccessibleName = "허용 진입 차로 없음", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 28),
+            AccessibleName = "허용 진입 차로 없음", Dock = DockStyle.Top, Height = 0,
             AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(5, 0, 5, 0), Visible = false,
             BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info,
+        };
+        var warningTarget = "";
+        var warningStart = 0;
+        MotionClock warningMotion = null!;
+        void LayoutWarning()
+        {
+            var height = warningTarget.Length > 0 ? DesktopTheme.Px(warning, 28) : 0;
+            var progress = warningMotion.At(MotionClock.Normal, 0, MotionClock.Out);
+            warning.Height = (int)Math.Round(warningStart + (height - warningStart) * progress);
+            warning.Visible = warningTarget.Length > 0 || warning.Height > 0;
+            if (progress >= 1 && height == 0) warning.Text = "";
+        }
+        warningMotion = new MotionClock(LayoutWarning, animateTabs: true, owner: warning);
+        warning.Disposed += (_, _) => warningMotion.Dispose();
+        showLaneTrafficWarning = text =>
+        {
+            if (text == warningTarget) return;
+            var visibilityChanged = (text.Length > 0) != (warningTarget.Length > 0);
+            warningTarget = text;
+            if (text.Length > 0) warning.Text = text;
+            bypassHints.SetToolTip(warning, text);
+            if (!visibilityChanged) return;
+            warningStart = warning.Height;
+            warningMotion.Start(MotionClock.Normal);
+            LayoutWarning();
         };
         return new RoundedGroupBox { Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true, Controls = { stepper, warning } };
     }
@@ -108,7 +133,7 @@ internal sealed partial class RoundaboutWindow
 
     private void UpdateLaneTrafficWarning(int approach, bool bypassEnabled, DataGridViewRow[] rows)
     {
-        if (laneTrafficWarning is not { } warning) return;
+        if (showLaneTrafficWarning is null) return;
         string[] messages = movements[approach].Where(move => (!move.Bypass || !bypassEnabled) &&
             !MovementExcluded(approach, move.Destination)).GroupBy(move => move.Destination)
             .Where(group => !AllowsDestination(rows, approach, group.Key))
@@ -116,9 +141,7 @@ internal sealed partial class RoundaboutWindow
             .Where(missing => missing.Volume > 0)
             .Select(missing => $"{KoreanParticle.Direction(ApproachLabel(missing.Destination))} 가는 교통량 {missing.Volume:#,##0.##}대/시를 받을 차로가 없습니다")
             .ToArray();
-        warning.Visible = messages.Length > 0;
-        warning.Text = messages.Length > 0 ? string.Join(" · ", messages) + " · 기본 차로 배분 적용" : "";
-        bypassHints.SetToolTip(warning, warning.Text);
+        showLaneTrafficWarning(messages.Length > 0 ? string.Join(" · ", messages) + " · 기본 차로 배분 적용" : "");
     }
 
     private DataGridViewRow[] LanesFor(int approach) => lanes.Rows.Cast<DataGridViewRow>()
