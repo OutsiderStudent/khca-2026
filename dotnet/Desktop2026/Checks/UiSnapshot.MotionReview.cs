@@ -32,6 +32,18 @@ internal static partial class UiSnapshot
         MotionClock.WindowsAnimationsForCheck = true;
         try
         {
+            using (var nativeTip = new ToolTip { UseAnimation = false, UseFading = false })
+            {
+                nativeTip.Show("합성 입력 도움말", active, 12, 12, 3000);
+                await Task.Delay(100);
+                if (!MotionToolTip.HasVisibleNativeTip())
+                    throw new InvalidOperationException("전환 전에 네이티브 입력 툴팁이 표시되어야 합니다.");
+                workspace.SnapshotTargets().Single(target => target.Name == nameof(WeavingWindow)).Open();
+                if (MotionToolTip.HasVisibleNativeTip())
+                    throw new InvalidOperationException("분석 탭을 전환한 뒤 이전 입력 툴팁이 남았습니다.");
+                workspace.ShowAnalysis(active);
+                log.AppendLine("통과 · 분석 탭 전환에서 이전 네이티브 입력 툴팁 숨김");
+            }
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
