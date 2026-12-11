@@ -263,6 +263,7 @@ internal sealed partial class SignalWindow
             Margin = new Padding(0, 0, 12, 8),
         };
         if (sample.HeaderCell.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
+        ObserveTrafficCondition(host, editor, label);
         if (editor is ToggleSwitch) editor.AccessibleName = label;
         void Store()
         {

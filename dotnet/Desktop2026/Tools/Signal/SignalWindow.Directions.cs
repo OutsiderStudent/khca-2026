@@ -335,6 +335,7 @@ internal sealed partial class SignalWindow
             Margin = new Padding(0, 0, 12, 8),
         };
         if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
+        ObserveTrafficCondition(host, editor, label);
         var field = new BoundField(editor, host, cell, lanePage, label, always);
         void Store()
         {
@@ -362,6 +363,22 @@ internal sealed partial class SignalWindow
         else editor.TextChanged += (_, _) => Store();
         boundFields.Add(field);
         parent.Controls.Add(host);
+    }
+
+    private static void ObserveTrafficCondition(ReferenceField host, Control editor, string label)
+    {
+        var required = label == "첨두시간계수 (PHF)";
+        if (!required && label is not ("녹색신호 도착률" or "상류 포화도")) return;
+        editor.TextChanged += (_, _) =>
+        {
+            var value = editor.Text.Trim();
+            var minimum = required ? .01 : 0;
+            var message = !required && value.Length == 0 ? null
+                : !TrySignalNumber(value, out var number) ? $"{label}은 숫자여야 합니다."
+                : number < minimum || number > 1 ? $"{label}은 {F(minimum)} 이상 1 이하여야 합니다."
+                : null;
+            host.SetValidationMessage(message);
+        };
     }
 
     // Tabs for the approaches that have lanes, from the north leg clockwise. Called after every refresh.

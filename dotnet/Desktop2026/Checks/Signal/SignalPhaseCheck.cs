@@ -75,6 +75,7 @@ internal static class SignalPhaseCheck
             object? Call(string name, params object[] args) => typeof(SignalWindow).GetMethod(name, Private, args.Select(a => a.GetType()).ToArray())!.Invoke(window, args);
             var tabs = Field<TabControl>("tabs");
             var phasePage = Field<TabPage>("phasePage");
+            var trafficPage = Field<TabPage>("trafficPage");
             var phases = Field<DataGridView>("phases");
             var picker = Field<ComboBox>("phasePicker");
             var cards = Field<PhaseCardStrip>("phaseCards");
@@ -112,6 +113,43 @@ internal static class SignalPhaseCheck
             }
             Check(!Descendants(tabs.SelectedTab!).OfType<Label>().Any(label => label.Visible && label.AccessibleRole == AccessibleRole.Alert),
                 "시간 입력을 바로잡으면 인라인 안내를 닫음");
+
+            void CheckTrafficConditionHints(string layout)
+            {
+                tabs.SelectedTab = trafficPage;
+                Pump();
+                TextBox Editor(string name) => Descendants(trafficPage).OfType<TextBox>()
+                    .Single(editor => editor.Visible && editor.AccessibleName == name);
+                var factor = Editor("첨두시간계수 (PHF)");
+                var arrival = Editor("녹색신호 도착률");
+                var factorBefore = factor.Text;
+                var arrivalBefore = arrival.Text;
+                var messages = new List<string>();
+                var previous = AppMessage.Automatic;
+                AppMessage.Automatic = (message, _) => { messages.Add(message); return DialogResult.OK; };
+                try
+                {
+                    bool Shown(string text) => Descendants(trafficPage).OfType<Label>()
+                        .Any(label => label.Visible && label.AccessibleRole == AccessibleRole.Alert && label.Text == text);
+                    factor.Text = "0";
+                    arrival.Text = "1.1";
+                    Pump();
+                    Check(messages.Count == 0 && Shown("첨두시간계수 (PHF)은 0.01 이상 1 이하여야 합니다.") &&
+                        Shown("녹색신호 도착률은 0 이상 1 이하여야 합니다."), $"{layout} 교통 조건 오류를 입력 중 인라인으로 표시");
+                    factor.Text = "0.01";
+                    arrival.Text = "";
+                    Pump();
+                    Check(messages.Count == 0 && !Shown("첨두시간계수 (PHF)은 0.01 이상 1 이하여야 합니다.") &&
+                        !Shown("녹색신호 도착률은 0 이상 1 이하여야 합니다."), $"{layout} PHF 하한과 선택 항목 공란은 허용");
+                }
+                finally
+                {
+                    factor.Text = factorBefore;
+                    arrival.Text = arrivalBefore;
+                    AppMessage.Automatic = previous;
+                }
+            }
+            CheckTrafficConditionHints("3·4지");
 
             // Lanes added and removed on the plan (new analysis starts as a four-leg intersection).
             var lanesGrid = Field<DataGridView>("lanes");
@@ -740,6 +778,7 @@ internal static class SignalPhaseCheck
                 "5·6지 현시 카드에 기존 황색 범위 안내를 바로 표시");
             fiveYellow.Text = savedYellow;
             Pump();
+            CheckTrafficConditionHints("5·6지");
             // 5·6 legs use the same main tabs as 3·4 legs (user decision 2026-12-01).
             var importedPage = Field<TabPage>("lanePage");
             tabs.SelectedTab = importedPage;
