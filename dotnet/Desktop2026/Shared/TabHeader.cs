@@ -30,3 +30,9 @@ internal static class TabHeader
         Fit();
     }
 }
+
+internal sealed class FacilityInputTabs : TabControl
+{
+    internal bool HideHeader => TabCount == 1;
+    public override Rectangle DisplayRectangle => HideHeader ? ClientRectangle : base.DisplayRectangle;
+}
