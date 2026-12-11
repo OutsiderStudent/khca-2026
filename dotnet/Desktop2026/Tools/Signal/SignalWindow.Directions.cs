@@ -373,18 +373,64 @@ internal sealed partial class SignalWindow
 
     private static void ObserveTrafficCondition(ReferenceField host, Control editor, string label)
     {
-        var required = label == "첨두시간계수 (PHF)";
-        if (!required && label is not ("녹색신호 도착률" or "상류 포화도")) return;
-        editor.TextChanged += (_, _) =>
+        if (TrafficConditionMinimum(label) is null) return;
+        editor.TextChanged += (_, _) => host.SetValidationMessage(TrafficConditionMessage(label, editor.Text));
+    }
+
+    private static double? TrafficConditionMinimum(string label) => label switch
+    {
+        "첨두시간계수 (PHF)" => .01,
+        "녹색신호 도착률" or "상류 포화도" => 0,
+        _ => null,
+    };
+
+    private static string? TrafficConditionMessage(string label, string text)
+    {
+        if (TrafficConditionMinimum(label) is not { } minimum) return null;
+        var value = text.Trim();
+        if (minimum == 0 && value.Length == 0) return null;
+        if (!TrySignalNumber(value, out var number)) return $"{label}은 숫자여야 합니다.";
+        return number < minimum || number > 1 ? $"{label}은 {F(minimum)} 이상 1 이하여야 합니다." : null;
+    }
+
+    private bool ConfirmTrafficConditions()
+    {
+        var directionTabs = fiveLegTemplate is null ? trafficDirections : fiveTrafficTabs;
+        if (directionTabs is null) return true;
+        var errors = new List<(TabPage Page, Control Editor, string Message)>();
+        var approachesWithLanes = fiveLegTemplate is null
+            ? lanes.Rows.Cast<DataGridViewRow>().Select(row => row.Tag).OfType<SignalDirection>().ToHashSet()
+            : null;
+        foreach (TabPage page in directionTabs.TabPages)
         {
-            var value = editor.Text.Trim();
-            var minimum = required ? .01 : 0;
-            var message = !required && value.Length == 0 ? null
-                : !TrySignalNumber(value, out var number) ? $"{label}은 숫자여야 합니다."
-                : number < minimum || number > 1 ? $"{label}은 {F(minimum)} 이상 1 이하여야 합니다."
-                : null;
-            host.SetValidationMessage(message);
-        };
+            if (page.Tag is SignalDirection direction && approachesWithLanes?.Contains(direction) == true)
+            {
+                foreach (var field in boundFields.Where(field => !field.LanePage && TrafficConditionMinimum(field.Label).HasValue))
+                    Collect(page, field.Editor, field.Cell(direction), field.Label);
+            }
+            else if (page.Tag is int id && LegRow(fiveRoads, id) is { } road && road.Cells[19].Value is true)
+            {
+                foreach (var field in fiveFields.Where(field => !field.LanePage && TrafficConditionMinimum(field.Label).HasValue))
+                    Collect(page, field.Editor, road.Cells[field.Column], field.Label);
+            }
+        }
+        if (errors.Count == 0) return true;
+        var first = errors[0];
+        AppMessage.Show(this, $"입력 오류 {errors.Count}개\n{first.Page.Text} {first.Message}",
+            "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        tabs.SelectedTab = trafficPage;
+        directionTabs.SelectedTab = first.Page;
+        var host = ReferenceField.Of(first.Editor);
+        for (var parent = host.Parent; parent is not null; parent = parent.Parent)
+            if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(host);
+        first.Editor.Focus();
+        return false;
+
+        void Collect(TabPage page, Control editor, DataGridViewCell cell, string label)
+        {
+            if (!cell.ReadOnly && SpecialAllows(label) && TrafficConditionMessage(label, cell.Value?.ToString() ?? "") is { } message)
+                errors.Add((page, editor, message));
+        }
     }
 
     // Tabs for the approaches that have lanes, from the north leg clockwise. Called after every refresh.
