@@ -238,6 +238,29 @@ internal static partial class UiSnapshot
                 if (!fallback.HasExited) fallback.Kill();
             }
         }
+        foreach (var (file, name) in new[] { (first, "합성 첫 교차로 · 변경안 A"), (dropped, "끌어 놓기 합성 · 변경안 B") })
+        {
+            var document = workspace.FindDocument(file) ?? throw new InvalidOperationException("저장 확인용 파일을 찾을 수 없습니다.");
+            Member<TextBox>(document, "name").Text = name;
+        }
+        var changedTabCount = DesktopTheme.Descendants(workspace).OfType<IAnalysisDocument>().Count(document => document.IsDirty);
+        Require(changedTabCount >= 2, "The capture has multiple changed analysis tabs");
+        foreach (var size in new[] { new Size(1280, 800), new Size(1024, 720) })
+        {
+            workspace.Size = size;
+            await Task.Delay(220);
+            Require(Modal<WorkspaceSaveSelection>(workspace.Close, dialog =>
+            {
+                var list = DesktopTheme.Descendants(dialog).OfType<CheckedListBox>().Single();
+                Require(list.Items.Count == changedTabCount && list.CheckedItems.Count == changedTabCount, "Only changed work tabs are offered for saving");
+                Require(list.Items.Cast<string>().Any(item => item.Contains("변경안 A", StringComparison.Ordinal)) &&
+                    list.Items.Cast<string>().Any(item => item.Contains("변경안 B", StringComparison.Ordinal)), "Both changed names appear");
+                Save(dialog, folder, $"workspace-close-many-{size.Width}x{size.Height}", log, includePopups: true);
+            }), "Attempting to close the workspace opens the grouped save dialog");
+            Require(!workspace.IsDisposed, "Cancelling keeps the workspace and both changed tabs");
+        }
+        log.AppendLine("통과 · 여러 탭 저장 확인의 이름·선택 항목 및 취소");
+
         log.AppendLine("통과 · 배지·파일 연결 Windows 검사");
 
         static void Require(bool result, string scenario)
