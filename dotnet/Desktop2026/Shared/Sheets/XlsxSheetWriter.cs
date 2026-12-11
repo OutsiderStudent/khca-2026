@@ -208,8 +208,11 @@ internal static class XlsxSheetWriter
                                 : placed.Column + placed.ColumnSpan;
                             grid.Span(row, from, end - 1, style,
                                 blank ? null : placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
-                            var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
-                            if (!sheet.SignalReport && lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
+                            if (!sheet.SignalReport && !placed.Cell.IsNumber)
+                            {
+                                var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
+                                if (lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
+                            }
                             if ((sheet.SignalPrintLayout || fitText) && !placed.Cell.IsNumber)
                             {
                                 var characters = Enumerable.Range(placed.Column + 1, placed.ColumnSpan).Sum(sheet.ColumnWidth) - 1;
