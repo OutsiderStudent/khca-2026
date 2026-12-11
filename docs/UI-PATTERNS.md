@@ -183,6 +183,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 하단 분석 탭 | 열기 시 폭 확장, 닫기 시 폭 축소·페이드, 옆 탭 이동 | 120ms | 즉시 열고 닫음 | `Shared/DocumentTabStrip.cs` |
 | 입력 오류 테두리 | 좌우 4px 1회 진동, 빨간 테두리 유지 | 200ms | 빨간 테두리 즉시 표시 | `Shared/FacilityInputError.cs`, `Shared/NativeChrome.cs`, `Shared/ReferenceField.cs` |
 | 인라인 오류 문구 | 고정된 문구 영역 안에서 4px 내려오며 페이드 인 | 120ms | 즉시 표시 | `Shared/FacilityInputError.cs`의 `InlineHint` |
+| 오류 안내 뒤 첫 입력칸 | 포커스 즉시 이동, 해당 칸까지 부드럽게 스크롤 | 200ms | 즉시 표시 및 이동 | `Shared/FacilityInputError.cs`의 `ErrorScroll` |
 | 교차로 입력의 기존 기본값 힌트 | 표시·숨김 시 글자색 전환 | 120ms | 즉시 표시·숨김 | `App/DefaultHints.cs` |
 | 입력 콤보·달력 팝업 | Windows 팝업의 페이드 인과 4px 슬라이드 다운 | 120ms | 즉시 표시 | `Shared/NativeChrome.PopupMotion.cs` |
 
