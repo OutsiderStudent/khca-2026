@@ -342,6 +342,14 @@ internal static partial class UiSnapshot
                     surveyTime.Focus();
                     await Task.Delay(200);
                     Save(workspace, folder, $"unsignalized-survey-focus-{size.Width}", log);
+                    if (fullReview)
+                    {
+                        surveyTime.Text = "09:15~10:15";
+                        if (!SurveyTimeEditor.TryReadStart(surveyTime.Text, out var direct) || direct != new TimeOnly(9, 15))
+                            throw new InvalidOperationException("분석시간대의 직접 입력이 반영되지 않았습니다.");
+                        await Task.Delay(150);
+                        Save(workspace, folder, $"unsignalized-survey-custom-time-{size.Width}x{size.Height}", log);
+                    }
                     var specialInputs = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "특수 입력");
                     scroll.ScrollControlIntoView(specialInputs);
                     await Task.Delay(150);
