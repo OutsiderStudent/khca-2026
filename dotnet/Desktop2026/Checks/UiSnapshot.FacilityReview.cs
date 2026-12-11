@@ -172,19 +172,8 @@ internal static partial class UiSnapshot
                     await Task.Delay(620);
                     if (tabs.SelectedTab is not { } resultPage || !resultPage.Text.Contains("결과"))
                         throw new FacilityReviewFailure($"{key}/{mode}/{variant} · 분석 결과로 이동하지 않음");
-                    if (mode == "waiting-operation" && active is PedestrianWindow waiting)
-                    {
-                        var expected = 0.26.ToString("F2", System.Globalization.CultureInfo.CurrentCulture);
-                        var rows = Member<DataGridView>(waiting, "results").Rows.Cast<DataGridViewRow>();
-                        var cell = rows.Single(row => Equals(row.Cells[0].Value, "점유공간")).Cells[1];
-                        var (input, result) = Member<(PedestrianInput Input, PedestrianResult Result)?>(waiting, "analyzed")!.Value;
-                        var step = OtherFacilityReports.Pedestrian(input, result).Explain().Steps.Single(step => step.Quantity == "점유공간");
-                        var sheet = ((IAnalysisSheetSource)waiting).BuildAnalysisSheet();
-                        var workbookCell = sheet.Worksheet!.Rows.Single(row => row[0].Text == "점유공간")[1];
-                        if (result.Los != "E" || !Equals(cell.Value, expected) || step.Result != $"{expected} ㎡/인" || workbookCell.Text != "0.26")
-                            throw new FacilityReviewFailure($"{mode}/{variant} · 점유공간은 결과 표·계산 설명·분석지에서 {expected} ㎡/인 E로 표시해야 합니다.");
-                        log.AppendLine($"{mode}/{variant} · 결과 표·계산 설명·분석지 점유공간 {expected} ㎡/인 E");
-                    }
+                    if (active is PedestrianWindow pedestrian && mode is "waiting-operation" or "walkway-operation" or "stairs-operation")
+                        VerifyPedestrianResultDisplay(pedestrian, mode, variant, log);
                     if (mode is "flat-service-flow" or "grade-service-flow")
                     {
                         var example = TwoLaneExamples.Load(mode == "flat-service-flow" ? 1 : 3);
@@ -406,6 +395,27 @@ internal static partial class UiSnapshot
     private static bool DefaultsPrinted(IEnumerable<IReadOnlyList<SheetCell>>? rows) =>
         rows?.Any(row => row.Count == 3 && row[0].Text.EndsWith(" *", StringComparison.Ordinal) &&
             row[0].Text.Contains("개폐", StringComparison.Ordinal) && row[1].Text == "123" && row[2].Text.Length > 0 && row[2].Text != "123") == true;
+
+    private static void VerifyPedestrianResultDisplay(PedestrianWindow window, string mode, string variant, StringBuilder log)
+    {
+        var (item, sheetLabel, value, format, unit, grade) = mode switch
+        {
+            "waiting-operation" => ("점유공간", "점유공간", 0.26, "F2", "㎡/인", "E"),
+            "walkway-operation" => ("유효폭", "유효보도폭", 3.6, "F1", "m", "C"),
+            _ => ("유효폭", "유효계단폭", 3.0, "F1", "m", "C"),
+        };
+        var expected = value.ToString(format, System.Globalization.CultureInfo.CurrentCulture);
+        var rows = Member<DataGridView>(window, "results").Rows.Cast<DataGridViewRow>();
+        var valueCell = rows.Single(row => Equals(row.Cells[0].Value, item)).Cells[1];
+        var (input, result) = Member<(PedestrianInput Input, PedestrianResult Result)?>(window, "analyzed")!.Value;
+        var step = OtherFacilityReports.Pedestrian(input, result).Explain().Steps.Single(step => step.Quantity == item);
+        var sheet = ((IAnalysisSheetSource)window).BuildAnalysisSheet();
+        var workbookCell = sheet.Worksheet!.Rows.Single(row => row[0].Text == sheetLabel)[1];
+        if (result.Los != grade || !Equals(valueCell.Value, expected) || step.Result != $"{expected} {unit}" ||
+            workbookCell.Text != value.ToString(format, System.Globalization.CultureInfo.InvariantCulture))
+            throw new FacilityReviewFailure($"{mode}/{variant} · {item}은 결과 표·계산 설명·분석지에서 {expected} {unit}로 표시해야 합니다.");
+        log.AppendLine($"{mode}/{variant} · 결과 표·계산 설명·분석지 {item} {expected} {unit} · LOS {grade}");
+    }
 
     private static void CheckIntegerDisplay(string label, string value, string unit, string surface)
     {
