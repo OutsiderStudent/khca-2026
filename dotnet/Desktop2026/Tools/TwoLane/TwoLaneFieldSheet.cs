@@ -73,7 +73,7 @@ internal static class TwoLaneFieldSheet
         if (isGrade)
         {
             FlushFields();
-            var note = $"편람 표 7-8~10 · 경사지의 환산 기준 속도 {Value(result.ReferenceSpeedForPce, "0.0")} km/h";
+            var note = $"표 7-8~10의 속도 열을 식 7-8로 보간 · 적용 속도 {Value(result.ReferenceSpeedForPce, "0.##")} km/h (40~60 km/h 범위)";
             grid.Add([Styled(note, FieldSheetStyle.Note)]);
             blocks.Add(new SheetNote(note));
         }
@@ -130,8 +130,7 @@ internal static class TwoLaneFieldSheet
         {
             Heading("6. 서비스수준 판정");
             Fields("현장조사 교통량", $"{Value(input.Volume, "0")} 대/시/차로", $"첨두 환산 교통류율 VP{suffix}", peak ?? "—");
-            Fields("용량", capacity, "평균 오르막속도 (그림 7-4)", result.UphillSpeed is { } speed
-                ? $"{Value(speed, "0.0")} km/h" : "—");
+            Fields("용량", capacity, "추정 평균 오르막속도 (그림 7-4)", $"{GeneralRoadReports.TwoLaneUphillSpeed(result)} km/h");
             Single("서비스수준 판정", result.Los!);
         }
 
