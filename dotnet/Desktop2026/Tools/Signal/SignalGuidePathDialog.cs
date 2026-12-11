@@ -3,7 +3,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class SignalGuidePathDialog : Form
+internal sealed class SignalGuidePathDialog : ThemedDialog
 {
     private const string StoreCaption = "유도선 확정";
     private readonly ComboBox origins = ChoiceBox("진입 접근로", 95);
@@ -32,19 +32,15 @@ internal sealed class SignalGuidePathDialog : Form
         geometry.GuideDestinations(path.Movement.From, path.Movement.FromLane).Contains(path.Movement)).ToArray();
     public Dictionary<int, FiveLegLaneMovement[]> Lanes { get; }
 
-    public SignalGuidePathDialog(SignalInput input, int? selectedOrigin = null)
+    public SignalGuidePathDialog(SignalInput input, int? selectedOrigin = null) : base("차로별 이동류")
     {
-        Load += (_, _) => DesktopTheme.Apply(this);
         geometry = input.FiveLegGeometry!;
         paths = geometry.GuidePaths?.ToList() ?? [];
         Lanes = geometry.Legs.ToDictionary(leg => leg.Id, leg => input.Approaches.Single(a => a.Direction == leg.Direction)
             .Lanes.Select((lane, index) => ExistingChoice(leg.Id, index + 1, lane.Turns)).ToArray());
         observed = geometry.Legs.ToDictionary(leg => leg.Id, leg => ObservedKinds(leg, input));
-        Text = "차로별 이동류";
         ClientSize = new Size(1020, 690);
         MinimumSize = new Size(810, 545);
-        StartPosition = FormStartPosition.CenterParent;
-        AutoScaleMode = AutoScaleMode.Font;
 
         canvas = new GuideCanvas(geometry.Legs, Lanes, () => SelectedOrigin, () => SelectedLane, () => previewPaths, Draft)
             { Dock = DockStyle.Fill, TabStop = false };
@@ -102,11 +98,13 @@ internal sealed class SignalGuidePathDialog : Form
             Dock = DockStyle.Top, Height = 54, Padding = new Padding(10, 3, 10, 0),
             Text = "진입 차로를 누르고 허용 이동류를 고르세요. 회색 점선은 차로 입력으로 그린 안내선, 실선은 확정한 유도선입니다.\n유도선을 선택하고 교차로 안쪽에 경로점을 찍거나 진출 차로를 바꾼 뒤 ‘유도선 확정’을 누르세요.",
         };
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true,
-            FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(7, 8, 7, 8) };
-        CancelButton = AddButton(actions, "취소", () => DialogResult = DialogResult.Cancel);
-        AcceptButton = AddButton(actions, "적용", () => GuardPending(() => DialogResult = DialogResult.OK));
-        Controls.AddRange([canvas, connections, status, help, pathToolbar, toolbar, actions]);
+        AcceptButton = AddButton(Buttons, "적용", () => GuardPending(() => DialogResult = DialogResult.OK), primary: true);
+        CancelButton = AddButton(Buttons, "취소", () => DialogResult = DialogResult.Cancel);
+        var content = new Panel { Dock = DockStyle.Fill };
+        content.Controls.AddRange([canvas, connections, status, help, pathToolbar, toolbar]);
+        Body.AutoSize = false;
+        Body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Body.Controls.Add(content, 0, 0);
 
         foreach (var leg in geometry.Legs.Where(leg => leg.HasEntry).OrderBy(leg => leg.Clock))
             origins.Items.Add(new OriginChoice(leg));
@@ -153,6 +151,18 @@ internal sealed class SignalGuidePathDialog : Form
         var defaultOrigin = geometry.Legs.FirstOrDefault(leg => leg.Id == selectedOrigin && leg.HasEntry) ??
             geometry.Legs.OrderBy(leg => leg.Clock).FirstOrDefault(leg => leg.HasEntry);
         SelectLane(defaultOrigin?.Id ?? 0, 1);
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        var owner = Owner?.TopLevelControl as Form ?? Owner;
+        var work = Screen.FromControl(owner ?? this).WorkingArea;
+        var area = owner is null ? work : Rectangle.Intersect(owner.Bounds, work);
+        if (area.Width <= 0 || area.Height <= 0) area = work;
+        MinimumSize = new Size(Math.Min(MinimumSize.Width, area.Width), Math.Min(MinimumSize.Height, area.Height));
+        var size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
+        Bounds = new Rectangle(new Point(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2), size);
     }
 
     private FiveLegLaneMovement ExistingChoice(int from, int lane, SignalTurn turns)
@@ -366,9 +376,11 @@ internal sealed class SignalGuidePathDialog : Form
     private static ComboBox ChoiceBox(string name, int width) => new()
         { DropDownStyle = ComboBoxStyle.DropDownList, Width = width, AccessibleName = name };
     private static Label Caption(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(4, 7, 3, 0) };
-    private static Button AddButton(FlowLayoutPanel panel, string text, Action action)
+    private static Button AddButton(FlowLayoutPanel panel, string text, Action action, bool primary = false)
     {
-        var button = new Button { Text = text, AutoSize = true };
+        var button = primary ? new AccentButton() : new RoundedButton();
+        button.Text = text;
+        button.AutoSize = true;
         button.Click += (_, _) => action();
         panel.Controls.Add(button);
         return button;
@@ -481,7 +493,15 @@ internal sealed class SignalGuidePathDialog : Form
                 PointF Radial(double distance) => ToPixels(new(Math.Sin(angle) * distance, -Math.Cos(angle) * distance));
                 graphic.DrawLine(road, Radial(1), Radial(1.22));
                 graphic.DrawLine(divider, Radial(1), Radial(1.22));
-                graphic.DrawString($"{SignalDrawingMap.LegDirectionLabel(leg.Clock)} ({leg.Id})", Font, SystemBrushes.ControlText, Radial(1.32), center);
+                var label = $"{SignalDrawingMap.LegDirectionLabel(leg.Clock)} ({leg.Id})";
+                var labelSize = graphic.MeasureString(label, Font);
+                var position = Radial(1.32);
+                var inset = LogicalToDeviceUnits(3);
+                var x = Math.Min(ClientSize.Width / 2f, labelSize.Width / 2f + inset);
+                var y = Math.Min(ClientSize.Height / 2f, labelSize.Height / 2f + inset);
+                position.X = Math.Clamp(position.X, x, ClientSize.Width - x);
+                position.Y = Math.Clamp(position.Y, y, ClientSize.Height - y);
+                graphic.DrawString(label, Font, SystemBrushes.ControlText, position, center);
                 if (!leg.HasEntry) continue;
                 for (var lane = 1; lane <= lanes[leg.Id].Length; lane++)
                 {
