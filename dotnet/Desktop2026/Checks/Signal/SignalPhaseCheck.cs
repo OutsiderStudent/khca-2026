@@ -737,9 +737,8 @@ internal static class SignalPhaseCheck
                 if (sheet is null) return;
                 var cells = sheet.Blocks.OfType<SheetTable>().SelectMany(table => table.Placed).Select(placed => placed.Cell).ToArray();
                 Check(cells.All(cell => cell.BlankInExcel || !string.IsNullOrWhiteSpace(cell.Text)) &&
-                    sheet.Blocks.OfType<SheetFields>().SelectMany(fields => fields.Items).All(field => !string.IsNullOrWhiteSpace(field.Value)) &&
                     cells.Any(cell => cell.Text == "해당 없음") &&
-                    cells.Any(cell => cell.IsNumber && cell.Text == "0.0"),
+                    cells.Any(cell => cell.IsNumber && !cell.BlankInExcel && Convert.ToDouble(cell.Value) == 0),
                     $"분석지 {label} · 값이 없는 칸의 상태 표시와 숫자 0 확인");
                 var xlsx = Path.Combine(folder, file + ".xlsx");
                 var pdf = Path.Combine(folder, file + ".pdf");
@@ -754,9 +753,15 @@ internal static class SignalPhaseCheck
                     System.Xml.Linq.XElement CellAt(string address) => worksheet.Descendants(ns + "c")
                         .Single(c => (string?)c.Attribute("r") == address);
                     string? TextAt(string address) => CellAt(address).Element(ns + "is")?.Element(ns + "t")?.Value;
+                    var overview = sheet.Blocks.OfType<SheetFields>().First();
+                    var secondValueColumn = (char)('A' + Math.Max(2, sheet.Columns / 2 - (sheet.Columns % 2 == 0 ? 1 : 0)) + 2);
+                    var missingOverviewValues = overview.Items.Take(6).Select((item, index) => (item.Value, index))
+                        .Where(item => string.IsNullOrWhiteSpace(item.Value))
+                        .Select(item => $"{(item.index % 2 == 0 ? 'B' : secondValueColumn)}{5 + item.index / 2}");
                     Check(bookReader.ReadToEnd().Contains("name=\"분석결과\"", StringComparison.Ordinal) &&
                         TextAt("A10") == "[1단계] 입력자료 보정" && TextAt("A12") == "방향" &&
                         CellAt("B8").Element(ns + "v") is not null && !CellAt("A13").HasElements &&
+                        missingOverviewValues.All(address => !CellAt(address).HasElements) &&
                         !worksheet.Descendants(ns + "t").Any(text =>
                             text.Value is "해당 없음" or "미산정" or "미입력" or "차로군 참조" ||
                             text.Value.StartsWith("해당 없음:", StringComparison.Ordinal)) &&
@@ -836,9 +841,12 @@ internal static class SignalPhaseCheck
                 AnalysisSheetExport.Write(sheet, xlsx);
                 AnalysisSheetExport.Write(sheet, pdf);
                 using var book = System.IO.Compression.ZipFile.OpenRead(xlsx);
-                Check(book.GetEntry("xl/worksheets/sheet1.xml") is not null &&
-                    new FileInfo(pdf).Length > 0 && sheet.Blocks.OfType<SheetTable>().SelectMany(table => table.Placed)
-                        .Any(cell => cell.Cell.IsNumber) && PdfSheetWriter.PageCount(sheet) > 0,
+                using var worksheet = book.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+                var workbookXml = System.Xml.Linq.XDocument.Load(worksheet);
+                var ns = workbookXml.Root!.Name.Namespace;
+                Check(workbookXml.Descendants(ns + "v").Any(value =>
+                        double.TryParse(value.Value, System.Globalization.CultureInfo.InvariantCulture, out _)) &&
+                    new FileInfo(pdf).Length > 0 && PdfSheetWriter.PageCount(sheet) > 0,
                     $"전용 분석지 {sheet.Title} · Excel/PDF 내보내기");
             }
 
