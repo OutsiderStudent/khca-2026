@@ -256,15 +256,47 @@ internal static class UnsignalizedScreenCheck
                 failures.Length == 2 && failures.Any(item => item.Error?.Contains("추가 차로", StringComparison.Ordinal) == true) &&
                 Directory.GetFiles(batchOutput, "*.xlsx").Length == 3 && Directory.GetFiles(batchOutput, "*.pdf").Length == 2,
                 "비신호교차로 두 형식 일괄 분석과 오류 파일 건너뛰기");
-            using (var cancellation = new CancellationTokenSource())
+            using (var batchCommand = new ToolStripButton("일괄 분석"))
+            using (var firstFile = new ManualResetEventSlim())
             {
                 var valid = batchItems.Where(item => item.Result is not null).Select(item => item.File).ToArray();
-                var (completed, partialOutput) = UnsignalizedBatch.Run(batchInput, files: valid,
-                    progress: (_, _, _) => cancellation.Cancel(), cancellation: cancellation.Token);
+                var uiThread = Environment.CurrentManagedThreadId;
+                var pending = BatchJob.Run<UnsignalizedInput, UnsignalizedResult>(junction, batchCommand, batchInput,
+                    "합성 일괄 분석 파일이 없습니다.", _ => valid,
+                    (directory, files, progress, cancellation) =>
+                    {
+                        if (Environment.CurrentManagedThreadId == uiThread)
+                            throw new InvalidOperationException("일괄 분석이 UI 스레드에서 실행됐습니다.");
+                        return UnsignalizedBatch.Run(directory, files: files, progress: (index, total, file) =>
+                        {
+                            progress(index, total, file);
+                            if (index != 1) return;
+                            firstFile.Set();
+                            if (!cancellation.WaitHandle.WaitOne(TimeSpan.FromSeconds(10)))
+                                throw new TimeoutException("검사에서 일괄 분석 중단 요청을 받지 못했습니다.");
+                        }, cancellation: cancellation);
+                    }, _ => { });
+                WaitForBatch(() => firstFile.IsSet);
+                Require(!pending.IsCompleted && batchCommand.Text == "일괄 분석 중단" &&
+                    BatchJob.Cancel(batchCommand, _ => { }), "분석 중 UI 명령으로 일괄 분석 중단 요청");
+                WaitForBatch(() => pending.IsCompleted);
+                var (completed, partialOutput, _) = pending.GetAwaiter().GetResult()
+                    ?? throw new InvalidOperationException("중단 후 일괄 분석 결과가 없습니다.");
                 Require(completed.Count == 1 && completed[0].Result is not null && partialOutput != batchOutput &&
                     Directory.GetFiles(partialOutput, "*.xlsx").Length == 2 && Directory.GetFiles(partialOutput, "*.pdf").Length == 1 &&
-                    Directory.GetFiles(batchOutput, "*.xlsx").Length == 3,
+                    Directory.GetFiles(batchOutput, "*.xlsx").Length == 3 && batchCommand.Text == "일괄 분석",
                     "비신호교차로 일괄 분석 중단은 현재 파일의 분석지와 요약을 남기며 앞선 분석을 덮어쓰지 않음");
+
+                static void WaitForBatch(Func<bool> ready)
+                {
+                    var waiting = System.Diagnostics.Stopwatch.StartNew();
+                    while (!ready() && waiting.Elapsed < TimeSpan.FromSeconds(10))
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(10);
+                    }
+                    if (!ready()) throw new TimeoutException("일괄 분석 Windows 검사 시간 초과");
+                }
             }
             using (var summaryBook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(batchOutput, "일괄분석_요약.xlsx")))
             using (var summarySheet = summaryBook.GetEntry("xl/worksheets/sheet1.xml")!.Open())
