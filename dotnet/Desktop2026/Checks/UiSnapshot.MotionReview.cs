@@ -905,6 +905,51 @@ internal static partial class UiSnapshot
                 MotionClock.ElapsedMillisecondsForCheck = null;
             }
             log.AppendLine("통과 · 출발손실시간 기본값 보조 표시와 모션 줄이기");
+            var date = Member<DateTimePicker>(signal, "analysisDate");
+            var timeList = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<ComboBox>()
+                .First(box => box.Visible && box.Enabled && box.Items.Count > 1);
+            foreach (var (label, editor) in new (string, Control)[] { ("input-combo", timeList), ("input-calendar", date) })
+            {
+                for (var parent = editor.Parent; parent is not null; parent = parent.Parent)
+                    if (parent is ScrollableControl { AutoScroll: true } scroll)
+                        scroll.ScrollControlIntoView(editor);
+                if (!editor.Focus()) throw new InvalidOperationException($"{label}를 열 입력칸으로 이동하지 못했습니다.");
+                foreach (var reduced in new[] { false, true })
+                {
+                    AppSettings.ReduceMotion = reduced;
+                    var mode = reduced ? "reduced" : "default";
+                    MotionClock.ElapsedMillisecondsForCheck = 0;
+                    var timer = Stopwatch.StartNew();
+                    if (editor is ComboBox box) box.DroppedDown = true;
+                    else SendKeys.SendWait("%{DOWN}");
+                    var positions = new List<int>();
+                    try
+                    {
+                        foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 25), ("end", 120) })
+                        {
+                            MotionClock.ElapsedMillisecondsForCheck = sample;
+                            await Task.Delay(65);
+                            var (y, alpha) = NativeChrome.SnapshotPopup(editor)
+                                ?? throw new InvalidOperationException($"{label} {mode}/{stage} 팝업이 열리지 않았습니다.");
+                            positions.Add(y);
+                            var valid = reduced || stage == "end" ? alpha == 255 : stage == "start" ? alpha == 153 : alpha is > 153 and < 255;
+                            if (!valid) throw new InvalidOperationException($"{label} {mode}/{stage} 팝업 투명도 {alpha}");
+                            SaveFrame($"{label}-{mode}-{stage}", timer, includePopups: true, repaint: editor);
+                        }
+                        if (positions[2] - positions[0] != (reduced ? 0 : 4) || positions[1] < positions[0] || positions[1] > positions[2])
+                            throw new InvalidOperationException($"{label} {mode} 팝업 위치 {string.Join(", ", positions)}");
+                    }
+                    finally
+                    {
+                        if (editor is ComboBox combo) combo.DroppedDown = false;
+                        else SendKeys.SendWait("{ESC}");
+                        MotionClock.ElapsedMillisecondsForCheck = null;
+                    }
+                    if (NativeChrome.SnapshotPopup(editor) is not null)
+                        throw new InvalidOperationException($"{label}가 닫힌 뒤에도 열려 있습니다.");
+                }
+            }
+            log.AppendLine("통과 · Windows 콤보와 날짜 팝업의 페이드·4px 이동, 모션 줄이기와 닫기");
             var specialInput = SignalExamples.ManualIntersection();
             loadSignal.Invoke(signal, [specialInput with
             {
