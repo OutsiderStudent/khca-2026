@@ -7,6 +7,8 @@ internal sealed class AnimatedRowGrid : DataGridView
 {
     private readonly MotionClock motion;
     private Bitmap? frame;
+    private Bitmap? deletingRow;
+    private Rectangle deletingBounds;
     private Rectangle[] rows = [];
     private Rectangle viewport;
     private RowMotion effect;
@@ -38,6 +40,37 @@ internal sealed class AnimatedRowGrid : DataGridView
 
     internal void SwappedRows(int index, int destination) =>
         Start(RowMotion.Swap, [DisplayedRow(index), DisplayedRow(destination)]);
+
+    protected override void OnUserAddedRow(DataGridViewRowEventArgs e)
+    {
+        base.OnUserAddedRow(e);
+        if (!CanAnimate) return;
+        // Some WinForms versions report the newly appended placeholder here. Use the
+        // promoted row immediately before it when the event points to the placeholder.
+        var index = e.Row.IsNewRow ? e.Row.Index - 1 : e.Row.Index;
+        if (index < 0 || index >= RowCount) return;
+        var added = Rows[index];
+        BeginInvoke((Action)(() =>
+        {
+            if (added.DataGridView == this && !added.IsNewRow) InsertedRow(added.Index);
+        }));
+    }
+
+    protected override void OnUserDeletingRow(DataGridViewRowCancelEventArgs e)
+    {
+        base.OnUserDeletingRow(e);
+        deletingRow?.Dispose();
+        deletingBounds = DisplayedRow(e.Row?.Index ?? -1);
+        deletingRow = e.Cancel ? null : CaptureRows([deletingBounds]);
+    }
+
+    protected override void OnUserDeletedRow(DataGridViewRowEventArgs e)
+    {
+        base.OnUserDeletedRow(e);
+        if (deletingRow is not { } preceding) return;
+        deletingRow = null;
+        Start(RowMotion.Remove, [deletingBounds], preceding);
+    }
 
     private Rectangle DisplayedRow(int index) => index >= 0 && index < RowCount
         ? GetRowDisplayRectangle(index, cutOverflow: true) : Rectangle.Empty;
@@ -124,9 +157,12 @@ internal sealed class AnimatedRowGrid : DataGridView
 
     protected override void OnScroll(ScrollEventArgs e)
     {
-        ClearFrame();
+        if (frame is not null)
+        {
+            ClearFrame();
+            Invalidate();
+        }
         base.OnScroll(e);
-        Invalidate();
     }
 
     protected override void OnVisibleChanged(EventArgs e)
@@ -147,6 +183,8 @@ internal sealed class AnimatedRowGrid : DataGridView
         if (disposing)
         {
             ClearFrame();
+            deletingRow?.Dispose();
+            deletingRow = null;
             motion.Dispose();
         }
         base.Dispose(disposing);

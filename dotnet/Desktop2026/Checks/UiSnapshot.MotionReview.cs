@@ -478,6 +478,7 @@ internal static partial class UiSnapshot
             await CaptureResultPlanMotion(roundabout, roundExamples, roundRun);
             await CaptureClimbingSection();
             await CaptureCorridorRows();
+            await CaptureFacilityRows();
             workspace.ShowAnalysis(roundabout);
 
             foreach (var reduced in new[] { false, true })
@@ -1141,6 +1142,77 @@ internal static partial class UiSnapshot
         {
             MotionClock.WindowsAnimationsForCheck = previousWindowsAnimations;
             AppSettings.ReduceMotion = previous;
+        }
+
+        async Task CaptureFacilityRows()
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic;
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(TransitWindow)).Open();
+            var transit = (TransitWindow)workspace.ActiveAnalysis!;
+            var loadTransit = typeof(TransitWindow).GetMethod("LoadInput", flags)!;
+            var transitTabs = Member<TabControl>(transit, "tabs");
+            await CheckRows("transit-stops", Member<AnimatedRowGrid>(transit, "stops"), "합성 정류장", () =>
+            {
+                loadTransit.Invoke(transit, [TransitExamples.Load(), null]);
+                transitTabs.SelectedIndex = 1;
+            });
+
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(BicycleWindow)).Open();
+            var bicycle = (BicycleWindow)workspace.ActiveAnalysis!;
+            var loadBicycle = typeof(BicycleWindow).GetMethod("LoadInput", flags)!;
+            var bicycleTabs = Member<TabControl>(bicycle, "tabs");
+            await CheckRows("bicycle-segments", Member<AnimatedRowGrid>(bicycle, "segments"), "0.2", () =>
+            {
+                loadBicycle.Invoke(bicycle, [BicycleExamples.Load(6), null]);
+                bicycleTabs.SelectedTab = Member<TabPage>(bicycle, "urbanPage");
+            });
+            log.AppendLine("통과 · 기본 표 편집으로 정류장·자전거 부분 구간 추가·삭제 시 데이터와 모션 확인");
+
+            async Task CheckRows(string name, AnimatedRowGrid grid, string input, Action load)
+            {
+                var delete = typeof(DataGridView).GetMethod("ProcessDataGridViewKey", flags)!;
+                foreach (var reduced in new[] { false, true })
+                {
+                    AppSettings.ReduceMotion = reduced;
+                    load();
+                    workspace.Activate();
+                    workspace.Refresh();
+                    var initialCount = grid.Rows.Count;
+                    grid.CurrentCell = grid[0, grid.NewRowIndex];
+                    if (!grid.BeginEdit(true) || grid.EditingControl is not TextBox field)
+                        throw new InvalidOperationException($"{name}의 새 행을 편집할 수 없습니다.");
+                    var row = grid.CurrentRow!;
+                    field.Text = input;
+                    if (!grid.EndEdit() || grid.Rows.Count != initialCount + 1 || row.IsNewRow)
+                        throw new InvalidOperationException($"{name}에 입력한 행이 즉시 반영되지 않았습니다.");
+                    await Task.Yield();
+                    var mode = reduced ? "reduced" : "default";
+                    await CaptureRows("insert", mode, grid, reduced);
+                    grid.CurrentCell = grid[0, row.Index];
+                    grid.ClearSelection();
+                    row.Selected = true;
+                    delete.Invoke(grid, [new KeyEventArgs(Keys.Delete)]);
+                    if (grid.Rows.Count != initialCount)
+                        throw new InvalidOperationException($"{name}에서 Delete로 지운 행이 남았습니다.");
+                    await CaptureRows("remove", mode, grid, reduced);
+                }
+
+                async Task CaptureRows(string action, string mode, AnimatedRowGrid target, bool reduced)
+                {
+                    if (target.HasRowMotion == reduced)
+                        throw new InvalidOperationException($"{name} {action}의 모션 줄이기 표시가 다릅니다.");
+                    var timer = Stopwatch.StartNew();
+                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 42), ("end", 165) })
+                    {
+                        if (delay > 0) await Task.Delay(delay);
+                        target.Refresh();
+                        if (stage == "end" && target.HasRowMotion)
+                            throw new InvalidOperationException($"{name} {action} 표시 전환이 종료되지 않았습니다.");
+                        SaveFrame($"{name}-{action}-{mode}-{stage}", timer);
+                    }
+                }
+            }
         }
 
         async Task CaptureCorridorRows()
