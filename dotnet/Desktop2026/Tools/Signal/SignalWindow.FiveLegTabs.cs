@@ -168,12 +168,12 @@ internal sealed partial class SignalWindow
             Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { matrix, branchFields },
         });
         var conditions = TrafficConditionRow();
-        BindFive(conditions, "첨두시간계수 (PHF)", () => fiveRoads, 3, false);
+        var phf = BindFive(conditions, "첨두시간계수 (PHF)", () => fiveRoads, 3, false);
         BindFive(conditions, "녹색신호 도착률", () => fiveRoads, 9, false);
         BindFive(conditions, "상류 포화도", () => fiveRoads, 10, false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
         trafficEditor.Controls.Add(BuildBulkPhf(() => fiveRoads.Rows.Cast<DataGridViewRow>()
-            .Where(road => road.Cells[19].Value is true).Select(road => road.Cells[3]).ToArray(), five: true));
+            .Where(road => road.Cells[19].Value is true).Select(road => road.Cells[3]).ToArray(), phf, five: true));
         trafficEditor.Controls.Add(WrappedNote("우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
         foreach (var note in traffic.OfType<Label>()) trafficEditor.Controls.Add(WrappedNote(note.Text));
         foreach (var leg in order.Where(leg => leg.HasEntry))
@@ -246,7 +246,7 @@ internal sealed partial class SignalWindow
     private Action<int>? selectFiveLeg;
     private Action? refreshFiveTabs;
 
-    private void BindFive(Control parent, string label, Func<DataGridView> grid, int column, bool lanePage)
+    private ReferenceField BindFive(Control parent, string label, Func<DataGridView> grid, int column, bool lanePage)
     {
         var sample = grid().Columns[column];
         Control editor = label == OpposingLanesLabel ? new OpposingLanesEditor() :
@@ -286,6 +286,7 @@ internal sealed partial class SignalWindow
         }
         fiveFields.Add((editor, host, grid, column, lanePage, label));
         parent.Controls.Add(host);
+        return host;
     }
 
     private void RefreshFiveFields(int id, bool lanePage)

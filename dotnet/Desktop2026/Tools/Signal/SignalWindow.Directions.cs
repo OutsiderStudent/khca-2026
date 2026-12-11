@@ -154,11 +154,11 @@ internal sealed partial class SignalWindow
             Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { volumeMatrix },
         });
         var conditions = TrafficConditionRow();
-        Bind(conditions, "첨두시간계수 (PHF)", d => traffic[6, (int)d], lanePage: false);
+        var phf = Bind(conditions, "첨두시간계수 (PHF)", d => traffic[6, (int)d], lanePage: false);
         Bind(conditions, "녹색신호 도착률", d => traffic[11, (int)d], lanePage: false);
         Bind(conditions, "상류 포화도", d => traffic[10, (int)d], lanePage: false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
-        trafficEditor.Controls.Add(BuildBulkPhf(() => Geometry().Keys.Select(direction => traffic[6, (int)direction]).ToArray()));
+        trafficEditor.Controls.Add(BuildBulkPhf(() => Geometry().Keys.Select(direction => traffic[6, (int)direction]).ToArray(), phf));
         trafficEditor.Controls.Add(WrappedNote("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
             "우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
@@ -321,7 +321,7 @@ internal sealed partial class SignalWindow
         Fit();
     }
 
-    private void Bind(Control parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
+    private ReferenceField Bind(Control parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
         Func<SignalDirection, DataGridViewCell>? mirror = null, bool always = false, bool toggle = false)
     {
         var sample = cell(SignalDirection.Northbound);
@@ -362,6 +362,7 @@ internal sealed partial class SignalWindow
         else editor.TextChanged += (_, _) => Store();
         boundFields.Add(field);
         parent.Controls.Add(host);
+        return host;
     }
 
     // Tabs for the approaches that have lanes, from the north leg clockwise. Called after every refresh.
