@@ -60,18 +60,21 @@ internal static class ArterialFieldSheet
                 RightText("E 기준 미만", result.Los == "F", 2)],
         ]);
         Line("Smin = 3.6 × Σli ÷ (ΣTiR + nSI × dSI + nSC × dSC)");
-        Line("표 12-4의 최대지체 · dSI: 신호교차로 · dSC: 신호횡단보도");
+        Line("표 12-1의 등급별 최대평균접근지체 · dSI = 신호교차로 · dSC = 신호횡단보도");
 
         Heading($"4. 평균통행속도 산정 · {equation}");
-        Line(survey ? $"TT = ΣTiT ÷ n = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}개" :
+        Line(survey ? $"TT = ΣTiT ÷ n ≈ {Value(result.TravelTime * result.SurveySampleCount, "0.0")} ÷ {Value(result.SurveySampleCount, "0")} → {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}개" :
             $"TT = ΣTiR + ΣdiTH = {Value(result.RunningTime, "0.0")} + {Value(result.Delay, "0.0")} = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 해당 없음");
-        Line($"ST = 3.6 × {LinearDimension(result.Length)} ÷ {Value(result.TravelTime, "0.0")} = {speedText} km/h");
+        Line($"ST = 3.6 × {LinearDimension(result.Length)} ÷ {Value(result.TravelTime, "0.0")} ≈ {speedText} km/h");
 
         Heading("5. 서비스수준 판정");
         var band = result.Los[0] - 'A';
         var lower = band < 5;
         var thresholdText = Measure(result.Thresholds[lower ? band : 4].MinimumSpeed, speed.Digits, ResultMeasure.HigherExclusive);
-        Line($"ST {speedText} km/h · 서비스수준 {result.Los} ({(lower ? "≥" : "<")} {thresholdText} km/h)");
+        var condition = lower ? $"≥ {thresholdText}" : $"< {thresholdText}";
+        if (band is > 0 and < 5)
+            condition += $" · < {Measure(result.Thresholds[band - 1].MinimumSpeed, speed.Digits, ResultMeasure.HigherExclusive)}";
+        Line($"ST {speedText} km/h · 서비스수준 {result.Los} ({condition} km/h)");
 
         Heading("결과");
         var summary = $"구간 평균 통행시간 {Value(result.TravelTime, "0.0")} 초 · 평균통행속도 {speedText} km/h · 서비스수준 (LOS) {result.Los}";
