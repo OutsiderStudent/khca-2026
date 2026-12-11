@@ -135,7 +135,7 @@ internal static class WeavingFieldSheet
             else
             {
                 Line($"선택 길이 L = {Metres(trial.Length)} · 설계속도 {input.DesignSpeed} km/h");
-                Line($"환산 교통량 {Volume(result.PeakVolume)} · 엇갈림 비율 {Value(result.Ratio, "0.00")}");
+                Line($"환산 교통량 {Volume(result.PeakVolume)} · 엇갈림 비율 {displayedWeavingRatio}");
                 Line("② 관측속도 적용", FieldSheetStyle.Subheading);
                 Line("엇갈림 교통류에는 입력한 관측속도를 적용합니다.");
                 Line("비엇갈림 교통류에도 입력한 관측속도를 적용합니다.");
@@ -202,7 +202,7 @@ internal static class WeavingFieldSheet
         static string Factors(WeavingStrengthFactors parameters) =>
             $"α={Coefficient(parameters.Alpha)}  β1={Coefficient(parameters.Beta1)}  β2={Coefficient(parameters.Beta2)}  β3={Coefficient(parameters.Beta3)}";
         string StrengthSubstitution(string name, WeavingStrengthFactors parameters, double? strength) =>
-            $"{name} ≈ {Coefficient(parameters.Alpha)} · (1+{Value(result.Ratio, "0.00")})^{Coefficient(parameters.Beta1)}" +
+            $"{name} ≈ {Coefficient(parameters.Alpha)} · (1+{displayedWeavingRatio})^{Coefficient(parameters.Beta1)}" +
             $" · ({Value(result.PerLane, "0")})^{Coefficient(parameters.Beta2)} / {Value(trial.Length, "0.##")}^{Coefficient(parameters.Beta3)}" +
             $" → {Value(strength, "0.000")}";
         static string Density(WeavingTrial value) => value.Density.HasValue
