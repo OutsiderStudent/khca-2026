@@ -12,7 +12,7 @@ internal static partial class UiSnapshot
         await Task.Yield();
         using var log = File.CreateText(Path.Combine(folder, "numeric-inputs.tsv"));
         log.AutoFlush = true;
-        log.WriteLine("도구\t예제\t입력\t검사값\t입력 중 창\t분석 시 창\t인라인\t입력으로 포커스\t수정 후 재분석\t결과\t확정 뒤 값");
+        log.WriteLine("도구\t예제\t입력\t검사값\t입력 중 창\t분석 시 창\t인라인\t입력으로 포커스\t수정 후 재분석\t결과\t확정 뒤 값\t입력 중 인라인");
         string[] cases = ["0", "", "-1", "99999999", "1,2.3", "잘못된 입력"];
         var examples = workspace.SnapshotToolbar()?.Items.OfType<ToolStripDropDownItem>()
             .Single(item => item.Text?.Contains("편람 예제", StringComparison.Ordinal) == true && item.HasDropDownItems)
@@ -32,6 +32,8 @@ internal static partial class UiSnapshot
             return buttons == MessageBoxButtons.OK ? DialogResult.OK : DialogResult.Cancel;
         };
         var failures = 0;
+        var unexpectedEntryDialogs = 0;
+        var silentFailures = 0;
         try
         {
             foreach (var example in examples.DropDownItems.OfType<ToolStripMenuItem>().Where(item => item.Enabled))
@@ -128,11 +130,14 @@ internal static partial class UiSnapshot
                                         editor.Focus();
                                         editor.Text = sample;
                                         var during = string.Join(" / ", messages);
+                                        if (messages.Count > 0) unexpectedEntryDialogs++;
+                                        var duringInline = VisibleInputAlert(dialog);
                                         messages.Clear();
                                         apply.PerformClick();
                                         var accepted = dialog.DialogResult == DialogResult.OK;
                                         dialog.DialogResult = DialogResult.None;
                                         var validation = string.Join(" / ", messages);
+                                        var inline = VisibleInputAlert(dialog);
                                         var committed = editor.Text;
                                         var focus = editor.ContainsFocus;
                                         if (editor is NumericUpDown number) number.Value = originalNumber!.Value;
@@ -142,9 +147,10 @@ internal static partial class UiSnapshot
                                         var restored = dialog.DialogResult == DialogResult.OK;
                                         dialog.DialogResult = DialogResult.None;
                                         var label = $"소구간 {row.Index + 1} · {editor.AccessibleName ?? editor.Name}";
+                                        if (!accepted && validation.Length == 0 && inline.Length == 0) silentFailures++;
                                         results.Add(([target.Title, example.Text ?? "", label, sample, during, validation,
-                                            "", focus ? "예" : "아니오", "", accepted ? "입력 적용" :
-                                                validation.Length > 0 ? "안내" : "안내 없이 중단", committed], restored));
+                                            inline, focus ? "예" : "아니오", "", accepted ? "입력 적용" :
+                                                validation.Length > 0 || inline.Length > 0 ? "안내" : "안내 없이 중단", committed, duringInline], restored));
                                     }
                                 }
                             }
@@ -172,13 +178,14 @@ internal static partial class UiSnapshot
                     var before = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
                     set(sample);
                     var entry = string.Join(" / ", messages);
+                    if (messages.Count > 0) unexpectedEntryDialogs++;
+                    var entryInline = VisibleInputAlert(active, cell);
                     messages.Clear();
                     run.PerformClick();
                     var validation = string.Join(" / ", messages);
                     var after = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
                     var calculated = PublishedSince(before) || CachedSignalResultVisible();
-                    var inline = cell?.ErrorText ?? DesktopTheme.Descendants(active).OfType<Label>()
-                        .FirstOrDefault(hint => hint.Visible && hint.AccessibleRole == AccessibleRole.Alert)?.Text ?? "";
+                    var inline = VisibleInputAlert(active, cell);
                     var focused = editor.ContainsFocus;
                     var committed = cell is null || cell.DataGridView is null ? editor.Text : Convert.ToString(cell.Value) ?? "";
                     Reveal(editor);
@@ -188,8 +195,9 @@ internal static partial class UiSnapshot
                     var recovered = PublishedSince(after) || CachedSignalResultVisible();
                     if (!recovered) failures++;
                     var result = calculated ? "계산" : validation.Length > 0 || inline.Length > 0 ? "안내" : "안내 없이 중단";
+                    if (result == "안내 없이 중단") silentFailures++;
                     log.WriteLine(string.Join('\t', new[] { target.Title, example.Text ?? "", label, sample, entry, validation,
-                        Clean(inline), focused ? "예" : "아니오", recovered ? "예" : "아니오", result, committed }.Select(Clean)));
+                        inline, focused ? "예" : "아니오", recovered ? "예" : "아니오", result, committed, entryInline }.Select(Clean)));
                 }
 
                 bool PublishedSince(int version) => AnalysisPresentation.Get(active) is { Basis: not null } result && result.ResultVersion > version;
@@ -201,7 +209,14 @@ internal static partial class UiSnapshot
             }
         }
         finally { AppMessage.Automatic = previous; }
-        if (failures > 0) throw new InvalidOperationException($"입력 복구 후 재분석 실패 {failures}건");
+        if (failures + unexpectedEntryDialogs + silentFailures > 0)
+            throw new InvalidOperationException(
+                $"입력 복구 후 재분석 실패 {failures}건 · 입력 중 대화상자 {unexpectedEntryDialogs}건 · 안내 없이 분석 중단 {silentFailures}건");
+
+        static string VisibleInputAlert(Control view, DataGridViewCell? gridCell = null) =>
+            gridCell?.ErrorText is { Length: > 0 } cellMessage ? cellMessage : string.Join(" / ", DesktopTheme.Descendants(view)
+                .OfType<Label>().Where(hint => hint.Visible && hint.AccessibleRole == AccessibleRole.Alert)
+                .Select(hint => hint.Text).Where(text => text.Length > 0).Distinct());
 
         static void Reveal(Control control)
         {
