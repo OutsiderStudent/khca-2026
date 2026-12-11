@@ -34,13 +34,13 @@ internal static class MultilaneFieldSheet
             Heading("4. 첨두설계시간 교통량");
             Line($"PDDHV = DDHV / PHF = {Value(design.Ddhv, "0")} / {phf} = {Volume(design.Peak)}   〈식2-6〉");
             Heading(typeOne ? "5. 서비스 교통량·차로수 결정" : "5. 서비스 교통량 · 차로수 결정 〈표 6-8〉 · 〈표 6-9〉");
-            var serviceReference = typeOne ? "" : " (표 6-8)";
-            Line($"단로부 서비스 교통량 SFi = MSFi × fW × fHV → {Supply(design.LinkService, "대/시/차로")}{serviceReference}", FieldSheetStyle.Subheading);
-            Line($"단로부 편도 차로수 N = ⌈PDDHV ÷ SFi⌉ → {Value(design.LinkLanes, "0")} 차로");
+            var serviceReference = typeOne ? "" : "  〈표6-8〉";
+            Line($"▪ 구간 공급 서비스 교통량 SFi = MSFi × fW × fHV = {Supply(design.LinkService, "대/시/차로")}{serviceReference}", FieldSheetStyle.Subheading);
+            Line($"→ 구간 소요 차로수 N = ⌈PDDHV / SF⌉ = {Value(design.LinkLanes, "0")} 차로/방향");
             if (design.SignalService is { } signalService)
             {
-                Line($"임계 신호교차로 서비스 교통량 = {Supply(signalService, "대/시/차로")} (표 6-9)", FieldSheetStyle.Subheading);
-                Line($"임계교차로 편도 소요 차로수 = {Value(design.SignalLanes, "0")} 차로");
+                Line($"▪ 임계 신호교차로 서비스 교통량 = {Supply(signalService, "대/시/차로")}  〈표6-9〉", FieldSheetStyle.Subheading);
+                Line($"→ 임계 신호교차로 소요 차로수 N = {Value(design.SignalLanes, "0")} 차로/방향");
             }
             summary = $"구간 소요 차로수 {Value(design.LinkLanes, "0")} 차로";
             if (design.SignalLanes.HasValue)
@@ -49,7 +49,7 @@ internal static class MultilaneFieldSheet
             {
                 Heading(typeOne ? "6. 설계안 검토 · 표 2-7, 식 2-1"
                     : "6. 설계(안) 검토 — 최대 통행속도 · 용량 · 평균 통행속도 〈식 6-13〉 ~ 〈식 6-16〉");
-                Fields("설계안 차로수", $"편도 {input.PlanLanes} 차로", "임계 신호교차로 g/C", FieldRatio((double)input.CriticalGreen));
+                Fields("설계(안) 차로수", $"편도 {input.PlanLanes} 차로", "임계 신호교차로 g/C", FieldRatio((double)input.CriticalGreen));
                 Fields("신호등 밀도 DS", $"{Value((double)input.SignalDensity, "0.###")} 개/km", "유출입 밀도 DA", $"{Value((double)input.AccessDensity, "0.###")} 개/km");
                 if (design.MaximumSpeedIntercept is double alpha)
                 {
@@ -60,7 +60,7 @@ internal static class MultilaneFieldSheet
                     Line(design.SignalCapacity.HasValue
                         ? $"교차로 용량 = S × N × fHV × (g/C) = {Supply(design.SignalCapacity)}   〈식 6-14〉"
                         : "임계 신호교차로 용량 해당 없음");
-                    Line($"단로부 용량 = 2,000 × N × fHV = {Supply(design.LinkCapacity)}   〈식 6-15〉");
+                    Line($"단로부 용량 = 2,000 × N × fHV = {Supply(design.LinkCapacity)}   〈식6-15〉");
                     var analysisCapacity = design.SignalCapacity ?? design.LinkCapacity;
                     Line(design.AppliesSpeedReduction
                         ? $"S = Sf ÷ [1 + 0.51(VP/c)^3.55] ≈ {Value(design.MaximumSpeed, "0.0")} ÷ [1 + 0.51({Value(design.Peak, "0")} ÷ {Measure(analysisCapacity, 0, ResultMeasure.Supply)})^3.55] → {Speed(design.Speed)} (식 6-16)"
@@ -70,7 +70,8 @@ internal static class MultilaneFieldSheet
                 Fields(typeOne ? "기본구간 용량" : "최대 통행속도 Sf", typeOne ? Supply(design.LinkCapacity) : Speed(design.MaximumSpeed),
                     design.SignalCapacity.HasValue ? "교통량 대 용량비(임계 교차로)" : "교통량 대 용량비", FieldRatio(design.Ratio, quantize: true));
                 Fields(design.Density.HasValue ? "밀도" : "평균 통행속도 S",
-                    design.Density.HasValue ? Density(design.Density) : Speed(design.Speed), "서비스수준", design.Los ?? "—");
+                    design.Density.HasValue ? Density(design.Density) : Speed(design.Speed), "서비스수준",
+                    design.Los is null ? "—" : typeOne ? design.Los : $"{design.Los}   〈표 6-9〉");
                 Line(summary, FieldSheetStyle.Note);
                 if (design.Los is { } los) summary += $" · 서비스수준 (LOS) {los}";
             }
@@ -84,11 +85,11 @@ internal static class MultilaneFieldSheet
             Fields("첨두시간대 교통량(일방향)", Volume((double)row.Segment.Volume), "중형 중차량", heavy);
             Line($"선택한 소구간 · {Name(row.Segment, index)}", FieldSheetStyle.Note);
             Heading("4. 보정계수 산정");
-            Fields("차로폭·측방여유폭 fW", $"{Value(row.WidthFactor)} (표 2-1)", "중형 중차량 승용차환산계수 EHVM", "1.5 (표 2-2)");
+            Fields("차로폭·측방여유폭 fW", $"{Value(row.WidthFactor)}   〈표 2-1〉", "중형 중차량 승용차 환산계수 EHVM", "1.5   〈표 2-2〉");
             Line("fHV = 1 ÷ (1 + PHVM × (EHVM − 1))");
             Line($"fHV ≈ 1 ÷ (1 + {Value((double)(input.Heavy / 100), "0.###")} × (1.5 − 1)) → {Value(row.HeavyVehicleFactor, "0.000")} · 식 2-3");
             Heading("5. 용량 및 서비스수준 분석");
-            Line($"VP = V ÷ PHF = {Volume((double)row.Segment.Volume)} ÷ {phf} = {Volume(row.Peak)}");
+            Line($"VP = V ÷ PHF = {Volume((double)row.Segment.Volume)} ÷ {phf} = {Volume(row.Peak)} (식 2-5)");
             if (row.UnadjustedLaneCapacity is { } basic)
             {
                 Line("c = cj × N × fW × fHV");
@@ -100,8 +101,8 @@ internal static class MultilaneFieldSheet
                 Line("해당 소구간의 터널·공사 등 조건을 용량에 반영합니다.");
                 Line($"c = {Supply(row.Capacity)}");
             }
-            Fields("첨두환산 교통류율 VP", Volume(row.Peak), "용량 c", Supply(row.Capacity));
-            Fields("교통량 대 용량비 (보조)", FieldRatio(row.Ratio, quantize: true), "밀도 (주 서비스척도)", Density(row.Density));
+            Fields("첨두환산교통류율 VP", Volume(row.Peak), "용량 c", Supply(row.Capacity));
+            Fields("교통량 대 용량비(보조)", FieldRatio(row.Ratio, quantize: true), "밀도(주 서비스척도)", Density(row.Density));
             Line("유형 I의 서비스수준은 고속도로 기본구간의 밀도 기준을 적용합니다 (표 2-7).", FieldSheetStyle.Note);
             if (result.Rows.Count > 1)
                 Table([[Header("소구간"), Header("용량 (대/시)"), Header("밀도"), Header("LOS")],
@@ -128,8 +129,9 @@ internal static class MultilaneFieldSheet
             foreach (var (row, index) in result.Rows.Select((row, index) => (row, index)))
             {
                 Line($"▶ {Name(row.Segment, index)} ({Value((double)row.Segment.LengthKm, "0.0")} km)", FieldSheetStyle.Subheading);
+                var geometry = row.GeometryTerms;
                 Line(row.Segment.ObservedCarMaximum.HasValue ? $"관측 최대속도 SP1 = {Speed(row.MaxCar)}" :
-                    $"SP1 = {basic} − {Value(row.GeometryLoss, "0.0")} = {Speed(row.MaxCar)}");
+                    $"SP1 = {basic} − {Loss(geometry.Width)} − {geometry.Bend} − {geometry.CarHill} − {geometry.Access} = {Speed(row.MaxCar)}");
             }
             Heading("5. 구간별 평균 통행속도 S 산출  〈표 6-6〉 · 〈표 6-7〉 · 〈식 6-5〉 ~ 〈식 6-10〉");
             var heavyShare = (double)(input.Heavy / 100);
@@ -139,8 +141,10 @@ internal static class MultilaneFieldSheet
                 var signalDensity = row.Segment.Signals / row.Segment.LengthKm;
                 Line($"▶ {Name(row.Segment, index)}   (차로당 {Value(laneDemand, "0")} 대/시/차로" +
                     $" · 신호등 밀도 {Value((double)signalDensity, "0.00")} 개/km)", FieldSheetStyle.Subheading);
-                Line($"승용차 최대 통행속도 {Speed(row.MaxCar)} · 신호 손실 {Speed(row.CarSignalLoss)} · 교통량 손실 {Speed(row.CarVolumeLoss)} → {Speed(row.Car)}");
-                Line($"중차량 신호 손실 {Speed(row.TruckSignalLoss)} · 교통량 손실 {Speed(row.TruckVolumeLoss)} → {Speed(row.Truck)}");
+                var geometry = row.GeometryTerms;
+                Line($"승용차: {Value(row.MaxCar, "0.0")} − {Loss(row.CarSignalLoss)} − {Loss(row.CarVolumeLoss)} = {Speed(row.Car)}");
+                Line($"중차량: {MultilaneGeometryLoss.BasicTruckSpeed} − {Loss(geometry.Width)} − {geometry.TruckHill} − {geometry.Access}" +
+                    $" − {Loss(row.TruckSignalLoss)} − {Loss(row.TruckVolumeLoss)} = {Speed(row.Truck)}");
                 Line($"S ≈ (1 − {Value(heavyShare, "0.####")}) × {Value(row.Car, "0.0")}" +
                     $" + {Value(heavyShare, "0.####")} × {Value(row.Truck, "0.0")} → {Speed(row.Speed, los: true)} · LOS {row.Los}");
             }
@@ -212,6 +216,7 @@ internal static class MultilaneFieldSheet
 
     private static string Name(MultilaneSegment segment, int index) => segment.Name.Length > 0 ? segment.Name : $"구간 {index + 1}";
     private static string Volume(double? value) => value.HasValue ? $"{Value(value, "0")} 대/시" : "—";
+    private static string Loss(double value) => Value(value, "0.##");
     private static string Supply(double? value, string unit = "대/시") => value.HasValue ? $"{Measure(value, 0, ResultMeasure.Supply)} {unit}" : "—";
     private static SheetCell FieldRatio(double? value, bool quantize = false)
     {
