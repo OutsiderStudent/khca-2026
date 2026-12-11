@@ -16,6 +16,14 @@ internal static partial class UiSnapshot
                 DialogResult.OK))
                 log.AppendLine($"미실행 · {text} 대화상자를 열지 못했습니다.");
         }
+        var licenses = help.DropDownItems.OfType<ToolStripMenuItem>().Single(item => item.Text == "제3자 고지 (라이선스)");
+        if (!Modal<LicenseNoticeDialog>(licenses.PerformClick, dialog =>
+        {
+            if (DesktopTheme.Descendants(dialog).OfType<RichTextBox>().SingleOrDefault() is not { ReadOnly: true, TextLength: > 0 })
+                throw new InvalidOperationException("라이선스 고지가 읽기 전용으로 표시되지 않았습니다.");
+            Save(dialog, folder, $"workspace-licenses-{size.Width}x{size.Height}", log, includePopups: true);
+        }, DialogResult.OK))
+            log.AppendLine("미실행 · 제3자 고지 대화상자를 열지 못했습니다.");
     }
 
     private static void CaptureNativeFileDialogs(WorkspaceWindow workspace, string folder, StringBuilder log, Size size,

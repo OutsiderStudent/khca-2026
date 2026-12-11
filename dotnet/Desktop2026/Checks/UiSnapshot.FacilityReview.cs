@@ -239,6 +239,8 @@ internal static partial class UiSnapshot
                         }
                         if (key == "pedestrian" && (hint is null || !Member<(Label Caption, TextBox Box)>(active, "people").Box.ContainsFocus))
                             throw new FacilityReviewFailure("보행량 오류 확인 후 안내 또는 입력칸 포커스 누락");
+                        if (key == "weaving" && (hint is null || !Member<NumericUpDown>(active, "gradeLength").ContainsFocus))
+                            throw new FacilityReviewFailure("경사구간 길이의 인라인 안내 또는 입력칸 포커스 누락");
                         if (hint is not null)
                             Photo("error-inline", $"오류 확인 후 입력 위치 · {hint.Text}");
                         else
@@ -615,9 +617,11 @@ internal static partial class UiSnapshot
             return SetNumber(Member<NumericUpDown>(active, "phf"), 0, "PHF 0");
         if (key == "weaving")
         {
-            var light = SetNumber(Member<NumericUpDown>(active, "light"), 100, "중차량 비율 합계 100% 초과");
-            var heavy = SetNumber(Member<NumericUpDown>(active, "heavy"), 100, "중차량 비율 합계 100% 초과");
-            return (heavy.Item1, () => { heavy.Item2(); light.Item2(); });
+            var grade = Member<NumericUpDown>(active, "grade");
+            var length = SetNumber(Member<NumericUpDown>(active, "gradeLength"), 0, "오르막 2% 이상 · 경사구간 길이 누락");
+            var incline = SetNumber(grade, 2.5m, length.Item1);
+            grade.Focus();
+            return (length.Item1, () => { length.Item2(); incline.Item2(); });
         }
         if (key == "twolane")
             return SetNumber(Member<NumericUpDown>(active, "small"), 100, "중차량 비율 합계 100% 초과");
