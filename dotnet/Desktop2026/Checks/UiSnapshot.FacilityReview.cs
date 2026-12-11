@@ -137,6 +137,18 @@ internal static partial class UiSnapshot
                     await Task.Delay(620);
                     if (tabs.SelectedTab is not { } resultPage || !resultPage.Text.Contains("결과"))
                         throw new FacilityReviewFailure($"{key}/{mode}/{variant} · 분석 결과로 이동하지 않음");
+                    if (mode is "flat-service-flow" or "grade-service-flow")
+                    {
+                        var example = TwoLaneExamples.Load(mode == "flat-service-flow" ? 1 : 3);
+                        var result = TwoLaneAnalysis.Calculate(example);
+                        var expected = ResultNumber.Format(result.Rows[example.Target].Flow, 0, ResultMeasure.Supply);
+                        var figures = DesktopTheme.Descendants(resultPage).OfType<KeyFigures>().Single();
+                        if (!Member<(string Label, string Unit, string Value)[]>(figures, "figures")
+                            .Any(item => item.Label == "목표 서비스 교통량" && item.Value == expected) ||
+                            !(AnalysisPresentation.Get(active)?.Metrics.Any(item => item.Item1 == "목표 서비스 교통량 (대/시/차로)" && item.Item2 == expected) ?? false))
+                            throw new FacilityReviewFailure($"{mode}/{variant} · 요약 카드와 결과 패널에서 목표 서비스 교통량을 확인할 수 없습니다.");
+                        log.AppendLine($"{mode}/{variant} · 목표 서비스 교통량 {expected} 대/시/차로가 요약과 결과 패널에 표시됨");
+                    }
                     var special = mode is "a1-design" or "variable-threshold" or "flat-service-flow" or "grade-service-flow" ||
                         mode == "lane-design" && key == "multilane";
                     await VisitTabs(resultPage, special ? "result-special" : "result",

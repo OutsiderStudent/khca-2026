@@ -319,6 +319,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var result = TwoLaneAnalysis.Calculate(input);
         while (results.Controls.Count > 0) results.Controls[0].Dispose();
         var plan = input.Mode == TwoLaneMode.Planning;
+        var serviceFlowOnly = !plan && result.PeakFlow is null;
+        var target = result.Rows[input.Target];
         string Effect(double? value, string unit) => value is null ? "—" : $"{Display(value)} {unit}";
         var effectLabel = input.Grade ? "추정 평균 오르막속도"
             : "추정 지체차량비율";
@@ -327,34 +329,39 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             : Effect(result.DelayedPercent, "%");
         string[] summaryHeaders = plan
             ? ["계획 교통량 (대/일)", "첨두 설계시간 교통량 (대/시)", "목표 서비스수준", "검토 차로 수 (편도)"]
+            : serviceFlowOnly ? ["목표 서비스 교통량 (대/시/차로)", "용량 (대/시/차로)", "목표 서비스수준"]
             : ["일방향 교통량 (대/시)", effectLabel, "서비스수준", "용량 (대/시/차로)"];
         string[] summary = plan
-            ? [FacilityReport.Value(input.Aadt, "0"), FacilityReport.Value(result.Rows[input.Target].DesignFlow, "0"), result.Rows[input.Target].Los, result.Lanes!.Value.ToString()]
+            ? [FacilityReport.Value(input.Aadt, "0"), FacilityReport.Value(target.DesignFlow, "0"), target.Los, result.Lanes!.Value.ToString()]
+            : serviceFlowOnly ? [ResultNumber.Format(target.Flow, 0, ResultMeasure.Supply), ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply), target.Los]
             : [input.Volume > 0 ? FacilityReport.Value(input.Volume, "0") : "—", effectValue, result.Los ?? "—", ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply)];
         csv = [[input.Name, input.Route, input.Direction], summaryHeaders, summary];
         string[][] summaryRows = plan
             ? [[ "계획 교통량", summary[0], "대/일"], ["첨두 설계시간 교통량", summary[1], "대/시"],
                 ["목표 서비스수준", summary[2], ""], ["검토 차로 수", summary[3], "차로/방향"]]
+            : serviceFlowOnly ? [["목표 서비스 교통량", summary[0], "대/시/차로"], ["용량", summary[1], "대/시/차로"],
+                ["목표 서비스수준", summary[2], ""], ["서비스수준 판정", "교통량 입력 시 수행", ""]]
             : [["일방향 교통량", summary[0], "대/시"], [effectLabel, effectValue.Replace(" km/h", "").Replace(" %", ""), input.Grade ? "km/h" : "%"],
                 ["서비스수준", summary[2], ""], ["용량", summary[3], "대/시/차로"]];
         results.Controls.Add(ResultTable("산정 항목", ["산정 항목", "값", "단위·근거"], summaryRows));
         report = GeneralRoadReports.TwoLane(input, result);
         resultView.Present(report.Explain(), plan
             ? [("첨두 설계교통량 (대/시)", summary[1]), ("소요 차로 (편도)", summary[3]), ("목표 서비스수준", summary[2])]
-            : result.PeakFlow is null
-                ? [("양방향 최대 시간교통량 (대/시)", FacilityReport.Value(result.BothDirectionsHourly, "0")),
-                    ("용량 (대/시/차로)", ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply)),
-                    ("목표 서비스수준", result.Rows[input.Target].Los)]
+            : serviceFlowOnly ? summaryHeaders.Zip(summary).ToArray()
                 : [(summaryHeaders[0], summary[0]), (effectLabel + (input.Grade ? " (km/h)" : " (%)"), effectValue.Replace(" km/h", "").Replace(" %", "")),
                 ("서비스수준", summary[2]), ("용량 (대/시/차로)", summary[3])]);
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summaryHeaders.Zip(summary).ToArray());
         var phfLabel = $"PHF {(result.Phf > 0 ? result.Phf.Value.ToString("F2") : "—")}";
         string[] metrics = plan
             ? [$"편도 {result.Lanes}차로 검토", result.NeedsFourLaneReview ? "4차로 확장 검토 · 상세 차로 수는 제6장 절차로 검토하세요." : "편도 1차로로 목표 수준 충족"]
+            : serviceFlowOnly ? []
             : [$"첨두 환산 교통류율 {(result.PeakFlow is double flow ? ResultNumber.FormatBand(flow, 0, result.Rows.Select(row => row.Flow).ToArray(), ResultMeasure.LowerInclusive) + " 대/시" : "—")}", phfLabel,
-                $"환산 기준 {result.Rows[input.Target].Los}의 양방향 최대 시간교통량 {Effect(result.BothDirectionsHourly, "대/시")}"];
-        results.Controls.Add(Note(string.Join("  ·  ", metrics)));
-        csv.Add(metrics);
+                $"환산 기준 {target.Los}의 양방향 최대 시간교통량 {Effect(result.BothDirectionsHourly, "대/시")}"];
+        if (metrics.Length > 0)
+        {
+            results.Controls.Add(Note(string.Join("  ·  ", metrics)));
+            csv.Add(metrics);
+        }
         string[] tableHeaders = plan
             ? ["서비스수준", "서비스 교통량 (대/시/차로)", "PHF", "설계 교통량 (대/시)", "필요 차로 수 (편도)", "참고 AADT 한계 (대/일)"]
             : ["서비스수준", "서비스 교통량 (대/시/차로)", "최대 시간교통량 (대/시)", "기준 V/c", "기준 속도 (km/h)"];
