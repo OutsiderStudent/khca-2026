@@ -93,8 +93,18 @@ internal sealed partial class CalculationDialog : ThemedDialog
             return;
         }
         targetFirstRow = Math.Max(0, explanation.Highlight - Math.Max(1, grid.DisplayedRowCount(includePartialRow: false)) + 1);
-        rowScroll = new MotionClock(ScrollStep, animateTabs: true, owner: this);
         scrollToStep = true;
+        if (SnapshotEntranceScale is null) StartStepScroll();
+    }
+
+    protected override void OnEntrancePreviewCompleted()
+    {
+        if (scrollToStep) StartStepScroll();
+    }
+
+    private void StartStepScroll()
+    {
+        rowScroll = new MotionClock(ScrollStep, animateTabs: true, owner: this);
         rowScroll.Start(MotionClock.Normal);
         ScrollStep();
     }

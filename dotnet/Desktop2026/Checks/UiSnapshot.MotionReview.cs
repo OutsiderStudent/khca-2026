@@ -1323,7 +1323,7 @@ internal static partial class UiSnapshot
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 48), ("end", 245) })
+                foreach (var stage in new[] { "start", "middle", "end" })
                 {
                     using var calculation = new CalculationDialog(new("긴 계산 과정", "선택 단계 표시 및 키보드 검사",
                         calculationSteps, stepIndex, Facility: true));
@@ -1333,12 +1333,21 @@ internal static partial class UiSnapshot
                         try
                         {
                             var timer = Stopwatch.StartNew();
-                            if (delay == 0) await Task.Yield();
-                            else await Task.Delay(delay);
+                            await Task.Yield();
                             var steps = DesktopTheme.Descendants(calculation).OfType<PresentationGrid>().Single();
+                            bool StepSelected() => steps.CurrentRow?.Index == stepIndex && steps.Rows[stepIndex].Displayed;
+                            if (!reduced && stage == "middle")
+                            {
+                                while (steps.FirstDisplayedScrollingRowIndex == 0 && timer.ElapsedMilliseconds < 1000)
+                                    await Task.Delay(15);
+                                if (steps.FirstDisplayedScrollingRowIndex == 0 || StepSelected() || calculation.SnapshotEntranceScale is not null)
+                                    throw new InvalidOperationException("계산 과정에서 실제 표가 움직이는 중간 프레임을 찾지 못했습니다.");
+                            }
+                            if (stage == "end")
+                                while (!StepSelected() && timer.ElapsedMilliseconds < 1000) await Task.Delay(15);
                             if (!workspace.Bounds.Contains(calculation.Bounds))
                                 throw new InvalidOperationException($"계산 과정 창 {calculation.Bounds}이 작업 창 {workspace.Bounds}을 벗어났습니다.");
-                            if ((reduced || stage == "end") && (steps.CurrentRow?.Index != stepIndex || !steps.Rows[stepIndex].Displayed))
+                            if ((reduced || stage == "end") && !StepSelected())
                                 throw new InvalidOperationException($"계산 과정에서 단계 {stepIndex + 1} 표시 실패 · 선택 행 {steps.CurrentRow?.Index + 1}, " +
                                     $"첫 표시 행 {steps.FirstDisplayedScrollingRowIndex + 1}, 경과 {timer.ElapsedMilliseconds}ms.");
                             if (!reduced && stage == "start" && steps.FirstDisplayedScrollingRowIndex != 0)
