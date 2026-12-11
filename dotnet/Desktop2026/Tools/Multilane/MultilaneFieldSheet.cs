@@ -42,9 +42,9 @@ internal static class MultilaneFieldSheet
                 Line($"▪ 임계 신호교차로 서비스 교통량 = {Supply(signalService, "대/시/차로")}  〈표6-9〉", FieldSheetStyle.Subheading);
                 Line($"→ 임계 신호교차로 소요 차로수 N = {Value(design.SignalLanes, "0")} 차로/방향");
             }
-            summary = $"구간 소요 차로수 {Value(design.LinkLanes, "0")} 차로";
+            summary = $"구간 소요 차로수 {Value(design.LinkLanes, "0")} 차로/방향";
             if (design.SignalLanes.HasValue)
-                summary += $" · 임계 신호교차로 {Value(design.SignalLanes, "0")} 차로";
+                summary += $" · 임계 신호교차로 {Value(design.SignalLanes, "0")} 차로/방향";
             if (design.Ratio.HasValue)
             {
                 Heading(typeOne ? "6. 설계안 검토 · 표 2-7, 식 2-1"
@@ -107,7 +107,8 @@ internal static class MultilaneFieldSheet
                 Line($"c = {Supply(row.Capacity)}");
             }
             Fields("첨두환산교통류율 VP", Volume(row.Peak), "용량 c", Supply(row.Capacity));
-            Fields("교통량 대 용량비(보조)", FieldRatio(row.Ratio, quantize: true), "밀도(주 서비스척도)", Density(row.Density));
+            Fields("교통량 대 용량비(보조)", FieldRatio(row.Ratio, quantize: true), "밀도(주 서비스척도)",
+                row.Density.HasValue ? $"{Density(row.Density)} 〈표 2-7〉 보간" : Density(row.Density));
             Line(row.Density.HasValue
                 ? "표 2-7의 교통량 대 용량비 경계 사이를 보간해 유형 I의 밀도를 구하고, 밀도로 서비스수준을 판정합니다."
                 : "유형 I의 수요가 용량을 초과하면 밀도 보간 없이 서비스수준 F로 판정합니다.", FieldSheetStyle.Note);
