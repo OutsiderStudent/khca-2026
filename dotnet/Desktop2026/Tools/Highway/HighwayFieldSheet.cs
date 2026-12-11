@@ -132,6 +132,7 @@ internal static class HighwayFieldSheet
         {
             Worksheet = new SheetTable(grid, 0), FieldWorksheet = true, ColumnWidths = [12.710625, 7.710625, 7.710625, 7.710625],
             KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
+            CompactPdfSections = input.Mode == HighwayMode.Operation && !input.Tunnel && !input.UsesWorkZone,
         };
 
         void Heading(string text, bool numbered = true)
