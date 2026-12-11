@@ -143,6 +143,14 @@ internal partial class ThemedDialog : Form
 
     protected override void OnShown(EventArgs e)
     {
+        if (StartPosition == FormStartPosition.CenterParent && Owner is { } owner)
+        {
+            var workspace = TopLevelOwner(owner) as Form ?? owner;
+            var visible = Rectangle.Intersect(workspace.Bounds, Screen.FromControl(workspace).WorkingArea);
+            if (visible.Width < Width || visible.Height < Height) visible = Screen.FromControl(workspace).WorkingArea;
+            Location = new Point(visible.Left + Math.Max(0, (visible.Width - Width) / 2),
+                visible.Top + Math.Max(0, (visible.Height - Height) / 2));
+        }
         base.OnShown(e);
         if (Modal && MotionClock.Allowed && MotionClock.IsOwnerActive(this)) StartEntrancePreview();
         entrance.Start(MotionClock.Normal);
@@ -186,6 +194,13 @@ internal partial class ThemedDialog : Form
         committingClose = true;
         DialogResult = pendingResult;
         Close();
+    }
+
+    internal static IWin32Window TopLevelOwner(IWin32Window owner)
+    {
+        if (owner is not Control control || control.FindForm() is not { } form) return owner;
+        while (!form.TopLevel && form.Parent?.FindForm() is { } outer) form = outer;
+        return form;
     }
 
     protected override void Dispose(bool disposing)
