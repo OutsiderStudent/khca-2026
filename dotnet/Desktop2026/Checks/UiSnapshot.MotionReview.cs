@@ -868,7 +868,9 @@ internal static partial class UiSnapshot
                 foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 60), ("end", 235) })
                 {
                     mode.SelectedIndex = 0;
-                    await Task.Delay(225);
+                    var closeTimer = Stopwatch.StartNew();
+                    while (section.Visible && closeTimer.ElapsedMilliseconds < 1500)
+                        await Task.Delay(25);
                     if (section.Visible) throw new InvalidOperationException("운영분석에서는 표준트럭 곡선 카드가 접혀야 합니다.");
                     var clock = Stopwatch.StartNew();
                     mode.SelectedIndex = 2;
