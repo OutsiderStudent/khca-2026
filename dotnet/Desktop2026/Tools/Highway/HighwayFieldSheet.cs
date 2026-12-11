@@ -93,8 +93,8 @@ internal static class HighwayFieldSheet
             Fields("첨두설계시간 교통량 PDDHV", $"{peak} (식 2-6)", "서비스 교통량 SF",
                 $"{Quantity(design.ServiceFlowPerLane, "대/시/차로", ResultMeasure.Supply)} (식 2-8)");
             Heading("차로수 결정");
-            Fields("산정 차로수 (올림 전)", $"{Value(design.ExactLanes)} 차로", "필요 편도 차로수",
-                $"{Value(design.RequiredLanes, "0")} 차로");
+            Fields("산정 차로수 (올림 전)", $"{Value(design.ExactLanes)} 차로/방향", "필요 편도 차로수",
+                $"{Value(design.RequiredLanes, "0")} 차로 이상");
             summary = $"필요 편도 차로수 {Value(design.RequiredLanes, "0")} 차로 · 목표 서비스수준 {input.TargetLevel}";
         }
         else
@@ -103,11 +103,12 @@ internal static class HighwayFieldSheet
             if (result.Planning is { } plan)
             {
                 var future = plan.Future;
-                Fields("첨두환산 교통류율 Vp (현재)", peak, $"Vp ({input.ForecastYears}년 후)", Quantity(future.PeakFlow, "대/시"));
-                Fields("용량 c", capacity, "교통량 대 용량비 Vp/c",
-                    $"{ratio} (현재) / {Quantity(future.VolumeCapacityRatio, "", ResultMeasure.LowerInclusive, 2)} (장래)");
-                Fields("밀도", $"{density} (현재) / {Quantity(future.EstimatedDensity, densityUnit, ResultMeasure.LowerInclusive, 1)} (장래)",
-                    "서비스수준", $"{grade} (현재) / {future.Grade} (장래)");
+                var horizon = $"{input.ForecastYears}년 후";
+                Fields("첨두환산 교통류율 Vp (현재)", peak, $"Vp ({horizon})", Quantity(future.PeakFlow, "대/시"));
+                Fields("용량 c", $"{capacity} (식 2-1)", "교통량 대 용량비 Vp/c",
+                    $"{ratio} (현재) / {Quantity(future.VolumeCapacityRatio, "", ResultMeasure.LowerInclusive, 2)} ({horizon})");
+                Fields("밀도", $"{density} (현재) / {Quantity(future.EstimatedDensity, densityUnit, ResultMeasure.LowerInclusive, 1)} ({horizon})",
+                    "서비스수준", $"{grade} (현재) / {future.Grade} ({horizon})");
                 Heading("차로수 확장 시기 결정");
                 Fields("연평균 교통량 증가율", Percent(input.AnnualGrowthPercent), "확장 기준 서비스수준", input.ExpansionLevel.ToString());
                 var expansion = Quantity(plan.YearsToExpansion, "년", digits: 1);
@@ -119,13 +120,13 @@ internal static class HighwayFieldSheet
             {
                 var zone = input.UsesWorkZone ? "공사구간" : "터널구간";
                 Line($"첨두환산 교통류율 Vp = {Value((double)input.Volume, "0")} ÷ {Value((double)input.Phf)} = {peak}");
-                Line($"Vp/c = {peak} ÷ {capacity} = {ratio}");
+                Line($"Vp/c ≈ {peak} ÷ {capacity} → {ratio}");
                 Single("밀도", density);
                 summary = $"{zone} 용량 {capacity} · 서비스수준 (LOS) {grade}";
             }
             else
             {
-                Fields("첨두환산 교통류율 Vp", $"{peak} (식 2-5)", "용량 c", capacity);
+                Fields("첨두환산 교통류율 Vp", $"{peak} (식 2-5)", "용량 c", $"{capacity} (식 2-1)");
                 FieldNumber("교통량 대 용량비 Vp/c",
                     Number(ResultNumber.Quantize(result.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive), "0.00"),
                     "밀도 (표 2-7)", density);
