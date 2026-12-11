@@ -2491,6 +2491,14 @@ internal static class SignalPhaseCheck
                 figures.RectangleToScreen(figures.ClientRectangle).Right <= results.RectangleToScreen(results.ClientRectangle).Right &&
                 results.RectangleToScreen(results.ClientRectangle).Right <= workspace.RectangleToScreen(workspace.ClientRectangle).Right,
                 "좁은 창: 분석 실행 버튼과 신호교차로 핵심 결과가 화면 안에 표시");
+            var phaseResults = Descendants(results).OfType<GroupBox>().Single(group => group.Text == "신호 현시와 주기");
+            var phaseGrid = phaseResults.Controls.OfType<DataGridView>().Single();
+            var cycleColumn = phaseGrid.Columns.Cast<DataGridViewColumn>().Single(column => column.HeaderText == "주기 (초)");
+            var cycleText = Convert.ToString(phaseGrid[cycleColumn.Index, 0].Value);
+            var exampleCycle = SignalExamples.ManualIntersection().Cycle;
+            check(exampleCycle == Math.Truncate(exampleCycle) &&
+                cycleText == exampleCycle.ToString("N0", System.Globalization.CultureInfo.CurrentCulture),
+                "정수인 신호 주기는 현시 결과 표에서 불필요한 소수 없이 표시");
 
             var handbookMenu = (ToolStripDropDownItem)workspace.SnapshotCommand("편람 예제")!;
             check(handbookMenu.DropDownItems.Count == 4, "신호교차로 편람 예제 메뉴 4종");

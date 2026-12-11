@@ -43,9 +43,10 @@ internal sealed partial class SignalWindow
         resultView.Show();
         EmptyResults();
         csv = [[input.Name]];
+        var cycleDisplay = ResultTenths(result.Cycle).ToString("#,##0.#", CultureInfo.CurrentCulture);
         (string Label, string Value)[] metrics = [
             ("교통량 (대/시)", Volume(result.Volume)), ("평균접근지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
-            ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", Display(result.Cycle))];
+            ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", cycleDisplay)];
         resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()));
         AnalysisPresentation.Set(this, result.Los, "2026 도로용량편람", metrics);
         {
@@ -80,7 +81,7 @@ internal sealed partial class SignalWindow
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, column)));
         // With the phase pictogram of each phase above its times (user request 2026-12-01).
         var phaseTable = AddResult("신호 현시와 주기", ["신호 현시", .. input.Stages.Select((_, i) => $"{i + 1}현시 (초)"), "주기 (초)"],
-            [[string.Join("\n", PhaseCardStrip.TimeNames.Take(3)), .. input.Stages.Select(s => $"{F(s.Green)}\n{F(s.Yellow)}\n{F(s.AllRed)}"), Display(result.Cycle)]],
+            [[string.Join("\n", PhaseCardStrip.TimeNames.Take(3)), .. input.Stages.Select(s => $"{F(s.Green)}\n{F(s.Yellow)}\n{F(s.AllRed)}"), cycleDisplay]],
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, "신호 주기")));
         if (phaseTable is not null) PaintResultPhaseTimes(phaseTable, input.Stages.Count);
         AddResult("접근로별 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "승용차환산 용량 (pcph)"],
