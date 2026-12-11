@@ -74,6 +74,12 @@ internal sealed partial class CalculationDialog : ThemedDialog
         }
     }
 
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        grid.HighlightLinkedRow(explanation.Highlight);
+    }
+
     private void OpenDetail(int row)
     {
         if (row < 0 || row >= explanation.Steps.Count || explanation.Steps[row].Detail is not { } detail) return;

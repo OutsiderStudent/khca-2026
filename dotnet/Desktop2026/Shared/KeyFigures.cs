@@ -65,7 +65,7 @@ internal sealed class KeyFigures : Control
         unitFont = new Font(Font.FontFamily, 9f);
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Color.Transparent;
-        motion = new MotionClock(Invalidate);
+        motion = new MotionClock(Invalidate, animateTabs: true, owner: this);
         Height = HeightFor(600);
     }
 
@@ -106,7 +106,7 @@ internal sealed class KeyFigures : Control
         base.OnVisibleChanged(e);
         if (!Visible || shown || FindForm()?.Visible != true) return;
         shown = true;
-        motion.Start(600 + DesktopTheme.Stagger * figures.Length);
+        motion.Start(MotionClock.Normal);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -153,19 +153,18 @@ internal sealed class KeyFigures : Control
         var wide = Wide(Width);
         var arrow = Gap(this);
         var inset = DesktopTheme.Px(this, 16);
+        var progress = motion.At(MotionClock.Normal, 0, MotionClock.Out);
+        Color Fade(Color color) => DesktopTheme.Blend(background, color, progress);
 
         for (var i = 0; i < figures.Length; i++)
         {
             var (label, unit, value) = figures[i];
-            var progress = motion.At(600, i * DesktopTheme.Stagger, MotionClock.Spring);
             // Leave a few pixels around each card for its light shadow.
             var bounds = CardBounds(i, wide);
-            bounds.Offset(0, (int)(DesktopTheme.Px(this, 12) * (1 - progress)));
-            var fade = (Color c) => DesktopTheme.Blend(background, c, progress);
             if (custom)
                 DesktopTheme.DrawShadow(e.Graphics, bounds, radius, DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 1),
                     DesktopTheme.Text, (int)(26 * Math.Clamp(progress, 0, 1)));
-            DesktopTheme.Round(e.Graphics, bounds, radius, fade(surface), fade(border));
+            DesktopTheme.Round(e.Graphics, bounds, radius, Fade(surface), Fade(border));
 
             var grade = DesktopTheme.GradeColor(value);
             if (PreviousResult && grade.HasValue) grade = custom ? DesktopTheme.DisabledFill : SystemColors.Control;
@@ -175,23 +174,23 @@ internal sealed class KeyFigures : Control
             if (wide)
             {
                 var top = new Rectangle(bounds.X + inset, bounds.Y + DesktopTheme.Px(this, 12), bounds.Width - inset * 2, Font.Height + 2);
-                var labelBox = WithGlyph(e.Graphics, label, top, fade(DesktopTheme.Accent));
-                TextRenderer.DrawText(e.Graphics, caption, Font, labelBox, fade(muted), Flags);
+                var labelBox = WithGlyph(e.Graphics, label, top, Fade(DesktopTheme.Accent));
+                TextRenderer.DrawText(e.Graphics, caption, Font, labelBox, Fade(muted), Flags);
                 var line = new Rectangle(top.X, top.Bottom + DesktopTheme.Px(this, 4), top.Width, bounds.Bottom - top.Bottom - DesktopTheme.Px(this, 12));
-                DrawValue(e.Graphics, value, unit, grade, valueFont, line, false, fade, ink, muted, radius);
+                DrawValue(e.Graphics, value, unit, grade, valueFont, line, false, ink, muted, radius);
                 if (i < figures.Length - 1)
                 {
                     var gapBox = new Rectangle(bounds.Right, bounds.Y, arrow, bounds.Height);
-                    TextRenderer.DrawText(e.Graphics, "→", Font, gapBox, fade(muted),
+                    TextRenderer.DrawText(e.Graphics, "→", Font, gapBox, Fade(muted),
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 }
             }
             else
             {
                 var text = new Rectangle(bounds.X + inset, bounds.Y, bounds.Width - inset * 2, bounds.Height);
-                var labelBox = WithGlyph(e.Graphics, label, text, fade(DesktopTheme.Accent));
-                TextRenderer.DrawText(e.Graphics, $"{i + 1}. {caption}", Font, labelBox, fade(muted), Flags | TextFormatFlags.VerticalCenter);
-                DrawValue(e.Graphics, value, unit, grade, rowValueFont, text, true, fade, ink, muted, radius);
+                var labelBox = WithGlyph(e.Graphics, label, text, Fade(DesktopTheme.Accent));
+                TextRenderer.DrawText(e.Graphics, $"{i + 1}. {caption}", Font, labelBox, Fade(muted), Flags | TextFormatFlags.VerticalCenter);
+                DrawValue(e.Graphics, value, unit, grade, rowValueFont, text, true, ink, muted, radius);
             }
         }
     }
@@ -210,7 +209,7 @@ internal sealed class KeyFigures : Control
 
     // Draws "value unit" left-aligned (cards) or right-aligned (rows), vertically centred in the box.
     private void DrawValue(Graphics graphics, string value, string unit, Color? grade, Font font, Rectangle box, bool right,
-        Func<Color, Color> fade, Color ink, Color muted, int radius)
+        Color ink, Color muted, int radius)
     {
         var plain = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         var valueSize = TextRenderer.MeasureText(graphics, value, font, Size.Empty, plain);
@@ -223,16 +222,16 @@ internal sealed class KeyFigures : Control
         if (grade is { } fill && DesktopTheme.CustomColors)
         {
             var pill = new Rectangle(x, y - DesktopTheme.Px(this, 2), valueSize.Width + pad * 2, valueSize.Height + DesktopTheme.Px(this, 4));
-            DesktopTheme.Round(graphics, pill, radius, fade(fill), fade(fill));
+            DesktopTheme.Round(graphics, pill, radius, fill, fill);
         }
         // Emphasised values use the accent; a grade on its colour keeps the dark ink.
         var valueInk = PreviousResult ? DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText
             : grade is null && DesktopTheme.CustomColors ? DesktopTheme.AccentText : ink;
-        TextRenderer.DrawText(graphics, value, font, new Point(x + pad, y), fade(valueInk), plain);
+        TextRenderer.DrawText(graphics, value, font, new Point(x + pad, y), valueInk, plain);
         if (unit.Length > 0)
             TextRenderer.DrawText(graphics, unit, unitFont,
                 new Point(x + pad * 2 + valueSize.Width + spacing, y + valueSize.Height - unitSize.Height - DesktopTheme.Px(this, 2)),
-                fade(muted), plain);
+                muted, plain);
     }
 
     protected override void Dispose(bool disposing)

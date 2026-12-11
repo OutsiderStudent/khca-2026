@@ -107,7 +107,18 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("강조 캡처를 위한 재분석에 실패했습니다.");
                 elapsed.Restart();
                 SaveFrame($"result-change-{mode}-start", elapsed);
-                await Task.Delay(500);
+                var figures = DesktopTheme.Descendants(active).OfType<KeyFigures>().Single(figure => figure.Visible);
+                var finalFigure = figures.AccessibleName;
+                if (string.IsNullOrWhiteSpace(finalFigure) || !finalFigure.Contains("서비스수준", StringComparison.Ordinal))
+                    throw new InvalidOperationException("분석 직후 결과 카드에서 최종 수치를 읽을 수 없습니다.");
+                SaveFrame($"result-arrival-{mode}-start", elapsed);
+                await Task.Delay(46);
+                SaveFrame($"result-arrival-{mode}-middle", elapsed);
+                await Task.Delay(185);
+                if (figures.AccessibleName != finalFigure)
+                    throw new InvalidOperationException("결과 카드 전환 중 결과 값이 바뀌었습니다.");
+                SaveFrame($"result-arrival-{mode}-end", elapsed);
+                await Task.Delay(270);
                 SaveFrame($"result-change-{mode}-middle", elapsed);
                 await Task.Delay(1100);
                 SaveFrame($"result-change-{mode}-end", elapsed);
@@ -377,6 +388,28 @@ internal static partial class UiSnapshot
                 if (caption.ForeColor != originalInk || people.Text != originalInput)
                     throw new InvalidOperationException("입력 탭의 글자색 또는 값이 복구되지 않았습니다.");
                 SaveFrame($"inner-tab-content-{mode}-end", timer);
+
+                var documentTimes = new List<double>();
+                var innerTimes = new List<double>();
+                for (var index = 0; index < 20; index++)
+                {
+                    var next = index % 2 == 0 ? highway : active;
+                    timer.Restart();
+                    workspace.ShowAnalysis(next);
+                    documentTimes.Add(timer.Elapsed.TotalMilliseconds);
+                    if (workspace.ActiveAnalysis != next) throw new InvalidOperationException("연속 전환에서 분석 탭 선택이 누락됐습니다.");
+                    await Task.Yield();
+                }
+                for (var index = 0; index < 20; index++)
+                {
+                    var next = index % 2 == 0 ? 1 : 0;
+                    timer.Restart();
+                    tabs.SelectedIndex = next;
+                    innerTimes.Add(timer.Elapsed.TotalMilliseconds);
+                    if (tabs.SelectedIndex != next) throw new InvalidOperationException("연속 전환에서 입력·분석 결과 선택이 누락됐습니다.");
+                    await Task.Yield();
+                }
+                log.AppendLine(FormattableString.Invariant($"연속 20회 탭 전환 ms · {mode} · 작업 창 합계 {documentTimes.Sum():0.0}, 최대 {documentTimes.Max():0.0} · 내부 탭 합계 {innerTimes.Sum():0.0}, 최대 {innerTimes.Max():0.0}"));
             }
 
             foreach (var reduced in new[] { false, true })
