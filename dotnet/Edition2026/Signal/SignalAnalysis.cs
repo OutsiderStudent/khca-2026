@@ -195,6 +195,8 @@ public sealed record SignalApproachResult(SignalDirection Direction, string Name
 {
     internal SignalFiveLegGeometry.BetaThroughSupply? BetaBranchSupply { get; init; }
     public IReadOnlyList<SignalUTurnMovement>? UngroupedUTurnMovements { get; init; }
+    [JsonIgnore]
+    public IReadOnlyList<SignalLaneGroup>? ReportDelayGroups { get; init; }
 }
 public readonly record struct SignalMovementDetails(double? PotentialCapacity, double? UniformDelay);
 

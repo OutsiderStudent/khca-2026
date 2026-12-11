@@ -31,6 +31,15 @@ internal static partial class SignalWorkflowCheck
             }).ToArray(),
         };
 
+        var report = SignalAnalysisSheet.Build(input, SignalAnalysis.Calculate(input));
+        var rows = report.Blocks.OfType<SheetTable>().SelectMany(table => table.Rows).ToArray();
+        var delayGroups = rows.Single(row => row[0].Text == "평균증분지체");
+        require(delayGroups.Skip(1).All(cell => cell.IsNumber) && delayGroups.Skip(1).Sum(cell => cell.ColumnSpan) == 8,
+            "좌·직 비보호 합성 분석지 · 차로군별 증분지체와 차로 열을 빠짐없이 표시");
+        foreach (var label in new[] { "우 (RTOG)", "우 (RTOR)" })
+            require(rows.Single(row => row[0].Text == label).Skip(1).Any(cell => cell.IsNumber && !cell.BlankInExcel),
+                $"좌·직 비보호 합성 분석지 · {label} 차로별 배분 표시");
+
         var originalBounds = workspace.Bounds;
         var scratch = Directory.CreateTempSubdirectory("khca-phf-window-");
         try

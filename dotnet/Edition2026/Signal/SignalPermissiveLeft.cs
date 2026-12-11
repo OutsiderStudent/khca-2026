@@ -886,9 +886,25 @@ public static partial class SignalAnalysis
         }
         var average = approachDemand > 0 ? (left * leftDelay.Delay + through * throughDelay.Delay +
             (right is null ? 0 : right.Demand * right.Delay)) / approachDemand : 0;
-        return new(approach.Direction, approach.Name, approach.Left.Total + approach.Through.Total + (right?.Volume ?? 0),
+        var evaluated = new SignalApproachResult(approach.Direction, approach.Name, approach.Left.Total + approach.Through.Total + (right?.Volume ?? 0),
             approachDemand, approachCapacity,
             average, Los(average), groups, allocation, PermissiveLeft: result);
+        if (!PermissiveOnLeftThrough(approach) || !greenConnected || right is null || auxiliaryGeometry is not null || mixedAllocation is null)
+            return evaluated;
+
+        // Straight traffic shares the delay group when it is assigned to the left/straight lane.
+        // Use the assigned traffic for the split case, since lane markings alone include both movements.
+        if (shared)
+            return evaluated with { ReportDelayGroups = [ReportGroup(lanes, Lanes,
+                groups[0].Volume + groups[1].Volume + right.Volume, approachDemand, approachCapacity)] };
+        if (mixedAllocation[0] is { Left: > 0, Through: 0 } && mixedAllocation.Skip(1).All(lane => lane.Left == 0))
+            return evaluated with { ReportDelayGroups = [groups[0], ReportGroup(lanes[1..], ThroughRight,
+                groups[1].Volume + right.Volume, through + sharedGroupRightDemand, throughCapacity + sharedRightCapacity)] };
+        return evaluated;
+
+        SignalLaneGroup ReportGroup(int[] members, SignalTurn turns, double volume, double demand, double supply) =>
+            groups[1] with { Lanes = members, Turns = turns, Volume = volume, Demand = demand, Capacity = supply,
+                Saturation = GroupSaturation(demand, supply) };
     }
 
     private static double GroupSaturation(double demand, double capacity) =>

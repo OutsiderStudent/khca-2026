@@ -127,6 +127,7 @@ internal enum FieldSheetStyle
     TableGroupBottomBorder, TableGroupRightBottomBorder, TableGroupRightBorder,
     TableRightMergedInteger, TableRightMergedGroupedInteger, TableRightMergedDecimal,
     TableMergedText, TableSelectedMergedHundredths, TableSelectedDecimal, TableMergedScientific,
+    SignalHeaderInteger, SignalCellGroupedDecimal, SignalCellFourDecimals, SignalCellFiveDecimals, SignalColumnDefault,
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.
