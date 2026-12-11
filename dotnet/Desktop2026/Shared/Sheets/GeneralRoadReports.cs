@@ -66,6 +66,7 @@ internal static class GeneralRoadReports
     {
         var planning = input.Mode == TwoLaneMode.Planning;
         var report = new FacilityReport("2차로도로 용량 및 서비스수준", input.Name);
+        report.SheetLayout = () => TwoLaneFieldSheet.Build(input, value);
         report.Section("교통 조건",
             ("일방향 교통량", input.Volume > 0 ? input.Volume : null, "대/시", "0"), ("PHF", value.Phf, "", "0.00"));
         report.Section("보정 계수",
