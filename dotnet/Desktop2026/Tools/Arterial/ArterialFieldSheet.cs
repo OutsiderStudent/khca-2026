@@ -23,10 +23,10 @@ internal static class ArterialFieldSheet
         Heading("1. 일반사항");
         Field("도로명", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
         Field("분석구간 시점", input.StartPoint, "종점", input.EndPoint);
-        Field("진행방향", input.Direction, "산정방법", $"{method} ({equation})");
+        Field("진행방향", input.Direction, "산정방법", $"{method} 〈{equation}〉");
         Single("적용범위 (편람 3.1.2·3.3.1.1절)", "한 방향 기본차로 2차로 이상 · 분석구간 1.5 km 이상 · 신호기 3개 이상 · 평균 간격 3 km 이하");
 
-        Heading("2. 입력자료·소구간 순행시간");
+        Heading("2. 입력자료 · 소구간 순행시간");
         Table([
             [Header("소구간 i"), Header("길이 li (m)"), Header("제한속도 SiL (km/h)"), Header("종점 유형"),
                 Header("순행시간 TiR (초)"), Header("평균접근지체 diTH (초)")],
@@ -39,10 +39,10 @@ internal static class ArterialFieldSheet
         ]);
         Line("TiR = 3.6 × li ÷ SiL · 제한속도에 따른 소구간 순행시간");
 
-        Heading("3. 서비스수준 등급 기준표 · 식 12-1, 표 12-4");
-        Single("종점 유형 개수", $"신호교차로 nSI = {intersections}개 · 신호횡단보도 nSC = {crosswalks}개");
+        Heading("3. 서비스수준 등급 기준표 〈식 12-1〉 · 〈표 12-4〉");
+        Single("종점 유형 개수", $"신호교차로 nSI = {intersections} 개   ·   신호횡단보도 nSC = {crosswalks} 개");
         Table([
-            [Header("서비스수준"), Header("신호교차로 최대지체 (초)"), Header("신호횡단보도 최대지체 (초)"),
+            [Header("서비스수준"), Header("신호교차로 da,Xmax,SI (초)"), Header("신호횡단보도 da,Xmax,SC (초)"),
                 Header("평균통행시간 TT (초)"), Header("평균통행속도 ST (km/h)", 2)],
             .. result.Thresholds.Take(5).Select((threshold, index) =>
             {
@@ -59,11 +59,11 @@ internal static class ArterialFieldSheet
                 RightText("—"), RightText("—"), RightText($"> {Value(3.6 * result.Length / result.Thresholds[4].MinimumSpeed, "0.0")}", result.Los == "F"),
                 RightText("E 기준 미만", result.Los == "F", 2)],
         ]);
-        Line("Smin,X = 3.6 × Σli ÷ (ΣTiR + nSI × dSI,X + nSC × dSC,X)");
+        Line("Smin,X = 3.6 × Σli ÷ (ΣTiR + nSI × da,Xmax,SI + nSC × da,Xmax,SC)");
         var approachLimits = Enumerable.Range(0, 5).Select(ArterialAnalysis.ApproachDelayLimits).ToArray();
-        Line($"표 12-1 A~E 최대평균접근지체 (초) · 신호교차로 dSI,X {Limits(approachLimits.Select(limit => limit.Intersection))} · 신호횡단보도 dSC,X {Limits(approachLimits.Select(limit => limit.Crosswalk))}");
+        Line($"표 12-1 최대평균접근지체 A~E (초) · 신호교차로 {Limits(approachLimits.Select(limit => limit.Intersection))} · 신호횡단보도 {Limits(approachLimits.Select(limit => limit.Crosswalk))}");
 
-        Heading($"4. 평균통행속도 산정 · {equation}");
+        Heading($"4. 평균통행속도 산정 〈{equation}〉");
         Line(survey ? $"TT = ΣTiT ÷ n ≈ {Value(result.TravelTime * result.SurveySampleCount, "0.0")} ÷ {Value(result.SurveySampleCount, "0")} → {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}개" :
             $"TT = ΣTiR + ΣdiTH = {Value(result.RunningTime, "0.0")} + {Value(result.Delay, "0.0")} = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 해당 없음");
         Line($"ST = 3.6 × {LinearDimension(result.Length)} ÷ {Value(result.TravelTime, "0.0")} ≈ {speedText} km/h");
