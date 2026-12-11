@@ -1,0 +1,72 @@
+# bicycle 분석지
+
+Windows Server 2025, 96 DPI에서 KHCA의 예제를 열고 Excel과 PDF를 내보냈습니다. Linux CI에서 LibreOffice 및 Poppler로 150dpi 렌더했습니다. Excel과 PDF의 용지 방향·첫 쪽 요약·표의 이어지는 위치를 확인할 수 있습니다. 바이트까지 같은 페이지는 같은 번호를 가리킵니다. [CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48702821964)
+
+| 페이지 | 예제와 확인 항목 | 내보내기 창 |
+| --- | --- | --- |
+| [01](basic-1-report-excel-page01-1280x800.png) | 예제 1 · report-excel 1/3쪽 · 150dpi | 1280x800 |
+| [02](basic-1-report-excel-page02-1280x800.png) | 예제 1 · report-excel 2/3쪽 · 150dpi | 1280x800 |
+| [03](basic-1-report-excel-page03-1280x800.png) | 예제 1 · report-excel 3/3쪽 · 150dpi | 1280x800 |
+| [04](basic-1-report-pdf-page01-1280x800.png) | 예제 1 · report-pdf 1/4쪽 · 150dpi | 1280x800 |
+| [05](basic-1-report-pdf-page02-1280x800.png) | 예제 1 · report-pdf 2/4쪽 · 150dpi | 1280x800 |
+| [06](basic-1-report-pdf-page03-1280x800.png) | 예제 1 · report-pdf 3/4쪽 · 150dpi | 1280x800 |
+| [07](basic-1-report-pdf-page04-1280x800.png) | 예제 1 · report-pdf 4/4쪽 · 150dpi | 1280x800 |
+| [08](basic-2-report-excel-page01-1280x800.png) | 예제 2 · report-excel 1/3쪽 · 150dpi | 1280x800 |
+| [09](basic-2-report-excel-page02-1280x800.png) | 예제 2 · report-excel 2/3쪽 · 150dpi | 1280x800 |
+| [10](basic-2-report-excel-page03-1280x800.png) | 예제 2 · report-excel 3/3쪽 · 150dpi | 1280x800 |
+| [11](basic-2-report-pdf-page01-1280x800.png) | 예제 2 · report-pdf 1/4쪽 · 150dpi | 1280x800 |
+| [12](basic-2-report-pdf-page02-1280x800.png) | 예제 2 · report-pdf 2/4쪽 · 150dpi | 1280x800 |
+| [13](basic-2-report-pdf-page03-1280x800.png) | 예제 2 · report-pdf 3/4쪽 · 150dpi | 1280x800 |
+| [14](basic-2-report-pdf-page04-1280x800.png) | 예제 2 · report-pdf 4/4쪽 · 150dpi | 1280x800 |
+| [15](basic-3-report-excel-page01-1280x800.png) | 예제 3 · report-excel 1/3쪽 · 150dpi | 1280x800 |
+| [16](basic-3-report-excel-page02-1280x800.png) | 예제 3 · report-excel 2/3쪽 · 150dpi | 1280x800 |
+| [17](basic-3-report-excel-page03-1280x800.png) | 예제 3 · report-excel 3/3쪽 · 150dpi | 1280x800 |
+| [18](basic-3-report-pdf-page01-1280x800.png) | 예제 3 · report-pdf 1/4쪽 · 150dpi | 1280x800 |
+| [19](basic-3-report-pdf-page02-1280x800.png) | 예제 3 · report-pdf 2/4쪽 · 150dpi | 1280x800 |
+| [20](basic-3-report-pdf-page03-1280x800.png) | 예제 3 · report-pdf 3/4쪽 · 150dpi | 1280x800 |
+| [21](basic-3-report-pdf-page04-1280x800.png) | 예제 3 · report-pdf 4/4쪽 · 150dpi | 1280x800 |
+| [22](signal-4-report-excel-page01-1280x800.png) | 예제 4 · report-excel 1/2쪽 · 150dpi | 1280x800 |
+| [23](signal-4-report-excel-page02-1280x800.png) | 예제 4 · report-excel 2/2쪽 · 150dpi | 1280x800 |
+| [24](signal-4-report-pdf-page01-1280x800.png) | 예제 4 · report-pdf 1/2쪽 · 150dpi | 1280x800 |
+| [25](signal-4-report-pdf-page02-1280x800.png) | 예제 4 · report-pdf 2/2쪽 · 150dpi | 1280x800 |
+| [26](signal-5-report-excel-page01-1280x800.png) | 예제 5 · report-excel 1/2쪽 · 150dpi | 1280x800 |
+| [27](signal-5-report-excel-page02-1280x800.png) | 예제 5 · report-excel 2/2쪽 · 150dpi | 1280x800 |
+| [28](signal-5-report-pdf-page01-1280x800.png) | 예제 5 · report-pdf 1/2쪽 · 150dpi | 1280x800 |
+| [29](signal-5-report-pdf-page02-1280x800.png) | 예제 5 · report-pdf 2/2쪽 · 150dpi | 1280x800 |
+| [30](urban-6-report-excel-page01-1280x800.png) | 예제 6 · report-excel 1/2쪽 · 150dpi | 1280x800 |
+| [31](urban-6-report-excel-page02-1280x800.png) | 예제 6 · report-excel 2/2쪽 · 150dpi | 1280x800 |
+| [32](urban-6-report-pdf-page01-1280x800.png) | 예제 6 · report-pdf 1/2쪽 · 150dpi | 1280x800 |
+| [33](urban-6-report-pdf-page02-1280x800.png) | 예제 6 · report-pdf 2/2쪽 · 150dpi | 1280x800 |
+| [34](basic-1-report-excel-page01-1024x720.png) | 예제 1 · report-excel 1/3쪽 · 150dpi | 1024x720 |
+| [02](basic-1-report-excel-page02-1280x800.png) | 예제 1 · report-excel 2/3쪽 · 150dpi | 1024x720 |
+| [03](basic-1-report-excel-page03-1280x800.png) | 예제 1 · report-excel 3/3쪽 · 150dpi | 1024x720 |
+| [35](basic-1-report-pdf-page01-1024x720.png) | 예제 1 · report-pdf 1/4쪽 · 150dpi | 1024x720 |
+| [05](basic-1-report-pdf-page02-1280x800.png) | 예제 1 · report-pdf 2/4쪽 · 150dpi | 1024x720 |
+| [06](basic-1-report-pdf-page03-1280x800.png) | 예제 1 · report-pdf 3/4쪽 · 150dpi | 1024x720 |
+| [07](basic-1-report-pdf-page04-1280x800.png) | 예제 1 · report-pdf 4/4쪽 · 150dpi | 1024x720 |
+| [36](basic-2-report-excel-page01-1024x720.png) | 예제 2 · report-excel 1/3쪽 · 150dpi | 1024x720 |
+| [09](basic-2-report-excel-page02-1280x800.png) | 예제 2 · report-excel 2/3쪽 · 150dpi | 1024x720 |
+| [10](basic-2-report-excel-page03-1280x800.png) | 예제 2 · report-excel 3/3쪽 · 150dpi | 1024x720 |
+| [37](basic-2-report-pdf-page01-1024x720.png) | 예제 2 · report-pdf 1/4쪽 · 150dpi | 1024x720 |
+| [12](basic-2-report-pdf-page02-1280x800.png) | 예제 2 · report-pdf 2/4쪽 · 150dpi | 1024x720 |
+| [13](basic-2-report-pdf-page03-1280x800.png) | 예제 2 · report-pdf 3/4쪽 · 150dpi | 1024x720 |
+| [14](basic-2-report-pdf-page04-1280x800.png) | 예제 2 · report-pdf 4/4쪽 · 150dpi | 1024x720 |
+| [15](basic-3-report-excel-page01-1280x800.png) | 예제 3 · report-excel 1/3쪽 · 150dpi | 1024x720 |
+| [16](basic-3-report-excel-page02-1280x800.png) | 예제 3 · report-excel 2/3쪽 · 150dpi | 1024x720 |
+| [17](basic-3-report-excel-page03-1280x800.png) | 예제 3 · report-excel 3/3쪽 · 150dpi | 1024x720 |
+| [18](basic-3-report-pdf-page01-1280x800.png) | 예제 3 · report-pdf 1/4쪽 · 150dpi | 1024x720 |
+| [19](basic-3-report-pdf-page02-1280x800.png) | 예제 3 · report-pdf 2/4쪽 · 150dpi | 1024x720 |
+| [20](basic-3-report-pdf-page03-1280x800.png) | 예제 3 · report-pdf 3/4쪽 · 150dpi | 1024x720 |
+| [21](basic-3-report-pdf-page04-1280x800.png) | 예제 3 · report-pdf 4/4쪽 · 150dpi | 1024x720 |
+| [22](signal-4-report-excel-page01-1280x800.png) | 예제 4 · report-excel 1/2쪽 · 150dpi | 1024x720 |
+| [23](signal-4-report-excel-page02-1280x800.png) | 예제 4 · report-excel 2/2쪽 · 150dpi | 1024x720 |
+| [24](signal-4-report-pdf-page01-1280x800.png) | 예제 4 · report-pdf 1/2쪽 · 150dpi | 1024x720 |
+| [25](signal-4-report-pdf-page02-1280x800.png) | 예제 4 · report-pdf 2/2쪽 · 150dpi | 1024x720 |
+| [26](signal-5-report-excel-page01-1280x800.png) | 예제 5 · report-excel 1/2쪽 · 150dpi | 1024x720 |
+| [27](signal-5-report-excel-page02-1280x800.png) | 예제 5 · report-excel 2/2쪽 · 150dpi | 1024x720 |
+| [28](signal-5-report-pdf-page01-1280x800.png) | 예제 5 · report-pdf 1/2쪽 · 150dpi | 1024x720 |
+| [29](signal-5-report-pdf-page02-1280x800.png) | 예제 5 · report-pdf 2/2쪽 · 150dpi | 1024x720 |
+| [38](urban-6-report-excel-page01-1024x720.png) | 예제 6 · report-excel 1/2쪽 · 150dpi | 1024x720 |
+| [31](urban-6-report-excel-page02-1280x800.png) | 예제 6 · report-excel 2/2쪽 · 150dpi | 1024x720 |
+| [39](urban-6-report-pdf-page01-1024x720.png) | 예제 6 · report-pdf 1/2쪽 · 150dpi | 1024x720 |
+| [33](urban-6-report-pdf-page02-1280x800.png) | 예제 6 · report-pdf 2/2쪽 · 150dpi | 1024x720 |
