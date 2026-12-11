@@ -2361,6 +2361,13 @@ internal static class SignalPhaseCheck
                 figures.RectangleToScreen(figures.ClientRectangle).Right <= results.RectangleToScreen(results.ClientRectangle).Right &&
                 results.RectangleToScreen(results.ClientRectangle).Right <= workspace.RectangleToScreen(workspace.ClientRectangle).Right,
                 "좁은 창: 분석 실행 버튼과 신호교차로 핵심 결과가 화면 안에 표시");
+            signalTabs.SelectedTab = phase;
+            Pump();
+            run?.PerformClick();
+            Pump();
+            check(signalTabs.SelectedTab == results && figures is { Visible: true, IsDisposed: false } &&
+                ReferenceEquals(figures, Descendants(results).OfType<KeyFigures>().SingleOrDefault()),
+                "같은 입력으로 재분석하면 기존 결과표를 사용해 결과 탭을 다시 엽니다");
 
             var handbookMenu = (ToolStripDropDownItem)workspace.SnapshotCommand("편람 예제")!;
             check(handbookMenu.DropDownItems.Count == 4, "신호교차로 편람 예제 메뉴 4종");
