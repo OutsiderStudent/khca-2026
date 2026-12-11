@@ -46,6 +46,21 @@ internal static partial class SignalWorkflowCheck
                 move is not null && row[3 + index * 2].Value is double value &&
                 value == Math.Round(measure(move), 1, MidpointRounding.AwayFromZero)).All(match => match)),
                 $"좌·직 비보호 합성 분석지 · 직·우 공용차로 직진 {caption} 표시");
+        var leftLaneThrough = result.Approaches.Select(approach => approach.LaneAllocation![0].Through).ToArray();
+        require(leftLaneThrough.All(demand => demand > 0) && throughRows.Any(row =>
+                leftLaneThrough.Select((demand, index) => row[2 + index * 2].Value is double value &&
+                    value == Math.Round(demand, 1, MidpointRounding.AwayFromZero)).All(match => match)),
+            "좌·직 비보호 합성 분석지 · 좌·직 차로의 실제 직진 배분량 표시");
+        var throughGroups = result.Approaches.Select(approach => approach.Groups.Single(group => group.Turns == SignalTurn.Through)).ToArray();
+        require(throughRows.Any(row => throughGroups.Select((group, index) =>
+                row[2 + index * 2].Value is double leftCapacity && row[3 + index * 2].Value is double rightCapacity &&
+                Math.Abs(leftCapacity + rightCapacity - group.Capacity) < .11).All(match => match)),
+            "좌·직 비보호 합성 분석지 · 두 차로의 직진 용량 합계가 차로군과 일치");
+        require(throughRows.Any(row => throughGroups.Select((group, index) =>
+                row[2 + index * 2].Value is double leftDelay && row[3 + index * 2].Value is double rightDelay &&
+                Math.Abs((leftDelay * leftLaneThrough[index] + rightDelay * throughByApproach[index]!.Demand) /
+                    group.Demand - group.UniformDelay) < .051).All(match => match)),
+            "좌·직 비보호 합성 분석지 · 차로별 직진 균일지체의 가중평균이 차로군과 일치");
         var delayGroups = rows.Single(row => row[0].Text == "평균증분지체");
         require(delayGroups.Skip(1).All(cell => cell.IsNumber) && delayGroups.Skip(1).Sum(cell => cell.ColumnSpan) == 8,
             "좌·직 비보호 합성 분석지 · 차로군별 증분지체와 차로 열을 빠짐없이 표시");

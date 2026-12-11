@@ -563,6 +563,7 @@ internal static class SignalAnalysisSheet
         internal Measures? LaneMovement(Lane lane, Movement movement)
         {
             if (!Assigned(lane, movement)) return null;
+            if (movement.Code == "THOG" && PermissiveSharedLeftThroughLane(lane) is { } leftThrough) return leftThrough;
             if (movement.Code == "THOG" && SharedThroughLane(lane) is { } shared) return shared;
             if (movement.Code == "THOG" && ExclusiveThroughLane(lane) is { } through) return through;
             if (movement.Code == "LTOG" && ExclusiveProtectedLeftLane(lane) is { } left) return left;
@@ -631,6 +632,7 @@ internal static class SignalAnalysisSheet
 
         internal Measures? LaneDirection(Lane lane, SignalTurn turn)
         {
+            if (turn == SignalTurn.Through && PermissiveSharedLeftThroughLane(lane) is { } leftThrough) return leftThrough;
             if (turn == SignalTurn.Through && SharedThroughLane(lane) is { } shared) return shared;
             if (turn == SignalTurn.Through && ExclusiveThroughLane(lane) is { } through) return through;
             if (turn == SignalTurn.Left && ExclusiveProtectedLeftLane(lane) is { } left) return left;
@@ -639,6 +641,27 @@ internal static class SignalAnalysisSheet
                 return GroupDirection(supply, turn);
             if (lane.Supply is not { Lanes.Length: 1 } group) return null;
             return GroupDirection(group, turn);
+        }
+
+        private Measures? PermissiveSharedLeftThroughLane(Lane lane)
+        {
+            if (!Input.PermissiveLeft || Input.CombinedLeft || Input.Lanes.Count != 2 ||
+                lane.Number != 1 || lane.Turns != (SignalTurn.Left | SignalTurn.Through) ||
+                lane.Allocation is not { } allocation || Result.ReportDelayGroups is null ||
+                Result.ReportSharedThrough is not { } rightThrough ||
+                Unique(Result.Groups.Where(group => group.Turns == SignalTurn.Through &&
+                    group.Lanes is [1, 2])) is not { } through) return null;
+
+            // In this two-lane layout the only other straight supply is the recorded
+            // share of the straight/right lane. Recover the first lane's share from the group.
+            var capacity = through.Capacity - rightThrough.Capacity;
+            if (capacity <= 0 || Math.Abs(through.Demand - rightThrough.Demand - allocation.Through) > 1e-8)
+                return null;
+            var demand = allocation.Through;
+            var uniform = demand > 0
+                ? (through.UniformDelay * through.Demand - rightThrough.UniformDelay * rightThrough.Demand) / demand
+                : (double?)null;
+            return new(through.Green, cycle, demand > 0 ? demand : null, capacity, capacity, uniform);
         }
 
         private Measures? SharedThroughLane(Lane lane)
