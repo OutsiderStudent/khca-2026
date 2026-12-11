@@ -44,7 +44,7 @@ internal static class BicycleUrbanSheet
         form.Heading("각 신호교차로 제어지체(균일지체) 산정");
         var delays = signals.Select((signal, index) =>
             (IReadOnlyList<SheetCell>)[Span(Intersection(index)), new SheetCell(signal.Capacity, Format: "0").AsResult(ResultMeasure.Supply),
-                Number(signal.Demand / signal.Capacity, "0.000"),
+                signal.Capacity > 0 ? Number(signal.Demand / signal.Capacity, "0.000") : "—",
                 new SheetCell(signal.Delay, ColumnSpan: 2, Format: "0.0").AsResult(ResultMeasure.LowerExclusive)]);
         form.Table([Span("신호교차로"), "용량 (대/h)", "Q/cbike", Span("제어지체 d (초)")],
             [.. delays, [Span("합계"), "", "", Number(delay, "0.0", 2)]]);
