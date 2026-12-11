@@ -88,10 +88,11 @@ internal static class WeavingFieldSheet
             Line($"Vp,pNW = Vp,p MT + Vp,p RT = {FlowCount(input.MainThrough)} + {FlowCount(input.RampThrough)} = {Volume(nonweaving)}");
             Line($"Vp,p   = Vp,pW + Vp,pNW = {Value(result.WeavingVolume, "0")} + {Value(nonweaving, "0")} = {Volume(result.PeakVolume)}");
         }
+        var displayedWeavingRatio = Measure(result.Ratio, 2, ResultMeasure.LowerInclusive);
         if (!ramp)
         {
             Line("③ 엇갈림 교통량비", FieldSheetStyle.Subheading);
-            Line($"VR = Vp,pW / Vp,p = {Value(result.WeavingVolume, "0")} / {Value(result.PeakVolume, "0")} = {Value(result.Ratio, "0.00")}");
+            Line($"VR = Vp,pW ÷ Vp,p ≈ {Value(result.WeavingVolume, "0")} ÷ {Value(result.PeakVolume, "0")} → {displayedWeavingRatio}");
             Line("④ 차로당 교통량", FieldSheetStyle.Subheading);
             Line($"Vp,p/N = {Value(result.PeakVolume, "0")} / {input.Lanes} = {Value(result.PerLane, "0")} 승용차/시/차로");
         }
@@ -107,7 +108,7 @@ internal static class WeavingFieldSheet
         else
         {
             Line($"Vp,pW = {Value(result.WeavingVolume, "0")} (한계 {Value(WeavingAnalysis.WeavingVolumeLimit, "0")} 승용차/시) · {Status(limits?.VolumeOk)}");
-            Line($"VR = {Measure(result.Ratio, 2, ResultMeasure.LowerInclusive)} (한계 {Value(result.RatioLimit, "0.00")}) · {Status(limits?.RatioOk)}");
+            Line($"VR = {displayedWeavingRatio} (한계 {Value(result.RatioLimit, "0.00")}) · {Status(limits?.RatioOk)}");
             Line($"Vp,p/N = {Value(result.PerLane, "0")} (한계 {Value(WeavingAnalysis.PerLaneVolumeLimit, "0")} 승용차/시/차로) · {Status(limits?.PerLaneOk)}");
             if (design.HasValue) Line($"용량 c = {Supply(trial.Capacity)} (표 4-1~4)");
         }
@@ -115,7 +116,7 @@ internal static class WeavingFieldSheet
         Heading("5. 서비스수준 분석");
         if (ramp)
         {
-            Line("① 관측속도를 적용한 밀도 · 식 4-8", FieldSheetStyle.Subheading);
+            Line($"① 관측속도를 적용한 밀도 · D = Vp,p ÷ (S × N), N = {input.Lanes} · 식 4-8", FieldSheetStyle.Subheading);
             Line($"D = {Value(result.PeakVolume, "0")} ÷ {Value(trial.Speed)} ÷ {input.Lanes} = {Density(trial)}");
             Line($"{DemandCapacityRatio} = {Ratio(trial)}");
             Line($"② 표 4-6의 밀도 기준 → 서비스수준 {trial.Los}", FieldSheetStyle.Subheading);
