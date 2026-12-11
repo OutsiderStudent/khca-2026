@@ -1336,9 +1336,11 @@ internal static partial class UiSnapshot
                             if (delay == 0) await Task.Yield();
                             else await Task.Delay(delay);
                             var steps = DesktopTheme.Descendants(calculation).OfType<PresentationGrid>().Single();
-                            if (!workspace.Bounds.Contains(calculation.Bounds) || ((reduced || stage == "end") &&
-                                (steps.CurrentRow?.Index != stepIndex || !steps.Rows[stepIndex].Displayed)))
-                                throw new InvalidOperationException("선택한 단계와 계산 과정 창이 기대한 위치에 없습니다.");
+                            if (!workspace.Bounds.Contains(calculation.Bounds))
+                                throw new InvalidOperationException($"계산 과정 창 {calculation.Bounds}이 작업 창 {workspace.Bounds}을 벗어났습니다.");
+                            if ((reduced || stage == "end") && (steps.CurrentRow?.Index != stepIndex || !steps.Rows[stepIndex].Displayed))
+                                throw new InvalidOperationException($"계산 과정에서 단계 {stepIndex + 1} 표시 실패 · 선택 행 {steps.CurrentRow?.Index + 1}, " +
+                                    $"첫 표시 행 {steps.FirstDisplayedScrollingRowIndex + 1}, 경과 {timer.ElapsedMilliseconds}ms.");
                             if (!reduced && stage == "start" && steps.FirstDisplayedScrollingRowIndex != 0)
                                 throw new InvalidOperationException("계산 과정의 일반 모션은 표 위쪽에서 시작해야 합니다.");
                             log.AppendLine($"계산 과정 · {mode}/{stage} · 첫 표시 행 {steps.FirstDisplayedScrollingRowIndex + 1}, 선택 행 {steps.CurrentRow?.Index + 1}");

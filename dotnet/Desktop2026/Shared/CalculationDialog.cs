@@ -15,7 +15,7 @@ internal sealed partial class CalculationDialog : ThemedDialog
     };
     private readonly Explanation explanation;
     private MotionClock? rowScroll;
-    private bool scrollToStep, settingScrollPosition;
+    private bool scrollToStep;
     private int targetFirstRow;
 
     internal CalculationDialog(Explanation explanation) : base(explanation.Title.EndsWith(" · 이전 결과", StringComparison.Ordinal) ? "계산 과정 · 이전 결과" : "계산 과정")
@@ -51,7 +51,10 @@ internal sealed partial class CalculationDialog : ThemedDialog
         };
         grid.MouseDown += (_, _) => scrollToStep = false;
         grid.MouseWheel += (_, _) => scrollToStep = false;
-        grid.Scroll += (_, _) => { if (!settingScrollPosition) scrollToStep = false; };
+        // Showing or painting the dialog can also raise Grid.Scroll as WinForms lays out rows.
+        // Only direct input should interrupt the move to the requested calculation step.
+        foreach (var scrollbar in grid.Controls.OfType<ScrollBar>())
+            scrollbar.MouseDown += (_, _) => scrollToStep = false;
         Disposed += (_, _) => rowScroll?.Dispose();
         Body.Controls.Add(grid);
         if (explanation.Note is { Length: > 0 } note)
@@ -102,11 +105,7 @@ internal sealed partial class CalculationDialog : ThemedDialog
         var position = rowScroll.At(MotionClock.Normal, 0, MotionClock.Out);
         var row = (int)Math.Round(targetFirstRow * position);
         if (grid.FirstDisplayedScrollingRowIndex != row)
-        {
-            settingScrollPosition = true;
-            try { grid.FirstDisplayedScrollingRowIndex = row; }
-            finally { settingScrollPosition = false; }
-        }
+            grid.FirstDisplayedScrollingRowIndex = row;
         scrollToStep = position < 1;
         if (!scrollToStep) SelectStep();
     }
