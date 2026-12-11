@@ -665,6 +665,50 @@ internal static partial class UiSnapshot
             }
             workspace.ShowAnalysis(active);
 
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(CorridorWindow)).Open();
+            var corridor = workspace.ActiveAnalysis as CorridorWindow ??
+                throw new InvalidOperationException("고속도로 종합분석 화면이 열리지 않았습니다.");
+            var corridorInput = new CorridorInput
+            {
+                Name = "합성 18개 기본구간",
+                Segments = Enumerable.Range(1, 18).Select(index =>
+                    new CorridorSegment { Name = $"소구간 {index}", LengthM = 500, Main = 3100 }).ToArray(),
+            };
+            var corridorFixture = Path.Combine(movementDirectory.FullName, "합성 18개 기본구간.khca26");
+            CorridorFiles.Write(corridorFixture, corridorInput);
+            var corridorSketch = Member<CorridorSketch>(corridor, "sketch");
+            var corridorGrid = Member<PresentationGrid>(corridor, "outputTable");
+            var corridorRun = workspace.SnapshotCommand("분석 실행") ??
+                throw new InvalidOperationException("고속도로 종합분석 실행 명령이 없습니다.");
+            var selectSegment = typeof(CorridorSketch).GetMethod("OnMouseUp", planFlags)!;
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 72), ("end", 340) })
+                {
+                    corridor.Open(corridorFixture);
+                    var ribbonTimer = Stopwatch.StartNew();
+                    corridorRun.PerformClick();
+                    if (!corridorSketch.Visible || corridorGrid.Rows.Count != corridorInput.Segments.Length)
+                        throw new InvalidOperationException("고속도로 종합분석의 도면과 18개 소구간 결과가 보여야 합니다.");
+                    if (delay > 0) await Task.Delay(delay);
+                    SaveFrame($"corridor-ribbon-{mode}-{stage}", ribbonTimer);
+                }
+                var timer = Stopwatch.StartNew();
+                selectSegment.Invoke(corridorSketch,
+                    [new MouseEventArgs(MouseButtons.Left, 1, corridorSketch.Width - 20, 49, 0)]);
+                var lastRow = corridorInput.Segments.Length - 1;
+                if (corridorGrid.CurrentRow?.Index != lastRow || reduced && !corridorGrid.Rows[lastRow].Displayed)
+                    throw new InvalidOperationException("도면의 마지막 소구간에서 같은 결과 행으로 이동해야 합니다.");
+                SaveFrame($"corridor-linked-row-{mode}-start", timer);
+                await Task.Delay(230);
+                if (!corridorGrid.Rows[lastRow].Displayed)
+                    throw new InvalidOperationException("연결된 마지막 결과 행이 표에 보이지 않습니다.");
+                SaveFrame($"corridor-linked-row-{mode}-end", timer);
+            }
+            workspace.ShowAnalysis(active);
+
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
             foreach (var reduced in new[] { false, true })
