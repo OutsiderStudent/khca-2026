@@ -568,22 +568,25 @@ internal static partial class UiSnapshot
                 log.AppendLine(FormattableString.Invariant($"연속 20회 탭 전환 ms · {mode} · 작업 창 합계 {documentTimes.Sum():0.0}, 최대 {documentTimes.Max():0.0} · 내부 탭 합계 {innerTimes.Sum():0.0}, 최대 {innerTimes.Max():0.0}"));
             }
 
+            var selectionTree = Member<TreeView>(workspace, "navigation");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
                 workspace.ShowAnalysis(active);
                 await Task.Delay(250);
+                var previousRow = workspace.SnapshotNavigationSelectionBounds;
                 var timer = Stopwatch.StartNew();
                 workspace.ShowAnalysis(signal);
                 var start = workspace.SnapshotNavigationSelectionBounds;
-                SaveFrame($"navigation-selection-{mode}-start", timer);
+                SaveFrame($"navigation-selection-{mode}-start", timer, repaint: selectionTree);
                 await Task.Delay(48);
-                SaveFrame($"navigation-selection-{mode}-middle", timer);
+                SaveFrame($"navigation-selection-{mode}-middle", timer, repaint: selectionTree);
                 await Task.Delay(210);
                 var end = workspace.SnapshotNavigationSelectionBounds;
-                SaveFrame($"navigation-selection-{mode}-end", timer);
-                if (start.IsEmpty || end.IsEmpty || (reduced ? start != end : start == end))
+                SaveFrame($"navigation-selection-{mode}-end", timer, repaint: selectionTree);
+                if (start.IsEmpty || end.IsEmpty || previousRow.IsEmpty || previousRow == end ||
+                    (reduced ? start != end : start == end))
                     throw new InvalidOperationException($"도구 선택 배경의 {mode} 시작·종료 위치가 기대와 다릅니다. {start} → {end}");
             }
             workspace.ShowAnalysis(active);
