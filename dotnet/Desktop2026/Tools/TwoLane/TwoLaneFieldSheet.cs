@@ -117,7 +117,7 @@ internal static class TwoLaneFieldSheet
         {
             AddFields(Styled($"설계 {target.Los} 필요 차로수(편도)", FieldSheetStyle.Label),
                 Styled($"{Value(target.Lanes)} → {result.Lanes} 차로", FieldSheetStyle.Value),
-                Styled("4차로 검토", FieldSheetStyle.Label, 2),
+                Styled("4차로 (방향별 2차로) 검토", FieldSheetStyle.Label, 2),
                 Styled(result.NeedsFourLaneReview ? "필요" : "불필요", FieldSheetStyle.Value, 2));
             if (result.ExpansionYears.HasValue)
             {
