@@ -2,13 +2,17 @@ namespace Khcm.Desktop;
 
 internal static class AnalysisResultTable
 {
+    internal static bool DeferSizingForMeasurement { get; set; }
+
     internal static DataGridView Grid(string[] headers, string[][] rows, bool hoverOnly = false)
     {
         var grid = new PresentationGrid
         {
             HoverOnly = hoverOnly, Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
-            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
-            ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize, ReadOnly = true,
+            RowHeadersVisible = false, AutoSizeColumnsMode = DeferSizingForMeasurement
+                ? DataGridViewAutoSizeColumnsMode.None : DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
+            ColumnHeadersHeightSizeMode = DeferSizingForMeasurement
+                ? DataGridViewColumnHeadersHeightSizeMode.DisableResizing : DataGridViewColumnHeadersHeightSizeMode.AutoSize, ReadOnly = true,
             ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True }, BackgroundColor = SystemColors.Window,
         };
         foreach (var text in headers)
@@ -35,6 +39,11 @@ internal static class AnalysisResultTable
             };
         }
         foreach (var row in rows) grid.Rows.Add(row);
+        if (DeferSizingForMeasurement)
+        {
+            grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+        }
         return grid;
     }
 

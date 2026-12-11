@@ -13,6 +13,57 @@ internal static partial class SignalWorkflowCheck
     private const int FrameRate = 30;
     private const int FrameCount = 90;
 
+    private static async Task MeasureResultGridSizing(AnalysisWindows windows, WorkspaceWindow workspace, string output,
+        Action<bool, string> require)
+    {
+        var path = Path.Combine(output, "합성 4지 표 계측.khca26");
+        SignalFiles.Write(path, SignalExamples.ManualIntersection());
+        var lines = new List<string> { "pair,immediate_ms,deferred_ms" };
+        var (_, baseline) = await Measure(defer: false);
+        var (_, candidate) = await Measure(defer: true);
+        require(baseline.SequenceEqual(candidate), "표 높이와 머리글·값·열 폭이 같습니다");
+        for (var pair = 1; pair <= 12; pair++)
+        {
+            var deferredFirst = pair % 2 == 0;
+            var (first, firstState) = await Measure(deferredFirst);
+            var (second, secondState) = await Measure(!deferredFirst);
+            require(firstState.SequenceEqual(secondState) && baseline.SequenceEqual(firstState), "한 쌍의 결과 값과 표 배치가 같습니다");
+            var (immediate, deferred) = deferredFirst ? (second, first) : (first, second);
+            lines.Add(FormattableString.Invariant($"{pair},{immediate:0.000},{deferred:0.000}"));
+        }
+        File.WriteAllLines(Path.Combine(output, "signal-grid-sizing-measurement.csv"), lines);
+
+        async Task<(double Time, string[] State)> Measure(bool defer)
+        {
+            windows.ShowSignal(path);
+            var analysis = (SignalWindow)workspace.ActiveAnalysis!;
+            await Task.Yield();
+            workspace.Update();
+            AnalysisResultTable.DeferSizingForMeasurement = defer;
+            try
+            {
+                var timer = Stopwatch.StartNew();
+                analysis.RunImmediately();
+                workspace.Update();
+                var elapsed = timer.Elapsed.TotalMilliseconds;
+                var result = Field<TabPage>(analysis, "resultPage");
+                require(AnalysisPresentation.Get(analysis) is { Basis: not null } &&
+                    Field<TabControl>(analysis, "tabs").SelectedTab == result, "동일 입력의 첫 분석 결과를 표시합니다");
+                var state = DesktopTheme.Descendants(result).OfType<PresentationGrid>().Select(grid =>
+                    $"{grid.ColumnHeadersHeight}|{grid.Height}|" +
+                    string.Join(';', grid.Columns.Cast<DataGridViewColumn>().Select(column => $"{column.Width}:{column.HeaderText}")) + "|" +
+                    string.Join(';', grid.Rows.Cast<DataGridViewRow>().Select(row =>
+                        $"{row.Height}:" + string.Join('␟', row.Cells.Cast<DataGridViewCell>().Select(cell => cell.Value))))).ToArray();
+                return (elapsed, state);
+            }
+            finally
+            {
+                AnalysisResultTable.DeferSizingForMeasurement = false;
+                analysis.Close();
+            }
+        }
+    }
+
     internal static void Run(string output)
     {
         Directory.CreateDirectory(output);
@@ -34,6 +85,7 @@ internal static partial class SignalWorkflowCheck
                 await CaptureInvalidPhaseTimes(windows, workspace, output);
                 await CheckPedestrians(windows, workspace, output);
                 await CheckSidebar(windows, workspace, output);
+                await MeasureResultGridSizing(windows, workspace, output, Require);
                 await CheckMissingMovements(windows, workspace, output, Require);
                 await CheckPedestrianEstimate(windows, workspace, output, Require);
                 File.WriteAllText(Path.Combine(output, "complete.txt"), "통과");
