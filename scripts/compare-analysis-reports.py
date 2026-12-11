@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 import csv
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
+from hashlib import sha256
 import json
 from itertools import zip_longest
 from pathlib import Path
@@ -91,8 +92,10 @@ def xlsx_differences(reference, candidate, include_values=False):
                     a, b = before.cell(row, column), after.cell(row, column)
                     for item in different(index, a.coordinate, cell_settings(a), cell_settings(b), include_values):
                         if item["property"] == "value":
-                            if generated_timestamp(before, a) and generated_timestamp(after, b):
-                                item["generated_timestamp"] = True
+                            if generated_timestamp(after, b):
+                                item["candidate_generation_time"] = True
+                                if generated_timestamp(before, a):
+                                    item["generated_timestamp"] = True
                             if a.coordinate == "A2" and reference_branding(a.value, b.value, after):
                                 item["reference_branding"] = True
                         if row in unused_routes and column in (2, 3, 4) and item["property"] in ("value", "cell_type"):
@@ -287,8 +290,15 @@ def ink_bounds(image):
     return ImageChops.difference(image, Image.new("RGB", image.size, "white")).getbbox()
 
 
+def property_fingerprint(row, ignore_generated_time=False):
+    if ignore_generated_time and not row.get("candidate_generation_time"):
+        return None
+    value = "__generated_analysis_time__" if ignore_generated_time else row.get("candidate")
+    pair = json.dumps([row.get("reference"), value], ensure_ascii=False, sort_keys=True, default=str)
+    return sha256(pair.encode("utf-8")).hexdigest()
+
+
 def classify(row, rules, case=None):
-    reason = rules.get((case, *(row.get(key) for key in _RULE_CELL_KEYS)))
     if row.get("value_comparison") == "equivalent_blank":
         return "equivalent", "An empty string and a missing value display the same blank cell."
     if row.get("same_display"):
@@ -299,7 +309,12 @@ def classify(row, rules, case=None):
         return "intentional", "The candidate keeps the example name and omits the reference product and generation stamp."
     if row.get("unused_diamond_route"):
         return "intentional", "The unused origin-destination movement uses the KHCA not-applicable dash."
-    return ("intentional", reason) if reason else ("review", None)
+    rule = rules.get((case, *(row.get(key) for key in _RULE_CELL_KEYS)))
+    if isinstance(rule, str):
+        return "intentional", rule
+    if rule and rule["fingerprint"] == property_fingerprint(row, rule.get("ignore_generated_time", False)):
+        return "intentional", rule["reason"]
+    return "review", None
 
 
 def audit_workbook_set(reference, candidate, audit_log, rules, review_index=None):
@@ -325,7 +340,7 @@ def audit_workbook_set(reference, candidate, audit_log, rules, review_index=None
         values = Counter()
         classifications = Counter()
         if baseline.is_file() and workbook.is_file():
-            for item in xlsx_differences(baseline, workbook):
+            for item in xlsx_differences(baseline, workbook, include_values=True):
                 properties[item["property"]] += 1
                 classification, _ = classify(item, rules, case)
                 classifications[classification] += 1
@@ -383,7 +398,7 @@ def main():
         print(f"checked={result['checked']} unsupported_format={result['unsupported_number_format']} missing={len(result['missing'])}")
         return int(bool(result["missing"]))
     keys = ("case", *_RULE_CELL_KEYS)
-    rules = {tuple(item.get(key) for key in keys): item["reason"]
+    rules = {tuple(item.get(key) for key in keys): item if "fingerprint" in item else item["reason"]
              for item in json.loads(args.intentional.read_text())} if args.intentional else {}
     if args.audit_log:
         if args.include_cell_values or any(rule[0] is None for rule in rules):
@@ -406,7 +421,7 @@ def main():
 
         parser.error("both files must have the same format")
     if args.reference.suffix.lower() == ".xlsx":
-        rows = xlsx_differences(args.reference, args.candidate, args.include_cell_values)
+        rows = xlsx_differences(args.reference, args.candidate, include_values=True)
     elif args.reference.suffix.lower() == ".pdf":
         rows = pdf_differences(args.reference, args.candidate, args.output.with_suffix(".pages"), args.dpi)
     else:
@@ -416,6 +431,9 @@ def main():
         row["classification"], reason = classify(row, rules)
         if reason:
             row["reason"] = reason
+        if row["property"] == "value" and not args.include_cell_values:
+            row.pop("reference", None)
+            row.pop("candidate", None)
         differences.append(row)
     with args.output.open("x", encoding="utf-8") as output:
         json.dump(differences, output, ensure_ascii=False, indent=2)
