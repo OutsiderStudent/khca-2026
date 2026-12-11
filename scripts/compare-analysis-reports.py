@@ -291,6 +291,8 @@ def ink_bounds(image):
 
 
 def property_fingerprint(row, ignore_generated_time=False):
+    if "reference" not in row or "candidate" not in row:
+        return None
     if ignore_generated_time and not row.get("candidate_generation_time"):
         return None
     value = "__generated_analysis_time__" if ignore_generated_time else row.get("candidate")
