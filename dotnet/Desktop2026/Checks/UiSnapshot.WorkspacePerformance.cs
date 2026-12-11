@@ -121,11 +121,42 @@ internal static partial class UiSnapshot
         }
         var after = Memory();
         var windowsAfter = WindowClasses();
+        var roundaboutOpen = new List<double>();
+        var roundaboutFirstResult = new List<double>();
+        var roundaboutFirstAnalysis = new List<double>();
+        var roundaboutResultControlsOnOpen = new List<int>();
+        var roundaboutFile = Path.Combine(folder, "합성 회전교차로 성능.khcm26");
+        RoundaboutFiles.Write(roundaboutFile, RoundaboutExamples.Load(2));
+        for (var i = 0; i < 10; i++)
+        {
+            roundaboutOpen.Add(Measure(() => windows.ShowRoundabout(roundaboutFile)));
+            var active = workspace.ActiveAnalysis as RoundaboutWindow ??
+                throw new InvalidOperationException("회전교차로 성능 검사 탭을 열 수 없습니다.");
+            var roundaboutTabs = DesktopTheme.Descendants(active).OfType<TabControl>()
+                .Single(tab => tab.TabPages.Count == 2 && tab.TabPages[1].Text == "분석 결과");
+            roundaboutResultControlsOnOpen.Add(roundaboutTabs.TabPages[1].Controls.Count);
+            if (i % 2 == 0)
+                roundaboutFirstResult.Add(Measure(() => roundaboutTabs.SelectedIndex = 1));
+            else
+            {
+                var calculate = workspace.SnapshotCommand("분석 실행") ??
+                    throw new InvalidOperationException("회전교차로 분석 실행 명령이 없습니다.");
+                roundaboutFirstAnalysis.Add(Measure(calculate.PerformClick));
+            }
+            if (roundaboutTabs.SelectedIndex != 1 || roundaboutTabs.TabPages[1].Controls.Count != 1)
+                throw new InvalidOperationException("회전교차로 결과 탭을 준비하지 못했습니다.");
+            active.Close();
+            if (!active.IsDisposed) throw new InvalidOperationException("회전교차로 성능 검사 탭 닫기 실패");
+            await Task.Yield();
+        }
+        Mark("회전교차로 열기 10회, 첫 결과 탭과 첫 분석 각각 5회 완료");
         File.WriteAllText(Path.Combine(folder, "workspace-performance.json"), JsonSerializer.Serialize(new
         {
             mainTabMs = mainTab, innerTabMs = innerTab, openMs = open, analysisMs = analysis,
             xlsxMs = export, xlsxBuildMs = exportBuild, xlsxWriteMs = exportWrite,
             xlsxBytes = new FileInfo(xlsxPath).Length, before, after, windowsBefore, windowsAfter, leakedComboLists, iterations = 50,
+            roundaboutOpenMs = roundaboutOpen, roundaboutFirstResultMs = roundaboutFirstResult,
+            roundaboutFirstAnalysisMs = roundaboutFirstAnalysis, roundaboutResultControlsOnOpen,
         }, new JsonSerializerOptions { WriteIndented = true }));
     }
 
