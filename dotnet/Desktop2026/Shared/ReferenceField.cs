@@ -187,6 +187,7 @@ internal sealed class ReferenceField : TableLayoutPanel
                 DesktopTheme.Round(e.Graphics, ClientRectangle, DesktopTheme.Px(this, DesktopTheme.Radius + 3), halo, halo);
             }
             var border = DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, ring);
+            if (FacilityInputError.HasInlineError(editor)) border = Color.Firebrick;
             // A disabled field is filled grey as a whole, matching its box.
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius),
                 editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill, editor.Enabled ? border : DesktopTheme.DisabledBorder);

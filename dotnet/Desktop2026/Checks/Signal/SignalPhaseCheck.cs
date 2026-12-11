@@ -1098,15 +1098,19 @@ internal static class SignalPhaseCheck
                     var dividerY = pedestrian.Top - DesktopTheme.Px(card, 4);
                     check(direction.Left == frame.Left && pedestrian.Right == frame.Right &&
                         direction.Right < pedestrian.Left && direction.Top == pedestrian.Top &&
-                        card.ClientSize.Height - Math.Max(direction.Bottom, pedestrian.Bottom) >= DesktopTheme.Px(card, 8) &&
-                        Enumerable.Range(dividerY - 1, 3).Any(y =>
-                            cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
-                        Equals(direction.SelectedItem, "SB 횡단보도(북측)") &&
-                        direction is ICompactComboLabel { CompactText: "SB" } && pedestrian.Text == "0 · 31 자동" &&
-                        card.Width <= DesktopTheme.Px(card, 152) &&
-                        TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width <=
-                            pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2,
-                        $"{width}px 창에서 좁은 카드 안에 방향·보행시간을 한 줄로 표시하고 가로선으로 구분");
+                        card.ClientSize.Height - Math.Max(direction.Bottom, pedestrian.Bottom) >= DesktopTheme.Px(card, 8),
+                        $"{width}px 창 현시 카드의 보행 칸 정렬과 아래 여백 · 카드 {card.ClientSize}, 방향 {direction.Bounds}, 시간 {pedestrian.Bounds}");
+                    check(Enumerable.Range(dividerY - 1, 3).Any(y =>
+                            cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()),
+                        $"{width}px 창 현시 카드에 보행 칸 구분선 표시");
+                    var compactDirection = (direction as ICompactComboLabel)?.CompactText;
+                    check(Equals(direction.SelectedItem, "SB 횡단보도(북측)") && compactDirection == "SB" &&
+                        pedestrian.Text == "0 · 31 자동",
+                        $"{width}px 창 보행녹색 방향 선택과 시간 · {direction.SelectedItem} / {compactDirection} / {pedestrian.Text}");
+                    var requiredWidth = TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width;
+                    var availableWidth = pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2;
+                    check(card.Width <= DesktopTheme.Px(card, 152) && requiredWidth <= availableWidth,
+                        $"{width}px 창에 좁은 현시 카드와 보행시간 표시 · 카드 {card.Width}px, 시간 필요 {requiredWidth}px, 여유 {availableWidth}px");
                     using var planImage = new Bitmap(sketch.Width, sketch.Height);
                     sketch.DrawToBitmap(planImage, sketch.ClientRectangle);
                     var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;

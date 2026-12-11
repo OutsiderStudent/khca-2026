@@ -240,7 +240,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         pedestrianDirectionWidth = Math.Max(LogicalToDeviceUnits(MinimumPedestrianDirectionWidth),
             greens.SelectMany(group => group).Select(green => TextRenderer.MeasureText(DirectionCombo.DirectionCode(green.Direction),
                 Font, Size.Empty, TextFormatFlags.NoPadding).Width)
-                .DefaultIfEmpty(0).Max() + LogicalToDeviceUnits(28));
+                .DefaultIfEmpty(0).Max() + LogicalToDeviceUnits(24));
         SuspendLayout();
         var cards = Controls.OfType<Card>().ToList();
         while (cards.Count > wanted)
@@ -695,7 +695,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
     private sealed class DirectionCombo : ComboBox, ICompactComboLabel
     {
-        public string CompactText => DirectionCode(Text);
+        public string CompactText => DirectionCode(SelectedItem as string ?? Text);
 
         internal static string DirectionCode(string label)
         {
