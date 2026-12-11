@@ -26,6 +26,7 @@ internal static class SignalMovementCardCheck
                 {
                     (4, "Cardinal/four-separate.khcs"),
                     (3, "Cardinal/three-separate.khcs"),
+                    (5, "FiveLeg/five-ordinary-od.khcs"),
                     (6, "FiveLeg/six.khcs"),
                 })
                 {
@@ -41,6 +42,11 @@ internal static class SignalMovementCardCheck
                         await Task.Delay(150);
                         if (document.Parent is { } host) document.Bounds = host.ClientRectangle;
                         document.PerformLayout();
+                        tabs.Focus();
+                        foreach (var scroller in DesktopTheme.Descendants(page).OfType<ScrollableControl>().Where(view => view.AutoScroll))
+                            scroller.AutoScrollPosition = Point.Empty;
+                        await Task.Delay(100);
+                        Photo($"{legs}-leg-phase-cards-{size.Width}x{size.Height}", size);
                         var card = DesktopTheme.Descendants(page).OfType<RoundedGroupBox>().FirstOrDefault(box =>
                             box.Visible && (box.AccessibleName == "이동 설정" || box.Text == "선택 현시 이동류"));
                         var matrix = DesktopTheme.Descendants(card ?? (Control)page).OfType<TableLayoutPanel>()
@@ -64,13 +70,7 @@ internal static class SignalMovementCardCheck
                                 $"높이 {view.ClientSize.Height}/{view.DisplayRectangle.Height} · 이동 {requested}/{-view.AutoScrollPosition.Y}");
                         }
                         await Task.Delay(100);
-                        Require(workspace.Size == size && workspace.DeviceDpi == 96, "Windows 크기와 DPI");
-                        var bounds = workspace.Bounds;
-                        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds);
-                        using var bitmap = new Bitmap(bounds.Width, bounds.Height);
-                        using (var graphics = Graphics.FromImage(bitmap))
-                            graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
-                        bitmap.Save(Path.Combine(output, $"{legs}-leg-{size.Width}x{size.Height}.png"));
+                        Photo($"{legs}-leg-{size.Width}x{size.Height}", size);
                         if (!captureOnly) VerifyCard(card!, matrix, legs, Require);
                         log.WriteLine($"{legs}지 {size.Width}×{size.Height} 통과");
                     }
@@ -85,6 +85,19 @@ internal static class SignalMovementCardCheck
         {
             if (!ok) throw new InvalidOperationException(test);
             log.WriteLine("통과 · " + test);
+        }
+
+        void Photo(string name, Size size)
+        {
+            var bounds = workspace.Bounds;
+            Require(workspace.Size == size && workspace.DeviceDpi == 96 &&
+                Screen.FromControl(workspace).Bounds.Contains(bounds), "Windows 크기·배율과 실제 작업 창 위치");
+            ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds);
+            using var bitmap = new Bitmap(bounds.Width, bounds.Height);
+            using (var graphics = Graphics.FromImage(bitmap))
+                graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+            bitmap.Save(Path.Combine(output, name + ".png"));
+            log.WriteLine($"저장 · {name}");
         }
     }
 
