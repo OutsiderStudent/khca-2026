@@ -34,6 +34,7 @@ internal static class RoundedChrome
 
 internal class RoundedButton : Button
 {
+    internal float ImageRotation { get; set; }
     private bool hovered;
     private bool pressed;
 
