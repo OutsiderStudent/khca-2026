@@ -198,7 +198,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             new ToolStripSeparator(), examples, run,
             optimizeButton, exportKhcs, sheetExport, batch]);
         // 결과 CSV removed (user decision 2026-12-01): the 분석지 (xlsx·pdf) replaces it.
-        batch.Click += (_, _) => RunBatch();
+        batch.Click += async (_, _) => await RunBatch();
         export.Click += (_, _) => Export();
         sheetExport.Click += (_, _) => ExportSheet();
 

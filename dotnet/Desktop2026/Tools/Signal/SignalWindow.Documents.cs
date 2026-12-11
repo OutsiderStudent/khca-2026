@@ -285,75 +285,15 @@ internal sealed partial class SignalWindow
     internal AnalysisSheet? BuildAnalysisSheet() => explainedInput is { } input && explainedResult is { } result && csv is not null
         ? SignalAnalysisSheet.Build(input, result) : null;
 
-    private CancellationTokenSource? batchJob;
-
-    private async void RunBatch()
-    {
-        if (batchJob is { } activeJob)
-        {
-            activeJob.Cancel();
-            SetStatus("일괄 분석 중단 요청 · 현재 파일을 마치는 중");
-            return;
-        }
-        using var dialog = new FolderBrowserDialog { Description = "분석할 신호교차로 파일(.khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
-        if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var selected = dialog.SelectedPath;
-        using var cancellation = new CancellationTokenSource();
-        batchJob = cancellation;
-        var caption = batch.Text;
-        var hint = batch.ToolTipText;
-        batch.Text = "일괄 분석 중단";
-        batch.ToolTipText = "현재 파일을 마친 뒤 일괄 분석을 중단합니다.";
-        void CancelOnClose(object? sender, EventArgs args) => cancellation.Cancel();
-        Disposed += CancelOnClose;
-        try
-        {
-            var files = await Task.Run(() => SignalBatch.Files(selected));
-            if (cancellation.IsCancellationRequested || IsDisposed) return;
-            if (files.Count == 0)
-            {
-                AppMessage.Show(this, "이 폴더에 신호교차로 파일이 없습니다.", "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            IProgress<(int Index, int Count, string FileName)> progress = new Progress<(int Index, int Count, string FileName)>(value =>
-            {
-                if (!IsDisposed && batchJob == cancellation && !cancellation.IsCancellationRequested)
-                    SetStatus($"일괄 분석 {value.Index}/{value.Count} · {value.FileName}");
-            });
-            var (items, output) = await Task.Run(() => SignalBatch.Run(selected,
-                files: files, progress: (i, n, name) => progress.Report((i, n, name)), cancellation: cancellation.Token));
-            if (IsDisposed) return;
-            var finished = items.Count == files.Count;
-            var failed = items.Where(item => item.Error is not null).ToArray();
-            // The files join the result list at the right; a click opens one as a tab (user decision 2026-12-01).
-            (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
-                .Where(item => item.Result is not null).Select(item => (item.File,
-                    item.Input?.Name is { Length: > 0 } title ? title : Path.GetFileNameWithoutExtension(item.File), item.Result!.Los,
-                    new[] { ("교통량 (대/시)", Volume(item.Result.Volume)), ("평균접근지체 (초/대)", ResultNumber.Format(item.Result.Delay, 1, ResultMeasure.LowerInclusive)) })));
-            var message = (finished ? $"{items.Count}개 파일을 분석했습니다." :
-                $"일괄 분석을 중단했습니다. 전체 {files.Count}개 중 {items.Count}개를 처리했습니다.") + $"\n결과: {output}" +
-                (failed.Length > 0 ? $"\n\n분석하지 못한 파일 {failed.Length}개:\n" + string.Join("\n", failed.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
-            SetStatus($"일괄 분석 {(finished ? "완료" : "중단")} · {items.Count - failed.Length}/{files.Count}");
-            if (AppMessage.Show(this, message + "\n\n결과 폴더를 열까요?", "일괄 분석", MessageBoxButtons.YesNo,
-                    failed.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information) == DialogResult.Yes)
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(output) { UseShellExecute = true });
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
-        {
-            if (!IsDisposed) AppMessage.Show(this, error.Message, "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-        finally
-        {
-            Disposed -= CancelOnClose;
-            batchJob = null;
-            if (!batch.IsDisposed)
-            {
-                batch.Text = caption;
-                batch.ToolTipText = hint;
-            }
-        }
-    }
+    private Task RunBatch() => AnalysisBatchCommand.Run<SignalInput, SignalResult>(
+        this, batch, "신호교차로", path, SignalBatch.Files,
+        (folder, files, progress, cancellation) => SignalBatch.Run(folder,
+            files: files, progress: progress, cancellation: cancellation), SetStatus,
+        items => (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
+            .Where(item => item.Result is not null).Select(item => (item.File,
+                item.Input?.Name is { Length: > 0 } title ? title : Path.GetFileNameWithoutExtension(item.File), item.Result!.Los,
+                new[] { ("교통량 (대/시)", Volume(item.Result.Volume)),
+                    ("평균접근지체 (초/대)", ResultNumber.Format(item.Result.Delay, 1, ResultMeasure.LowerInclusive)) }))));
 
     internal AnalysisSheet? AnalyzeForExport() =>
         AppMessage.RunForAnalysisSheet(this, TryRun) ? BuildAnalysisSheet() : null;

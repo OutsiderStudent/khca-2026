@@ -2,6 +2,8 @@ namespace Khcm.Desktop;
 
 internal static class AnalysisBatch
 {
+    private static readonly object OutputSelection = new();
+
     internal sealed record Item<TInput, TResult>(string File, TInput? Input, TResult? Result, string? Error)
         where TInput : class where TResult : class;
 
@@ -20,7 +22,7 @@ internal static class AnalysisBatch
         string? output = null, bool pdf = true, Action<int, int, string>? progress = null, CancellationToken cancellation = default)
         where TInput : class where TResult : class
     {
-        output ??= Path.Combine(folder, $"일괄분석_{DateTime.Now:yyyyMMdd_HHmm}");
+        output ??= CreateDefaultOutput(folder);
         Directory.CreateDirectory(output);
         var items = new List<Item<TInput, TResult>>();
         var stems = files.ToLookup(file => Path.GetFileNameWithoutExtension(file), StringComparer.OrdinalIgnoreCase);
@@ -49,5 +51,18 @@ internal static class AnalysisBatch
         }
         XlsxSheetWriter.Write(summary(folder, items), Path.Combine(output, "일괄분석_요약.xlsx"));
         return (items, output);
+    }
+
+    private static string CreateDefaultOutput(string folder)
+    {
+        var prefix = Path.Combine(folder, $"일괄분석_{DateTime.Now:yyyyMMdd_HHmm}");
+        lock (OutputSelection)
+        {
+            var output = prefix;
+            for (var suffix = 2; Path.Exists(output); suffix++)
+                output = $"{prefix}-{suffix}";
+            Directory.CreateDirectory(output);
+            return output;
+        }
     }
 }

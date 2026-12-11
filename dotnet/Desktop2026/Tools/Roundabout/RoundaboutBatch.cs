@@ -7,9 +7,10 @@ internal static class RoundaboutBatch
     internal static IReadOnlyList<string> Files(string folder) => AnalysisBatch.Files(folder, RoundaboutFiles.IsRoundabout);
 
     internal static (IReadOnlyList<AnalysisBatch.Item<RoundaboutInput, RoundaboutResult>> Items, string Output) Run(
-        string folder, IReadOnlyList<string> files, Action<int, int, string>? progress = null) =>
+        string folder, IReadOnlyList<string> files, Action<int, int, string>? progress = null, CancellationToken cancellation = default) =>
         AnalysisBatch.Run(folder, files, RoundaboutFiles.Read, RoundaboutAnalysis.Calculate,
-            (input, result) => RoundaboutAnalysisSheet.Build(input, result, DateTime.Now), Summary, progress: progress);
+            (input, result) => RoundaboutAnalysisSheet.Build(input, result, DateTime.Now), Summary,
+            progress: progress, cancellation: cancellation);
 
     private static AnalysisSheet Summary(string folder,
         IReadOnlyList<AnalysisBatch.Item<RoundaboutInput, RoundaboutResult>> items)
