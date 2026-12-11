@@ -1,0 +1,13 @@
+# 분석지 인쇄 미리보기
+
+Windows Server 2025에서 KHCA 내장·합성 예제의 Excel과 PDF를 내보냈습니다. Linux LibreOfficeDev에서 Excel을 인쇄 미리보기로 변환하고, 두 출력 모두 Poppler에서 150dpi로 렌더링했습니다.
+
+[Windows 파일 생성 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48843337598)
+
+| 예제 | KHCA PDF | Excel 인쇄 미리보기 |
+| --- | --- | --- |
+| 편람 예제 1 | 8쪽 · [1](sheet-example-1-native-1.png) · [2](sheet-example-1-native-2.png) · [3](sheet-example-1-native-3.png) · [4](sheet-example-1-native-4.png) · [5](sheet-example-1-native-5.png) · [6](sheet-example-1-native-6.png) · [7](sheet-example-1-native-7.png) · [8](sheet-example-1-native-8.png) | 6쪽 · [1](sheet-example-1-excel-1.png) · [2](sheet-example-1-excel-2.png) · [3](sheet-example-1-excel-3.png) · [4](sheet-example-1-excel-4.png) · [5](sheet-example-1-excel-5.png) · [6](sheet-example-1-excel-6.png) |
+| 편람 예제 2 | 7쪽 · [1](sheet-example-2-native-1.png) · [2](sheet-example-2-native-2.png) · [3](sheet-example-2-native-3.png) · [4](sheet-example-2-native-4.png) · [5](sheet-example-2-native-5.png) · [6](sheet-example-2-native-6.png) · [7](sheet-example-2-native-7.png) | 5쪽 · [1](sheet-example-2-excel-1.png) · [2](sheet-example-2-excel-2.png) · [3](sheet-example-2-excel-3.png) · [4](sheet-example-2-excel-4.png) · [5](sheet-example-2-excel-5.png) |
+| 편람 예제 3 기존안 | 7쪽 · [1](sheet-example-3-existing-native-1.png) · [2](sheet-example-3-existing-native-2.png) · [3](sheet-example-3-existing-native-3.png) · [4](sheet-example-3-existing-native-4.png) · [5](sheet-example-3-existing-native-5.png) · [6](sheet-example-3-existing-native-6.png) · [7](sheet-example-3-existing-native-7.png) | 5쪽 · [1](sheet-example-3-existing-excel-1.png) · [2](sheet-example-3-existing-excel-2.png) · [3](sheet-example-3-existing-excel-3.png) · [4](sheet-example-3-existing-excel-4.png) · [5](sheet-example-3-existing-excel-5.png) |
+| 편람 예제 3 개선안 | 7쪽 · [1](sheet-example-3-improved-native-1.png) · [2](sheet-example-3-improved-native-2.png) · [3](sheet-example-3-improved-native-3.png) · [4](sheet-example-3-improved-native-4.png) · [5](sheet-example-3-improved-native-5.png) · [6](sheet-example-3-improved-native-6.png) · [7](sheet-example-3-improved-native-7.png) | 5쪽 · [1](sheet-example-3-improved-excel-1.png) · [2](sheet-example-3-improved-excel-2.png) · [3](sheet-example-3-improved-excel-3.png) · [4](sheet-example-3-improved-excel-4.png) · [5](sheet-example-3-improved-excel-5.png) |
+| 합성 5지 | 5쪽 · [1](sheet-five-leg-native-1.png) · [2](sheet-five-leg-native-2.png) · [3](sheet-five-leg-native-3.png) · [4](sheet-five-leg-native-4.png) · [5](sheet-five-leg-native-5.png) | 4쪽 · [1](sheet-five-leg-excel-1.png) · [2](sheet-five-leg-excel-2.png) · [3](sheet-five-leg-excel-3.png) · [4](sheet-five-leg-excel-4.png) |
