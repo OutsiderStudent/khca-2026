@@ -43,6 +43,8 @@ internal static partial class UiSnapshot
                     await MeasureWorkspace(windows, workspace, folder, args.ElementAtOrDefault(3));
                 else if (tool == "repeat-analysis")
                     await RepeatAnalysis(workspace, folder, args.ElementAtOrDefault(3));
+                else if (tool == "numeric-inputs")
+                    await AuditNumericInputs(workspace, folder, args.ElementAtOrDefault(3));
                 else if (tool == "local-import-review")
                     await AuditLocalImports(windows, workspace, folder, args.ElementAtOrDefault(3));
                 else if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3));

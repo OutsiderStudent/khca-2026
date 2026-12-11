@@ -83,6 +83,7 @@ internal static partial class UiSnapshot
         }
         await Task.Yield();
         var before = Memory();
+        var windowsBefore = WindowClasses();
         for (var i = 0; i < 50; i++)
         {
             open.Add(Measure(() => windows.ShowSignal(repeated)));
@@ -93,11 +94,34 @@ internal static partial class UiSnapshot
             await Task.Yield();
         }
         var after = Memory();
+        var windowsAfter = WindowClasses();
         File.WriteAllText(Path.Combine(folder, "workspace-performance.json"), JsonSerializer.Serialize(new
         {
             mainTabMs = mainTab, innerTabMs = innerTab, openMs = open, analysisMs = analysis,
-            xlsxMs = export, before, after, iterations = 50,
+            xlsxMs = export, before, after, windowsBefore, windowsAfter, iterations = 50,
         }, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static SortedDictionary<string, int> WindowClasses()
+    {
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        bool Record(IntPtr window, IntPtr _)
+        {
+            var name = new System.Text.StringBuilder(128);
+            if (GetClassName(window, name, name.Capacity) > 0)
+            {
+                var key = name.ToString();
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+            return true;
+        }
+        EnumThreadWindows(GetCurrentThreadId(), (window, parameter) =>
+        {
+            Record(window, parameter);
+            EnumChildWindows(window, Record, parameter);
+            return true;
+        }, IntPtr.Zero);
+        return counts;
     }
 
     [DllImport("user32.dll", EntryPoint = "GetGuiResources")]
