@@ -167,7 +167,11 @@ internal static partial class UiSnapshot
                                 !factors[3].Text.Contains("(식 2-3)", StringComparison.Ordinal))
                                 throw new FacilityReviewFailure("고속도로 분석지 보정계수 근거 누락");
                         }
-                        if (key == "diamond" && mode == "example-2") VerifyEmptyDiamondRoutes(active, sheet, log);
+                        if (key == "diamond")
+                        {
+                            VerifyDiamondGreenLoss(baseSheet, mode, variant, log);
+                            if (mode == "example-2") VerifyEmptyDiamondRoutes(active, sheet, log);
+                        }
                         if (key == "transit")
                         {
                             var doorEditor = Member<Dictionary<string, Control>>(active, "values")["door"];
@@ -344,6 +348,22 @@ internal static partial class UiSnapshot
                 }
             }
         }
+    }
+
+    private static void VerifyDiamondGreenLoss(AnalysisSheet sheet, string mode, string variant, StringBuilder log)
+    {
+        var book = sheet.Worksheet?.Rows ?? throw new FacilityReviewFailure("결합부 분석지 표가 없습니다.");
+        var printed = sheet.ForPrint().Blocks.OfType<SheetNote>().Select(note => note.Text);
+        foreach (var lines in new[] { book.Select(row => row.FirstOrDefault()?.Text ?? ""), printed })
+        {
+            if (!lines.Any(line => line.StartsWith("QL = QV × lQ", StringComparison.Ordinal)) ||
+                !lines.Any(line => line.Contains("도착 전에 대기행렬 해소", StringComparison.Ordinal)) ||
+                !lines.Any(line => line.StartsWith("LDS =", StringComparison.Ordinal) && line.Contains("식 9-6", StringComparison.Ordinal)) ||
+                (mode == "example-1" && !lines.Any(line => line.Contains("2.60 초 · 식 9-1", StringComparison.Ordinal))) ||
+                (mode == "example-2" && !lines.Any(line => line.Contains("23.96 초 · 식 9-6", StringComparison.Ordinal))))
+                throw new FacilityReviewFailure($"결합부 {mode} · 분석지 추가녹색손실의 대입·결과 누락");
+        }
+        log.AppendLine($"PASS diamond/{mode}/{variant} · 내부링크 대기행렬과 미사용 녹색의 분석지 대입");
     }
 
     private static void VerifyEmptyDiamondRoutes(Form active, AnalysisSheet sheet, StringBuilder log)

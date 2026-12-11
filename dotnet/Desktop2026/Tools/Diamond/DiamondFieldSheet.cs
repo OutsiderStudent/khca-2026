@@ -94,14 +94,14 @@ internal static class DiamondFieldSheet
             Line($"τ0 ≈ ({linkLength} − {length}) / {upstreamSpeed} → {freeTime} 초 · 식 9-2");
             Line($"τ1 ≈ ({linkLength} − {length}) / |{back}| → {Value(queue.BackWaveTravelTime)} 초 · 식 9-3");
             var queueAtArrival = Value(queue.QueueAtArrival);
-            var queueState = queue.QueueAtArrival < 0 ? "도착 전에 대기행렬 해소" : "도착할 때 대기행렬 잔여";
+            var queueState = queue.QueueAtArrival < 0 ? "도착 전에 대기행렬 해소" : "도착 시 잔여 대기행렬 검토";
             Line($"QL + μF × τ0 ≈ {length} + ({front}) × {freeTime} → {queueAtArrival} m · {queueState}");
             if (row.GreenLoss > 0)
             {
                 // Both wave speeds are signed in the report. Use their difference as
                 // magnitudes when reconstructing the queue term used by equation 9-1.
                 var waveCorrection = (queue.FrontWaveSpeed - queue.BackWaveSpeed) * queue.BackWaveTravelTime;
-                Line($"LQ ≈ ({queueAtArrival} + ({Value(waveCorrection)})) / |{front}| → {Value(row.GreenLoss)} 초 · 식 9-1");
+                Line($"LQ ≈ ({queueAtArrival} + ({Value(waveCorrection)})) / |{front}| → {Value(row.GreenLoss, "0.00")} 초 · 식 9-1");
             }
             Green(row, timing);
         }
@@ -113,7 +113,7 @@ internal static class DiamondFieldSheet
             if (timing.Role != DiamondLinkRole.Downstream) continue;
             Subheading(Label(row.Group));
             Line($"LDS = max(0, CGDS − QV × hS) = max(0, {Value(timing.OverlapGreen)} − {Value(timing.LinkQueue)} × " +
-                $"{Value(input.SaturationHeadway, "0.0")}) = {Value(row.GreenLoss, "0.0")} 초 · 식 9-6");
+                $"{Value(input.SaturationHeadway, "0.0")}) = {Value(row.GreenLoss, "0.00")} 초 · 식 9-6");
             Green(row, timing);
         }
 
@@ -203,7 +203,7 @@ internal static class DiamondFieldSheet
             var loss = timing.Role == DiamondLinkRole.Upstream ? "LQ" : "LDS";
             var equation = timing.Role == DiamondLinkRole.Upstream ? "9-7" : "9-8";
             Line($"gi′ = G − LB + GL − {loss} ≈ {Value(timing.Green, "0.0")} − {Value(input.StartupLoss, "0.0")}" +
-                $" + {Value(input.GreenExtension, "0.0")} − {Value(row.GreenLoss, "0.0")} → {Value(row.EffectiveGreen, "0.0")} 초 · 식 {equation}");
+                $" + {Value(input.GreenExtension, "0.0")} − {Value(row.GreenLoss, "0.00")} → {Value(row.EffectiveGreen, "0.00")} 초 · 식 {equation}");
         }
     }
 
