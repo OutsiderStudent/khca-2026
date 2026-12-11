@@ -766,11 +766,15 @@ internal static partial class UiSnapshot
                         await Task.Delay(210);
                         var timer = Stopwatch.StartNew();
                         selector.SelectedIndex = 1;
+                        var inputLayoutMs = timer.Elapsed.TotalMilliseconds;
                         diagram.Refresh();
                         if (!diagram.Visible || selector.SelectedIndex != 1)
                             throw new InvalidOperationException($"{tool} 선택 변경과 도면이 함께 반영되어야 합니다.");
+                        if (stage == "start")
+                            log.AppendLine(FormattableString.Invariant(
+                                $"{label} · {mode} · 입력 형식 변경 {inputLayoutMs:F1} ms, 도면 새로 그리기까지 {timer.Elapsed.TotalMilliseconds:F1} ms"));
                         if (delay > 0) await Task.Delay(delay);
-                        SaveFrame($"{label}-diagram-{mode}-{stage}", timer);
+                        SaveFrame($"{label}-diagram-{mode}-{stage}", timer, repaint: stage == "end" ? null : diagram);
                     }
                 }
             }
