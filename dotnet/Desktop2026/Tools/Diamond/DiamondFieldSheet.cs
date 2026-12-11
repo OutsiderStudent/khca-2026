@@ -38,16 +38,18 @@ internal static class DiamondFieldSheet
         foreach (var junction in approaches.GroupBy(a => Side(a.Leg)))
         {
             Subheading($"교차로 {junction.Key}");
-            Line("접근로  이동류       관측교통량 (대/시)  차로이용률 FU");
+            Line("접근로   이동류   관측교통량 VH     FU     PHF    RTOR   보정교통량 V (대/시)");
             foreach (var approach in junction)
             {
-                (string Code, double Demand, double Use)[] turns =
+                var (left, through, right, uTurn) = DiamondAnalysis.AdjustedDemand(approach, input.PeakHourFactor);
+                (string Code, double Demand, double Use, double RedRight, double Adjusted)[] turns =
                 [
-                    ("LT", approach.Left, approach.LeftUse), ("TH", approach.Through, approach.ThroughUse),
-                    ("RT", approach.Right, approach.RightUse), ("UT", approach.UTurn, approach.UTurnUse),
+                    ("LT", approach.Left, approach.LeftUse, 1, left), ("TH", approach.Through, approach.ThroughUse, 1, through),
+                    ("RT", approach.Right, approach.RightUse, approach.RedRightFactor, right), ("UT", approach.UTurn, approach.UTurnUse, 1, uTurn),
                 ];
                 foreach (var turn in turns.Where(turn => turn.Demand > 0))
-                    Line($"{Direction(approach.Leg),-7} {turn.Code,-6} {Value(turn.Demand, "0"),15} {Value(turn.Use, "0.00"),12}");
+                    Line($"{Direction(approach.Leg),-8} {turn.Code,-7} {Value(turn.Demand, "0"),12} {Value(turn.Use, "0.000"),7}" +
+                        $" {Value(input.PeakHourFactor, "0.000"),7} {Value(turn.RedRight, "0.000"),7} {Value(turn.Adjusted, "0"),12}");
             }
         }
         var shared = groups.Where(row => row.Group.EffectiveExclusive ||
@@ -91,8 +93,15 @@ internal static class DiamondFieldSheet
         }
 
         Heading("6. 용량 및 포화도 · 식 9-9, 9-10");
-        ByJunction("차로군         보정교통량 (대/시)    유효녹색 (초)      용량 (대/시)     포화도",
-            row => $"{ShortLabel(row.Group),-12} {Value(row.Group.Demand, "0"),14} {Value(row.EffectiveGreen, "0.0"),14} {Measure(row.Capacity, 0, ResultMeasure.Supply),14} {Measure(row.Saturation, 2, ResultMeasure.LowerInclusive),10}");
+        ByJunction("차로군       보정교통량 Vi     유효녹색 gi′     (g′/C)i     용량 ci     포화도 Xi",
+            row =>
+            {
+                var cycle = Side(row.Group.Leg) == 1 ? input.WestCycle : input.EastCycle;
+                var ratio = row.EffectiveGreen / cycle;
+                return $"{ShortLabel(row.Group),-12} {Value(row.Group.Demand, "0"),12} {Value(row.EffectiveGreen, "0.0"),14}" +
+                    $" {Value(ratio, "0.000"),11} {Measure(row.Capacity, 0, ResultMeasure.Supply),10} {Measure(row.Saturation, 2, ResultMeasure.LowerInclusive),10}" +
+                    (row.Saturation > 1 ? "   용량 초과" : "");
+            });
 
         Heading("7. 차로군별 차량당 평균제어지체");
         ByJunction("차로군     초기대기 (대)      균일지체       증분지체       초기대기지체       평균제어지체 (초/대)",
