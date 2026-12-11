@@ -23,13 +23,13 @@ internal static class DiamondFieldSheet
         Heading("2. 기하 및 신호 조건");
         Field("교차로 사이의 거리 D", $"{Value(input.LinkLength, "0.##")} m", "주기 C (교차로1/교차로2)",
             $"{Value(input.WestCycle, "0.##")} / {Value(input.EastCycle, "0.##")} 초");
-        Field("대기행렬 차량 간 평균거리 lQ", $"{Value(input.QueueSpacing, "0.##")} m", "포화차두시간 hS", $"{Value(input.SaturationHeadway, "0.##")} 초/대");
+        Field("대기행렬 차량간 평균거리 lQ", $"{Value(input.QueueSpacing, "0.##")} m", "포화차두시간 hS", $"{Value(input.SaturationHeadway, "0.##")} 초/대");
         Field("상류 자유통행속도 μu,i", $"{Value(input.UpstreamSpeed)} m/초", "하류 자유통행속도 μd,i", $"{Value(input.DownstreamSpeed)} m/초");
         Field("상류 방출교통류율 Su,i", $"{Value(input.UpstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초",
             "하류 방출교통류율 Sd,i", $"{Value(input.DownstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초");
         Field("기본포화교통류율 S0", $"{Value(input.BasicSaturationFlow, "0")} pcphgpl", "첨두시간계수 PHF",
             new SheetCell(ResultNumber.Judgment(input.PeakHourFactor), Format: "0.00") { FieldStyle = FieldSheetStyle.FieldHundredths });
-        Field("중차량 혼입률 PT", $"{Value(100 * input.HeavyShare, "0.##")} %", "중차량 승용차환산계수 ET",
+        Field("중차량 혼입율 PT", $"{Value(100 * input.HeavyShare, "0.##")} %", "중차량 승용차환산계수 ET",
             new SheetCell(DiamondAnalysis.HeavyVehicleEquivalent, Format: "0.0") { FieldStyle = FieldSheetStyle.FieldDecimal });
         Field("진행연장시간 GL", $"{Value(input.GreenExtension, "0.0")} 초", "출발손실시간 LB", $"{Value(input.StartupLoss, "0.0")} 초");
 
@@ -38,7 +38,7 @@ internal static class DiamondFieldSheet
         foreach (var junction in approaches.GroupBy(a => Side(a.Leg)))
         {
             Subheading($"교차로 {junction.Key}");
-            Line("접근로   이동류   관측교통량 VH     FU     PHF    RTOR   보정교통량 V (대/시)");
+            Line("접근로  이동류        VH      FU     PHF    RTOR          V");
             foreach (var approach in junction)
             {
                 var (left, through, right, uTurn) = DiamondAnalysis.AdjustedDemand(approach, input.PeakHourFactor);
@@ -56,8 +56,9 @@ internal static class DiamondFieldSheet
             row.Group.Turns.HasFlag(SignalTurn.Through) && row.Group.Turns != SignalTurn.Through).ToArray();
         if (shared.Length > 0)
         {
-            Subheading("전용차로가 없는 접근로의 실질전용 판정");
-            Line("차로군            VLF      VSTL       VRF      VSTR     판정");
+            Subheading("전용차로가 없는 접근로의 실질전용 판정",
+                "비교 기준 VSTR < VRF (우회전) · VSTL < VLF (좌회전)");
+            Line("차로군             VLF      VSTL       VRF      VSTR     판정");
             foreach (var row in shared)
             {
                 var factors = row.Group.SharedLaneFactors.GetValueOrDefault();
@@ -69,14 +70,14 @@ internal static class DiamondFieldSheet
                         SignalTurn.Left | SignalTurn.Through => "좌회전-직진 공용",
                         _ => $"{SignalAnalysis.TurnName(turn)} 공용",
                     };
-                Line($"교{Side(row.Group.Leg)} {ShortLabel(row.Group),-8} {Value(factors.LeftFiltered, "0.0"),9}" +
+                Line($"교{Side(row.Group.Leg)} {ShortLabel(row.Group),-9} {Value(factors.LeftFiltered, "0.0"),9}" +
                     $" {Value(factors.LeftRemaining, "0.0"),9} {Value(factors.RightFiltered, "0.0"),9}" +
                     $" {Value(factors.RightRemaining, "0.0"),9}     {verdict}");
             }
         }
 
         Heading("4. 포화교통류율 산정");
-        ByJunction("차로군       Ni     fLT/fRT      fw      fg     fHV      Si (pcphg)",
+        ByJunction("차로군      Ni     fLT/fRT      fw      fg     fHV         Si",
             row =>
             {
                 var factors = row.Group.SaturationFactors;
@@ -86,7 +87,7 @@ internal static class DiamondFieldSheet
             });
 
         var upstream = groups.Where(row => row.LinkQueue is not null).ToArray();
-        Heading($"5. 추가녹색손실시간 계산 ① · 상류 초기대기행렬 LQ ({Occurrence(upstream)}) · 식 9-1~9-5");
+        Heading($"5. 추가녹색손실시간 계산 ①  내부링크의 초기대기행렬에 의한 상류교차로 LQ : {Occurrence(upstream)}   〈식 9-1〉 ~ 〈식 9-5〉");
         var linkLength = Value(input.LinkLength, "0.##");
         var queueSpacing = Value(input.QueueSpacing, "0.0");
         var upstreamSpeed = Value(input.UpstreamSpeed);
@@ -121,7 +122,7 @@ internal static class DiamondFieldSheet
         }
 
         var downstream = groups.Where(row => timings[(row.Group.Leg, row.Group.Code)].Role == DiamondLinkRole.Downstream).ToArray();
-        Heading($"5. 추가녹색손실시간 계산 ② · 하류 미사용 녹색 LDS ({Occurrence(downstream)}) · 식 9-6");
+        Heading($"5. 추가녹색손실시간 계산 ②  녹색시간 미사용으로 인한 하류교차로 LDS : {Occurrence(downstream)}   〈식 9-6〉");
         foreach (var row in downstream)
         {
             var timing = timings[(row.Group.Leg, row.Group.Code)];
@@ -131,8 +132,8 @@ internal static class DiamondFieldSheet
             Green(row, timing);
         }
 
-        Heading("6. 용량 및 포화도 · 식 9-9, 9-10");
-        ByJunction("차로군       보정교통량 Vi     유효녹색 gi′     (g′/C)i     용량 ci     포화도 Xi",
+        Heading("6. 용량 및 포화도   〈식 9-9〉 · 〈식 9-10〉");
+        ByJunction("차로군          Vi      gi′   (g′/C)i        ci       Xi",
             row =>
             {
                 var cycle = Side(row.Group.Leg) == 1 ? input.WestCycle : input.EastCycle;
@@ -151,7 +152,7 @@ internal static class DiamondFieldSheet
                 $" {Value(row.QueueDelay, "0.0"),9} {Measure(row.Delay, 1, ResultMeasure.LowerInclusive),11}";
         });
 
-        Heading("8. 지체 종합 및 서비스수준 판정 · 식 9-11, 9-12");
+        Heading("8. 지체 종합 및 서비스수준 판정   〈식 9-11〉 · 〈식 9-12〉");
         var routes = new List<IReadOnlyList<SheetCell>>
         {
             new[] { "기종점 이동류", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준" }
@@ -195,9 +196,9 @@ internal static class DiamondFieldSheet
                 blocks.Add(new SheetFields([(label, first), (otherLabel, second.DisplayText(grouped: true))]));
         }
 
-        void Subheading(string text)
+        void Subheading(string text, string? detail = null)
         {
-            rows.Add([WithStyle($"[{text}]", FieldSheetStyle.Subheading)]);
+            rows.Add([WithStyle(detail is null ? $"[{text}]" : $"[{text}]  {detail}", FieldSheetStyle.Subheading)]);
             blocks.Add(new SheetHeading(text, 2));
         }
 
