@@ -55,7 +55,7 @@ internal static class SignalAnalysisSheet
             FieldStyle = span > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader,
         };
         SheetCell[] LaneMarkings(int offset = 1, bool highlightTurns = false) => LaneRow(RowHeading("진행방향", offset),
-            (_, lane) => new SheetCell(SignalAnalysis.TurnName(lane.Turns))
+            (approach, lane) => new SheetCell(SignalAnalysis.TurnName(approach.AnalyzedLaneTurns(lane)))
             {
                 FieldStyle = highlightTurns ? FieldSheetStyle.TableHeader : FieldSheetStyle.TableStatus,
             });
@@ -205,7 +205,8 @@ internal static class SignalAnalysisSheet
             (SheetCell[])["진행방향", .. approaches.SelectMany(a => (SheetCell[])["vpce", .. a.Lanes.Select(l => (SheetCell)SignalAnalysis.TurnName(l.Turns))])],
             .. DemandRows()], 3);
         Heading("3.2 차로이용 판단 및 차로군 분류");
-        Table([LaneHead("접근로"), LaneRow("차로", (_, l) => new SheetCell(l.Number)), LaneRow("실질적 차로이용", (_, l) => SignalAnalysis.TurnName(l.Turns)),
+        Table([LaneHead("접근로"), LaneRow("차로", (_, l) => new SheetCell(l.Number)),
+            LaneRow("실질적 차로이용", (a, l) => SignalAnalysis.TurnName(a.AnalyzedLaneTurns(l))),
             GroupRow("차로군", approaches, (_, g) => SignalAnalysis.TurnName(g.Turns))], 2);
 
         Heading("[4단계] 차로 용량, 균일지체 산정", 0);
@@ -529,6 +530,12 @@ internal static class SignalAnalysisSheet
                 return demand;
             return Input.Volume(turn).Equivalent(Input.Phf);
         }
+
+        internal SignalTurn AnalyzedLaneTurns(Lane lane) =>
+            lane.Turns == (SignalTurn.Left | SignalTurn.Through) &&
+            lane.Allocation is { Left: > 0, Through: 0 } &&
+            Result.ReportDelayGroups?.Any(group => group.Turns == SignalTurn.Left &&
+                group.Lanes is [var member] && member == lane.Number) == true ? SignalTurn.Left : lane.Turns;
 
         internal double? AllocatedDemand(Lane lane, SignalTurn turn)
         {
