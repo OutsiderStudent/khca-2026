@@ -737,6 +737,11 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("PHF 변경값을 알림에서 한 번에 되돌리지 못했습니다.");
                 await Task.Delay(160);
             }
+            var specialInput = SignalExamples.ManualIntersection();
+            loadSignal.Invoke(signal, [specialInput with
+            {
+                Approaches = specialInput.Approaches.Select(approach => approach with { GreenArrival = null }).ToArray(),
+            }, null]);
             signalTabs.SelectedIndex = 0;
             var special = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<ToggleSwitch>()
                 .Single(toggle => toggle.Text == "녹색신호 도착률");
@@ -748,21 +753,21 @@ internal static partial class UiSnapshot
                     if (parent is ScrollableControl { AutoScroll: true } scroll)
                         scroll.ScrollControlIntoView(special);
                 if (!special.Focus()) throw new InvalidOperationException("특수 입력에 포커스를 줄 수 없습니다.");
-                var prior = special.Checked;
-                var target = prior ? DesktopTheme.Surface : DesktopTheme.AccentTint;
+                if (special.Checked)
+                    throw new InvalidOperationException("특수 입력 모션용 합성 파일의 녹색신호 도착률 설정은 꺼져 있어야 합니다.");
                 var timer = Stopwatch.StartNew();
                 SendKeys.SendWait(" ");
-                if (special.Checked == prior || reduced && special.BackColor != target)
+                if (!special.Checked || reduced && special.BackColor != DesktopTheme.AccentTint)
                     throw new InvalidOperationException("특수 입력 상태나 모션 줄이기 색이 즉시 바뀌지 않았습니다.");
                 SaveFrame($"special-row-{mode}-start", timer);
                 await Task.Delay(32);
                 SaveFrame($"special-row-{mode}-middle", timer);
                 await Task.Delay(165);
-                if (special.BackColor != target)
+                if (special.BackColor != DesktopTheme.AccentTint)
                     throw new InvalidOperationException("특수 입력의 최종 배경색이 맞지 않습니다.");
                 SaveFrame($"special-row-{mode}-end", timer);
                 SendKeys.SendWait(" ");
-                if (special.Checked != prior) throw new InvalidOperationException("특수 입력을 원래대로 돌리지 못했습니다.");
+                if (special.Checked) throw new InvalidOperationException("특수 입력을 원래대로 돌리지 못했습니다.");
                 await Task.Delay(155);
             }
             workspace.ShowAnalysis(active);
