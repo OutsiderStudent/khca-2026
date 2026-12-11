@@ -271,6 +271,8 @@ internal static partial class UiSnapshot
                     var expectedCount = geometry.Rows.Count + 1;
                     var timer = Stopwatch.StartNew();
                     addRoundApproach.Invoke(roundabout, [bearing]);
+                    if (!reduced && !Equals(enteringRoundApproach.GetValue(roundPlan), bearing))
+                        throw new InvalidOperationException("새 접근로의 방위에 슬라이드를 적용하지 않았습니다.");
                     roundPlan.Refresh();
                     if (geometry.Rows.Count != expectedCount)
                         throw new InvalidOperationException("도면 전환 중 접근로 수가 즉시 반영되지 않았습니다.");
