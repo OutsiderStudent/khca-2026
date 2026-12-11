@@ -236,6 +236,43 @@ internal static partial class UiSnapshot
                 }
             }
 
+            var directions = Member<TabControl>(unsignalized, "approachTabs");
+            var newApproach = typeof(SignalPlanSketch).GetField("arrivingClock", planFlags)!;
+            var oldApproach = typeof(SignalPlanSketch).GetField("approachFrame", planFlags)!;
+            stopChoice.Checked = true;
+            await Task.Delay(MotionClock.Normal);
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                workspace.Activate();
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (action, caption, count) in new[]
+                {
+                    ("remove", "WB 접근로 삭제", 3), ("restore", "WB 접근로 복원 (4지)", 4),
+                })
+                {
+                    using var menu = new ContextMenuStrip();
+                    junctionSketch.EditApproachMenu?.Invoke(menu, SignalDirection.Westbound);
+                    var command = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == caption);
+                    MotionClock.ElapsedMillisecondsForCheck = 8;
+                    var timer = Stopwatch.StartNew();
+                    command.PerformClick();
+                    if (directions.TabCount != count || directions.TabPages.Cast<TabPage>().Any(tab => tab.Text == "WB") != (count == 4))
+                        throw new InvalidOperationException("비신호교차로 접근로 탭 변경이 즉시 반영되지 않았습니다.");
+                    foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 48), ("end", 240) })
+                    {
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
+                        junctionSketch.Refresh();
+                        var moving = newApproach.GetValue(junctionSketch) is not null || oldApproach.GetValue(junctionSketch) is not null;
+                        if (moving != (!reduced && stage != "end"))
+                            throw new InvalidOperationException($"비신호교차로 접근로 {action}/{mode}/{stage} 전환이 캡처 시점과 다릅니다.");
+                        SaveFrame($"unsignalized-approach-{action}-{mode}-{stage}", timer, repaint: junctionSketch);
+                    }
+                    MotionClock.ElapsedMillisecondsForCheck = null;
+                }
+            }
+            log.AppendLine("통과 · 비신호교차로 4→3→4지 접근로 탭과 도면 전환");
+
             workspace.SnapshotTargets().Single(target => target.Name == nameof(SignalWindow)).Open();
             var optimizedSignal = workspace.ActiveAnalysis as SignalWindow
                 ?? throw new InvalidOperationException("신호교차로를 열 수 없습니다.");
@@ -1473,6 +1510,7 @@ internal static partial class UiSnapshot
                     MotionClock.ElapsedMillisecondsForCheck = 0;
                     var time = Stopwatch.StartNew();
                     runAnalysis.PerformClick();
+                    workspace.Activate();
                     var summary = Member<KeyFigures>(tool, "keyFigures");
                     var motion = Member<MotionClock>(summary, "motion");
                     var summaryText = summary.AccessibleName;
@@ -1483,10 +1521,11 @@ internal static partial class UiSnapshot
                     foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 55), ("end", 230) })
                     {
                         MotionClock.ElapsedMillisecondsForCheck = sample;
+                        summary.Refresh();
                         var appearance = motion.At(MotionClock.Normal, 0, MotionClock.Out);
                         if ((appearance < 1) != (!reduced && stage != "end") ||
                             summary.Bounds != bounds || summary.AccessibleName != summaryText)
-                            throw new InvalidOperationException($"결과 요약 카드의 배경 전환 또는 값이 다릅니다. {mode}/{stage}");
+                            throw new InvalidOperationException($"결과 요약 카드의 배경 전환 또는 값이 다릅니다. {mode}/{stage}, 진행 {appearance:0.000}, 창 활성 {MotionClock.IsOwnerActive(summary)}, 카드 위치 유지 {summary.Bounds == bounds}.");
                         SaveFrame($"result-summary-{mode}-{stage}", time, repaint: summary);
                     }
                 }

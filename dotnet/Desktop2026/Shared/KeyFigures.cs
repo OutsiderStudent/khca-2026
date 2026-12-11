@@ -101,14 +101,6 @@ internal sealed class KeyFigures : Control
         if (Height != height) Height = height;
     }
 
-    protected override void OnVisibleChanged(EventArgs e)
-    {
-        base.OnVisibleChanged(e);
-        if (!Visible || shown || FindForm()?.Visible != true) return;
-        shown = true;
-        motion.Start(MotionClock.Normal);
-    }
-
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -143,6 +135,11 @@ internal sealed class KeyFigures : Control
     {
         base.OnPaint(e);
         if (figures.Length == 0) return;
+        if (!shown && Visible && FindForm()?.Visible == true)
+        {
+            shown = true;
+            motion.Start(MotionClock.Normal);
+        }
         var custom = DesktopTheme.CustomColors;
         var background = custom ? DesktopTheme.Background : SystemColors.Control;
         var ink = custom ? DesktopTheme.Text : SystemColors.WindowText;
