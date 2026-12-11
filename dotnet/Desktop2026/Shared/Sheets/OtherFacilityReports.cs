@@ -114,7 +114,7 @@ internal static class OtherFacilityReports
             else
             {
                 report.Step("유효폭", input.Direct ? "직접 입력" : walkway ? "식 13-3" : "식 13-5",
-                    input.Direct ? Value(input.Width) : $"{Value(input.Width)} − {Value(obstruction)}", $"{Value(value.EffectiveWidth)} m");
+                    input.Direct ? Value(input.Width) : $"{Value(input.Width)} − {Value(obstruction)}", $"{Value(value.EffectiveWidth, "0.0")} m");
                 report.Step("보행교통류율", walkway ? "식 13-4" : "식 13-6",
                     $"{Value(input.People)} ÷ ({input.PeakMinutes} × {Value(value.EffectiveWidth)})", $"{Measure(value.Flow, 1, ResultMeasure.LowerInclusive)} 인/분/m");
             }

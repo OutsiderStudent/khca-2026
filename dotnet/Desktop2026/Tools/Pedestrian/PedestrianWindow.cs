@@ -366,8 +366,12 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         void Row(string label, double? value, string unit, ResultMeasure? measure = null, int digits = 1)
         {
             if (value is not double number) return;
-            var displayed = measure is { } rule ? ResultNumber.Format(number, digits, rule, grouped: false) : input.Mode == PedestrianMode.Design && label == "필요 유효폭"
-                ? number.ToString("0.00") : (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("0.0");
+            var displayed = measure is { } rule ? ResultNumber.Format(number, digits, rule, grouped: false) : label switch
+            {
+                "필요 유효폭" => FacilityReport.Value(number, "0.00"),
+                "유효폭" => FacilityReport.Value(number, "0.0"),
+                _ => (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("0.0"),
+            };
             var index = results.Rows.Add(label, displayed, unit);
             results[1, index].ToolTipText = number.ToString("G", CultureInfo.CurrentCulture);
         }
