@@ -23,18 +23,18 @@ internal static class ConnectorFieldSheet
 
         Heading("1. 일반사항");
         Fields("조사지점", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-        Fields("노선명·접속부", string.IsNullOrWhiteSpace(input.Route) ? "—" : input.Route,
-            "분석 구분", input.Mode switch { HighwayMode.Operation => "운영 (LOS)", HighwayMode.Planning => "계획", _ => "설계 (가속차로 길이)" });
+        Fields("노선명 · 접속부", string.IsNullOrWhiteSpace(input.Route) ? "-" : input.Route,
+            "분석 구분", input.Mode switch { HighwayMode.Operation => "운영(LOS)", HighwayMode.Planning => "계획", _ => "설계(LA 결정)" });
 
         Heading("2. 대상지 현황");
-        Fields("고속도로 본선·형태", $"편도 {input.MainLanes}차로", "접속로 구간", type);
-        Fields("연결로 차로수", $"{input.RampLanes}차로", "500 m 이내 인접 연결로", nearby is null ? "없음" : "있음");
+        Fields("고속도로 본선 / 형태", $"편도 {input.MainLanes}차로", "접속로 구간", type);
+        Fields("연결로 차로수", $"{input.RampLanes}차로", "500m 이내 인접 연결로", nearby is null ? "없음" : "있음");
         if (nearby is not null)
             Fields(merge ? "인접 상류 연결로 Vu" : "인접 하류 연결로 Vd", $"{Value(nearby.Hourly, "0")} 대/시",
-                merge ? "상류 연결로까지 거리 Lu" : "하류 연결로까지 거리 Ld", $"{Value((double)input.Distance, "0.##")} m");
+                $"인접 연결로까지 거리 {(merge ? "Lu" : "Ld")}", $"{Value((double)input.Distance, "0.##")} m");
         var length = $"{Value((double)input.Length, "0.##")} m";
         if (result.Design?.RecommendedLength is { } recommendation)
-            length = $"탐색 하한 {length} → 채택 {Value(recommendation, "0")} m";
+            length = $"입력(하한) {length}  →  채택 {Value(recommendation, "0")} m";
         Fields(lengthType, length, "지형", (input.KhcsSlopingTerrain ?? (input.Main.Grade?.Percent ?? input.Slope) >= 2) ? "경사지" : "평지");
         Fields("본선 자유속도 SFF", $"{Value((double)input.MainSpeed, "0.##")} km/h",
             $"연결로 {speedType} SFR", $"{Value((double)input.RampSpeed, "0.##")} km/h");
@@ -46,7 +46,7 @@ internal static class ConnectorFieldSheet
                 "연평균 일교통량 (연결로)", $"{Value((double)input.Ramp.Volume, "0")} 대/일");
         }
 
-        Heading("3. 승용차 교통량 환산 · 식 3-1, 3-2");
+        Heading("3. 기본 조건에서 승용차 교통량으로 환산  〈식 3-1〉 · 〈식 3-2〉");
         List<IReadOnlyList<SheetCell>> flows =
         [
             [Header("교통량", 2), Header("V (대/시)", 2), Header("fHV", 2), Header("V (승용차/시)", 2)],
@@ -55,7 +55,7 @@ internal static class ConnectorFieldSheet
         if (nearby is not null) flows.Add(Flow(merge ? "인접 연결로 Vu" : "인접 연결로 Vd", nearby));
         Table(flows);
 
-        Heading($"4. 영향권 비율·교통량 · 표 {(merge ? "3-5" : "3-6")}");
+        Heading($"4. 영향권 비율 · 영향권 교통량  〈표 {(merge ? "3-5" : "3-6")}〉");
         var ratioName = merge ? "PFM" : "PFD";
         var ratioBasis = input.RampLanes == 2 ? merge ? "표 3B-1" : "표 3B-2" :
             $"식 {(Math.Min(input.MainLanes, 4), merge, input.HasAdjacentRamp) switch
@@ -64,8 +64,9 @@ internal static class ConnectorFieldSheet
                 (2, false, _) => "3-7", (3, false, false) => "3-8", (3, false, true) => "3-9", _ => "3-10",
             }}";
         if (input.Side == ConnectorSide.Left) ratioBasis += " · 표 3B-5";
-        var junctionType = nearby is null ? $"독립 {type}" : $"분류 후 합류 ({type})";
-        Line($"편도 {input.MainLanes}차로 · {junctionType} · {ratioBasis}", FieldSheetStyle.Subheading);
+        var junctionType = nearby is null ? "독립" : "분류 후 합류";
+        var ratioReference = ratioBasis.Contains(" · ", StringComparison.Ordinal) ? ratioBasis : $"〈{ratioBasis}〉";
+        Line($"① 유형 : 편도 {input.MainLanes}차로 · {junctionType} → {ratioReference}", FieldSheetStyle.Subheading);
         var ratio = Value(result.InfluenceRatio, "0.000");
         var main = Value(result.EffectiveMainFlow, "0");
         var ramp = Value(result.Ramp.Peak, "0");
@@ -74,29 +75,29 @@ internal static class ConnectorFieldSheet
             ? $" · 유효 4차로 VF ≈ {Value(result.Main.Peak, "0")} − {Value(result.FifthLaneFlow, "0")} → {main} 승용차/시"
             : "";
         Line($"{ratioName} = {ratio}{adjustedMain}");
-        var side = input.Side == ConnectorSide.Left ? "좌측" : "우측";
-        Line($"본선 {side} 2개 차로 교통량 · 식 {(merge ? "3-11" : "3-12·3-17")}", FieldSheetStyle.Subheading);
+        var side = input.Side == ConnectorSide.Left ? "좌측" : "외측";
+        Line($"② 본선 {side} 2개 차로 교통량  〈식 {(merge ? "3-11" : "3-12 · 3-17")}〉", FieldSheetStyle.Subheading);
         Line(merge
             ? $"V12 = VF × PFM ≈ {main} × {ratio} → {outer} 승용차/시"
             : $"V12 = VR + (VF − VR) × PFD ≈ {ramp} + ({main} − {ramp}) × {ratio} → {outer} 승용차/시");
         if (merge)
         {
-            Line("합류부 영향권 교통량 · 식 3-16", FieldSheetStyle.Subheading);
+            Line("③ 합류부 영향권 교통량  〈식 3-16〉", FieldSheetStyle.Subheading);
             Line($"VR12 = V12 + VR ≈ {outer} + {ramp} → {Value(result.OuterLaneFlow + result.Ramp.Peak, "0")} 승용차/시");
         }
 
-        Heading("5. 용량 초과 검증 · 표 3-1, 3-2 · 식 3-19~24");
+        Heading("5. 용량 초과 검증  〈표 3-1〉 · 〈표 3-2〉 · 〈식 3-19〉 ~ 〈식 3-24〉");
         Table([
             [Header("검증 항목", 3), Header("실제값", 2), Header("용량", 2), Header("판정")],
-            .. result.Checks.Select(check => (IReadOnlyList<SheetCell>)[Styled(check.Name, FieldSheetStyle.TableMergedLabel, 3),
+            .. result.Checks.Select(check => (IReadOnlyList<SheetCell>)[Styled(ReportCapacityName(check.Name), FieldSheetStyle.TableMergedLabel, 3),
                 Count(check.Flow, 2), Count(check.Capacity, 2).AsResult(ResultMeasure.Supply),
                 Styled(check.Pass ? "충족" : "용량 초과", FieldSheetStyle.TableSelectedStatus)]),
         ]);
-        Line(result.Checks.All(check => check.Pass) ? "용량 검토를 충족하므로 밀도로 서비스수준을 판정합니다." :
+        Line(result.Checks.All(check => check.Pass) ? "→ 용량 초과 없음. 밀도 예측 단계로 진행" :
             "용량을 초과하여 서비스수준은 F입니다.", FieldSheetStyle.Subheading);
 
         var densityFormula = merge ? "식 3-25" : "식 3-26";
-        Heading($"6. 서비스수준 판정 · {densityFormula} · 표 3-3");
+        Heading($"6. 서비스수준 판정  〈{densityFormula}〉 · 〈표 3-3〉");
         var densityExpression = merge ? "0.2048 + 0.003185 × VR + 0.005989 × V12 − 0.00101 × LA"
             : "0.5108 + 0.00589 × V12 − 0.0043 × LD";
         if (!result.IsBetaComparison && result.Density == 0)
@@ -115,11 +116,11 @@ internal static class ConnectorFieldSheet
 
         if (result.Design is { } design)
         {
-            Heading("7. 가속차로 길이 결정 · 편람 3.5절");
-            Fields("목표 서비스수준", input.Target.ToString(), "탐색 하한", $"{Value((double)input.Length, "0.##")} m");
-            Line("목표 서비스수준을 만족하는 이론상 최소 길이", FieldSheetStyle.Subheading);
+            Heading("7. 가속차로 길이 결정  〈편람 3.5〉");
+            Fields("목표 서비스수준", input.Target.ToString(), "탐색 하한(최소 설치 길이)", $"{Value((double)input.Length, "0.##")} m");
+            Line("① 목표 LOS 를 만족하는 이론 최소 길이 (1m 단위 탐색)", FieldSheetStyle.Subheading);
             Line($"LA(min) = {Value(design.MinimumLength, "0")} m");
-            Line("편람 검토 간격 적용 후 채택 길이", FieldSheetStyle.Subheading);
+            Line("② 채택 길이 (편람 예제5 절차와 같이 50m 단위)", FieldSheetStyle.Subheading);
             Line(design.RecommendedLength is { } adopted
                 ? $"LA = {Value(adopted, "0")} m · 밀도 {density} {densityUnit} · 서비스수준 {result.Los}"
                 : "탐색 범위에서 채택 길이를 찾지 못했습니다.");
@@ -128,7 +129,7 @@ internal static class ConnectorFieldSheet
         Heading("결과");
         var summary = result.Design?.RecommendedLength is { } chosen ? $"적정 가속차로 길이 {Value(chosen, "0")} m"
             : result.Density.HasValue ? $"영향권 밀도 {density} {densityUnit}" : "접속부 용량 초과";
-        summary += $" · 서비스수준 (LOS) {result.Los}";
+        summary += $"   ·   서비스수준 (LOS) {result.Los}";
         grid.Add([Styled(summary, FieldSheetStyle.Result, 8) with { Header = true }]);
         blocks.Add(new SheetResult(summary));
         return new(title, subtitle, blocks)
@@ -172,6 +173,17 @@ internal static class ConnectorFieldSheet
             blocks.Add(new SheetTable(rows, 1));
         }
     }
+
+    private static string ReportCapacityName(string name) => name switch
+    {
+        "합류 직후 본선" => "합류부 하류 VFO",
+        "합류 영향권" => "영향권 VR12",
+        "분류 직전 본선" => "분류부 상류 VFI",
+        "분류 직후 본선" => "분류부 하류 VFO",
+        "분류 영향권" => "영향권 V12",
+        "유입 연결로" or "유출 연결로" => "연결로 VR",
+        _ => name,
+    };
 
     private static IReadOnlyList<SheetCell> Flow(string label, ConnectorFlow flow) =>
         [Styled(label, FieldSheetStyle.TableMergedLabel, 2), Count(flow.Hourly, 2),
