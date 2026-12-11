@@ -12,7 +12,7 @@ internal static class MultilaneFieldSheet
         var planning = result.Design is not null;
         var wide = !planning && !typeOne;
         var columns = wide ? 10 : 4;
-        var title = $"다차로도로 유형 {(typeOne ? "I" : "II")} {(planning ? "계획·설계 분석" : "운영 상태 분석")}";
+        var title = $"다차로도로 유형 {(typeOne ? "I" : "II")}의 {(planning ? "계획 및 설계 분석" : "운영 상태 분석")}";
         const string subtitle = "2026 도로용량편람 제6장";
         const string densityUnit = "승용차/km/차로";
         var site = input.Name;
@@ -26,14 +26,14 @@ internal static class MultilaneFieldSheet
 
         Heading("1. 일반사항");
         Fields("대상구간", site, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-        Heading(planning ? "2·3. 도로·교통 조건" : "2. 도로 조건 · 3. 교통 조건");
+        Heading(planning ? "2·3. 도로 · 교통 조건" : "2. 도로 조건 · 3. 교통 조건");
         if (result.Design is { } design)
         {
-            Fields("설계속도", $"{input.DesignSpeed} km/h", "차로폭·측방여유폭", width);
+            Fields("설계속도", $"{input.DesignSpeed} km/h", "차로폭 · 측방여유폭", width);
             Fields("중방향 설계시간 교통량 DDHV", Volume(design.Ddhv), "PHF · 중형 중차량", $"{phf} · {heavy}");
             Heading("4. 첨두설계시간 교통량");
-            Line($"PDDHV = DDHV ÷ PHF = {Volume(design.Ddhv)} ÷ {phf} = {Volume(design.Peak)}");
-            Heading("5. 서비스 교통량·차로수 결정 · 표 6-8, 6-9");
+            Line($"PDDHV = DDHV / PHF = {Value(design.Ddhv, "0")} / {phf} = {Volume(design.Peak)}   〈식2-6〉");
+            Heading(typeOne ? "5. 서비스 교통량·차로수 결정" : "5. 서비스 교통량 · 차로수 결정 〈표 6-8〉 · 〈표 6-9〉");
             Line($"단로부 서비스 교통량 SFi = {Supply(design.LinkService, "대/시/차로")}", FieldSheetStyle.Subheading);
             Line($"단로부 편도 차로수 = ⌈PDDHV ÷ SFi⌉ = {Value(design.LinkLanes, "0")} 차로");
             if (design.SignalService is { } signalService)
@@ -46,15 +46,27 @@ internal static class MultilaneFieldSheet
                 summary += $" · 임계 신호교차로 {Value(design.SignalLanes, "0")} 차로";
             if (design.Ratio.HasValue)
             {
-                Heading("6. 설계안 검토 · 식 6-13~15");
+                Heading(typeOne ? "6. 설계안 검토 · 표 2-7, 식 2-1"
+                    : "6. 설계(안) 검토 — 최대 통행속도 · 용량 · 평균 통행속도 〈식 6-13〉 ~ 〈식 6-16〉");
                 Fields("설계안 차로수", $"편도 {input.PlanLanes} 차로", "임계 신호교차로 g/C", FieldRatio((double)input.CriticalGreen));
                 Fields("신호등 밀도 DS", $"{Value((double)input.SignalDensity, "0.###")} 개/km", "유출입 밀도 DA", $"{Value((double)input.AccessDensity, "0.###")} 개/km");
-                Line("최대 통행속도 Sf에는 유출입 밀도, 신호등 밀도, 유효녹색비를 적용합니다.");
-                Line($"Sf = {Speed(design.MaximumSpeed)}");
-                Line($"신호교차로 용량 = {Supply(design.SignalCapacity)}");
-                Line($"단로부 용량 = {Supply(design.LinkCapacity)}");
-                Line($"식 6-15 · 최대 통행속도와 수요/용량비를 적용하여 S = {Speed(design.Speed)}");
-                Fields("최대 통행속도 Sf", Speed(design.MaximumSpeed), "교통량 대 용량비", FieldRatio(design.Ratio, quantize: true));
+                if (design.MaximumSpeedIntercept is double alpha)
+                {
+                    var signalDensity = Value((double)input.SignalDensity, "0.###");
+                    Line("Sf = α − 0.1094·DA − 54.37·DS + 59.06·(g/C)·DS");
+                    Line($"    ≈ {Value(alpha, "0.##")} − 0.1094×{Value((double)input.AccessDensity, "0.###")} − 54.37×{signalDensity}" +
+                        $" + 59.06×{Value((double)input.CriticalGreen, "0.00")}×{signalDensity} → {Speed(design.MaximumSpeed)}   〈식 6-13〉");
+                    Line(design.SignalCapacity.HasValue
+                        ? $"교차로 용량 = S × N × fHV × (g/C) = {Supply(design.SignalCapacity)}   〈식 6-14〉"
+                        : "임계 신호교차로 용량 해당 없음");
+                    Line($"단로부 용량 = 2,000 × N × fHV = {Supply(design.LinkCapacity)}   〈식 6-15〉");
+                    Line(design.AppliesSpeedReduction
+                        ? $"S = Sf / [1 + 0.51(VP/c)^3.55] → {Speed(design.Speed)}   〈식 6-16〉"
+                        : $"저교통량 조건 · S = Sf = {Speed(design.Speed)}");
+                }
+                else Line($"기본구간 용량 = {Supply(design.LinkCapacity)}   〈식 2-1〉");
+                Fields(typeOne ? "기본구간 용량" : "최대 통행속도 Sf", typeOne ? Supply(design.LinkCapacity) : Speed(design.MaximumSpeed),
+                    design.SignalCapacity.HasValue ? "교통량 대 용량비(임계 교차로)" : "교통량 대 용량비", FieldRatio(design.Ratio, quantize: true));
                 Fields(design.Density.HasValue ? "밀도" : "평균 통행속도 S",
                     design.Density.HasValue ? Density(design.Density) : Speed(design.Speed), "서비스수준", design.Los ?? "—");
                 Line(summary, FieldSheetStyle.Note);
@@ -65,9 +77,9 @@ internal static class MultilaneFieldSheet
         else if (typeOne)
         {
             var (row, index) = result.Rows.Select((item, index) => (item, index)).MaxBy(pair => pair.item.Ratio);
-            Fields("설계속도", $"{input.DesignSpeed} km/h", "차로수 (일방향)", $"{row.Segment.Lanes} 차로");
-            Fields("차로폭·측방여유폭", width, "PHF", Number((double)input.Phf, "0.00", FieldSheetStyle.FieldHundredths));
-            Fields("첨두시간대 교통량 (일방향)", Volume((double)row.Segment.Volume), "중형 중차량", heavy);
+            Fields("설계속도", $"{input.DesignSpeed} km/h", "차로수(일방향)", $"{row.Segment.Lanes} 차로");
+            Fields("차로폭 · 측방여유폭", width, "PHF", Number((double)input.Phf, "0.00", FieldSheetStyle.FieldHundredths));
+            Fields("첨두시간대 교통량(일방향)", Volume((double)row.Segment.Volume), "중형 중차량", heavy);
             Line($"선택한 소구간 · {Name(row.Segment, index)}", FieldSheetStyle.Note);
             Heading("4. 보정계수 산정");
             Fields("차로폭·측방여유폭 fW", $"{Value(row.WidthFactor)} (표 2-1)", "중형 중차량 승용차환산계수 EHVM", "1.5 (표 2-2)");
