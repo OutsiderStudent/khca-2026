@@ -103,6 +103,16 @@ jobs:
           Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
+      - name: 확인창 모션 검토 프레임 저장
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dialog-motion-frames
+          path: |
+            artifacts/snapshots/motion-review/confirmation-open-*.png
+            artifacts/snapshots/motion-review/confirmation-close-*.png
+          if-no-files-found: ignore
+
       - name: 검증 로그와 화면 저장
         if: always()
         uses: actions/upload-artifact@v4
