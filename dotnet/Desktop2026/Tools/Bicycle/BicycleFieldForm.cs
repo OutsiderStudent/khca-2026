@@ -55,7 +55,7 @@ internal sealed class BicycleFieldForm
         Flush();
         var tableRows = new List<IReadOnlyList<SheetCell>>
         {
-            header.Select(cell => cell with { Header = true, FieldStyle = FieldSheetStyle.TableHeader }).ToArray(),
+            header.Select(cell => cell with { Header = true, FieldStyle = cell.ColumnSpan > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader }).ToArray(),
         };
         tableRows.AddRange(data.Select(row => (IReadOnlyList<SheetCell>)row.Select(cell =>
             cell with { FieldStyle = TableStyle(cell) }).ToArray()));
@@ -91,7 +91,13 @@ internal sealed class BicycleFieldForm
 
     private static FieldSheetStyle TableStyle(SheetCell cell) => cell switch
     {
-        { RowSpan: > 1 } or { ColumnSpan: > 1, IsNumber: false } => FieldSheetStyle.TableGroup,
+        { FieldStyle: not FieldSheetStyle.Default } => cell.FieldStyle,
+        { ColumnSpan: > 1, RowSpan: > 1 } => FieldSheetStyle.TableGroupRightBottomBorder,
+        { RowSpan: > 1 } => FieldSheetStyle.TableGroupBottomBorder,
+        { ColumnSpan: > 1, IsNumber: false } => FieldSheetStyle.TableGroupRightBorder,
+        { ColumnSpan: > 1, Format: "0", Value: double number } when Math.Abs(number) >= 1000 => FieldSheetStyle.TableRightMergedGroupedInteger,
+        { ColumnSpan: > 1, Format: "0" } => FieldSheetStyle.TableRightMergedInteger,
+        { ColumnSpan: > 1, Format: "0.0" } => FieldSheetStyle.TableRightMergedDecimal,
         { IsNumber: false, Text: "-" or "" } => FieldSheetStyle.TableMissing,
         { IsNumber: false } => FieldSheetStyle.TableText,
         { Format: "0", Value: double number } when Math.Abs(number) >= 1000 => FieldSheetStyle.TableGroupedInteger,

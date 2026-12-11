@@ -100,7 +100,7 @@ internal static class XlsxSheetWriter
                 grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
                     cell.IsNumber ? cell.Value : cell.Text, placed.RowSpan);
                 if (cell.Header && placed.ColumnSpan == grid.Columns)
-                    grid.Height(row, row == worksheet.RowCount ? 27 : 19);
+                    grid.Height(row, row == worksheet.RowCount || cell.FieldStyle == FieldSheetStyle.Result ? 27 : 19);
             }
             grid.Row = worksheet.RowCount + 1;
         }

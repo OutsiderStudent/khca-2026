@@ -103,7 +103,7 @@ internal static class BicycleBasicSheet
             .. flows.Select(flow => new SheetCell(flow.Volume, Format: "0")), new SheetCell(flows.Sum(flow => flow.Volume), Format: "0")];
         yield return ["속도 평균 (km/h)", .. flows.Select(flow => Observed(flow, flow.Mean)), ""];
         yield return ["표준편차 (km/h)", .. flows.Select(flow => Observed(flow, flow.Deviation)), ""];
-        static SheetCell Observed(BicycleFlow flow, double? value) => flow.Volume > 0 ? new SheetCell(value, Format: "0.##") : new SheetCell("-");
+        static SheetCell Observed(BicycleFlow flow, double? value) => flow.Volume > 0 ? new SheetCell(value, Format: value is { } number && Math.Abs(number * 10 - Math.Round(number * 10)) > 1e-9 ? "0.##" : "0.0") : new SheetCell("-");
     }
 
     private static IEnumerable<IReadOnlyList<SheetCell>> Speeds(string name, IReadOnlyList<BicyclePassing> actors, int span) =>

@@ -8,6 +8,7 @@ internal static class OtherFacilityReports
     internal static FacilityReport Transit(TransitInput input, TransitResult value)
     {
         var report = new FacilityReport("대중교통 용량 및 서비스수준", input.Name);
+        report.SheetLayout = () => TransitFieldSheet.Build(input, value);
         report.Measures("차내 용량",
             ("대상 정류장", value.TargetStop, "번", "0", null), ("탑승 인원", value.Load.Persons, "인", "0", null),
             ("좌석당 탑승인원", value.Load.PersonsPerSeat, "인/좌석", "0.0", ResultMeasure.LowerInclusive), ("점유면적", value.Load.AreaPerPerson, "㎡/인", "0.0", ResultMeasure.HigherExclusive));

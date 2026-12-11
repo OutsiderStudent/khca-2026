@@ -51,11 +51,15 @@ public sealed record TransitInput
 }
 public sealed record TransitLoad(int Persons, double? PersonsPerSeat, double? AreaPerPerson, string? Los);
 public sealed record TransitStopResult(int Number, TransitStop Stop, TransitLoad Load, double BoardingRate, double Dwell);
+public sealed record TransitDwellBreakdown(bool Standing, double BoardingRate, double BoardingTime, double AlightingTime);
 public sealed record TransitResult(IReadOnlyList<TransitStopResult> Stops, int? TargetStop, TransitLoad Load,
     double? EffectiveHeadway, string? HeadwayLos, double? Hours, string? HoursLos,
     double Dwell, double Clearance, double Adjustment, int Berths, double Efficiency,
     double? BerthCapacity, double? StopCapacity, double? PersonCapacity, IReadOnlyList<string> Notices)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public TransitDwellBreakdown? DwellBreakdown { get; init; }
+
     public bool HoursFromClock { get; init; }
     public string? CombinedOperationLos { get; init; }
 }
@@ -148,11 +152,19 @@ public static class TransitAnalysis
         if (input.DwellMode == TransitDwell.PeakAverage && input.Standees == TransitStandee.Automatic &&
             target is null && input.Onboard > input.Seats)
             notices.Add("첨두 입석 자동 판정에 사용할 정류장 자료가 없습니다. 첨두시에 입석이 확인되면 ‘있음’을 선택하세요.");
+        var peakRate = input.DwellMode == TransitDwell.PeakAverage ? BoardRate(peakStandee) : 0;
         var dwell = input.DwellMode switch
         {
             TransitDwell.FromStops when target is not null => target.Dwell,
-            TransitDwell.PeakAverage => Dwell(input.PeakBoarding, input.PeakAlighting, BoardRate(peakStandee)),
+            TransitDwell.PeakAverage => Dwell(input.PeakBoarding, input.PeakAlighting, peakRate),
             _ => input.ObservedDwell,
+        };
+        TransitDwellBreakdown? dwellBreakdown = input.DwellMode switch
+        {
+            TransitDwell.FromStops when target is not null => new((input.Seats > 0 || betaComparison) && load.Persons > input.Seats,
+                target.BoardingRate, target.Stop.Boarding * target.BoardingRate, target.Stop.Alighting * input.AlightRate),
+            TransitDwell.PeakAverage => new(peakStandee, peakRate, input.PeakBoarding * peakRate, input.PeakAlighting * input.AlightRate),
+            _ => null,
         };
         if (input.DwellMode == TransitDwell.FromStops && target is null)
             notices.Add("정류장 자료가 없어 직접 입력한 정차시간을 적용했습니다.");
@@ -228,6 +240,7 @@ public static class TransitAnalysis
         return new(stops, target?.Number, load, headway, headwayLos, hours, hoursLos, dwell, clearance, adjustment,
             berths, efficiency, capacity, stopCapacity, passengers > 0 || betaComparison ? stopCapacity * passengers : null, notices)
         {
+            DwellBreakdown = dwellBreakdown,
             HoursFromClock = fromClock,
             CombinedOperationLos = betaComparison && headwayLos is not null && hoursLos is not null
                 ? (string.CompareOrdinal(headwayLos, hoursLos) >= 0 ? headwayLos : hoursLos) : null,

@@ -76,6 +76,12 @@ internal static class FacilityFieldSheetStyles
             Format(4, "center", "center", border: 2, wrap: true),
             Format(5, "right", "center", border: 3, wrap: true),
             Format(9, "right", "center", border: 3, wrap: true),
+            Format(4, "left", "center", border: 4, wrap: true),
+            Format(4, "left", "center", border: 5, wrap: true),
+            Format(4, "left", "center", border: 3, wrap: true),
+            Format(5, "right", "center", border: 3, number: 1, wrap: true),
+            Format(5, "right", "center", border: 3, number: 3, wrap: true),
+            Format(5, "right", "center", border: 3, number: 166, wrap: true),
         ];
         return $"""
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -86,7 +92,7 @@ internal static class FacilityFieldSheetStyles
             <fill><patternFill patternType="solid"><fgColor rgb="FF78828C"/></patternFill></fill>
             <fill><patternFill patternType="solid"><fgColor rgb="FFEAF2FB"/></patternFill></fill>
             <fill><patternFill patternType="solid"><fgColor rgb="FFE8F1FA"/></patternFill></fill></fills>
-            <borders count="5">{Border("FF000000", false)}{Border("FFC6D9EF", true, "FF000000")}{Border("FFCED8E5", true)}{Border("FFCED8E5", true, "FF000000")}{Border("FFCED8E5", true, bottomColor: "FF000000")}</borders>
+            <borders count="6">{Border("FF000000", false)}{Border("FFC6D9EF", true, "FF000000")}{Border("FFCED8E5", true)}{Border("FFCED8E5", true, "FF000000")}{Border("FFCED8E5", true, bottomColor: "FF000000")}{Border("FFCED8E5", true, "FF000000", "FF000000")}</borders>
             <cellStyleXfs count="1">{formats[0]}</cellStyleXfs>
             <cellXfs count="{formats.Length}">{string.Concat(formats)}</cellXfs>
             <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>

@@ -23,20 +23,20 @@ internal static class BicycleUrbanSheet
             signals.Select((signal, index) =>
             {
                 var adjusted = signal.AdjustedInput ?? input.Signals[index];
-                return (IReadOnlyList<SheetCell>)[Intersection(index), adjusted.Pedestrian ? "보행신호" : "차량 직진신호",
-                    Number(adjusted.Cycle, "0"), Number(adjusted.Green, "0.##"),
-                    Number(GreenRatio(signal, adjusted), "0.###"), adjusted.Pedestrian ? Number(adjusted.Crossing, "0.0") : "-"];
+                return (IReadOnlyList<SheetCell>)[new SheetCell(Intersection(index)) { FieldStyle = FieldSheetStyle.TableGroup }, adjusted.Pedestrian ? "보행신호" : "차량 직진신호",
+                    Number(adjusted.Cycle, "0"), Number(adjusted.Green, adjusted.Green.HasValue && adjusted.Green.Value == Math.Truncate(adjusted.Green.Value) ? "0" : "0.##"),
+                    Number(GreenRatio(signal, adjusted), "0.00"), adjusted.Pedestrian ? Number(adjusted.Crossing, "0.0") : "-"];
             }));
         form.Table([Span("부분 구간"), "길이 (km)", "평균 통행속도 (km/h)", Span("주행시간 (초)")],
             traversed.Select((segment, index) => (IReadOnlyList<SheetCell>)[Span($"L{index + 1}"),
-                Number(segment.Item1, "0.###"), Number(segment.Speed, "0.##"), Number(segment.Time, "0.0", 2)]));
+                Number(segment.Item1, SurveyFormat(segment.Item1)), Number(segment.Speed, SurveyFormat(segment.Speed)), Number(segment.Time, "0.0", 2)]));
 
         form.Heading("각 신호교차로 용량 산정");
         form.Table([Span("신호교차로"), "fw", "g/C", Span("용량 cbike (대/h)")], signals.Select((signal, index) =>
         {
             var adjusted = signal.AdjustedInput ?? input.Signals[index];
             return (IReadOnlyList<SheetCell>)[Span(Intersection(index)), Number(signal.SaturationFactor, "0.00"),
-                Number(GreenRatio(signal, adjusted), "0.###"),
+                Number(GreenRatio(signal, adjusted), "0.00"),
                 new SheetCell(signal.Capacity, ColumnSpan: 2, Format: "0").AsResult(ResultMeasure.Supply)];
         }));
         form.Equation("식 14-25 · 용량 = 3,000 × 폭 보정계수 × 유효녹색비");
@@ -63,6 +63,7 @@ internal static class BicycleUrbanSheet
         return form.Finish($"평균 통행속도 {speed} km/h · 서비스수준 (LOS) {result.Los}",
             [12.710625, 15.710625, 13.710625, 22.710625, 7.710625, 12.710625]);
 
+        static string SurveyFormat(double value) => Math.Abs(value * 10 - Math.Round(value * 10)) <= 1e-9 ? "0.0" : "0.###";
         static double GreenRatio(BicycleSignalResult signal, BicycleSignal adjusted) => signal.EffectiveGreen / adjusted.Cycle.GetValueOrDefault();
         static string Intersection(int index) => $"교차로 {index + 1}";
         static SheetCell Span(string text) => new(text, ColumnSpan: 2);
