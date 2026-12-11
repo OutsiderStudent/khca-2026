@@ -24,7 +24,7 @@ internal static class ArterialFieldSheet
         Field("도로명", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
         Field("분석구간 시점", input.StartPoint, "종점", input.EndPoint);
         Field("진행방향", input.Direction, "산정방법", $"{method} ({equation})");
-        Single("적용범위 (편람 1.1·3.3절)", $"한 방향 기본차로 {input.Lanes}차로 · 분석구간 {Value(result.Length, "0")} m · 신호기 {intersections + crosswalks}개");
+        Single("적용범위 (편람 3.1.2·3.3.1.1절)", "한 방향 기본차로 2차로 이상 · 분석구간 1.5 km 이상 · 신호기 3개 이상 · 평균 간격 3 km 이하");
 
         Heading("2. 입력자료·소구간 순행시간");
         Table([
@@ -59,11 +59,11 @@ internal static class ArterialFieldSheet
                 RightText("—"), RightText("—"), RightText($"> {Value(3.6 * result.Length / result.Thresholds[4].MinimumSpeed, "0.0")}", result.Los == "F"),
                 RightText("E 기준 미만", result.Los == "F", 2)],
         ]);
-        Line("Smin = 3.6 × 전체 길이 ÷ (순행시간 + 종점 유형별 최대지체 합계)");
-        Line("신호교차로와 신호횡단보도의 최대지체는 표 12-4에 따릅니다.");
+        Line("Smin = 3.6 × Σli ÷ (ΣTiR + nSI × dSI + nSC × dSC)");
+        Line("표 12-4의 최대지체 · dSI: 신호교차로 · dSC: 신호횡단보도");
 
         Heading($"4. 평균통행속도 산정 · {equation}");
-        Line(survey ? $"TT = 유효 표본의 평균 = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}대" :
+        Line(survey ? $"TT = ΣTiT ÷ n = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}개" :
             $"TT = ΣTiR + ΣdiTH = {Value(result.RunningTime, "0.0")} + {Value(result.Delay, "0.0")} = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 해당 없음");
         Line($"ST = 3.6 × {Value(result.Length, "0")} ÷ {Value(result.TravelTime, "0.0")} = {speedText} km/h");
 
