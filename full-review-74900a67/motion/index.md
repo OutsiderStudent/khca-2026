@@ -1,0 +1,19 @@
+# 교차로 접근로와 종합분석 행 모션
+
+Windows CI 96 DPI, 작업 창 1280×800. 합성 신호·종합분석과 KHCA 회전교차로 내장 예제로 촬영했습니다. 모션 시점을 고정한 비교이며 캡처 파일 사이의 실제 경과 시간 측정에는 쓰지 않습니다. 회전교차로는 도면 영역만 잘라 제시합니다.
+
+신호와 회전은 8·48·240ms, 종합분석은 8·34·145ms입니다. 모션 줄이기에서는 각 도면과 행이 첫 프레임부터 최종 상태입니다. 대중교통 행 검사에서 작업이 중단된 실행이므로 그 앞에서 통과한 화면만 이 색인에 실었습니다.
+
+[Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48789980825)
+
+| 화면 | 여는 동작 | 기본 모션 | 모션 줄이기 |
+| --- | --- | --- | --- |
+| 신호 5지 추가 | 4지 접근로·차로 도면에서 북동쪽 대각선 접근로 추가 | [시작](signal/signal-approach-add-5-default-start.png) · [중간](signal/signal-approach-add-5-default-middle.png) · [끝](signal/signal-approach-add-5-default-end.png) | [시작](signal/signal-approach-add-5-reduced-start.png) · [중간](signal/signal-approach-add-5-reduced-middle.png) · [끝](signal/signal-approach-add-5-reduced-end.png) |
+| 신호 6지 추가 | 5지 접근로·차로 도면에서 남동쪽 대각선 접근로 추가 | [시작](signal/signal-approach-add-6-default-start.png) · [중간](signal/signal-approach-add-6-default-middle.png) · [끝](signal/signal-approach-add-6-default-end.png) | [시작](signal/signal-approach-add-6-reduced-start.png) · [중간](signal/signal-approach-add-6-reduced-middle.png) · [끝](signal/signal-approach-add-6-reduced-end.png) |
+| 신호 6→5지 | 추가한 남동쪽 접근로의 삭제 명령 | [시작](signal/signal-approach-remove-6-default-start.png) · [중간](signal/signal-approach-remove-6-default-middle.png) · [끝](signal/signal-approach-remove-6-default-end.png) | [시작](signal/signal-approach-remove-6-reduced-start.png) · [중간](signal/signal-approach-remove-6-reduced-middle.png) · [끝](signal/signal-approach-remove-6-reduced-end.png) |
+| 신호 5→4지 | 추가한 북동쪽 접근로의 삭제 명령 | [시작](signal/signal-approach-remove-5-default-start.png) · [중간](signal/signal-approach-remove-5-default-middle.png) · [끝](signal/signal-approach-remove-5-default-end.png) | [시작](signal/signal-approach-remove-5-reduced-start.png) · [중간](signal/signal-approach-remove-5-reduced-middle.png) · [끝](signal/signal-approach-remove-5-reduced-end.png) |
+| 회전 5지 추가 | 예제 1의 우회로를 해제한 뒤 북동쪽 접근로 추가 | [시작](roundabout/roundabout-add-5-default-start-drawing.png) · [중간](roundabout/roundabout-add-5-default-middle-drawing.png) · [끝](roundabout/roundabout-add-5-default-end-drawing.png) | [시작](roundabout/roundabout-add-5-reduced-start-drawing.png) · [중간](roundabout/roundabout-add-5-reduced-middle-drawing.png) · [끝](roundabout/roundabout-add-5-reduced-end-drawing.png) |
+| 회전 6지 추가 | 5지 도면에서 남동쪽 접근로 추가 | [시작](roundabout/roundabout-add-6-default-start-drawing.png) · [중간](roundabout/roundabout-add-6-default-middle-drawing.png) · [끝](roundabout/roundabout-add-6-default-end-drawing.png) | [시작](roundabout/roundabout-add-6-reduced-start-drawing.png) · [중간](roundabout/roundabout-add-6-reduced-middle-drawing.png) · [끝](roundabout/roundabout-add-6-reduced-end-drawing.png) |
+| 소구간 추가 | 상류·하류 두 행의 끝에 합성 소구간 추가 | [시작](corridor/corridor-row-insert-default-start.png) · [중간](corridor/corridor-row-insert-default-middle.png) · [끝](corridor/corridor-row-insert-default-end.png) | [시작](corridor/corridor-row-insert-reduced-start.png) · [중간](corridor/corridor-row-insert-reduced-middle.png) · [끝](corridor/corridor-row-insert-reduced-end.png) |
+| 소구간 위로 이동 | 추가한 소구간을 하류 행 위로 이동 | [시작](corridor/corridor-row-move-default-start.png) · [중간](corridor/corridor-row-move-default-middle.png) · [끝](corridor/corridor-row-move-default-end.png) | [시작](corridor/corridor-row-move-reduced-start.png) · [중간](corridor/corridor-row-move-reduced-middle.png) · [끝](corridor/corridor-row-move-reduced-end.png) |
+| 소구간 삭제 | 이동한 소구간 삭제 후 상류·하류 순서 확인 | [시작](corridor/corridor-row-remove-default-start.png) · [중간](corridor/corridor-row-remove-default-middle.png) · [끝](corridor/corridor-row-remove-default-end.png) | [시작](corridor/corridor-row-remove-reduced-start.png) · [중간](corridor/corridor-row-remove-reduced-middle.png) · [끝](corridor/corridor-row-remove-reduced-end.png) |
