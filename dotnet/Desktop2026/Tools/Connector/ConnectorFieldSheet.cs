@@ -64,8 +64,8 @@ internal static class ConnectorFieldSheet
                 (2, false, _) => "3-7", (3, false, false) => "3-8", (3, false, true) => "3-9", _ => "3-10",
             }}";
         if (input.Side == ConnectorSide.Left) ratioBasis += " · 표 3B-5";
-        var junctionSequence = nearby is null ? "독립" : "분류 후 합류";
-        Line($"편도 {input.MainLanes}차로 · {junctionSequence} {type} · {ratioBasis}", FieldSheetStyle.Subheading);
+        var junctionType = nearby is null ? $"독립 {type}" : $"분류 후 합류 ({type})";
+        Line($"편도 {input.MainLanes}차로 · {junctionType} · {ratioBasis}", FieldSheetStyle.Subheading);
         var ratio = Value(result.InfluenceRatio, "0.000");
         var main = Value(result.EffectiveMainFlow, "0");
         var ramp = Value(result.Ramp.Peak, "0");
