@@ -140,6 +140,7 @@ internal static class MultilaneFieldSheet
             ColumnWidths = wide ? [12.710625, 11.710625, 24.710625, 23.710625, 13.710625, 17.710625, 17.710625, 11.710625, 17.710625, 7.710625]
                 : [12.710625, 7.710625, 7.710625, 7.710625],
             KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
+            CompactPdfSections = typeOne && !planning && result.Rows.Count == 1,
         };
 
         void Heading(string text)
