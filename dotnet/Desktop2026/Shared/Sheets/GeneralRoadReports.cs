@@ -175,7 +175,7 @@ internal static class GeneralRoadReports
         }
         report.Step("평균 통행시간", survey ? "식 12-2" : "식 12-3", survey ? "유효 표본 평균" :
             $"{Value(value.RunningTime, "0.0")} + {Value(value.Delay, "0.0")}", $"{Value(value.TravelTime, "0.0")} 초");
-        report.Step("평균 통행속도", survey ? "식 12-2" : "식 12-3", $"3.6 × {Value(value.Length, "0")} ÷ {Value(value.TravelTime, "0.0")}", $"{speedText} km/h");
+        report.Step("평균 통행속도", survey ? "식 12-2" : "식 12-3", $"3.6 × {ArterialFieldSheet.LinearDimension(value.Length)} ÷ {Value(value.TravelTime, "0.0")}", $"{speedText} km/h");
         report.Step("서비스수준", "식 12-1 · 표 12-4", "평균 통행속도와 등급 기준 비교", value.Los);
         report.Finish($"평균 통행속도 {speedText} km/h · 서비스수준 {value.Los}", string.Join(Environment.NewLine, value.Notices));
         return report;

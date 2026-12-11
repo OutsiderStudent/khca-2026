@@ -24,16 +24,16 @@ internal static class ArterialFieldSheet
         Field("도로명", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
         Field("분석구간 시점", input.StartPoint, "종점", input.EndPoint);
         Field("진행방향", input.Direction, "산정방법", $"{method} ({equation})");
-        Single("적용범위 (편람 1.1·3.3절)", $"한 방향 기본차로 {input.Lanes}차로 · 분석구간 {Value(result.Length, "0")} m · 신호기 {intersections + crosswalks}개");
+        Single("적용범위 (편람 1.1·3.3절)", $"한 방향 기본차로 {input.Lanes}차로 · 분석구간 {LinearDimension(result.Length)} m · 신호기 {intersections + crosswalks}개");
 
         Heading("2. 입력자료·소구간 순행시간");
         Table([
             [Header("소구간 i"), Header("길이 li (m)"), Header("제한속도 SiL (km/h)"), Header("종점 유형"),
                 Header("순행시간 TiR (초)"), Header("평균접근지체 diTH (초)")],
-            .. input.Segments.Select((segment, index) => (IReadOnlyList<SheetCell>)[Count(index + 1), Count(segment.Length, right: true),
-                Count(segment.SpeedLimit, right: true), Label(segment.CombineWithNextCrosswalk ? "하류 횡단보도에 포함" : ArterialAnalysis.EndName(segment.EndType)),
+            .. input.Segments.Select((segment, index) => (IReadOnlyList<SheetCell>)[Count(index + 1), DimensionCell(segment.Length),
+                DimensionCell(segment.SpeedLimit), Label(segment.CombineWithNextCrosswalk ? "하류 횡단보도에 포함" : ArterialAnalysis.EndName(segment.EndType)),
                 Decimal(segment.RunningTime), Decimal(result.AppliedSegmentDelays?[index])]),
-            [Cell("구간 Σ", FieldSheetStyle.TableCenteredLabel), Count(result.Length, right: true, emphasized: true),
+            [Cell("구간 Σ", FieldSheetStyle.TableCenteredLabel), DimensionCell(result.Length, emphasized: true),
                 Label("—"), Cell("구간순행시간", FieldSheetStyle.TableCenteredLabel), Decimal(result.RunningTime, emphasized: true),
                 Decimal(survey ? null : result.Delay, emphasized: true)],
         ]);
@@ -65,7 +65,7 @@ internal static class ArterialFieldSheet
         Heading($"4. 평균통행속도 산정 · {equation}");
         Line(survey ? $"TT = 유효 표본의 평균 = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}대" :
             $"TT = ΣTiR + ΣdiTH = {Value(result.RunningTime, "0.0")} + {Value(result.Delay, "0.0")} = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 해당 없음");
-        Line($"ST = 3.6 × {Value(result.Length, "0")} ÷ {Value(result.TravelTime, "0.0")} = {speedText} km/h");
+        Line($"ST = 3.6 × {LinearDimension(result.Length)} ÷ {Value(result.TravelTime, "0.0")} = {speedText} km/h");
 
         Heading("5. 서비스수준 판정");
         var band = result.Los[0] - 'A';
@@ -114,6 +114,23 @@ internal static class ArterialFieldSheet
             grid.AddRange(rows);
             blocks.Add(new SheetTable(rows, 1));
         }
+    }
+
+    internal static string LinearDimension(double value) => DimensionCell(value).DisplayText(grouped: true);
+
+    private static SheetCell DimensionCell(double value, bool emphasized = false)
+    {
+        var shown = Math.Round(value, 1, MidpointRounding.AwayFromZero);
+        if (shown == Math.Truncate(shown))
+            return Count(shown, right: true, emphasized: emphasized);
+        var style = (emphasized, shown >= 1000) switch
+        {
+            (true, true) => FieldSheetStyle.TableMeasureGroupedDecimal,
+            (true, false) => FieldSheetStyle.TableMeasureDecimal,
+            (false, true) => FieldSheetStyle.TableGroupedDecimal,
+            _ => FieldSheetStyle.TableDecimal,
+        };
+        return new SheetCell(shown, Format: "0.0") { FieldStyle = style };
     }
 
     private static SheetCell Cell(string value, FieldSheetStyle style, int span = 1) => new(value, ColumnSpan: span) { FieldStyle = style };
