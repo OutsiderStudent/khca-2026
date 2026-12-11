@@ -12,6 +12,8 @@ internal static class SignalPlanMeasure
     private static Dictionary<int, Road>? roads;
     private static Dictionary<int, bool>? islands;
 
+    internal static bool MeasuringIslands => islands is not null;
+
     internal static void RecordIsland(int approach, PointF[] perimeter, PointF[] centreline)
     {
         if (islands is null) return;
