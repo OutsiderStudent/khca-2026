@@ -42,9 +42,10 @@ internal static partial class SignalWorkflowCheck
 
         var formatted = FacilityPrintNumbers.Format(report);
         var printFields = formatted.ForPrint().Blocks.OfType<SheetTable>().SelectMany(table => table.Rows);
-        require(rows.Concat(printFields).Where(row => row.Count > 0 && row[0].Text.StartsWith("첨두시간계수", StringComparison.Ordinal))
-            .SelectMany(row => row.Skip(1)).Count(cell => cell.Format == "0.00" && cell.DisplayText(grouped: true) == "0.87") >= 8,
-            "PHF 0.87의 Excel·PDF 공용 표시 정밀도");
+        static int PhfCells(IEnumerable<IReadOnlyList<SheetCell>> source) =>
+            source.Where(row => row.Count > 0 && row[0].Text.StartsWith("첨두시간계수", StringComparison.Ordinal))
+                .SelectMany(row => row.Skip(1)).Count(cell => cell.Format == "0.00" && cell.DisplayText(grouped: true) == "0.87");
+        require(PhfCells(rows) >= 4 && PhfCells(printFields) >= 4, "PHF 0.87의 Excel·PDF 공용 표시 정밀도");
         AnalysisSheetExport.Write(report, Path.Combine(output, "phf-087.xlsx"));
         AnalysisSheetExport.Write(report, Path.Combine(output, "phf-087.pdf"));
 
