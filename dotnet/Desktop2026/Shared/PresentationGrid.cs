@@ -192,7 +192,7 @@ internal sealed class PresentationGrid : DataGridView
                 e.Value = formatted;
                 e.FormattingApplied = true;
             }
-            style.Alignment = GradeCell(e.RowIndex, e.ColumnIndex) ? DataGridViewContentAlignment.MiddleCenter
+            style.Alignment = GradeCell(e.RowIndex, e.ColumnIndex) || title == "판정" ? DataGridViewContentAlignment.MiddleCenter
                 : double.TryParse(formatted, out _) ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.MiddleLeft;
         }
         var normal = style.BackColor.IsEmpty ? DefaultCellStyle.BackColor : style.BackColor;
@@ -214,10 +214,13 @@ internal sealed class PresentationGrid : DataGridView
         style.SelectionForeColor = style.ForeColor;
     }
 
-    private bool GradeCell(int row, int column) =>
-        Columns[column].HeaderText.Contains("서비스수준", StringComparison.Ordinal) ||
-        Columns[column].HeaderText is "LOS" or "등급" ||
-        column == 1 && Rows[row].Cells[0].Value is string label && label.Contains("서비스수준", StringComparison.Ordinal);
+    private bool GradeCell(int row, int column)
+    {
+        var header = Columns[column].HeaderText;
+        return header.Contains("서비스수준", StringComparison.Ordinal) || header is "LOS" or "등급" ||
+            header.EndsWith(" LOS", StringComparison.Ordinal) ||
+            column == 1 && Rows[row].Cells[0].Value is string label && label.Contains("서비스수준", StringComparison.Ordinal);
+    }
 
     protected override void OnCellPainting(DataGridViewCellPaintingEventArgs e)
     {
