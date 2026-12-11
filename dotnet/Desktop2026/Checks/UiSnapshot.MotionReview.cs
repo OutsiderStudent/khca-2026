@@ -222,6 +222,39 @@ internal static partial class UiSnapshot
             }
             workspace.ShowAnalysis(active);
 
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(HighwayWindow)).Open();
+            var highway = workspace.ActiveAnalysis ?? throw new InvalidOperationException("고속도로 기본구간을 열 수 없습니다.");
+            var field = DesktopTheme.Descendants(highway).OfType<NumericUpDown>()
+                .Where(editor => editor.Visible && editor.Enabled && editor.Minimum < editor.Maximum)
+                .Select(editor => (Editor: editor, Reset: editor.Parent is TableLayoutPanel rows && rows.ColumnCount == 3
+                    ? rows.GetControlFromPosition(2, rows.GetRow(editor)) as RoundedButton : null))
+                .First(candidate => candidate.Reset?.AccessibleName?.EndsWith("기본값으로", StringComparison.Ordinal) == true);
+            var resetButton = field.Reset!;
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                var original = field.Editor.Value;
+                var fill = field.Editor.BackColor;
+                field.Editor.Value = original < field.Editor.Maximum ? Math.Min(field.Editor.Maximum, original + field.Editor.Increment)
+                    : Math.Max(field.Editor.Minimum, original - field.Editor.Increment);
+                if (!resetButton.Visible) throw new InvalidOperationException("변경한 숫자에 기본값 복원 버튼이 표시되지 않습니다.");
+                var timer = Stopwatch.StartNew();
+                resetButton.PerformClick();
+                if (field.Editor.Value != original || !field.Editor.ContainsFocus || field.Editor.BackColor == fill)
+                    throw new InvalidOperationException("기본값, 포커스 또는 입력 강조가 즉시 적용되지 않았습니다.");
+                SaveFrame($"reset-default-{mode}-start", timer);
+                await Task.Delay(35);
+                if (reduced ? resetButton.Visible || resetButton.ImageRotation != 0 : !resetButton.Visible || resetButton.ImageRotation <= 0)
+                    throw new InvalidOperationException("기본값 되돌리기의 모션 줄이기 동작이 기대와 다릅니다.");
+                SaveFrame($"reset-default-{mode}-middle", timer);
+                await Task.Delay(240);
+                if (resetButton.Visible || field.Editor.BackColor != fill)
+                    throw new InvalidOperationException("기본값 복원 효과가 끝난 뒤 입력 상태가 정리되지 않았습니다.");
+                SaveFrame($"reset-default-{mode}-end", timer);
+            }
+            workspace.ShowAnalysis(active);
+
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;

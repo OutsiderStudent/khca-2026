@@ -108,7 +108,16 @@ internal static class DesktopTheme
         if (button.Image is { } image && button.Text.Length == 0)
         {
             var size = Px(button, 17);
-            e.Graphics.DrawImage(image, new Rectangle((bounds.Width - size) / 2, (bounds.Height - size) / 2, size, size));
+            var imageBounds = new Rectangle((bounds.Width - size) / 2, (bounds.Height - size) / 2, size, size);
+            if (button.ImageRotation == 0) e.Graphics.DrawImage(image, imageBounds);
+            else
+            {
+                var state = e.Graphics.Save();
+                e.Graphics.TranslateTransform(imageBounds.X + size / 2f, imageBounds.Y + size / 2f);
+                e.Graphics.RotateTransform(button.ImageRotation);
+                e.Graphics.DrawImage(image, -size / 2f, -size / 2f, size, size);
+                e.Graphics.Restore(state);
+            }
         }
         if (button.Text.Length == 0) return;
         var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,

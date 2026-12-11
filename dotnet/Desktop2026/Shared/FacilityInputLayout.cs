@@ -194,10 +194,66 @@ internal static class FacilityInputLayout
             };
             rows.Controls.Add(reset, 2, rows.GetRow(editor));
             tip.SetToolTip(reset, "기본값으로");
-            reset.Disposed += (_, _) => icon.Dispose();
-            void Update() => reset.Visible = editor.Visible && editor.Enabled && editor.Value != defaultValue
+            MotionClock? motion = null;
+            System.Windows.Forms.Timer? staticFlash = null;
+            Color? originalFill = null;
+            var rotating = false;
+            reset.Disposed += (_, _) =>
+            {
+                icon.Dispose();
+                motion?.Dispose();
+                staticFlash?.Dispose();
+            };
+            void Update() => reset.Visible = editor.Visible && editor.Enabled && (rotating || editor.Value != defaultValue)
                 && defaultValue >= editor.Minimum && defaultValue <= editor.Maximum;
-            reset.Click += (_, _) => { editor.Value = defaultValue; editor.Focus(); };
+            void FinishFlash()
+            {
+                staticFlash?.Stop();
+                if (originalFill is Color fill) editor.BackColor = fill;
+                originalFill = null;
+                rotating = false;
+                reset.ImageRotation = 0;
+                reset.TabStop = true;
+                Update();
+            }
+            void Frame()
+            {
+                if (!rotating) return;
+                var progress = motion!.At(MotionClock.Normal, 0, MotionClock.Out);
+                if (progress >= 1 || editor.Value != defaultValue || !editor.Visible || !editor.Enabled)
+                {
+                    FinishFlash();
+                    return;
+                }
+                reset.ImageRotation = 360f * (float)progress;
+                editor.BackColor = DesktopTheme.Blend(DesktopTheme.AccentTint, originalFill!.Value, progress);
+                reset.Invalidate();
+            }
+            reset.Click += (_, _) =>
+            {
+                if (editor.Value == defaultValue) return;
+                FinishFlash();
+                rotating = MotionClock.Allowed;
+                editor.Value = defaultValue;
+                editor.Focus();
+                if (!DesktopTheme.CustomColors) return;
+                originalFill = editor.BackColor;
+                editor.BackColor = DesktopTheme.AccentTint;
+                if (rotating)
+                {
+                    reset.TabStop = false;
+                    motion ??= new MotionClock(Frame, animateTabs: true, owner: editor);
+                    motion.Start(MotionClock.Normal);
+                    Frame();
+                    return;
+                }
+                if (staticFlash is null)
+                {
+                    staticFlash = new System.Windows.Forms.Timer { Interval = MotionClock.Normal };
+                    staticFlash.Tick += (_, _) => FinishFlash();
+                }
+                staticFlash.Start();
+            };
             editor.ValueChanged += (_, _) => Update();
             editor.VisibleChanged += (_, _) => Update();
             editor.EnabledChanged += (_, _) => Update();
