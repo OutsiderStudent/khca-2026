@@ -10,6 +10,8 @@ internal static class FieldWorksheetPrint
         var pending = new List<IReadOnlyList<SheetCell>>();
         var headerRows = 0;
         var printedNotes = new HashSet<string>(StringComparer.Ordinal);
+        var pageStarts = supplemental.OfType<SheetHeading>().Where(heading => heading.StartsPdfPage)
+            .Select(heading => heading.Text).ToHashSet(StringComparer.Ordinal);
         foreach (var row in worksheet.Rows.Skip(2))
         {
             if (row.Count == 0)
@@ -25,7 +27,7 @@ internal static class FieldWorksheetPrint
                 printedNotes.Add(single.Text);
                 result.Add(single.FieldStyle switch
                 {
-                    FieldSheetStyle.Band => new SheetHeading(single.Text, 0),
+                    FieldSheetStyle.Band => new SheetHeading(single.Text, 0) { StartsPdfPage = pageStarts.Contains(single.Text) },
                     FieldSheetStyle.Result => new SheetResult(single.Text),
                     FieldSheetStyle.Subheading => new SheetHeading(single.Text, 2),
                     _ => new SheetNote(single.Text),
