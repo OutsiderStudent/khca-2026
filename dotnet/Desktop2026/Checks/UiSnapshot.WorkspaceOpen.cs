@@ -218,6 +218,20 @@ internal static partial class UiSnapshot
         await Launch(second);
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 10) &&
             workspace.ActiveAnalysis == workspace.FindDocument(second), "Reopening KHCS selects existing tab and clears unread state");
+        workspace.SetSnapshotBadgeMotion(true);
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var path = Path.Combine(inputs.FullName, $"합성 대안 {attempt}.khcm26");
+            workspace.ShowAnalysis(workspace.FindDocument(path) ?? throw new InvalidOperationException("열린 합성 대안 탭 없음"));
+        }
+        workspace.ShowAnalysis(workspace.FindDocument(third) ?? throw new InvalidOperationException("열린 합성 비교 탭 없음"));
+        await Task.Delay(200);
+        Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 0) && !workspace.SnapshotBadgeAnimation,
+            "Visiting all pending tabs keeps the count and stops the badge animation");
+        Save(workspace, folder, "workspace-badge-confirmed-1280x800", log);
+        log.AppendLine("통과 · 미확인 탭을 모두 확인하면 배지 숫자는 그대로이고 바운스가 멈춤");
+        workspace.ShowAnalysis(workspace.FindDocument(second) ?? throw new InvalidOperationException("열린 KHCS 합성 탭 없음"));
+        workspace.SetSnapshotBadgeMotion(false);
         workspace.ActiveAnalysis!.Close();
         Require(workspace.SnapshotBadgeCounts<SignalWindow>().Open == 12, "Closing updates badge");
         var singlePoint = Path.Combine(inputs.FullName, "합성 1점 교차형.khcs");
