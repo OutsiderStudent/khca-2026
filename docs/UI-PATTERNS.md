@@ -293,7 +293,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 
 **대중교통·보행자시설·자전거도로**
 - 결과 하위 탭이 있는 화면에서 알약과 새 탭 문구에 같은 공용 전환을 적용합니다. `Shared/NativeChrome.cs`, `Shared/ContentAppearance.cs`.
-- 행 추가·삭제: 높이 확장·축소
+- 대중교통 정류장과 자전거 신호·부분 구간은 표에서 새 행을 입력하거나 행을 삭제할 때 120ms 동안 펼쳐지거나 접힙니다. 모션 줄이기에서는 즉시 반영합니다. `Shared/AnimatedRowGrid.cs`, `Tools/Transit/TransitWindow.cs`, `Tools/Bicycle/BicycleWindow.cs`.
 
 ### 5. 넣지 않는 효과
 - 계속 움직이는 효과. 예외는 미확인 배지 바운스뿐입니다.
