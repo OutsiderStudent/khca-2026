@@ -74,6 +74,9 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("교통량 수정 뒤 새 결과가 생성되지 않았습니다.");
                 FileCommand(Command("분석지 내보내기").PerformClick, export, KeysToDialog);
                 clicks++;
+                var exportTimeout = Stopwatch.StartNew();
+                while (!File.Exists(export) && exportTimeout.Elapsed < TimeSpan.FromSeconds(10))
+                    await Task.Delay(30);
                 if (!File.Exists(export) || new FileInfo(export).Length == 0)
                     throw new IOException("분석지가 생성되지 않았습니다.");
                 Write("통과");
