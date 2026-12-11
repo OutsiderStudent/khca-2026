@@ -146,7 +146,7 @@ internal static class WeavingFieldSheet
                 Line($"④ 길이별 속도·밀도·수요/용량 (검토 {Value((double)range.Minimum, "0")}~{Metres((double)range.Maximum)} · 간격 {Metres((double)range.Step)})",
                     FieldSheetStyle.Subheading);
                 foreach (var candidate in result.Trials.OrderByDescending(row => row.Length))
-                    Line($"{Metres(candidate.Length)} · 속도 {Value(candidate.Speed, "0.0")} km/h · 밀도 {Density(candidate)} · {candidate.Los} · Vp/c {Ratio(candidate)} · {result.DesignCandidateStatus(candidate)}");
+                    Line($"{Metres(candidate.Length)} · 속도 {Value(candidate.Speed, "0.0")} km/h · 밀도 {Density(candidate)} · {candidate.Los} · Vp,p/c {Ratio(candidate)} · {result.DesignCandidateStatus(candidate)}");
                 if (result.DensityOnlyLength.HasValue)
                     Line($"밀도만 충족하는 최소 길이 {Metres(result.DensityOnlyLength)}에는 용량을 추가로 확인합니다.", FieldSheetStyle.Note);
                 Fields("적정 엇갈림 구간 길이", Metres(result.RecommendedLength), "목표 서비스수준", input.Target.ToString());
