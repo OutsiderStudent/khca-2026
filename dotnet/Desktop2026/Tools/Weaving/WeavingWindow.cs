@@ -39,6 +39,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly WeavingSketch sketch;
+    private FlowLayoutPanel inputCards = null!;
     private WeavingResult? result;
 
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
@@ -148,7 +149,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("승용차 구성비 지정", explicitPassenger), ("승용차 (%)", passenger),
             ("KHCS 단일 속도 (km/h, 교환용)", mainKhcsSpeed), ("KHCS 속도 사용 여부", mainKhcsUse)));
         content.Controls.Add(sketch);
-        content.Controls.Add(FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray()));
+        inputCards = FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray());
+        content.Controls.Add(inputCards);
         content.Controls.Add(geometry);
         fields.Dispose();
         return content;
@@ -260,23 +262,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void RefreshInputs()
     {
-        foreach (var field in new Control[] { mode, speed, mainUp, mainDown, rampUp, rampDown, through, entry, exit, rampThrough })
-            ShowField(field, !IsRamp);
-        foreach (var field in new Control[] { minimum, maximum, step, target, width, shoulder })
-            ShowField(field, IsDesign);
-        ShowField(rampOne, IsRamp);
-        ShowField(rampTwo, IsRamp);
-        ShowField(rampOneLanes, IsRamp);
-        ShowField(rampTwoLanes, IsRamp);
-        ShowField(passenger, explicitPassenger.Checked);
-        ShowField(length, !IsDesign);
-        ShowField(gradeLength, grade.Value >= 2);
-        ShowField(observed, !IsDesign);
-        ShowField(observedSpeed, IsRamp && observed.Checked);
-        ShowField(weavingSpeed, !IsRamp && !IsDesign && observed.Checked);
-        ShowField(nonweavingSpeed, !IsRamp && !IsDesign && observed.Checked);
-        ShowField(mainKhcsSpeed, !IsRamp);
-        ShowField(mainKhcsUse, !IsRamp);
+        RefreshFieldVisibility();
         var model = ReadInput();
         geometry.Text = model.IsRampRamp || model.HasStandardGeometry ? $"분석 유형 {model.TypeLabel} · 총 {model.Lanes}차로" :
             "본선 상·하류와 합류·분류 차로 수를 확인하세요.";
@@ -291,6 +277,37 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (model.IsRampRamp && observed.Checked)
             geometry.Text += "\n공란 또는 0은 편람의 교통량 기준을 적용합니다. KHCS 베타는 공란에 55km/h를 적용합니다.";
         sketch.Invalidate();
+    }
+
+    private void RefreshFieldVisibility()
+    {
+        var ramp = IsRamp;
+        var design = IsDesign;
+        var useObservedSpeed = observed.Checked;
+        (Control Field, bool Show)[] visibility =
+        [
+            (mode, !ramp), (speed, !ramp), (mainUp, !ramp), (mainDown, !ramp), (rampUp, !ramp), (rampDown, !ramp),
+            (through, !ramp), (entry, !ramp), (exit, !ramp), (rampThrough, !ramp),
+            (minimum, design), (maximum, design), (step, design), (target, design), (width, design), (shoulder, design),
+            (rampOne, ramp), (rampTwo, ramp), (rampOneLanes, ramp), (rampTwoLanes, ramp),
+            (passenger, explicitPassenger.Checked), (length, !design), (gradeLength, grade.Value >= 2), (observed, !design),
+            (observedSpeed, ramp && useObservedSpeed), (weavingSpeed, !ramp && !design && useObservedSpeed),
+            (nonweavingSpeed, !ramp && !design && useObservedSpeed), (mainKhcsSpeed, !ramp), (mainKhcsUse, !ramp),
+        ];
+        inputCards.SuspendLayout();
+        try
+        {
+            foreach (var group in visibility.GroupBy(item => (TableLayoutPanel)item.Field.Parent!))
+            {
+                group.Key.SuspendLayout();
+                try
+                {
+                    foreach (var (field, show) in group) ShowField(field, show);
+                }
+                finally { group.Key.ResumeLayout(); }
+            }
+        }
+        finally { inputCards.ResumeLayout(); }
     }
 
     private void ClearResults()
@@ -535,11 +552,10 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private static GroupBox Fields(string title, params (string Label, Control Control)[] fields) =>
         FacilityInputLayout.Fields(title, fields);
 
-    private static void ShowField(Control control, bool show, string? text = null)
+    private static void ShowField(Control control, bool show)
     {
         var parent = (TableLayoutPanel)control.Parent!;
         var label = parent.Controls.OfType<Label>().Single(item => parent.GetRow(item) == parent.GetRow(control));
-        if (text is not null) label.Text = control.AccessibleName = text;
         label.Visible = control.Visible = show;
     }
 
