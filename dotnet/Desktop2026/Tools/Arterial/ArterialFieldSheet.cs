@@ -118,7 +118,7 @@ internal static class ArterialFieldSheet
 
     internal static string LinearDimension(double value) => DimensionCell(value).DisplayText(grouped: true);
 
-    private static SheetCell DimensionCell(double value, bool emphasized = false)
+    internal static SheetCell DimensionCell(double value, bool emphasized = false)
     {
         var shown = Math.Round(value, 1, MidpointRounding.AwayFromZero);
         if (shown == Math.Truncate(shown))

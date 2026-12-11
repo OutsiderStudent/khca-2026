@@ -145,7 +145,8 @@ internal static class GeneralRoadReports
         report.Table("소구간 순행시간 및 접근지체", [
             new SheetCell[] { "소구간", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "접근지체 (초/대)" },
             .. input.Segments.Select((segment, index) => (IReadOnlyList<SheetCell>)[$"{segment.Start} → {segment.End}",
-                new(segment.Length, Format: "0"), new(segment.SpeedLimit, Format: "#,0.##"), new(segment.RunningTime), new(value.AppliedSegmentDelays?[index])]),
+                ArterialFieldSheet.DimensionCell(segment.Length), ArterialFieldSheet.DimensionCell(segment.SpeedLimit),
+                new(segment.RunningTime), new(value.AppliedSegmentDelays?[index])]),
         ]);
         report.Table("서비스수준 기준", [
             new SheetCell[] { "LOS", "최소 통행속도 (km/h)" },
@@ -156,7 +157,7 @@ internal static class GeneralRoadReports
         var speedText = Measure(speed.Value, speed.Digits, ResultMeasure.HigherInclusive);
         report.Table("평균 통행속도", [
             ["산정 항목", "값", "단위·근거"],
-            ["총연장", new SheetCell(value.Length, Format: "0"), "m"],
+            ["총연장", ArterialFieldSheet.DimensionCell(value.Length), "m"],
             ["순행시간", new SheetCell(value.RunningTime), "초"],
             [survey ? "추정 총지체" : "접근지체 합계", new SheetCell(value.Delay), "초"],
             ["사용 표본 수", value.SurveySampleCount is { } count ? new SheetCell(count, Format: "0") : new SheetCell("해당 없음"), "대"],
