@@ -114,7 +114,7 @@ internal static partial class UiSnapshot
                     {
                         await Task.Delay(250);
                         elapsed.Start();
-                        SaveFrame($"confirmation-close-{mode}-start", elapsed, includePopups: true, repaint: dialog);
+                        SaveFrame($"confirmation-close-{mode}-start", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
                         MotionClock.ElapsedMillisecondsForCheck = 0;
                         dialog.CancelButton?.PerformClick();
                         if (reduced) return;
@@ -123,7 +123,7 @@ internal static partial class UiSnapshot
                         for (var attempt = 0; dialog.Opacity == 1 && attempt < 20; attempt++) await Task.Delay(15);
                         if (!dialog.Visible || dialog.Opacity is <= 0 or >= 1)
                             throw new InvalidOperationException("저장 확인창 닫기 중간 프레임이 없습니다.");
-                        SaveFrame($"confirmation-close-{mode}-middle", elapsed, includePopups: true, repaint: dialog);
+                        SaveFrame($"confirmation-close-{mode}-middle", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
                     }
                     catch (Exception error) { dialogError = error; }
                     finally
@@ -1524,14 +1524,15 @@ internal static partial class UiSnapshot
                 throw new InvalidOperationException($"{previous.Text}에서 {next.Text}로 이동하는 중간 배경이 없습니다.");
         }
 
-        void SaveFrame(string label, Stopwatch time, Size? expected = null, bool includePopups = false, Control? repaint = null)
+        void SaveFrame(string label, Stopwatch time, Size? expected = null, bool includePopups = false, Control? repaint = null,
+            Form? expectedDialog = null)
         {
             var size = expected ?? new Size(1280, 800);
             if (workspace.DeviceDpi != 96 || workspace.Size != size ||
                 !Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds))
                 throw new InvalidOperationException($"모션 캡처에 96 DPI, {size.Width}×{size.Height} Windows 화면이 필요합니다. {workspace.Bounds}");
             frames.WriteLine(FormattableString.Invariant($"{label}.png\t{time.Elapsed.TotalMilliseconds:0.0}\t{MotionClock.Allowed}\t{MotionClock.ElapsedMillisecondsForCheck}"));
-            Save(workspace, folder, label, log, includePopups: includePopups, repaint: repaint);
+            Save(workspace, folder, label, log, includePopups: includePopups, repaint: repaint, expectedDialog: expectedDialog);
         }
     }
 }
