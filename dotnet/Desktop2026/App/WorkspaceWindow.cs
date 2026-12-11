@@ -580,8 +580,17 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         notices.Click += (_, _) =>
         {
             var file = Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt");
-            if (File.Exists(file)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
-            else AppMessage.Show(this, "설치 폴더에 제3자 고지 파일이 없습니다.", "제3자 고지");
+            try
+            {
+                using var dialog = new LicenseNoticeDialog(File.ReadAllText(file));
+                dialog.ShowDialog(this);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                UnhandledErrors.WriteAppError(error);
+                AppMessage.Show(this, "설치 폴더에서 제3자 고지 파일을 읽을 수 없습니다.", "제3자 고지",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         };
         helpMenu.DropDownItems.AddRange([check, automatic, releases, new ToolStripSeparator(), keys, notices, about]);
     }
