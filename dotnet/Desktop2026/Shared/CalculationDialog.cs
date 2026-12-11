@@ -17,6 +17,9 @@ internal sealed class CalculationDialog : ThemedDialog
         DefaultCellStyle = new DataGridViewCellStyle { WrapMode = DataGridViewTriState.True },
     };
     private readonly Explanation explanation;
+    private MotionClock? rowScroll;
+    private bool scrollToStep, settingScrollPosition;
+    private int targetFirstRow;
 
     internal CalculationDialog(Explanation explanation) : base(explanation.Title.EndsWith(" · 이전 결과", StringComparison.Ordinal) ? "계산 과정 · 이전 결과" : "계산 과정")
     {
@@ -42,10 +45,15 @@ internal sealed class CalculationDialog : ThemedDialog
         grid.CellClick += (_, e) => { if (e.ColumnIndex == 3) OpenDetail(e.RowIndex); };
         grid.KeyDown += (_, e) =>
         {
+            scrollToStep = false;
             if (e.KeyCode != Keys.Enter || grid.CurrentRow is null) return;
             OpenDetail(grid.CurrentRow.Index);
             e.Handled = true;
         };
+        grid.MouseDown += (_, _) => scrollToStep = false;
+        grid.MouseWheel += (_, _) => scrollToStep = false;
+        grid.Scroll += (_, _) => { if (!settingScrollPosition) scrollToStep = false; };
+        Disposed += (_, _) => rowScroll?.Dispose();
         Body.Controls.Add(grid);
         if (explanation.Note is { Length: > 0 } note)
             Body.Controls.Add(new Label { Text = note, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(this, 720), 0), ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 8, 0, 0) });
@@ -72,6 +80,30 @@ internal sealed class CalculationDialog : ThemedDialog
                 grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 4);
             FitHeight(DesktopTheme.Px(this, preferred));
         }
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        grid.HighlightLinkedRow(explanation.Highlight);
+        if (!MotionClock.Allowed || explanation.Highlight < 0 ||
+            grid.FirstDisplayedScrollingRowIndex is not > 0) return;
+        targetFirstRow = grid.FirstDisplayedScrollingRowIndex;
+        rowScroll = new MotionClock(ScrollStep, animateTabs: true, owner: this);
+        scrollToStep = true;
+        rowScroll.Start(MotionClock.Normal);
+        ScrollStep();
+    }
+
+    private void ScrollStep()
+    {
+        if (!scrollToStep || rowScroll is null) return;
+        var position = rowScroll.At(MotionClock.Normal, 0, MotionClock.Out);
+        var row = (int)Math.Round(targetFirstRow * position);
+        settingScrollPosition = true;
+        grid.FirstDisplayedScrollingRowIndex = row;
+        settingScrollPosition = false;
+        scrollToStep = position < 1;
     }
 
     private void OpenDetail(int row)
