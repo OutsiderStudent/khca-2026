@@ -1041,7 +1041,9 @@ internal static partial class UiSnapshot
                 if (corridorGrid.CurrentRow?.Index != lastRow || reduced && !corridorGrid.Rows[lastRow].Displayed)
                     throw new InvalidOperationException("도면의 마지막 소구간에서 같은 결과 행으로 이동해야 합니다.");
                 SaveFrame($"corridor-linked-row-{mode}-start", timer);
-                await Task.Delay(230);
+                await Task.Delay(70);
+                SaveFrame($"corridor-linked-row-{mode}-middle", timer, repaint: corridorGrid);
+                await Task.Delay(160);
                 if (!corridorGrid.Rows[lastRow].Displayed)
                     throw new InvalidOperationException("연결된 마지막 결과 행이 표에 보이지 않습니다.");
                 SaveFrame($"corridor-linked-row-{mode}-end", timer);
