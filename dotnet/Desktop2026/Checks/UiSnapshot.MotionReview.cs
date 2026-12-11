@@ -36,6 +36,10 @@ internal static partial class UiSnapshot
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
                 examples.DropDownItems[0].PerformClick();
+                var startingVersion = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
+                run.PerformClick();
+                if ((AnalysisPresentation.Get(active)?.ResultVersion ?? 0) <= startingVersion)
+                    throw new InvalidOperationException("비교할 보행자시설 결과를 만들지 못했습니다.");
                 tabs.SelectedIndex = 0;
                 var elapsed = Stopwatch.StartNew();
                 if (!people.Visible) throw new InvalidOperationException("보행량 입력칸이 보이지 않습니다.");
@@ -50,6 +54,11 @@ internal static partial class UiSnapshot
                 }
 
                 if (!details.CanToggle) throw new InvalidOperationException("보행 조건의 세부 조건이 보이지 않습니다.");
+                var disclosureHeader = details.Controls.OfType<DisclosureHeader>().Single();
+                for (var parent = details.Parent; parent is not null; parent = parent.Parent)
+                    if (parent is ScrollableControl { AutoScroll: true } scroll)
+                        scroll.ScrollControlIntoView(disclosureHeader);
+                disclosureHeader.Focus();
                 foreach (var frame in new[] { ("start", 0), ("middle", 82), ("end", 250) })
                 {
                     details.SetExpanded(false);

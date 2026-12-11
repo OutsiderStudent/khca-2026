@@ -94,13 +94,37 @@ internal static class NativeChrome
         var margin = input.Margin;
         input.Margin = new Padding(margin.Left + across, margin.Top + top, margin.Right + across, margin.Bottom + bottom);
         Pilled.Add(input, input);
+        MotionClock? focusMotion = null;
+        var targetFocus = input.ContainsFocus;
+        var fromFocus = targetFocus ? 1d : 0d;
+        double FocusAmount() => fromFocus + ((targetFocus ? 1d : 0d) - fromFocus) *
+            (focusMotion?.At(MotionClock.Short, 0, MotionClock.Out) ?? 1);
+        void ChangeFocus(bool value)
+        {
+            if (targetFocus == value) return;
+            fromFocus = FocusAmount();
+            targetFocus = value;
+            if (MotionClock.Allowed)
+            {
+                focusMotion ??= new MotionClock(parent.Invalidate, animateTabs: true, owner: input);
+                focusMotion.Start(MotionClock.Short);
+            }
+            parent.Invalidate();
+        }
+        input.Disposed += (_, _) => focusMotion?.Dispose();
         parent.Paint += (_, e) =>
         {
             if (!input.Visible || input.Parent != parent) return;
             // Text sits a little above the middle of its line box: more field above it than below.
             var field = Rectangle.FromLTRB(input.Left - across, input.Top - top, input.Right + across - 1, input.Bottom + bottom - 1);
             var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? SystemColors.Window : input.BackColor;
-            var line = !input.Enabled ? DesktopTheme.DisabledBorder : input.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            var focus = input.Enabled ? FocusAmount() : 0;
+            var line = !input.Enabled ? DesktopTheme.DisabledBorder : DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, focus);
+            if (focus > 0)
+            {
+                var glow = DesktopTheme.Blend(parent.BackColor, DesktopTheme.AccentTint, focus);
+                DesktopTheme.Round(e.Graphics, Rectangle.Inflate(field, 2, 2), DesktopTheme.Px(input, DesktopTheme.Radius + 2), glow, glow);
+            }
             if (input.Enabled && FacilityInputError.HasInlineError(input))
             {
                 line = Color.Firebrick;
@@ -113,8 +137,8 @@ internal static class NativeChrome
         input.SizeChanged += Repaint;
         input.VisibleChanged += Repaint;
         input.EnabledChanged += Repaint;
-        input.Enter += Repaint;
-        input.Leave += Repaint;
+        input.Enter += (_, _) => ChangeFocus(true);
+        input.Leave += (_, _) => ChangeFocus(false);
         return true;
     }
 
