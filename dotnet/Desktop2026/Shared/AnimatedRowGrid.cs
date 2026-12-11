@@ -11,8 +11,8 @@ internal sealed class AnimatedRowGrid : DataGridView
     private Rectangle deletingBounds;
     private Rectangle[] rows = [];
     private Rectangle viewport;
-    private RowMotion effect;
-    private enum RowMotion { Insert, Remove, Swap }
+    private GridMotion effect;
+    private enum GridMotion { Insert, Remove, Swap, RevealColumn }
 
     internal AnimatedRowGrid()
     {
@@ -21,9 +21,9 @@ internal sealed class AnimatedRowGrid : DataGridView
     }
 
     private bool CanAnimate => Visible && IsHandleCreated && MotionClock.Allowed && MotionClock.IsOwnerActive(this);
-    internal bool HasRowMotion => frame is not null;
+    internal bool GridMotionActive => frame is not null;
 
-    internal void InsertedRow(int index) => Start(RowMotion.Insert, [DisplayedRow(index)]);
+    internal void InsertedRow(int index) => Start(GridMotion.Insert, [DisplayedRow(index)]);
 
     internal void RemoveRow(int index, Action remove)
     {
@@ -32,14 +32,17 @@ internal sealed class AnimatedRowGrid : DataGridView
         try
         {
             remove();
-            if (before is not null) Start(RowMotion.Remove, [previous], before);
+            if (before is not null) Start(GridMotion.Remove, [previous], before);
             before = null;
         }
         finally { before?.Dispose(); }
     }
 
     internal void SwappedRows(int index, int destination) =>
-        Start(RowMotion.Swap, [DisplayedRow(index), DisplayedRow(destination)]);
+        Start(GridMotion.Swap, [DisplayedRow(index), DisplayedRow(destination)]);
+
+    internal void RevealedColumn(int index) =>
+        Start(GridMotion.RevealColumn, [GetColumnDisplayRectangle(index, cutOverflow: true)]);
 
     protected override void OnUserAddedRow(DataGridViewRowEventArgs e)
     {
@@ -69,7 +72,7 @@ internal sealed class AnimatedRowGrid : DataGridView
         base.OnUserDeletedRow(e);
         if (deletingRow is not { } preceding) return;
         deletingRow = null;
-        Start(RowMotion.Remove, [deletingBounds], preceding);
+        Start(GridMotion.Remove, [deletingBounds], preceding);
     }
 
     private Rectangle DisplayedRow(int index) => index >= 0 && index < RowCount
@@ -93,7 +96,7 @@ internal sealed class AnimatedRowGrid : DataGridView
         }
     }
 
-    private void Start(RowMotion transition, Rectangle[] bounds, Bitmap? preceding = null)
+    private void Start(GridMotion transition, Rectangle[] bounds, Bitmap? preceding = null)
     {
         frame = preceding ?? CaptureRows(bounds);
         if (frame is null) return;
@@ -120,7 +123,7 @@ internal sealed class AnimatedRowGrid : DataGridView
         {
             var affected = rows.Aggregate(Rectangle.Union);
             e.Graphics.SetClip(affected, CombineMode.Intersect);
-            if (effect != RowMotion.Remove)
+            if (effect != GridMotion.Remove)
             {
                 using var background = new SolidBrush(BackgroundColor);
                 e.Graphics.FillRectangle(background, affected);
@@ -133,19 +136,23 @@ internal sealed class AnimatedRowGrid : DataGridView
                 var opacity = 1f;
                 switch (effect)
                 {
-                    case RowMotion.Insert:
+                    case GridMotion.Insert:
                         target.Height *= fraction;
                         opacity = fraction;
                         break;
-                    case RowMotion.Remove:
+                    case GridMotion.Remove:
                         target.Height *= 1 - fraction;
                         opacity = 1 - fraction;
                         break;
-                    case RowMotion.Swap:
+                    case GridMotion.Swap:
                         target.Y += (rows[1 - index].Y - source.Y) * (1 - fraction);
                         break;
+                    case GridMotion.RevealColumn:
+                        target.Width *= fraction;
+                        opacity = fraction;
+                        break;
                 }
-                if (target.Height <= 0) continue;
+                if (target.Height <= 0 || target.Width <= 0) continue;
                 using var colors = new ImageAttributes();
                 colors.SetColorMatrix(new ColorMatrix { Matrix33 = opacity });
                 e.Graphics.DrawImage(image, [new PointF(target.Left, target.Top), new PointF(target.Right, target.Top),

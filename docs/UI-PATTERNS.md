@@ -292,7 +292,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 
 **다차로·2차로·간선**
 - 간선 기준표: 분석 직후 구간 LOS의 기준 행에 하이라이트 펄스 1회. 소구간 표의 순행시간·접근지체에 별도 등급은 부여하지 않습니다. `Tools/Arterial/ArterialWindow.cs`, `Shared/PresentationGrid.cs`.
-- '세부 열 보기': 열 폭 확장 + 페이드
+- 간선도로 '세부 열 보기': 하류 횡단보도와 묶기 열은 추가할 때 가로로 펼쳐지며 페이드합니다. 열의 입력 가능 여부와 최종 폭은 즉시 반영합니다. 모션 줄이기에서는 즉시 표시합니다. `Tools/Arterial/ArterialWindow.cs`, `Shared/AnimatedRowGrid.cs`.
 - 2차로도로의 오르막차로 검토를 선택하거나 해제하면 표준트럭 곡선 카드가 열리거나 접힙니다. 파일을 열 때와 모션 줄이기에서는 즉시 표시합니다. `Shared/CollapsibleCard.cs`, `Tools/TwoLane/TwoLaneWindow.cs`.
 
 **대중교통·보행자시설·자전거도로**
