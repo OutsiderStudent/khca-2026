@@ -37,6 +37,8 @@ internal sealed class RoundaboutPlan : Control
     internal string PlanHint { get; set; } = "접근로 선택 · 차로 클릭 시 노면표시 · 우클릭으로 편집";
     internal Func<int, string?>? BadgeValue { get; set; }
     internal Func<int, Color?>? BadgeFill { get; set; }
+    private (string Text, Color? Grade)[]? precedingBadges;
+    private MotionClock? badgeMotion;
     internal bool Stale { get; set; }
     internal Func<(int Origin, int Destination, bool Bypass, double Volume)?>? TrafficMovement { get; set; }
     internal Func<int, int, bool>? SelectedLane { get; set; }
@@ -50,6 +52,20 @@ internal sealed class RoundaboutPlan : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.Selectable, true);
         TabStop = true;
         BackColor = Color.FromArgb(233, 239, 235);
+        Disposed += (_, _) => badgeMotion?.Dispose();
+    }
+
+    internal void TransitionBadgeValues(Action select)
+    {
+        precedingBadges = MotionClock.Allowed && Visible
+            ? Enumerable.Range(0, arms.Length).Select(index => (BadgeText(index), BadgeFill?.Invoke(index))).ToArray() : null;
+        select();
+        if (precedingBadges is { Length: > 0 })
+        {
+            badgeMotion ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+            badgeMotion.Start(MotionClock.Short);
+        }
+        Invalidate();
     }
 
     internal static RoundaboutBearing[] DefaultBearings(int count) => count switch
@@ -418,8 +434,12 @@ internal sealed class RoundaboutPlan : Control
     private void DrawBadge(Graphics graphics, int index)
     {
         var grade = DesktopTheme.CustomColors ? BadgeFill?.Invoke(index) : null;
+        var progress = badgeMotion?.At(MotionClock.Short, 0, MotionClock.InOut) ?? 1;
+        if (progress >= 1) precedingBadges = null;
+        (string, Color?, double)? previous = progress < 1 && precedingBadges is { } old && index < old.Length
+            ? (old[index].Text, old[index].Grade, progress) : null;
         ApproachPlanButtons.DrawBadge(this, graphics, BadgeBounds(index), BadgeText(index), selected() == index,
-            grade, TextFormatFlags.EndEllipsis);
+            grade, TextFormatFlags.EndEllipsis, previous);
     }
 
     private IEnumerable<(RoundaboutBearing Bearing, RectangleF Bounds)> AddButtons()

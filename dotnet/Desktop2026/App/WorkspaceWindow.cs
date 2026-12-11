@@ -1179,6 +1179,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     {
         if (ActiveAnalysis == analysis) return;
         MotionToolTip.HideShown();
+        var previousAnalysisShown = ActiveAnalysis is not null;
         switching = true;
         if (ActiveAnalysis is { } previous)
         {
@@ -1195,6 +1196,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         RefreshTabs();
         Mount(analysis);
         analysis.Show();
+        if (previousAnalysisShown) ContentAppearance.FadeText(analysis, MotionClock.Short);
         switching = false;
         UpdateSidebar();
         Text = analysis.Text;

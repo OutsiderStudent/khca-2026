@@ -208,6 +208,7 @@ internal static class DesktopTheme
                 page.BackColor = Background;
                 page.ForeColor = Text;
                 page.UseVisualStyleBackColor = false;
+                ContentAppearance.BindTabPage(page);
                 break;
             case DataGridView grid:
                 grid.EnableHeadersVisualStyles = false;
