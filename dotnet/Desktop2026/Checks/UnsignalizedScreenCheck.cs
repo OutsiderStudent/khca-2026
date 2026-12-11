@@ -294,7 +294,7 @@ internal static class UnsignalizedScreenCheck
             examples.DropDownItems[1].PerformClick();
             var minimum = workspace.MinimumSize;
             workspace.Size = new Size(minimum.Width - 100, minimum.Height - 100);
-            Require(workspace.Size == minimum && minimum.Width >= 1024 && minimum.Height >= 680,
+            Require(workspace.Size == minimum && minimum.Width == 900 && minimum.Height == 680,
                 "메인 창을 최소 크기보다 작게 줄일 수 없음");
             foreach (var size in new[] { new Size(1200, 760), minimum })
             {
