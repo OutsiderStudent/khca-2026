@@ -489,6 +489,7 @@ internal static partial class UiSnapshot
             await CaptureHighwayLaneBands();
             await CaptureLaneBands("connector", nameof(ConnectorWindow), "mainLanes", (ConnectorSketch plan) => plan.LaneMotionActive);
             await CaptureLaneBands("weaving", nameof(WeavingWindow), "mainUp", (WeavingSketch plan) => plan.LaneMotionActive);
+            CaptureDiamondLinkBands();
             CaptureArterialDetailColumn();
             workspace.ShowAnalysis(roundabout);
 
@@ -1189,6 +1190,45 @@ internal static partial class UiSnapshot
             log.AppendLine($"통과 · {target} 본선 2↔4차로 전환, 기본 모션과 모션 줄이기 프레임");
         }
 
+        void CaptureDiamondLinkBands()
+        {
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(DiamondWindow)).Open();
+            var tool = (DiamondWindow)workspace.ActiveAnalysis!;
+            var tabs = Member<TabControl>(tool, "tabs");
+            var preview = Member<FacilityPreview>(tool, "linkDiagram");
+            var lanes = Member<DiamondLinkMotion>(tool, "linkLaneMotion");
+            var geometry = Member<DataGridView>(tool, "geometry");
+            var load = typeof(DiamondWindow).GetMethod("LoadInput", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic)!;
+            var example = DiamondExamples.Load(2);
+            var input = example with { Approaches = example.Approaches.Select(approach => approach.Leg == DiamondLeg.WestLink
+                ? approach with { LeftLanes = 0, ThroughLanes = 2, RightLanes = 0, Enabled = true } : approach).ToArray() };
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                load.Invoke(tool, [input, null]);
+                workspace.Activate();
+                tabs.SelectedIndex = 0;
+                workspace.Refresh();
+                tabs.SelectedIndex = 1;
+                geometry.Rows[(int)DiamondLeg.WestLink].Cells[3].Value = 4;
+                MotionClock.ElapsedMillisecondsForCheck = 8;
+                var elapsed = Stopwatch.StartNew();
+                tabs.SelectedIndex = 0;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 48), ("end", 240) })
+                {
+                    MotionClock.ElapsedMillisecondsForCheck = sample;
+                    preview.Refresh();
+                    if (lanes.Active != (!reduced && stage != "end"))
+                        throw new InvalidOperationException("결합부 내부링크 폭의 캡처 시점이 일치하지 않습니다.");
+                    SaveFrame($"diamond-link-lanes-{mode}-{stage}", elapsed, repaint: preview);
+                }
+                MotionClock.ElapsedMillisecondsForCheck = null;
+            }
+            log.AppendLine("통과 · 결합부 내부링크 차로 수 변경 후 개요 도면 전환");
+        }
+
         void CaptureArterialDetailColumn()
         {
             workspace.SnapshotTargets().Single(target => target.Name == nameof(ArterialWindow)).Open();
@@ -1455,14 +1495,22 @@ internal static partial class UiSnapshot
                     var clock = Stopwatch.StartNew();
                     fold.PerformClick();
                     if (delay > 0) await Task.Delay(delay);
+                    if (stage == "end" && !reduced)
+                    {
+                        var wait = Stopwatch.StartNew();
+                        while ((drawingClip.Visible || drawingClip.Height != 0) && wait.ElapsedMilliseconds < 1_000)
+                            await Task.Delay(16);
+                    }
                     if (fold.Text != "도면 펼치기" ||
                         (reduced || stage == "end") && (drawingClip.Visible || drawingClip.Height != 0) ||
                         !reduced && stage == "middle" && clock.ElapsedMilliseconds < 175 &&
                             (drawingClip.Height <= 0 || drawingClip.Height >= plan.Height))
-                        throw new InvalidOperationException($"도면 접기의 높이나 표시 상태가 다릅니다. {mode}/{stage}");
-                    SaveFrame($"result-plan-fold-{mode}-{stage}", clock, repaint: card);
+                        throw new InvalidOperationException($"도면 접기 상태가 다릅니다. {mode}/{stage}, 높이 {drawingClip.Height}px, 표시 {drawingClip.Visible}.");
+                    SaveFrame($"result-plan-fold-checkpoint-{mode}-{stage}", clock, repaint: card);
                     fold.PerformClick();
-                    await Task.Delay(225);
+                    var reopening = Stopwatch.StartNew();
+                    while ((!drawingClip.Visible || drawingClip.Height != plan.Height) && reopening.ElapsedMilliseconds < 1_000)
+                        await Task.Delay(16);
                     if (!drawingClip.Visible || drawingClip.Height != plan.Height)
                         throw new InvalidOperationException("도면 펼치기 후 전체 높이가 복원되지 않았습니다.");
                 }

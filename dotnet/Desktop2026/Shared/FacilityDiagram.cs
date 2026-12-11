@@ -83,12 +83,16 @@ internal sealed class FacilityDiagram(Graphics drawing, Size size, Font font, in
         Caption(mode == 1 ? crossing ? "횡단보도 신호" : "차량 직진신호" : "도시가로 부분 구간 · 교차로", Left, bottom + Px(3), Right);
     }
 
-    internal void Diamond(string first, string second, string distance)
+    internal void Diamond(string first, string second, string distance, (float Westbound, float Eastbound) bands)
     {
         var y = Math.Max(Px(26), size.Height / 2);
         var x1 = X(.29f);
         var x2 = X(.71f);
-        Box(Left, y - Px(6), Right, y + Px(6), Paving);
+        Box(Left, y - Px(6), x1, y + Px(6), Paving);
+        Box(x2, y - Px(6), Right, y + Px(6), Paving);
+        using (var pavement = new SolidBrush(Paving))
+            drawing.FillRectangle(pavement, x1, y - bands.Westbound * dpi / 96f, x2 - x1,
+                (bands.Westbound + bands.Eastbound) * dpi / 96f);
         Box(x1 - Px(6), y - Px(13), x1 + Px(6), y + Px(13), Paving);
         Box(x2 - Px(6), y - Px(13), x2 + Px(6), y + Px(13), Paving);
         Arrow(x1 + Px(14), y, x2 - Px(14), Color.White);
