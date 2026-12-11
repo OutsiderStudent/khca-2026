@@ -51,7 +51,7 @@ internal static partial class UiSnapshot
                 else if (tool == "motion-review") await CaptureMotionReview(workspace, folder, log);
                 else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
                 else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
-                else if (tool == "full-review") await Capture(workspace, folder, log, null, fullReview: true);
+                else if (tool == "full-review") await Capture(workspace, folder, log, null, fullReview: true, dialogCloser: closer);
                 else if (tool == "workspace-open") await CaptureWorkspaceOpen(windows, workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
                 else await Capture(workspace, folder, log, tool);
@@ -192,7 +192,8 @@ internal static partial class UiSnapshot
         }
     }
 
-    private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool, bool fullReview = false)
+    private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool, bool fullReview = false,
+        System.Windows.Forms.Timer? dialogCloser = null)
     {
         if (tool is null)
         {
@@ -314,7 +315,7 @@ internal static partial class UiSnapshot
                 }
                 else log.AppendLine($"{title}: 분석 실행 버튼 없음 또는 비활성");
                 if (fullReview && workspace.ActiveAnalysis is SignalWindow)
-                    CaptureNativeFileDialogs(workspace, folder, log, size);
+                    CaptureNativeFileDialogs(workspace, folder, log, size, dialogCloser);
                 if (workspace.ActiveAnalysis is UnsignalizedWindow unsignalized &&
                     workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 1 } examples)
                 {

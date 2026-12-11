@@ -18,7 +18,8 @@ internal static partial class UiSnapshot
         }
     }
 
-    private static void CaptureNativeFileDialogs(WorkspaceWindow workspace, string folder, StringBuilder log, Size size)
+    private static void CaptureNativeFileDialogs(WorkspaceWindow workspace, string folder, StringBuilder log, Size size,
+        System.Windows.Forms.Timer? dialogCloser)
     {
         foreach (var (text, key) in new[] { ("파일 열기", "open"), ("저장", "save"), ("다른 이름으로 저장", "save-as") })
         {
@@ -57,9 +58,18 @@ internal static partial class UiSnapshot
                 catch (Exception error) { failure = error; }
                 finally { SendMessage(window, 0x0111, 2, IntPtr.Zero); }
             };
-            watcher.Start();
-            command.PerformClick();
-            watcher.Stop();
+            var wasRunning = dialogCloser is { Enabled: true };
+            dialogCloser?.Stop();
+            try
+            {
+                watcher.Start();
+                command.PerformClick();
+            }
+            finally
+            {
+                watcher.Stop();
+                if (wasRunning) dialogCloser?.Start();
+            }
             if (failure is not null) log.AppendLine($"캡처 중 관찰 · {text}: {failure.Message}");
             else if (!captured) log.AppendLine($"미실행 · {text} 파일 대화상자가 열리지 않았습니다.");
         }
