@@ -157,7 +157,10 @@ internal static partial class SignalWorkflowCheck
                     foreach (var size in new[] { new Size(1280, 800), new Size(1024, 720) })
                     {
                         frame.Bounds = new Rectangle(originalBounds.Location, size);
-                        await Task.Delay(150);
+                        // Allow the 320 ms topology transition and a following paint before taking a still.
+                        await Task.Delay(400);
+                        frame.Refresh();
+                        signal.Refresh();
                         Require(frame.Size == size && frame.DeviceDpi == 96 && yellow.AccessibleDescription == warning &&
                             DesktopTheme.Descendants(phasePage).OfType<Label>().Any(label => label.Visible && label.Text == warning),
                             $"{legs}지 작업 창 {size.Width}×{size.Height}의 황색 범위 안내");
