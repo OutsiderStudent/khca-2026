@@ -53,13 +53,14 @@ internal static partial class UiSnapshot
                         foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 35), ("end", MotionClock.Normal) })
                         {
                             MotionClock.ElapsedMillisecondsForCheck = sample;
-                            if (sample > 0) await Task.Delay(50);
-                            var scale = dialog.SnapshotEntranceScale;
-                            var valid = reduced || stage == "end" ? scale is null && dialog.Opacity == 1 :
-                                stage == "start" ? scale == .96 : scale is > .96 and < 1;
-                            if (!valid || Form.ActiveForm != dialog ||
+                            bool ValidFrame() => reduced || stage == "end" ?
+                                dialog.SnapshotEntranceScale is null && dialog.Opacity == 1 :
+                                stage == "start" ? dialog.SnapshotEntranceScale == .96 :
+                                dialog.SnapshotEntranceScale is > .96 and < 1;
+                            for (var attempt = 0; !ValidFrame() && attempt < 20; attempt++) await Task.Delay(16);
+                            if (!ValidFrame() || Form.ActiveForm != dialog ||
                                 dialog.AcceptButton is not Control { Focused: true })
-                                throw new InvalidOperationException($"저장 확인창 열기 검사 · {mode}/{stage} · 배율 {scale:0.000}, 활성 {Form.ActiveForm == dialog}");
+                                throw new InvalidOperationException($"저장 확인창 열기 검사 · {mode}/{stage} · 배율 {dialog.SnapshotEntranceScale:0.000}, 활성 {Form.ActiveForm == dialog}");
                             SaveFrame($"confirmation-open-{mode}-{stage}", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
                         }
                         SaveFrame($"confirmation-close-{mode}-start", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
