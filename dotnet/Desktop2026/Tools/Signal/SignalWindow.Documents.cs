@@ -326,14 +326,20 @@ internal sealed partial class SignalWindow
     internal AnalysisSheet? AnalyzeForExport() =>
         AppMessage.RunForAnalysisSheet(this, TryRun) ? BuildAnalysisSheet() : null;
 
-    private void ExportSheet()
+    private async void ExportSheet()
     {
-        Guard(() =>
+        if (AnalysisSheetExport.Cancel(sheetExport)) return;
+        try
         {
             if (AnalyzeForExport() is not { } sheet) return;
-            if (AnalysisSheetExport.Save(this, sheet, explainedInput!.Name.Length > 0 ? explainedInput.Name : "신호교차로") is { } written)
+            if (await AnalysisSheetExport.SaveAsync(this, sheet, explainedInput!.Name.Length > 0 ? explainedInput.Name : "신호교차로", sheetExport) is { } written &&
+                !IsDisposed)
                 SetStatus($"분석지 저장 완료 · {Path.GetFileName(written)}");
-        });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            if (!IsDisposed) AppMessage.Show(this, error.Message, "분석지 내보내기", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private static void WriteCsv(string fileName, IEnumerable<string[]> rows) =>
