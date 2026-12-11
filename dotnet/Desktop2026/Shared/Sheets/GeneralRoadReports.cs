@@ -63,6 +63,13 @@ internal static class GeneralRoadReports
         return report;
     }
 
+    internal static string TwoLaneUphillSpeed(TwoLaneResult result) => result.Los switch
+    {
+        "A" => "≥ 60",
+        "F" => "< 40",
+        _ => ResultNumber.Format(result.UphillSpeed, 1, ResultMeasure.HigherInclusive),
+    };
+
     internal static FacilityReport TwoLane(TwoLaneInput input, TwoLaneResult value)
     {
         var planning = input.Mode == TwoLaneMode.Planning;
@@ -100,6 +107,9 @@ internal static class GeneralRoadReports
             $"폭 보정 {Value(value.WidthFactor, "0.000")} · 중차량 보정 {Value(value.HeavyFactor, "0.000")}", $"{Measure(value.Capacity, 0, ResultMeasure.Supply)} 대/시/차로");
         if (value.PeakFlow.HasValue)
             report.Step("첨두 환산 교통류율", "제7장 운영 분석", $"{Value(input.Volume, "0")} ÷ {Value(value.Phf)}", $"{Measure(flow.Value, flow.Digits, ResultMeasure.LowerInclusive)} 대/시/차로");
+        if (input.Grade && value.Los is not null)
+            report.Step("추정 평균 오르막속도", "그림 7-4", "첨두 환산 교통류율에 해당하는 속도",
+                $"{TwoLaneUphillSpeed(value)} km/h");
         if (flow.Digits > 0 && value.Los is { } flowLos)
         {
             var band = flowLos[0] - 'A';

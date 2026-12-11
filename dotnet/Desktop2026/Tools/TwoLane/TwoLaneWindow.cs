@@ -323,7 +323,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var effectLabel = input.Grade ? "추정 평균 오르막속도"
             : "추정 지체차량비율";
         var effectValue = input.Grade
-            ? result.Los == "F" ? "< 40 km/h" : result.Los == "A" ? "≥ 60 km/h" : Effect(result.UphillSpeed, "km/h")
+            ? result.Los is null ? "—" : $"{GeneralRoadReports.TwoLaneUphillSpeed(result)} km/h"
             : Effect(result.DelayedPercent, "%");
         string[] summaryHeaders = plan
             ? ["계획 교통량 (대/일)", "첨두 설계시간 교통량 (대/시)", "목표 서비스수준", "검토 차로 수 (편도)"]
