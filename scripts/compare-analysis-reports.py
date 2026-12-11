@@ -211,7 +211,7 @@ def classify(row, rules, case=None):
     return ("intentional", reason) if reason else ("review", None)
 
 
-def audit_workbook_set(reference, candidate, audit_log, rules):
+def audit_workbook_set(reference, candidate, audit_log, rules, review_index=None):
     sources = sorted(reference.glob("*.khcs"), key=os.fsencode)
     rows = audit_log.read_text(encoding="utf-8").splitlines()
     header = "case\ttool\tnative-roundtrip-input\tnative-roundtrip-result\treport"
@@ -225,6 +225,7 @@ def audit_workbook_set(reference, candidate, audit_log, rules):
     statuses = defaultdict(Counter)
     for index, (source, entry) in enumerate(zip(sources, entries, strict=True), 1):
         case = f"{index:03}"
+        tool = entry["tool"]
         if entry["case"] != case:
             raise ValueError(f"Unexpected report case {entry['case']!r}, expected {case}")
         baseline = source.with_suffix(".xlsx")
@@ -237,17 +238,24 @@ def audit_workbook_set(reference, candidate, audit_log, rules):
                 properties[item["property"]] += 1
                 classification, _ = classify(item, rules, case)
                 classifications[classification] += 1
+                if classification == "review" and review_index is not None:
+                    review_index.writerow((case, tool, item.get("sheet", ""), item.get("at", ""),
+                                           item["property"], item.get("value_comparison", "")))
                 if "value_comparison" in item:
                     values[item["value_comparison"]] += 1
                     if item.get("same_display"):
                         values["same_numeric_display"] += 1
         else:
-            properties["missing_reference" if not baseline.is_file() else "missing_output"] += 1
+            missing = "missing_reference" if not baseline.is_file() else "missing_output"
+            properties[missing] += 1
             classifications["review"] += 1
+            if review_index is not None:
+                review_index.writerow((case, tool, "", "", missing, ""))
         if entry["native-roundtrip-input"] != "True" or entry["native-roundtrip-result"] != "True":
             properties["roundtrip"] += 1
             classifications["review"] += 1
-        tool = entry["tool"]
+            if review_index is not None:
+                review_index.writerow((case, tool, "", "", "roundtrip", ""))
         totals[tool].update(properties)
         totals[tool]["cases"] += 1
         value_totals[tool].update(values)
@@ -268,6 +276,7 @@ def main():
     parser.add_argument("--include-cell-values", action="store_true", help="include raw values in the local diff")
     parser.add_argument("--dpi", type=int, default=144)
     parser.add_argument("--audit-log", type=Path, help="compare numbered Excel outputs using ReportAudit2026's TSV")
+    parser.add_argument("--review-index", type=Path, help="new TSV of review locations, without original cell contents")
 
     args = parser.parse_args()
     keys = ("case", *_RULE_CELL_KEYS)
@@ -276,10 +285,18 @@ def main():
     if args.audit_log:
         if args.include_cell_values or any(rule[0] is None for rule in rules):
             parser.error("use numbered cases for aggregate rules and compare one workbook at a time to include cell values")
-        report = audit_workbook_set(args.reference, args.candidate, args.audit_log, rules)
+        if args.review_index:
+            with args.review_index.open("x", encoding="utf-8", newline="") as index:
+                writer = csv.writer(index, delimiter="\t", lineterminator="\n")
+                writer.writerow(("case", "tool", "sheet", "cell", "property", "comparison"))
+                report = audit_workbook_set(args.reference, args.candidate, args.audit_log, rules, writer)
+        else:
+            report = audit_workbook_set(args.reference, args.candidate, args.audit_log, rules)
         with args.output.open("x", encoding="utf-8") as output:
             json.dump(report, output, ensure_ascii=False, indent=2)
         return int(any(item["classifications"].get("review", 0) for item in report["cases"]))
+    if args.review_index:
+        parser.error("--review-index requires --audit-log")
     if any(rule[0] is not None for rule in rules):
         parser.error("case numbers only apply to an aggregate comparison")
     if args.reference.suffix.lower() != args.candidate.suffix.lower():
