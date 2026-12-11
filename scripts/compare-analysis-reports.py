@@ -213,6 +213,36 @@ def numeric_display(value, fmt):
     return text.rstrip("0").rstrip(".") if places.startswith("#") else text
 
 
+_PRINTED_NUMBER = re.compile(r"(?<![0-9.,])[+-]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?(?![0-9.,])")
+
+
+def check_native_number_display(workbook_path, pdf_path, include_values=False):
+    text = subprocess.check_output(["pdftotext", str(pdf_path), "-"], text=True, encoding="utf-8", timeout=30)
+    numbers = set(_PRINTED_NUMBER.findall(text.replace("−", "-")))
+    workbook = load_workbook(workbook_path, read_only=True, data_only=True)
+    checked = skipped = 0
+    missing = []
+    try:
+        for index, sheet in enumerate(workbook.worksheets, 1):
+            for row in sheet:
+                for cell in row:
+                    if type(cell.value) not in (int, float):
+                        continue
+                    display = numeric_display(cell.value, cell.number_format)
+                    if display is None:
+                        skipped += 1
+                        continue
+                    checked += 1
+                    if display not in numbers:
+                        difference = {"sheet": index, "at": cell.coordinate}
+                        if include_values:
+                            difference["display"] = display
+                        missing.append(difference)
+    finally:
+        workbook.close()
+    return {"checked": checked, "unsupported_number_format": skipped, "missing": missing}
+
+
 def pdf_differences(reference, candidate, local, dpi):
     local.mkdir(parents=True, exist_ok=False)
     with TemporaryDirectory(dir=local) as scratch:
@@ -334,8 +364,20 @@ def main():
     parser.add_argument("--dpi", type=int, default=144)
     parser.add_argument("--audit-log", type=Path, help="compare numbered Excel outputs using ReportAudit2026's TSV")
     parser.add_argument("--review-index", type=Path, help="new TSV of review locations, without original cell contents")
+    parser.add_argument("--native-number-display", action="store_true",
+                        help="check fixed-format numeric cells from a KHCA XLSX against searchable text in its companion KHCA PDF")
 
     args = parser.parse_args()
+    if args.native_number_display:
+        if args.audit_log or args.review_index or args.intentional:
+            parser.error("--native-number-display only applies to one KHCA workbook and its PDF")
+        if args.reference.suffix.lower() != ".xlsx" or args.candidate.suffix.lower() != ".pdf":
+            parser.error("--native-number-display expects a KHCA .xlsx and its .pdf")
+        result = check_native_number_display(args.reference, args.candidate, args.include_cell_values)
+        with args.output.open("x", encoding="utf-8") as output:
+            json.dump(result, output, ensure_ascii=False, indent=2)
+        print(f"checked={result['checked']} unsupported_format={result['unsupported_number_format']} missing={len(result['missing'])}")
+        return int(bool(result["missing"]))
     keys = ("case", *_RULE_CELL_KEYS)
     rules = {tuple(item.get(key) for key in keys): item["reason"]
              for item in json.loads(args.intentional.read_text())} if args.intentional else {}
