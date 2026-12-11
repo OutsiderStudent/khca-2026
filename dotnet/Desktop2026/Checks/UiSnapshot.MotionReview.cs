@@ -987,10 +987,12 @@ internal static partial class UiSnapshot
                 foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 72), ("end", 340) })
                 {
                     corridor.Open(corridorFixture);
+                    if (!string.Equals(((IAnalysisDocument)corridor).DocumentPath, corridorFixture, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("고속도로 종합분석의 합성 소구간 파일을 열지 못했습니다.");
                     var ribbonTimer = Stopwatch.StartNew();
                     corridorRun.PerformClick();
                     if (!corridorSketch.Visible || corridorGrid.Rows.Count != corridorInput.Segments.Length)
-                        throw new InvalidOperationException("고속도로 종합분석의 도면과 18개 소구간 결과가 보여야 합니다.");
+                        throw new InvalidOperationException($"고속도로 종합분석: 도면 표시 {corridorSketch.Visible}, 결과 {corridorGrid.Rows.Count}행 (기대 {corridorInput.Segments.Length}행).");
                     if (delay > 0) await Task.Delay(delay);
                     SaveFrame($"corridor-ribbon-{mode}-{stage}", ribbonTimer);
                 }
