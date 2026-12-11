@@ -282,6 +282,8 @@ internal static partial class UiSnapshot
                 }
             }
 
+            await CaptureResultPlanMotion(roundabout, roundExamples, roundRun);
+
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
@@ -408,6 +410,61 @@ internal static partial class UiSnapshot
         {
             MotionClock.WindowsAnimationsForCheck = previousWindowsAnimations;
             AppSettings.ReduceMotion = previous;
+        }
+
+        async Task CaptureResultPlanMotion(RoundaboutWindow tool, ToolStripDropDownItem examples, ToolStripItem runAnalysis)
+        {
+            examples.DropDownItems[0].PerformClick();
+            runAnalysis.PerformClick();
+            var plan = Member<RoundaboutPlan>(tool, "resultPlan");
+            var drawingClip = plan.Parent!;
+            var card = drawingClip.Parent!;
+            var metric = DesktopTheme.Descendants(card).OfType<ComboBox>().Single(box => box.AccessibleName == "도면 결과 표시");
+            var fold = DesktopTheme.Descendants(card).OfType<Button>().Single(button => button.Text == "도면 접기");
+            var previousLabels = typeof(RoundaboutPlan).GetField("precedingBadges",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            for (var ancestor = card.Parent; ancestor is not null; ancestor = ancestor.Parent)
+                if (ancestor is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(card);
+            workspace.Refresh();
+            if (!plan.Visible || plan.BadgeValue?.Invoke(0) is not { Length: > 0 })
+                throw new InvalidOperationException("회전교차로 결과 도면에 표시할 결과가 없습니다.");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 40), ("end", 150) })
+                {
+                    metric.SelectedIndex = 0;
+                    await Task.Delay(145);
+                    var clock = Stopwatch.StartNew();
+                    metric.SelectedIndex = 1;
+                    if (delay > 0) await Task.Delay(delay);
+                    plan.Refresh();
+                    if (plan.BadgeValue?.Invoke(0)?.EndsWith("초/대", StringComparison.Ordinal) != true)
+                        throw new InvalidOperationException("도면 표시 항목이 바로 바뀌지 않았습니다.");
+                    var hasOldLabels = previousLabels.GetValue(plan) is not null;
+                    if ((reduced || stage == "end") && hasOldLabels ||
+                        !reduced && stage == "middle" && clock.ElapsedMilliseconds < 100 && !hasOldLabels)
+                        throw new InvalidOperationException($"도면 라벨 전환의 이전 라벨 상태가 다릅니다. {mode}/{stage}");
+                    SaveFrame($"result-plan-metric-{mode}-{stage}", clock, repaint: card);
+                }
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 235) })
+                {
+                    var clock = Stopwatch.StartNew();
+                    fold.PerformClick();
+                    if (delay > 0) await Task.Delay(delay);
+                    if (fold.Text != "도면 펼치기" ||
+                        (reduced || stage == "end") && (drawingClip.Visible || drawingClip.Height != 0) ||
+                        !reduced && stage == "middle" && clock.ElapsedMilliseconds < 175 &&
+                            (drawingClip.Height <= 0 || drawingClip.Height >= plan.Height))
+                        throw new InvalidOperationException($"도면 접기의 높이나 표시 상태가 다릅니다. {mode}/{stage}");
+                    SaveFrame($"result-plan-fold-{mode}-{stage}", clock, repaint: card);
+                    fold.PerformClick();
+                    await Task.Delay(225);
+                    if (!drawingClip.Visible || drawingClip.Height != plan.Height)
+                        throw new InvalidOperationException("도면 펼치기 후 전체 높이가 복원되지 않았습니다.");
+                }
+            }
         }
 
         static void CheckChoiceSlide(RadioButton previous, RadioButton next, bool reduced, string stage, Stopwatch timer)
