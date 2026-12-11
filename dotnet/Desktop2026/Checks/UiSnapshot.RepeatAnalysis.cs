@@ -49,33 +49,22 @@ internal static partial class UiSnapshot
                     throw new InvalidDataException("파일이 지정한 도구에서 열리지 않았습니다.");
                 await Task.Yield();
 
-                var (editor, cell, fieldLabel) = RepeatInput(active);
-                label = fieldLabel;
-                var pages = new Stack<TabPage>();
-                for (var current = editor.Parent; current is not null; current = current.Parent)
-                    if (current is TabPage page) pages.Push(page);
-                foreach (var page in pages)
+                switch (active)
                 {
-                    if (page.Parent is not TabControl tabs || tabs.SelectedTab == page) continue;
-                    tabs.SelectedTab = page;
-                    clicks++;
+                    case CorridorWindow:
+                        EditSegment<CorridorSegmentDialog>(Member<DataGridView>(active, "inputTable"),
+                            dialog => Member<Dictionary<string, TextBox>>(dialog, "fields")["main"], "본선 진입 교통량");
+                        break;
+                    case MultilaneWindow:
+                        EditSegment<MultilaneSegmentDialog>(Member<DataGridView>(active, "segmentGrid"),
+                            dialog => Member<NumericUpDown>(dialog, "volume"), "소구간 교통량");
+                        break;
+                    default:
+                        var (editor, cell, fieldLabel) = RepeatInput(active);
+                        label = fieldLabel;
+                        EditValue(editor, cell);
+                        break;
                 }
-                if (!editor.Focus()) throw new InvalidOperationException($"{label}에 포커스를 줄 수 없습니다.");
-                clicks++;
-                var previous = editor is NumericUpDown number ? number.Value.ToString(CultureInfo.CurrentCulture)
-                    : Convert.ToString(cell?.Value ?? editor.Text, CultureInfo.CurrentCulture) ?? "";
-                if (cell is not null)
-                {
-                    var grid = cell.DataGridView!;
-                    grid.CurrentCell = cell;
-                    if (!grid.BeginEdit(selectAll: true)) throw new InvalidOperationException("표 입력 칸을 편집할 수 없습니다.");
-                }
-                if (!decimal.TryParse(previous, NumberStyles.Number, CultureInfo.CurrentCulture, out var parsed))
-                    parsed = 0;
-                var text = (parsed + 1).ToString(CultureInfo.CurrentCulture);
-                Paste(text);
-                if (cell is not null && !cell.DataGridView!.EndEdit())
-                    throw new InvalidOperationException("표 입력 변경이 반영되지 않았습니다.");
                 edits++;
 
                 var before = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
@@ -96,6 +85,56 @@ internal static partial class UiSnapshot
             }
 
             void Press(string keys) { SendKeys.SendWait(keys); keystrokes++; }
+            void Reveal(Control editor)
+            {
+                var pages = new Stack<TabPage>();
+                for (var current = editor.Parent; current is not null; current = current.Parent)
+                    if (current is TabPage page) pages.Push(page);
+                foreach (var page in pages)
+                {
+                    if (page.Parent is not TabControl tabs || tabs.SelectedTab == page) continue;
+                    tabs.SelectedTab = page;
+                    clicks++;
+                }
+            }
+            void EditValue(Control editor, DataGridViewCell? cell)
+            {
+                Reveal(editor);
+                if (!editor.Focus()) throw new InvalidOperationException($"{label}에 포커스를 줄 수 없습니다.");
+                clicks++;
+                var previous = editor is NumericUpDown number ? number.Value.ToString(CultureInfo.CurrentCulture)
+                    : Convert.ToString(cell?.Value ?? editor.Text, CultureInfo.CurrentCulture) ?? "";
+                if (cell is not null)
+                {
+                    var grid = cell.DataGridView!;
+                    grid.CurrentCell = cell;
+                    if (!grid.BeginEdit(selectAll: true)) throw new InvalidOperationException("표 입력 칸을 편집할 수 없습니다.");
+                }
+                if (!decimal.TryParse(previous, NumberStyles.Number, CultureInfo.CurrentCulture, out var parsed))
+                    parsed = 0;
+                Paste((parsed + 1).ToString(CultureInfo.CurrentCulture));
+                if (cell is not null && !cell.DataGridView!.EndEdit())
+                    throw new InvalidOperationException("표 입력 변경이 반영되지 않았습니다.");
+            }
+            void EditSegment<T>(DataGridView grid, Func<T, Control> editor, string description) where T : Form
+            {
+                label = description;
+                Reveal(grid);
+                if (grid.Rows.Count == 0) throw new InvalidOperationException("편집할 소구간이 없습니다.");
+                grid.CurrentCell = grid[0, 0];
+                clicks++;
+                var edit = DesktopTheme.Descendants(grid.FindForm()!).OfType<Button>()
+                    .Single(button => button.Visible && button.Text == "조건 편집");
+                clicks++;
+                if (!Modal<T>(edit.PerformClick, dialog =>
+                {
+                    EditValue(editor(dialog), null);
+                    dialog.AcceptButton!.PerformClick();
+                    clicks++;
+                    if (dialog.DialogResult != DialogResult.OK)
+                        throw new InvalidOperationException("소구간 교통량 변경이 적용되지 않았습니다.");
+                }, DialogResult.OK)) throw new InvalidOperationException("소구간 편집 창이 열리지 않았습니다.");
+            }
             void Paste(string text)
             {
                 Clipboard.SetText(text);
@@ -152,9 +191,7 @@ internal static partial class UiSnapshot
         HighwayWindow or TwoLaneWindow => Field(Member<NumericUpDown>(analysis, "volume"), "교통량"),
         WeavingWindow => Field(Member<NumericUpDown>(analysis, "through"), "본선 직진 교통량"),
         ConnectorWindow => Field(Member<NumericUpDown[][]>(analysis, "traffic")[0][0], "본선 교통량"),
-        MultilaneWindow => Field(Member<NumericUpDown>(analysis, "ddhv"), "중방향 설계시간교통량"),
-        DiamondWindow => Column(Member<DataGridView>(analysis, "traffic"), 1, "좌회전 교통량"),
-        CorridorWindow => Column(Member<DataGridView>(analysis, "inputTable"), 5, "본선 진입 교통량"),
+        DiamondWindow => Column(Member<DataGridView>(analysis, "traffic"), 2, "직진 교통량"),
         ArterialWindow => Column(Member<DataGridView>(analysis, "samples"), 1, "조사 통행시간 · 교통량 입력 없음"),
         BicycleWindow => Column(Member<DataGridView>(analysis, "traffic"), 3, "방향·수단별 교통량"),
         PedestrianWindow => Field(Member<(Label Caption, TextBox Box)>(analysis, "people").Box, "보행량"),
