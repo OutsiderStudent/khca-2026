@@ -90,6 +90,9 @@ public sealed record MultilaneRow(MultilaneSegment Segment, double Peak, double 
 
     [System.Text.Json.Serialization.JsonIgnore]
     public double HeavyVehicleFactor { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? UnadjustedLaneCapacity { get; init; }
 }
 
 public sealed record MultilaneDesign(double Ddhv, double Peak, double LinkLanes, double? SignalLanes,
@@ -279,7 +282,12 @@ public static class MultilaneAnalysis
             ? (double?)segment.ObservedCarMaximum ?? MaximumCar(input, segment).Speed : (double?)null;
         return new(segment, peak, capacity, state.VolumeCapacityRatio, state.Grade,
             betaComparison ? state.Density : state.EstimatedDensity, MaxCar: maximum)
-            { WidthFactor = Width(input, segment.Lanes), HeavyVehicleFactor = fhv };
+        {
+            WidthFactor = Width(input, segment.Lanes),
+            HeavyVehicleFactor = fhv,
+            UnadjustedLaneCapacity = segment is { TunnelLengthM: 0, WorkLengthKm: 0, ObservedWorkCapacity: null, Signals: 0 }
+                ? HighwayAnalysis.BasicLaneCapacity(input.DesignSpeed) : null,
+        };
     }
 
     private static double SegmentCapacity(MultilaneInput input, MultilaneSegment segment, double fhv, bool typeOne)
