@@ -92,6 +92,7 @@ internal static partial class UiSnapshot
         var windowsBefore = WindowClasses();
         var leakedComboLists = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var comboOwners = new Dictionary<IntPtr, string>();
+        var comboOrigins = new Dictionary<IntPtr, string>();
         // The workflow copies this harness onto the old source tree without product changes.
         var styleProbe = typeof(NativeChrome).GetProperty("ComboStyleProbe",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
@@ -109,7 +110,13 @@ internal static partial class UiSnapshot
         {
             var previousLists = i == 0 ? NativeComboLists().Select(list => list.Handle).ToHashSet() : [];
             if (i == 0) styleProbe?.SetValue(null, (Action<ComboBox, string>)RegisterCombo);
-            try { open.Add(Measure(() => windows.ShowSignal(repeated))); }
+            try
+            {
+                var elapsed = i == 0
+                    ? TraceComboCreation(comboOrigins, () => Measure(() => windows.ShowSignal(repeated)))
+                    : Measure(() => windows.ShowSignal(repeated));
+                open.Add(elapsed);
+            }
             finally { if (i == 0) styleProbe?.SetValue(null, null); }
             var active = workspace.ActiveAnalysis;
             if (active is null || active == tabs[0]) throw new InvalidOperationException("반복 열기 실패");
@@ -119,7 +126,8 @@ internal static partial class UiSnapshot
             await Task.Yield();
             foreach (var list in lists.Where(list => WorkspaceWindowExists(list.Handle)))
             {
-                var source = comboOwners.GetValueOrDefault(list.Handle, list.Source);
+                var source = comboOwners.GetValueOrDefault(list.Handle,
+                    comboOrigins.GetValueOrDefault(list.Handle, list.Source));
                 leakedComboLists[source] = leakedComboLists.GetValueOrDefault(source) + 1;
             }
             if ((i + 1) % 10 == 0) Mark($"열고 닫기 {i + 1}/50회 완료");
@@ -183,6 +191,44 @@ internal static partial class UiSnapshot
         }, IntPtr.Zero);
         return owners.Select(handle => (handle, lists.GetValueOrDefault(handle, "이미 연결이 끊긴 목록"))).ToList();
     }
+
+    // During a single diagnostic open, attribute lists at creation time, before a parent handle can be recreated.
+    private static double TraceComboCreation(Dictionary<IntPtr, string> origins, Func<double> open)
+    {
+        const int createWindow = 3, cbt = 5;
+        var className = new System.Text.StringBuilder(32);
+        WorkspaceCreateHook callback = (code, window, details) =>
+        {
+            if (code == createWindow &&
+                GetClassName(window, className, className.Capacity) > 0 && className.ToString() == "ComboLBox")
+            {
+                var callsite = new StackTrace().GetFrames().Skip(1).Take(15)
+                    .Select(frame => frame.GetMethod()).Where(method => method is not null)
+                    .Select(method => $"{method!.DeclaringType?.Name}.{method.Name}");
+                origins[window] = string.Join(" → ", callsite);
+            }
+            return ContinueWorkspaceHook(IntPtr.Zero, code, window, details);
+        };
+        var hook = InstallWorkspaceHook(cbt, callback, IntPtr.Zero, GetCurrentThreadId());
+        try { return open(); }
+        finally
+        {
+            if (hook != IntPtr.Zero) RemoveWorkspaceHook(hook);
+            GC.KeepAlive(callback);
+        }
+    }
+
+    private delegate IntPtr WorkspaceCreateHook(int code, IntPtr window, IntPtr details);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowsHookExW")]
+    private static extern IntPtr InstallWorkspaceHook(int kind, WorkspaceCreateHook procedure, IntPtr module, uint thread);
+
+    [DllImport("user32.dll", EntryPoint = "CallNextHookEx")]
+    private static extern IntPtr ContinueWorkspaceHook(IntPtr hook, int code, IntPtr window, IntPtr details);
+
+    [DllImport("user32.dll", EntryPoint = "UnhookWindowsHookEx")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveWorkspaceHook(IntPtr hook);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WorkspaceComboInfo
