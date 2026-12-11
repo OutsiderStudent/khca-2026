@@ -60,12 +60,20 @@ jobs:
             ConvertTo-Json | Set-Content metrics/runner.json
           foreach ($name in 'baseline', 'candidate', 'single', 'ready') {
             $files = Get-ChildItem "builds/$name" -File -Recurse
+            $directory = (Resolve-Path "builds/$name").Path
             Compress-Archive -Path "builds/$name/*" -DestinationPath "builds/$name.zip"
             [pscustomobject]@{
               files = $files.Count
               unpackedBytes = ($files | Measure-Object Length -Sum).Sum
               zipBytes = (Get-Item "builds/$name.zip").Length
+              satelliteLanguages = @($files | Where-Object { $_.Name.EndsWith('.resources.dll') } |
+                ForEach-Object Directory | ForEach-Object Name | Sort-Object -Unique)
+              debugOrXmlFiles = @($files | Where-Object { $_.Extension -in '.pdb', '.xml' }).Count
             } | ConvertTo-Json | Set-Content "metrics/$name-size.json"
+            $files | Sort-Object Length -Descending | Select-Object -First 20 `
+              @{Name = 'file'; Expression = { [IO.Path]::GetRelativePath($directory, $_.FullName) } },
+              @{Name = 'bytes'; Expression = { $_.Length } } |
+              ConvertTo-Json | Set-Content "metrics/$name-largest-files.json"
             try {
               & ./candidate/scripts/measure-desktop-startup.ps1 -App "builds/$name/KHCA-2026.exe" > "metrics/$name-startup.json"
             } catch {
