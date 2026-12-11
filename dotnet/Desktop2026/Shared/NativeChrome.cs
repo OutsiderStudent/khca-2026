@@ -196,12 +196,9 @@ internal static class NativeChrome
         }
     }
 
-    internal static Action<ComboBox, string>? ComboStyleProbe { get; set; }
-
     // Drop-down list rows: taller, inset text, accent tint for the highlighted row instead of system blue.
     private static void StyleList(ComboBox combo)
     {
-        ComboStyleProbe?.Invoke(combo, "테마 적용 전");
         // Short choices were cut to "1차…" in narrow free-standing combos: widen them to the longest choice,
         // and let every open list be as wide as its longest row.
         var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
@@ -212,7 +209,6 @@ internal static class NativeChrome
             combo is not DataGridViewComboBoxEditingControl)
             combo.Width = Math.Max(combo.Width, widest + DesktopTheme.Px(combo, 40));
         combo.IntegralHeight = false;
-        ComboStyleProbe?.Invoke(combo, "목록 높이 지정 후");
         combo.DropDown += (_, _) => FitListPopup(combo);
         if (combo is not DataGridViewComboBoxEditingControl)
         {
@@ -227,7 +223,6 @@ internal static class NativeChrome
         }
         if (combo.DrawMode != DrawMode.Normal) return;
         combo.DrawMode = DrawMode.OwnerDrawFixed;
-        ComboStyleProbe?.Invoke(combo, "목록 그리기 모드 지정 후");
         void FitRowHeight()
         {
             // WinForms sends a native message when setting ItemHeight in owner-drawn mode.

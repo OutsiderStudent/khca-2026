@@ -98,33 +98,14 @@ internal static partial class UiSnapshot
         var before = Memory();
         var windowsBefore = WindowClasses();
         var leakedComboLists = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var comboOwners = new Dictionary<IntPtr, string>();
         var comboOrigins = new Dictionary<IntPtr, string>();
-        // The workflow copies this harness onto the old source tree without product changes.
-        var styleProbe = typeof(NativeChrome).GetProperty("ComboStyleProbe",
-            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
-        void RegisterCombo(ComboBox combo, string step)
-        {
-            if (!combo.IsHandleCreated) return;
-            var info = new WorkspaceComboInfo { Size = Marshal.SizeOf<WorkspaceComboInfo>() };
-            if (WorkspaceComboInfoFor(combo.Handle, ref info) && info.List != IntPtr.Zero)
-            {
-                var label = combo.AccessibleName ?? (combo.Name.Length == 0 ? combo.GetItemText(combo.Items.Cast<object>().FirstOrDefault()) : combo.Name);
-                comboOwners.TryAdd(info.List, $"{combo.GetType().Name} / {label} / {step}");
-            }
-        }
         for (var i = 0; i < 50; i++)
         {
             var previousLists = i == 0 ? NativeComboLists().Select(list => list.Handle).ToHashSet() : [];
-            if (i == 0) styleProbe?.SetValue(null, (Action<ComboBox, string>)RegisterCombo);
-            try
-            {
-                var elapsed = i == 0
-                    ? TraceComboCreation(comboOrigins, () => Measure(() => windows.ShowSignal(repeated)))
-                    : Measure(() => windows.ShowSignal(repeated));
-                open.Add(elapsed);
-            }
-            finally { if (i == 0) styleProbe?.SetValue(null, null); }
+            var elapsed = i == 0
+                ? TraceComboCreation(comboOrigins, () => Measure(() => windows.ShowSignal(repeated)))
+                : Measure(() => windows.ShowSignal(repeated));
+            open.Add(elapsed);
             var active = workspace.ActiveAnalysis;
             if (active is null || active == tabs[0]) throw new InvalidOperationException("반복 열기 실패");
             var lists = i == 0 ? NativeComboLists().Where(list => !previousLists.Contains(list.Handle)).ToArray() : [];
@@ -133,8 +114,7 @@ internal static partial class UiSnapshot
             await Task.Yield();
             foreach (var list in lists.Where(list => WorkspaceWindowExists(list.Handle)))
             {
-                var source = comboOwners.GetValueOrDefault(list.Handle,
-                    comboOrigins.GetValueOrDefault(list.Handle, list.Source));
+                var source = comboOrigins.GetValueOrDefault(list.Handle, list.Source);
                 leakedComboLists[source] = leakedComboLists.GetValueOrDefault(source) + 1;
             }
             if ((i + 1) % 10 == 0) Mark($"열고 닫기 {i + 1}/50회 완료");
