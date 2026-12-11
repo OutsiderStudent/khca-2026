@@ -275,6 +275,7 @@ internal sealed partial class SignalWindow
             tooltip.SetToolTip(editor, tip);
             editor.Disposed += (_, _) => tooltip.Dispose();
         }
+        ObserveTrafficCondition(host, editor, label);
         if (editor is ToggleSwitch) editor.AccessibleName = label;
         void Store()
         {
