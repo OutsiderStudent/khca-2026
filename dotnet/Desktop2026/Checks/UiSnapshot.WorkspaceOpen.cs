@@ -285,9 +285,14 @@ internal static partial class UiSnapshot
         onDrop.Invoke(workspace, [drop]);
         Require(workspace.ProjectOpenPending && workspace.FindDocument(dropped) is null,
             "Reading the dropped file yields before opening its tab");
+        var openProgress = DesktopTheme.Descendants(workspace).OfType<ProgressBar>()
+            .Single(bar => bar.AccessibleName == "파일 열기 진행률");
+        Require(!openProgress.Visible && openProgress.Maximum == 1 && openProgress.Value == 0,
+            "The asynchronous file open starts with a hidden, empty progress bar");
         DesktopTheme.Descendants(workspace).OfType<Button>().Single(button => button.Text == "파일 열기 취소").PerformClick();
         await WaitUntil(() => !workspace.ProjectOpenPending, "The dropped file read can be cancelled");
-        Require(workspace.FindDocument(dropped) is null, "Cancelling the read does not open a tab");
+        Require(openProgress.IsDisposed && workspace.FindDocument(dropped) is null,
+            "Cancelling the read removes the progress bar and does not open a tab");
         onDrop.Invoke(workspace, [drop]);
         await WaitUntil(() => !workspace.ProjectOpenPending, "The dropped file read completes");
         Require(workspace.FindDocument(dropped) is SignalWindow droppedDocument && workspace.ActiveAnalysis == droppedDocument,

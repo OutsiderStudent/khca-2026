@@ -13,7 +13,8 @@ internal sealed partial class AnalysisWindows
             path, showValidationNotice: false);
     }
 
-    internal async Task OpenSelectedProjects(WorkspaceWindow workspace, IReadOnlyList<string> paths, CancellationToken token)
+    internal async Task OpenSelectedProjects(WorkspaceWindow workspace, IReadOnlyList<string> paths,
+        Action<int> reportProcessed, CancellationToken token)
     {
         for (var i = 0; i < paths.Count; i++)
         {
@@ -23,6 +24,7 @@ internal sealed partial class AnalysisWindows
             if (workspace.FindDocument(path) is { } existing)
             {
                 if (!inBackground) workspace.ShowAnalysis(existing);
+                reportProcessed(i + 1);
                 continue;
             }
 
@@ -38,6 +40,7 @@ internal sealed partial class AnalysisWindows
                 else OpenWithTool(path, prepared.Tool);
             }
             finally { workspace.OpenInBackground = previous; }
+            reportProcessed(i + 1);
         }
     }
 
