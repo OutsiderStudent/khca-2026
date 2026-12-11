@@ -3,6 +3,8 @@
 원본·내보낸 파일·비교 이미지는 작업 트리 바깥의 로컬 폴더에 둡니다. Excel 비교는 Python openpyxl, PDF 비교는 Pillow와 Poppler의 pdftoppm을 사용합니다. 비교 도구는 Excel의 배치와 서식 속성 각각을 비교하고 값 차이의 원본 내용은 기본 출력에서 제외합니다.
 
 - XLSX 작성과 자체 형식 왕복은 dotnet run --project dotnet/ReportAudit2026 -c Release -- <로컬출력폴더> <로컬입력파일…> 명령으로 확인합니다. 이 도구는 앱과 같은 분석·Excel 작성 소스를 사용합니다. 창에서 수집하는 세부 조건 변경 부록과 Windows PDF 출력을 별도로 검증합니다.
-- python3 scripts/compare-analysis-reports.py <기존xlsx> <새xlsx> --output <로컬diff.json> 명령으로 비교하거나 두 PDF를 지정합니다. PDF는 새 출력 하위 폴더에서 페이지 원본·겹침·차이 PNG를 생성합니다. 출력에는 대조 원본이 들어 있으므로 게시하지 않습니다.
+- python3 scripts/compare-analysis-reports.py <기존xlsx> <새xlsx> --output <로컬diff.json> 명령으로 비교하거나 두 PDF를 지정합니다. PDF는 새 출력 하위 폴더에서 페이지 겹침·차이 PNG를 생성합니다. 출력에는 대조 원본이 들어 있으므로 게시하지 않습니다.
 - 의미를 확인한 표시 차이만 JSON의 sheet, at, property, reason 매치로 지정하고 --intentional로 전달합니다. 신호 RTOR 구간 표기는 사용자 결정입니다. 대조 방법 전체에서 계산 및 결과 표시 기준을 유지합니다.
 - 검토용 문서에는 원본 자료 대신 집계와 근거만 남깁니다. 실제 Excel 인쇄는 최종 검증 단계로 이관합니다.
+
+43개 예제의 속성 수를 한 번에 세려면 기준 .khcs 파일을 바이트 순서로 넘겨 ReportAudit2026의 표준 출력을 새 TSV에 저장합니다(Bash에서 `export LC_ALL=C` 후 `*.khcs` 확장). 이어서 `python3 scripts/compare-analysis-reports.py <기준 디렉터리> <생성 디렉터리> --audit-log <TSV> --output <새 JSON>`을 실행합니다. JSON에는 번호, 도구, 속성별 차이 수만 기록합니다. 값 차이에 대한 판정은 개별 파일 비교에서 합니다.

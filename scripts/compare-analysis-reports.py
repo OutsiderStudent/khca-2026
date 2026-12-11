@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Compare report structure locally. Requires openpyxl and Pillow; PDF comparison also uses Poppler."""
 import argparse
+from collections import Counter, defaultdict
+import csv
 import json
 from itertools import zip_longest
 from pathlib import Path
+import os
 import subprocess
+from tempfile import TemporaryDirectory
 
 from openpyxl import load_workbook
 from PIL import Image, ImageChops
@@ -96,28 +100,61 @@ def different(sheet, at, reference, candidate, include_values):
 
 
 def pdf_differences(reference, candidate, local, dpi):
-    local.mkdir(parents=True)
-    for document, prefix in ((reference, "reference"), (candidate, "candidate")):
-        subprocess.run(["pdftoppm", "-r", str(dpi), "-png", str(document), str(local / prefix)], check=True)
-    pages = lambda prefix: sorted(local.glob(f"{prefix}-*.png"), key=lambda path: int(path.stem.rsplit("-", 1)[1]))
-    for index, (before, after) in enumerate(zip_longest(pages("reference"), pages("candidate")), 1):
-        if before is None or after is None:
-            yield {"page": index, "property": "page_presence",
-                   "reference": before is not None, "candidate": after is not None}
-            continue
-        with Image.open(before) as before_image, Image.open(after) as after_image:
-            a, b = before_image.convert("RGB"), after_image.convert("RGB")
-            dimensions = max(a.width, b.width), max(a.height, b.height)
-            left, right = Image.new("RGB", dimensions, "white"), Image.new("RGB", dimensions, "white")
-            left.paste(a)
-            right.paste(b)
-            diff = ImageChops.difference(left, right)
-            overlay = Image.blend(left, right, .5)
-            overlay.save(local / f"overlay-{index:03}.png")
-            diff.save(local / f"diff-{index:03}.png")
-            if diff.getbbox() or a.size != b.size:
-                yield {"page": index, "property": "render", "reference_size": a.size,
-                       "candidate_size": b.size, "bounds": diff.getbbox()}
+    local.mkdir(parents=True, exist_ok=False)
+    with TemporaryDirectory(dir=local) as scratch:
+        work = Path(scratch)
+        for document, prefix in ((reference, "reference"), (candidate, "candidate")):
+            subprocess.run(["pdftoppm", "-r", str(dpi), "-png", str(document), str(work / prefix)], check=True)
+        before_pages = sorted(work.glob("reference-*.png"), key=lambda path: int(path.stem.rsplit("-", 1)[1]))
+        after_pages = sorted(work.glob("candidate-*.png"), key=lambda path: int(path.stem.rsplit("-", 1)[1]))
+        for index, (before, after) in enumerate(zip_longest(before_pages, after_pages), 1):
+            if before is None or after is None:
+                yield {"page": index, "property": "page_presence",
+                       "reference": before is not None, "candidate": after is not None}
+                continue
+            with Image.open(before) as before_image, Image.open(after) as after_image:
+                a, b = before_image.convert("RGB"), after_image.convert("RGB")
+                dimensions = max(a.width, b.width), max(a.height, b.height)
+                left, right = Image.new("RGB", dimensions, "white"), Image.new("RGB", dimensions, "white")
+                left.paste(a)
+                right.paste(b)
+                diff = ImageChops.difference(left, right)
+                overlay = Image.blend(left, right, .5)
+                overlay.save(local / f"overlay-{index:03}.png")
+                diff.save(local / f"diff-{index:03}.png")
+                if diff.getbbox() or a.size != b.size:
+                    yield {"page": index, "property": "render", "reference_size": a.size,
+                           "candidate_size": b.size, "bounds": diff.getbbox()}
+
+
+def audit_workbook_set(reference, candidate, audit_log):
+    sources = sorted(reference.glob("*.khcs"), key=os.fsencode)
+    rows = audit_log.read_text(encoding="utf-8").splitlines()
+    header = "case\ttool\tnative-roundtrip-input\tnative-roundtrip-result\treport"
+    start = rows.index(header)
+    entries = list(csv.DictReader(rows[start:], delimiter="\t"))
+    if not sources or len(entries) != len(sources):
+        raise ValueError("The audit log must contain one row per reference .khcs in its original sorted order")
+    cases = []
+    totals = defaultdict(Counter)
+    for index, (source, entry) in enumerate(zip(sources, entries, strict=True), 1):
+        case = f"{index:03}"
+        if entry["case"] != case:
+            raise ValueError(f"Unexpected report case {entry['case']!r}, expected {case}")
+        baseline = source.with_suffix(".xlsx")
+        workbook = candidate / f"{case}.xlsx"
+        properties = Counter()
+        if baseline.is_file() and workbook.is_file():
+            properties.update(item["property"] for item in xlsx_differences(baseline, workbook))
+        else:
+            properties["missing_reference" if not baseline.is_file() else "missing_output"] += 1
+        if entry["native-roundtrip-input"] != "True" or entry["native-roundtrip-result"] != "True":
+            properties["roundtrip"] += 1
+        tool = entry["tool"]
+        totals[tool].update(properties)
+        totals[tool]["cases"] += 1
+        cases.append({"case": case, "tool": tool, "differences": dict(sorted(properties.items()))})
+    return {"cases": cases, "tools": {tool: dict(sorted(counts.items())) for tool, counts in sorted(totals.items())}}
 
 
 def main():
@@ -128,8 +165,18 @@ def main():
     parser.add_argument("--intentional", type=Path, help="JSON list of exact sheet/at/property matches with a reason")
     parser.add_argument("--include-cell-values", action="store_true", help="include raw values in the local diff")
     parser.add_argument("--dpi", type=int, default=144)
+    parser.add_argument("--audit-log", type=Path, help="compare numbered Excel outputs using ReportAudit2026's TSV")
+
     args = parser.parse_args()
+    if args.audit_log:
+        if args.intentional or args.include_cell_values:
+            parser.error("use one workbook at a time to classify individual cells or include values")
+        report = audit_workbook_set(args.reference, args.candidate, args.audit_log)
+        with args.output.open("x", encoding="utf-8") as output:
+            json.dump(report, output, ensure_ascii=False, indent=2)
+        return int(any(item["differences"] for item in report["cases"]))
     if args.reference.suffix.lower() != args.candidate.suffix.lower():
+
         parser.error("both files must have the same format")
     if args.reference.suffix.lower() == ".xlsx":
         rows = xlsx_differences(args.reference, args.candidate, args.include_cell_values)
