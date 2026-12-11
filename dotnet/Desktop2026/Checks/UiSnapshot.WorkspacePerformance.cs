@@ -90,14 +90,19 @@ internal static partial class UiSnapshot
         await Task.Yield();
         var before = Memory();
         var windowsBefore = WindowClasses();
+        var leakedComboLists = new SortedDictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < 50; i++)
         {
+            var previousLists = i == 0 ? NativeComboLists().Select(list => list.Handle).ToHashSet() : [];
             open.Add(Measure(() => windows.ShowSignal(repeated)));
             var active = workspace.ActiveAnalysis;
             if (active is null || active == tabs[0]) throw new InvalidOperationException("반복 열기 실패");
+            var lists = i == 0 ? NativeComboLists().Where(list => !previousLists.Contains(list.Handle)).ToArray() : [];
             active.Close();
             if (!active.IsDisposed) throw new InvalidOperationException("반복 닫기 실패");
             await Task.Yield();
+            foreach (var list in lists.Where(list => WorkspaceWindowExists(list.Handle)))
+                leakedComboLists[list.Source] = leakedComboLists.GetValueOrDefault(list.Source) + 1;
             if ((i + 1) % 10 == 0) Mark($"열고 닫기 {i + 1}/50회 완료");
         }
         var after = Memory();
@@ -105,7 +110,7 @@ internal static partial class UiSnapshot
         File.WriteAllText(Path.Combine(folder, "workspace-performance.json"), JsonSerializer.Serialize(new
         {
             mainTabMs = mainTab, innerTabMs = innerTab, openMs = open, analysisMs = analysis,
-            xlsxMs = export, before, after, windowsBefore, windowsAfter, iterations = 50,
+            xlsxMs = export, before, after, windowsBefore, windowsAfter, leakedComboLists, iterations = 50,
         }, new JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -130,6 +135,52 @@ internal static partial class UiSnapshot
         }, IntPtr.Zero);
         return counts;
     }
+
+    private static List<(IntPtr Handle, string Source)> NativeComboLists()
+    {
+        var lists = new Dictionary<IntPtr, string>();
+        var owners = new List<IntPtr>();
+        bool Record(IntPtr window, IntPtr _)
+        {
+            if (Control.FromHandle(window) is ComboBox combo)
+            {
+                var info = new WorkspaceComboInfo { Size = Marshal.SizeOf<WorkspaceComboInfo>() };
+                if (WorkspaceComboInfoFor(window, ref info) && info.List != IntPtr.Zero)
+                    lists[info.List] = $"{combo.GetType().Name} / {combo.AccessibleName ?? combo.Name}";
+            }
+            else
+            {
+                var name = new System.Text.StringBuilder(64);
+                GetClassName(window, name, name.Capacity);
+                if (name.ToString() == "ComboLBox") owners.Add(window);
+            }
+            return true;
+        }
+        EnumThreadWindows(GetCurrentThreadId(), (window, parameter) =>
+        {
+            Record(window, parameter);
+            EnumChildWindows(window, Record, parameter);
+            return true;
+        }, IntPtr.Zero);
+        return owners.Select(handle => (handle, lists.GetValueOrDefault(handle, "이미 연결이 끊긴 목록"))).ToList();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WorkspaceComboInfo
+    {
+        public int Size;
+        public Rectangle Item, Button;
+        public uint ButtonState;
+        public IntPtr Combo, Edit, List;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetComboBoxInfo")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WorkspaceComboInfoFor(IntPtr window, ref WorkspaceComboInfo info);
+
+    [DllImport("user32.dll", EntryPoint = "IsWindow")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WorkspaceWindowExists(IntPtr window);
 
     [DllImport("user32.dll", EntryPoint = "GetGuiResources")]
     private static extern uint WorkspaceGuiResources(IntPtr process, uint flags);
