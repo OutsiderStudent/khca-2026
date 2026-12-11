@@ -31,7 +31,7 @@ internal static class ConnectorFieldSheet
         Fields("연결로 차로수", $"{input.RampLanes}차로", "500 m 이내 인접 연결로", nearby is null ? "없음" : "있음");
         if (nearby is not null)
             Fields(merge ? "인접 상류 연결로 Vu" : "인접 하류 연결로 Vd", $"{Value(nearby.Hourly, "0")} 대/시",
-                "인접 연결로 거리", $"{Value((double)input.Distance, "0.##")} m");
+                merge ? "상류 연결로까지 거리 Lu" : "하류 연결로까지 거리 Ld", $"{Value((double)input.Distance, "0.##")} m");
         var length = $"{Value((double)input.Length, "0.##")} m";
         if (result.Design?.RecommendedLength is { } recommendation)
             length = $"입력 {length} → 채택 {Value(recommendation, "0")} m";
@@ -52,14 +52,28 @@ internal static class ConnectorFieldSheet
             [Header("교통량", 2), Header("V (대/시)", 2), Header("fHV", 2), Header("V (승용차/시)", 2)],
             Flow("본선 VF", result.Main), Flow("연결로 VR", result.Ramp),
         ];
-        if (nearby is not null) flows.Add(Flow("인접 연결로", nearby));
+        if (nearby is not null) flows.Add(Flow(merge ? "인접 연결로 Vu" : "인접 연결로 Vd", nearby));
         Table(flows);
 
         Heading($"4. 영향권 비율·교통량 · 표 {(merge ? "3-5" : "3-6")}");
-        Line($"편도 {input.MainLanes}차로 · {(nearby is null ? "독립 " : "")}{type}", FieldSheetStyle.Subheading);
-        Line($"영향권 교통량 비율 {(merge ? "PFM" : "PFD")} = {Value(result.InfluenceRatio, "0.000")}");
+        var ratioName = merge ? "PFM" : "PFD";
+        var ratioBasis = input.RampLanes == 2 ? merge ? "표 3B-1" : "표 3B-2" :
+            $"식 {(Math.Min(input.MainLanes, 4), merge, input.HasAdjacentRamp) switch
+            {
+                (2, true, _) => "3-3", (3, true, false) => "3-4", (3, true, true) => "3-5", (4, true, _) => "3-6",
+                (2, false, _) => "3-7", (3, false, false) => "3-8", (3, false, true) => "3-9", _ => "3-10",
+            }}";
+        if (input.Side == ConnectorSide.Left) ratioBasis += " · 표 3B-5";
+        Line($"편도 {input.MainLanes}차로 · {type} · {ratioBasis}", FieldSheetStyle.Subheading);
+        var ratio = Value(result.InfluenceRatio, "0.000");
+        var main = Value(result.EffectiveMainFlow, "0");
+        var ramp = Value(result.Ramp.Peak, "0");
+        var outer = Value(result.OuterLaneFlow, "0");
+        Line($"{ratioName} = {ratio}");
         Line("본선 외측 2개 차로 교통량", FieldSheetStyle.Subheading);
-        Line($"V12 = {Value(result.OuterLaneFlow, "0")} 승용차/시");
+        Line(merge
+            ? $"V12 = VF × PFM ≈ {main} × {ratio} → {outer} 승용차/시"
+            : $"V12 = VR + (VF − VR) × PFD ≈ {ramp} + ({main} − {ramp}) × {ratio} → {outer} 승용차/시");
         if (merge)
         {
             Line("합류부 영향권 교통량", FieldSheetStyle.Subheading);
@@ -78,9 +92,11 @@ internal static class ConnectorFieldSheet
 
         var densityFormula = merge ? "식 3-25" : "식 3-26";
         Heading($"6. 서비스수준 판정 · {densityFormula} · 표 3-3");
-        Line(merge ? "합류부 밀도는 연결로와 본선 외측의 교통량, 가속차로 유효 길이로 산정합니다." :
-            "분류부 밀도는 본선 외측 교통량과 감속차로 유효 길이로 산정합니다.");
-        Line($"영향권 교통량 {Value(merge ? result.OuterLaneFlow + result.Ramp.Peak : result.OuterLaneFlow, "0")} 승용차/시 · 유효 길이 {Value(result.EffectiveLength, "0.##")} m");
+        Line(merge ? "DMR = 0.2048 + 0.003185 × VR + 0.005989 × V12 − 0.00101 × LA" :
+            "DDR = 0.5108 + 0.00589 × V12 − 0.0043 × LD");
+        Line(result.Density.HasValue
+            ? $"V12 {outer} 승용차/시 · VR {ramp} 승용차/시 · 유효 길이 {Value(result.EffectiveLength, "0.##")} m → {density} {densityUnit}"
+            : "용량을 초과하여 영향권 밀도를 산정하지 않습니다.");
         Single("영향권 밀도", result.Density.HasValue ? $"{density} {densityUnit}" : "해당 없음");
 
         if (result.Design is { } design)
