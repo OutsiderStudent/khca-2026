@@ -88,6 +88,9 @@ jobs:
         tool: [highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts/render-tool-review.py
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           name: review-sheets-${{ matrix.tool }}
