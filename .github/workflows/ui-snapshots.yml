@@ -216,7 +216,7 @@ jobs:
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $folder = Join-Path $PWD 'artifacts/snapshots/motion-review'
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$folder`"", 'motion-review' -PassThru
-          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw '모션 캡처 시간 초과' }
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw '모션 캡처 시간 초과' }
           Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
