@@ -102,7 +102,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             col.MinimumWidth = DesktopTheme.Px(output, col.HeaderText switch
             {
                 "차로군" => 125,
-                "포화교통류율" or "평균제어지체" => 96,
+                "보정교통량" or "포화교통류율" or "평균제어지체" => 96,
                 _ => 68,
             });
         routes.Columns[^1].FillWeight = 210;
