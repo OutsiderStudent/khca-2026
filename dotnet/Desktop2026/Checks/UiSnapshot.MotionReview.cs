@@ -303,6 +303,44 @@ internal static partial class UiSnapshot
             }
             workspace.ShowAnalysis(active);
 
+            tabs.SelectedIndex = 0;
+            var caption = Member<(Label Caption, TextBox Box)>(active, "people").Caption;
+            await Task.Delay(175);
+            var originalInk = caption.ForeColor;
+            var originalInput = people.Text;
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                workspace.ShowAnalysis(highway);
+                await Task.Delay(150);
+                var timer = Stopwatch.StartNew();
+                workspace.ShowAnalysis(active);
+                if (workspace.ActiveAnalysis != active || people.Text != originalInput || !people.Visible ||
+                    (caption.ForeColor == originalInk) != reduced)
+                    throw new InvalidOperationException("작업 탭 전환 중 입력 상태를 유지하거나 모션 줄이기를 적용하지 못했습니다.");
+                SaveFrame($"document-content-{mode}-start", timer);
+                await Task.Delay(32);
+                SaveFrame($"document-content-{mode}-middle", timer);
+                await Task.Delay(135);
+                if (caption.ForeColor != originalInk) throw new InvalidOperationException("작업 탭의 글자색이 복구되지 않았습니다.");
+                SaveFrame($"document-content-{mode}-end", timer);
+
+                tabs.SelectedIndex = 1;
+                await Task.Delay(160);
+                timer.Restart();
+                tabs.SelectedIndex = 0;
+                if (!people.Visible || (caption.ForeColor == originalInk) != reduced)
+                    throw new InvalidOperationException("입력 하위 탭의 내용 전환이 기대와 다릅니다.");
+                SaveFrame($"inner-tab-content-{mode}-start", timer);
+                await Task.Delay(32);
+                SaveFrame($"inner-tab-content-{mode}-middle", timer);
+                await Task.Delay(135);
+                if (caption.ForeColor != originalInk || people.Text != originalInput)
+                    throw new InvalidOperationException("입력 탭의 글자색 또는 값이 복구되지 않았습니다.");
+                SaveFrame($"inner-tab-content-{mode}-end", timer);
+            }
+
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;

@@ -1352,6 +1352,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         MotionToolTip.HideShown();
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
+        var previousAnalysisShown = ActiveAnalysis is not null;
         switching = true;
         if (ActiveAnalysis is { } previous)
         {
@@ -1368,6 +1369,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         RefreshTabs();
         Mount(analysis);
         analysis.Show();
+        if (previousAnalysisShown) ContentAppearance.FadeText(analysis, MotionClock.Short);
         switching = false;
         UpdateSidebar();
         Text = WindowCaption(analysis);

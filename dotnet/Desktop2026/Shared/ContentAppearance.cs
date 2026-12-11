@@ -2,34 +2,66 @@ namespace Khcm.Desktop;
 
 internal static class ContentAppearance
 {
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, TextFade> ActiveText = new();
+
     // Paint the final controls from the start so they keep their input and accessibility behavior.
-    internal static void FadeText(Control content)
+    internal static void FadeText(Control content, int duration = MotionClock.Normal)
     {
         if (!content.Visible || !MotionClock.Allowed) return;
         var textControls = DesktopTheme.Descendants(content)
-            .Where(control => control.Visible && control is Label or RecentFileButton)
-            .Select(control => (Control: control, Ink: control.ForeColor)).ToArray();
-        if (textControls.Length == 0) return;
-        MotionClock? motion = null;
-        motion = new MotionClock(Apply, animateTabs: true, owner: content);
-        content.Disposed += Stop;
-        motion.Start(MotionClock.Normal);
-        Apply();
+            .Where(control => control.Visible && control is Label or RecentFileButton).ToArray();
+        foreach (var control in textControls)
+            if (ActiveText.TryGetValue(control, out var previous)) previous.Finish();
+        if (textControls.Length != 0) new TextFade(content, textControls, duration).Start();
+    }
 
-        void Stop(object? sender, EventArgs e)
+    private sealed class TextFade(Control content, Control[] controls, int duration)
+    {
+        private readonly (Control Control, Color Ink)[] text = controls.Select(control => (control, control.ForeColor)).ToArray();
+        private MotionClock? motion;
+
+        internal void Start()
         {
-            content.Disposed -= Stop;
-            motion?.Dispose();
+            foreach (var (control, _) in text) ActiveText.Add(control, this);
+            content.VisibleChanged += OnVisibleChanged;
+            content.Disposed += OnDisposed;
+            motion = new MotionClock(Apply, animateTabs: true, owner: content);
+            motion.Start(duration);
+            Apply();
         }
 
-        void Apply()
+        private void OnVisibleChanged(object? sender, EventArgs args)
         {
-            var progress = motion?.At(MotionClock.Normal, 0, MotionClock.Out) ?? 1;
-            var finished = progress >= 1 || !content.Visible;
-            foreach (var (control, ink) in textControls)
+            if (!content.Visible) Finish();
+        }
+
+        private void OnDisposed(object? sender, EventArgs args) => Finish();
+
+        internal void Finish()
+        {
+            if (motion is null) return;
+            content.VisibleChanged -= OnVisibleChanged;
+            content.Disposed -= OnDisposed;
+            motion.Dispose();
+            motion = null;
+            foreach (var (control, ink) in text)
+            {
+                ActiveText.Remove(control);
+                if (!control.IsDisposed) control.ForeColor = ink;
+            }
+        }
+
+        private void Apply()
+        {
+            var progress = motion!.At(duration, 0, MotionClock.Out);
+            if (progress >= 1)
+            {
+                Finish();
+                return;
+            }
+            foreach (var (control, ink) in text)
                 if (!control.IsDisposed)
-                    control.ForeColor = finished ? ink : DesktopTheme.Blend(control.BackColor, ink, progress);
-            if (finished) Stop(null, EventArgs.Empty);
+                    control.ForeColor = DesktopTheme.Blend(control.BackColor, ink, progress);
         }
     }
 }
