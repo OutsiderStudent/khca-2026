@@ -293,7 +293,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("유효 배차간격 (분)", ResultNumber.Format(result.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)), ("배차간격 서비스수준", result.HeadwayLos ?? "—"),
             ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply)));
         void Row(string caption, object value, string unit = "") => summary.Rows.Add(caption, value, unit);
-        Row("대상 정류장", result.TargetStop?.ToString() ?? "직접 입력");
+        Row(TransitFieldSheet.TargetStopLabel(input, result), result.TargetStop?.ToString() ?? "직접 입력");
         Row("탑승인원", result.Load.Persons.ToString("N0", CultureInfo.CurrentCulture), "인");
         Row("탑승 서비스수준", result.Load.Los ?? "—", "표 15-3·15-4");
         Row("좌석당 탑승인원", result.Load.PersonsPerSeat is double occupancy ? ResultNumber.FormatBand(occupancy, 1,

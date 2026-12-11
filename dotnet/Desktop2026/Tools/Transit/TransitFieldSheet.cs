@@ -22,7 +22,7 @@ internal static class TransitFieldSheet
         Field("노선명", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
         Field("버스 형태", input.Bus switch { TransitBus.Seated => "좌석형", TransitBus.Circular => "순환형", _ => "입석형" },
             "통행로", input.Interrupted ? "단속류" : "연속류");
-        Field("정류장 수", $"{input.Stops.Count} 개", "대상 정류장", result.TargetStop is { } target ? $"{target} 번" : "직접 입력");
+        Field("정류장 수", $"{input.Stops.Count} 개", TargetStopLabel(input, result), result.TargetStop is { } target ? $"{target} 번" : "직접 입력");
 
         Heading("2. 차내용량 · 표 15-3, 15-4");
         Field("좌석당 탑승인원 (인/좌석)", occupancy, "1인당 점유면적 (㎡/인)", space);
@@ -51,7 +51,7 @@ internal static class TransitFieldSheet
         }
 
         Heading($"5. 정차면 용량 · {(input.Interrupted ? "식 15-2" : "식 15-1")}");
-        Field("소거시간 tc (초)", Outcome(result.Clearance, 1, ResultMeasure.Supply), "산출 근거",
+        Field("소거시간 tc (초)", Outcome(result.Clearance, 1, ResultMeasure.Supply), input.TableClearance ? "감속 + 가속" : "산출 근거",
             input.TableClearance ? $"감속 7초 + 가속 {Value(result.Clearance - 7, "0.##")}초 (표 15-8)" : "직접 입력");
         Field("정류장 버스대기 비율 tR (%)", Number(input.QueuePercentage, "0.##"), "정차면 용량 보정계수 R", Number(result.Adjustment, "0.000"));
         if (input.Interrupted) Single("유효녹색시간 비율 g/C", Number(input.GreenRatio, "0.00"));
@@ -110,6 +110,9 @@ internal static class TransitFieldSheet
             blocks.Add(new SheetResult(text));
         }
     }
+
+    internal static string TargetStopLabel(TransitInput input, TransitResult result) =>
+        result.TargetStop is int stop && stop != input.TargetStop ? "최대부하 정류장" : "대상 정류장";
 
     private static SheetCell Band(double? value, IReadOnlyList<double> limits, ResultMeasure rule)
     {

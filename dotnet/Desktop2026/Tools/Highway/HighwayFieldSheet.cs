@@ -45,12 +45,12 @@ internal static class HighwayFieldSheet
         if (result.Design is not null && input.DesignDemand == HighwayDesignDemand.Aadt)
             Fields("연평균 일교통량 AADT", Quantity((double)input.Aadt, "대/일"), "설계시간계수 K · 중방향계수 D",
                 $"{Value((double)input.K)} · {Value((double)input.D)}");
-        Line("차량 구성비 (%)", FieldSheetStyle.Subheading);
+        Line("차량 구성 비율 (%)", FieldSheetStyle.Subheading);
         Line($"소형 중차량 {Percent(input.LightPercent)} · 중형 중차량 {Percent(input.MiddlePercent)} · 대형 중차량 {Percent(input.HeavyPercent)}", FieldSheetStyle.IndentedNote);
         Line($"기상 조건 {(input.Weather == HighwayWeather.Clear ? "맑음" : "기상 보정 적용")} · {(input.Night ? "야간" : "주간")}", FieldSheetStyle.Note);
 
         Heading("보정계수");
-        Fields("차로폭·측방여유폭 fW", $"{Value(result.WidthFactor, "0.000")} (표 2-1)",
+        Fields("차로폭 및 측방여유폭 보정계수 fW", $"{Value(result.WidthFactor, "0.000")} (표 2-1)",
             "중차량 보정계수 fHV", $"{Value(result.HeavyVehicleFactor, "0.000")} (식 2-3)");
         Line("승용차 환산계수 (표 2-2~5)", FieldSheetStyle.Subheading);
         Line($"소형 {Value(result.LightPce)} · 중형 {Value(result.MiddlePce)} · 대형 {Value(result.HeavyPce)}", FieldSheetStyle.IndentedNote);
