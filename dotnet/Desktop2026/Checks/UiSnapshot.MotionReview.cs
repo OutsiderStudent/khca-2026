@@ -198,6 +198,9 @@ internal static partial class UiSnapshot
 
         void SaveFrame(string label, Stopwatch time)
         {
+            if (workspace.DeviceDpi != 96 || workspace.Size != new Size(1280, 800) ||
+                !Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds))
+                throw new InvalidOperationException($"모션 캡처에 96 DPI, 1280×800 Windows 화면이 필요합니다. {workspace.Bounds}");
             frames.WriteLine(FormattableString.Invariant($"{label}.png\t{time.Elapsed.TotalMilliseconds:0.0}\t{MotionClock.Allowed}"));
             Save(workspace, folder, label, log);
         }
