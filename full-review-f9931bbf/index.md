@@ -1,3 +1,31 @@
-# beta.60 Windows 모션 검토
+# beta.60 통합 검토 4차 캡처
 
-[모션 8종의 프레임, GIF, 모션 줄이기](motion/index.md)
+Windows CI 캡처입니다. Windows Server 2025, 96 DPI에서 통합 커밋 `f9931bbf`를 실행했습니다. 기본 창 크기는 1280×800과 1024×720입니다. 대화상자의 이미지는 대화상자 자체 크기입니다. [실행 기록](https://github.com/OutsiderStudent/khca-2026/actions/runs/48702828697)
+
+## 검토 회차
+
+- 첫 회차 `9224f681`에서 1024×720 입력 파일에 앞에서 실행한 결과가 남았습니다. 이번 회차는 도구마다 새 창 탭으로 열어 좁은 입력 화면 14개를 확인했습니다.
+- 열기·저장·다른 이름으로 저장, 제3자 고지, 다중 작업 탭의 저장 확인, 분석시간대 직접 입력을 두 크기에서 캡처했습니다.
+- 파일 열기 취소와 일괄 분석 진행·취소를 검사했습니다. 14개 도구의 반복 분석 및 Windows 모션 프레임 검사가 통과했습니다.
+- [모션 프레임](motion/index.md) · [분석지 쪽 나눔](reports/index.md)
+
+## 캡처 수
+
+| 화면 | 장 수 |
+| --- | ---: |
+| [도시부 간선도로](arterial/index.md) | 6 |
+| [자전거도로](bicycle/index.md) | 6 |
+| [연결로 접속부](connector/index.md) | 6 |
+| [고속도로 종합분석](corridor/index.md) | 6 |
+| [연결로–일반도로 결합부](diamond/index.md) | 5 |
+| [고속도로 기본구간](highway/index.md) | 6 |
+| [다차로도로](multilane/index.md) | 6 |
+| [보행자시설](pedestrian/index.md) | 6 |
+| [회전교차로](roundabout/index.md) | 6 |
+| [신호교차로](signal/index.md) | 7 |
+| [대중교통](transit/index.md) | 6 |
+| [2차로도로](twolane/index.md) | 6 |
+| [비신호교차로](unsignalized/index.md) | 23 |
+| [엇갈림구간](weaving/index.md) | 6 |
+| [프로그램 공통](workspace/index.md) | 42 |
+| 전체 | 143 |
