@@ -83,9 +83,15 @@ internal static partial class UiSnapshot
             "All alternatives preserve their distinguishing numbers");
         Save(workspace, folder, "workspace-badge-unread-1280x800", log);
         workspace.SetSnapshotBadgeMotion(true);
+        Save(workspace, folder, "workspace-badge-bounce-start-1280x800", log);
         await WaitUntil(() => workspace.SnapshotBadgeOffset > 2, "An unread badge bounces with UI animation enabled");
         Save(workspace, folder, "workspace-badge-bounce-1280x800", log);
-        log.AppendLine("통과 · 확인하지 않은 탭 배지 바운스");
+        await WaitUntil(() => workspace.SnapshotBadgeOffset == 0, "The badge returns to its resting position");
+        Save(workspace, folder, "workspace-badge-bounce-end-1280x800", log);
+        workspace.SetSnapshotBadgeMotion(false);
+        Save(workspace, folder, "workspace-badge-reduced-1280x800", log);
+        log.AppendLine("통과 · 확인하지 않은 탭 배지 바운스의 시작·중간·끝과 모션 줄이기 강조색");
+        workspace.SetSnapshotBadgeMotion(true);
 
         var toolList = DesktopTheme.Descendants(workspace).OfType<TreeView>().Single(tree => tree.Nodes.Count == 4);
         var groups = toolList.Nodes.Cast<TreeNode>().ToArray();
