@@ -649,6 +649,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private const int NavigationTransitionMs = 200;
 
+    private bool DrawCompactNavigation => compactNavigation || layout.SplitterDistance < DesktopTheme.Px(this, 150);
+
     private int NavigationRowHeight(bool compact) => DesktopTheme.Px(navigation, compact ? 27 : 32);
 
     private int ExpandedNavigationHeight =>
@@ -681,7 +683,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             layout.Panel1.Padding = compact
                 ? new Padding(DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 8))
                 : new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
-            navigationHeader.Visible = !compact;
             navigation.BeginUpdate();
             try
             {
@@ -713,6 +714,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var width = (int)Math.Round(navigationFrom + (navigationTo - navigationFrom) * progress);
         var minimum = DesktopTheme.Px(this, !compactNavigation && progress >= 1 ? 150 : 76);
         SetNavigationWidth(minimum, width);
+        navigationHeader.Visible = !DrawCompactNavigation;
+        navigation.Invalidate();
     }
 
     private void ShowFocusedToolTip()
@@ -985,7 +988,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             (1 - navigationMotion.At(500, 0, MotionClock.Sheet)));
         var bounds = new Rectangle(1 + offset, e.Bounds.Y + 1,
             Math.Max(1, navigation.ClientSize.Width - 4), e.Bounds.Height - 2);
-        if (group && compactNavigation)
+        if (group && DrawCompactNavigation)
         {
             using var divider = new Pen(DesktopTheme.Divider);
             var center = bounds.Top + bounds.Height / 2;
@@ -1008,7 +1011,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         {
             var size = DesktopTheme.Px(navigation, 17);
             var ink = selected ? DesktopTheme.Accent : DesktopTheme.Muted;
-            if (compactNavigation)
+            if (DrawCompactNavigation)
                 Glyphs.Draw(e.Graphics, glyph, CompactNavigationIcon(bounds), ink);
             else
                 Glyphs.Draw(e.Graphics, glyph, new RectangleF(textBounds.X, bounds.Y + (bounds.Height - size) / 2f, size, size), ink);
@@ -1027,7 +1030,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (node is ToolNode item)
         {
             DrawNavigationBadge(e.Graphics, item, bounds, ref textBounds);
-            if (!compactNavigation && !item.Verified)
+            if (!DrawCompactNavigation && !item.Verified)
             {
                 var suffixBounds = new Rectangle(textBounds.X, bounds.Top + bounds.Height / 2,
                     textBounds.Width, bounds.Height - bounds.Height / 2);
@@ -1036,7 +1039,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 textBounds.Height /= 2;
             }
         }
-        if (!compactNavigation) TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
+        if (!DrawCompactNavigation) TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
             group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text, flags);
         if (!group && navigation.Focused && navigation.KeyboardCues && node == navigation.SelectedNode)
             DesktopTheme.Round(e.Graphics, Rectangle.Inflate(bounds, -1, -1), DesktopTheme.Px(navigation, DesktopTheme.Radius),
