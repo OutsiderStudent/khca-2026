@@ -342,14 +342,15 @@ internal static partial class UiSnapshot
             throw new FacilityReviewFailure("PDF의 정렬·채우기·테두리·글자색·들여쓰기가 Excel 셀 스타일과 다릅니다.");
         log.AppendLine("PASS PDF 표와 설명에 Excel 셀의 스타일 적용");
 
-        const float inset = 7.5f;
-        var insetSheet = sheet with { FieldPdfTableInset = inset };
+        const float leftInset = 7.5f;
+        const float rightInset = 4.6f;
+        var insetSheet = sheet with { FieldPdfTableInsets = (leftInset, rightInset) };
         using var insetFonts = new SheetFonts(insetSheet);
         var insetCanvas = new FieldPdfStyleCheck();
         foreach (var item in SheetPages.Layout(insetSheet, insetFonts).SelectMany(page => page.Items))
             item.Draw(insetCanvas, insetFonts);
-        if (Math.Abs(insetCanvas.TextBounds["서비스 교통량"].Left - canvas.TextBounds["서비스 교통량"].Left - inset) > .01f ||
-            Math.Abs(canvas.TextBounds["1,234"].Right - insetCanvas.TextBounds["1,234"].Right - inset) > .01f ||
+        if (Math.Abs(insetCanvas.TextBounds["서비스 교통량"].Left - canvas.TextBounds["서비스 교통량"].Left - leftInset) > .01f ||
+            Math.Abs(canvas.TextBounds["1,234"].Right - insetCanvas.TextBounds["1,234"].Right - rightInset) > .01f ||
             insetCanvas.TextBounds["각주"] != canvas.TextBounds["각주"])
             throw new FacilityReviewFailure("PDF 표 들여쓰기는 표 너비에만 적용되어야 합니다.");
         log.AppendLine("PASS PDF 표 좌우 들여쓰기와 본문 폭");
@@ -379,7 +380,7 @@ internal static partial class UiSnapshot
     private static void CompareReportFontPreview(AnalysisSheet sheet, string tool, string mode, string output, StringBuilder log)
     {
         Directory.CreateDirectory(output);
-        var baseline = sheet with { CompactPdfTables = true };
+        var baseline = sheet with { CompactPdfTables = true, FieldPdfTableInsets = default };
         int Capture(string font, FontFamily? family, float fieldBodySize = 8, float? fieldSideMargin = null,
             AnalysisSheet? printVariant = null)
         {
@@ -401,10 +402,13 @@ internal static partial class UiSnapshot
             printVariant: baseline with { CompactPdfTables = false });
         log.AppendLine($"{tool}/{mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · Excel 본문 9pt {workbookSize}쪽 · 여백 48.52pt {workbookMargin}쪽 · 9pt 및 48.52pt {combined}쪽 · 최소 행 높이 15pt {workbookRows}쪽");
         var inset = Capture("khca-square-table-inset", null, tool == "arterial" ? 9 : 8, fieldSideMargin: 48.52f,
-            printVariant: sheet with { FieldPdfTableInset = 7.5f });
+            printVariant: sheet with { FieldPdfTableInsets = (7.5f, 7.5f) });
         log.AppendLine($"{tool}/{mode} · 구역 띠는 유지하고 표만 좌우 7.5pt 들여쓰기 {inset}쪽");
         if (tool == "arterial")
         {
+            var tableEdges = Capture("khca-square-table-edges", null, 9, fieldSideMargin: 48.52f,
+                printVariant: sheet);
+            log.AppendLine($"{tool}/{mode} · 간선도로 PDF의 실제 좌우 표 폭 {tableEdges}쪽");
             var compact = Capture("khca-square-compact-sections", null, 9, fieldSideMargin: 48.52f,
                 printVariant: baseline with { CompactPdfSections = true });
             log.AppendLine($"{tool}/{mode} · 좁은 구역 간격 {compact}쪽");
