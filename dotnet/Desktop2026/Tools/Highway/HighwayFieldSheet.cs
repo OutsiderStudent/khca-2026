@@ -60,21 +60,29 @@ internal static class HighwayFieldSheet
 
         if (input.Tunnel)
         {
-            Heading("터널구간 용량 산정 · 식 2-4");
+            Heading(input.UsesWorkZone ? "터널연장 보정 · 표 2-6" : "터널구간 용량 산정 · 식 2-4");
             FieldNumber("터널연장 (표 2-6)", $"{Value((double)input.TunnelLengthM, "0.##")} m", "터널연장 보정계수 fLT",
                 Number(result.TunnelFactor, "0.000"));
-            Line($"기본 용량 × 차로수 × 폭 보정계수 × 중차량 보정계수 = {Value(result.BaseCapacity, "0")} × {input.Lanes} × {Value(result.WidthFactor, "0.000")} × {Value(result.HeavyVehicleFactor, "0.000")}");
-            Line($"터널 보정 후 용량 cT = {capacity}");
+            if (input.UsesWorkZone)
+            {
+                Line("터널연장 보정계수 fLT를 공사구간 용량 산정에 적용합니다.");
+                Line($"fLT = {Value(result.TunnelFactor, "0.000")} (표 2-6)");
+            }
+            else
+            {
+                Line($"터널 용량 cT = c0 × N × fW × fHV × fLT{EnvironmentSymbols()}");
+                Line($"터널 보정 후 용량 cT = {BaseProduct(result.Design?.RequiredLanes ?? input.Lanes)} × {Value(result.TunnelFactor, "0.000")}{EnvironmentValues()} = {capacity}");
+            }
         }
         if (input.UsesWorkZone)
         {
             Heading("공사구간 용량 산정 · 식 2-11");
             Fields("전체 차로수", $"{input.Lanes} 차로", "개방 차로수", $"{input.OpenLanes} 차로");
             Single("공사구간 연장", $"{Value((double)input.WorkLengthKm, "0.##")} km");
-            Line($"차로당 기본 용량 = {Quantity(result.BaseCapacity, "승용차/시/차로", ResultMeasure.Supply)}");
-            Line($"폭 보정 {Value(result.WidthFactor, "0.000")} × 중차량 보정 {Value(result.HeavyVehicleFactor, "0.000")}");
+            Line($"공사구간 용량 cWZ = c0 × 개방 차로수 × fW × fHV × fLC × fLW{(input.Tunnel ? " × fLT" : "")}{EnvironmentSymbols()}");
+            Line($"기본 항 대입 c0 × 개방 차로수 × fW × fHV = {BaseProduct(input.OpenLanes)}");
             Line($"차로폐쇄 보정 fLC = {Value(result.ClosureFactor, "0.000")} · 공사 연장 보정 fLW = {Value(result.WorkLengthFactor, "0.000")}");
-            Line($"공사구간 보정 후 용량 cWZ = {capacity}");
+            Line($"공사구간 보정 후 용량 cWZ = 기본 항 × fLC × fLW{(input.Tunnel ? $" × {Value(result.TunnelFactor, "0.000")}" : "")}{EnvironmentValues()} = {capacity}");
         }
 
         string summary;
@@ -163,6 +171,13 @@ internal static class HighwayFieldSheet
             grid.Add([Styled(text, style)]);
             blocks.Add(new SheetNote(text));
         }
+
+        string BaseProduct(double lanes) => $"{Value(result.BaseCapacity, "0")} × {Value(lanes, "0")} × {Value(result.WidthFactor, "0.000")} × {Value(result.HeavyVehicleFactor, "0.000")}";
+
+        string EnvironmentSymbols() => (input.Weather == HighwayWeather.Clear ? "" : " × 기상 보정") + (input.Night ? " × 야간 보정" : "");
+
+        string EnvironmentValues() => (input.Weather == HighwayWeather.Clear ? "" : $" × {Value(result.WeatherFactor, "0.000")}") +
+            (input.Night ? $" × {Value(result.NightFactor, "0.000")}" : "");
     }
 
     private static string Percent(decimal value) => $"{Value((double)value, "0.##")} %";
