@@ -27,6 +27,8 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
 
     internal AnalysisSheet ForPrint()
     {
+        if (FieldWorksheet && Worksheet is { } fieldGrid)
+            return this with { Blocks = FieldWorksheetPrint.Blocks(fieldGrid, Blocks) };
         if (!WideSignalReport) return this;
         var blocks = new List<SheetBlock>();
         string? tableTitle = null;
