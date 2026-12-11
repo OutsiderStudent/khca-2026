@@ -1,0 +1,17 @@
+파일	경과 ms	모션 사용 가능
+arterial-criterion-default-start.png	79.4	True
+arterial-criterion-default-middle.png	355.0	True
+arterial-criterion-default-end.png	1489.4	True
+arterial-criterion-reduced-start.png	41.9	False
+arterial-criterion-reduced-middle.png	254.7	False
+arterial-criterion-reduced-end.png	1375.1	False
+corridor-ribbon-default-start.png	80.4	True
+corridor-ribbon-default-middle.png	131.6	True
+corridor-ribbon-default-end.png	403.0	True
+corridor-linked-row-default-start.png	3.5	True
+corridor-linked-row-default-end.png	310.5	True
+corridor-ribbon-reduced-start.png	49.0	False
+corridor-ribbon-reduced-middle.png	123.4	False
+corridor-ribbon-reduced-end.png	392.0	False
+corridor-linked-row-reduced-start.png	2.5	False
+corridor-linked-row-reduced-end.png	309.7	False
