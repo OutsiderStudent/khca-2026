@@ -63,6 +63,7 @@ def sheet_settings(sheet):
 def cell_settings(cell):
     return {
         "value": cell.value,
+        "cell_type": cell.data_type if cell.value not in (None, "") else None,
         "font": xml_value(cell.font),
         "fill": xml_value(cell.fill),
         "border": xml_value(cell.border),
@@ -94,6 +95,7 @@ def xlsx_differences(reference, candidate, include_values=False):
 
 _SMALL_CELL_DELTA = Decimal(".001")
 _TENTH_CELL_DELTA = Decimal(".1")
+_RULE_CELL_KEYS = ("sheet", "page", "at", "property")
 
 
 def different(sheet, at, reference, candidate, include_values):
@@ -176,7 +178,16 @@ def ink_bounds(image):
     return ImageChops.difference(image, Image.new("RGB", image.size, "white")).getbbox()
 
 
-def audit_workbook_set(reference, candidate, audit_log):
+def classify(row, rules, case=None):
+    reason = rules.get((case, *(row.get(key) for key in _RULE_CELL_KEYS)))
+    if row.get("value_comparison") == "equivalent_blank":
+        return "equivalent", "An empty string and a missing value display the same blank cell."
+    if row.get("same_display"):
+        return "equivalent", "Both numeric cells display the same text with their number formats."
+    return ("intentional", reason) if reason else ("review", None)
+
+
+def audit_workbook_set(reference, candidate, audit_log, rules):
     sources = sorted(reference.glob("*.khcs"), key=os.fsencode)
     rows = audit_log.read_text(encoding="utf-8").splitlines()
     header = "case\ttool\tnative-roundtrip-input\tnative-roundtrip-result\treport"
@@ -187,6 +198,7 @@ def audit_workbook_set(reference, candidate, audit_log):
     cases = []
     totals = defaultdict(Counter)
     value_totals = defaultdict(Counter)
+    statuses = defaultdict(Counter)
     for index, (source, entry) in enumerate(zip(sources, entries, strict=True), 1):
         case = f"{index:03}"
         if entry["case"] != case:
@@ -195,24 +207,31 @@ def audit_workbook_set(reference, candidate, audit_log):
         workbook = candidate / f"{case}.xlsx"
         properties = Counter()
         values = Counter()
+        classifications = Counter()
         if baseline.is_file() and workbook.is_file():
             for item in xlsx_differences(baseline, workbook):
                 properties[item["property"]] += 1
+                classification, _ = classify(item, rules, case)
+                classifications[classification] += 1
                 if "value_comparison" in item:
                     values[item["value_comparison"]] += 1
                     if item.get("same_display"):
                         values["same_numeric_display"] += 1
         else:
             properties["missing_reference" if not baseline.is_file() else "missing_output"] += 1
+            classifications["review"] += 1
         if entry["native-roundtrip-input"] != "True" or entry["native-roundtrip-result"] != "True":
             properties["roundtrip"] += 1
+            classifications["review"] += 1
         tool = entry["tool"]
         totals[tool].update(properties)
         totals[tool]["cases"] += 1
         value_totals[tool].update(values)
+        statuses[tool].update(classifications)
         cases.append({"case": case, "tool": tool, "differences": dict(sorted(properties.items())),
-                      "value_comparisons": dict(sorted(values.items()))})
+                      "value_comparisons": dict(sorted(values.items())), "classifications": dict(sorted(classifications.items()))})
     return {"cases": cases, "tools": {tool: dict(sorted(counts.items())) for tool, counts in sorted(totals.items())},
+            "classifications": {tool: dict(sorted(counts.items())) for tool, counts in sorted(statuses.items())},
             "value_comparisons": {tool: dict(sorted(counts.items())) for tool, counts in sorted(value_totals.items())}}
 
 
@@ -221,19 +240,24 @@ def main():
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--output", type=Path, required=True, help="new local JSON diff file")
-    parser.add_argument("--intentional", type=Path, help="JSON list of exact sheet/at/property matches with a reason")
+    parser.add_argument("--intentional", type=Path, help="JSON list of exact sheet/at/property matches with a reason and case for a set")
     parser.add_argument("--include-cell-values", action="store_true", help="include raw values in the local diff")
     parser.add_argument("--dpi", type=int, default=144)
     parser.add_argument("--audit-log", type=Path, help="compare numbered Excel outputs using ReportAudit2026's TSV")
 
     args = parser.parse_args()
+    keys = ("case", *_RULE_CELL_KEYS)
+    rules = {tuple(item.get(key) for key in keys): item["reason"]
+             for item in json.loads(args.intentional.read_text())} if args.intentional else {}
     if args.audit_log:
-        if args.intentional or args.include_cell_values:
-            parser.error("use one workbook at a time to classify individual cells or include values")
-        report = audit_workbook_set(args.reference, args.candidate, args.audit_log)
+        if args.include_cell_values or any(rule[0] is None for rule in rules):
+            parser.error("use numbered cases for aggregate rules and compare one workbook at a time to include cell values")
+        report = audit_workbook_set(args.reference, args.candidate, args.audit_log, rules)
         with args.output.open("x", encoding="utf-8") as output:
             json.dump(report, output, ensure_ascii=False, indent=2)
-        return int(any(item["differences"] for item in report["cases"]))
+        return int(any(item["classifications"].get("review", 0) for item in report["cases"]))
+    if any(rule[0] is not None for rule in rules):
+        parser.error("case numbers only apply to an aggregate comparison")
     if args.reference.suffix.lower() != args.candidate.suffix.lower():
 
         parser.error("both files must have the same format")
@@ -243,18 +267,9 @@ def main():
         rows = pdf_differences(args.reference, args.candidate, args.output.with_suffix(".pages"), args.dpi)
     else:
         parser.error("expected .xlsx or .pdf")
-    keys = ("sheet", "page", "at", "property")
-    rules = {tuple(item.get(key) for key in keys): item["reason"]
-             for item in json.loads(args.intentional.read_text())} if args.intentional else {}
     differences = []
     for row in rows:
-        reason = rules.get(tuple(row.get(key) for key in keys))
-        if row.get("value_comparison") == "equivalent_blank":
-            row.update(classification="equivalent", reason="An empty string and a missing value display the same blank cell.")
-        elif row.get("same_display"):
-            row.update(classification="equivalent", reason="Both numeric cells display the same text with their number formats.")
-        else:
-            row.update(classification="intentional" if reason else "review")
+        row["classification"], reason = classify(row, rules)
         if reason:
             row["reason"] = reason
         differences.append(row)
