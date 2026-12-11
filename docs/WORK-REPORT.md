@@ -44,12 +44,19 @@
 
 기존 통합 Windows 빌드에서 내보낸 PDF 중 고속도로 기본구간 6건과 간선도로 3건을 KHCS PDF와 로컬에서 비교했습니다. 9건 모두 렌더 차이가 있었고 6건은 쪽 수가 달랐습니다. [PDF 비교](KHCS-COMPARISON.md#pdf-페이지-비교)
 
+Windows의 최신 P1 독립 검사에서 1024×720·1280×800 작업 창, 탭 이름과 파일 변환을 다시 확인했습니다. 왼쪽 14개 이름을 모두 직접 확인했습니다. [P1 캡처 9장](https://github.com/OutsiderStudent/khca-2026/tree/a4b525ab/full-review-525ee231) · [Windows 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48677394785) · [Windows build·Linux Verification](https://github.com/OutsiderStudent/khca-2026/actions/runs/48677394723)
+
+#137에서 모서리 측대를 포장보다 먼저 그리도록 변경했습니다. 비신호는 같은 렌더러에 적용됩니다. 회전교차로와 결합부 개요도는 각각 다른 경계선과 도형을 사용합니다. 기존 도면의 4지 표본은 접근로 약 2.1px, 모서리 약 3.9px였습니다. 수정 후 창 크기별 22개 사례·77지점에서 최대 차이는 1024×720에서 0.244px, 1280×800에서 0.582px였습니다. 640px 렌더 12쌍의 바깥 윤곽과 도류화 섬이 있는 6쌍의 섬 채움 위치도 각각 일치했습니다. [측대 수정과 검사](https://github.com/OutsiderStudent/khca-2026/pull/137#교차로-측대-두께) · [전후 캡처](https://github.com/OutsiderStudent/khca-2026/tree/8d9d921c/full-review-bb18c334)
+
+Windows 시작 시간 재계측에서 첫 제목 표시는 3,236.9 → 3,070.1ms, 재시작 중앙값은 3,064.75 → 3,058.7ms였습니다. 6지 50회 작업의 기준 실행은 3분 한도에 걸렸습니다. 다음 실행에 진행 기록을 추가하고 한도를 5분으로 바꿨습니다. [측정 표](PERFORMANCE.md#2차-windows-시작-재측정) · [1차 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676903314) · [재실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48678841447)
+
 ### 자체 반복 검토
 
 | 회차 | 범위 | 확인한 문제 | 조치 |
 | --- | --- | ---: | --- |
 | 1 | P1 · Windows build·signal-phases | 2 | 비신호와 신호의 저장 후 일반 재열기 검사가 각각 이전 경로를 열었습니다. 일반 합성 검사 파일은 `.khca26`으로 옮기고 이전 파일 호환 검사는 유지했습니다. [build](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676456252) · [signal-phases](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676456363) · [수정](https://github.com/OutsiderStudent/khca-2026/commit/0d247911) |
 | 2 | P1 및 통합 · Linux 회귀·왕복과 Windows 캡처 일부 | 0 | 1,726줄, 43건 왕복, 작업 창의 이전 파일 호환, 신호 도면·안내창 캡처 16장을 확인했습니다. 전체 Windows 시각 검토는 남았습니다. |
+| 3 | #137 · Windows 측대 실측 | 1 | 포장에 가려진 5·6지 다각형 변을 실측에 포함해 12개 지점이 어긋났습니다. 측대 폭 밖 양쪽에서 배경과 포장이 확인되는 노출 구간을 재검사해 차이 1px 기준을 통과했습니다. [최초 실측](https://github.com/OutsiderStudent/khca-2026/actions/runs/48678774425) · [검사 수정](https://github.com/OutsiderStudent/khca-2026/commit/09e8aa05) · [재실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48680018131) |
 
 ## 발견한 결함과 확인한 범위
 
@@ -99,5 +106,15 @@ CI 시간은 기준 main과 후보 `f3e7eb68`의 build 작업 기록입니다. �
 ## 미실행과 검토 순서
 
 Windows 실제 PC 125%·150% 배율과 Microsoft Excel 인쇄는 최종 단계로 이관합니다. 14개 도구 클릭·입력·시간의 실측, 비정상 입력 전수, 교차로·공용 창의 남은 상태와 모션 프레임·GIF 캡처, 로컬 원본 43세트의 Windows 안내창 실측은 남았습니다. 원본 자료와 비교 이미지는 로컬에만 뒀습니다. [14개 도구의 반복 입력 위치와 단계 단축 제안](https://github.com/OutsiderStudent/khca-2026/blob/codex/overnight-integration/docs/OVERNIGHT-WORKFLOW-REVIEW.md)
+
+| 범위 | 남은 검증과 이유 |
+| --- | --- |
+| 3~4 · 작업 창 | 연결 프로그램 선택 대화상자와 탐색기 끌어 놓기, 실제 UI 정지 주입, 작업 창 기반으로 바꾸지 않은 현시 하네스 및 공용 대화상자 전수. 셸 열기와 통신 실패 대체 창은 독립 시나리오로 확인했습니다. |
+| 5 · 화면 일관성 | 14개 도구 입력·표·오류 정책 전수와 신호 직접 입력 시간대의 Windows 시각 검증. 일부 기능만 적용되어 전체 규칙의 완료 판정이 남았습니다. |
+| 6 · 분석지 | Excel 서식과 PDF 페이지 차이의 해소. 회전교차로 KHCS 분석지와 Windows 실제 PC의 Microsoft Excel 출력은 각각 파일 없음과 최종 단계 이관입니다. |
+| 7~8 · 모션 | 문서에 적용 예정으로 표시한 효과, 프레임·GIF, 모션이 켜진 상태의 키 입력 지연 계측. |
+| 9~13 · 성능·패키지 | 지연 생성·비동기 입출력·도면 캐시 후보와 같은 러너 반복 CI 시간 비교. Windows 6지 장시간 기준 실행과 새 확장자의 덮어 설치는 재검사 결과가 필요합니다. |
+| 14~15 · 점검·캡처 | 모든 숫자 칸의 이상값 검사, 반복 흐름의 조작 수 실측, 나머지 통합 화면. 실제 KHCS 43세트의 Windows 입력 경고는 Windows에 로컬 원본이 없어 미실행입니다. |
+| 16~17 · 보고·검토 | 측정한 전후 값과 검토한 화면만 기록했습니다. 모든 화면에 대한 반복 시각 검토 완료 판정은 남았습니다. |
 
 작업 창 저장과 열기 → 공통 툴바와 시간대 → 분석지 잔여 차이 → 모션 줄이기와 성능·설치 순으로 검토합니다. 검증과 Claude 검토 완료 뒤 P1~P6을 beta.60으로 한 번에 배포하는 안이 기본입니다. P1·P2 우선 배포가 대안입니다.
