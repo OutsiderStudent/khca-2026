@@ -65,6 +65,10 @@ public static class BicycleAnalysis
 
     private static readonly double[] FreeSpeeds = [18.5, 22];
     private static readonly double[] Accelerations = [.25, .5];
+    public const double PassingDeceleration = .85;
+
+    public static (double Bicycle, double Pmd) PassingAccelerations => (Accelerations[0], Accelerations[1]);
+
     private static readonly double[,] PassingLengths = { { 35, 70, 25 }, { 30, 70, 20 } };
     private static readonly double[] BasicLevels = [.83, .77, .71, .67, .63];
     private static readonly double[] SignalLevels = [8, 12, 25, 40, 55];
@@ -187,7 +191,7 @@ public static class BicycleAnalysis
         {
             var free = FreeSpeeds[mode];
             var accel = Accelerations[mode];
-            const double decel = .85;
+            const double decel = PassingDeceleration;
             var ordinary = 0d;
             var delayed = 0d;
             var ordinaryLoss = 0d;
