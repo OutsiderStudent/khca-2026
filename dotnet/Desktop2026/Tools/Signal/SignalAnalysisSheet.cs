@@ -302,9 +302,11 @@ internal static class SignalAnalysisSheet
             DirectionRow("교통류율\nvpce", (a, t) => N(a.Direction(t)?.Demand ?? a.Input.Volume(t).Equivalent(a.Input.Phf), blankZero: !a.HasTurn(t))),
             DirectionRow("평균균일지체\ndU", (a, t) => DirectionValue(a, t, d => d.Uniform)),
             DirectionRow("연동보정계수\nPF", (a, t) => a.HasTurn(t)
-                ? N(a.Input.GreenArrival.HasValue ? a.Direction(t)?.Progression : 1, "0.000") : Status(NotApplicable)),
+                ? N(a.Input.GreenArrival.HasValue ? a.Direction(t)?.Progression
+                    : a.Result.ReportDelayGroups is not null ? null : 1, "0.000") : Status(NotApplicable)),
             DirectionRow("평균증분지체\ndI", (a, t) => DirectionValue(a, t, d => d.Incremental, blankZero: true)),
-            DirectionRow("평균대기행렬지체\ndQ", (a, t) => DirectionValue(a, t, d => d.Queue)),
+            DirectionRow("평균대기행렬지체\ndQ", (a, t) =>
+                DirectionValue(a, t, d => d.Queue, blankZero: a.Result.ReportDelayGroups is not null)),
             DirectionRow("평균접근지체\nd", (a, t) => DirectionValue(a, t, d => d.Delay, measure: ResultMeasure.LowerInclusive)),
             DirectionRow("서비스수준", (a, t) => a.Direction(t)?.Delay is double delay
                 ? SignalAnalysis.Los(delay) : Status(a.HasTurn(t) ? NotCalculated : NotApplicable)),
@@ -383,8 +385,10 @@ internal static class SignalAnalysisSheet
     private static string Survey(SignalInput input)
     {
         var date = input.SurveyDate.ToString("yyyy-MM-dd");
-        return input.SurveyWindow is { } window ? $"{date} {window.Start}~{window.End}"
-            : input.SinglePointSurveyTime is { Length: > 0 } time ? $"{date} {time}" : date;
+        var time = input.SurveyWindow is { } window
+            ? string.Join("~", new[] { window.Start, window.End }.Where(value => !string.IsNullOrWhiteSpace(value)))
+            : input.SinglePointSurveyTime;
+        return string.IsNullOrWhiteSpace(time) ? date : $"{date} {time}";
     }
 
     private static double Heavy(SignalVolume volume) => volume.Heavy + volume.Buses;

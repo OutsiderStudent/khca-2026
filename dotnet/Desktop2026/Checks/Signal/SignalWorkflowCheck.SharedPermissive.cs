@@ -49,6 +49,13 @@ internal static partial class SignalWorkflowCheck
         var delayGroups = rows.Single(row => row[0].Text == "평균증분지체");
         require(delayGroups.Skip(1).All(cell => cell.IsNumber) && delayGroups.Skip(1).Sum(cell => cell.ColumnSpan) == 8,
             "좌·직 비보호 합성 분석지 · 차로군별 증분지체와 차로 열을 빠짐없이 표시");
+        foreach (var label in new[] { "연동보정계수\nPF", "평균대기행렬지체\ndQ" })
+            require(rows.Single(row => row[0].Text == label).Skip(1).All(cell => cell.BlankInExcel),
+                $"좌·직 비보호 합성 분석지 · 입력이 없는 {label.Split('\n')[1]} 공란");
+        var survey = SignalAnalysisSheet.Build(input with { SurveyWindow = new("", "09:15") }, result)
+            .Blocks.OfType<SheetFields>().SelectMany(block => block.Items).Single(field => field.Label == "조사일시").Value;
+        require(survey.EndsWith(" 09:15", StringComparison.Ordinal) && !survey.Contains('~'),
+            "분석지 · 조사시간 한쪽 입력에서 빈 구간 구분자 생략");
         foreach (var label in new[] { "우 (RTOG)", "우 (RTOR)" })
             require(rows.Single(row => row[0].Text == label).Skip(1).Any(cell => cell.IsNumber && !cell.BlankInExcel),
                 $"좌·직 비보호 합성 분석지 · {label} 차로별 배분 표시");
