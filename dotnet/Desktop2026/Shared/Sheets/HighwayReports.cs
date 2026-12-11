@@ -28,7 +28,10 @@ internal static class HighwayReports
             $"{value.BaseCapacity:N0} 승용차/시/차로");
         report.Step("교통류 보정", "식 2-3", $"차로폭·측방여유 {Value(value.WidthFactor, "0.000")} · 중차량 {Value(value.HeavyVehicleFactor, "0.000")}",
             $"첨두 {Value(value.PeakFlow, "0")} 대/시");
-        report.Step("보정 용량", "제2장 용량 산정", $"{value.BaseCapacity:N0} × 편도 {input.Lanes:N0} 차로 × 적용 보정계수",
+        var capacityLanes = value.Design?.RequiredLanes ?? (input.UsesWorkZone ? input.OpenLanes : input.Lanes);
+        var laneLabel = input.UsesWorkZone ? "개방" : "편도";
+        var capacityBasis = input.UsesWorkZone ? "식 2-11" : input.Tunnel ? "식 2-4" : "제2장 용량 산정";
+        report.Step("보정 용량", capacityBasis, $"{value.BaseCapacity:N0} × {laneLabel} {capacityLanes:N0} 차로 × 적용 보정계수",
             $"{Measure(value.Capacity, 0, ResultMeasure.Supply)} 대/시");
         report.Step("교통량 대 용량비", "표 2-7", $"{Value(value.PeakFlow, "0")} ÷ {Measure(value.Capacity, 0, ResultMeasure.Supply)}",
             Measure(value.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive));
