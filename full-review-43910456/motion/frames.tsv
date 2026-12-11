@@ -1,0 +1,13 @@
+파일	경과 ms	모션 사용 가능
+calculation-step-default-start.png	3.6	True
+calculation-step-default-middle.png	77.1	True
+calculation-step-default-end.png	255.8	True
+calculation-step-reduced-start.png	1.3	False
+calculation-step-reduced-middle.png	72.9	False
+calculation-step-reduced-end.png	256.1	False
+lane-marking-picker-default-start.png	3.6	True
+lane-marking-picker-default-middle.png	47.3	True
+lane-marking-picker-default-end.png	158.4	True
+lane-marking-picker-reduced-start.png	2.9	False
+lane-marking-picker-reduced-middle.png	47.5	False
+lane-marking-picker-reduced-end.png	158.5	False
