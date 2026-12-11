@@ -79,7 +79,9 @@ internal static class BicycleBasicSheet
         form.Equation($"· 실질 유효폭 w={Metres(width)}, Fw={Value(widthFactor, "0.000")}", FieldSheetStyle.Note);
         var freeSpeedText = freeSpeed is double speed ? $" · 자유속도 {Value(speed, "0.0")} km/h" : "";
         form.Equation($"평균 통행속도 {Measure(result.Speed, 1, ResultMeasure.HigherExclusive)} km/h{freeSpeedText} · 통행속도비 {effect}", FieldSheetStyle.Note);
-        form.Equation("가속과 감속으로 인한 시간 손실을 통행속도에 반영합니다.", FieldSheetStyle.Note);
+        var acceleration = BicycleAnalysis.PassingAccelerations;
+        form.Equation($"· 가·감속도 : 가속 일반 {Value(acceleration.Bicycle)} · 전동 {Value(acceleration.Pmd)}  /  " +
+            $"감속 {Value(BicycleAnalysis.PassingDeceleration)} (m/s²)", FieldSheetStyle.Note);
         form.Equation(ordinaryPassingUnimpeded
             ? $"실질 유효폭 {Metres(width)}가 Wf1 (2.0 m) 이상이므로 일반 추월의 영향은 0입니다."
             : $"실질 유효폭 {Metres(width)}가 Wf1 (2.0 m) 미만이므로 일반 추월의 감속·가속 영향을 계산합니다.",

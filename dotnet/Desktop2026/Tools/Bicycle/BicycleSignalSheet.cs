@@ -46,12 +46,13 @@ internal static class BicycleSignalSheet
         form.Heading("제어지체(균일지체) 산정");
         form.Equation("식 14-26 · d = 0.5 × C × (1 − g/C)² ÷ (1 − (g/C) × min(Q/cbike, 1))");
         var cycleText = Value(cycle, "0.##");
-        var greenRatioText = Value(greenRatio, "0.000");
+        var greenOverCycle = $"{Value(result.EffectiveGreen, "0.##")}/{cycleText}";
         form.Equation(ratio switch
         {
             null => $"용량 0 · 포화도 해당 없음 · d = C ÷ 2 = {cycleText} ÷ 2 초/대",
             _ when greenRatio >= 1 => "전 주기 유효녹색 · d = 0 초/대",
-            { } saturation => $"d ≈ 0.5 × {cycleText} × (1 − {greenRatioText})² ÷ (1 − {greenRatioText} × min({Value(saturation, "0.000")}, 1))",
+            { } saturation => $"d ≈ 0.5 × {cycleText} × (1 − {greenOverCycle})² ÷ (1 − {greenOverCycle} × min(" +
+                (result.Capacity >= 1 ? $"{Value(result.Demand, "0.##")}/{capacity}" : Value(saturation, "0.000")) + ", 1))",
         });
         form.Equation($"제어지체 = {delay} 초/대");
         form.Fields("g/C", new SheetCell(greenRatio, Format: "0.000"), "포화도  Q/cbike",
