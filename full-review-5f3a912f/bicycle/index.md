@@ -227,3 +227,5 @@ Windows Server 2025, 96 DPI. 내장 편람 예제 및 합성 입력입니다. [�
 | [18](modes/urban-6-18-error-dialog-narrow.png) | 1024×720 | 입력 오류 안내 · 도로 폭 −1 |
 | [19](modes/urban-6-19-error-inline-narrow.png) | 1024×720 | 오류 확인 후 입력 위치 · 자전거도로 폭에 0~3.5 m를 입력하세요. |
 | [20](modes/urban-6-20-save-dialog-narrow.png) | 1024×720 | 입력 수정 후 닫기 · 저장 확인 |
+
+[분석지 전체 쪽과 인쇄 미리보기 66장](reports/index.md)

@@ -167,3 +167,5 @@ Windows Server 2025, 96 DPI. 내장 편람 예제 및 합성 입력입니다. [�
 | [15](modes/travel-time-15-error-dialog-narrow.png) | 1024×720 | 입력 오류 안내 · 첫 소구간 길이 누락 · 같은 화면 |
 | [16](modes/travel-time-16-error-inline-narrow.png) | 1024×720 | 오류 확인 후 입력 위치 · 1행의 길이 (m) 값을 입력하세요. · 같은 화면 |
 | [17](modes/variable-threshold-17-save-dialog-narrow.png) | 1024×720 | 입력 수정 후 닫기 · 저장 확인 |
+
+[분석지 전체 쪽과 인쇄 미리보기 30장](reports/index.md)

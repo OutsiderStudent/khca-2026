@@ -171,3 +171,5 @@ Windows Server 2025, 96 DPI. 내장 편람 예제 및 합성 입력입니다. [�
 | [14](modes/capacity-review-14-error-dialog-narrow.png) | 1024×720 | 입력 오류 안내 · PHF 0 |
 | [15](modes/capacity-review-15-error-inline-narrow.png) | 1024×720 | 오류 확인 후 입력 위치 · 첨두시간계수(PHF)는 0 초과 1 이하여야 합니다. |
 | [16](modes/capacity-review-16-save-dialog-narrow.png) | 1024×720 | 입력 수정 후 닫기 · 저장 확인 |
+
+[분석지 전체 쪽과 인쇄 미리보기 24장](reports/index.md)

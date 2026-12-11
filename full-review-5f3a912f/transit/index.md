@@ -198,3 +198,5 @@ Windows Server 2025, 96 DPI. 내장 편람 예제 및 합성 입력입니다. [�
 | [24](modes/route-stop-dwell-24-error-dialog-narrow.png) | 1024×720 | 입력 오류 안내 · 세부 조건 출입문 개폐시간 · 같은 화면 |
 | [25](modes/route-observed-dwell-25-error-inline-narrow.png) | 1024×720 | 오류 확인 후 입력 위치 · 출입문 개폐시간 (초) 값을 확인하세요. |
 | [26](modes/route-examples-1-6-27-save-dialog-narrow.png) | 1024×720 | 입력 수정 후 닫기 · 저장 확인 · 같은 화면 |
+
+[분석지 전체 쪽과 인쇄 미리보기 48장](reports/index.md)

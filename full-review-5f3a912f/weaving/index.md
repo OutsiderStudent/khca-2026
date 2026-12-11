@@ -163,3 +163,5 @@ Windows Server 2025, 96 DPI. 내장 편람 예제 및 합성 입력입니다. [�
 | [17](modes/ramp-ramp-17-error-dialog-narrow.png) | 1024×720 | 입력 오류 안내 · 오르막 2% 이상 · 경사구간 길이 누락 |
 | [18](modes/ramp-ramp-18-error-inline-narrow.png) | 1024×720 | 오류 확인 후 입력 위치 · 경사구간 길이 (m)는 0보다 커야 합니다. |
 | [19](modes/ramp-ramp-19-save-dialog-narrow.png) | 1024×720 | 입력 수정 후 닫기 · 저장 확인 |
+
+[분석지 전체 쪽과 인쇄 미리보기 28장](reports/index.md)
