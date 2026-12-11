@@ -377,8 +377,11 @@ internal static partial class UiSnapshot
         var table = sheet.Blocks.OfType<SheetTable>().SingleOrDefault(block =>
             block.Rows[0][0].Text == "기종점 이동류") ??
             throw new FacilityReviewFailure("분석지에서 기종점 이동류 표를 찾지 못했습니다.");
+        if (!table.Rows.Any(row => row[0].Text == "A  교차로2 남측(NB 유출) 연결로 → 서측 일반도로") ||
+            !table.Rows.Any(row => row[0].Text == "E  서측 일반도로 → 교차로2 북측(진출) 연결로"))
+            throw new FacilityReviewFailure("기종점 이동류의 연결로 위치와 진출·유출 표기가 다릅니다.");
         static bool ShowsNoDemand(IReadOnlyList<SheetCell> row, string code) =>
-            row.Count == 4 && row[0].Text.StartsWith(code + " · ", StringComparison.Ordinal) &&
+            row.Count == 4 && row[0].Text.StartsWith(code + "  ", StringComparison.Ordinal) &&
             row.Skip(1).All(cell => cell.Text == "—");
         if (zero.Count == 0 || total != example.Demand || Math.Abs(example.Delay - delay) > 1e-8 ||
             !zero.All(code => table.Rows.Any(row => ShowsNoDemand(row, code)) &&
