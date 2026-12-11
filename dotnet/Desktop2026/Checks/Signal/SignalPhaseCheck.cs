@@ -752,6 +752,31 @@ internal static class SignalPhaseCheck
             Check(phases.CurrentCell?.RowIndex == 2 && phases.CurrentCell?.ColumnIndex == 4,
                 $"최소 녹색 범위 오류 → {phases.CurrentCell?.RowIndex + 1}현시 {phases.CurrentCell?.ColumnIndex}열");
 
+            var sampleLoader = typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!;
+            foreach (var sample in new[] { SignalExamples.ManualCombinedLeft(true), SignalExamples.ManualExample3(false), SignalExamples.ManualExample3(true) })
+            {
+                sampleLoader.Invoke(window, [sample, null]);
+                tabs.SelectedTab = phasePage;
+                Pump();
+                var yellow = Descendants(cards).OfType<TextBox>().Single(box => box.AccessibleName == "2현시 황색 (초)");
+                var saved = yellow.Text;
+                var diagnostics = new List<string>();
+                var previous = AppMessage.Automatic;
+                AppMessage.Automatic = (text, _) => { diagnostics.Add(text); return DialogResult.OK; };
+                try
+                {
+                    yellow.Text = "0";
+                    tabs.SelectedIndex = 0;
+                    Check(Call("TryRun") is false && diagnostics.Count == 1 &&
+                        diagnostics[0].Contains("2현시 황색·전적색 합은 진입신호 연장시간", StringComparison.Ordinal) &&
+                        tabs.SelectedTab == phasePage && yellow.ContainsFocus,
+                        $"{sample.Name} · 겸용 좌회전의 부족한 소거시간 안내와 2현시 황색 포커스");
+                    yellow.Text = saved;
+                    Check(Call("TryRun") is true, $"{sample.Name} · 황색 복원 후 분석");
+                }
+                finally { AppMessage.Automatic = previous; }
+            }
+
             // Reopening a file keeps its phase times.
             var expected = SignalFiles.Read(cardinalFile);
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
