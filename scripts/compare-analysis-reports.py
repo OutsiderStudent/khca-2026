@@ -85,6 +85,7 @@ def xlsx_differences(reference, candidate, include_values=False):
             count = max(before.max_row, after.max_row) * max(before.max_column, after.max_column)
             if count > 1_000_000:
                 raise ValueError("Worksheet grid exceeds the local comparison limit")
+            unused_routes = unused_diamond_route_rows(before, after)
             for row in range(1, max(before.max_row, after.max_row) + 1):
                 for column in range(1, max(before.max_column, after.max_column) + 1):
                     a, b = before.cell(row, column), after.cell(row, column)
@@ -94,10 +95,35 @@ def xlsx_differences(reference, candidate, include_values=False):
                                 item["generated_timestamp"] = True
                             if a.coordinate == "A2" and reference_branding(a.value, b.value, after):
                                 item["reference_branding"] = True
+                        if row in unused_routes and column in (2, 3, 4) and item["property"] in ("value", "cell_type"):
+                            item["unused_diamond_route"] = True
                         yield item
     finally:
         left.close()
         right.close()
+
+
+def unused_diamond_route_rows(before, after):
+    delay_and_los = ("평균제어지체 (초/대)", "서비스수준")
+    reference_header = ("기종점 이동류", "교통량 (대/시)", *delay_and_los)
+    candidate_header = ("기종점 이동류", "보정교통량 (대/시)", *delay_and_los)
+    reference_rows = before.iter_rows(max_col=4, values_only=True)
+    candidate_rows = after.iter_rows(max_col=4, values_only=True)
+    unused = set()
+    expected = iter(())
+    for index, (reference, candidate) in enumerate(zip(reference_rows, candidate_rows), 1):
+        if reference == reference_header and candidate == candidate_header:
+            expected = iter("ABCDEFGHIJKLMN")
+            continue
+        route = next(expected, None)
+        if route is None:
+            continue
+        if not all(isinstance(label, str) and label.startswith(f"{route} ") for label in (reference[0], candidate[0])):
+            expected = iter(())
+            continue
+        if type(reference[1]) in (int, float) and reference[1:] == (0, "-", "-") and candidate[1:] == ("—", "—", "—"):
+            unused.add(index)
+    return unused
 
 
 _SMALL_CELL_DELTA = Decimal(".001")
@@ -237,6 +263,8 @@ def classify(row, rules, case=None):
         return "intentional", "The reports were generated at different times."
     if row.get("reference_branding"):
         return "intentional", "The candidate keeps the example name and omits the reference product and generation stamp."
+    if row.get("unused_diamond_route"):
+        return "intentional", "The unused origin-destination movement uses the KHCA not-applicable dash."
     return ("intentional", reason) if reason else ("review", None)
 
 
