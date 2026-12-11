@@ -258,7 +258,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 - 현시 선택 시
   - 이전과 새 현시의 안내 화살표 크로스페이드 (보통). 모션 줄이기에서는 즉시 전환합니다. `Tools/Signal/SignalPlanSketch.cs`
   - 교통량 표에서 새로 선택한 경로를 한 번만 그립니다 (길게). 모션 줄이기에서는 완성 경로를 즉시 표시합니다.
-- 접근로 추가: 도면 중심에서 슬라이드 아웃 + 페이드 인 (보통). 삭제는 반대 동작
+- 접근로 추가: 새 접근로 외곽이 교차로 중심 쪽에서 바깥으로 슬라이드하면서 페이드 인합니다. 삭제는 반대로 페이드 아웃합니다(200ms). 교차로 면·인접 접근로와 적용한 입력은 즉시 표시하고, 모션 줄이기에서는 새 도면을 즉시 그립니다. `Tools/Signal/SignalPlanSketch.ApproachMotion.cs`, `Tools/Signal/SignalWindow.Documents.cs`.
 - 노면표시 선택창 (`Tools/Signal/LaneMarkingDialog.cs`)
   - 공용 안내창과 같은 열기 투명도 전환
   - 선택 카드의 테두리와 바탕 색 전환 (짧게)

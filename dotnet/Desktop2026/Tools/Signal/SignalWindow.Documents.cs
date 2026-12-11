@@ -26,8 +26,10 @@ internal sealed partial class SignalWindow
         ApplyInput(input, file, input.FiveLegGeometry is null ? inputPage : lanePage);
     }
 
-    private void LoadTopology(SignalInput input)
+    private void LoadTopology(SignalInput input, int clock, bool added)
     {
+        var precedingPlan = fiveLegTemplate is null ? sketch : fiveSketch;
+        using var departure = added ? null : precedingPlan?.CaptureDepartingApproach(clock);
         bulkPhfUndo = null;
         const int setRedraw = 0x000B;
         var selectedPage = tabs.SelectedTab ?? lanePage;
@@ -64,6 +66,8 @@ internal sealed partial class SignalWindow
                 tabs.Invalidate(invalidateChildren: true);
             }
         }
+        var currentPlan = fiveLegTemplate is null ? sketch : fiveSketch;
+        currentPlan?.DisplayApproachChange(clock, added, departure);
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]

@@ -509,7 +509,7 @@ internal sealed partial class SignalWindow
         var removed = geometry.Legs.FirstOrDefault(leg => leg.Direction == direction);
         if (geometry.Legs.Count == 6 && removed is not null)
         {
-            LoadTopology(SignalFiveLegGeometry.RemoveSixthLeg(current, direction));
+            LoadTopology(SignalFiveLegGeometry.RemoveSixthLeg(current, direction), removed.Clock, added: false);
             Changed();
             SetStatus($"{ClockLabel(removed.Clock)} 접근로 삭제 · 남은 현시와 진출 방향을 확인하세요.");
             return;
@@ -535,7 +535,7 @@ internal sealed partial class SignalWindow
             ThroughLeftWindow = null, ThroughRightWindow = null, AdditionalThroughLeftWindows = null, AdditionalThroughRightWindows = null,
             ConcurrentLeftWindows = null, ConcurrentRightWindows = null,
         }).Where(stage => stage.Permissions.Count > 0).ToArray();
-        LoadTopology(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = null });
+        LoadTopology(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = null }, removed.Clock, added: false);
         fourLegBeforeDiagonal = null;
         Changed();
         SetStatus($"{SignalPlanSketch.DiagonalLabel(removed.Clock)} 접근로 삭제 · 4지 교차로 현시로 돌아갔습니다.");
@@ -579,7 +579,7 @@ internal sealed partial class SignalWindow
                 ConcurrentLeftWindows = null, ConcurrentRightWindows = null,
             }), plan.Stages.Single(stage => stage.For(newLeg.Direction) != SignalTurn.None)];
         }
-        LoadTopology(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = newGeometry });
+        LoadTopology(current with { Approaches = approaches, Stages = stages, FiveLegGeometry = newGeometry }, clock, added: true);
         Changed();
         SetStatus($"{label} 접근로를 더해 6지 교차로로 바꿨습니다. 현시와 우회전 신호를 확인하세요.");
     }
