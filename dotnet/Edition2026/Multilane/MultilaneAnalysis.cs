@@ -80,6 +80,11 @@ public sealed record MultilaneInput
     }
 }
 
+public readonly record struct MultilaneGeometryLoss(double Width, int Bend, int CarHill, int TruckHill, int Access)
+{
+    public const int BasicTruckSpeed = 80;
+}
+
 public sealed record MultilaneRow(MultilaneSegment Segment, double Peak, double Capacity, double Ratio, string Los,
     double? Density = null, double? Speed = null, double? MaxCar = null, double? Car = null, double? Truck = null,
     double GeometryLoss = 0, double CarSignalLoss = 0, double TruckSignalLoss = 0,
@@ -93,6 +98,9 @@ public sealed record MultilaneRow(MultilaneSegment Segment, double Peak, double 
 
     [System.Text.Json.Serialization.JsonIgnore]
     public int? UnadjustedLaneCapacity { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public MultilaneGeometryLoss GeometryTerms { get; init; }
 }
 
 public sealed record MultilaneDesign(double Ddhv, double Peak, double LinkLanes, double? SignalLanes,
@@ -316,7 +324,7 @@ public static class MultilaneAnalysis
         return capacity * fhv * tunnel;
     }
 
-    private static (double Speed, double CarLoss, double TruckLoss) MaximumCar(MultilaneInput input, MultilaneSegment segment,
+    private static (double Speed, double CarLoss, double TruckLoss, MultilaneGeometryLoss Terms) MaximumCar(MultilaneInput input, MultilaneSegment segment,
         bool betaComparison = false)
     {
         var betaAccessDensity = betaComparison ? segment.Accesses / (double)segment.LengthKm : 0;
@@ -344,7 +352,8 @@ public static class MultilaneAnalysis
         };
         var geometry = width + bend + hillCar[hillIndex] + accessLoss;
         var basic = input.DesignSpeed switch { 70 => 70, 100 => 97, _ => 87 };
-        return (basic - geometry, geometry, width + hillTruck[hillIndex] + accessLoss);
+        return (basic - geometry, geometry, width + hillTruck[hillIndex] + accessLoss,
+            new(width, bend, hillCar[hillIndex], hillTruck[hillIndex], accessLoss));
     }
 
     private static MultilaneRow TypeIIRow(MultilaneInput input, MultilaneSegment segment, double heavy, double fhv, List<string> notes,
@@ -356,7 +365,7 @@ public static class MultilaneAnalysis
         var laneDemand = betaComparison ? (double)segment.Volume / (segment.Lanes * (double)input.Phf) :
             peak / (segment.WorkOpenLanes > 0 ? segment.WorkOpenLanes : segment.Lanes);
         var density = betaComparison ? segment.Signals / (double)segment.LengthKm : (double)(segment.Signals / segment.LengthKm);
-        var (estimated, geometry, truckGeometry) = MaximumCar(input, segment, betaComparison);
+        var (estimated, geometry, truckGeometry, geometryTerms) = MaximumCar(input, segment, betaComparison);
         var max = (double?)segment.ObservedCarMaximum ?? estimated;
         var signalBand = density <= .17 ? 0 : 1;
         var signalRow = ((double)segment.GreenRatio - .60) / .05;
@@ -367,7 +376,7 @@ public static class MultilaneAnalysis
         var vt = laneDemand > 500 ? Interpolate(FlowTruck, (laneDemand - 500) / 100, flowBand) : 0;
         if (laneDemand > 1800) notes.Add($"{segment.Name} · 차로당 교통량이 표 6-7 상한을 초과해 최종 행을 준용했습니다.");
         var car = max - sc - vc;
-        var truck = 80 - truckGeometry - st - vt;
+        var truck = MultilaneGeometryLoss.BasicTruckSpeed - truckGeometry - st - vt;
         var speed = (1 - heavy) * car + heavy * truck;
         if (!betaComparison && speed <= 0) throw new InvalidDataException($"{segment.Name} · 추정 속도가 0 이하입니다. 관측 최대속도와 입력 조건을 확인하세요.");
         var laneCapacity = 2200 * (double)segment.GreenRatio;
@@ -377,7 +386,10 @@ public static class MultilaneAnalysis
             notes.Add($"{segment.Name} · 보정 용량을 초과합니다. 속도 기준 서비스수준과 별도로 수요 수용 여부를 확인하세요.");
         return new(segment, peak, capacity, ratio, SpeedLos(input.DesignSpeed, speed, betaComparison), Speed: speed,
             MaxCar: max, Car: car, Truck: truck, GeometryLoss: geometry, CarSignalLoss: sc, TruckSignalLoss: st,
-            CarVolumeLoss: vc, TruckVolumeLoss: vt);
+            CarVolumeLoss: vc, TruckVolumeLoss: vt)
+        {
+            GeometryTerms = geometryTerms,
+        };
     }
 
     private static MultilaneDesign Design(MultilaneInput input, MultilaneType type, double fhv, List<string> notes,
