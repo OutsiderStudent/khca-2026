@@ -496,6 +496,12 @@ internal static partial class UiSnapshot
         var inset = Capture("khca-square-table-inset", null, tool == "arterial" ? 9 : 8, fieldSideMargin: 48.52f,
             printVariant: sheet with { FieldPdfTableInset = 7.5f });
         log.AppendLine($"{tool}/{mode} · 구역 띠는 유지하고 표만 좌우 7.5pt 들여쓰기 {inset}쪽");
+        if (tool == "arterial")
+        {
+            var compact = Capture("khca-square-compact-sections", null, 9, fieldSideMargin: 48.52f,
+                printVariant: baseline with { CompactPdfSections = true });
+            log.AppendLine($"{tool}/{mode} · 좁은 구역 간격 {compact}쪽");
+        }
 
         FontFamily malgun;
         try { malgun = new FontFamily("Malgun Gothic"); }
