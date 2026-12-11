@@ -6,6 +6,40 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
 {
     private static readonly ConditionalWeakTable<Control, Label> Hints = new();
 
+    private sealed class InlineHint : Label
+    {
+        private readonly MotionClock reveal;
+
+        internal InlineHint()
+        {
+            reveal = new MotionClock(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
+        }
+
+        internal double Progress => reveal.At(MotionClock.Short, 0, MotionClock.Out);
+        internal void Start() => reveal.Start(MotionClock.Short);
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var progress = Progress;
+            if (progress >= 1)
+            {
+                base.OnPaint(e);
+                return;
+            }
+
+            var bounds = ClientRectangle;
+            bounds.Y -= (int)Math.Round(DesktopTheme.Px(this, 4) * (1 - progress));
+            var color = DesktopTheme.Blend(Parent?.BackColor ?? DesktopTheme.Surface, ForeColor, progress);
+            TextRenderer.DrawText(e.Graphics, Text, Font, bounds, color, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) reveal.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     internal FacilityInputError(string message, DataGridViewCell cell) : this(message, cell.DataGridView!, cell) { }
 
     internal void FocusField()
@@ -25,13 +59,15 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
         if (Hints.TryGetValue(scope, out var previous)) previous.Dispose();
         Hints.Remove(scope);
         var host = AutoHideScroll.LayoutHost(field);
+        InlineHint? addedHint = null;
         if (host.Parent is { } parentControl)
         {
-            var hint = new Label
+            var hint = addedHint = new InlineHint
             {
                 Text = Message, AutoSize = true, ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
                 MaximumSize = new Size(Math.Max(100, parentControl.ClientSize.Width - 20), 0),
-                Margin = new Padding(5, 2, 5, 6), AccessibleName = Message,
+                Margin = new Padding(5, 2, 5, 6), AccessibleName = Message, AccessibleRole = AccessibleRole.Alert,
+                UseMnemonic = false,
             };
             Hints.Add(scope, hint);
             if (parentControl is TableLayoutPanel table && table.GetRow(host) >= 0)
@@ -95,5 +131,6 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
             owner.CurrentCell = cell;
         }
         field.Focus();
+        addedHint?.Start();
     }
 }

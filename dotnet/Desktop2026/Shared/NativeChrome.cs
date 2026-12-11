@@ -7,7 +7,7 @@ namespace Khcm.Desktop;
 // subclasses the control's existing window (NativeWindow) and paints over the native chrome after
 // Windows has drawn it, so input, keyboard handling and accessibility stay native. Only used when
 // custom colours are on (not in high contrast). Look: design-references/khca-2026-ui-spec.md.
-internal static class NativeChrome
+internal static partial class NativeChrome
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Attached = new();
 
@@ -52,11 +52,13 @@ internal static class NativeChrome
                 if (picker.Parent?.Parent is not ReferenceField) Pill(picker);
                 _ = new DatePainter(picker);
                 _ = new FrameBorderPainter(picker);
+                BindPopupMotion(picker);
                 break;
             // Includes a grid's editing combo, so an edited cell looks like the other drop-downs.
             case ComboBox combo when combo.DropDownStyle != ComboBoxStyle.Simple:
                 StyleList(combo);
                 _ = new ComboPainter(combo);
+                BindPopupMotion(combo);
                 break;
         }
     }

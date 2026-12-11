@@ -33,6 +33,52 @@ internal static partial class UiSnapshot
         MotionClock.WindowsAnimationsForCheck = true;
         try
         {
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                var elapsed = new Stopwatch();
+                Exception? dialogError = null;
+                var closeEvents = 0;
+                var middleCaptured = false;
+                using var dialog = new AppMessage.MessageDialog("변경한 입력값을 저장할까요?", "저장 확인",
+                    MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+                dialog.FormClosing += (_, _) => closeEvents++;
+                dialog.Shown += async (_, _) =>
+                {
+                    try
+                    {
+                        await Task.Delay(250);
+                        elapsed.Start();
+                        SaveFrame($"confirmation-close-{mode}-start", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
+                        MotionClock.ElapsedMillisecondsForCheck = 0;
+                        DesktopTheme.Descendants(dialog).OfType<Button>()
+                            .Single(button => button.DialogResult == DialogResult.No).PerformClick();
+                        if (reduced) return;
+                        for (var attempt = 0; closeEvents == 0 && attempt < 20; attempt++) await Task.Delay(15);
+                        MotionClock.ElapsedMillisecondsForCheck = 35;
+                        for (var attempt = 0; dialog.Opacity == 1 && attempt < 20; attempt++) await Task.Delay(15);
+                        if (!dialog.Visible || dialog.Opacity is <= 0 or >= 1)
+                            throw new InvalidOperationException("저장 확인창 닫기 중간 프레임이 없습니다.");
+                        SaveFrame($"confirmation-close-{mode}-middle", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
+                        middleCaptured = true;
+                    }
+                    catch (Exception error) { dialogError = error; }
+                    finally
+                    {
+                        MotionClock.ElapsedMillisecondsForCheck = MotionClock.Short;
+                        if (dialogError is not null && closeEvents == 0) dialog.Close();
+                    }
+                };
+                var answer = dialog.ShowDialog(workspace);
+                MotionClock.ElapsedMillisecondsForCheck = null;
+                if (dialogError is not null || answer != DialogResult.No || closeEvents != 1 || !reduced && !middleCaptured)
+                    throw new InvalidOperationException($"저장 확인창 닫기 검사 · {mode} · {answer} · 닫기 {closeEvents}회", dialogError);
+                if (reduced) SaveFrame($"confirmation-close-{mode}-middle", elapsed, repaint: workspace);
+                SaveFrame($"confirmation-close-{mode}-end", elapsed, repaint: workspace);
+            }
+            log.AppendLine("통과 · 저장 안 함 선택 유지, 닫기 통지 1회, 모션 줄이기 적용");
+
             using (var nativeTip = new ToolTip { ShowAlways = true, UseAnimation = false, UseFading = false })
             {
                 // Bind to the same top-level workspace surface used by the native open-file check.
@@ -259,6 +305,96 @@ internal static partial class UiSnapshot
             var optimizedSignal = workspace.ActiveAnalysis as SignalWindow
                 ?? throw new InvalidOperationException("신호교차로를 열 수 없습니다.");
             var optimizedTabs = Member<TabControl>(optimizedSignal, "tabs");
+            optimizedTabs.SelectedIndex = 0;
+            await Task.Delay(MotionClock.Normal + 35);
+            var startupLoss = Member<TextBox>(optimizedSignal, "loss");
+            var defaultHint = startupLoss.Controls.OfType<Label>().Single(label => label.Text == "(기본값)");
+            for (var parent = startupLoss.Parent; parent is not null; parent = parent.Parent)
+                if (parent is ScrollableControl { AutoScroll: true } scroll)
+                    scroll.ScrollControlIntoView(startupLoss);
+            workspace.Activate();
+            if (!startupLoss.Focus() || !defaultHint.Visible)
+                throw new InvalidOperationException("출발손실시간 입력 또는 기본값 표시를 확인할 수 없습니다.");
+            var startupValue = startupLoss.Text;
+            var changedStartupValue = (decimal.Parse(startupValue, CultureInfo.CurrentCulture) + .1m).ToString(CultureInfo.CurrentCulture);
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (scene, nextValue, shown) in new[]
+                {
+                    ("default-hint-hide", changedStartupValue, false),
+                    ("default-hint-show", startupValue, true),
+                })
+                {
+                    MotionClock.ElapsedMillisecondsForCheck = 0;
+                    var timer = Stopwatch.StartNew();
+                    startupLoss.Text = nextValue;
+                    foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 25), ("end", 120) })
+                    {
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
+                        if (sample > 0) await Task.Delay(45);
+                        var expectedFinal = reduced || stage == "end";
+                        if (!expectedFinal && stage == "middle")
+                            for (var attempt = 0; attempt < 12 &&
+                                (defaultHint.ForeColor == defaultHint.BackColor || defaultHint.ForeColor == DesktopTheme.Muted); attempt++)
+                                await Task.Delay(16);
+                        SaveFrame($"{scene}-{mode}-{stage}", timer, repaint: startupLoss);
+                        if (expectedFinal ? defaultHint.Visible != shown :
+                            stage == "middle" && (defaultHint.ForeColor == defaultHint.BackColor || defaultHint.ForeColor == DesktopTheme.Muted))
+                            throw new InvalidOperationException(
+                                $"기본값 보조 표시 · {scene}/{mode}/{stage} · 보임 {defaultHint.Visible}, 활성 {MotionClock.IsOwnerActive(startupLoss)}, " +
+                                $"글자 {defaultHint.ForeColor.ToArgb():X8}, 배경 {defaultHint.BackColor.ToArgb():X8}, 입력 폭 {startupLoss.ClientSize.Width}");
+                    }
+                }
+                MotionClock.ElapsedMillisecondsForCheck = null;
+            }
+            log.AppendLine("통과 · 출발손실시간 기본값 보조 표시와 모션 줄이기");
+            var date = Member<DateTimePicker>(optimizedSignal, "analysisDate");
+            var timeList = DesktopTheme.Descendants(optimizedTabs.SelectedTab!).OfType<ComboBox>()
+                .First(box => box.Visible && box.Enabled && box.Items.Count > 1);
+            foreach (var (label, editor) in new (string, Control)[] { ("input-combo", timeList), ("input-calendar", date) })
+            {
+                for (var parent = editor.Parent; parent is not null; parent = parent.Parent)
+                    if (parent is ScrollableControl { AutoScroll: true } scroll)
+                        scroll.ScrollControlIntoView(editor);
+                if (!editor.Focus()) throw new InvalidOperationException($"{label}를 열 입력칸으로 이동하지 못했습니다.");
+                foreach (var reduced in new[] { false, true })
+                {
+                    AppSettings.ReduceMotion = reduced;
+                    var mode = reduced ? "reduced" : "default";
+                    MotionClock.ElapsedMillisecondsForCheck = 0;
+                    var timer = Stopwatch.StartNew();
+                    if (editor is ComboBox box) box.DroppedDown = true;
+                    else SendKeys.SendWait("%{DOWN}");
+                    var positions = new List<int>();
+                    try
+                    {
+                        foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 25), ("end", 120) })
+                        {
+                            MotionClock.ElapsedMillisecondsForCheck = sample;
+                            await Task.Delay(65);
+                            var (y, alpha) = NativeChrome.SnapshotPopup(editor)
+                                ?? throw new InvalidOperationException($"{label} {mode}/{stage} 팝업이 열리지 않았습니다.");
+                            positions.Add(y);
+                            var valid = reduced || stage == "end" ? alpha == 255 : stage == "start" ? alpha == 153 : alpha is > 153 and < 255;
+                            if (!valid) throw new InvalidOperationException($"{label} {mode}/{stage} 팝업 투명도 {alpha}");
+                            SaveFrame($"{label}-{mode}-{stage}", timer, includePopups: true, repaint: editor);
+                        }
+                        if (positions[2] - positions[0] != (reduced ? 0 : 4) || positions[1] < positions[0] || positions[1] > positions[2])
+                            throw new InvalidOperationException($"{label} {mode} 팝업 위치 {string.Join(", ", positions)}");
+                    }
+                    finally
+                    {
+                        if (editor is ComboBox combo) combo.DroppedDown = false;
+                        else SendKeys.SendWait("{ESC}");
+                        MotionClock.ElapsedMillisecondsForCheck = null;
+                    }
+                    if (NativeChrome.SnapshotPopup(editor) is not null)
+                        throw new InvalidOperationException($"{label}가 닫힌 뒤에도 열려 있습니다.");
+                }
+            }
+            log.AppendLine("통과 · Windows 콤보와 날짜 팝업의 페이드·4px 이동, 모션 줄이기와 닫기");
             var signalPhases = Member<TabPage>(optimizedSignal, "phasePage");
             var signalResult = Member<TabPage>(optimizedSignal, "resultPage");
             var phaseCards = Member<PhaseCardStrip>(optimizedSignal, "phaseCards");
@@ -1040,10 +1176,10 @@ internal static partial class UiSnapshot
                 throw new InvalidOperationException($"{previous.Text}에서 {next.Text}로 이동하는 중간 배경이 없습니다.");
         }
 
-        void SaveFrame(string label, Stopwatch time, Control? repaint = null)
+        void SaveFrame(string label, Stopwatch time, Control? repaint = null, bool includePopups = false, Form? expectedDialog = null)
         {
             frames.WriteLine(FormattableString.Invariant($"{label}.png\t{time.Elapsed.TotalMilliseconds:0.0}\t{MotionClock.Allowed}\t{MotionClock.ElapsedMillisecondsForCheck}"));
-            Save(workspace, folder, label, log, repaint: repaint);
+            Save(workspace, folder, label, log, includePopups: includePopups, repaint: repaint, expectedDialog: expectedDialog);
         }
     }
 }

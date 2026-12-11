@@ -412,7 +412,7 @@ internal static partial class UiSnapshot
     }
 
     private static void Save(Form form, string folder, string name, StringBuilder log, bool includePopups = false,
-        Control? repaint = null)
+        Control? repaint = null, Form? expectedDialog = null)
     {
         if (!includePopups) form.Activate();
         if (repaint is null)
@@ -422,7 +422,7 @@ internal static partial class UiSnapshot
         }
         else repaint.Refresh();
         var bounds = form.Bounds;
-        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, form);
+        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, expectedDialog ?? form);
         using var bitmap = new Bitmap(bounds.Width, bounds.Height);
         var screen = Screen.FromControl(form).Bounds;
         if (screen.Contains(bounds))

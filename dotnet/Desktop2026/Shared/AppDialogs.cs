@@ -19,6 +19,11 @@ internal class ThemedDialog : Form
     private readonly Label title = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
     private readonly CloseGlyph close = new() { Dock = DockStyle.Right };
     private readonly MotionClock entrance;
+    private readonly MotionClock exit;
+    private DialogResult pendingResult;
+    private double exitOpacity;
+    private bool fadingOut;
+    private bool committingClose;
 
     // Body of the dialog and its button row. The row has the same side insets as the body, so the outer
     // buttons line up with the edges of the body's content (user request 2026-11-30). Buttons: right group,
@@ -48,7 +53,11 @@ internal class ThemedDialog : Form
 
     internal ThemedDialog(string caption)
     {
-        entrance = new MotionClock(() => Opacity = entrance!.At(MotionClock.Normal, 0, MotionClock.Out), animateTabs: true, owner: this);
+        entrance = new MotionClock(() =>
+        {
+            if (!fadingOut) Opacity = entrance!.At(MotionClock.Normal, 0, MotionClock.Out);
+        }, animateTabs: true, owner: this);
+        exit = new MotionClock(UpdateExit, animateTabs: true, owner: this, sampleInCapture: true);
         Text = caption;
         if (Program.AppIcon is { } icon) Icon = icon;
         FormBorderStyle = FormBorderStyle.None;
@@ -122,6 +131,9 @@ internal class ThemedDialog : Form
 
     protected override void OnLoad(EventArgs e)
     {
+        fadingOut = false;
+        committingClose = false;
+        Opacity = 1;
         // 8px between neighbouring buttons, none at the outer edges.
         for (var i = 0; i < Buttons.Controls.Count; i++)
             Buttons.Controls[i].Margin = new Padding(i == Buttons.Controls.Count - 1 ? 0 : 8, 0, 0, 0);
@@ -139,9 +151,51 @@ internal class ThemedDialog : Form
         Opacity = entrance.At(MotionClock.Normal, 0, MotionClock.Out);
     }
 
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (committingClose) return;
+        if (e.CloseReason is not (CloseReason.None or CloseReason.UserClosing))
+        {
+            base.OnFormClosing(e);
+            return;
+        }
+        if (fadingOut)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        base.OnFormClosing(e);
+        if (e.Cancel || !Modal || !Visible || !MotionClock.Allowed || !MotionClock.IsOwnerActive(this)) return;
+
+        // Keep the first accepted modal response while the window fades. WinForms clears
+        // DialogResult when this close is deferred, so restore it on the final close.
+        pendingResult = DialogResult;
+        exitOpacity = Opacity;
+        fadingOut = true;
+        e.Cancel = true;
+        exit.Start(MotionClock.Short);
+    }
+
+    private void UpdateExit()
+    {
+        if (!fadingOut || committingClose || !Visible) return;
+        var progress = exit.At(MotionClock.Short, 0, MotionClock.Out);
+        Opacity = exitOpacity * (1 - progress);
+        if (progress < 1) return;
+
+        committingClose = true;
+        DialogResult = pendingResult;
+        Close();
+    }
+
     protected override void Dispose(bool disposing)
     {
-        if (disposing) entrance.Dispose();
+        if (disposing)
+        {
+            entrance.Dispose();
+            exit.Dispose();
+        }
         base.Dispose(disposing);
     }
 
