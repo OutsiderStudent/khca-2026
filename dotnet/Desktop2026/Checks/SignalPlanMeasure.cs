@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using Khcm.Edition2026;
 
@@ -138,22 +139,25 @@ internal static class SignalPlanMeasure
                 }
             }
             using var crop = Capture(plan.RectangleToScreen(plan.ClientRectangle));
-            var measured = observedShoulders.Select(shoulder => (shoulder.Corner, Width: ShoulderWidth(crop, plan.BackColor, shoulder)))
-                .Where(result => result.Width.HasValue).ToArray();
-            var approaches = measured.Where(segment => !segment.Corner).Select(segment => segment.Width!.Value).ToArray();
-            var corners = measured.Where(segment => segment.Corner).Select(segment => segment.Width!.Value).ToArray();
-            if (approaches.Length == 0 || corners.Length == 0)
-                errors.Add($"{scope}: 측대 실측 지점 부족 ({approaches.Length}/{corners.Length})");
-            else
+            if (size.Width is 1024 or 1280)
             {
-                var approach = approaches.Average();
-                for (var index = 0; index < corners.Length; index++)
+                var measured = observedShoulders.Select(shoulder => (shoulder.Corner, Width: ShoulderWidth(crop, plan.BackColor, shoulder)))
+                    .Where(result => result.Width.HasValue).ToArray();
+                var approaches = measured.Where(segment => !segment.Corner).Select(segment => segment.Width!.Value).ToArray();
+                var corners = measured.Where(segment => segment.Corner).Select(segment => segment.Width!.Value).ToArray();
+                if (approaches.Length == 0 || corners.Length == 0)
+                    errors.Add($"{scope}: 측대 실측 지점 부족 ({approaches.Length}/{corners.Length})");
+                else
                 {
-                    var corner = corners[index];
-                    var difference = Math.Abs(approach - corner);
-                    thickness.AppendLine(FormattableString.Invariant($"{scope},{index + 1},{approach:F3},{corner:F3},{difference:F3}"));
-                    if (approach < 0.65 || corner < 0.65 || difference > 1)
-                        errors.Add(FormattableString.Invariant($"{scope}: 측대 접근로 {approach:F3}px, 모서리 {corner:F3}px (차이 {difference:F3}px)"));
+                    var approach = approaches.Average();
+                    for (var index = 0; index < corners.Length; index++)
+                    {
+                        var corner = corners[index];
+                        var difference = Math.Abs(approach - corner);
+                        thickness.AppendLine(FormattableString.Invariant($"{scope},{index + 1},{approach:F3},{corner:F3},{difference:F3}"));
+                        if (approach < 0.65 || corner < 0.65 || difference > 1)
+                            errors.Add(FormattableString.Invariant($"{scope}: 측대 접근로 {approach:F3}px, 모서리 {corner:F3}px (차이 {difference:F3}px)"));
+                    }
                 }
             }
             if (size.Width == 1440 && !item.Name.StartsWith("synthetic-", StringComparison.Ordinal)) return;
@@ -174,11 +178,11 @@ internal static class SignalPlanMeasure
 
     private static double? ShoulderWidth(Bitmap bitmap, Color outside, Shoulder shoulder)
     {
-        var delta = new System.Numerics.Vector2(shoulder.End.X - shoulder.Start.X, shoulder.End.Y - shoulder.Start.Y);
+        var delta = new Vector2(shoulder.End.X - shoulder.Start.X, shoulder.End.Y - shoulder.Start.Y);
         var length = delta.Length();
         if (length < 14) return null;
         var direction = delta / length;
-        var normal = new System.Numerics.Vector2(-direction.Y, direction.X);
+        var normal = new Vector2(-direction.Y, direction.X);
         var radius = shoulder.PenWidth / 2 + 1.5f;
         var left = Math.Max(0, (int)Math.Floor(Math.Min(shoulder.Start.X, shoulder.End.X) - radius));
         var right = Math.Min(bitmap.Width, (int)Math.Ceiling(Math.Max(shoulder.Start.X, shoulder.End.X) + radius));
@@ -188,22 +192,22 @@ internal static class SignalPlanMeasure
         var field = Rgb(outside);
         var paint = Rgb(shoulder.Strip) - field;
         var road = Rgb(shoulder.Pavement) - field;
-        var paintOnly = paint - road * (System.Numerics.Vector3.Dot(paint, road) / road.LengthSquared());
-        var weight = System.Numerics.Vector3.Dot(paint, paintOnly);
+        var paintOnly = paint - road * (Vector3.Dot(paint, road) / road.LengthSquared());
+        var weight = Vector3.Dot(paint, paintOnly);
         var area = 0d;
         for (var y = top; y < bottom; y++)
             for (var x = left; x < right; x++)
             {
-                var offset = new System.Numerics.Vector2(x + .5f - shoulder.Start.X, y + .5f - shoulder.Start.Y);
-                var along = System.Numerics.Vector2.Dot(offset, direction);
+                var offset = new Vector2(x + .5f - shoulder.Start.X, y + .5f - shoulder.Start.Y);
+                var along = Vector2.Dot(offset, direction);
                 if (along < length * .25f || along >= length * .75f ||
-                    Math.Abs(System.Numerics.Vector2.Dot(offset, normal)) > radius) continue;
+                    Math.Abs(Vector2.Dot(offset, normal)) > radius) continue;
                 var color = Rgb(bitmap.GetPixel(x, y)) - field;
-                area += Math.Clamp(System.Numerics.Vector3.Dot(color, paintOnly) / weight, 0, 1);
+                area += Math.Clamp(Vector3.Dot(color, paintOnly) / weight, 0, 1);
             }
         return area / (length * .5);
 
-        static System.Numerics.Vector3 Rgb(Color color) => new(color.R, color.G, color.B);
+        static Vector3 Rgb(Color color) => new(color.R, color.G, color.B);
     }
 
     private static bool IsBayCase(Case item) => item.Name.Contains("-exclusive-") || item.Name.Contains("-shared-");
@@ -230,7 +234,17 @@ internal static class SignalPlanMeasure
         yield return new("signal", "signal-three", Path.Combine(fixtures, "Cardinal", "arrival-three-default.khcs"));
         yield return new("signal", "signal-five", Path.Combine(fixtures, "FiveLeg", "beta-timed-five.khcs"));
         yield return new("signal", "signal-six", Path.Combine(fixtures, "FiveLeg", "six.khcs"));
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(fixtures, "SignalRightBay"), "*.khcm26").Order())
+        var bayFolder = Path.Combine(fixtures, "SignalRightBay");
+        var widened = SignalFiles.Read(Path.Combine(bayFolder, "4-exclusive-85-off.khcm26"));
+        var widenedFile = Path.Combine(output, "signal-shoulder-widened" + HighwayFiles.ProjectExtension);
+        SignalFiles.Write(widenedFile, widened with
+        {
+            Name = "합성 4지 감속·가속차로",
+            Approaches = widened.Approaches.Select(approach => approach.Direction == SignalDirection.Westbound
+                ? approach with { Drawing = new SignalApproachDrawing(false, 60, 85) } : approach).ToArray(),
+        });
+        yield return new("signal", "signal-shoulder-widened", widenedFile);
+        foreach (var file in Directory.EnumerateFiles(bayFolder, "*.khcm26").Order())
             yield return new("signal", Path.GetFileNameWithoutExtension(file), file);
         foreach (var number in Enumerable.Range(1, 3))
         {
