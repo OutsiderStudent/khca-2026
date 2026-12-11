@@ -336,6 +336,25 @@ internal static partial class UiSnapshot
                 }), message => log.AppendLine(message));
         await firstFileStarted.Task.WaitAsync(TimeSpan.FromSeconds(8));
         Require(batchCommand.Text == "일괄 분석 중단", "The running batch exposes a cancel command");
+        using (var indicator = new Bitmap(16, 16))
+        using (var canvas = Graphics.FromImage(indicator))
+        {
+            bool DrawIndicator()
+            {
+                canvas.Clear(Color.Transparent);
+                return ToolbarActivity.Paint(batchCommand, canvas, new Rectangle(Point.Empty, indicator.Size), Color.Black);
+            }
+            workspace.Activate();
+            await WaitUntil(DrawIndicator, "A long-running batch draws a toolbar activity indicator");
+            var reduced = AppSettings.ReduceMotion;
+            try
+            {
+                AppSettings.ReduceMotion = true;
+                Require(DrawIndicator() && indicator.GetPixel(8, 8).A == 255,
+                    "Reduce motion turns the toolbar activity indicator into a stationary mark");
+            }
+            finally { AppSettings.ReduceMotion = reduced; }
+        }
         Save(workspace, folder, "workspace-batch-progress-1280x800", log);
         Require(BatchJob.Cancel(batchCommand, message => log.AppendLine(message)), "Cancelling the batch queues a stop after the current file");
         var partial = await batch;

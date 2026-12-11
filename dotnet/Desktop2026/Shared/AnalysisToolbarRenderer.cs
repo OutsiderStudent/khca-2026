@@ -86,6 +86,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
     }
     protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
     {
+        if (ToolbarActivity.Paint(e.Item, e.Graphics, e.ImageRectangle, Ink(e.Item))) return;
         if (e.ToolStrip is ToolStripOverflow) OverflowMenu.DrawItemImage(e);
         else base.OnRenderItemImage(e);
     }

@@ -40,6 +40,7 @@ internal static class AnalysisSheetExport
         command.Disposed += CancelOnClose;
         command.Text = "내보내기 취소";
         command.ToolTipText = "분석지 저장 중 · 누르면 취소합니다.";
+        using var activity = new ToolbarActivity(command);
         try
         {
             await Task.Run(() => WriteCompletedSheet(sheet, path, token), token);

@@ -26,6 +26,7 @@ internal static class BatchJob
         owner.Disposed += CancelOnClose;
         command.Text = "일괄 분석 중단";
         command.ToolTipText = "현재 파일을 마친 뒤 일괄 분석을 중단합니다.";
+        using var activity = new ToolbarActivity(command);
         try
         {
             status("일괄 분석 · 파일을 찾는 중");
