@@ -49,6 +49,7 @@ internal static class MultilaneFieldSheet
             {
                 Heading(typeOne ? "6. 설계안 검토 · 표 2-7, 식 2-1"
                     : "6. 설계(안) 검토 — 최대 통행속도 · 용량 · 평균 통행속도 〈식 6-13〉 ~ 〈식 6-16〉");
+                var averageSpeed = Speed(design.Speed, los: true);
                 Fields("설계(안) 차로수", $"편도 {input.PlanLanes} 차로", "임계 신호교차로 g/C", FieldRatio((double)input.CriticalGreen));
                 Fields("신호등 밀도 DS", $"{Value((double)input.SignalDensity, "0.###")} 개/km", "유출입 밀도 DA", $"{Value((double)input.AccessDensity, "0.###")} 개/km");
                 if (design.MaximumSpeedIntercept is double alpha)
@@ -63,19 +64,20 @@ internal static class MultilaneFieldSheet
                     Line($"단로부 용량 = 2,000 × N × fHV = {Supply(design.LinkCapacity)}   〈식6-15〉");
                     var analysisCapacity = design.SignalCapacity ?? design.LinkCapacity;
                     Line(design.AppliesSpeedReduction
-                        ? $"S = Sf ÷ [1 + 0.51(VP/c)^3.55] ≈ {Value(design.MaximumSpeed, "0.0")} ÷ [1 + 0.51({Value(design.Peak, "0")} ÷ {Measure(analysisCapacity, 0, ResultMeasure.Supply)})^3.55] → {Speed(design.Speed)} (식 6-16)"
-                        : $"저교통량 조건 · S = Sf = {Speed(design.Speed)}");
+                        ? $"S = Sf ÷ [1 + 0.51(VP/c)^3.55] ≈ {Value(design.MaximumSpeed, "0.0")} ÷ [1 + 0.51({Value(design.Peak, "0")} ÷ {Measure(analysisCapacity, 0, ResultMeasure.Supply)})^3.55] → {averageSpeed} (식 6-16)"
+                        : $"저교통량 조건 · S = Sf = {averageSpeed}");
                 }
                 else Line($"기본구간 용량 = {Supply(design.LinkCapacity)}   〈식 2-1〉");
                 Fields(typeOne ? "기본구간 용량" : "최대 통행속도 Sf", typeOne ? Supply(design.LinkCapacity) : Speed(design.MaximumSpeed),
                     design.SignalCapacity.HasValue ? "교통량 대 용량비(임계 교차로)" : "교통량 대 용량비", FieldRatio(design.Ratio, quantize: true));
                 Fields(design.Density.HasValue ? "밀도" : "평균 통행속도 S",
-                    design.Density.HasValue ? Density(design.Density) : Speed(design.Speed), "서비스수준",
+                    design.Density.HasValue ? Density(design.Density) : averageSpeed, "서비스수준",
                     design.Los is null ? "—" : typeOne ? design.Los : $"{design.Los}   〈표 6-9〉");
                 var planFinding = design.Speed.HasValue
-                    ? $" · 설계안 편도 {input.PlanLanes} 차로, 최대 {Speed(design.MaximumSpeed)}, 평균 {Speed(design.Speed, los: true)}"
+                    ? $" · 설계안 편도 {input.PlanLanes} 차로, 최대 {Speed(design.MaximumSpeed)}, 평균 {averageSpeed}"
                     : $" · 설계안 편도 {input.PlanLanes} 차로, 밀도 {Density(design.Density)}";
-                Line($"{summary} · 목표 LOS {input.Target}{planFinding}", FieldSheetStyle.Note);
+                var planLos = design.Los is { } grade ? $" · 설계안 LOS {grade}" : "";
+                Line($"{summary} · 목표 LOS {input.Target}{planFinding}{planLos}", FieldSheetStyle.Note);
                 if (design.Los is { } los) summary += $" · 서비스수준 (LOS) {los}";
             }
             else Line($"{summary} · 목표 LOS {input.Target} · 설계안 차로수를 입력하면 용량과 서비스수준을 검토합니다.", FieldSheetStyle.Note);
