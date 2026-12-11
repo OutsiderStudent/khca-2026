@@ -76,8 +76,9 @@ internal static class PedestrianFieldSheet
         }
         Table(measures);
 
+        var obstacleReference = walkway && (design || !input.Direct) ? " · 표 13-6, 13-7" : "";
         Heading(waiting ? $"3. 적용 근거 · {(design ? "식 13-11" : "식 13-7, 13-8")} · {criteria}"
-            : $"3. 적용 근거 · {(design ? designRule : $"{widthRule}, {flowRule}")} · {criteria}");
+            : $"3. 적용 근거 · {(design ? designRule : $"{widthRule}, {flowRule}")} · {criteria}{obstacleReference}");
         if (waiting)
         {
             if (design)
@@ -97,7 +98,7 @@ internal static class PedestrianFieldSheet
             Step("②", "서비스 보행교통류율 SVi", $"{Measure(result.ServiceFlow, 0, ResultMeasure.Supply)} 인/분/m", $"{criteria} (목표 {los})");
             Step("③", $"유효{width} WE", $"{Value(result.EffectiveWidth)} m", designRule, span: 2);
             Step("", $"유효{width} (소수 첫째 자리 올림)", $"{Value(result.RoundedEffectiveWidth, "0.0")} m", "제13장 예제의 설계 올림");
-            Step("④", $"{obstacle} WO", $"{Value(obstruction)} m", walkway ? "표 13-6·7" : "양측 손잡이 폭의 합", span: 2);
+            Step("④", $"{obstacle} WO", $"{Value(obstruction)} m", walkway ? "표 13-6, 13-7" : "양측 손잡이 폭의 합", span: 2);
             Step("", $"최소 실제{width}", $"{Value(result.RequiredWidth, "0.0")} m", "WE + WO");
         }
         else if (input.Direct)
@@ -109,7 +110,7 @@ internal static class PedestrianFieldSheet
         }
         else
         {
-            Step("①", $"총 {obstacle} WO", $"{Value(obstruction)} m", walkway ? "표 13-6·7" : "양측 손잡이 폭의 합");
+            Step("①", $"총 {obstacle} WO", $"{Value(obstruction)} m", walkway ? "표 13-6, 13-7" : "양측 손잡이 폭의 합");
             Step("②", $"실제{width} WT", $"{Value(input.Width, "0.0")} m", "입력", span: 2);
             Step("", $"유효{width} WE", $"{Value(result.EffectiveWidth, "0.0")} m", $"{widthRule} (WT − WO)");
             Step("③", $"첨두 {input.PeakMinutes}분 보행교통량", $"{totalPeople} {peopleUnit}", "입력", span: 2);
@@ -119,7 +120,7 @@ internal static class PedestrianFieldSheet
                     result.StandardSpace is { } boundary
                         ? $"{boundary} ㎡/인 · {result.StandardDensity} 인/㎡"
                         : $"{Value(result.SpacePerPerson)} ㎡/인 · {Value(result.Density)} 인/㎡",
-                    result.StandardSpace is not null ? $"{criteria} 기준" : "관측 보행속도 적용");
+                    result.StandardSpace is not null ? $"{criteria} (LOS {los} 기준값)" : "관측 보행속도 적용");
             Step("④", "서비스수준", los, criteria);
         }
         Table(steps);
