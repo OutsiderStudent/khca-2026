@@ -82,11 +82,15 @@ internal static class FacilityFieldSheetStyles
             Format(5, "right", "center", border: 3, number: 1, wrap: true),
             Format(5, "right", "center", border: 3, number: 3, wrap: true),
             Format(5, "right", "center", border: 3, number: 166, wrap: true),
+            Format(5, "left", "center", border: 3, wrap: true),
+            Format(9, "center", "center", border: 3, number: 2, wrap: true),
+            Format(9, "center", "center", border: 2, number: 166, wrap: true),
+            Format(9, "center", "center", border: 3, number: 168, wrap: true),
         ];
         return $"""
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
             <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-            <numFmts count="4"><numFmt numFmtId="164" formatCode=""/><numFmt numFmtId="165" formatCode="0.000"/><numFmt numFmtId="166" formatCode="0.0"/><numFmt numFmtId="167" formatCode="0.###"/></numFmts>
+            <numFmts count="5"><numFmt numFmtId="164" formatCode=""/><numFmt numFmtId="165" formatCode="0.000"/><numFmt numFmtId="166" formatCode="0.0"/><numFmt numFmtId="167" formatCode="0.###"/><numFmt numFmtId="168" formatCode="0.0000E+0"/></numFmts>
             <fonts count="{fonts.Length}">{string.Concat(fonts)}</fonts>
             <fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
             <fill><patternFill patternType="solid"><fgColor rgb="FF78828C"/></patternFill></fill>

@@ -38,7 +38,7 @@ internal static class XlsxSheetWriter
             Entry(zip, "[Content_Types].xml", contentTypes);
             Entry(zip, "xl/workbook.xml", workbook);
             Entry(zip, "xl/_rels/workbook.xml.rels", relations);
-            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : sheet.FieldWorksheet ? FacilityFieldSheetStyles.Xml : sheet.Worksheet is not null ? WorksheetStyles : sheet.GroupNumbers ? (sheet.KhcsExcelPrint ? ReferencePrintStyles : GroupedStyles) : Styles);
+            Entry(zip, "xl/styles.xml", sheet.FieldWorksheet ? FacilityFieldSheetStyles.Xml : sheet.SignalReport ? SignalStyles : sheet.Worksheet is not null ? WorksheetStyles : sheet.GroupNumbers ? (sheet.KhcsExcelPrint ? ReferencePrintStyles : GroupedStyles) : Styles);
             Entry(zip, "xl/worksheets/sheet1.xml", Worksheet(sheet));
         }
         File.Move(temporary, path, overwrite: true);
@@ -216,8 +216,8 @@ internal static class XlsxSheetWriter
             : """<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""");
         xml.Append($"""<dimension ref="A1:{Reference(Math.Max(1, grid.Row - 1), last)}"/>""");
         xml.Append("""<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>""");
-        xml.Append(sheet.SignalReport || sheet.Worksheet is not null && !sheet.FieldWorksheet ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
-            : sheet.KhcsExcelPrint ? """<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>"""
+        xml.Append(!sheet.FieldWorksheet && (sheet.SignalReport || sheet.Worksheet is not null) ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
+            : sheet.KhcsExcelPrint || sheet.FieldWorksheet ? """<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>"""
             : """<sheetFormatPr defaultRowHeight="16.5"/>""");
         if (sheet.SignalReport || sheet.Worksheet is not null || sheet.FitNotes)
         {

@@ -49,15 +49,91 @@ internal static class UnsignalizedAnalysisSheet
         if (stop) AddTwoWayStop(blocks, result, hours);
         else AddUncontrolled(blocks, result, axis, adjusted);
 
-        return new($"{heading} 서비스수준 분석",
+        var report = new AnalysisSheet($"{heading} 서비스수준 분석",
             $"한국도로용량편람 2026 · {Program.ProductName}   ·   {input.Name}   ·   분석 일시 {timestamp}", blocks)
         {
             SignalReport = true,
             CompactPdfTables = true,
             Timestamp = timestamp,
-            ColumnWidths = stop ? [16.7, 12.8, 12.8, 14.8, 13.7, 24.7] : [12.7, 11.4, 9.4, 11.4, 13.7, 23.7],
+            ColumnWidths = stop ? [16.710625, 12.810625, 12.810625, 14.810625, 13.710625, 24.710625] :
+                [12.7, 11.4, 9.4, 11.4, 13.7, 23.7],
+        };
+        return stop ? report with { Worksheet = TwoWayStopWorksheet(report), FieldWorksheet = true, KhcsExcelPrint = true } : report;
+    }
+
+    private static SheetTable TwoWayStopWorksheet(AnalysisSheet report)
+    {
+        List<IReadOnlyList<SheetCell>> rows =
+            [[Styled(report.Title, FieldSheetStyle.Title)], [Styled("2026 도로용량편람 제10장", FieldSheetStyle.Subtitle)]];
+        var section = 0;
+        foreach (var block in report.Blocks)
+        {
+            switch (block)
+            {
+                case SheetHeading heading:
+                    section++;
+                    rows.Add([]);
+                    rows.Add([Styled(heading.Text, FieldSheetStyle.Band, 6) with { Header = true }]);
+                    break;
+                case SheetFields fields:
+                    foreach (var pair in fields.Items.Chunk(2))
+                        rows.Add(pair.Length == 1
+                            ? [Styled(pair[0].Label, FieldSheetStyle.Label), Styled(pair[0].Value, FieldSheetStyle.Value, 5)]
+                            : [Styled(pair[0].Label, FieldSheetStyle.Label), Styled(pair[0].Value, FieldSheetStyle.Value),
+                                Styled(pair[1].Label, FieldSheetStyle.Label, 2), Styled(pair[1].Value, FieldSheetStyle.Value, 2)]);
+                    break;
+                case SheetTable table:
+                    for (var row = 0; row < table.Rows.Count; row++)
+                    {
+                        var current = table.Rows[row];
+                        var header = row < table.HeaderRows;
+                        var selected = section == 6 && current[0].Text.EndsWith("◀", StringComparison.Ordinal);
+                        rows.Add(current.Select((cell, column) =>
+                        {
+                            var ordinaryInteger = !header && cell.Format == "0.0" && (section, column) is (2, <= 4) or (3, 2)
+                                && cell.Value is double value && Math.Abs(value - Math.Truncate(value)) < 1e-9;
+                            var display = ordinaryInteger ? cell with { Format = "0" } : cell;
+                            return display with { Header = header, FieldStyle = CellStyle(display, section, column, header, selected) };
+                        }).ToArray());
+                    }
+                    break;
+                case SheetNote note:
+                    if (section == 7 && rows[^1] is [var previous] && previous.FieldStyle == FieldSheetStyle.Note)
+                        rows[^1] = [Styled(previous.Text + "  " + note.Text, FieldSheetStyle.Note)];
+                    else
+                        rows.Add([Styled(note.Text, FieldSheetStyle.Note)]);
+                    break;
+                case SheetResult result:
+                    rows.Add([Styled(result.Text, FieldSheetStyle.Result, 6) with { Header = true }]);
+                    break;
+            }
+        }
+        return new SheetTable(rows, 0);
+    }
+
+    private static FieldSheetStyle CellStyle(SheetCell cell, int section, int column, bool header, bool selected)
+    {
+        if (header) return cell.ColumnSpan > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader;
+        if (column == 0) return FieldSheetStyle.TableCenteredLabel;
+        if (section == 5 && column == 2) return FieldSheetStyle.TableMergedText;
+        if (!cell.IsNumber) return selected ? FieldSheetStyle.TableSelectedStatus : FieldSheetStyle.TableStatus;
+        if (section == 4 && column == 4) return cell.Format.Contains('E')
+            ? FieldSheetStyle.TableMergedScientific : FieldSheetStyle.TableSelectedMergedHundredths;
+        var emphasis = selected || (section, column) is (2, 4) or (3, 5) or (5, 3);
+        if (cell.Format == "0" && cell.Value is double value && value >= 1000)
+            return emphasis ? FieldSheetStyle.TableSelectedGroupedInteger : FieldSheetStyle.TableCenteredGroupedInteger;
+        return (cell.Format, emphasis) switch
+        {
+            ("0", true) => FieldSheetStyle.TableSelectedInteger,
+            ("0", false) => FieldSheetStyle.TableCenteredInteger,
+            ("0.000", _) => FieldSheetStyle.TableCenteredThousandths,
+            (_, true) => FieldSheetStyle.TableSelectedDecimal,
+            _ => FieldSheetStyle.TableCenteredDecimal,
         };
     }
+
+    private static SheetCell Styled(string value, FieldSheetStyle style, int span = 1) =>
+        new(value, ColumnSpan: span) { FieldStyle = style };
 
     private static void AddTwoWayStop(List<SheetBlock> blocks, UnsignalizedResult result, string hours)
     {
