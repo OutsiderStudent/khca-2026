@@ -90,7 +90,10 @@ internal sealed record SheetHeading(string Text, int Level) : SheetBlock
 {
     internal bool StartsPdfPage { get; init; }
 }
-internal sealed record SheetNote(string Text, bool IncludeInExcel = true) : SheetBlock;
+internal sealed record SheetNote(string Text, bool IncludeInExcel = true) : SheetBlock
+{
+    internal bool StartsPdfPage { get; init; }
+}
 internal sealed record SheetResult(string Text) : SheetBlock
 {
     internal bool BlankInExcel { get; init; }

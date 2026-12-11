@@ -54,7 +54,7 @@ internal static class WeavingFieldSheet
         }
         else Single("첨두시간계수 PHF", phf);
 
-        Heading("4. 교통량 환산 및 변수 한계 점검");
+        Heading("4. 교통량 환산 및 변수 한계 점검", startsPdfPage: true);
         Line("① 첨두환산 승용차 교통류율 · 식 4-7", FieldSheetStyle.Subheading);
         Line($"교통류율 = 교통량 ÷ PHF ÷ fHV · fHV = {Value(result.HeavyVehicleFactor, "0.000")}");
         foreach (var stream in streams)
@@ -111,8 +111,8 @@ internal static class WeavingFieldSheet
             Line("③ 속도와 밀도 · 식 4-1, 4-2, 4-8", FieldSheetStyle.Subheading);
             Line($"엇갈림 속도 SW = {Value(trial.WeavingSpeed, "0.0")} km/h");
             Line($"비엇갈림 속도 SNW = {Value(trial.NonweavingSpeed, "0.0")} km/h");
-            Line($"공간평균속도 S = {Value(trial.Speed, "0.0")} km/h");
-            Line($"밀도 D = {Density(trial)}");
+            Line($"공간평균속도 S = {Value(trial.Speed, "0.0")} km/h", startsPdfPage: design.HasValue);
+            Line($"밀도 D = {Density(trial)}", startsPdfPage: !design.HasValue);
             if (design.HasValue)
             {
                 Line($"채택 길이 {Metres(result.RecommendedLength)} · 목표 서비스수준 {input.Target}", FieldSheetStyle.Note);
@@ -138,12 +138,12 @@ internal static class WeavingFieldSheet
             KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
         };
 
-        void Heading(string text)
+        void Heading(string text, bool startsPdfPage = false)
         {
             Flush();
             grid.Add([]);
             grid.Add([Cell(text, FieldSheetStyle.Band, 4) with { Header = true }]);
-            blocks.Add(new SheetHeading(text, 0));
+            blocks.Add(new SheetHeading(text, 0) { StartsPdfPage = startsPdfPage });
         }
         void Fields(string a, SheetCell b, string c, SheetCell d) =>
             AddFields(Cell(a, FieldSheetStyle.Label), StyleField(b, 1), Cell(c, FieldSheetStyle.Label), StyleField(d, 1));
@@ -156,11 +156,11 @@ internal static class WeavingFieldSheet
                 (pair[0].Text, pair[1].DisplayText(grouped: true))).ToArray()));
             fields.Clear();
         }
-        void Line(string text, FieldSheetStyle style = FieldSheetStyle.Equation)
+        void Line(string text, FieldSheetStyle style = FieldSheetStyle.Equation, bool startsPdfPage = false)
         {
             Flush();
             grid.Add([Cell(text, style)]);
-            blocks.Add(style == FieldSheetStyle.Subheading ? new SheetHeading(text, 2) : new SheetNote(text));
+            blocks.Add(style == FieldSheetStyle.Subheading ? new SheetHeading(text, 2) : new SheetNote(text) { StartsPdfPage = startsPdfPage });
         }
         string Ratio(WeavingTrial value) => Measure(result.PeakVolume / value.Capacity, 2, ResultMeasure.LowerInclusive);
         static string Density(WeavingTrial value) => value.Density.HasValue

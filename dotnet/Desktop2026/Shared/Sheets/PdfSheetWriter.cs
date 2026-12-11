@@ -276,6 +276,7 @@ internal static class SheetPages
                     tableTitle = heading.Text;
                     break;
                 case SheetNote note:
+                    if (note.StartsPdfPage && y > top) NewPage();
                     var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)width).Height + 4;
                     if (!Fits(noteHeight)) NewPage();
                     Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin, width));

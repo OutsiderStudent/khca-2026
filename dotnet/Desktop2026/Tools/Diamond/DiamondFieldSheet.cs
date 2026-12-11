@@ -33,7 +33,7 @@ internal static class DiamondFieldSheet
             new SheetCell(DiamondAnalysis.HeavyVehicleEquivalent, Format: "0.0") { FieldStyle = FieldSheetStyle.FieldDecimal });
         Field("진행연장시간 GL", $"{Value(input.GreenExtension, "0.0")} 초", "출발손실시간 LB", $"{Value(input.StartupLoss, "0.0")} 초");
 
-        Heading("3. 교통량 보정 및 차로군 분류");
+        Heading("3. 교통량 보정 및 차로군 분류", startsPdfPage: true);
         var approaches = input.Approaches.Where(a => a.Enabled).OrderBy(a => a.Leg);
         foreach (var junction in approaches.GroupBy(a => Side(a.Leg)))
         {
@@ -125,11 +125,11 @@ internal static class DiamondFieldSheet
             KhcsExcelPrint = true, FacilityLandscape = true, CompactPdfTables = true, FitNotes = true, GroupNumbers = true,
         };
 
-        void Heading(string label)
+        void Heading(string label, bool startsPdfPage = false)
         {
             rows.Add([]);
             rows.Add([WithStyle(label, FieldSheetStyle.Band, 4) with { Header = true }]);
-            blocks.Add(new SheetHeading(label, 1));
+            blocks.Add(new SheetHeading(label, 1) { StartsPdfPage = startsPdfPage });
         }
 
         void Field(string label, string first, string otherLabel, SheetCell second)
