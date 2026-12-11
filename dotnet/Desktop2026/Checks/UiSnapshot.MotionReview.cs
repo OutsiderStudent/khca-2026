@@ -93,6 +93,54 @@ internal static partial class UiSnapshot
             }
             log.AppendLine("통과 · 저장 안 함 선택 유지, 닫기 통지 1회, 모션 줄이기 적용");
 
+            const int stepIndex = 37;
+            var calculationSteps = Enumerable.Range(1, 45).Select(index =>
+                new CalculationDialog.Step($"{index}단계 산정 항목", "합성 검토", $"{index} × 2", $"{index * 2} 대/시")).ToArray();
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var stage in new[] { "start", "middle", "end" })
+                {
+                    using var calculation = new CalculationDialog(new("긴 계산 과정", "선택 단계 표시 및 키보드 검사",
+                        calculationSteps, stepIndex, Facility: true));
+                    Exception? calculationError = null;
+                    calculation.Shown += async (_, _) =>
+                    {
+                        try
+                        {
+                            var timer = Stopwatch.StartNew();
+                            await Task.Yield();
+                            var steps = DesktopTheme.Descendants(calculation).OfType<PresentationGrid>().Single();
+                            bool StepSelected() => steps.CurrentRow?.Index == stepIndex && steps.Rows[stepIndex].Displayed;
+                            if (!reduced && stage == "middle")
+                            {
+                                while (steps.FirstDisplayedScrollingRowIndex == 0 && timer.ElapsedMilliseconds < 1000)
+                                    await Task.Delay(15);
+                                if (steps.FirstDisplayedScrollingRowIndex == 0 || StepSelected() || calculation.SnapshotEntranceScale is not null)
+                                    throw new InvalidOperationException("계산 과정에서 실제 표가 움직이는 중간 프레임을 찾지 못했습니다.");
+                            }
+                            if (stage == "end")
+                                while (!StepSelected() && timer.ElapsedMilliseconds < 1000) await Task.Delay(15);
+                            if (!workspace.Bounds.Contains(calculation.Bounds))
+                                throw new InvalidOperationException($"계산 과정 창 {calculation.Bounds}이 작업 창 {workspace.Bounds}을 벗어났습니다.");
+                            if ((reduced || stage == "end") && !StepSelected())
+                                throw new InvalidOperationException($"계산 과정에서 단계 {stepIndex + 1} 표시 실패 · 선택 행 {steps.CurrentRow?.Index + 1}, " +
+                                    $"첫 표시 행 {steps.FirstDisplayedScrollingRowIndex + 1}, 경과 {timer.ElapsedMilliseconds}ms.");
+                            if (!reduced && stage == "start" && steps.FirstDisplayedScrollingRowIndex != 0)
+                                throw new InvalidOperationException("계산 과정의 일반 모션은 표 위쪽에서 시작해야 합니다.");
+                            log.AppendLine($"계산 과정 · {mode}/{stage} · 첫 표시 행 {steps.FirstDisplayedScrollingRowIndex + 1}, 선택 행 {steps.CurrentRow?.Index + 1}");
+                            SaveFrame($"calculation-step-{mode}-{stage}", timer, includePopups: true, repaint: calculation);
+                        }
+                        catch (Exception error) { calculationError = error; }
+                        finally { calculation.Close(); }
+                    };
+                    calculation.ShowDialog(workspace);
+                    if (calculationError is not null)
+                        throw new InvalidOperationException($"계산 과정 모션 검사 실패 · {mode}/{stage}", calculationError);
+                }
+            }
+
             using (var nativeTip = new ToolTip { ShowAlways = true, UseAnimation = false, UseFading = false })
             {
                 // Bind to the same top-level workspace surface used by the native open-file check.

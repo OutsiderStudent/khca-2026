@@ -34,6 +34,7 @@ internal partial class ThemedDialog
         if (progress >= 1 || Bounds != preview.Bounds)
         {
             EndEntrancePreview(restoreVisible: true);
+            OnEntrancePreviewCompleted();
             return;
         }
         preview.Draw(progress);
@@ -48,6 +49,8 @@ internal partial class ThemedDialog
     }
 
     internal double? SnapshotEntranceScale => entrancePreview?.ScaleFactor;
+
+    protected virtual void OnEntrancePreviewCompleted() { }
 
     private sealed class EntrancePreview : Form
     {
