@@ -56,8 +56,8 @@ internal sealed class RoundaboutPlan : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.Selectable, true);
         TabStop = true;
         BackColor = Color.FromArgb(233, 239, 235);
-        geometryFade = new(this);
-        approachMotion = new(Invalidate, animateTabs: true, owner: this);
+        geometryFade = new(this, sampleInCapture: true);
+        approachMotion = new(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
         Disposed += (_, _) => badgeMotion?.Dispose();
     }
 

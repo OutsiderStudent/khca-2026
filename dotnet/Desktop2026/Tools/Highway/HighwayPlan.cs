@@ -16,7 +16,7 @@ internal sealed class HighwayPlan : Control
     {
         this.readInput = readInput;
         this.readDesignedLanes = readDesignedLanes;
-        laneMotion = new MotionClock(Invalidate, animateTabs: true, owner: this);
+        laneMotion = new MotionClock(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
         AccessibleName = "고속도로 차로 운영도";
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
             ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);

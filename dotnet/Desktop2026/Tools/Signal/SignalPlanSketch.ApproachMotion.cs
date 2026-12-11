@@ -26,7 +26,7 @@ internal sealed partial class SignalPlanSketch
         if (!CanAnimateApproaches || (!added && departure is null)) return;
         if (added) arrivingClock = clock;
         else if (departure is not null) approachFrame = departure with { Image = (Bitmap)departure.Image.Clone() };
-        approachMotion ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+        approachMotion ??= new MotionClock(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
         approachMotion.Start(MotionClock.Normal);
         Invalidate();
     }

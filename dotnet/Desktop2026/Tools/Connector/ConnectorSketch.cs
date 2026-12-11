@@ -14,7 +14,7 @@ internal sealed class ConnectorSketch : Control
     {
         this.readInput = readInput;
         shape = new(this);
-        laneMotion = new(Invalidate, animateTabs: true, owner: this);
+        laneMotion = new(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
         AccessibleName = "연결로 접속부 개념도";
         TabStop = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);

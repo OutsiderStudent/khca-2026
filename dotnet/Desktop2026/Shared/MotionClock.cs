@@ -17,11 +17,13 @@ internal sealed class MotionClock : IDisposable
 
     private readonly bool animateTabs;
     private readonly Control? owner;
+    private readonly bool sampleInCapture;
 
-    internal MotionClock(Action repaint, bool animateTabs = false, Control? owner = null)
+    internal MotionClock(Action repaint, bool animateTabs = false, Control? owner = null, bool sampleInCapture = false)
     {
         this.animateTabs = animateTabs;
         this.owner = owner;
+        this.sampleInCapture = sampleInCapture;
         timer.Tick += (_, _) =>
         {
             if (ElapsedMilliseconds >= Duration || !Allowed || !OwnerActive) timer.Stop();
@@ -32,7 +34,8 @@ internal sealed class MotionClock : IDisposable
     // CI snapshot sessions can have Windows effects disabled even when testing the default rendering.
     internal static bool? WindowsAnimationsForCheck { get; set; }
     internal static int? ElapsedMillisecondsForCheck { get; set; }
-    private double ElapsedMilliseconds => ElapsedMillisecondsForCheck ?? time.Elapsed.TotalMilliseconds;
+    private double ElapsedMilliseconds => sampleInCapture && ElapsedMillisecondsForCheck is { } sample
+        ? sample : time.Elapsed.TotalMilliseconds;
     internal static bool Allowed => DesktopTheme.CustomColors && !AppSettings.ReduceMotion &&
         (WindowsAnimationsForCheck ?? (SystemParametersInfo(0x1042, 0, out var animation, 0) && animation));
     private bool OwnerActive => IsOwnerActive(owner);
