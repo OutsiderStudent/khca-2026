@@ -131,7 +131,9 @@ internal static partial class UiSnapshot
         workspace.Size = new Size(1280, 800);
         await Task.Delay(280);
         Require(!workspace.SnapshotCompactNavigation && toolRows[^1].Bounds.Bottom <= toolList.ClientSize.Height,
-            "The wide workspace restores the complete named tool list");
+            $"The wide workspace restores the complete named tool list (compact={workspace.SnapshotCompactNavigation}, " +
+            $"height={workspace.Height}, fit={workspace.SnapshotNavigationHeight}, " +
+            $"last={toolRows[^1].Bounds.Bottom}, available={toolList.ClientSize.Height})");
         Save(workspace, folder, "workspace-tool-list-1280x800", log);
         log.AppendLine("통과 · 아이콘 14개, 창 전환 기준과 여유값, 99+ 배지 위치");
 
