@@ -429,6 +429,15 @@ internal static class DesktopTheme
         // Every cell, names in the first column included, is centred unless a column asks otherwise.
         if (column.DefaultCellStyle.Alignment == DataGridViewContentAlignment.NotSet)
             column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        if (grid.ScrollBars is ScrollBars.Both or ScrollBars.Horizontal && column.HeaderText.Length > 0)
+        {
+            var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
+            var widest = SplitHeader(column.HeaderText).Split('\n')
+                .SelectMany(line => line.StartsWith('(') && line.EndsWith(')') ? [line] : line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .Select(word => TextRenderer.MeasureText(word, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width)
+                .DefaultIfEmpty(0).Max();
+            column.MinimumWidth = Math.Max(column.MinimumWidth, widest + Px(grid, 10));
+        }
         if (column is DataGridViewComboBoxColumn combo)
         {
             combo.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
@@ -447,7 +456,7 @@ internal static class DesktopTheme
         // Tall enough for the longest wrapped header, so narrow columns are not cut off at the bottom.
         var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
         var text = grid.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).Select(column =>
-            TextRenderer.MeasureText(SplitHeader(grid, column.HeaderText, column.Width), font,
+            TextRenderer.MeasureText(SplitHeader(column.HeaderText), font,
                 new Size(Math.Max(1, column.Width - Px(grid, 8)), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height)
             .DefaultIfEmpty(font.Height).Max();
         var height = Math.Max(font.Height, text) + Px(grid, 14);
@@ -463,7 +472,7 @@ internal static class DesktopTheme
     }
 
     // "횡단보행자 (인/시)" breaks before the unit when it does not fit, instead of inside the brackets.
-    private static string SplitHeader(DataGridView grid, string text, int width)
+    private static string SplitHeader(string text)
     {
         // The unit always goes on its own line: "교통량⏎(대/시)" (user request 2026-11-30, every analysis tool).
         if (text.Contains('\n') || !text.EndsWith(')')) return text;
@@ -496,7 +505,7 @@ internal static class DesktopTheme
                 e.Graphics.FillRectangle(bar, bounds.Left, bounds.Top, Px(grid, 3), bounds.Height);
             }
             var text = header
-                ? e.ColumnIndex >= 0 ? SplitHeader(grid, grid.Columns[e.ColumnIndex].HeaderText, bounds.Width) : ""
+                ? e.ColumnIndex >= 0 ? SplitHeader(grid.Columns[e.ColumnIndex].HeaderText) : ""
                 : e.FormattedValue?.ToString() ?? grid.Rows[e.RowIndex].HeaderCell.Value?.ToString() ?? "";
             var box = Rectangle.Inflate(bounds, -Px(grid, 4), 0);
             TextRenderer.DrawText(e.Graphics, text, grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font, box,

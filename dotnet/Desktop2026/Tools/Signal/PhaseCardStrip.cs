@@ -46,7 +46,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private const int PedestrianRowHeight = 30;
     private const int PedestrianTopInset = 3;
     private const int PedestrianBottomInset = 8;
-    private const int MinimumPedestrianDirectionWidth = 52;
+    private const int MinimumPedestrianDirectionWidth = 44;
     private int pedestrianTextWidth;
     private int pedestrianDirectionWidth;
     private readonly ToolTip pedestrianHelp = new();
@@ -238,7 +238,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             .Select(green => TextRenderer.MeasureText(green.Text, Font).Width)
             .DefaultIfEmpty(0).Max();
         pedestrianDirectionWidth = Math.Max(LogicalToDeviceUnits(MinimumPedestrianDirectionWidth),
-            greens.SelectMany(group => group).Select(green => TextRenderer.MeasureText(green.Direction, Font).Width)
+            greens.SelectMany(group => group).Select(green => TextRenderer.MeasureText(DirectionCombo.DirectionCode(green.Direction),
+                Font, Size.Empty, TextFormatFlags.NoPadding).Width)
                 .DefaultIfEmpty(0).Max() + LogicalToDeviceUnits(28));
         SuspendLayout();
         var cards = Controls.OfType<Card>().ToList();
@@ -408,7 +409,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             return base.ProcessDialogKey(keyData);
         }
 
-        private readonly ComboBox pedestrianDirection = new()
+        private readonly DirectionCombo pedestrianDirection = new()
         {
             DropDownStyle = ComboBoxStyle.DropDownList, Visible = false, TabIndex = 10,
         };
@@ -689,6 +690,17 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             if (diagramBounds.Height > 12) data.Diagram?.Invoke(graphics, diagramBounds);
             if (Focused && ShowFocusCues)
                 ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(ClientRectangle, -4, -4));
+        }
+    }
+
+    private sealed class DirectionCombo : ComboBox, ICompactComboLabel
+    {
+        public string CompactText => DirectionCode(Text);
+
+        internal static string DirectionCode(string label)
+        {
+            var crossing = label.IndexOf(" 횡단보도", StringComparison.Ordinal);
+            return crossing < 0 ? label : label[..crossing];
         }
     }
 

@@ -1093,7 +1093,8 @@ internal static class SignalPhaseCheck
                         card.ClientSize.Height - Math.Max(direction.Bottom, pedestrian.Bottom) >= DesktopTheme.Px(card, 8) &&
                         Enumerable.Range(dividerY - 1, 3).Any(y =>
                             cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
-                        Equals(direction.SelectedItem, "SB 횡단보도(북측)") && pedestrian.Text == "0 · 31 자동" &&
+                        Equals(direction.SelectedItem, "SB 횡단보도(북측)") &&
+                        direction is ICompactComboLabel { CompactText: "SB" } && pedestrian.Text == "0 · 31 자동" &&
                         card.Width <= DesktopTheme.Px(card, 152) &&
                         TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width <=
                             pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2,

@@ -2,6 +2,11 @@ using System.Runtime.InteropServices;
 
 namespace Khcm.Desktop;
 
+internal interface ICompactComboLabel
+{
+    string CompactText { get; }
+}
+
 // Restyles Windows common controls that WinForms cannot owner-draw completely, without replacing them
 // in each analysis window: tab strips, group boxes, numeric spin boxes, date pickers and combo boxes. Each painter
 // subclasses the control's existing window (NativeWindow) and paints over the native chrome after
@@ -329,8 +334,10 @@ internal static class NativeChrome
                 // A clipped native combo's outer height and button rectangle can differ from the painted field.
                 var fieldBounds = ReferenceField.FramedComboBounds(combo) ?? new Rectangle(0, 0, combo.Width, combo.Height);
                 var text = Rectangle.FromLTRB(inset, fieldBounds.Top, Math.Max(inset + 1, textRight - 2), fieldBounds.Bottom);
-                TextRenderer.DrawText(graphics, combo.Text, combo.Font, text, ink,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                var compact = combo as ICompactComboLabel;
+                TextRenderer.DrawText(graphics, compact?.CompactText ?? combo.Text, combo.Font, text, ink,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+                    TextFormatFlags.NoPrefix | (compact is null ? 0 : TextFormatFlags.NoPadding));
                 if (button.Width <= 0) button = Rectangle.FromLTRB(textRight, 0, combo.Width, combo.Height);
                 if (framed)
                 {
