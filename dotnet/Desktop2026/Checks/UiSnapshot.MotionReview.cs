@@ -72,6 +72,30 @@ internal static partial class UiSnapshot
             }
             log.AppendLine("통과 · 배지의 등장·숫자 변경·사라짐과 모션 줄이기 즉시 반영");
 
+            var documentTabs = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
+            var projectName = Member<TextBox>(active, "name");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                examples.DropDownItems[0].PerformClick();
+                var document = (IAnalysisDocument)active;
+                if (document.IsDirty) throw new InvalidOperationException("편람 예제의 시작 탭에 저장 표시가 없어야 합니다.");
+                MotionClock.ElapsedMillisecondsForCheck = 0;
+                var timer = Stopwatch.StartNew();
+                projectName.Text = "보행자시설 · 합성 변경안";
+                foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 35), ("end", 120) })
+                {
+                    MotionClock.ElapsedMillisecondsForCheck = sample;
+                    var opacity = documentTabs.SnapshotDirtyMarkOpacity(active);
+                    var valid = reduced || stage == "end" ? opacity == 1 : stage == "start" ? opacity == 0 : opacity is > 0 and < 1;
+                    if (!document.IsDirty || !valid) throw new InvalidOperationException($"변경 탭 표시 {stage} 배율 {opacity:0.00}");
+                    SaveFrame($"tab-dirty-{(reduced ? "reduced" : "default")}-{stage}", timer, repaint: workspace);
+                }
+                MotionClock.ElapsedMillisecondsForCheck = null;
+            }
+            examples.DropDownItems[0].PerformClick();
+            log.AppendLine("통과 · 변경 탭 별표 페이드와 모션 줄이기 즉시 표시");
+
             using (var nativeTip = new ToolTip { ShowAlways = true, UseAnimation = false, UseFading = false })
             {
                 // Bind to the same top-level workspace surface used by the native open-file check.

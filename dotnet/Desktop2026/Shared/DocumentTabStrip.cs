@@ -10,6 +10,8 @@ internal sealed class DocumentTabStrip : Control
     private readonly SlidingTabPill pill;
     private readonly MotionClock stripMotion;
     private readonly MotionClock scrollMotion;
+    private readonly MotionClock dirtyMarkMotion;
+    private HashSet<object> fadingDirtyMarks = [];
     private Dictionary<object, Rectangle> previousBounds = [];
     private (string Label, Rectangle Bounds)[] closedTabs = [];
     private Tab[] tabs = [];
@@ -32,7 +34,8 @@ internal sealed class DocumentTabStrip : Control
         pill = new SlidingTabPill(this);
         stripMotion = new MotionClock(Invalidate, animateTabs: true, owner: this);
         scrollMotion = new MotionClock(ApplyScroll, animateTabs: true, owner: this);
-        Disposed += (_, _) => { stripMotion.Dispose(); scrollMotion.Dispose(); };
+        dirtyMarkMotion = new MotionClock(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
+        Disposed += (_, _) => { stripMotion.Dispose(); scrollMotion.Dispose(); dirtyMarkMotion.Dispose(); };
         Dock = DockStyle.Bottom;
         AccessibleName = "열린 분석 탭";
         AccessibleDescription = "이전 분석은 Ctrl+Page Up, 다음 분석은 Ctrl+Page Down";
@@ -75,6 +78,14 @@ internal sealed class DocumentTabStrip : Control
             previousBounds = [];
             closedTabs = [];
         }
+        var addedDirtyMarks = items.Where(item => item.Dirty && tabs.Any(tab => Equals(tab.Key, item.Key) && !tab.Dirty))
+            .Select(item => item.Key).ToHashSet();
+        if (addedDirtyMarks.Count > 0)
+        {
+            fadingDirtyMarks = addedDirtyMarks;
+            dirtyMarkMotion.Start(MotionClock.Short);
+        }
+        else fadingDirtyMarks.IntersectWith(retained);
         tabs = items.ToArray();
         AccessibleDescription = string.Join(", ", tabs.Select(tab => tab.Title + (tab.Active ? " (선택됨)" : "")));
         tips.Hide(this);
@@ -258,6 +269,9 @@ internal sealed class DocumentTabStrip : Control
 
     internal string[] SnapshotLabels() => tabs.Select((tab, index) => ShortLabel(tab, LabelBounds(index).Width)).ToArray();
 
+    internal double SnapshotDirtyMarkOpacity(object key) => fadingDirtyMarks.Contains(key)
+        ? dirtyMarkMotion.At(MotionClock.Short, 0, MotionClock.Out) : 1;
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -271,6 +285,8 @@ internal sealed class DocumentTabStrip : Control
         pill.MoveTo(ActiveBounds(), animate: false);
         var moving = pill.Bounds;
         var progress = StripProgress;
+        if (fadingDirtyMarks.Count > 0 && dirtyMarkMotion.At(MotionClock.Short, 0, MotionClock.Out) >= 1)
+            fadingDirtyMarks.Clear();
         if (progress >= 1 && (previousBounds.Count != 0 || closedTabs.Length != 0))
         {
             previousBounds.Clear();
@@ -331,8 +347,18 @@ internal sealed class DocumentTabStrip : Control
                 Glyphs.Draw(g, glyph, new RectangleF(rect.Left + DesktopTheme.Px(this, 9),
                     rect.Top + (rect.Height - size) / 2f, size, size), ink);
             }
-            TextRenderer.DrawText(g, ShortLabel(tab, text.Width), Font, text, ink,
-                TabTextFlags | TextFormatFlags.EndEllipsis);
+            var label = ShortLabel(tab, text.Width);
+            var markOpacity = tab.Dirty ? SnapshotDirtyMarkOpacity(tab.Key) : 1;
+            if (markOpacity < 1 && label.EndsWith(" *", StringComparison.Ordinal))
+            {
+                var markWidth = TextRenderer.MeasureText(g, "*", Font, Size.Empty, TabTextFlags).Width;
+                var labelWidth = TextRenderer.MeasureText(g, label, Font, Size.Empty, TabTextFlags).Width;
+                var mark = new Rectangle(text.Left + labelWidth - markWidth, text.Top, markWidth, text.Height);
+                var markBackground = overPill ? accent : i == hover ? DesktopTheme.Hover : background;
+                TextRenderer.DrawText(g, label[..^2], Font, text, ink, TabTextFlags | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, "*", Font, mark, DesktopTheme.Blend(markBackground, ink, markOpacity), TabTextFlags);
+            }
+            else TextRenderer.DrawText(g, label, Font, text, ink, TabTextFlags | TextFormatFlags.EndEllipsis);
             if (i == hoverClose)
                 DesktopTheme.Round(g, close, DesktopTheme.Px(this, 4), DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight,
                     DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight);
