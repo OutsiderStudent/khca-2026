@@ -434,6 +434,18 @@ internal static partial class UiSnapshot
             Math.Abs(canvas.TextBounds["들여쓴 각주"].Right - canvas.TextBounds["각주"].Right) > .01f)
             throw new FacilityReviewFailure("PDF의 정렬·채우기·테두리·글자색·들여쓰기가 Excel 셀 스타일과 다릅니다.");
         log.AppendLine("PASS PDF 표와 설명에 Excel 셀의 스타일 적용");
+
+        const float inset = 7.5f;
+        var insetSheet = sheet with { FieldPdfTableInset = inset };
+        using var insetFonts = new SheetFonts(insetSheet);
+        var insetCanvas = new FieldPdfStyleCheck();
+        foreach (var item in SheetPages.Layout(insetSheet, insetFonts).SelectMany(page => page.Items))
+            item.Draw(insetCanvas, insetFonts);
+        if (Math.Abs(insetCanvas.TextBounds["서비스 교통량"].Left - canvas.TextBounds["서비스 교통량"].Left - inset) > .01f ||
+            Math.Abs(canvas.TextBounds["1,234"].Right - insetCanvas.TextBounds["1,234"].Right - inset) > .01f ||
+            insetCanvas.TextBounds["각주"] != canvas.TextBounds["각주"])
+            throw new FacilityReviewFailure("PDF 표 들여쓰기는 표 너비에만 적용되어야 합니다.");
+        log.AppendLine("PASS PDF 표 좌우 들여쓰기와 본문 폭");
     }
 
     private sealed class FieldPdfStyleCheck : SheetCanvas
