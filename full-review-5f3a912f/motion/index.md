@@ -95,3 +95,5 @@ Windows Server 2025 · 96 DPI · 통합 커밋 5f3a912f. 입력은 KHCA 내장 �
 | 엇갈림구간 차로 수를 늘려 도면 경계 변경 | [시작](weaving-lanes-expand-default-start.png) · [중간](weaving-lanes-expand-default-middle.png) · [끝](weaving-lanes-expand-default-end.png) | [시작](weaving-lanes-expand-reduced-start.png) · [중간](weaving-lanes-expand-reduced-middle.png) · [끝](weaving-lanes-expand-reduced-end.png) | — |
 
 [달력 전환과 모션 줄이기 비교](calendar-comparison.png)
+
+[미확인 탭 배지 바운스](badge-bounce.gif)
