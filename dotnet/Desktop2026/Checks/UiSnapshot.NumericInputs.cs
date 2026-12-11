@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
-    private static async Task AuditNumericInputs(WorkspaceWindow workspace, string folder, string? toolName)
+    private static async Task AuditNumericInputs(WorkspaceWindow workspace, string folder, string? toolName, string? examplePrefix)
     {
         var target = workspace.SnapshotTargets().Single(item => item.Name == toolName);
         workspace.Size = new Size(1280, 800);
@@ -17,6 +17,11 @@ internal static partial class UiSnapshot
         var examples = workspace.SnapshotToolbar()?.Items.OfType<ToolStripDropDownItem>()
             .Single(item => item.Text?.Contains("편람 예제", StringComparison.Ordinal) == true && item.HasDropDownItems)
             ?? throw new InvalidOperationException("편람 예제 메뉴가 없습니다.");
+        var selectedExamples = examples.DropDownItems.OfType<ToolStripMenuItem>()
+            .Where(item => item.Enabled && (string.IsNullOrEmpty(examplePrefix) ||
+                item.Text?.StartsWith(examplePrefix, StringComparison.Ordinal) == true)).ToArray();
+        if (selectedExamples.Length == 0)
+            throw new InvalidOperationException("숫자 입력 검사 범위에 해당하는 편람 예제가 없습니다.");
         var previous = AppMessage.Automatic;
         var messages = new List<string>();
         var loadingExample = false;
@@ -37,7 +42,7 @@ internal static partial class UiSnapshot
         var invalidErrorFocus = 0;
         try
         {
-            foreach (var example in examples.DropDownItems.OfType<ToolStripMenuItem>().Where(item => item.Enabled))
+            foreach (var example in selectedExamples)
             {
                 var previousAnalysis = workspace.ActiveAnalysis;
                 var baseline = previousAnalysis is null ? 0 : AnalysisPresentation.Get(previousAnalysis)?.ResultVersion ?? 0;
