@@ -5,7 +5,7 @@ namespace Khcm.Edition2026;
 
 public static partial class SignalFiles
 {
-    private const string Facility = "signal-intersection";
+    internal const string Facility = "signal-intersection";
     private const string OfficialHeader = "[2026KHCS-SignalIntersection-v1]";
     private sealed record Project(int StandardEdition, int Version, string Facility, SignalInput Input);
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -16,14 +16,7 @@ public static partial class SignalFiles
 
     public static bool IsSignal(string path)
     {
-        if (HighwayFiles.IsProjectPath(path))
-        {
-            using var stream = File.OpenRead(path);
-            using var json = JsonDocument.Parse(stream);
-            return json.RootElement.ValueKind == JsonValueKind.Object &&
-                json.RootElement.TryGetProperty("facility", out var facility) &&
-                facility.ValueKind == JsonValueKind.String && facility.GetString() == Facility;
-        }
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
         using var reader = File.OpenText(path);
         return reader.ReadLine()?.Trim() == OfficialHeader;

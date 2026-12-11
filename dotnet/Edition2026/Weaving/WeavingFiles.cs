@@ -7,7 +7,7 @@ namespace Khcm.Edition2026;
 
 public static class WeavingFiles
 {
-    private const string Facility = "freeway-weaving";
+    internal const string Facility = "freeway-weaving";
     private const string OfficialHeader = "2026KHCS-WEAVING|v1";
     private sealed record Project(int StandardEdition, int Version, string Facility, WeavingInput Input);
 
@@ -20,14 +20,7 @@ public static class WeavingFiles
 
     public static bool IsWeaving(string path)
     {
-        if (HighwayFiles.IsProjectPath(path))
-        {
-            using var stream = File.OpenRead(path);
-            using var document = JsonDocument.Parse(stream);
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                document.RootElement.TryGetProperty("facility", out var facility) &&
-                facility.ValueKind == JsonValueKind.String && facility.GetString() == Facility;
-        }
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         using var reader = OpenOfficial(path);
         return string.Equals(reader.ReadLine()?.Trim(), OfficialHeader, StringComparison.OrdinalIgnoreCase);
     }

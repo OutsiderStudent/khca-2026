@@ -4,7 +4,7 @@ namespace Khcm.Edition2026;
 
 public static class TransitFiles
 {
-    private const string Facility = "transit";
+    internal const string Facility = "transit";
     private const string Header = "2026KHCS";
     private const string Label = "대중교통시설";
     public static bool IsTransit(string path)

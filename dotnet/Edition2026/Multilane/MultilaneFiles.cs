@@ -7,7 +7,7 @@ namespace Khcm.Edition2026;
 
 public static class MultilaneFiles
 {
-    private const string Facility = "multilane-road";
+    internal const string Facility = "multilane-road";
     private const string OfficialHeader = "2026KHCS";
     private const string OfficialFacility = "다차로도로";
     private sealed record Project(int StandardEdition, int Version, string Facility, MultilaneInput Input);
@@ -21,14 +21,7 @@ public static class MultilaneFiles
 
     public static bool IsMultilane(string path)
     {
-        if (HighwayFiles.IsProjectPath(path))
-        {
-            using var stream = File.OpenRead(path);
-            using var document = JsonDocument.Parse(stream);
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                document.RootElement.TryGetProperty("facility", out var facility) &&
-                facility.ValueKind == JsonValueKind.String && facility.GetString() == Facility;
-        }
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
         using var reader = OpenOfficial(path);
         return CheckHeader(reader);

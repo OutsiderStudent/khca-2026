@@ -6,7 +6,7 @@ namespace Khcm.Edition2026;
 
 public static class CorridorFiles
 {
-    private const string Facility = "freeway-corridor";
+    internal const string Facility = "freeway-corridor";
     private sealed record Project(int StandardEdition, int Version, string Facility, CorridorInput Input);
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -18,14 +18,7 @@ public static class CorridorFiles
 
     public static bool IsCorridor(string path)
     {
-        if (HighwayFiles.IsProjectPath(path))
-        {
-            using var stream = File.OpenRead(path);
-            using var document = JsonDocument.Parse(stream);
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                document.RootElement.TryGetProperty("facility", out var facility) &&
-                facility.ValueKind == JsonValueKind.String && facility.GetString() == Facility;
-        }
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         return false;
     }
 

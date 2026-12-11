@@ -6,7 +6,7 @@ namespace Khcm.Edition2026;
 
 public static class TwoLaneFiles
 {
-    private const string Facility = "two-lane-road";
+    internal const string Facility = "two-lane-road";
     private const string OfficialHeader = "2026KHCS-TWOLANE|v1";
     private sealed record Project(int StandardEdition, int Version, string Facility, TwoLaneInput Input);
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -17,14 +17,7 @@ public static class TwoLaneFiles
 
     public static bool IsTwoLane(string path)
     {
-        if (HighwayFiles.IsProjectPath(path))
-        {
-            using var stream = File.OpenRead(path);
-            using var json = JsonDocument.Parse(stream);
-            return json.RootElement.ValueKind == JsonValueKind.Object &&
-                json.RootElement.TryGetProperty("facility", out var facility) &&
-                facility.ValueKind == JsonValueKind.String && facility.GetString() == Facility;
-        }
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
         using var reader = File.OpenText(path);
         return reader.ReadLine()?.Trim() == OfficialHeader;

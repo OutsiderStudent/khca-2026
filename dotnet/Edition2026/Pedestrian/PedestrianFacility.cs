@@ -227,7 +227,7 @@ public static class PedestrianAnalysis
 public static class PedestrianFiles
 {
     private const string OfficialHeader = "KHCS_PEDESTRIAN_V2";
-    private const string Facility = "pedestrian";
+    internal const string Facility = "pedestrian";
     public static bool IsPedestrian(string path)
     {
         if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);

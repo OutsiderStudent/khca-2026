@@ -4,7 +4,7 @@ namespace Khcm.Edition2026;
 
 public static class ArterialFiles
 {
-    private const string Facility = "urban-arterial";
+    internal const string Facility = "urban-arterial";
     private const string OfficialType = "도시및교외간선도로";
 
     public const string ForwardDirection = "시점 → 종점";
