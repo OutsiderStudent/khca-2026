@@ -329,15 +329,15 @@ internal static partial class UiSnapshot
                     previousTotalDisplay != original || changedVolumes != 1 || changes.Keys.Count(cell => cell.Column == 1) != changedVolumes)
                     throw new InvalidOperationException("신호 결과를 다시 그린 뒤 변경된 교통량 강조가 올바르지 않습니다.");
                 var mode = reduced ? "reduced" : "default";
-                SaveFrame($"signal-result-changes-{mode}-start", timer, repaint: summary);
+                SaveFrame($"signal-result-changes-{mode}-start", timer, repaint: optimizedTabs);
                 await Task.Delay(450);
-                SaveFrame($"signal-result-changes-{mode}-middle", timer, repaint: summary);
+                SaveFrame($"signal-result-changes-{mode}-middle", timer, repaint: optimizedTabs);
                 var wait = Stopwatch.StartNew();
                 while ((labels.Count > 0 || changes.Count > 0) && wait.ElapsedMilliseconds < 1_500)
                     await Task.Delay(25);
                 if (labels.Count != 0 || changes.Count != 0)
                     throw new InvalidOperationException("신호 결과의 변경 강조가 시간이 지나도 남았습니다.");
-                SaveFrame($"signal-result-changes-{mode}-end", timer, repaint: summary);
+                SaveFrame($"signal-result-changes-{mode}-end", timer, repaint: optimizedTabs);
 
                 PresentationGrid ResultTable(string title) => layout.Controls.OfType<GroupBox>().Single(card => card.Text == title)
                     .Controls.OfType<PresentationGrid>().Single();
