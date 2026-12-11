@@ -23,7 +23,7 @@ internal static class DiamondFieldSheet
         Heading("2. 기하 및 신호 조건");
         Field("교차로 사이의 거리 D", $"{Value(input.LinkLength, "0.##")} m", "주기 C (교차로1/교차로2)",
             $"{Value(input.WestCycle, "0.##")} / {Value(input.EastCycle, "0.##")} 초");
-        Field("대기행렬의 차량 간 평균거리 lQ", $"{Value(input.QueueSpacing, "0.0")} m", "포화차두시간 hS", $"{Value(input.SaturationHeadway, "0.0")} 초");
+        Field("대기행렬의 차량 간 평균거리 lQ", $"{Value(input.QueueSpacing, "0.##")} m", "포화차두시간 hS", $"{Value(input.SaturationHeadway, "0.##")} 초/대");
         Field("상류 자유통행속도 μu,i", $"{Value(input.UpstreamSpeed)} m/초", "하류 자유통행속도 μd,i", $"{Value(input.DownstreamSpeed)} m/초");
         Field("상류 방출교통류율 Su,i", $"{Value(input.UpstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초",
             "하류 방출교통류율 Sd,i", $"{Value(input.DownstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초");
@@ -101,13 +101,13 @@ internal static class DiamondFieldSheet
         Heading("8. 지체 종합 및 서비스수준 판정");
         var routes = new List<IReadOnlyList<SheetCell>>
         {
-            new[] { "이동류", "보정교통량 (대/시)", "평균제어지체 (초/대)", "LOS" }
+            new[] { "기종점 이동류", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준" }
                 .Select(label => WithStyle(label, FieldSheetStyle.TableHeader) with { Header = true }).ToArray(),
         };
         routes.AddRange(result.Routes.Select(route => (IReadOnlyList<SheetCell>)(route.Demand > 0
-            ? [WithStyle(route.Code, FieldSheetStyle.TableRowTitle), new SheetCell(route.Demand, Format: "0") { FieldStyle = route.Demand >= 1000 ? FieldSheetStyle.TableCenteredGroupedInteger : FieldSheetStyle.TableCenteredInteger },
+            ? [WithStyle(RouteLabel(route.Code), FieldSheetStyle.TableRowTitle), new SheetCell(route.Demand, Format: "0") { FieldStyle = route.Demand >= 1000 ? FieldSheetStyle.TableCenteredGroupedInteger : FieldSheetStyle.TableCenteredInteger },
                 new SheetCell(route.Delay, Format: "0.0") { FieldStyle = FieldSheetStyle.TableCenteredDecimal }.AsResult(ResultMeasure.LowerInclusive), WithStyle(route.Los ?? "—", FieldSheetStyle.TableStatus)]
-            : [WithStyle(route.Code, FieldSheetStyle.TableRowTitle), WithStyle("—", FieldSheetStyle.TableCenteredInteger), WithStyle("—", FieldSheetStyle.TableStatus), WithStyle("—", FieldSheetStyle.TableStatus)])));
+            : [WithStyle(RouteLabel(route.Code), FieldSheetStyle.TableRowTitle), WithStyle("—", FieldSheetStyle.TableCenteredInteger), WithStyle("—", FieldSheetStyle.TableStatus), WithStyle("—", FieldSheetStyle.TableStatus)])));
         rows.AddRange(routes);
         blocks.Add(new SheetTable(routes, 1));
         var groupDelays = groups.ToDictionary(row => row.Group, row => row.Delay);
@@ -175,4 +175,23 @@ internal static class DiamondFieldSheet
     private static string Direction(DiamondLeg leg) => DiamondAnalysis.LegName(leg).Split(' ')[^1];
     private static string Label(DiamondGroup group) => $"교차로 {Side(group.Leg)} · {ShortLabel(group)}";
     private static string ShortLabel(DiamondGroup group) => $"{Direction(group.Leg)}-{group.Code}";
+
+    private static string RouteLabel(string code) => code switch
+    {
+        "A" => "A · 남측 연결로 → 서측 일반도로",
+        "B" => "B · 남측 연결로 → 동측 일반도로",
+        "C" => "C · 북측 연결로 → 서측 일반도로",
+        "D" => "D · 북측 연결로 → 동측 일반도로",
+        "E" => "E · 서측 일반도로 → 북측 연결로",
+        "F" => "F · 서측 일반도로 → 남측 연결로",
+        "G" => "G · 동측 일반도로 → 북측 연결로",
+        "H" => "H · 동측 일반도로 → 남측 연결로",
+        "I" => "I · 서측 일반도로 → 동측 일반도로",
+        "J" => "J · 동측 일반도로 → 서측 일반도로",
+        "K" => "K · 남측 연결로 → 북측 연결로",
+        "L" => "L · 북측 연결로 → 남측 연결로",
+        "M" => "M · 고속도로 NB → SB 유턴",
+        "N" => "N · 고속도로 SB → NB 유턴",
+        _ => code,
+    };
 }
