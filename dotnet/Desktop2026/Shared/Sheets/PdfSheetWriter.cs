@@ -161,6 +161,8 @@ internal sealed class SheetFonts : IDisposable
     internal float PageHeight { get; }
     private bool CompactTables { get; }
     internal bool CompactSections { get; }
+    internal int NotePadding => CompactSections ? 2 : 4;
+    internal int TableVerticalPadding => SignalReport ? 2 : CompactSections ? 3 : 5;
     internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : CompactTables && GroupNumbers ? 12 : 15;
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
     internal float Scale { get; }
@@ -297,7 +299,7 @@ internal static class SheetPages
                     break;
                 case SheetNote note:
                     if (note.StartsPdfPage && y > top) NewPage();
-                    var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)width).Height + 4;
+                    var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)width).Height + fonts.NotePadding;
                     if (!Fits(noteHeight)) NewPage();
                     Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin, width));
                     break;
@@ -361,7 +363,7 @@ internal static class SheetPages
         SheetTable table => RowHeights(table, g, fonts, columnX).Take(Enumerable.Range(table.HeaderRows + 1,
             table.RowCount - table.HeaderRows).FirstOrDefault(table.CanBreakBefore, table.RowCount)).Sum(),
         SheetFields fields => fonts.FieldRowHeight * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2) + 4,
-        SheetNote note => g.MeasureString(note.Text, fonts.Small, (int)(fonts.PageWidth - 2 * fonts.SideMargin)).Height + 4,
+        SheetNote note => g.MeasureString(note.Text, fonts.Small, (int)(fonts.PageWidth - 2 * fonts.SideMargin)).Height + fonts.NotePadding,
         SheetResult => fonts.SignalReport ? 22 * fonts.Scale + 6 : 34,
         _ => 20,
     };
@@ -388,7 +390,7 @@ internal static class SheetPages
             var font = cell.Row < table.HeaderRows || cell.Cell.Header || fonts.FieldWorksheet && cell.Cell.FieldStyle == FieldSheetStyle.Label
                 ? fonts.Bold : fonts.Body;
             var measured = (KeepTogether(cell.Cell, fonts) ? g.MeasureString(text, font).Height
-                : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + (fonts.SignalReport ? 2 : 5);
+                : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + fonts.TableVerticalPadding;
             if (fonts.SignalReport)
                 measured = Math.Max(measured, fonts.TableRowHeight + 13.5f * text.Count(character => character == '\n') * fonts.Scale);
             var available = 0f;
