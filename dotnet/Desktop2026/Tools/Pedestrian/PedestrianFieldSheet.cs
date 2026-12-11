@@ -141,7 +141,9 @@ internal static class PedestrianFieldSheet
             {
                 if (walkway && obstruction == 0)
                     Line("방해폭원은 0 m입니다. 실제보도폭은 편람 3.4.1절에 따라 올림한 유효보도폭과 방해폭원을 더해 산정합니다.");
-                Line("설계 치수는 제13장 예제의 올림 절차를 적용합니다.");
+                Line(waiting
+                    ? "대기자 수 (인)와 1인당 점유공간 (㎡/인)을 곱해 필요 면적을 산정합니다 (식 13-11)."
+                    : "계획 보행교통량 (인/분)과 서비스 보행교통류율 (인/분/m)을 구분하며 설계 유효폭은 소수 첫째 자리로 올립니다.");
             }
             else if (input.Direct)
                 Line($"유효{width} {Value(result.EffectiveWidth, "0.0")} m를 직접 적용했습니다. {widthRule}의 점유폭 차감은 생략합니다.");
