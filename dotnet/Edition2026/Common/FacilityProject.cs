@@ -14,13 +14,15 @@ internal static class FacilityProject
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
-    public static bool IsFacility(string path, string facility)
+    public static bool IsFacility(string path, string facility) => ReadFacility(path) == facility;
+
+    internal static string? ReadFacility(string path)
     {
         using var stream = File.OpenRead(path);
         using var document = JsonDocument.Parse(stream);
         return document.RootElement.ValueKind == JsonValueKind.Object &&
-            document.RootElement.TryGetProperty("facility", out var type) && type.ValueKind == JsonValueKind.String &&
-            type.GetString() == facility;
+            document.RootElement.TryGetProperty("facility", out var type) && type.ValueKind == JsonValueKind.String
+            ? type.GetString() : null;
     }
 
     public static T Read<T>(string path, string facility, string name) where T : class

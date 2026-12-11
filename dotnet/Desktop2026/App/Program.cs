@@ -210,30 +210,36 @@ internal static class Program
 
 internal sealed class AnalysisWindows : ApplicationContext
 {
-    private sealed record FileTool(string WindowName, Func<string, bool> Matches, Action<AnalysisWindows, string> Open);
+    private sealed record FileTool(string WindowName, string Facility, Func<string, bool> Matches, Action<AnalysisWindows, string> Open);
 
     private static readonly FileTool[] FileTools =
     [
-        new(nameof(RoundaboutWindow), RoundaboutFiles.IsRoundabout, (windows, path) => windows.ShowRoundabout(path)),
-        new(nameof(BicycleWindow), BicycleFiles.IsBicycle, (windows, path) => windows.ShowBicycle(path)),
-        new(nameof(TransitWindow), TransitFiles.IsTransit, (windows, path) => windows.ShowTransit(path)),
-        new(nameof(PedestrianWindow), PedestrianFiles.IsPedestrian, (windows, path) => windows.ShowPedestrian(path)),
-        new(nameof(ArterialWindow), ArterialFiles.IsArterial, (windows, path) => windows.ShowArterial(path)),
-        new(nameof(DiamondWindow), DiamondFiles.IsDiamond, (windows, path) => windows.ShowDiamond(path)),
-        new(nameof(SignalWindow), SignalFiles.IsSignal, (windows, path) => windows.ShowSignal(path)),
-        new(nameof(TwoLaneWindow), TwoLaneFiles.IsTwoLane, (windows, path) => windows.ShowTwoLane(path)),
-        new(nameof(MultilaneWindow), MultilaneFiles.IsMultilane, (windows, path) => windows.ShowMultilane(path)),
-        new(nameof(CorridorWindow), CorridorFiles.IsCorridor, (windows, path) => windows.ShowCorridor(path)),
-        new(nameof(WeavingWindow), WeavingFiles.IsWeaving, (windows, path) => windows.ShowWeaving(path)),
-        new(nameof(ConnectorWindow), ConnectorFiles.IsConnector, (windows, path) => windows.ShowConnector(path)),
-        new(nameof(HighwayWindow), HighwayFiles.IsHighway, (windows, path) => windows.ShowHighway(path)),
-        new(nameof(UnsignalizedWindow), UnsignalizedFiles.IsUnsignalized, (windows, path) => windows.ShowUnsignalized(path)),
+        new(nameof(RoundaboutWindow), RoundaboutFiles.Facility, RoundaboutFiles.IsRoundabout, (windows, path) => windows.ShowRoundabout(path)),
+        new(nameof(BicycleWindow), BicycleFiles.Facility, BicycleFiles.IsBicycle, (windows, path) => windows.ShowBicycle(path)),
+        new(nameof(TransitWindow), TransitFiles.Facility, TransitFiles.IsTransit, (windows, path) => windows.ShowTransit(path)),
+        new(nameof(PedestrianWindow), PedestrianFiles.Facility, PedestrianFiles.IsPedestrian, (windows, path) => windows.ShowPedestrian(path)),
+        new(nameof(ArterialWindow), ArterialFiles.Facility, ArterialFiles.IsArterial, (windows, path) => windows.ShowArterial(path)),
+        new(nameof(DiamondWindow), DiamondFiles.Facility, DiamondFiles.IsDiamond, (windows, path) => windows.ShowDiamond(path)),
+        new(nameof(SignalWindow), SignalFiles.Facility, SignalFiles.IsSignal, (windows, path) => windows.ShowSignal(path)),
+        new(nameof(TwoLaneWindow), TwoLaneFiles.Facility, TwoLaneFiles.IsTwoLane, (windows, path) => windows.ShowTwoLane(path)),
+        new(nameof(MultilaneWindow), MultilaneFiles.Facility, MultilaneFiles.IsMultilane, (windows, path) => windows.ShowMultilane(path)),
+        new(nameof(CorridorWindow), CorridorFiles.Facility, CorridorFiles.IsCorridor, (windows, path) => windows.ShowCorridor(path)),
+        new(nameof(WeavingWindow), WeavingFiles.Facility, WeavingFiles.IsWeaving, (windows, path) => windows.ShowWeaving(path)),
+        new(nameof(ConnectorWindow), ConnectorFiles.Facility, ConnectorFiles.IsConnector, (windows, path) => windows.ShowConnector(path)),
+        new(nameof(HighwayWindow), HighwayFiles.Facility, HighwayFiles.IsHighway, (windows, path) => windows.ShowHighway(path)),
+        new(nameof(UnsignalizedWindow), UnsignalizedFiles.Facility, UnsignalizedFiles.IsUnsignalized, (windows, path) => windows.ShowUnsignalized(path)),
     ];
 
     private static FileTool? ResolveFileTool(string path)
     {
         try
         {
+            if (HighwayFiles.IsProjectPath(path))
+            {
+                // Every native file declares its tool in the same envelope. Parse it once.
+                var facility = FacilityProject.ReadFacility(path);
+                return FileTools.FirstOrDefault(tool => tool.Facility == facility);
+            }
             var tool = FileTools.FirstOrDefault(candidate => candidate.Matches(path));
             // The single-point signal draft uses the interchange file format and opens in the signal editor.
             return tool?.WindowName == nameof(DiamondWindow) && DiamondFiles.ReadSinglePointSignalDraft(path) is not null

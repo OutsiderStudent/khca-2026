@@ -18,6 +18,8 @@ public static class UnsignalizedFiles
 
     public const string Extension = ".khcm26";
 
+    internal const string Facility = "unsignalized";
+
     private sealed record Project(int StandardEdition, int Version, string Facility, UnsignalizedInput Input);
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -33,7 +35,7 @@ public static class UnsignalizedFiles
         {
             using var stream = File.OpenRead(path);
             var project = JsonSerializer.Deserialize<Project>(stream, Options);
-            if (project is not { StandardEdition: 2026, Version: 1, Facility: "unsignalized", Input: not null })
+            if (project is not { StandardEdition: 2026, Version: 1, Facility: Facility, Input: not null })
                 throw new InvalidDataException("2026 비신호교차로 프로젝트인지 확인하세요.");
             input = project.Input;
         }
@@ -60,7 +62,7 @@ public static class UnsignalizedFiles
         try
         {
             using (var stream = File.Create(temporary))
-                JsonSerializer.Serialize(stream, new Project(2026, 1, "unsignalized", input), Options);
+                JsonSerializer.Serialize(stream, new Project(2026, 1, Facility, input), Options);
             File.Move(temporary, destination, overwrite: true);
         }
         finally
@@ -116,7 +118,7 @@ public static class UnsignalizedFiles
 
     public static bool IsUnsignalized(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, "unsignalized");
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
         using var reader = File.OpenText(path);
         return IsOfficialHeader(reader.ReadLine());

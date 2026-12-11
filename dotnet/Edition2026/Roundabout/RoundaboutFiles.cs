@@ -4,7 +4,7 @@ namespace Khcm.Edition2026;
 
 public static class RoundaboutFiles
 {
-    private const string Facility = "roundabout";
+    internal const string Facility = "roundabout";
     private const string Header = "2026KHCS-ROUNDABOUT|v1";
     public static bool IsRoundabout(string path)
     {

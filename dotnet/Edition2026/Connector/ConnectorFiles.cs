@@ -7,7 +7,7 @@ namespace Khcm.Edition2026;
 
 public static class ConnectorFiles
 {
-    private const string Facility = "freeway-connector";
+    internal const string Facility = "freeway-connector";
     private const string OfficialHeader = "2026KHCS-CONNECTOR|v2";
     private sealed record Project(int StandardEdition, int Version, string Facility, ConnectorInput Input);
 
@@ -20,14 +20,7 @@ public static class ConnectorFiles
 
     public static bool IsConnector(string path)
     {
-        if (HighwayFiles.IsProjectPath(path))
-        {
-            using var stream = File.OpenRead(path);
-            using var document = JsonDocument.Parse(stream);
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                document.RootElement.TryGetProperty("facility", out var facility) &&
-                facility.ValueKind == JsonValueKind.String && facility.GetString() == Facility;
-        }
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         using var reader = OpenOfficial(path);
         return string.Equals(reader.ReadLine()?.Trim(), OfficialHeader, StringComparison.OrdinalIgnoreCase);
     }

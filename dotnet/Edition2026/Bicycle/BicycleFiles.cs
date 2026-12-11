@@ -4,7 +4,7 @@ namespace Khcm.Edition2026;
 
 public static class BicycleFiles
 {
-    private const string Facility = "bicycle";
+    internal const string Facility = "bicycle";
     private const string Header = "2026KHCS-BIKE|v2";
     private const string VehicleSignal = "차량 직진신호";
     private const string PedestrianSignal = "횡단보도신호 이용";
