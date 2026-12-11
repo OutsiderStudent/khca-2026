@@ -48,8 +48,8 @@ internal static class DiamondFieldSheet
                     ("RT", approach.Right, approach.RightUse, approach.RedRightFactor, right), ("UT", approach.UTurn, approach.UTurnUse, 1, uTurn),
                 ];
                 foreach (var turn in turns.Where(turn => turn.Demand > 0))
-                    Line($"{Direction(approach.Leg),-8} {turn.Code,-7} {Value(turn.Demand, "0"),12} {Value(turn.Use, "0.000"),7}" +
-                        $" {Value(input.PeakHourFactor, "0.000"),7} {Value(turn.RedRight, "0.000"),7} {Value(turn.Adjusted, "0"),12}");
+                    Line($"{Direction(approach.Leg),-8}{turn.Code,-6}{Value(turn.Demand, "0"),6} {Value(turn.Use, "0.000"),7}" +
+                        $" {Value(input.PeakHourFactor, "0.000"),7} {Value(turn.RedRight, "0.000"),7} {Value(turn.Adjusted, "0"),10}");
             }
         }
         var shared = groups.Where(row => row.Group.EffectiveExclusive ||
@@ -63,8 +63,14 @@ internal static class DiamondFieldSheet
         }
 
         Heading("4. 포화교통류율 산정");
-        ByJunction("차로군        차로 수        포화교통류율 (pcphg)",
-            row => $"{ShortLabel(row.Group),-12} {row.Group.Lanes,5} {Measure(row.Group.SaturationFlow, 0, ResultMeasure.Supply),16}");
+        ByJunction("차로군       Ni     fLT/fRT      fw      fg     fHV      Si (pcphg)",
+            row =>
+            {
+                var factors = row.Group.SaturationFactors;
+                string Factor(double? value) => value is double factor ? Value(factor, "0.000") : "—";
+                return $"{ShortLabel(row.Group),-10}{row.Group.Lanes,4} {Factor(factors?.Turn),11} {Factor(factors?.Width),7}" +
+                    $" {Factor(factors?.Grade),7} {Factor(factors?.HeavyVehicles),7} {Measure(row.Group.SaturationFlow, 0, ResultMeasure.Supply),10}";
+            });
 
         Heading("5. 추가녹색손실시간 계산 ① · 내부링크 초기 대기행렬");
         foreach (var row in groups.Where(row => row.LinkQueue is not null))

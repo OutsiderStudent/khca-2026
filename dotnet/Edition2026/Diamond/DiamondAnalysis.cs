@@ -50,7 +50,12 @@ public sealed record DiamondInput
     public IReadOnlyList<DiamondSignal> Signals { get; init; } = [];
 }
 public sealed record DiamondGroup(DiamondLeg Leg, string Code, int Lanes, double Demand, double SaturationFlow,
-    SignalTurn Turns, bool EffectiveExclusive);
+    SignalTurn Turns, bool EffectiveExclusive)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DiamondSaturationFactors? SaturationFactors { get; init; }
+}
+public readonly record struct DiamondSaturationFactors(double Turn, double Width, double Grade, double HeavyVehicles);
 public sealed record DiamondLinkQueue(double Length, double BackWaveSpeed, double FrontWaveSpeed,
     double FreeTravelTime, double BackWaveTravelTime, double QueueAtArrival);
 
@@ -168,8 +173,10 @@ public static class DiamondAnalysis
             left += uTurn;
             var leftEquivalent = approach.LeftGeometry * approach.LeftPedestrians * approach.LeftUTurns;
             var rightEquivalent = approach.RightEquivalent;
-            var adjustedBase = input.BasicSaturationFlow * LaneWidthFactor(approach.Width) *
-                Math.Min(1, 1 - .013 * approach.Grade) / (1 + HeavyVehicleEquivalentIncrease * input.HeavyShare);
+            var widthFactor = LaneWidthFactor(approach.Width);
+            var gradeFactor = Math.Min(1, 1 - .013 * approach.Grade);
+            var heavyVehicleDivisor = 1 + HeavyVehicleEquivalentIncrease * input.HeavyShare;
+            var adjustedBase = input.BasicSaturationFlow * widthFactor * gradeFactor / heavyVehicleDivisor;
             var count = approach.ThroughLanes;
             var sharedLeft = left > 0 && approach.LeftLanes == 0;
             var sharedRight = right > 0 && approach.RightLanes == 0;
@@ -184,7 +191,8 @@ public static class DiamondAnalysis
             }
 
             void Add(string code, int lanes, double volume, double turnFactor, SignalTurn turns, bool exclusive = false) =>
-                groups.Add(new(approach.Leg, code, lanes, volume, adjustedBase * lanes * turnFactor, turns, exclusive));
+                groups.Add(new(approach.Leg, code, lanes, volume, adjustedBase * lanes * turnFactor, turns, exclusive)
+                    { SaturationFactors = new(turnFactor, widthFactor, gradeFactor, 1 / heavyVehicleDivisor) });
 
             var (exclusiveLeft, leftFilter) = sharedLeft ? Classify(left, leftEquivalent) : (false, 0d);
             var (exclusiveRight, rightFilter) = sharedRight ? Classify(right, rightEquivalent) : (false, 0d);
