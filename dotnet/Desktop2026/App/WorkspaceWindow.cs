@@ -101,7 +101,6 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     private readonly Label navigationHeader;
     private bool switching, compactNavigation;
     private int sidebarUpdateDepth;
-    internal bool MeasureUnbatchedSidebar { get; set; }
     private int expandedNavigationWidth;
 
     internal Form? ActiveAnalysis { get; private set; }
@@ -628,11 +627,6 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
 
     internal void CoalesceSidebarUpdates(Action update)
     {
-        if (MeasureUnbatchedSidebar)
-        {
-            update();
-            return;
-        }
         sidebarUpdateDepth++;
         try { update(); }
         finally

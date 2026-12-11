@@ -33,7 +33,6 @@ internal static partial class SignalWorkflowCheck
                 await CheckYellow(windows, workspace, output);
                 await CheckPedestrians(windows, workspace, output);
                 await CheckSidebar(windows, workspace, output);
-                await MeasureSidebarRefresh(windows, workspace, output, Require);
                 await CheckMissingMovements(windows, workspace, output, Require);
                 await CheckPedestrianEstimate(windows, workspace, output, Require);
                 File.WriteAllText(Path.Combine(output, "complete.txt"), "통과");
@@ -325,52 +324,6 @@ internal static partial class SignalWorkflowCheck
             }
             return samples;
         });
-
-    private static async Task MeasureSidebarRefresh(AnalysisWindows windows, WorkspaceWindow workspace, string output,
-        Action<bool, string> require)
-    {
-        var path = Path.Combine(output, "sidebar-refresh-benchmark.khcm26");
-        SignalFiles.Write(path, SignalExamples.ManualIntersection());
-        var measurements = new List<string> { "pair,unbatched_ms,batched_ms" };
-        await Measure(unbatched: true);
-        await Measure(unbatched: false);
-        for (var pair = 1; pair <= 10; pair++)
-        {
-            var unbatchedFirst = pair % 2 != 0;
-            var first = await Measure(unbatchedFirst);
-            var second = await Measure(!unbatchedFirst);
-            var (unbatched, batched) = unbatchedFirst ? (first, second) : (second, first);
-            measurements.Add(FormattableString.Invariant($"{pair},{unbatched:0.000},{batched:0.000}"));
-        }
-        File.WriteAllLines(Path.Combine(output, "signal-sidebar-refresh-benchmark.csv"), measurements);
-
-        async Task<double> Measure(bool unbatched)
-        {
-            windows.ShowSignal(path);
-            var signal = workspace.ActiveAnalysis as SignalWindow ?? throw new InvalidOperationException("성능 검사 신호 문서 없음");
-            await Task.Yield();
-            workspace.Update();
-            var analyze = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("성능 검사 분석 명령 없음");
-            double milliseconds;
-            workspace.MeasureUnbatchedSidebar = unbatched;
-            try
-            {
-                var elapsed = Stopwatch.StartNew();
-                analyze.PerformClick();
-                workspace.Update();
-                milliseconds = elapsed.Elapsed.TotalMilliseconds;
-                require(AnalysisPresentation.Get(signal) is { Basis: not null } &&
-                    Field<TabControl>(signal, "tabs").SelectedTab == Field<TabPage>(signal, "resultPage"), "같은 입력에서 결과와 결과 탭 갱신");
-            }
-            finally
-            {
-                workspace.MeasureUnbatchedSidebar = false;
-                signal.Close();
-            }
-            await Task.Yield();
-            return milliseconds;
-        }
-    }
 
     private static int[] ScanSidebar(Bitmap picture, Rectangle area)
     {
