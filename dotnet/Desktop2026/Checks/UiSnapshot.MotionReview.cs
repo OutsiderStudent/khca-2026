@@ -912,6 +912,20 @@ internal static partial class UiSnapshot
                 }
                 if (reduced ? widths.Any(width => width != widths[^1]) : widths[0] >= widths[^1])
                     throw new InvalidOperationException($"도구 목록의 {mode} 전환이 기대한 폭과 다릅니다 ({string.Join(", ", widths)}px).");
+                var hoverTimer = Stopwatch.StartNew();
+                var hover = workspace.SnapshotHoverTool(nameof(HighwayWindow));
+                var initialHover = hover();
+                SaveFrame($"navigation-hover-{mode}-start", hoverTimer, repaint: layout.Panel1);
+                await Task.Delay(24);
+                SaveFrame($"navigation-hover-{mode}-middle", hoverTimer, repaint: layout.Panel1);
+                await Task.Delay(150);
+                SaveFrame($"navigation-hover-{mode}-end", hoverTimer, repaint: layout.Panel1);
+                if ((reduced ? initialHover != 1 : initialHover >= 1) || hover() != 1)
+                    throw new InvalidOperationException($"도구 항목 호버 배경이 기대와 다릅니다. {mode} {initialHover:0.000} → {hover():0.000}");
+                workspace.SnapshotLeaveNavigation();
+                await Task.Delay(150);
+                if (hover() != 0)
+                    throw new InvalidOperationException($"포인터가 떠난 도구 항목의 호버 배경이 남았습니다. {mode}");
             }
         }
         finally

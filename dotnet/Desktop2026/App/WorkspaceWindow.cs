@@ -86,6 +86,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private readonly SlidingTabPill navigationSelection;
     private readonly MotionClock navigationWidthMotion;
     private int expandedNavigationWidth, navigationFrom, navigationTo;
+    private readonly MotionClock navigationHover;
+    private readonly Dictionary<TreeNode, double> hoverStart = new();
     private readonly SplitContainer layout;
     private readonly ResultSidebar sidebar;
     private readonly AnalysisWindows owner;
@@ -158,6 +160,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             if (!compactNavigation && !fittingNavigation)
                 expandedNavigationWidth = e.SplitX;
         };
+        navigationHover = new MotionClock(RefreshNavigationHover, animateTabs: true, owner: navigation);
         sidebar = new ResultSidebar { Dock = DockStyle.Fill };
         sidebar.ExportRequested += (_, _) => FindExport()?.PerformClick();
         summaryHost.Controls.Add(sidebar);
@@ -172,16 +175,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             layout.Panel1.BackColor = navigation.BackColor = toolsHost.BackColor = statusHost.BackColor = DesktopTheme.Surface;
             navigation.DrawMode = TreeViewDrawMode.OwnerDrawAll;
             navigation.DrawNode += DrawNavigationItem;
-            navigation.MouseMove += (_, e) =>
-            {
-                var node = navigation.GetNodeAt(18, e.Y);
-                if (hovered == node) return;
-                // Repaint only the two rows that change; repainting the whole list made it flicker.
-                InvalidateNode(hovered);
-                hovered = node;
-                InvalidateNode(hovered);
-            };
-            navigation.MouseLeave += (_, _) => { var old = hovered; hovered = null; InvalidateNode(old); };
+            navigation.MouseMove += (_, e) => SetNavigationHover(navigation.GetNodeAt(18, e.Y));
+            navigation.MouseLeave += (_, _) => SetNavigationHover(null);
             navigationBold = new Font(navigation.Font, FontStyle.Bold);
             navigationGroup = new Font(navigation.Font.FontFamily, Math.Max(8f, navigation.Font.SizeInPoints - 1));
         }
@@ -929,6 +924,33 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         navigation.Invalidate(new Rectangle(0, bounds.Top, navigation.ClientSize.Width, bounds.Height));
     }
 
+    private void SetNavigationHover(TreeNode? node)
+    {
+        if (Disposing || IsDisposed) return;
+        if (node?.Parent is null) node = null;
+        if (node == hovered) return;
+        var affected = hoverStart.Keys.Concat(new[] { hovered, node }.OfType<TreeNode>()).Distinct().ToArray();
+        // Sample the previous transition before changing its target so rapid moves do not flash a row.
+        foreach (var row in affected) hoverStart[row] = NavigationHoverAmount(row);
+        hovered = node;
+        navigationHover.Start(MotionClock.Short);
+        RefreshNavigationHover();
+    }
+
+    private double NavigationHoverAmount(TreeNode node)
+    {
+        var target = node == hovered ? 1d : 0d;
+        if (!hoverStart.TryGetValue(node, out var start)) return target;
+        var progress = navigationHover.At(MotionClock.Short, 0, MotionClock.Out);
+        return start + (target - start) * progress;
+    }
+
+    private void RefreshNavigationHover()
+    {
+        foreach (var row in hoverStart.Keys) InvalidateNode(row);
+        if (navigationHover.At(MotionClock.Short, 0, MotionClock.Out) >= 1) hoverStart.Clear();
+    }
+
     // Used only by UiSnapshot (CI screen check).
     internal IEnumerable<(string Title, string Name, Action Open)> SnapshotTargets() =>
         navigation.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>())
@@ -943,6 +965,13 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         using var graphics = navigation.CreateGraphics();
         return (CompactNavigationIcon(row), NavigationBadgeBounds(graphics, row, label, 5));
     }
+    internal Func<double> SnapshotHoverTool(string name)
+    {
+        var row = navigation.Nodes.Find(name, true).Single();
+        SetNavigationHover(row);
+        return () => NavigationHoverAmount(row);
+    }
+    internal void SnapshotLeaveNavigation() => SetNavigationHover(null);
     internal ToolStripItem? SnapshotCommand(string text) => FindCommand(text);
     internal ToolStrip? SnapshotToolbar() => ActiveAnalysis is { } active ? chrome[active].Toolbar : idleTools;
 
@@ -995,9 +1024,13 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var selected = !group && node.Name == currentTool?.Name;
         var bounds = NavigationRow(e.Bounds);
         if (selected) navigationSelection.MoveTo(bounds, animate: false);
-        if (!group && !selected && node == hovered)
+        var hover = group || selected ? 0 : NavigationHoverAmount(node);
+        if (hover > 0)
+        {
+            var color = DesktopTheme.Blend(navigation.BackColor, DesktopTheme.Hover, hover);
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(navigation, DesktopTheme.Radius),
-                DesktopTheme.Hover, DesktopTheme.Hover);
+                color, color);
+        }
         var selection = navigationSelection.Bounds;
         if (selection.IntersectsWith(bounds))
         {
@@ -1469,6 +1502,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             badgeTimer.Dispose();
             navigationBold?.Dispose();
             navigationGroup?.Dispose();
+            navigationHover.Dispose();
             RecentFiles.Changed -= OnRecentChanged;
             workspaceTips.Dispose();
         }
