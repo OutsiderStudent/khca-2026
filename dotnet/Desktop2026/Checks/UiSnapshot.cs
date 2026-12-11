@@ -40,6 +40,7 @@ internal static partial class UiSnapshot
             try
             {
                 if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3));
+                else if (tool == "motion-review") await CaptureMotionReview(workspace, folder, log);
                 else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
                 else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
