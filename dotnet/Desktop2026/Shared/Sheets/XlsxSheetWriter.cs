@@ -240,30 +240,32 @@ internal static class XlsxSheetWriter
             xml.Append("</cols>");
         }
         else xml.Append($"""<cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="{grid.Columns}" width="9.5" customWidth="1"/></cols>""");
+        var columnNames = Enumerable.Range(0, grid.Columns).Select(ColumnName).ToArray();
         xml.Append("<sheetData>");
         foreach (var (row, cells) in grid.Cells)
         {
-            xml.Append($"""<row r="{row}" """);
+            var rowName = row.ToString(CultureInfo.InvariantCulture);
+            xml.Append($"""<row r="{rowName}" """);
             if (grid.Heights.TryGetValue(row, out var height))
                 xml.Append(CultureInfo.InvariantCulture, $"""ht="{height:0.##}" customHeight="1" """);
             xml.Append('>');
             foreach (var (column, (cellStyle, value)) in cells)
             {
                 var style = signalFieldStyles ? (int)SignalCellStyle(cellStyle, value) : cellStyle;
-                var reference = Reference(row, column);
+                var columnName = columnNames[column];
                 switch (value)
                 {
                     case double number:
-                        xml.Append(CultureInfo.InvariantCulture, $"""<c r="{reference}" s="{style}"><v>{number.ToString("R", CultureInfo.InvariantCulture)}</v></c>""");
+                        xml.Append(CultureInfo.InvariantCulture, $"""<c r="{columnName}{rowName}" s="{style}"><v>{number:R}</v></c>""");
                         break;
                     case int number:
-                        xml.Append($"""<c r="{reference}" s="{style}"><v>{number}</v></c>""");
+                        xml.Append($"""<c r="{columnName}{rowName}" s="{style}"><v>{number}</v></c>""");
                         break;
                     case string { Length: > 0 } text:
-                        xml.Append($"""<c r="{reference}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{Escape(text)}</t></is></c>""");
+                        xml.Append($"""<c r="{columnName}{rowName}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{Escape(text)}</t></is></c>""");
                         break;
                     default:
-                        xml.Append($"""<c r="{reference}" s="{style}"/>""");
+                        xml.Append($"""<c r="{columnName}{rowName}" s="{style}"/>""");
                         break;
                 }
             }
@@ -384,11 +386,13 @@ internal static class XlsxSheetWriter
 
     private static string Escape(string text) => SecurityElement.Escape(text.Replace("\r", ""));
 
-    private static string Reference(int row, int column)
+    private static string Reference(int row, int column) => ColumnName(column) + row.ToString(CultureInfo.InvariantCulture);
+
+    private static string ColumnName(int column)
     {
         var name = "";
         for (var n = column + 1; n > 0; n = (n - 1) / 26) name = (char)('A' + (n - 1) % 26) + name;
-        return name + row.ToString(CultureInfo.InvariantCulture);
+        return name;
     }
 
     private const string ContentTypes = """
