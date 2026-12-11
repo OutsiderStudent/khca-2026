@@ -29,6 +29,8 @@
 
 ## 2차 변경과 확인
 
+- **Windows 이상값 검사**. 14개 도구의 입력과 종합분석·다차로 소구간 편집창을 포함한 9,120건에서 입력 복원 뒤 모두 재분석했습니다. 엇갈림 경사 길이 여섯 건은 안내 뒤 포커스가 이동하지 않아 P2에서 연결을 고쳤습니다. 최신 반복 실측의 명령 클릭은 도구당 4~7회, 키 조합 10회, 편집 1건이며 14/14 Excel을 저장했습니다. [이상값 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48691993771) · [소구간 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48695318251) · [반복 실측](https://github.com/OutsiderStudent/khca-2026/actions/runs/48750436775)
+
 - **공용 모션 후속**. 탭 닫기, 입력 오류, 아이콘 모드 전환의 Windows GIF를 추가했습니다. 아이콘 모드 목록이 150px로 돌아오는 사례는 사용자가 설정한 폭을 기억하도록 수정했습니다. Windows 폭 복원 검사는 진행 중입니다. [후속 모션 GIF](https://github.com/OutsiderStudent/khca-2026/tree/8f10f717/full-review-7bc559b4/motion/gifs)
 
 - **최신 Linux 후보**. 통합 `ba8144a3`는 Windows 대상 교차 빌드 오류·경고 0건이고, Verification2026 출력 1,726줄이 기준과 순서까지 일치했습니다. [최신 후보](https://github.com/OutsiderStudent/khca-2026/commit/ba8144a3)
