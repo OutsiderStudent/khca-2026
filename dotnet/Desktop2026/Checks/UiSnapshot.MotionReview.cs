@@ -635,6 +635,36 @@ internal static partial class UiSnapshot
                 if (calculationError is not null) throw new InvalidOperationException("계산 과정 모션 검사 실패", calculationError);
             }
 
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(ArterialWindow)).Open();
+            var arterial = workspace.ActiveAnalysis as ArterialWindow ??
+                throw new InvalidOperationException("간선도로 분석 화면이 열리지 않았습니다.");
+            var arterialInput = ArterialExamples.Load(1);
+            var arterialFixture = Path.Combine(movementDirectory.FullName, "간선도로 기준 강조.khca26");
+            ArterialFiles.Write(arterialFixture, arterialInput);
+            arterial.Open(arterialFixture);
+            var criteria = Member<PresentationGrid>(arterial, "criteria");
+            var grade = ArterialAnalysis.Calculate(arterialInput).Los;
+            var runArterial = workspace.SnapshotCommand("분석 실행") ??
+                throw new InvalidOperationException("간선도로 분석 실행 명령이 없습니다.");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                var timer = Stopwatch.StartNew();
+                runArterial.PerformClick();
+                var highlighted = Member<int>(criteria, "linkedRow");
+                if (!criteria.Visible || highlighted < 0 || !Equals(criteria.Rows[highlighted].Cells[0].Value, grade))
+                    throw new InvalidOperationException("간선도로 결과 등급과 강조 행이 일치해야 합니다.");
+                SaveFrame($"arterial-criterion-{mode}-start", timer);
+                await Task.Delay(110);
+                SaveFrame($"arterial-criterion-{mode}-middle", timer);
+                await Task.Delay(1_020);
+                if (Member<int>(criteria, "linkedRow") >= 0)
+                    throw new InvalidOperationException("간선도로 기준 행 강조가 끝난 뒤 남았습니다.");
+                SaveFrame($"arterial-criterion-{mode}-end", timer);
+            }
+            workspace.ShowAnalysis(active);
+
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
             foreach (var reduced in new[] { false, true })
