@@ -1,0 +1,149 @@
+using Khcm.Edition2026;
+using static Khcm.Desktop.FacilityReport;
+
+namespace Khcm.Desktop;
+
+internal static class ArterialFieldSheet
+{
+    internal static AnalysisSheet Build(ArterialInput input, ArterialResult result)
+    {
+        var survey = input.Method == ArterialMethod.TravelTimeSurvey;
+        var method = survey ? "구간통행시간 조사자료" : "교통신호 접근지체";
+        var equation = survey ? "식 12-2" : "식 12-3";
+        var measure = ResultMeasure.HigherInclusive;
+        var speed = ResultNumber.PreserveBand(result.Speed, 1, result.SpeedBoundaries, measure);
+        var speedText = Measure(speed.Value, speed.Digits, measure);
+        var intersections = input.Segments.Count(segment => segment.EndType == ArterialEnd.Intersection);
+        var crosswalks = input.Segments.Count(segment => segment.EndType == ArterialEnd.Crosswalk && segment.IsSignal);
+        const string title = "도시부 간선도로 서비스수준 분석";
+        const string subtitle = "2026 도로용량편람 제12장";
+        List<IReadOnlyList<SheetCell>> grid = [[Cell(title, FieldSheetStyle.Title)], [Cell(subtitle, FieldSheetStyle.Subtitle)]];
+        var blocks = new List<SheetBlock>();
+
+        Heading("1. 일반사항");
+        Field("도로명", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Field("분석구간 시점", input.StartPoint, "종점", input.EndPoint);
+        Field("진행방향", input.Direction, "산정방법", $"{method} ({equation})");
+        Single("적용범위 (편람 1.1·3.3절)", $"한 방향 기본차로 {input.Lanes}차로 · 분석구간 {Value(result.Length, "0")} m · 신호기 {intersections + crosswalks}개");
+
+        Heading("2. 입력자료·소구간 순행시간");
+        Table([
+            [Header("소구간 i"), Header("길이 li (m)"), Header("제한속도 SiL (km/h)"), Header("종점 유형"),
+                Header("순행시간 TiR (초)"), Header("평균접근지체 diTH (초)")],
+            .. input.Segments.Select((segment, index) => (IReadOnlyList<SheetCell>)[Count(index + 1), Count(segment.Length, right: true),
+                Count(segment.SpeedLimit, right: true), Label(segment.CombineWithNextCrosswalk ? "하류 횡단보도에 포함" : ArterialAnalysis.EndName(segment.EndType)),
+                Decimal(segment.RunningTime), Decimal(result.AppliedSegmentDelays?[index])]),
+            [Cell("구간 Σ", FieldSheetStyle.TableCenteredLabel), Count(result.Length, right: true, emphasized: true),
+                Label("—"), Cell("구간순행시간", FieldSheetStyle.TableCenteredLabel), Decimal(result.RunningTime, emphasized: true),
+                Decimal(survey ? null : result.Delay, emphasized: true)],
+        ]);
+        Line("TiR = 3.6 × li ÷ SiL · 제한속도에 따른 소구간 순행시간");
+
+        Heading("3. 서비스수준 등급 기준표 · 식 12-1, 표 12-4");
+        Single("종점 유형 개수", $"신호교차로 nSI = {intersections}개 · 신호횡단보도 nSC = {crosswalks}개");
+        Table([
+            [Header("서비스수준"), Header("신호교차로 최대지체 (초)"), Header("신호횡단보도 최대지체 (초)"),
+                Header("평균통행시간 TT (초)"), Header("평균통행속도 ST (km/h)", 2)],
+            .. result.Thresholds.Take(5).Select((threshold, index) =>
+            {
+                var limits = ArterialAnalysis.ApproachDelayLimits(index);
+                var maximumTime = result.RunningTime + intersections * limits.Intersection + crosswalks * limits.Crosswalk;
+                var selected = threshold.Los == result.Los;
+                var boundaryDigits = selected ? speed.Digits : 1;
+                var boundary = Measure(threshold.MinimumSpeed, boundaryDigits, ResultMeasure.HigherExclusive);
+                return (IReadOnlyList<SheetCell>)[Cell(threshold.Los, selected ? FieldSheetStyle.TableSelectedStatus : FieldSheetStyle.TableStatus),
+                    Count(limits.Intersection, right: true), Count(limits.Crosswalk, right: true),
+                    RightText($"≤ {Value(maximumTime, "0.0")}", selected), RightText($"≥ {boundary}", selected, 2)];
+            }),
+            [Cell("F", result.Los == "F" ? FieldSheetStyle.TableSelectedStatus : FieldSheetStyle.TableStatus),
+                RightText("—"), RightText("—"), RightText($"> {Value(3.6 * result.Length / result.Thresholds[4].MinimumSpeed, "0.0")}", result.Los == "F"),
+                RightText("E 기준 미만", result.Los == "F", 2)],
+        ]);
+        Line("Smin = 3.6 × 전체 길이 ÷ (순행시간 + 종점 유형별 최대지체 합계)");
+        Line("신호교차로와 신호횡단보도의 최대지체는 표 12-4에 따릅니다.");
+
+        Heading($"4. 평균통행속도 산정 · {equation}");
+        Line(survey ? $"TT = 유효 표본의 평균 = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}대" :
+            $"TT = ΣTiR + ΣdiTH = {Value(result.RunningTime, "0.0")} + {Value(result.Delay, "0.0")} = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 해당 없음");
+        Line($"ST = 3.6 × {Value(result.Length, "0")} ÷ {Value(result.TravelTime, "0.0")} = {speedText} km/h");
+
+        Heading("5. 서비스수준 판정");
+        var band = result.Los[0] - 'A';
+        var lower = band < 5;
+        var thresholdText = Measure(result.Thresholds[lower ? band : 4].MinimumSpeed, speed.Digits, ResultMeasure.HigherExclusive);
+        Line($"ST {speedText} km/h · 서비스수준 {result.Los} ({(lower ? "≥" : "<")} {thresholdText} km/h)");
+
+        Heading("결과");
+        var summary = $"구간 평균 통행시간 {Value(result.TravelTime, "0.0")} 초 · 평균통행속도 {speedText} km/h · 서비스수준 (LOS) {result.Los}";
+        grid.Add([Cell(summary, FieldSheetStyle.Result, 6) with { Header = true }]);
+        blocks.Add(new SheetResult(summary));
+        blocks.AddRange(result.Notices.Select(notice => new SheetNote(notice)));
+        return new(title, subtitle, blocks)
+        {
+            Worksheet = new SheetTable(grid, 0), FieldWorksheet = true,
+            ColumnWidths = [12.710625, 24.710625, 24.710625, 24.410625, 19.110625, 23.810625],
+            KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
+        };
+
+        void Heading(string text)
+        {
+            grid.Add([]);
+            grid.Add([Cell(text, FieldSheetStyle.Band, 6) with { Header = true }]);
+            blocks.Add(new SheetHeading(text, 0));
+        }
+        void Field(string a, string b, string c, string d)
+        {
+            grid.Add([Cell(a, FieldSheetStyle.Label), Cell(b, FieldSheetStyle.Value), Cell(c, FieldSheetStyle.Label, 2), Cell(d, FieldSheetStyle.Value, 2)]);
+            if (blocks.LastOrDefault() is SheetFields existing)
+                blocks[^1] = new SheetFields([.. existing.Items, (a, b), (c, d)]);
+            else
+                blocks.Add(new SheetFields([(a, b), (c, d)]));
+        }
+        void Single(string a, string b)
+        {
+            grid.Add([Cell(a, FieldSheetStyle.Label), Cell(b, FieldSheetStyle.Value, 5)]);
+            blocks.Add(new SheetFields([(a, b)]) { SingleColumn = true });
+        }
+        void Line(string text, FieldSheetStyle style = FieldSheetStyle.Equation)
+        {
+            grid.Add([Cell(text, style)]);
+            blocks.Add(new SheetNote(text));
+        }
+        void Table(List<IReadOnlyList<SheetCell>> rows)
+        {
+            grid.AddRange(rows);
+            blocks.Add(new SheetTable(rows, 1));
+        }
+    }
+
+    private static SheetCell Cell(string value, FieldSheetStyle style, int span = 1) => new(value, ColumnSpan: span) { FieldStyle = style };
+    private static SheetCell Label(string value, int span = 1) => Cell(value, FieldSheetStyle.TableStatus, span);
+    private static SheetCell Header(string value, int span = 1) =>
+        Cell(value, span > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader, span) with { Header = true };
+    private static SheetCell RightText(string value, bool emphasized = false, int span = 1)
+    {
+        var style = (emphasized, span > 1) switch
+        {
+            (true, true) => FieldSheetStyle.TableSelectedMergedNumberText,
+            (false, true) => FieldSheetStyle.TableMergedNumberText,
+            (true, false) => FieldSheetStyle.TableMeasureText,
+            _ => FieldSheetStyle.TableMissing,
+        };
+        return Cell(value, style, span);
+    }
+    private static SheetCell Decimal(double? value, bool emphasized = false) => value is null ? RightText("", emphasized) :
+        new SheetCell(value, Format: "0.0") { FieldStyle = emphasized ? FieldSheetStyle.TableMeasureDecimal : FieldSheetStyle.TableDecimal };
+    private static SheetCell Count(double value, bool right = false, bool emphasized = false)
+    {
+        var style = (right, emphasized, value >= 1000) switch
+        {
+            (true, true, true) => FieldSheetStyle.TableMeasureGroupedInteger,
+            (true, true, false) => FieldSheetStyle.TableMeasureInteger,
+            (true, false, true) => FieldSheetStyle.TableGroupedInteger,
+            (true, false, false) => FieldSheetStyle.TableInteger,
+            (false, _, true) => FieldSheetStyle.TableCenteredGroupedInteger,
+            _ => FieldSheetStyle.TableCenteredInteger,
+        };
+        return new SheetCell(value, Format: "0") { FieldStyle = style };
+    }
+}

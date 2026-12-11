@@ -18,7 +18,9 @@ internal static class SignalAnalysisSheet
         var codes = new List<Movement>();
         if (turns.Contains(SignalTurn.UTurn)) codes.Add(new(SignalTurn.UTurn, "UT"));
         if (approaches.Any(a => a.Input.PermissiveLeft || a.Input.CombinedLeft)) codes.Add(new(SignalTurn.Left, "LTPM"));
-        codes.Add(new(SignalTurn.Left, "LTOG"));
+        var protectedLeft = new Movement(SignalTurn.Left, "LTOG");
+        if (approaches.Any(approach => approach.HasMovement(protectedLeft)))
+            codes.Add(protectedLeft);
         codes.Add(new(SignalTurn.Through, "THOG"));
         foreach (var (route, code) in new[] { (SignalThroughRoutes.Left, "THLOG"), (SignalThroughRoutes.Right, "THROG") })
             if (approaches.Any(a => a.HasMovement(new(SignalTurn.Through, code, route))))
@@ -143,7 +145,11 @@ internal static class SignalAnalysisSheet
         Heading("[3단계] 차로 수요교통량 추정", 0);
         Heading("3.1 차로 방향별 수요교통량 추정");
         Heading("○ 차로·방향별 승용차환산 수요교통량 추정", 2);
-        var splitRight = codes.Any(m => m.Code == "RTOG-");
+        Movement[] redRight = [new(SignalTurn.Right, "RTOR1"), new(SignalTurn.Right, "RTOR2")];
+        var greenRight = new Movement(SignalTurn.Right, "RTOG");
+        bool ReportsRed(Approach approach) => redRight.Any(approach.HasMovement);
+        // In the permissive shared-lane worksheet the green and red shares occupy two rows.
+        var splitRight = approaches.Any(a => a.Result.ReportDelayGroups is not null && ReportsRed(a));
         IEnumerable<SheetCell[]> DemandRows()
         {
             foreach (var turn in turns)
@@ -155,13 +161,23 @@ internal static class SignalAnalysisSheet
                     continue;
                 }
                 yield return ["우 (RTOG)", .. approaches.SelectMany(a => (SheetCell[])[
-                    N(a.Input.Right.Equivalent(a.Input.Phf), blankZero: true) with { RowSpan = 2 },
-                    .. a.Lanes.Select(l => Metric(a.HasBypass ? l.Allocation?.SharedGreenRight : a.AllocatedDemand(l, turn),
-                        l.Turns.HasFlag(turn), blankZero: true) with { RowSpan = !a.HasBypass && l.Turns.HasFlag(SignalTurn.Right) ? 2 : 1 })])];
-                yield return ["우 (RTOR)", .. approaches.SelectMany(a => a.Lanes
-                    .Where(l => a.HasBypass || !l.Turns.HasFlag(SignalTurn.Right)).Select(l =>
-                        Metric(l.Allocation?.SharedGreenRight is double green && l.Allocation.Right >= green ? l.Allocation.Right - green : null,
-                            l.Turns.HasFlag(turn) && !a.Input.ProhibitRightOnRed && !a.Input.DedicatedRightSignal, blankZero: true)))];
+                    N(a.DemandTotal(turn), blankZero: true) with { RowSpan = 2 },
+                    .. a.Lanes.Select(l =>
+                    {
+                        var includesRed = ReportsRed(a) && l.Turns.HasFlag(turn);
+                        var flow = !includesRed ? a.AllocatedDemand(l, turn) :
+                            a.HasBypass ? l.Allocation?.SharedGreenRight : a.LaneMovement(l, greenRight)?.Demand;
+                        return Metric(flow, l.Turns.HasFlag(turn), blankZero: true) with { RowSpan = ReportsRed(a) ? 1 : 2 };
+                    })])];
+                yield return ["우 (RTOR)", .. approaches.Where(ReportsRed).SelectMany(a => a.Lanes
+                    .Select(l =>
+                    {
+                        if (!l.Turns.HasFlag(turn)) return Status(NotApplicable);
+                        var red = a.HasBypass && l.Allocation?.SharedGreenRight is double green && l.Allocation.Right >= green
+                            ? l.Allocation.Right - green
+                            : redRight.Sum(movement => a.LaneMovement(l, movement)?.Demand ?? 0);
+                        return Metric(red, true, blankZero: true);
+                    }))];
             }
         }
         Table([Header("접근로", approaches, a => 1 + a.Lanes.Length),
@@ -243,9 +259,9 @@ internal static class SignalAnalysisSheet
             GroupValue("초기대기행렬", (a, g) =>
             {
                 var queue = a.QueuePerLane(g);
-                return N(queue, queue == Math.Truncate(queue) ? "0" : "0.0");
+                return N(queue, queue == Math.Truncate(queue) ? "0" : "0.0", blankZero: a.Result.ReportDelayGroups is not null);
             }),
-            GroupValue("평균대기행렬지체", (_, g) => N(g.QueueDelay)),
+            GroupValue("평균대기행렬지체", (a, g) => N(g.QueueDelay, blankZero: a.Result.ReportDelayGroups is not null)),
         ], 2);
         Heading("5.3 방향/접근로/교차로 용량 산정");
         SheetCell[] DirectionTotal(string label, Func<Approach, SheetCell> f) => ApproachRow(label, f, _ => turns.Length);
@@ -289,13 +305,13 @@ internal static class SignalAnalysisSheet
         {
             1 => 24.710625,
             2 when approaches.Length > 3 => 8.710625,
-            _ when i > geometryColumns => 7.710625,
+            _ when i > geometryColumns && (i - geometryColumns) % 2 != 0 => 7.710625,
             _ when i >= 4 && i <= 2 + 2 * approaches.Length && i % 2 == 0 => 10.710625,
             _ => 9.710625,
         }).ToArray();
         return new("신호교차로 용량·서비스수준 분석",
             $"한국도로용량편람 2026 · {Program.ProductName}   ·   {input.Name}   ·   분석 일시 {timestamp}", blocks)
-        { SignalReport = true, Timestamp = timestamp, ColumnWidths = columnWidths };
+        { SignalReport = true, KhcsExcelPrint = columns <= 32, Timestamp = timestamp, ColumnWidths = columnWidths };
     }
 
     private static SheetCell[] Header(string label, Approach[] approaches, Func<Approach, int> width, int offset = 1) =>
@@ -307,10 +323,12 @@ internal static class SignalAnalysisSheet
         foreach (var approach in approaches)
         {
             var seen = new HashSet<SignalLaneGroup>(ReferenceEqualityComparer.Instance);
+            SignalLaneGroup? DelayGroup(Lane lane) => approach.Result.ReportDelayGroups is { } groups
+                ? groups.FirstOrDefault(group => group.Lanes.Contains(lane.Number)) : lane.Group;
             for (var i = 0; i < approach.Lanes.Length;)
             {
-                var group = approach.Lanes[i].Group;
-                var span = group is null ? 1 : approach.Lanes.Skip(i).TakeWhile(l => ReferenceEquals(l.Group, group)).Count();
+                var group = DelayGroup(approach.Lanes[i]);
+                var span = group is null ? 1 : approach.Lanes.Skip(i).TakeWhile(l => ReferenceEquals(DelayGroup(l), group)).Count();
                 var cell = group is null ? Status(NotApplicable)
                     : seen.Add(group) ? value(approach, group) : Status("차로군 참조");
                 cells.Add(cell with { ColumnSpan = span });
@@ -514,6 +532,13 @@ internal static class SignalAnalysisSheet
             if (!Assigned(lane, movement)) return null;
             if (movement.Code == "THOG" && ExclusiveThroughLane(lane) is { } through) return through;
             if (movement.Code == "LTOG" && ExclusiveProtectedLeftLane(lane) is { } left) return left;
+            if (Result.ReportDelayGroups is not null && movement.Turn is SignalTurn.Left or SignalTurn.Right)
+            {
+                // The pooled delay group overlaps the movement supply rows. The single-lane
+                // left/right supply remains uniquely assigned even where the lane serves straight traffic.
+                var supply = Unique(SupplyRows.Where(group => group.Turns == movement.Turn && group.Lanes is [var number] && number == lane.Number));
+                if (supply is not null) return GroupMovement(supply, movement);
+            }
             if (lane.Supply is { } group)
             {
                 var data = GroupMovement(group, movement);

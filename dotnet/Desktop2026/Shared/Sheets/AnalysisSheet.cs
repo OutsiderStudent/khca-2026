@@ -27,6 +27,8 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
 
     internal AnalysisSheet ForPrint()
     {
+        if (FieldWorksheet && Worksheet is { } fieldGrid)
+            return this with { Blocks = FieldWorksheetPrint.Blocks(fieldGrid, Blocks) };
         if (!WideSignalReport) return this;
         var blocks = new List<SheetBlock>();
         string? tableTitle = null;
@@ -115,6 +117,17 @@ internal enum FieldSheetStyle
     TableGroup, TableMissing, TableGroupedInteger,
     Subheading, FieldDecimal, FieldHundredths, TableRowTitle, TableStatus, TableCenteredInteger,
     TableCenteredDecimal, TableCenteredGroupedInteger,
+    TableCenteredHundredths, TableCenteredThousandths, TableMergedHeader, TableMergedInteger, TableMergedGroupedInteger,
+    TableSelectedStatus, TableSelectedInteger, TableSelectedGroupedInteger, TableSelectedHundredths,
+    TableSelectedThousandths, TableSelectedMergedInteger, TableSelectedMergedGroupedInteger,
+    TableMergedLabel, TableMergedThousandths, IndentedNote, FieldInteger, FieldGroupedInteger,
+    TableMeasureLabel, TableMeasureText, TableMeasureInteger, TableMeasureGroupedInteger, TableMeasureDecimal,
+    TableMeasureHundredths, TableMergedStep, TableCenteredLabel,
+    TableMergedNumberText, TableSelectedMergedNumberText,
+    TableGroupBottomBorder, TableGroupRightBottomBorder, TableGroupRightBorder,
+    TableRightMergedInteger, TableRightMergedGroupedInteger, TableRightMergedDecimal,
+    TableMergedText, TableSelectedMergedHundredths, TableSelectedDecimal, TableMergedScientific,
+    SignalHeaderInteger, SignalCellGroupedDecimal, SignalCellFourDecimals, SignalCellFiveDecimals, SignalColumnDefault,
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.

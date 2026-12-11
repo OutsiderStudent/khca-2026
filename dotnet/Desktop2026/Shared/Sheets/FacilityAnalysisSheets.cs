@@ -11,6 +11,7 @@ internal static class FacilityAnalysisSheets
 {
     internal static AnalysisSheet Connector(ConnectorResult value)
     {
+        if (value.Procedure == ConnectorProcedure.InfluenceArea) return ConnectorFieldSheet.Build(value);
         var input = value.Input;
         var demand = new List<IReadOnlyList<SheetCell>>
         {
@@ -79,41 +80,7 @@ internal static class FacilityAnalysisSheets
             [label, new(flow.Hourly, Format: "0"), new(flow.Peak, Format: "0"), new(flow.HeavyVehicleFactor, Format: "0.000")];
     }
 
-    internal static AnalysisSheet Weaving(WeavingResult value)
-    {
-        var trials = new List<IReadOnlyList<SheetCell>>
-        {
-            new SheetCell[] { "길이 (m)", "엇갈림 속도 (km/h)", "비엇갈림 속도 (km/h)", "평균속도 (km/h)", "밀도 (승용차/km/차로)", "용량 (승용차/시)", "서비스수준" },
-        };
-        var design = value.Trials.Count > 0;
-        if (design) trials[0] = [.. trials[0], "V/c", "판정"];
-        foreach (var trial in design ? value.Trials : [value.Selected])
-        {
-            SheetCell[] row = [new(trial.Length, Format: "0.##"), new(trial.WeavingSpeed), new(trial.NonweavingSpeed), new(trial.Speed),
-                new SheetCell(trial.Density, Format: "0.0").AsResult(ResultMeasure.LowerInclusive),
-                new SheetCell(trial.Capacity, Format: "0").AsResult(ResultMeasure.Supply), trial.Los];
-            trials.Add(design ? [.. row, new SheetCell(value.PeakVolume / trial.Capacity, Format: "0.00").AsResult(ResultMeasure.LowerInclusive),
-                value.DesignCandidateStatus(trial)] : row);
-        }
-        var blocks = new List<SheetBlock>
-        {
-            new SheetHeading("수요 및 교통류 보정", 0),
-            new SheetTable(
-            [
-                ["시간 교통량 (대/시)", "보정교통량 (pcph)", "엇갈림교통량 (pcph)", "엇갈림 비율", "중차량 보정계수"],
-                [new(value.ObservedVolume, Format: "0"), new(value.PeakVolume, Format: "0"), new(value.WeavingVolume, Format: "0"),
-                 new(value.Ratio, Format: "0.000"), new(value.HeavyVehicleFactor, Format: "0.000")],
-            ], 1),
-            new SheetHeading("속도·밀도 및 길이 검토", 0),
-            new SheetTable(trials, 1),
-            CalculationSteps(HighwayReports.Explain(value)),
-        };
-        if (value.RecommendedLength is double recommended)
-            blocks.Add(new SheetTable([["권장 길이", new(recommended, Format: "0.##"), "m"]], 0));
-        blocks.Insert(0, new SheetResult($"결과 요약 · 밀도 {FacilityReport.Measure(value.Selected.Density, 1, ResultMeasure.LowerInclusive)} 승용차/km/차로 · 서비스수준 {value.Selected.Los}"));
-        blocks.AddRange(value.Warnings.Select(warning => new SheetNote(warning)));
-        return new("엇갈림구간 분석지", value.Input.Name, blocks) { GroupNumbers = true, KhcsExcelPrint = true };
-    }
+    internal static AnalysisSheet Weaving(WeavingResult value) => WeavingFieldSheet.Build(value);
 
     private static SheetTable CalculationSteps(CalculationDialog.Explanation explanation) => new(
     [

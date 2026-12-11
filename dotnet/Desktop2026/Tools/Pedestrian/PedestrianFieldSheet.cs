@@ -1,0 +1,202 @@
+using Khcm.Edition2026;
+using static Khcm.Desktop.FacilityReport;
+
+namespace Khcm.Desktop;
+
+internal static class PedestrianFieldSheet
+{
+    internal static AnalysisSheet Build(PedestrianInput input, PedestrianResult result)
+    {
+        var waiting = input.Facility == PedestrianFacility.WaitingArea;
+        var walkway = input.Facility == PedestrianFacility.Walkway;
+        var design = input.Mode == PedestrianMode.Design;
+        var code = (int)input.Facility;
+        var title = $"{(waiting ? "대기공간" : walkway ? "보행자도로" : "계단")} 서비스수준 분석표";
+        const string subtitle = "2026 도로용량편람 제13장";
+        var width = walkway ? "보도폭" : "계단폭";
+        var obstacle = walkway ? "방해폭원" : "계단 손잡이 폭";
+        var obstruction = walkway && input.Obstacles is { } obstacles ? obstacles.Sum(item => item.Width) : input.Obstruction;
+        var flow = Measure(result.Flow, 1, ResultMeasure.LowerInclusive);
+        var space = Measure(result.SpacePerPerson, 2, ResultMeasure.HigherInclusive);
+        var area = Value(design ? result.RequiredArea : result.Area, "0.0");
+        var los = $"LOS {result.Los}";
+        var peopleUnit = design && input.Direct ? "인/분" : $"인/{input.PeakMinutes}분";
+        var totalPeople = Value(input.People, "0.##");
+        var perMinute = Value(input.Direct ? input.People : input.People / input.PeakMinutes, "0.##");
+        var widthRule = walkway ? "식 13-3" : "식 13-5";
+        var flowRule = walkway ? "식 13-4" : "식 13-6";
+        var designRule = walkway ? "식 13-9" : "식 13-10";
+        var criteria = $"표 13-{code}";
+        List<IReadOnlyList<SheetCell>> grid = [[Cell(title, FieldSheetStyle.Title)], [Cell(subtitle, FieldSheetStyle.Subtitle)]];
+        var blocks = new List<SheetBlock>();
+        var measures = new List<IReadOnlyList<SheetCell>> { new[] { Header("항목", 2), Header("값"), Header("단위") } };
+        var steps = new List<IReadOnlyList<SheetCell>> { new[] { Header("단계"), Header("항목"), Header("값"), Header("근거") } };
+
+        Heading("1. 일반사항");
+        var date = DateTime.Now;
+        var metadata = new (string, string)[] { ("분석자", ""), ("분석지점", input.Name),
+            ("분석일자", date.ToString("yyyy-MM-dd")), ("분석시간", date.ToString("HH:mm")) };
+        for (var row = 0; row < metadata.Length; row += 2)
+            grid.Add(metadata.Skip(row).Take(2).SelectMany(field => new[]
+            {
+                Cell(field.Item1, FieldSheetStyle.Label), Cell(field.Item2, FieldSheetStyle.Value),
+            }).ToArray());
+        blocks.Add(new SheetFields(metadata));
+
+        Heading($"2. {(design ? "계획·설계 분석" : "운영상태 분석")} · 표 13B-{code}");
+        if (waiting)
+        {
+            MeasureRow(design ? "목표 서비스수준" : "대기공간 면적", design ? los : Numeric(result.Area, "0.0"), design ? "" : "㎡");
+            if (!design) MeasureRow($"첨두 {input.PeakMinutes}분 대기자 수", "—", "인");
+            MeasureRow(design ? "계획 목표연도의 대기자 수" : "최대 대기자 수", Numeric(input.People, "0"), "인");
+            MeasureRow(design ? "서비스 점유공간" : "점유공간",
+                Numeric(result.SpacePerPerson, "0.00")
+                    .AsResult(ResultMeasure.HigherInclusive), "㎡/인");
+            MeasureRow(design ? "대기공간 면적" : "서비스수준", design ? Numeric(result.RequiredArea, "0.0") : los, design ? "㎡" : "");
+        }
+        else if (design)
+        {
+            MeasureRow("목표 서비스수준", los, "");
+            MeasureRow("보행교통량 추정", Numeric(input.People, "0"), peopleUnit);
+            MeasureRow("계획 목표연도의 보행교통량", Numeric(input.Direct ? input.People : input.People / input.PeakMinutes, "0"), "인/분");
+            MeasureRow("서비스 보행교통류율", Numeric(result.ServiceFlow, "0").AsResult(ResultMeasure.Supply), "인/분/m");
+            MeasureRow($"유효{width}", Numeric(result.EffectiveWidth, "0.00"), "m");
+            MeasureRow($"유효{width} (소수 첫째 자리 올림)", Numeric(result.RoundedEffectiveWidth, "0.0"), "m");
+            MeasureRow(obstacle, Numeric(obstruction, "0.##"), "m");
+            MeasureRow($"최소 실제{width}", Numeric(result.RequiredWidth, "0.0"), "m");
+        }
+        else
+        {
+            MeasureRow($"실제{width}", input.Direct ? "—" : Numeric(input.Width, "0.0"), "m");
+            MeasureRow(obstacle, input.Direct ? "—" : Numeric(obstruction, "0.##"), "m");
+            MeasureRow($"유효{width}", Numeric(result.EffectiveWidth, "0.0"), "m");
+            MeasureRow($"첨두 {input.PeakMinutes}분 보행교통량", Numeric(input.People, "0"), peopleUnit);
+            MeasureRow("보행교통류율", Numeric(result.Flow, "0.0").AsResult(ResultMeasure.LowerInclusive), "인/분/m");
+            MeasureRow("서비스수준", los, "");
+        }
+        Table(measures);
+
+        Heading(waiting ? $"3. 적용 근거 · {(design ? "식 13-11" : "식 13-7, 13-8")} · {criteria}"
+            : $"3. 적용 근거 · {(design ? designRule : $"{widthRule}, {flowRule}")} · {criteria}");
+        if (waiting)
+        {
+            if (design)
+                Step("①", "1인당 점유공간 SMi", $"{space} ㎡/인", $"{criteria} (목표 {los})");
+            else
+                Step("①", "대기공간 면적 A", $"{area} ㎡", input.Direct ? "관측 면적" : "식 13-7 (가로 × 세로)");
+            Step("②", design ? "계획 목표연도의 대기자 수 N" : "최대 대기자 수 N", $"{totalPeople} 인", "입력", span: 2);
+            Step("", design ? "대기공간 면적 A" : "점유공간 M", design ? $"{area} ㎡" : $"{space} ㎡/인",
+                design ? "식 13-11 (N × M)" : "식 13-8 (A ÷ N)");
+            if (!design) Step("보조", "보행밀도 DP", $"{Value(result.Density)} 인/㎡", "점유공간의 역수");
+            Step("③", design ? "설계 결론" : "서비스수준", design ? $"면적 {area} ㎡ 이상" : los, criteria);
+        }
+        else if (design)
+        {
+            Step("①", "예상 보행교통량", $"{totalPeople} {peopleUnit}", "입력", span: 2);
+            Step("", "계획 목표연도의 보행교통량 V", $"{perMinute} 인/분", input.Direct ? "분당 보행량 입력" : $"관측 교통량 ÷ {input.PeakMinutes}");
+            Step("②", "서비스 보행교통류율 SVi", $"{Measure(result.ServiceFlow, 0, ResultMeasure.Supply)} 인/분/m", $"{criteria} (목표 {los})");
+            Step("③", $"유효{width} WE", $"{Value(result.EffectiveWidth)} m", designRule, span: 2);
+            Step("", $"유효{width} (소수 첫째 자리 올림)", $"{Value(result.RoundedEffectiveWidth, "0.0")} m", "제13장 예제의 설계 올림");
+            Step("④", $"{obstacle} WO", $"{Value(obstruction)} m", walkway ? "표 13-6·7" : "양측 손잡이 폭의 합", span: 2);
+            Step("", $"최소 실제{width}", $"{Value(result.RequiredWidth, "0.0")} m", "WE + WO");
+        }
+        else if (input.Direct)
+        {
+            Step("①", $"유효{width} WE", $"{Value(result.EffectiveWidth, "0.0")} m", "유효폭 직접 입력");
+            Step("②", $"첨두 {input.PeakMinutes}분 보행교통량", $"{totalPeople} {peopleUnit}", "입력");
+            Step("③", "보행교통류율 VP", $"{flow} 인/분/m", flowRule);
+            Step("④", "서비스수준", los, criteria);
+        }
+        else
+        {
+            Step("①", $"총 {obstacle} WO", $"{Value(obstruction)} m", walkway ? "표 13-6·7" : "양측 손잡이 폭의 합");
+            Step("②", $"실제{width} WT", $"{Value(input.Width, "0.0")} m", "입력", span: 2);
+            Step("", $"유효{width} WE", $"{Value(result.EffectiveWidth, "0.0")} m", $"{widthRule} (WT − WO)");
+            Step("③", $"첨두 {input.PeakMinutes}분 보행교통량", $"{totalPeople} {peopleUnit}", "입력", span: 2);
+            Step("", "보행교통류율 VP", $"{flow} 인/분/m", flowRule);
+            if (walkway)
+                Step("보조", "점유공간 M / 보행밀도 DP",
+                    result.StandardSpace is { } boundary
+                        ? $"{boundary} ㎡/인 · {result.StandardDensity} 인/㎡"
+                        : $"{Value(result.SpacePerPerson)} ㎡/인 · {Value(result.Density)} 인/㎡",
+                    result.StandardSpace is not null ? $"{criteria} 기준" : "관측 보행속도 적용");
+            Step("④", "서비스수준", los, criteria);
+        }
+        Table(steps);
+
+        if (design || !waiting)
+        {
+            Heading("주의");
+            if (design)
+            {
+                if (walkway && obstruction == 0) Line("산정된 방해폭원은 0 m입니다.");
+                Line("설계 치수는 제13장 예제의 올림 절차를 적용합니다.");
+            }
+            else if (input.Direct)
+                Line("유효폭을 직접 입력했으므로 실제 폭에서 점유폭을 빼는 단계는 생략합니다.");
+            else if (result.StandardSpace is not null)
+                Line("보행속도 미입력 상태입니다. 점유공간과 밀도는 해당 서비스수준의 기준을 보여 줍니다.");
+            else
+                Line("유효폭은 실제 시설 폭에서 통행에 쓰이지 않는 폭을 제외합니다.");
+        }
+        Heading("결과");
+        var summary = design ? waiting ? $"필요 대기공간 면적 {area} ㎡" : $"최소 실제{width} {Value(result.RequiredWidth, "0.0")} m"
+            : waiting ? $"점유공간 {space} ㎡/인" : $"보행교통류율 {flow} 인/분/m";
+        summary += $" · {(design ? "목표 서비스수준" : "서비스수준")} (LOS) {result.Los}";
+        grid.Add([Cell(summary, FieldSheetStyle.Result, 4) with { Header = true }]);
+        blocks.Add(new SheetResult(summary));
+        return new(title, subtitle, blocks)
+        {
+            Worksheet = new SheetTable(grid, 0), FieldWorksheet = true,
+            ColumnWidths = (waiting, walkway, design) switch
+            {
+                (true, _, true) => [12.710625, 24.710625, 19.710625, 21.710625],
+                (true, _, false) => [12.710625, 18.710625, 12.710625, 24.710625],
+                (false, true, false) => [12.710625, 24.710625, 24.710625, 23.710625],
+                (false, false, false) => [12.710625, 24.710625, 15.710625, 20.710625],
+                _ => [12.710625, 24.710625, 15.710625, 24.710625],
+            },
+            KhcsExcelPrint = true, CompactPdfTables = true, GroupNumbers = true, FitNotes = true,
+        };
+
+        void Heading(string label)
+        {
+            grid.Add([]);
+            grid.Add([Cell(label, FieldSheetStyle.Band, 4) with { Header = true }]);
+            blocks.Add(new SheetHeading(label, 0));
+        }
+        void MeasureRow(string label, SheetCell value, string unit) =>
+            measures.Add([Cell(label, FieldSheetStyle.TableMeasureLabel, 2), Data(value), Cell(unit, FieldSheetStyle.TableStatus)]);
+        void Step(string step, string label, string value, string basis, int span = 1)
+        {
+            SheetCell[] cells = [Cell(label, FieldSheetStyle.TableRowTitle), Cell(value, FieldSheetStyle.TableMissing), Cell(basis, FieldSheetStyle.TableRowTitle)];
+            steps.Add(step.Length > 0 ? [Cell(step, span > 1 ? FieldSheetStyle.TableMergedStep : FieldSheetStyle.TableStatus) with { RowSpan = span }, .. cells] : cells);
+        }
+        void Line(string text)
+        {
+            grid.Add([Cell(text, FieldSheetStyle.Note)]);
+            blocks.Add(new SheetNote(text));
+        }
+        void Table(List<IReadOnlyList<SheetCell>> rows)
+        {
+            grid.AddRange(rows);
+            blocks.Add(new SheetTable(rows, 1));
+        }
+    }
+
+    private static SheetCell Cell(string text, FieldSheetStyle style, int span = 1) =>
+        new(text, ColumnSpan: span) { FieldStyle = style };
+    private static SheetCell Header(string text, int span = 1) =>
+        Cell(text, span > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader, span) with { Header = true };
+    private static SheetCell Data(SheetCell value) =>
+        value.FieldStyle == FieldSheetStyle.Default ? value with { FieldStyle = FieldSheetStyle.TableMeasureText } : value;
+    private static SheetCell Numeric(double? number, string format) => new(number, Format: format)
+    {
+        FieldStyle = format switch
+        {
+            "0.0" => FieldSheetStyle.TableMeasureDecimal,
+            "0.00" or "0.##" => FieldSheetStyle.TableMeasureHundredths,
+            _ => number >= 1000 ? FieldSheetStyle.TableMeasureGroupedInteger : FieldSheetStyle.TableMeasureInteger,
+        },
+    };
+}

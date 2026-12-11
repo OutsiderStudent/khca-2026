@@ -1,0 +1,180 @@
+using Khcm.Edition2026;
+using static Khcm.Desktop.FacilityReport;
+
+namespace Khcm.Desktop;
+
+internal static class HighwayFieldSheet
+{
+    internal static AnalysisSheet Build(HighwayResult result)
+    {
+        var input = result.Input;
+        var title = "고속도로 기본구간 " + (input.Mode == HighwayMode.Operation ? "운영 상태 분석" : "계획·설계 분석");
+        const string subtitle = "2026 도로용량편람 제2장";
+        const string densityUnit = "승용차/km/차로";
+        var grade = result.Grade;
+        var capacity = Quantity(result.Capacity, "대/시", ResultMeasure.Supply);
+        var ratio = Quantity(result.VolumeCapacityRatio, "", ResultMeasure.LowerInclusive, 2);
+        var density = Quantity(result.EstimatedDensity, densityUnit, ResultMeasure.LowerInclusive, 1);
+        var peak = Quantity(result.PeakFlow, "대/시");
+        List<IReadOnlyList<SheetCell>> grid = [[Styled(title, FieldSheetStyle.Title)], [Styled(subtitle, FieldSheetStyle.Subtitle)]];
+        var blocks = new List<SheetBlock>();
+        var cells = new List<IReadOnlyList<SheetCell>>();
+        var section = 0;
+
+        Heading("일반사항");
+        Fields("대상구간", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("노선", string.Join(" · ", new[] { input.RouteName, input.RouteNumber }.Where(text => text.Length > 0)), "방향", input.Direction);
+
+        Heading("도로 조건");
+        Fields("설계속도", $"{input.DesignSpeed} km/h", "차로수 (일방향)", $"{input.Lanes} 차로");
+        var terrain = (input.KhcsSlopingTerrain ?? input.GradePercent >= 2)
+            ? $"경사지 {Percent(input.GradePercent)} ({Value((double)input.GradeLengthM, "0.##")} m)"
+            : "평지";
+        Fields("차로폭", Limit(input.LaneWidth, 3.5m), "경사도", terrain);
+        Fields("중앙분리대측 여유", Limit(input.MedianClearance, 1.5m), "길어깨측 여유", Limit(input.ShoulderClearance, 1.5m));
+        Single("장애물 위치", input.Obstacle switch
+        {
+            HighwayObstacle.Both => "양쪽 · 양측 측방여유 적용 (표 2-1)",
+            HighwayObstacle.Median => "중앙분리대측 (표 2-1)",
+            _ => "길어깨측 (표 2-1)",
+        });
+
+        Heading("교통 조건");
+        FieldNumber("첨두시간계수 PHF", Number((double)input.Phf, "0.00"), result.Design is null ? "첨두시간대 교통량" : "중방향 설계시간 교통량 DDHV",
+            Quantity(result.Design?.Ddhv ?? (double)input.Volume, "대/시"));
+        if (result.Design is not null && input.DesignDemand == HighwayDesignDemand.Aadt)
+            Fields("연평균 일교통량 AADT", Quantity((double)input.Aadt, "대/일"), "설계시간계수 K · 중방향계수 D",
+                $"{Value((double)input.K)} · {Value((double)input.D)}");
+        Line("차량 구성비 (%)", FieldSheetStyle.Subheading);
+        Line($"소형 중차량 {Percent(input.LightPercent)} · 중형 중차량 {Percent(input.MiddlePercent)} · 대형 중차량 {Percent(input.HeavyPercent)}", FieldSheetStyle.IndentedNote);
+        Line($"기상 조건 {(input.Weather == HighwayWeather.Clear ? "맑음" : "기상 보정 적용")} · {(input.Night ? "야간" : "주간")}", FieldSheetStyle.Note);
+
+        Heading("보정계수");
+        Fields("차로폭·측방여유폭 fW", $"{Value(result.WidthFactor, "0.000")} (표 2-1)",
+            "중차량 보정계수 fHV", $"{Value(result.HeavyVehicleFactor, "0.000")} (식 2-3)");
+        Line("승용차 환산계수 (표 2-2~5)", FieldSheetStyle.Subheading);
+        Line($"소형 {Value(result.LightPce)} · 중형 {Value(result.MiddlePce)} · 대형 {Value(result.HeavyPce)}", FieldSheetStyle.IndentedNote);
+        Line("보정계수는 계산 정밀도로 적용하며, 표시된 수치에는 결과 표시 규칙을 적용합니다.", FieldSheetStyle.Note);
+        if (input.Weather != HighwayWeather.Clear || input.Night)
+            Fields("기상 보정 (표 2-20)", Value(result.WeatherFactor, "0.000"), "야간 보정 (표 2-20)", Value(result.NightFactor, "0.000"));
+
+        if (input.Tunnel)
+        {
+            Heading("터널구간 용량 산정 · 식 2-4");
+            FieldNumber("터널연장 (표 2-6)", $"{Value((double)input.TunnelLengthM, "0.##")} m", "터널연장 보정계수 fLT",
+                Number(result.TunnelFactor, "0.000"));
+            Line($"기본 용량 × 차로수 × 폭 보정계수 × 중차량 보정계수 = {Value(result.BaseCapacity, "0")} × {input.Lanes} × {Value(result.WidthFactor, "0.000")} × {Value(result.HeavyVehicleFactor, "0.000")}");
+            Line($"터널 보정 후 용량 cT = {capacity}");
+        }
+        if (input.UsesWorkZone)
+        {
+            Heading("공사구간 용량 산정 · 식 2-11");
+            Fields("전체 차로수", $"{input.Lanes} 차로", "개방 차로수", $"{input.OpenLanes} 차로");
+            Single("공사구간 연장", $"{Value((double)input.WorkLengthKm, "0.##")} km");
+            Line($"차로당 기본 용량 = {Quantity(result.BaseCapacity, "승용차/시/차로", ResultMeasure.Supply)}");
+            Line($"폭 보정 {Value(result.WidthFactor, "0.000")} × 중차량 보정 {Value(result.HeavyVehicleFactor, "0.000")}");
+            Line($"차로폐쇄 보정 fLC = {Value(result.ClosureFactor, "0.000")} · 공사 연장 보정 fLW = {Value(result.WorkLengthFactor, "0.000")}");
+            Line($"공사구간 보정 후 용량 cWZ = {capacity}");
+        }
+
+        string summary;
+        if (result.Design is { } design)
+        {
+            Heading("서비스 교통량 산정");
+            Single("목표 서비스수준", input.TargetLevel.ToString());
+            Fields("첨두설계시간 교통량 PDDHV", $"{peak} (식 2-6)", "서비스 교통량 SF",
+                $"{Quantity(design.ServiceFlowPerLane, "대/시/차로", ResultMeasure.Supply)} (식 2-8)");
+            Heading("차로수 결정");
+            Fields("산정 차로수 (올림 전)", $"{Value(design.ExactLanes)} 차로", "필요 편도 차로수",
+                $"{Value(design.RequiredLanes, "0")} 차로");
+            summary = $"필요 편도 차로수 {Value(design.RequiredLanes, "0")} 차로 · 목표 서비스수준 {input.TargetLevel}";
+        }
+        else
+        {
+            Heading("서비스수준 분석");
+            if (result.Planning is { } plan)
+            {
+                var future = plan.Future;
+                Fields("첨두환산 교통류율 Vp (현재)", peak, $"Vp ({input.ForecastYears}년 후)", Quantity(future.PeakFlow, "대/시"));
+                Fields("용량 c", capacity, "교통량 대 용량비 Vp/c",
+                    $"{ratio} (현재) / {Quantity(future.VolumeCapacityRatio, "", ResultMeasure.LowerInclusive, 2)} (장래)");
+                Fields("밀도", $"{density} (현재) / {Quantity(future.EstimatedDensity, densityUnit, ResultMeasure.LowerInclusive, 1)} (장래)",
+                    "서비스수준", $"{grade} (현재) / {future.Grade} (장래)");
+                Heading("차로수 확장 시기 결정");
+                Fields("연평균 교통량 증가율", Percent(input.AnnualGrowthPercent), "확장 기준 서비스수준", input.ExpansionLevel.ToString());
+                var expansion = Quantity(plan.YearsToExpansion, "년", digits: 1);
+                Single("확장 필요 시점", expansion);
+                Line($"확장 기준 서비스 교통량 {Quantity(plan.ExpansionServiceFlow, "대/시", ResultMeasure.Supply)}와 장래 교통량을 비교합니다.", FieldSheetStyle.Note);
+                summary = $"확장 필요 시점 {expansion} · 현재 서비스수준 (LOS) {grade}";
+            }
+            else if (input.Tunnel || input.UsesWorkZone)
+            {
+                var zone = input.UsesWorkZone ? "공사구간" : "터널구간";
+                Line($"첨두환산 교통류율 Vp = {Value((double)input.Volume, "0")} ÷ {Value((double)input.Phf)} = {peak}");
+                Line($"Vp/c = {peak} ÷ {capacity} = {ratio}");
+                Single("밀도", density);
+                summary = $"{zone} 용량 {capacity} · 서비스수준 (LOS) {grade}";
+            }
+            else
+            {
+                Fields("첨두환산 교통류율 Vp", $"{peak} (식 2-5)", "용량 c", capacity);
+                FieldNumber("교통량 대 용량비 Vp/c",
+                    Number(ResultNumber.Quantize(result.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive), "0.00"),
+                    "밀도 (표 2-7)", density);
+                summary = $"밀도 {density} · 서비스수준 (LOS) {grade}";
+            }
+        }
+
+        Heading("결과", numbered: false);
+        grid.Add([Styled(summary, FieldSheetStyle.Result, 4) with { Header = true }]);
+        blocks.Add(new SheetResult(summary));
+        return new(title, subtitle, blocks)
+        {
+            Worksheet = new SheetTable(grid, 0), FieldWorksheet = true, ColumnWidths = [12.710625, 7.710625, 7.710625, 7.710625],
+            KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
+        };
+
+        void Heading(string text, bool numbered = true)
+        {
+            Flush();
+            grid.Add([]);
+            var label = numbered ? $"{++section}. {text}" : text;
+            grid.Add([Styled(label, FieldSheetStyle.Band, 4) with { Header = true }]);
+            blocks.Add(new SheetHeading(label, 0));
+        }
+        void Fields(string firstLabel, string firstValue, string secondLabel, string secondValue) =>
+            FieldNumber(firstLabel, firstValue, secondLabel, secondValue);
+        void FieldNumber(string firstLabel, SheetCell firstValue, string secondLabel, SheetCell secondValue) =>
+            AddFields(Styled(firstLabel, FieldSheetStyle.Label), Field(firstValue), Styled(secondLabel, FieldSheetStyle.Label), Field(secondValue));
+        void Single(string label, string value) => AddFields(Styled(label, FieldSheetStyle.Label), Styled(value, FieldSheetStyle.Value, 3));
+        void AddFields(params SheetCell[] row) { grid.Add(row); cells.Add(row); }
+        void Flush()
+        {
+            if (cells.Count == 0) return;
+            // The workbook has four compact columns. The printable pair fields share the available page width.
+            var pairs = cells.SelectMany(row => row.Chunk(2)).Select(pair => (pair[0].Text, pair[1].DisplayText(grouped: true))).ToArray();
+            blocks.Add(new SheetFields(pairs));
+            cells.Clear();
+        }
+        void Line(string text, FieldSheetStyle style = FieldSheetStyle.Equation)
+        {
+            Flush();
+            grid.Add([Styled(text, style)]);
+            blocks.Add(new SheetNote(text));
+        }
+    }
+
+    private static string Percent(decimal value) => $"{Value((double)value, "0.##")} %";
+    private static string Limit(decimal value, decimal upper) =>
+        $"{Value((double)value, "0.##")} m{(value == upper ? " 이상" : "")}";
+    private static string Quantity(double? value, string unit, ResultMeasure? measure = null, int digits = 0) =>
+        !value.HasValue ? "—" : string.Join(" ", new[]
+        {
+            measure is { } rule ? Measure(value, digits, rule) : Value(value, digits == 0 ? "0" : "0." + new string('0', digits)),
+            unit,
+        }.Where(text => text.Length > 0));
+    private static SheetCell Styled(string text, FieldSheetStyle style, int span = 1) => new(text, ColumnSpan: span) { FieldStyle = style };
+    private static SheetCell Field(SheetCell cell) => cell.FieldStyle == FieldSheetStyle.Default ? cell with { FieldStyle = FieldSheetStyle.Value } : cell;
+    private static SheetCell Number(double value, string format) =>
+        new(value, Format: format) { FieldStyle = format == "0.00" ? FieldSheetStyle.FieldHundredths : FieldSheetStyle.Ratio };
+}

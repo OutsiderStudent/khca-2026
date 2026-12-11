@@ -9,6 +9,7 @@ internal static class GeneralRoadReports
     {
         var input = value.Input;
         var report = new FacilityReport("다차로도로 용량 및 서비스수준", input.Name);
+        report.SheetLayout = () => MultilaneFieldSheet.Build(value);
         report.Section("도로 및 교통 조건",
             ("설계속도", input.DesignSpeed, "km/h", "0"), ("제한속도", input.LimitSpeed, "km/h", "0"),
             ("차로폭", (double)input.LaneWidth, "m", "0.00"), ("측방여유", (double)input.Shoulder, "m", "0.00"),
@@ -66,6 +67,7 @@ internal static class GeneralRoadReports
     {
         var planning = input.Mode == TwoLaneMode.Planning;
         var report = new FacilityReport("2차로도로 용량 및 서비스수준", input.Name);
+        report.SheetLayout = () => TwoLaneFieldSheet.Build(input, value);
         report.Section("교통 조건",
             ("일방향 교통량", input.Volume > 0 ? input.Volume : null, "대/시", "0"), ("PHF", value.Phf, "", "0.00"));
         report.Section("보정 계수",
@@ -139,6 +141,7 @@ internal static class GeneralRoadReports
     {
         var survey = input.Method == ArterialMethod.TravelTimeSurvey;
         var report = new FacilityReport("도시부 간선도로 서비스수준", input.Name);
+        report.SheetLayout = () => ArterialFieldSheet.Build(input, value);
         report.Table("소구간 순행시간 및 접근지체", [
             new SheetCell[] { "소구간", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "접근지체 (초/대)" },
             .. input.Segments.Select((segment, index) => (IReadOnlyList<SheetCell>)[$"{segment.Start} → {segment.End}",

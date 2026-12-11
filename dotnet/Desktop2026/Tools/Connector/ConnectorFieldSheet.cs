@@ -1,0 +1,163 @@
+using Khcm.Edition2026;
+using static Khcm.Desktop.FacilityReport;
+
+namespace Khcm.Desktop;
+
+internal static class ConnectorFieldSheet
+{
+    internal static AnalysisSheet Build(ConnectorResult result)
+    {
+        var input = result.Input;
+        var merge = input.Type == ConnectorType.Merge;
+        var nearby = result.Adjacent;
+        var type = merge ? "합류부" : "분류부";
+        var speedType = result.Design is null ? "자유속도" : "설계속도";
+        var lengthType = merge ? "가속차로 길이 LA" : "감속차로 길이 LD";
+        var density = Measure(result.Density, 1, ResultMeasure.LowerInclusive);
+        const string densityUnit = "승용차/km/차로";
+        const string title = "연결로 접속부 분석표";
+        const string subtitle = "2026 도로용량편람 제3장";
+        List<IReadOnlyList<SheetCell>> grid = [[Styled(title, FieldSheetStyle.Title)], [Styled(subtitle, FieldSheetStyle.Subtitle)]];
+        var blocks = new List<SheetBlock>();
+        var fields = new List<IReadOnlyList<SheetCell>>();
+
+        Heading("1. 일반사항");
+        Fields("조사지점", input.Name, "조사일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("노선명·접속부", string.IsNullOrWhiteSpace(input.Route) ? "—" : input.Route,
+            "분석 구분", input.Mode switch { HighwayMode.Operation => "운영 (LOS)", HighwayMode.Planning => "계획", _ => "설계 (가속차로 길이)" });
+
+        Heading("2. 대상지 현황");
+        Fields("고속도로 본선·형태", $"편도 {input.MainLanes}차로", "접속로 구간", type);
+        Fields("연결로 차로수", $"{input.RampLanes}차로", "500 m 이내 인접 연결로", nearby is null ? "없음" : "있음");
+        if (nearby is not null)
+            Fields(merge ? "인접 상류 연결로 Vu" : "인접 하류 연결로 Vd", $"{Value(nearby.Hourly, "0")} 대/시",
+                "인접 연결로 거리", $"{Value((double)input.Distance, "0.##")} m");
+        var length = $"{Value((double)input.Length, "0.##")} m";
+        if (result.Design?.RecommendedLength is { } recommendation)
+            length = $"입력 {length} → 채택 {Value(recommendation, "0")} m";
+        Fields(lengthType, length, "지형", (input.KhcsSlopingTerrain ?? (input.Main.Grade?.Percent ?? input.Slope) >= 2) ? "경사지" : "평지");
+        Fields("본선 자유속도 SFF", $"{Value((double)input.MainSpeed, "0.##")} km/h",
+            $"연결로 {speedType} SFR", $"{Value((double)input.RampSpeed, "0.##")} km/h");
+        Single("첨두시간계수 PHF", Number((double)input.Phf, "0.00", FieldSheetStyle.FieldHundredths));
+        if (input.UsesAadt)
+        {
+            Fields("설계시간계수 K", Value((double)input.K), "중방향계수 D", Value((double)input.D));
+            Fields("연평균 일교통량 (본선)", $"{Value((double)input.Main.Volume, "0")} 대/일",
+                "연평균 일교통량 (연결로)", $"{Value((double)input.Ramp.Volume, "0")} 대/일");
+        }
+
+        Heading("3. 승용차 교통량 환산 · 식 3-1, 3-2");
+        List<IReadOnlyList<SheetCell>> flows =
+        [
+            [Header("교통량", 2), Header("V (대/시)", 2), Header("fHV", 2), Header("V (승용차/시)", 2)],
+            Flow("본선 VF", result.Main), Flow("연결로 VR", result.Ramp),
+        ];
+        if (nearby is not null) flows.Add(Flow("인접 연결로", nearby));
+        Table(flows);
+
+        Heading($"4. 영향권 비율·교통량 · 표 {(merge ? "3-5" : "3-6")}");
+        Line($"편도 {input.MainLanes}차로 · {(nearby is null ? "독립 " : "")}{type}", FieldSheetStyle.Subheading);
+        Line($"영향권 교통량 비율 {(merge ? "PFM" : "PFD")} = {Value(result.InfluenceRatio, "0.000")}");
+        Line("본선 외측 2개 차로 교통량", FieldSheetStyle.Subheading);
+        Line($"V12 = {Value(result.OuterLaneFlow, "0")} 승용차/시");
+        if (merge)
+        {
+            Line("합류부 영향권 교통량", FieldSheetStyle.Subheading);
+            Line($"VR12 = V12 + VR = {Value(result.OuterLaneFlow + result.Ramp.Peak, "0")} 승용차/시");
+        }
+
+        Heading("5. 용량 초과 검증 · 표 3-1, 3-2 · 식 3-19~24");
+        Table([
+            [Header("검증 항목", 3), Header("실제값", 2), Header("용량", 2), Header("판정")],
+            .. result.Checks.Select(check => (IReadOnlyList<SheetCell>)[Styled(check.Name, FieldSheetStyle.TableMergedLabel, 3),
+                Count(check.Flow, 2), Count(check.Capacity, 2).AsResult(ResultMeasure.Supply),
+                Styled(check.Pass ? "충족" : "용량 초과", FieldSheetStyle.TableSelectedStatus)]),
+        ]);
+        Line(result.Checks.All(check => check.Pass) ? "용량 검토를 충족하므로 밀도로 서비스수준을 판정합니다." :
+            "용량을 초과하여 서비스수준은 F입니다.", FieldSheetStyle.Subheading);
+
+        var densityFormula = merge ? "식 3-25" : "식 3-26";
+        Heading($"6. 서비스수준 판정 · {densityFormula} · 표 3-3");
+        Line(merge ? "합류부 밀도는 연결로와 본선 외측의 교통량, 가속차로 유효 길이로 산정합니다." :
+            "분류부 밀도는 본선 외측 교통량과 감속차로 유효 길이로 산정합니다.");
+        Line($"영향권 교통량 {Value(merge ? result.OuterLaneFlow + result.Ramp.Peak : result.OuterLaneFlow, "0")} 승용차/시 · 유효 길이 {Value(result.EffectiveLength, "0.##")} m");
+        Single("영향권 밀도", result.Density.HasValue ? $"{density} {densityUnit}" : "해당 없음");
+
+        if (result.Design is { } design)
+        {
+            Heading("7. 가속차로 길이 결정 · 편람 3.5절");
+            Fields("목표 서비스수준", input.Target.ToString(), "탐색 하한", $"{Value((double)input.Length, "0.##")} m");
+            Line("목표 서비스수준을 만족하는 이론상 최소 길이", FieldSheetStyle.Subheading);
+            Line($"LA(min) = {Value(design.MinimumLength, "0")} m");
+            Line("편람 검토 간격 적용 후 채택 길이", FieldSheetStyle.Subheading);
+            Line($"LA = {Value(design.RecommendedLength, "0")} m · 밀도 {density} {densityUnit}");
+        }
+
+        Heading("결과");
+        var summary = result.Design?.RecommendedLength is { } chosen ? $"적정 가속차로 길이 {Value(chosen, "0")} m"
+            : result.Density.HasValue ? $"영향권 밀도 {density} {densityUnit}" : "접속부 용량 초과";
+        summary += $" · 서비스수준 (LOS) {result.Los}";
+        grid.Add([Styled(summary, FieldSheetStyle.Result, 8) with { Header = true }]);
+        blocks.Add(new SheetResult(summary));
+        return new(title, subtitle, blocks)
+        {
+            Worksheet = new SheetTable(grid, 0), FieldWorksheet = true,
+            ColumnWidths = [12.710625, 7.710625, 7.710625, 7.710625, 7.710625, 7.710625, 7.710625, 9.710625],
+            KhcsExcelPrint = true, CompactPdfTables = true, GroupNumbers = true, FitNotes = true,
+        };
+
+        void Heading(string text)
+        {
+            Flush();
+            grid.Add([]);
+            grid.Add([Styled(text, FieldSheetStyle.Band, 8) with { Header = true }]);
+            blocks.Add(new SheetHeading(text, 1));
+        }
+        void Fields(string firstLabel, string firstValue, string secondLabel, string secondValue) =>
+            AddFields(Styled(firstLabel, FieldSheetStyle.Label), Styled(firstValue, FieldSheetStyle.Value, 2),
+                Styled(secondLabel, FieldSheetStyle.Label, 2), Styled(secondValue, FieldSheetStyle.Value, 3));
+        void Single(string label, SheetCell value) => AddFields(Styled(label, FieldSheetStyle.Label), value with
+        {
+            ColumnSpan = 7, FieldStyle = value.FieldStyle == FieldSheetStyle.Default ? FieldSheetStyle.Value : value.FieldStyle,
+        });
+        void AddFields(params SheetCell[] row) { fields.Add(row); grid.Add(row); }
+        void Flush()
+        {
+            if (fields.Count == 0) return;
+            blocks.Add(new SheetTable(fields.ToArray(), 0));
+            fields.Clear();
+        }
+        void Line(string text, FieldSheetStyle style = FieldSheetStyle.Equation)
+        {
+            Flush();
+            grid.Add([Styled(text, style)]);
+            blocks.Add(style == FieldSheetStyle.Subheading ? new SheetHeading(text, 2) : new SheetNote(text));
+        }
+        void Table(List<IReadOnlyList<SheetCell>> rows)
+        {
+            Flush();
+            grid.AddRange(rows);
+            blocks.Add(new SheetTable(rows, 1));
+        }
+    }
+
+    private static IReadOnlyList<SheetCell> Flow(string label, ConnectorFlow flow) =>
+        [Styled(label, FieldSheetStyle.TableMergedLabel, 2), Count(flow.Hourly, 2),
+            Number(flow.HeavyVehicleFactor, "0.000", FieldSheetStyle.TableMergedThousandths, 2), Count(flow.Peak, 2, emphasized: true)];
+    private static SheetCell Styled(string text, FieldSheetStyle style, int span = 1) => new(text, ColumnSpan: span) { FieldStyle = style };
+    private static SheetCell Header(string text, int span = 1) =>
+        Styled(text, span > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader, span) with { Header = true };
+    private static SheetCell Number(double? value, string format, FieldSheetStyle style, int span = 1) =>
+        new(value, Format: format, ColumnSpan: span) { FieldStyle = style };
+    private static SheetCell Count(double value, int span, bool emphasized = false)
+    {
+        var style = (emphasized, value >= 1000) switch
+        {
+            (true, true) => FieldSheetStyle.TableSelectedMergedGroupedInteger,
+            (true, false) => FieldSheetStyle.TableSelectedMergedInteger,
+            (false, true) => FieldSheetStyle.TableMergedGroupedInteger,
+            _ => FieldSheetStyle.TableMergedInteger,
+        };
+        return Number(value, "0", style, span);
+    }
+}

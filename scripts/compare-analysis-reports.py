@@ -96,6 +96,18 @@ def different(sheet, at, reference, candidate, include_values):
             row = {"sheet": sheet, "at": at, "property": key}
             if key != "value" or include_values:
                 row.update(reference=reference[key], candidate=candidate[key])
+            if key == "value":
+                a, b = reference[key], candidate[key]
+                if a in (None, "") and b in (None, ""):
+                    row["value_comparison"] = "equivalent_blank"
+                elif type(a) in (int, float) and type(b) in (int, float):
+                    difference = abs(a - b)
+                    row["value_comparison"] = ("numeric_0.001" if difference <= .001 else
+                                               "numeric_0.1" if difference <= .1 else "numeric_over_0.1")
+                elif isinstance(a, str) and isinstance(b, str) and "".join(a.split()) == "".join(b.split()):
+                    row["value_comparison"] = "whitespace"
+                else:
+                    row["value_comparison"] = "text_or_type"
             yield row
 
 
@@ -137,6 +149,7 @@ def audit_workbook_set(reference, candidate, audit_log):
         raise ValueError("The audit log must contain one row per reference .khcs in its original sorted order")
     cases = []
     totals = defaultdict(Counter)
+    value_totals = defaultdict(Counter)
     for index, (source, entry) in enumerate(zip(sources, entries, strict=True), 1):
         case = f"{index:03}"
         if entry["case"] != case:
@@ -144,8 +157,12 @@ def audit_workbook_set(reference, candidate, audit_log):
         baseline = source.with_suffix(".xlsx")
         workbook = candidate / f"{case}.xlsx"
         properties = Counter()
+        values = Counter()
         if baseline.is_file() and workbook.is_file():
-            properties.update(item["property"] for item in xlsx_differences(baseline, workbook))
+            for item in xlsx_differences(baseline, workbook):
+                properties[item["property"]] += 1
+                if "value_comparison" in item:
+                    values[item["value_comparison"]] += 1
         else:
             properties["missing_reference" if not baseline.is_file() else "missing_output"] += 1
         if entry["native-roundtrip-input"] != "True" or entry["native-roundtrip-result"] != "True":
@@ -153,8 +170,11 @@ def audit_workbook_set(reference, candidate, audit_log):
         tool = entry["tool"]
         totals[tool].update(properties)
         totals[tool]["cases"] += 1
-        cases.append({"case": case, "tool": tool, "differences": dict(sorted(properties.items()))})
-    return {"cases": cases, "tools": {tool: dict(sorted(counts.items())) for tool, counts in sorted(totals.items())}}
+        value_totals[tool].update(values)
+        cases.append({"case": case, "tool": tool, "differences": dict(sorted(properties.items())),
+                      "value_comparisons": dict(sorted(values.items()))})
+    return {"cases": cases, "tools": {tool: dict(sorted(counts.items())) for tool, counts in sorted(totals.items())},
+            "value_comparisons": {tool: dict(sorted(counts.items())) for tool, counts in sorted(value_totals.items())}}
 
 
 def main():
@@ -190,14 +210,18 @@ def main():
     differences = []
     for row in rows:
         reason = rules.get(tuple(row.get(key) for key in keys))
-        row.update(classification="intentional" if reason else "review")
+        if row.get("value_comparison") == "equivalent_blank":
+            row.update(classification="equivalent", reason="An empty string and a missing value display the same blank cell.")
+        else:
+            row.update(classification="intentional" if reason else "review")
         if reason:
             row["reason"] = reason
         differences.append(row)
     with args.output.open("x", encoding="utf-8") as output:
         json.dump(differences, output, ensure_ascii=False, indent=2)
     count = sum(row["classification"] == "review" for row in differences)
-    print(f"intentional={len(differences) - count} review={count}")
+    intentional = sum(row["classification"] == "intentional" for row in differences)
+    print(f"equivalent={len(differences) - count - intentional} intentional={intentional} review={count}")
     return 1 if count else 0
 
 
