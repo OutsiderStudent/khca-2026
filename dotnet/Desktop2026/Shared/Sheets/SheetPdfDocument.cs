@@ -115,7 +115,13 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
                 lineHeight = box.Height / lines.Length;
                 size = Math.Max(minimumSize, lineHeight / 1.18f);
             }
-            var top = vertical == StringAlignment.Center ? box.Y + (box.Height - lineHeight * lines.Length) / 2 : box.Y;
+            var remainingHeight = box.Height - lineHeight * lines.Length;
+            var top = box.Y + (vertical switch
+            {
+                StringAlignment.Center => remainingHeight / 2,
+                StringAlignment.Far => remainingHeight,
+                _ => 0,
+            });
             foreach (var line in lines)
             {
                 var naturalWidth = face.Measure(line) * size;

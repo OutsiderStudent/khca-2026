@@ -389,8 +389,7 @@ internal static class SheetPages
             var text = cell.Cell.BlankInExcel ? "" : cell.Cell.DisplayText(fonts.GroupNumbers);
             if (text.Length == 0) continue;
             var cellWidth = CellWidth(cell, columnX) - 4;
-            var font = cell.Row < table.HeaderRows || cell.Cell.Header || fonts.FieldWorksheet && cell.Cell.FieldStyle == FieldSheetStyle.Label
-                ? fonts.Bold : fonts.Body;
+            var font = CellFont(cell, table, fonts);
             var measured = (KeepTogether(cell.Cell, fonts) ? g.MeasureString(text, font).Height
                 : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + fonts.TableVerticalPadding;
             if (fonts.SignalReport)
@@ -408,6 +407,13 @@ internal static class SheetPages
         return columnX[last] - columnX[Math.Min(cell.Column, columnX.Length - 1)];
     }
 
+    private static Font CellFont(SheetPlacedCell cell, SheetTable table, SheetFonts fonts)
+    {
+        var bold = fonts.FieldWorksheet ? FacilityFieldPdfStyle.For(cell.Cell.FieldStyle).Bold
+            : cell.Row < table.HeaderRows || cell.Cell.Header;
+        return bold ? fonts.Bold : fonts.Body;
+    }
+
     internal enum TextKind { Title, Subtitle, Band, Section, Item, Note, Result }
 
     internal sealed record TextItem(float Y, float Height, string Text, TextKind Kind, float X, float Width) : Item(Y, Height)
@@ -417,8 +423,12 @@ internal static class SheetPages
             var box = new RectangleF(X, Y, Width, Height);
             switch (Kind)
             {
-                case TextKind.Title: canvas.Text(Text, fonts.Title, Ink, box, fit: true); break;
-                case TextKind.Subtitle: canvas.Text(Text, fonts.Small, Muted, box, fit: true); break;
+                case TextKind.Title:
+                    canvas.Text(Text, fonts.Title, fonts.FieldWorksheet ? FacilityFieldPdfStyle.For(FieldSheetStyle.Title).Text : Ink, box, fit: true);
+                    break;
+                case TextKind.Subtitle:
+                    canvas.Text(Text, fonts.Small, fonts.FieldWorksheet ? FacilityFieldPdfStyle.For(FieldSheetStyle.Subtitle).Text : Muted, box, fit: true);
+                    break;
                 case TextKind.Band:
                     canvas.Rectangle(new RectangleF(X, fonts.SignalReport ? Y : Y + 2, Width, fonts.SignalReport ? Height : Height - 4),
                         fonts.SignalReport || fonts.ReferencePrint ? Color.FromArgb(120, 130, 140) : BandFill);
@@ -428,6 +438,13 @@ internal static class SheetPages
                 case TextKind.Item: canvas.Text(Text, fonts.Body, Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
                 case TextKind.Note: canvas.Text(Text, fonts.Small, Muted, box, vertical: StringAlignment.Near); break;
                 case TextKind.Result:
+                    if (fonts.FieldWorksheet)
+                    {
+                        var style = FacilityFieldPdfStyle.For(FieldSheetStyle.Result);
+                        style.Draw(canvas, box);
+                        canvas.Text(Text, fonts.Result, style.Text, RectangleF.Inflate(box, -8, -3), StringAlignment.Center, fit: true);
+                        break;
+                    }
                     canvas.Rectangle(box, fonts.SignalReport ? Color.FromArgb(234, 242, 251) : HeaderFill, Line, .6f);
                     canvas.Text(Text, fonts.Result, Accent, RectangleF.Inflate(box, -8, -3), StringAlignment.Center, fit: true);
                     break;
@@ -471,13 +488,14 @@ internal static class SheetPages
                 var x = ColumnX[Math.Min(cell.Column, ColumnX.Length - 1)];
                 var box = new RectangleF(x, top, CellWidth(cell, ColumnX), height);
                 var isHeader = cell.Row < Table.HeaderRows || cell.Cell.Header;
-                var field = fonts.FieldWorksheet && FieldWorksheetPrint.IsField(cell.Cell);
-                if (!field)
+                var style = fonts.FieldWorksheet ? FacilityFieldPdfStyle.For(cell.Cell.FieldStyle) : null;
+                if (style is not null) style.Draw(canvas, box);
+                else
                     canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport && !fonts.ReferencePrint ? LabelFill : null, Line);
                 var text = cell.Cell.BlankInExcel ? "" : cell.Cell.DisplayText(fonts.GroupNumbers);
                 if (text.Length > 0)
-                    canvas.Text(text, isHeader || field && cell.Cell.FieldStyle == FieldSheetStyle.Label ? fonts.Bold : fonts.Body,
-                        Ink, RectangleF.Inflate(box, -2, -1), field ? StringAlignment.Near : StringAlignment.Center,
+                    canvas.Text(text, CellFont(cell, Table, fonts), style?.Text ?? Ink, RectangleF.Inflate(box, -2, -1),
+                        style?.Align(cell.Cell) ?? StringAlignment.Center, style?.Vertical ?? StringAlignment.Center,
                         fit: KeepTogether(cell.Cell, fonts));
             }
         }

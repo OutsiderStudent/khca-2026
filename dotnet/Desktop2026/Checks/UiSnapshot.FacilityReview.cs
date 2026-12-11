@@ -27,6 +27,7 @@ internal static partial class UiSnapshot
     {
         if (key is null || !ReviewTools.TryGetValue(key, out var tool))
             throw new ArgumentException("캡처 도구 키를 지정하세요.");
+        if (key == "highway") VerifyFieldPdfStyles(log);
         var target = workspace.SnapshotTargets().Single(target => target.Name == tool.Name);
         var cases = tool.Modes.Select((mode, index) => (Mode: mode, Index: index)).ToList();
         if (key == "arterial") cases.Add(("variable-threshold", 0));
@@ -300,6 +301,47 @@ internal static partial class UiSnapshot
     {
         if (FacilityResultNumbers.HasDecimalInteger(label, value, unit))
             throw new FacilityReviewFailure($"{surface} 정수 표시 · {label} / {value} / {unit}");
+    }
+
+    private static void VerifyFieldPdfStyles(StringBuilder log)
+    {
+        var rows = new SheetTable(
+        [
+            [new SheetCell("검사")],
+            [new SheetCell("스타일")],
+            [new SheetCell("항목") { FieldStyle = FieldSheetStyle.TableHeader, Header = true },
+                new SheetCell("용량") { FieldStyle = FieldSheetStyle.TableHeader, Header = true }],
+            [new SheetCell("서비스 교통량") { FieldStyle = FieldSheetStyle.TableRowTitle },
+                new SheetCell(1234, Format: "#,##0") { FieldStyle = FieldSheetStyle.TableGroupedInteger }],
+        ], 0);
+        var sheet = new AnalysisSheet("분석지", "표 범위", [])
+        {
+            Worksheet = rows, FieldWorksheet = true, GroupNumbers = true,
+        }.ForPrint();
+        using var fonts = new SheetFonts(sheet);
+        var table = SheetPages.Layout(sheet, fonts).SelectMany(page => page.Items).OfType<SheetPages.TableItem>().Single();
+        var canvas = new FieldPdfStyleCheck();
+        table.Draw(canvas, fonts);
+        if (canvas.TextAlignments["1,234"] != StringAlignment.Far ||
+            canvas.TextAlignments["항목"] != StringAlignment.Center ||
+            !canvas.Fills.Contains(Color.FromArgb(232, 241, 250)) ||
+            !canvas.Fills.Contains(Color.FromArgb(206, 216, 229)))
+            throw new FacilityReviewFailure("PDF 표의 숫자 정렬·머리글 채우기·테두리가 Excel 셀 스타일과 다릅니다.");
+        log.AppendLine("PASS PDF 표에 Excel 셀의 숫자 정렬, 머리글 채우기와 테두리 적용");
+    }
+
+    private sealed class FieldPdfStyleCheck : SheetCanvas
+    {
+        internal Dictionary<string, StringAlignment> TextAlignments { get; } = new(StringComparer.Ordinal);
+        internal HashSet<Color> Fills { get; } = [];
+
+        internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
+        {
+            if (fill is { } color) Fills.Add(color);
+        }
+
+        internal override void Text(string text, Font font, Color ink, RectangleF box, StringAlignment horizontal,
+            StringAlignment vertical, bool fit) => TextAlignments.Add(text, horizontal);
     }
 
     private static void CompareReportFontPreview(AnalysisSheet sheet, string mode, string output, StringBuilder log)
