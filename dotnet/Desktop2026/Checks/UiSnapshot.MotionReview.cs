@@ -361,6 +361,7 @@ internal static partial class UiSnapshot
             CaptureCorridorRows();
             await CaptureFacilityRows();
             await CaptureHighwayLaneBands();
+            await CaptureConnectorLaneBands();
             CaptureArterialDetailColumn();
             workspace.ShowAnalysis(roundabout);
 
@@ -491,6 +492,39 @@ internal static partial class UiSnapshot
             MotionClock.WindowsAnimationsForCheck = previousWindowsAnimations;
             MotionClock.ElapsedMillisecondsForCheck = previousMotionTime;
             AppSettings.ReduceMotion = previous;
+        }
+
+        async Task CaptureConnectorLaneBands()
+        {
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(ConnectorWindow)).Open();
+            var connector = (ConnectorWindow)workspace.ActiveAnalysis!;
+            var plan = Member<ConnectorSketch>(connector, "sketch");
+            var lanes = Member<ComboBox>(connector, "mainLanes");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                workspace.Activate();
+                lanes.SelectedIndex = 0;
+                plan.Refresh();
+                await Task.Delay(240);
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (name, index) in new[] { ("expand", 2), ("collapse", 0) })
+                {
+                    MotionClock.ElapsedMillisecondsForCheck = 8;
+                    var elapsed = Stopwatch.StartNew();
+                    lanes.SelectedIndex = index;
+                    foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 48), ("end", 240) })
+                    {
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
+                        plan.Refresh();
+                        if (lanes.SelectedIndex != index || plan.LaneMotionActive != (!reduced && stage != "end"))
+                            throw new InvalidOperationException("연결로 차로 수와 모션의 캡처 시점이 일치하지 않습니다.");
+                        SaveFrame($"connector-lanes-{name}-{mode}-{stage}", elapsed, repaint: plan);
+                    }
+                    MotionClock.ElapsedMillisecondsForCheck = null;
+                }
+            }
+            log.AppendLine("통과 · 연결로 본선 2↔4차로 전환, 기본 모션과 모션 줄이기 프레임");
         }
 
         void CaptureArterialDetailColumn()

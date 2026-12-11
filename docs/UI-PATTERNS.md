@@ -276,6 +276,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 
 **고속도로 기본구간·엇갈림·연결로 접속부·결합부**
 - 고속도로 기본구간 차로 띠 도면: 차로 수를 바꾸면 차로 경계를 200ms 동안 옮기고 가장자리 차로가 펼쳐지거나 접힙니다. 화살표는 각 차로 중앙에 고정합니다. 모션 줄이기에서는 차로 경계를 즉시 표시합니다. `Tools/Highway/HighwayPlan.cs`.
+- 연결로 접속부의 본선 경계·연결로 폭과 고속도로 간 접속 도면의 세 도로 폭은 차로 수를 바꿀 때 200ms 동안 바뀝니다. 모션 줄이기에서는 즉시 그립니다. `Tools/Connector/ConnectorSketch.cs`.
 - 엇갈림·연결로 형식 변경: 도면 크로스페이드. 도면 폭과 DPI를 유지하고 모션 줄이기에서는 즉시 표시합니다. `Shared/Drawing/DiagramCrossfade.cs`, `Tools/Weaving/WeavingSketch.cs`, `Tools/Connector/ConnectorSketch.cs`.
 - 결합부 결과 하위 탭: 알약 위치를 슬라이드하고 새 탭의 문구를 페이드합니다. 입력·결과 탭과 같은 `Shared/NativeChrome.cs`, `Shared/ContentAppearance.cs`를 사용합니다. 모션 줄이기에서는 즉시 표시합니다.
 
