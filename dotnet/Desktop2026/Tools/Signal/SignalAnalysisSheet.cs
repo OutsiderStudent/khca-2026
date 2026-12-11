@@ -60,8 +60,9 @@ internal static class SignalAnalysisSheet
                 FieldStyle = highlightTurns ? FieldSheetStyle.TableHeader : FieldSheetStyle.TableStatus,
             });
         SheetCell[] ApproachRow(string label, Func<Approach, SheetCell> value, Func<Approach, int> span, int offset = 1,
-            bool highlightLabel = false) =>
-            [highlightLabel ? RowHeading(label, offset) : new(label, offset), .. approaches.Select(a => value(a) with { ColumnSpan = span(a) })];
+            bool highlightLabel = false, bool separateApproaches = false) =>
+            [highlightLabel ? RowHeading(label, offset) : new(label, offset), .. approaches.Select(a => value(a) with
+            { ColumnSpan = span(a), EndSignalColumnGroup = separateApproaches })];
         IEnumerable<SheetCell[]> MovementRows(Func<Approach, Movement, IEnumerable<SheetCell>> cells)
         {
             foreach (var group in codes.GroupBy(m => m.Turn))
@@ -153,12 +154,22 @@ internal static class SignalAnalysisSheet
 
         Heading("[3단계] 차로 수요교통량 추정", 0);
         Heading("3.1 차로 방향별 수요교통량 추정");
-        Heading("○ 차로·방향별 승용차환산 수요교통량 추정", 2);
+        blocks.Add(new SheetHeading("○ 차로·방향별 승용차환산 수요교통량 추정", 2) { PlainCaption = true });
         Movement[] redRight = [new(SignalTurn.Right, "RTOR1"), new(SignalTurn.Right, "RTOR2")];
         var greenRight = new Movement(SignalTurn.Right, "RTOG");
         bool ReportsRed(Approach approach) => redRight.Any(approach.HasMovement);
         // In the permissive shared-lane worksheet the green and red shares occupy two rows.
         var splitRight = approaches.Any(a => a.Result.ReportDelayGroups is not null && ReportsRed(a));
+        SheetCell SplitRightDemandTotal(Approach approach)
+        {
+            var cell = N(approach.DemandTotal(SignalTurn.Right), blankZero: true);
+            return cell with
+            {
+                RowSpan = 2,
+                FieldStyle = cell.BlankInExcel || cell.Value is not double demand ? FieldSheetStyle.SignalVerticalGroupLabel
+                    : demand >= 1000 ? FieldSheetStyle.SignalGroupDemandGroupedDecimal : FieldSheetStyle.SignalGroupDemandDecimal,
+            };
+        }
         IEnumerable<SheetCell[]> DemandRows()
         {
             foreach (var turn in turns)
@@ -170,7 +181,7 @@ internal static class SignalAnalysisSheet
                     continue;
                 }
                 yield return ["우 (RTOG)", .. approaches.SelectMany(a => (SheetCell[])[
-                    N(a.DemandTotal(turn), blankZero: true) with { RowSpan = 2 },
+                    SplitRightDemandTotal(a),
                     .. a.Lanes.Select(l =>
                     {
                         var includesRed = ReportsRed(a) && l.Turns.HasFlag(turn);
@@ -202,9 +213,9 @@ internal static class SignalAnalysisSheet
         Heading("○ 승용차환산 포화교통류율", 2);
         var width = 2 + approaches.Sum(a => a.Lanes.Length);
         Table([LaneHead("접근로", 2),
-            ApproachRow("접근경사 (%)", a => N(a.Input.Grade, "0.00"), a => a.Lanes.Length, 2, highlightLabel: true),
+            ApproachRow("접근경사 (%)", a => N(a.Input.Grade, "0.00"), a => a.Lanes.Length, 2, highlightLabel: true, separateApproaches: true),
             ApproachRow("경사 보정계수 fG", a => N(SignalAnalysis.SaturationGradeFactor(a.Input.Grade), "0.000"), a => a.Lanes.Length,
-                2, highlightLabel: true),
+                2, highlightLabel: true, separateApproaches: true),
             LaneRow(RowHeading("차로", 2), (_, lane) => RowHeading(lane.Label)), LaneRow(RowHeading("차로폭 (m)", 2), (a, l) => N(a.LaneWidth(l))),
             LaneRow(RowHeading("차로폭 보정계수 fw", 2), (a, l) => N(a.LaneWidth(l) is double laneWidth
                 ? SignalAnalysis.SaturationWidthFactor(laneWidth) : null, "0.000")),
@@ -244,18 +255,18 @@ internal static class SignalAnalysisSheet
 
         Heading("[5단계] 접근로 용량·접근지체 산정", 0);
         Heading("5.1 방향별 용량, 평균균일지체");
-        Heading("○ 방향별 승용차환산 용량", 2);
+        blocks.Add(new SheetHeading("○ 방향별 승용차환산 용량", 2) { PlainCaption = true });
         Table([DirectionHead("접근로"), DirectionLabels("진행방향"),
             DirectionRow("승용차환산 용량", (a, t) => DirectionValue(a, t, d => d.Capacity, measure: ResultMeasure.Supply))], 2);
-        Heading("○ 방향별 평균균일지체", 2);
+        blocks.Add(new SheetHeading("○ 방향별 평균균일지체", 2) { PlainCaption = true });
         Table([DirectionHead("접근로"), DirectionLabels("방향"),
             DirectionRow("평균균일지체", (a, t) => DirectionValue(a, t, d => d.Uniform))], 2);
 
         Heading("5.2 차로군 증분지체, 대기행렬지체 산정");
         SheetCell[] GroupValue(string label, Func<Approach, SignalLaneGroup, SheetCell> f, int rows = 1) =>
-            GroupRow(new SheetCell(label, RowSpan: rows), approaches, f);
+            GroupRow(new SheetCell(label, RowSpan: rows), approaches, f, separateGroups: true);
         SheetCell[] LaneTotal(Func<Approach, SheetCell> f) =>
-            approaches.Select(a => f(a) with { ColumnSpan = a.Lanes.Length }).ToArray();
+            approaches.Select(a => f(a) with { ColumnSpan = a.Lanes.Length, EndSignalColumnGroup = true }).ToArray();
         Table([LaneHead("접근로"), GroupValue("차로", (_, g) =>
                 g.Lanes.Length == 1 ? $"{g.Lanes[0]}차로" : $"{g.Lanes.Min()}-{g.Lanes.Max()}차로"),
             GroupRow(RowHeading("차로군"), approaches, (_, g) => new SheetCell(SignalAnalysis.TurnName(g.Turns))
@@ -265,7 +276,7 @@ internal static class SignalAnalysisSheet
             GroupValue("승용차환산 용량", (_, g) => N(g.Capacity, measure: ResultMeasure.Supply), 2),
             LaneTotal(a => N(a.Result.Capacity, measure: ResultMeasure.Supply)),
             GroupValue("포화도", (_, g) => N(g.Saturation, "0.00", measure: ResultMeasure.LowerInclusive)),
-            ApproachRow("접근로 포화도", a => N(a.Result.Capacity > 0 ? a.Result.Demand / a.Result.Capacity : null, "0.00", measure: ResultMeasure.LowerInclusive), a => a.Lanes.Length),
+            ApproachRow("접근로 포화도", a => N(a.Result.Capacity > 0 ? a.Result.Demand / a.Result.Capacity : null, "0.00", measure: ResultMeasure.LowerInclusive), a => a.Lanes.Length, separateApproaches: true),
             GroupValue("평균증분지체", (_, g) => N(g.IncrementalDelay, blankZero: true)),
             GroupValue("초기대기행렬", (a, g) =>
             {
@@ -275,7 +286,7 @@ internal static class SignalAnalysisSheet
             GroupValue("평균대기행렬지체", (a, g) => N(g.QueueDelay, blankZero: a.Result.ReportDelayGroups is not null)),
         ], 2);
         Heading("5.3 방향/접근로/교차로 용량 산정");
-        SheetCell[] DirectionTotal(string label, Func<Approach, SheetCell> f) => ApproachRow(label, f, _ => turns.Length);
+        SheetCell[] DirectionTotal(string label, Func<Approach, SheetCell> f) => ApproachRow(label, f, _ => turns.Length, separateApproaches: true);
         double? VehicleCapacity(Approach a, SignalTurn t) => a.Direction(t)?.Capacity / (1 + .8 * HeavyRatio(a.Input.Volume(t)));
         Table([DirectionHead("접근로/진행방향"), DirectionLabels(blankInExcel: true),
             DirectionRow("승용차환산 용량\ncpce", (a, t) => DirectionValue(a, t, d => d.Capacity, measure: ResultMeasure.Supply)),
@@ -328,7 +339,8 @@ internal static class SignalAnalysisSheet
     private static SheetCell[] Header(string label, Approach[] approaches, Func<Approach, int> width, int offset = 1) =>
         [new(label, offset), .. approaches.Select(a => new SheetCell(a.Name, width(a)))];
 
-    private static SheetCell[] GroupRow(SheetCell label, Approach[] approaches, Func<Approach, SignalLaneGroup, SheetCell> value)
+    private static SheetCell[] GroupRow(SheetCell label, Approach[] approaches, Func<Approach, SignalLaneGroup, SheetCell> value,
+        bool separateGroups = false)
     {
         var cells = new List<SheetCell> { label };
         foreach (var approach in approaches)
@@ -342,7 +354,13 @@ internal static class SignalAnalysisSheet
                 var span = group is null ? 1 : approach.Lanes.Skip(i).TakeWhile(l => ReferenceEquals(DelayGroup(l), group)).Count();
                 var cell = group is null ? Status(NotApplicable)
                     : seen.Add(group) ? value(approach, group) : Status("차로군 참조");
-                cells.Add(cell with { ColumnSpan = span });
+                cells.Add(cell with
+                {
+                    ColumnSpan = span,
+                    EndSignalColumnGroup = separateGroups && span > 1,
+                    FieldStyle = span == 1 && cell.FieldStyle == FieldSheetStyle.TableMergedHeader
+                        ? FieldSheetStyle.TableHeader : cell.FieldStyle,
+                });
                 i += span;
             }
         }
