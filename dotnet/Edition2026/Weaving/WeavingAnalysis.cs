@@ -93,7 +93,11 @@ public sealed record WeavingInput
 }
 
 public sealed record WeavingTrial(double Length, double? Density, string Los, double? Speed,
-    double? WeavingSpeed = null, double? NonweavingSpeed = null, double? Capacity = null);
+    double? WeavingSpeed = null, double? NonweavingSpeed = null, double? Capacity = null)
+{
+    public double? WeavingStrength { get; init; }
+    public double? NonweavingStrength { get; init; }
+}
 
 public readonly record struct WeavingDesignRange(decimal Minimum, decimal Maximum, decimal Step)
 {
@@ -293,18 +297,25 @@ public static class WeavingAnalysis
             }
             var flowPerLane = flow / input.Lanes;
             var weavingRatio = beta ? weavingFlow / flow : ratio;
-            double Speed(int offset) => 30 + (input.DesignSpeed - 20) / (1 + coefficients[offset] *
+            double StrengthAt(int offset) => coefficients[offset] *
                 Math.Pow(1 + weavingRatio, coefficients[offset + 1]) * Math.Pow(flowPerLane, coefficients[offset + 2]) /
-                Math.Pow(length, coefficients[offset + 3]));
-            var sw = useMainObservation ? (double?)input.ObservedWeaving : Speed(0);
-            var snw = useMainObservation ? (double?)input.ObservedNonweaving : Speed(4);
+                Math.Pow(length, coefficients[offset + 3]);
+            double? w = useMainObservation ? null : StrengthAt(0);
+            double? nw = useMainObservation ? null : StrengthAt(4);
+            double? Speed(double? strength) => 30 + (input.DesignSpeed - 20) / (1 + strength);
+            var sw = useMainObservation ? (double?)input.ObservedWeaving : Speed(w);
+            var snw = useMainObservation ? (double?)input.ObservedNonweaving : Speed(nw);
             // Equation 4-5 has zero contribution from a traffic stream with no flow.
             var travel = (observedW > 0 ? weavingFlow / sw!.Value : 0) +
                 (observedNw > 0 ? nonweavingFlow / snw!.Value : 0);
             var speed = flow / travel;
             var density = flowPerLane / speed;
             double? capacity = input.IsDesign ? Capacity(input, weavingRatio, length) * (beta ? 1 : widthFactor) : null;
-            return new(length, density, beta ? Classify(density, MainDensity, 0) : MainlineLos(density), speed, sw, snw, capacity);
+            return new(length, density, beta ? Classify(density, MainDensity, 0) : MainlineLos(density), speed, sw, snw, capacity)
+            {
+                WeavingStrength = w,
+                NonweavingStrength = nw,
+            };
         }
 
         var betaDemand = canCompareMainline ? CompareBetaDemand(input, (double)ratioLimit) : null;

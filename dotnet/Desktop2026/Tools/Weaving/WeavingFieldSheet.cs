@@ -105,14 +105,19 @@ internal static class WeavingFieldSheet
             Line($"① 엇갈림 유형 {input.TypeLabel} · 강도계수 (표 4-5)", FieldSheetStyle.Subheading);
             Line($"선택 길이 L = {Metres(trial.Length)} · 설계속도 {input.DesignSpeed} km/h");
             Line($"환산 교통량 {Volume(result.PeakVolume)} · 엇갈림 비율 {Value(result.Ratio, "0.00")}");
-            Line("② 엇갈림 강도 계산 · 식 4-3, 4-4", FieldSheetStyle.Subheading);
-            Line("식 4-3 · 엇갈림 강도는 엇갈림 비율, 차로당 교통량과 길이를 적용합니다.");
-            Line("식 4-4 · 비엇갈림 강도도 같은 구간 길이와 교통 조건으로 산정합니다.");
-            Line("③ 속도와 밀도 · 식 4-1, 4-2, 4-8", FieldSheetStyle.Subheading);
+            Line(trial.WeavingStrength.HasValue ? "② 엇갈림 강도 계산 · 식 4-3, 4-4" : "② 관측속도 적용", FieldSheetStyle.Subheading);
+            Line(trial.WeavingStrength.HasValue
+                ? $"식 4-3 · 엇갈림 강도 WW = {Value(trial.WeavingStrength, "0.000")}"
+                : "엇갈림 교통류에는 입력한 관측속도를 적용합니다.");
+            Line(trial.NonweavingStrength.HasValue
+                ? $"식 4-4 · 비엇갈림 강도 WNW = {Value(trial.NonweavingStrength, "0.000")}"
+                : "비엇갈림 교통류에도 입력한 관측속도를 적용합니다.");
+            Line("③ 속도와 밀도 · 식 4-1, 4-2, 4-5, 4-6", FieldSheetStyle.Subheading);
             Line($"엇갈림 속도 SW = {Value(trial.WeavingSpeed, "0.0")} km/h");
             Line($"비엇갈림 속도 SNW = {Value(trial.NonweavingSpeed, "0.0")} km/h");
-            Line($"공간평균속도 S = {Value(trial.Speed, "0.0")} km/h", startsPdfPage: design.HasValue);
-            Line($"밀도 D = {Density(trial)}", startsPdfPage: !design.HasValue);
+            Line($"공간평균속도 S = Vp,p ÷ (Vp,pW / SW + Vp,pNW / SNW) ≈ {Value(trial.Speed, "0.0")} km/h",
+                startsPdfPage: design.HasValue);
+            Line($"밀도 D = (Vp,p / N) ÷ S ≈ {Density(trial)}", startsPdfPage: !design.HasValue);
             if (design.HasValue)
             {
                 Line($"채택 길이 {Metres(result.RecommendedLength)} · 목표 서비스수준 {input.Target}", FieldSheetStyle.Note);
