@@ -19,7 +19,7 @@ internal static class WeavingFieldSheet
         var fields = new List<IReadOnlyList<SheetCell>>();
 
         Heading("1. 일반사항");
-        Fields("조사지점", input.Name, "조사일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("조사지점", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
 
         Heading("2. 도로조건");
         if (ramp)
