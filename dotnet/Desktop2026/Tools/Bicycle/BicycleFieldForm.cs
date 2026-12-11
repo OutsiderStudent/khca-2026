@@ -25,13 +25,13 @@ internal sealed class BicycleFieldForm
             "설치 유형", Choice(input.InstallType, "독립 설치형", "차도 설치형", "보도 설치형"));
     }
 
-    internal void Heading(string text, bool numbered = true)
+    internal void Heading(string text, bool numbered = true, bool startsPdfPage = false)
     {
         Flush();
         rows.Add([]);
         var label = numbered ? $"{++number}. {text}" : text;
         rows.Add([new SheetCell(label, ColumnSpan: Columns, Header: true) { FieldStyle = FieldSheetStyle.Band }]);
-        print.Add(new SheetHeading(label, 1));
+        print.Add(new SheetHeading(label, 1) { StartsPdfPage = startsPdfPage });
     }
 
     internal void Section(string text)

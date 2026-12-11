@@ -30,7 +30,7 @@ internal static class BicycleBasicSheet
         form.Equation($"실질 유효폭 = {Metres(width)}");
         form.Fields("실질 유효폭 w", Metres(width), "도로폭 영향 보정값 Fw", new SheetCell(widthFactor, Format: "0.000"));
 
-        form.Heading("분석 대상 시설 여부 판단");
+        form.Heading("분석 대상 시설 여부 판단", startsPdfPage: input.TwoWay);
         form.Equation(input.TwoWay ? "양방통행 범위 · 실질 유효폭 1.2~3.5 m" : "일방통행 범위 · 실질 유효폭 0.7~2.0 m", FieldSheetStyle.Note);
 
         form.Heading("전체 추월 횟수(PN) 산정");
@@ -51,7 +51,7 @@ internal static class BicycleBasicSheet
             .Concat(Interactions("일반추월영향 (초/시간)", item => item.OrdinaryLoss, "0.0")));
         if (input.TwoWay)
         {
-            form.Heading("지연 추월의 영향 산정");
+            form.Heading("지연 추월의 영향 산정", startsPdfPage: true);
             form.Equation("지연 손실에는 감속, 대향 교통 대기 및 가속 시간을 적용합니다.", FieldSheetStyle.Note);
             form.Table(InteractionHeader, Interactions("1회 평균 손실시간 (초)", item => item.DelayedSeconds, "0.00", total: false)
                 .Concat(Interactions("지연추월영향 (초/시간)", item => item.DelayedLoss, "0.0")));
@@ -71,7 +71,7 @@ internal static class BicycleBasicSheet
             form.Equation("서비스수준은 분석방향으로 판정합니다. 반대방향은 대향 교통량을 확인하는 데 사용합니다.", FieldSheetStyle.Note);
             form.Table(SpeedHeader, Speeds("반대방향", reverse, reverse.Length));
         }
-        form.Heading("안내", numbered: false);
+        form.Heading("안내", numbered: false, startsPdfPage: input.TwoWay);
         form.Equation($"실질 유효폭 {Metres(width)} · 폭 보정값 {Value(widthFactor, "0.000")}", FieldSheetStyle.Note);
         form.Equation($"평균 통행속도 {Measure(result.Speed, 1, ResultMeasure.HigherExclusive)} km/h · 통행속도비 {effect}", FieldSheetStyle.Note);
         form.Equation("가속과 감속으로 인한 시간 손실을 통행속도에 반영합니다.", FieldSheetStyle.Note);
