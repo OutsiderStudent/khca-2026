@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
 namespace Khcm.Desktop;
 
 internal sealed class MotionToolTip : ToolTip
@@ -17,14 +20,59 @@ internal sealed class MotionToolTip : ToolTip
 
     internal static void HideShown()
     {
-        if (shownTips is not { Count: > 0 }) return;
-        foreach (var tip in shownTips)
+        if (shownTips is { Count: > 0 })
         {
-            tip.Active = false;
-            tip.Active = true;
+            foreach (var tip in shownTips)
+            {
+                tip.Active = false;
+                tip.Active = true;
+            }
+            shownTips.Clear();
         }
-        shownTips.Clear();
+
+        // Grids and other native controls own tooltips that never raise MotionToolTip.Popup.
+        const int pop = 0x0400 + 28;
+        VisitVisibleNativeTips(window =>
+        {
+            SendMessage(window, pop, IntPtr.Zero, IntPtr.Zero);
+            return true;
+        });
     }
+
+    internal static bool HasVisibleNativeTip()
+    {
+        var found = false;
+        VisitVisibleNativeTips(_ => { found = true; return false; });
+        return found;
+    }
+
+    private static void VisitVisibleNativeTips(Func<IntPtr, bool> visit)
+    {
+        var kind = new StringBuilder(32);
+        EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
+        {
+            if (!IsWindowVisible(window)) return true;
+            GetClassName(window, kind, kind.Capacity);
+            return !kind.ToString().Equals("tooltips_class32", StringComparison.OrdinalIgnoreCase) || visit(window);
+        }, IntPtr.Zero);
+    }
+
+    private delegate bool EnumWindow(IntPtr window, IntPtr parameter);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumThreadWindows(uint threadId, EnumWindow callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder className, int capacity);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     private void ApplyMotionPreference()
     {
