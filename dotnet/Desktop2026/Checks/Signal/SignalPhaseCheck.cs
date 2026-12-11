@@ -729,6 +729,17 @@ internal static class SignalPhaseCheck
             var five = SignalFiles.Read(fiveLegFile);
             var fivePhases = Field<DataGridView>("fivePhases");
             var fiveCards = Field<PhaseCardStrip>("fiveCards");
+            tabs.SelectedTab = phasePage;
+            Pump();
+            var fiveYellow = Descendants(fiveCards).OfType<TextBox>().Single(editor => editor.AccessibleName == "1현시 황색 (초)");
+            var savedYellow = fiveYellow.Text;
+            fiveYellow.Text = "21";
+            Pump();
+            Check(fiveYellow.AccessibleDescription == "1현시 황색 (초)은 0 이상 20 이하여야 합니다." &&
+                Descendants(phasePage).OfType<Label>().Any(label => label.Visible && label.Text == fiveYellow.AccessibleDescription),
+                "5·6지 현시 카드에 기존 황색 범위 안내를 바로 표시");
+            fiveYellow.Text = savedYellow;
+            Pump();
             // 5·6 legs use the same main tabs as 3·4 legs (user decision 2026-12-01).
             var importedPage = Field<TabPage>("lanePage");
             tabs.SelectedTab = importedPage;

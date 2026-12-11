@@ -391,6 +391,7 @@ internal sealed partial class SignalWindow
                 if (Convert.ToString(cell.Value) != text) cell.Value = text;
             }, minimumGreen: false) { Dock = DockStyle.Top, Padding = new Padding(8, 4, 0, 0) };
         fiveCards.Dock = DockStyle.Fill;
+        fiveCards.ReadTimeError = (index, field) => PhaseTimeProblem(fivePhases.Rows[index], field, ranges: true, firstColumn: 2);
         fiveCards.ReadPedestrianGreens = () => PhasePedestrianGreens(true);
         fiveCards.ReadPedestrianWarning = () => PhasePedestrianWarning(true);
         fiveCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, true);
@@ -791,8 +792,8 @@ internal sealed partial class SignalWindow
     private PhaseCardStrip.Content FivePhaseCard(int index)
     {
         var row = fivePhases.Rows[index];
-        var valid = TryTime(row, 2, out var green) && green > 0 && TryTime(row, 3, out var yellow) && yellow >= 0 &&
-            TryTime(row, 4, out var red) && red >= 0 && (Cell(row, 9) != FiveProtectedMode || FiveProtectedTurns(row).Count > 0);
+        var valid = Enumerable.Range(0, 3).All(field => PhaseTimeProblem(row, field, ranges: true, firstColumn: 2) is null) &&
+            (Cell(row, 9) != FiveProtectedMode || FiveProtectedTurns(row).Count > 0);
         return new($"{index + 1}현시", (graphics, box) =>
             DrawPhaseCardDiagram(graphics, box, row.Index, five: true,
                 (canvas, vehicleBox) => DrawFivePhaseArrows(canvas, vehicleBox, row)), valid, IsUnenteredPhase(row, 2, 3));
