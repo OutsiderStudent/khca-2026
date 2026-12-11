@@ -51,10 +51,16 @@ public sealed record DiamondInput
 }
 public sealed record DiamondGroup(DiamondLeg Leg, string Code, int Lanes, double Demand, double SaturationFlow,
     SignalTurn Turns, bool EffectiveExclusive);
+public sealed record DiamondLinkQueue(double Length, double BackWaveSpeed, double FrontWaveSpeed,
+    double FreeTravelTime, double BackWaveTravelTime, double QueueAtArrival);
+
 public sealed record DiamondGroupResult(DiamondGroup Group, double GreenLoss, double EffectiveGreen,
     double Capacity, double Saturation, double UniformDelay, double IncrementalDelay, double QueueDelay)
 {
     public double Delay => UniformDelay + IncrementalDelay + QueueDelay;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DiamondLinkQueue? LinkQueue { get; init; }
 }
 public sealed record DiamondRoute(string Code, double Demand, double? Delay, string? Los, IReadOnlyList<DiamondGroup> Path);
 public sealed record DiamondResult(double Demand, double Delay, string Los, double MaximumSaturation,
@@ -64,6 +70,8 @@ public sealed record DiamondIndependentIntersection(int Number, string Name, Sig
 public static class DiamondAnalysis
 {
     public const string OriginDestinationCodes = "ABCDEFGHIJKLMN";
+    private const double HeavyVehicleEquivalentIncrease = .8;
+    public const double HeavyVehicleEquivalent = 1 + HeavyVehicleEquivalentIncrease;
 
     public static DiamondInput ResolveOriginDestination(DiamondInput input)
     {
@@ -161,7 +169,7 @@ public static class DiamondAnalysis
             var leftEquivalent = approach.LeftGeometry * approach.LeftPedestrians * approach.LeftUTurns;
             var rightEquivalent = approach.RightEquivalent;
             var adjustedBase = input.BasicSaturationFlow * LaneWidthFactor(approach.Width) *
-                Math.Min(1, 1 - .013 * approach.Grade) / (1 + .8 * input.HeavyShare);
+                Math.Min(1, 1 - .013 * approach.Grade) / (1 + HeavyVehicleEquivalentIncrease * input.HeavyShare);
             var count = approach.ThroughLanes;
             var sharedLeft = left > 0 && approach.LeftLanes == 0;
             var sharedRight = right > 0 && approach.RightLanes == 0;
@@ -388,9 +396,10 @@ public static class DiamondAnalysis
             !Between(signal.OverlapGreen, 0, 300) || !Between(signal.InitialQueue, 0, 500) || !Enum.IsDefined(signal.Role))
             throw new InvalidDataException($"{label} 차로군의 신호조건을 확인하세요.");
 
+        DiamondLinkQueue? linkQueue = null;
         var loss = RequiresIndependentAnalysis(input.LinkLength) ? 0 : signal.Role switch
         {
-            DiamondLinkRole.Upstream => QueueGreenLoss(input, signal.LinkQueue),
+            DiamondLinkRole.Upstream => QueueGreenLoss(input, signal.LinkQueue, out linkQueue),
             DiamondLinkRole.Downstream => Math.Max(0, signal.OverlapGreen - signal.LinkQueue * input.SaturationHeadway),
             _ => 0,
         };
@@ -421,10 +430,11 @@ public static class DiamondAnalysis
                 added = 3600 * queue / capacity - 1800 * period * Math.Max(0, 1 - saturation);
             }
         }
-        return new(group, loss, green, capacity, saturation, uniform, incremental, Math.Max(0, added));
+        return new(group, loss, green, capacity, saturation, uniform, incremental, Math.Max(0, added))
+            { LinkQueue = linkQueue };
     }
 
-    private static double QueueGreenLoss(DiamondInput input, double queued)
+    private static double QueueGreenLoss(DiamondInput input, double queued, out DiamondLinkQueue details)
     {
         var length = queued * input.QueueSpacing;
         var free = input.LinkLength - length;
@@ -434,6 +444,7 @@ public static class DiamondAnalysis
         if (!double.IsFinite(back) || !double.IsFinite(front) || back <= 0 || front <= 0)
             throw new InvalidDataException("내부링크 포화교통류율, 차간거리 및 순행속도의 조합을 확인하세요.");
         var remaining = length - front * free / input.UpstreamSpeed;
+        details = new(length, -back, -front, free / input.UpstreamSpeed, free / back, remaining);
         return remaining < 0 ? 0 : Math.Max(0, (remaining + (back - front) * free / back) / front);
     }
 

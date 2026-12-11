@@ -142,7 +142,7 @@ internal sealed class SheetFonts : IDisposable
     internal float PageWidth { get; }
     internal float PageHeight { get; }
     private bool CompactTables { get; }
-    internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : 15;
+    internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : CompactTables && GroupNumbers ? 12 : 15;
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
     internal float Scale { get; }
     internal float SideMargin => ReferencePrint ? 54 : SignalReport ? 42.52f : SheetPages.Left;
@@ -212,6 +212,7 @@ internal static class SheetPages
 
         float[] TablePositions(SheetTable table)
         {
+            if (sheet.Worksheet is not null) return columnX;
             if (fonts.GroupNumbers)
             {
                 var fieldWidth = table.Columns > 1 ? Math.Min(145, width * .36f) : width;

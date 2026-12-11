@@ -1,0 +1,178 @@
+using Khcm.Edition2026;
+using static Khcm.Desktop.FacilityReport;
+
+namespace Khcm.Desktop;
+
+internal static class DiamondFieldSheet
+{
+    internal static AnalysisSheet Build(DiamondInput input, DiamondResult result)
+    {
+        input = DiamondAnalysis.ResolveOriginDestination(input);
+        const string title = "연결로–일반도로 결합부 (다이아몬드형 인터체인지)";
+        const string subtitle = "2026 도로용량편람 제9장";
+        List<IReadOnlyList<SheetCell>> rows =
+            [[WithStyle(title, FieldSheetStyle.Title)], [WithStyle(subtitle, FieldSheetStyle.Subtitle)]];
+        var blocks = new List<SheetBlock>();
+        var timings = input.Signals.ToDictionary(signal => (signal.Leg, signal.Group));
+        var groups = result.Groups.OrderBy(row => row.Group.Leg).ToArray();
+
+        Heading("1. 일반사항");
+        Field("결합부 명칭", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Field("결합부 형식", "2점 교차형", "분석기간", $"{Value(input.Period, "0.##")} 시간");
+
+        Heading("2. 기하 및 신호 조건");
+        Field("교차로 사이의 거리 D", $"{Value(input.LinkLength, "0.##")} m", "주기 C (교차로1/교차로2)",
+            $"{Value(input.WestCycle, "0.##")} / {Value(input.EastCycle, "0.##")} 초");
+        Field("대기행렬의 차량 간 평균거리 lQ", $"{Value(input.QueueSpacing, "0.0")} m", "포화차두시간 hS", $"{Value(input.SaturationHeadway, "0.0")} 초");
+        Field("상류 자유통행속도 μu,i", $"{Value(input.UpstreamSpeed)} m/초", "하류 자유통행속도 μd,i", $"{Value(input.DownstreamSpeed)} m/초");
+        Field("상류 방출교통류율 Su,i", $"{Value(input.UpstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초",
+            "하류 방출교통류율 Sd,i", $"{Value(input.DownstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초");
+        Field("기본포화교통류율 S0", $"{Value(input.BasicSaturationFlow, "0")} pcphgpl", "첨두시간계수 PHF",
+            new SheetCell(ResultNumber.Judgment(input.PeakHourFactor), Format: "0.00") { FieldStyle = FieldSheetStyle.FieldHundredths });
+        Field("중차량 혼입률 PT", $"{Value(100 * input.HeavyShare, "0.##")} %", "중차량 승용차환산계수 ET",
+            new SheetCell(DiamondAnalysis.HeavyVehicleEquivalent, Format: "0.0") { FieldStyle = FieldSheetStyle.FieldDecimal });
+        Field("진행연장시간 GL", $"{Value(input.GreenExtension, "0.0")} 초", "출발손실시간 LB", $"{Value(input.StartupLoss, "0.0")} 초");
+
+        Heading("3. 교통량 보정 및 차로군 분류");
+        var approaches = input.Approaches.Where(a => a.Enabled).OrderBy(a => a.Leg);
+        foreach (var junction in approaches.GroupBy(a => Side(a.Leg)))
+        {
+            Subheading($"교차로 {junction.Key}");
+            Line("접근로  이동류       관측교통량 (대/시)  차로이용률 FU");
+            foreach (var approach in junction)
+            {
+                (string Code, double Demand, double Use)[] turns =
+                [
+                    ("LT", approach.Left, approach.LeftUse), ("TH", approach.Through, approach.ThroughUse),
+                    ("RT", approach.Right, approach.RightUse), ("UT", approach.UTurn, approach.UTurnUse),
+                ];
+                foreach (var turn in turns.Where(turn => turn.Demand > 0))
+                    Line($"{Direction(approach.Leg),-7} {turn.Code,-6} {Value(turn.Demand, "0"),15} {Value(turn.Use, "0.00"),12}");
+            }
+        }
+        var shared = groups.Where(row => row.Group.EffectiveExclusive ||
+            row.Group.Turns.HasFlag(SignalTurn.Through) && row.Group.Turns != SignalTurn.Through).ToArray();
+        if (shared.Length > 0)
+        {
+            Subheading("공용차로의 실질전용 판정");
+            Line("차로군                차로 수  보정교통량 (대/시)  구분");
+            foreach (var row in shared)
+                Line($"{Label(row.Group),-20} {row.Group.Lanes,4} {Value(row.Group.Demand, "0"),14}  {(row.Group.EffectiveExclusive ? "실질전용" : "공용")}");
+        }
+
+        Heading("4. 포화교통류율 산정");
+        ByJunction("차로군        차로 수        포화교통류율 (pcphg)",
+            row => $"{ShortLabel(row.Group),-12} {row.Group.Lanes,5} {Measure(row.Group.SaturationFlow, 0, ResultMeasure.Supply),16}");
+
+        Heading("5. 추가녹색손실시간 계산 ① · 내부링크 초기 대기행렬");
+        foreach (var row in groups.Where(row => row.LinkQueue is not null))
+        {
+            var queue = row.LinkQueue!;
+            var timing = timings[(row.Group.Leg, row.Group.Code)];
+            Subheading(Label(row.Group));
+            Line($"대기행렬 길이 QL = {Value(timing.LinkQueue)} × {Value(input.QueueSpacing, "0.0")} = {Value(queue.Length)} m");
+            Line($"후방 충격파 μB = {Value(queue.BackWaveSpeed)} m/초");
+            Line($"전방 충격파 μF = {Value(queue.FrontWaveSpeed)} m/초");
+            Line($"자유통행시간 τ0 = {Value(queue.FreeTravelTime)} 초");
+            Line($"후방 파 도달시간 τ1 = {Value(queue.BackWaveTravelTime)} 초");
+            Line($"차량 도달 시 대기행렬 QL + μF × τ0 = {Value(queue.QueueAtArrival)} m");
+            if (row.GreenLoss > 0) Line($"대기행렬에 의한 추가녹색손실 LQ = {Value(row.GreenLoss, "0.0")} 초");
+            Green(row, timing);
+        }
+
+        Heading("5. 추가녹색손실시간 계산 ② · 녹색시간 미사용");
+        foreach (var row in groups)
+        {
+            var timing = timings[(row.Group.Leg, row.Group.Code)];
+            if (timing.Role != DiamondLinkRole.Downstream) continue;
+            Subheading(Label(row.Group));
+            Line($"미사용 녹색 LDS = max(0, {Value(timing.OverlapGreen)} − {Value(timing.LinkQueue)} × {Value(input.SaturationHeadway, "0.0")}) = {Value(row.GreenLoss, "0.0")} 초");
+            Green(row, timing);
+        }
+
+        Heading("6. 용량 및 포화도 · 식 9-9, 9-10");
+        ByJunction("차로군         보정교통량 (대/시)    유효녹색 (초)      용량 (대/시)     포화도",
+            row => $"{ShortLabel(row.Group),-12} {Value(row.Group.Demand, "0"),14} {Value(row.EffectiveGreen, "0.0"),14} {Measure(row.Capacity, 0, ResultMeasure.Supply),14} {Measure(row.Saturation, 2, ResultMeasure.LowerInclusive),10}");
+
+        Heading("7. 차로군별 차량당 평균제어지체");
+        ByJunction("차로군     초기대기 (대)      균일지체       증분지체       초기대기지체       평균제어지체 (초/대)",
+            row => $"{ShortLabel(row.Group),-10} {Value(timings[(row.Group.Leg, row.Group.Code)].InitialQueue, "0"),8} {Value(row.UniformDelay, "0.0"),14} {Value(row.IncrementalDelay, "0.0"),14} {Value(row.QueueDelay, "0.0"),14} {Measure(row.Delay, 1, ResultMeasure.LowerInclusive),14}");
+
+        Heading("8. 지체 종합 및 서비스수준 판정");
+        var routes = new List<IReadOnlyList<SheetCell>>
+        {
+            new[] { "이동류", "보정교통량 (대/시)", "평균제어지체 (초/대)", "LOS" }
+                .Select(label => WithStyle(label, FieldSheetStyle.TableHeader) with { Header = true }).ToArray(),
+        };
+        routes.AddRange(result.Routes.Select(route => (IReadOnlyList<SheetCell>)(route.Demand > 0
+            ? [WithStyle(route.Code, FieldSheetStyle.TableRowTitle), new SheetCell(route.Demand, Format: "0") { FieldStyle = route.Demand >= 1000 ? FieldSheetStyle.TableCenteredGroupedInteger : FieldSheetStyle.TableCenteredInteger },
+                new SheetCell(route.Delay, Format: "0.0") { FieldStyle = FieldSheetStyle.TableCenteredDecimal }.AsResult(ResultMeasure.LowerInclusive), WithStyle(route.Los ?? "—", FieldSheetStyle.TableStatus)]
+            : [WithStyle(route.Code, FieldSheetStyle.TableRowTitle), WithStyle("—", FieldSheetStyle.TableCenteredInteger), WithStyle("—", FieldSheetStyle.TableStatus), WithStyle("—", FieldSheetStyle.TableStatus)])));
+        rows.AddRange(routes);
+        blocks.Add(new SheetTable(routes, 1));
+        var groupDelays = groups.ToDictionary(row => row.Group, row => row.Delay);
+        foreach (var route in result.Routes.Where(route => route.Demand > 0))
+            Line($"{route.Code} = {string.Join(" + ", route.Path.Select(group => $"{Label(group)} ({Measure(groupDelays[group], 1, ResultMeasure.LowerInclusive)})"))} → {Measure(route.Delay, 1, ResultMeasure.LowerInclusive)} 초/대");
+
+        Heading("결과");
+        var summary = $"결합부 평균제어지체 {Measure(result.Delay, 1, ResultMeasure.LowerInclusive)} 초/대 · 서비스수준 (LOS) {result.Los}";
+        rows.Add([WithStyle(summary, FieldSheetStyle.Result, 4) with { Header = true }]);
+        blocks.Add(new SheetResult(summary));
+        foreach (var notice in result.Notices) blocks.Add(new SheetNote(notice));
+        return new(title, subtitle, blocks)
+        {
+            Worksheet = new SheetTable(rows, 0), FieldWorksheet = true, ColumnWidths = [40.710625, 16.710625, 22.710625, 12.710625],
+            KhcsExcelPrint = true, FacilityLandscape = true, CompactPdfTables = true, FitNotes = true, GroupNumbers = true,
+        };
+
+        void Heading(string label)
+        {
+            rows.Add([]);
+            rows.Add([WithStyle(label, FieldSheetStyle.Band, 4) with { Header = true }]);
+            blocks.Add(new SheetHeading(label, 1));
+        }
+
+        void Field(string label, string first, string otherLabel, SheetCell second)
+        {
+            rows.Add([WithStyle(label, FieldSheetStyle.Label), WithStyle(first, FieldSheetStyle.Value),
+                WithStyle(otherLabel, FieldSheetStyle.Label), second.FieldStyle == FieldSheetStyle.Default ? second with { FieldStyle = FieldSheetStyle.Value } : second]);
+            if (blocks.LastOrDefault() is SheetFields fields)
+                blocks[^1] = new SheetFields([.. fields.Items, (label, first), (otherLabel, second.DisplayText(grouped: true))]);
+            else
+                blocks.Add(new SheetFields([(label, first), (otherLabel, second.DisplayText(grouped: true))]));
+        }
+
+        void Subheading(string text)
+        {
+            rows.Add([WithStyle($"[{text}]", FieldSheetStyle.Subheading)]);
+            blocks.Add(new SheetHeading(text, 2));
+        }
+
+        void Line(string text)
+        {
+            rows.Add([WithStyle(text, FieldSheetStyle.Equation) with { FitText = true }]);
+            blocks.Add(new SheetNote(text));
+        }
+
+        void ByJunction(string header, Func<DiamondGroupResult, string> describe)
+        {
+            foreach (var junction in groups.GroupBy(row => Side(row.Group.Leg)))
+            {
+                Subheading($"교차로 {junction.Key}");
+                Line(header);
+                foreach (var row in junction) Line(describe(row));
+            }
+        }
+
+        void Green(DiamondGroupResult row, DiamondSignal timing) =>
+            Line($"유효녹색 gi′ = {Value(timing.Green)} + {Value(input.GreenExtension, "0.0")} − {Value(input.StartupLoss, "0.0")} − {Value(row.GreenLoss, "0.0")} = {Value(row.EffectiveGreen, "0.0")} 초");
+    }
+
+    private static SheetCell WithStyle(string text, FieldSheetStyle style, int span = 1) =>
+        new(text, ColumnSpan: span) { FieldStyle = style };
+
+    private static int Side(DiamondLeg leg) => leg <= DiamondLeg.NorthRamp ? 1 : 2;
+    private static string Direction(DiamondLeg leg) => DiamondAnalysis.LegName(leg).Split(' ')[^1];
+    private static string Label(DiamondGroup group) => $"교차로 {Side(group.Leg)} · {ShortLabel(group)}";
+    private static string ShortLabel(DiamondGroup group) => $"{Direction(group.Leg)}-{group.Code}";
+}
