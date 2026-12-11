@@ -8,6 +8,8 @@ namespace Khcm.Desktop;
 
 internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float minimumSize = 0)
 {
+    internal static bool ValidateGlyphsForChecks { get; set; }
+
     private readonly PdfFont regular = new("KHCASquare-Regular");
     private readonly PdfFont bold = new("KHCASquare-Bold");
     private readonly List<StringBuilder> pages = [];
@@ -222,6 +224,8 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
             if (!cids.TryGetValue(rune, out var cid))
             {
                 var glyph = Glyph(rune);
+                if (ValidateGlyphsForChecks && glyph == 0 && !Rune.IsWhiteSpace(rune))
+                    throw new InvalidDataException($"PDF 글꼴 {Name}에 U+{rune.Value:X4} 글리프가 없습니다.");
                 chars.Add((rune, glyph, Width(rune, glyph)));
                 cid = checked((ushort)chars.Count);
                 cids.Add(rune, cid);
