@@ -30,12 +30,13 @@
 
 ## 2차 변경과 확인
 
-- **P1**. 새 저장 확장자를 `.khca26`으로 바꾸고, 두 자체 확장자의 열기·최근 파일·탐색기 등록을 유지했습니다. 이전 파일의 첫 저장은 동명 새 사본을 만들고, 사본이 이미 있으면 확인합니다. 탭의 글자 폭과 공통 이름 줄임을 보완했습니다. [구현](https://github.com/OutsiderStudent/khca-2026/commit/c7fc745a)
+- **P1**. 새 저장 확장자를 `.khca26`으로 바꾸고, 두 자체 확장자의 열기·최근 파일·탐색기 등록을 유지했습니다. 이전 파일의 첫 저장은 동명 새 사본을 만들고, 사본이 이미 있으면 확인합니다. 탭의 글자 폭과 공통 이름 줄임을 보완하고 두 창 크기의 이름 검사를 추가했습니다. [구현](https://github.com/OutsiderStudent/khca-2026/commit/c7fc745a)
 - **P2**. 신호의 비정시 분석시간대를 선택형 분 필드로 저장하고, 비신호 새 문서는 00:00으로 시작합니다. 정시·비정시·KHCS 왕복을 Linux에서 검사했습니다. Linux에서 beta.59 읽기 코드에 이전 확장자를 붙인 새 파일을 읽혀 09:00을 확인했습니다. [구현](https://github.com/OutsiderStudent/khca-2026/commit/fb271a8a)
-- **P3**. 신호의 미입력 일반사항을 두 출력 모두 빈칸으로 맞췄습니다. Linux의 `.khcs → .khca26 → 재열기`에서 43/43 입력·결과가 유지됐습니다. 시설 예제 43세트의 Excel을 다시 비교해 서식 속성 31,037건, 셀 위치 기준 값 6,302건이 남은 상태를 확인했습니다. [빈칸 수정](https://github.com/OutsiderStudent/khca-2026/commit/9e50137a) · [왕복 검사](https://github.com/OutsiderStudent/khca-2026/commit/b5913c61)
+- **P3**. 신호의 미입력 일반사항을 두 출력 모두 빈칸으로 맞추고 엇갈림의 밀도·V/c 표시를 통일했습니다. Linux의 `.khcs → .khca26 → 재열기`에서 43/43 입력·결과가 유지됐습니다. 시설 예제 43세트의 Excel을 다시 비교해 서식 속성 31,037건, 셀 위치 기준 값 6,302건이 남은 상태를 확인했습니다. [빈칸 수정](https://github.com/OutsiderStudent/khca-2026/commit/9e50137a) · [왕복 검사](https://github.com/OutsiderStudent/khca-2026/commit/b5913c61) · [엇갈림 표시](https://github.com/OutsiderStudent/khca-2026/commit/6a282928)
 - **P4**. 화면별 모션과 모션 줄이기 대체를 설계 문서에 기록했습니다. 전체 효과 구현과 프레임·GIF는 미실행입니다. 모션 줄이기는 보기 메뉴에서 설정합니다. [모션](UI-PATTERNS.md#모션)
 - **P6**. 덮어 설치 검사에 두 자체 확장자와 KHCS 등록, 새 확장자 열기 옵션을 추가했습니다. 이번 변경의 Windows 덮어 설치는 미실행입니다. [스크립트 수정](https://github.com/OutsiderStudent/khca-2026/commit/c3725f5e)
-- **P5·P7**. 기존 초안과 검증을 유지했습니다. 2차 동일 조건 성능 재계측과 14개 도구 반복 입력·이상값 전수 UI 검사는 미실행입니다.
+- **P5**. Linux 교차 게시 후보 파일은 262개, 전체 157,706,432 B, ZIP 66,551,581 B였습니다. 기준은 각각 262개, 157,633,728 B, 66,525,499 B입니다. 2차 Windows 성능 재계측은 이 Linux 결과에 포함되지 않습니다. [성능 표](PERFORMANCE.md#2차-windows-x64-게시-크기)
+- **P7**. Linux에서 한글·공백·물결표가 포함된 344자 합성 경로의 입력 및 결과 왕복을 확인했습니다. 시설 도구의 오류 수정 후 재분석 검사를 추가했습니다. 14개 도구 클릭·키 입력·시간 측정과 이상값 전수 UI 검사는 미실행입니다. [재분석 검사](https://github.com/OutsiderStudent/khca-2026/commit/8b8b341a)
 
 ### 자체 반복 검토
 
