@@ -8,6 +8,8 @@ internal static partial class UiSnapshot
 {
     private static async Task CaptureMotionReview(WorkspaceWindow workspace, string folder, StringBuilder log)
     {
+        workspace.WindowState = FormWindowState.Normal;
+        workspace.Location = Point.Empty;
         workspace.Size = new Size(1280, 800);
         workspace.Activate();
         Cursor.Position = new Point(workspace.Right + 8, workspace.Bottom + 8);
@@ -72,6 +74,62 @@ internal static partial class UiSnapshot
                 SaveFrame($"result-change-{mode}-middle", elapsed);
                 await Task.Delay(1100);
                 SaveFrame($"result-change-{mode}-end", elapsed);
+            }
+
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
+            var roundabout = workspace.ActiveAnalysis as RoundaboutWindow
+                ?? throw new InvalidOperationException("회전교차로를 열 수 없습니다.");
+            var roundExamples = workspace.SnapshotCommand("편람 예제") as ToolStripDropDownItem
+                ?? throw new InvalidOperationException("회전교차로 편람 예제가 없습니다.");
+            var roundRun = workspace.SnapshotCommand("분석 실행")
+                ?? throw new InvalidOperationException("회전교차로 분석 명령이 없습니다.");
+            var traffic = Member<DataGridView>(roundabout, "traffic");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                roundExamples.DropDownItems[0].PerformClick();
+                roundRun.PerformClick();
+                var cell = traffic.Rows.Cast<DataGridViewRow>().SelectMany(row => row.Cells.Cast<DataGridViewCell>())
+                    .First(item => !item.ReadOnly && int.TryParse(Convert.ToString(item.Value), out var volume) && volume > 0);
+                var initial = Convert.ToInt32(cell.Value, CultureInfo.CurrentCulture);
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 80), ("end", 250) })
+                {
+                    var timer = Stopwatch.StartNew();
+                    cell.Value = (initial + 10).ToString(CultureInfo.CurrentCulture);
+                    if (delay > 0) await Task.Delay(delay);
+                    SaveFrame($"stale-result-{mode}-{stage}", timer);
+                    cell.Value = initial.ToString(CultureInfo.CurrentCulture);
+                    roundRun.PerformClick();
+                    await Task.Delay(220);
+                }
+            }
+
+            workspace.ShowAnalysis(active);
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 54), ("end", 180) })
+                {
+                    workspace.NewDocument();
+                    var closing = workspace.ActiveAnalysis;
+                    if (closing is not PedestrianWindow || closing == active)
+                        throw new InvalidOperationException("닫기 효과를 캡처할 분석 탭을 추가할 수 없습니다.");
+                    workspace.NewDocument();
+                    var neighbor = workspace.ActiveAnalysis;
+                    if (neighbor is not PedestrianWindow || neighbor == closing)
+                        throw new InvalidOperationException("이동을 캡처할 다음 분석 탭을 추가할 수 없습니다.");
+                    workspace.ShowAnalysis(closing);
+                    await Task.Delay(160);
+                    var timer = Stopwatch.StartNew();
+                    closing.Close();
+                    if (!closing.IsDisposed) throw new InvalidOperationException("새 분석 탭을 닫을 수 없습니다.");
+                    if (delay > 0) await Task.Delay(delay);
+                    SaveFrame($"tab-close-{mode}-{stage}", timer);
+                    neighbor.Close();
+                    workspace.ShowAnalysis(active);
+                }
             }
         }
         finally

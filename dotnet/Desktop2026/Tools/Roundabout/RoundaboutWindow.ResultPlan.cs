@@ -59,7 +59,7 @@ internal sealed partial class RoundaboutWindow
         var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Controls = { view, fold } };
         resultPlanCard = new RoundedGroupBox { Text = "서비스수준 도면", Dock = DockStyle.Top, AutoSize = true,
             Controls = { resultPlan, commands } };
-        var notice = new Panel { Dock = DockStyle.Top, Height = 37, Visible = false,
+        var notice = new Panel { Dock = DockStyle.Top, Height = 0, Visible = false,
             BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info };
         var icon = new PictureBox { Dock = DockStyle.Left, Width = 32, SizeMode = PictureBoxSizeMode.CenterImage,
             Image = SystemIcons.Warning.ToBitmap() };
@@ -71,11 +71,29 @@ internal sealed partial class RoundaboutWindow
         resultContent.Padding = new Padding(8);
         resultScroll.Controls.Add(resultContent);
         var page = new Panel { Dock = DockStyle.Fill, Controls = { resultScroll, notice } };
+        var noticeStale = false;
+        var noticeFrom = 0d;
+        MotionClock noticeMotion = null!;
+        double NoticeFraction() => noticeFrom + ((noticeStale ? 1d : 0d) - noticeFrom) *
+            noticeMotion.At(MotionClock.Normal, 0, MotionClock.Out);
+        void LayoutNotice()
+        {
+            notice.Height = (int)Math.Round(DesktopTheme.Px(notice, 37) * NoticeFraction());
+            notice.Visible = noticeStale || notice.Height > 0;
+        }
+        noticeMotion = new MotionClock(LayoutNotice, animateTabs: true, owner: page);
+        notice.Disposed += (_, _) => noticeMotion.Dispose();
 
         void Update()
         {
             var stale = evaluated is not null && !resultPlanCurrent;
-            notice.Visible = stale;
+            if (noticeStale != stale)
+            {
+                noticeFrom = NoticeFraction();
+                noticeStale = stale;
+                noticeMotion.Start(MotionClock.Normal);
+                LayoutNotice();
+            }
             if (keyFigures is not null) keyFigures.PreviousResult = stale;
             resultPlan.Stale = stale;
             resultPlan.Height = DesktopTheme.Px(this, page.ClientSize.Width < DesktopTheme.Px(this, 850) ? 220 : 320);
