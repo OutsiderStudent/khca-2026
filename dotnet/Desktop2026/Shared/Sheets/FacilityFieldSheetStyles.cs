@@ -19,6 +19,7 @@ internal static class FacilityFieldSheetStyles
             Font("Consolas", 9.5, "FF33404F"),
             Font(sans, 9, "FF000000"),
             Font(sans, 9, "FF1F3864", bold: true),
+            Font(sans, 9, "FF282D37", bold: true),
         ];
         string[] formats =
         [
@@ -40,6 +41,14 @@ internal static class FacilityFieldSheetStyles
             Format(4, "left", "center", border: 2, wrap: true),
             Format(5, "right", "center", border: 2, wrap: true),
             Format(5, "right", "center", border: 2, number: 3, wrap: true),
+            Format(9, "general", "bottom"),
+            Format(5, "left", "bottom", number: 166),
+            Format(5, "left", "bottom", number: 2),
+            Format(5, "left", "center", border: 2, wrap: true),
+            Format(5, "center", "center", border: 2, wrap: true),
+            Format(5, "center", "center", border: 2, number: 1, wrap: true),
+            Format(5, "center", "center", border: 2, number: 166, wrap: true),
+            Format(5, "center", "center", border: 2, number: 3, wrap: true),
         ];
         return $"""
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>

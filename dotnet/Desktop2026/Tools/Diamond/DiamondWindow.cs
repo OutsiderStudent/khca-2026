@@ -452,7 +452,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         output.Rows.Clear();
         foreach (var row in result.Groups)
             output.Rows.Add($"{DiamondAnalysis.LegName(row.Group.Leg)}-{row.Group.Code}", FacilityReport.Value(row.Group.Demand, "0"),
-                Show(row.Group.SaturationFlow), Show(row.GreenLoss), Show(row.EffectiveGreen), Show(row.Capacity),
+                ResultNumber.Format(row.Group.SaturationFlow, 0, ResultMeasure.Supply), Show(row.GreenLoss), Show(row.EffectiveGreen),
+                ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply),
                 ResultNumber.Format(row.Saturation, 2, ResultMeasure.LowerInclusive), Show(row.UniformDelay), Show(row.IncrementalDelay), Show(row.QueueDelay), ResultNumber.Format(row.Delay, 1, ResultMeasure.LowerInclusive));
         routes.Rows.Clear();
         foreach (var route in result.Routes)

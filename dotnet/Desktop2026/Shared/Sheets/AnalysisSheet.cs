@@ -113,6 +113,8 @@ internal enum FieldSheetStyle
     Default, Title, Subtitle, Band, Label, Value, Equation, Note, Result, Ratio, ColumnDefault,
     TableHeader, TableText, TableInteger, TableDecimal, TableHundredths, TableThousandths, TableOptionalDecimals,
     TableGroup, TableMissing, TableGroupedInteger,
+    Subheading, FieldDecimal, FieldHundredths, TableRowTitle, TableStatus, TableCenteredInteger,
+    TableCenteredDecimal, TableCenteredGroupedInteger,
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.
