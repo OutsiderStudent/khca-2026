@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
@@ -89,6 +90,38 @@ internal static partial class UiSnapshot
                 SaveFrame($"result-change-{mode}-middle", elapsed);
                 await Task.Delay(1100);
                 SaveFrame($"result-change-{mode}-end", elapsed);
+            }
+
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(UnsignalizedWindow)).Open();
+            var unsignalized = workspace.ActiveAnalysis as UnsignalizedWindow
+                ?? throw new InvalidOperationException("비신호교차로를 열 수 없습니다.");
+            Member<RadioButton>(unsignalized, "twoWayStop").Checked = true;
+            var junctionSketch = DesktopTheme.Descendants(unsignalized).OfType<SignalPlanSketch>().Single();
+            const System.Reflection.BindingFlags planFlags =
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var releasePointer = typeof(SignalPlanSketch).GetMethod("OnMouseUp", planFlags)!;
+            var displayedAngle = typeof(SignalPlanSketch).GetMethod("MajorAxisAngle", planFlags)!;
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                workspace.Activate();
+                junctionSketch.Refresh();
+                var from = junctionSketch.DisplayedMajorAxis?.Invoke()
+                    ?? throw new InvalidOperationException("주도로 화살표가 표시되지 않습니다.");
+                var to = from == MajorAxis.EastWest ? MajorAxis.NorthSouth : MajorAxis.EastWest;
+                var center = Point.Round(Member<PointF>(junctionSketch, "planCenter"));
+                var timer = Stopwatch.StartNew();
+                releasePointer.Invoke(junctionSketch, [new MouseEventArgs(MouseButtons.Left, 1, center.X, center.Y, 0)]);
+                if (junctionSketch.DisplayedMajorAxis?.Invoke() != to)
+                    throw new InvalidOperationException("주도로 변경이 즉시 적용되지 않았습니다.");
+                var mode = reduced ? "reduced" : "default";
+                SaveFrame($"major-axis-{mode}-start", timer);
+                await Task.Delay(35);
+                SaveFrame($"major-axis-{mode}-middle", timer);
+                await Task.Delay(210);
+                if ((double)displayedAngle.Invoke(junctionSketch, [to])! != (to == MajorAxis.EastWest ? 0 : 90))
+                    throw new InvalidOperationException("회전한 주도로 화살표가 정해진 방향에 도달하지 않았습니다.");
+                SaveFrame($"major-axis-{mode}-end", timer);
             }
 
             workspace.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
