@@ -162,7 +162,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private Control BuildOutput()
     {
         var content = Stack();
-        foreach (var label in new[] { "검토 길이 (m)", "밀도 (승용차/km/차로)", "LOS", "용량 (승용차/시)", "V/c", "목표 판정" })
+        foreach (var label in new[] { "검토 길이 (m)", "밀도 (승용차/km/차로)", "LOS", "용량 (승용차/시)", WeavingFieldSheet.DemandCapacityRatio, "목표 판정" })
             trials.Columns.Add($"c{trials.Columns.Count}", label);
         foreach (var label in new[] { "산정 항목", "값", "단위·근거" })
             detail.Columns.Add($"c{detail.Columns.Count}", label);
@@ -345,7 +345,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var row in TrialRows(calculated)) trials.Rows.Add(row);
         detail.Rows.Clear();
         foreach (var row in DetailRows(calculated)) detail.Rows.Add(row);
-        var notes = new List<string>(calculated.Warnings);
+        var notes = new List<string>(calculated.Warnings.Select(WeavingFieldSheet.PrintWarning));
         if (calculated.RampCapacityOk == true && calculated.Selected.Speed is null)
             notes.Add("관측속도 미입력 · 표 4-7의 환산 교통량 기준으로 판정했습니다.");
         notice.Text = string.Join(Environment.NewLine, notes);
@@ -406,7 +406,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         {
             yield return ["입력 차로 수", $"{value.Input.RampOneLanes} + {value.Input.RampTwoLanes}", "연결로 1 + 연결로 2"];
             yield return ["연결로–연결로 용량", "3,000", "승용차/시 · 표 4-7"];
-            yield return ["교통량 대 용량비 (V/c)", ResultNumber.Format(value.PeakVolume / 3000, 2, ResultMeasure.LowerInclusive), "표 4-7"];
+            yield return [$"교통량 대 용량비 ({WeavingFieldSheet.DemandCapacityRatio})", ResultNumber.Format(value.PeakVolume / 3000, 2, ResultMeasure.LowerInclusive), "표 4-7"];
             if (!value.RampBetaOnly)
                 yield return ["편람 서비스수준", value.Selected.Los, RampLosBasis(value.Selected, value.RampCapacityOk == true)];
             if (value.RampBeta is { } beta)
@@ -454,7 +454,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 yield return ["KHCS 베타 밀도 / LOS", $"{ResultNumber.Format(candidate.Density, 1, ResultMeasure.LowerInclusive)} / {candidate.Los}", "승용차/km/차로"];
                 yield return ["KHCS 베타 첨두 수요 / 용량",
                     $"{FacilityReport.Value(beta.PeakVolume, "0")} / {ResultNumber.Format(candidate.Capacity, 0, ResultMeasure.Supply)}", "승용차/시"];
-                yield return ["KHCS 베타 교통량 대 용량비 (V/c)", ResultNumber.Format(beta.PeakVolume / candidate.Capacity, 2, ResultMeasure.LowerInclusive),
+                yield return [$"KHCS 베타 교통량 대 용량비 ({WeavingFieldSheet.DemandCapacityRatio})", ResultNumber.Format(beta.PeakVolume / candidate.Capacity, 2, ResultMeasure.LowerInclusive),
                     beta.PeakVolume > candidate.Capacity ? "용량 초과" : ""];
             }
             else
@@ -529,7 +529,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             writer.WriteLine();
             Write("산정 항목", "값", "단위·근거");
             foreach (var row in DetailRows(value)) Write(row);
-            foreach (var warning in value.Warnings) Write("검토 사항", warning);
+            foreach (var warning in value.Warnings) Write("검토 사항", WeavingFieldSheet.PrintWarning(warning));
             SetStatus("결과 CSV 저장 완료");
         });
     }

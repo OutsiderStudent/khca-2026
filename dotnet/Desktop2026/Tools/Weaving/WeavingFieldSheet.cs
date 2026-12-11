@@ -5,6 +5,11 @@ namespace Khcm.Desktop;
 
 internal static class WeavingFieldSheet
 {
+    internal const string DemandCapacityRatio = "Vp,p/c";
+
+    internal static string PrintWarning(string warning) =>
+        warning.Replace("Vp/c", DemandCapacityRatio, StringComparison.Ordinal);
+
     internal static AnalysisSheet Build(WeavingResult result)
     {
         var input = result.Input;
@@ -81,7 +86,7 @@ internal static class WeavingFieldSheet
         if (ramp)
         {
             Line($"엇갈림 교통량 {Volume(result.WeavingVolume)} · 용량 {Supply(trial.Capacity)}");
-            Line($"Vp,p/c = {Ratio(trial)}");
+            Line($"{DemandCapacityRatio} = {Ratio(trial)}");
         }
         else
         {
@@ -97,7 +102,7 @@ internal static class WeavingFieldSheet
         {
             Line("① 관측속도를 적용한 밀도 · 식 4-8", FieldSheetStyle.Subheading);
             Line($"D = {Value(result.PeakVolume, "0")} ÷ {Value(trial.Speed)} ÷ {input.Lanes} = {Density(trial)}");
-            Line($"Vp,p/c = {Ratio(trial)}");
+            Line($"{DemandCapacityRatio} = {Ratio(trial)}");
             Line($"② 표 4-6의 밀도 기준 → 서비스수준 {trial.Los}", FieldSheetStyle.Subheading);
         }
         else
@@ -118,12 +123,12 @@ internal static class WeavingFieldSheet
                 Line($"채택 길이 {Metres(result.RecommendedLength)} · 목표 서비스수준 {input.Target}", FieldSheetStyle.Note);
                 Line("④ 길이별 속도, 밀도, 수요/용량과 채택 여부", FieldSheetStyle.Subheading);
                 foreach (var candidate in result.Trials.OrderByDescending(row => row.Length))
-                    Line($"{Metres(candidate.Length)} · 속도 {Value(candidate.Speed, "0.0")} km/h · 밀도 {Density(candidate)} · {candidate.Los} · Vp/c {Ratio(candidate)} · {result.DesignCandidateStatus(candidate)}");
+                    Line($"{Metres(candidate.Length)} · 속도 {Value(candidate.Speed, "0.0")} km/h · 밀도 {Density(candidate)} · {candidate.Los} · {DemandCapacityRatio} {Ratio(candidate)} · {result.DesignCandidateStatus(candidate)}");
                 if (result.DensityOnlyLength.HasValue)
                     Line($"밀도만 충족하는 최소 길이 {Metres(result.DensityOnlyLength)}에는 용량을 추가로 확인합니다.", FieldSheetStyle.Note);
                 Fields("적정 엇갈림구간 길이", Metres(result.RecommendedLength), "목표 서비스수준", input.Target.ToString());
                 Line("⑤ 수요에 따른 한계 검토 · 표 4-1~4", FieldSheetStyle.Subheading);
-                Line($"Vp,p/c = {Ratio(trial)}");
+                Line($"{DemandCapacityRatio} = {Ratio(trial)}");
             }
         }
 
@@ -131,7 +136,7 @@ internal static class WeavingFieldSheet
         var summary = $"밀도 {Density(trial)} · 서비스수준 (LOS) {trial.Los}";
         grid.Add([Cell(summary, FieldSheetStyle.Result, 4) with { Header = true }]);
         blocks.Add(new SheetResult(summary));
-        blocks.AddRange(result.Warnings.Select(warning => new SheetNote(warning)));
+        blocks.AddRange(result.Warnings.Select(warning => new SheetNote(PrintWarning(warning))));
         return new(title, subtitle, blocks)
         {
             Worksheet = new SheetTable(grid, 0), FieldWorksheet = true, ColumnWidths = [12.710625, 7.710625, 7.710625, 7.710625],
