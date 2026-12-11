@@ -16,12 +16,13 @@ internal static class BicycleSignalSheet
         var delay = Measure(result.Delay, 1, ResultMeasure.LowerExclusive);
         var summary = $"제어지체 {delay} 초/대 · 서비스수준 (LOS) {result.Los}";
         form.Heading("분석 조건");
-        form.Fields("자전거도로 폭", $"{Value(signal.Width ?? input.Width)} m", "신호 방식", signal.Pedestrian ? "횡단보도 보행자신호" : "차량 직진신호");
-        form.Fields(signal.Pedestrian ? "횡단보도 보행녹색 ĝ" : "차량 직진 유효녹색 g", $"{Value(signal.Green, "0.##")} 초",
-            "주기 C", $"{Value(cycle, "0.##")} 초");
-        if (signal.Pedestrian) form.Single("자전거횡단도 길이", $"{Value(signal.Crossing, "0.0")} m");
+        form.Fields("자전거도로 폭", $"{Value(signal.Width ?? input.Width)} m", "신호 방식",
+            signal.Pedestrian ? "횡단보도 횡단신호에 따라 통행" : "차량 직진신호에 따라 통행");
+        form.Fields(signal.Pedestrian ? "횡단보도 보행자 횡단신호 녹색시간  ĝ" : "차량 직진신호 유효 녹색시간  g",
+            $"{Value(signal.Green, "0.##")} 초", "주기  C", $"{Value(cycle, "0.##")} 초");
+        if (signal.Pedestrian) form.Single("자전거횡단도의 길이", $"{Value(signal.Crossing, "0.0")} m");
         form.Fields("일반 자전거 교통량", $"{Value(signal.Bikes ?? input.Bikes, "0")} 대/h",
-            "전동 PMD 교통량", $"{Value(signal.Pmd ?? input.Pmd, "0")} 대/h");
+            "전동PMD 교통량", $"{Value(signal.Pmd ?? input.Pmd, "0")} 대/h");
         form.Single("자전거등의 교통량", $"{Value(result.Demand, "0")} 대/h");
 
         if (result.CrossingTiming is { } crossingTiming)
@@ -30,25 +31,26 @@ internal static class BicycleSignalSheet
             form.Equation($"식 14-24 · 교통량 가중 횡단속도 u = {Value(crossingTiming.WeightedSpeed)} m/s");
             form.Equation($"횡단시간 = 거리 ÷ u ≈ {Value(signal.Crossing, "0.0")} ÷ {Value(crossingTiming.WeightedSpeed)} → {Value(crossingTiming.CrossingTime)} 초");
             form.Equation($"g = max(0, 관측 녹색 − 출발 지연 − 횡단시간) ≈ {GreenSubstitution(signal, crossingTiming)} → {Value(result.EffectiveGreen, "0.0")} 초");
-            form.Equation("대입은 표시 자릿수로 적고, 유효녹색시간 계산에는 정리 전 값을 사용합니다.", FieldSheetStyle.Note);
+            form.Equation($"· ts = {Value(crossingTiming.StartupLoss, "0.0")} 초 (출발 지연시간)", FieldSheetStyle.Note);
         }
 
         form.Heading("신호교차로 용량 산정");
         form.Equation($"식 14-25 · 3,000 × {Value(result.SaturationFactor)} × {Value(greenRatio, "0.000")} = {capacity} 대/h");
-        form.Fields("폭 보정계수 fw", new SheetCell(result.SaturationFactor, Format: "0.00"), "용량 cbike", $"{capacity} 대/h");
+        form.Fields("폭 보정계수  fw", new SheetCell(result.SaturationFactor, Format: "0.00"), "용량  cbike", $"{capacity} 대/h");
 
         form.Heading("제어지체(균일지체) 산정");
         form.Equation("식 14-26 · d = 0.5 × C × (1 − g/C)² ÷ (1 − (g/C) × min(Q/cbike, 1))");
         var saturationText = ratio is double ? $"포화도 {Value(ratio, "0.000")}" : "용량 0 · 포화도 해당 없음";
         form.Equation($"주기 {Value(cycle, "0.##")} 초 · 녹색비 {Value(greenRatio, "0.000")} · {saturationText}");
         form.Equation($"제어지체 = {delay} 초/대");
-        form.Fields("g/C", new SheetCell(greenRatio, Format: "0.000"), "포화도 Q/cbike",
+        form.Fields("g/C", new SheetCell(greenRatio, Format: "0.000"), "포화도  Q/cbike",
             ratio is double q ? new SheetCell(Math.Round(q, 3, MidpointRounding.AwayFromZero), Format: "0.000") : "—");
 
         form.Heading("서비스수준 판정");
         form.Equation($"표 14-23 · 제어지체 {delay} 초/대에 해당하는 서비스수준은 {result.Los}입니다.", FieldSheetStyle.Note);
         form.Heading("안내", numbered: false);
-        form.Equation($"유효녹색 {Value(result.EffectiveGreen, "0.0")} 초 · 용량 {capacity} 대/h", FieldSheetStyle.Note);
+        form.Equation($"유효녹색 {Value(result.EffectiveGreen, "0.0")} 초 · 폭 보정계수 {Value(result.SaturationFactor, "0.00")}" +
+            $" · 용량 {capacity} 대/h · 제어지체 {delay} 초/대", FieldSheetStyle.Note);
         return form.Finish(summary, [12.710625, .. Enumerable.Repeat(7.710625, 5)]);
     }
 
