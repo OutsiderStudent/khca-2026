@@ -17,7 +17,7 @@ internal static class TwoLaneFieldSheet
         var title = "2차로도로 " + (isGrade ? "경사지" : "평지") + "의 " + (input.Mode switch
         {
             TwoLaneMode.ClimbingLane => "오르막차로 검토",
-            TwoLaneMode.Planning => "계획·설계 분석",
+            TwoLaneMode.Planning => "계획 · 설계 분석",
             _ => "운영 상태 분석",
         });
         const string subtitle = "2026 도로용량편람 제7장";
@@ -34,8 +34,8 @@ internal static class TwoLaneFieldSheet
 
         Heading("1. 일반사항");
         Fields("조사지점", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-        Fields("방향", input.Direction.Length > 0 ? input.Direction : "—", "분석 구분",
-            planning ? "계획·설계" : input.Mode == TwoLaneMode.ClimbingLane ? "오르막차로 검토" : "운영 상태");
+        Fields("방향", input.Direction.Length > 0 ? input.Direction : "-", "분석 구분",
+            planning ? "계획 · 설계" : input.Mode == TwoLaneMode.ClimbingLane ? "오르막차로 검토" : "운영 상태");
 
         Heading("2. 도로조건");
         Fields("설계속도", planning ? "—" : $"{Value(input.DesignSpeed, "0.##")} km/h", "지형", isGrade ? "경사지" : "평지");
@@ -53,19 +53,19 @@ internal static class TwoLaneFieldSheet
         {
             Fields("연평균 일교통량 AADT", $"{Value(input.Aadt, "0")} 대/일", "설계시간계수 K", FieldNumber(input.K));
             Fields("중방향계수 D", FieldNumber(input.D, "0.0"), "설계 서비스수준", target.Los);
-            Single("설계 첨두시간계수 PHFD (표 7-12)", FieldNumber(target.DesignPhf));
+            Single("첨두시간계수 PHFD 〈표 7-12〉", FieldNumber(target.DesignPhf));
         }
         else
         {
-            Fields("일방향 교통량", input.Volume > 0 ? $"{Value(input.Volume, "0")} 대/시/차로" : "서비스 교통량 산정",
-                "첨두시간계수 PHF", result.Phf.HasValue ? FieldNumber(result.Phf) : new SheetCell("—"));
-            Single($"첨두 환산 교통류율 VP{suffix}", peak ?? "—");
+            Fields("일방향 교통량", input.Volume > 0 ? $"{Value(input.Volume, "0")} 대/시/차로" : "- (서비스 교통량 산정)",
+                "첨두시간계수 PHF", result.Phf.HasValue ? FieldNumber(result.Phf) : new SheetCell("-"));
+            Single($"첨두 환산 교통류율 VP{suffix}", peak ?? "-");
         }
         Fields($"소형 중차량 PHVS{suffix}", Percent(input.Small), $"중형 중차량 PHVM{suffix}", Percent(input.Medium));
         Single($"대형 중차량 PHVL{suffix}", Percent(input.Large));
 
-        Heading("4. 보정·환산계수");
-        Fields("기본용량", "1,700 승용차/시/차로", $"차로폭·측방여유폭 fW{suffix}",
+        Heading("4. 보정 · 환산계수");
+        Fields("기본용량", "1,700 승용차/시/차로", $"차로폭 · 측방여유폭 fW{suffix}",
             $"{Value(result.WidthFactor, "0.000")} (표 {(isGrade ? "7-7" : "7-3")})");
         Fields($"승용차 환산계수 EHVS{suffix}", $"{Value(result.SmallPce, pceFormat)} (표 {(isGrade ? "7-8" : "7-4")})",
             $"EHVM{suffix}", $"{Value(result.MediumPce, pceFormat)} (표 {(isGrade ? "7-9" : "7-4")})");
@@ -98,7 +98,7 @@ internal static class TwoLaneFieldSheet
             var limit = isGrade ? "표 7-6" : "표 7-2";
             List<SheetCell> headers = [Header("서비스수준")];
             if (isGrade) headers.Add(Header("평균 오르막속도 (km/h)"));
-            headers.AddRange([Header($"(V/c)i{suffix} ({limit})"), Header($"SFi{suffix} (대/시/차로)", 2), Header("판정")]);
+            headers.AddRange([Header($"(V/c)i{suffix}  〈{limit}〉"), Header($"SFi{suffix} (대/시/차로)", 2), Header("판정")]);
             table.Add(headers);
             table.AddRange(result.Rows.Select(row =>
             {
