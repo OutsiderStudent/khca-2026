@@ -183,7 +183,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
         navigationHeader = new Label
         {
-            Text = "분석 도구", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 38),
+            Text = "분석 도구", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 34),
             TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0),
             Font = new Font(Font, FontStyle.Bold),
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText,
@@ -635,8 +635,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private const int NavigationTransitionMs = 200;
 
-    private int NavigationRowHeight(bool compact) => compact ? DesktopTheme.Px(navigation, 27)
-        : Math.Max(DesktopTheme.Px(navigation, 34), navigation.Font.Height + (navigationGroup?.Height ?? navigation.Font.Height));
+    private int NavigationRowHeight(bool compact) => DesktopTheme.Px(navigation, compact ? 27 : 32);
 
     private int ExpandedNavigationHeight =>
         (navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count)) *
@@ -1003,7 +1002,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             textBounds.X += size + DesktopTheme.Px(navigation, 9);
             textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
         }
-        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
         if (group)
         {
             // Group headings are small muted labels that sit just above their items.
