@@ -406,14 +406,22 @@ internal static partial class UiSnapshot
     {
         var book = sheet.Worksheet?.Rows ?? throw new FacilityReviewFailure("결합부 분석지 표가 없습니다.");
         var printed = sheet.ForPrint().Blocks.OfType<SheetNote>().Select(note => note.Text);
-        foreach (var lines in new[] { book.Select(row => row.FirstOrDefault()?.Text ?? ""), printed })
+        foreach (var content in new[] { book.Select(row => row.FirstOrDefault()?.Text ?? ""), printed })
         {
+            var lines = content.ToArray();
             if (!lines.Any(line => line.StartsWith("QL = QV × lQ", StringComparison.Ordinal)) ||
                 !lines.Any(line => line.Contains("도착 전에 대기행렬 해소", StringComparison.Ordinal)) ||
                 !lines.Any(line => line.StartsWith("LDS =", StringComparison.Ordinal) && line.Contains("식 9-6", StringComparison.Ordinal)) ||
                 (mode == "example-1" && !lines.Any(line => line.Contains("2.60 초 · 식 9-1", StringComparison.Ordinal))) ||
                 (mode == "example-2" && !lines.Any(line => line.Contains("23.96 초 · 식 9-6", StringComparison.Ordinal))))
                 throw new FacilityReviewFailure($"결합부 {mode} · 분석지 추가녹색손실의 대입·결과 누락");
+            if (mode == "example-2" && (!ShowsSharedRight("EB-TR", "122.4", "446.8") ||
+                !ShowsSharedRight("WB-TR", "73.8", "355.2")))
+                throw new FacilityReviewFailure("결합부 예제 2 · 실질전용 판정에 사용한 VRF·VSTR 값이 다릅니다.");
+
+            bool ShowsSharedRight(string lane, string filtered, string remaining) =>
+                lines.Any(line => line.Contains(lane, StringComparison.Ordinal) && line.Contains(filtered, StringComparison.Ordinal) &&
+                    line.Contains(remaining, StringComparison.Ordinal) && line.EndsWith("직진-우회전 공용", StringComparison.Ordinal));
         }
         log.AppendLine($"PASS diamond/{mode}/{variant} · 내부링크 대기행렬과 미사용 녹색의 분석지 대입");
     }
