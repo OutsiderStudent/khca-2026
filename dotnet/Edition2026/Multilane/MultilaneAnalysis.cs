@@ -83,7 +83,14 @@ public sealed record MultilaneInput
 public sealed record MultilaneRow(MultilaneSegment Segment, double Peak, double Capacity, double Ratio, string Los,
     double? Density = null, double? Speed = null, double? MaxCar = null, double? Car = null, double? Truck = null,
     double GeometryLoss = 0, double CarSignalLoss = 0, double TruckSignalLoss = 0,
-    double CarVolumeLoss = 0, double TruckVolumeLoss = 0);
+    double CarVolumeLoss = 0, double TruckVolumeLoss = 0)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double WidthFactor { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double HeavyVehicleFactor { get; init; }
+}
 
 public sealed record MultilaneDesign(double Ddhv, double Peak, double LinkLanes, double? SignalLanes,
     double LinkService, double? SignalService, double? LinkCapacity, double? SignalCapacity, double? Ratio,
@@ -271,7 +278,8 @@ public static class MultilaneAnalysis
         var maximum = segment.TunnelLengthM > 0 || segment.WorkLengthKm > 0
             ? (double?)segment.ObservedCarMaximum ?? MaximumCar(input, segment).Speed : (double?)null;
         return new(segment, peak, capacity, state.VolumeCapacityRatio, state.Grade,
-            betaComparison ? state.Density : state.EstimatedDensity, MaxCar: maximum);
+            betaComparison ? state.Density : state.EstimatedDensity, MaxCar: maximum)
+            { WidthFactor = Width(input, segment.Lanes), HeavyVehicleFactor = fhv };
     }
 
     private static double SegmentCapacity(MultilaneInput input, MultilaneSegment segment, double fhv, bool typeOne)
@@ -417,9 +425,12 @@ public static class MultilaneAnalysis
             MaximumSpeed = free, Speed = speed, Los = SpeedLos(input.LimitSpeed, speed, betaComparison) };
     }
 
+    public static double[] SpeedThresholds(int speedClass) =>
+        speedClass == 70 ? [70, 68, 61, 54, 46] : [86, 84, 76, 68, 58];
+
     private static string SpeedLos(int speedClass, double speed, bool betaComparison = false, double[]? aggregateLengths = null)
     {
-        double[] bounds = speedClass == 70 ? [70, 68, 61, 54, 46] : [86, 84, 76, 68, 58];
+        var bounds = SpeedThresholds(speedClass);
         if (!betaComparison) return "ABCDEF"[ResultNumber.Band(speed, bounds, ResultMeasure.HigherInclusive)].ToString();
         var level = Array.FindIndex(bounds, threshold => speed >= (aggregateLengths is not null ?
             aggregateLengths.Sum() / aggregateLengths.Sum(length => length / threshold) :

@@ -9,6 +9,7 @@ internal static class GeneralRoadReports
     {
         var input = value.Input;
         var report = new FacilityReport("다차로도로 용량 및 서비스수준", input.Name);
+        report.SheetLayout = () => MultilaneFieldSheet.Build(value);
         report.Section("도로 및 교통 조건",
             ("설계속도", input.DesignSpeed, "km/h", "0"), ("제한속도", input.LimitSpeed, "km/h", "0"),
             ("차로폭", (double)input.LaneWidth, "m", "0.00"), ("측방여유", (double)input.Shoulder, "m", "0.00"),
