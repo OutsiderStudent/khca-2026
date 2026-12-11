@@ -143,6 +143,28 @@ internal static partial class UiSnapshot
                     workspace.ShowAnalysis(active);
                 }
             }
+
+            var threshold = workspace.SnapshotNavigationHeight;
+            var layout = Member<SplitContainer>(workspace, "layout");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                workspace.Height = threshold - 1;
+                await Task.Delay(240);
+                var compactWidth = layout.SplitterDistance;
+                if (!workspace.SnapshotCompactNavigation) throw new InvalidOperationException("아이콘 모드에 진입하지 못했습니다.");
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 78), ("end", 240) })
+                {
+                    var timer = Stopwatch.StartNew();
+                    workspace.Height = threshold + DesktopTheme.Px(workspace, 20);
+                    if (delay > 0) await Task.Delay(delay);
+                    log.AppendLine($"도구 목록 전환 · {mode} {stage} · 폭 {layout.SplitterDistance}px (아이콘 모드 {compactWidth}px)");
+                    SaveFrame($"navigation-{mode}-{stage}", timer);
+                    workspace.Height = threshold - 1;
+                    await Task.Delay(240);
+                }
+            }
         }
         finally
         {

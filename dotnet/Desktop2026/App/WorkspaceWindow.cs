@@ -151,7 +151,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             SplitterWidth = 5,
         };
         navigationMotion = new MotionClock(navigation.Invalidate);
-        navigationWidthMotion = new MotionClock(ApplyNavigationWidth, animateTabs: true);
+        navigationWidthMotion = new MotionClock(ApplyNavigationWidth, animateTabs: true, owner: this);
         expandedNavigationWidth = layout.SplitterDistance;
         sidebar = new ResultSidebar { Dock = DockStyle.Fill };
         sidebar.ExportRequested += (_, _) => FindExport()?.PerformClick();
@@ -1019,6 +1019,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             flags = (flags & ~TextFormatFlags.VerticalCenter) | TextFormatFlags.Bottom;
         }
         var font = group ? navigationGroup : selected ? navigationBold : null;
+        var nameOpacity = navigationWidthMotion.At(NavigationTransitionMs, 0, MotionClock.Out);
         if (node is ToolNode item)
         {
             DrawNavigationBadge(e.Graphics, item, bounds, ref textBounds);
@@ -1027,12 +1028,16 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 var suffixBounds = new Rectangle(textBounds.X, bounds.Top + bounds.Height / 2,
                     textBounds.Width, bounds.Height - bounds.Height / 2);
                 TextRenderer.DrawText(e.Graphics, ValidationSuffix, navigationGroup ?? navigation.Font,
-                    suffixBounds, DesktopTheme.Muted, flags | TextFormatFlags.SingleLine);
+                    suffixBounds, DesktopTheme.Blend(navigation.BackColor, DesktopTheme.Muted, nameOpacity), flags | TextFormatFlags.SingleLine);
                 textBounds.Height /= 2;
             }
         }
-        if (!compactNavigation) TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
-            group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text, flags);
+        if (!compactNavigation)
+        {
+            var ink = group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text;
+            TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
+                DesktopTheme.Blend(navigation.BackColor, ink, nameOpacity), flags);
+        }
         if (!group && navigation.Focused && navigation.KeyboardCues && node == navigation.SelectedNode)
             DesktopTheme.Round(e.Graphics, Rectangle.Inflate(bounds, -1, -1), DesktopTheme.Px(navigation, DesktopTheme.Radius),
                 Color.Transparent, DesktopTheme.Accent, DesktopTheme.Px(navigation, 2));
