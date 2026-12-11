@@ -31,8 +31,20 @@ internal static partial class SignalWorkflowCheck
             }).ToArray(),
         };
 
-        var report = SignalAnalysisSheet.Build(input, SignalAnalysis.Calculate(input));
+        var result = SignalAnalysis.Calculate(input);
+        var report = SignalAnalysisSheet.Build(input, result);
         var rows = report.Blocks.OfType<SheetTable>().SelectMany(table => table.Rows).ToArray();
+        var throughByApproach = result.Approaches.Select(approach => approach.ReportSharedThrough).ToArray();
+        var throughRows = rows.Where(row => row.Count == 10 && row[1].Text == "THOG").ToArray();
+        require(throughByApproach.Length == 4 && throughByApproach.All(move => move is { Demand: > 0, Capacity: > 0, UniformDelay: > 0 }),
+            "좌·직 비보호 합성 · 직·우 공용차로 직진 수요, 용량, 균일지체 계산");
+        foreach (var (caption, measure) in new (string, Func<SignalRightMovement, double>)[]
+        {
+            ("수요", move => move.Demand), ("용량", move => move.Capacity), ("균일지체", move => move.UniformDelay),
+        })
+            require(throughRows.Any(row => throughByApproach.Select((move, index) =>
+                move is not null && row[3 + index * 2].Value is double value && Math.Abs(value - measure(move)) < 1e-9).All(match => match)),
+                $"좌·직 비보호 합성 분석지 · 직·우 공용차로 직진 {caption} 표시");
         var delayGroups = rows.Single(row => row[0].Text == "평균증분지체");
         require(delayGroups.Skip(1).All(cell => cell.IsNumber) && delayGroups.Skip(1).Sum(cell => cell.ColumnSpan) == 8,
             "좌·직 비보호 합성 분석지 · 차로군별 증분지체와 차로 열을 빠짐없이 표시");
