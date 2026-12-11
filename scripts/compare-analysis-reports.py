@@ -221,7 +221,7 @@ _PRINTED_NUMBER = re.compile(r"(?<![0-9.,])[+-]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9
 
 def check_native_number_display(workbook_path, pdf_path, include_values=False):
     text = subprocess.check_output(["pdftotext", str(pdf_path), "-"], text=True, encoding="utf-8", timeout=30)
-    numbers = set(_PRINTED_NUMBER.findall(text.replace("−", "-")))
+    numbers = Counter(_PRINTED_NUMBER.findall(text.replace("−", "-")))
     workbook = load_workbook(workbook_path, read_only=True, data_only=True)
     checked = skipped = 0
     missing = []
@@ -240,7 +240,9 @@ def check_native_number_display(workbook_path, pdf_path, include_values=False):
                         skipped += 1
                         continue
                     checked += 1
-                    if display not in numbers:
+                    if numbers[display] > 0:
+                        numbers[display] -= 1
+                    else:
                         difference = {"sheet": index, "at": cell.coordinate}
                         if include_values:
                             difference["display"] = display
