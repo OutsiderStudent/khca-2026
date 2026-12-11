@@ -46,7 +46,7 @@ internal static class PdfSheetWriter
         using var g = Graphics.FromImage(bitmap);
         g.Clear(Color.White);
         SheetPages.Prepare(g);
-        Draw(sheet, page, number, count, fonts, new GraphicsSheetCanvas(g));
+        Draw(sheet, page, number, count, fonts, new GraphicsSheetCanvas(g, fonts.MinimumSize));
         return bitmap;
     }
 
@@ -73,7 +73,7 @@ internal abstract class SheetCanvas
         StringAlignment horizontal = StringAlignment.Near, StringAlignment vertical = StringAlignment.Center, bool fit = false);
 }
 
-internal sealed class GraphicsSheetCanvas(Graphics graphics) : SheetCanvas
+internal sealed class GraphicsSheetCanvas(Graphics graphics, float minimumSize) : SheetCanvas
 {
     internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
     {
@@ -101,9 +101,24 @@ internal sealed class GraphicsSheetCanvas(Graphics graphics) : SheetCanvas
         }
         format.FormatFlags |= StringFormatFlags.NoWrap;
         var measured = graphics.MeasureString(text, font, PointF.Empty, format).Width;
-        using var resized = measured > box.Width && box.Width > 0
-            ? new Font(font.FontFamily, font.Size * box.Width / measured, font.Style, GraphicsUnit.Point) : null;
-        graphics.DrawString(text, resized ?? font, brush, box, format);
+        if (box.Width <= 0) return;
+        var fittedSize = measured > box.Width ? Math.Max(minimumSize, font.Size * box.Width / measured) : font.Size;
+        using var resized = fittedSize < font.Size ? new Font(font.FontFamily, fittedSize, font.Style, GraphicsUnit.Point) : null;
+        var face = resized ?? font;
+        var fittedWidth = resized is null ? measured : graphics.MeasureString(text, face, PointF.Empty, format).Width;
+        if (fittedWidth <= box.Width)
+        {
+            graphics.DrawString(text, face, brush, box, format);
+            return;
+        }
+        var state = graphics.Save();
+        try
+        {
+            graphics.TranslateTransform(box.X, box.Y);
+            graphics.ScaleTransform(box.Width / fittedWidth, 1);
+            graphics.DrawString(text, face, brush, new RectangleF(0, 0, fittedWidth, box.Height), format);
+        }
+        finally { graphics.Restore(state); }
     }
 }
 

@@ -116,10 +116,14 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
             var top = vertical == StringAlignment.Center ? box.Y + (box.Height - lineHeight * lines.Length) / 2 : box.Y;
             foreach (var line in lines)
             {
-                var remaining = box.Width - face.Measure(line) * size;
+                var naturalWidth = face.Measure(line) * size;
+                // At the minimum font size, fit a long unbroken value horizontally instead of
+                // letting it cross the cell boundary or reducing the height of the letters.
+                var widthScale = naturalWidth > box.Width ? box.Width / naturalWidth : 1;
+                var remaining = box.Width - naturalWidth * widthScale;
                 var x = box.X + (horizontal == StringAlignment.Center ? remaining / 2 : horizontal == StringAlignment.Far ? remaining : 0);
                 var baseline = pageHeight - top - size * .91f;
-                content.AppendLine($"BT /{(font.Bold ? "B" : "R")} {N(size)} Tf {Rgb(ink)} rg 1 0 0 1 {N(x)} {N(baseline)} Tm {face.ShowText(line)} ET");
+                content.AppendLine($"BT /{(font.Bold ? "B" : "R")} {N(size)} Tf {Rgb(ink)} rg {N(widthScale)} 0 0 1 {N(x)} {N(baseline)} Tm {face.ShowText(line)} ET");
                 top += lineHeight;
             }
         }
