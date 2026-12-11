@@ -24,13 +24,15 @@ internal sealed class MotionClock : IDisposable
         this.owner = owner;
         timer.Tick += (_, _) =>
         {
-            if (time.ElapsedMilliseconds >= Duration || !Allowed || !OwnerActive) timer.Stop();
+            if (ElapsedMilliseconds >= Duration || !Allowed || !OwnerActive) timer.Stop();
             repaint();
         };
     }
 
     // CI snapshot sessions can have Windows effects disabled even when testing the default rendering.
     internal static bool? WindowsAnimationsForCheck { get; set; }
+    internal static int? ElapsedMillisecondsForCheck { get; set; }
+    private double ElapsedMilliseconds => ElapsedMillisecondsForCheck ?? time.Elapsed.TotalMilliseconds;
     internal static bool Allowed => DesktopTheme.CustomColors && !AppSettings.ReduceMotion &&
         (WindowsAnimationsForCheck ?? (SystemParametersInfo(0x1042, 0, out var animation, 0) && animation));
     private bool OwnerActive => IsOwnerActive(owner);
@@ -54,7 +56,7 @@ internal sealed class MotionClock : IDisposable
     }
 
     internal double At(int duration, int delay, Curve curve) => timer.Enabled
-        && Allowed && OwnerActive ? curve.At((time.Elapsed.TotalMilliseconds - delay) / duration) : 1;
+        && Allowed && OwnerActive ? curve.At((ElapsedMilliseconds - delay) / duration) : 1;
 
     public void Dispose() => timer.Dispose();
 

@@ -24,11 +24,12 @@ internal static partial class UiSnapshot
         var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령이 없습니다.");
         var previous = AppSettings.ReduceMotion;
         var previousWindowsAnimations = MotionClock.WindowsAnimationsForCheck;
+        var previousMotionTime = MotionClock.ElapsedMillisecondsForCheck;
         var systemMotionAtStart = MotionClock.Allowed;
         var details = Member<FacilityDetails>(active, "speedDetails");
         using var frames = File.CreateText(Path.Combine(folder, "frames.tsv"));
         frames.AutoFlush = true;
-        frames.WriteLine("파일\t경과 ms\t모션 사용 가능");
+        frames.WriteLine("파일\t경과 ms\t모션 사용 가능\t고정 모션 시점 ms");
         log.AppendLine($"러너 기본 모션 사용 가능 {systemMotionAtStart}. 캡처에서는 Windows 애니메이션 켜짐을 재현합니다.");
         MotionClock.WindowsAnimationsForCheck = true;
         try
@@ -302,6 +303,7 @@ internal static partial class UiSnapshot
                     (removeDiagonal, (object)SignalFiveLegGeometry.DirectionAt(2), 4, "remove-5"),
                 })
                 {
+                    MotionClock.ElapsedMillisecondsForCheck = 8;
                     var timer = Stopwatch.StartNew();
                     action.Invoke(optimizedSignal, [input]);
                     var count = (topology.GetValue(optimizedSignal) as SignalInput)?.FiveLegGeometry?.Legs.Count ?? 4;
@@ -309,13 +311,15 @@ internal static partial class UiSnapshot
                     var plan = count == 4 ? cardinalPlan : Member<SignalPlanSketch>(optimizedSignal, "fiveSketch");
                     bool Moving() => pendingArrival.GetValue(plan) is not null || movingApproach.GetValue(plan) is not null;
                     if (Moving() == reduced) throw new InvalidOperationException("접근로 모션 줄이기 대체 표시가 올바르지 않습니다.");
-                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 240) })
+                    foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 48), ("end", 240) })
                     {
-                        if (delay > 0) await Task.Delay(delay);
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
                         plan.Refresh();
-                        if (stage == "end" && Moving()) throw new InvalidOperationException("접근로 표시 전환이 종료되지 않았습니다.");
-                        SaveFrame($"signal-approach-{name}-{mode}-{stage}", timer);
+                        if (Moving() != (!reduced && stage != "end"))
+                            throw new InvalidOperationException("접근로 표시 전환과 캡처 시점이 일치하지 않습니다.");
+                        SaveFrame($"signal-approach-{name}-{mode}-{stage}", timer, repaint: plan);
                     }
+                    MotionClock.ElapsedMillisecondsForCheck = null;
                 }
             }
             log.AppendLine("통과 · 신호 4→5→6→5→4지를 즉시 적용하고 접근로 추가·삭제의 기본·모션 줄이기 캡처");
@@ -370,6 +374,7 @@ internal static partial class UiSnapshot
                 roundPlan.Refresh();
                 while (geometry.Rows.Count < 6)
                 {
+                    MotionClock.ElapsedMillisecondsForCheck = 8;
                     var bearing = roundPlan.AddableBearings!().First();
                     var expectedCount = geometry.Rows.Count + 1;
                     var timer = Stopwatch.StartNew();
@@ -379,13 +384,15 @@ internal static partial class UiSnapshot
                     roundPlan.Refresh();
                     if (geometry.Rows.Count != expectedCount)
                         throw new InvalidOperationException("도면 전환 중 접근로 수가 즉시 반영되지 않았습니다.");
-                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 240) })
+                    foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 48), ("end", 240) })
                     {
-                        if (delay > 0) await Task.Delay(delay);
-                        if ((reduced || stage == "end") && enteringRoundApproach.GetValue(roundPlan) is not null)
-                            throw new InvalidOperationException("접근로 슬라이드가 즉시 표시되거나 끝나야 합니다.");
-                        SaveFrame($"roundabout-add-{expectedCount}-{mode}-{stage}", timer);
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
+                        roundPlan.Refresh();
+                        if ((enteringRoundApproach.GetValue(roundPlan) is not null) != (!reduced && stage != "end"))
+                            throw new InvalidOperationException("접근로 슬라이드와 캡처 시점이 일치하지 않습니다.");
+                        SaveFrame($"roundabout-add-{expectedCount}-{mode}-{stage}", timer, repaint: roundPlan);
                     }
+                    MotionClock.ElapsedMillisecondsForCheck = null;
                 }
             }
             log.AppendLine("통과 · 5·6지 접근로 추가 즉시 반영, 기본 모션과 모션 줄이기 프레임");
@@ -477,7 +484,7 @@ internal static partial class UiSnapshot
 
             await CaptureResultPlanMotion(roundabout, roundExamples, roundRun);
             await CaptureClimbingSection();
-            await CaptureCorridorRows();
+            CaptureCorridorRows();
             await CaptureFacilityRows();
             await CaptureHighwayLaneBands();
             workspace.ShowAnalysis(roundabout);
@@ -1142,6 +1149,7 @@ internal static partial class UiSnapshot
         finally
         {
             MotionClock.WindowsAnimationsForCheck = previousWindowsAnimations;
+            MotionClock.ElapsedMillisecondsForCheck = previousMotionTime;
             AppSettings.ReduceMotion = previous;
         }
 
@@ -1161,19 +1169,21 @@ internal static partial class UiSnapshot
                 var mode = reduced ? "reduced" : "default";
                 foreach (var (operation, count) in new[] { ("expand", 4), ("collapse", 2) })
                 {
+                    MotionClock.ElapsedMillisecondsForCheck = 8;
                     var elapsed = Stopwatch.StartNew();
                     lanes.Value = count;
                     plan.Refresh();
                     if (plan.LaneMotionActive == reduced || lanes.Value != count)
                         throw new InvalidOperationException($"차로 수 {operation}의 입력이나 모션 줄이기 표시가 잘못됐습니다.");
-                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 240) })
+                    foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 48), ("end", 240) })
                     {
-                        if (delay > 0) await Task.Delay(delay);
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
                         plan.Refresh();
-                        if (stage == "end" && plan.LaneMotionActive)
-                            throw new InvalidOperationException("차로 높이 전환이 종료되지 않았습니다.");
-                        SaveFrame($"highway-lanes-{operation}-{mode}-{stage}", elapsed);
+                        if (plan.LaneMotionActive != (!reduced && stage != "end"))
+                            throw new InvalidOperationException("차로 높이 전환과 캡처 시점이 일치하지 않습니다.");
+                        SaveFrame($"highway-lanes-{operation}-{mode}-{stage}", elapsed, repaint: plan);
                     }
+                    MotionClock.ElapsedMillisecondsForCheck = null;
                 }
             }
             log.AppendLine("통과 · 고속도로 차로 수 2↔4 변경 즉시 반영과 모션 줄이기 프레임");
@@ -1214,6 +1224,7 @@ internal static partial class UiSnapshot
                     workspace.Activate();
                     workspace.Refresh();
                     var initialCount = grid.Rows.Count;
+                    MotionClock.ElapsedMillisecondsForCheck = 8;
                     grid.CurrentCell = grid[0, grid.NewRowIndex];
                     if (!grid.BeginEdit(true) || grid.EditingControl is not TextBox field)
                         throw new InvalidOperationException($"{name}의 새 행을 편집할 수 없습니다.");
@@ -1223,34 +1234,36 @@ internal static partial class UiSnapshot
                         throw new InvalidOperationException($"{name}에 입력한 행이 즉시 반영되지 않았습니다.");
                     await Task.Yield();
                     var mode = reduced ? "reduced" : "default";
-                    await CaptureRows("insert", mode, grid, reduced);
+                    CaptureRows("insert", mode, grid, reduced);
                     grid.CurrentCell = grid[0, row.Index];
                     grid.ClearSelection();
                     row.Selected = true;
+                    MotionClock.ElapsedMillisecondsForCheck = 8;
                     delete.Invoke(grid, [new KeyEventArgs(Keys.Delete)]);
                     if (grid.Rows.Count != initialCount)
                         throw new InvalidOperationException($"{name}에서 Delete로 지운 행이 남았습니다.");
-                    await CaptureRows("remove", mode, grid, reduced);
+                    CaptureRows("remove", mode, grid, reduced);
                 }
 
-                async Task CaptureRows(string action, string mode, AnimatedRowGrid target, bool reduced)
+                void CaptureRows(string action, string mode, AnimatedRowGrid target, bool reduced)
                 {
                     if (target.HasRowMotion == reduced)
                         throw new InvalidOperationException($"{name} {action}의 모션 줄이기 표시가 다릅니다.");
                     var timer = Stopwatch.StartNew();
-                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 42), ("end", 165) })
+                    foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 34), ("end", 145) })
                     {
-                        if (delay > 0) await Task.Delay(delay);
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
                         target.Refresh();
-                        if (stage == "end" && target.HasRowMotion)
-                            throw new InvalidOperationException($"{name} {action} 표시 전환이 종료되지 않았습니다.");
-                        SaveFrame($"{name}-{action}-{mode}-{stage}", timer);
+                        if (target.HasRowMotion != (!reduced && stage != "end"))
+                            throw new InvalidOperationException($"{name} {action} 표시 전환과 캡처 시점이 일치하지 않습니다.");
+                        SaveFrame($"{name}-{action}-{mode}-{stage}", timer, repaint: target);
                     }
+                    MotionClock.ElapsedMillisecondsForCheck = null;
                 }
             }
         }
 
-        async Task CaptureCorridorRows()
+        void CaptureCorridorRows()
         {
             workspace.SnapshotTargets().Single(target => target.Name == nameof(CorridorWindow)).Open();
             var tool = workspace.ActiveAnalysis as CorridorWindow
@@ -1273,25 +1286,28 @@ internal static partial class UiSnapshot
                 workspace.Activate();
                 workspace.Refresh();
                 var mode = reduced ? "reduced" : "default";
-                await Step("insert", () => add.Invoke(tool, [new CorridorSegment { Name = "추가" }]), ["상류", "하류", "추가"]);
-                await Step("move", () => swap.Invoke(tool, [-1]), ["상류", "추가", "하류"]);
-                await Step("remove", () => remove.Invoke(tool, null), ["상류", "하류"]);
+                Step("insert", () => add.Invoke(tool, [new CorridorSegment { Name = "추가" }]), ["상류", "하류", "추가"]);
+                Step("move", () => swap.Invoke(tool, [-1]), ["상류", "추가", "하류"]);
+                Step("remove", () => remove.Invoke(tool, null), ["상류", "하류"]);
 
-                async Task Step(string name, Action edit, string[] expected)
+                void Step(string name, Action edit, string[] expected)
                 {
+                    MotionClock.ElapsedMillisecondsForCheck = 8;
                     var timer = Stopwatch.StartNew();
                     edit();
                     var input = (CorridorInput)read.Invoke(tool, null)!;
                     if (!Names().SequenceEqual(expected) || !input.Segments.Select(segment => segment.Name).SequenceEqual(expected) ||
                         grid.HasRowMotion == reduced)
                         throw new InvalidOperationException($"소구간 {name}에서 분석 순서나 모션 상태가 잘못됐습니다.");
-                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 42), ("end", 165) })
+                    foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 34), ("end", 145) })
                     {
-                        if (delay > 0) await Task.Delay(delay);
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
                         grid.Refresh();
-                        if (stage == "end" && grid.HasRowMotion) throw new InvalidOperationException("소구간 모션이 종료되지 않았습니다.");
-                        SaveFrame($"corridor-row-{name}-{mode}-{stage}", timer);
+                        if (grid.HasRowMotion != (!reduced && stage != "end"))
+                            throw new InvalidOperationException("소구간 모션과 캡처 시점이 일치하지 않습니다.");
+                        SaveFrame($"corridor-row-{name}-{mode}-{stage}", timer, repaint: grid);
                     }
+                    MotionClock.ElapsedMillisecondsForCheck = null;
                 }
             }
             log.AppendLine("통과 · 소구간 추가·이동·삭제의 즉시 반영 및 기본 모션·모션 줄이기");
@@ -1395,7 +1411,7 @@ internal static partial class UiSnapshot
             if (workspace.DeviceDpi != 96 || workspace.Size != size ||
                 !Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds))
                 throw new InvalidOperationException($"모션 캡처에 96 DPI, {size.Width}×{size.Height} Windows 화면이 필요합니다. {workspace.Bounds}");
-            frames.WriteLine(FormattableString.Invariant($"{label}.png\t{time.Elapsed.TotalMilliseconds:0.0}\t{MotionClock.Allowed}"));
+            frames.WriteLine(FormattableString.Invariant($"{label}.png\t{time.Elapsed.TotalMilliseconds:0.0}\t{MotionClock.Allowed}\t{MotionClock.ElapsedMillisecondsForCheck}"));
             Save(workspace, folder, label, log, includePopups: includePopups, repaint: repaint);
         }
     }
