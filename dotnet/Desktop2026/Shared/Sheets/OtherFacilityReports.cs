@@ -127,6 +127,8 @@ internal static class OtherFacilityReports
     internal static FacilityReport Bicycle(BicycleInput input, BicycleResult value)
     {
         var report = new FacilityReport("자전거도로 서비스수준", input.Name);
+        if (input.Mode == BicycleMode.Signal && value.Signals?.FirstOrDefault() is { } intersection)
+            report.SheetLayout = () => BicycleSignalSheet.Build(input, intersection);
         if (input.Mode == BicycleMode.Basic)
         {
             report.Section("분석 조건과 실질 유효폭", ("통행로 폭", input.Width, "m", "0.00"),

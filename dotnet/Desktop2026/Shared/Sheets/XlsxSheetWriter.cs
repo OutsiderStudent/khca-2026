@@ -38,7 +38,7 @@ internal static class XlsxSheetWriter
             Entry(zip, "[Content_Types].xml", contentTypes);
             Entry(zip, "xl/workbook.xml", workbook);
             Entry(zip, "xl/_rels/workbook.xml.rels", relations);
-            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : sheet.Worksheet is not null ? WorksheetStyles : sheet.GroupNumbers ? (sheet.KhcsExcelPrint ? ReferencePrintStyles : GroupedStyles) : Styles);
+            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : sheet.FieldWorksheet ? FacilityFieldSheetStyles.Xml : sheet.Worksheet is not null ? WorksheetStyles : sheet.GroupNumbers ? (sheet.KhcsExcelPrint ? ReferencePrintStyles : GroupedStyles) : Styles);
             Entry(zip, "xl/worksheets/sheet1.xml", Worksheet(sheet));
         }
         File.Move(temporary, path, overwrite: true);
@@ -87,7 +87,7 @@ internal static class XlsxSheetWriter
             {
                 var row = placed.Row + 1;
                 var cell = placed.Cell;
-                var style = row switch
+                var style = sheet.FieldWorksheet ? (int)cell.FieldStyle : row switch
                 {
                     1 => Title,
                     2 => Subtitle,
@@ -216,17 +216,22 @@ internal static class XlsxSheetWriter
             : """<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""");
         xml.Append($"""<dimension ref="A1:{Reference(Math.Max(1, grid.Row - 1), last)}"/>""");
         xml.Append("""<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>""");
-        xml.Append(sheet.SignalReport || sheet.Worksheet is not null ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
+        xml.Append(sheet.SignalReport || sheet.Worksheet is not null && !sheet.FieldWorksheet ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
             : sheet.KhcsExcelPrint ? """<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>"""
             : """<sheetFormatPr defaultRowHeight="16.5"/>""");
         if (sheet.SignalReport || sheet.Worksheet is not null || sheet.FitNotes)
         {
             xml.Append("<cols>");
+            var columnStyle = sheet.FieldWorksheet ? $" style=\"{(int)FieldSheetStyle.ColumnDefault}\"" : "";
             for (var i = 1; i <= grid.Columns; i++)
             {
                 var width = sheet.ColumnWidth(i);
-                xml.Append(CultureInfo.InvariantCulture, $"""<col min="{i}" max="{i}" width="{width}" customWidth="1"/>""");
+                var first = i;
+                while (sheet.FieldWorksheet && i < grid.Columns && sheet.ColumnWidth(i + 1) == width) i++;
+                xml.Append(CultureInfo.InvariantCulture, $"""<col min="{first}" max="{i}" width="{width}" customWidth="1"{columnStyle}/>""");
             }
+            if (sheet.FieldWorksheet)
+                xml.Append($"""<col min="{grid.Columns + 1}" max="16384" width="9.140625" customWidth="1"{columnStyle}/>""");
             xml.Append("</cols>");
         }
         else xml.Append($"""<cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="{grid.Columns}" width="9.5" customWidth="1"/></cols>""");

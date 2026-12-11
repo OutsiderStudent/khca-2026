@@ -16,6 +16,7 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     internal bool KhcsExcelPrint { get; init; }
     internal bool CompactPdfTables { get; init; }
     internal SheetTable? Worksheet { get; init; }
+    internal bool FieldWorksheet { get; init; }
     internal string? Timestamp { get; init; }
     internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).
@@ -107,9 +108,12 @@ internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, 
         !Placed.Any(cell => cell.Row < row && cell.Row + cell.RowSpan > row);
 }
 
+internal enum FieldSheetStyle { Default, Title, Subtitle, Band, Label, Value, Equation, Note, Result, Ratio, ColumnDefault }
+
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.
 internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan = 1, string Format = "0.0", bool Header = false)
 {
+    internal FieldSheetStyle FieldStyle { get; init; }
     internal bool FitText { get; init; }
     internal bool BlankInExcel { get; init; }
     internal string Text => Value switch

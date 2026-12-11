@@ -19,13 +19,27 @@ def xml_value(value):
     return str(value)
 
 
+def dimension_settings(dimension):
+    # Workbook-local style IDs are not comparable. Compare the dimension and its actual style.
+    properties = dict(dimension)
+    properties.pop("style", None)
+    properties.pop("s", None)
+    if dimension.has_style:
+        properties["style"] = {
+            "font": xml_value(dimension.font), "fill": xml_value(dimension.fill),
+            "border": xml_value(dimension.border), "alignment": xml_value(dimension.alignment),
+            "number_format": dimension.number_format,
+        }
+    return properties
+
+
 def sheet_settings(sheet):
     return {
         "title": sheet.title,
         "used_range": sheet.calculate_dimension(),
         "merged_ranges": sorted(map(str, sheet.merged_cells.ranges)),
-        "columns": {key: xml_value(item) for key, item in sheet.column_dimensions.items()},
-        "rows": {str(key): xml_value(item) for key, item in sheet.row_dimensions.items()},
+        "columns": {key: dimension_settings(item) for key, item in sheet.column_dimensions.items()},
+        "rows": {str(key): dimension_settings(item) for key, item in sheet.row_dimensions.items()},
         "sheet_format": xml_value(sheet.sheet_format),
         "print_area": str(sheet.print_area),
         "print_titles_rows": sheet.print_title_rows,

@@ -14,6 +14,7 @@ internal sealed class FacilityReport(string title, string name)
     private string? result;
     private bool landscape;
     private string? notice;
+    internal Func<AnalysisSheet>? SheetLayout { get; set; }
 
     internal void UseLandscape() => landscape = true;
 
@@ -42,6 +43,7 @@ internal sealed class FacilityReport(string title, string name)
 
     internal AnalysisSheet Sheet()
     {
+        if (SheetLayout is not null) return SheetLayout();
         var content = new List<SheetBlock>();
         if (result is not null) content.Add(new SheetResult($"결과 요약 · {result}"));
         content.AddRange(blocks);
