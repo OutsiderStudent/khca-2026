@@ -44,25 +44,12 @@ internal sealed partial class SignalWindow
             Guard(() => PublishAnalysis(input.Input, input.Snapshot, SignalAnalysis.Calculate(input.Input)));
     }
 
-    internal async Task RunInteractive(AnalysisRunButton command, Func<SignalInput, SignalResult> calculate)
+    internal Task RunInteractive(AnalysisRunButton command, Func<SignalInput, SignalResult> calculate)
     {
-        if (!command.Enabled || !PrepareAnalysis(out var input) || input is not { } request) return;
+        if (!command.Enabled || !PrepareAnalysis(out var input) || input is not { } request) return Task.CompletedTask;
         var generation = analysisGeneration;
-        command.Enabled = false;
-        using var activity = new ToolbarActivity(command, "분석 중");
-        try
-        {
-            var calculation = Task.Run(() => calculate(request.Input));
-            await Task.WhenAny(calculation);
-            if (!IsDisposed && generation == analysisGeneration)
-                Guard(() => PublishAnalysis(request.Input, request.Snapshot, calculation.GetAwaiter().GetResult()));
-            else if (calculation.Exception is { } error)
-                System.Diagnostics.Trace.WriteLine(error);
-        }
-        finally
-        {
-            if (!command.IsDisposed) command.Enabled = true;
-        }
+        return command.Calculate(() => calculate(request.Input), () => !IsDisposed && generation == analysisGeneration,
+            result => PublishAnalysis(request.Input, request.Snapshot, result), Guard);
     }
 
     private bool PrepareAnalysis(out (SignalInput Input, byte[] Snapshot)? request)

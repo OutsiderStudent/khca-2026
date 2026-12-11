@@ -9,6 +9,15 @@ namespace Khcm.Desktop;
 // answered with Cancel/No/OK and their text is written to log.txt. Not used in normal runs.
 internal static partial class UiSnapshot
 {
+    private static async Task ClickAnalysisCommand(ToolStripItem command)
+    {
+        command.PerformClick();
+        if (command is not AnalysisRunButton) return;
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (!command.Enabled && wait.ElapsedMilliseconds < 5_000) await Task.Delay(15);
+        if (!command.Enabled) throw new InvalidOperationException("분석 실행 명령이 완료되지 않았습니다.");
+    }
+
     internal static bool TryRun(string[] args)
     {
         if (args.Length < 2 || args[0] != "--ui-snapshot") return false;

@@ -31,6 +31,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly CorridorSketch sketch;
     private CorridorResult? result;
+    private int analysisGeneration;
     private string? path;
     private FacilityResultView resultView = null!;
 
@@ -45,7 +46,11 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         MinimumSize = new Size(950, 630);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = new AnalysisRunButton(Run, RunInteractive)
+        {
+            Padding = new Padding(7, 3, 7, 3), Margin = new Padding(2), ToolTipText = "F5",
+        };
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
         DragEnter += (_, e) =>
@@ -58,8 +63,6 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
 
-        var run = Command("분석 실행", Run);
-        run.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var index in new[] { 1, 3, 2 })
         {
@@ -321,6 +324,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null)
         {
             result = null;
@@ -333,11 +337,27 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         sketch.Invalidate();
     }
 
-    private void Run() => Guard(() =>
+    private void Run() => Guard(() => ShowResult(CorridorAnalysis.Calculate(ReadAnalysisInput())));
+
+    private Task RunInteractive(AnalysisRunButton command)
+    {
+        CorridorInput? input = null;
+        if (!command.Enabled || !Guard(() => input = ReadAnalysisInput()) || input is null) return Task.CompletedTask;
+        var generation = analysisGeneration;
+        return command.Calculate(() => CorridorAnalysis.Calculate(input), () => !IsDisposed && generation == analysisGeneration,
+            ShowResult, Guard);
+    }
+
+    private CorridorInput ReadAnalysisInput()
     {
         if (segments.Count == 0)
             throw new FacilityInputError("소구간을 한 개 이상 추가하세요.", inputTable);
-        var evaluated = CorridorAnalysis.Calculate(ReadInput());
+        return ReadInput();
+    }
+
+    private void ShowResult(CorridorResult evaluated)
+    {
+        analysisGeneration++;
         result = evaluated;
         var indicators = new List<(string Label, string Value)>();
         void Metric(string label, string value) => indicators.Add((label, value));
@@ -389,7 +409,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         sketch.ShowGrades(evaluated.Rows);
         export.Enabled = true;
         SetStatus(evaluated.Warnings.Count > 0 ? "분석 완료 · 검토 사항을 확인하세요." : "분석 완료");
-    });
+    }
 
     private static string[] ResultColumns(CorridorRow row) =>
         [row.Index.ToString(), row.Segment.Name, FacilityReport.Value(row.Demand, "0"), ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply),

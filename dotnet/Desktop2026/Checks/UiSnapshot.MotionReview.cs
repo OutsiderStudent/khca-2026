@@ -667,10 +667,8 @@ internal static partial class UiSnapshot
                 async Task RunSignal()
                 {
                     var version = AnalysisPresentation.Get(optimizedSignal)?.ResultVersion ?? 0;
-                    analyze.PerformClick();
-                    var wait = Stopwatch.StartNew();
-                    while (!analyze.Enabled && wait.ElapsedMilliseconds < 5_000) await Task.Delay(15);
-                    if (!analyze.Enabled || (AnalysisPresentation.Get(optimizedSignal)?.ResultVersion ?? 0) <= version)
+                    await ClickAnalysisCommand(analyze);
+                    if ((AnalysisPresentation.Get(optimizedSignal)?.ResultVersion ?? 0) <= version)
                         throw new InvalidOperationException("신호교차로 분석 실행 버튼으로 새 결과를 내지 못했습니다.");
                 }
 
@@ -1498,7 +1496,7 @@ internal static partial class UiSnapshot
                     if (!string.Equals(((IAnalysisDocument)corridor).DocumentPath, corridorFixture, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("고속도로 종합분석의 합성 소구간 파일을 열지 못했습니다.");
                     var ribbonTimer = Stopwatch.StartNew();
-                    corridorRun.PerformClick();
+                    await ClickAnalysisCommand(corridorRun);
                     if (!corridorSketch.Visible || corridorGrid.Rows.Count != corridorInput.Segments.Length)
                         throw new InvalidOperationException($"고속도로 종합분석: 도면 표시 {corridorSketch.Visible}, 결과 {corridorGrid.Rows.Count}행 (기대 {corridorInput.Segments.Length}행).");
                     if (delay > 0) await Task.Delay(delay);
