@@ -53,6 +53,12 @@ internal sealed class FacilityDetails : TableLayoutPanel
     internal bool CanToggle => header.Visible;
     internal void Expand() => SetExpanded(true);
 
+    internal void SetTitle(string title)
+    {
+        header.Text = header.AccessibleName = title;
+        header.PerformLayout();
+    }
+
     internal void ShowAsMain(bool show)
     {
         if (showAsMain == show) return;

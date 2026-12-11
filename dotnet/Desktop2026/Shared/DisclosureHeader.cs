@@ -54,7 +54,9 @@ internal sealed class DisclosureHeader : Control
     {
         base.OnLayout(levent);
         if (Summary is not { } summary) return;
-        var width = Math.Min(Math.Max(0, Width - DesktopTheme.Px(this, 106)), summary.GetPreferredSize(Size.Empty).Width);
+        var titleWidth = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+        var reserved = Math.Max(DesktopTheme.Px(this, 106), titleWidth + DesktopTheme.Px(this, 28));
+        var width = Math.Min(Math.Max(0, Width - reserved), summary.GetPreferredSize(Size.Empty).Width);
         summary.Bounds = new Rectangle(Width - width - DesktopTheme.Px(this, 5), (Height - summary.Height) / 2, width, summary.Height);
     }
 

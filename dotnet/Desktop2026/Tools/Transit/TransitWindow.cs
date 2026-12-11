@@ -84,8 +84,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Controls.Add(toolbar);
         Controls.Add(strip);
         LoadInput(new());
-        FacilityDetails.InCard("transit", "door", values["door"]);
-        FacilityDetails.InCard("transit", "queue", values["queue"]);
+        FacilityDetails.InCard("transit", "door", values["door"]).SetTitle("세부 조건 · 개폐시간");
+        FacilityDetails.InCard("transit", "queue", values["queue"]).SetTitle("세부 조건 · 대기 비율");
         FacilityDetails.AfterLoad(this, false);
         ((ComboBox)values["bus"]).SelectedIndexChanged += (_, _) => { if (!loading) ApplyVehicleDefaults(); };
         edits.Attach(this, () => Guard(Save), [stops, .. values.Values]);
