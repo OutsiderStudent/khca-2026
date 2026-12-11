@@ -303,7 +303,8 @@ internal static partial class UiSnapshot
                 if (!changed.TryGetValue((0, 0), out var previousDisplay) || previousDisplay != previousVolume)
                     throw new InvalidOperationException($"비신호교차로 요약의 변경 교통량 강조가 다릅니다. 모션 줄이기 {reduced}, 표시된 칸 {changed.Count}개");
                 var mode = reduced ? "reduced" : "default";
-                SaveFrame($"unsignalized-result-changes-{mode}-start", timer, repaint: unsignalizedTabs);
+                // The command updates the result and sidebar together. Paint both before capturing.
+                SaveFrame($"unsignalized-result-changes-{mode}-start", timer, repaint: workspace);
                 await Task.Delay(450);
                 SaveFrame($"unsignalized-result-changes-{mode}-middle", timer, repaint: unsignalizedTabs);
                 var wait = Stopwatch.StartNew();
@@ -433,7 +434,7 @@ internal static partial class UiSnapshot
                     previousTotalDisplay != original || changedVolumes != 1 || changes.Keys.Count(cell => cell.Column == 1) != changedVolumes)
                     throw new InvalidOperationException("신호 결과를 다시 그린 뒤 변경된 교통량 강조가 올바르지 않습니다.");
                 var mode = reduced ? "reduced" : "default";
-                SaveFrame($"signal-result-changes-{mode}-start", timer, repaint: optimizedTabs);
+                SaveFrame($"signal-result-changes-{mode}-start", timer, repaint: workspace);
                 await Task.Delay(450);
                 SaveFrame($"signal-result-changes-{mode}-middle", timer, repaint: optimizedTabs);
                 var wait = Stopwatch.StartNew();
