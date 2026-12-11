@@ -11,6 +11,24 @@ internal sealed class BicycleFieldForm
     private int number;
     private const int Columns = 6;
 
+    internal void GradeNote(BicycleMode mode, string value, string grade)
+    {
+        var (table, measure) = mode switch
+        {
+            BicycleMode.Basic => ("표 14-18", "통행속도비"),
+            BicycleMode.Signal => ("표 14-23", "제어지체"),
+            _ => ("표 14-25", "평균 통행속도"),
+        };
+        var (previous, current) = BicycleAnalysis.ServiceBand(mode, grade);
+        var lowerIsBetter = mode == BicycleMode.Signal;
+        var limits = new List<string>(2);
+        if (previous is { } start)
+            limits.Add($"{FacilityReport.Value(start, "0.##")} {(lowerIsBetter ? "이상" : "이하")}");
+        if (current is { } end)
+            limits.Add($"{FacilityReport.Value(end, "0.##")} {(lowerIsBetter ? "미만" : "초과")}");
+        Equation($"{table} · {measure} {value} · 서비스수준 {grade} ({string.Join(" · ", limits)})", FieldSheetStyle.Note);
+    }
+
     internal BicycleFieldForm(BicycleInput input, string title, string mode)
     {
         this.title = title;
