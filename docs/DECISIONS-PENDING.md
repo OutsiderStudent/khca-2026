@@ -49,3 +49,13 @@
 다른 안을 선택하면 `Desktop2026/Tools/Diamond/DiamondFieldSheet.cs`의 기종점 표 머리글과 실질전용 구역 소제목을 수정합니다. [현재 분석지 표기](https://github.com/OutsiderStudent/khca-2026/commit/9ea4d03c)
 
 추가 확인: 두 결합부 예제에서 Windows 자체 PDF는 KHCS PDF와 같은 6쪽이고, Linux LibreOffice의 Excel 인쇄는 5쪽입니다. 기본안은 대조가 끝난 Excel 인쇄 설정과 자체 PDF의 6쪽 구성을 유지하는 것입니다. 같은 쪽 나눔을 우선하려면 Microsoft Excel에서 먼저 실제 쪽 수를 확인하고, 필요하면 `Desktop2026/Shared/Sheets/XlsxSheetWriter.cs`와 `Tools/Diamond/DiamondFieldSheet.cs`의 쪽 나눔을 함께 검토합니다. [두 환경의 출력 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48739965448)
+
+### 2차로도로 분석지의 시각 필드
+
+질문: KHCS 1.1 예제 7건의 ‘조사일시’와 KHCA의 ‘분석일시’ 중 보고서에 표시할 의미를 정합니다. 참조의 시각은 첨부 교환 입력에서 확인되지 않았고, KHCA 현재 값은 분석지를 생성한 시각입니다. 일곱 예제 모두 입력·결과 저장 및 재열기를 통과했습니다.
+
+- **기본안: 현재 ‘분석일시’를 유지합니다.** 알 수 없는 조사 시각을 내보내기 시각으로 대체하면 그 칸의 의미가 달라집니다. 비교에서는 두 값을 계속 확인 대상으로 둡니다.
+- 선택지 2: 조사 시각을 별도로 확보했을 때만 ‘조사일시’를 표시하고 값이 없으면 빈칸으로 둡니다. 입력을 저장하는 기존 경로의 지원 범위를 먼저 확인합니다.
+- 선택지 3: 조사 시각과 분석지 생성 시각을 모두 표시합니다. 일반사항 블록의 열 배치와 Excel·PDF 쪽 나눔을 다시 검사합니다.
+
+다른 안은 `dotnet/Desktop2026/Tools/TwoLane/TwoLaneFieldSheet.cs`의 일반사항과 필요 시 `dotnet/Edition2026/TwoLane/TwoLaneFiles.cs`에서 시작합니다. 현재 대조 기준은 `e2a06939`입니다.
