@@ -206,7 +206,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
         if (changes.Count == 0) return sheet;
         const string title = "세부 조건 변경";
         const string footnote = "* 기본값에서 변경";
-        var sections = new SheetBlock[] { new SheetHeading(title, 1),
+        var sections = new SheetBlock[] { new SheetHeading(title, 1) { KeepSectionTogether = true },
             new SheetTable([["항목", "값", "기본값"], .. changes], 1), new SheetNote(footnote) };
         var updated = sheet with { Blocks = [.. sheet.Blocks, .. sections] };
         if (!sheet.FieldWorksheet || sheet.Worksheet is not { } worksheet) return updated;

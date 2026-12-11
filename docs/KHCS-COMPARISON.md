@@ -115,3 +115,7 @@ Windows Server 2025에서 내보낸 KHCA PDF 중 다섯 도구의 23건을 KHCS 
 #### PDF 여백과 결과 띠
 
 Windows에서 새로 내보낸 다이아몬드 예제 1의 첫 쪽은 두 프로그램 모두 1123×794 픽셀(96dpi)입니다. 잉크 범위(x1, y1, x2, y2)는 KHCS (57, 51, 1066, 754), 여백 조정 전 KHCA (72, 79, 1051, 776), 조정 후 KHCA (57, 49, 1066, 753)이었습니다. 고속도로 예제 1은 조정 후 KHCA의 본문 안쪽 여백과 쪽 번호 위치가 가까워졌지만 결과 띠가 제목 들여쓰기만큼 오른쪽으로 밀린 것을 발견했습니다. 결과 띠는 표와 같은 기준선으로 고쳤습니다. 마지막 띠 수정은 다시 캡처해 확인합니다. [여백 재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48706353635)
+
+### Windows PDF 43건의 쪽 단위 대조
+
+Windows Server 2025 앱에서 만든 분석지 PDF 43건을 KHCS PDF와 로컬에서 96dpi로 대조했습니다. 고속도로 기본구간은 `d44be6d0`, 나머지 도구는 `fcf4cfe5` Windows 출력입니다. 40건의 쪽 수가 같고 고속도로 운영 예제 1·2와 다차로 유형 I 운영은 각각 1→2쪽입니다. 세 경우의 추가 내용은 기본값에서 바꾼 세부 조건 표입니다. 참조 95쪽과 대응하는 쪽 모두 렌더 차이가 있으며, 첫 쪽의 내용 외곽은 43건에서 각 변 기준 3px 이내입니다. KHCS 렌더와 차이 이미지는 로컬에 보관합니다. [고속도로 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48712819684) · [그 밖의 시설 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48711387887)
