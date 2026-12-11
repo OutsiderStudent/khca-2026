@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text;
 using Khcm.Edition2026;
 
@@ -196,6 +197,41 @@ internal static partial class UiSnapshot
             File.ReadAllBytes(duplicates[1]).SequenceEqual(original),
             "Declining a collision keeps the legacy file and tab");
         log.AppendLine("통과 · 이전 파일에서 새 확장자로 저장, 최근 파일 및 덮어쓰기 취소");
+
+        var dropped = Path.Combine(inputs.FullName, "끌어 놓기 합성.khcm26");
+        SignalFiles.Write(dropped, example with { Name = "끌어 놓기 합성" });
+        var dropData = new DataObject(DataFormats.FileDrop, new[] { dropped });
+        var drop = new DragEventArgs(dropData, 0, 0, 0, DragDropEffects.Copy, DragDropEffects.None);
+        typeof(Control).GetMethod("OnDragEnter", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, [drop]);
+        Require(drop.Effect == DragDropEffects.Copy, "The workspace accepts a native file-drop payload");
+        typeof(Control).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, [drop]);
+        Require(workspace.FindDocument(dropped) is SignalWindow droppedDocument && workspace.ActiveAnalysis == droppedDocument,
+            "The drop handler opens the project as the active tab");
+        log.AppendLine("통과 · 파일 끌어 놓기 이벤트로 현재 창의 새 탭 열기");
+
+        var stalled = Path.Combine(inputs.FullName, "대표 창 응답 지연 합성.khcm26");
+        SignalFiles.Write(stalled, example with { Name = "대표 창 응답 지연 합성" });
+        using (var fallback = StartNewProcess(stalled))
+        {
+            try
+            {
+                // Keep the established listener alive and deliberately stop pumping the workspace's UI queue.
+                Thread.Sleep(5500);
+                await WaitUntil(() =>
+                {
+                    fallback.Refresh();
+                    return !fallback.HasExited && fallback.MainWindowTitle.Contains("대표 창 응답 지연 합성", StringComparison.Ordinal);
+                }, "A stalled primary UI falls back to its own window after the request timeout");
+                Require(workspace.FindDocument(stalled) is null, "The expired request does not open again after the UI resumes");
+                log.AppendLine("통과 · 대표 창 UI 5.5초 지연 시 별도 창 열기, 응답 복구 뒤 중복 열기 없음");
+            }
+            finally
+            {
+                if (!fallback.HasExited && fallback.CloseMainWindow())
+                    await Task.WhenAny(fallback.WaitForExitAsync(), Task.Delay(2000));
+                if (!fallback.HasExited) fallback.Kill();
+            }
+        }
         log.AppendLine("통과 · 배지·파일 연결 Windows 검사");
 
         static void Require(bool result, string scenario)
