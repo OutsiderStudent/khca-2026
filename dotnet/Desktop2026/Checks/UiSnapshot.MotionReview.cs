@@ -88,7 +88,7 @@ internal static partial class UiSnapshot
                 var volume = decimal.Parse(people.Text, NumberStyles.Number, CultureInfo.CurrentCulture);
                 foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 52), ("end", 240) })
                 {
-                    people.Text = "0";
+                    people.Text = "-1";
                     run.PerformClick();
                     if (!FacilityInputError.HasInlineError(people))
                         throw new InvalidOperationException("보행량의 인라인 오류를 표시하지 못했습니다.");
