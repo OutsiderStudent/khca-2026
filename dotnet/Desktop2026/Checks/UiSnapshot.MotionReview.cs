@@ -867,6 +867,42 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("PHF 변경값을 알림에서 한 번에 되돌리지 못했습니다.");
                 await Task.Delay(160);
             }
+            signalTabs.SelectedIndex = 0;
+            var startupLoss = Member<TextBox>(signal, "loss");
+            var defaultHint = startupLoss.Controls.OfType<Label>().Single(label => label.Text == "(기본값)");
+            for (var parent = startupLoss.Parent; parent is not null; parent = parent.Parent)
+                if (parent is ScrollableControl { AutoScroll: true } scroll)
+                    scroll.ScrollControlIntoView(startupLoss);
+            if (!defaultHint.Visible) throw new InvalidOperationException("출발손실시간의 기본값 표시를 확인할 수 없습니다.");
+            var startupValue = startupLoss.Text;
+            var changedStartupValue = (decimal.Parse(startupValue, CultureInfo.CurrentCulture) + .1m).ToString(CultureInfo.CurrentCulture);
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (scene, nextValue, shown) in new[]
+                {
+                    ("default-hint-hide", changedStartupValue, false),
+                    ("default-hint-show", startupValue, true),
+                })
+                {
+                    MotionClock.ElapsedMillisecondsForCheck = 0;
+                    var timer = Stopwatch.StartNew();
+                    startupLoss.Text = nextValue;
+                    foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 25), ("end", 120) })
+                    {
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
+                        if (sample > 0) await Task.Delay(45);
+                        var expectedFinal = reduced || stage == "end";
+                        if (expectedFinal ? defaultHint.Visible != shown :
+                            stage == "middle" && (defaultHint.ForeColor == defaultHint.BackColor || defaultHint.ForeColor == DesktopTheme.Muted))
+                            throw new InvalidOperationException($"기본값 보조 표시 · {scene}/{mode}/{stage}");
+                        SaveFrame($"{scene}-{mode}-{stage}", timer, repaint: startupLoss);
+                    }
+                }
+                MotionClock.ElapsedMillisecondsForCheck = null;
+            }
+            log.AppendLine("통과 · 출발손실시간 기본값 보조 표시와 모션 줄이기");
             var specialInput = SignalExamples.ManualIntersection();
             loadSignal.Invoke(signal, [specialInput with
             {

@@ -38,6 +38,19 @@ internal static class DefaultHints
         };
         box.Controls.Add(hint);
         hint.Click += (_, _) => box.Focus();
+        var initialized = false;
+        var target = 0d;
+        var from = 0d;
+        MotionClock? motion = null;
+        double Opacity() => from + (target - from) * (motion?.At(MotionClock.Short, 0, MotionClock.Out) ?? 1);
+        void Draw()
+        {
+            var opacity = Opacity();
+            hint.ForeColor = DesktopTheme.Blend(hint.BackColor, DesktopTheme.Muted, opacity);
+            hint.Visible = opacity > 0 || target > 0;
+        }
+        hint.Disposed += (_, _) => motion?.Dispose();
+
         void Update(object? sender, EventArgs e)
         {
             var text = current().Trim();
@@ -46,10 +59,24 @@ internal static class DefaultHints
             var used = TextRenderer.MeasureText(box.Text, box.Font).Width;
             var size = hint.PreferredSize;
             var gap = DesktopTheme.Px(box, 6);
-            hint.Visible = same && used + gap + size.Width <= box.ClientSize.Width;
+            var fits = used + gap + size.Width <= box.ClientSize.Width;
+            var next = same && fits ? 1d : 0d;
+            if (!initialized || !box.Visible || !fits || !MotionClock.Allowed)
+            {
+                initialized = true;
+                from = target = next;
+            }
+            else if (next != target)
+            {
+                from = Opacity();
+                target = next;
+                motion ??= new MotionClock(Draw, animateTabs: true, owner: box, sampleInCapture: true);
+                motion.Start(MotionClock.Short);
+            }
             hint.BackColor = box.BackColor;
             hint.Location = new Point(Math.Min(box.ClientSize.Width - size.Width, used + gap), Math.Max(0, (box.ClientSize.Height - size.Height) / 2));
             box.AccessibleDescription = same ? "기본값" : null;
+            Draw();
         }
         box.TextChanged += Update;
         box.Resize += Update;

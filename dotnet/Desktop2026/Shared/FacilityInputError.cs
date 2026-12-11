@@ -30,11 +30,7 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
 
             var bounds = ClientRectangle;
             bounds.Y -= (int)Math.Round(DesktopTheme.Px(this, 4) * (1 - progress));
-            var surface = Parent?.BackColor ?? DesktopTheme.Surface;
-            var color = Color.FromArgb(
-                (int)Math.Round(surface.R + (ForeColor.R - surface.R) * progress),
-                (int)Math.Round(surface.G + (ForeColor.G - surface.G) * progress),
-                (int)Math.Round(surface.B + (ForeColor.B - surface.B) * progress));
+            var color = DesktopTheme.Blend(Parent?.BackColor ?? DesktopTheme.Surface, ForeColor, progress);
             TextRenderer.DrawText(e.Graphics, Text, Font, bounds, color, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         }
 
