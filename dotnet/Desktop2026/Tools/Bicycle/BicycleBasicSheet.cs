@@ -22,7 +22,7 @@ internal static class BicycleBasicSheet
         form.Fields("측방 장애물 거리 (왼쪽)  swL", Offset(input.LeftObstacleDistance), "측방 장애물 거리 (오른쪽)  swR", Offset(input.RightObstacleDistance));
         form.Table(["교통조건", "항목", "일반자전거", "전동PMD", "보행자", "합계"],
             Traffic("분석방향", input.Forward).Concat(input.TwoWay ? Traffic("반대방향", input.Reverse) : []));
-        form.Equation("자전거 통행로를 함께 사용하는 보행자만 보행 교통량에 포함합니다.", FieldSheetStyle.Note);
+        form.Equation("전체 보행량 중 자전거 통행로 안으로 들어와 통행하는 보행자만 포함합니다.", FieldSheetStyle.Note);
 
         form.Heading("실질 유효폭(w) 산정");
         var pavement = input.Width + input.LeftClearance + input.RightClearance;
@@ -34,7 +34,8 @@ internal static class BicycleBasicSheet
         form.Fields("실질 유효폭  w", Metres(width), "도로폭 영향 보정값  Fw", new SheetCell(widthFactor, Format: "0.000"));
 
         form.Heading("분석 대상 시설 여부 판단", startsPdfPage: input.TwoWay);
-        form.Equation(input.TwoWay ? "양방통행 범위 · 실질 유효폭 1.2~3.5 m" : "일방통행 범위 · 실질 유효폭 0.7~2.0 m", FieldSheetStyle.Note);
+        var applicableWidth = input.TwoWay ? "양방통행 1.2~3.5 m" : "일방통행 0.7~2.0 m";
+        form.Equation($"실질 유효폭 {Metres(width)} · {applicableWidth} 기준 충족", FieldSheetStyle.Note);
 
         form.Heading("전체 추월 횟수(PN) 산정");
         form.Table(InteractionHeader, Interactions("전체추월횟수 (회/시간)", item => item.Total, "0.0"));
@@ -72,7 +73,7 @@ internal static class BicycleBasicSheet
         if (input.TwoWay)
         {
             form.Section("[참고] 반대방향 산정값");
-            form.Equation("서비스수준은 분석방향으로 판정합니다. 반대방향은 대향 교통량을 확인하는 데 사용합니다.", FieldSheetStyle.Note);
+            form.Equation("서비스수준은 분석방향으로 판정합니다. 반대방향 교통량은 대향류에 따른 지연 추월 산정에 사용합니다.", FieldSheetStyle.Note);
             form.Table(SpeedHeader, Speeds("반대방향", reverse, reverse.Length));
         }
         form.Heading("안내", numbered: false, startsPdfPage: input.TwoWay);
