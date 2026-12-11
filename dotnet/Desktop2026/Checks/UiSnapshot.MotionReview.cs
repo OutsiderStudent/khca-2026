@@ -621,9 +621,12 @@ internal static partial class UiSnapshot
                             if (delay == 0) await Task.Yield();
                             else await Task.Delay(delay);
                             var steps = DesktopTheme.Descendants(calculation).OfType<PresentationGrid>().Single();
-                            if (steps.CurrentRow?.Index != stepIndex || !workspace.Bounds.Contains(calculation.Bounds) ||
-                                ((reduced || stage == "end") && !steps.Rows[stepIndex].Displayed))
+                            if (!workspace.Bounds.Contains(calculation.Bounds) || ((reduced || stage == "end") &&
+                                (steps.CurrentRow?.Index != stepIndex || !steps.Rows[stepIndex].Displayed)))
                                 throw new InvalidOperationException("선택한 단계와 계산 과정 창이 기대한 위치에 없습니다.");
+                            if (!reduced && stage == "start" && steps.FirstDisplayedScrollingRowIndex != 0)
+                                throw new InvalidOperationException("계산 과정의 일반 모션은 표 위쪽에서 시작해야 합니다.");
+                            log.AppendLine($"계산 과정 · {mode}/{stage} · 첫 표시 행 {steps.FirstDisplayedScrollingRowIndex + 1}, 선택 행 {steps.CurrentRow?.Index + 1}");
                             SaveFrame($"calculation-step-{mode}-{stage}", timer, includePopups: true);
                         }
                         catch (Exception error) { calculationError = error; }
@@ -708,6 +711,38 @@ internal static partial class UiSnapshot
                 SaveFrame($"corridor-linked-row-{mode}-end", timer);
             }
             workspace.ShowAnalysis(active);
+
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 45), ("end", 155) })
+                {
+                    SignalTurn[] markings = [SignalTurn.Left, SignalTurn.Through];
+                    using var picker = new LaneMarkingDialog("SB", markings.Length, 0, batch: true,
+                        LaneMarkingDialog.StandardChoices, index => markings[index], (index, turn) => markings[index] = turn);
+                    Exception? pickerError = null;
+                    picker.Shown += async (_, _) =>
+                    {
+                        try
+                        {
+                            await Task.Delay(245);
+                            var timer = Stopwatch.StartNew();
+                            picker.Pick(SignalTurn.Right);
+                            if (picker.Lane != 1 || markings[0] != SignalTurn.Right ||
+                                !Member<Label>(picker, "heading").Text.Contains("2차로", StringComparison.Ordinal))
+                                throw new InvalidOperationException("노면표시 적용과 다음 차로 제목이 즉시 반영되지 않았습니다.");
+                            if (delay > 0) await Task.Delay(delay);
+                            SaveFrame($"lane-marking-picker-{mode}-{stage}", timer, includePopups: true);
+                        }
+                        catch (Exception error) { pickerError = error; }
+                        finally { picker.Close(); }
+                    };
+                    picker.ShowDialog(workspace);
+                    if (pickerError is not null)
+                        throw new InvalidOperationException($"노면표시 차로 변경 모션 검사 실패 · {mode}/{stage}", pickerError);
+                }
+            }
 
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
