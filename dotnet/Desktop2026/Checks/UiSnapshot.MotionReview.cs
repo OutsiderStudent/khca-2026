@@ -105,6 +105,7 @@ internal static partial class UiSnapshot
                 var elapsed = new Stopwatch();
                 Exception? dialogError = null;
                 var closeEvents = 0;
+                var middleCaptured = false;
                 using var dialog = new AppMessage.MessageDialog("변경한 입력값을 저장할까요?", "저장 확인",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
                 dialog.FormClosing += (_, _) => closeEvents++;
@@ -124,6 +125,7 @@ internal static partial class UiSnapshot
                         if (!dialog.Visible || dialog.Opacity is <= 0 or >= 1)
                             throw new InvalidOperationException("저장 확인창 닫기 중간 프레임이 없습니다.");
                         SaveFrame($"confirmation-close-{mode}-middle", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
+                        middleCaptured = true;
                     }
                     catch (Exception error) { dialogError = error; }
                     finally
@@ -134,7 +136,7 @@ internal static partial class UiSnapshot
                 };
                 var answer = dialog.ShowDialog(workspace);
                 MotionClock.ElapsedMillisecondsForCheck = null;
-                if (dialogError is not null || answer != DialogResult.No || closeEvents != 1)
+                if (dialogError is not null || answer != DialogResult.No || closeEvents != 1 || !reduced && !middleCaptured)
                     throw new InvalidOperationException($"저장 확인창 닫기 검사 · {mode} · {answer} · 닫기 {closeEvents}회", dialogError);
                 if (reduced) SaveFrame($"confirmation-close-{mode}-middle", elapsed, repaint: workspace);
                 SaveFrame($"confirmation-close-{mode}-end", elapsed, repaint: workspace);
