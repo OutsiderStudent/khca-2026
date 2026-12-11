@@ -30,3 +30,5 @@ Windows CI 캡처 · Server 2025 · 96 DPI. 왼쪽은 통합 `b0f9ce11`, 오른�
 | [1280x800](wide-mouth-after-1280x800.png) | 감속·가속차로가 있는 새 합성 사례 |
 
 [감속·가속차로 입구의 전후 비교](wide-mouth-before-after-640px.png)는 도면 자체 640px 렌더입니다. 동일 크기의 도면 12쌍에서 배경색과 다른 픽셀의 위치는 모두 동일했습니다. 도류화 섬이 있는 6쌍의 섬 채움색 픽셀 위치도 모두 동일했습니다.
+
+[Windows 실측 CSV](shoulder-thickness.csv)는 노출된 측대 154지점입니다. 각 창 크기에서 22개 사례·77지점을 실측했습니다. 접근로와 모서리의 두께 차이는 1024×720에서 최대 0.244px, 1280×800에서 최대 0.582px였습니다. [실측 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48680018131)
