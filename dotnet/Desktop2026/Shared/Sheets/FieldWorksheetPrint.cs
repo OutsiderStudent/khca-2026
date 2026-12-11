@@ -61,8 +61,4 @@ internal static class FieldWorksheetPrint
             headerRows = 0;
         }
     }
-
-    internal static bool IsField(SheetCell cell) => cell.FieldStyle is FieldSheetStyle.Label or FieldSheetStyle.Value or
-        FieldSheetStyle.Ratio or FieldSheetStyle.FieldDecimal or FieldSheetStyle.FieldHundredths or
-        FieldSheetStyle.FieldInteger or FieldSheetStyle.FieldGroupedInteger;
 }
