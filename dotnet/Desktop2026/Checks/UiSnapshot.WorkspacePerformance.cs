@@ -167,10 +167,22 @@ internal static partial class UiSnapshot
             await Task.Yield();
         }
         Mark("프로세스 예열 후 처음 분석하는 신호 대안 5건 완료");
+        var signalEngine = new List<double>(200);
+        for (var i = 0; i < 225; i++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            var result = SignalAnalysis.Calculate(input);
+            var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (!double.IsFinite(result.Delay) || result.Los is null)
+                throw new InvalidOperationException("신호 계산 엔진의 성능 예제 결과를 확인하지 못했습니다.");
+            if (i >= 25) signalEngine.Add(Math.Round(elapsed, 4));
+        }
+        Mark("같은 6지 입력의 계산 엔진 예열 25회 후 200회 완료");
         File.WriteAllText(Path.Combine(folder, "workspace-performance.json"), JsonSerializer.Serialize(new
         {
             mainTabMs = mainTab, innerTabMs = innerTab, openMs = open, analysisMs = analysis,
             signalFirstAnalysisByDocumentMs = signalFirstAnalysisByDocument,
+            signalEngineMs = signalEngine,
             xlsxMs = export, xlsxBuildMs = exportBuild, xlsxWriteMs = exportWrite,
             xlsxBytes = new FileInfo(xlsxPath).Length, before, after, windowsBefore, windowsAfter, leakedComboLists, iterations = 50,
             roundaboutOpenMs = roundaboutOpen, roundaboutFirstResultMs = roundaboutFirstResult,
