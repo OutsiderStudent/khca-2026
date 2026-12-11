@@ -68,6 +68,8 @@ Windows 시작 시간 재계측에서 첫 제목 표시는 3,236.9 → 3,070.1ms
 
 ## 발견한 결함과 확인한 범위
 
+- 전체 Windows 화면 검사의 도구 선택 배경이 첫 프레임부터 목적 행에 있었습니다. 문서 준비 전에 모션이 시작돼 무거운 화면 전환 중 200ms가 지났습니다. 입력·결과 화면을 붙이고 갱신한 뒤 이전 행에서 새 행으로 모션을 시작하도록 바꿨습니다. 모션 줄이기는 첫 프레임부터 목적 행이어야 합니다. [실패 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48754681847)
+
 - 업데이트 안내에서 한 줄짜리 변경 항목을 제목으로 잘못 읽었습니다. 실제 제목만 배포 페이지로 연결하도록 고쳤습니다. [수정](https://github.com/OutsiderStudent/khca-2026/commit/d9ad1570) · [P1 현시 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48594574690)
 - 첫 P1 Windows 현시 검사에서 넓은 창의 결과 카드가 숨겨졌고, 업데이트 내용 검사는 기존 텍스트 입력 컨트롤을 기대했습니다. 결과 패널은 1280px에서 유지되도록 보정했고 새 읽기 전용 레이블을 검사하도록 바꿨습니다. [첫 Windows 실패](https://github.com/OutsiderStudent/khca-2026/actions/runs/48589983807)
 - P2에서 별도 기록 토글이 추가되자 현시 검사가 화면의 첫 토글을 보행녹색으로 잘못 선택해 두 항목이 실패했습니다. 색·정렬·설명 8개 조건은 그대로 검사하고, 보행녹색 항목을 이름으로 찾도록 바꿨습니다. [재현](https://github.com/OutsiderStudent/khca-2026/actions/runs/48595910196) · [수정](https://github.com/OutsiderStudent/khca-2026/commit/0b130431) · [재실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48597628361)
