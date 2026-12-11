@@ -43,6 +43,7 @@ internal static class AnalysisSheetExport
         try
         {
             await Task.Run(() => WriteCompletedSheet(sheet, path, token), token);
+            if (owner is Form form && !command.IsDisposed) AnalysisToast.ShowSavedReport(form, path);
             return path;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }

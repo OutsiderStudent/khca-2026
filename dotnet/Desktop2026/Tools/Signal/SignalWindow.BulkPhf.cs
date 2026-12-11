@@ -65,7 +65,7 @@ internal sealed partial class SignalWindow
             phf.PulseOutline();
             var message = $"모든 접근로에 PHF {format}을 적용했습니다.";
             SetStatus(message);
-            AnalysisToast.Show(this, message, "취소", undo.PerformClick);
+            AnalysisToast.ShowUndo(this, message, undo.PerformClick);
         };
         undo.Click += (_, _) =>
         {

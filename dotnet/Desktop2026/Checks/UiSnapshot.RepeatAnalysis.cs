@@ -83,6 +83,19 @@ internal static partial class UiSnapshot
                     await Task.Delay(30);
                 if (!File.Exists(export) || new FileInfo(export).Length == 0)
                     throw new IOException("분석지가 생성되지 않았습니다.");
+                timer.Stop();
+                var toast = DesktopTheme.Descendants(workspace).OfType<AnalysisToast>()
+                    .FirstOrDefault(notice => notice.Visible && notice.AccessibleName == "분석지를 저장했습니다.");
+                for (var attempt = 0; toast is null && attempt < 30; attempt++)
+                {
+                    await Task.Delay(30);
+                    toast = DesktopTheme.Descendants(workspace).OfType<AnalysisToast>()
+                        .FirstOrDefault(notice => notice.Visible && notice.AccessibleName == "분석지를 저장했습니다.");
+                }
+                if (toast is null || !DesktopTheme.Descendants(toast).OfType<Button>().Select(button => button.Text)
+                    .SequenceEqual(new[] { "열기", "폴더 열기" }))
+                    throw new InvalidOperationException("분석지 저장 알림에 열기와 폴더 열기가 있어야 합니다.");
+                toast.Dispose();
                 Write("통과");
             }
             catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or ArgumentException)

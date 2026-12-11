@@ -9,13 +9,13 @@ internal sealed class AnalysisToast : Panel
     private int remaining;
     private bool leaving;
 
-    private AnalysisToast(Form owner, string message, string? action, Action? onAction)
+    private AnalysisToast(Form owner, string message, int duration, (string Label, Action Run)[] actions)
     {
         this.owner = owner;
         window = owner;
         while (window is { TopLevel: false, Parent: { } parent } && parent.FindForm() is { } container)
             window = container;
-        remaining = onAction is null ? 4000 : 8000;
+        remaining = duration;
         AccessibleRole = AccessibleRole.Alert;
         AccessibleName = message;
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -37,13 +37,13 @@ internal sealed class AnalysisToast : Panel
             BackColor = Color.Transparent,
             Margin = new Padding(0, 7, 8, 0),
         });
-        if (onAction is not null)
+        foreach (var (label, run) in actions)
         {
-            var button = new RoundedButton { Text = action, AutoSize = true, Margin = Padding.Empty };
+            var button = new RoundedButton { Text = label, AutoSize = true, Margin = new Padding(3, 0, 0, 0) };
             button.Click += (_, _) =>
             {
                 Dismiss(owner);
-                onAction();
+                run();
             };
             row.Controls.Add(button);
         }
@@ -58,11 +58,33 @@ internal sealed class AnalysisToast : Panel
         lifetime.Tick += Tick;
     }
 
-    internal static void Show(Form owner, string text, string? action = null, Action? onAction = null)
+    internal static void ShowUndo(Form owner, string text, Action undo) =>
+        Show(owner, text, 8000, ("취소", undo));
+
+    internal static void ShowSavedReport(Form owner, string path) =>
+        Show(owner, "분석지를 저장했습니다.", 4000,
+            ("열기", () => OpenSavedReport(owner, path)),
+            ("폴더 열기", () => OpenSavedReport(owner, Path.GetDirectoryName(path)!)));
+
+    private static void OpenSavedReport(Form owner, string path)
+    {
+        try
+        {
+            using var launched = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            AppMessage.Show(owner, "저장한 위치를 열 수 없습니다. 파일 또는 폴더가 있는지 확인하세요.",
+                "분석지 내보내기", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private static void Show(Form owner, string text, int duration, params (string Label, Action Run)[] actions)
     {
         if (owner.IsDisposed || !owner.Visible) return;
         Dismiss(owner);
-        var toast = new AnalysisToast(owner, text, action, onAction);
+        var toast = new AnalysisToast(owner, text, duration, actions);
         owner.Controls.Add(toast);
         toast.BringToFront();
         toast.motion.Start(MotionClock.Normal);
