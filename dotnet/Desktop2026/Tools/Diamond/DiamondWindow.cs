@@ -13,6 +13,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly AnalysisWindows windows;
     private readonly TabControl mainTabs;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly FacilityPreview linkDiagram;
+    private readonly DiamondLinkMotion linkLaneMotion;
     private readonly TextBox name = new() { Width = 260 };
     private readonly Dictionary<string, TextBox> fields = new();
     private readonly ToolStripStatusLabel status = new();
@@ -125,13 +127,17 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         FacilityDetails.InCard("diamond", "link", fields["spacing"], fields["headway"], fields["upSpeed"], fields["downSpeed"]);
         FacilityDetails.InCard("diamond", "traffic", fields["period"], fields["upFlow"], fields["downFlow"]);
         FacilityDetails.InCard("diamond", "signal", fields["saturation"], fields["extension"], fields["startup"]);
-        var diagram = new FacilityPreview(canvas =>
-            canvas.Diamond(NameOf("westName", "교차로 1"), NameOf("eastName", "교차로 2"), Span()));
-        string NameOf(string key, string fallback) => fields[key].Text.Trim() is { Length: > 0 } text ? text : fallback;
-        string Span() => FacilityPreview.Display(FacilityPreview.Number(fields["length"].Text), " m");
-        void Preview() => diagram.UpdatePreview("두 교차로와 내부링크",
-            $"{NameOf("westName", "교차로 1")} ↔ {NameOf("eastName", "교차로 2")} · 내부링크 {Span()}");
+        linkDiagram = new FacilityPreview(DrawLinkPreview);
+        linkLaneMotion = new DiamondLinkMotion(linkDiagram);
+        linkDiagram.Disposed += (_, _) => linkLaneMotion.Dispose();
+        void Preview() => linkDiagram.UpdatePreview("두 교차로와 내부링크",
+            $"{LinkEndpointName("westName", "교차로 1")} ↔ {LinkEndpointName("eastName", "교차로 2")} · 내부링크 {LinkSpan()}");
         foreach (var key in new[] { "westName", "eastName", "length" }) fields[key].TextChanged += (_, _) => Preview();
+        geometry.CellValueChanged += (_, e) =>
+        {
+            if (e.ColumnIndex is >= 1 and <= 4 && e.RowIndex is (int)DiamondLeg.WestLink or (int)DiamondLeg.EastLink)
+                linkDiagram.Invalidate(invalidateChildren: true);
+        };
         Preview();
         var formulaNote = new Label { AutoSize = true, Padding = new Padding(6),
             Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다." };
@@ -213,7 +219,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var trafficTab = InputPage("교통량", trafficCard, formulaNote, GridSection("교통량 및 보정계수", traffic, 265), useOriginDestination,
             GridSection("기종점 교통량", originDestinationLayout, 322), survey);
         var signalTab = InputPage("신호조건", operationCard, GridSection("차로군 신호조건", timings, 300));
-        tabs.TabPages.AddRange([InputPage("기본·연결", FacilityInputLayout.DiagramCard(diagram), basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
+        tabs.TabPages.AddRange([InputPage("기본·연결", FacilityInputLayout.DiagramCard(linkDiagram), basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
         tabs.Selecting += (_, e) =>
         {
             if (e.TabPage != signalTab) return;
@@ -242,8 +248,33 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return grid;
     }
 
+    private string LinkEndpointName(string key, string fallback) =>
+        fields[key].Text.Trim() is { Length: > 0 } text ? text : fallback;
+
+    private string LinkSpan() => FacilityPreview.Display(FacilityPreview.Number(fields["length"].Text), " m");
+
+    private void DrawLinkPreview(FacilityDiagram canvas) =>
+        canvas.Diamond(LinkEndpointName("westName", "교차로 1"), LinkEndpointName("eastName", "교차로 2"), LinkSpan(),
+            linkLaneMotion.Bands(LinkLanes(DiamondLeg.WestLink), LinkLanes(DiamondLeg.EastLink)));
+
+    private long LinkLanes(DiamondLeg approach)
+    {
+        var index = (int)approach;
+        if (index >= geometry.Rows.Count || geometry.Rows[index] is not { IsNewRow: false } row || row.Cells[1].Value is not true)
+            return 0;
+        long total = 0;
+        for (var column = 2; column <= 4; column++)
+        {
+            if (int.TryParse(Convert.ToString(row.Cells[column].Value, CultureInfo.CurrentCulture),
+                NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var lanes))
+                total += Math.Max(0, lanes);
+        }
+        return total;
+    }
+
     private void LoadInput(DiamondInput input, string? source = null)
     {
+        linkLaneMotion.Reset();
         _ = DiamondAnalysis.LaneGroups(input);
         path = source;
         name.Text = input.Name;
