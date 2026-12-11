@@ -308,7 +308,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Row("정차면 수", result.Berths, "면");
         Row("정차면 용량", ResultNumber.Format(result.BerthCapacity, 0, ResultMeasure.Supply), "대/시");
         Row("정류장 용량", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply), "대/시");
-        Row("사람 용량", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply), "인/시");
+        Row("정류장 승객 용량", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply), "인/시");
         Row("계산 기준", "2026 도로용량편람");
         stopResults.Rows.Clear();
         foreach (var item in result.Stops)
