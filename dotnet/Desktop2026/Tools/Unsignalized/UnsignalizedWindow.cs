@@ -120,10 +120,13 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         };
         plan.MissingApproachChanged += arm =>
         {
-            if (missingArm == arm || (missingArm is not null && arm is not null) || !EndTrafficEdit()) return;
+            if (missingArm == arm || (missingArm is not null && arm is not null) ||
+                (arm ?? missingArm) is not { } changed || !EndTrafficEdit()) return;
+            using var departure = arm is null ? null : plan.CaptureDepartingApproach(changed);
             missingArm = arm;
             UpdateInputs();
             Changed();
+            plan.DisplayApproachChange(changed, restored: arm is null, departure);
         };
         plan.MajorLaneCountChanged += twoLanes =>
         {

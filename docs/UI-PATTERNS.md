@@ -265,7 +265,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 **비신호교차로**
 - 운영 유형을 바꾸면 선택 배경을 옮기고 중앙 주도로 화살표의 표시·숨김을 200ms 동안 페이드합니다. 차로 끝의 흰 선은 두 유형에 공통이므로 그대로 그립니다. 모션 줄이기에서는 배경과 화살표를 즉시 반영합니다. `Shared/JunctionInputLayout.cs`, `Tools/Unsignalized/UnsignalizedWindow.cs`, `Tools/Signal/SignalPlanSketch.cs`.
 - 주도로 변경: 중앙 화살표 90° 회전(보통). 분석 방향은 클릭 즉시 적용합니다. 모션 줄이기에서는 새 각도를 즉시 표시합니다. `Tools/Signal/SignalPlanSketch.cs`, `Tools/Unsignalized/UnsignalizedWindow.cs`.
-- 접근로 행 추가·삭제: 높이 확장·축소
+- 접근로 삭제·복원: 4→3→4지의 접근로 탭과 편집 가능 칸은 즉시 갱신합니다. 도면의 해당 접근로만 200ms 동안 중심 쪽으로 사라지거나 다시 나타납니다. 모션 줄이기에서는 도면도 즉시 갱신합니다. `Shared/Drawing/IntersectionPlan.cs`, `Tools/Unsignalized/UnsignalizedWindow.cs`.
 
 **회전교차로**
 - 유형 변경: 선택 배경 슬라이드와 도면 크로스페이드 (보통)
