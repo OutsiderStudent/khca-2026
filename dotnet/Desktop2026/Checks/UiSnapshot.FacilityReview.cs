@@ -316,6 +316,7 @@ internal static partial class UiSnapshot
             [new SheetCell("계산 소제목") { FieldStyle = FieldSheetStyle.Subheading }],
             [new SheetCell("수식") { FieldStyle = FieldSheetStyle.Equation }],
             [new SheetCell("각주") { FieldStyle = FieldSheetStyle.Note }],
+            [new SheetCell("들여쓴 각주") { FieldStyle = FieldSheetStyle.IndentedNote }],
         ], 0);
         var sheet = new AnalysisSheet("분석지", "표 범위", [])
         {
@@ -331,8 +332,10 @@ internal static partial class UiSnapshot
             !canvas.Fills.Contains(Color.FromArgb(206, 216, 229)) ||
             canvas.TextColors["계산 소제목"] != Color.FromArgb(40, 45, 55) ||
             canvas.TextColors["수식"] != Color.FromArgb(51, 64, 79) ||
-            canvas.TextColors["각주"] != Color.FromArgb(40, 45, 55))
-            throw new FacilityReviewFailure("PDF의 정렬·채우기·테두리·글자색이 Excel 셀 스타일과 다릅니다.");
+            canvas.TextColors["각주"] != Color.FromArgb(40, 45, 55) ||
+            canvas.TextBounds["들여쓴 각주"].Left <= canvas.TextBounds["각주"].Left ||
+            Math.Abs(canvas.TextBounds["들여쓴 각주"].Right - canvas.TextBounds["각주"].Right) > .01f)
+            throw new FacilityReviewFailure("PDF의 정렬·채우기·테두리·글자색·들여쓰기가 Excel 셀 스타일과 다릅니다.");
         log.AppendLine("PASS PDF 표와 설명에 Excel 셀의 스타일 적용");
     }
 
@@ -340,6 +343,7 @@ internal static partial class UiSnapshot
     {
         internal Dictionary<string, StringAlignment> TextAlignments { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, Color> TextColors { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, RectangleF> TextBounds { get; } = new(StringComparer.Ordinal);
         internal HashSet<Color> Fills { get; } = [];
 
         internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
@@ -352,6 +356,7 @@ internal static partial class UiSnapshot
         {
             TextAlignments[text] = horizontal;
             TextColors[text] = ink;
+            TextBounds[text] = box;
         }
     }
 

@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 // The workbook already defines the field styles. Use those settings when painting its rows.
 internal sealed record FacilityFieldPdfStyle(
-    Color Text, bool Bold, Color? Fill, StringAlignment? Horizontal, StringAlignment Vertical,
+    Color Text, bool Bold, Color? Fill, StringAlignment? Horizontal, StringAlignment Vertical, int Indent,
     Color? Left, Color? Top, Color? Right, Color? Bottom)
 {
     private static readonly Lazy<FacilityFieldPdfStyle[]> All = new(ReadStyles);
@@ -55,7 +55,7 @@ internal sealed record FacilityFieldPdfStyle(
                     "center" => StringAlignment.Center,
                     _ => StringAlignment.Far,
                 },
-                Edge("left"), Edge("top"), Edge("right"), Edge("bottom"));
+                (int?)alignment?.Attribute("indent") ?? 0, Edge("left"), Edge("top"), Edge("right"), Edge("bottom"));
         }).ToArray();
     }
 
