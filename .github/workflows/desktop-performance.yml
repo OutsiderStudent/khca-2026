@@ -80,6 +80,20 @@ jobs:
               $_.Exception.Message | Set-Content "metrics/$name-startup-error.txt"
             }
           }
+      - name: Compare clean builds on the same runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $times = foreach ($i in 1..3) {
+            foreach ($variant in 'baseline', 'candidate') {
+              $timer = [Diagnostics.Stopwatch]::StartNew()
+              dotnet build "$variant/dotnet/Desktop2026/Desktop2026.csproj" -c Release -r win-x64 --self-contained true --no-restore --no-incremental | Out-Host
+              $timer.Stop()
+              [pscustomobject]@{ attempt = $i; variant = $variant; elapsedMs = $timer.Elapsed.TotalMilliseconds }
+            }
+          }
+          ConvertTo-Json -InputObject @($times) | Set-Content metrics/ci-build-times.json
       - name: Check portable package overwrite
         shell: pwsh
         run: |
