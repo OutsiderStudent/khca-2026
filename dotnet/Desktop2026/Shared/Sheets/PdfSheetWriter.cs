@@ -25,18 +25,19 @@ internal static class PdfSheetWriter
 
     // One page as an image (also used by the UI check to capture the PDF).
     internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110, FontFamily? family = null,
-        float? fieldBodySize = null)
+        float? fieldBodySize = null, float? fieldSideMargin = null)
     {
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
-        using var fonts = new SheetFonts(sheet, family, fieldBodySize);
+        using var fonts = new SheetFonts(sheet, family, fieldBodySize, fieldSideMargin);
         var pages = SheetPages.Layout(sheet, fonts);
         return Draw(sheet, pages[Math.Clamp(page, 0, pages.Count - 1)], page + 1, pages.Count, fonts, dpi);
     }
 
-    internal static int PageCount(AnalysisSheet sheet, FontFamily? family = null, float? fieldBodySize = null)
+    internal static int PageCount(AnalysisSheet sheet, FontFamily? family = null, float? fieldBodySize = null,
+        float? fieldSideMargin = null)
     {
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
-        using var fonts = new SheetFonts(sheet, family, fieldBodySize);
+        using var fonts = new SheetFonts(sheet, family, fieldBodySize, fieldSideMargin);
         return SheetPages.Layout(sheet, fonts).Count;
     }
 
@@ -125,13 +126,15 @@ internal sealed class GraphicsSheetCanvas(Graphics graphics, float minimumSize) 
 
 internal sealed class SheetFonts : IDisposable
 {
-    internal SheetFonts(AnalysisSheet sheet, FontFamily? familyOverride = null, float? fieldBodySize = null)
+    internal SheetFonts(AnalysisSheet sheet, FontFamily? familyOverride = null, float? fieldBodySize = null,
+        float? fieldSideMargin = null)
     {
         SignalReport = sheet.SignalReport;
         FieldWorksheet = sheet.FieldWorksheet;
         GroupNumbers = sheet.GroupNumbers;
         var portrait = GroupNumbers && !sheet.FacilityLandscape && !sheet.KhcsExcelPrint;
         ReferencePrint = sheet.KhcsExcelPrint;
+        FieldSideMargin = fieldSideMargin ?? 42.52f;
         PageWidth = portrait ? SheetPages.PageHeight : SheetPages.PageWidth;
         PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
         CompactTables = sheet.CompactPdfTables;
@@ -172,11 +175,13 @@ internal sealed class SheetFonts : IDisposable
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
     internal float Scale { get; }
     private bool FieldReferencePrint => FieldWorksheet && ReferencePrint;
-    internal float SideMargin => FieldReferencePrint || SignalReport && !ReferencePrint ? 42.52f : ReferencePrint ? 54 : SheetPages.Left;
+    private float FieldSideMargin { get; }
+    internal float SideMargin => FieldReferencePrint ? FieldSideMargin
+        : SignalReport && !ReferencePrint ? 42.52f : ReferencePrint ? 54 : SheetPages.Left;
     internal float TopMargin => FieldReferencePrint ? 34.4f : ReferencePrint ? 54 : SignalReport ? 36.85f : SheetPages.Top;
     internal float ContentBottomMargin => FieldReferencePrint ? 55.6f : ReferencePrint ? 36 : SignalReport ? 57 : SheetPages.Bottom;
     internal float FooterTop => PageHeight - (FieldReferencePrint ? 39.125f : SheetPages.Bottom + (SignalReport ? 2 : -14));
-    internal float TitleInset => FieldReferencePrint ? 7.5f : SignalReport ? 7 * Scale : 0;
+    internal float TitleInset => FieldReferencePrint ? 7.5f + (42.52f - FieldSideMargin) : SignalReport ? 7 * Scale : 0;
     internal float TitleHeight => FieldReferencePrint ? 16 : SignalReport ? 16 * Scale : 22;
     internal float SubtitleHeight => FieldReferencePrint ? 13 : SignalReport ? 20 * Scale : 18;
     internal float TableWidth { get; }
