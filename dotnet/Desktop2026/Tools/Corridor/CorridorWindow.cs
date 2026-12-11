@@ -22,7 +22,8 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly TextBox quarters = new() { Width = 265, PlaceholderText = "예: 5600 / 6701 / 5800 / 5500" };
     private readonly FlowLayoutPanel congestionSettings = Flow();
     private readonly FlowLayoutPanel designSettings = Flow();
-    private readonly DataGridView inputTable = Grid(), outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
+    private readonly AnimatedRowGrid inputTable = Grid();
+    private readonly DataGridView outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력"), resultPage = new("분석 결과");
     private readonly Label notices = new() { AutoSize = true, Padding = new Padding(6) };
@@ -173,10 +174,23 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var seed = index < 0 ? new CorridorSegment { Name = $"소구간 {segments.Count + 1}" } : segments[index];
         using var dialog = new CorridorSegmentDialog(seed, Mode == CorridorMode.Congestion);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (index < 0) segments.Add(dialog.Segment);
-        else segments[index] = dialog.Segment;
-        RefreshSegments(index < 0 ? segments.Count - 1 : index);
+        if (index < 0)
+        {
+            AddSegment(dialog.Segment);
+            return;
+        }
+        segments[index] = dialog.Segment;
+        RefreshSegments(index);
         Changed();
+    }
+
+    private void AddSegment(CorridorSegment segment)
+    {
+        segments.Add(segment);
+        var index = segments.Count - 1;
+        RefreshSegments(index);
+        Changed();
+        inputTable.InsertedRow(index);
     }
 
     private void ImportSegment()
@@ -189,9 +203,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             var candidate = CorridorFiles.ImportSegment(dialog.FileName);
             using var editor = new CorridorSegmentDialog(candidate, Mode == CorridorMode.Congestion);
             if (editor.ShowDialog(this) != DialogResult.OK) return;
-            segments.Add(editor.Segment);
-            RefreshSegments(segments.Count - 1);
-            Changed();
+            AddSegment(editor.Segment);
         });
     }
 
@@ -204,16 +216,20 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         (segments[index], segments[destination]) = (segments[destination], segments[index]);
         RefreshSegments(destination, selectedBottleneck == index ? destination : selectedBottleneck == destination ? index : selectedBottleneck);
         Changed();
+        inputTable.SwappedRows(index, destination);
     }
 
     private void RemoveSegment()
     {
         var index = Selected;
         if (index < 0) return;
-        var selectedBottleneck = bottleneck.SelectedIndex;
-        segments.RemoveAt(index);
-        RefreshSegments(Math.Min(index, segments.Count - 1), selectedBottleneck > index ? selectedBottleneck - 1 : selectedBottleneck);
-        Changed();
+        inputTable.RemoveRow(index, () =>
+        {
+            var selectedBottleneck = bottleneck.SelectedIndex;
+            segments.RemoveAt(index);
+            RefreshSegments(Math.Min(index, segments.Count - 1), selectedBottleneck > index ? selectedBottleneck - 1 : selectedBottleneck);
+            Changed();
+        });
     }
 
     private void RefreshSegments(int selected = -1, int? bottleneckIndex = null)
@@ -503,7 +519,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         button.Click += (_, _) => action();
         return button;
     }
-    private static DataGridView Grid() => new()
+    private static AnimatedRowGrid Grid() => new()
     {
         Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
