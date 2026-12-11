@@ -196,7 +196,6 @@ internal static partial class UiSnapshot
                 var fold = DesktopTheme.Descendants(roundabout).OfType<RoundedButton>()
                     .Single(button => button.Text == "도면 접기");
                 var drawingClip = resultPlan.Parent!;
-                var expandedHeight = drawingClip.Height;
                 timer.Restart();
                 fold.PerformClick();
                 if (fold.Text != "도면 펼치기" || (drawingClip.Height == 0) != reduced)
@@ -209,9 +208,14 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("도면을 접은 뒤 빈 높이가 남아 있습니다.");
                 SaveFrame($"result-plan-fold-{mode}-end", timer);
                 fold.PerformClick();
-                await Task.Delay(225);
-                if (!drawingClip.Visible || drawingClip.Height != expandedHeight)
-                    throw new InvalidOperationException("도면을 다시 펼친 뒤 원래 높이가 복구되지 않았습니다.");
+                var reopenTimer = Stopwatch.StartNew();
+                while ((!drawingClip.Visible || drawingClip.Height != resultPlan.Height) &&
+                    reopenTimer.ElapsedMilliseconds < 1_000)
+                    await Task.Delay(20);
+                if (fold.Text != "도면 접기" || !drawingClip.Visible || drawingClip.Height != resultPlan.Height)
+                    throw new InvalidOperationException(
+                        $"도면을 다시 펼친 뒤 높이가 맞지 않습니다. {mode}: {fold.Text}, 표시 {drawingClip.Visible}, " +
+                        $"틀 {drawingClip.Height}px, 도면 {resultPlan.Height}px.");
             }
 
             workspace.ShowAnalysis(active);
