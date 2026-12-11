@@ -744,6 +744,38 @@ internal static partial class UiSnapshot
                 }
             }
 
+            foreach (var (tool, selectorName, label) in new[]
+            {
+                (nameof(WeavingWindow), "facility", "weaving"),
+                (nameof(ConnectorWindow), "type", "connector"),
+            })
+            {
+                workspace.SnapshotTargets().Single(target => target.Name == tool).Open();
+                var facility = workspace.ActiveAnalysis ??
+                    throw new InvalidOperationException($"{tool} 분석 화면이 열리지 않았습니다.");
+                var selector = Member<ComboBox>(facility, selectorName);
+                var diagram = Member<Control>(facility, "sketch");
+                foreach (var reduced in new[] { false, true })
+                {
+                    AppSettings.ReduceMotion = reduced;
+                    var mode = reduced ? "reduced" : "default";
+                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 226) })
+                    {
+                        selector.SelectedIndex = 0;
+                        diagram.Refresh();
+                        await Task.Delay(210);
+                        var timer = Stopwatch.StartNew();
+                        selector.SelectedIndex = 1;
+                        diagram.Refresh();
+                        if (!diagram.Visible || selector.SelectedIndex != 1)
+                            throw new InvalidOperationException($"{tool} 선택 변경과 도면이 함께 반영되어야 합니다.");
+                        if (delay > 0) await Task.Delay(delay);
+                        SaveFrame($"{label}-diagram-{mode}-{stage}", timer);
+                    }
+                }
+            }
+            workspace.ShowAnalysis(active);
+
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
             foreach (var reduced in new[] { false, true })
