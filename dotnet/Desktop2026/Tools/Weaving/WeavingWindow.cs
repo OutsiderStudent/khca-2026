@@ -324,9 +324,17 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (observed.Checked && !IsRamp && !IsDesign && weavingSpeed.Value == 0 && nonweavingSpeed.Value == 0)
             throw new InvalidDataException("교통량이 있는 엇갈림·비엇갈림 교통류의 관측속도를 입력하세요.");
         var input = ReadValidatedInput();
-        var calculated = !input.HasManualPhf ? WeavingAnalysis.CalculateOutsideManualPhf(input) :
-            input.IsRampRamp && !input.HasManualRampGeometry
-            ? WeavingAnalysis.CalculateRampBeta(input) : WeavingAnalysis.Calculate(input);
+        WeavingResult calculated;
+        try
+        {
+            calculated = !input.HasManualPhf ? WeavingAnalysis.CalculateOutsideManualPhf(input) :
+                input.IsRampRamp && !input.HasManualRampGeometry
+                ? WeavingAnalysis.CalculateRampBeta(input) : WeavingAnalysis.Calculate(input);
+        }
+        catch (InvalidDataException error) when (error.Message == "경사구간 길이를 입력하세요.")
+        {
+            throw new FacilityInputError("경사구간 길이 (m)는 0보다 커야 합니다.", gradeLength);
+        }
         result = calculated;
         var figures = Summary(calculated)
             .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
