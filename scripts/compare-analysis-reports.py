@@ -3,10 +3,12 @@
 import argparse
 from collections import Counter, defaultdict
 import csv
+from decimal import Decimal, ROUND_HALF_UP
 import json
 from itertools import zip_longest
 from pathlib import Path
 import os
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -104,11 +106,30 @@ def different(sheet, at, reference, candidate, include_values):
                     difference = abs(a - b)
                     row["value_comparison"] = ("numeric_0.001" if difference <= .001 else
                                                "numeric_0.1" if difference <= .1 else "numeric_over_0.1")
+                    before = numeric_display(a, reference["number_format"])
+                    if before is not None and before == numeric_display(b, candidate["number_format"]):
+                        row["same_display"] = True
                 elif isinstance(a, str) and isinstance(b, str) and "".join(a.split()) == "".join(b.split()):
                     row["value_comparison"] = "whitespace"
                 else:
                     row["value_comparison"] = "text_or_type"
             yield row
+
+
+def numeric_display(value, fmt):
+    # These are the fixed/optional decimal masks used by the authored report grids.
+    # Leave Excel's General, dates, fractions and custom conditions to visual review.
+    mask = re.fullmatch(r"(?P<group>#,##)?0(?:\.(?P<places>0+|#+))?", fmt)
+    if not mask:
+        return None
+    places = mask["places"] or ""
+    number = Decimal(str(value))
+    if not number.is_finite() or number.adjusted() + len(places) > 24:
+        return None
+    rounded = number.quantize(Decimal(1).scaleb(-len(places)), rounding=ROUND_HALF_UP)
+    group = "," if mask["group"] else ""
+    text = format(rounded, f"{group}.{len(places)}f")
+    return text.rstrip("0").rstrip(".") if places.startswith("#") else text
 
 
 def pdf_differences(reference, candidate, local, dpi):
@@ -163,6 +184,8 @@ def audit_workbook_set(reference, candidate, audit_log):
                 properties[item["property"]] += 1
                 if "value_comparison" in item:
                     values[item["value_comparison"]] += 1
+                    if item.get("same_display"):
+                        values["same_numeric_display"] += 1
         else:
             properties["missing_reference" if not baseline.is_file() else "missing_output"] += 1
         if entry["native-roundtrip-input"] != "True" or entry["native-roundtrip-result"] != "True":
@@ -212,6 +235,8 @@ def main():
         reason = rules.get(tuple(row.get(key) for key in keys))
         if row.get("value_comparison") == "equivalent_blank":
             row.update(classification="equivalent", reason="An empty string and a missing value display the same blank cell.")
+        elif row.get("same_display"):
+            row.update(classification="equivalent", reason="Both numeric cells display the same text with their number formats.")
         else:
             row.update(classification="intentional" if reason else "review")
         if reason:
