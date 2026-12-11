@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -7,8 +9,15 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
+    private static readonly JsonSerializerOptions SignalSnapshotOptions = new()
+    {
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
+    private byte[]? analyzedSignalInput;
+
     private void ClearResult()
     {
+        analyzedSignalInput = null;
         if (csv is null && resultPrompt.Visible) return;
         csv = null;
         AnalysisPresentation.Set(this, null, null);
@@ -34,10 +43,24 @@ internal sealed partial class SignalWindow
                 !approach.Right.IsEmpty() && !approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))) is { } missingRightLane)
             throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(missingRightLane.Direction)} 접근로에 우회전 교통량을 입력했습니다. 접근로·차로에서 우회전 차로(우 또는 직·우)를 지정하세요.");
         CheckPhaseTimes(ranges: true);
-        ShowResult(input, SignalAnalysis.Calculate(input));
+        // Lists and timing records may be rebuilt by the editor without a change in their contents.
+        var snapshot = JsonSerializer.SerializeToUtf8Bytes(input, SignalSnapshotOptions);
+        var result = analyzedSignalInput is { } previous && snapshot.AsSpan().SequenceEqual(previous) && explainedResult is { } cached
+            ? cached : SignalAnalysis.Calculate(input);
+        ShowResult(input, result);
+        analyzedSignalInput = snapshot;
     });
 
     private void ShowResult(SignalInput input, SignalResult result)
+    {
+        // Optimization also renders results here. Only the regular analysis command populates the cache.
+        analyzedSignalInput = null;
+        resultLayout.SuspendLayout();
+        try { RenderResult(input, result); }
+        finally { resultLayout.ResumeLayout(performLayout: true); }
+    }
+
+    private void RenderResult(SignalInput input, SignalResult result)
     {
         resultPrompt.Hide();
         resultView.Show();
