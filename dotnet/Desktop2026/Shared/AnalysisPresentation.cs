@@ -153,7 +153,6 @@ internal sealed class ResultSidebar : Panel
     internal Func<IReadOnlyList<Entry>>? Source { get; set; }
     internal event Action<object>? EntryClicked;
     private readonly MotionClock motion;
-    private AnalysisPresentation? singleResultState;
     private (string Label, string Value)[]? lastMetrics;
     private Font? headingFont;
     private bool shown;
@@ -209,15 +208,9 @@ internal sealed class ResultSidebar : Panel
     {
         title.Text = resultsTab && canExport ? "결과 및 내보내기" : "분석 결과";
         status.Text = state.Basis ?? "분석 실행 후 결과가 표시됩니다.";
-        singleResultState = state;
-        hasGradeState = !string.IsNullOrEmpty(state.Grade);
-        export.Visible = resultsTab && canExport;
-        RefreshList();
-    }
-
-    private void UpdateSingleResult(AnalysisPresentation state)
-    {
         badge.UpdateGrade(state.Grade);
+        var hasGrade = hasGradeState = !string.IsNullOrEmpty(state.Grade);
+        grades.Visible = badge.Visible = hasGrade;
         if (!ReferenceEquals(state.Metrics, lastMetrics))
         {
             lastMetrics = state.Metrics;
@@ -225,7 +218,7 @@ internal sealed class ResultSidebar : Panel
             foreach (Control child in metrics.Controls.Cast<Control>().Concat(grades.Controls.Cast<Control>()).ToArray())
                 child.Dispose();
             metrics.RowCount = 0;
-            if (hasGradeState)
+            if (hasGrade)
             {
                 foreach (var value in new[] { "A", "B", "C", "D", "E", "F" })
                 {
@@ -249,16 +242,17 @@ internal sealed class ResultSidebar : Panel
             }
             body.ResumeLayout();
         }
+        export.Visible = resultsTab && canExport;
+        RefreshList();
     }
 
     // The list replaces the single result (badge and figures) once there is something to list.
     internal void RefreshList()
     {
         var entries = Source?.Invoke() ?? [];
-        var listed = entries.Count > 0;
         if (entries.Count == cards.Count && cards.Select((card, index) => card.Matches(entries[index])).All(matches => matches))
         {
-            ApplyListVisibility(listed);
+            ApplyListVisibility(entries.Count > 0);
             for (var index = 0; index < cards.Count; index++) cards[index].Update(entries[index]);
             return;
         }
@@ -284,7 +278,7 @@ internal sealed class ResultSidebar : Panel
                 cards.Add(card);
                 list.Controls.Add(card);
             }
-            ApplyListVisibility(listed);
+            ApplyListVisibility(entries.Count > 0);
         }
         finally
         {
@@ -298,8 +292,6 @@ internal sealed class ResultSidebar : Panel
         list.Visible = listed;
         badge.Visible = grades.Visible = !listed && hasGradeState;
         metrics.Visible = !listed;
-        // A document card already shows the result when the list is populated.
-        if (!listed && singleResultState is { } state) UpdateSingleResult(state);
     }
 
     protected override void OnClientSizeChanged(EventArgs e)
