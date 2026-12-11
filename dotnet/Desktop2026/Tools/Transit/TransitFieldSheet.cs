@@ -73,7 +73,8 @@ internal static class TransitFieldSheet
 
         Heading("결과");
         Summary($"차내용량 {space.DisplayText(grouped: true)} ㎡/인 · 서비스수준 (LOS) {load.Los ?? "—"}");
-        Summary($"유효 배차간격 {headway.DisplayText(grouped: true)} 분 · 운행시간 {hours.DisplayText(grouped: true)} 시간 · 정류장 용량 {Measure(result.StopCapacity, 0, ResultMeasure.Supply)} 대/시");
+        Summary($"유효 배차간격 {headway.DisplayText(grouped: true)} 분 ({result.HeadwayLos ?? "—"}) · " +
+            $"운행시간 {hours.DisplayText(grouped: true)} 시간 ({result.HoursLos ?? "—"})");
         blocks.AddRange(result.Notices.Select(notice => new SheetNote(notice)));
         return new(title, subtitle, blocks)
         {
