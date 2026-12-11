@@ -151,8 +151,11 @@ jobs:
       - name: Install workbook and page renderers
         run: |
           sudo apt-get -o Acquire::Retries=3 update -qq -o APT::Update::Error-Mode=any
-          sudo apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk
+          sudo apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk python3-openpyxl python3-pil
+      - name: Verify numbers appear in the native PDFs
+        run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --native-number-display --output number-display.json
       - name: Render each page at 150 DPI
+        if: success() || failure()
         run: python3 .github/scripts/render-tool-review.py sheets rendered
       - uses: actions/upload-artifact@v4
         if: always()
@@ -161,3 +164,4 @@ jobs:
           path: |
             rendered/**/*.png
             rendered/**/documents.tsv
+            number-display.json
