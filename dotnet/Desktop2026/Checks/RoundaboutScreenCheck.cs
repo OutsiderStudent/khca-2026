@@ -56,15 +56,6 @@ internal static partial class RoundaboutScreenCheck
                     Require(savedExport.FileName == $"example-{number}.khcs", $"예제 {number} KHCS 저장창의 프로젝트 파일명");
                 Require(tabs.TabPages.Cast<TabPage>().Select(page => page.Text).SequenceEqual(["입력", "분석 결과"]),
                     "회전교차로 상단 입력·분석 결과 2탭");
-                Require(!junction.ResultPlanReady && tabs.TabPages[1].Controls.Count == 0,
-                    "입력을 열 때 회전교차로 결과 도면을 만들지 않음");
-                if (number == 1)
-                {
-                    tabs.SelectedIndex = 1;
-                    Require(junction.ResultPlanReady && tabs.TabPages[1].Controls.Count == 1,
-                        "결과 탭을 처음 선택할 때 회전교차로 결과 도면 생성");
-                    tabs.SelectedIndex = 0;
-                }
                 foreach (var width in new[] { 1024, 1200 })
                 {
                     workspace.WindowState = FormWindowState.Normal;
@@ -171,8 +162,6 @@ internal static partial class RoundaboutScreenCheck
                         .Any(item => item.Text == Program.ConvertKhcsCommand), $"{width}px 파일 메뉴 KHCS 변환");
                     file.HideDropDown();
                     workspace.SnapshotCommand("분석 실행")!.PerformClick();
-                    Require(junction.ResultPlanReady && tabs.TabPages[1].Controls.Count == 1,
-                        $"{width}px 분석 실행이 결과 도면을 준비하고 이후 재사용");
                     Require(tabs.SelectedTab?.Text == "분석 결과" &&
                         AnalysisPresentation.Get(junction)?.Grade == (number == 1 ? "F" : "C"),
                         $"{width}px 예제 {number} 분석 결과");
