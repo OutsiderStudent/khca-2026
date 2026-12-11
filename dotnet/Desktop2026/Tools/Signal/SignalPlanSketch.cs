@@ -266,7 +266,12 @@ internal sealed class SignalPlanSketch : Control
                 else graphics.DrawLines(strip, [arm.Map(-arm.InboundWidth, arm.End), bay.Outline[3], bay.Outline[2], bay.Outline[1]]);
             }
             else graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, true, 0, entryJoins[i]));
-            graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, false, (decimal)Accel(legs[i].Direction), exitJoins[i]));
+            var exitLength = (decimal)Accel(legs[i].Direction);
+            var exitEdge = RoadPlanGeometry.OutermostLaneEdge(arm, false, exitLength, exitJoins[i]);
+            graphics.DrawLines(strip, exitEdge);
+            if (exitLength == 0 && !exitJoins[i].HasValue && arm.OutboundLaneCount > 0)
+                SignalPlanMeasure.RecordShoulder(exitEdge[0], exitEdge[1], strip.Width, EdgeStrip,
+                    IsSelected(legs[i]) ? SelectedRoad : Asphalt, corner: false);
         }
         foreach (var plan in slipLanes.Values) graphics.DrawLines(strip, plan.OuterKerb);
 
@@ -281,8 +286,6 @@ internal sealed class SignalPlanSketch : Control
         var junction = RoadPlanGeometry.JunctionOutline(legs.Select(leg => leg.Arm), widened);
         if (junction.Length >= 3)
         {
-            using var paving = new SolidBrush(Asphalt);
-            graphics.FillPolygon(paving, junction);
             for (var i = 0; i < junction.Length; i++)
             {
                 var from = junction[i];
@@ -296,8 +299,13 @@ internal sealed class SignalPlanSketch : Control
                     var b = exit.Map(exit.OutboundWidth, exit.Junction);
                     return from == a && to == b || from == b && to == a;
                 });
-                if (!slipCorner) graphics.DrawLine(strip, from, to);
+                if (slipCorner) continue;
+                graphics.DrawLine(strip, from, to);
+                SignalPlanMeasure.RecordShoulder(from, to, strip.Width, EdgeStrip, Asphalt, corner: true);
             }
+            // As with the approach pavement, cover the inner half of the shoulder stroke.
+            using var paving = new SolidBrush(Asphalt);
+            graphics.FillPolygon(paving, junction);
         }
 
         static bool IsMouth(RoadArm arm, PointF point) => Math.Abs(
