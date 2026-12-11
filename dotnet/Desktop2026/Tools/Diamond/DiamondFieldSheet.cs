@@ -73,17 +73,27 @@ internal static class DiamondFieldSheet
             });
 
         Heading("5. 추가녹색손실시간 계산 ① · 내부링크 초기 대기행렬");
+        var linkLength = Value(input.LinkLength, "0.##");
+        var queueSpacing = Value(input.QueueSpacing, "0.0");
+        var upstreamSpeed = Value(input.UpstreamSpeed);
+        var backFlow = Value(input.UpstreamFlow ?? 1 / input.SaturationHeadway, "0.000");
+        var frontFlow = Value(input.DownstreamFlow ?? 1 / input.SaturationHeadway, "0.000");
+        var downstreamSpeed = Value(input.DownstreamSpeed);
         foreach (var row in groups.Where(row => row.LinkQueue is not null))
         {
             var queue = row.LinkQueue!;
             var timing = timings[(row.Group.Leg, row.Group.Code)];
             Subheading(Label(row.Group));
-            Line($"대기행렬 길이 QL = {Value(timing.LinkQueue)} × {Value(input.QueueSpacing, "0.0")} = {Value(queue.Length)} m");
-            Line($"후방 충격파 μB = {Value(queue.BackWaveSpeed)} m/초");
-            Line($"전방 충격파 μF = {Value(queue.FrontWaveSpeed)} m/초");
-            Line($"자유통행시간 τ0 = {Value(queue.FreeTravelTime)} 초");
-            Line($"후방 파 도달시간 τ1 = {Value(queue.BackWaveTravelTime)} 초");
-            Line($"차량 도달 시 대기행렬 QL + μF × τ0 = {Value(queue.QueueAtArrival)} m");
+            var length = Value(queue.Length);
+            var back = Value(queue.BackWaveSpeed);
+            var front = Value(queue.FrontWaveSpeed);
+            var freeTime = Value(queue.FreeTravelTime);
+            Line($"QL = {Value(timing.LinkQueue)} × {queueSpacing} = {length} m (D = {linkLength} m)");
+            Line($"μB ≈ {backFlow} / ({backFlow} / {upstreamSpeed} − 1 / {queueSpacing}) → {back} m/초 · 식 9-4");
+            Line($"μF ≈ {frontFlow} / ({frontFlow} / {downstreamSpeed} − 1 / {queueSpacing}) → {front} m/초 · 식 9-5");
+            Line($"τ0 ≈ ({linkLength} − {length}) / {upstreamSpeed} → {freeTime} 초 · 식 9-2");
+            Line($"τ1 ≈ ({linkLength} − {length}) / |{back}| → {Value(queue.BackWaveTravelTime)} 초 · 식 9-3");
+            Line($"QL + μF × τ0 ≈ {length} + ({front}) × {freeTime} → {Value(queue.QueueAtArrival)} m");
             if (row.GreenLoss > 0) Line($"대기행렬에 의한 추가녹색손실 LQ = {Value(row.GreenLoss, "0.0")} 초");
             Green(row, timing);
         }
@@ -179,8 +189,13 @@ internal static class DiamondFieldSheet
             }
         }
 
-        void Green(DiamondGroupResult row, DiamondSignal timing) =>
-            Line($"유효녹색 gi′ = {Value(timing.Green)} + {Value(input.GreenExtension, "0.0")} − {Value(input.StartupLoss, "0.0")} − {Value(row.GreenLoss, "0.0")} = {Value(row.EffectiveGreen, "0.0")} 초");
+        void Green(DiamondGroupResult row, DiamondSignal timing)
+        {
+            var loss = timing.Role == DiamondLinkRole.Upstream ? "LQ" : "LDS";
+            var equation = timing.Role == DiamondLinkRole.Upstream ? "9-7" : "9-8";
+            Line($"gi′ = G − LB + GL − {loss} ≈ {Value(timing.Green, "0.0")} − {Value(input.StartupLoss, "0.0")}" +
+                $" + {Value(input.GreenExtension, "0.0")} − {Value(row.GreenLoss, "0.0")} → {Value(row.EffectiveGreen, "0.0")} 초 · 식 {equation}");
+        }
     }
 
     private static SheetCell WithStyle(string text, FieldSheetStyle style, int span = 1) =>
