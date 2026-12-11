@@ -361,6 +361,7 @@ internal static partial class UiSnapshot
             CaptureCorridorRows();
             await CaptureFacilityRows();
             await CaptureHighwayLaneBands();
+            CaptureArterialDetailColumn();
             workspace.ShowAnalysis(roundabout);
 
             foreach (var reduced in new[] { false, true })
@@ -492,6 +493,37 @@ internal static partial class UiSnapshot
             AppSettings.ReduceMotion = previous;
         }
 
+        void CaptureArterialDetailColumn()
+        {
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(ArterialWindow)).Open();
+            var tool = (ArterialWindow)workspace.ActiveAnalysis!;
+            var grid = Member<AnimatedRowGrid>(tool, "segments");
+            var section = DesktopTheme.Descendants(tool).OfType<FacilityDetails>()
+                .Single(details => details.SectionName == "세부 열 보기");
+            workspace.Activate();
+            workspace.Refresh();
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                section.SetExpanded(false);
+                if (grid.Columns[6].Visible) throw new InvalidOperationException("접힌 세부 열이 표시됩니다.");
+                MotionClock.ElapsedMillisecondsForCheck = 8;
+                var elapsed = Stopwatch.StartNew();
+                section.SetExpanded(true);
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 34), ("end", 145) })
+                {
+                    MotionClock.ElapsedMillisecondsForCheck = sample;
+                    grid.Refresh();
+                    if (!grid.Columns[6].Visible || grid.GridMotionActive != (!reduced && stage != "end"))
+                        throw new InvalidOperationException("간선도로 세부 열과 캡처 시점이 일치하지 않습니다.");
+                    SaveFrame($"arterial-detail-column-{mode}-{stage}", elapsed, repaint: grid);
+                }
+                MotionClock.ElapsedMillisecondsForCheck = null;
+            }
+            log.AppendLine("통과 · 간선도로 세부 열 가로 펼침과 모션 줄이기");
+        }
+
         async Task CaptureHighwayLaneBands()
         {
             workspace.SnapshotTargets().Single(target => target.Name == nameof(HighwayWindow)).Open();
@@ -586,14 +618,14 @@ internal static partial class UiSnapshot
 
                 void CaptureRows(string action, string mode, AnimatedRowGrid target, bool reduced)
                 {
-                    if (target.HasRowMotion == reduced)
+                    if (target.GridMotionActive == reduced)
                         throw new InvalidOperationException($"{name} {action}의 모션 줄이기 표시가 다릅니다.");
                     var timer = Stopwatch.StartNew();
                     foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 34), ("end", 145) })
                     {
                         MotionClock.ElapsedMillisecondsForCheck = sample;
                         target.Refresh();
-                        if (target.HasRowMotion != (!reduced && stage != "end"))
+                        if (target.GridMotionActive != (!reduced && stage != "end"))
                             throw new InvalidOperationException($"{name} {action} 표시 전환과 캡처 시점이 일치하지 않습니다.");
                         SaveFrame($"{name}-{action}-{mode}-{stage}", timer, repaint: target);
                     }
@@ -636,13 +668,13 @@ internal static partial class UiSnapshot
                     edit();
                     var input = (CorridorInput)read.Invoke(tool, null)!;
                     if (!Names().SequenceEqual(expected) || !input.Segments.Select(segment => segment.Name).SequenceEqual(expected) ||
-                        grid.HasRowMotion == reduced)
+                        grid.GridMotionActive == reduced)
                         throw new InvalidOperationException($"소구간 {name}에서 분석 순서나 모션 상태가 잘못됐습니다.");
                     foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 34), ("end", 145) })
                     {
                         MotionClock.ElapsedMillisecondsForCheck = sample;
                         grid.Refresh();
-                        if (grid.HasRowMotion != (!reduced && stage != "end"))
+                        if (grid.GridMotionActive != (!reduced && stage != "end"))
                             throw new InvalidOperationException("소구간 모션과 캡처 시점이 일치하지 않습니다.");
                         SaveFrame($"corridor-row-{name}-{mode}-{stage}", timer, repaint: grid);
                     }

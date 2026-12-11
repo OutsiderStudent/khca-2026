@@ -16,7 +16,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly ComboBox direction = new() { Width = 130, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "진행 방향" };
     private readonly NumericUpDown lanes = new() { Minimum = 1, Maximum = 20, Value = 2, Width = 50, AccessibleName = "기본차로수" };
     private readonly ComboBox method = new() { Width = 175, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "분석 방법" };
-    private readonly DataGridView segments = Grid(["시점", "종점", "길이 (m)", "제한속도 (km/h)", "종점 유형", "접근지체 (초/대)"], true);
+    private readonly DataGridView segments = Grid(["시점", "종점", "길이 (m)", "제한속도 (km/h)", "종점 유형", "접근지체 (초/대)"], true, animate: true);
     private readonly DataGridView samples = Grid(["차량 ID", "구간통행시간 (초)", "구간통행속도 (km/h)"], true);
     private readonly DataGridView unmatchedDelays = Grid(["종점", "종점 유형", "접근지체 (초/대)"], true);
     private readonly TabPage unmatchedPage = new("미연결 접근지체"), resultPage = new("분석 결과");
@@ -68,7 +68,12 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         };
         var advancedColumns = new FacilityDetails("arterial", "connections", null,
             [FacilityDetails.InspectColumn(segments, 6, value => value is not true)],
-            expanded => FacilityDetails.ShowColumns(segments, expanded, 6), "세부 열 보기");
+            expanded =>
+            {
+                var reveal = expanded && !segments.Columns[6].Visible;
+                FacilityDetails.ShowColumns(segments, expanded, 6);
+                if (reveal) ((AnimatedRowGrid)segments).RevealedColumn(6);
+            }, "세부 열 보기");
         segments.CellValueChanged += (_, _) => advancedColumns.UpdateSummary();
         var basics = FacilityInputLayout.CardFlow(
             FacilityInputLayout.Fields("기본 정보", ("도로명", name), ("분석 시점", startPoint), ("분석 종점", endPoint)),
@@ -147,12 +152,14 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         if (requested is not null) Open(requested);
     }
 
-    private static DataGridView Grid(string[] columns, bool editable = false)
+    private static DataGridView Grid(string[] columns, bool editable = false, bool animate = false)
     {
-        var grid = new DataGridView { Dock = DockStyle.Fill, AllowUserToAddRows = editable, AllowUserToDeleteRows = editable,
-            RowHeadersVisible = editable, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-            SelectionMode = editable ? DataGridViewSelectionMode.RowHeaderSelect : DataGridViewSelectionMode.FullRowSelect,
-            BackgroundColor = SystemColors.Window };
+        DataGridView grid = animate ? new AnimatedRowGrid() : new DataGridView();
+        grid.Dock = DockStyle.Fill;
+        grid.AllowUserToAddRows = grid.AllowUserToDeleteRows = grid.RowHeadersVisible = editable;
+        grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        grid.SelectionMode = editable ? DataGridViewSelectionMode.RowHeaderSelect : DataGridViewSelectionMode.FullRowSelect;
+        grid.BackgroundColor = SystemColors.Window;
         foreach (var column in columns)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = column, SortMode = DataGridViewColumnSortMode.NotSortable });
         return grid;
