@@ -33,7 +33,8 @@ internal static class HighwayFieldSheet
 
         Heading("도로 조건");
         Fields("설계속도", $"{input.DesignSpeed} km/h", "차로수(일방향)", $"{input.Lanes} 차로");
-        var terrain = (input.KhcsSlopingTerrain ?? input.GradePercent >= 2)
+        var slopingTerrain = input.KhcsSlopingTerrain ?? input.GradePercent >= 2;
+        var terrain = slopingTerrain
             ? $"경사지 {Percent(input.GradePercent)} ({Value((double)input.GradeLengthM, "0.##")} m)"
             : input.GradePercent < 2 ? "평지 (2% 미만)" : "평지로 분류";
         Fields("차로폭", Limit(input.LaneWidth, 3.5m), "경사도", terrain);
@@ -154,12 +155,15 @@ internal static class HighwayFieldSheet
         Heading("결과", numbered: false);
         grid.Add([Styled(summary, FieldSheetStyle.Result, 4) with { Header = true }]);
         blocks.Add(new SheetResult(summary));
+        var normalOperation = input.Mode == HighwayMode.Operation && !input.Tunnel && !input.UsesWorkZone;
         return new(title, subtitle, blocks)
         {
             Worksheet = new SheetTable(grid, 0), FieldWorksheet = true, ColumnWidths = [12.710625, 7.710625, 7.710625, 7.710625],
             KhcsExcelPrint = true, GroupNumbers = true, FitNotes = true,
             FieldPdfSideMargin = 48.52f,
-            CompactPdfSections = input.Mode == HighwayMode.Operation && !input.Tunnel && !input.UsesWorkZone,
+            // Sloping operation needs space for the full geometry and changed-condition notes.
+            CompactPdfTables = normalOperation && slopingTerrain,
+            CompactPdfSections = normalOperation,
         };
 
         void Heading(string text, bool numbered = true)
