@@ -22,29 +22,29 @@ internal static class TransitFieldSheet
 
         Heading("1. 일반사항");
         Field("노선명", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-        Field("버스 형태", input.Bus switch { TransitBus.Seated => "좌석형", TransitBus.Circular => "순환형", _ => "입석형" },
+        Field("버스 형태", input.Bus switch { TransitBus.Seated => "좌석형", TransitBus.Circular => "순환형", _ => "입석형 도시형버스" },
             "통행로", input.Interrupted ? "단속류" : "연속류");
         Field("정류장 수", $"{input.Stops.Count} 개", TargetStopLabel(input, result), result.TargetStop is { } target ? $"{target} 번" : "직접 입력");
 
-        Heading("2. 차내용량 · 표 15-3, 15-4");
+        Heading("2. 차내용량   〈표 15-3〉 · 〈표 15-4〉");
         Field("좌석당 탑승인원 (인/좌석)", occupancy, "1인당 점유면적 (㎡/인)", space);
         Field("입석승객", input.Seats > 0 ? load.Persons > input.Seats ? "있음" : "없음" : "해당 없음",
             "서비스수준", result.Load.Los ?? "—");
         Line("정류장별 승하차와 차내 서비스수준은 결과 화면의 정류장별 결과에서 확인할 수 있습니다.");
 
-        Heading("3. 운행간격 및 운행시간 · 표 15-5, 15-6");
+        Heading("3. 운행간격 및 운행시간   〈표 15-5〉 · 〈표 15-6〉");
         Field("노선별 배차간격 (분)", Number(input.Headway, "0"), "중복 운행 노선수 (개)", Number(input.RouteCount, "0"));
         Field("유효 배차간격 (분)", headway, "서비스수준", result.HeadwayLos ?? "—");
         Field("일 운행시간 (시간)", hours, "서비스수준", result.HoursLos ?? "—");
 
-        Heading("4. 정차시간 산정 · 표 15-7, 부록 A");
+        Heading("4. 정차시간 산정   〈표 15-7〉");
         if (result.DwellBreakdown is { } dwell)
         {
             Field("승차 요율 (초/인)", Number(dwell.BoardingRate, "0.00"), "입석승객", dwell.Standing ? "있음" : "없음");
             Field("승차시간 (초)", Number(dwell.BoardingTime, "0.00"), "하차시간 (초)", Number(dwell.AlightingTime, "0.00"));
             Field("출입문 개폐시간 (초)", Number(input.DoorTime, "0.00"), "정차시간 tD (초)", Outcome(result.Dwell, 1, ResultMeasure.Supply));
-            Line(input.DwellMode == TransitDwell.PeakAverage ? "첨두시 평균 승하차 인원을 사용했습니다." : "대상 정류장의 승하차 인원을 사용했습니다.");
-            Line($"tD = 개폐시간 + max(승차시간, 하차시간) ≈ {Value(input.DoorTime)} + max({Value(dwell.BoardingTime)}, {Value(dwell.AlightingTime)}) 초");
+            Line(input.DwellMode == TransitDwell.PeakAverage ? "※ 첨두시 평균 승하차 인원을 별도로 적용했습니다(편람 예제4 방식)." : "대상 정류장의 승하차 인원을 사용했습니다.");
+            Line($"tD = 개폐시간 + max(승차시간, 하차시간) ≈ {Value(input.DoorTime)} + max({Value(dwell.BoardingTime)}, {Value(dwell.AlightingTime)}) 초 (부록 A)");
         }
         else
         {
@@ -74,7 +74,7 @@ internal static class TransitFieldSheet
         Line("정류장별 세부 수치는 결과 화면에서 확인할 수 있습니다.");
 
         Heading("결과");
-        Summary($"차내용량 {space.DisplayText(grouped: true)} ㎡/인 · 서비스수준 (LOS) {load.Los ?? "—"}");
+        Summary($"차내용량 {space.DisplayText(grouped: true)} ㎡/인   ·   서비스수준 (LOS) {load.Los ?? "—"}");
         Summary($"유효 배차간격 {headway.DisplayText(grouped: true)} 분 ({result.HeadwayLos ?? "—"}) · " +
             $"운행시간 {hours.DisplayText(grouped: true)} 시간 ({result.HoursLos ?? "—"})");
         blocks.AddRange(result.Notices.Select(notice => new SheetNote(notice)));
