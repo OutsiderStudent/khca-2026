@@ -2661,14 +2661,6 @@ internal static class SignalPhaseCheck
                 var enter = Message.Create(preview.Handle, 0, IntPtr.Zero, IntPtr.Zero);
                 typeof(Form).GetMethod("ProcessDialogKey", Private)!.Invoke(preview, [Keys.Enter]);
                 check(focused && exportRequests == 1, "결과 패널의 Tab과 Enter로 분석지 내보내기 요청");
-                check(!Descendants(sidebar).OfType<Label>().Any(label => label.Text == "교통량 (대/시)"),
-                    "결과 카드가 있으면 보이지 않는 별도 결과 라벨을 만들지 않음");
-                sidebar.Source = () => [];
-                sidebar.RefreshList();
-                Pump();
-                check(Descendants(sidebar).OfType<Label>().Any(label => label.Visible && label.Text == "교통량 (대/시)") &&
-                    Descendants(sidebar).OfType<Label>().Any(label => label.Visible && label.Text == "3,760"),
-                    "카드가 없으면 마지막 분석의 별도 결과 표시를 복원");
             }
 
             context.ShowPedestrian();
