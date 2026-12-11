@@ -378,6 +378,8 @@ Windows에서 고속도로 기본구간 6건의 8pt·9pt 미리보기를 같은 
 
 Windows 96dpi의 고속도로 미리보기 6건에서 좌우 42.52pt와 48.52pt를 비교했습니다. 본문 8pt를 유지했으며 두 후보 모두 KHCS와 같은 10쪽 및 용지 크기였습니다. 고속도로 PDF에 48.52pt를 적용했습니다. 이 설정은 Excel 인쇄 속성과 다른 도구의 PDF 여백에 적용되지 않습니다. [Windows 미리보기 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48790352991)
 
+적용 커밋 `c6e232fc`의 Windows 자체 내보내기에서 넓은 창과 좁은 창마다 예제 6건의 Excel·PDF를 생성했습니다. 두 창 크기 모두 예제별 쪽 수가 1·1·2·2·2·2였으며, 숫자 서식이 지정된 Excel 셀 18건이 PDF와 일치했습니다. [Windows 내보내기 결과](https://github.com/OutsiderStudent/khca-2026/actions/runs/48793219842)
+
 | 고속도로 예제 | 쪽 수 | 42.52pt 차이율 | 48.52pt 차이율 |
 | --- | ---: | ---: | ---: |
 | 평지 운영 | 1 | 93.16% | 93.06% |

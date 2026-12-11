@@ -26,7 +26,7 @@ on:
         type: boolean
         default: false
       font_probe:
-        description: 고속도로 분석지 두 글꼴의 Windows 미리보기 비교
+        description: 고속도로·간선도로 분석지의 글꼴과 여백 Windows 미리보기 비교
         type: boolean
         default: false
 
@@ -41,7 +41,7 @@ jobs:
       fail-fast: false
       max-parallel: 11
       matrix:
-        tool: ${{ fromJSON(inputs.font_probe && '["highway"]' || inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
+        tool: ${{ fromJSON(inputs.font_probe && '["highway","arterial"]' || inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
           '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
     steps:
       - uses: actions/checkout@v4
@@ -106,9 +106,9 @@ jobs:
           name: review-log-${{ matrix.tool }}
           path: artifacts/review/*.txt
       - uses: actions/upload-artifact@v4
-        if: inputs.font_probe && matrix.tool == 'highway'
+        if: inputs.font_probe
         with:
-          name: review-report-font-preview
+          name: review-report-font-preview-${{ matrix.tool }}
           path: artifacts/review/font-probe
 
   render:
@@ -119,7 +119,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: ${{ fromJSON(inputs.font_probe && '["highway"]' || inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
+        tool: ${{ fromJSON(inputs.font_probe && '["highway","arterial"]' || inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
           '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
     steps:
       - uses: actions/checkout@v4

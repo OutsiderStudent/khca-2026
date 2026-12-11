@@ -202,8 +202,9 @@ internal static partial class UiSnapshot
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
-                        if (key == "highway" && variant == "wide" && Environment.GetEnvironmentVariable("KHCA_REPORT_FONT_PROBE") == "1")
-                            CompareReportFontPreview(baseSheet, mode, Path.Combine(folder, "font-probe"), log);
+                        if (key is "highway" or "arterial" && variant == "wide" &&
+                            Environment.GetEnvironmentVariable("KHCA_REPORT_FONT_PROBE") == "1")
+                            CompareReportFontPreview(baseSheet, key, mode, Path.Combine(folder, "font-probe"), log);
                         var expectedPages = (key, mode) switch
                         {
                             ("highway", "operation-flat" or "operation-grade") => 1,
@@ -360,7 +361,7 @@ internal static partial class UiSnapshot
         }
     }
 
-    private static void CompareReportFontPreview(AnalysisSheet sheet, string mode, string output, StringBuilder log)
+    private static void CompareReportFontPreview(AnalysisSheet sheet, string tool, string mode, string output, StringBuilder log)
     {
         Directory.CreateDirectory(output);
         int Capture(string font, FontFamily? family, float? fieldBodySize = null, float? fieldSideMargin = null)
@@ -376,8 +377,8 @@ internal static partial class UiSnapshot
 
         var bundled = Capture("khca-square", null, fieldSideMargin: 42.52f);
         var workbookSize = Capture("khca-square-9pt", null, 9, fieldSideMargin: 42.52f);
-        var workbookMargin = Capture("khca-square-margin-48", null);
-        log.AppendLine($"고속도로 {mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · Excel 본문 9pt {workbookSize}쪽 · 여백 48.52pt {workbookMargin}쪽");
+        var workbookMargin = Capture("khca-square-margin-48", null, fieldSideMargin: 48.52f);
+        log.AppendLine($"{tool}/{mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · Excel 본문 9pt {workbookSize}쪽 · 여백 48.52pt {workbookMargin}쪽");
 
         FontFamily malgun;
         try { malgun = new FontFamily("Malgun Gothic"); }
@@ -389,7 +390,7 @@ internal static partial class UiSnapshot
         using (malgun)
         {
             var windows = Capture("malgun-gothic", malgun, fieldSideMargin: 42.52f);
-            log.AppendLine($"고속도로 {mode} · GDI 미리보기 96 DPI · {malgun.Name} {windows}쪽");
+            log.AppendLine($"{tool}/{mode} · GDI 미리보기 96 DPI · {malgun.Name} {windows}쪽");
         }
     }
 
