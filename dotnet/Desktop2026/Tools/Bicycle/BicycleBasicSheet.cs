@@ -67,7 +67,7 @@ internal static class BicycleBasicSheet
         form.Table(SpeedHeader, [.. Speeds("통행속도 및 서비스척도", forward, forward.Length + 1),
             ["종합", new SheetCell(result.Speed, Format: "0.0").AsResult(ResultMeasure.HigherExclusive),
                 new(freeSpeed, Format: "0.0"), new SheetCell(result.Ratio, Format: "0.00").AsResult(ResultMeasure.HigherExclusive)]]);
-        form.Equation($"표 14-18 · 통행속도비 {effect}에서 서비스수준은 {result.Los}입니다.", FieldSheetStyle.Note);
+        form.GradeNote(BicycleMode.Basic, effect, result.Los);
 
         if (input.TwoWay)
         {

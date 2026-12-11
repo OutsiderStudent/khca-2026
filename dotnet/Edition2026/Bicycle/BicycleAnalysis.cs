@@ -75,6 +75,21 @@ public static class BicycleAnalysis
     private static readonly double[] UrbanLevels = [12, 10, 8, 7, 6];
     private static bool InRange(double n, double lower, double upper) => double.IsFinite(n) && n >= lower && n <= upper;
 
+    public static (double? Previous, double? Current) ServiceBand(BicycleMode mode, string grade)
+    {
+        if (grade.Length != 1 || grade[0] is < 'A' or > 'F')
+            throw new ArgumentException("자전거도로 서비스수준은 A~F입니다.", nameof(grade));
+        var levels = mode switch
+        {
+            BicycleMode.Basic => BasicLevels,
+            BicycleMode.Signal => SignalLevels,
+            BicycleMode.Urban => UrbanLevels,
+            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
+        };
+        var index = grade[0] - 'A';
+        return (index > 0 ? levels[index - 1] : null, index < levels.Length ? levels[index] : null);
+    }
+
     public static BicycleResult Calculate(BicycleInput input) => Calculate(input, betaComparison: false);
 
     public static BicycleResult CalculateBetaComparison(BicycleInput input) => Calculate(input, betaComparison: true);

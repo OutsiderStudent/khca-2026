@@ -63,7 +63,7 @@ internal static class BicycleUrbanSheet
         form.Fields("교차로 지체 합", $"{Value(delay, "0.0")} 초", "총 통행시간", $"{Value(result.TravelTime, "0.0")} 초");
 
         form.Heading("서비스수준 판정");
-        form.Equation($"표 14-25 · 평균 통행속도 {speed} km/h의 서비스수준은 {result.Los}입니다.", FieldSheetStyle.Note);
+        form.GradeNote(BicycleMode.Urban, $"{speed} km/h", result.Los);
         form.Heading("안내", numbered: false);
         form.Equation($"총 연장 {Value(distance, "0.000")} km · 신호교차로 {signals.Count}개 · 평균 통행속도 {speed} km/h", FieldSheetStyle.Note);
         return form.Finish($"평균 통행속도 {speed} km/h · 서비스수준 (LOS) {result.Los}",

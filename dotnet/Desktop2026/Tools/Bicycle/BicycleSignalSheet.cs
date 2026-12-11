@@ -59,7 +59,7 @@ internal static class BicycleSignalSheet
             ratio is double q ? new SheetCell(Math.Round(q, 3, MidpointRounding.AwayFromZero), Format: "0.000") : "—");
 
         form.Heading("서비스수준 판정");
-        form.Equation($"표 14-23 · 제어지체 {delay} 초/대에 해당하는 서비스수준은 {result.Los}입니다.", FieldSheetStyle.Note);
+        form.GradeNote(BicycleMode.Signal, $"{delay} 초/대", result.Los);
         form.Heading("안내", numbered: false);
         form.Equation($"유효녹색 {Value(result.EffectiveGreen, "0.0")} 초 · 폭 보정계수 {widthFactorText}" +
             $" · 용량 {capacity} 대/h · 제어지체 {delay} 초/대", FieldSheetStyle.Note);
