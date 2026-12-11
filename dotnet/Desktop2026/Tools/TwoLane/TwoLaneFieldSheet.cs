@@ -32,7 +32,7 @@ internal static class TwoLaneFieldSheet
         var fields = new List<IReadOnlyList<SheetCell>>();
 
         Heading("1. 일반사항");
-        Fields("조사지점", input.Name, "조사일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("조사지점", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
         Fields("방향", input.Direction.Length > 0 ? input.Direction : "—", "분석 구분",
             planning ? "계획·설계" : input.Mode == TwoLaneMode.ClimbingLane ? "오르막차로 검토" : "운영 상태");
 

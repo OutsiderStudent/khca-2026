@@ -22,7 +22,7 @@ internal static class ConnectorFieldSheet
         var fields = new List<IReadOnlyList<SheetCell>>();
 
         Heading("1. 일반사항");
-        Fields("조사지점", input.Name, "조사일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("조사지점", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
         Fields("노선명·접속부", string.IsNullOrWhiteSpace(input.Route) ? "—" : input.Route,
             "분석 구분", input.Mode switch { HighwayMode.Operation => "운영 (LOS)", HighwayMode.Planning => "계획", _ => "설계 (가속차로 길이)" });
 
