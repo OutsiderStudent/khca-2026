@@ -33,11 +33,14 @@ internal sealed class AnalysisPresentation
     internal static void Set(Form form, string? grade, string? basis, params (string Label, string Value)[] metrics)
     {
         var state = Presentations.GetOrCreateValue(form);
+        var wasAnalyzed = state.ResultVersion > 0 && state.Basis is not null;
         state.Grade = grade;
         state.Basis = basis;
         state.Metrics = form is SignalWindow or UnsignalizedWindow or RoundaboutWindow ? metrics
             : metrics.Select(metric => (metric.Label, FacilityResultNumbers.Display(metric.Label, metric.Value))).ToArray();
         if (basis is not null) state.ResultVersion++;
+        foreach (var grid in DesktopTheme.Descendants(form).OfType<PresentationGrid>().Where(grid => grid.ReadOnly))
+            grid.TrackResultChanges(basis is not null, wasAnalyzed);
         (form.Parent?.FindForm() as WorkspaceWindow)?.PresentationChanged(form);
     }
 

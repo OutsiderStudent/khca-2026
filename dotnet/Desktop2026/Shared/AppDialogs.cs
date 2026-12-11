@@ -18,6 +18,7 @@ internal class ThemedDialog : Form
     private readonly Panel header = new() { Dock = DockStyle.Top };
     private readonly Label title = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
     private readonly CloseGlyph close = new() { Dock = DockStyle.Right };
+    private readonly MotionClock entrance;
 
     // Body of the dialog and its button row. The row has the same side insets as the body, so the outer
     // buttons line up with the edges of the body's content (user request 2026-11-30). Buttons: right group,
@@ -47,6 +48,7 @@ internal class ThemedDialog : Form
 
     internal ThemedDialog(string caption)
     {
+        entrance = new MotionClock(() => Opacity = entrance!.At(MotionClock.Normal, 0, MotionClock.Out), animateTabs: true, owner: this);
         Text = caption;
         if (Program.AppIcon is { } icon) Icon = icon;
         FormBorderStyle = FormBorderStyle.None;
@@ -128,6 +130,19 @@ internal class ThemedDialog : Form
         DesktopTheme.Apply(this);
         BackColor = DesktopTheme.Surface;
         base.OnLoad(e);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        entrance.Start(MotionClock.Normal);
+        Opacity = entrance.At(MotionClock.Normal, 0, MotionClock.Out);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) entrance.Dispose();
+        base.Dispose(disposing);
     }
 
     protected override void OnPaint(PaintEventArgs e)

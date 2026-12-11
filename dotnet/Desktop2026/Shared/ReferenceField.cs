@@ -28,7 +28,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.Accent);
         };
         if (DesktopTheme.CustomColors) caption.ForeColor = DesktopTheme.Muted;
-        frame = new FieldFrame(editor, index * DesktopTheme.Stagger) { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        frame = new FieldFrame(editor) { Dock = DockStyle.Fill, Margin = Padding.Empty };
         Controls.Add(caption, 0, 0);
         Controls.Add(frame, 0, 1);
         SetLabel(label);
@@ -62,18 +62,16 @@ internal sealed class ReferenceField : TableLayoutPanel
     {
         private readonly Control editor;
         private readonly Label unit = new() { AutoSize = true, UseMnemonic = false };
-        private readonly MotionClock entrance, focus;
-        private readonly int delay;
-        private bool shown, focused;
+        private readonly MotionClock focus;
+        private bool focused;
+        private double fromFocus;
         private (Rectangle Bounds, int Radius)? comboClip;
 
-        internal FieldFrame(Control editor, int delay)
+        internal FieldFrame(Control editor)
         {
             this.editor = editor;
-            this.delay = delay;
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            entrance = new MotionClock(Invalidate);
-            focus = new MotionClock(Invalidate);
+            focus = new MotionClock(Invalidate, animateTabs: true, owner: this);
             if (DesktopTheme.CustomColors)
             {
                 if (editor is TextBox box) box.BorderStyle = BorderStyle.None;
@@ -106,10 +104,13 @@ internal sealed class ReferenceField : TableLayoutPanel
 
         private void SetFocus(bool value)
         {
+            fromFocus = FocusRing;
             focused = value;
-            focus.Start(200);
+            focus.Start(MotionClock.Short);
             Invalidate();
         }
+
+        private double FocusRing => fromFocus + ((focused ? 1d : 0d) - fromFocus) * focus.At(MotionClock.Short, 0, MotionClock.Out);
 
         protected override void OnLayout(LayoutEventArgs levent)
         {
@@ -169,15 +170,6 @@ internal sealed class ReferenceField : TableLayoutPanel
         // and touched the check box (user request 2026-11-30).
         private bool Grouped => editor is Panel and not SurveyDateEditor or UserControl;
 
-        protected override void OnVisibleChanged(EventArgs e)
-        {
-            base.OnVisibleChanged(e);
-            // No entrance motion: fields appear at once when a tab opens (user report 2026-12-01: switching tabs
-            // looked delayed while the field borders faded in one after another).
-            if (!Visible || shown || FindForm()?.Visible != true) return;
-            shown = true;
-        }
-
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -187,9 +179,7 @@ internal sealed class ReferenceField : TableLayoutPanel
                 if (ContainsFocus) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -1, -1));
                 return;
             }
-            var progress = entrance.At(600, delay, MotionClock.Spring);
-            var ring = focus.At(200, 0, MotionClock.Out);
-            if (!focused) ring = 1 - ring;
+            var ring = FocusRing;
             var bounds = FrameBounds;
             if (ring > 0)
             {
@@ -197,16 +187,15 @@ internal sealed class ReferenceField : TableLayoutPanel
                 DesktopTheme.Round(e.Graphics, ClientRectangle, DesktopTheme.Px(this, DesktopTheme.Radius + 3), halo, halo);
             }
             var border = DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, ring);
-            var enterBorder = DesktopTheme.Blend(DesktopTheme.Background, border, progress);
             // A disabled field is filled grey as a whole, matching its box.
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius),
-                editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill, editor.Enabled ? enterBorder : DesktopTheme.DisabledBorder);
+                editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill, editor.Enabled ? border : DesktopTheme.DisabledBorder);
             // The unit sits in the field as muted text, without a divider line (user request 2026-11-30).
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { entrance.Dispose(); focus.Dispose(); }
+            if (disposing) focus.Dispose();
             base.Dispose(disposing);
         }
     }

@@ -3,9 +3,74 @@ namespace Khcm.Desktop;
 // Keep the current cell for keyboard navigation and calculation links.
 internal sealed class PresentationGrid : DataGridView
 {
+    private const int ChangeHighlightMilliseconds = 1500;
     private int hoveredRow = -1;
+    private string[][]? previousResult;
+    private string[]? previousColumns;
+    private readonly HashSet<(int Row, int Column)> changed = [];
+    private System.Windows.Forms.Timer? changeTimer;
+    private long changeStarted;
+    private bool fadeChanges;
     internal bool HoverOnly { get; set; } = true;
     internal bool FacilityResults { get; set; }
+
+    internal void TrackResultChanges(bool hasResult, bool hasPriorResult)
+    {
+        changed.Clear();
+        changeTimer?.Stop();
+        if (!hasResult)
+        {
+            previousResult = null;
+            previousColumns = null;
+            Invalidate();
+            return;
+        }
+
+        var rows = Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow)
+            .Select(row => row.Cells.Cast<DataGridViewCell>().Select(cell => Convert.ToString(cell.Value) ?? "").ToArray()).ToArray();
+        var columns = Columns.Cast<DataGridViewColumn>().Select(column => column.HeaderText).ToArray();
+        if (hasPriorResult && previousResult is { } previous && previousColumns!.SequenceEqual(columns))
+            for (var row = 0; row < Math.Min(rows.Length, previous.Length); row++)
+            {
+                if (rows[row].Length == 0 || rows[row][0] != previous[row][0]) continue;
+                for (var column = 1; column < rows[row].Length; column++)
+                    if (rows[row][column] != previous[row][column]) changed.Add((row, column));
+            }
+        previousResult = rows;
+        previousColumns = columns;
+        if (changed.Count > 0 && DesktopTheme.CustomColors)
+        {
+            changeStarted = Environment.TickCount64;
+            changeTimer ??= MakeChangeTimer();
+            fadeChanges = MotionClock.Allowed;
+            changeTimer.Interval = fadeChanges ? 16 : ChangeHighlightMilliseconds;
+            changeTimer.Start();
+        }
+        Invalidate();
+    }
+
+    private System.Windows.Forms.Timer MakeChangeTimer()
+    {
+        var timer = new System.Windows.Forms.Timer();
+        timer.Tick += (_, _) =>
+        {
+            var form = TopLevelControl as Form;
+            if (Environment.TickCount64 - changeStarted >= ChangeHighlightMilliseconds || !Visible ||
+                form is { WindowState: FormWindowState.Minimized } || Form.ActiveForm != form)
+            {
+                changed.Clear();
+                timer.Stop();
+            }
+            Invalidate();
+        };
+        return timer;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) changeTimer?.Dispose();
+        base.Dispose(disposing);
+    }
 
     protected override void OnCellMouseEnter(DataGridViewCellEventArgs e)
     {
@@ -40,7 +105,13 @@ internal sealed class PresentationGrid : DataGridView
                 : double.TryParse(formatted, out _) ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.MiddleLeft;
         }
         var normal = style.BackColor.IsEmpty ? DefaultCellStyle.BackColor : style.BackColor;
-        if (DesktopTheme.CustomColors && e.RowIndex == hoveredRow && normal == DesktopTheme.Surface)
+        if (DesktopTheme.CustomColors && changed.Contains((e.RowIndex, e.ColumnIndex)))
+        {
+            var elapsed = Environment.TickCount64 - changeStarted;
+            var highlight = fadeChanges ? 1d - Math.Clamp(elapsed / (double)ChangeHighlightMilliseconds, 0d, 1d) : 1d;
+            style.BackColor = DesktopTheme.Blend(normal, DesktopTheme.AccentTint, highlight);
+        }
+        else if (DesktopTheme.CustomColors && e.RowIndex == hoveredRow && normal == DesktopTheme.Surface)
             style.BackColor = DesktopTheme.Hover;
         style.SelectionBackColor = style.BackColor.IsEmpty ? normal : style.BackColor;
         style.SelectionForeColor = style.ForeColor;
