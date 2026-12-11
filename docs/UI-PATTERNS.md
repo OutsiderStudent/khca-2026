@@ -249,7 +249,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 도면 접근로 라벨 클릭 (`Tools/Roundabout/RoundaboutWindow.ResultPlan.cs`, `Shared/PresentationGrid.cs`) | 해당 행으로 부드러운 스크롤 + 하이라이트 펄스 1회 | 보통 | 즉시 이동 + 하이라이트 1초 |
 | 도면 표시 항목 변경 (`Tools/Roundabout/RoundaboutPlan.cs`) | 이전 라벨과 새 라벨 크로스페이드 | 짧게 | 즉시 |
 | 도면 접기·펼치기 (`Tools/Roundabout/RoundaboutWindow.ResultPlan.cs`) | 도면 높이 아코디언 | 보통 | 즉시 |
-| 분석지 내보내기·일괄 분석 (`Shared/ToolbarActivity.cs`) | 300ms 뒤 명령 아이콘 자리에 진행 표시. 일괄 분석은 파일 순서를 상태 표시줄에 표시. 분석지 저장 완료 알림에 '열기'·'폴더 열기' 제공 | 진행 중 | 점을 고정해 표시하고 명령 이름과 상태 문구 유지 |
+| 분석지 내보내기·일괄 분석 (`Shared/ToolbarActivity.cs`) | 300ms 뒤 명령 아이콘 자리에 진행 표시, 완료 후 120ms 동안 페이드 아웃. 일괄 분석은 파일 순서를 상태 표시줄에 표시. 분석지 저장 완료 알림에 '열기'·'폴더 열기' 제공 | 진행 중 | 점을 고정해 표시하고 명령 이름과 상태 문구 유지. 완료 즉시 닫힘 |
 | 큰 파일 열기 | 300ms 뒤 상태줄에 처리한 파일 수를 진행 막대로 표시합니다. `App/WorkspaceWindow.ProjectOpen.cs` | 작업 시간 | 동일한 진행 막대 |
 | 토스트 | 오른쪽 아래에서 슬라이드 인 → 4초 후 페이드 아웃(취소 버튼이 있으면 8초). 마우스를 올리면 유지 | 보통 | 즉시 |
 

@@ -101,6 +101,41 @@ internal static partial class UiSnapshot
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                var timer = Stopwatch.StartNew();
+                using var activity = new ToolbarActivity(run);
+                if (ToolbarActivity.Snapshot(run) != default)
+                    throw new InvalidOperationException("300ms 전에 도구 모음 진행 표시가 나타났습니다.");
+                SaveFrame($"toolbar-progress-{mode}-start", timer, repaint: workspace);
+                while (ToolbarActivity.Snapshot(run).Opacity == 0 && timer.ElapsedMilliseconds < 1000)
+                    await Task.Delay(15);
+                if (ToolbarActivity.Snapshot(run) != (1d, !reduced) || timer.ElapsedMilliseconds < 300)
+                    throw new InvalidOperationException($"도구 모음 진행 표시의 지연 또는 대체 표시 오류 · {mode}");
+                SaveFrame($"toolbar-progress-{mode}-middle", timer, repaint: workspace);
+                MotionClock.ElapsedMillisecondsForCheck = 35;
+                activity.Dispose();
+                if (!reduced)
+                {
+                    var until = timer.ElapsedMilliseconds + 500;
+                    while (ToolbarActivity.Snapshot(run).Opacity == 1 && timer.ElapsedMilliseconds < until)
+                        await Task.Delay(15);
+                    if (ToolbarActivity.Snapshot(run).Opacity is <= 0 or >= 1)
+                        throw new InvalidOperationException("도구 모음 진행 표시의 닫기 중간 프레임이 없습니다.");
+                    SaveFrame("toolbar-progress-fade-default-middle", timer, repaint: workspace);
+                    MotionClock.ElapsedMillisecondsForCheck = MotionClock.Short;
+                    while (ToolbarActivity.Snapshot(run).Opacity != 0 && timer.ElapsedMilliseconds < until)
+                        await Task.Delay(15);
+                }
+                MotionClock.ElapsedMillisecondsForCheck = null;
+                if (ToolbarActivity.Snapshot(run) != default)
+                    throw new InvalidOperationException($"도구 모음 진행 표시가 작업 완료 후에도 남았습니다 · {mode}");
+                SaveFrame($"toolbar-progress-{mode}-end", timer, repaint: workspace);
+            }
+            log.AppendLine("통과 · 300ms 진행 표시, 완료 페이드와 모션 줄이기의 고정 표시");
+
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
                 await Task.Delay(MotionClock.Normal + 30);
                 var mode = reduced ? "reduced" : "default";
                 var elapsed = new Stopwatch();

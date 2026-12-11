@@ -14,13 +14,18 @@ internal sealed class ToolbarActivity : IDisposable
     private readonly System.Windows.Forms.Timer timer = new();
     private bool visible;
     private bool animated;
+    private double? completedAt;
+    private double opacity = 1;
+    private bool disposed;
 
     internal ToolbarActivity(ToolStripItem item)
     {
         this.item = item;
         window = item.Owner?.FindForm();
         while (window is { TopLevel: false, Parent: { } parent }) window = parent.FindForm();
+        if (Activities.TryGetValue(item, out var previous)) previous.Finish();
         Activities.Add(item, this);
+        item.Disposed += ItemDisposed;
         if (window is not null)
         {
             window.Activated += ActivityChanged;
@@ -33,15 +38,26 @@ internal sealed class ToolbarActivity : IDisposable
     }
 
     private void ActivityChanged(object? sender, EventArgs e) => Update();
+    private void ItemDisposed(object? sender, EventArgs e) => Finish();
+
+    private bool OwnerActive => window is { WindowState: not FormWindowState.Minimized } && Form.ActiveForm == window;
 
     private void Update()
     {
         if (item.IsDisposed)
         {
-            timer.Stop();
+            Finish();
             return;
         }
-        var active = window is { WindowState: not FormWindowState.Minimized } && Form.ActiveForm == window;
+        var active = OwnerActive;
+        if (completedAt is { } end)
+        {
+            var exitTime = MotionClock.ElapsedMillisecondsForCheck ?? (elapsed.Elapsed.TotalMilliseconds - end);
+            opacity = 1 - MotionClock.Out.At(exitTime / MotionClock.Short);
+            if (!active || !MotionClock.Allowed || opacity <= 0) Finish();
+            else item.Invalidate();
+            return;
+        }
         visible = elapsed.ElapsedMilliseconds >= Delay;
         animated = visible && active && MotionClock.Allowed;
         if (active && (!visible || animated))
@@ -63,10 +79,12 @@ internal sealed class ToolbarActivity : IDisposable
             bounds.Y + (bounds.Height - diameter) / 2f, diameter, diameter);
         var previous = graphics.SmoothingMode;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        ink = Color.FromArgb((int)Math.Round(ink.A * activity.opacity), ink);
         if (activity.animated)
         {
             using var pen = new Pen(ink, Math.Max(1, diameter / 6f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            graphics.DrawArc(pen, ring, (float)(activity.elapsed.ElapsedMilliseconds % 900 * 360d / 900), 235);
+            var clock = activity.completedAt ?? activity.elapsed.Elapsed.TotalMilliseconds;
+            graphics.DrawArc(pen, ring, (float)(clock % 900 * 360d / 900), 235);
         }
         else
         {
@@ -79,7 +97,25 @@ internal sealed class ToolbarActivity : IDisposable
 
     public void Dispose()
     {
+        if (disposed || completedAt is not null) return;
+        if (visible && OwnerActive && MotionClock.Allowed)
+        {
+            completedAt = elapsed.Elapsed.TotalMilliseconds;
+            timer.Interval = 16;
+            timer.Start();
+        }
+        else Finish();
+    }
+
+    internal static (double Opacity, bool Animated) Snapshot(ToolStripItem item) =>
+        Activities.TryGetValue(item, out var activity) && activity.visible ? (activity.opacity, activity.animated) : default;
+
+    private void Finish()
+    {
+        if (disposed) return;
+        disposed = true;
         timer.Dispose();
+        item.Disposed -= ItemDisposed;
         AppSettings.MotionPreferenceChanged -= Update;
         if (window is not null)
         {
