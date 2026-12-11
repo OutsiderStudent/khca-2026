@@ -232,7 +232,7 @@ internal static partial class UiSnapshot
             Save(workspace, folder, $"{index++:00}-start-{size.Width}", log);
             if (fullReview && workspace.MainMenuStrip is { } rootMenu)
             {
-                foreach (var (text, key) in new[] { ("파일", "file"), ("도움말", "help") })
+                foreach (var (text, key) in new[] { ("파일", "file"), ("보기", "view"), ("도움말", "help") })
                 {
                     var command = rootMenu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == text);
                     command.ShowDropDown();
@@ -240,6 +240,7 @@ internal static partial class UiSnapshot
                     Save(workspace, folder, $"workspace-{key}-menu-{size.Width}x{size.Height}", log, includePopups: true);
                     command.HideDropDown();
                 }
+                CaptureHelpDialogs(rootMenu, folder, log, size);
             }
             foreach (var (title, name, open) in targets)
             {
@@ -311,6 +312,8 @@ internal static partial class UiSnapshot
                     else log.AppendLine($"{title}: 오른쪽 결과 없음");
                 }
                 else log.AppendLine($"{title}: 분석 실행 버튼 없음 또는 비활성");
+                if (fullReview && workspace.ActiveAnalysis is SignalWindow)
+                    CaptureNativeFileDialogs(workspace, folder, log, size);
                 if (workspace.ActiveAnalysis is UnsignalizedWindow unsignalized &&
                     workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 1 } examples)
                 {

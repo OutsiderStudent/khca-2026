@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static class ScreenCaptureGuard
 {
-    internal static void RequireNoUnexpectedDialog(Rectangle bounds, Form? expected = null)
+    internal static void RequireNoUnexpectedDialog(Rectangle bounds, Form? expected = null, IntPtr expectedNative = default)
     {
         string? dialog = null;
         EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
@@ -17,7 +17,7 @@ internal static class ScreenCaptureGuard
             var type = new StringBuilder(128);
             GetClassName(window, type, type.Capacity);
             var form = Control.FromHandle(window) as Form;
-            if (form is ThreadExceptionDialog || type.ToString() == "#32770" ||
+            if (form is ThreadExceptionDialog || type.ToString() == "#32770" && window != expectedNative ||
                 form is AppMessage.MessageDialog && !ReferenceEquals(form, expected))
             {
                 var title = new StringBuilder(256);
