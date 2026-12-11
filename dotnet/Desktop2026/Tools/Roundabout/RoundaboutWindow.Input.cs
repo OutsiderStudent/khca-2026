@@ -120,6 +120,7 @@ internal sealed partial class RoundaboutWindow
             options.SelectedIndexChanged += (_, _) => { if (options.SelectedIndex == index) card.Checked = true; };
             card.Checked = options.SelectedIndex == index;
         }
+        JunctionInputLayout.AnimateChoices(cards);
         cards.Disposed += (_, _) => options.Dispose();
         return cards;
     }

@@ -7,10 +7,10 @@ internal sealed class SlidingTabPill
     private readonly MotionClock clock;
     private Rectangle from, to;
 
-    internal SlidingTabPill(Control owner, int duration = MotionClock.Short)
+    internal SlidingTabPill(Control owner, int duration = MotionClock.Short, Action? redraw = null)
     {
         this.duration = duration;
-        clock = new MotionClock(owner.Invalidate, animateTabs: true, owner: owner);
+        clock = new MotionClock(redraw ?? owner.Invalidate, animateTabs: true, owner: owner);
         owner.Disposed += (_, _) => clock.Dispose();
     }
 
