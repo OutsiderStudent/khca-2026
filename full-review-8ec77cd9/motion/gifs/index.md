@@ -1,6 +1,6 @@
 # 모션 전후 확인
 
-Windows CI의 1280×800 합성 분석 화면입니다. 통합 후보 `8ec77cd9`에서 찍은 서로 다른 세 프레임을 순서대로 연결했습니다. GIF 재생 간격은 비교용이며 앱에서 효과가 걸린 시간을 재현하지 않습니다. [Windows 캡처 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48744091971)
+Windows CI의 1280×800 합성 분석 화면입니다. 통합 후보 `8ec77cd9`에서 찍은 서로 다른 세 프레임을 순서대로 연결했습니다. GIF 재생 간격은 비교용이며 앱에서 효과가 걸린 시간을 재현하지 않습니다. [Windows 캡처 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48744091970)
 
 | 화면 | 조작과 볼 곳 |
 | --- | --- |
