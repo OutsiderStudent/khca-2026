@@ -24,7 +24,7 @@ internal sealed class AnalysisToast : Panel
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            BackColor = Color.Transparent,
+            BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window,
             Padding = new Padding(12, 8, 8, 8),
             WrapContents = false,
         };

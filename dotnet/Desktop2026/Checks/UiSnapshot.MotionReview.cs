@@ -207,6 +207,13 @@ internal static partial class UiSnapshot
                 SaveFrame($"phf-apply-{mode}-end", timer);
                 var toast = signal.Controls.OfType<AnalysisToast>().Single();
                 var undo = DesktopTheme.Descendants(toast).OfType<Button>().Single(button => button.Text == "취소");
+                using (var image = new Bitmap(Path.Combine(folder, $"phf-apply-{mode}-end.png")))
+                {
+                    var corner = undo.PointToScreen(new Point(1, 1));
+                    var pixel = image.GetPixel(corner.X - workspace.Left, corner.Y - workspace.Top);
+                    if (pixel.R < 30 && pixel.G < 30 && pixel.B < 30)
+                        throw new InvalidOperationException("PHF 알림의 취소 버튼 모서리에 검은 바탕이 그려졌습니다.");
+                }
                 undo.PerformClick();
                 if (approachPhf.Text != startValue || !toast.IsDisposed)
                     throw new InvalidOperationException("PHF 변경값을 알림에서 한 번에 되돌리지 못했습니다.");
