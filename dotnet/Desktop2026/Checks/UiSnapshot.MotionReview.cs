@@ -246,14 +246,14 @@ internal static partial class UiSnapshot
                 AppSettings.ReduceMotion = reduced;
                 workspace.Activate();
                 var mode = reduced ? "reduced" : "default";
-                foreach (var (action, caption, count) in new[]
+                foreach (var (action, approachCommandText, count) in new[]
                 {
                     ("remove", "WB 접근로 삭제", 3), ("restore", "WB 접근로 복원 (4지)", 4),
                 })
                 {
                     using var menu = new ContextMenuStrip();
                     junctionSketch.EditApproachMenu?.Invoke(menu, SignalDirection.Westbound);
-                    var command = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == caption);
+                    var command = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == approachCommandText);
                     MotionClock.ElapsedMillisecondsForCheck = 8;
                     var timer = Stopwatch.StartNew();
                     command.PerformClick();
