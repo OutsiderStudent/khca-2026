@@ -304,9 +304,11 @@ internal static class SheetPages
                     break;
                 case SheetNote note:
                     if (note.StartsPdfPage && y > top) NewPage();
-                    var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)width).Height + fonts.NotePadding;
+                    var noteIndent = NoteIndent(note, fonts);
+                    var noteWidth = width - noteIndent;
+                    var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)noteWidth).Height + fonts.NotePadding;
                     if (!Fits(noteHeight)) NewPage();
-                    Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin, width) { FieldStyle = note.FieldStyle });
+                    Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin + noteIndent, noteWidth) { FieldStyle = note.FieldStyle });
                     break;
                 case SheetResult result:
                     if (!Fits(fonts.ResultHeight + fonts.ResultSpacing)) NewPage();
@@ -367,10 +369,15 @@ internal static class SheetPages
         SheetTable table => RowHeights(table, g, fonts, columnX).Take(Enumerable.Range(table.HeaderRows + 1,
             table.RowCount - table.HeaderRows).FirstOrDefault(table.CanBreakBefore, table.RowCount)).Sum(),
         SheetFields fields => fonts.FieldRowHeight * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2) + fonts.FieldBlockSpacing,
-        SheetNote note => g.MeasureString(note.Text, fonts.Small, (int)(fonts.PageWidth - 2 * fonts.SideMargin)).Height + fonts.NotePadding,
+        SheetNote note => g.MeasureString(note.Text, fonts.Small, (int)(fonts.PageWidth - 2 * fonts.SideMargin - NoteIndent(note, fonts))).Height
+            + fonts.NotePadding,
         SheetResult => fonts.ResultHeight + fonts.ResultSpacing,
         _ => 20,
     };
+
+    // A worksheet indentation level reserves three spaces, using roughly one quarter em each.
+    private static float NoteIndent(SheetNote note, SheetFonts fonts) => fonts.FieldWorksheet && note.FieldStyle is { } style
+        ? FacilityFieldPdfStyle.For(style).Indent * fonts.Small.SizeInPoints * .75f : 0;
 
     // Rows before which a page may break: no merged cell runs across the boundary.
     private static HashSet<int> BreakRows(SheetTable table)
