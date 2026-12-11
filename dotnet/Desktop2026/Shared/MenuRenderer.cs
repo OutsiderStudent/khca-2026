@@ -13,6 +13,65 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
     internal static int OverflowItemWidth(ToolStrip strip, ToolStripItem item) =>
         OverflowTextInset(strip) + TextRenderer.MeasureText(item.Text, item.Font).Width + OverflowRightInset(strip, item);
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ToolStripDropDown, PopupAppearance> Popups = new();
+
+    protected override void Initialize(ToolStrip toolStrip)
+    {
+        base.Initialize(toolStrip);
+        if (toolStrip is ToolStripDropDown popup)
+            Popups.GetValue(popup, dropdown => new PopupAppearance(dropdown));
+    }
+
+    protected override void InitializeItem(ToolStripItem item)
+    {
+        base.InitializeItem(item);
+        if (item is not ToolStripDropDownItem dropdown) return;
+        dropdown.DropDownOpening -= AttachPopup;
+        dropdown.DropDownOpening += AttachPopup;
+    }
+
+    private static void AttachPopup(object? sender, EventArgs e)
+    {
+        if (sender is ToolStripDropDownItem dropdown)
+            Popups.GetValue(dropdown.DropDown, popup => new PopupAppearance(popup));
+    }
+
+    private sealed class PopupAppearance
+    {
+        private readonly ToolStripDropDown popup;
+        private readonly MotionClock motion;
+        private Point target;
+        private int slide;
+
+        internal PopupAppearance(ToolStripDropDown popup)
+        {
+            this.popup = popup;
+            motion = new MotionClock(DrawFrame, animateTabs: true, owner: popup);
+            popup.Opened += Open;
+            popup.Closed += (_, _) => popup.Opacity = 1;
+            popup.Disposed += (_, _) => motion.Dispose();
+        }
+
+        private void Open(object? sender, EventArgs e)
+        {
+            if (!MotionClock.Allowed) return;
+            target = popup.Location;
+            var work = Screen.FromControl(popup).WorkingArea;
+            slide = Math.Min(DesktopTheme.Px(popup, 4), Math.Max(0, target.Y - work.Top));
+            motion.Start(MotionClock.Short);
+            DrawFrame();
+        }
+
+        private void DrawFrame()
+        {
+            if (!popup.Visible || popup.IsDisposed) return;
+            var progress = motion.At(MotionClock.Short, 0, MotionClock.Out);
+            popup.Opacity = .60 + .40 * progress;
+            var position = new Point(target.X, target.Y - (int)Math.Round(slide * (1 - progress)));
+            if (popup.Location != position) popup.Location = position;
+        }
+    }
+
     protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
     {
         if (!overflow) { base.OnRenderItemImage(e); return; }
