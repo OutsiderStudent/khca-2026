@@ -217,23 +217,30 @@ internal static partial class UiSnapshot
                 throw new InvalidOperationException("비신호교차로 분석 명령이 없습니다.");
             var unsignalizedResults = Member<TableLayoutPanel>(unsignalized, "resultOverview");
             var unsignalizedTabs = Member<TabControl>(unsignalized, "tabs");
-            var unsignalizedTraffic = Member<DataGridView>(unsignalized, "traffic");
+            var unsignalizedTraffic = Member<DataGridView>(unsignalized, "approachVolumes");
+            var unsignalizedInput = unsignalizedTabs.TabPages[0];
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
                 loadUnsignalized.Invoke(unsignalized, [UnsignalizedExamples.Load(2), null, false]);
                 unsignalizedRun.PerformClick();
-                string? previousVolume = UnsignalizedSummary()[0, 0].Value?.ToString();
-                unsignalizedTabs.SelectedIndex = 1;
-                var turningVolume = unsignalizedTraffic[4, (int)Approach.South];
+                var previousVolume = UnsignalizedSummary()[0, 0].Value?.ToString();
+                var previousObserved = Member<UnsignalizedResult>(unsignalized, "result").Observed;
+                unsignalizedTabs.SelectedTab = unsignalizedInput;
+                directions.SelectedTab = directions.TabPages.Cast<TabPage>().Single(page => Equals(page.Tag, Approach.South));
+                var turningVolume = unsignalizedTraffic[(int)Turn.Through, 0];
+                if (!unsignalizedTraffic.Visible || turningVolume.ReadOnly)
+                    throw new InvalidOperationException("남향 직진 교통량 편집 칸이 보이고 활성화되어야 합니다.");
                 turningVolume.Value = Convert.ToInt32(turningVolume.Value, CultureInfo.CurrentCulture) + 15;
                 var timer = Stopwatch.StartNew();
                 unsignalizedRun.PerformClick();
                 var summary = UnsignalizedSummary();
                 var changed = Member<Dictionary<(int Row, int Column), string>>(summary, "changed");
-                if (summary[0, 0].Value?.ToString() == previousVolume ||
-                    !changed.TryGetValue((0, 0), out var previousDisplay) || previousDisplay != previousVolume)
-                    throw new InvalidOperationException("비신호교차로 요약의 변경 교통량이 강조되지 않았습니다.");
+                var currentObserved = Member<UnsignalizedResult>(unsignalized, "result").Observed;
+                if (currentObserved != previousObserved + 15)
+                    throw new InvalidOperationException($"남향 직진 15대/시를 추가한 분석 교통량이 다릅니다. {previousObserved} → {currentObserved}");
+                if (!changed.TryGetValue((0, 0), out var previousDisplay) || previousDisplay != previousVolume)
+                    throw new InvalidOperationException($"비신호교차로 요약의 변경 교통량 강조가 다릅니다. 모션 줄이기 {reduced}, 표시된 칸 {changed.Count}개");
                 var mode = reduced ? "reduced" : "default";
                 SaveFrame($"unsignalized-result-changes-{mode}-start", timer, repaint: unsignalizedTabs);
                 await Task.Delay(450);

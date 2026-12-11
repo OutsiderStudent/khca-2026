@@ -16,7 +16,19 @@ internal sealed partial class UnsignalizedWindow
         CalculationDialog.Bind(grid, (row, column) => CalculationDialog.Show(this, explain(row, column)));
         resultOverview.Controls.Add(card);
         if (resultTableValues.TryGetValue(title, out var previous))
-            grid.TrackRebuiltRows(previous.Headers, previous.Rows, keyColumns: title == "교차로 요약" ? 0 : 2);
+        {
+            // The result page stays hidden while the other tables are being populated.
+            // Start the highlight when the user can see the new rows.
+            grid.VisibleChanged += HighlightWhenVisible;
+            HighlightWhenVisible(grid, EventArgs.Empty);
+
+            void HighlightWhenVisible(object? sender, EventArgs args)
+            {
+                if (!grid.Visible) return;
+                grid.VisibleChanged -= HighlightWhenVisible;
+                grid.TrackRebuiltRows(previous.Headers, previous.Rows, keyColumns: title == "교차로 요약" ? 0 : 2);
+            }
+        }
         resultTableValues[title] = (headers, rows);
     }
 
