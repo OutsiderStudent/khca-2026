@@ -446,7 +446,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             var stamp = ModifiedLabel(file);
             var caption = string.Join(" · ", new[] { Path.GetFileName(file), folder, stamp }
                 .Where(value => !string.IsNullOrEmpty(value)));
-            var button = new Button
+            var button = new RecentFileButton
             {
                 Text = caption,
                 AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
@@ -458,7 +458,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             {
                 button.FlatStyle = FlatStyle.Flat;
                 button.FlatAppearance.BorderSize = 0;
-                button.FlatAppearance.MouseOverBackColor = DesktopTheme.Hover;
+                button.FlatAppearance.MouseOverBackColor = DesktopTheme.Surface;
                 button.FlatAppearance.MouseDownBackColor = DesktopTheme.AccentTint;
                 button.BackColor = DesktopTheme.Surface;
                 button.ForeColor = DesktopTheme.Text;

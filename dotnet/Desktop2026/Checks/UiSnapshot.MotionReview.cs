@@ -42,6 +42,21 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("비교할 보행자시설 결과를 만들지 못했습니다.");
                 tabs.SelectedIndex = 0;
                 var elapsed = Stopwatch.StartNew();
+                var status = DesktopTheme.Descendants(workspace).OfType<StatusStrip>()
+                    .Where(strip => strip.Visible).SelectMany(strip => strip.Items.OfType<ToolStripStatusLabel>())
+                    .First(item => item.Available && !item.IsLink);
+                var originalMessage = status.Text;
+                status.Text = "보행자시설 · 입력 확인";
+                await Task.Delay(160);
+                status.Text = "보행자시설 · 입력 확인 완료";
+                elapsed.Restart();
+                SaveFrame($"status-{mode}-start", elapsed);
+                await Task.Delay(45);
+                SaveFrame($"status-{mode}-middle", elapsed);
+                await Task.Delay(125);
+                SaveFrame($"status-{mode}-end", elapsed);
+                status.Text = originalMessage;
+
                 if (!people.Visible) throw new InvalidOperationException("보행량 입력칸이 보이지 않습니다.");
                 foreach (var frame in new[] { ("start", 0), ("middle", 48), ("end", 160) })
                 {

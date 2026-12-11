@@ -258,6 +258,7 @@ internal static class DesktopTheme
             case StatusStrip status:
                 status.BackColor = Surface;
                 status.ForeColor = Muted;
+                if (status.Renderer is not StatusMotionRenderer) status.Renderer = new StatusMotionRenderer(status);
                 break;
             case Form form:
                 form.BackColor = Background;
