@@ -326,6 +326,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         Shown += (_, _) =>
         {
             navigationMotion.Start(500);
+            BeginInvoke(() => ContentAppearance.FadeText(startLayout));
             UpdateFlow.CheckOnStartup(this);
         };
         UpdateSidebar();
