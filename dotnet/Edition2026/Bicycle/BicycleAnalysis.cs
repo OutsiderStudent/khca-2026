@@ -39,10 +39,13 @@ public sealed record BicyclePassing(int Direction, int Mode, double Demand, doub
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<BicyclePassingInteraction> Interactions { get; init; } = [];
 }
+public sealed record BicycleCrossingTiming(double WeightedSpeed, double StartupLoss, double CrossingTime);
+
 public sealed record BicycleSignalResult(double EffectiveGreen, double Demand, double Capacity, double Delay, string Los)
 {
     public BicycleSignal? AdjustedInput { get; init; }
     public double SaturationFactor { get; init; }
+    public BicycleCrossingTiming? CrossingTiming { get; init; }
 }
 public sealed record BicycleResult(string Los, double? Speed = null, double? Ratio = null, double? Width = null,
     double? TravelTime = null, IReadOnlyList<BicyclePassing>? Passing = null, IReadOnlyList<BicycleSignalResult>? Signals = null)
@@ -346,16 +349,19 @@ public static class BicycleAnalysis
             throw new InvalidDataException("자전거도로의 교차로 폭, 교통량과 신호시간을 확인하세요.");
         var demand = bikes + pmd;
         var speed = demand > 0 ? (bikes * FreeSpeeds[0] + pmd * FreeSpeeds[1]) / demand / 3.6 : FreeSpeeds[0] / 3.6;
+        BicycleCrossingTiming? crossingTiming = null;
         if (signal.Pedestrian)
         {
+            const double startupLoss = 2.3;
             if (betaComparison)
             {
                 // KHCS stores the mode-specific free speeds in m/s before weighting them.
                 const double bicycleSpeed = 5.138888888888888, pmdSpeed = 6.111111111111111;
                 speed = demand > 0 ? (bikes * bicycleSpeed + pmd * pmdSpeed) / demand : bicycleSpeed;
-                green = Math.Max(0, green - 2.3 - crossing / speed);
             }
-            else green = Math.Max(0, green - (2.3 + crossing / speed));
+            var crossingTime = crossing / speed;
+            crossingTiming = new(speed, startupLoss, crossingTime);
+            green = betaComparison ? Math.Max(0, green - startupLoss - crossingTime) : Math.Max(0, green - (startupLoss + crossingTime));
         }
         else if (urbanBeta) green = Math.Max(0, green);
         var factor = width switch
@@ -379,7 +385,7 @@ public static class BicycleAnalysis
                 delay = saturation == 1 ? .5 * (cycle - green) : .5 * cycle * redRatio * redRatio / denominator;
         }
         return new(green, demand, capacity, delay, Grade(delay, SignalLevels, true, betaComparison))
-            { AdjustedInput = signal == original ? null : signal, SaturationFactor = factor };
+            { AdjustedInput = signal == original ? null : signal, SaturationFactor = factor, CrossingTiming = crossingTiming };
     }
 
     private static string Grade(double value, double[] levels, bool lowerIsBetter = false, bool betaComparison = false)

@@ -159,11 +159,11 @@ internal static class OtherFacilityReports
                 var signal = result.AdjustedInput ?? input.Signals[i];
                 rows.Add([$"{i + 1}", new(signal.Cycle), new(result.EffectiveGreen), new(result.Demand, Format: "0"),
                     new(result.SaturationFactor, Format: "0.00"), new SheetCell(result.Capacity, Format: "0").AsResult(ResultMeasure.Supply), new SheetCell(result.Delay).AsResult(ResultMeasure.LowerExclusive)]);
-                if (signal.Pedestrian)
+                if (result.CrossingTiming is { } crossingTiming)
                     report.Step($"교차로 {i + 1} 유효녹색", "식 14-24",
-                        $"{Value(signal.Green)} − 출발손실 − 횡단시간({Value(signal.Crossing)}m)", $"{Value(result.EffectiveGreen)} 초");
+                        $"횡단속도 {Value(crossingTiming.WeightedSpeed)} m/s · {BicycleSignalSheet.GreenSubstitution(signal, crossingTiming)}", $"{Value(result.EffectiveGreen, "0.0")} 초");
                 report.Step($"교차로 {i + 1} 용량", "식 14-25 · 표 14-21",
-                    $"3000 × {Value(result.SaturationFactor)} × {Value(result.EffectiveGreen)} ÷ {Value(signal.Cycle)}", $"{Measure(result.Capacity, 0, ResultMeasure.Supply)} 대/시");
+                    $"3,000 × {Value(result.SaturationFactor)} × {Value(result.EffectiveGreen)} ÷ {Value(signal.Cycle)}", $"{Measure(result.Capacity, 0, ResultMeasure.Supply)} 대/시");
                 report.Step($"교차로 {i + 1} 제어지체", "식 14-26",
                     $"주기 {Value(signal.Cycle)} 초 · 유효녹색 {Value(result.EffectiveGreen)} 초 · 수요 {Value(result.Demand)} 대/시", $"{Measure(result.Delay, 1, ResultMeasure.LowerExclusive)} 초/대");
             }
