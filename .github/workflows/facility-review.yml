@@ -30,6 +30,10 @@ on:
         type: choice
         options: [전체, highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
         default: 전체
+      font_probe:
+        description: 고속도로 분석지 두 글꼴의 Windows 미리보기 비교
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,7 +51,7 @@ jobs:
       fail-fast: false
       max-parallel: 11
       matrix:
-        tool: ${{ fromJSON(inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
+        tool: ${{ fromJSON(inputs.font_probe && '["highway"]' || inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
           inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
           '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
     steps:
@@ -84,6 +88,7 @@ jobs:
         shell: pwsh
         env:
           REVIEW_TOOL: ${{ matrix.tool }}
+          KHCA_REPORT_FONT_PROBE: ${{ inputs.font_probe && '1' || '0' }}
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1600 -MinHeight 950
           $output = Join-Path $PWD 'artifacts/review'
@@ -115,6 +120,11 @@ jobs:
         with:
           name: review-log-${{ matrix.tool }}
           path: artifacts/review/*.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.font_probe && matrix.tool == 'highway'
+        with:
+          name: review-report-font-preview
+          path: artifacts/review/font-probe
 
   render:
     needs: capture
@@ -124,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: ${{ fromJSON(inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
+        tool: ${{ fromJSON(inputs.font_probe && '["highway"]' || inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
           inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
           '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
     steps:

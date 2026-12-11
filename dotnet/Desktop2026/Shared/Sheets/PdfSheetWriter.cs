@@ -24,18 +24,18 @@ internal static class PdfSheetWriter
     }
 
     // One page as an image (also used by the UI check to capture the PDF).
-    internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110)
+    internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110, FontFamily? family = null)
     {
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
-        using var fonts = new SheetFonts(sheet);
+        using var fonts = new SheetFonts(sheet, family);
         var pages = SheetPages.Layout(sheet, fonts);
         return Draw(sheet, pages[Math.Clamp(page, 0, pages.Count - 1)], page + 1, pages.Count, fonts, dpi);
     }
 
-    internal static int PageCount(AnalysisSheet sheet)
+    internal static int PageCount(AnalysisSheet sheet, FontFamily? family = null)
     {
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
-        using var fonts = new SheetFonts(sheet);
+        using var fonts = new SheetFonts(sheet, family);
         return SheetPages.Layout(sheet, fonts).Count;
     }
 
@@ -124,7 +124,7 @@ internal sealed class GraphicsSheetCanvas(Graphics graphics, float minimumSize) 
 
 internal sealed class SheetFonts : IDisposable
 {
-    internal SheetFonts(AnalysisSheet sheet)
+    internal SheetFonts(AnalysisSheet sheet, FontFamily? familyOverride = null)
     {
         SignalReport = sheet.SignalReport;
         FieldWorksheet = sheet.FieldWorksheet;
@@ -135,7 +135,7 @@ internal sealed class SheetFonts : IDisposable
         PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
         CompactTables = sheet.CompactPdfTables;
         CompactSections = sheet.CompactPdfSections;
-        var family = Program.UiFontFamily ?? FontFamily.GenericSansSerif;
+        var family = familyOverride ?? Program.UiFontFamily ?? FontFamily.GenericSansSerif;
         Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
         if (sheet.SignalPrintLayout) Scale = 1;
