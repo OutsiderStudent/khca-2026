@@ -90,6 +90,16 @@ internal static partial class UiSnapshot
             target.Open();
             var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
             await Task.Delay(540);
+            string[] detailsTitles = key switch
+            {
+                "multilane" => ["세부 조건 · 차로폭·측방", "세부 조건 · 포화교통류율"],
+                "transit" => ["세부 조건 · 개폐시간", "세부 조건 · 대기 비율"],
+                _ => [],
+            };
+            var sections = DesktopTheme.Descendants(active).OfType<FacilityDetails>().ToArray();
+            foreach (var title in detailsTitles)
+                if (sections.Count(section => section.SectionName == title) != 1)
+                    throw new FacilityReviewFailure($"{title}이 분석 입력에 한 번 표시되어야 합니다.");
             await VisitTabs(active, "blank", "새 분석 · 모드 공통", Photo, Note, includeResults: false);
 
             foreach (var (mode, exampleIndex) in cases)

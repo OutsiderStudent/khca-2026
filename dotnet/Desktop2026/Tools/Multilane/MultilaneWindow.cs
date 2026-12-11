@@ -116,8 +116,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         name.TextChanged += (_, _) => Changed();
         separated.CheckedChanged += (_, _) => Changed();
         khcsUseDensity.CheckedChanged += (_, _) => Changed();
-        FacilityDetails.InCard("multilane", "geometry", width, shoulder);
-        FacilityDetails.InCard("multilane", "signal", saturation);
+        FacilityDetails.InCard("multilane", "geometry", width, shoulder).SetTitle("세부 조건 · 차로폭·측방");
+        FacilityDetails.InCard("multilane", "signal", saturation).SetTitle("세부 조건 · 포화교통류율");
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
