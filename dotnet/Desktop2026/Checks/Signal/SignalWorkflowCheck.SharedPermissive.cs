@@ -40,6 +40,14 @@ internal static partial class SignalWorkflowCheck
             require(rows.Single(row => row[0].Text == label).Skip(1).Any(cell => cell.IsNumber && !cell.BlankInExcel),
                 $"좌·직 비보호 합성 분석지 · {label} 차로별 배분 표시");
 
+        var formatted = FacilityPrintNumbers.Format(report);
+        var printFields = formatted.ForPrint().Blocks.OfType<SheetTable>().SelectMany(table => table.Rows);
+        require(rows.Concat(printFields).Where(row => row.Count > 0 && row[0].Text.StartsWith("첨두시간계수", StringComparison.Ordinal))
+            .SelectMany(row => row.Skip(1)).Count(cell => cell.Format == "0.00" && cell.DisplayText(grouped: true) == "0.87") >= 8,
+            "PHF 0.87의 Excel·PDF 공용 표시 정밀도");
+        AnalysisSheetExport.Write(report, Path.Combine(output, "phf-087.xlsx"));
+        AnalysisSheetExport.Write(report, Path.Combine(output, "phf-087.pdf"));
+
         var originalBounds = workspace.Bounds;
         var scratch = Directory.CreateTempSubdirectory("khca-phf-window-");
         try
