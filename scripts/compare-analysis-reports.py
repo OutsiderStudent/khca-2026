@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter, defaultdict
 import csv
+from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 import json
 from itertools import zip_longest
@@ -87,7 +88,10 @@ def xlsx_differences(reference, candidate, include_values=False):
             for row in range(1, max(before.max_row, after.max_row) + 1):
                 for column in range(1, max(before.max_column, after.max_column) + 1):
                     a, b = before.cell(row, column), after.cell(row, column)
-                    yield from different(index, a.coordinate, cell_settings(a), cell_settings(b), include_values)
+                    for item in different(index, a.coordinate, cell_settings(a), cell_settings(b), include_values):
+                        if item["property"] == "value" and generated_timestamp(before, a) and generated_timestamp(after, b):
+                            item["generated_timestamp"] = True
+                        yield item
     finally:
         left.close()
         right.close()
@@ -96,6 +100,24 @@ def xlsx_differences(reference, candidate, include_values=False):
 _SMALL_CELL_DELTA = Decimal(".001")
 _TENTH_CELL_DELTA = Decimal(".1")
 _RULE_CELL_KEYS = ("sheet", "page", "at", "property")
+
+
+def generated_timestamp(sheet, cell):
+    if not isinstance(cell.value, str):
+        return False
+    # A survey date or time belongs to the input. Only recognize time stamps
+    # from an explicitly labeled analysis field on the same row.
+    neighbors = (sheet.cell(cell.row, column).value
+                 for column in range(cell.column - 1, max(0, cell.column - 3), -1))
+    label = next((value for value in neighbors if value not in (None, "")), None)
+    masks = {"분석일시": "%Y-%m-%d %H:%M", "분석일자": "%Y-%m-%d"}
+    if not isinstance(label, str) or (mask := masks.get("".join(label.split()))) is None:
+        return False
+    try:
+        stamp = datetime.strptime(cell.value, mask)
+    except ValueError:
+        return False
+    return stamp.strftime(mask) == cell.value
 
 
 def different(sheet, at, reference, candidate, include_values):
@@ -184,6 +206,8 @@ def classify(row, rules, case=None):
         return "equivalent", "An empty string and a missing value display the same blank cell."
     if row.get("same_display"):
         return "equivalent", "Both numeric cells display the same text with their number formats."
+    if row.get("generated_timestamp"):
+        return "intentional", "The reports were generated at different times."
     return ("intentional", reason) if reason else ("review", None)
 
 
