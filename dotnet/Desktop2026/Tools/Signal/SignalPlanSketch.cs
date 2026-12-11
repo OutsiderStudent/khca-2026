@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 // Directions and markings are mapped explicitly in SignalDrawingMap. Clicking a lane selects that lane;
 // clicking a leg name or an empty part of a leg selects the approach. With a preview function it shows
 // the selected phase: green lanes may move, orange is a permissive left turn.
-internal sealed class SignalPlanSketch : Control
+internal sealed partial class SignalPlanSketch : Control
 {
     private static readonly Color Asphalt = Color.FromArgb(52, 63, 72);
     private static readonly Color SelectedRoad = Color.FromArgb(65, 82, 94);
@@ -231,7 +231,12 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        var graphics = e.Graphics;
+        PaintPlan(e.Graphics);
+        PaintApproachTransition(e.Graphics);
+    }
+
+    private void PaintPlan(Graphics graphics)
+    {
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         markingHints.Clear();
@@ -1224,6 +1229,8 @@ internal sealed class SignalPlanSketch : Control
     {
         if (disposing)
         {
+            approachMotion?.Dispose();
+            ClearApproachFrame();
             markingHints.Dispose();
             phaseTransition?.Dispose();
             trafficTransition?.Dispose();

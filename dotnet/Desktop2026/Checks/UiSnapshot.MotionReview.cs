@@ -216,6 +216,48 @@ internal static partial class UiSnapshot
                 SaveFrame($"signal-timing-applied-{mode}-end", clock);
             }
             log.AppendLine("통과 · 최적화 적용 뒤 결과 탭을 유지하고 바뀐 녹색과 주기만 현시 탭에서 강조");
+            var topologyInput = SignalExamples.FourLegBlank() with { Name = "신호 접근로 전환 · 합성" };
+            var lanePage = Member<TabPage>(optimizedSignal, "lanePage");
+            var cardinalPlan = Member<SignalPlanSketch>(optimizedSignal, "sketch");
+            var addDiagonal = typeof(SignalWindow).GetMethod("AddDiagonalLeg", planFlags)!;
+            var addSixth = typeof(SignalWindow).GetMethod("AddFiveLegDiagonal", planFlags)!;
+            var removeDiagonal = typeof(SignalWindow).GetMethod("RemoveFiveLegApproach", planFlags)!;
+            var pendingArrival = typeof(SignalPlanSketch).GetField("arrivingClock", planFlags)!;
+            var movingApproach = typeof(SignalPlanSketch).GetField("approachFrame", planFlags)!;
+            var topology = typeof(SignalWindow).GetField("fiveLegTemplate", planFlags)!;
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                loadSignal.Invoke(optimizedSignal, [topologyInput, null]);
+                optimizedTabs.SelectedTab = lanePage;
+                workspace.Activate();
+                cardinalPlan.Refresh();
+                var mode = reduced ? "reduced" : "default";
+                foreach (var (action, input, expected, name) in new[]
+                {
+                    (addDiagonal, (object)2, 5, "add-5"),
+                    (addSixth, (object)4, 6, "add-6"),
+                    (removeDiagonal, (object)SignalFiveLegGeometry.DirectionAt(4), 5, "remove-6"),
+                    (removeDiagonal, (object)SignalFiveLegGeometry.DirectionAt(2), 4, "remove-5"),
+                })
+                {
+                    var timer = Stopwatch.StartNew();
+                    action.Invoke(optimizedSignal, [input]);
+                    var count = (topology.GetValue(optimizedSignal) as SignalInput)?.FiveLegGeometry?.Legs.Count ?? 4;
+                    if (count != expected) throw new InvalidOperationException("도면 전환과 접근로 수가 일치하지 않습니다.");
+                    var plan = count == 4 ? cardinalPlan : Member<SignalPlanSketch>(optimizedSignal, "fiveSketch");
+                    bool Moving() => pendingArrival.GetValue(plan) is not null || movingApproach.GetValue(plan) is not null;
+                    if (Moving() == reduced) throw new InvalidOperationException("접근로 모션 줄이기 대체 표시가 올바르지 않습니다.");
+                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 240) })
+                    {
+                        if (delay > 0) await Task.Delay(delay);
+                        plan.Refresh();
+                        if (stage == "end" && Moving()) throw new InvalidOperationException("접근로 표시 전환이 종료되지 않았습니다.");
+                        SaveFrame($"signal-approach-{name}-{mode}-{stage}", timer);
+                    }
+                }
+            }
+            log.AppendLine("통과 · 신호 4→5→6→5→4지를 즉시 적용하고 접근로 추가·삭제의 기본·모션 줄이기 캡처");
 
             workspace.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
             var roundabout = workspace.ActiveAnalysis as RoundaboutWindow

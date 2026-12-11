@@ -106,6 +106,8 @@ internal sealed partial class SignalWindow
         var details = lost.Length == 0 ? "" : $"\n\n삭제로 영향을 받는 다음 교통량을 0으로 바꿉니다.\n{string.Join(", ", lost.Select(item => item.Description))}";
         if (AppMessage.Show(this, $"{name} 접근로의 차로 {legs[direction].Length}개를 모두 지웁니다. 이 접근로의 교통량과 현시 이동은 계산에서 빠집니다.{details}",
                 "접근로 삭제", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        var clock = SignalDrawingMap.CardinalClock(direction);
+        using var departure = sketch.CaptureDepartingApproach(clock);
         loading = true;
         try
         {
@@ -117,6 +119,7 @@ internal sealed partial class SignalWindow
         }
         finally { loading = false; }
         Changed();
+        sketch.DisplayApproachChange(clock, added: false, departure);
         SetStatus($"{name} 접근로 삭제 · {legs.Count - 1}지 교차로");
     }
 
@@ -170,7 +173,7 @@ internal sealed partial class SignalWindow
                 Yellow = existing.Length == 1 ? existing[0].Yellow : SignalStage.DefaultYellowSeconds };
         }).ToArray();
         var converted = current with { Approaches = approaches, Stages = stages, FiveLegGeometry = plan.FiveLegGeometry };
-        LoadTopology(converted);
+        LoadTopology(converted, clock, added: true);
         Changed();
         SetStatus($"{label} 접근로 추가 · 5지 교차로는 편람 5·6지 절차(접근로별 단독현시)로 분석합니다. 현시를 확인하세요. " +
             "이 접근로를 삭제하면 4지 현시로 돌아갑니다.");
