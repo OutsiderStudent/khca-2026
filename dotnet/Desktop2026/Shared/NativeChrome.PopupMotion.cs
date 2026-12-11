@@ -22,18 +22,31 @@ internal static partial class NativeChrome
 
     private static IntPtr PopupHandle(Control owner)
     {
+        IntPtr content;
         if (owner is DateTimePicker)
-            return PopupMessage(owner.Handle, DtmGetMonthCal, IntPtr.Zero, IntPtr.Zero);
-        if (owner is not ComboBox { DroppedDown: true }) return IntPtr.Zero;
-        var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf<COMBOBOXINFO>() };
-        return GetComboBoxInfo(owner.Handle, ref info) ? info.hwndList : IntPtr.Zero;
+        {
+            content = PopupMessage(owner.Handle, DtmGetMonthCal, IntPtr.Zero, IntPtr.Zero);
+        }
+        else if (owner is ComboBox { DroppedDown: true })
+        {
+            var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf<COMBOBOXINFO>() };
+            content = GetComboBoxInfo(owner.Handle, ref info) ? info.hwndList : IntPtr.Zero;
+        }
+        else return IntPtr.Zero;
+        if (content == IntPtr.Zero) return IntPtr.Zero;
+
+        // The month calendar is a child of the native dropdown frame. Layering or moving
+        // that child alone can leave the visible frame blank or move its contents outside it.
+        var popup = GetAncestor(content, 2); // GA_ROOT excludes the owning top-level window.
+        return popup != GetAncestor(owner.Handle, 2) ? popup : IntPtr.Zero;
     }
 
-    internal static (int Y, byte Alpha)? SnapshotPopup(Control owner)
+    internal static (Rectangle Bounds, byte Alpha)? SnapshotPopup(Control owner)
     {
         var popup = PopupHandle(owner);
         if (popup == IntPtr.Zero || !PopupIsVisible(popup) || !PopupRectangle(popup, out var bounds)) return null;
-        return (bounds.Top, GetLayeredWindowAttributes(popup, out _, out var alpha, out _) ? alpha : byte.MaxValue);
+        return (Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom),
+            GetLayeredWindowAttributes(popup, out _, out var alpha, out _) ? alpha : byte.MaxValue);
     }
 
     private sealed class NativePopupMotion : IDisposable
@@ -115,6 +128,9 @@ internal static partial class NativeChrome
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern IntPtr PopupMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr window, uint flags);
 
     [DllImport("user32.dll", EntryPoint = "IsWindowVisible")]
     private static extern bool PopupIsVisible(IntPtr window);
