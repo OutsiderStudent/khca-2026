@@ -228,7 +228,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         if (string.IsNullOrWhiteSpace(box.Text)) return null;
         if (double.TryParse(box.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var value)) return value;
-        throw new InvalidDataException($"{box.AccessibleName} 값을 숫자로 입력하세요.");
+        throw new FacilityInputError($"{box.AccessibleName} 값은 숫자여야 합니다.", box);
     }
 
     private TwoLaneInput ReadInput()
@@ -318,7 +318,26 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (small.Value + medium.Value + large.Value > 100)
             throw new FacilityInputError("중차량 구성비의 합은 100% 이하여야 합니다.", new[] { small, medium, large }.FirstOrDefault(field => field.ContainsFocus) ?? small);
         var input = ReadInput();
-        var result = TwoLaneAnalysis.Calculate(input);
+        TwoLaneResult result;
+        try { result = TwoLaneAnalysis.Calculate(input); }
+        catch (InvalidDataException error) when (error.Data[nameof(TwoLaneInput)] is string field &&
+            error.Data["Minimum"] is double minimum && error.Data["Maximum"] is double maximum)
+        {
+            if (length.ContainsFocus && input.GradeSegments is not { Count: > 0 } &&
+                field is nameof(TwoLaneInput.StartOffset) or nameof(TwoLaneInput.EndOffset))
+                throw new FacilityInputError("경사 길이 (m)는 차로 시점 이상이고 차로 종점 이하여야 합니다.", length);
+
+            var editor = field switch
+            {
+                nameof(TwoLaneInput.TruckEndSpeed) => truckSpeed,
+                nameof(TwoLaneInput.StartOffset) => climbStart,
+                nameof(TwoLaneInput.EndOffset) => climbEnd,
+                _ => null,
+            };
+            if (editor is null) throw;
+            throw new FacilityInputError(
+                $"{editor.AccessibleName}은 {Display(minimum)} 이상 {Display(maximum)} 이하여야 합니다.", editor);
+        }
         while (results.Controls.Count > 0) results.Controls[0].Dispose();
         var plan = input.Mode == TwoLaneMode.Planning;
         var serviceFlowOnly = !plan && result.PeakFlow is null;
