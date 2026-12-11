@@ -101,23 +101,38 @@ internal static partial class UiSnapshot
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
+                await Task.Delay(MotionClock.Normal + 30);
                 var mode = reduced ? "reduced" : "default";
                 var elapsed = new Stopwatch();
                 Exception? dialogError = null;
                 var closeEvents = 0;
                 var middleCaptured = false;
                 using var dialog = new AppMessage.MessageDialog("변경한 입력값을 저장할까요?", "저장 확인",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+                    MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
                 dialog.FormClosing += (_, _) => closeEvents++;
                 dialog.Shown += async (_, _) =>
                 {
                     try
                     {
-                        await Task.Delay(250);
+                        await Task.Yield();
                         elapsed.Start();
+                        foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 35), ("end", MotionClock.Normal) })
+                        {
+                            MotionClock.ElapsedMillisecondsForCheck = sample;
+                            bool ValidFrame() => reduced || stage == "end" ?
+                                dialog.SnapshotEntranceScale is null && dialog.Opacity == 1 :
+                                stage == "start" ? dialog.SnapshotEntranceScale == .96 :
+                                dialog.SnapshotEntranceScale is > .96 and < 1;
+                            for (var attempt = 0; !ValidFrame() && attempt < 20; attempt++) await Task.Delay(16);
+                            if (!ValidFrame() || Form.ActiveForm != dialog ||
+                                dialog.AcceptButton is not Control { Focused: true })
+                                throw new InvalidOperationException($"저장 확인창 열기 검사 · {mode}/{stage} · 배율 {dialog.SnapshotEntranceScale:0.000}, 활성 {Form.ActiveForm == dialog}");
+                            SaveFrame($"confirmation-open-{mode}-{stage}", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
+                        }
                         SaveFrame($"confirmation-close-{mode}-start", elapsed, includePopups: true, repaint: dialog, expectedDialog: dialog);
                         MotionClock.ElapsedMillisecondsForCheck = 0;
-                        dialog.CancelButton?.PerformClick();
+                        DesktopTheme.Descendants(dialog).OfType<Button>()
+                            .Single(button => button.DialogResult == DialogResult.No).PerformClick();
                         if (reduced) return;
                         for (var attempt = 0; closeEvents == 0 && attempt < 20; attempt++) await Task.Delay(15);
                         MotionClock.ElapsedMillisecondsForCheck = 35;
@@ -134,6 +149,7 @@ internal static partial class UiSnapshot
                         if (dialogError is not null && closeEvents == 0) dialog.Close();
                     }
                 };
+                MotionClock.ElapsedMillisecondsForCheck = 0;
                 var answer = dialog.ShowDialog(workspace);
                 MotionClock.ElapsedMillisecondsForCheck = null;
                 if (dialogError is not null || answer != DialogResult.No || closeEvents != 1 || !reduced && !middleCaptured)

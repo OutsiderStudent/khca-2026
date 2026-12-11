@@ -174,7 +174,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 공용 탭 선택 | 활성 알약 슬라이드, 이즈 인 아웃 | 120ms | 즉시 이동 | `Shared/SlidingTabPill.cs` |
 | 확인 안 한 도구 탭의 배지 | 고정된 항목 안에서 배지 바운스 | 4초 간격 | 강조색 | `App/WorkspaceWindow.NavigationBadges.cs` |
 | 입력칸 포커스 | 테두리와 포커스 링 색 전환 | 120ms | 즉시 변경 | `Shared/ReferenceField.cs` |
-| 공용 테마 창 열기 | 페이드 인 | 200ms | 즉시 표시 | `Shared/AppDialogs.cs` |
+| 공용 모달 테마 창 열기 | 페이드 인과 가운데 기준 0.96→1 확대 | 200ms | 즉시 표시 | `Shared/AppDialogs.cs`, `Shared/AppDialogs.Entrance.cs` |
 | 공용 모달 확인·오류·업데이트 창 닫기 | 페이드 아웃 | 120ms | 즉시 닫기 | `Shared/AppDialogs.cs`의 `ThemedDialog`. 처음 선택한 응답을 유지합니다. |
 | 다시 분석한 공용 결과 표 | 같은 행·열에서 값이 바뀐 칸의 강조색 페이드 | 1.5초 | 1.5초 강조 후 즉시 해제 | `Shared/PresentationGrid.cs` |
 | 세부 조건의 펼침 화살표 | 90° 회전 | 200ms | 즉시 이동 | `Shared/DisclosureHeader.cs` |
