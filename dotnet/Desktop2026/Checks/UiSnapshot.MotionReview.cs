@@ -234,6 +234,25 @@ internal static partial class UiSnapshot
             }
             workspace.ShowAnalysis(active);
 
+            var help = workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "도움말");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                var timer = Stopwatch.StartNew();
+                help.ShowDropDown();
+                var opacity = help.DropDown.Opacity;
+                SaveFrame($"menu-{mode}-start", timer, includePopups: true);
+                await Task.Delay(25);
+                SaveFrame($"menu-{mode}-middle", timer, includePopups: true);
+                await Task.Delay(140);
+                SaveFrame($"menu-{mode}-end", timer, includePopups: true);
+                if (!help.DropDown.Visible || Math.Abs(help.DropDown.Opacity - 1) > .01 ||
+                    (reduced ? opacity < .99 : opacity >= .99))
+                    throw new InvalidOperationException($"도움말의 {mode} 목록 투명도가 기대와 다릅니다. {opacity:F2}");
+                help.HideDropDown();
+            }
+
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
             foreach (var reduced in new[] { false, true })
@@ -265,14 +284,14 @@ internal static partial class UiSnapshot
             AppSettings.ReduceMotion = previous;
         }
 
-        void SaveFrame(string label, Stopwatch time, Size? expected = null)
+        void SaveFrame(string label, Stopwatch time, Size? expected = null, bool includePopups = false)
         {
             var size = expected ?? new Size(1280, 800);
             if (workspace.DeviceDpi != 96 || workspace.Size != size ||
                 !Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds))
                 throw new InvalidOperationException($"모션 캡처에 96 DPI, {size.Width}×{size.Height} Windows 화면이 필요합니다. {workspace.Bounds}");
             frames.WriteLine(FormattableString.Invariant($"{label}.png\t{time.Elapsed.TotalMilliseconds:0.0}\t{MotionClock.Allowed}"));
-            Save(workspace, folder, label, log);
+            Save(workspace, folder, label, log, includePopups: includePopups);
         }
     }
 }
