@@ -246,8 +246,8 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var speedText = ResultNumber.Format(displayedSpeed.Value, displayedSpeed.Digits, ResultMeasure.HigherInclusive);
         var delayLabel = input.Method == ArterialMethod.TravelTimeSurvey ? "추정 총지체" : "신호 접근지체 합계";
         const string basis = "2026 도로용량편람";
-        results.Text = $"{basis}\n구간 평균통행속도 {speedText}km/h    서비스수준 {result.Los}    평균통행시간 {Show(result.TravelTime)}초\n" +
-            $"구간 길이 {Show(result.Length)}m    순행시간 {Show(result.RunningTime)}초    {delayLabel} {Show(result.Delay)}초";
+        results.Text = $"{basis}\n구간 평균통행속도 {speedText} km/h    서비스수준 {result.Los}    평균통행시간 {Show(result.TravelTime)} 초\n" +
+            $"구간 길이 {FacilityResultNumbers.Display("구간 길이", Show(result.Length))} m    순행시간 {Show(result.RunningTime)} 초    {delayLabel} {Show(result.Delay)} 초";
         AnalysisPresentation.Publish(this, basis, ("구간 평균통행속도 (km/h)", speedText), ("서비스수준", result.Los ?? "—"),
             ("평균통행시간 (초)", Show(result.TravelTime)), ("구간 길이 (m)", Show(result.Length)), (delayLabel + " (초)", Show(result.Delay)));
         if (result.SurveySampleCount is int sampleCount)
