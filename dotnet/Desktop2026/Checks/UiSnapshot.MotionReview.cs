@@ -20,6 +20,7 @@ internal static partial class UiSnapshot
             .Single(item => item.Text?.Contains("편람 예제", StringComparison.Ordinal) == true && item.HasDropDownItems);
         var tabs = Member<TabControl>(active, "mainTabs");
         var people = Member<(Label Caption, TextBox Box)>(active, "people").Box;
+        var speed = Member<(Label Caption, TextBox Box)>(active, "speed").Box;
         var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령이 없습니다.");
         var previous = AppSettings.ReduceMotion;
         var previousWindowsAnimations = MotionClock.WindowsAnimationsForCheck;
@@ -85,6 +86,20 @@ internal static partial class UiSnapshot
                     SaveFrame($"disclosure-{mode}-{frame.Item1}", elapsed);
                 }
                 details.SetExpanded(false);
+                await Task.Delay(240);
+                var originalSpeed = speed.Text;
+                var detailSummary = disclosureHeader.Controls.OfType<Label>().Single();
+                var changedSpeed = (originalSpeed == "1.37" ? 1.43 : 1.37).ToString(CultureInfo.CurrentCulture);
+                elapsed.Restart();
+                speed.Text = changedSpeed;
+                if (!detailSummary.Text.StartsWith("변경 1 · ", StringComparison.Ordinal))
+                    throw new InvalidOperationException("세부 조건 변경 수가 한 건으로 바로 갱신되지 않았습니다.");
+                SaveFrame($"detail-count-{mode}-start", elapsed);
+                await Task.Delay(32);
+                SaveFrame($"detail-count-{mode}-middle", elapsed);
+                await Task.Delay(135);
+                SaveFrame($"detail-count-{mode}-end", elapsed);
+                speed.Text = originalSpeed;
 
                 var volume = decimal.Parse(people.Text, NumberStyles.Number, CultureInfo.CurrentCulture);
                 foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 52), ("end", 240) })
