@@ -33,6 +33,14 @@ internal static partial class SignalWorkflowCheck
 
         var result = SignalAnalysis.Calculate(input);
         var report = SignalAnalysisSheet.Build(input, result);
+        var uniformByMovement = report.Blocks
+            .SkipWhile(block => block is not SheetHeading { Text: "○ 이동류 평균균일지체 dU (초/대)" })
+            .OfType<SheetTable>().First().Rows;
+        var earlyRed = uniformByMovement.Single(row => row[1].Text == "RTOR1");
+        var lateRed = uniformByMovement.Single(row => row[0].Text == "RTOR2");
+        require(earlyRed.Skip(2).All(cell => cell.BlankInExcel) &&
+            Enumerable.Range(0, 4).All(index => lateRed[2 + index * 2].Value is double delay && delay == 5),
+            "좌·직 비보호 합성 분석지 · 없는 선행 적색 구간의 균일지체는 공란, 후행 적색 구간은 표시");
         var rows = report.Blocks.OfType<SheetTable>().SelectMany(table => table.Rows).ToArray();
         foreach (var (label, format) in new[] { ("접근경사 (%)", "0.0"), ("경사 보정계수 fG", "0.00"), ("차로폭 보정계수 fw", "0.00") })
             require(rows.Single(row => row[0].Text == label).Skip(1).All(cell => cell.Format == format),

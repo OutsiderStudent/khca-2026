@@ -246,7 +246,9 @@ internal static class SignalAnalysisSheet
             return LaneMovementValue(a, l, m,
                 v?.Capacity is > 0 && v.Demand is { } demand ? demand / v.Capacity.Value : null, "0.00");
         });
-        MovementTable("○ 이동류 평균균일지체 dU (초/대)", (a, l, m) => ActiveMovementValue(a, l, m, v => v.Uniform));
+        MovementTable("○ 이동류 평균균일지체 dU (초/대)", (a, l, m) => ActiveMovementValue(a, l, m, v =>
+            // The analysis retains a nominal delay for some red turns with zero-length windows.
+            m.Code is "RTOR1" or "RTOR2" && v is { Green: 0, Demand: 0 } ? null : v.Uniform));
         void DirectionByLane(string section, string item, Func<Approach, Lane, SignalTurn, SheetCell> value)
         {
             Heading(section);
