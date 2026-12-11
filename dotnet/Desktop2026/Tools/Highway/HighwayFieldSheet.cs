@@ -8,12 +8,12 @@ internal static class HighwayFieldSheet
     internal static AnalysisSheet Build(HighwayResult result)
     {
         var input = result.Input;
-        var title = "고속도로 기본구간 " + (input.Mode switch
+        var title = "고속도로 기본 구간" + (input.Mode switch
         {
-            HighwayMode.Operation when input.UsesWorkZone => "공사구간 용량 산정",
-            HighwayMode.Operation when input.Tunnel => "터널구간 용량 산정",
-            HighwayMode.Operation => "운영 상태 분석",
-            _ => "계획 및 설계 분석",
+            HighwayMode.Operation when input.UsesWorkZone => " 공사구간 용량 산정",
+            HighwayMode.Operation when input.Tunnel => " 터널구간 용량 산정",
+            HighwayMode.Operation => "의 운영 상태 분석",
+            _ => " 계획 및 설계 분석",
         });
         const string subtitle = "2026 도로용량편람 제2장";
         const string densityUnit = "승용차/km/차로";
@@ -32,7 +32,7 @@ internal static class HighwayFieldSheet
         Fields("노선", string.Join(" · ", new[] { input.RouteName, input.RouteNumber }.Where(text => text.Length > 0)), "방향", input.Direction);
 
         Heading("도로 조건");
-        Fields("설계속도", $"{input.DesignSpeed} km/h", "차로수 (일방향)", $"{input.Lanes} 차로");
+        Fields("설계속도", $"{input.DesignSpeed} km/h", "차로수(일방향)", $"{input.Lanes} 차로");
         var terrain = (input.KhcsSlopingTerrain ?? input.GradePercent >= 2)
             ? $"경사지 {Percent(input.GradePercent)} ({Value((double)input.GradeLengthM, "0.##")} m)"
             : input.GradePercent < 2 ? "평지 (2% 미만)" : "평지로 분류";
@@ -41,8 +41,8 @@ internal static class HighwayFieldSheet
         Single("장애물 위치", input.Obstacle switch
         {
             HighwayObstacle.Both => "양쪽 — 양측 측방여유폭 적용 (표 2-1)",
-            HighwayObstacle.Median => "한쪽 — 중앙분리대측 측방여유폭 적용 (표 2-1 주 1)",
-            _ => "한쪽 — 길어깨측 측방여유폭 적용 (표 2-1 주 1)",
+            HighwayObstacle.Median => "한쪽 — 중앙분리대측 측방여유폭 적용   〈표 2-1〉 주 1)",
+            _ => "한쪽 — 길어깨측 측방여유폭 적용   〈표 2-1〉 주 1)",
         });
 
         Heading("교통 조건");
@@ -51,14 +51,16 @@ internal static class HighwayFieldSheet
         if (result.Design is not null && input.DesignDemand == HighwayDesignDemand.Aadt)
             Fields("연평균 일교통량 AADT", Quantity((double)input.Aadt, "대/일"), "설계시간계수 K · 중방향계수 D",
                 $"{Value((double)input.K)} · {Value((double)input.D)}");
-        Line("차량 구성 비율 (%)", FieldSheetStyle.Subheading);
+        Line("▪ 차량 구성 비율(%)", FieldSheetStyle.Subheading);
         Line($"소형 중차량 {Percent(input.LightPercent)} · 중형 중차량 {Percent(input.MiddlePercent)} · 대형 중차량 {Percent(input.HeavyPercent)}", FieldSheetStyle.IndentedNote);
-        Line($"기상 조건 {(input.Weather == HighwayWeather.Clear ? "맑음" : "기상 보정 적용")} · {(input.Night ? "야간" : "주간")}", FieldSheetStyle.Note);
+        Line(input.Weather == HighwayWeather.Clear && !input.Night
+            ? "(가정) 포장 상태와 기후 조건은 양호한 상태로 가정"
+            : $"기상 조건 {(input.Weather == HighwayWeather.Clear ? "맑음" : "기상 보정 적용")} · {(input.Night ? "야간" : "주간")}", FieldSheetStyle.Note);
 
         Heading("보정계수");
         Fields("차로폭 및 측방여유폭 보정계수 fW", $"{Value(result.WidthFactor, "0.000")} (표 2-1)",
             "중차량 보정계수 fHV", $"{Value(result.HeavyVehicleFactor, "0.000")} (식 2-3)");
-        Line("승용차 환산계수 (표 2-2~5)", FieldSheetStyle.Subheading);
+        Line("▪ 승용차 환산계수   〈표 2-2~2-5〉", FieldSheetStyle.Subheading);
         Line($"소형 {Value(result.LightPce)} · 중형 {Value(result.MiddlePce)} · 대형 {Value(result.HeavyPce)}", FieldSheetStyle.IndentedNote);
         Line("보정계수는 계산 정밀도로 적용하며, 표시된 수치에는 결과 표시 규칙을 적용합니다.", FieldSheetStyle.Note);
         if (input.Weather != HighwayWeather.Clear || input.Night)
@@ -66,7 +68,7 @@ internal static class HighwayFieldSheet
 
         if (input.Tunnel)
         {
-            Heading(input.UsesWorkZone ? "터널연장 보정 · 표 2-6" : "터널구간 용량 산정 · 식 2-4");
+            Heading(input.UsesWorkZone ? "터널연장 보정 · 표 2-6" : "터널구간 용량 산정   〈식 2-4〉");
             var lengthClass = input.TunnelLengthM switch
             {
                 < 1000 => "1,000 m 미만",
@@ -90,7 +92,7 @@ internal static class HighwayFieldSheet
         }
         if (input.UsesWorkZone)
         {
-            Heading("공사구간 용량 산정 · 식 2-11");
+            Heading("공사구간 용량 산정   〈식 2-11〉");
             Fields("전체 차로수", $"{input.Lanes} 차로", "개방 차로수 Nopen", $"{input.OpenLanes} 차로");
             Single("공사구간 연장", $"{Value((double)input.WorkLengthKm, "0.##")} km");
             var adjustedPerLane = result.BaseCapacity * result.WidthFactor * result.HeavyVehicleFactor;
@@ -144,8 +146,8 @@ internal static class HighwayFieldSheet
                 Fields("첨두환산교통류율 Vp", $"{peak} (식 2-5)", "용량 c", $"{capacity} (식 2-1)");
                 FieldNumber("교통량 대 용량비 Vp/c",
                     Number(ResultNumber.Quantize(result.VolumeCapacityRatio, 2, ResultMeasure.LowerInclusive), "0.00"),
-                    "밀도 (표 2-7)", density);
-                summary = $"밀도 {density} · 서비스수준 (LOS) {grade}";
+                    "밀도", density);
+                summary = $"밀도 {density}   ·   서비스수준 (LOS) {grade}";
             }
         }
 
