@@ -19,8 +19,15 @@ internal static partial class UiSnapshot
             ?? throw new InvalidOperationException("편람 예제 메뉴가 없습니다.");
         var previous = AppMessage.Automatic;
         var messages = new List<string>();
+        var loadingExample = false;
+        var savePrompts = 0;
         AppMessage.Automatic = (text, buttons) =>
         {
+            if (loadingExample && buttons == MessageBoxButtons.YesNoCancel && text == "변경한 입력값을 저장할까요?")
+            {
+                savePrompts++;
+                return DialogResult.No;
+            }
             messages.Add(Clean(text));
             return buttons == MessageBoxButtons.OK ? DialogResult.OK : DialogResult.Cancel;
         };
@@ -29,13 +36,19 @@ internal static partial class UiSnapshot
         {
             foreach (var example in examples.DropDownItems.OfType<ToolStripMenuItem>().Where(item => item.Enabled))
             {
-                example.PerformClick();
+                var previousAnalysis = workspace.ActiveAnalysis;
+                var baseline = previousAnalysis is null ? 0 : AnalysisPresentation.Get(previousAnalysis)?.ResultVersion ?? 0;
+                messages.Clear();
+                savePrompts = 0;
+                loadingExample = true;
+                try { example.PerformClick(); }
+                finally { loadingExample = false; }
+                if (savePrompts > 1) throw new InvalidOperationException("다음 편람 예제를 여는 동안 저장 확인이 반복됐습니다.");
                 var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException("분석 탭이 열리지 않았습니다.");
                 var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령이 없습니다.");
-                var baseline = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
-                messages.Clear();
-                run.PerformClick();
-                if ((AnalysisPresentation.Get(active)?.ResultVersion ?? 0) <= baseline)
+                if (active != previousAnalysis) baseline = 0;
+                if (!PublishedSince(baseline)) run.PerformClick();
+                if (!PublishedSince(baseline))
                 {
                     log.WriteLine($"{target.Title}\t{example.Text}\t기준 입력\t\t\t{string.Join(" / ", messages)}\t\t\t\t기준 분석 실패");
                     failures++;
@@ -163,6 +176,7 @@ internal static partial class UiSnapshot
                     run.PerformClick();
                     var validation = string.Join(" / ", messages);
                     var after = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
+                    var calculated = PublishedSince(before) || CachedSignalResultVisible();
                     var inline = cell?.ErrorText ?? DesktopTheme.Descendants(active).OfType<Label>()
                         .FirstOrDefault(hint => hint.Visible && hint.AccessibleRole == AccessibleRole.Alert)?.Text ?? "";
                     var focused = editor.ContainsFocus;
@@ -171,12 +185,19 @@ internal static partial class UiSnapshot
                     restore();
                     messages.Clear();
                     run.PerformClick();
-                    var recovered = (AnalysisPresentation.Get(active)?.ResultVersion ?? 0) > after;
+                    var recovered = PublishedSince(after) || CachedSignalResultVisible();
                     if (!recovered) failures++;
-                    var result = after > before ? "계산" : validation.Length > 0 || inline.Length > 0 ? "안내" : "안내 없이 중단";
+                    var result = calculated ? "계산" : validation.Length > 0 || inline.Length > 0 ? "안내" : "안내 없이 중단";
                     log.WriteLine(string.Join('\t', new[] { target.Title, example.Text ?? "", label, sample, entry, validation,
                         Clean(inline), focused ? "예" : "아니오", recovered ? "예" : "아니오", result, committed }.Select(Clean)));
                 }
+
+                bool PublishedSince(int version) => AnalysisPresentation.Get(active) is { Basis: not null } result && result.ResultVersion > version;
+
+                bool CachedSignalResultVisible() => active is SignalWindow && messages.Count == 0 &&
+                    AnalysisPresentation.Get(active) is { Basis: not null } &&
+                    Member<TabControl>(active, "tabs").SelectedTab == Member<TabPage>(active, "resultPage") &&
+                    Member<ToolStripButton>(active, "export").Enabled;
             }
         }
         finally { AppMessage.Automatic = previous; }
