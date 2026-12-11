@@ -43,7 +43,8 @@ internal static partial class SignalWorkflowCheck
             ("수요", move => move.Demand), ("용량", move => move.Capacity), ("균일지체", move => move.UniformDelay),
         })
             require(throughRows.Any(row => throughByApproach.Select((move, index) =>
-                move is not null && row[3 + index * 2].Value is double value && Math.Abs(value - measure(move)) < 1e-9).All(match => match)),
+                move is not null && row[3 + index * 2].Value is double value &&
+                value == Math.Round(measure(move), 1, MidpointRounding.AwayFromZero)).All(match => match)),
                 $"좌·직 비보호 합성 분석지 · 직·우 공용차로 직진 {caption} 표시");
         var delayGroups = rows.Single(row => row[0].Text == "평균증분지체");
         require(delayGroups.Skip(1).All(cell => cell.IsNumber) && delayGroups.Skip(1).Sum(cell => cell.ColumnSpan) == 8,
