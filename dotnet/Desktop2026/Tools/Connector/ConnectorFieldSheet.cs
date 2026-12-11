@@ -97,7 +97,8 @@ internal static class ConnectorFieldSheet
         Heading($"6. 서비스수준 판정 · {densityFormula} · 표 3-3");
         var densityExpression = merge ? "0.2048 + 0.003185 × VR + 0.005989 × V12 − 0.00101 × LA"
             : "0.5108 + 0.00589 × V12 − 0.0043 × LD";
-        if (!result.IsBetaComparison) densityExpression = $"max(0, {densityExpression})";
+        if (!result.IsBetaComparison && result.Density == 0)
+            densityExpression = $"max(0, {densityExpression})";
         Line($"{(merge ? "DMR" : "DDR")} = {densityExpression}");
         if (result.Density.HasValue)
         {
