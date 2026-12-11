@@ -636,7 +636,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private const int NavigationTransitionMs = 200;
 
     private int NavigationRowHeight(bool compact) => compact ? DesktopTheme.Px(navigation, 27)
-        : Math.Max(DesktopTheme.Px(navigation, 34), navigation.Font.Height * 2 + DesktopTheme.Px(navigation, 4));
+        : Math.Max(DesktopTheme.Px(navigation, 34), navigation.Font.Height + (navigationGroup?.Height ?? navigation.Font.Height));
 
     private int ExpandedNavigationHeight =>
         (navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count)) *
