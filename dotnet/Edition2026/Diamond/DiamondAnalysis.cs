@@ -70,6 +70,8 @@ public sealed record DiamondGroupResult(DiamondGroup Group, double GreenLoss, do
 
     [System.Text.Json.Serialization.JsonIgnore]
     public DiamondLinkQueue? LinkQueue { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool? InitialQueueClears { get; init; }
 }
 public sealed record DiamondRoute(string Code, double Demand, double? Delay, string? Los, IReadOnlyList<DiamondGroup> Path);
 public sealed record DiamondResult(double Demand, double Delay, string Los, double MaximumSaturation,
@@ -434,9 +436,12 @@ public static class DiamondAnalysis
         var oversaturation = saturation - 1;
         var incremental = 900 * period * (oversaturation + Math.Sqrt(oversaturation * oversaturation + 4 * saturation / (capacity * period)));
         var added = 0d;
+        bool? initialQueueClears = null;
         if (queue > 0)
         {
-            if (spare > 0 && queue <= spare * period)
+            var clears = spare > 0 && queue <= spare * period;
+            initialQueueClears = clears;
+            if (clears)
             {
                 var reserve = 1 - group.Demand / group.SaturationFlow;
                 uniform = red * red / (2 * cycle * reserve) + queue * red / (2 * period * group.SaturationFlow * reserve);
@@ -449,7 +454,7 @@ public static class DiamondAnalysis
             }
         }
         return new(group, loss, green, capacity, saturation, uniform, incremental, Math.Max(0, added))
-            { LinkQueue = linkQueue };
+            { LinkQueue = linkQueue, InitialQueueClears = initialQueueClears };
     }
 
     private static double QueueGreenLoss(DiamondInput input, double queued, out DiamondLinkQueue details)

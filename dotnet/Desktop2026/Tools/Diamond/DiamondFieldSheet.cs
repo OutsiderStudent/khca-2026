@@ -143,8 +143,13 @@ internal static class DiamondFieldSheet
             });
 
         Heading("7. 차로군별 차량당 평균제어지체");
-        ByJunction("차로군     초기대기 (대)      균일지체       증분지체       초기대기지체       평균제어지체 (초/대)",
-            row => $"{ShortLabel(row.Group),-10} {Value(timings[(row.Group.Leg, row.Group.Code)].InitialQueue, "0"),8} {Value(row.UniformDelay, "0.0"),14} {Value(row.IncrementalDelay, "0.0"),14} {Value(row.QueueDelay, "0.0"),14} {Measure(row.Delay, 1, ResultMeasure.LowerInclusive),14}");
+        ByJunction("차로군         Qb      유형       d1        d2        d3          di", row =>
+        {
+            var queueType = row.InitialQueueClears switch { true => "해소", false => "잔류", null => "-" };
+            return $"{ShortLabel(row.Group),-10} {Value(timings[(row.Group.Leg, row.Group.Code)].InitialQueue, "0"),8}" +
+                $" {queueType,7} {Value(row.UniformDelay, "0.0"),9} {Value(row.IncrementalDelay, "0.0"),9}" +
+                $" {Value(row.QueueDelay, "0.0"),9} {Measure(row.Delay, 1, ResultMeasure.LowerInclusive),11}";
+        });
 
         Heading("8. 지체 종합 및 서비스수준 판정 · 식 9-11, 9-12");
         var routes = new List<IReadOnlyList<SheetCell>>
