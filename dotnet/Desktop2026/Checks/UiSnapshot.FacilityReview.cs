@@ -139,7 +139,7 @@ internal static partial class UiSnapshot
                         CheckBicycleHiddenInputs(active, output, log);
                     await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
                     WatchFacilityTabOrder(tabs.SelectedTab!, log, $"{key}/{mode}/{variant} 입력");
-                    log.AppendLine($"{key}/{mode}/{variant} · 모션 사용 {MotionClock.Enabled}");
+                    log.AppendLine($"{key}/{mode}/{variant} · 모션 사용 가능 {MotionClock.Allowed}");
                     run.PerformClick();
                     await Task.Delay(620);
                     if (tabs.SelectedTab is not { } resultPage || !resultPage.Text.Contains("결과"))
