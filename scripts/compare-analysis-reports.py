@@ -163,7 +163,7 @@ def generated_timestamp(sheet, cell):
     neighbors = (sheet.cell(cell.row, column).value
                  for column in range(cell.column - 1, max(0, cell.column - 3), -1))
     label = next((value for value in neighbors if value not in (None, "")), None)
-    masks = {"분석일시": "%Y-%m-%d %H:%M", "분석일자": "%Y-%m-%d"}
+    masks = {"분석일시": "%Y-%m-%d %H:%M", "분석일자": "%Y-%m-%d", "분석시간": "%H:%M"}
     if not isinstance(label, str) or (mask := masks.get("".join(label.split()))) is None:
         return False
     try:
