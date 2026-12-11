@@ -293,6 +293,8 @@ internal static partial class UiSnapshot
             var formChoices = DesktopTheme.Descendants(roundabout).OfType<JunctionInputLayout.ChoiceRadio>().ToArray();
             var miniChoice = formChoices.Single(choice => choice.Text == "소형");
             var twoLaneChoice = formChoices.Single(choice => choice.Text == "2차로형");
+            var addRoundApproach = typeof(RoundaboutWindow).GetMethod("AddApproach", planFlags)!;
+            var enteringRoundApproach = typeof(RoundaboutPlan).GetField("enteringApproach", planFlags)!;
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
@@ -321,7 +323,28 @@ internal static partial class UiSnapshot
                     if (delay > 0) await Task.Delay(delay);
                     SaveFrame($"roundabout-bypass-{mode}-{stage}", timer);
                 }
+                roundExamples.DropDownItems[0].PerformClick();
+                foreach (DataGridViewRow row in geometry.Rows) row.Cells[4].Value = "없음";
+                roundPlan.Refresh();
+                while (geometry.Rows.Count < 6)
+                {
+                    var bearing = roundPlan.AddableBearings!().First();
+                    var expectedCount = geometry.Rows.Count + 1;
+                    var timer = Stopwatch.StartNew();
+                    addRoundApproach.Invoke(roundabout, [bearing]);
+                    roundPlan.Refresh();
+                    if (geometry.Rows.Count != expectedCount)
+                        throw new InvalidOperationException("도면 전환 중 접근로 수가 즉시 반영되지 않았습니다.");
+                    foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 240) })
+                    {
+                        if (delay > 0) await Task.Delay(delay);
+                        if ((reduced || stage == "end") && enteringRoundApproach.GetValue(roundPlan) is not null)
+                            throw new InvalidOperationException("접근로 슬라이드가 즉시 표시되거나 끝나야 합니다.");
+                        SaveFrame($"roundabout-add-{expectedCount}-{mode}-{stage}", timer);
+                    }
+                }
             }
+            log.AppendLine("통과 · 5·6지 접근로 추가 즉시 반영, 기본 모션과 모션 줄이기 프레임");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
