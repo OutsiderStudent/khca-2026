@@ -12,9 +12,12 @@ internal sealed partial class UnsignalizedWindow
         int? wrapColumn = null)
     {
         var card = AnalysisResultTable.Card(title, headers, rows, wrapColumn);
-        CalculationDialog.Bind(card.Controls.OfType<DataGridView>().Single(), (row, column) =>
-            CalculationDialog.Show(this, explain(row, column)));
+        var grid = card.Controls.OfType<PresentationGrid>().Single();
+        CalculationDialog.Bind(grid, (row, column) => CalculationDialog.Show(this, explain(row, column)));
         resultOverview.Controls.Add(card);
+        if (resultTableValues.TryGetValue(title, out var previous))
+            grid.TrackRebuiltRows(previous.Headers, previous.Rows, keyColumns: title == "교차로 요약" ? 0 : 2);
+        resultTableValues[title] = (headers, rows);
     }
 
     private static Explanation IntersectionExplanation(UnsignalizedInput input, UnsignalizedResult analysis, string column)
