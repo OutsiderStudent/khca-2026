@@ -472,7 +472,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             throw new InvalidDataException(phfNotice);
         var warnings = new List<string>();
         if (input.SurveyDate.HasValue || input.SurveyTime.HasValue)
-            warnings.Add("KHCS 파일에 조사일자와 조사시간대를 저장할 수 없습니다.");
+            warnings.Add("KHCS 파일에 조사일자와 분석시간대를 저장할 수 없습니다.");
         if (RoundaboutFiles.KhcsLaneWidthNotice(input) is { } widths) warnings.Add(widths);
         if (warnings.Count > 0 && AppMessage.Show(this,
                 string.Join("\n\n", warnings) + "\n\nKHCS 파일로 변환할까요?",
