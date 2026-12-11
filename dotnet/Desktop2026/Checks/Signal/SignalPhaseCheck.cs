@@ -124,11 +124,16 @@ internal static class SignalPhaseCheck
                 var arrival = Editor("녹색신호 도착률");
                 var factorBefore = factor.Text;
                 var arrivalBefore = arrival.Text;
+                var arrivalsEnabled = Field<Dictionary<string, CheckBox>>("specialChecks")["녹색신호 도착률"];
+                var checkedBefore = arrivalsEnabled.Checked;
                 var messages = new List<string>();
                 var previous = AppMessage.Automatic;
                 AppMessage.Automatic = (message, _) => { messages.Add(message); return DialogResult.OK; };
                 try
                 {
+                    arrivalsEnabled.Checked = true;
+                    Pump();
+                    Check(factor.Enabled && arrival.Enabled, $"{layout} 교통 조건 편집 가능");
                     bool Shown(string text) => Descendants(trafficPage).OfType<Label>()
                         .Any(label => label.Visible && label.AccessibleRole == AccessibleRole.Alert && label.Text == text);
                     factor.Text = "0";
@@ -146,6 +151,7 @@ internal static class SignalPhaseCheck
                 {
                     factor.Text = factorBefore;
                     arrival.Text = arrivalBefore;
+                    arrivalsEnabled.Checked = checkedBefore;
                     AppMessage.Automatic = previous;
                 }
             }
