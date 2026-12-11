@@ -77,7 +77,7 @@ internal sealed partial class WorkspaceWindow
         DesktopTheme.Round(graphics, badge, badge.Height / 2, fill, fill);
         TextRenderer.DrawText(graphics, label, font, badge, ink,
             TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        if (!compactNavigation) title.Width = Math.Max(1, badge.Left - title.X - DesktopTheme.Px(navigation, 4));
+        if (!DrawCompactNavigation) title.Width = Math.Max(1, badge.Left - title.X - DesktopTheme.Px(navigation, 4));
     }
 
     private Rectangle CompactNavigationIcon(Rectangle row)
@@ -88,10 +88,10 @@ internal sealed partial class WorkspaceWindow
 
     private Rectangle NavigationBadgeBounds(Graphics graphics, Rectangle row, string label, int offset)
     {
-        var height = DesktopTheme.Px(navigation, compactNavigation ? 14 : 18);
+        var height = DesktopTheme.Px(navigation, DrawCompactNavigation ? 14 : 18);
         var width = Math.Max(height, TextRenderer.MeasureText(graphics, label, navigationGroup ?? navigation.Font,
             Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(navigation, 7));
-        if (compactNavigation)
+        if (DrawCompactNavigation)
             return new Rectangle(CompactNavigationIcon(row).Right + DesktopTheme.Px(navigation, 2),
                 row.Top + DesktopTheme.Px(navigation, 5) - offset, width, height);
         return new Rectangle(row.Right - width - DesktopTheme.Px(navigation, 4),
