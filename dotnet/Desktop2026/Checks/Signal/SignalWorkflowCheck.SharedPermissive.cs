@@ -64,6 +64,17 @@ internal static partial class SignalWorkflowCheck
                 Math.Abs((leftDelay * leftLaneThrough[index] + rightDelay * throughByApproach[index]!.Demand) /
                     group.Demand - group.UniformDelay) < .051).All(match => match)),
             "좌·직 비보호 합성 분석지 · 차로별 직진 균일지체의 가중평균이 차로군과 일치");
+        var split = input with { Approaches = input.Approaches.Select(approach => approach.Direction == SignalDirection.Westbound
+            ? approach with { Left = new(375) } : approach).ToArray() };
+        var splitResult = SignalAnalysis.Calculate(split);
+        var splitRows = SignalAnalysisSheet.Build(split, splitResult).Blocks
+            .OfType<SheetTable>().SelectMany(table => table.Rows).ToArray();
+        var westLeftLane = 3;
+        require(splitResult.Approaches.Single(approach => approach.Direction == SignalDirection.Westbound)
+                .LaneAllocation![0] is { Left: > 0, Through: 0 } &&
+            splitRows.Single(row => row[0].Text == "실질적 차로이용")[westLeftLane].Text == "좌" &&
+            splitRows.Single(row => row[0].Text == "차로 / 진행방향")[westLeftLane].Text == "1차로\n좌·직",
+            "좌·직 비보호 합성 분석지 · 좌회전만 배분된 차로의 실질 이용과 노면표시 구분");
         var delayGroups = rows.Single(row => row[0].Text == "평균증분지체");
         require(delayGroups.Skip(1).All(cell => cell.IsNumber) && delayGroups.Skip(1).Sum(cell => cell.ColumnSpan) == 8,
             "좌·직 비보호 합성 분석지 · 차로군별 증분지체와 차로 열을 빠짐없이 표시");
