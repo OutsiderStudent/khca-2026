@@ -344,7 +344,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         CorridorInput? input = null;
         if (!command.Enabled || !Guard(() => input = ReadAnalysisInput()) || input is null) return Task.CompletedTask;
         var generation = analysisGeneration;
-        return command.Calculate(() => CorridorAnalysis.Calculate(input), () => !IsDisposed && generation == analysisGeneration,
+        return command.Calculate(this, () => CorridorAnalysis.Calculate(input), () => generation == analysisGeneration,
             ShowResult, Guard);
     }
 

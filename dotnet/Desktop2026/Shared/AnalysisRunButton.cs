@@ -18,7 +18,7 @@ internal sealed class AnalysisRunButton : ToolStripButton
             TInput? input = null;
             if (!command.Enabled || !guard(() => input = capture()) || input is null) return Task.CompletedTask;
             var capturedRevision = revision();
-            return command.Calculate(() => calculate(input), () => !owner.IsDisposed && revision() == capturedRevision, publish, guard);
+            return command.Calculate(owner, () => calculate(input), () => revision() == capturedRevision, publish, guard);
         }
 
         var command = new AnalysisRunButton(() => guard(() => publish(calculate(capture()))), Run);
@@ -41,21 +41,38 @@ internal sealed class AnalysisRunButton : ToolStripButton
         else command.PerformClick();
     }
 
-    internal async Task Calculate<T>(Func<T> calculate, Func<bool> isCurrent, Action<T> publish, Func<Action, bool> guard)
+    internal Task Calculate<T>(Form owner, Func<T> calculate, Func<bool> isCurrent, Action<T> publish, Func<Action, bool> guard)
     {
-        if (!Enabled) return;
+        if (!Enabled) return Task.CompletedTask;
         Enabled = false;
-        using var activity = new ToolbarActivity(this, "분석 중");
-        try
+        var activity = new ToolbarActivity(this, "분석 중");
+        return Task.Run(() =>
         {
-            var worker = Task.Run(calculate);
-            await Task.WhenAny(worker);
-            if (!IsDisposed && isCurrent()) guard(() => publish(worker.GetAwaiter().GetResult()));
-            else if (worker.Exception is { } error) System.Diagnostics.Trace.WriteLine(error);
-        }
-        finally
-        {
-            if (!IsDisposed) Enabled = true;
-        }
+            T result = default!;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
+            try { result = calculate(); }
+            catch (Exception error) { failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error); }
+            // Re-enter the document's UI thread even when the command was started by a nested message pump.
+            try { owner.Invoke(Finish); }
+            catch (InvalidOperationException) when (owner.IsDisposed || owner.Disposing)
+            {
+                if (failure is not null) System.Diagnostics.Trace.WriteLine(failure.SourceException);
+            }
+
+            void Finish()
+            {
+                try
+                {
+                    if (!owner.IsDisposed && !IsDisposed && isCurrent())
+                        guard(() => { failure?.Throw(); publish(result); });
+                    else if (failure is not null) System.Diagnostics.Trace.WriteLine(failure.SourceException);
+                }
+                finally
+                {
+                    if (!IsDisposed) Enabled = true;
+                    activity.Dispose();
+                }
+            }
+        });
     }
 }

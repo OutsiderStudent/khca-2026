@@ -48,7 +48,7 @@ internal sealed partial class SignalWindow
     {
         if (!command.Enabled || !PrepareAnalysis(out var input) || input is not { } request) return Task.CompletedTask;
         var generation = analysisGeneration;
-        return command.Calculate(() => calculate(request.Input), () => !IsDisposed && generation == analysisGeneration,
+        return command.Calculate(this, () => calculate(request.Input), () => generation == analysisGeneration,
             result => PublishAnalysis(request.Input, request.Snapshot, result), Guard);
     }
 
