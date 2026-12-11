@@ -129,8 +129,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         // (start page, navigation, windows without drop support) the workspace opens the file
         // in the analysis that matches its type.
         AllowDrop = true;
-        DragEnter += (_, e) => e.Effect = DroppedProjects(e.Data).Length == 0 ? DragDropEffects.None : DragDropEffects.Copy;
-        DragDrop += (_, e) => owner.OpenProjects(DroppedProjects(e.Data));
+        DragEnter += (_, e) => e.Effect = ProjectOpenPending || DroppedProjects(e.Data).Length == 0 ? DragDropEffects.None : DragDropEffects.Copy;
+        DragDrop += (_, e) => OpenSelection(DroppedProjects(e.Data));
         Activated += (_, _) => { badgeWindowActive = true; UpdateBadgeTimer(); };
         Deactivate += (_, _) => { badgeWindowActive = false; UpdateBadgeTimer(); };
         badgeTimer.Tick += (_, _) =>
@@ -188,13 +188,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             Font = new Font(Font, FontStyle.Bold),
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText,
         };
-        void Open()
-        {
-            using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter, Multiselect = true };
-            if (dialog.ShowDialog(this) == DialogResult.OK) windows.OpenProjects(dialog.FileNames);
-        }
         var open = new ToolStripButton("파일 열기");
-        open.Click += (_, _) => Open();
+        open.Click += (_, _) => OpenDocument();
         var start = new ToolStripButton("새 분석");
         start.Click += (_, _) => NewDocument();
         idleTools.Font = idleStatus.Font = Font;
@@ -1152,9 +1147,10 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     // "파일 열기": the file opens in a new tab of its own tool, see AnalysisWindows.Start.
     internal void OpenDocument()
     {
+        if (ProjectOpenPending) return;
         using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter, Multiselect = true };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        owner.OpenProjects(dialog.FileNames);
+        OpenSelection(dialog.FileNames);
     }
 
     // Closes one tab; a changed analysis asks to save first (its own FormClosing), so it is shown before.

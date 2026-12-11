@@ -222,7 +222,7 @@ internal static partial class Program
     }
 }
 
-internal sealed class AnalysisWindows : ApplicationContext
+internal sealed partial class AnalysisWindows : ApplicationContext
 {
     private sealed record FileTool(string WindowName, string Facility, Func<string, bool> Matches, Action<AnalysisWindows, string> Open);
 
@@ -272,10 +272,7 @@ internal sealed class AnalysisWindows : ApplicationContext
     public void Start(string? path)
     {
         EnsureWorkspace();
-        if (path is null) return;
-        if (ResolveFileTool(path) is { } tool) tool.Open(this, path);
-        else ShowAnalysis(() => new UnsignalizedWindow(null, this), (window, file) => window.Open(file),
-            path, showValidationNotice: false);
+        if (path is not null) OpenWithTool(path, ResolveFileTool(path));
     }
 
     public void ShowUnsignalized(string? path = null) =>

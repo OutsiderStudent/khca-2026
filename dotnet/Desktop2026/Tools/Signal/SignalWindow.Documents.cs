@@ -196,26 +196,39 @@ internal sealed partial class SignalWindow
         {
             if (DiamondFiles.ReadSinglePointSignalDraft(file) is { } draft)
             {
-                if (!ConfirmLeave()) return;
-                LoadInput(draft, null);
-                windows.RememberImportedSource(this, file);
-                SetStatus($"{Path.GetFileName(file)} · 1점 교차형 기본정보 가져오기 완료. 접근로·교통량·현시를 입력하세요.");
+                ApplyOpenedSignal(file, draft, singlePointDraft: true);
                 return;
             }
             if (!SignalFiles.IsSignal(file)) { windows.Start(file); return; }
-            var input = SignalFiles.ReadForAnalysis(file);
-            if (!ConfirmLeave()) return;
-            var imported = !HighwayFiles.IsProjectPath(file);
-            LoadInput(input, imported ? null : file);
-            RecentFiles.Add(file);
-            if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
-                SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
-            else if (imported)
-                SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khca26으로 저장할 수 있습니다."}");
-            if (MissingVolumeMessage() is { } missing)
-                AppMessage.Show(this, missing, "교통량 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ApplyOpenedSignal(file, SignalFiles.ReadForAnalysis(file));
         });
     }
+
+    internal void OpenPreparedSignal(string file, SignalInput input, bool singlePointDraft) =>
+        Guard(() => ApplyOpenedSignal(file, input, singlePointDraft));
+
+    private void ApplyOpenedSignal(string file, SignalInput input, bool singlePointDraft = false)
+    {
+        if (!ConfirmLeave()) return;
+        if (singlePointDraft)
+        {
+            LoadInput(input, null);
+            windows.RememberImportedSource(this, file);
+            SetStatus($"{Path.GetFileName(file)} · 1점 교차형 기본정보 가져오기 완료. 접근로·교통량·현시를 입력하세요.");
+            return;
+        }
+
+        var imported = !HighwayFiles.IsProjectPath(file);
+        LoadInput(input, imported ? null : file);
+        RecentFiles.Add(file);
+        if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
+            SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
+        else if (imported)
+            SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khca26으로 저장할 수 있습니다."}");
+        if (MissingVolumeMessage() is { } missing)
+            AppMessage.Show(this, missing, "교통량 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
     private bool Save(bool saveAs = false)
     {
         var location = path;

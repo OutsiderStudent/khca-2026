@@ -236,7 +236,15 @@ internal static partial class UiSnapshot
         var drop = new DragEventArgs(dropData, 0, 0, 0, DragDropEffects.Copy, DragDropEffects.None);
         typeof(Control).GetMethod("OnDragEnter", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, [drop]);
         Require(drop.Effect == DragDropEffects.Copy, "The workspace accepts a native file-drop payload");
-        typeof(Control).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, [drop]);
+        var onDrop = typeof(Control).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        onDrop.Invoke(workspace, [drop]);
+        Require(workspace.ProjectOpenPending && workspace.FindDocument(dropped) is null,
+            "Reading the dropped file yields before opening its tab");
+        DesktopTheme.Descendants(workspace).OfType<Button>().Single(button => button.Text == "파일 열기 취소").PerformClick();
+        await WaitUntil(() => !workspace.ProjectOpenPending, "The dropped file read can be cancelled");
+        Require(workspace.FindDocument(dropped) is null, "Cancelling the read does not open a tab");
+        onDrop.Invoke(workspace, [drop]);
+        await WaitUntil(() => !workspace.ProjectOpenPending, "The dropped file read completes");
         Require(workspace.FindDocument(dropped) is SignalWindow droppedDocument && workspace.ActiveAnalysis == droppedDocument,
             "The drop handler opens the project as the active tab");
         log.AppendLine("통과 · 파일 끌어 놓기 이벤트로 현재 창의 새 탭 열기");
