@@ -28,7 +28,7 @@ internal sealed class DocumentTabStrip : Control
             ControlStyles.AllPaintingInWmPaint, true);
         pill = new SlidingTabPill(this);
         stripMotion = new MotionClock(Invalidate, animateTabs: true, owner: this);
-        Disposed += (_, _) => stripMotion.Dispose();
+        Disposed += (_, _) => { stripMotion.Dispose(); tips.Dispose(); };
         Dock = DockStyle.Bottom;
         AccessibleName = "열린 분석 탭";
         AccessibleDescription = "이전 분석은 Ctrl+Page Up, 다음 분석은 Ctrl+Page Down";
