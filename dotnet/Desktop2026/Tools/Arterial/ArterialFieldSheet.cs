@@ -24,7 +24,7 @@ internal static class ArterialFieldSheet
         Field("도로명", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
         Field("분석구간 시점", input.StartPoint, "종점", input.EndPoint);
         Field("진행방향", input.Direction, "산정방법", $"{method} 〈{equation}〉");
-        Single("적용범위 (편람 3.1.2·3.3.1.1절)", "한 방향 기본차로 2차로 이상 · 분석구간 1.5 km 이상 · 신호기 3개 이상 · 평균 간격 3 km 이하");
+        Single("적용범위 (편람 3.1.2절)", "한 방향 기본차로 2차로 이상 · 분석구간 1.5 km 이상 · 신호교차로·신호횡단보도 합계 3개 이상 · 신호기 평균 간격 3 km 이하");
 
         Heading("2. 입력자료 · 소구간 순행시간");
         Table([
@@ -61,7 +61,7 @@ internal static class ArterialFieldSheet
         ]);
         Line("SminX = 3.6 · Σli / ( ΣTiR + nSI · da,Xmax,SI + nSC · da,Xmax,SC )");
         var approachLimits = Enumerable.Range(0, 5).Select(ArterialAnalysis.ApproachDelayLimits).ToArray();
-        Line($"표 12-1 최대평균접근지체 A~E (초) · 신호교차로 {Limits(approachLimits.Select(limit => limit.Intersection))} · 신호횡단보도 {Limits(approachLimits.Select(limit => limit.Crosswalk))}");
+        Line($"표 12-1 최대평균접근지체 A~E (초) · 신호교차로 {Limits(approachLimits.Select(limit => limit.Intersection))} · 신호횡단보도 {Limits(approachLimits.Select(limit => limit.Crosswalk))} (약 1/3)");
 
         Heading($"4. 평균통행속도 산정 〈{equation}〉");
         Line(survey ? $"TT = ΣTiT ÷ n ≈ {Value(result.TravelTime * result.SurveySampleCount, "0.0")} ÷ {Value(result.SurveySampleCount, "0")} → {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}개" :
