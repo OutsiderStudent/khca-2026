@@ -34,11 +34,12 @@ internal static class MultilaneFieldSheet
             Heading("4. 첨두설계시간 교통량");
             Line($"PDDHV = DDHV / PHF = {Value(design.Ddhv, "0")} / {phf} = {Volume(design.Peak)}   〈식2-6〉");
             Heading(typeOne ? "5. 서비스 교통량·차로수 결정" : "5. 서비스 교통량 · 차로수 결정 〈표 6-8〉 · 〈표 6-9〉");
-            Line($"단로부 서비스 교통량 SFi = {Supply(design.LinkService, "대/시/차로")}", FieldSheetStyle.Subheading);
-            Line($"단로부 편도 차로수 = ⌈PDDHV ÷ SFi⌉ = {Value(design.LinkLanes, "0")} 차로");
+            var serviceReference = typeOne ? "" : " (표 6-8)";
+            Line($"단로부 서비스 교통량 SFi = MSFi × fW × fHV → {Supply(design.LinkService, "대/시/차로")}{serviceReference}", FieldSheetStyle.Subheading);
+            Line($"단로부 편도 차로수 N = ⌈PDDHV ÷ SFi⌉ → {Value(design.LinkLanes, "0")} 차로");
             if (design.SignalService is { } signalService)
             {
-                Line($"임계 신호교차로 서비스 교통량 = {Supply(signalService, "대/시/차로")}", FieldSheetStyle.Subheading);
+                Line($"임계 신호교차로 서비스 교통량 = {Supply(signalService, "대/시/차로")} (표 6-9)", FieldSheetStyle.Subheading);
                 Line($"임계교차로 편도 소요 차로수 = {Value(design.SignalLanes, "0")} 차로");
             }
             summary = $"구간 소요 차로수 {Value(design.LinkLanes, "0")} 차로";
@@ -60,8 +61,9 @@ internal static class MultilaneFieldSheet
                         ? $"교차로 용량 = S × N × fHV × (g/C) = {Supply(design.SignalCapacity)}   〈식 6-14〉"
                         : "임계 신호교차로 용량 해당 없음");
                     Line($"단로부 용량 = 2,000 × N × fHV = {Supply(design.LinkCapacity)}   〈식 6-15〉");
+                    var analysisCapacity = design.SignalCapacity ?? design.LinkCapacity;
                     Line(design.AppliesSpeedReduction
-                        ? $"S = Sf / [1 + 0.51(VP/c)^3.55] → {Speed(design.Speed)}   〈식 6-16〉"
+                        ? $"S = Sf ÷ [1 + 0.51(VP/c)^3.55] ≈ {Value(design.MaximumSpeed, "0.0")} ÷ [1 + 0.51({Value(design.Peak, "0")} ÷ {Measure(analysisCapacity, 0, ResultMeasure.Supply)})^3.55] → {Speed(design.Speed)} (식 6-16)"
                         : $"저교통량 조건 · S = Sf = {Speed(design.Speed)}");
                 }
                 else Line($"기본구간 용량 = {Supply(design.LinkCapacity)}   〈식 2-1〉");
