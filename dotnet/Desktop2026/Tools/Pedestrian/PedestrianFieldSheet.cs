@@ -146,7 +146,7 @@ internal static class PedestrianFieldSheet
             else if (input.Direct)
                 Line($"유효{width} {Value(result.EffectiveWidth, "0.0")} m를 직접 적용했습니다. {widthRule}의 점유폭 차감은 생략합니다.");
             else if (result.StandardSpace is not null)
-                Line($"보행속도가 비어 있어 점유공간과 보행밀도에는 {criteria}의 {los} 기준값을 표시합니다.");
+                Line($"보행속도가 비어 있어 점유공간과 보행밀도에는 실측값 대신 {criteria}의 {los} 기준값을 표시합니다.");
             else
                 Line("유효폭은 실제 시설 폭에서 통행에 쓰이지 않는 폭을 제외합니다.");
         }
