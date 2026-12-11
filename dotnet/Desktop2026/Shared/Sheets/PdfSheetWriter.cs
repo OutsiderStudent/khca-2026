@@ -296,7 +296,8 @@ internal static class SheetPages
                     var resultHeight = fonts.SignalReport ? 22 * fonts.Scale : 28;
                     if (!Fits(resultHeight + 6)) NewPage();
                     if (!fonts.SignalReport) y += 6;
-                    Add(new TextItem(y, resultHeight, result.Text, TextKind.Result, titleLeft, fonts.SignalReport ? fonts.TableWidth : width));
+                    Add(new TextItem(y, resultHeight, result.Text, TextKind.Result,
+                        fonts.SignalReport ? titleLeft : margin, fonts.SignalReport ? fonts.TableWidth : width));
                     break;
                 case SheetFields fields:
                     var fieldsHeight = fonts.FieldRowHeight * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2) + 4;
