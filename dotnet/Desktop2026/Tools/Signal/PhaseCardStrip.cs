@@ -726,7 +726,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.PushButton;
             AccessibleName = "현시 추가";
-            new ToolTip().SetToolTip(this, "현시 추가 · 현시 카드를 여기로 끌어 놓으면 삭제");
+            strip.pedestrianHelp.SetToolTip(this, "현시 추가 · 현시 카드를 여기로 끌어 놓으면 삭제");
         }
 
         protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
