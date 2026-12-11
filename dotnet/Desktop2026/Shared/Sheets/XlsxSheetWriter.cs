@@ -16,7 +16,9 @@ internal static class XlsxSheetWriter
 
     internal static void Write(AnalysisSheet sheet, string path)
     {
-        sheet = FacilityPrintNumbers.Format(sheet);
+        // Explicit worksheets already have authored formats. Only the block-based output needs normalization.
+        if (sheet.Worksheet is null || sheet.WideSignalReport)
+            sheet = FacilityPrintNumbers.Format(sheet);
         var temporary = path + ".tmp";
         using (var file = File.Create(temporary))
         using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
