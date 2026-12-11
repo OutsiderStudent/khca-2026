@@ -1369,18 +1369,19 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         sheet.Enabled = run?.Enabled == true;
         if (csv?.Name == KeepResultCsv) sheet.Overflow = ToolStripItemOverflow.Never;
         if (run is not null) run.EnabledChanged += (_, _) => sheet.Enabled = run.Enabled;
-        sheet.Click += (_, _) =>
+        sheet.Click += async (_, _) =>
         {
+            if (AnalysisSheetExport.Cancel(sheet)) return;
             try
             {
                 if (AnalyzeForExport(analysis) is not { } built) return;
-                if (AnalysisSheetExport.Save(this, built, TabTitle(analysis)) is { } written && chrome[analysis].Status is { } status &&
-                    status.Items.Count > 0)
+                var written = await AnalysisSheetExport.SaveAsync(this, built, TabTitle(analysis), sheet);
+                if (written is not null && chrome.TryGetValue(analysis, out var entry) && entry.Status is { } status && status.Items.Count > 0)
                     status.Items[0].Text = $"분석지 저장 완료 · {Path.GetFileName(written)}";
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                AppMessage.Show(this, error.Message, "분석지 내보내기", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (!IsDisposed) AppMessage.Show(this, error.Message, "분석지 내보내기", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
         if (csv is not null)
