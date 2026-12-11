@@ -253,7 +253,13 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         if (result.SurveySampleCount is int sampleCount)
             results.Text += $"\n평균에 사용한 조사 표본 {sampleCount:N0} / {input.Samples.Count:N0}개";
         criteria.Rows.Clear();
-        foreach (var threshold in result.Thresholds) criteria.Rows.Add(threshold.Los, threshold.Los == "F" ? "E 기준 미만" : ResultNumber.Format(threshold.MinimumSpeed, displayedSpeed.Digits, ResultMeasure.HigherExclusive));
+        var matchingCriterion = -1;
+        foreach (var threshold in result.Thresholds)
+        {
+            var row = criteria.Rows.Add(threshold.Los, threshold.Los == "F" ? "E 기준 미만" :
+                ResultNumber.Format(threshold.MinimumSpeed, displayedSpeed.Digits, ResultMeasure.HigherExclusive));
+            if (threshold.Los == result.Los) matchingCriterion = row;
+        }
         segmentResults.Rows.Clear();
         segmentResults.Columns[5].Visible = input.Method == ArterialMethod.SignalDelay;
         for (var i = 0; i < input.Segments.Count; i++)
@@ -266,6 +272,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         resultView.Present(report.Explain(), ("구간 길이 (m)", ArterialFieldSheet.LinearDimension(result.Length)),
             ("평균 통행속도 (km/h)", speedText), ("서비스수준", result.Los ?? "—"));
         mainTabs.SelectedTab = resultPage;
+        if (criteria is PresentationGrid thresholdGrid) thresholdGrid.HighlightLinkedRow(matchingCriterion);
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }
 
