@@ -278,6 +278,15 @@ internal static class SheetPages
                         var next = nextBlock is null ? 0 : FirstHeight(nextBlock, g, fonts,
                             nextBlock is SheetTable followingTable ? TablePositions(followingTable) : columnX);
                         var gap = heading.Level == 0 ? headingGap : 0;
+                        if (headings.Any(item => item.KeepSectionTogether) && nextBlock is SheetTable groupedTable)
+                        {
+                            var groupHeight = RowHeights(groupedTable, g, fonts, TablePositions(groupedTable)).Sum();
+                            if (!fonts.SignalReport) groupHeight += fonts.CompactSections ? 4 : 8;
+                            if (blocks.Skip(b + headings.Length + 1).FirstOrDefault() is SheetNote footnote && !footnote.StartsPdfPage)
+                                groupHeight += FirstHeight(footnote, g, fonts, columnX);
+                            if (headings.Sum(HeadingHeight) + groupHeight + gap <= limit - top)
+                                next = groupHeight;
+                        }
                         if (!Fits(headings.Sum(HeadingHeight) + next + gap)) NewPage();
                     }
                     if (heading.Level == 0 && y > top + 1) y += headingGap;

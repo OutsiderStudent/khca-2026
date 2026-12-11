@@ -12,6 +12,8 @@ internal static class FieldWorksheetPrint
         var printedNotes = new HashSet<string>(StringComparer.Ordinal);
         var pageStarts = supplemental.OfType<SheetHeading>().Where(heading => heading.StartsPdfPage)
             .Select(heading => heading.Text).ToHashSet(StringComparer.Ordinal);
+        var keepSections = supplemental.OfType<SheetHeading>().Where(heading => heading.KeepSectionTogether)
+            .Select(heading => heading.Text).ToHashSet(StringComparer.Ordinal);
         var notePageStarts = supplemental.OfType<SheetNote>().Where(note => note.StartsPdfPage)
             .Select(note => note.Text).ToHashSet(StringComparer.Ordinal);
         foreach (var row in worksheet.Rows.Skip(2))
@@ -29,7 +31,10 @@ internal static class FieldWorksheetPrint
                 printedNotes.Add(single.Text);
                 result.Add(single.FieldStyle switch
                 {
-                    FieldSheetStyle.Band => new SheetHeading(single.Text, 0) { StartsPdfPage = pageStarts.Contains(single.Text) },
+                    FieldSheetStyle.Band => new SheetHeading(single.Text, 0)
+                    {
+                        StartsPdfPage = pageStarts.Contains(single.Text), KeepSectionTogether = keepSections.Contains(single.Text),
+                    },
                     FieldSheetStyle.Result => new SheetResult(single.Text),
                     FieldSheetStyle.Subheading => new SheetHeading(single.Text, 2),
                     _ => new SheetNote(single.Text) { StartsPdfPage = notePageStarts.Contains(single.Text) },
