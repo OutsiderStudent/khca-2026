@@ -333,6 +333,7 @@ internal sealed partial class SignalWindow
                     ? FiveMainLaneTurns(lane) : turns,
                 GuideDestination = (direction, turn) => fivePhaseDestinations.TryGetValue((direction, turn), out var exit) ? exit : null };
         ConfigureFiveExitLanes(fivePhaseSketch);
+        fivePhaseSketch.GuidePhase = () => fivePhases.CurrentRow;
         fivePhaseSketch.Crosswalk = FiveCrosswalk;
         fivePhaseSketch.HasCrosswalk = HasFiveCrosswalk;
         fivePhaseSketch.PedestrianGreenPreview = direction => IsPedestrianGreen(direction, true);

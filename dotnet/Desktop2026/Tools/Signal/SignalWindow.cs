@@ -263,6 +263,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 RightProhibitionPreview = direction => IsRightOnRedProhibited(rightTraffic.Rows[(int)direction], false),
                 ConditionalRightPreview = direction => SelectedPhaseRow is { } row && ShowConditionalRight(row, direction) };
         ConfigureSketch(phaseSketch);
+        phaseSketch.GuidePhase = () => SelectedPhaseRow;
         phaseSketch.PedestrianGreenPreview = direction => IsPedestrianGreen(direction, false);
         // Traffic first: its tables hold the approach fields the lane tabs bind to.
         cardinalTrafficView = BuildTraffic();

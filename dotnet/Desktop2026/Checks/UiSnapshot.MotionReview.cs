@@ -280,6 +280,21 @@ internal static partial class UiSnapshot
                 {
                     AppSettings.ReduceMotion = reduced;
                     var mode = reduced ? "reduced" : "default";
+                    if (legs == 4)
+                    {
+                        var cards = DesktopTheme.Descendants(phasePage).OfType<PhaseCardStrip>().Single(strip => strip.Visible);
+                        cards.FocusTime(0, 0);
+                        await Task.Delay(240);
+                        var guideTime = Stopwatch.StartNew();
+                        cards.FocusTime(1, 0);
+                        if (Member<DataGridView>(movement, "phases").CurrentCell?.RowIndex != 1)
+                            throw new InvalidOperationException("도면 전환을 검사할 2현시가 선택되지 않았습니다.");
+                        SaveFrame($"phase-guides-{mode}-start", guideTime);
+                        await Task.Delay(42);
+                        SaveFrame($"phase-guides-{mode}-middle", guideTime);
+                        await Task.Delay(200);
+                        SaveFrame($"phase-guides-{mode}-end", guideTime);
+                    }
                     var selected = DesktopTheme.Descendants(phasePage).First(control => control.Visible && control.Enabled &&
                         (legs == 4 && control.GetType().Name == "MovementTile" && control.AccessibleName?.EndsWith(" 직진") == true ||
                          legs == 6 && control.GetType().Name == "FiveMovementTile" && control is CheckBox { AutoCheck: true }));

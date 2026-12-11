@@ -78,6 +78,14 @@ internal sealed class SignalPlanSketch : Control
     internal Func<TrafficMovement?>? SelectedTrafficMovement { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
     internal bool ShowGuidePaths { get; set; }
+    internal Func<object?>? GuidePhase { get; set; }
+    private object? displayedPhase;
+    private Size guideViewport;
+    private IReadOnlyList<PhaseGuide> displayedGuides = [], fadingGuides = [];
+    private MotionClock? phaseTransition, trafficTransition;
+    private TrafficMovement? displayedTraffic;
+    private bool trafficGuideReady;
+    private readonly record struct PhaseGuide(int Source, PointF[] Curve, PathKind Kind, SignalTurn Turn);
     internal Func<SignalDirection, int, SignalTurn, SignalTurn>? MainPhaseTurns { get; set; }
     internal Func<SignalDirection, bool>? ConditionalRightPreview { get; set; }
     internal Func<SignalDirection, bool>? RightProhibitionPreview { get; set; }
@@ -334,7 +342,20 @@ internal sealed class SignalPlanSketch : Control
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
         if (DisplayedMajorAxis?.Invoke() is { } axis) DrawMajorAxis(graphics, axis);
-        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
+        var movement = SelectedTrafficMovement?.Invoke();
+        if (movement != displayedTraffic)
+        {
+            displayedTraffic = movement;
+            if (movement is not null && trafficGuideReady && MotionClock.Allowed && FindForm()?.Visible == true)
+            {
+                trafficTransition ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+                trafficTransition.Start(MotionClock.Long);
+            }
+        }
+        trafficGuideReady = true;
+        if (movement is { } selected)
+            DrawTrafficGuide(graphics, outward, slipLanes, selected,
+                trafficTransition?.At(MotionClock.Long, 0, MotionClock.Out) ?? 1);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false)
             foreach (var leg in legs)
@@ -485,7 +506,7 @@ internal sealed class SignalPlanSketch : Control
     private void DrawGuidePaths(Graphics graphics, PointF[] outward,
         IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes)
     {
-        var paths = new List<(int Source, PointF[] Curve, PathKind Kind, SignalTurn Turn)>();
+        var paths = new List<PhaseGuide>();
         for (var i = 0; i < legs.Length; i++)
         {
             var leg = legs[i];
@@ -502,12 +523,12 @@ internal sealed class SignalPlanSketch : Control
                 var permissive = turn == SignalTurn.Left && permissiveLeft?.Invoke(leg.Direction) == true ||
                     turn == SignalTurn.Right && !dedicated;
                 if (GuideCurve(i, turn, outward, slipLanes) is { } curve)
-                    paths.Add((i, curve, permissive ? PathKind.Permissive : PathKind.Protected, turn));
+                    paths.Add(new(i, curve, permissive ? PathKind.Permissive : PathKind.Protected, turn));
             }
             if (BranchGuidePaths is { } branches)
                 foreach (var (lane, exit) in branches(leg.Direction))
                     if (GuideCurve(i, SignalTurn.Through, outward, slipLanes, lane, exit) is { } curve)
-                        paths.Add((i, curve, PathKind.Protected, SignalTurn.Through));
+                        paths.Add(new(i, curve, PathKind.Protected, SignalTurn.Through));
         }
         var flattened = paths.Select(path => Flatten(path.Curve)).ToArray();
         for (var a = 0; a < paths.Count; a++)
@@ -521,19 +542,45 @@ internal sealed class SignalPlanSketch : Control
                 break;
             }
         }
-        var width = Math.Max(1.6f, legs[0].Arm.LaneWidth * 0.16f);
-        foreach (var (_, curve, kind, turn) in paths.OrderBy(path => path.Kind == PathKind.Conflict))
+        var selectedPhase = GuidePhase?.Invoke();
+        if (guideViewport != ClientSize)
         {
-            var color = kind switch
+            guideViewport = ClientSize;
+            displayedGuides = fadingGuides = [];
+        }
+        if (selectedPhase is not null && displayedPhase is not null && !ReferenceEquals(displayedPhase, selectedPhase)
+            && MotionClock.Allowed && FindForm()?.Visible == true && displayedGuides.Count > 0)
+        {
+            fadingGuides = displayedGuides;
+            phaseTransition ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+            phaseTransition.Start(MotionClock.Normal);
+        }
+        displayedPhase = selectedPhase;
+        if (GuidePhase is not null) displayedGuides = paths;
+
+        var width = Math.Max(1.6f, legs[0].Arm.LaneWidth * 0.16f);
+        var progress = fadingGuides.Count == 0 ? 1 : phaseTransition?.At(MotionClock.Normal, 0, MotionClock.InOut) ?? 1;
+        if (progress < 1) PaintGuides(fadingGuides, 1 - progress);
+        else fadingGuides = [];
+        PaintGuides(paths, progress);
+
+        void PaintGuides(IReadOnlyList<PhaseGuide> guides, double opacity)
+        {
+            var alpha = (int)Math.Round(255 * opacity);
+            if (alpha == 0) return;
+            foreach (var (_, curve, kind, turn) in guides.OrderBy(path => path.Kind == PathKind.Conflict))
             {
-                PathKind.Conflict => Color.FromArgb(0xD6, 0x2C, 0x3A),
-                PathKind.Permissive => Color.FromArgb(0xF0, 0x9A, 0x1A),
-                _ when turn == SignalTurn.Through => ThroughGuideInk,
-                _ => Color.FromArgb(0x2F, 0x7B, 0xE0),
-            };
-            using var cap = new AdjustableArrowCap(3.2f, 3.6f);
-            using var pen = new Pen(color, width) { DashStyle = DashStyle.Dash, CustomEndCap = cap };
-            graphics.DrawBezier(pen, curve[0], curve[1], curve[2], curve[3]);
+                var color = kind switch
+                {
+                    PathKind.Conflict => Color.FromArgb(0xD6, 0x2C, 0x3A),
+                    PathKind.Permissive => Color.FromArgb(0xF0, 0x9A, 0x1A),
+                    _ when turn == SignalTurn.Through => ThroughGuideInk,
+                    _ => Color.FromArgb(0x2F, 0x7B, 0xE0),
+                };
+                using var cap = new AdjustableArrowCap(3.2f, 3.6f);
+                using var pen = new Pen(Color.FromArgb(alpha, color), width) { DashStyle = DashStyle.Dash, CustomEndCap = cap };
+                graphics.DrawBezier(pen, curve[0], curve[1], curve[2], curve[3]);
+            }
         }
         if (RightProhibitionPreview is null) return;
         for (var i = 0; i < legs.Length; i++)
@@ -552,13 +599,15 @@ internal sealed class SignalPlanSketch : Control
     }
 
     private void DrawTrafficGuide(Graphics graphics, PointF[] outward,
-        IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes, TrafficMovement movement)
+        IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes, TrafficMovement movement, double progress)
     {
+        if (progress <= 0) return;
         var source = Array.FindIndex(legs, leg => leg.Direction == movement.Origin);
         if (source < 0 || GuideCurve(source, movement.Turn, outward, slipLanes, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
             return;
         var laneWidth = legs[source].Arm.LaneWidth;
         var inSlipLane = slipLanes.Values.Any(lane => lane.Curve == curve);
+        if (progress < 1) curve = RevealedCurve(curve, (float)progress);
         var width = Math.Max(inSlipLane ? 1.2f : DesktopTheme.Px(this, 3), laneWidth * .23f);
         var border = inSlipLane ? Math.Max(1, laneWidth * .12f) : DesktopTheme.Px(this, 2);
         var edge = DesktopTheme.CustomColors ? Color.FromArgb(47, 38, 18) : SystemColors.Window;
@@ -568,6 +617,7 @@ internal sealed class SignalPlanSketch : Control
         graphics.DrawBeziers(outline, curve);
         graphics.DrawBeziers(arrow, curve);
 
+        if (progress < .13) return;
         var tip = curve[^1];
         var dx = tip.X - curve[^2].X;
         var dy = tip.Y - curve[^2].Y;
@@ -586,6 +636,27 @@ internal sealed class SignalPlanSketch : Control
         using var rim = new Pen(edge, border) { LineJoin = LineJoin.Round };
         graphics.DrawPolygon(rim, head);
         graphics.FillPolygon(fill, head);
+    }
+
+    private static PointF[] RevealedCurve(PointF[] curve, float progress)
+    {
+        var segments = (curve.Length - 1) / 3;
+        var position = progress * segments;
+        var before = Math.Min(segments - 1, (int)position);
+        var index = before * 3;
+        var part = position - before;
+        var visible = new PointF[index + 4];
+        Array.Copy(curve, visible, index + 1);
+
+        PointF Between(PointF a, PointF b) => new(a.X + (b.X - a.X) * part, a.Y + (b.Y - a.Y) * part);
+        var p01 = Between(curve[index], curve[index + 1]);
+        var p12 = Between(curve[index + 1], curve[index + 2]);
+        var p23 = Between(curve[index + 2], curve[index + 3]);
+        var p012 = Between(p01, p12);
+        visible[index + 1] = p01;
+        visible[index + 2] = p012;
+        visible[index + 3] = Between(p012, Between(p12, p23));
+        return visible;
     }
 
     // A movement's path from the stop line of the lanes that serve it to the leg it leaves by.
@@ -1116,7 +1187,12 @@ internal sealed class SignalPlanSketch : Control
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) markingHints.Dispose();
+        if (disposing)
+        {
+            markingHints.Dispose();
+            phaseTransition?.Dispose();
+            trafficTransition?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }
