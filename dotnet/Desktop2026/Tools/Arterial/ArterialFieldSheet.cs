@@ -59,8 +59,9 @@ internal static class ArterialFieldSheet
                 RightText("—"), RightText("—"), RightText($"> {Value(3.6 * result.Length / result.Thresholds[4].MinimumSpeed, "0.0")}", result.Los == "F"),
                 RightText("E 기준 미만", result.Los == "F", 2)],
         ]);
-        Line("Smin = 3.6 × Σli ÷ (ΣTiR + nSI × dSI + nSC × dSC)");
-        Line("표 12-1의 등급별 최대평균접근지체 · dSI = 신호교차로 · dSC = 신호횡단보도");
+        Line("Smin,X = 3.6 × Σli ÷ (ΣTiR + nSI × dSI,X + nSC × dSC,X)");
+        var approachLimits = Enumerable.Range(0, 5).Select(ArterialAnalysis.ApproachDelayLimits).ToArray();
+        Line($"표 12-1 A~E 최대평균접근지체 (초) · 신호교차로 dSI,X {Limits(approachLimits.Select(limit => limit.Intersection))} · 신호횡단보도 dSC,X {Limits(approachLimits.Select(limit => limit.Crosswalk))}");
 
         Heading($"4. 평균통행속도 산정 · {equation}");
         Line(survey ? $"TT = ΣTiT ÷ n ≈ {Value(result.TravelTime * result.SurveySampleCount, "0.0")} ÷ {Value(result.SurveySampleCount, "0")} → {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}개" :
@@ -136,6 +137,7 @@ internal static class ArterialFieldSheet
         return new SheetCell(shown, Format: "0.0") { FieldStyle = style };
     }
 
+    private static string Limits(IEnumerable<double> values) => string.Join(" · ", values.Select(value => Value(value, "0")));
     private static SheetCell Cell(string value, FieldSheetStyle style, int span = 1) => new(value, ColumnSpan: span) { FieldStyle = style };
     private static SheetCell Label(string value, int span = 1) => Cell(value, FieldSheetStyle.TableStatus, span);
     private static SheetCell Header(string value, int span = 1) =>
