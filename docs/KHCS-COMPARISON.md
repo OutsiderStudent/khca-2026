@@ -155,3 +155,5 @@ Windows Server 2025 앱에서 만든 분석지 PDF 43건을 KHCS PDF와 로컬�
 다차로 유형 I 운영은 기본값 변경표가 두 쪽에 걸쳐 나뉘던 것을 고쳤습니다. Windows 재검사에서 1280×800과 1024×720으로 내보낸 PDF 모두 변경표의 제목과 두 행, 각주를 둘째 쪽에 배치했습니다. 쪽 수 2쪽은 같았습니다. [Windows 재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48715571352)
 
 후속 `8ed002ca` Windows 캡처에서는 단일 소구간의 구역 사이 여백을 줄여, 다차로 유형 I 운영의 본문·결과·변경표·각주가 두 창 크기 모두 한 쪽에 들어왔습니다. 확인한 출력으로 기존 43건의 자료를 보완하면 41건의 쪽 수가 같습니다. 고속도로 운영 두 예제와 추가 간격 조정은 재검사 대상입니다. [한 쪽 출력](https://github.com/OutsiderStudent/khca-2026/tree/74c0cba8/full-review-8ed002ca/multilane/pagination)
+
+후속 `2203331c`의 Windows 앱 PDF에서 고속도로 운영 평지·경사 모두 두 창 크기에서 1쪽입니다. 각 PDF의 결과·변경표·각주를 확인했습니다. `8ed002ca` 다차로 및 나머지 시설의 실측과 합치면 43건 모두 쪽 수가 같습니다. 이 집계는 여러 후보에서 확인한 쪽 수를 합친 결과입니다. PDF 이미지 차이는 남아 있습니다. [고속도로 전후 출력](https://github.com/OutsiderStudent/khca-2026/tree/f22af7f1/full-review-2203331c/highway/pagination) · [다차로 한 쪽 출력](https://github.com/OutsiderStudent/khca-2026/tree/74c0cba8/full-review-8ed002ca/multilane/pagination)
