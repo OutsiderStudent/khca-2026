@@ -424,7 +424,7 @@ internal static partial class UiSnapshot
         var (input, result) = Member<(PedestrianInput Input, PedestrianResult Result)?>(window, "analyzed")!.Value;
         var step = OtherFacilityReports.Pedestrian(input, result).Explain().Steps.Single(step => step.Quantity == item);
         var sheet = ((IAnalysisSheetSource)window).BuildAnalysisSheet();
-        var workbookCell = sheet.Worksheet!.Rows.Single(row => row[0].Text == sheetLabel)[1];
+        var workbookCell = sheet.Worksheet!.Rows.Single(row => row.Count >= 2 && row[0].Text == sheetLabel)[1];
         if (result.Los != grade || !Equals(valueCell.Value, expected) || step.Result != $"{expected} {unit}" ||
             workbookCell.Text != value.ToString(format, System.Globalization.CultureInfo.InvariantCulture))
             throw new FacilityReviewFailure($"{mode}/{variant} · {item}은 결과 표·계산 설명·분석지에서 {expected} {unit}로 표시해야 합니다.");
