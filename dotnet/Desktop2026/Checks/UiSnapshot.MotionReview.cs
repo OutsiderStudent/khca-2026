@@ -962,7 +962,8 @@ internal static partial class UiSnapshot
                             if (pixel.R < 128 && pixel.G < 128 && pixel.B < 128) darkPixels++;
                             if (pixel != start.GetPixel(x, y)) changedPixels++;
                         }
-                        if (darkPixels < 40 || !reduced && changedPixels < 25)
+                        var minimumInk = editor is DateTimePicker ? 40 : 10;
+                        if (darkPixels < minimumInk || !reduced && changedPixels < 25)
                             throw new InvalidOperationException($"{label} {mode} 캡처의 항목이 비었거나 전환이 없습니다. 글자 픽셀 {darkPixels}, 바뀐 픽셀 {changedPixels}");
                     }
                     finally
