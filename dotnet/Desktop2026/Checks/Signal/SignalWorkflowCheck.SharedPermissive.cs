@@ -34,6 +34,25 @@ internal static partial class SignalWorkflowCheck
         var result = SignalAnalysis.Calculate(input);
         var report = SignalAnalysisSheet.Build(input, result);
         var rows = report.Blocks.OfType<SheetTable>().SelectMany(table => table.Rows).ToArray();
+        foreach (var (label, format) in new[] { ("접근경사 (%)", "0.0"), ("경사 보정계수 fG", "0.00"), ("차로폭 보정계수 fw", "0.00") })
+            require(rows.Single(row => row[0].Text == label).Skip(1).All(cell => cell.Format == format),
+                $"신호 분석지 · {label}의 불필요한 소수 자리 생략");
+        var precise = input with
+        {
+            Approaches = input.Approaches.Select((approach, index) => index == 0
+                ? approach with { Grade = 1.25, Lanes = [approach.Lanes[0] with { Width = 2.9 }, approach.Lanes[1]] } : approach).ToArray(),
+        };
+        var preciseRows = SignalAnalysisSheet.Build(precise, SignalAnalysis.Calculate(precise)).Blocks
+            .OfType<SheetTable>().SelectMany(table => table.Rows).ToArray();
+        foreach (var (label, format, value) in new[]
+        {
+            ("접근경사 (%)", "0.00", 1.25), ("경사 보정계수 fG", "0.000", .985), ("차로폭 보정계수 fw", "0.000", .965),
+        })
+        {
+            var cells = preciseRows.Single(row => row[0].Text == label).Skip(1).ToArray();
+            require(cells.All(cell => cell.Format == format) && cells.Any(cell => cell.Value is double number && number == value),
+                $"신호 분석지 · {label}에 필요한 계산 자릿수 보존");
+        }
         require(rows.Any(row => row.Count == 10 && row[1].Text == "LTPM" &&
             Enumerable.Range(0, 4).All(index => row[3 + index * 2].Value is double value && value == input.Cycle)),
             "좌·직 비보호 합성 분석지 · 순수 비보호 좌회전의 분석주기 표시");

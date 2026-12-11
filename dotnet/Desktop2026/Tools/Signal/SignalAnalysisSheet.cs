@@ -213,13 +213,18 @@ internal static class SignalAnalysisSheet
         Heading("4.1 이동류 잠재용량, 교통량 산정");
         Heading("○ 승용차환산 포화교통류율", 2);
         var width = 2 + approaches.Sum(a => a.Lanes.Length);
+        var gradeFormat = approaches.All(a => FitsDecimals(a.Input.Grade, 1)) ? "0.0" : "0.00";
+        var gradeFactorFormat = approaches.All(a => FitsDecimals(SignalAnalysis.SaturationGradeFactor(a.Input.Grade), 2))
+            ? "0.00" : "0.000";
+        var widthFactorFormat = approaches.All(a => a.Lanes.All(l => a.LaneWidth(l) is not double laneWidth ||
+            FitsDecimals(SignalAnalysis.SaturationWidthFactor(laneWidth), 2))) ? "0.00" : "0.000";
         Table([LaneHead("접근로", 2),
-            ApproachRow("접근경사 (%)", a => N(a.Input.Grade, "0.00"), a => a.Lanes.Length, 2, highlightLabel: true, separateApproaches: true),
-            ApproachRow("경사 보정계수 fG", a => N(SignalAnalysis.SaturationGradeFactor(a.Input.Grade), "0.000"), a => a.Lanes.Length,
+            ApproachRow("접근경사 (%)", a => N(a.Input.Grade, gradeFormat), a => a.Lanes.Length, 2, highlightLabel: true, separateApproaches: true),
+            ApproachRow("경사 보정계수 fG", a => N(SignalAnalysis.SaturationGradeFactor(a.Input.Grade), gradeFactorFormat), a => a.Lanes.Length,
                 2, highlightLabel: true, separateApproaches: true),
             LaneRow(RowHeading("차로", 2), (_, lane) => RowHeading(lane.Label)), LaneRow(RowHeading("차로폭 (m)", 2), (a, l) => N(a.LaneWidth(l))),
             LaneRow(RowHeading("차로폭 보정계수 fw", 2), (a, l) => N(a.LaneWidth(l) is double laneWidth
-                ? SignalAnalysis.SaturationWidthFactor(laneWidth) : null, "0.000")),
+                ? SignalAnalysis.SaturationWidthFactor(laneWidth) : null, widthFactorFormat)),
             LaneMarkings(2), new SheetCell[] { new("이동류 직진환산계수 EM", width, Header: true) },
             .. MovementRows((a, m) => a.Lanes.Select(l => LaneMovementValue(a, l, m, a.Equivalent(l, m), "0.00"))),
             new SheetCell[] { new("이동류 승용차환산 포화교통류율 (승용차/시/차로)", width, Header: true) },
@@ -394,6 +399,7 @@ internal static class SignalAnalysisSheet
 
     private static double Heavy(SignalVolume volume) => volume.Heavy + volume.Buses;
     private static double HeavyRatio(SignalVolume volume) => volume.Total > 0 ? Heavy(volume) / volume.Total : 0;
+    private static bool FitsDecimals(double value, int digits) => Math.Abs(value - Math.Round(value, digits)) < 1e-9;
     private const string NotApplicable = "해당 없음";
     private const string NotCalculated = "미산정";
 
