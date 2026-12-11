@@ -323,6 +323,36 @@ internal static partial class UiSnapshot
             }
             workspace.ShowAnalysis(active);
 
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                using var picker = new AnalysisToolDialog(Member<TreeView>(workspace, "navigation").Nodes);
+                Exception? pickerError = null;
+                picker.Shown += async (_, _) =>
+                {
+                    try
+                    {
+                        await Task.Delay(240);
+                        var group = DesktopTheme.Descendants(picker).OfType<AnalysisToolDialog.AccordionHeader>().Last();
+                        var timer = Stopwatch.StartNew();
+                        group.PerformClick();
+                        SaveFrame($"tool-picker-{mode}-start", timer, includePopups: true);
+                        await Task.Delay(45);
+                        SaveFrame($"tool-picker-{mode}-middle", timer, includePopups: true);
+                        await Task.Delay(210);
+                        SaveFrame($"tool-picker-{mode}-end", timer, includePopups: true);
+                        if (!group.Expanded || !DesktopTheme.Descendants(picker).OfType<AnalysisToolDialog.ToolButton>()
+                            .Any(button => button.Visible && button.Text.Contains("자전거도로") && button.Text.Contains("검증 전")))
+                            throw new InvalidOperationException("분석 도구 선택에서 기타시설과 검증 상태를 열지 못했습니다.");
+                    }
+                    catch (Exception error) { pickerError = error; }
+                    finally { picker.Close(); }
+                };
+                picker.ShowDialog(workspace);
+                if (pickerError is not null) throw new InvalidOperationException("분석 도구 선택 모션 검사 실패", pickerError);
+            }
+
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
             foreach (var reduced in new[] { false, true })
