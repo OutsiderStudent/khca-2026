@@ -134,7 +134,7 @@ internal sealed class SheetFonts : IDisposable
         GroupNumbers = sheet.GroupNumbers;
         var portrait = GroupNumbers && !sheet.FacilityLandscape && !sheet.KhcsExcelPrint;
         ReferencePrint = sheet.KhcsExcelPrint;
-        FieldSideMargin = fieldSideMargin ?? 42.52f;
+        FieldSideMargin = fieldSideMargin ?? sheet.FieldPdfSideMargin ?? 42.52f;
         PageWidth = portrait ? SheetPages.PageHeight : SheetPages.PageWidth;
         PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
         CompactTables = sheet.CompactPdfTables;
