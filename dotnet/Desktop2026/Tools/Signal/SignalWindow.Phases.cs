@@ -91,6 +91,7 @@ internal sealed partial class SignalWindow
                 var cell = phases[field + 1, index];
                 if (Convert.ToString(cell.Value) != text) cell.Value = text;
             }) { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
+        phaseCards.ReadTimeError = (index, field) => PhaseTimeProblem(phases.Rows[index], field, ranges: true);
         phaseCards.ReadPedestrianGreens = () => PhasePedestrianGreens(false);
         phaseCards.ReadPedestrianWarning = () => PhasePedestrianWarning(false);
         phaseCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, false);
@@ -198,8 +199,7 @@ internal sealed partial class SignalWindow
     private PhaseCardStrip.Content PhaseCard(int index)
     {
         var row = phases.Rows[index];
-        var valid = TryTime(row, 1, out var green) && green is >= .1 and <= 600 && TryTime(row, 2, out var yellow) && yellow is >= 0 and <= 20 &&
-            TryTime(row, 3, out var red) && red is >= 0 and <= 30 && TryTime(row, 4, out var minimum) && minimum >= 0 && minimum <= green;
+        var valid = Enumerable.Range(0, PhaseCardStrip.TimeNames.Length).All(field => PhaseTimeProblem(row, field, ranges: true) is null);
         var pending = IsUnenteredPhase(row, 1, 4);
         return new($"{index + 1}현시", (graphics, box) =>
             DrawPhaseCardDiagram(graphics, box, row.Index, five: false,
@@ -543,23 +543,29 @@ internal sealed partial class SignalWindow
     {
         if (fiveLegTemplate is not null) return;
         foreach (DataGridViewRow row in phases.Rows)
-        {
-            (int Column, string Rule, Func<double, bool> Ok)[] checks =
-            [
-                (1, "0.1~600초", value => value is >= .1 and <= 600),
-                (2, "0~20초", value => value is >= 0 and <= 20),
-                (3, "0~30초", value => value is >= 0 and <= 30),
-                (4, "0 이상, 녹색 이하", value => value >= 0 && (!TryTime(row, 1, out var green) || value <= green)),
-            ];
-            foreach (var (column, rule, ok) in checks)
+            for (var field = 0; field < PhaseCardStrip.TimeNames.Length; field++)
             {
-                if (TryTime(row, column, out var value) && (!ranges || ok(value))) continue;
-                FocusPhaseCell(row.Index, column);
-                throw new InvalidDataException(ranges
-                    ? $"{row.Index + 1}현시의 {phases.Columns[column].HeaderText.Replace(" (초)", "")} 시간을 확인하세요 ({rule})."
-                    : $"{row.Index + 1}현시의 {phases.Columns[column].HeaderText.Replace(" (초)", "")} 시간을 숫자로 입력하세요.");
+                if (PhaseTimeProblem(row, field, ranges) is not { } message) continue;
+                FocusPhaseCell(row.Index, field + 1);
+                throw new InvalidDataException(message);
             }
-        }
+    }
+
+    private static string? PhaseTimeProblem(DataGridViewRow row, int field, bool ranges)
+    {
+        if (!TryTime(row, field + 1, out var value)) return Message("숫자");
+        if (!ranges) return null;
+        var problem = field switch
+        {
+            0 when value is < .1 or > 600 => "0.1 이상 600 이하",
+            1 when value is < 0 or > 20 => "0 이상 20 이하",
+            2 when value is < 0 or > 30 => "0 이상 30 이하",
+            3 when value < 0 || TryTime(row, 1, out var green) && value > green => "0 이상이고 해당 현시 녹색 이하",
+            _ => null,
+        };
+        return problem is null ? null : Message(problem);
+
+        string Message(string rule) => $"{row.Index + 1}현시 {PhaseCardStrip.TimeNames[field]} (초)은 {rule}여야 합니다.";
     }
 
     private void FocusPhaseCell(int index, int column)
