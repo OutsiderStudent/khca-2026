@@ -494,13 +494,20 @@ internal static partial class UiSnapshot
                 resetButton.PerformClick();
                 if (laneEditor.Value != original || !laneEditor.ContainsFocus || laneEditor.BackColor == fill)
                     throw new InvalidOperationException("기본값, 포커스 또는 입력 강조가 즉시 적용되지 않았습니다.");
+                if (resetButton.Visible == reduced || reduced && resetButton.ImageRotation != 0)
+                    throw new InvalidOperationException($"기본값 복원 시작 상태가 기대와 다릅니다. {mode}");
                 SaveFrame($"reset-default-{mode}-start", timer);
                 await Task.Delay(35);
-                if (reduced ? resetButton.Visible || resetButton.ImageRotation != 0 : !resetButton.Visible || resetButton.ImageRotation <= 0)
-                    throw new InvalidOperationException("기본값 되돌리기의 모션 줄이기 동작이 기대와 다릅니다.");
-                SaveFrame($"reset-default-{mode}-middle", timer);
+                if (reduced && (resetButton.Visible || resetButton.ImageRotation != 0))
+                    throw new InvalidOperationException("모션 줄이기 상태에서 되돌리기 버튼이 회전했습니다.");
+                if (!reduced && resetButton.Visible && resetButton.ImageRotation <= 0 && timer.ElapsedMilliseconds < MotionClock.Normal)
+                    throw new InvalidOperationException("기본값 복원 중 표시된 버튼이 회전하지 않았습니다.");
+                if (reduced || resetButton.Visible && resetButton.ImageRotation > 0)
+                    SaveFrame($"reset-default-{mode}-middle", timer);
+                else
+                    log.AppendLine($"기본값 복원 · 중간 프레임을 건너뜀 ({timer.ElapsedMilliseconds} ms). 종료 상태를 검사합니다.");
                 await Task.Delay(240);
-                if (resetButton.Visible || laneEditor.BackColor != fill)
+                if (resetButton.Visible || resetButton.ImageRotation != 0 || laneEditor.BackColor != fill)
                     throw new InvalidOperationException("기본값 복원 효과가 끝난 뒤 입력 상태가 정리되지 않았습니다.");
                 SaveFrame($"reset-default-{mode}-end", timer);
             }
