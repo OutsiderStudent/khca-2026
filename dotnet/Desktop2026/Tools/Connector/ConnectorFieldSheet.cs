@@ -34,7 +34,7 @@ internal static class ConnectorFieldSheet
                 merge ? "상류 연결로까지 거리 Lu" : "하류 연결로까지 거리 Ld", $"{Value((double)input.Distance, "0.##")} m");
         var length = $"{Value((double)input.Length, "0.##")} m";
         if (result.Design?.RecommendedLength is { } recommendation)
-            length = $"입력 {length} → 채택 {Value(recommendation, "0")} m";
+            length = $"탐색 하한 {length} → 채택 {Value(recommendation, "0")} m";
         Fields(lengthType, length, "지형", (input.KhcsSlopingTerrain ?? (input.Main.Grade?.Percent ?? input.Slope) >= 2) ? "경사지" : "평지");
         Fields("본선 자유속도 SFF", $"{Value((double)input.MainSpeed, "0.##")} km/h",
             $"연결로 {speedType} SFR", $"{Value((double)input.RampSpeed, "0.##")} km/h");
@@ -64,7 +64,8 @@ internal static class ConnectorFieldSheet
                 (2, false, _) => "3-7", (3, false, false) => "3-8", (3, false, true) => "3-9", _ => "3-10",
             }}";
         if (input.Side == ConnectorSide.Left) ratioBasis += " · 표 3B-5";
-        Line($"편도 {input.MainLanes}차로 · {type} · {ratioBasis}", FieldSheetStyle.Subheading);
+        var junctionSequence = nearby is null ? "독립" : "분류 후 합류";
+        Line($"편도 {input.MainLanes}차로 · {junctionSequence} {type} · {ratioBasis}", FieldSheetStyle.Subheading);
         var ratio = Value(result.InfluenceRatio, "0.000");
         var main = Value(result.EffectiveMainFlow, "0");
         var ramp = Value(result.Ramp.Peak, "0");
@@ -73,14 +74,15 @@ internal static class ConnectorFieldSheet
             ? $" · 유효 4차로 VF ≈ {Value(result.Main.Peak, "0")} − {Value(result.FifthLaneFlow, "0")} → {main} 승용차/시"
             : "";
         Line($"{ratioName} = {ratio}{adjustedMain}");
-        Line(input.Side == ConnectorSide.Left ? "본선 좌측 2개 차로 교통량" : "본선 우측 2개 차로 교통량", FieldSheetStyle.Subheading);
+        var side = input.Side == ConnectorSide.Left ? "좌측" : "우측";
+        Line($"본선 {side} 2개 차로 교통량 · 식 {(merge ? "3-11" : "3-12·3-17")}", FieldSheetStyle.Subheading);
         Line(merge
             ? $"V12 = VF × PFM ≈ {main} × {ratio} → {outer} 승용차/시"
             : $"V12 = VR + (VF − VR) × PFD ≈ {ramp} + ({main} − {ramp}) × {ratio} → {outer} 승용차/시");
         if (merge)
         {
-            Line("합류부 영향권 교통량", FieldSheetStyle.Subheading);
-            Line($"VR12 = V12 + VR = {Value(result.OuterLaneFlow + result.Ramp.Peak, "0")} 승용차/시");
+            Line("합류부 영향권 교통량 · 식 3-16", FieldSheetStyle.Subheading);
+            Line($"VR12 = V12 + VR ≈ {outer} + {ramp} → {Value(result.OuterLaneFlow + result.Ramp.Peak, "0")} 승용차/시");
         }
 
         Heading("5. 용량 초과 검증 · 표 3-1, 3-2 · 식 3-19~24");
@@ -118,7 +120,9 @@ internal static class ConnectorFieldSheet
             Line("목표 서비스수준을 만족하는 이론상 최소 길이", FieldSheetStyle.Subheading);
             Line($"LA(min) = {Value(design.MinimumLength, "0")} m");
             Line("편람 검토 간격 적용 후 채택 길이", FieldSheetStyle.Subheading);
-            Line($"LA = {Value(design.RecommendedLength, "0")} m · 밀도 {density} {densityUnit}");
+            Line(design.RecommendedLength is { } adopted
+                ? $"LA = {Value(adopted, "0")} m · 밀도 {density} {densityUnit} · 서비스수준 {result.Los}"
+                : "탐색 범위에서 채택 길이를 찾지 못했습니다.");
         }
 
         Heading("결과");
