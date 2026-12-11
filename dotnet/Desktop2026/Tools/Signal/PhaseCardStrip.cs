@@ -48,7 +48,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private const int PedestrianBottomInset = 8;
     private const int PedestrianDirectionWidth = 44;
     private int pedestrianTextWidth;
-    private readonly ToolTip pedestrianHelp = new();
+    private readonly MotionToolTip pedestrianHelp = new();
     private readonly Label warning = new() { Dock = DockStyle.Top, Visible = false, UseMnemonic = false,
         ForeColor = Color.FromArgb(0x83, 0x4D, 0x00), BackColor = Color.FromArgb(0xFF, 0xF4, 0xE0),
         Padding = new Padding(8, 4, 8, 4), AccessibleName = "보행녹색 겹침 안내" };
@@ -710,7 +710,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.PushButton;
             AccessibleName = "현시 추가";
-            new ToolTip().SetToolTip(this, "현시 추가 · 현시 카드를 여기로 끌어 놓으면 삭제");
+            new MotionToolTip().SetToolTip(this, "현시 추가 · 현시 카드를 여기로 끌어 놓으면 삭제");
         }
 
         protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }

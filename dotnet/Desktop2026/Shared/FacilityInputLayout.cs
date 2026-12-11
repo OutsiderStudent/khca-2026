@@ -81,7 +81,7 @@ internal static class FacilityInputLayout
             if (clipped || shortCaption != caption)
                 FieldTips.GetValue(table, static host =>
                 {
-                    var tooltip = new ToolTip();
+                    var tooltip = new MotionToolTip();
                     host.Disposed += (_, _) => tooltip.Dispose();
                     return tooltip;
                 }).SetToolTip(label, fullCaption);
@@ -179,7 +179,7 @@ internal static class FacilityInputLayout
 
     internal static void RegisterNumericDefaults(Control root)
     {
-        var tip = new ToolTip();
+        var tip = new MotionToolTip();
         root.Disposed += (_, _) => tip.Dispose();
         foreach (var editor in DesktopTheme.Descendants(root).OfType<NumericUpDown>().ToArray())
         {
@@ -232,7 +232,7 @@ internal static class FacilityInputLayout
             .Where(box => box.AccessibleName is "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명")
             .ToArray();
         if (names.Length == 0) return;
-        var tooltip = new ToolTip();
+        var tooltip = new MotionToolTip();
         tool.Disposed += (_, _) => tooltip.Dispose();
         foreach (var name in names)
         {

@@ -130,7 +130,7 @@ internal static class RoadMarkings
 
 internal sealed class PlanMarkingHints : IDisposable
 {
-    private readonly ToolTip tip = new();
+    private readonly MotionToolTip tip = new();
     private readonly List<(RoadArm Arm, RectangleF Area, string Text)> hints = [];
 
     internal void Clear() => hints.Clear();

@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 internal sealed partial class RoundaboutWindow
 {
     private readonly List<(ToggleSwitch Toggle, ComboBox Type)> bypassEditors = [];
-    private readonly ToolTip bypassHints = new();
+    private readonly MotionToolTip bypassHints = new();
     private LaneRoadStrip? laneStrip;
     private LaneCountEditor? laneStepper;
     private Label? laneTrafficWarning;

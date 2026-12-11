@@ -334,7 +334,7 @@ internal sealed partial class SignalWindow
             MinimumSize = parent is TableLayoutPanel ? Size.Empty : new Size(DesktopTheme.Px(parent, 196), 0),
             Margin = new Padding(0, 0, 12, 8),
         };
-        if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
+        if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip) new MotionToolTip().SetToolTip(editor, tip);
         var field = new BoundField(editor, host, cell, lanePage, label, always);
         void Store()
         {

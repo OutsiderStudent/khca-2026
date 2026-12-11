@@ -209,6 +209,10 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
             item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || item.Text is Program.ConvertKhcsCommand or "KHCS 환산 조건 내보내기" or "KHCS 운영 입력 내보내기");
         fileMenu.DropDownOpening += (_, _) => AddRecentMenu();
+        foreach (var item in menu.Items.OfType<ToolStripMenuItem>())
+            item.DropDownOpening += (_, _) => MotionToolTip.HideShown();
+        Move += (_, _) => MotionToolTip.HideShown();
+        Deactivate += (_, _) => MotionToolTip.HideShown();
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
         resultMenu.DropDownOpening += (_, _) => FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
@@ -649,6 +653,9 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
 
     bool IMessageFilter.PreFilterMessage(ref Message message)
     {
+        // Mouse-button presses hide any visible tip without consuming the click.
+        if (message.Msg is 0x0201 or 0x0204 or 0x0207 or 0x020B or 0x00A1 or 0x00A4 or 0x00A7 or 0x00AB)
+            MotionToolTip.HideShown();
         const int keyDown = 0x0100;
         if (message.Msg != keyDown || (Keys)message.WParam.ToInt32() is not (Keys.PageUp or Keys.PageDown) ||
             Control.ModifierKeys != Keys.Control)
@@ -1171,6 +1178,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
     internal void ShowAnalysis(Form analysis)
     {
         if (ActiveAnalysis == analysis) return;
+        MotionToolTip.HideShown();
         switching = true;
         if (ActiveAnalysis is { } previous)
         {

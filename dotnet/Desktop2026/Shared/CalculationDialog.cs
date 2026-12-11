@@ -84,7 +84,7 @@ internal sealed class CalculationDialog : ThemedDialog
     internal static void Bind(DataGridView grid, Action<int, string> open)
     {
         grid.Cursor = Cursors.Hand;
-        var tip = new ToolTip();
+        var tip = new MotionToolTip();
         tip.SetToolTip(grid, "값을 누르거나 Enter를 눌러 계산 과정을 봅니다.");
         grid.Disposed += (_, _) => tip.Dispose();
         grid.CellClick += (_, e) =>
