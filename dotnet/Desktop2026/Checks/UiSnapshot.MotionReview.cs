@@ -129,16 +129,22 @@ internal static partial class UiSnapshot
                 var cell = traffic.Rows.Cast<DataGridViewRow>().SelectMany(row => row.Cells.Cast<DataGridViewCell>())
                     .First(item => !item.ReadOnly && int.TryParse(Convert.ToString(item.Value), out var volume) && volume > 0);
                 var initial = Convert.ToInt32(cell.Value, CultureInfo.CurrentCulture);
-                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 80), ("end", 250) })
-                {
-                    var timer = Stopwatch.StartNew();
-                    cell.Value = (initial + 10).ToString(CultureInfo.CurrentCulture);
-                    if (delay > 0) await Task.Delay(delay);
-                    SaveFrame($"stale-result-{mode}-{stage}", timer);
-                    cell.Value = initial.ToString(CultureInfo.CurrentCulture);
-                    roundRun.PerformClick();
-                    await Task.Delay(220);
-                }
+                workspace.Activate();
+                await Task.Delay(160);
+                if (!Member<bool>(roundabout, "resultPlanCurrent"))
+                    throw new InvalidOperationException("오래된 결과 효과를 확인할 최신 해석 결과가 없습니다.");
+                var timer = Stopwatch.StartNew();
+                cell.Value = (initial + 10).ToString(CultureInfo.CurrentCulture);
+                if (Member<bool>(roundabout, "resultPlanCurrent"))
+                    throw new InvalidOperationException("교통량 변경이 기존 결과에 표시되지 않았습니다.");
+                SaveFrame($"stale-result-{mode}-start", timer);
+                await Task.Delay(70);
+                SaveFrame($"stale-result-{mode}-middle", timer);
+                await Task.Delay(180);
+                SaveFrame($"stale-result-{mode}-end", timer);
+                cell.Value = initial.ToString(CultureInfo.CurrentCulture);
+                roundRun.PerformClick();
+                await Task.Delay(220);
             }
 
             workspace.ShowAnalysis(active);
@@ -146,26 +152,26 @@ internal static partial class UiSnapshot
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 54), ("end", 180) })
-                {
-                    workspace.NewDocument();
-                    var closing = workspace.ActiveAnalysis;
-                    if (closing is not PedestrianWindow || closing == active)
-                        throw new InvalidOperationException("닫기 효과를 캡처할 분석 탭을 추가할 수 없습니다.");
-                    workspace.NewDocument();
-                    var neighbor = workspace.ActiveAnalysis;
-                    if (neighbor is not PedestrianWindow || neighbor == closing)
-                        throw new InvalidOperationException("이동을 캡처할 다음 분석 탭을 추가할 수 없습니다.");
-                    workspace.ShowAnalysis(closing);
-                    await Task.Delay(160);
-                    var timer = Stopwatch.StartNew();
-                    closing.Close();
-                    if (!closing.IsDisposed) throw new InvalidOperationException("새 분석 탭을 닫을 수 없습니다.");
-                    if (delay > 0) await Task.Delay(delay);
-                    SaveFrame($"tab-close-{mode}-{stage}", timer);
-                    neighbor.Close();
-                    workspace.ShowAnalysis(active);
-                }
+                workspace.NewDocument();
+                var closing = workspace.ActiveAnalysis;
+                if (closing is not PedestrianWindow || closing == active)
+                    throw new InvalidOperationException("닫기 효과를 캡처할 분석 탭을 추가할 수 없습니다.");
+                workspace.NewDocument();
+                var neighbor = workspace.ActiveAnalysis;
+                if (neighbor is not PedestrianWindow || neighbor == closing)
+                    throw new InvalidOperationException("이동을 캡처할 다음 분석 탭을 추가할 수 없습니다.");
+                workspace.ShowAnalysis(closing);
+                await Task.Delay(160);
+                var timer = Stopwatch.StartNew();
+                closing.Close();
+                if (!closing.IsDisposed) throw new InvalidOperationException("새 분석 탭을 닫을 수 없습니다.");
+                SaveFrame($"tab-close-{mode}-start", timer);
+                await Task.Delay(35);
+                SaveFrame($"tab-close-{mode}-middle", timer);
+                await Task.Delay(125);
+                SaveFrame($"tab-close-{mode}-end", timer);
+                neighbor.Close();
+                workspace.ShowAnalysis(active);
             }
 
             var threshold = workspace.SnapshotNavigationHeight;
@@ -178,16 +184,19 @@ internal static partial class UiSnapshot
                 await Task.Delay(240);
                 var compactWidth = layout.SplitterDistance;
                 if (!workspace.SnapshotCompactNavigation) throw new InvalidOperationException("아이콘 모드에 진입하지 못했습니다.");
-                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 78), ("end", 240) })
+                var size = new Size(1280, threshold + DesktopTheme.Px(workspace, 20));
+                var timer = Stopwatch.StartNew();
+                workspace.Size = size;
+                var widths = new List<int>();
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 52), ("end", 160) })
                 {
-                    var timer = Stopwatch.StartNew();
-                    workspace.Height = threshold + DesktopTheme.Px(workspace, 20);
                     if (delay > 0) await Task.Delay(delay);
-                    log.AppendLine($"도구 목록 전환 · {mode} {stage} · 폭 {layout.SplitterDistance}px (아이콘 모드 {compactWidth}px)");
-                    SaveFrame($"navigation-{mode}-{stage}", timer);
-                    workspace.Height = threshold - 1;
-                    await Task.Delay(240);
+                    widths.Add(layout.SplitterDistance);
+                    log.AppendLine($"도구 목록 전환 · {mode} {stage} · 폭 {widths[^1]}px (아이콘 모드 {compactWidth}px)");
+                    SaveFrame($"navigation-{mode}-{stage}", timer, size);
                 }
+                if (reduced ? widths.Any(width => width != widths[^1]) : widths[0] >= widths[^1])
+                    throw new InvalidOperationException($"도구 목록의 {mode} 전환이 기대한 폭과 다릅니다 ({string.Join(", ", widths)}px).");
             }
         }
         finally
@@ -196,11 +205,12 @@ internal static partial class UiSnapshot
             AppSettings.ReduceMotion = previous;
         }
 
-        void SaveFrame(string label, Stopwatch time)
+        void SaveFrame(string label, Stopwatch time, Size? expected = null)
         {
-            if (workspace.DeviceDpi != 96 || workspace.Size != new Size(1280, 800) ||
+            var size = expected ?? new Size(1280, 800);
+            if (workspace.DeviceDpi != 96 || workspace.Size != size ||
                 !Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds))
-                throw new InvalidOperationException($"모션 캡처에 96 DPI, 1280×800 Windows 화면이 필요합니다. {workspace.Bounds}");
+                throw new InvalidOperationException($"모션 캡처에 96 DPI, {size.Width}×{size.Height} Windows 화면이 필요합니다. {workspace.Bounds}");
             frames.WriteLine(FormattableString.Invariant($"{label}.png\t{time.Elapsed.TotalMilliseconds:0.0}\t{MotionClock.Allowed}"));
             Save(workspace, folder, label, log);
         }
