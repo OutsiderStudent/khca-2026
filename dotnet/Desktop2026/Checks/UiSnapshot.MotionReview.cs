@@ -220,6 +220,34 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException("PHF 변경값을 알림에서 한 번에 되돌리지 못했습니다.");
                 await Task.Delay(160);
             }
+            signalTabs.SelectedIndex = 0;
+            var special = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<ToggleSwitch>()
+                .Single(toggle => toggle.Text == "녹색신호 도착률");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                for (var parent = special.Parent; parent is not null; parent = parent.Parent)
+                    if (parent is ScrollableControl { AutoScroll: true } scroll)
+                        scroll.ScrollControlIntoView(special);
+                if (!special.Focus()) throw new InvalidOperationException("특수 입력에 포커스를 줄 수 없습니다.");
+                var prior = special.Checked;
+                var target = prior ? DesktopTheme.Surface : DesktopTheme.AccentTint;
+                var timer = Stopwatch.StartNew();
+                SendKeys.SendWait(" ");
+                if (special.Checked == prior || reduced && special.BackColor != target)
+                    throw new InvalidOperationException("특수 입력 상태나 모션 줄이기 색이 즉시 바뀌지 않았습니다.");
+                SaveFrame($"special-row-{mode}-start", timer);
+                await Task.Delay(32);
+                SaveFrame($"special-row-{mode}-middle", timer);
+                await Task.Delay(165);
+                if (special.BackColor != target)
+                    throw new InvalidOperationException("특수 입력의 최종 배경색이 맞지 않습니다.");
+                SaveFrame($"special-row-{mode}-end", timer);
+                SendKeys.SendWait(" ");
+                if (special.Checked != prior) throw new InvalidOperationException("특수 입력을 원래대로 돌리지 못했습니다.");
+                await Task.Delay(155);
+            }
             workspace.ShowAnalysis(active);
 
             workspace.SnapshotTargets().Single(target => target.Name == nameof(HighwayWindow)).Open();
