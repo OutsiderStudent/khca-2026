@@ -406,26 +406,33 @@ internal static partial class UiSnapshot
                 new SheetCell("용량") { FieldStyle = FieldSheetStyle.TableHeader, Header = true }],
             [new SheetCell("서비스 교통량") { FieldStyle = FieldSheetStyle.TableRowTitle },
                 new SheetCell(1234, Format: "#,##0") { FieldStyle = FieldSheetStyle.TableGroupedInteger }],
+            [new SheetCell("계산 소제목") { FieldStyle = FieldSheetStyle.Subheading }],
+            [new SheetCell("수식") { FieldStyle = FieldSheetStyle.Equation }],
+            [new SheetCell("각주") { FieldStyle = FieldSheetStyle.Note }],
         ], 0);
         var sheet = new AnalysisSheet("분석지", "표 범위", [])
         {
             Worksheet = rows, FieldWorksheet = true, GroupNumbers = true,
         }.ForPrint();
         using var fonts = new SheetFonts(sheet);
-        var table = SheetPages.Layout(sheet, fonts).SelectMany(page => page.Items).OfType<SheetPages.TableItem>().Single();
+        var items = SheetPages.Layout(sheet, fonts).SelectMany(page => page.Items).ToArray();
         var canvas = new FieldPdfStyleCheck();
-        table.Draw(canvas, fonts);
+        foreach (var item in items) item.Draw(canvas, fonts);
         if (canvas.TextAlignments["1,234"] != StringAlignment.Far ||
             canvas.TextAlignments["항목"] != StringAlignment.Center ||
             !canvas.Fills.Contains(Color.FromArgb(232, 241, 250)) ||
-            !canvas.Fills.Contains(Color.FromArgb(206, 216, 229)))
-            throw new FacilityReviewFailure("PDF 표의 숫자 정렬·머리글 채우기·테두리가 Excel 셀 스타일과 다릅니다.");
-        log.AppendLine("PASS PDF 표에 Excel 셀의 숫자 정렬, 머리글 채우기와 테두리 적용");
+            !canvas.Fills.Contains(Color.FromArgb(206, 216, 229)) ||
+            canvas.TextColors["계산 소제목"] != Color.FromArgb(40, 45, 55) ||
+            canvas.TextColors["수식"] != Color.FromArgb(51, 64, 79) ||
+            canvas.TextColors["각주"] != Color.FromArgb(40, 45, 55))
+            throw new FacilityReviewFailure("PDF의 정렬·채우기·테두리·글자색이 Excel 셀 스타일과 다릅니다.");
+        log.AppendLine("PASS PDF 표와 설명에 Excel 셀의 스타일 적용");
     }
 
     private sealed class FieldPdfStyleCheck : SheetCanvas
     {
         internal Dictionary<string, StringAlignment> TextAlignments { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, Color> TextColors { get; } = new(StringComparer.Ordinal);
         internal HashSet<Color> Fills { get; } = [];
 
         internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
@@ -434,7 +441,11 @@ internal static partial class UiSnapshot
         }
 
         internal override void Text(string text, Font font, Color ink, RectangleF box, StringAlignment horizontal,
-            StringAlignment vertical, bool fit) => TextAlignments.Add(text, horizontal);
+            StringAlignment vertical, bool fit)
+        {
+            TextAlignments[text] = horizontal;
+            TextColors[text] = ink;
+        }
     }
 
     private static void CompareReportFontPreview(AnalysisSheet sheet, string mode, string output, StringBuilder log)

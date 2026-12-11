@@ -36,8 +36,11 @@ internal static class FieldWorksheetPrint
                         StartsPdfPage = pageStarts.Contains(single.Text), KeepSectionTogether = keepSections.Contains(single.Text),
                     },
                     FieldSheetStyle.Result => new SheetResult(single.Text),
-                    FieldSheetStyle.Subheading => new SheetHeading(single.Text, 2),
-                    _ => new SheetNote(single.Text) { StartsPdfPage = notePageStarts.Contains(single.Text) },
+                    FieldSheetStyle.Subheading => new SheetHeading(single.Text, 2) { FieldStyle = single.FieldStyle },
+                    _ => new SheetNote(single.Text)
+                    {
+                        StartsPdfPage = notePageStarts.Contains(single.Text), FieldStyle = single.FieldStyle,
+                    },
                 });
                 continue;
             }

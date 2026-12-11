@@ -297,14 +297,14 @@ internal static class SheetPages
                     if (heading.Level == 0 && y > top + 1) y += headingGap;
                     var x = !fonts.SignalReport ? margin : heading.Level == 0 ? margin + 6 * fonts.Scale : fonts.TableLeft;
                     Add(new TextItem(y, height, heading.Text, heading.Level switch { 0 => TextKind.Band, 1 => TextKind.Section, _ => TextKind.Item },
-                        x, width - 2 * (x - margin)));
+                        x, width - 2 * (x - margin)) { FieldStyle = heading.FieldStyle });
                     tableTitle = heading.Text;
                     break;
                 case SheetNote note:
                     if (note.StartsPdfPage && y > top) NewPage();
                     var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)width).Height + fonts.NotePadding;
                     if (!Fits(noteHeight)) NewPage();
-                    Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin, width));
+                    Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin, width) { FieldStyle = note.FieldStyle });
                     break;
                 case SheetResult result:
                     if (!Fits(fonts.ResultHeight + fonts.ResultSpacing)) NewPage();
@@ -418,9 +418,12 @@ internal static class SheetPages
 
     internal sealed record TextItem(float Y, float Height, string Text, TextKind Kind, float X, float Width) : Item(Y, Height)
     {
+        internal FieldSheetStyle? FieldStyle { get; init; }
+
         internal override void Draw(SheetCanvas canvas, SheetFonts fonts)
         {
             var box = new RectangleF(X, Y, Width, Height);
+            var fieldInk = FieldStyle is { } styleId ? FacilityFieldPdfStyle.For(styleId).Text : (Color?)null;
             switch (Kind)
             {
                 case TextKind.Title:
@@ -435,8 +438,8 @@ internal static class SheetPages
                     canvas.Text(Text, fonts.Band, Color.White, new RectangleF(X + 6, Y, Width - 12, Height), fit: true);
                     break;
                 case TextKind.Section: canvas.Text(Text, fonts.Section, Ink, box); break;
-                case TextKind.Item: canvas.Text(Text, fonts.Body, Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
-                case TextKind.Note: canvas.Text(Text, fonts.Small, Muted, box, vertical: StringAlignment.Near); break;
+                case TextKind.Item: canvas.Text(Text, fonts.Body, fieldInk ?? Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
+                case TextKind.Note: canvas.Text(Text, fonts.Small, fieldInk ?? Muted, box, vertical: StringAlignment.Near); break;
                 case TextKind.Result:
                     if (fonts.FieldWorksheet)
                     {

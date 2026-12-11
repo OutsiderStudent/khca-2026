@@ -92,10 +92,12 @@ internal sealed record SheetHeading(string Text, int Level) : SheetBlock
     internal bool StartsPdfPage { get; init; }
     internal bool KeepSectionTogether { get; init; }
     internal bool PlainCaption { get; init; }
+    internal FieldSheetStyle? FieldStyle { get; init; }
 }
 internal sealed record SheetNote(string Text, bool IncludeInExcel = true) : SheetBlock
 {
     internal bool StartsPdfPage { get; init; }
+    internal FieldSheetStyle? FieldStyle { get; init; }
 }
 internal sealed record SheetResult(string Text) : SheetBlock
 {
