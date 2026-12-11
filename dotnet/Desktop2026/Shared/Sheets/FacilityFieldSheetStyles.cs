@@ -18,6 +18,7 @@ internal static class FacilityFieldSheetStyles
             Font(sans, 9, "FF282D37"),
             Font("Consolas", 9.5, "FF33404F"),
             Font(sans, 9, "FF000000"),
+            Font(sans, 9, "FF1F3864", bold: true),
         ];
         string[] formats =
         [
@@ -29,16 +30,27 @@ internal static class FacilityFieldSheetStyles
             Format(1, "center", "center", fill: 3, border: 1),
             Format(5, "left", "bottom", number: 165),
             Format(7, "general", "bottom"),
+            Format(8, "center", "center", fill: 4, border: 2, wrap: true),
+            Format(4, "center", "center", border: 2, wrap: true),
+            Format(5, "right", "center", border: 2, number: 1, wrap: true),
+            Format(5, "right", "center", border: 2, number: 166, wrap: true),
+            Format(5, "right", "center", border: 2, number: 2, wrap: true),
+            Format(5, "right", "center", border: 2, number: 165, wrap: true),
+            Format(5, "right", "center", border: 2, number: 167, wrap: true),
+            Format(4, "left", "center", border: 2, wrap: true),
+            Format(5, "right", "center", border: 2, wrap: true),
+            Format(5, "right", "center", border: 2, number: 3, wrap: true),
         ];
         return $"""
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
             <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-            <numFmts count="2"><numFmt numFmtId="164" formatCode=""/><numFmt numFmtId="165" formatCode="0.000"/></numFmts>
+            <numFmts count="4"><numFmt numFmtId="164" formatCode=""/><numFmt numFmtId="165" formatCode="0.000"/><numFmt numFmtId="166" formatCode="0.0"/><numFmt numFmtId="167" formatCode="0.###"/></numFmts>
             <fonts count="{fonts.Length}">{string.Concat(fonts)}</fonts>
-            <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+            <fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
             <fill><patternFill patternType="solid"><fgColor rgb="FF78828C"/></patternFill></fill>
-            <fill><patternFill patternType="solid"><fgColor rgb="FFEAF2FB"/></patternFill></fill></fills>
-            <borders count="2">{Border("FF000000", false)}{Border("FFC6D9EF", true, "FF000000")}</borders>
+            <fill><patternFill patternType="solid"><fgColor rgb="FFEAF2FB"/></patternFill></fill>
+            <fill><patternFill patternType="solid"><fgColor rgb="FFE8F1FA"/></patternFill></fill></fills>
+            <borders count="3">{Border("FF000000", false)}{Border("FFC6D9EF", true, "FF000000")}{Border("FFCED8E5", true)}</borders>
             <cellStyleXfs count="1">{formats[0]}</cellStyleXfs>
             <cellXfs count="{formats.Length}">{string.Concat(formats)}</cellXfs>
             <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
@@ -49,8 +61,8 @@ internal static class FacilityFieldSheetStyles
     private static string Font(string family, double points, string color, bool bold = false) =>
         FormattableString.Invariant($"""<font>{(bold ? "<b/>" : "")}<sz val="{points}"/><color rgb="{color}"/><name val="{family}"/><family val="2"/><vertAlign val="baseline"/></font>""");
 
-    private static string Format(int font, string horizontal, string vertical, int fill = 0, int border = 0, int number = 164) =>
-        $"""<xf numFmtId="{number}" fontId="{font}" fillId="{fill}" borderId="{border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="{horizontal}" vertical="{vertical}" wrapText="0" shrinkToFit="0" justifyLastLine="0"/></xf>""";
+    private static string Format(int font, string horizontal, string vertical, int fill = 0, int border = 0, int number = 164, bool wrap = false) =>
+        $"""<xf numFmtId="{number}" fontId="{font}" fillId="{fill}" borderId="{border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="{horizontal}" vertical="{vertical}" wrapText="{(wrap ? 1 : 0)}" shrinkToFit="0" justifyLastLine="0"/></xf>""";
 
     private static string Border(string color, bool thin, string? rightColor = null)
     {

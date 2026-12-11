@@ -31,8 +31,14 @@ public sealed record BicycleInput
     public IReadOnlyList<BicycleSignal> Signals { get; init; } = [];
     public IReadOnlyList<BicycleSegment> Segments { get; init; } = [];
 }
+public sealed record BicyclePassingInteraction(int PassedMode, double Total, double Ordinary, double Delayed,
+    double OrdinarySeconds, double DelayedSeconds, double OrdinaryLoss, double DelayedLoss);
 public sealed record BicyclePassing(int Direction, int Mode, double Demand, double FreeSpeed, double Speed,
-    double OrdinaryPasses, double DelayedPasses, double OrdinaryLoss, double DelayedLoss);
+    double OrdinaryPasses, double DelayedPasses, double OrdinaryLoss, double DelayedLoss)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<BicyclePassingInteraction> Interactions { get; init; } = [];
+}
 public sealed record BicycleSignalResult(double EffectiveGreen, double Demand, double Capacity, double Delay, string Los)
 {
     public BicycleSignal? AdjustedInput { get; init; }
@@ -42,6 +48,9 @@ public sealed record BicycleResult(string Los, double? Speed = null, double? Rat
     double? TravelTime = null, IReadOnlyList<BicyclePassing>? Passing = null, IReadOnlyList<BicycleSignalResult>? Signals = null)
 {
     public bool UsesDefaultSpeedRatio { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? PassingWidthFactor { get; init; }
 }
 
 public static class BicycleAnalysis
@@ -160,7 +169,7 @@ public static class BicycleAnalysis
         var ratio = usesDefaultRatio ? 1 : speed / free;
         var averageSpeed = demand > 0 ? speed / demand : 0;
         return new(Grade(ratio, BasicLevels, betaComparison: betaComparison), averageSpeed, ratio, width, Passing: [.. forward, .. reverse])
-            { UsesDefaultSpeedRatio = usesDefaultRatio };
+            { UsesDefaultSpeedRatio = usesDefaultRatio, PassingWidthFactor = factor };
     }
 
     private static BicyclePassing[] Direction(int direction, IReadOnlyList<PassingFlow> same,
@@ -180,6 +189,7 @@ public static class BicycleAnalysis
             var delayed = 0d;
             var ordinaryLoss = 0d;
             var delayedLoss = 0d;
+            var interactions = new List<BicyclePassingInteraction>(same.Count);
             for (var kind = 0; kind < same.Count; kind++)
             {
                 var flow = same[kind];
@@ -232,8 +242,14 @@ public static class BicycleAnalysis
                 double Maneuver(double difference) => difference * difference * (1 / decel + 1 / accel) / (2 * freeMps);
                 ordinary += clear;
                 delayed += blocked;
-                ordinaryLoss += clear * Maneuver(loss);
-                if (blocked == 0 || !betaComparison && (blocked < 0 || gapProbability <= 1e-10)) continue;
+                var ordinarySeconds = Maneuver(loss);
+                var ordinaryImpact = clear * ordinarySeconds;
+                ordinaryLoss += ordinaryImpact;
+                if (blocked == 0 || !betaComparison && (blocked < 0 || gapProbability <= 1e-10))
+                {
+                    interactions.Add(new(kind, totalPasses, clear, blocked, ordinarySeconds, 0, ordinaryImpact, 0));
+                    continue;
+                }
                 var waitingLoss = 0d;
                 var closingSpeed = flow.Mean + opposingSpeed;
                 if (gapProbability > 1e-10 && closingSpeed > 0)
@@ -243,10 +259,14 @@ public static class BicycleAnalysis
                     var waiting = 3600 * averageOccupied * (rejectedGaps - .5) / closingSpeed;
                     waitingLoss = waiting * speedReduction / freeMps;
                 }
-                delayedLoss += blocked * (Maneuver(speedReduction) + waitingLoss);
+                var delayedSeconds = Maneuver(speedReduction) + waitingLoss;
+                var delayedImpact = blocked * delayedSeconds;
+                delayedLoss += delayedImpact;
+                interactions.Add(new(kind, totalPasses, clear, blocked, ordinarySeconds, delayedSeconds, ordinaryImpact, delayedImpact));
             }
             var speed = free / (1 + (ordinaryLoss + delayedLoss) / 3600);
-            result[mode] = new(direction, mode, same[mode].Volume, free, speed, ordinary, delayed, ordinaryLoss, delayedLoss);
+            result[mode] = new(direction, mode, same[mode].Volume, free, speed, ordinary, delayed, ordinaryLoss, delayedLoss)
+                { Interactions = interactions };
         }
         return result;
     }

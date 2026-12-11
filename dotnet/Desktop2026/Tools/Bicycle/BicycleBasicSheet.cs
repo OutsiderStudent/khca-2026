@@ -1,0 +1,122 @@
+using Khcm.Edition2026;
+using static Khcm.Desktop.FacilityReport;
+
+namespace Khcm.Desktop;
+
+internal static class BicycleBasicSheet
+{
+    internal static AnalysisSheet Build(BicycleInput input, BicycleResult result)
+    {
+        var form = new BicycleFieldForm(input, "자전거도로 기본구간 운영 분석", "기본구간");
+        var passing = result.Passing ?? [];
+        var forward = passing.Where(row => row.Direction == 1).ToArray();
+        var reverse = passing.Where(row => row.Direction == 2).ToArray();
+        var width = result.Width.GetValueOrDefault();
+        var widthFactor = result.PassingWidthFactor;
+        var effect = Measure(result.Ratio, 2, ResultMeasure.HigherExclusive);
+
+        form.Heading("분석 조건");
+        form.Fields("통행 방식", input.TwoWay ? "양방통행" : "일방통행", "자전거 통행로 폭 w0", Metres(input.Width));
+        form.Fields("측방여유 (왼쪽) LWL", Metres(input.LeftClearance), "측방여유 (오른쪽) LWR", Metres(input.RightClearance));
+        form.Fields("측방 장애물 거리 (왼쪽) swL", Offset(input.LeftObstacleDistance), "측방 장애물 거리 (오른쪽) swR", Offset(input.RightObstacleDistance));
+        form.Table(["교통조건", "항목", "일반자전거", "전동PMD", "보행자", "합계"],
+            Traffic("분석방향", input.Forward).Concat(input.TwoWay ? Traffic("반대방향", input.Reverse) : []));
+        form.Equation("자전거 통행로를 함께 사용하는 보행자만 보행 교통량에 포함합니다.", FieldSheetStyle.Note);
+
+        form.Heading("실질 유효폭(w) 산정");
+        form.Equation("식 14-1 · 통행 폭과 측방여유를 더하고 장애물의 측방 영향을 뺍니다.");
+        form.Equation($"입력 폭 합계 = {Value(input.Width)} + {Value(input.LeftClearance)} + {Value(input.RightClearance)} m");
+        form.Equation($"장애물 위치 · 왼쪽 {Offset(input.LeftObstacleDistance)} / 오른쪽 {Offset(input.RightObstacleDistance)}");
+        form.Equation($"실질 유효폭 = {Metres(width)}");
+        form.Fields("실질 유효폭 w", Metres(width), "도로폭 영향 보정값 Fw", new SheetCell(widthFactor, Format: "0.000"));
+
+        form.Heading("분석 대상 시설 여부 판단");
+        form.Equation(input.TwoWay ? "양방통행 범위 · 실질 유효폭 1.2~3.5 m" : "일방통행 범위 · 실질 유효폭 0.7~2.0 m", FieldSheetStyle.Note);
+
+        form.Heading("전체 추월 횟수(PN) 산정");
+        form.Table(InteractionHeader, Interactions("전체추월횟수 (회/시간)", item => item.Total, "0.0"));
+        if (input.TwoWay)
+        {
+            form.Heading("지연 추월 횟수(DPN) 산정");
+            form.Table(InteractionHeader, Interactions("지연추월횟수 (회/시간)", item => item.Delayed, "0.0"));
+        }
+        form.Heading("일반 추월 횟수(GPN) 산정");
+        form.Equation("일반 추월 횟수 = 전체 추월 횟수 − 지연 추월 횟수", FieldSheetStyle.Note);
+        form.Table(InteractionHeader, Interactions("일반추월횟수 (회/시간)", item => item.Ordinary, "0.0"));
+        form.Heading("일반 추월의 영향 산정");
+        form.Equation(width >= 2
+            ? $"실질 유효폭 {Metres(width)}에서 일반 추월에 따른 감속 손실은 0입니다."
+            : $"실질 유효폭 {Metres(width)}에 따른 감속 및 가속 손실을 적용합니다.", FieldSheetStyle.Note);
+        form.Table(InteractionHeader, Interactions("1회 평균 손실시간 (초)", item => item.OrdinarySeconds, "0.00", total: false)
+            .Concat(Interactions("일반추월영향 (초/시간)", item => item.OrdinaryLoss, "0.0")));
+        if (input.TwoWay)
+        {
+            form.Heading("지연 추월의 영향 산정");
+            form.Equation("지연 손실에는 감속, 대향 교통 대기 및 가속 시간을 적용합니다.", FieldSheetStyle.Note);
+            form.Table(InteractionHeader, Interactions("1회 평균 손실시간 (초)", item => item.DelayedSeconds, "0.00", total: false)
+                .Concat(Interactions("지연추월영향 (초/시간)", item => item.DelayedLoss, "0.0")));
+        }
+
+        form.Heading("서비스척도 산정 및 서비스수준 판정");
+        var demand = forward.Sum(actor => actor.Demand);
+        var freeSpeed = demand > 0 ? forward.Sum(actor => actor.Demand * actor.FreeSpeed) / demand : (double?)null;
+        form.Table(SpeedHeader, [.. Speeds("통행속도 및 서비스척도", forward, forward.Length + 1),
+            ["종합", new SheetCell(result.Speed, Format: "0.0").AsResult(ResultMeasure.HigherExclusive),
+                new(freeSpeed, Format: "0.0"), new SheetCell(result.Ratio, Format: "0.00").AsResult(ResultMeasure.HigherExclusive)]]);
+        form.Equation($"표 14-18 · 통행속도비 {effect}에서 서비스수준은 {result.Los}입니다.", FieldSheetStyle.Note);
+
+        if (input.TwoWay)
+        {
+            form.Section("[참고] 반대방향 산정값");
+            form.Equation("서비스수준은 분석방향으로 판정합니다. 반대방향은 대향 교통량을 확인하는 데 사용합니다.", FieldSheetStyle.Note);
+            form.Table(SpeedHeader, Speeds("반대방향", reverse, reverse.Length));
+        }
+        form.Heading("안내", numbered: false);
+        form.Equation($"실질 유효폭 {Metres(width)} · 폭 보정값 {Value(widthFactor, "0.000")}", FieldSheetStyle.Note);
+        form.Equation($"평균 통행속도 {Measure(result.Speed, 1, ResultMeasure.HigherExclusive)} km/h · 통행속도비 {effect}", FieldSheetStyle.Note);
+        form.Equation("가속과 감속으로 인한 시간 손실을 통행속도에 반영합니다.", FieldSheetStyle.Note);
+        form.Equation("일반 추월과 지연 추월의 효과를 구분했습니다.", FieldSheetStyle.Note);
+        return form.Finish($"서비스척도 {effect} · 서비스수준 (LOS) {result.Los}",
+            [24.710625, 22.710625, 12.710625, 17.710625, 17.710625, 12.710625]);
+
+        IEnumerable<IReadOnlyList<SheetCell>> Interactions(string title, Func<BicyclePassingInteraction, double> value, string format, bool total = true) =>
+            forward.Select((actor, index) =>
+            {
+                var targets = actor.Interactions.ToDictionary(item => item.PassedMode);
+                var items = input.Forward.Select((flow, mode) => targets.TryGetValue(mode, out var interaction)
+                    ? new SheetCell(value(interaction), Format: format)
+                    : flow.Volume.GetValueOrDefault() > 0 ? new SheetCell(0d, Format: format) : new SheetCell("-"));
+                SheetCell[] data = [Mode(actor.Mode), .. items,
+                    total ? new SheetCell(actor.Interactions.Sum(value), Format: format) : new SheetCell((object?)null)];
+                return (IReadOnlyList<SheetCell>)(index == 0 ? [new SheetCell(title, RowSpan: forward.Length), .. data] : data);
+            });
+    }
+
+    private static IReadOnlyList<SheetCell> InteractionHeader =>
+        ["항목", "추월주체", "일반자전거", "전동 PMD", "보행자", "합계"];
+    private static IReadOnlyList<SheetCell> SpeedHeader =>
+        [new SheetCell("", ColumnSpan: 2), "", "통행속도 (km/h)", "자유속도 (km/h)", "서비스척도"];
+
+    private static IEnumerable<IReadOnlyList<SheetCell>> Traffic(string direction, IReadOnlyList<BicycleFlow> flows)
+    {
+        yield return [new SheetCell(direction, RowSpan: 3), "교통량 (대/h · 인/h)",
+            .. flows.Select(flow => new SheetCell(flow.Volume, Format: "0")), new SheetCell(flows.Sum(flow => flow.Volume), Format: "0")];
+        yield return ["속도 평균 (km/h)", .. flows.Select(flow => Observed(flow, flow.Mean)), ""];
+        yield return ["표준편차 (km/h)", .. flows.Select(flow => Observed(flow, flow.Deviation)), ""];
+        static SheetCell Observed(BicycleFlow flow, double? value) => flow.Volume > 0 ? new SheetCell(value, Format: "0.##") : new SheetCell("-");
+    }
+
+    private static IEnumerable<IReadOnlyList<SheetCell>> Speeds(string name, IReadOnlyList<BicyclePassing> actors, int span) =>
+        actors.Select((actor, index) =>
+        {
+            SheetCell[] values = actor.Demand > 0
+                ? [Mode(actor.Mode), new SheetCell(actor.Speed, Format: "0.0").AsResult(ResultMeasure.HigherExclusive),
+                    new(actor.FreeSpeed, Format: "0.0"), new SheetCell(actor.Speed / actor.FreeSpeed, Format: "0.00").AsResult(ResultMeasure.HigherExclusive)]
+                : [Mode(actor.Mode), "-", "-", "-"];
+            return (IReadOnlyList<SheetCell>)(index == 0 ? [new SheetCell(name, ColumnSpan: 2, RowSpan: span), .. values] : values);
+        });
+
+    private static string Metres(double value) => $"{Value(value)} m";
+    private static string Offset(double? value) => value is { } distance ? Metres(distance) : "장애물 없음";
+    private static string Mode(int mode) => mode == 0 ? "일반자전거" : "전동 PMD";
+}

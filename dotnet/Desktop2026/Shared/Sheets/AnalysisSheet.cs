@@ -108,7 +108,12 @@ internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, 
         !Placed.Any(cell => cell.Row < row && cell.Row + cell.RowSpan > row);
 }
 
-internal enum FieldSheetStyle { Default, Title, Subtitle, Band, Label, Value, Equation, Note, Result, Ratio, ColumnDefault }
+internal enum FieldSheetStyle
+{
+    Default, Title, Subtitle, Band, Label, Value, Equation, Note, Result, Ratio, ColumnDefault,
+    TableHeader, TableText, TableInteger, TableDecimal, TableHundredths, TableThousandths, TableOptionalDecimals,
+    TableGroup, TableMissing, TableGroupedInteger,
+}
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.
 internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan = 1, string Format = "0.0", bool Header = false)

@@ -1,0 +1,52 @@
+using Khcm.Edition2026;
+using static Khcm.Desktop.FacilityReport;
+
+namespace Khcm.Desktop;
+
+internal static class BicycleSignalSheet
+{
+    internal static AnalysisSheet Build(BicycleInput input, BicycleSignalResult result)
+    {
+        var signal = result.AdjustedInput ?? input.Signals[0];
+        var form = new BicycleFieldForm(input, "자전거도로 신호교차로 운영 분석", "신호교차로");
+        var cycle = signal.Cycle.GetValueOrDefault();
+        var greenRatio = result.EffectiveGreen / cycle;
+        var ratio = result.Demand / result.Capacity;
+        var capacity = Measure(result.Capacity, 0, ResultMeasure.Supply);
+        var delay = Measure(result.Delay, 1, ResultMeasure.LowerExclusive);
+        var summary = $"제어지체 {delay} 초/대 · 서비스수준 (LOS) {result.Los}";
+        form.Heading("분석 조건");
+        form.Fields("자전거도로 폭", $"{Value(signal.Width ?? input.Width)} m", "신호 방식", signal.Pedestrian ? "횡단보도 보행자신호" : "차량 직진신호");
+        form.Fields(signal.Pedestrian ? "횡단보도 보행녹색 ĝ" : "차량 직진 유효녹색 g", $"{Value(signal.Green, "0.##")} 초",
+            "주기 C", $"{Value(cycle, "0.##")} 초");
+        if (signal.Pedestrian) form.Single("자전거횡단도 길이", $"{Value(signal.Crossing, "0.0")} m");
+        form.Fields("일반 자전거 교통량", $"{Value(signal.Bikes ?? input.Bikes, "0")} 대/h",
+            "전동 PMD 교통량", $"{Value(signal.Pmd ?? input.Pmd, "0")} 대/h");
+        form.Single("자전거등의 교통량", $"{Value(result.Demand, "0")} 대/h");
+
+        if (signal.Pedestrian)
+        {
+            form.Heading("유효녹색시간 계산");
+            form.Equation("식 14-24 · 통행 수단별 교통량으로 횡단 속도를 가중 평균합니다.");
+            form.Equation($"횡단거리 {Value(signal.Crossing, "0.0")} m · 관측 보행녹색 {Value(signal.Green, "0.0")} 초");
+            form.Equation($"g = 관측 녹색 − 출발 지연 − 횡단시간 = {Value(result.EffectiveGreen, "0.0")} 초");
+            form.Equation("출발 지연과 횡단시간을 반영합니다.", FieldSheetStyle.Note);
+        }
+
+        form.Heading("신호교차로 용량 산정");
+        form.Equation($"식 14-25 · 3,000 × {Value(result.SaturationFactor)} × {Value(greenRatio, "0.000")} = {capacity} 대/h");
+        form.Fields("폭 보정계수 fw", new SheetCell(result.SaturationFactor, Format: "0.00"), "용량 cbike", $"{capacity} 대/h");
+
+        form.Heading("제어지체(균일지체) 산정");
+        form.Equation("식 14-26 · d = 0.5 × C × (1 − g/C)² ÷ (1 − (g/C) × min(Q/cbike, 1))");
+        form.Equation($"주기 {Value(cycle, "0.##")} 초 · 녹색비 {Value(greenRatio, "0.000")} · 포화도 {Value(ratio, "0.000")}");
+        form.Equation($"제어지체 = {delay} 초/대");
+        form.Fields("g/C", new SheetCell(greenRatio, Format: "0.000"), "포화도 Q/cbike", new SheetCell(Math.Round(ratio, 3, MidpointRounding.AwayFromZero), Format: "0.000"));
+
+        form.Heading("서비스수준 판정");
+        form.Equation($"표 14-23 · 제어지체 {delay} 초/대에 해당하는 서비스수준은 {result.Los}입니다.", FieldSheetStyle.Note);
+        form.Heading("안내", numbered: false);
+        form.Equation($"유효녹색 {Value(result.EffectiveGreen, "0.0")} 초 · 용량 {capacity} 대/h", FieldSheetStyle.Note);
+        return form.Finish(summary, [12.710625, .. Enumerable.Repeat(7.710625, 5)]);
+    }
+}
