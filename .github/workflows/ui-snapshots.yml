@@ -243,7 +243,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: 검토용 모션 캡처를 두 묶음으로 나누기
-        if: always() && github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        if: always() && (github.head_ref == 'codex/overnight-integration' || github.ref_name == 'codex/overnight-integration') && !inputs.resources_only && !inputs.workspace_only
         shell: pwsh
         run: |
           $source = 'artifacts/snapshots/motion-review'
@@ -264,7 +264,7 @@ jobs:
           }
 
       - name: 모션 프레임과 검증 로그 앞부분 저장
-        if: always() && github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        if: always() && (github.head_ref == 'codex/overnight-integration' || github.ref_name == 'codex/overnight-integration') && !inputs.resources_only && !inputs.workspace_only
         uses: actions/upload-artifact@v4
         with:
           name: beta60-full-review-motion-first
@@ -272,7 +272,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: 모션 프레임과 검증 로그 뒷부분 저장
-        if: always() && github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        if: always() && (github.head_ref == 'codex/overnight-integration' || github.ref_name == 'codex/overnight-integration') && !inputs.resources_only && !inputs.workspace_only
         uses: actions/upload-artifact@v4
         with:
           name: beta60-full-review-motion-second
