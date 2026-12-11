@@ -115,16 +115,23 @@ internal static class WeavingFieldSheet
         }
         else
         {
-            Line($"① 엇갈림 유형 {input.TypeLabel} · 강도계수 (표 4-5)", FieldSheetStyle.Subheading);
-            Line($"선택 길이 L = {Metres(trial.Length)} · 설계속도 {input.DesignSpeed} km/h");
-            Line($"환산 교통량 {Volume(result.PeakVolume)} · 엇갈림 비율 {Value(result.Ratio, "0.00")}");
-            Line(trial.WeavingStrength.HasValue ? "② 엇갈림 강도 계산 · 식 4-3, 4-4" : "② 관측속도 적용", FieldSheetStyle.Subheading);
-            Line(trial.WeavingStrength.HasValue
-                ? $"식 4-3 · 엇갈림 강도 WW = {Value(trial.WeavingStrength, "0.000")}"
-                : "엇갈림 교통류에는 입력한 관측속도를 적용합니다.");
-            Line(trial.NonweavingStrength.HasValue
-                ? $"식 4-4 · 비엇갈림 강도 WNW = {Value(trial.NonweavingStrength, "0.000")}"
-                : "비엇갈림 교통류에도 입력한 관측속도를 적용합니다.");
+            Line($"① 엇갈림 유형 : {input.TypeLabel}   (강도계수 : 표4-5)", FieldSheetStyle.Subheading);
+            if (trial.StrengthFactors is { } factors)
+            {
+                Line($"엇갈림    {Factors(factors.Weaving)}");
+                Line($"비엇갈림  {Factors(factors.Nonweaving)}");
+                Line("② 강도계수 계산   〈식 4-3〉·〈식 4-4〉  W = α·(1+VR)^β1·(Vp,p/N)^β2 / L^β3", FieldSheetStyle.Subheading);
+                Line(StrengthSubstitution("WW", factors.Weaving, trial.WeavingStrength));
+                Line(StrengthSubstitution("WNW", factors.Nonweaving, trial.NonweavingStrength));
+            }
+            else
+            {
+                Line($"선택 길이 L = {Metres(trial.Length)} · 설계속도 {input.DesignSpeed} km/h");
+                Line($"환산 교통량 {Volume(result.PeakVolume)} · 엇갈림 비율 {Value(result.Ratio, "0.00")}");
+                Line("② 관측속도 적용", FieldSheetStyle.Subheading);
+                Line("엇갈림 교통류에는 입력한 관측속도를 적용합니다.");
+                Line("비엇갈림 교통류에도 입력한 관측속도를 적용합니다.");
+            }
             Line("③ 속도와 밀도 · 식 4-1, 4-2, 4-5, 4-6", FieldSheetStyle.Subheading);
             Line($"엇갈림 속도 SW = {Value(trial.WeavingSpeed, "0.0")} km/h");
             Line($"비엇갈림 속도 SNW = {Value(trial.NonweavingSpeed, "0.0")} km/h");
@@ -181,6 +188,14 @@ internal static class WeavingFieldSheet
             blocks.Add(style == FieldSheetStyle.Subheading ? new SheetHeading(text, 2) : new SheetNote(text) { StartsPdfPage = startsPdfPage });
         }
         string Ratio(WeavingTrial value) => Measure(result.PeakVolume / value.Capacity, 2, ResultMeasure.LowerInclusive);
+        static string Coefficient(double number) => number.ToString(number is > 0 and < .0001 ? "0.##E-0" : "0.######",
+            System.Globalization.CultureInfo.InvariantCulture);
+        static string Factors(WeavingStrengthFactors parameters) =>
+            $"α={Coefficient(parameters.Alpha)}  β1={Coefficient(parameters.Beta1)}  β2={Coefficient(parameters.Beta2)}  β3={Coefficient(parameters.Beta3)}";
+        string StrengthSubstitution(string name, WeavingStrengthFactors parameters, double? strength) =>
+            $"{name} ≈ {Coefficient(parameters.Alpha)} · (1+{Value(result.Ratio, "0.00")})^{Coefficient(parameters.Beta1)}" +
+            $" · ({Value(result.PerLane, "0")})^{Coefficient(parameters.Beta2)} / {Value(trial.Length, "0.##")}^{Coefficient(parameters.Beta3)}" +
+            $" → {Value(strength, "0.000")}";
         static string Density(WeavingTrial value) => value.Density.HasValue
             ? $"{Measure(value.Density, 1, ResultMeasure.LowerInclusive)} {densityUnit}" : "—";
     }
