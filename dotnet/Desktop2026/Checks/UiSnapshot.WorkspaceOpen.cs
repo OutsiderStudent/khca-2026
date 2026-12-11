@@ -79,6 +79,15 @@ internal static partial class UiSnapshot
         log.AppendLine("통과 · 시작 화면 경로 툴팁은 메뉴·창 이동·최근 파일 열기에서 숨김");
         await Task.Delay(200);
         var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
+        using (var inputTip = new MotionToolTip())
+        {
+            inputTip.Show("합성 입력 도움말", strip, 12, -18, 2000);
+            await WaitUntil(HasVisibleToolTip, "An analysis-content tooltip is visible before a click");
+            var click = Message.Create(strip.Handle, 0x0201, IntPtr.Zero, IntPtr.Zero);
+            Require(!((IMessageFilter)workspace).PreFilterMessage(ref click), "Dismissing the tooltip leaves the click for the control");
+            await WaitUntil(() => !HasVisibleToolTip(), "Clicking in the analysis workspace hides its tooltip");
+        }
+        log.AppendLine("통과 · 분석 화면을 누르면 입력 툴팁을 숨기고 클릭을 전달");
         Require(strip.SnapshotLabels().SequenceEqual(new[] { "합성 첫 교차로" }), "Single tab shows the whole intersection name");
         Save(workspace, folder, "workspace-open-initial-1280x800", log);
         workspace.Size = new Size(1024, 720);

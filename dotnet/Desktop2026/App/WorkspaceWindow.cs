@@ -230,8 +230,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             fileMenu.DropDownItems.Add(exit);
         };
         foreach (var item in menu.Items.OfType<ToolStripMenuItem>())
-            item.DropDownOpening += (_, _) => HideWorkspaceTips();
-        Move += (_, _) => HideWorkspaceTips();
+            item.DropDownOpening += (_, _) => MotionToolTip.HideShown();
+        Move += (_, _) => MotionToolTip.HideShown();
+        Deactivate += (_, _) => MotionToolTip.HideShown();
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
         resultMenu.DropDownOpening += (_, _) => FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
@@ -482,12 +483,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             e.Graphics.DrawLine(pen, x, 2, x, group.ClientSize.Height - DesktopTheme.Px(this, 10));
         };
         recentGroups.Add(group);
-    }
-
-    private void HideWorkspaceTips()
-    {
-        workspaceTips.Active = false;
-        workspaceTips.Active = true;
     }
 
     private static string? ModifiedLabel(string file)
@@ -790,6 +785,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     bool IMessageFilter.PreFilterMessage(ref Message message)
     {
+        // Mouse-button presses hide any visible tip without consuming the click.
+        if (message.Msg is 0x0201 or 0x0204 or 0x0207 or 0x020B or 0x00A1 or 0x00A4 or 0x00A7 or 0x00AB)
+            MotionToolTip.HideShown();
         const int keyDown = 0x0100;
         if (message.Msg != keyDown || (Keys)message.WParam.ToInt32() is not (Keys.PageUp or Keys.PageDown) ||
             Control.ModifierKeys != Keys.Control)
@@ -1351,7 +1349,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     internal void ShowAnalysis(Form analysis)
     {
-        HideWorkspaceTips();
+        MotionToolTip.HideShown();
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
         switching = true;

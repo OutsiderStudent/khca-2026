@@ -133,7 +133,7 @@ internal sealed partial class SignalWindow
         heading.Dock = DockStyle.Top;
         var tools = Bar();
         var restriction = CreateRightRestrictionSwitch();
-        var restrictionTips = new ToolTip();
+        var restrictionTips = new MotionToolTip();
         table.Disposed += (_, _) => restrictionTips.Dispose();
         var editLanes = Button(tools, "차로별 이동류", () => Guard(() => EditFiveLaneMovements(selectedOrigin ??
             (fivePhases.CurrentRow is { } row && FivePhaseOwner(row) is { } owner ? LegId(owner) : null))));

@@ -432,7 +432,7 @@ internal sealed partial class SignalWindow
                 MovementTile.State.OnRed => "적색 우회전 (조건부)", _ => "정지",
             },
         };
-        var tips = new ToolTip();
+        var tips = new MotionToolTip();
         tile.Disposed += (_, _) => tips.Dispose();
         var help = !exists ? "이 이동의 차로가 없습니다." :
             withThrough ? "직진 녹색에 우회전합니다. 누르면 현시 카드에서 이 우회전을 표시 대상으로 선택하거나 해제합니다. 오른쪽 클릭으로 우회전 녹색을 지정합니다." :

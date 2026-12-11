@@ -49,7 +49,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private const int MinimumPedestrianDirectionWidth = 44;
     private int pedestrianTextWidth;
     private int pedestrianDirectionWidth;
-    private readonly ToolTip pedestrianHelp = new();
+    private readonly MotionToolTip pedestrianHelp = new();
     private readonly Label warning = new() { Dock = DockStyle.Top, Visible = false, UseMnemonic = false,
         ForeColor = Color.FromArgb(0x83, 0x4D, 0x00), BackColor = Color.FromArgb(0xFF, 0xF4, 0xE0),
         Padding = new Padding(8, 4, 8, 4), AccessibleName = "보행녹색 겹침 안내" };

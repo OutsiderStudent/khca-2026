@@ -336,7 +336,7 @@ internal sealed partial class SignalWindow
         };
         if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip)
         {
-            var tooltip = new ToolTip();
+            var tooltip = new MotionToolTip();
             tooltip.SetToolTip(editor, tip);
             editor.Disposed += (_, _) => tooltip.Dispose();
         }

@@ -212,7 +212,7 @@ internal static class NativeChrome
         combo.DropDown += (_, _) => FitListPopup(combo);
         if (combo is not DataGridViewComboBoxEditingControl)
         {
-            var tooltip = new ToolTip();
+            var tooltip = new MotionToolTip();
             combo.Disposed += (_, _) => tooltip.Dispose();
             combo.MouseEnter += (_, _) =>
             {

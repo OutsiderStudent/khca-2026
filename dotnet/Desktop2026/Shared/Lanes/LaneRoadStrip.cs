@@ -23,7 +23,7 @@ internal sealed class LaneRoadStrip : Control
     internal RoadMarkingStyle MarkingStyle { get; init; }
     internal string? BypassCaption { get; private set; }
     internal IReadOnlyList<string?> Details { get; private set; } = [];
-    private readonly ToolTip detailTip = new();
+    private readonly MotionToolTip detailTip = new();
 
     internal event Action<int>? LaneClicked;
     internal event Action? SelectedLaneChanged;

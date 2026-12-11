@@ -29,7 +29,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly SurveyDateEditor surveyDate = new();
     private readonly SurveyTimeEditor surveyTime = new();
     private readonly TextBox hours = new() { PlaceholderText = "1.00 (기본값)" };
-    private readonly ToolTip inputTips = new();
+    private readonly MotionToolTip inputTips = new();
     private readonly ToggleSwitch majorRight = new() { Text = "주도로 우회전 전용차로" };
     private readonly ToggleSwitch minorRight = new() { Text = "부도로 우회전 광폭·양보 조건" };
     private readonly RoundedGroupBox specialInputs;
