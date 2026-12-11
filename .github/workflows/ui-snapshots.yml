@@ -22,7 +22,7 @@ on:
       numeric_scope:
         description: 숫자 입력 검사 범위
         type: choice
-        options: [전체, 소구간]
+        options: [전체, 소구간, 신호교차로]
         default: 전체
   workflow_call:
 
@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ui-snapshots-${{ github.head_ref || github.ref_name }}-${{ inputs.numeric_inputs && (inputs.numeric_scope == '소구간' && 'numeric-segments' || 'numeric') || 'screens' }}
+  group: ui-snapshots-${{ github.head_ref || github.ref_name }}-${{ inputs.numeric_inputs && (inputs.numeric_scope == '소구간' && 'numeric-segments' || inputs.numeric_scope == '신호교차로' && 'numeric-signal' || 'numeric') || 'screens' }}
   cancel-in-progress: true
 
 env:
@@ -46,7 +46,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        tool: ${{ fromJSON(inputs.numeric_scope == '소구간' && '["CorridorWindow","MultilaneWindow"]' || '["SignalWindow","UnsignalizedWindow","RoundaboutWindow","HighwayWindow","ConnectorWindow","WeavingWindow","CorridorWindow","MultilaneWindow","TwoLaneWindow","ArterialWindow","DiamondWindow","TransitWindow","PedestrianWindow","BicycleWindow"]') }}
+        tool: ${{ fromJSON(inputs.numeric_scope == '신호교차로' && '["SignalWindow"]' || inputs.numeric_scope == '소구간' && '["CorridorWindow","MultilaneWindow"]' || '["SignalWindow","UnsignalizedWindow","RoundaboutWindow","HighwayWindow","ConnectorWindow","WeavingWindow","CorridorWindow","MultilaneWindow","TwoLaneWindow","ArterialWindow","DiamondWindow","TransitWindow","PedestrianWindow","BicycleWindow"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
