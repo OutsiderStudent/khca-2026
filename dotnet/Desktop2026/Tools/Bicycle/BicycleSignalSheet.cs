@@ -14,6 +14,8 @@ internal static class BicycleSignalSheet
         double? ratio = result.Capacity > 0 ? result.Demand / result.Capacity : null;
         var capacity = Measure(result.Capacity, 0, ResultMeasure.Supply);
         var delay = Measure(result.Delay, 1, ResultMeasure.LowerExclusive);
+        var widthFactor = new SheetCell(result.SaturationFactor, Format: "0.000");
+        var widthFactorText = widthFactor.DisplayText(grouped: true);
         var summary = $"제어지체 {delay} 초/대 · 서비스수준 (LOS) {result.Los}";
         form.Heading("분석 조건");
         form.Fields("자전거도로 폭", $"{Value(signal.Width ?? input.Width)} m", "신호 방식",
@@ -38,8 +40,8 @@ internal static class BicycleSignalSheet
         }
 
         form.Heading("신호교차로 용량 산정");
-        form.Equation($"식 14-25 · 3,000 × {Value(result.SaturationFactor)} × {Value(greenRatio, "0.000")} = {capacity} 대/h");
-        form.Fields("폭 보정계수  fw", new SheetCell(result.SaturationFactor, Format: "0.00"), "용량  cbike", $"{capacity} 대/h");
+        form.Equation($"식 14-25 · 3,000 × {widthFactorText} × {Value(greenRatio, "0.000")} = {capacity} 대/h");
+        form.Fields("폭 보정계수  fw", widthFactor, "용량  cbike", $"{capacity} 대/h");
 
         form.Heading("제어지체(균일지체) 산정");
         form.Equation("식 14-26 · d = 0.5 × C × (1 − g/C)² ÷ (1 − (g/C) × min(Q/cbike, 1))");
@@ -58,7 +60,7 @@ internal static class BicycleSignalSheet
         form.Heading("서비스수준 판정");
         form.Equation($"표 14-23 · 제어지체 {delay} 초/대에 해당하는 서비스수준은 {result.Los}입니다.", FieldSheetStyle.Note);
         form.Heading("안내", numbered: false);
-        form.Equation($"유효녹색 {Value(result.EffectiveGreen, "0.0")} 초 · 폭 보정계수 {Value(result.SaturationFactor, "0.00")}" +
+        form.Equation($"유효녹색 {Value(result.EffectiveGreen, "0.0")} 초 · 폭 보정계수 {widthFactorText}" +
             $" · 용량 {capacity} 대/h · 제어지체 {delay} 초/대", FieldSheetStyle.Note);
         return form.Finish(summary, [12.710625, .. Enumerable.Repeat(7.710625, 5)]);
     }

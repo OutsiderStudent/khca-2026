@@ -102,6 +102,7 @@ internal sealed class BicycleFieldForm
         { IsNumber: false } => FieldSheetStyle.TableText,
         { Format: "0", Value: double number } when Math.Abs(number) >= 1000 => FieldSheetStyle.TableGroupedInteger,
         { Format: "0" } => FieldSheetStyle.TableInteger,
+        { Format: "0.0", Value: double number } when Math.Abs(number) >= 999.95 => FieldSheetStyle.TableGroupedDecimal,
         { Format: "0.0" } => FieldSheetStyle.TableDecimal,
         { Format: "0.00" } => FieldSheetStyle.TableHundredths,
         { Format: "0.000" } => FieldSheetStyle.TableThousandths,
