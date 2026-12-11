@@ -201,6 +201,8 @@ internal static partial class UiSnapshot
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
+                        if (key == "highway" && variant == "wide" && Environment.GetEnvironmentVariable("KHCA_REPORT_FONT_PROBE") == "1")
+                            CompareReportFontPreview(baseSheet, mode, Path.Combine(folder, "font-probe"), log);
                         var expectedPages = (key, mode) switch
                         {
                             ("highway", "operation-flat" or "operation-grade") => 1,
@@ -298,6 +300,35 @@ internal static partial class UiSnapshot
     {
         if (FacilityResultNumbers.HasDecimalInteger(label, value, unit))
             throw new FacilityReviewFailure($"{surface} 정수 표시 · {label} / {value} / {unit}");
+    }
+
+    private static void CompareReportFontPreview(AnalysisSheet sheet, string mode, string output, StringBuilder log)
+    {
+        FontFamily malgun;
+        try { malgun = new FontFamily("Malgun Gothic"); }
+        catch (ArgumentException)
+        {
+            log.AppendLine("미실행 · 맑은 고딕이 설치되지 않았습니다.");
+            return;
+        }
+        using (malgun)
+        {
+            Directory.CreateDirectory(output);
+            int Capture(string font, FontFamily? family)
+            {
+                var pages = PdfSheetWriter.PageCount(sheet, family);
+                for (var page = 0; page < pages; page++)
+                {
+                    using var bitmap = PdfSheetWriter.RenderPage(sheet, page, 96, family);
+                    bitmap.Save(Path.Combine(output, $"{mode}-{font}-{page + 1:D2}.png"));
+                }
+                return pages;
+            }
+
+            var bundled = Capture("khca-square", null);
+            var windows = Capture("malgun-gothic", malgun);
+            log.AppendLine($"고속도로 {mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · {malgun.Name} {windows}쪽");
+        }
     }
 
     private static void VerifyFacilityResultNumbers(Form active, Control result)
