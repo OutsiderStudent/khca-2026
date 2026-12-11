@@ -14,7 +14,7 @@ internal sealed class DocumentTabStrip : Control
     private Tab[] tabs = [];
     private Rectangle[] bounds = [], closes = [];
     private Rectangle plus, viewport, previousButton, nextButton, listButton;
-    private readonly ToolTip tips = new();
+    private readonly MotionToolTip tips = new();
     private int scroll, maximumScroll;
     private int hover = -1, hoverClose = -1, pressed = -1;
     private bool hoverPlus, dragging;
