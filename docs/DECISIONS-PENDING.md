@@ -98,3 +98,8 @@ Windows 글꼴을 문서에 삽입하는 경우 폰트의 OpenType `OS/2.fsType`
 
 - **기본안은 실제 적용한 근거를 적는 것입니다.** 고속도로 기본구간 예제 6의 KHCA 공사구간 기본 용량은 표 2-13의 2,000 대/시/차로입니다. KHCS는 같은 값에 일반 기본구간 용량과 보정계수의 곱을 표시합니다. 양쪽의 최종 공사구간 용량은 3,223 대/시, LOS D입니다. 다차로 유형 I 예제 1의 KHCA 분석지는 선택 소구간을 표시합니다. KHCS 분석지의 포장·기후 가정은 확인 가능한 교환값이 없어 그대로 추가하지 않습니다.
 - 대안은 두 전제를 분석지의 참고 설명으로 표시하는 것입니다. 공사구간에서 기준값과 일반 보정 용량이 달라지는 참조 한 건, 다차로에서 포장·기후 조건의 근거를 확보한 후 `dotnet/Desktop2026/Tools/Highway/HighwayFieldSheet.cs`, `dotnet/Desktop2026/Tools/Multilane/MultilaneFieldSheet.cs`를 수정합니다. [대조 기준 #132](https://github.com/OutsiderStudent/khca-2026/pull/132)
+
+### 신호교차로 분석지의 조사일만 있는 경우
+
+- **기본안은 프로젝트의 조사일을 표시하는 것입니다.** KHCA는 조사시간이 비어 있어도 기존 프로젝트의 날짜를 보존합니다. KHCS 대조 사례의 조사일시 셀은 공란입니다. 이 차이는 계산과 무관합니다.
+- 대안은 조사시간까지 기록된 사례에만 일시를 표시하는 것입니다. 조사일만 있는 실제 작업의 요구를 확인한 후 `dotnet/Desktop2026/Tools/Signal/SignalAnalysisSheet.cs`의 `Survey`에서 표시를 바꾸고 파일 저장 방식은 유지합니다. [대조 기준 #132](https://github.com/OutsiderStudent/khca-2026/pull/132)
