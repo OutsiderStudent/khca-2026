@@ -25,29 +25,28 @@ internal static class SpecialInputCard
             };
             description.Click += (_, _) =>
             {
-                if (toggle.Enabled) toggle.Checked = !toggle.Checked;
+                if (!toggle.Enabled) return;
+                toggle.Focus();
+                toggle.Checked = !toggle.Checked;
             };
             descriptions.Add(description);
             guide.Controls.Add(toggle);
             guide.Controls.Add(description);
 
-            void UpdateRow()
+            BindRowTint(toggle, () => toggle.Checked && toggle.Enabled
+                ? DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.ControlLight : background,
+                color =>
             {
-                toggle.BackColor = description.BackColor = toggle.Checked && toggle.Enabled
-                    ? DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.ControlLight
-                    : background;
+                toggle.BackColor = description.BackColor = color;
                 guide.Invalidate();
-            }
-            toggle.CheckedChanged += (_, _) => UpdateRow();
-            toggle.EnabledChanged += (_, _) => UpdateRow();
-            UpdateRow();
+            });
         }
         guide.CellPaint += (_, e) =>
         {
             var row = e.Row;
             if (row >= rows.Length) return;
             var toggle = rows[row].Switch;
-            if (toggle.Checked && toggle.Enabled)
+            if (toggle.BackColor != background)
                 using (var tint = new SolidBrush(toggle.BackColor)) e.Graphics.FillRectangle(tint, e.CellBounds);
             using var line = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.ControlDark);
             e.Graphics.DrawLine(line, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
@@ -89,18 +88,41 @@ internal static class SpecialInputCard
             tips.SetToolTip(toggle, when);
             tips.SetToolTip(row, when);
 
-            void UpdateRow()
-            {
-                row.BackColor = toggle.BackColor = DesktopTheme.CustomColors
-                    ? !toggle.Enabled ? DesktopTheme.DisabledFill : toggle.Checked ? DesktopTheme.AccentTint : DesktopTheme.Surface
-                    : SystemColors.Control;
-            }
-            toggle.CheckedChanged += (_, _) => UpdateRow();
-            toggle.EnabledChanged += (_, _) => UpdateRow();
-            UpdateRow();
+            BindRowTint(toggle, () => DesktopTheme.CustomColors
+                ? !toggle.Enabled ? DesktopTheme.DisabledFill : toggle.Checked ? DesktopTheme.AccentTint : DesktopTheme.Surface
+                : SystemColors.Control, color => row.BackColor = toggle.BackColor = color);
         }
         var card = new RoundedGroupBox { Text = "특수 입력", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } };
         card.BackColorChanged += (_, _) => guide.BackColor = card.BackColor;
         return card;
+    }
+
+    private static void BindRowTint(ToggleSwitch toggle, Func<Color> target, Action<Color> paint)
+    {
+        MotionClock? motion = null;
+        var from = target();
+        var to = from;
+        paint(to);
+        toggle.Disposed += (_, _) => motion?.Dispose();
+
+        void Frame() => paint(DesktopTheme.Blend(from, to, motion!.At(MotionClock.Short, 0, MotionClock.Out)));
+
+        void Update(bool useMotion)
+        {
+            from = toggle.BackColor;
+            to = target();
+            if (!useMotion || !toggle.Focused || !toggle.Visible || !MotionClock.Allowed || from == to)
+            {
+                from = to;
+                paint(to);
+                return;
+            }
+            motion ??= new MotionClock(Frame, animateTabs: true, owner: toggle);
+            motion.Start(MotionClock.Short);
+            Frame();
+        }
+
+        toggle.CheckedChanged += (_, _) => Update(useMotion: true);
+        toggle.EnabledChanged += (_, _) => Update(useMotion: false);
     }
 }

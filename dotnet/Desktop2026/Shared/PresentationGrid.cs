@@ -4,6 +4,7 @@ namespace Khcm.Desktop;
 internal sealed class PresentationGrid : DataGridView
 {
     private const int ChangeHighlightMilliseconds = 1500;
+    private const int LinkedRowHighlightMilliseconds = 1000;
     private int hoveredRow = -1;
     private string[][]? previousResult;
     private string[]? previousColumns;
@@ -11,6 +12,9 @@ internal sealed class PresentationGrid : DataGridView
     private System.Windows.Forms.Timer? changeTimer;
     private long changeStarted;
     private bool fadeChanges;
+    private int linkedRow = -1;
+    private long linkedAt;
+    private System.Windows.Forms.Timer? linkedTimer;
     internal bool HoverOnly { get; set; } = true;
     internal bool FacilityResults { get; set; }
 
@@ -65,9 +69,43 @@ internal sealed class PresentationGrid : DataGridView
         return timer;
     }
 
+    internal void HighlightLinkedRow(int row)
+    {
+        if (!DesktopTheme.CustomColors || row < 0 || row >= Rows.Count) return;
+        var prior = linkedRow;
+        linkedRow = row;
+        linkedAt = Environment.TickCount64;
+        linkedTimer ??= MakeLinkedTimer();
+        linkedTimer.Interval = MotionClock.Allowed ? 16 : LinkedRowHighlightMilliseconds;
+        linkedTimer.Start();
+        if (prior >= 0 && prior != row && prior < Rows.Count) InvalidateRow(prior);
+        InvalidateRow(row);
+    }
+
+    private System.Windows.Forms.Timer MakeLinkedTimer()
+    {
+        var timer = new System.Windows.Forms.Timer();
+        timer.Tick += (_, _) =>
+        {
+            var row = linkedRow;
+            if (Environment.TickCount64 - linkedAt >= LinkedRowHighlightMilliseconds || !Visible ||
+                TopLevelControl is Form { WindowState: FormWindowState.Minimized } || Form.ActiveForm != TopLevelControl)
+            {
+                linkedRow = -1;
+                timer.Stop();
+            }
+            if (row >= 0 && row < Rows.Count) InvalidateRow(row);
+        };
+        return timer;
+    }
+
     protected override void Dispose(bool disposing)
     {
-        if (disposing) changeTimer?.Dispose();
+        if (disposing)
+        {
+            changeTimer?.Dispose();
+            linkedTimer?.Dispose();
+        }
         base.Dispose(disposing);
     }
 
@@ -86,7 +124,7 @@ internal sealed class PresentationGrid : DataGridView
     protected override void OnCellFormatting(DataGridViewCellFormattingEventArgs e)
     {
         base.OnCellFormatting(e);
-        if (!HoverOnly || e.CellStyle is not { } style) return;
+        if ((!HoverOnly && e.RowIndex != linkedRow) || e.CellStyle is not { } style) return;
         if (FacilityResults)
         {
             var title = Columns[e.ColumnIndex].HeaderText;
@@ -104,7 +142,13 @@ internal sealed class PresentationGrid : DataGridView
                 : double.TryParse(formatted, out _) ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.MiddleLeft;
         }
         var normal = style.BackColor.IsEmpty ? DefaultCellStyle.BackColor : style.BackColor;
-        if (DesktopTheme.CustomColors && changed.ContainsKey((e.RowIndex, e.ColumnIndex)))
+        if (DesktopTheme.CustomColors && e.RowIndex == linkedRow)
+        {
+            var elapsed = Environment.TickCount64 - linkedAt;
+            var pulse = MotionClock.Allowed ? .65 + .35 * Math.Sin(Math.PI * Math.Clamp(elapsed / (double)MotionClock.Normal, 0, 1)) : 1;
+            style.BackColor = DesktopTheme.Blend(normal, DesktopTheme.AccentTint, pulse);
+        }
+        else if (DesktopTheme.CustomColors && changed.ContainsKey((e.RowIndex, e.ColumnIndex)))
         {
             var elapsed = Environment.TickCount64 - changeStarted;
             var highlight = fadeChanges ? 1d - Math.Clamp(elapsed / (double)ChangeHighlightMilliseconds, 0d, 1d) : 1d;
