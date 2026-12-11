@@ -186,6 +186,8 @@ internal static class XlsxSheetWriter
                             var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
                             if (signalFieldStyles && (placed.ColumnSpan > 1 || placed.RowSpan > 1) && !placed.Cell.IsNumber)
                                 style = header ? MergedHeader : MergedText;
+                            if (signalFieldStyles && blank && !header && placed.Cell.IsNumber)
+                                style = placed.ColumnSpan > 1 || placed.RowSpan > 1 ? MergedText : Text;
                             if (signalFieldStyles && placed.Cell.FieldStyle != FieldSheetStyle.Default)
                                 style = -(int)placed.Cell.FieldStyle;
                             var row = grid.Row + placed.Row;
