@@ -65,7 +65,7 @@ internal sealed class KeyFigures : Control
         unitFont = new Font(Font.FontFamily, 9f);
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Color.Transparent;
-        motion = new MotionClock(Invalidate, animateTabs: true, owner: this);
+        motion = new MotionClock(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
         Height = HeightFor(600);
     }
 
@@ -174,22 +174,22 @@ internal sealed class KeyFigures : Control
             if (wide)
             {
                 var top = new Rectangle(bounds.X + inset, bounds.Y + DesktopTheme.Px(this, 12), bounds.Width - inset * 2, Font.Height + 2);
-                var labelBox = WithGlyph(e.Graphics, label, top, Fade(DesktopTheme.Accent));
-                TextRenderer.DrawText(e.Graphics, caption, Font, labelBox, Fade(muted), Flags);
+                var labelBox = WithGlyph(e.Graphics, label, top, DesktopTheme.Accent);
+                TextRenderer.DrawText(e.Graphics, caption, Font, labelBox, muted, Flags);
                 var line = new Rectangle(top.X, top.Bottom + DesktopTheme.Px(this, 4), top.Width, bounds.Bottom - top.Bottom - DesktopTheme.Px(this, 12));
                 DrawValue(e.Graphics, value, unit, grade, valueFont, line, false, ink, muted, radius);
                 if (i < figures.Length - 1)
                 {
                     var gapBox = new Rectangle(bounds.Right, bounds.Y, arrow, bounds.Height);
-                    TextRenderer.DrawText(e.Graphics, "→", Font, gapBox, Fade(muted),
+                    TextRenderer.DrawText(e.Graphics, "→", Font, gapBox, muted,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 }
             }
             else
             {
                 var text = new Rectangle(bounds.X + inset, bounds.Y, bounds.Width - inset * 2, bounds.Height);
-                var labelBox = WithGlyph(e.Graphics, label, text, Fade(DesktopTheme.Accent));
-                TextRenderer.DrawText(e.Graphics, $"{i + 1}. {caption}", Font, labelBox, Fade(muted), Flags | TextFormatFlags.VerticalCenter);
+                var labelBox = WithGlyph(e.Graphics, label, text, DesktopTheme.Accent);
+                TextRenderer.DrawText(e.Graphics, $"{i + 1}. {caption}", Font, labelBox, muted, Flags | TextFormatFlags.VerticalCenter);
                 DrawValue(e.Graphics, value, unit, grade, rowValueFont, text, true, ink, muted, radius);
             }
         }

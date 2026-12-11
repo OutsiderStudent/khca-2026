@@ -482,6 +482,7 @@ internal static partial class UiSnapshot
                         $"틀 {drawingClip.Height}px, 도면 {resultPlan.Height}px.");
             }
 
+            CaptureResultSummary(roundabout, roundExamples, roundRun);
             await CaptureResultPlanMotion(roundabout, roundExamples, roundRun);
             await CaptureClimbingSection();
             CaptureCorridorRows();
@@ -1457,6 +1458,45 @@ internal static partial class UiSnapshot
                     SaveFrame($"twolane-climbing-{style}-{stage}", clock);
                 }
             }
+        }
+
+        void CaptureResultSummary(RoundaboutWindow tool, ToolStripDropDownItem examples, ToolStripItem runAnalysis)
+        {
+            var wasReduced = AppSettings.ReduceMotion;
+            try
+            {
+                foreach (var reduced in new[] { false, true })
+                {
+                    AppSettings.ReduceMotion = reduced;
+                    examples.DropDownItems[0].PerformClick();
+                    workspace.Activate();
+                    MotionClock.ElapsedMillisecondsForCheck = 0;
+                    var time = Stopwatch.StartNew();
+                    runAnalysis.PerformClick();
+                    var summary = Member<KeyFigures>(tool, "keyFigures");
+                    var motion = Member<MotionClock>(summary, "motion");
+                    var summaryText = summary.AccessibleName;
+                    if (!summary.Visible || summaryText is null || !summaryText.Contains("서비스수준", StringComparison.Ordinal))
+                        throw new InvalidOperationException("결과 요약에 최종값이 바로 표시되지 않았습니다.");
+                    var bounds = summary.Bounds;
+                    var mode = reduced ? "reduced" : "default";
+                    foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 55), ("end", 230) })
+                    {
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
+                        var appearance = motion.At(MotionClock.Normal, 0, MotionClock.Out);
+                        if ((appearance < 1) != (!reduced && stage != "end") ||
+                            summary.Bounds != bounds || summary.AccessibleName != summaryText)
+                            throw new InvalidOperationException($"결과 요약 카드의 배경 전환 또는 값이 다릅니다. {mode}/{stage}");
+                        SaveFrame($"result-summary-{mode}-{stage}", time, repaint: summary);
+                    }
+                }
+            }
+            finally
+            {
+                MotionClock.ElapsedMillisecondsForCheck = null;
+                AppSettings.ReduceMotion = wasReduced;
+            }
+            log.AppendLine("통과 · 결과 요약 카드 배경 페이드와 즉시 표시되는 최종값");
         }
 
         async Task CaptureResultPlanMotion(RoundaboutWindow tool, ToolStripDropDownItem examples, ToolStripItem runAnalysis)
