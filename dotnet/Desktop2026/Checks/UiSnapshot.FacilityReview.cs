@@ -129,6 +129,12 @@ internal static partial class UiSnapshot
                     tabs.SelectedIndex = 0;
                     await Task.Delay(540);
                     CheckApprovedFacilityTabs(active, key, mode, log);
+                    if (key == "pedestrian" && mode == "walkway-operation")
+                    {
+                        var volume = Member<(Label Caption, TextBox Box)>(active, "people").Box;
+                        if (volume.Text != 1827.ToString("N0", System.Globalization.CultureInfo.CurrentCulture))
+                            throw new FacilityReviewFailure("보행자도로 예제의 1,827인 보행량에 천 단위 구분 표시가 없습니다.");
+                    }
                     if (key == "bicycle" && mode == "urban-6")
                         CheckBicycleHiddenInputs(active, output, log);
                     await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
