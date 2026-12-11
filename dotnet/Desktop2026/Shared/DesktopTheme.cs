@@ -132,7 +132,6 @@ internal static class DesktopTheme
     private const int GroupTopSpace = 8;
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoundedButton, RoundedButton> Widened = new();
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GroupBox, GroupBox> Spaced = new();
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TabControl, object> TabTransitions = new();
 
     // Group box as a white card with a 10px border and the title inside the top edge.
     internal static void PaintGroup(GroupBox group, Graphics graphics)
@@ -204,25 +203,12 @@ internal static class DesktopTheme
                 tabs.Padding = new Point(Px(tabs, 14), 0);
                 tabs.GotFocus += Invalidate;
                 tabs.LostFocus += Invalidate;
-                if (!TabTransitions.TryGetValue(tabs, out _))
-                {
-                    TabTransitions.Add(tabs, tabs);
-                    tabs.SelectedIndexChanged += (_, _) =>
-                    {
-                        MotionToolTip.HideShown();
-                        if (tabs.SelectedTab is not { } selected || !tabs.IsHandleCreated || !MotionClock.Allowed) return;
-                        tabs.BeginInvoke(() =>
-                        {
-                            if (tabs.IsDisposed || tabs.SelectedTab != selected || !selected.Visible) return;
-                            ContentAppearance.FadeText(selected, MotionClock.Short);
-                        });
-                    };
-                }
                 break;
             case TabPage page:
                 page.BackColor = Background;
                 page.ForeColor = Text;
                 page.UseVisualStyleBackColor = false;
+                ContentAppearance.BindTabPage(page);
                 break;
             case DataGridView grid:
                 grid.EnableHeadersVisualStyles = false;

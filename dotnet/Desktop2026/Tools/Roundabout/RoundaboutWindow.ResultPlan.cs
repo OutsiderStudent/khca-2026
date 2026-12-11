@@ -84,8 +84,9 @@ internal sealed partial class RoundaboutWindow
         };
         var fold = new RoundedButton { Text = "도면 접기", AutoSize = true };
         var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Controls = { view, fold } };
+        var drawingClip = new Panel { Dock = DockStyle.Top, Controls = { resultPlan }, Margin = Padding.Empty };
         resultPlanCard = new RoundedGroupBox { Text = "서비스수준 도면", Dock = DockStyle.Top, AutoSize = true,
-            Controls = { resultPlan, commands } };
+            Controls = { drawingClip, commands } };
         var notice = new Panel { Dock = DockStyle.Top, Height = 0, Visible = false,
             BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info };
         var icon = new PictureBox { Dock = DockStyle.Left, Width = 32, SizeMode = PictureBoxSizeMode.CenterImage,
@@ -98,6 +99,19 @@ internal sealed partial class RoundaboutWindow
         resultContent.Padding = new Padding(8);
         resultScroll.Controls.Add(resultContent);
         var page = new Panel { Dock = DockStyle.Fill, Controls = { resultScroll, notice } };
+        var unfoldFrom = 1d;
+        MotionClock foldMotion = null!;
+        double UnfoldFraction() => unfoldFrom + ((resultFolded ? 0d : 1d) - unfoldFrom) *
+            foldMotion.At(MotionClock.Normal, 0, MotionClock.InOut);
+        void LayoutDrawing()
+        {
+            resultPlan.Height = DesktopTheme.Px(this, page.ClientSize.Width < DesktopTheme.Px(this, 850) ? 220 : 320);
+            drawingClip.Height = (int)Math.Round(resultPlan.Height * UnfoldFraction());
+            drawingClip.Visible = !resultFolded || drawingClip.Height > 0;
+            fold.Text = resultFolded ? "도면 펼치기" : "도면 접기";
+        }
+        foldMotion = new MotionClock(LayoutDrawing, animateTabs: true, owner: page);
+        drawingClip.Disposed += (_, _) => foldMotion.Dispose();
         var noticeStale = false;
         var noticeFrom = 0d;
         MotionClock noticeMotion = null!;
@@ -123,15 +137,19 @@ internal sealed partial class RoundaboutWindow
             }
             if (keyFigures is not null) keyFigures.PreviousResult = stale;
             resultPlan.Stale = stale;
-            resultPlan.Height = DesktopTheme.Px(this, page.ClientSize.Width < DesktopTheme.Px(this, 850) ? 220 : 320);
-            resultPlan.Visible = !resultFolded;
-            fold.Text = resultFolded ? "도면 펼치기" : "도면 접기";
+            LayoutDrawing();
             resultPlan.Invalidate();
             foreach (var (grid, _, _) in resultTables) grid.Invalidate();
         }
         refreshResultPlan = Update;
         view.SelectedIndexChanged += (_, _) => resultPlan.TransitionBadgeValues(() => displayedMetric = view.SelectedIndex);
-        fold.Click += (_, _) => { resultFolded = !resultFolded; Update(); };
+        fold.Click += (_, _) =>
+        {
+            unfoldFrom = UnfoldFraction();
+            resultFolded = !resultFolded;
+            foldMotion.Start(MotionClock.Normal);
+            LayoutDrawing();
+        };
         page.SizeChanged += (_, _) => Update();
         edits.Changed += () =>
         {

@@ -181,6 +181,26 @@ internal static partial class UiSnapshot
                 SaveFrame($"result-plan-metric-{mode}-middle", timer);
                 await Task.Delay(125);
                 SaveFrame($"result-plan-metric-{mode}-end", timer);
+
+                var fold = DesktopTheme.Descendants(roundabout).OfType<RoundedButton>()
+                    .Single(button => button.Text == "도면 접기");
+                var drawingClip = resultPlan.Parent!;
+                var expandedHeight = drawingClip.Height;
+                timer.Restart();
+                fold.PerformClick();
+                if (fold.Text != "도면 펼치기" || (drawingClip.Height == 0) != reduced)
+                    throw new InvalidOperationException("도면 접기의 제목 또는 모션 줄이기 높이가 맞지 않습니다.");
+                SaveFrame($"result-plan-fold-{mode}-start", timer);
+                await Task.Delay(42);
+                SaveFrame($"result-plan-fold-{mode}-middle", timer);
+                await Task.Delay(210);
+                if (drawingClip.Height != 0 || drawingClip.Visible)
+                    throw new InvalidOperationException("도면을 접은 뒤 빈 높이가 남아 있습니다.");
+                SaveFrame($"result-plan-fold-{mode}-end", timer);
+                fold.PerformClick();
+                await Task.Delay(225);
+                if (!drawingClip.Visible || drawingClip.Height != expandedHeight)
+                    throw new InvalidOperationException("도면을 다시 펼친 뒤 원래 높이가 복구되지 않았습니다.");
             }
 
             workspace.ShowAnalysis(active);
@@ -346,7 +366,8 @@ internal static partial class UiSnapshot
                 await Task.Delay(160);
                 timer.Restart();
                 tabs.SelectedIndex = 0;
-                await Task.Yield();
+                for (var attempt = 0; !reduced && caption.ForeColor == originalInk && attempt < 3; attempt++)
+                    await Task.Delay(10);
                 if (!people.Visible || (caption.ForeColor == originalInk) != reduced)
                     throw new InvalidOperationException($"입력 하위 탭의 내용 전환이 기대와 다릅니다. 표시 {people.Visible}, 글자색 {caption.ForeColor}, 기본 {originalInk}, 설정 {mode}.");
                 SaveFrame($"inner-tab-content-{mode}-start", timer);
