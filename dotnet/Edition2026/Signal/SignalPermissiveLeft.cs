@@ -89,7 +89,8 @@ public static partial class SignalAnalysis
             var (protectedStages, permissiveStages) = CombinedStages(input, approach);
             if (protectedStages.Length == 0 || permissiveStages.Length == 0)
                 throw new InvalidDataException($"{description} 보호 좌회전과 비보호 좌회전·직진 현시를 모두 지정하세요.");
-            if (!allowExchangeOnlyPlans && ManualCombinedBlocks(input, protectedStages, permissiveStages) is null)
+            var manualBlocks = allowExchangeOnlyPlans ? null : ManualCombinedBlocks(input, protectedStages, permissiveStages);
+            if (!allowExchangeOnlyPlans && manualBlocks is null)
                 throw new InvalidDataException($"{description} 편람 부록 D의 기본 분석은 서로 맞닿은 보호·비보호 녹색 구간 한 쌍을 사용합니다. 녹색이 실제로 끊기는 현시는 KHCS 베타 비교에서 확인하세요.");
             var (protectedGreen, permissiveGreen, permissiveCycle, _) = CombinedTiming(input, approach, allowExchangeOnlyPlans);
             if (protectedGreen <= 0 || protectedGreen > input.Cycle - permissiveCycle ||
@@ -97,7 +98,13 @@ public static partial class SignalAnalysis
                 input.Stages.Where((_, i) => !permissiveStages.Contains(i)).Any(stage =>
                     stage.For(approach.Direction).HasFlag(SignalTurn.Through) || stage.For(other.Direction).HasFlag(SignalTurn.Through)) ||
                 permissiveStages.Any(i => !input.Stages[i].For(other.Direction).HasFlag(SignalTurn.Through)))
+            {
+                if (manualBlocks is { ProtectedLeads: true } blocks && permissiveCycle < permissiveGreen &&
+                    input.Stages[blocks.PermissiveEnd] is var ending &&
+                    ending.Yellow + ending.AllRed < input.Extension)
+                    throw new InvalidDataException($"{description} 겸용 좌회전의 {blocks.PermissiveEnd + 1}현시 황색·전적색 합은 진입신호 연장시간 {input.Extension:G}초 이상이어야 합니다.");
                 throw new InvalidDataException($"{description} 겸용 좌회전의 유효시간과 양방향 직진 현시를 확인하세요.");
+            }
             return;
         }
 
