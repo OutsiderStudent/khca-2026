@@ -215,22 +215,34 @@ internal static class DiamondFieldSheet
     private static string Label(DiamondGroup group) => $"교차로 {Side(group.Leg)} · {ShortLabel(group)}";
     private static string ShortLabel(DiamondGroup group) => $"{Direction(group.Leg)}-{group.Code}";
 
-    private static string RouteLabel(string code) => code switch
+    private static string RouteLabel(string code)
     {
-        "A" => "A · 남측 연결로 → 서측 일반도로",
-        "B" => "B · 남측 연결로 → 동측 일반도로",
-        "C" => "C · 북측 연결로 → 서측 일반도로",
-        "D" => "D · 북측 연결로 → 동측 일반도로",
-        "E" => "E · 서측 일반도로 → 북측 연결로",
-        "F" => "F · 서측 일반도로 → 남측 연결로",
-        "G" => "G · 동측 일반도로 → 북측 연결로",
-        "H" => "H · 동측 일반도로 → 남측 연결로",
-        "I" => "I · 서측 일반도로 → 동측 일반도로",
-        "J" => "J · 동측 일반도로 → 서측 일반도로",
-        "K" => "K · 남측 연결로 → 북측 연결로",
-        "L" => "L · 북측 연결로 → 남측 연결로",
-        "M" => "M · 고속도로 NB → SB 유턴",
-        "N" => "N · 고속도로 SB → NB 유턴",
-        _ => code,
-    };
+        // Table 9-3 distinguishes the two ramps at each junction. A ramp's compass
+        // direction alone does not distinguish traffic leaving and entering the freeway.
+        const string southRampExit = "교차로2 남측(NB 유출)";
+        const string northRampExit = "교차로1 북측(SB 유출)";
+        const string northRampEntry = "교차로2 북측(진출)";
+        const string southRampEntry = "교차로1 남측(진출)";
+        const string westRoad = "서측 일반도로";
+        const string eastRoad = "동측 일반도로";
+        var movement = code switch
+        {
+            "A" => $"{southRampExit} 연결로 → {westRoad}",
+            "B" => $"{southRampExit} 연결로 → {eastRoad}",
+            "C" => $"{northRampExit} 연결로 → {westRoad}",
+            "D" => $"{northRampExit} 연결로 → {eastRoad}",
+            "E" => $"{westRoad} → {northRampEntry} 연결로",
+            "F" => $"{westRoad} → {southRampEntry} 연결로",
+            "G" => $"{eastRoad} → {northRampEntry} 연결로",
+            "H" => $"{eastRoad} → {southRampEntry} 연결로",
+            "I" => $"서측 → {eastRoad} 직진",
+            "J" => $"동측 → {westRoad} 직진",
+            "K" => $"{southRampExit} → 북측(진출) 연결로 [연결로 통과]",
+            "L" => $"{northRampExit} → 남측(진출) 연결로 [연결로 통과]",
+            "M" => "고속도로 NB → SB 유턴 (교차로2 좌회전 → 교차로1 좌회전)",
+            "N" => "고속도로 SB → NB 유턴 (교차로1 좌회전 → 교차로2 좌회전)",
+            _ => "",
+        };
+        return movement.Length == 0 ? code : $"{code}  {movement}";
+    }
 }
