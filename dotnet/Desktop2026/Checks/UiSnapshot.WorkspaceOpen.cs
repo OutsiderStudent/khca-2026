@@ -209,6 +209,9 @@ internal static partial class UiSnapshot
             $"The wide workspace restores the complete named tool list (compact={workspace.SnapshotCompactNavigation}, " +
             $"height={workspace.Height}, fit={workspace.SnapshotNavigationHeight}, " +
             $"last={toolRows[^1].Bounds.Bottom}, available={toolList.ClientSize.Height})");
+        var navigationPanel = DesktopTheme.Descendants(workspace).OfType<SplitContainer>().First(split => split.Panel1.Contains(toolList));
+        Require(navigationPanel.SplitterDistance == DesktopTheme.Px(workspace, DesktopTheme.NavigationWidth),
+            $"Repeated workspace resizing restores the original named list width (actual={navigationPanel.SplitterDistance})");
         Save(workspace, folder, "workspace-tool-list-1280x800", log);
         log.AppendLine("통과 · 아이콘 14개, 창 전환 기준과 여유값, 99+ 배지 위치");
 
