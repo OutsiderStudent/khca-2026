@@ -106,6 +106,6 @@ internal sealed class CalculationDialog : ThemedDialog
     internal static void Show(IWin32Window owner, Explanation explanation)
     {
         using var dialog = new CalculationDialog(explanation);
-        dialog.ShowDialog(owner);
+        dialog.ShowDialog(TopLevelOwner(owner));
     }
 }

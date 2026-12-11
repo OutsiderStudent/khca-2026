@@ -130,6 +130,26 @@ internal class ThemedDialog : Form
         base.OnLoad(e);
     }
 
+    protected override void OnShown(EventArgs e)
+    {
+        if (StartPosition == FormStartPosition.CenterParent && Owner is { } owner)
+        {
+            var workspace = TopLevelOwner(owner) as Form ?? owner;
+            var visible = Rectangle.Intersect(workspace.Bounds, Screen.FromControl(workspace).WorkingArea);
+            if (visible.Width < Width || visible.Height < Height) visible = Screen.FromControl(workspace).WorkingArea;
+            Location = new Point(visible.Left + Math.Max(0, (visible.Width - Width) / 2),
+                visible.Top + Math.Max(0, (visible.Height - Height) / 2));
+        }
+        base.OnShown(e);
+    }
+
+    internal static IWin32Window TopLevelOwner(IWin32Window owner)
+    {
+        if (owner is not Control control || control.FindForm() is not { } form) return owner;
+        while (!form.TopLevel && form.Parent?.FindForm() is { } outer) form = outer;
+        return form;
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -265,7 +285,7 @@ internal static class AppMessage
         using var dialog = new MessageDialog(text, caption ?? Program.ProductName, buttons, icon, defaultButton);
         if (icon is MessageBoxIcon.Warning or MessageBoxIcon.Error) SystemSounds.Exclamation.Play();
         var parent = owner ?? Form.ActiveForm;
-        return parent is null ? dialog.ShowDialog() : dialog.ShowDialog(parent);
+        return parent is null ? dialog.ShowDialog() : dialog.ShowDialog(ThemedDialog.TopLevelOwner(parent));
     }
 
     internal static DialogResult ChooseYesNoCancel(IWin32Window owner, string text, string caption, string yes, string no)
@@ -273,7 +293,7 @@ internal static class AppMessage
         if (Automatic is { } answer) return answer(text, MessageBoxButtons.YesNoCancel);
         using var dialog = new MessageDialog(text, caption, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button1, yes, no);
-        return dialog.ShowDialog(owner);
+        return dialog.ShowDialog(ThemedDialog.TopLevelOwner(owner));
     }
 
     [ThreadStatic]
@@ -330,7 +350,7 @@ internal static class AppMessage
         using var dialog = new MessageDialog(text, caption, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button1, action, "닫기");
         SystemSounds.Exclamation.Play();
-        return dialog.ShowDialog(owner) == DialogResult.OK;
+        return dialog.ShowDialog(ThemedDialog.TopLevelOwner(owner)) == DialogResult.OK;
     }
 
     internal sealed class MessageDialog : ThemedDialog
