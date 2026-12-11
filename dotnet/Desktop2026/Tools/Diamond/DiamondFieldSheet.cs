@@ -8,7 +8,7 @@ internal static class DiamondFieldSheet
     internal static AnalysisSheet Build(DiamondInput input, DiamondResult result)
     {
         input = DiamondAnalysis.ResolveOriginDestination(input);
-        const string title = "연결로–일반도로 결합부 (다이아몬드형 인터체인지)";
+        const string title = "연결로-일반도로 결합부(다이아몬드형 인터체인지)의 운영 상태 분석";
         const string subtitle = "2026 도로용량편람 제9장";
         List<IReadOnlyList<SheetCell>> rows =
             [[WithStyle(title, FieldSheetStyle.Title)], [WithStyle(subtitle, FieldSheetStyle.Subtitle)]];
@@ -23,7 +23,7 @@ internal static class DiamondFieldSheet
         Heading("2. 기하 및 신호 조건");
         Field("교차로 사이의 거리 D", $"{Value(input.LinkLength, "0.##")} m", "주기 C (교차로1/교차로2)",
             $"{Value(input.WestCycle, "0.##")} / {Value(input.EastCycle, "0.##")} 초");
-        Field("대기행렬의 차량 간 평균거리 lQ", $"{Value(input.QueueSpacing, "0.##")} m", "포화차두시간 hS", $"{Value(input.SaturationHeadway, "0.##")} 초/대");
+        Field("대기행렬 차량 간 평균거리 lQ", $"{Value(input.QueueSpacing, "0.##")} m", "포화차두시간 hS", $"{Value(input.SaturationHeadway, "0.##")} 초/대");
         Field("상류 자유통행속도 μu,i", $"{Value(input.UpstreamSpeed)} m/초", "하류 자유통행속도 μd,i", $"{Value(input.DownstreamSpeed)} m/초");
         Field("상류 방출교통류율 Su,i", $"{Value(input.UpstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초",
             "하류 방출교통류율 Sd,i", $"{Value(input.DownstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초");
@@ -56,10 +56,23 @@ internal static class DiamondFieldSheet
             row.Group.Turns.HasFlag(SignalTurn.Through) && row.Group.Turns != SignalTurn.Through).ToArray();
         if (shared.Length > 0)
         {
-            Subheading("공용차로의 실질전용 판정");
-            Line("차로군                차로 수  보정교통량 (대/시)  구분");
+            Subheading("전용차로가 없는 접근로의 실질전용 판정");
+            Line("차로군            VLF      VSTL       VRF      VSTR     판정");
             foreach (var row in shared)
-                Line($"{Label(row.Group),-20} {row.Group.Lanes,4} {Value(row.Group.Demand, "0"),14}  {(row.Group.EffectiveExclusive ? "실질전용" : "공용")}");
+            {
+                var factors = row.Group.SharedLaneFactors.GetValueOrDefault();
+                var turn = row.Group.Turns;
+                var verdict = row.Group.EffectiveExclusive ? $"{SignalAnalysis.TurnName(turn)} 실질전용"
+                    : turn switch
+                    {
+                        SignalTurn.Through | SignalTurn.Right => "직진-우회전 공용",
+                        SignalTurn.Left | SignalTurn.Through => "좌회전-직진 공용",
+                        _ => $"{SignalAnalysis.TurnName(turn)} 공용",
+                    };
+                Line($"교{Side(row.Group.Leg)} {ShortLabel(row.Group),-8} {Value(factors.LeftFiltered, "0.0"),9}" +
+                    $" {Value(factors.LeftRemaining, "0.0"),9} {Value(factors.RightFiltered, "0.0"),9}" +
+                    $" {Value(factors.RightRemaining, "0.0"),9}     {verdict}");
+            }
         }
 
         Heading("4. 포화교통류율 산정");
@@ -72,14 +85,15 @@ internal static class DiamondFieldSheet
                     $" {Factor(factors?.Grade),7} {Factor(factors?.HeavyVehicles),7} {Measure(row.Group.SaturationFlow, 0, ResultMeasure.Supply),10}";
             });
 
-        Heading("5. 추가녹색손실시간 계산 ① · 내부링크 초기 대기행렬");
+        var upstream = groups.Where(row => row.LinkQueue is not null).ToArray();
+        Heading($"5. 추가녹색손실시간 계산 ① · 상류 초기대기행렬 LQ ({Occurrence(upstream)}) · 식 9-1~9-5");
         var linkLength = Value(input.LinkLength, "0.##");
         var queueSpacing = Value(input.QueueSpacing, "0.0");
         var upstreamSpeed = Value(input.UpstreamSpeed);
         var backFlow = Value(input.UpstreamFlow ?? 1 / input.SaturationHeadway, "0.000");
         var frontFlow = Value(input.DownstreamFlow ?? 1 / input.SaturationHeadway, "0.000");
         var downstreamSpeed = Value(input.DownstreamSpeed);
-        foreach (var row in groups.Where(row => row.LinkQueue is not null))
+        foreach (var row in upstream)
         {
             var queue = row.LinkQueue!;
             var timing = timings[(row.Group.Leg, row.Group.Code)];
@@ -88,7 +102,7 @@ internal static class DiamondFieldSheet
             var back = Value(queue.BackWaveSpeed);
             var front = Value(queue.FrontWaveSpeed);
             var freeTime = Value(queue.FreeTravelTime);
-            Line($"QL = QV × lQ = {Value(timing.LinkQueue)} × {queueSpacing} = {length} m (D = {linkLength} m)");
+            Line($"QL = QV × lQ = {Value(timing.LinkQueue)} × {queueSpacing} = {length} m      (D = {linkLength} m)");
             Line($"μB ≈ {backFlow} / ({backFlow} / {upstreamSpeed} − 1 / {queueSpacing}) → {back} m/초 · 식 9-4");
             Line($"μF ≈ {frontFlow} / ({frontFlow} / {downstreamSpeed} − 1 / {queueSpacing}) → {front} m/초 · 식 9-5");
             Line($"τ0 ≈ ({linkLength} − {length}) / {upstreamSpeed} → {freeTime} 초 · 식 9-2");
@@ -106,11 +120,11 @@ internal static class DiamondFieldSheet
             Green(row, timing);
         }
 
-        Heading("5. 추가녹색손실시간 계산 ② · 녹색시간 미사용");
-        foreach (var row in groups)
+        var downstream = groups.Where(row => timings[(row.Group.Leg, row.Group.Code)].Role == DiamondLinkRole.Downstream).ToArray();
+        Heading($"5. 추가녹색손실시간 계산 ② · 하류 미사용 녹색 LDS ({Occurrence(downstream)}) · 식 9-6");
+        foreach (var row in downstream)
         {
             var timing = timings[(row.Group.Leg, row.Group.Code)];
-            if (timing.Role != DiamondLinkRole.Downstream) continue;
             Subheading(Label(row.Group));
             Line($"LDS = max(0, CGDS − QV × hS) = max(0, {Value(timing.OverlapGreen)} − {Value(timing.LinkQueue)} × " +
                 $"{Value(input.SaturationHeadway, "0.0")}) = {Value(row.GreenLoss, "0.00")} 초 · 식 9-6");
@@ -132,7 +146,7 @@ internal static class DiamondFieldSheet
         ByJunction("차로군     초기대기 (대)      균일지체       증분지체       초기대기지체       평균제어지체 (초/대)",
             row => $"{ShortLabel(row.Group),-10} {Value(timings[(row.Group.Leg, row.Group.Code)].InitialQueue, "0"),8} {Value(row.UniformDelay, "0.0"),14} {Value(row.IncrementalDelay, "0.0"),14} {Value(row.QueueDelay, "0.0"),14} {Measure(row.Delay, 1, ResultMeasure.LowerInclusive),14}");
 
-        Heading("8. 지체 종합 및 서비스수준 판정");
+        Heading("8. 지체 종합 및 서비스수준 판정 · 식 9-11, 9-12");
         var routes = new List<IReadOnlyList<SheetCell>>
         {
             new[] { "기종점 이동류", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준" }
@@ -149,7 +163,7 @@ internal static class DiamondFieldSheet
             Line($"{route.Code} = {string.Join(" + ", route.Path.Select(group => $"{Label(group)} ({Measure(groupDelays[group], 1, ResultMeasure.LowerInclusive)})"))} → {Measure(route.Delay, 1, ResultMeasure.LowerInclusive)} 초/대");
 
         Heading("결과");
-        var summary = $"결합부 평균제어지체 {Measure(result.Delay, 1, ResultMeasure.LowerInclusive)} 초/대 · 서비스수준 (LOS) {result.Los}";
+        var summary = $"결합부 차량당 평균제어지체 {Measure(result.Delay, 1, ResultMeasure.LowerInclusive)} 초/대   ·   서비스수준 (LOS) {result.Los}";
         rows.Add([WithStyle(summary, FieldSheetStyle.Result, 4) with { Header = true }]);
         blocks.Add(new SheetResult(summary));
         foreach (var notice in result.Notices) blocks.Add(new SheetNote(notice));
@@ -209,6 +223,12 @@ internal static class DiamondFieldSheet
 
     private static SheetCell WithStyle(string text, FieldSheetStyle style, int span = 1) =>
         new(text, ColumnSpan: span) { FieldStyle = style };
+
+    private static string Occurrence(IEnumerable<DiamondGroupResult> groups)
+    {
+        var count = groups.Count(group => group.GreenLoss > 0);
+        return count == 0 ? "발생 없음" : $"발생 {count}건";
+    }
 
     private static int Side(DiamondLeg leg) => leg <= DiamondLeg.NorthRamp ? 1 : 2;
     private static string Direction(DiamondLeg leg) => DiamondAnalysis.LegName(leg).Split(' ')[^1];

@@ -54,8 +54,12 @@ public sealed record DiamondGroup(DiamondLeg Leg, string Code, int Lanes, double
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public DiamondSaturationFactors? SaturationFactors { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DiamondSharedLaneFactors? SharedLaneFactors { get; init; }
 }
 public readonly record struct DiamondSaturationFactors(double Turn, double Width, double Grade, double HeavyVehicles);
+public readonly record struct DiamondSharedLaneFactors(double LeftFiltered, double LeftRemaining,
+    double RightFiltered, double RightRemaining);
 public sealed record DiamondLinkQueue(double Length, double BackWaveSpeed, double FrontWaveSpeed,
     double FreeTravelTime, double BackWaveTravelTime, double QueueAtArrival);
 
@@ -181,21 +185,27 @@ public static class DiamondAnalysis
             var sharedLeft = left > 0 && approach.LeftLanes == 0;
             var sharedRight = right > 0 && approach.RightLanes == 0;
 
-            (bool Exclusive, double Filtered) Classify(double turn, double equivalent)
+            (bool Exclusive, double Filtered, double Remaining) Classify(double turn, double equivalent)
             {
-                if (count < 2 || turn <= 0) return (false, 0);
+                if (count < 2 || turn <= 0) return (false, 0, 0);
                 var filtered = 3600 * through / (Cycle(input, approach.Leg) * count * turn);
+                var remaining = through / (count - 1) - equivalent * turn;
                 // The filtered stream must leave enough through demand to form a separate group.
-                return (betaComparison || filtered < through) && through / (count - 1) - equivalent * turn < filtered
-                    ? (true, filtered) : (false, 0);
+                return ((betaComparison || filtered < through) && remaining < filtered, filtered, remaining);
             }
 
+            var (exclusiveLeft, leftFiltered, leftRemaining) = sharedLeft ? Classify(left, leftEquivalent) : (false, 0d, 0d);
+            var (exclusiveRight, rightFiltered, rightRemaining) = sharedRight ? Classify(right, rightEquivalent) : (false, 0d, 0d);
+            var leftFilter = exclusiveLeft ? leftFiltered : 0;
+            var rightFilter = exclusiveRight ? rightFiltered : 0;
+            var sharedFactors = sharedLeft || sharedRight
+                ? new DiamondSharedLaneFactors(leftFiltered, leftRemaining, rightFiltered, rightRemaining) : (DiamondSharedLaneFactors?)null;
             void Add(string code, int lanes, double volume, double turnFactor, SignalTurn turns, bool exclusive = false) =>
                 groups.Add(new(approach.Leg, code, lanes, volume, adjustedBase * lanes * turnFactor, turns, exclusive)
-                    { SaturationFactors = new(turnFactor, widthFactor, gradeFactor, 1 / heavyVehicleDivisor) });
-
-            var (exclusiveLeft, leftFilter) = sharedLeft ? Classify(left, leftEquivalent) : (false, 0d);
-            var (exclusiveRight, rightFilter) = sharedRight ? Classify(right, rightEquivalent) : (false, 0d);
+                {
+                    SaturationFactors = new(turnFactor, widthFactor, gradeFactor, 1 / heavyVehicleDivisor),
+                    SharedLaneFactors = sharedFactors,
+                });
             if (!betaComparison && exclusiveLeft && exclusiveRight && (count == 2 || leftFilter + rightFilter >= through))
             {
                 (exclusiveLeft, leftFilter) = (false, 0);
