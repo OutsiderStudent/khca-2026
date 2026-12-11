@@ -231,3 +231,21 @@ jobs:
           name: ui-snapshots
           path: artifacts/snapshots
           if-no-files-found: ignore
+
+      - name: 최종 검토 화면을 따로 저장
+        if: always() && github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta60-full-review-window
+          path: |
+            artifacts/snapshots/full-review
+            artifacts/snapshots/workspace-open
+          if-no-files-found: ignore
+
+      - name: 모션 프레임과 검증 로그를 따로 저장
+        if: always() && github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta60-full-review-motion
+          path: artifacts/snapshots/motion-review
+          if-no-files-found: ignore
