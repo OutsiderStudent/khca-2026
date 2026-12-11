@@ -16,9 +16,9 @@ internal static class BicycleBasicSheet
         var effect = Measure(result.Ratio, 2, ResultMeasure.HigherExclusive);
 
         form.Heading("분석 조건");
-        form.Fields("통행 방식", input.TwoWay ? "양방통행" : "일방통행", "자전거 통행로 폭 w0", Metres(input.Width));
-        form.Fields("측방여유 (왼쪽) LWL", Metres(input.LeftClearance), "측방여유 (오른쪽) LWR", Metres(input.RightClearance));
-        form.Fields("측방 장애물 거리 (왼쪽) swL", Offset(input.LeftObstacleDistance), "측방 장애물 거리 (오른쪽) swR", Offset(input.RightObstacleDistance));
+        form.Fields("통행 방식", input.TwoWay ? "양방통행" : "일방통행", "자전거 통행로 폭  w0", Metres(input.Width));
+        form.Fields("측방여유 (왼쪽)  LWL", Metres(input.LeftClearance), "측방여유 (오른쪽)  LWR", Metres(input.RightClearance));
+        form.Fields("측방 장애물 거리 (왼쪽)  swL", Offset(input.LeftObstacleDistance), "측방 장애물 거리 (오른쪽)  swR", Offset(input.RightObstacleDistance));
         form.Table(["교통조건", "항목", "일반자전거", "전동PMD", "보행자", "합계"],
             Traffic("분석방향", input.Forward).Concat(input.TwoWay ? Traffic("반대방향", input.Reverse) : []));
         form.Equation("자전거 통행로를 함께 사용하는 보행자만 보행 교통량에 포함합니다.", FieldSheetStyle.Note);
@@ -28,7 +28,7 @@ internal static class BicycleBasicSheet
         form.Equation($"주행 가능 노면폭 = {Value(input.Width)} + {Value(input.LeftClearance)} + {Value(input.RightClearance)} m");
         form.Equation($"차감폭 · 왼쪽 {ObstacleDeduction(input.LeftObstacleDistance)} · 오른쪽 {ObstacleDeduction(input.RightObstacleDistance)}");
         form.Equation($"실질 유효폭 = {Metres(width)}");
-        form.Fields("실질 유효폭 w", Metres(width), "도로폭 영향 보정값 Fw", new SheetCell(widthFactor, Format: "0.000"));
+        form.Fields("실질 유효폭  w", Metres(width), "도로폭 영향 보정값  Fw", new SheetCell(widthFactor, Format: "0.000"));
 
         form.Heading("분석 대상 시설 여부 판단", startsPdfPage: input.TwoWay);
         form.Equation(input.TwoWay ? "양방통행 범위 · 실질 유효폭 1.2~3.5 m" : "일방통행 범위 · 실질 유효폭 0.7~2.0 m", FieldSheetStyle.Note);
@@ -37,7 +37,7 @@ internal static class BicycleBasicSheet
         form.Table(InteractionHeader, Interactions("전체추월횟수 (회/시간)", item => item.Total, "0.0"));
         if (input.TwoWay)
         {
-            form.Heading("지연 추월 횟수(DPN) 산정 (양방통행)");
+            form.Heading("지연 추월 횟수(DPN) 산정 (양방통행일 경우만)");
             form.Table(InteractionHeader, Interactions("지연추월횟수 (회/시간)", item => item.Delayed, "0.0"));
         }
         form.Heading("일반 추월 횟수(GPN) 산정");
@@ -51,7 +51,7 @@ internal static class BicycleBasicSheet
             .Concat(Interactions("일반추월영향 (초/시간)", item => item.OrdinaryLoss, "0.0")));
         if (input.TwoWay)
         {
-            form.Heading("지연 추월의 영향 산정 (양방통행)", startsPdfPage: true);
+            form.Heading("지연 추월의 영향 산정 (양방통행일 경우만)", startsPdfPage: true);
             form.Equation("지연 손실에는 감속, 대향 교통 대기 및 가속 시간을 적용합니다.", FieldSheetStyle.Note);
             form.Table(InteractionHeader, Interactions("1회 평균 손실시간 (초)", item => item.DelayedSeconds, "0.00", total: false)
                 .Concat(Interactions("지연추월영향 (초/시간)", item => item.DelayedLoss, "0.0")));
