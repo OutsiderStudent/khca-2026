@@ -11,7 +11,9 @@ namespace Khcm.Desktop;
 internal sealed class RoundaboutPlan : Control
 {
     private readonly PlanMarkingHints markingHints = new();
-    private readonly DiagramCrossfade<Geometry, (int Lanes, bool Mini, int BypassMask)> geometryFade;
+    private readonly DiagramCrossfade<Geometry, (int Lanes, bool Mini, int BypassMask, int LegCount)> geometryFade;
+    private readonly MotionClock approachMotion;
+    private RoundaboutBearing? enteringApproach;
     private static readonly Color Asphalt = Color.FromArgb(52, 63, 72);
     private static readonly Color SelectedRoad = Color.FromArgb(65, 82, 94);
     private static readonly Color Island = Color.FromArgb(162, 182, 158);
@@ -55,7 +57,15 @@ internal sealed class RoundaboutPlan : Control
         TabStop = true;
         BackColor = Color.FromArgb(233, 239, 235);
         geometryFade = new(this);
+        approachMotion = new(Invalidate, animateTabs: true, owner: this);
         Disposed += (_, _) => badgeMotion?.Dispose();
+    }
+
+    internal void AnimateAddedApproach(RoundaboutBearing bearing)
+    {
+        if (!MotionClock.Allowed || !Visible) return;
+        enteringApproach = bearing;
+        approachMotion.Start(MotionClock.Normal);
     }
 
     internal void TransitionBadgeValues(Action select)
@@ -145,7 +155,7 @@ internal sealed class RoundaboutPlan : Control
         var bypassMask = 0;
         for (var index = 0; index < rows.Length; index++)
             bypassMask |= (int)rows[index].Bypass << (2 * index);
-        geometryFade.Draw(e.Graphics, shape, (shape.CirculatingLanes, shape.Mini, bypassMask),
+        geometryFade.Draw(e.Graphics, shape, (shape.CirculatingLanes, shape.Mini, bypassMask, rows.Length),
             (graphics, state) => Draw(graphics, state, interactive: ReferenceEquals(state, shape)));
         if (arms.Length == 0) return;
         for (var i = 0; i < arms.Length; i++) DrawBadge(e.Graphics, i);
@@ -219,7 +229,15 @@ internal sealed class RoundaboutPlan : Control
             }
         }
 
-        foreach (var (entry, exit, leg) in arms) DrawLeg(graphics, entry, exit, leg, gap);
+        var approachProgress = interactive && enteringApproach is not null
+            ? approachMotion.At(MotionClock.Normal, 0, MotionClock.Out)
+            : 1;
+        foreach (var (entry, exit, leg) in arms)
+        {
+            var offset = leg.Bearing == enteringApproach ? (float)(1 - approachProgress) * (length - ring) : 0;
+            DrawLeg(graphics, entry, exit, leg, gap, offset);
+        }
+        if (interactive && approachProgress >= 1) enteringApproach = null;
 
         // Circulatory roadway, its lanes, the truck apron and the central island.
         using (var road = new SolidBrush(Asphalt))
@@ -325,7 +343,7 @@ internal sealed class RoundaboutPlan : Control
         graphics.DrawPath(line, path);
     }
 
-    private void DrawLeg(Graphics graphics, RoadArm entry, RoadArm exit, Leg leg, float gap)
+    private void DrawLeg(Graphics graphics, RoadArm entry, RoadArm exit, Leg leg, float gap, float offset)
     {
         var w = entry.LaneWidth;
         var half = leg.Splitter ? gap / 2 : 0;
@@ -336,7 +354,8 @@ internal sealed class RoundaboutPlan : Control
         var isSelected = selected() == entry.Index;
         var state = graphics.Save();
         using var transform = new Matrix(-entry.Outward.Y, entry.Outward.X, -entry.Outward.X, -entry.Outward.Y,
-            (entry.Center.X + exit.Center.X) / 2, (entry.Center.Y + exit.Center.Y) / 2);
+            (entry.Center.X + exit.Center.X) / 2 - entry.Outward.X * offset,
+            (entry.Center.Y + exit.Center.Y) / 2 - entry.Outward.Y * offset);
         graphics.MultiplyTransform(transform);
         using (var background = new SolidBrush(isSelected ? SelectedRoad : Asphalt))
             graphics.FillRectangle(background, left, far, right - left, near - far);
@@ -612,6 +631,7 @@ internal sealed class RoundaboutPlan : Control
         if (disposing)
         {
             geometryFade.Dispose();
+            approachMotion.Dispose();
             markingHints.Dispose();
         }
         base.Dispose(disposing);

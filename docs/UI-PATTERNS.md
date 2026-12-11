@@ -271,7 +271,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 - 유형 변경: 선택 배경 슬라이드와 도면 크로스페이드 (보통)
 - 우회로 전환: 우회로 도형 페이드 인·아웃 (보통)
 - 적용 위치는 `Tools/Roundabout/RoundaboutPlan.cs`의 유형 및 우회로 변경입니다. 공용 `DiagramCrossfade`가 이전 도면을 200ms 동안 겹쳐 그리고, 입력 버튼과 접근로 선택은 새 도면에 바로 반영합니다. 모션 줄이기에서는 즉시 그립니다.
-- 5·6지 접근로 추가: 도면 중심에서 슬라이드 아웃 (보통)
+- 5·6지 접근로 추가: 새 접근로 노면과 노면표시가 중심에서 바깥으로 이동하고 이전 도면은 200ms 동안 페이드합니다. 모션 줄이기에서는 즉시 반영합니다. 진입 방위와 선택은 클릭 즉시 확정합니다. `Tools/Roundabout/RoundaboutPlan.cs`, `Tools/Roundabout/RoundaboutWindow.Plan.cs`.
 - 차로 미배정 경고 띠: 문제가 생기면 높이가 늘어나고 해결하면 줄어듭니다. 모션 줄이기에서는 즉시 표시하거나 닫습니다. `Tools/Roundabout/RoundaboutWindow.Lanes.cs`.
 
 **고속도로 기본구간·엇갈림·연결로 접속부·결합부**
