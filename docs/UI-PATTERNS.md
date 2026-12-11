@@ -267,7 +267,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 - 신호 최적화의 주기 범위 검색: 300ms 이상이면 진행 인디케이터를 표시합니다. 모션 줄이기와 비활성 창에는 정지 문구를 사용합니다. `Tools/Signal/SignalWindow.Optimization.cs`. 최적화 적용 직후 결과 탭에서 계산 결과를 확인할 수 있습니다. 현시 탭으로 돌아오면 바뀐 녹색시간과 주기가 1.5초 동안 강조됩니다. 모션 줄이기에서는 강조를 고정했다가 끕니다. 새 입력이나 파일로 바꾸면 강조를 지웁니다. `Tools/Signal/PhaseCardStrip.cs`.
 
 **비신호교차로**
-- 운영 유형 전환: 세그먼트 슬라이드 + 정지 표시 크로스페이드
+- 운영 유형을 바꾸면 중앙 주도로 화살표의 표시·숨김을 200ms 동안 페이드합니다. 차로 끝의 흰 선은 두 유형에 공통이므로 그대로 그립니다. 모션 줄이기에서는 화살표를 즉시 반영합니다. `Tools/Unsignalized/UnsignalizedWindow.cs`, `Tools/Signal/SignalPlanSketch.cs`. 운영 유형 선택 배경의 슬라이드는 별도 작업입니다.
 - 주도로 변경: 중앙 화살표 90° 회전(보통). 분석 방향은 클릭 즉시 적용합니다. 모션 줄이기에서는 새 각도를 즉시 표시합니다. `Tools/Signal/SignalPlanSketch.cs`, `Tools/Unsignalized/UnsignalizedWindow.cs`.
 - 접근로 행 추가·삭제: 높이 확장·축소
 
@@ -281,7 +281,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 **고속도로 기본구간·엇갈림·연결로 접속부·결합부**
 - 차로 띠 도면: 차로 수를 바꾸면 높이 확장·축소 (보통). 흐르는 화살표 애니메이션은 넣지 않습니다.
 - 엇갈림·연결로 형식 변경: 도면 크로스페이드. 도면 폭과 DPI를 유지하고 모션 줄이기에서는 즉시 표시합니다. `Shared/Drawing/DiagramCrossfade.cs`, `Tools/Weaving/WeavingSketch.cs`, `Tools/Connector/ConnectorSketch.cs`.
-- 결합부 결과 하위 탭: 알약 슬라이드 + 내용 페이드
+- 결합부 결과 하위 탭: 알약 위치를 슬라이드하고 새 탭의 문구를 페이드합니다. 입력·결과 탭과 같은 `Shared/NativeChrome.cs`, `Shared/ContentAppearance.cs`를 사용합니다. 모션 줄이기에서는 즉시 표시합니다.
 
 **고속도로 종합분석**
 - 구간 LOS 막대 (`Tools/Corridor/CorridorSketch.cs`)
@@ -296,7 +296,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 - 설치 여부 토글: 관련 입력 묶음을 아코디언으로 펼침·접힘
 
 **대중교통·보행자시설·자전거도로**
-- 결과 하위 탭: 알약 슬라이드 + 내용 페이드
+- 결과 하위 탭이 있는 화면에서 알약과 새 탭 문구에 같은 공용 전환을 적용합니다. `Shared/NativeChrome.cs`, `Shared/ContentAppearance.cs`.
 - 행 추가·삭제: 높이 확장·축소
 
 ### 5. 넣지 않는 효과

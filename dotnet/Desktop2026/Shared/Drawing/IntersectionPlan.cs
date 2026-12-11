@@ -56,6 +56,9 @@ internal sealed class IntersectionPlan : Control
 
     internal void TransitionMajorAxis(MajorAxis previous, MajorAxis current) => sketch.TransitionMajorAxis(previous, current);
 
+    internal void TransitionMajorAxisVisibility(MajorAxis? previous, MajorAxis? current) =>
+        sketch.TransitionMajorAxisVisibility(previous, current);
+
     internal void EnableEditing(IReadOnlyList<string> laneLabels)
     {
         sketch.Caption = "중앙 화살표 · 주도로 / 우클릭 · 접근로 삭제";

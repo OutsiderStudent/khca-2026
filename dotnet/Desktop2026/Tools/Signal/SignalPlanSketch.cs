@@ -74,9 +74,12 @@ internal sealed class SignalPlanSketch : Control
     internal Func<MajorAxis?>? DisplayedMajorAxis { get; set; }
     internal Func<bool>? CanToggleMajorAxis { get; set; }
     internal event Action? MajorAxisToggleRequested;
-    private MotionClock? majorAxisMotion;
+    private MotionClock? majorAxisMotion, majorAxisVisibility;
     private double majorAxisFrom;
     private MajorAxis majorAxisTarget;
+    private MajorAxis? fadingMajorAxis;
+    private bool showingMajorAxis;
+    private double previousMajorAxisOpacity;
     internal readonly record struct TrafficMovement(SignalDirection Origin, SignalTurn Turn, SignalDirection? Exit = null, int? EntryLane = null);
     internal Func<TrafficMovement?>? SelectedTrafficMovement { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
@@ -344,7 +347,10 @@ internal sealed class SignalPlanSketch : Control
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
-        if (DisplayedMajorAxis?.Invoke() is { } axis) DrawMajorAxis(graphics, axis);
+        var publishedAxis = DisplayedMajorAxis?.Invoke();
+        var axisOpacity = MajorAxisOpacity();
+        if ((publishedAxis ?? fadingMajorAxis) is { } axis && axisOpacity > 0)
+            DrawMajorAxis(graphics, axis, axisOpacity);
         var movement = SelectedTrafficMovement?.Invoke();
         if (movement != displayedTraffic)
         {
@@ -400,6 +406,31 @@ internal sealed class SignalPlanSketch : Control
         PaintArrow();
     }
 
+    internal void TransitionMajorAxisVisibility(MajorAxis? previous, MajorAxis? current)
+    {
+        if (previous.HasValue == current.HasValue || !Visible || !MotionClock.Allowed) return;
+        var progress = majorAxisVisibility?.At(MotionClock.Normal, 0, MotionClock.Out) ?? 1;
+        previousMajorAxisOpacity = progress < 1 ? MajorAxisOpacity() : previous.HasValue ? 1 : 0;
+        fadingMajorAxis = current is null ? previous : null;
+        showingMajorAxis = current.HasValue;
+        void PaintArrow() => Invalidate(Rectangle.Ceiling(MajorAxisBounds()));
+        majorAxisVisibility ??= new MotionClock(PaintArrow, animateTabs: true, owner: this);
+        majorAxisVisibility.Start(MotionClock.Normal);
+        PaintArrow();
+    }
+
+    private double MajorAxisOpacity()
+    {
+        var progress = majorAxisVisibility?.At(MotionClock.Normal, 0, MotionClock.Out) ?? 1;
+        if (progress >= 1)
+        {
+            fadingMajorAxis = null;
+            return DisplayedMajorAxis?.Invoke() is null ? 0 : 1;
+        }
+        var target = showingMajorAxis ? 1 : 0;
+        return previousMajorAxisOpacity + (target - previousMajorAxisOpacity) * progress;
+    }
+
     private double MajorAxisAngle(MajorAxis axis)
     {
         var target = axis == MajorAxis.EastWest ? 0d : 90d;
@@ -408,9 +439,10 @@ internal sealed class SignalPlanSketch : Control
         return progress >= 1 ? target : majorAxisFrom + (target - majorAxisFrom) * progress;
     }
 
-    private void DrawMajorAxis(Graphics graphics, MajorAxis axis)
+    private void DrawMajorAxis(Graphics graphics, MajorAxis axis, double opacity)
     {
-        using var pen = new Pen(SystemInformation.HighContrast ? Color.White : Color.FromArgb(255, 164, 82),
+        var ink = SystemInformation.HighContrast ? Color.White : Color.FromArgb(255, 164, 82);
+        using var pen = new Pen(Color.FromArgb((int)Math.Round(255 * opacity), ink),
             DesktopTheme.Px(this, 2)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
         var length = DesktopTheme.Px(this, 17);
         var gap = DesktopTheme.Px(this, 6);
@@ -1218,6 +1250,7 @@ internal sealed class SignalPlanSketch : Control
             phaseTransition?.Dispose();
             trafficTransition?.Dispose();
             majorAxisMotion?.Dispose();
+            majorAxisVisibility?.Dispose();
         }
         base.Dispose(disposing);
     }

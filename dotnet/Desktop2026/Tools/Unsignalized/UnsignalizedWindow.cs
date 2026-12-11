@@ -223,7 +223,13 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             Changed();
         };
         minorRight.CheckedChanged += (_, _) => Changed();
-        twoWayStop.CheckedChanged += (_, _) => { UpdateInputs(); Changed(); };
+        twoWayStop.CheckedChanged += (_, _) =>
+        {
+            var previousAxis = IsStop ? plan.AnalyzedMajorAxis?.Invoke() : currentAxis;
+            UpdateInputs();
+            Changed();
+            if (!loading) plan.TransitionMajorAxisVisibility(previousAxis, IsStop ? currentAxis : null);
+        };
         traffic.CellValueChanged += (_, _) =>
         {
             if (!loading && !syncingApproach) RefreshApproachEditor();

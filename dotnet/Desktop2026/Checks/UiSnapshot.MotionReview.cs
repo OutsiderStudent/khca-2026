@@ -202,6 +202,37 @@ internal static partial class UiSnapshot
                 SaveFrame($"major-axis-{mode}-end", timer);
             }
 
+            var stopChoice = Member<RadioButton>(unsignalized, "twoWayStop");
+            var uncontrolledChoice = Member<RadioButton>(unsignalized, "uncontrolled");
+            var axisOpacity = typeof(SignalPlanSketch).GetMethod("MajorAxisOpacity", planFlags)!;
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                foreach (var stopped in new[] { true, false })
+                {
+                    var previousChoice = stopped ? uncontrolledChoice : stopChoice;
+                    var nextChoice = stopped ? stopChoice : uncontrolledChoice;
+                    var transition = stopped ? "show" : "hide";
+                    foreach (var (frame, delay) in new[] { ("start", 0), ("middle", 35), ("end", 225) })
+                    {
+                        previousChoice.Checked = true;
+                        await Task.Delay(225);
+                        var timer = Stopwatch.StartNew();
+                        nextChoice.Checked = true;
+                        if ((junctionSketch.DisplayedMajorAxis?.Invoke() is not null) != stopped)
+                            throw new InvalidOperationException("운영 유형에 따른 주도로 표시 상태가 즉시 바뀌지 않았습니다.");
+                        if (delay > 0) await Task.Delay(delay);
+                        var opacity = (double)axisOpacity.Invoke(junctionSketch, null)!;
+                        if ((reduced || frame == "end") && opacity != (stopped ? 1 : 0))
+                            throw new InvalidOperationException("주도로 화살표 전환이 완료되지 않았습니다.");
+                        if (!reduced && frame == "middle" && timer.ElapsedMilliseconds < 175 && (opacity is <= 0 or >= 1))
+                            throw new InvalidOperationException("주도로 화살표의 중간 투명도가 표시되지 않았습니다.");
+                        SaveFrame($"control-type-{transition}-{mode}-{frame}", timer);
+                    }
+                }
+            }
+
             workspace.SnapshotTargets().Single(target => target.Name == nameof(SignalWindow)).Open();
             var optimizedSignal = workspace.ActiveAnalysis as SignalWindow
                 ?? throw new InvalidOperationException("신호교차로를 열 수 없습니다.");
