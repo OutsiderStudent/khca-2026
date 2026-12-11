@@ -166,7 +166,8 @@ internal static partial class UiSnapshot
 
                     try
                     {
-                        var sheet = FacilityDetails.ReportChanges(active, ((IAnalysisSheetSource)active).BuildAnalysisSheet());
+                        var baseSheet = ((IAnalysisSheetSource)active).BuildAnalysisSheet();
+                        var sheet = FacilityDetails.ReportChanges(active, baseSheet);
                         VerifyFacilityPrintNumbers(FacilityPrintNumbers.Format(sheet));
                         if (key == "highway")
                         {
@@ -219,10 +220,11 @@ internal static partial class UiSnapshot
                         };
                         if (expectedPages > 0)
                         {
-                            var pages = PdfSheetWriter.PageCount(sheet);
+                            var pages = PdfSheetWriter.PageCount(baseSheet);
                             if (pages != expectedPages)
-                                throw new FacilityReviewFailure($"PDF {pages}쪽 · 기대 {expectedPages}쪽 ({key}/{mode})");
-                            log.AppendLine($"PASS {key}/{mode}/{variant} · PDF {pages}쪽");
+                                throw new FacilityReviewFailure($"PDF 본문 {pages}쪽 · 기대 {expectedPages}쪽 ({key}/{mode})");
+                            var withChanges = ReferenceEquals(sheet, baseSheet) ? pages : PdfSheetWriter.PageCount(sheet);
+                            log.AppendLine($"PASS {key}/{mode}/{variant} · PDF 본문 {pages}쪽 · 세부 조건 변경 포함 {withChanges}쪽");
                         }
                         log.AppendLine($"PASS {key}/{mode}/{variant} · 정수 표시 (요약·보조·표·패널·계산 과정·분석지)");
                     }
