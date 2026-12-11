@@ -33,3 +33,8 @@
 
 - **기본안은 요약 분석지에서 실제로 열 수 있는 정류장별 결과 화면을 안내하는 것입니다.** 현재 파일과 계산을 보존하고 확인하지 못한 별도 출력 경로를 약속하는 문구를 피합니다.
 - 별도 정류장별 분석지가 필요하면 KHCS 1.1의 별도 산출물 한 건을 확인한 뒤 `dotnet/Desktop2026/Tools/Transit/TransitFieldSheet.cs`와 공용 분석지 내보내기에서 배치와 출력 경로를 맞춥니다. 기준 문구와 계산은 [대조 작업 #132](https://github.com/OutsiderStudent/khca-2026/pull/132)에 있습니다.
+
+### 고속도로 공사구간과 다차로 유형 I의 전제 문구
+
+- **기본안은 실제 적용한 근거를 적는 것입니다.** 고속도로 기본구간 예제 6의 KHCA 공사구간 기본 용량은 표 2-13의 2,000 대/시/차로입니다. KHCS는 같은 값에 일반 기본구간 용량과 보정계수의 곱을 표시합니다. 양쪽의 최종 공사구간 용량은 3,223 대/시, LOS D입니다. 다차로 유형 I 예제 1의 KHCA 분석지는 선택 소구간을 표시합니다. KHCS 분석지의 포장·기후 가정은 확인 가능한 교환값이 없어 그대로 추가하지 않습니다.
+- 대안은 두 전제를 분석지의 참고 설명으로 표시하는 것입니다. 공사구간에서 기준값과 일반 보정 용량이 달라지는 참조 한 건, 다차로에서 포장·기후 조건의 근거를 확보한 후 `dotnet/Desktop2026/Tools/Highway/HighwayFieldSheet.cs`, `dotnet/Desktop2026/Tools/Multilane/MultilaneFieldSheet.cs`를 수정합니다. [대조 기준 #132](https://github.com/OutsiderStudent/khca-2026/pull/132)
