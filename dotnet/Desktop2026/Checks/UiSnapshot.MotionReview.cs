@@ -239,6 +239,7 @@ internal static partial class UiSnapshot
                 var volume = decimal.Parse(people.Text, NumberStyles.Number, CultureInfo.CurrentCulture);
                 foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 36), ("end", 240) })
                 {
+                    MotionClock.ElapsedMillisecondsForCheck = delay;
                     people.Text = "-1";
                     run.PerformClick();
                     if (!FacilityInputError.HasInlineError(people))
@@ -256,8 +257,12 @@ internal static partial class UiSnapshot
                         if (offset == 0)
                             throw new InvalidOperationException("입력 오류의 중간 프레임에 테두리 이동이 없습니다.");
                     }
+                    var hint = FacilityInputError.HintProgress(people);
+                    var correctHint = reduced || stage == "end" ? hint == 1 : stage == "start" ? hint == 0 : hint is > 0 and < 1;
+                    if (!correctHint) throw new InvalidOperationException($"인라인 오류 문구 {mode}/{stage} 진행률 {hint:0.00}");
                     SaveFrame($"input-error-{mode}-{stage}", elapsed, repaint: people.Parent ?? people);
                     people.Text = volume.ToString(CultureInfo.CurrentCulture);
+                    MotionClock.ElapsedMillisecondsForCheck = null;
                     await Task.Delay(140);
                 }
                 if (!people.Focus()) throw new InvalidOperationException("보행량 수정에 포커스를 줄 수 없습니다.");

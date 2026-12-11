@@ -7,6 +7,44 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
     private static readonly ConditionalWeakTable<Control, Label> Hints = new();
     private static readonly ConditionalWeakTable<Control, ErrorPresentation> HighlightedFields = new();
 
+    private sealed class InlineHint : Label
+    {
+        private readonly MotionClock reveal;
+
+        internal InlineHint()
+        {
+            reveal = new MotionClock(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
+        }
+
+        internal double Progress => reveal.At(MotionClock.Short, 0, MotionClock.Out);
+        internal void Start() => reveal.Start(MotionClock.Short);
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var progress = Progress;
+            if (progress >= 1)
+            {
+                base.OnPaint(e);
+                return;
+            }
+
+            var bounds = ClientRectangle;
+            bounds.Y -= (int)Math.Round(DesktopTheme.Px(this, 4) * (1 - progress));
+            var surface = Parent?.BackColor ?? DesktopTheme.Surface;
+            var color = Color.FromArgb(
+                (int)Math.Round(surface.R + (ForeColor.R - surface.R) * progress),
+                (int)Math.Round(surface.G + (ForeColor.G - surface.G) * progress),
+                (int)Math.Round(surface.B + (ForeColor.B - surface.B) * progress));
+            TextRenderer.DrawText(e.Graphics, Text, Font, bounds, color, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) reveal.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     private sealed class ErrorPresentation(Control field) : IDisposable
     {
         private readonly MotionClock shake = new(() =>
@@ -33,6 +71,9 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
     internal static int OutlineOffset(Control editor) => HighlightedFields.TryGetValue(editor, out var appearance)
         ? appearance.Offset(editor) : 0;
 
+    internal static double? HintProgress(Control field)
+        => Hints.TryGetValue((Control?)field.FindForm() ?? field, out var hint) && hint is InlineHint inline ? inline.Progress : null;
+
     internal void FocusField()
     {
         var pages = new Stack<TabPage>();
@@ -50,13 +91,15 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
         if (Hints.TryGetValue(scope, out var previous)) previous.Dispose();
         Hints.Remove(scope);
         var host = AutoHideScroll.LayoutHost(field);
+        InlineHint? addedHint = null;
         if (host.Parent is { } parentControl)
         {
-            var hint = new Label
+            var hint = addedHint = new InlineHint
             {
                 Text = Message, AutoSize = true, ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
                 MaximumSize = new Size(Math.Max(100, parentControl.ClientSize.Width - 20), 0),
                 Margin = new Padding(5, 2, 5, 6), AccessibleName = Message, AccessibleRole = AccessibleRole.Alert,
+                UseMnemonic = false,
             };
             Hints.Add(scope, hint);
             var appearance = new ErrorPresentation(field);
@@ -134,6 +177,7 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
         for (var parent = host.Parent; parent is not null; parent = parent.Parent)
             if (parent is ScrollableControl { AutoScroll: true } parentScroll) parentScroll.ScrollControlIntoView(host);
         field.Focus();
+        addedHint?.Start();
         if (HighlightedFields.TryGetValue(field, out var motion)) motion.Start();
     }
 }

@@ -182,6 +182,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 회전교차로 결과 갱신 안내 | 입력 변경 시 안내 띠 슬라이드 다운, 재분석 시 슬라이드 업 | 200ms | 안내 띠 즉시 표시·숨김 | `Tools/Roundabout/RoundaboutWindow.ResultPlan.cs` |
 | 하단 분석 탭 | 열기 시 폭 확장, 닫기 시 폭 축소·페이드, 옆 탭 이동 | 120ms | 즉시 열고 닫음 | `Shared/DocumentTabStrip.cs` |
 | 입력 오류 테두리 | 좌우 4px 1회 진동, 빨간 테두리 유지 | 200ms | 빨간 테두리 즉시 표시 | `Shared/FacilityInputError.cs`, `Shared/NativeChrome.cs`, `Shared/ReferenceField.cs` |
+| 인라인 오류 문구 | 고정된 문구 영역 안에서 4px 내려오며 페이드 인 | 120ms | 즉시 표시 | `Shared/FacilityInputError.cs`의 `InlineHint` |
 
 공용 시간은 `Shared/MotionClock.cs`의 120·200·320ms입니다. Windows 애니메이션 효과 또는 보기 메뉴의 모션 줄이기가 전환을 제어합니다. 숫자와 계산 결과는 즉시 최종 상태를 표시합니다. 교통량 표의 셀 편집과 이동에는 효과를 넣지 않습니다.
 
