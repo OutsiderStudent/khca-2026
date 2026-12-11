@@ -30,7 +30,7 @@
 ## 2차 변경과 확인
 
 - **최신 Linux 후보**. 통합 `ba8144a3`는 Windows 대상 교차 빌드 오류·경고 0건이고, Verification2026 출력 1,726줄이 기준과 순서까지 일치했습니다. [최신 후보](https://github.com/OutsiderStudent/khca-2026/commit/ba8144a3)
-- **Excel과 PDF**. 앞 Windows 후보의 시설 분석지 106쌍에서 숫자 표시를 확인해 자전거 분석지의 쉼표와 자릿수가 다른 5개 위치를 고쳤습니다. 후속 Windows 출력의 자전거 예제 6개를 두 크기로 내보낸 12쌍은 숫자 표시 488칸에 누락이 없었습니다. 다차로·보행의 수식 근거를 반영한 Linux Excel 집계는 43/43 왕복, 같은 표시 237개, 의도된 차이 605개, 검토 대상 204개입니다. 릴리스 전에는 PDF 배치도 별도로 대조합니다. [분석지 검토](https://github.com/OutsiderStudent/khca-2026/pull/132)
+- **Excel과 PDF**. 앞 Windows 후보의 시설 분석지 106쌍에서 숫자 표시를 확인해 자전거 분석지의 쉼표와 자릿수가 다른 5개 위치를 고쳤습니다. 후속 Windows 출력의 자전거 예제 6개를 두 크기로 내보낸 12쌍은 숫자 표시 488칸에 누락이 없었습니다. 다차로·보행의 수식 근거를 반영한 Linux Excel 집계는 43/43 왕복, 같은 표시 237개, 의도된 차이 605개, 검토 대상 201개입니다. Windows `ba8144a3`의 시설 Excel·PDF 106쌍은 숫자 표시 1,970칸에 누락이 없고, KHCS와 PDF 43건의 쪽 수가 일치했습니다. 대응하는 95쪽에는 렌더 차이가 남았습니다. [분석지 검토](https://github.com/OutsiderStudent/khca-2026/pull/132)
 - **Windows 성능**. 통합 `4b99a5ef`에서 기준→후보 첫 분석은 332.297→474.164ms로 각 1회였고, 같은 입력의 후속 네 번 중앙값은 297.340→2.506ms였습니다. 첫 분석의 회귀 여부는 반복 계측이 필요합니다. [Windows 계측](https://github.com/OutsiderStudent/khca-2026/actions/runs/48748337446)
 - **모션 캡처**. 세부 조건, 결과 오래됨, 재분석 강조, 미확인 배지의 Windows 3프레임 GIF 4개를 게시했습니다. 탭 닫기와 입력 오류는 별도 중간 프레임을 검증합니다. [모션 GIF](https://github.com/OutsiderStudent/khca-2026/tree/b45dff3b/full-review-8ec77cd9/motion/gifs)
 
