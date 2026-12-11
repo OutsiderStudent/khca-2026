@@ -28,7 +28,10 @@ internal static class BicycleSignalSheet
         if (result.CrossingTiming is { } crossingTiming)
         {
             form.Heading("유효녹색시간 계산");
-            form.Equation($"식 14-24 · 교통량 가중 횡단속도 u = {Value(crossingTiming.WeightedSpeed)} m/s");
+            var crossingSpeed = $"{Value(crossingTiming.WeightedSpeed)} m/s";
+            form.Equation(result.Demand > 0
+                ? $"식 14-24 · 교통량 가중 횡단속도 u = Σ(Vi × qi) ÷ (3.6 × Σqi) → {crossingSpeed}"
+                : $"식 14-24 · 교통량이 0일 때 일반 자전거 자유속도 적용 → {crossingSpeed}");
             form.Equation($"횡단시간 = 거리 ÷ u ≈ {Value(signal.Crossing, "0.0")} ÷ {Value(crossingTiming.WeightedSpeed)} → {Value(crossingTiming.CrossingTime)} 초");
             form.Equation($"g = max(0, 관측 녹색 − 출발 지연 − 횡단시간) ≈ {GreenSubstitution(signal, crossingTiming)} → {Value(result.EffectiveGreen, "0.0")} 초");
             form.Equation($"· ts = {Value(crossingTiming.StartupLoss, "0.0")} 초 (출발 지연시간)", FieldSheetStyle.Note);
@@ -40,8 +43,14 @@ internal static class BicycleSignalSheet
 
         form.Heading("제어지체(균일지체) 산정");
         form.Equation("식 14-26 · d = 0.5 × C × (1 − g/C)² ÷ (1 − (g/C) × min(Q/cbike, 1))");
-        var saturationText = ratio is double ? $"포화도 {Value(ratio, "0.000")}" : "용량 0 · 포화도 해당 없음";
-        form.Equation($"주기 {Value(cycle, "0.##")} 초 · 녹색비 {Value(greenRatio, "0.000")} · {saturationText}");
+        var cycleText = Value(cycle, "0.##");
+        var greenRatioText = Value(greenRatio, "0.000");
+        form.Equation(ratio switch
+        {
+            null => $"용량 0 · 포화도 해당 없음 · d = C ÷ 2 = {cycleText} ÷ 2 초/대",
+            _ when greenRatio >= 1 => "전 주기 유효녹색 · d = 0 초/대",
+            { } saturation => $"d ≈ 0.5 × {cycleText} × (1 − {greenRatioText})² ÷ (1 − {greenRatioText} × min({Value(saturation, "0.000")}, 1))",
+        });
         form.Equation($"제어지체 = {delay} 초/대");
         form.Fields("g/C", new SheetCell(greenRatio, Format: "0.000"), "포화도  Q/cbike",
             ratio is double q ? new SheetCell(Math.Round(q, 3, MidpointRounding.AwayFromZero), Format: "0.000") : "—");
