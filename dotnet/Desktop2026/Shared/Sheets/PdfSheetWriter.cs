@@ -134,6 +134,7 @@ internal sealed class SheetFonts : IDisposable
         PageWidth = portrait ? SheetPages.PageHeight : SheetPages.PageWidth;
         PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
         CompactTables = sheet.CompactPdfTables;
+        CompactSections = sheet.CompactPdfSections;
         var family = Program.UiFontFamily ?? FontFamily.GenericSansSerif;
         Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
@@ -159,6 +160,7 @@ internal sealed class SheetFonts : IDisposable
     internal float PageWidth { get; }
     internal float PageHeight { get; }
     private bool CompactTables { get; }
+    internal bool CompactSections { get; }
     internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : CompactTables && GroupNumbers ? 12 : 15;
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
     internal float Scale { get; }
@@ -241,8 +243,9 @@ internal static class SheetPages
             return Enumerable.Range(0, table.Columns + 1).Select(column => fonts.TableLeft + (column == 0 ? 0
                 : label + (fonts.TableWidth - label) * (column - 1) / Math.Max(1, table.Columns - 1))).ToArray();
         }
+        var headingGap = fonts.SignalReport ? 7 * fonts.Scale : fonts.CompactSections ? 3 : 6;
         float HeadingHeight(SheetHeading heading) => fonts.SignalReport ? (heading.Level == 0 ? 19 : 16) * fonts.Scale
-            : heading.Level == 0 ? 22f : 16f;
+            : heading.Level == 0 ? fonts.CompactSections ? 19 : 22 : 16;
         var titleLeft = fonts.SignalReport ? margin + 7 * fonts.Scale : margin;
         var stamp = sheet.Subtitle.LastIndexOf("   ·   분석 일시 ", StringComparison.Ordinal);
         var subtitle = fonts.SignalReport && stamp >= 0 ? sheet.Subtitle[..stamp] : sheet.Subtitle;
@@ -266,10 +269,10 @@ internal static class SheetPages
                         var nextBlock = blocks.Skip(b + headings.Length).FirstOrDefault();
                         var next = nextBlock is null ? 0 : FirstHeight(nextBlock, g, fonts,
                             nextBlock is SheetTable followingTable ? TablePositions(followingTable) : columnX);
-                        var gap = heading.Level == 0 ? (fonts.SignalReport ? 7 * fonts.Scale : 6) : 0;
+                        var gap = heading.Level == 0 ? headingGap : 0;
                         if (!Fits(headings.Sum(HeadingHeight) + next + gap)) NewPage();
                     }
-                    if (heading.Level == 0 && y > top + 1) y += fonts.SignalReport ? 7 * fonts.Scale : 6;
+                    if (heading.Level == 0 && y > top + 1) y += headingGap;
                     var x = !fonts.SignalReport ? margin : heading.Level == 0 ? margin + 6 * fonts.Scale : fonts.TableLeft;
                     Add(new TextItem(y, height, heading.Text, heading.Level switch { 0 => TextKind.Band, 1 => TextKind.Section, _ => TextKind.Item },
                         x, width - 2 * (x - margin)));
@@ -328,7 +331,7 @@ internal static class SheetPages
                                     tablePositions[^1] - tablePositions[0]));
                         }
                     }
-                    if (!fonts.SignalReport) y += 8;
+                    if (!fonts.SignalReport) y += fonts.CompactSections ? 4 : 8;
                     break;
             }
         }

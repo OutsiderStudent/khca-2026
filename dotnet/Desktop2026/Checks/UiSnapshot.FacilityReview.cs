@@ -197,6 +197,8 @@ internal static partial class UiSnapshot
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
                         var expectedPages = (key, mode) switch
                         {
+                            ("highway", "operation-flat" or "operation-grade") => 1,
+                            ("highway", "planning" or "lane-design" or "tunnel" or "work-zone") => 2,
                             ("weaving", "a1-design" or "b1-operation") => 3,
                             ("weaving", "ramp-ramp") => 2,
                             ("bicycle", "basic-1" or "basic-2" or "basic-3") => 4,
