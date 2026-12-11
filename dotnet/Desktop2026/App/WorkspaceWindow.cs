@@ -402,7 +402,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
         {
             var file = paths[i];
             var folder = Path.GetFileName(Path.GetDirectoryName(file));
-            var button = new Button
+            var button = new RecentFileButton
             {
                 Text = string.IsNullOrEmpty(folder) ? Path.GetFileName(file) : $"{Path.GetFileName(file)}  ·  {folder}",
                 AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
@@ -414,7 +414,7 @@ internal sealed class WorkspaceWindow : Form, IMessageFilter
             {
                 button.FlatStyle = FlatStyle.Flat;
                 button.FlatAppearance.BorderSize = 0;
-                button.FlatAppearance.MouseOverBackColor = DesktopTheme.Hover;
+                button.FlatAppearance.MouseOverBackColor = DesktopTheme.Surface;
                 button.FlatAppearance.MouseDownBackColor = DesktopTheme.AccentTint;
                 button.BackColor = DesktopTheme.Surface;
                 button.ForeColor = DesktopTheme.Text;
