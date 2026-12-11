@@ -511,7 +511,8 @@ internal static class NativeChrome
 
         protected override void PaintOver()
         {
-            if (tabs.TabCount == 0 || tabs.Alignment != TabAlignment.Top || tabs.Width < 2) return;
+            if (tabs.TabCount == 0 || tabs is FacilityInputTabs { HideHeader: true } ||
+                tabs.Alignment != TabAlignment.Top || tabs.Width < 2) return;
             var strip = Math.Max(1, tabs.DisplayRectangle.Top);
             using var graphics = Graphics.FromHwnd(tabs.Handle);
             using var buffer = BufferedGraphicsManager.Current.Allocate(graphics, new Rectangle(0, 0, tabs.Width, strip));

@@ -115,6 +115,13 @@ internal static partial class UiSnapshot
                         .Single(item => item.Text.Contains("예제") && item.HasDropDownItems);
                     selectedExample = examples.DropDownItems[exampleIndex].Text!;
                     examples.DropDownItems[exampleIndex].PerformClick();
+                    if (active is PedestrianWindow)
+                    {
+                        var inputSections = Member<FacilityInputTabs>(active, "tabs");
+                        var hideHeader = !mode.StartsWith("walkway", StringComparison.Ordinal);
+                        if (inputSections.HideHeader != hideHeader || (inputSections.DisplayRectangle.Top == 0) != hideHeader)
+                            throw new FacilityReviewFailure("보행자시설 입력 구역 수에 맞춰 하위 탭 머리글을 표시해야 합니다.");
+                    }
                     var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령 없음");
                     if (mode == "variable-threshold")
                     {

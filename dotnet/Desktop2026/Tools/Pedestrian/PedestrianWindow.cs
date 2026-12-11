@@ -26,7 +26,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private readonly ComboBox target = Choice("A", "B", "C", "D", "E");
     private readonly ToggleSwitch direct = new() { AutoSize = true };
     private readonly TabControl mainTabs;
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly FacilityInputTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage obstacleTab = new("보행지장시설");
     private readonly TabPage resultTab = new("분석 결과");
     private readonly DataGridView obstacles = new() { Dock = DockStyle.Fill,
