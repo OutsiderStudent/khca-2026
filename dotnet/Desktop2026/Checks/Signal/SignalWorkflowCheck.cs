@@ -31,6 +31,7 @@ internal static partial class SignalWorkflowCheck
                 workspace.Bounds = bounds;
                 Require(workspace.Bounds == bounds && workspace.DeviceDpi == 96, "1280×800 · Windows 96 DPI");
                 await CheckYellow(windows, workspace, output);
+                await CaptureInvalidPhaseTimes(windows, workspace, output);
                 await CheckPedestrians(windows, workspace, output);
                 await CheckSidebar(windows, workspace, output);
                 await CheckMissingMovements(windows, workspace, output, Require);
@@ -123,6 +124,53 @@ internal static partial class SignalWorkflowCheck
                 Capture(frame.Bounds, Path.Combine(gallery, $"0{legs - 2}-add-{legs}.png"));
             }
             signal.Close();
+        }
+
+        async Task CaptureInvalidPhaseTimes(AnalysisWindows owner, WorkspaceWindow frame, string folder)
+        {
+            var gallery = Subfolder(folder, "phase-time-validation");
+            owner.ShowSignal();
+            var signal = (SignalWindow)frame.ActiveAnalysis!;
+            var originalBounds = frame.Bounds;
+            try
+            {
+                var tabs = Field<TabControl>(signal, "tabs");
+                var phasePage = Field<TabPage>(signal, "phasePage");
+                var plans = new (int Legs, SignalInput Input)[]
+                {
+                    (3, PedestrianEstimateExample()),
+                    (4, SignalExamples.FourLegBlank()),
+                    (5, SignalFiveLegGeometry.NewSingleApproachPlan(5)),
+                    (6, SignalFiveLegGeometry.NewSingleApproachPlan(6)),
+                };
+                foreach (var (legs, input) in plans)
+                {
+                    Call(signal, "LoadInput", input with { Name = $"{legs}지 현시 시간 합성 예제" }, null);
+                    tabs.SelectedTab = phasePage;
+                    await Task.Yield();
+                    var cards = Field<PhaseCardStrip>(signal, legs <= 4 ? "phaseCards" : "fiveCards");
+                    var yellow = DesktopTheme.Descendants(cards).OfType<TextBox>()
+                        .Single(box => box.AccessibleName == "1현시 황색 (초)");
+                    var saved = yellow.Text;
+                    yellow.Text = "21";
+                    const string warning = "1현시 황색 (초)은 0 이상 20 이하여야 합니다.";
+                    foreach (var size in new[] { new Size(1280, 800), new Size(1024, 720) })
+                    {
+                        frame.Bounds = new Rectangle(originalBounds.Location, size);
+                        await Task.Delay(150);
+                        Require(frame.Size == size && frame.DeviceDpi == 96 && yellow.AccessibleDescription == warning &&
+                            DesktopTheme.Descendants(phasePage).OfType<Label>().Any(label => label.Visible && label.Text == warning),
+                            $"{legs}지 작업 창 {size.Width}×{size.Height}의 황색 범위 안내");
+                        Capture(frame.Bounds, Path.Combine(gallery, $"{legs}-leg-invalid-yellow-{size.Width}x{size.Height}.png"));
+                    }
+                    yellow.Text = saved;
+                }
+            }
+            finally
+            {
+                frame.Bounds = originalBounds;
+                signal.Close();
+            }
         }
 
         async Task CheckPedestrians(AnalysisWindows owner, WorkspaceWindow frame, string folder)
