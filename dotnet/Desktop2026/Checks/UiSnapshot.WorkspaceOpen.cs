@@ -54,7 +54,33 @@ internal static partial class UiSnapshot
         SignalFiles.Write(first, example with { Name = "합성 첫 교차로" });
         SignalFiles.WriteOfficial(second, example with { Name = "합성 둘째 교차로" });
         SignalFiles.Write(third, example with { Name = "합성 셋째 교차로" });
-        windows.OpenProjects([first]);
+        RecentFiles.Add(first);
+        await Task.Delay(200);
+        var recent = DesktopTheme.Descendants(workspace).OfType<Button>()
+            .Single(button => button.AccessibleName == $"최근 파일 {Path.GetFileName(first)}");
+        var tips = Member<ToolTip>(workspace, "workspaceTips");
+        Save(workspace, folder, "workspace-recent-files-1280x800", log);
+        foreach (var menuName in new[] { "파일", "도움말" })
+        {
+            tips.Show(first, recent, 12, recent.Height, 2000);
+            await WaitUntil(HasVisibleToolTip, "The synthetic recent project displays a native path tooltip");
+            var menu = workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == menuName);
+            menu.ShowDropDown();
+            await WaitUntil(() => !HasVisibleToolTip(), "Opening a menu hides the recent-project tooltip");
+            menu.HideDropDown();
+        }
+        tips.Show(first, recent, 12, recent.Height, 2000);
+        await WaitUntil(HasVisibleToolTip, "The path tooltip can be shown again");
+        var origin = workspace.Location;
+        workspace.Location = new Point(origin.X + 1, origin.Y);
+        await WaitUntil(() => !HasVisibleToolTip(), "Moving the workspace hides the tooltip");
+        workspace.Location = origin;
+        tips.Show(first, recent, 12, recent.Height, 2000);
+        await WaitUntil(HasVisibleToolTip, "The recent file tooltip is visible before clicking");
+        recent.PerformClick();
+        await WaitUntil(() => !HasVisibleToolTip() && workspace.FindDocument(first) is { } opened && opened == workspace.ActiveAnalysis,
+            "Opening the recent file removes the tooltip from the analysis tab");
+        log.AppendLine("통과 · 시작 화면 경로 툴팁은 메뉴·창 이동·최근 파일 열기에서 숨김");
         await Task.Delay(200);
         var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
         Require(strip.SnapshotLabels().SequenceEqual(new[] { "합성 첫 교차로" }), "Single tab shows the whole intersection name");
@@ -238,11 +264,34 @@ internal static partial class UiSnapshot
                 if (!fallback.HasExited) fallback.Kill();
             }
         }
+        var shellFile = Path.Combine(inputs.FullName, "파일 연결 합성.khca26");
+        SignalFiles.Write(shellFile, example with { Name = "파일 연결 합성" });
+        ProjectFileAssociations.Register();
+        using (Process.Start(new ProcessStartInfo(shellFile) { UseShellExecute = true, Verb = "open" }))
+        {
+            await WaitUntil(() => workspace.FindDocument(shellFile) is SignalWindow linked && linked == workspace.ActiveAnalysis,
+                "The Windows Shell open verb activates a project in the existing workspace");
+        }
+        log.AppendLine("통과 · Windows Shell 파일 연결 열기 명령이 기존 창 탭으로 전달");
         log.AppendLine("통과 · 배지·파일 연결 Windows 검사");
 
         static void Require(bool result, string scenario)
         {
             if (!result) throw new InvalidOperationException(scenario);
+        }
+
+        static bool HasVisibleToolTip()
+        {
+            var found = false;
+            EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
+            {
+                if (!IsWindowVisible(window)) return true;
+                var kind = new StringBuilder(128);
+                GetClassName(window, kind, kind.Capacity);
+                found = kind.ToString().Contains("tooltips_class32", StringComparison.OrdinalIgnoreCase);
+                return !found;
+            }, IntPtr.Zero);
+            return found;
         }
 
         static async Task WaitUntil(Func<bool> predicate, string scenario)
