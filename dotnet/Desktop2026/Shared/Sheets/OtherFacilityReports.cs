@@ -25,7 +25,7 @@ internal static class OtherFacilityReports
         report.Measures("정류장 및 승객 용량",
             ("정차면 수", value.Berths, "면", "0", null), ("이용효율", value.Efficiency, "", "0.00", null),
             ("정류장 용량", value.StopCapacity, "대/시", "0", ResultMeasure.Supply), ("차량당 승객", input.PassengersPerBus, "인/대", "0.##", null),
-            ("정류장 승객 용량", value.PersonCapacity, "인/시", "0", ResultMeasure.Supply));
+            (TransitFieldSheet.PassengerCapacityLabel, value.PersonCapacity, "인/시", "0", ResultMeasure.Supply));
         if (value.Stops.Count > 0)
         {
             var rows = new List<IReadOnlyList<SheetCell>>
@@ -54,7 +54,7 @@ internal static class OtherFacilityReports
             $"{Measure(value.BerthCapacity, 0, ResultMeasure.Supply)} 대/시");
         report.Step("정류장 용량", "식 15-3·15-4, 표 15-10",
             $"{Measure(value.BerthCapacity, 0, ResultMeasure.Supply)} × {Value(value.Efficiency)}", $"{Measure(value.StopCapacity, 0, ResultMeasure.Supply)} 대/시");
-        report.Step("정류장 승객 용량", "식 15-5·15-6", $"{Measure(value.StopCapacity, 0, ResultMeasure.Supply)} × {Value(input.PassengersPerBus, "0.##")}",
+        report.Step(TransitFieldSheet.PassengerCapacityLabel, "식 15-5·15-6", $"{Measure(value.StopCapacity, 0, ResultMeasure.Supply)} × {Value(input.PassengersPerBus, "0.##")}",
             $"{Measure(value.PersonCapacity, 0, ResultMeasure.Supply)} 인/시");
         report.Finish($"정류장 용량 {Measure(value.StopCapacity, 0, ResultMeasure.Supply)} 대/시 · 차내 LOS {value.Load.Los ?? "—"} · 배차 LOS {value.HeadwayLos ?? "—"} · 운행 LOS {value.HoursLos ?? "—"}",
             string.Join(Environment.NewLine, value.Notices));

@@ -315,7 +315,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Row("정차면 수", result.Berths, "면");
         Row("정차면 용량", ResultNumber.Format(result.BerthCapacity, 0, ResultMeasure.Supply), "대/시");
         Row("정류장 용량", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply), "대/시");
-        Row("정류장 승객 용량", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply), "인/시");
+        Row(TransitFieldSheet.PassengerCapacityLabel, ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply), "인/시");
         Row("계산 기준", "2026 도로용량편람");
         stopResults.Rows.Clear();
         foreach (var item in result.Stops)
@@ -326,7 +326,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply)),
             ("차내 서비스수준", result.Load.Los ?? "—"),
             ("유효 배차간격 (분)", ResultNumber.Format(result.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)),
-            ("승객 용량 (인/시)", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply)));
+            (TransitFieldSheet.PassengerCapacityLabel + " (인/시)", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply)));
         mainTabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);

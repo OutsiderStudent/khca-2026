@@ -5,6 +5,8 @@ namespace Khcm.Desktop;
 
 internal static class TransitFieldSheet
 {
+    internal const string PassengerCapacityLabel = "정류장 승객 용량";
+
     internal static AnalysisSheet Build(TransitInput input, TransitResult result)
     {
         const string title = "대중교통시설 용량 및 서비스수준 분석";
@@ -62,7 +64,7 @@ internal static class TransitFieldSheet
             input.BerthsFromLength && input.StopLength > 0 && input.BerthLength > 0
                 ? $"정류장 {Value(input.StopLength, "0.##")} m ÷ 정차면 {Value(input.BerthLength, "0.##")} m" : "직접 입력");
         Field("이용효율계수 N", Number(result.Efficiency, "0.00"), "정류장 용량 cB (대/시)", Outcome(result.StopCapacity, 0, ResultMeasure.Supply));
-        Field("차량당 승객수 P (인/대)", Number(input.PassengersPerBus, "0.##"), "정류장 승객 용량 (인/시)", Outcome(result.PersonCapacity, 0, ResultMeasure.Supply));
+        Field("차량당 승객수 P (인/대)", Number(input.PassengersPerBus, "0.##"), PassengerCapacityLabel + " (인/시)", Outcome(result.PersonCapacity, 0, ResultMeasure.Supply));
 
         Heading("주의");
         Line("정류장 재차인원은 승하차 후 출발 시점의 탑승 인원입니다. 좌석수가 입력됐으면 출발 인원이 좌석수보다 많을 때 입석으로 판정합니다.");
