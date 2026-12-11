@@ -42,6 +42,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     // The label as given ("폭 (m)") and the editor, for the generic analysis sheet (GenericAnalysisSheet).
     internal string FullLabel { get; private set; } = "";
     internal Control EditorControl => editor;
+    internal void PulseOutline() => frame.PulseOutline();
 
     internal void SetLabel(string label)
     {
@@ -68,6 +69,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         private readonly Control editor;
         private readonly Label unit = new() { AutoSize = true, UseMnemonic = false };
         private readonly MotionClock focus;
+        private MotionClock? pulse;
         private bool focused;
         private double fromFocus;
         private (Rectangle Bounds, int Radius)? comboClip;
@@ -116,6 +118,14 @@ internal sealed class ReferenceField : TableLayoutPanel
         }
 
         private double FocusRing => fromFocus + ((focused ? 1d : 0d) - fromFocus) * focus.At(MotionClock.Short, 0, MotionClock.Out);
+
+        internal void PulseOutline()
+        {
+            if (!Visible || !MotionClock.Allowed) return;
+            pulse ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+            pulse.Start(MotionClock.Normal);
+            Invalidate();
+        }
 
         protected override void OnLayout(LayoutEventArgs levent)
         {
@@ -184,7 +194,8 @@ internal sealed class ReferenceField : TableLayoutPanel
                 if (ContainsFocus) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -1, -1));
                 return;
             }
-            var ring = FocusRing;
+            var pulseProgress = pulse?.At(MotionClock.Normal, 0, MotionClock.InOut) ?? 1;
+            var ring = pulseProgress < 1 ? Math.Max(FocusRing, Math.Sin(Math.PI * pulseProgress)) : FocusRing;
             var bounds = FrameBounds;
             if (ring > 0)
             {
@@ -205,7 +216,11 @@ internal sealed class ReferenceField : TableLayoutPanel
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) focus.Dispose();
+            if (disposing)
+            {
+                focus.Dispose();
+                pulse?.Dispose();
+            }
             base.Dispose(disposing);
         }
     }

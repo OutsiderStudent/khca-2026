@@ -174,6 +174,44 @@ internal static partial class UiSnapshot
                 workspace.ShowAnalysis(active);
             }
 
+            workspace.SnapshotTargets().Single(target => target.Name == nameof(SignalWindow)).Open();
+            var signal = workspace.ActiveAnalysis as SignalWindow
+                ?? throw new InvalidOperationException("PHF 효과를 확인할 신호교차로가 열리지 않았습니다.");
+            var signalTabs = Member<TabControl>(signal, "tabs");
+            var signalTraffic = Member<TabPage>(signal, "trafficPage");
+            signalTabs.SelectedTab = signalTraffic;
+            await Task.Delay(150);
+            var phf = DesktopTheme.Descendants(signalTraffic).OfType<TextBox>()
+                .Single(editor => editor.Visible && editor.AccessibleName == "PHF 일괄 적용");
+            var approachPhf = DesktopTheme.Descendants(signalTraffic).OfType<ReferenceField>()
+                .Single(field => field.Visible && field.FullLabel == "첨두시간계수 (PHF)").EditorControl;
+            var applyPhf = DesktopTheme.Descendants(signalTraffic).OfType<Button>()
+                .Single(button => button.Visible && button.Text == "모든 접근로에 적용");
+            var undoPhf = DesktopTheme.Descendants(signalTraffic).OfType<Button>()
+                .Single(button => button.Visible && button.Text == "일괄 적용 취소");
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                var startValue = approachPhf.Text;
+                phf.Text = "0.89";
+                applyPhf.Focus();
+                var timer = Stopwatch.StartNew();
+                applyPhf.PerformClick();
+                if (approachPhf.Text != "0.89" || !undoPhf.Enabled)
+                    throw new InvalidOperationException("PHF 적용 결과와 되돌리기가 표시되지 않았습니다.");
+                SaveFrame($"phf-apply-{mode}-start", timer);
+                await Task.Delay(68);
+                SaveFrame($"phf-apply-{mode}-middle", timer);
+                await Task.Delay(210);
+                SaveFrame($"phf-apply-{mode}-end", timer);
+                undoPhf.PerformClick();
+                if (approachPhf.Text != startValue)
+                    throw new InvalidOperationException("PHF 변경값을 한 번에 되돌리지 못했습니다.");
+                await Task.Delay(160);
+            }
+            workspace.ShowAnalysis(active);
+
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
             foreach (var reduced in new[] { false, true })
