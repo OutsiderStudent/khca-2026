@@ -183,8 +183,8 @@ internal static class UnsignalizedAnalysisSheet
         blocks.Add(Band("3. 주도로의 교통량 비 산정  〈그림 10-11〉"));
         blocks.Add(new SheetFields(
         [
-            ("주도로", result.MajorShare.HasValue ? axis : ""), ("주도로 교통량", Quantity(result.MajorVolume, "pcph")),
-            ("교차로 총교통량", adjusted), ("주도로 교통량비", Quantity(result.MajorShare * 100, "%")),
+            ("주도로", result.MajorShare.HasValue ? axis : ""), ("주도로 보정교통량", Quantity(result.MajorVolume, "pcph")),
+            ("교차로 전체 보정교통량", adjusted), ("주도로 교통량비", Quantity(result.MajorShare * 100, "%")),
         ]));
         blocks.Add(Band("4. 시간당 상충횟수  〈식 10-6〉 · 〈표 10-3〉"));
         blocks.Add(TableWithoutHeader(
@@ -198,7 +198,7 @@ internal static class UnsignalizedAnalysisSheet
             var volumes = UnsignalizedAnalysis.UncontrolledVolumeLimits(band);
             var conflictLimits = UnsignalizedAnalysis.UncontrolledConflictLimits;
             blocks.Add(Table(
-                ["서비스수준", new($"교차로 총교통량 (pcph) · 주도로비 {bandLabel}", 3), new("시간당 상충횟수 (회/h)", 2)],
+                ["서비스수준", new($"교차로 전체 보정교통량 (pcph) · 주도로비 {bandLabel}", 3), new("시간당 상충횟수 (회/h)", 2)],
                 Enumerable.Range(0, volumes.Count + 1).Select(index =>
                 {
                     var grade = ((char)('A' + index)).ToString();
@@ -212,9 +212,9 @@ internal static class UnsignalizedAnalysisSheet
             [("교통량 기준 판정 (편람 우선)", result.Grade ?? ""), ("상충횟수 기준 판정 (참고)", result.ConflictGrade ?? "")]));
         AddLog(blocks, 6, result.Notices, startsPdfPage: result.Grade is not null);
         blocks.Add(Band("결과"));
-        blocks.Add(new SheetFields([("교차로 총교통량", adjusted), ("시간당 상충횟수", conflicts)]));
+        blocks.Add(new SheetFields([("교차로 전체 보정교통량", adjusted), ("시간당 상충횟수", conflicts)]));
         if (result.Grade is { } gradeResult)
-            blocks.Add(new SheetResult($"교차로 총교통량 {adjusted}   ·   서비스수준 (LOS) {gradeResult}"));
+            blocks.Add(new SheetResult($"교차로 전체 보정교통량 {adjusted}   ·   서비스수준 (LOS) {gradeResult}"));
     }
 
     internal static string VolumeBandLabel(int band) => band switch

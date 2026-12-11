@@ -185,8 +185,8 @@ internal static class UnsignalizedScreenCheck
                 {
                     Require(tables[1].Rows[0][1].Text == "0.1508" && tables[2].Rows[3][0].Text == "C ◀" &&
                         tables[2].Rows[3][1].Text.Contains("960", StringComparison.Ordinal) &&
-                        report.Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("주도로 교통량", "394.4 pcph"))),
-                        "예제 3 주도로 교통량·네 자리 회귀계수·적용 등급표 연결");
+                        report.Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("주도로 보정교통량", "394.4 pcph"))),
+                        "예제 3 주도로 보정교통량·네 자리 회귀계수·적용 등급표 연결");
                 }
                 var xlsx = Path.Combine(folder, $"unsignalized-example-{i + 1}.xlsx");
                 var pdf = Path.Combine(folder, $"unsignalized-example-{i + 1}.pdf");
