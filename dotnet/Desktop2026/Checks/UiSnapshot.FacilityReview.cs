@@ -45,6 +45,7 @@ internal static partial class UiSnapshot
         if (key == "transit") cases.AddRange([("route-stop-dwell", 0), ("route-observed-dwell", 0)]);
 
         var widths = fullReview ? (1280, 800, 720) : (1600, 900, 700);
+        var incomplete = new List<string>();
         foreach (var (size, variant) in new[] { (new Size(widths.Item1, widths.Item2), "wide"), (new Size(1024, widths.Item3), "narrow") })
         {
             var output = Directory.CreateDirectory(Path.Combine(folder, variant)).FullName;
@@ -59,11 +60,14 @@ internal static partial class UiSnapshot
             var selectedMode = "common";
             var selectedExample = "새 분석 · 모드 공통";
             string? lastCapture = null;
+            var capturedKinds = new HashSet<string>(StringComparer.Ordinal);
             void Note(string message) => issues.WriteLine($"{selectedMode}\t{variant}\t{lastCapture ?? "—"}\t{Clean(message)}");
 
             if (workspace.DeviceDpi != 96 || workspace.Size != size || !Screen.FromControl(workspace).WorkingArea.Contains(workspace.Bounds))
             {
-                Note($"미실행 · 요청 {size.Width}×{size.Height}, 창 {workspace.Size}, DPI {workspace.DeviceDpi}, 작업영역 {Screen.FromControl(workspace).WorkingArea.Size}");
+                var mismatch = $"요청 {size.Width}×{size.Height}, 창 {workspace.Size}, DPI {workspace.DeviceDpi}, 작업영역 {Screen.FromControl(workspace).WorkingArea.Size}";
+                Note($"미실행 · {mismatch}");
+                incomplete.Add($"{variant} · {mismatch}");
                 continue;
             }
 
@@ -85,6 +89,7 @@ internal static partial class UiSnapshot
                     graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
                 bitmap.Save(Path.Combine(output, name), System.Drawing.Imaging.ImageFormat.Png);
                 index.WriteLine($"{name}\t{Clean(selectedExample)}\t{Clean(description)}");
+                capturedKinds.Add(kind);
                 lastCapture = name;
             }
 
@@ -102,12 +107,15 @@ internal static partial class UiSnapshot
                 if (sections.Count(section => section.SectionName == title) != 1)
                     throw new FacilityReviewFailure($"{title}이 분석 입력에 한 번 표시되어야 합니다.");
             await VisitTabs(active, "blank", "새 분석 · 모드 공통", Photo, Note, includeResults: false);
+            if (!capturedKinds.Any(kind => kind.StartsWith("blank", StringComparison.Ordinal)))
+                incomplete.Add($"{variant} · 새 분석 화면");
 
             foreach (var (mode, exampleIndex) in cases)
             {
                 sequence = 0;
                 lastCapture = null;
                 selectedMode = mode;
+                capturedKinds.Clear();
                 try
                 {
                     if (workspace.ActiveAnalysis != active) target.Open();
@@ -353,6 +361,18 @@ internal static partial class UiSnapshot
                     Note("캡처 중 관찰 · " + error.Message);
                     log.AppendLine($"{key}/{mode}/{variant}: {error}");
                 }
+                finally
+                {
+                    if (fullReview)
+                    {
+                        foreach (var capture in new[] { "input", "result", "explain-step", "save-dialog" })
+                            if (!capturedKinds.Any(kind => kind.StartsWith(capture, StringComparison.Ordinal)))
+                                incomplete.Add($"{mode}/{variant} · {capture}");
+                        foreach (var extension in new[] { "xlsx", "pdf" })
+                            if (!File.Exists(Path.Combine(sheets, $"{mode}.{extension}")))
+                                incomplete.Add($"{mode}/{variant} · 분석지 {extension}");
+                    }
+                }
             }
             // A canceled/failed mode must not carry its edits into the next window size.
             if (workspace.ActiveAnalysis is { } remaining)
@@ -362,6 +382,8 @@ internal static partial class UiSnapshot
                 finally { AppMessage.Automatic = old; }
             }
         }
+        if (fullReview && incomplete.Count > 0)
+            throw new FacilityReviewFailure($"{key} · 필수 캡처 누락 {incomplete.Count}건\n{string.Join("\n", incomplete)}");
     }
 
     private static bool DefaultsPrinted(IEnumerable<IReadOnlyList<SheetCell>>? rows) =>

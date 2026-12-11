@@ -21,6 +21,10 @@ on:
       - 'dotnet/Desktop2026/Tools/Transit/**'
   workflow_dispatch:
     inputs:
+      full_review:
+        description: 최종 검토 크기로 캡처하고 누락을 검사
+        type: boolean
+        default: false
       pagination_only:
         description: PDF 쪽 수를 바꾼 도구의 분석지 확인
         type: boolean
@@ -88,12 +92,13 @@ jobs:
         shell: pwsh
         env:
           REVIEW_TOOL: ${{ matrix.tool }}
+          FULL_REVIEW: ${{ inputs.full_review }}
           KHCA_REPORT_FONT_PROBE: ${{ inputs.font_probe && '1' || '0' }}
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1600 -MinHeight 950
           $output = Join-Path $PWD 'artifacts/review'
           $arguments = @('--ui-snapshot', ('"{0}"' -f $output), 'facility-review', $env:REVIEW_TOOL)
-          if ($env:GITHUB_HEAD_REF -eq 'codex/overnight-integration' -or $env:GITHUB_REF_NAME -eq 'codex/overnight-integration') {
+          if ($env:FULL_REVIEW -eq 'true' -or $env:GITHUB_HEAD_REF -eq 'codex/overnight-integration' -or $env:GITHUB_REF_NAME -eq 'codex/overnight-integration') {
             $arguments += '--full-review'
           }
           $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
