@@ -101,7 +101,11 @@ internal static class NativeChrome
             var field = Rectangle.FromLTRB(input.Left - across, input.Top - top, input.Right + across - 1, input.Bottom + bottom - 1);
             var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? SystemColors.Window : input.BackColor;
             var line = !input.Enabled ? DesktopTheme.DisabledBorder : input.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
-            if (input.Enabled && FacilityInputError.HasInlineError(input)) line = Color.Firebrick;
+            if (input.Enabled && FacilityInputError.HasInlineError(input))
+            {
+                line = Color.Firebrick;
+                field.Offset(FacilityInputError.OutlineOffset(input), 0);
+            }
             DesktopTheme.Round(e.Graphics, field, DesktopTheme.Px(input, DesktopTheme.Radius), fill, line);
         };
         void Repaint(object? sender, EventArgs e) => parent.Invalidate();

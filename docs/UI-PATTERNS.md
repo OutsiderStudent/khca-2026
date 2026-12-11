@@ -179,6 +179,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 공용 결과 표의 LOS 칩 | 등급 변경 시 색 전환과 크기 변화 | 200ms | 새 등급 색으로 즉시 변경 | `Shared/PresentationGrid.cs` |
 | 회전교차로 결과 갱신 안내 | 입력 변경 시 안내 띠 슬라이드 다운, 재분석 시 슬라이드 업 | 200ms | 안내 띠 즉시 표시·숨김 | `Tools/Roundabout/RoundaboutWindow.ResultPlan.cs` |
 | 하단 분석 탭 | 열기 시 폭 확장, 닫기 시 폭 축소·페이드, 옆 탭 이동 | 120ms | 즉시 열고 닫음 | `Shared/DocumentTabStrip.cs` |
+| 입력 오류 테두리 | 좌우 4px 1회 진동, 빨간 테두리 유지 | 200ms | 빨간 테두리 즉시 표시 | `Shared/FacilityInputError.cs`, `Shared/NativeChrome.cs`, `Shared/ReferenceField.cs` |
 
 공용 시간은 `Shared/MotionClock.cs`의 120·200·320ms입니다. Windows 애니메이션 효과 또는 보기 메뉴의 모션 줄이기가 전환을 제어합니다. 숫자와 계산 결과는 즉시 최종 상태를 표시합니다. 교통량 표의 셀 편집과 이동에는 효과를 넣지 않습니다.
 

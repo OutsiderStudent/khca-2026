@@ -62,6 +62,18 @@ internal static partial class UiSnapshot
                 details.SetExpanded(false);
 
                 var volume = decimal.Parse(people.Text, NumberStyles.Number, CultureInfo.CurrentCulture);
+                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 52), ("end", 240) })
+                {
+                    people.Text = "0";
+                    run.PerformClick();
+                    if (!FacilityInputError.HasInlineError(people))
+                        throw new InvalidOperationException("보행량의 인라인 오류를 표시하지 못했습니다.");
+                    elapsed.Restart();
+                    if (delay > 0) await Task.Delay(delay);
+                    SaveFrame($"input-error-{mode}-{stage}", elapsed);
+                    people.Text = volume.ToString(CultureInfo.CurrentCulture);
+                    await Task.Delay(140);
+                }
                 people.Text = (volume + 360).ToString(CultureInfo.CurrentCulture);
                 var before = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
                 elapsed.Restart();

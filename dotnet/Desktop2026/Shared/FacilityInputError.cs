@@ -5,11 +5,33 @@ namespace Khcm.Desktop;
 internal sealed class FacilityInputError(string message, Control field, DataGridViewCell? cell = null) : ArgumentException(message)
 {
     private static readonly ConditionalWeakTable<Control, Label> Hints = new();
-    private static readonly ConditionalWeakTable<Control, Label> HighlightedFields = new();
+    private static readonly ConditionalWeakTable<Control, ErrorPresentation> HighlightedFields = new();
+
+    private sealed class ErrorPresentation(Control field) : IDisposable
+    {
+        private readonly MotionClock shake = new(() =>
+        {
+            field.Invalidate();
+            field.Parent?.Invalidate();
+        }, animateTabs: true, owner: field);
+
+        internal void Start() => shake.Start(MotionClock.Normal);
+
+        internal int Offset(Control editor)
+        {
+            var t = shake.At(MotionClock.Normal, 0, new MotionClock.Curve(0, 0, 1, 1));
+            return (int)Math.Round(DesktopTheme.Px(editor, 4) * Math.Sin(2 * Math.PI * t));
+        }
+
+        public void Dispose() => shake.Dispose();
+    }
 
     internal FacilityInputError(string message, DataGridViewCell cell) : this(message, cell.DataGridView!, cell) { }
 
     internal static bool HasInlineError(Control editor) => HighlightedFields.TryGetValue(editor, out _);
+
+    internal static int OutlineOffset(Control editor) => HighlightedFields.TryGetValue(editor, out var appearance)
+        ? appearance.Offset(editor) : 0;
 
     internal void FocusField()
     {
@@ -37,13 +59,15 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
                 Margin = new Padding(5, 2, 5, 6), AccessibleName = Message, AccessibleRole = AccessibleRole.Alert,
             };
             Hints.Add(scope, hint);
+            var appearance = new ErrorPresentation(field);
             HighlightedFields.Remove(field);
-            HighlightedFields.Add(field, hint);
+            HighlightedFields.Add(field, appearance);
             field.Invalidate();
             field.Parent?.Invalidate();
             hint.Disposed += (_, _) =>
             {
                 HighlightedFields.Remove(field);
+                appearance.Dispose();
                 if (!field.IsDisposed) field.Invalidate();
                 field.Parent?.Invalidate();
             };
@@ -110,5 +134,6 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
         for (var parent = host.Parent; parent is not null; parent = parent.Parent)
             if (parent is ScrollableControl { AutoScroll: true } parentScroll) parentScroll.ScrollControlIntoView(host);
         field.Focus();
+        if (HighlightedFields.TryGetValue(field, out var motion)) motion.Start();
     }
 }
