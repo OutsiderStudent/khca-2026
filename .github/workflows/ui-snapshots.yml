@@ -14,13 +14,18 @@ on:
       - 'dotnet/Desktop2026/Tools/**'
       - 'dotnet/Desktop2026/Checks/UiSnapshot*.cs'
   workflow_dispatch:
+    inputs:
+      numeric_inputs:
+        description: 14개 도구의 숫자 입력 복구 검사
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ui-snapshots-${{ github.head_ref || github.ref_name }}
+  group: ui-snapshots-${{ github.head_ref || github.ref_name }}-${{ inputs.numeric_inputs && 'numeric' || 'screens' }}
   cancel-in-progress: true
 
 env:
@@ -28,7 +33,43 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  numeric-inputs:
+    if: github.event_name == 'workflow_dispatch' && inputs.numeric_inputs
+    runs-on: windows-2025
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        tool: [SignalWindow, UnsignalizedWindow, RoundaboutWindow, HighwayWindow, ConnectorWindow, WeavingWindow, CorridorWindow, MultilaneWindow, TwoLaneWindow, ArterialWindow, DiamondWindow, TransitWindow, PedestrianWindow, BicycleWindow]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 빌드 및 숫자 입력 검사
+        shell: pwsh
+        env:
+          TOOL: ${{ matrix.tool }}
+        run: |
+          dotnet build dotnet/Desktop2026 -c Release -o artifacts/app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $folder = Join-Path $PWD 'artifacts/numeric-inputs'
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'numeric-inputs', $env:TOOL)
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(780000)) { $process.Kill(); throw '숫자 입력 검사 시간 초과' }
+          Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: numeric-inputs-${{ matrix.tool }}
+          path: artifacts/numeric-inputs
+          if-no-files-found: ignore
+
   snapshots:
+    if: github.event_name != 'workflow_dispatch' || !inputs.numeric_inputs
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
