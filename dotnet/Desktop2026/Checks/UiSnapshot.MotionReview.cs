@@ -875,7 +875,9 @@ internal static partial class UiSnapshot
             for (var parent = startupLoss.Parent; parent is not null; parent = parent.Parent)
                 if (parent is ScrollableControl { AutoScroll: true } scroll)
                     scroll.ScrollControlIntoView(startupLoss);
-            if (!defaultHint.Visible) throw new InvalidOperationException("출발손실시간의 기본값 표시를 확인할 수 없습니다.");
+            workspace.Activate();
+            if (!startupLoss.Focus() || !defaultHint.Visible)
+                throw new InvalidOperationException("출발손실시간 입력 또는 기본값 표시를 확인할 수 없습니다.");
             var startupValue = startupLoss.Text;
             var changedStartupValue = (decimal.Parse(startupValue, CultureInfo.CurrentCulture) + .1m).ToString(CultureInfo.CurrentCulture);
             foreach (var reduced in new[] { false, true })
@@ -896,10 +898,12 @@ internal static partial class UiSnapshot
                         MotionClock.ElapsedMillisecondsForCheck = sample;
                         if (sample > 0) await Task.Delay(45);
                         var expectedFinal = reduced || stage == "end";
+                        SaveFrame($"{scene}-{mode}-{stage}", timer, repaint: startupLoss);
                         if (expectedFinal ? defaultHint.Visible != shown :
                             stage == "middle" && (defaultHint.ForeColor == defaultHint.BackColor || defaultHint.ForeColor == DesktopTheme.Muted))
-                            throw new InvalidOperationException($"기본값 보조 표시 · {scene}/{mode}/{stage}");
-                        SaveFrame($"{scene}-{mode}-{stage}", timer, repaint: startupLoss);
+                            throw new InvalidOperationException(
+                                $"기본값 보조 표시 · {scene}/{mode}/{stage} · 보임 {defaultHint.Visible}, 활성 {MotionClock.IsOwnerActive(startupLoss)}, " +
+                                $"글자 {defaultHint.ForeColor.ToArgb():X8}, 배경 {defaultHint.BackColor.ToArgb():X8}, 입력 폭 {startupLoss.ClientSize.Width}");
                     }
                 }
                 MotionClock.ElapsedMillisecondsForCheck = null;
