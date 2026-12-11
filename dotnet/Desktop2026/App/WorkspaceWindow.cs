@@ -153,6 +153,11 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         navigationMotion = new MotionClock(navigation.Invalidate);
         navigationWidthMotion = new MotionClock(ApplyNavigationWidth, animateTabs: true);
         expandedNavigationWidth = layout.SplitterDistance;
+        layout.SplitterMoving += (_, e) =>
+        {
+            if (!compactNavigation && !fittingNavigation)
+                expandedNavigationWidth = e.SplitX;
+        };
         sidebar = new ResultSidebar { Dock = DockStyle.Fill };
         sidebar.ExportRequested += (_, _) => FindExport()?.PerformClick();
         summaryHost.Controls.Add(sidebar);
@@ -669,7 +674,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 return;
             }
 
-            if (compact) expandedNavigationWidth = layout.SplitterDistance;
             compactNavigation = compact;
             navigationFrom = layout.SplitterDistance;
             navigationTo = compact ? DesktopTheme.Px(this, 76) : expandedNavigationWidth;
