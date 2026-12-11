@@ -5,8 +5,11 @@ namespace Khcm.Desktop;
 internal sealed class FacilityInputError(string message, Control field, DataGridViewCell? cell = null) : ArgumentException(message)
 {
     private static readonly ConditionalWeakTable<Control, Label> Hints = new();
+    private static readonly ConditionalWeakTable<Control, Label> HighlightedFields = new();
 
     internal FacilityInputError(string message, DataGridViewCell cell) : this(message, cell.DataGridView!, cell) { }
+
+    internal static bool HasInlineError(Control editor) => HighlightedFields.TryGetValue(editor, out _);
 
     internal void FocusField()
     {
@@ -31,9 +34,19 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
             {
                 Text = Message, AutoSize = true, ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
                 MaximumSize = new Size(Math.Max(100, parentControl.ClientSize.Width - 20), 0),
-                Margin = new Padding(5, 2, 5, 6), AccessibleName = Message,
+                Margin = new Padding(5, 2, 5, 6), AccessibleName = Message, AccessibleRole = AccessibleRole.Alert,
             };
             Hints.Add(scope, hint);
+            HighlightedFields.Remove(field);
+            HighlightedFields.Add(field, hint);
+            field.Invalidate();
+            field.Parent?.Invalidate();
+            hint.Disposed += (_, _) =>
+            {
+                HighlightedFields.Remove(field);
+                if (!field.IsDisposed) field.Invalidate();
+                field.Parent?.Invalidate();
+            };
             if (parentControl is TableLayoutPanel table && table.GetRow(host) >= 0)
             {
                 var row = table.GetRow(host) + 1;
@@ -94,6 +107,8 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
             cell.ErrorText = Message;
             owner.CurrentCell = cell;
         }
+        for (var parent = host.Parent; parent is not null; parent = parent.Parent)
+            if (parent is ScrollableControl { AutoScroll: true } parentScroll) parentScroll.ScrollControlIntoView(host);
         field.Focus();
     }
 }

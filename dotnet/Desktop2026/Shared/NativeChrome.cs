@@ -101,6 +101,7 @@ internal static class NativeChrome
             var field = Rectangle.FromLTRB(input.Left - across, input.Top - top, input.Right + across - 1, input.Bottom + bottom - 1);
             var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? SystemColors.Window : input.BackColor;
             var line = !input.Enabled ? DesktopTheme.DisabledBorder : input.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            if (input.Enabled && FacilityInputError.HasInlineError(input)) line = Color.Firebrick;
             DesktopTheme.Round(e.Graphics, field, DesktopTheme.Px(input, DesktopTheme.Radius), fill, line);
         };
         void Repaint(object? sender, EventArgs e) => parent.Invalidate();
@@ -400,6 +401,7 @@ internal static class NativeChrome
             var framed = control.Parent?.Parent is ReferenceField || Pilled.TryGetValue(control, out _);
             var inside = control.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
             var line = framed ? inside : !control.Enabled ? DesktopTheme.DisabledBorder : control.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            if (!framed && control.Enabled && FacilityInputError.HasInlineError(control)) line = Color.Firebrick;
             var dc = GetWindowDC(control.Handle);
             if (dc == IntPtr.Zero) return;
             try
@@ -424,6 +426,7 @@ internal static class NativeChrome
         {
             using var graphics = Graphics.FromHwnd(spin.Handle);
             var line = !spin.Enabled ? DesktopTheme.DisabledBorder : spin.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            if (spin.Enabled && FacilityInputError.HasInlineError(spin)) line = Color.Firebrick;
             using var outer = new Pen(line);
             using var inner = new Pen(spin.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill);
             graphics.DrawRectangle(outer, 0, 0, spin.Width - 1, spin.Height - 1);
