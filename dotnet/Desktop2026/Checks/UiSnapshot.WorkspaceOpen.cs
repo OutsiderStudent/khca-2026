@@ -179,6 +179,8 @@ internal static partial class UiSnapshot
         var (icon, badge) = workspace.SnapshotCompactBadgeBounds("99+");
         Require(badge.Left >= icon.Right && badge.Right <= toolList.ClientSize.Width && badge.Top >= 0,
             "The 99+ badge fits above and to the right of an icon during a bounce");
+        workspace.SetSnapshotBadgeMotion(true);
+        Require(workspace.SnapshotBadgeAnimation, "An unread icon-mode badge animates when motion is enabled");
         Save(workspace, folder, "workspace-icons-four-groups-1024x720", log);
 
         workspace.SetSnapshotBadgeMotion(false);
@@ -229,6 +231,13 @@ internal static partial class UiSnapshot
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 0) && !workspace.SnapshotBadgeAnimation,
             "Visiting all pending tabs keeps the count and stops the badge animation");
         Save(workspace, folder, "workspace-badge-confirmed-1280x800", log);
+        workspace.Size = new Size(1024, 720);
+        await Task.Delay(280);
+        Require(workspace.SnapshotCompactNavigation && !workspace.SnapshotBadgeAnimation,
+            "A confirmed icon-mode badge stays still");
+        Save(workspace, folder, "workspace-badge-confirmed-1024x720", log);
+        workspace.Size = new Size(1280, 800);
+        await Task.Delay(280);
         log.AppendLine("통과 · 미확인 탭을 모두 확인하면 배지 숫자는 그대로이고 바운스가 멈춤");
         workspace.ShowAnalysis(workspace.FindDocument(second) ?? throw new InvalidOperationException("열린 KHCS 합성 탭 없음"));
         workspace.SetSnapshotBadgeMotion(false);
