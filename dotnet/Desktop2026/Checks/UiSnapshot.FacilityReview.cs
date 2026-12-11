@@ -163,8 +163,8 @@ internal static partial class UiSnapshot
                     {
                         var grid = Member<DataGridView>(active, "output");
                         var headers = grid.Columns.Cast<DataGridViewColumn>()
-                            .Where(column => column.HeaderText is "포화교통류율" or "평균제어지체").ToArray();
-                        if (headers.Length != 2 || headers.Any(column => column.Width < DesktopTheme.Px(grid, 96)) ||
+                            .Where(column => column.HeaderText is "보정교통량" or "포화교통류율" or "평균제어지체").ToArray();
+                        if (headers.Length != 3 || headers.Any(column => column.Width < DesktopTheme.Px(grid, 96)) ||
                             grid.ScrollBars is not (ScrollBars.Horizontal or ScrollBars.Both))
                             throw new FacilityReviewFailure($"결합부/{variant} · 결과 머리글 너비 또는 가로 스크롤이 부족합니다.");
                     }
