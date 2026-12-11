@@ -47,7 +47,7 @@ internal static partial class UiSnapshot
                 MotionClock.ElapsedMillisecondsForCheck = 0;
                 workspace.NewDocument();
                 var secondBicycle = workspace.ActiveAnalysis as BicycleWindow ?? throw new InvalidOperationException("두 번째 자전거 탭 없음");
-                CheckBadgeFrames("badge-number", 2, 1, reduced ? 1 : null, 1);
+                CheckBadgeFrames("badge-number", 2, 1, reduced ? 1 : null, 2);
 
                 MotionClock.ElapsedMillisecondsForCheck = 0;
                 secondBicycle.Close();
@@ -80,9 +80,11 @@ internal static partial class UiSnapshot
                 examples.DropDownItems[0].PerformClick();
                 var document = (IAnalysisDocument)active;
                 if (document.IsDirty) throw new InvalidOperationException("편람 예제의 시작 탭에 저장 표시가 없어야 합니다.");
+                await WaitForTabMark(false);
                 MotionClock.ElapsedMillisecondsForCheck = 0;
                 var timer = Stopwatch.StartNew();
                 projectName.Text = "보행자시설 · 합성 변경안";
+                await WaitForTabMark(true);
                 foreach (var (stage, sample) in new[] { ("start", 0), ("middle", 35), ("end", 120) })
                 {
                     MotionClock.ElapsedMillisecondsForCheck = sample;
@@ -95,6 +97,16 @@ internal static partial class UiSnapshot
             }
             examples.DropDownItems[0].PerformClick();
             log.AppendLine("통과 · 변경 탭 별표 페이드와 모션 줄이기 즉시 표시");
+
+            async Task WaitForTabMark(bool expected)
+            {
+                var wait = Stopwatch.StartNew();
+                while (documentTabs.SnapshotLabels().Any(label => label.EndsWith(" *", StringComparison.Ordinal)) != expected)
+                {
+                    if (wait.ElapsedMilliseconds > 2_000) throw new InvalidOperationException("변경 탭의 별표 표시가 갱신되지 않았습니다.");
+                    await Task.Delay(25);
+                }
+            }
 
             using (var nativeTip = new ToolTip { ShowAlways = true, UseAnimation = false, UseFading = false })
             {
