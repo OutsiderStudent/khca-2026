@@ -145,6 +145,7 @@ internal static partial class UiSnapshot
                     tabs.SelectedIndex = 0;
                     await Task.Delay(540);
                     CheckApprovedFacilityTabs(active, key, mode, log);
+                    if (key == "diamond" && mode == "example-2") VerifyGridHeaderWrapping(active.Font, log);
                     if (key == "bicycle" && mode == "urban-6")
                         CheckBicycleHiddenInputs(active, output, log);
                     await VisitTabs(active, "input", "편람 예제 입력", Photo, Note, includeResults: false);
@@ -366,6 +367,16 @@ internal static partial class UiSnapshot
                 }
             }
         }
+    }
+
+    private static void VerifyGridHeaderWrapping(Font font, StringBuilder log)
+    {
+        if (!DesktopTheme.GridHeaderLines("번호", font, 5).SequenceEqual(new[] { "번호" }) ||
+            !DesktopTheme.GridHeaderLines("포화교통류율 (대/시)", font, 5).SequenceEqual(new[] { "포화교통류율", "(대/시)" }) ||
+            !DesktopTheme.GridHeaderLines("개별 밀도 (승용차/km/차로)", font, 5).SequenceEqual(new[] { "개별", "밀도", "(승용차/km/차로)" }) ||
+            !DesktopTheme.GridHeaderLines("개별 밀도 (승용차/km/차로)", font, 500).SequenceEqual(new[] { "개별 밀도", "(승용차/km/차로)" }))
+            throw new FacilityReviewFailure("표 머리글이 단어 또는 단위 괄호 안에서 나뉩니다.");
+        log.AppendLine("PASS diamond · 표 머리글 단어와 괄호 단위 보존");
     }
 
     private static void VerifyEmptyDiamondRoutes(Form active, AnalysisSheet sheet, StringBuilder log)
