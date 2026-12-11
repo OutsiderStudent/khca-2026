@@ -278,7 +278,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 
 **고속도로 기본구간·엇갈림·연결로 접속부·결합부**
 - 차로 띠 도면: 차로 수를 바꾸면 높이 확장·축소 (보통). 흐르는 화살표 애니메이션은 넣지 않습니다.
-- 형식 변경: 도면 크로스페이드
+- 엇갈림·연결로 형식 변경: 도면 크로스페이드. 도면 폭과 DPI를 유지하고 모션 줄이기에서는 즉시 표시합니다. `Shared/Drawing/DiagramCrossfade.cs`, `Tools/Weaving/WeavingSketch.cs`, `Tools/Connector/ConnectorSketch.cs`.
 - 결합부 결과 하위 탭: 알약 슬라이드 + 내용 페이드
 
 **고속도로 종합분석**

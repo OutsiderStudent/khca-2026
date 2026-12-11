@@ -6,10 +6,12 @@ namespace Khcm.Desktop;
 internal sealed class ConnectorSketch : Control
 {
     private readonly Func<ConnectorInput> readInput;
+    private readonly DiagramCrossfade<ConnectorInput, (ConnectorType Type, ConnectorSide Side, bool Major, bool LaneChange)> shape;
 
     public ConnectorSketch(Func<ConnectorInput> readInput)
     {
         this.readInput = readInput;
+        shape = new(this);
         AccessibleName = "연결로 접속부 개념도";
         TabStop = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -20,7 +22,17 @@ internal sealed class ConnectorSketch : Control
         base.OnPaint(e);
         var input = readInput();
         if (Width < 300 || Height < 140 || input.MainLanes < 2) return;
-        var g = e.Graphics;
+        shape.Draw(e.Graphics, input, (input.Type, input.Side, input.Major is not null, input.ChangesMainlineLanes), DrawDiagram);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) shape.Dispose();
+        base.Dispose(disposing);
+    }
+
+    private void DrawDiagram(Graphics g, ConnectorInput input)
+    {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var merge = input.Type == ConnectorType.Merge;
         var leftSide = input.Side == ConnectorSide.Left;

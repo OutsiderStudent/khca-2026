@@ -6,10 +6,12 @@ namespace Khcm.Desktop;
 internal sealed class WeavingSketch : Control
 {
     private readonly Func<WeavingInput> read;
+    private readonly DiagramCrossfade<WeavingInput, (bool RampRamp, bool Design)> shape;
 
     public WeavingSketch(Func<WeavingInput> read)
     {
         this.read = read;
+        shape = new(this);
         AccessibleName = "엇갈림구간 이동류 개념도";
         TabStop = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -20,7 +22,17 @@ internal sealed class WeavingSketch : Control
         base.OnPaint(e);
         if (Width < 350 || Height < 140) return;
         var input = read();
-        var g = e.Graphics;
+        shape.Draw(e.Graphics, input, (input.IsRampRamp, input.IsDesign), DrawDiagram);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) shape.Dispose();
+        base.Dispose(disposing);
+    }
+
+    private void DrawDiagram(Graphics g, WeavingInput input)
+    {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Color.FromArgb(240, 246, 248), Color.FromArgb(203, 216, 226));
         using var surface = new SolidBrush(Color.FromArgb(36, 55, 69));
