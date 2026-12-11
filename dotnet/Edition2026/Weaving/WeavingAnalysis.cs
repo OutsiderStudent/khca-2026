@@ -171,7 +171,7 @@ public static class WeavingAnalysis
 {
     // Keep binary floating-point error from moving exact values across inclusive manual limits.
     private const double BoundaryTolerance = 1e-9;
-    private const int WeavingVolumeLimit = 2800, PerLaneVolumeLimit = 2000;
+    public const int WeavingVolumeLimit = 2800, PerLaneVolumeLimit = 2000;
     private static readonly double[] MainDensity = [6, 12, 17, 22, 27];
     internal static string MainlineLos(double density) => Classify(density, MainDensity);
     private static readonly double[] RampDensity = [7.5, 12.5, 17.5, 25, 37.5];
