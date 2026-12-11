@@ -97,7 +97,13 @@ public sealed record MultilaneRow(MultilaneSegment Segment, double Peak, double 
 
 public sealed record MultilaneDesign(double Ddhv, double Peak, double LinkLanes, double? SignalLanes,
     double LinkService, double? SignalService, double? LinkCapacity, double? SignalCapacity, double? Ratio,
-    double? MaximumSpeed, double? Speed, double? Density, string? Los);
+    double? MaximumSpeed, double? Speed, double? Density, string? Los)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? MaximumSpeedIntercept { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AppliesSpeedReduction { get; init; }
+}
 
 public sealed record MultilaneResult(MultilaneType Type, MultilaneInput Input, IReadOnlyList<MultilaneRow> Rows,
     string? Los, double? Speed, double? Density, MultilaneDesign? Design, IReadOnlyList<string> Warnings)
@@ -426,11 +432,13 @@ public static class MultilaneAnalysis
         var alpha = input.LimitSpeed switch { 70 => 70, 80 => 90.76, _ => 98.41 };
         var free = alpha - .1094 * (double)input.AccessDensity - 54.37 * density + 59.06 * green * density;
         if (free <= 0) throw new InvalidDataException("식 6-13의 최대 통행속도가 0 이하입니다. 유출입 밀도를 확인하세요.");
-        var speed = betaComparison || peak / input.PlanLanes > 500 ? free / (1 + .51 * Math.Pow(ratio, 3.55)) : free;
+        var applySpeedReduction = betaComparison || peak / input.PlanLanes > 500;
+        var speed = applySpeedReduction ? free / (1 + .51 * Math.Pow(ratio, 3.55)) : free;
         if (peak > Math.Min(linkCapacity, signalCapacity ?? linkCapacity))
             notes.Add("설계안 용량이 첨두 수요보다 낮습니다. 속도 기준 LOS와 별도로 용량을 확인하세요.");
         return summary with { LinkCapacity = linkCapacity, SignalCapacity = signalCapacity, Ratio = ratio,
-            MaximumSpeed = free, Speed = speed, Los = SpeedLos(input.LimitSpeed, speed, betaComparison) };
+            MaximumSpeed = free, Speed = speed, Los = SpeedLos(input.LimitSpeed, speed, betaComparison),
+            MaximumSpeedIntercept = alpha, AppliesSpeedReduction = applySpeedReduction };
     }
 
     public static double[] SpeedThresholds(int speedClass) =>
