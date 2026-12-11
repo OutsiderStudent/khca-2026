@@ -25,6 +25,11 @@ on:
         description: PDF 쪽 수를 바꾼 도구의 분석지 확인
         type: boolean
         default: false
+      review_tool:
+        description: 한 도구만 검토할 때 선택
+        type: choice
+        options: [전체, highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
+        default: 전체
 
 permissions:
   contents: read
@@ -37,7 +42,8 @@ jobs:
       fail-fast: false
       max-parallel: 11
       matrix:
-        tool: ${{ fromJSON(inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
+        tool: ${{ fromJSON(inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
+          inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
           '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +60,9 @@ jobs:
           ./scripts/set-check-desktop.ps1 -MinWidth 1600 -MinHeight 950
           $output = Join-Path $PWD 'artifacts/review'
           $arguments = @('--ui-snapshot', ('"{0}"' -f $output), 'facility-review', $env:REVIEW_TOOL)
-          if ($env:GITHUB_HEAD_REF -eq 'codex/overnight-integration') { $arguments += '--full-review' }
+          if ($env:GITHUB_HEAD_REF -eq 'codex/overnight-integration' -or $env:GITHUB_REF_NAME -eq 'codex/overnight-integration') {
+            $arguments += '--full-review'
+          }
           $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(720000)) { $process.Kill(); throw 'Capture timed out' }
           Get-Content (Join-Path $output 'log.txt'), (Join-Path $output 'unhandled-exception.txt') -ErrorAction SilentlyContinue
@@ -88,7 +96,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: ${{ fromJSON(inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
+        tool: ${{ fromJSON(inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
+          inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
           '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
     steps:
       - uses: actions/checkout@v4
