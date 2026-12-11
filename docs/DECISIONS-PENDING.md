@@ -26,3 +26,10 @@
 다른 안을 선택하면 `Desktop2026/Tools/Diamond/DiamondFieldSheet.cs`의 기종점 표 머리글과 실질전용 구역 소제목을 수정합니다. [현재 분석지 표기](https://github.com/OutsiderStudent/khca-2026/commit/9ea4d03c)
 
 추가 확인: 두 결합부 예제에서 Windows 자체 PDF는 KHCS PDF와 같은 6쪽이고, Linux LibreOffice의 Excel 인쇄는 5쪽입니다. 기본안은 대조가 끝난 Excel 인쇄 설정과 자체 PDF의 6쪽 구성을 유지하는 것입니다. 같은 쪽 나눔을 우선하려면 Microsoft Excel에서 먼저 실제 쪽 수를 확인하고, 필요하면 `Desktop2026/Shared/Sheets/XlsxSheetWriter.cs`와 `Tools/Diamond/DiamondFieldSheet.cs`의 쪽 나눔을 함께 검토합니다. [두 환경의 출력 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48739965448)
+
+### 대중교통의 정류장별 분석 결과
+
+질문은 KHCS 1.1 요약 분석지가 가리키는 별도 정류장별 출력과 KHCA의 정류장 결과 표를 같은 형태로 제공할지입니다. 첨부 예제 1~6 세트에는 요약 분석지가 있으며 별도 정류장별 출력의 서식은 확인하지 못했습니다.
+
+- **기본안은 요약 분석지에서 실제로 열 수 있는 정류장별 결과 화면을 안내하는 것입니다.** 현재 파일과 계산을 보존하고 확인하지 못한 별도 출력 경로를 약속하는 문구를 피합니다.
+- 별도 정류장별 분석지가 필요하면 KHCS 1.1의 별도 산출물 한 건을 확인한 뒤 `dotnet/Desktop2026/Tools/Transit/TransitFieldSheet.cs`와 공용 분석지 내보내기에서 배치와 출력 경로를 맞춥니다. 기준 문구와 계산은 [대조 작업 #132](https://github.com/OutsiderStudent/khca-2026/pull/132)에 있습니다.
