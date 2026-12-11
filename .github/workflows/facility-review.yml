@@ -148,10 +148,15 @@ jobs:
         with:
           name: review-sheets-${{ matrix.tool }}
           path: sheets
+      - name: Refresh Ubuntu package indexes
+        run: |
+          timeout --kill-after=15s 180s sudo apt-get -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o APT::Update::Error-Mode=any update -q
       - name: Install workbook and page renderers
         run: |
-          sudo apt-get -o Acquire::Retries=3 update -qq -o APT::Update::Error-Mode=any
-          sudo apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk python3-openpyxl python3-pil
+          timeout --kill-after=15s 300s sudo apt-get -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+            install -y -q --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk python3-openpyxl python3-pil
       - name: Verify numbers appear in the native PDFs
         run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --native-number-display --output number-display.json
       - name: Render each page at 150 DPI
