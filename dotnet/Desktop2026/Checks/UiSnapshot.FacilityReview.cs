@@ -223,6 +223,8 @@ internal static partial class UiSnapshot
                             if (pages != expectedPages)
                                 throw new FacilityReviewFailure($"PDF 본문 {pages}쪽 · 기대 {expectedPages}쪽 ({key}/{mode})");
                             var withChanges = ReferenceEquals(sheet, baseSheet) ? pages : PdfSheetWriter.PageCount(sheet);
+                            if (key == "highway" && withChanges != expectedPages)
+                                throw new FacilityReviewFailure($"내보낸 PDF {withChanges}쪽 · 기대 {expectedPages}쪽 ({key}/{mode})");
                             log.AppendLine($"PASS {key}/{mode}/{variant} · PDF 본문 {pages}쪽 · 세부 조건 변경 포함 {withChanges}쪽");
                         }
                         log.AppendLine($"PASS {key}/{mode}/{variant} · 정수 표시 (요약·보조·표·패널·계산 과정·분석지)");
