@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -170,10 +172,45 @@ internal static partial class UiSnapshot
             void Write(string result) => report.WriteLine(FormattableString.Invariant(
                 $"{target.Title}\t{label}\t{clicks}\t{keystrokes}\t{edits}\t{timer.Elapsed.TotalMilliseconds:0.0}\t{Clean(result)}"));
         }
+        if (only is null || only == nameof(SignalWindow)) VerifyLongProjectPaths(scratch.FullName, output);
         if (failures.Count > 0) throw new InvalidOperationException($"반복 분석 실패: {string.Join(", ", failures)}");
 
         ToolStripItem Command(string text) => workspace.SnapshotCommand(text) ??
             throw new InvalidOperationException($"{text} 명령이 없습니다.");
+    }
+
+    private static void VerifyLongProjectPaths(string scratch, string output)
+    {
+        var directory = scratch;
+        while (directory.Length < 300)
+            directory = Path.Combine(directory, "합성 대안 ~ " + new string('가', 38));
+        Directory.CreateDirectory(directory);
+        using var report = File.CreateText(Path.Combine(output, "project-path-roundtrip.tsv"));
+        report.AutoFlush = true;
+        report.WriteLine("입력 확장자\t경로 길이\t저장 확장자\t입력 같음\t계산 같음");
+        var example = SignalExamples.ManualIntersection() with { Name = "합성 4지 긴 경로" };
+        var supportsNewExtension = HighwayFiles.IsProjectPath("합성.khca26");
+        var nativeExtension = supportsNewExtension ? "khca26" : "khcm26";
+        var extensions = supportsNewExtension ? new[] { "khcm26", "khca26", "khcs" } : new[] { "khcm26", "khcs" };
+        var json = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+        var failures = new List<string>();
+        foreach (var extension in extensions)
+        {
+            var source = Path.Combine(directory, $"합성 ~ 다시 열기.{extension}");
+            var native = Path.Combine(directory, $"합성 ~ 보존 {extension}.{nativeExtension}");
+            if (extension == "khcs") SignalFiles.WriteOfficial(source, example);
+            else SignalFiles.Write(source, example);
+            var input = SignalFiles.ReadForAnalysis(source);
+            var previous = SignalAnalysis.Calculate(input);
+            SignalFiles.Write(native, input);
+            var reopened = SignalFiles.ReadForAnalysis(native);
+            var sameInput = JsonSerializer.Serialize(input, json) == JsonSerializer.Serialize(reopened, json);
+            var sameResult = JsonSerializer.Serialize(previous, json) == JsonSerializer.Serialize(SignalAnalysis.Calculate(reopened), json);
+            report.WriteLine($"{extension}\t{source.Length}\t{Path.GetExtension(native)}\t{sameInput}\t{sameResult}");
+            if (!sameInput || !sameResult) failures.Add(extension);
+        }
+        if (failures.Count > 0)
+            throw new InvalidOperationException($"긴 합성 경로의 입력 또는 분석 결과를 보존하지 못했습니다. {string.Join(", ", failures)}");
     }
 
     private static void FileCommand(Action command, string path, Action<string> enterPath)
