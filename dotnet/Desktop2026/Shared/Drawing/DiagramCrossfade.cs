@@ -12,10 +12,10 @@ internal sealed class DiagramCrossfade<TInput, TKind> : IDisposable where TInput
     private int previousDpi;
     private Bitmap? previousImage;
 
-    internal DiagramCrossfade(Control owner)
+    internal DiagramCrossfade(Control owner, bool sampleInCapture = false)
     {
         this.owner = owner;
-        motion = new MotionClock(owner.Invalidate, animateTabs: true, owner: owner);
+        motion = new MotionClock(owner.Invalidate, animateTabs: true, owner: owner, sampleInCapture: sampleInCapture);
         owner.VisibleChanged += VisibleChanged;
     }
 

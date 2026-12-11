@@ -14,7 +14,7 @@ internal sealed class WeavingSketch : Control
     {
         this.read = read;
         shape = new(this);
-        laneMotion = new(Invalidate, animateTabs: true, owner: this);
+        laneMotion = new(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
         AccessibleName = "엇갈림구간 이동류 개념도";
         TabStop = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);

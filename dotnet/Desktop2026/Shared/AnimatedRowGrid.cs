@@ -18,7 +18,7 @@ internal sealed class AnimatedRowGrid : DataGridView
     internal AnimatedRowGrid()
     {
         DoubleBuffered = true;
-        motion = new MotionClock(Invalidate, animateTabs: true, owner: this);
+        motion = new MotionClock(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
     }
 
     private bool CanAnimate => Visible && IsHandleCreated && MotionClock.Allowed && MotionClock.IsOwnerActive(this);
