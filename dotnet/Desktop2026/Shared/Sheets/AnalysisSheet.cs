@@ -121,6 +121,7 @@ internal enum FieldSheetStyle
     TableMergedLabel, TableMergedThousandths, IndentedNote, FieldInteger, FieldGroupedInteger,
     TableMeasureLabel, TableMeasureText, TableMeasureInteger, TableMeasureGroupedInteger, TableMeasureDecimal,
     TableMeasureHundredths, TableMergedStep, TableCenteredLabel,
+    TableMergedNumberText, TableSelectedMergedNumberText,
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.

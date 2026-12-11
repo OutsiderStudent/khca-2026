@@ -141,6 +141,7 @@ internal static class GeneralRoadReports
     {
         var survey = input.Method == ArterialMethod.TravelTimeSurvey;
         var report = new FacilityReport("도시부 간선도로 서비스수준", input.Name);
+        report.SheetLayout = () => ArterialFieldSheet.Build(input, value);
         report.Table("소구간 순행시간 및 접근지체", [
             new SheetCell[] { "소구간", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "접근지체 (초/대)" },
             .. input.Segments.Select((segment, index) => (IReadOnlyList<SheetCell>)[$"{segment.Start} → {segment.End}",

@@ -38,6 +38,9 @@ public static class ArterialAnalysis
 {
     private static readonly double[] IntersectionDelay = [15, 30, 50, 70, 100];
     private static readonly double[] CrosswalkDelay = [5, 10, 17, 23, 33];
+    public static (double Intersection, double Crosswalk) ApproachDelayLimits(int gradeIndex) =>
+        (IntersectionDelay[gradeIndex], CrosswalkDelay[gradeIndex]);
+
     public static string EndName(ArterialEnd end) => end switch
     {
         ArterialEnd.Intersection => "신호교차로", ArterialEnd.Crosswalk => "신호횡단보도",
