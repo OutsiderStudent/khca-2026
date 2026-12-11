@@ -332,8 +332,8 @@ internal sealed partial class SignalWindow
             var available = timing.RequestedCycleFound;
             var candidateDelay = available ? timing.Candidate.Delay : null;
             var candidateCycle = available ? timing.Candidate.Cycle : comparedCycle;
-            var cycleText = Math.Abs(candidateCycle.GetValueOrDefault() - timing.Original.Cycle) < 1e-8 ? Display(timing.Original.Cycle) :
-                $"{Display(timing.Original.Cycle)} → {Display(candidateCycle)}";
+            var cycleText = Math.Abs(candidateCycle.GetValueOrDefault() - timing.Original.Cycle) < 1e-8 ? DisplayCycle(timing.Original.Cycle) :
+                $"{DisplayCycle(timing.Original.Cycle)} → {DisplayCycle(candidateCycle)}";
             summaryValues.SetValues($"{ResultNumber.Format(timing.Original.Delay, 1, ResultMeasure.LowerInclusive)} → {ResultNumber.Format(candidateDelay, 1, ResultMeasure.LowerInclusive)}",
                 DisplayDifference(timing.Original.Delay, candidateDelay),
                 CompareLos(timing.Original.Los, available ? timing.Candidate.Los : null), cycleText);
@@ -567,7 +567,7 @@ internal sealed partial class SignalWindow
             phaseGrid.Columns[2].HeaderText = reference is null ? "고정 후보" : $"고정 {reference.Cycle:0.#}초";
             phaseGrid.Columns[3].HeaderText = $"선택 {trial.Cycle:0.#}초";
             phaseGrid.Columns[4].HeaderText = reference is null ? "현재안 대비" : "고정안 대비";
-            phaseGrid.Rows[0].SetValues("전체 주기", Display(input.Cycle), Display(pinnedPlan?.Cycle), Display(selectedPlan?.Cycle),
+            phaseGrid.Rows[0].SetValues("전체 주기", DisplayCycle(input.Cycle), DisplayCycle(pinnedPlan?.Cycle), DisplayCycle(selectedPlan?.Cycle),
                 DisplayDifference(pinnedPlan?.Cycle ?? input.Cycle, selectedPlan?.Cycle), "", "", "");
             for (var i = 0; i < input.Stages.Count; i++)
             {
