@@ -9,6 +9,7 @@ internal sealed class AnimatedRowGrid : DataGridView
     private Bitmap? frame;
     private Bitmap? deletingRow;
     private Rectangle deletingBounds;
+    private DataGridViewRow? newRowBeingEdited;
     private Rectangle[] rows = [];
     private Rectangle viewport;
     private GridMotion effect;
@@ -47,12 +48,17 @@ internal sealed class AnimatedRowGrid : DataGridView
     protected override void OnUserAddedRow(DataGridViewRowEventArgs e)
     {
         base.OnUserAddedRow(e);
+        // WinForms appends the placeholder after turning the edited row into a
+        // regular row. Wait for the edit to finish before taking its first frame.
+        if (CanAnimate) newRowBeingEdited = CurrentRow;
+    }
+
+    protected override void OnCellEndEdit(DataGridViewCellEventArgs e)
+    {
+        base.OnCellEndEdit(e);
+        if (newRowBeingEdited is not { } added || added.Index != e.RowIndex) return;
+        newRowBeingEdited = null;
         if (!CanAnimate) return;
-        // Some WinForms versions report the newly appended placeholder here. Use the
-        // promoted row immediately before it when the event points to the placeholder.
-        var index = e.Row.IsNewRow ? e.Row.Index - 1 : e.Row.Index;
-        if (index < 0 || index >= RowCount) return;
-        var added = Rows[index];
         BeginInvoke((Action)(() =>
         {
             if (added.DataGridView == this && !added.IsNewRow) InsertedRow(added.Index);
@@ -174,7 +180,11 @@ internal sealed class AnimatedRowGrid : DataGridView
 
     protected override void OnVisibleChanged(EventArgs e)
     {
-        if (!Visible) ClearFrame();
+        if (!Visible)
+        {
+            ClearFrame();
+            newRowBeingEdited = null;
+        }
         base.OnVisibleChanged(e);
     }
 
@@ -190,6 +200,7 @@ internal sealed class AnimatedRowGrid : DataGridView
         if (disposing)
         {
             ClearFrame();
+            newRowBeingEdited = null;
             deletingRow?.Dispose();
             deletingRow = null;
             motion.Dispose();

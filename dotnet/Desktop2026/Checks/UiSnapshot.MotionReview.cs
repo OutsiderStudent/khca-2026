@@ -487,7 +487,8 @@ internal static partial class UiSnapshot
             CaptureCorridorRows();
             await CaptureFacilityRows();
             await CaptureHighwayLaneBands();
-            await CaptureConnectorLaneBands();
+            await CaptureLaneBands("connector", nameof(ConnectorWindow), "mainLanes", (ConnectorSketch plan) => plan.LaneMotionActive);
+            await CaptureLaneBands("weaving", nameof(WeavingWindow), "mainUp", (WeavingSketch plan) => plan.LaneMotionActive);
             CaptureArterialDetailColumn();
             workspace.ShowAnalysis(roundabout);
 
@@ -1155,12 +1156,12 @@ internal static partial class UiSnapshot
             AppSettings.ReduceMotion = previous;
         }
 
-        async Task CaptureConnectorLaneBands()
+        async Task CaptureLaneBands<T>(string key, string target, string laneField, Func<T, bool> moving) where T : Control
         {
-            workspace.SnapshotTargets().Single(target => target.Name == nameof(ConnectorWindow)).Open();
-            var connector = (ConnectorWindow)workspace.ActiveAnalysis!;
-            var plan = Member<ConnectorSketch>(connector, "sketch");
-            var lanes = Member<ComboBox>(connector, "mainLanes");
+            workspace.SnapshotTargets().Single(item => item.Name == target).Open();
+            var window = workspace.ActiveAnalysis ?? throw new InvalidOperationException($"{target} 도구를 열 수 없습니다.");
+            var plan = Member<T>(window, "sketch");
+            var lanes = Member<ComboBox>(window, laneField);
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
@@ -1178,14 +1179,14 @@ internal static partial class UiSnapshot
                     {
                         MotionClock.ElapsedMillisecondsForCheck = sample;
                         plan.Refresh();
-                        if (lanes.SelectedIndex != index || plan.LaneMotionActive != (!reduced && stage != "end"))
-                            throw new InvalidOperationException("연결로 차로 수와 모션의 캡처 시점이 일치하지 않습니다.");
-                        SaveFrame($"connector-lanes-{name}-{mode}-{stage}", elapsed, repaint: plan);
+                        if (lanes.SelectedIndex != index || moving(plan) != (!reduced && stage != "end"))
+                            throw new InvalidOperationException($"{target}의 차로 수와 모션의 캡처 시점이 일치하지 않습니다.");
+                        SaveFrame($"{key}-lanes-{name}-{mode}-{stage}", elapsed, repaint: plan);
                     }
                     MotionClock.ElapsedMillisecondsForCheck = null;
                 }
             }
-            log.AppendLine("통과 · 연결로 본선 2↔4차로 전환, 기본 모션과 모션 줄이기 프레임");
+            log.AppendLine($"통과 · {target} 본선 2↔4차로 전환, 기본 모션과 모션 줄이기 프레임");
         }
 
         void CaptureArterialDetailColumn()
@@ -1298,7 +1299,12 @@ internal static partial class UiSnapshot
                     field.Text = input;
                     if (!grid.EndEdit() || grid.Rows.Count != initialCount + 1 || row.IsNewRow)
                         throw new InvalidOperationException($"{name}에 입력한 행이 즉시 반영되지 않았습니다.");
-                    await Task.Yield();
+                    if (!reduced)
+                    {
+                        for (var attempt = 0; attempt < 12 && !grid.GridMotionActive; attempt++)
+                            await Task.Delay(16);
+                    }
+                    else await Task.Yield();
                     var mode = reduced ? "reduced" : "default";
                     CaptureRows("insert", mode, grid, reduced);
                     grid.CurrentCell = grid[0, row.Index];
@@ -1314,7 +1320,9 @@ internal static partial class UiSnapshot
                 void CaptureRows(string action, string mode, AnimatedRowGrid target, bool reduced)
                 {
                     if (target.GridMotionActive == reduced)
-                        throw new InvalidOperationException($"{name} {action}의 모션 줄이기 표시가 다릅니다.");
+                        throw new InvalidOperationException($"{name} {action}의 모션 줄이기 표시가 다릅니다. " +
+                            $"모션 줄이기 {reduced}, 표 표시 {target.Visible}, 포커스 {target.ContainsFocus}, " +
+                            $"선택 행 {target.CurrentCell?.RowIndex}, 첫 표시 행 {target.FirstDisplayedScrollingRowIndex}.");
                     var timer = Stopwatch.StartNew();
                     foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 34), ("end", 145) })
                     {

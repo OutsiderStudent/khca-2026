@@ -7,11 +7,14 @@ internal sealed class WeavingSketch : Control
 {
     private readonly Func<WeavingInput> read;
     private readonly DiagramCrossfade<WeavingInput, (bool RampRamp, bool Design)> shape;
+    private readonly MotionClock laneMotion;
+    private WeavingInput? lastInput, firstLaneInput;
 
     public WeavingSketch(Func<WeavingInput> read)
     {
         this.read = read;
         shape = new(this);
+        laneMotion = new(Invalidate, animateTabs: true, owner: this);
         AccessibleName = "엇갈림구간 이동류 개념도";
         TabStop = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -22,16 +25,45 @@ internal sealed class WeavingSketch : Control
         base.OnPaint(e);
         if (Width < 350 || Height < 140) return;
         var input = read();
-        shape.Draw(e.Graphics, input, (input.IsRampRamp, input.IsDesign), DrawDiagram);
+        var kind = Kind(input);
+        if (lastInput is { } previous && Kind(previous) != kind) firstLaneInput = null;
+        else if (lastInput is { } preceding && Lanes(preceding) != Lanes(input))
+        {
+            firstLaneInput = MotionClock.Allowed && Visible && MotionClock.IsOwnerActive(this) ? preceding : null;
+            if (firstLaneInput is not null) laneMotion.Start(MotionClock.Normal);
+        }
+        lastInput = input;
+        var fraction = firstLaneInput is null ? 1 : (float)laneMotion.At(MotionClock.Normal, 0, MotionClock.Out);
+        if (fraction >= 1) firstLaneInput = null;
+        shape.Draw(e.Graphics, input, kind, (graphics, state) =>
+        {
+            var active = ReferenceEquals(state, input);
+            DrawDiagram(graphics, state, active ? firstLaneInput ?? state : state, active ? fraction : 1);
+        });
+    }
+
+    internal bool LaneMotionActive => firstLaneInput is not null;
+    private static (bool, bool) Kind(WeavingInput input) => (input.IsRampRamp, input.IsDesign);
+    private static (int, int, int, int) Lanes(WeavingInput input) => input.IsRampRamp
+        ? (0, 0, input.RampOneLanes, input.RampTwoLanes) : (input.MainUp, input.MainDown, input.RampUp, input.RampDown);
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        if (!Visible) lastInput = firstLaneInput = null;
+        base.OnVisibleChanged(e);
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) shape.Dispose();
+        if (disposing)
+        {
+            shape.Dispose();
+            laneMotion.Dispose();
+        }
         base.Dispose(disposing);
     }
 
-    private void DrawDiagram(Graphics g, WeavingInput input)
+    private void DrawDiagram(Graphics g, WeavingInput input, WeavingInput first, float fraction)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Color.FromArgb(240, 246, 248), Color.FromArgb(203, 216, 226));
@@ -51,10 +83,19 @@ internal sealed class WeavingSketch : Control
         var roadWidth = Width - outer * 2;
         var left = outer + roadWidth * .28f;
         var right = outer + roadWidth * .72f;
-        g.FillRectangle(surface, outer, top, roadWidth, 23);
+        float Between(float start, float end) => start + (end - start) * fraction;
+        var (mainUp, mainDown, rampUp, rampDown) = Lanes(input);
+        var (firstMainUp, firstMainDown, firstRampUp, firstRampDown) = Lanes(first);
+        float MainThickness(int before, int after) => input.IsRampRamp ? 23 : 23 + 3 * (Between(before, after) - 4);
+        var upstreamEdge = top + MainThickness(firstMainUp, mainUp);
+        var downstreamEdge = top + MainThickness(firstMainDown, mainDown);
+        var entryWidth = 17 + 6 * (Between(firstRampUp, rampUp) - 1);
+        var exitWidth = 17 + 6 * (Between(firstRampDown, rampDown) - 1);
+        g.FillPolygon(surface, [new PointF(outer, top), new(Width - outer, top), new(Width - outer, downstreamEdge),
+            new(right, downstreamEdge), new(left, upstreamEdge), new(outer, upstreamEdge)]);
         g.FillRectangle(section, left, top, right - left, 48);
-        g.FillPolygon(surface, [new PointF(outer, bottom - 17), new(left, middle), new(left, middle + 24), new(outer, bottom)]);
-        g.FillPolygon(surface, [new PointF(right, middle), new(Width - outer, bottom - 17), new(Width - outer, bottom), new(right, middle + 24)]);
+        g.FillPolygon(surface, [new PointF(outer, bottom - entryWidth), new(left, middle), new(left, middle + 24), new(outer, bottom)]);
+        g.FillPolygon(surface, [new PointF(right, middle), new(Width - outer, bottom - exitWidth), new(Width - outer, bottom), new(right, middle + 24)]);
         var upper = input.IsRampRamp ? $"연결로 1 교통량 {input.RampOne:N0}대/시" :
             $"본선 상류 {input.MainUp}차로  →  하류 {input.MainDown}차로";
         var lower = input.IsRampRamp ? $"연결로 2 교통량 {input.RampTwo:N0}대/시" :
