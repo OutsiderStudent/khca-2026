@@ -76,6 +76,7 @@ internal static class OtherFacilityReports
         var obstruction = walkway && input.Obstacles is { } obstacles ? obstacles.Sum(item => item.Width) : input.Obstruction;
         var last = walkway ? 1 : waiting ? 3 : 2;
         var report = new FacilityReport($"{facility} 서비스수준", input.Name);
+        report.SheetLayout = () => PedestrianFieldSheet.Build(input, value);
         if (waiting)
         {
             report.ApplicableMeasures(design ? "대기공간 설계" : "대기공간 운영",
