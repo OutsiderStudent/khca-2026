@@ -1,7 +1,25 @@
+using System.Globalization;
+
 namespace Khcm.Desktop;
 
 internal static class FacilityInputLayout
 {
+    internal static string WholeQuantity(double value) => value.ToString(
+        double.IsFinite(value) && Math.Truncate(value) == value ? "N0" : "G", CultureInfo.CurrentCulture);
+
+    internal static void GroupWholeQuantities(DataGridView grid, params int[] columns)
+    {
+        grid.CellFormatting += (_, e) =>
+        {
+            if (!columns.Contains(e.ColumnIndex) || e.Value is not (double or int))
+                return;
+            var quantity = Convert.ToDouble(e.Value, CultureInfo.CurrentCulture);
+            if (!double.IsFinite(quantity) || quantity != Math.Truncate(quantity)) return;
+            e.Value = WholeQuantity(quantity);
+            e.FormattingApplied = true;
+        };
+    }
+
     internal static Panel View(string title, int chapter, Control body)
     {
         return new Panel { Dock = DockStyle.Fill, Controls = { body, Heading(title, chapter) } };
