@@ -242,10 +242,39 @@ jobs:
             artifacts/snapshots/workspace-open
           if-no-files-found: ignore
 
-      - name: 모션 프레임과 검증 로그를 따로 저장
+      - name: 검토용 모션 캡처를 두 묶음으로 나누기
+        if: always() && github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        shell: pwsh
+        run: |
+          $source = 'artifacts/snapshots/motion-review'
+          if (-not (Test-Path $source)) { return }
+          $parts = @('artifacts/motion-review-first', 'artifacts/motion-review-second')
+          foreach ($part in $parts) {
+            New-Item -ItemType Directory -Path $part -Force | Out-Null
+            foreach ($index in 'frames.tsv', 'log.txt') {
+              $path = Join-Path $source $index
+              if (Test-Path $path) { Copy-Item -LiteralPath $path -Destination $part }
+            }
+          }
+          $frames = @(Get-ChildItem -LiteralPath $source -File -Filter '*.png' | Sort-Object Name)
+          $middle = [int][Math]::Ceiling($frames.Count / 2)
+          for ($i = 0; $i -lt $frames.Count; $i++) {
+            $destination = if ($i -lt $middle) { $parts[0] } else { $parts[1] }
+            Copy-Item -LiteralPath $frames[$i].FullName -Destination $destination
+          }
+
+      - name: 모션 프레임과 검증 로그 앞부분 저장
         if: always() && github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
         uses: actions/upload-artifact@v4
         with:
-          name: beta60-full-review-motion
-          path: artifacts/snapshots/motion-review
+          name: beta60-full-review-motion-first
+          path: artifacts/motion-review-first
+          if-no-files-found: ignore
+
+      - name: 모션 프레임과 검증 로그 뒷부분 저장
+        if: always() && github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta60-full-review-motion-second
+          path: artifacts/motion-review-second
           if-no-files-found: ignore
