@@ -870,6 +870,7 @@ internal static partial class UiSnapshot
                 await Task.Delay(160);
             }
             signalTabs.SelectedIndex = 0;
+            await Task.Delay(MotionClock.Normal + 35);
             var startupLoss = Member<TextBox>(signal, "loss");
             var defaultHint = startupLoss.Controls.OfType<Label>().Single(label => label.Text == "(기본값)");
             for (var parent = startupLoss.Parent; parent is not null; parent = parent.Parent)
@@ -898,6 +899,10 @@ internal static partial class UiSnapshot
                         MotionClock.ElapsedMillisecondsForCheck = sample;
                         if (sample > 0) await Task.Delay(45);
                         var expectedFinal = reduced || stage == "end";
+                        if (!expectedFinal && stage == "middle")
+                            for (var attempt = 0; attempt < 12 &&
+                                (defaultHint.ForeColor == defaultHint.BackColor || defaultHint.ForeColor == DesktopTheme.Muted); attempt++)
+                                await Task.Delay(16);
                         SaveFrame($"{scene}-{mode}-{stage}", timer, repaint: startupLoss);
                         if (expectedFinal ? defaultHint.Visible != shown :
                             stage == "middle" && (defaultHint.ForeColor == defaultHint.BackColor || defaultHint.ForeColor == DesktopTheme.Muted))
