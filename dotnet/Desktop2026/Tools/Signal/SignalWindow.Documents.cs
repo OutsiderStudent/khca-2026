@@ -117,7 +117,7 @@ internal sealed partial class SignalWindow
             emptyLegs.Clear();
             emptyLegs.UnionWith(input.Approaches.Where(a => a.Lanes.Count == 0).Select(a => a.Direction));
             lanes.Rows.Clear();
-            phaseCards.ResetTimeEdits();
+            phaseCards?.ResetTimeEdits();
             phases.Rows.Clear();
             foreach (var direction in Directions)
             {

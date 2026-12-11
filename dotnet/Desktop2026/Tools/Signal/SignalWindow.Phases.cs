@@ -540,16 +540,16 @@ internal sealed partial class SignalWindow
             }
     }
 
-    private static string? PhaseTimeProblem(DataGridViewRow row, int field, bool ranges)
+    private static string? PhaseTimeProblem(DataGridViewRow row, int field, bool ranges, int firstColumn = 1)
     {
-        if (!TryTime(row, field + 1, out var value)) return Message("숫자");
+        if (!TryTime(row, field + firstColumn, out var value)) return Message("숫자");
         if (!ranges) return null;
         var problem = field switch
         {
             0 when value is < .1 or > 600 => "0.1 이상 600 이하",
             1 when value is < 0 or > 20 => "0 이상 20 이하",
             2 when value is < 0 or > 30 => "0 이상 30 이하",
-            3 when value < 0 || TryTime(row, 1, out var green) && value > green => "0 이상이고 해당 현시 녹색 이하",
+            3 when value < 0 || TryTime(row, firstColumn, out var green) && value > green => "0 이상이고 해당 현시 녹색 이하",
             _ => null,
         };
         return problem is null ? null : Message(problem);
