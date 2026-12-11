@@ -777,7 +777,7 @@ internal static class SignalAnalysisSheet
                         Flow: movement.Code == "LTPM" && group.Lanes.Length == 1 ? left.SaturationFlow : null);
                 }
                 if (movement.Code == "LTPM")
-                    return new(left.EffectiveGreen, Demand: group.Turns == SignalTurn.Left ? group.Demand : null,
+                    return new(left.EffectiveGreen, cycle, Demand: group.Turns == SignalTurn.Left ? group.Demand : null,
                         Potential: left.Capacity, Capacity: left.Capacity,
                         Uniform: group.Turns == SignalTurn.Left ? group.UniformDelay : null,
                         Flow: group.Lanes.Length == 1 ? left.SaturationFlow : null);
