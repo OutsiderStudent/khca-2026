@@ -70,6 +70,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         obstruction = NumberField(geometry, "방해폭원");
         peakLabel = FacilityInputLayout.AddField(demand, "첨두 조사 시간", peak);
         people = NumberField(demand, "보행량");
+        FacilityInputLayout.GroupWholeQuantities(people.Box);
         speed = NumberField(demand, "보행속도");
         targetLabel = FacilityInputLayout.AddField(demand, "목표 서비스수준", target);
         facility.SelectedIndexChanged += (_, _) => UpdateFields();
