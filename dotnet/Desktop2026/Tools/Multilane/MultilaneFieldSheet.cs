@@ -71,12 +71,21 @@ internal static class MultilaneFieldSheet
             Line($"선택한 소구간 · {Name(row.Segment, index)}", FieldSheetStyle.Note);
             Heading("4. 보정계수 산정");
             Fields("차로폭·측방여유폭 fW", $"{Value(row.WidthFactor)} (표 2-1)", "중형 중차량 승용차환산계수 EHVM", "1.5 (표 2-2)");
-            Line("fHV = 1 ÷ (1 + 중형 중차량 구성비 × (EHVM − 1))");
-            Line($"fHV = {Value(row.HeavyVehicleFactor, "0.000")}");
+            Line("fHV = 1 ÷ (1 + PHVM × (EHVM − 1))");
+            Line($"fHV ≈ 1 ÷ (1 + {Value((double)(input.Heavy / 100), "0.###")} × (1.5 − 1)) → {Value(row.HeavyVehicleFactor, "0.000")} · 식 2-3");
             Heading("5. 용량 및 서비스수준 분석");
             Line($"VP = V ÷ PHF = {Volume((double)row.Segment.Volume)} ÷ {phf} = {Volume(row.Peak)}");
-            Line("용량은 차로당 기본 용량 × 차로수 × 보정계수로 산정합니다.");
-            Line($"c = {Supply(row.Capacity)}");
+            if (row.UnadjustedLaneCapacity is { } basic)
+            {
+                Line("c = cj × N × fW × fHV");
+                Line($"c ≈ {Value(basic, "0")} × {row.Segment.Lanes} × {Value(row.WidthFactor, "0.###")}" +
+                    $" × {Value(row.HeavyVehicleFactor, "0.000")} → {Supply(row.Capacity)} · 표 2-7, 식 2-1");
+            }
+            else
+            {
+                Line("해당 소구간의 터널·공사 등 조건을 용량에 반영합니다.");
+                Line($"c = {Supply(row.Capacity)}");
+            }
             Fields("첨두환산 교통류율 VP", Volume(row.Peak), "용량 c", Supply(row.Capacity));
             Fields("교통량 대 용량비 (보조)", FieldRatio(row.Ratio, quantize: true), "밀도 (주 서비스척도)", Density(row.Density));
             Line("유형 I의 서비스수준은 고속도로 기본구간의 밀도 기준을 적용합니다 (표 2-7).", FieldSheetStyle.Note);
