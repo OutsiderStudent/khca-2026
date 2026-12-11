@@ -20,6 +20,11 @@ on:
       - 'dotnet/Desktop2026/Tools/Bicycle/**'
       - 'dotnet/Desktop2026/Tools/Transit/**'
   workflow_dispatch:
+    inputs:
+      full_review:
+        description: 최종 검토 크기로 캡처하고 누락을 검사
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,10 +49,13 @@ jobs:
         shell: pwsh
         env:
           REVIEW_TOOL: ${{ matrix.tool }}
+          FULL_REVIEW: ${{ inputs.full_review }}
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1600 -MinHeight 950
           $output = Join-Path $PWD 'artifacts/review'
-          $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$output`"", 'facility-review', $env:REVIEW_TOOL -PassThru
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $output), 'facility-review', $env:REVIEW_TOOL)
+          if ($env:FULL_REVIEW -eq 'true') { $arguments += '--full-review' }
+          $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(720000)) { $process.Kill(); throw 'Capture timed out' }
           Get-Content (Join-Path $output 'log.txt'), (Join-Path $output 'unhandled-exception.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
