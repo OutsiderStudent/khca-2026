@@ -117,15 +117,28 @@ public sealed record TwoLaneInput
         if (Mode == TwoLaneMode.ClimbingLane && UseAppendixTruckCurves &&
             TruckSpeedProfile is not { Count: > 0 } && !Within(TruckDownstreamGrade, -5, 9))
             throw new InvalidDataException("표준트럭 가속곡선은 경사 종점 이후의 경사도 -5%~+9%에 적용합니다.");
-        if (Mode == TwoLaneMode.ClimbingLane && !UseAppendixTruckCurves && TruckSpeedProfile is not { Count: > 0 } &&
-            ((TruckEndSpeed is double speed && !Within(speed, 0, 150)) ||
-            (StartOffset is double start && !Within(start, 0, analysisLength)) ||
-            (EndOffset is double end && !Within(end, analysisLength, 100000))))
-            throw new InvalidDataException("표준트럭 종점 속도와 차로 설치 시·종점 거리를 확인하세요.");
+        if (Mode == TwoLaneMode.ClimbingLane && !UseAppendixTruckCurves && TruckSpeedProfile is not { Count: > 0 })
+        {
+            if (TruckEndSpeed is double speed && !Within(speed, 0, 150))
+                throw InvalidClimbingInput(nameof(TruckEndSpeed), 0, 150);
+            if (StartOffset is double start && !Within(start, 0, analysisLength))
+                throw InvalidClimbingInput(nameof(StartOffset), 0, analysisLength);
+            if (EndOffset is double end && !Within(end, analysisLength, 100000))
+                throw InvalidClimbingInput(nameof(EndOffset), analysisLength, 100000);
+        }
         if (TurnoutApproachSpeed is <= 0 or > 150 || TurnoutLengthM is <= 0 or > 100000 ||
             ShortFourLaneLengthKm is <= 0 or > 100)
             throw new InvalidDataException("개량시설 검토에 입력한 접근속도 또는 길이의 범위를 확인하세요.");
         return equivalent;
+    }
+
+    private static InvalidDataException InvalidClimbingInput(string field, double minimum, double maximum)
+    {
+        var error = new InvalidDataException("표준트럭 종점 속도와 차로 설치 시·종점 거리를 확인하세요.");
+        error.Data[nameof(TwoLaneInput)] = field;
+        error.Data["Minimum"] = minimum;
+        error.Data["Maximum"] = maximum;
+        return error;
     }
 }
 
