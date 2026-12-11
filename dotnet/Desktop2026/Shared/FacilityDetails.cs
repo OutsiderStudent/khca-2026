@@ -6,7 +6,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
 {
     internal sealed record Field(string Label, Func<string> Value, Control? Editor = null);
     private readonly DisclosureHeader header;
-    private readonly Label summary;
+    private readonly SummaryLabel summary;
     private readonly MotionToolTip summaryTip = new();
     private readonly Control? contents;
     private readonly Action<bool>? apply;
@@ -33,7 +33,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
         ColumnCount = 1;
         ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header = new DisclosureHeader { Text = title, AccessibleName = title, Dock = DockStyle.Top, Height = 31 };
-        summary = new Label { AutoSize = false, Height = header.Font.Height + 2, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
+        summary = new SummaryLabel { AutoSize = false, Height = header.Font.Height + 2, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
         header.Summary = summary;
         header.Controls.Add(summary);
         Disposed += (_, _) => summaryTip.Dispose();
@@ -193,6 +193,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
         {
             var description = items.Count == 0 ? "입력 없음" : string.Join(" · ", items);
             summary.Text = changed.Length == 0 ? description : $"변경 {changed.Length} · {description}";
+            summary.SetChangeCount(changed.Length);
         }
         summary.ForeColor = DesktopTheme.CustomColors && changed.Length > 0 && !reportMetadata
             ? DesktopTheme.AccentText : SystemColors.WindowText;
@@ -227,6 +228,57 @@ internal sealed class FacilityDetails : TableLayoutPanel
 
     private IEnumerable<int> ChangedIndices(string[] values) => defaults is null ? [] :
         Enumerable.Range(0, values.Length).Where(index => values[index] != defaults[index]);
+
+    private sealed class SummaryLabel : Label
+    {
+        private MotionClock? pulse;
+        private int changes;
+
+        internal void SetChangeCount(int count)
+        {
+            if (changes == count) return;
+            changes = count;
+            if (count == 0 || !Visible || !MotionClock.Allowed) return;
+            pulse ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+            pulse.Start(MotionClock.Short);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var progress = pulse?.At(MotionClock.Short, 0, MotionClock.InOut) ?? 1;
+            if (changes == 0 || progress is <= 0 or >= 1)
+            {
+                base.OnPaint(e);
+                return;
+            }
+
+            const string prefix = "변경 ";
+            const TextFormatFlags common = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
+                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+            var count = changes.ToString(CultureInfo.CurrentCulture);
+            var prefixWidth = TextRenderer.MeasureText(e.Graphics, prefix, Font, Size.Empty, common).Width;
+            var countWidth = TextRenderer.MeasureText(e.Graphics, count, Font, Size.Empty, common).Width + 2;
+            if (Width <= prefixWidth + countWidth || !Text.StartsWith(prefix + count, StringComparison.Ordinal))
+            {
+                base.OnPaint(e);
+                return;
+            }
+
+            using var enlarged = new Font(Font.FontFamily, Font.SizeInPoints * (1 + .15f * (float)Math.Sin(Math.PI * progress)),
+                Font.Style, GraphicsUnit.Point);
+            TextRenderer.DrawText(e.Graphics, prefix, Font, new Rectangle(0, 0, prefixWidth, Height), ForeColor, common);
+            TextRenderer.DrawText(e.Graphics, count, enlarged, new Rectangle(prefixWidth, 0, countWidth, Height),
+                ForeColor, common | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(e.Graphics, Text[(prefix.Length + count.Length)..], Font,
+                Rectangle.FromLTRB(prefixWidth + countWidth, 0, Width, Height), ForeColor, common | TextFormatFlags.EndEllipsis);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) pulse?.Dispose();
+            base.Dispose(disposing);
+        }
+    }
 
     internal static void RevealForError(Control form, string message)
     {
