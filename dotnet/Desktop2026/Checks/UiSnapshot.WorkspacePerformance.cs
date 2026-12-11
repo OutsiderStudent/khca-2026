@@ -10,6 +10,9 @@ internal static partial class UiSnapshot
     private static async Task MeasureWorkspace(AnalysisWindows windows, WorkspaceWindow workspace, string folder, string? path)
     {
         if (path is null || !File.Exists(path)) throw new ArgumentException("합성 신호 검증 파일이 필요합니다.");
+        var progress = Path.Combine(folder, "workspace-progress.txt");
+        void Mark(string message) => File.AppendAllText(progress, $"{DateTimeOffset.UtcNow:O} {message}{Environment.NewLine}");
+        Mark("입력 읽기");
         var tabs = new List<Form>();
         var input = SignalFiles.ReadForAnalysis(path);
         for (var i = 0; i < 11; i++)
@@ -22,6 +25,7 @@ internal static partial class UiSnapshot
         if (tabs.Distinct().Count() != tabs.Count)
             throw new InvalidOperationException("대안별 작업 탭이 열리지 않았습니다.");
 
+        Mark("대안 11개 열기 완료");
         workspace.ShowAnalysis(tabs[0]);
         workspace.Update();
         var open = new List<double>();
@@ -54,6 +58,7 @@ internal static partial class UiSnapshot
             if (signalTabs.SelectedIndex != index) throw new InvalidOperationException("하위 탭이 전환되지 않았습니다.");
             await Task.Yield();
         }
+        Mark("작업 탭·하위 탭 전환 각각 20회 완료");
         var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령 없음");
         for (var i = 0; i < 5; i++)
         {
@@ -65,6 +70,7 @@ internal static partial class UiSnapshot
                 XlsxSheetWriter.Write(sheet, Path.Combine(folder, "신호 분석지.xlsx"));
             }));
         }
+        Mark("분석·Excel 내보내기 각각 5회 완료");
         foreach (var tab in tabs.Skip(1)) tab.Close();
         await Task.Yield();
         using var process = Process.GetCurrentProcess();
@@ -91,6 +97,7 @@ internal static partial class UiSnapshot
             active.Close();
             if (!active.IsDisposed) throw new InvalidOperationException("반복 닫기 실패");
             await Task.Yield();
+            if ((i + 1) % 10 == 0) Mark($"열고 닫기 {i + 1}/50회 완료");
         }
         var after = Memory();
         File.WriteAllText(Path.Combine(folder, "workspace-performance.json"), JsonSerializer.Serialize(new

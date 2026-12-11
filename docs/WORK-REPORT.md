@@ -38,12 +38,18 @@
 - **P5**. Linux 교차 게시 후보 파일은 262개, 전체 157,706,432 B, ZIP 66,551,581 B였습니다. 기준은 각각 262개, 157,633,728 B, 66,525,499 B입니다. 2차 Windows 성능 재계측은 이 Linux 결과에 포함되지 않습니다. [성능 표](PERFORMANCE.md#2차-windows-x64-게시-크기)
 - **P7**. Linux에서 한글·공백·물결표가 포함된 344자 합성 경로의 입력 및 결과 왕복을 확인했습니다. 시설 도구의 오류 수정 후 재분석 검사를 추가했습니다. 14개 도구 클릭·키 입력·시간 측정과 이상값 전수 UI 검사는 미실행입니다. [재분석 검사](https://github.com/OutsiderStudent/khca-2026/commit/8b8b341a)
 
+**이번 Windows에서 확인한 범위**. P1의 셸 열기 단계에서 `.khca26`, `.khcm26`, `.khcs`가 통과했습니다. 통합 `b0f9ce11`의 파일 열기·배지 단계에서 이전 파일 원본 보존, 새 사본 저장, 최근 파일 등록과 덮어쓰기 취소가 통과했습니다. 그 실행 전체는 새 커밋의 CI로 교체됐습니다. [Windows 파일 연결](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676456252) · [작업 창 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676903148)
+
+신호 도면과 안내창 16장을 직접 확인했습니다. 3~6지 도면의 접근로 라벨과 도류화 상태를 볼 수 있었으며, 확인한 캡처에 처리되지 않은 오류창은 없었습니다. 도면 자체 폭은 640px입니다. [캡처](https://github.com/OutsiderStudent/khca-2026/tree/36cb416210ba0188d0bc13d05512f89624e20510/full-review-b0f9ce11) · [Windows 신호 도면 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676903339)
+
+기존 통합 Windows 빌드에서 내보낸 PDF 중 고속도로 기본구간 6건과 간선도로 3건을 KHCS PDF와 로컬에서 비교했습니다. 9건 모두 렌더 차이가 있었고 6건은 쪽 수가 달랐습니다. [PDF 비교](KHCS-COMPARISON.md#pdf-페이지-비교)
+
 ### 자체 반복 검토
 
 | 회차 | 범위 | 확인한 문제 | 조치 |
 | --- | --- | ---: | --- |
 | 1 | P1 · Windows build·signal-phases | 2 | 비신호와 신호의 저장 후 일반 재열기 검사가 각각 이전 경로를 열었습니다. 일반 합성 검사 파일은 `.khca26`으로 옮기고 이전 파일 호환 검사는 유지했습니다. [build](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676456252) · [signal-phases](https://github.com/OutsiderStudent/khca-2026/actions/runs/48676456363) · [수정](https://github.com/OutsiderStudent/khca-2026/commit/0d247911) |
-| 2 | P1 및 통합 · Linux | 0 | Verification2026 1,726줄과 자체 확장자 43건 왕복을 검사했습니다. Windows 캡처 전수 검토 완료 여부는 별도입니다. |
+| 2 | P1 및 통합 · Linux 회귀·왕복과 Windows 캡처 일부 | 0 | 1,726줄, 43건 왕복, 작업 창의 이전 파일 호환, 신호 도면·안내창 캡처 16장을 확인했습니다. 전체 Windows 시각 검토는 남았습니다. |
 
 ## 발견한 결함과 확인한 범위
 

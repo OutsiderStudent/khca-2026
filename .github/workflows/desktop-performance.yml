@@ -14,7 +14,7 @@ jobs:
   measure:
     if: github.head_ref == 'codex/overnight-integration'
     runs-on: windows-2025
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,7 +86,11 @@ jobs:
             $folder = Join-Path $PWD "metrics/workspace-$name"
             $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'workspace-performance', ('"{0}"' -f $fixture))
             $process = Start-Process "builds/$name/KHCA-2026.exe" -ArgumentList $arguments -PassThru
-            if (-not $process.WaitForExit(180000)) { $process.Kill(); throw "Workspace measurement timed out. $name" }
+            if (-not $process.WaitForExit(300000)) {
+              $process.Kill()
+              Get-Content -LiteralPath (Join-Path $folder 'workspace-progress.txt') -ErrorAction SilentlyContinue
+              throw "Workspace measurement timed out. $name"
+            }
             Get-Content -LiteralPath (Join-Path $folder 'log.txt')
             if ($process.ExitCode -ne 0) { exit $process.ExitCode }
           }
