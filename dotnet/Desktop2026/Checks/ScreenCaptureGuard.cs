@@ -32,7 +32,7 @@ internal static class ScreenCaptureGuard
             throw new InvalidOperationException($"캡처에 예기치 않은 대화상자가 표시됩니다: {dialog}");
     }
 
-    internal static IntPtr FindVisibleNativeDialog()
+    internal static IntPtr FindVisibleFilePicker()
     {
         var match = IntPtr.Zero;
         EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
@@ -41,6 +41,10 @@ internal static class ScreenCaptureGuard
             var type = new StringBuilder(32);
             GetClassName(window, type, type.Capacity);
             if (type.ToString() != "#32770") return true;
+            var title = new StringBuilder(128);
+            GetWindowText(window, title, title.Capacity);
+            if (title.ToString() is not ("Open" or "Save As" or "Save" or "열기" or "파일 열기" or "다른 이름으로 저장" or "저장"))
+                return true;
             match = window;
             return false;
         }, IntPtr.Zero);

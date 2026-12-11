@@ -53,7 +53,7 @@ internal static partial class UiSnapshot
                     if (timeout.ElapsedMilliseconds < 2500) return;
                     // Windows can leave a system file picker behind another window. Close it without
                     // taking a screenshot so the intentional modal cannot stall the rest of the review.
-                    if (ScreenCaptureGuard.FindVisibleNativeDialog() is { } hidden && hidden != IntPtr.Zero)
+                    if (ScreenCaptureGuard.FindVisibleFilePicker() is { } hidden && hidden != IntPtr.Zero)
                     {
                         watcher.Stop();
                         failure = new InvalidOperationException("파일 대화상자를 전경에 표시하지 못했습니다.");
