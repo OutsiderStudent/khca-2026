@@ -34,6 +34,9 @@ internal static partial class SignalWorkflowCheck
         var result = SignalAnalysis.Calculate(input);
         var report = SignalAnalysisSheet.Build(input, result);
         var rows = report.Blocks.OfType<SheetTable>().SelectMany(table => table.Rows).ToArray();
+        require(rows.Any(row => row.Count == 10 && row[1].Text == "LTPM" &&
+            Enumerable.Range(0, 4).All(index => row[3 + index * 2].Value is double value && value == input.Cycle)),
+            "좌·직 비보호 합성 분석지 · 순수 비보호 좌회전의 분석주기 표시");
         var throughByApproach = result.Approaches.Select(approach => approach.ReportSharedThrough).ToArray();
         var throughRows = rows.Where(row => row.Count == 10 && row[1].Text == "THOG").ToArray();
         require(throughByApproach.Length == 4 && throughByApproach.All(move => move is { Demand: > 0, Capacity: > 0, UniformDelay: > 0 }),
