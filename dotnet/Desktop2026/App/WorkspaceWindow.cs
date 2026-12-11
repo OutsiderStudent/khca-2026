@@ -1427,6 +1427,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (disposing)
         {
             Application.RemoveMessageFilter(this);
+            // Stop native custom-draw notifications before WinForms destroys the tree's handle.
+            navigation.DrawNode -= DrawNavigationItem;
+            if (navigation.IsHandleCreated) navigation.DrawMode = TreeViewDrawMode.Normal;
             navigationWidthMotion.Dispose();
             navigationMotion.Dispose();
             badgeTimer.Dispose();
