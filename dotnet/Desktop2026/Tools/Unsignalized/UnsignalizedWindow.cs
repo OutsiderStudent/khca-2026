@@ -111,7 +111,9 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         plan.MajorAxisChanged += major =>
         {
             if (!IsStop || currentAxis == major || !EndTrafficEdit()) return;
+            var previous = currentAxis;
             currentAxis = major;
+            plan.TransitionMajorAxis(previous, major);
             UpdateInputs();
             Changed();
             UpdateTitle($"주도로 · {AxisLabels[(int)major]}");

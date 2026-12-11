@@ -74,6 +74,9 @@ internal sealed class SignalPlanSketch : Control
     internal Func<MajorAxis?>? DisplayedMajorAxis { get; set; }
     internal Func<bool>? CanToggleMajorAxis { get; set; }
     internal event Action? MajorAxisToggleRequested;
+    private MotionClock? majorAxisMotion;
+    private double majorAxisFrom;
+    private MajorAxis majorAxisTarget;
     internal readonly record struct TrafficMovement(SignalDirection Origin, SignalTurn Turn, SignalDirection? Exit = null, int? EntryLane = null);
     internal Func<TrafficMovement?>? SelectedTrafficMovement { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
@@ -386,6 +389,25 @@ internal sealed class SignalPlanSketch : Control
     private bool HitMajorAxis(Point location) => planReach > 0 && CanToggleMajorAxis?.Invoke() == true &&
         DisplayedMajorAxis?.Invoke() is not null && MajorAxisBounds().Contains(location);
 
+    internal void TransitionMajorAxis(MajorAxis previous, MajorAxis current)
+    {
+        if (previous == current || !Visible || !MotionClock.Allowed) return;
+        majorAxisFrom = MajorAxisAngle(previous);
+        majorAxisTarget = current;
+        void PaintArrow() => Invalidate(Rectangle.Ceiling(MajorAxisBounds()));
+        majorAxisMotion ??= new MotionClock(PaintArrow, animateTabs: true, owner: this);
+        majorAxisMotion.Start(MotionClock.Normal);
+        PaintArrow();
+    }
+
+    private double MajorAxisAngle(MajorAxis axis)
+    {
+        var target = axis == MajorAxis.EastWest ? 0d : 90d;
+        if (axis != majorAxisTarget) return target;
+        var progress = majorAxisMotion?.At(MotionClock.Normal, 0, MotionClock.InOut) ?? 1;
+        return progress >= 1 ? target : majorAxisFrom + (target - majorAxisFrom) * progress;
+    }
+
     private void DrawMajorAxis(Graphics graphics, MajorAxis axis)
     {
         using var pen = new Pen(SystemInformation.HighContrast ? Color.White : Color.FromArgb(255, 164, 82),
@@ -394,9 +416,12 @@ internal sealed class SignalPlanSketch : Control
         var gap = DesktopTheme.Px(this, 6);
         var head = DesktopTheme.Px(this, 6);
         var height = DesktopTheme.Px(this, 4);
-        PointF Map(float along, float across) => axis == MajorAxis.EastWest
-            ? new(planCenter.X + along, planCenter.Y + across)
-            : new(planCenter.X - across, planCenter.Y + along);
+        var angle = MajorAxisAngle(axis);
+        var radians = angle * Math.PI / 180;
+        var cosine = angle == 90 ? 0f : (float)Math.Cos(radians);
+        var sine = angle == 90 ? 1f : (float)Math.Sin(radians);
+        PointF Map(float along, float across) =>
+            new(planCenter.X + along * cosine - across * sine, planCenter.Y + along * sine + across * cosine);
         foreach (var sign in new[] { -1, 1 })
         {
             var tip = Map(sign * length, sign * gap);
@@ -1192,6 +1217,7 @@ internal sealed class SignalPlanSketch : Control
             markingHints.Dispose();
             phaseTransition?.Dispose();
             trafficTransition?.Dispose();
+            majorAxisMotion?.Dispose();
         }
         base.Dispose(disposing);
     }
