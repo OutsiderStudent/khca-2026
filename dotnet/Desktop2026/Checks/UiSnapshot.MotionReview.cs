@@ -289,10 +289,10 @@ internal static partial class UiSnapshot
                     Control FindTile() => DesktopTheme.Descendants(phasePage).First(control => control.Visible &&
                         control.GetType().Name == selectedKind && control.AccessibleName == name);
                     if (!selected.Focus()) throw new InvalidOperationException($"{legs}지 이동 칸에 포커스를 줄 수 없습니다.");
-                    var previous = ReadState(selected);
+                    var originalState = ReadState(selected);
                     var timer = Stopwatch.StartNew();
                     SendKeys.SendWait(" ");
-                    if (ReadState(FindTile()) == previous)
+                    if (ReadState(FindTile()) == originalState)
                         throw new InvalidOperationException($"{legs}지 이동 칸의 허용·정지 상태가 바뀌지 않았습니다.");
                     SaveFrame($"movement-{legs}-{mode}-start", timer);
                     await Task.Delay(30);
@@ -301,7 +301,7 @@ internal static partial class UiSnapshot
                     SaveFrame($"movement-{legs}-{mode}-end", timer);
                     FindTile().Focus();
                     SendKeys.SendWait(" ");
-                    if (ReadState(FindTile()) != previous)
+                    if (ReadState(FindTile()) != originalState)
                         throw new InvalidOperationException($"{legs}지 이동 칸의 변경을 원래 상태로 되돌리지 못했습니다.");
                     await Task.Delay(180);
                 }

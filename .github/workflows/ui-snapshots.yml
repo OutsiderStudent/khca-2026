@@ -99,6 +99,7 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: 빌드
+        id: build_app
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
 
       - name: 화면 캡처
@@ -209,7 +210,7 @@ jobs:
           Get-Content (Join-Path $folder 'remaining-combo-lists.json')
 
       - name: 공용 모션과 모션 줄이기 화면
-        if: always() && !inputs.resources_only && !inputs.workspace_only
+        if: always() && steps.build_app.outcome == 'success' && !inputs.resources_only && !inputs.workspace_only
         shell: pwsh
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
