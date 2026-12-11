@@ -73,6 +73,13 @@ internal static partial class RoundaboutScreenCheck
                         $"{width}px 분석 실행·분석지 내보내기 표시 및 일괄 분석 순서");
                     tabs.SelectedIndex = 0;
                     var sketch = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundaboutPlan>().Single();
+                    var circulation = DesktopTheme.Descendants(junction).OfType<ComboBox>()
+                        .Single(box => box.AccessibleName == "회전차로 수 (기록)");
+                    var circulationLabel = ReferenceField.Of(circulation).Controls.OfType<Label>().Single();
+                    Require(circulationLabel.Visible && circulationLabel.Text == "회전차로 수\n(기록)" &&
+                        circulationLabel.Text.Split('\n').All(line => TextRenderer.MeasureText(line, circulationLabel.Font,
+                            Size.Empty, TextFormatFlags.NoPadding).Width <= circulationLabel.Width - circulationLabel.Padding.Horizontal),
+                        $"{width}px 회전차로 수와 기록 괄호의 줄 배치");
                     var surveyDate = DesktopTheme.Descendants(junction).OfType<SurveyDateEditor>().Single();
                     var surveyTime = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");
                     var scroll = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<Panel>()
