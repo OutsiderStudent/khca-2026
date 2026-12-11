@@ -19,9 +19,14 @@ internal static partial class UiSnapshot
         var people = Member<(Label Caption, TextBox Box)>(active, "people").Box;
         var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령이 없습니다.");
         var previous = AppSettings.ReduceMotion;
+        var previousWindowsAnimations = MotionClock.WindowsAnimationsForCheck;
+        var systemMotionAtStart = MotionClock.Allowed;
+        var details = Member<FacilityDetails>(active, "speedDetails");
         using var frames = File.CreateText(Path.Combine(folder, "frames.tsv"));
         frames.AutoFlush = true;
         frames.WriteLine("파일\t경과 ms\t모션 사용 가능");
+        log.AppendLine($"러너 기본 모션 사용 가능 {systemMotionAtStart}. 캡처에서는 Windows 애니메이션 켜짐을 재현합니다.");
+        MotionClock.WindowsAnimationsForCheck = true;
         try
         {
             foreach (var reduced in new[] { false, true })
@@ -30,16 +35,29 @@ internal static partial class UiSnapshot
                 var mode = reduced ? "reduced" : "default";
                 examples.DropDownItems[0].PerformClick();
                 tabs.SelectedIndex = 0;
-                tabs.Focus();
-                await Task.Delay(450);
-                if (!people.Visible) throw new InvalidOperationException("보행량 입력칸이 보이지 않습니다.");
                 var elapsed = Stopwatch.StartNew();
-                if (!people.Focus()) throw new InvalidOperationException("보행량 입력칸에 초점을 줄 수 없습니다.");
-                SaveFrame($"focus-{mode}-start", elapsed);
-                await Task.Delay(45);
-                SaveFrame($"focus-{mode}-middle", elapsed);
-                await Task.Delay(125);
-                SaveFrame($"focus-{mode}-end", elapsed);
+                if (!people.Visible) throw new InvalidOperationException("보행량 입력칸이 보이지 않습니다.");
+                foreach (var frame in new[] { ("start", 0), ("middle", 48), ("end", 160) })
+                {
+                    tabs.Focus();
+                    await Task.Delay(140);
+                    elapsed.Restart();
+                    if (!people.Focus()) throw new InvalidOperationException("보행량 입력칸에 초점을 줄 수 없습니다.");
+                    if (frame.Item2 > 0) await Task.Delay(frame.Item2);
+                    SaveFrame($"focus-{mode}-{frame.Item1}", elapsed);
+                }
+
+                if (!details.CanToggle) throw new InvalidOperationException("보행 조건의 세부 조건이 보이지 않습니다.");
+                foreach (var frame in new[] { ("start", 0), ("middle", 82), ("end", 250) })
+                {
+                    details.SetExpanded(false);
+                    await Task.Delay(220);
+                    elapsed.Restart();
+                    details.SetExpanded(true);
+                    if (frame.Item2 > 0) await Task.Delay(frame.Item2);
+                    SaveFrame($"disclosure-{mode}-{frame.Item1}", elapsed);
+                }
+                details.SetExpanded(false);
 
                 var volume = decimal.Parse(people.Text, NumberStyles.Number, CultureInfo.CurrentCulture);
                 people.Text = (volume + 360).ToString(CultureInfo.CurrentCulture);
@@ -56,7 +74,11 @@ internal static partial class UiSnapshot
                 SaveFrame($"result-change-{mode}-end", elapsed);
             }
         }
-        finally { AppSettings.ReduceMotion = previous; }
+        finally
+        {
+            MotionClock.WindowsAnimationsForCheck = previousWindowsAnimations;
+            AppSettings.ReduceMotion = previous;
+        }
 
         void SaveFrame(string label, Stopwatch time)
         {

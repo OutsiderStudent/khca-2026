@@ -31,8 +31,10 @@ internal sealed class MotionClock : IDisposable
 
     // Legacy timing paths remain off until their own transitions are migrated.
     internal static bool Enabled => false;
+    // CI snapshot sessions can have Windows effects disabled even when testing the default rendering.
+    internal static bool? WindowsAnimationsForCheck { get; set; }
     internal static bool Allowed => DesktopTheme.CustomColors && !AppSettings.ReduceMotion &&
-        SystemParametersInfo(0x1042, 0, out var animation, 0) && animation;
+        (WindowsAnimationsForCheck ?? (SystemParametersInfo(0x1042, 0, out var animation, 0) && animation));
     private bool OwnerActive
     {
         get
