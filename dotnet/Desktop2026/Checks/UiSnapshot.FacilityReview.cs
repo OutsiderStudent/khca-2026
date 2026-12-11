@@ -388,6 +388,9 @@ internal static partial class UiSnapshot
         var workbookRows = Capture("khca-square-rows-15", null, fieldSideMargin: 48.52f,
             printVariant: baseline with { CompactPdfTables = false });
         log.AppendLine($"{tool}/{mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · Excel 본문 9pt {workbookSize}쪽 · 여백 48.52pt {workbookMargin}쪽 · 9pt 및 48.52pt {combined}쪽 · 최소 행 높이 15pt {workbookRows}쪽");
+        var inset = Capture("khca-square-table-inset", null, tool == "arterial" ? 9 : 8, fieldSideMargin: 48.52f,
+            printVariant: sheet with { FieldPdfTableInset = 7.5f });
+        log.AppendLine($"{tool}/{mode} · 구역 띠는 유지하고 표만 좌우 7.5pt 들여쓰기 {inset}쪽");
         if (tool == "arterial")
         {
             var compact = Capture("khca-square-compact-sections", null, 9, fieldSideMargin: 48.52f,

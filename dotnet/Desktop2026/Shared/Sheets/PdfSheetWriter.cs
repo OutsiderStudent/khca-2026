@@ -135,6 +135,7 @@ internal sealed class SheetFonts : IDisposable
         var portrait = GroupNumbers && !sheet.FacilityLandscape && !sheet.KhcsExcelPrint;
         ReferencePrint = sheet.KhcsExcelPrint;
         FieldSideMargin = fieldSideMargin ?? sheet.FieldPdfSideMargin ?? 42.52f;
+        FieldTableInset = sheet.FieldWorksheet && !sheet.SignalReport ? sheet.FieldPdfTableInset : 0;
         PageWidth = portrait ? SheetPages.PageHeight : SheetPages.PageWidth;
         PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
         CompactTables = sheet.CompactPdfTables;
@@ -177,6 +178,7 @@ internal sealed class SheetFonts : IDisposable
     internal float Scale { get; }
     private bool FieldReferencePrint => FieldWorksheet && ReferencePrint;
     private float FieldSideMargin { get; }
+    internal float FieldTableInset { get; }
     internal float SideMargin => FieldReferencePrint ? FieldSideMargin
         : SignalReport && !ReferencePrint ? 42.52f : ReferencePrint ? 54 : SheetPages.Left;
     internal float TopMargin => FieldReferencePrint ? 34.4f : ReferencePrint ? 54 : SignalReport ? 36.85f : SheetPages.Top;
@@ -249,9 +251,12 @@ internal static class SheetPages
         void Add(Item item) { pages[^1].Items.Add(item); y += item.Height; }
         bool Fits(float height) => y + height <= limit || y == top;
 
+        var fieldTableX = fonts.FieldTableInset == 0 ? columnX : columnX.Select(x =>
+            margin + fonts.FieldTableInset + (x - margin) * (width - 2 * fonts.FieldTableInset) / width).ToArray();
+
         float[] TablePositions(SheetTable table)
         {
-            if (sheet.Worksheet is not null) return columnX;
+            if (sheet.Worksheet is not null) return fieldTableX;
             if (fonts.GroupNumbers)
             {
                 var fieldWidth = table.Columns > 1 ? Math.Min(145, width * .36f) : width;
