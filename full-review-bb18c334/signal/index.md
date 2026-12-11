@@ -28,3 +28,5 @@ Windows CI 캡처 · Server 2025 · 96 DPI. 왼쪽은 통합 `b0f9ce11`, 오른�
 | [1280x800](unsignalized-handbook-1-before-after-1280x800.png) | 비신호 편람 예제 1 |
 | [1024x720](wide-mouth-after-1024x720.png) | 감속·가속차로가 있는 새 합성 사례 |
 | [1280x800](wide-mouth-after-1280x800.png) | 감속·가속차로가 있는 새 합성 사례 |
+
+[감속·가속차로 입구의 전후 비교](wide-mouth-before-after-640px.png)는 도면 자체 640px 렌더입니다. 동일 크기의 도면 12쌍에서 배경색과 다른 픽셀의 위치는 모두 동일했습니다. 도류화 섬이 있는 6쌍의 섬 채움색 픽셀 위치도 모두 동일했습니다.
