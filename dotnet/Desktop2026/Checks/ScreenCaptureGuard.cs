@@ -32,6 +32,21 @@ internal static class ScreenCaptureGuard
             throw new InvalidOperationException($"캡처에 예기치 않은 대화상자가 표시됩니다: {dialog}");
     }
 
+    internal static IntPtr FindVisibleNativeDialog()
+    {
+        var match = IntPtr.Zero;
+        EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
+        {
+            if (!IsWindowVisible(window)) return true;
+            var type = new StringBuilder(32);
+            GetClassName(window, type, type.Capacity);
+            if (type.ToString() != "#32770") return true;
+            match = window;
+            return false;
+        }, IntPtr.Zero);
+        return match;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct WindowRect { public int Left, Top, Right, Bottom; }
     private delegate bool WindowCallback(IntPtr window, IntPtr parameter);

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -39,6 +40,7 @@ internal static partial class UiSnapshot
             }
             var captured = false;
             Exception? failure = null;
+            var timeout = Stopwatch.StartNew();
             using var watcher = new System.Windows.Forms.Timer { Interval = 100 };
             watcher.Tick += (_, _) =>
             {
@@ -47,7 +49,18 @@ internal static partial class UiSnapshot
                 var type = new StringBuilder(32);
                 GetClassName(window, type, type.Capacity);
                 if (process != Environment.ProcessId || type.ToString() != "#32770" || !GetDialogBounds(window, out var native))
+                {
+                    if (timeout.ElapsedMilliseconds < 2500) return;
+                    // Windows can leave a system file picker behind another window. Close it without
+                    // taking a screenshot so the intentional modal cannot stall the rest of the review.
+                    if (ScreenCaptureGuard.FindVisibleNativeDialog() is { } hidden && hidden != IntPtr.Zero)
+                    {
+                        watcher.Stop();
+                        failure = new InvalidOperationException("파일 대화상자를 전경에 표시하지 못했습니다.");
+                        SendMessage(hidden, 0x0111, 2, IntPtr.Zero);
+                    }
                     return;
+                }
                 watcher.Stop();
                 try
                 {
