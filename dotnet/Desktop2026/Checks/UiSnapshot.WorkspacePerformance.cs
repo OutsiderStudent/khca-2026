@@ -150,9 +150,27 @@ internal static partial class UiSnapshot
             await Task.Yield();
         }
         Mark("회전교차로 열기 10회, 첫 결과 탭과 첫 분석 각각 5회 완료");
+        var signalFirstAnalysisByDocument = new List<double>();
+        for (var i = 2; i <= 6; i++)
+        {
+            windows.ShowSignal(Path.Combine(folder, $"대안 {i}.khcm26"));
+            workspace.Update();
+            var active = workspace.ActiveAnalysis as SignalWindow;
+            var calculate = workspace.SnapshotCommand("분석 실행");
+            if (active is null || active == tabs[0] || calculate is null)
+                throw new InvalidOperationException("처음 분석할 신호 대안을 열 수 없습니다.");
+            signalFirstAnalysisByDocument.Add(Measure(calculate.PerformClick));
+            if (active.BuildAnalysisSheet() is null)
+                throw new InvalidOperationException("신호 대안을 처음 분석한 뒤 분석지를 만들 수 없습니다.");
+            active.Close();
+            if (!active.IsDisposed) throw new InvalidOperationException("신호 대안 성능 검사 탭 닫기 실패");
+            await Task.Yield();
+        }
+        Mark("프로세스 예열 후 처음 분석하는 신호 대안 5건 완료");
         File.WriteAllText(Path.Combine(folder, "workspace-performance.json"), JsonSerializer.Serialize(new
         {
             mainTabMs = mainTab, innerTabMs = innerTab, openMs = open, analysisMs = analysis,
+            signalFirstAnalysisByDocumentMs = signalFirstAnalysisByDocument,
             xlsxMs = export, xlsxBuildMs = exportBuild, xlsxWriteMs = exportWrite,
             xlsxBytes = new FileInfo(xlsxPath).Length, before, after, windowsBefore, windowsAfter, leakedComboLists, iterations = 50,
             roundaboutOpenMs = roundaboutOpen, roundaboutFirstResultMs = roundaboutFirstResult,
