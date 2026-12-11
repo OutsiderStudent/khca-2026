@@ -229,6 +229,7 @@ internal static partial class UiSnapshot
                 log.AppendLine($"미실행 · {size.Width}×{size.Height}의 Windows 실제 창을 확보하지 못했습니다.");
                 continue;
             }
+            Cursor.Position = new Point(workspace.Right + 6, workspace.Bottom + 6);
             Save(workspace, folder, $"{index++:00}-start-{size.Width}", log);
             if (fullReview && workspace.MainMenuStrip is { } rootMenu)
             {
@@ -371,6 +372,20 @@ internal static partial class UiSnapshot
                     }
                 }
 
+                if (fullReview && workspace.ActiveAnalysis is { } finished)
+                {
+                    var automatic = AppMessage.Automatic;
+                    try
+                    {
+                        AppMessage.Automatic = (text, buttons) =>
+                            buttons == MessageBoxButtons.YesNoCancel && text.Contains("변경한 입력값을 저장할까요?", StringComparison.Ordinal)
+                                ? DialogResult.No : automatic?.Invoke(text, buttons) ?? DialogResult.Cancel;
+                        finished.Close();
+                    }
+                    finally { AppMessage.Automatic = automatic; }
+                    if (workspace.ActiveAnalysis is not null)
+                        throw new InvalidOperationException($"{title}: 다음 캡처 전 검사용 분석 탭을 닫지 못했습니다.");
+                }
             }
         }
     }
