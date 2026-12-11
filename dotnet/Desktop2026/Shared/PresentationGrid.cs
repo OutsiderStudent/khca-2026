@@ -21,7 +21,14 @@ internal sealed class PresentationGrid : DataGridView
     internal bool HoverOnly { get; set; } = true;
     internal bool FacilityResults { get; set; }
 
-    internal void TrackResultChanges(bool hasResult, bool hasPriorResult)
+    internal void TrackRebuiltRows(string[] columns, string[][] rows, int keyColumns)
+    {
+        previousColumns = columns;
+        previousResult = rows;
+        TrackResultChanges(hasResult: true, hasPriorResult: true, keyColumns);
+    }
+
+    internal void TrackResultChanges(bool hasResult, bool hasPriorResult, int keyColumns = 1)
     {
         changed.Clear();
         changeTimer?.Stop();
@@ -35,16 +42,18 @@ internal sealed class PresentationGrid : DataGridView
         var rows = Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow)
             .Select(row => row.Cells.Cast<DataGridViewCell>().Select(cell => Convert.ToString(cell.Value) ?? "").ToArray()).ToArray();
         var columns = Columns.Cast<DataGridViewColumn>().Select(column => column.HeaderText).ToArray();
-        if (hasPriorResult && previousResult is { } previous && previousColumns!.SequenceEqual(columns))
+        if (hasPriorResult && DesktopTheme.CustomColors && previousResult is { } previous && previousColumns!.SequenceEqual(columns))
             for (var row = 0; row < Math.Min(rows.Length, previous.Length); row++)
             {
-                if (rows[row].Length == 0 || rows[row][0] != previous[row][0]) continue;
-                for (var column = 1; column < rows[row].Length; column++)
+                var columnsToCompare = Math.Min(rows[row].Length, previous[row].Length);
+                if (columnsToCompare <= keyColumns || !rows[row].AsSpan(0, keyColumns).SequenceEqual(previous[row].AsSpan(0, keyColumns)))
+                    continue;
+                for (var column = keyColumns; column < columnsToCompare; column++)
                     if (rows[row][column] != previous[row][column]) changed[(row, column)] = previous[row][column];
             }
         previousResult = rows;
         previousColumns = columns;
-        if (changed.Count > 0 && DesktopTheme.CustomColors)
+        if (changed.Count > 0)
         {
             changeStarted = Environment.TickCount64;
             changeTimer ??= MakeChangeTimer();
@@ -60,9 +69,7 @@ internal sealed class PresentationGrid : DataGridView
         var timer = new System.Windows.Forms.Timer();
         timer.Tick += (_, _) =>
         {
-            var form = TopLevelControl as Form;
-            if (Environment.TickCount64 - changeStarted >= ChangeHighlightMilliseconds || !Visible ||
-                form is { WindowState: FormWindowState.Minimized } || Form.ActiveForm != form)
+            if (Environment.TickCount64 - changeStarted >= ChangeHighlightMilliseconds || !Visible || !MotionClock.IsOwnerActive(this))
             {
                 changed.Clear();
                 timer.Stop();
@@ -178,7 +185,8 @@ internal sealed class PresentationGrid : DataGridView
     protected override void OnCellFormatting(DataGridViewCellFormattingEventArgs e)
     {
         base.OnCellFormatting(e);
-        if ((!HoverOnly && e.RowIndex != linkedRow) || e.CellStyle is not { } style) return;
+        var resultChanged = changed.ContainsKey((e.RowIndex, e.ColumnIndex));
+        if ((!HoverOnly && e.RowIndex != linkedRow && !resultChanged) || e.CellStyle is not { } style) return;
         if (FacilityResults)
         {
             var title = Columns[e.ColumnIndex].HeaderText;
@@ -202,7 +210,7 @@ internal sealed class PresentationGrid : DataGridView
             var pulse = MotionClock.Allowed ? .65 + .35 * Math.Sin(Math.PI * Math.Clamp(elapsed / (double)MotionClock.Normal, 0, 1)) : 1;
             style.BackColor = DesktopTheme.Blend(normal, DesktopTheme.AccentTint, pulse);
         }
-        else if (DesktopTheme.CustomColors && changed.ContainsKey((e.RowIndex, e.ColumnIndex)))
+        else if (DesktopTheme.CustomColors && resultChanged)
         {
             var elapsed = Environment.TickCount64 - changeStarted;
             var highlight = fadeChanges ? 1d - Math.Clamp(elapsed / (double)ChangeHighlightMilliseconds, 0d, 1d) : 1d;

@@ -7,6 +7,9 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
+    private Dictionary<string, (string[] Headers, string[][] Rows)> resultTableValues = new(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, (string[] Headers, string[][] Rows)>? previousResultTableValues;
+
     private void ClearResult()
     {
         if (csv is null && resultPrompt.Visible) return;
@@ -38,6 +41,14 @@ internal sealed partial class SignalWindow
     });
 
     private void ShowResult(SignalInput input, SignalResult result)
+    {
+        previousResultTableValues = resultTableValues;
+        resultTableValues = new(StringComparer.Ordinal);
+        try { RenderResult(input, result); }
+        finally { previousResultTableValues = null; }
+    }
+
+    private void RenderResult(SignalInput input, SignalResult result)
     {
         resultPrompt.Hide();
         resultView.Show();
@@ -363,10 +374,16 @@ internal sealed partial class SignalWindow
         csv.Add(headers);
         csv.AddRange(rows.Select(row => row.Select(cell => cell.Replace('\n', ' ')).ToArray()));
         var table = AnalysisResultTable.Card(title, headers, rows);
-        if (explain is not null && table.Controls.OfType<DataGridView>().FirstOrDefault() is { } grid)
-            CalculationDialog.Bind(grid, explain);
+        var grid = table.Controls.OfType<PresentationGrid>().FirstOrDefault();
+        if (explain is not null && grid is not null) CalculationDialog.Bind(grid, explain);
         resultLayout.Controls.Add(table);
-        return table.Controls.OfType<DataGridView>().FirstOrDefault();
+        if (title is "교차로 요약" or "접근로별 결과")
+        {
+            resultTableValues[title] = (headers, rows);
+            if (grid is not null && previousResultTableValues?.TryGetValue(title, out var previous) == true)
+                grid.TrackRebuiltRows(previous.Headers, previous.Rows, keyColumns: title == "교차로 요약" ? 0 : 1);
+        }
+        return grid;
     }
 
     internal static string? PedestrianShortfallText(SignalInput input)
