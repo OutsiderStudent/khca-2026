@@ -17,11 +17,19 @@ internal sealed partial class AnalysisWindows
     {
         for (var i = 0; i < paths.Count; i++)
         {
+            token.ThrowIfCancellationRequested();
             var path = paths[i];
+            var inBackground = i < paths.Count - 1;
+            if (workspace.FindDocument(path) is { } existing)
+            {
+                if (!inBackground) workspace.ShowAnalysis(existing);
+                continue;
+            }
+
             var prepared = await Task.Run(() => PrepareProject(path), token);
             token.ThrowIfCancellationRequested();
             var previous = workspace.OpenInBackground;
-            workspace.OpenInBackground = i < paths.Count - 1;
+            workspace.OpenInBackground = inBackground;
             try
             {
                 if (prepared.Signal is { } signal)
