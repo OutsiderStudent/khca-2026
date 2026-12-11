@@ -16,7 +16,7 @@ internal static class WeavingFieldSheet
         var trial = result.Selected;
         var ramp = input.IsRampRamp;
         var design = result.DesignRange;
-        var title = design is not null ? "엇갈림구간 계획·설계 분석" : $"엇갈림구간 ({(ramp ? "연결로–연결로" : "본선–연결로")}) 운영 분석";
+        var title = design is not null ? "엇갈림 구간 계획 및 설계 분석" : $"엇갈림 구간({(ramp ? "연결로-연결로" : "본선-연결로")})의 운영 상태 분석";
         const string subtitle = "2026 도로용량편람 제4장";
         const string densityUnit = "승용차/km/차로";
         List<IReadOnlyList<SheetCell>> grid = [[Cell(title, FieldSheetStyle.Title)], [Cell(subtitle, FieldSheetStyle.Subtitle)]];
@@ -31,25 +31,25 @@ internal static class WeavingFieldSheet
         {
             Fields("연결로 1 차로수", $"{input.RampOneLanes} 차로", "경사도", Percent(input.Grade));
             Fields("연결로 2 차로수", $"{input.RampTwoLanes} 차로", "경사구간 길이", Km(input.GradeLength));
-            Single("엇갈림구간 길이", Metres((double)input.Length));
+            Single("엇갈림 구간 길이", Metres((double)input.Length));
         }
         else
         {
             Fields("본선 상류부 차로수", $"{input.MainUp} 차로", "설계속도", $"{input.DesignSpeed} km/h");
             Fields("본선 하류부 차로수", $"{input.MainDown} 차로", "경사도", Percent(input.Grade));
             Fields("합류 연결로 차로수", $"{input.RampUp} 차로", "경사구간 길이", Km(input.GradeLength));
-            Fields("분류 연결로 차로수", $"{input.RampDown} 차로", design is null ? "엇갈림구간 길이" : "엇갈림 길이 검토 범위",
+            Fields("분류 연결로 차로수", $"{input.RampDown} 차로", design is null ? "엇갈림 구간 길이" : "엇갈림 길이 검토 범위",
                 design is { } range ? $"{Value((double)range.Minimum, "0")} ~ {Metres((double)range.Maximum)}" : Metres((double)input.Length));
         }
 
         Heading("3. 교통조건");
         var passenger = input.PassengerPercent ?? 100m - input.Light - input.Middle - input.Heavy;
-        (string Label, decimal Hourly, string Class, decimal Share)[] streams = ramp
-            ? [("연결로1 R1", input.RampOne, "승용차", passenger), ("연결로2 R2", input.RampTwo, "소형 중차량", input.Light)]
-            : [("본선통과 MT", input.MainThrough, "승용차", passenger), ("본선유입 MI", input.Entry, "소형 중차량", input.Light),
-                ("본선유출 MO", input.Exit, "중형 중차량", input.Middle), ("연결로통과 RT", input.RampThrough, "대형 중차량", input.Heavy)];
+        (string Label, string Code, decimal Hourly, string Class, decimal Share)[] streams = ramp
+            ? [("연결로1", "R1", input.RampOne, "승용차", passenger), ("연결로2", "R2", input.RampTwo, "소형 중차량", input.Light)]
+            : [("본선통과", "MT", input.MainThrough, "승용차", passenger), ("본선유입", "MI", input.Entry, "소형 중차량", input.Light),
+                ("본선유출", "MO", input.Exit, "중형 중차량", input.Middle), ("연결로통과", "RT", input.RampThrough, "대형 중차량", input.Heavy)];
         foreach (var stream in streams)
-            Fields(stream.Label + " (대/시)", Count((double)stream.Hourly), stream.Class + " (%)", Count((double)stream.Share));
+            Fields($"{stream.Label} {stream.Code} (대/시)", Count((double)stream.Hourly), stream.Class + " (%)", Count((double)stream.Share));
         var phf = Numeric((double)input.Phf, "0.00", FieldSheetStyle.FieldHundredths);
         if (ramp)
         {
@@ -60,27 +60,40 @@ internal static class WeavingFieldSheet
         else Single("첨두시간계수 PHF", phf);
 
         Heading("4. 교통량 환산 및 변수 한계 점검", startsPdfPage: true);
-        Line("① 첨두환산 승용차 교통류율 · 식 4-7", FieldSheetStyle.Subheading);
-        Line($"교통류율 = 교통량 ÷ PHF ÷ fHV · fHV = {Value(result.HeavyVehicleFactor, "0.000")}");
+        Line("① 첨두환산승용차교통류율   〈식 4-7〉  Vp,p = V / (PHF × fHV)", FieldSheetStyle.Subheading);
+        var heavyFactor = Value(result.HeavyVehicleFactor, "0.000");
+        string HeavyTerm(decimal percent, double equivalent) => $"{Value((double)(percent / 100), "0.####")}×({Value(equivalent, "0.000")}−1)";
+        Line(result.PassengerCarEquivalents is { } equivalents
+            ? $"fHV = 1 / (1 + {HeavyTerm(input.Light, equivalents.Light)} + {HeavyTerm(input.Middle, equivalents.Middle)}" +
+                $" + {HeavyTerm(input.Heavy, equivalents.Heavy)}) = {heavyFactor}   〈식 2-3〉"
+            : $"교통류율 = 교통량 ÷ PHF ÷ fHV · fHV = {heavyFactor}");
+        var divisor = input.HasManualPhf ? (double)input.Phf * result.HeavyVehicleFactor : 0;
+        double? Converted(decimal hourly) => divisor > 0 ? (double)hourly / divisor : null;
+        string FlowCount(decimal hourly) => Value(Converted(hourly), "0");
         foreach (var stream in streams)
         {
-            var divisor = input.HasManualPhf ? (double)input.Phf * result.HeavyVehicleFactor : 0;
-            var corrected = divisor > 0 ? (double)stream.Hourly / divisor : (double?)null;
-            Line($"{stream.Label} · {Value((double)stream.Hourly, "0")} ÷ {Value((double)input.Phf)} ÷ {Value(result.HeavyVehicleFactor, "0.000")} = {Volume(corrected)}");
+            Line($"Vp,p {stream.Code} = {Value((double)stream.Hourly, "0")} / {Value((double)input.Phf)} / " +
+                $"{heavyFactor} = {Volume(Converted(stream.Hourly))}");
         }
-        Line("② 엇갈림·비엇갈림 교통량", FieldSheetStyle.Subheading);
-        if (!ramp)
+        if (ramp)
         {
-            Line($"엇갈림 Vp,pW = {Volume(result.WeavingVolume)}");
-            Line($"비엇갈림 Vp,pNW = {Volume(result.PeakVolume - result.WeavingVolume)}");
+            Line("② 엇갈림 교통량   Vp,pW = Vp,p = Vp,p R1 + Vp,p R2   (연결로-연결로는 전 교통량이 엇갈림)", FieldSheetStyle.Subheading);
+            Line($"Vp,p = {FlowCount(input.RampOne)} + {FlowCount(input.RampTwo)} = {Volume(result.PeakVolume)}");
         }
-        Line($"전체 환산 교통량 Vp,p = {Volume(result.PeakVolume)}");
+        else
+        {
+            Line("② 엇갈림 · 비엇갈림 교통량", FieldSheetStyle.Subheading);
+            var nonweaving = result.PeakVolume - result.WeavingVolume;
+            Line($"Vp,pW  = Vp,p MI + Vp,p MO = {FlowCount(input.Entry)} + {FlowCount(input.Exit)} = {Volume(result.WeavingVolume)}");
+            Line($"Vp,pNW = Vp,p MT + Vp,p RT = {FlowCount(input.MainThrough)} + {FlowCount(input.RampThrough)} = {Volume(nonweaving)}");
+            Line($"Vp,p   = Vp,pW + Vp,pNW = {Value(result.WeavingVolume, "0")} + {Value(nonweaving, "0")} = {Volume(result.PeakVolume)}");
+        }
         if (!ramp)
         {
             Line("③ 엇갈림 교통량비", FieldSheetStyle.Subheading);
-            Line($"VR = Vp,pW ÷ Vp,p = {Value(result.Ratio, "0.00")}");
+            Line($"VR = Vp,pW / Vp,p = {Value(result.WeavingVolume, "0")} / {Value(result.PeakVolume, "0")} = {Value(result.Ratio, "0.00")}");
             Line("④ 차로당 교통량", FieldSheetStyle.Subheading);
-            Line($"Vp,p ÷ N = {Volume(result.PeakVolume)} ÷ {input.Lanes} = {Value(result.PerLane, "0")} 승용차/시/차로");
+            Line($"Vp,p/N = {Value(result.PeakVolume, "0")} / {input.Lanes} = {Value(result.PerLane, "0")} 승용차/시/차로");
         }
         Line(ramp ? "③ 변수 한계 점검" : "⑤ 변수 한계 점검", FieldSheetStyle.Subheading);
         if (ramp)

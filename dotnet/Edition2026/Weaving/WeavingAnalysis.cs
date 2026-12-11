@@ -135,6 +135,8 @@ public sealed record WeavingResult(WeavingInput Input, double ObservedVolume, do
     double HeavyVehicleFactor, double? RatioLimit, WeavingTrial Selected, IReadOnlyList<WeavingTrial> Trials,
     double? DensityOnlyLength, double? RecommendedLength, IReadOnlyList<string> Warnings)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public (double Light, double Middle, double Heavy)? PassengerCarEquivalents { get; init; }
     public WeavingDesignRange? DesignRange { get; init; }
     public WeavingDemandLimits? DemandLimits { get; init; }
     public WeavingBetaDemand? BetaDemand { get; init; }
@@ -231,7 +233,9 @@ public static class WeavingAnalysis
             observedNw > 0 && !input.ObservedNonweaving.HasValue))
             throw new InvalidDataException("교통량이 있는 엇갈림·비엇갈림 교통류의 관측속도를 모두 입력하세요.");
 
-        var fhv = HighwayAnalysis.HeavyVehicles(input.Grade, input.GradeLength, input.Light, input.Middle, input.Heavy).Factor;
+        var (fhv, lightPce, middlePce, heavyPce) =
+            HighwayAnalysis.HeavyVehicles(input.Grade, input.GradeLength, input.Light, input.Middle, input.Heavy);
+        var equivalents = (lightPce, middlePce, heavyPce);
         var scale = betaOnly ? 0 : 1 / ((double)input.Phf * fhv);
         var weaving = (double)observedW * scale;
         var nonweaving = (double)observedNw * scale;
@@ -257,6 +261,7 @@ public static class WeavingAnalysis
                 new((double)input.Length, density, los, speed, Capacity: RampRampCapacity), [], null, null, warnings)
             {
                 RampCapacityOk = !overCapacity,
+                PassengerCarEquivalents = equivalents,
                 RampBeta = WeavingFiles.CanCompareRamp(input) ? CompareRamp(input) : null,
             };
         }
@@ -354,7 +359,7 @@ public static class WeavingAnalysis
             return new(input, (double)observed, total, weaving, fhv, (double)ratioLimit,
                 Evaluate((double)input.Length, weaving, nonweaving, total), [], null, null, warnings)
             {
-                DemandLimits = limits, BetaDemand = betaDemand,
+                DemandLimits = limits, BetaDemand = betaDemand, PassengerCarEquivalents = equivalents,
                 BetaOperation = betaDemand is null ? null : EvaluateBeta((double)input.Length, betaDemand),
             };
 
@@ -379,6 +384,7 @@ public static class WeavingAnalysis
             trials, densityOnly?.Length, recommended?.Length, warnings)
         {
             DesignRange = range, DemandLimits = limits, BetaDemand = betaDemand, BetaDesign = betaDesign,
+            PassengerCarEquivalents = equivalents,
         };
     }
 
