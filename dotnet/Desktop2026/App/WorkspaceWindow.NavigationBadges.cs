@@ -9,6 +9,7 @@ internal sealed partial class WorkspaceWindow
     private const int BadgeBounceDurationMs = 600;
     private readonly Dictionary<Form, string> openSources = [];
     private readonly HashSet<Form> unreadDocuments = [];
+    private readonly Dictionary<ToolNode, BadgeCountMotion> badgeCountMotions = [];
     private readonly System.Windows.Forms.Timer badgeTimer = new() { Interval = 32 };
     private readonly Stopwatch badgeClock = new();
     private bool badgeWindowActive;
@@ -25,6 +26,10 @@ internal sealed partial class WorkspaceWindow
 
     internal (int Open, int Unread) SnapshotBadgeCounts<T>() where T : Form =>
         (DocumentsOf(typeof(T)).Count, unreadDocuments.Count(form => form is T));
+
+    internal (int Count, double Scale) SnapshotBadgeFrame<T>() where T : Form =>
+        navigation.Nodes.Find(typeof(T).Name, searchAllChildren: true).FirstOrDefault() is ToolNode node &&
+        badgeCountMotions.TryGetValue(node, out var motion) ? motion.Frame() : (0, 1);
 
     internal void RememberSource(Form analysis, string source)
     {
@@ -43,10 +48,41 @@ internal sealed partial class WorkspaceWindow
     {
         if (navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault() is not ToolNode node) return;
         var count = DocumentsOf(tool).Count;
+        if (!badgeCountMotions.TryGetValue(node, out var countMotion))
+        {
+            countMotion = new BadgeCountMotion(new MotionClock(() => InvalidateNode(node),
+                animateTabs: true, owner: this, sampleInCapture: true));
+            badgeCountMotions.Add(node, countMotion);
+        }
+        countMotion.SetCount(count);
         node.Text = count == 0 ? node.Label : $"{node.Label}, 열린 탭 {count}개";
         node.ToolTipText = node.Label;
         UpdateBadgeTimer();
         InvalidateNode(node);
+    }
+
+    private sealed class BadgeCountMotion(MotionClock clock) : IDisposable
+    {
+        private int previous;
+        private int count;
+
+        internal void SetCount(int next)
+        {
+            if (next == count) return;
+            previous = count;
+            count = next;
+            clock.Start(MotionClock.Short);
+        }
+
+        internal (int Count, double Scale) Frame()
+        {
+            var progress = clock.At(MotionClock.Short, 0, MotionClock.Out);
+            if (count == 0) return progress < 1 ? (previous, 1 - progress) : (0, 1);
+            if (previous == 0) return (count, .6 + .4 * progress);
+            return (count, 1 + .15 * Math.Sin(Math.PI * progress));
+        }
+
+        public void Dispose() => clock.Dispose();
     }
 
     private void UpdateBadgeTimer()
@@ -66,18 +102,31 @@ internal sealed partial class WorkspaceWindow
     private void DrawNavigationBadge(Graphics graphics, ToolNode item, Rectangle row, ref Rectangle title)
     {
         var entry = documents.FirstOrDefault(itemType => itemType.Key.Name == item.Name);
-        if (entry.Value is not { Count: > 0 } tabs) return;
-        var label = tabs.Count > 99 ? "99+" : tabs.Count.ToString();
+        var tabs = entry.Value;
+        var (count, scale) = badgeCountMotions.TryGetValue(item, out var countMotion)
+            ? countMotion.Frame() : (tabs?.Count ?? 0, 1d);
+        if (count == 0) return;
+        var label = count > 99 ? "99+" : count.ToString();
         var font = navigationGroup ?? navigation.Font;
-        bool pending = tabs.Any(unreadDocuments.Contains);
+        bool pending = tabs?.Any(unreadDocuments.Contains) == true;
         int offset = pending ? BounceOffset() : 0;
-        var badge = NavigationBadgeBounds(graphics, row, label, offset);
+        var bounds = NavigationBadgeBounds(graphics, row, label, offset);
+        var availableWidth = DrawCompactNavigation ? row.Right - bounds.Left : row.Width;
+        var width = Math.Clamp((int)Math.Round(bounds.Width * scale), 1, Math.Max(1, availableWidth));
+        var height = Math.Clamp((int)Math.Round(bounds.Height * scale), 1, Math.Max(1, row.Height));
+        var left = DrawCompactNavigation ? bounds.Left : Math.Min(bounds.Left + (bounds.Width - width) / 2, row.Right - width);
+        var top = Math.Clamp(bounds.Top + (bounds.Height - height) / 2, row.Top, Math.Max(row.Top, row.Bottom - height));
+        var badge = new Rectangle(left, top, width, height);
         var ink = pending ? Color.White : DesktopTheme.AccentText;
         var fill = pending ? (badgeTimer.Enabled ? DesktopTheme.Accent : DesktopTheme.AccentText) : DesktopTheme.AccentTint;
         DesktopTheme.Round(graphics, badge, badge.Height / 2, fill, fill);
-        TextRenderer.DrawText(graphics, label, font, badge, ink,
-            TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        if (!DrawCompactNavigation) title.Width = Math.Max(1, badge.Left - title.X - DesktopTheme.Px(navigation, 4));
+        if (scale >= .35)
+        {
+            using var animatedFont = Math.Abs(scale - 1) > .015 ? new Font(font.FontFamily, font.Size * (float)scale, font.Style) : null;
+            TextRenderer.DrawText(graphics, label, animatedFont ?? font, badge, ink,
+                TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+        if (!DrawCompactNavigation) title.Width = Math.Max(1, bounds.Left - title.X - DesktopTheme.Px(navigation, 4));
     }
 
     private Rectangle CompactNavigationIcon(Rectangle row)

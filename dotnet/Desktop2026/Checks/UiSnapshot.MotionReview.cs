@@ -34,6 +34,44 @@ internal static partial class UiSnapshot
         MotionClock.WindowsAnimationsForCheck = true;
         try
         {
+            foreach (var reduced in new[] { false, true })
+            {
+                AppSettings.ReduceMotion = reduced;
+                var mode = reduced ? "reduced" : "default";
+                var timer = Stopwatch.StartNew();
+                MotionClock.ElapsedMillisecondsForCheck = 0;
+                workspace.SnapshotTargets().Single(target => target.Name == nameof(BicycleWindow)).Open();
+                var firstBicycle = workspace.ActiveAnalysis as BicycleWindow ?? throw new InvalidOperationException("자전거 탭 없음");
+                CheckBadgeFrames("badge-appearance", 1, reduced ? 1 : .6, reduced ? 1 : null, 1);
+
+                MotionClock.ElapsedMillisecondsForCheck = 0;
+                workspace.NewDocument();
+                var secondBicycle = workspace.ActiveAnalysis as BicycleWindow ?? throw new InvalidOperationException("두 번째 자전거 탭 없음");
+                CheckBadgeFrames("badge-number", 2, 1, reduced ? 1 : null, 1);
+
+                MotionClock.ElapsedMillisecondsForCheck = 0;
+                secondBicycle.Close();
+                firstBicycle.Close();
+                CheckBadgeFrames("badge-disappearance", reduced ? 0 : 1, 1, reduced ? 1 : null, 0);
+                MotionClock.ElapsedMillisecondsForCheck = null;
+                workspace.ShowAnalysis(active);
+
+                void CheckBadgeFrames(string scene, int startingCount, double startingScale, double? middleScale, int endingCount)
+                {
+                    foreach (var (stage, sample, expectedCount) in new[] { ("start", 0, startingCount), ("middle", 35, startingCount), ("end", 120, endingCount) })
+                    {
+                        MotionClock.ElapsedMillisecondsForCheck = sample;
+                        var (count, scale) = workspace.SnapshotBadgeFrame<BicycleWindow>();
+                        var exactScale = stage == "start" ? startingScale : stage == "end" ? 1 : middleScale;
+                        if (count != expectedCount || (exactScale is double exact ? Math.Abs(scale - exact) > .001 :
+                            scene == "badge-number" ? scale <= 1 : scale <= 0 || scale >= 1))
+                            throw new InvalidOperationException($"{scene}/{mode}/{stage} · 배지 {count}개, 배율 {scale:0.000}");
+                        SaveFrame($"{scene}-{mode}-{stage}", timer, repaint: workspace);
+                    }
+                }
+            }
+            log.AppendLine("통과 · 배지의 등장·숫자 변경·사라짐과 모션 줄이기 즉시 반영");
+
             using (var nativeTip = new ToolTip { ShowAlways = true, UseAnimation = false, UseFading = false })
             {
                 // Bind to the same top-level workspace surface used by the native open-file check.

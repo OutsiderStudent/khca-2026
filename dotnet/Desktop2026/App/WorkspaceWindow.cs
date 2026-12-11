@@ -1505,6 +1505,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             if (navigation.IsHandleCreated) navigation.DrawMode = TreeViewDrawMode.Normal;
             navigationWidthMotion.Dispose();
             badgeTimer.Dispose();
+            foreach (var countMotion in badgeCountMotions.Values) countMotion.Dispose();
             navigationBold?.Dispose();
             navigationGroup?.Dispose();
             navigationHover.Dispose();
