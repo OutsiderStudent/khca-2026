@@ -1226,6 +1226,7 @@ internal static partial class UiSnapshot
                 }
                 MotionClock.ElapsedMillisecondsForCheck = null;
             }
+            load.Invoke(tool, [input, null]);
             log.AppendLine("통과 · 결합부 내부링크 차로 수 변경 후 개요 도면 전환");
         }
 
@@ -1356,6 +1357,7 @@ internal static partial class UiSnapshot
                         throw new InvalidOperationException($"{name}에서 Delete로 지운 행이 남았습니다.");
                     CaptureRows("remove", mode, grid, reduced);
                 }
+                load();
 
                 void CaptureRows(string action, string mode, AnimatedRowGrid target, bool reduced)
                 {
@@ -1424,6 +1426,7 @@ internal static partial class UiSnapshot
                     MotionClock.ElapsedMillisecondsForCheck = null;
                 }
             }
+            load.Invoke(tool, [original, null]);
             log.AppendLine("통과 · 소구간 추가·이동·삭제의 즉시 반영 및 기본 모션·모션 줄이기");
         }
 
