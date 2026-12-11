@@ -87,7 +87,7 @@ internal static class ArterialFieldSheet
             Worksheet = new SheetTable(grid, 0), FieldWorksheet = true,
             ColumnWidths = [12.710625, 24.710625, 24.710625, 24.410625, 19.110625, 23.810625],
             KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
-            FieldPdfSideMargin = 48.52f, FieldPdfBodySize = 9, FieldPdfTableInset = 7.5f,
+            FieldPdfSideMargin = 48.52f, FieldPdfBodySize = 9, FieldPdfTableInsets = (7.5f, 4.6f),
         };
 
         void Heading(string text)
