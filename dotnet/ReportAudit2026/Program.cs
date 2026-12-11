@@ -55,7 +55,7 @@ for (var index = 1; index < args.Length; index++)
             Audit("bicycle", BicycleFiles.Read, BicycleFiles.Write, BicycleAnalysis.Calculate, (input, result) => OtherFacilityReports.Bicycle(input, result).Sheet());
         else throw new InvalidDataException("지원하는 프로젝트 형식이 아닙니다.");
     }
-    catch (Exception error) when (error is IOException or ArgumentException or InvalidDataException or InvalidOperationException)
+    catch (Exception error) when (error is IOException or ArgumentException or InvalidDataException or InvalidOperationException or JsonException)
     {
         failed = true;
         Console.WriteLine($"{id}\t-\t-\t-\t{error.GetType().Name}");
