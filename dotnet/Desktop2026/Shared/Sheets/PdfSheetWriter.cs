@@ -53,7 +53,7 @@ internal static class PdfSheetWriter
     private static void Draw(AnalysisSheet sheet, SheetPages.Page page, int number, int count, SheetFonts fonts, SheetCanvas canvas)
     {
         foreach (var item in page.Items) item.Draw(canvas, fonts);
-        var y = fonts.PageHeight - SheetPages.Bottom + (sheet.SignalReport ? -2 : 14);
+        var y = fonts.FooterTop;
         var caption = sheet.SignalReport ? $"{sheet.Title}   ·   한국도로용량편람 2026 · {Program.ProductName}"
             : $"{sheet.Title} · {Program.ProductName}";
         var width = fonts.PageWidth - 2 * fonts.SideMargin;
@@ -164,7 +164,14 @@ internal sealed class SheetFonts : IDisposable
     internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : CompactTables && GroupNumbers ? 12 : 15;
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
     internal float Scale { get; }
-    internal float SideMargin => ReferencePrint ? 54 : SignalReport ? 42.52f : SheetPages.Left;
+    private bool FieldReferencePrint => FieldWorksheet && ReferencePrint;
+    internal float SideMargin => FieldReferencePrint || SignalReport && !ReferencePrint ? 42.52f : ReferencePrint ? 54 : SheetPages.Left;
+    internal float TopMargin => FieldReferencePrint ? 34.4f : ReferencePrint ? 54 : SignalReport ? 36.85f : SheetPages.Top;
+    internal float ContentBottomMargin => FieldReferencePrint ? 55.6f : ReferencePrint ? 36 : SignalReport ? 57 : SheetPages.Bottom;
+    internal float FooterTop => PageHeight - (FieldReferencePrint ? 39.125f : SheetPages.Bottom + (SignalReport ? 2 : -14));
+    internal float TitleInset => FieldReferencePrint ? 7.5f : SignalReport ? 7 * Scale : 0;
+    internal float TitleHeight => FieldReferencePrint ? 16 : SignalReport ? 16 * Scale : 22;
+    internal float SubtitleHeight => FieldReferencePrint ? 13 : SignalReport ? 20 * Scale : 18;
     internal float TableWidth { get; }
     internal float TableLeft => SideMargin + 14 * Scale;
     internal Font Title { get; }
@@ -221,9 +228,9 @@ internal static class SheetPages
                 : specifiedWidth > 0 ? width * (float)(sheet.ColumnWidth(c) / specifiedWidth)
                 : (c == 1 ? LabelUnits : DataUnits) * unit);
         var pages = new List<Page> { new([]) };
-        var top = fonts.ReferencePrint ? 54 : fonts.SignalReport ? 36.85f : Top;
+        var top = fonts.TopMargin;
         var y = top;
-        var limit = fonts.PageHeight - (fonts.ReferencePrint ? 36 : fonts.SignalReport ? 57 : Bottom);
+        var limit = fonts.PageHeight - fonts.ContentBottomMargin;
 
         void NewPage() { pages.Add(new([])); y = top; }
         void Add(Item item) { pages[^1].Items.Add(item); y += item.Height; }
@@ -246,11 +253,12 @@ internal static class SheetPages
         var headingGap = fonts.SignalReport ? 7 * fonts.Scale : fonts.CompactSections ? 3 : 6;
         float HeadingHeight(SheetHeading heading) => fonts.SignalReport ? (heading.Level == 0 ? 19 : 16) * fonts.Scale
             : heading.Level == 0 ? fonts.CompactSections ? 19 : 22 : 16;
-        var titleLeft = fonts.SignalReport ? margin + 7 * fonts.Scale : margin;
+        var titleLeft = margin + fonts.TitleInset;
         var stamp = sheet.Subtitle.LastIndexOf("   ·   분석 일시 ", StringComparison.Ordinal);
         var subtitle = fonts.SignalReport && stamp >= 0 ? sheet.Subtitle[..stamp] : sheet.Subtitle;
-        Add(new TextItem(y, fonts.SignalReport ? 16 * fonts.Scale : 22, sheet.Title, TextKind.Title, titleLeft, width));
-        Add(new TextItem(y, fonts.SignalReport ? 20 * fonts.Scale : 18, subtitle, TextKind.Subtitle, titleLeft, width));
+        var titleWidth = width - (fonts.FieldWorksheet && fonts.ReferencePrint ? fonts.TitleInset : 0);
+        Add(new TextItem(y, fonts.TitleHeight, sheet.Title, TextKind.Title, titleLeft, titleWidth));
+        Add(new TextItem(y, fonts.SubtitleHeight, subtitle, TextKind.Subtitle, titleLeft, titleWidth));
         var blocks = sheet.Blocks;
         string? tableTitle = null;
         for (var b = 0; b < blocks.Count; b++)

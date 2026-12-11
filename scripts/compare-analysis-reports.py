@@ -160,8 +160,20 @@ def pdf_differences(reference, candidate, local, dpi):
                 overlay.save(local / f"overlay-{index:03}.png")
                 diff.save(local / f"diff-{index:03}.png")
                 if diff.getbbox() or a.size != b.size:
-                    yield {"page": index, "property": "render", "reference_size": a.size,
-                           "candidate_size": b.size, "bounds": diff.getbbox()}
+                    yield {
+                        "page": index,
+                        "property": "render",
+                        "reference_size": a.size,
+                        "candidate_size": b.size,
+                        "bounds": diff.getbbox(),
+                        "reference_ink_bounds": ink_bounds(a),
+                        "candidate_ink_bounds": ink_bounds(b),
+                    }
+
+
+def ink_bounds(image):
+    # The paper is white in both renders. Count content including small print and footers.
+    return ImageChops.difference(image, Image.new("RGB", image.size, "white")).getbbox()
 
 
 def audit_workbook_set(reference, candidate, audit_log):
