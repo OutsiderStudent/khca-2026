@@ -30,7 +30,7 @@ internal static partial class UiSnapshot
                 _ => DialogResult.OK,
             };
         };
-        var closer = new System.Windows.Forms.Timer { Interval = 250 };
+        using var closer = new System.Windows.Forms.Timer { Interval = 250 };
         closer.Tick += (_, _) => CloseDialogs(log);
         var review = tool == "facility-review";
         if (!review && tool != "repeat-analysis") closer.Start();
@@ -61,12 +61,24 @@ internal static partial class UiSnapshot
             catch (Exception error)
             {
                 log.AppendLine("오류: " + error);
-                File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
-                Environment.Exit(1);
+                Environment.ExitCode = 1;
             }
-            File.WriteAllText(Path.Combine(folder, "log.txt"), log.ToString(), new UTF8Encoding(false));
-            // Unsaved-input prompts would keep the window open, so leave without closing it.
-            Environment.Exit(0);
+            File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
+            closer.Stop();
+            // These documents are synthetic. Close the normal WinForms message loop after the checks.
+            AppMessage.Automatic = (_, buttons) => buttons switch
+            {
+                MessageBoxButtons.YesNoCancel or MessageBoxButtons.YesNo => DialogResult.No,
+                _ => DialogResult.OK,
+            };
+            workspace.Close();
+            if (!workspace.IsDisposed)
+            {
+                Environment.ExitCode = 1;
+                File.AppendAllText(logPath, "오류: 검사 뒤 작업 창이 닫히지 않았습니다." + Environment.NewLine);
+                workspace.Dispose();
+                windows.ExitThread();
+            }
         };
         Application.Run(windows);
         return true;
