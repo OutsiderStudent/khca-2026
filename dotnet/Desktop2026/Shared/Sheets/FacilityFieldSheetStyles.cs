@@ -61,6 +61,8 @@ internal static class FacilityFieldSheetStyles
             Format(9, "center", "center", border: 2, number: 165, wrap: true),
             Format(9, "center", "center", border: 3, number: 1, wrap: true),
             Format(9, "center", "center", border: 3, number: 3, wrap: true),
+            Format(4, "center", "center", border: 3, wrap: true),
+            Format(5, "center", "center", border: 3, number: 165, wrap: true),
         ];
         return $"""
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>

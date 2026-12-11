@@ -11,6 +11,7 @@ internal static class FacilityAnalysisSheets
 {
     internal static AnalysisSheet Connector(ConnectorResult value)
     {
+        if (value.Procedure == ConnectorProcedure.InfluenceArea) return ConnectorFieldSheet.Build(value);
         var input = value.Input;
         var demand = new List<IReadOnlyList<SheetCell>>
         {
