@@ -24,18 +24,19 @@ internal static class PdfSheetWriter
     }
 
     // One page as an image (also used by the UI check to capture the PDF).
-    internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110, FontFamily? family = null)
+    internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110, FontFamily? family = null,
+        float? fieldBodySize = null)
     {
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
-        using var fonts = new SheetFonts(sheet, family);
+        using var fonts = new SheetFonts(sheet, family, fieldBodySize);
         var pages = SheetPages.Layout(sheet, fonts);
         return Draw(sheet, pages[Math.Clamp(page, 0, pages.Count - 1)], page + 1, pages.Count, fonts, dpi);
     }
 
-    internal static int PageCount(AnalysisSheet sheet, FontFamily? family = null)
+    internal static int PageCount(AnalysisSheet sheet, FontFamily? family = null, float? fieldBodySize = null)
     {
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
-        using var fonts = new SheetFonts(sheet, family);
+        using var fonts = new SheetFonts(sheet, family, fieldBodySize);
         return SheetPages.Layout(sheet, fonts).Count;
     }
 
@@ -124,7 +125,7 @@ internal sealed class GraphicsSheetCanvas(Graphics graphics, float minimumSize) 
 
 internal sealed class SheetFonts : IDisposable
 {
-    internal SheetFonts(AnalysisSheet sheet, FontFamily? familyOverride = null)
+    internal SheetFonts(AnalysisSheet sheet, FontFamily? familyOverride = null, float? fieldBodySize = null)
     {
         SignalReport = sheet.SignalReport;
         FieldWorksheet = sheet.FieldWorksheet;
@@ -145,8 +146,9 @@ internal sealed class SheetFonts : IDisposable
         Title = Face(FieldWorksheet ? 10.5f : 14, 10.5f, FontStyle.Bold);
         Band = Face(FieldWorksheet ? 9.5f : 9, 9.5f, FontStyle.Bold);
         Section = Face(8, 9, FontStyle.Bold);
-        Body = Face(GroupNumbers ? 8 : 7, 9, FontStyle.Regular);
-        Bold = Face(GroupNumbers ? 8 : 7, 9, FontStyle.Bold);
+        var bodySize = FieldWorksheet && fieldBodySize is { } previewSize ? previewSize : GroupNumbers ? 8 : 7;
+        Body = Face(bodySize, 9, FontStyle.Regular);
+        Bold = Face(bodySize, 9, FontStyle.Bold);
         MinimumSize = sheet.FacilityLandscape || FieldWorksheet ? 8 : GroupNumbers ? 6.5f : 0;
         Small = Face(Math.Max(6.5f, MinimumSize), 7 / Scale, FontStyle.Regular);
         Result = Face(10, 10.5f, FontStyle.Bold);

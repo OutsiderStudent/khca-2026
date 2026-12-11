@@ -357,6 +357,22 @@ internal static partial class UiSnapshot
 
     private static void CompareReportFontPreview(AnalysisSheet sheet, string mode, string output, StringBuilder log)
     {
+        Directory.CreateDirectory(output);
+        int Capture(string font, FontFamily? family, float? fieldBodySize = null)
+        {
+            var pages = PdfSheetWriter.PageCount(sheet, family, fieldBodySize);
+            for (var page = 0; page < pages; page++)
+            {
+                using var bitmap = PdfSheetWriter.RenderPage(sheet, page, 96, family, fieldBodySize);
+                bitmap.Save(Path.Combine(output, $"{mode}-{font}-{page + 1:D2}.png"));
+            }
+            return pages;
+        }
+
+        var bundled = Capture("khca-square", null);
+        var workbookSize = Capture("khca-square-9pt", null, 9);
+        log.AppendLine($"고속도로 {mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · Excel 본문 9pt {workbookSize}쪽");
+
         FontFamily malgun;
         try { malgun = new FontFamily("Malgun Gothic"); }
         catch (ArgumentException)
@@ -366,21 +382,8 @@ internal static partial class UiSnapshot
         }
         using (malgun)
         {
-            Directory.CreateDirectory(output);
-            int Capture(string font, FontFamily? family)
-            {
-                var pages = PdfSheetWriter.PageCount(sheet, family);
-                for (var page = 0; page < pages; page++)
-                {
-                    using var bitmap = PdfSheetWriter.RenderPage(sheet, page, 96, family);
-                    bitmap.Save(Path.Combine(output, $"{mode}-{font}-{page + 1:D2}.png"));
-                }
-                return pages;
-            }
-
-            var bundled = Capture("khca-square", null);
             var windows = Capture("malgun-gothic", malgun);
-            log.AppendLine($"고속도로 {mode} · GDI 미리보기 96 DPI · KHCA Square {bundled}쪽 · {malgun.Name} {windows}쪽");
+            log.AppendLine($"고속도로 {mode} · GDI 미리보기 96 DPI · {malgun.Name} {windows}쪽");
         }
     }
 
