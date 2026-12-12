@@ -46,6 +46,6 @@ python scripts/compare-analysis-reports.py "$KHCS_REFERENCE_ROOT" "$out/export" 
 ### 검증과 미실행
 
 - Linux에서 Verification2026 1,726줄이 기존 기준과 바이트 단위로 일치했고 시설 43건의 두 파일 형식 왕복 86/86을 확인했습니다. 교차로는 8건에서 Excel을 생성했고, 3건은 분석 전 가져오기에서 멈췄습니다.
-- [Windows 대체 PDF 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48929685420/job/150488623363)에서 자체 PDF 저장, 대체 완료 안내, 취소 시 기존 파일 보존을 통과했습니다.
+- [Windows 분석지 묶음](https://github.com/OutsiderStudent/khca-2026/actions/runs/48929685420)은 비신호·연결로·2차로의 내보내기와 렌더 검사 3/3을 통과했습니다. [Windows 대체 PDF 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48929685420/job/150488623363)에서 자체 PDF 저장, 대체 완료 안내, 취소 시 기존 파일 보존을 통과했습니다.
 - 이전 Windows 일반 검사의 통과 근거는 [빌드·패키지](https://github.com/OutsiderStudent/khca-2026/actions/runs/48922635265), [신호 현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48922635243), [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48922635270)입니다. [이전 분석지 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48924234282)의 페이지 불일치는 새 기준에서 참고로 기록합니다.
 - 설치된 Microsoft Excel의 인쇄, 기존에 열린 통합 문서 보존과 실제 타임아웃은 실제 Windows PC에서 확인합니다. 전체 CI 7종은 Excel 동일화를 마친 때 한 번 실행합니다.
