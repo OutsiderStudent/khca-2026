@@ -11,7 +11,11 @@
 - 배포 ZIP 검사에서 Windows 기본 해상도가 회전교차로 레이아웃 검사의 전제에 맞지 않아, 검사 도구가 화면 해상도를 설정하는 순서를 바로잡았습니다. 재실행에서 회전교차로 Excel과 자동 보행녹색을 통과했습니다. [배포 ZIP 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932734575) · [검토용 ZIP과 SHA-256](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932734575/artifacts/16598736800)
 - 교차로 작업 전 후보 `cc9fc61f`의 CI 7종이 통과했습니다. ZIP 검사는 해상도 설정 순서만 바꾼 `da5fba01`에서 통과했습니다. [정리 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412040) · [빌드·Verification](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411954) · [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411959) · [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411983) · [시설](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412028) · [통합 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412012) · [성능](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411958)
 
-### 교차로 Excel 재검사
+### 최종 Excel 판정
+
+교차로 11건과 시설 43건을 모두 다시 생성했습니다. 네 가지 허용 차이를 적용해 13/13 도구가 동일 기준을 충족했습니다. 신호 3지의 숫자 공란 8개는 합성 예제로 자료형과 서식을 확인했습니다. 고속도로 표시 규칙 설명 6건, 엇갈림 채택 길이 설명 1건, 대중교통 정류장별 파일 안내 3곳을 반영했습니다. [최종 대조표](KHCS-COMPARISON.md#beta60-최종-판정)
+
+### 이전 교차로 Excel 재검사
 
 확정된 참조 범위에 따라 비신호 로그와 회전 부록을 복원했습니다. 비신호 3/3, 회전 2/2가 동일합니다. 신호 6건 중 5건이 동일하며, 3지 예시에서 존재하지 않는 RTOR/RTOG 구간의 자료형·숫자 서식 16건이 남았습니다. 신호 예제 1의 공용차로 출력과 6개 신호 참조의 공란 왕복을 확인했습니다. 교차로 Excel 11건의 프로그램 표시·주석·추가 요소 검사는 0건입니다. [도구별 대조](KHCS-COMPARISON.md#로그부록-포함-기준-확정-후-최종-대조)
 

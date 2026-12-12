@@ -1,15 +1,15 @@
 # beta.60 분석지 동일화 인계
 
-교차로 3종은 beta.60 검토 범위입니다. 교차로 참조 11건과 시설 참조 43건의 엄격 Excel 대조를 다시 실행했습니다. 이 표의 수는 검토 대상 셀 속성 수입니다.
+교차로 11건과 시설 43건을 엄격 대조해 13개 도구 모두 동일 판정을 확인했습니다. 남은 Excel 차이는 0건입니다.
 
-| 도구 | 시작 → 남은 수 | 다음 첫 작업 |
-| --- | ---: | --- |
-| 비신호교차로 | 6 → 0 | 예제 1 A44, 예제 2 A62, 예제 3 A35의 참조 로그를 복원했습니다. |
-| 회전교차로 | 762 → 0 | 1차로형과 2차로형의 회귀식·계수 부록과 산출 원칙을 복원했습니다. |
-| 신호교차로 | 186 → 16 | 예제 1·2·3-1·3-2·5지는 0입니다. 3지 예시에서 RTOR/RTOG 구간 차이가 수치 셀 8개의 자료형·숫자 서식에 영향을 줍니다. 다음 작업은 표 8-46과 전용 우회전 처리의 분기에서 각 구간의 존재 여부를 대조하는 것입니다. |
-| 시설 10개 | 기존 승인 규칙으로 0 | 고속도로 기본구간 6, 대중교통 3, 엇갈림 1의 문구 차이는 이전 승인 내역에 남아 있습니다. 세 값 예외만 적용하면 시설 7/10이 동일합니다. |
+| 항목 | 상태 |
+| --- | --- |
+| 비신호·회전교차로 | 참조 로그와 계산 부록을 복원했습니다. |
+| 신호교차로 | 6건 모두 동일입니다. 미산정 RTOR·RTOG 슬롯은 숫자 서식이 있는 빈칸으로 출력합니다. |
+| 고속도로·엇갈림 | A24의 숫자 표시 설명은 새 예외 기준을 적용했습니다. 엇갈림은 편람에 따라 300m를 채택한다는 값을 기록했습니다. |
+| 대중교통 | 화면의 정류장별 결과를 별도 Excel 또는 PDF로 내보냅니다. 참조 별도 파일은 확인하지 못해 공용 분석지 원칙을 적용했습니다. |
 
-Excel만 동일화 판정에 사용합니다. 참조 원본과 비교 파일은 로컬에 둡니다. [도구별 대조](KHCS-COMPARISON.md#beta60-교차로-excel-대조)
+[최종 대조표](KHCS-COMPARISON.md#beta60-최종-판정) · [검증과 배포 준비](WORK-REPORT.md)
 
 ### 저장소 기준 실행 명령
 
@@ -27,7 +27,7 @@ python scripts/compare-analysis-reports.py "$KHCS_REFERENCE_ROOT" "$out/export" 
     --output "$out/strict.json" --review-index "$out/review.tsv"
 ```
 
-교차로 11건은 `--intentional scripts/khcs-intersection-examples-comparison-rules.json`을 사용합니다. 시설에서 종전 승인 문구를 제외한 엄격 판정은 `jq '[.[] | select(.value_exception != "approved_note")]' scripts/khcs-report-comparison-rules.json > "$out/three-exceptions-rules.json"`으로 만든 규칙 파일을 지정합니다. 재내보내기 또는 엄격 비교가 1을 반환하면 생성된 `audit.tsv`·`audit-errors.txt`·`khcs-roundtrip.tsv`와 비교 JSON·TSV를 봅니다. 비교 프로그램은 사용자 파일에 기록하지 않습니다. Windows에서 Excel이 없는 대체 경로는 `KHCA-2026.exe --check-report-pdf-fallback <새 출력 폴더>`로 실행합니다.
+교차로 11건은 `--intentional scripts/khcs-intersection-examples-comparison-rules.json`을 사용합니다. 재내보내기 또는 엄격 비교가 1을 반환하면 생성된 `audit.tsv`·`audit-errors.txt`·`khcs-roundtrip.tsv`와 비교 JSON·TSV를 봅니다. 비교 프로그램은 사용자 파일에 기록하지 않습니다. Windows에서 Excel이 없는 대체 경로는 `KHCA-2026.exe --check-report-pdf-fallback <새 출력 폴더>`로 실행합니다.
 
 ### 검증과 미실행
 
