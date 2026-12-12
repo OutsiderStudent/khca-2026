@@ -16,8 +16,8 @@ internal static class BicycleSignalSheet
         var capacity = Measure(result.Capacity, 0, ResultMeasure.Supply);
         var delay = Measure(result.Delay, 1, ResultMeasure.LowerExclusive);
         var widthFactor = new SheetCell(result.SaturationFactor, Format: "0.000");
-        var widthFactorText = widthFactor.DisplayText(grouped: true);
-        var summary = $"제어지체 {delay} 초/대 · 서비스수준 (LOS) {result.Los}";
+        var widthFactorText = Value(result.SaturationFactor, "0.00");
+        var summary = $"제어지체 {delay} 초/대   ·   서비스수준 (LOS) {result.Los}";
         form.Heading("분석 조건");
         form.Fields("자전거도로 폭", $"{Value(width)} m", "신호 방식",
             signal.Pedestrian ? "횡단보도 횡단신호에 따라 통행" : "차량 직진신호에 따라 통행");
@@ -53,25 +53,25 @@ internal static class BicycleSignalSheet
         form.Fields("폭 보정계수  fw", widthFactor, "용량  cbike", $"{capacity} 대/h");
 
         form.Heading("제어지체(균일지체) 산정");
-        form.Equation("식 14-26 · d = 0.5 × C × (1 − g/C)² ÷ (1 − (g/C) × min(Q/cbike, 1))");
+        form.Equation("d = 0.5 × C × (1 − g/C)2 ÷ (1 − [g/C × Min(Q/cbike, 1)])");
         var cycleText = Value(cycle, "0.##");
         var greenOverCycle = $"{Value(result.EffectiveGreen, "0.##")}/{cycleText}";
         form.Equation(ratio switch
         {
             null => $"용량 0 · 포화도 해당 없음 · d = C ÷ 2 = {cycleText} ÷ 2 초/대",
             _ when greenRatio >= 1 => "전 주기 유효녹색 · d = 0 초/대",
-            { } saturation => $"d ≈ 0.5 × {cycleText} × (1 − {greenOverCycle})² ÷ (1 − {greenOverCycle} × min(" +
-                (result.Capacity >= 1 ? $"{Value(result.Demand, "0.##")}/{capacity}" : Value(saturation, "0.000")) + ", 1))",
+            { } saturation => $"  = 0.5 × {cycleText} × (1 − {greenOverCycle})2 ÷ (1 − [{greenOverCycle} × Min(" +
+                (result.Capacity >= 1 ? $"{Value(result.Demand, "0.##")}/{capacity}" : Value(saturation, "0.000")) + ", 1)])",
         });
-        form.Equation($"제어지체 = {delay} 초/대");
+        form.Equation($"  = {delay} (초)");
         form.Fields("g/C", new SheetCell(greenRatio, Format: "0.000"), "포화도  Q/cbike",
             ratio is double q ? new SheetCell(Math.Round(q, 3, MidpointRounding.AwayFromZero), Format: "0.000") : "—");
 
         form.Heading("서비스수준 판정");
         form.GradeNote(BicycleMode.Signal, $"{delay} 초/대", result.Los);
         form.Heading("안내", numbered: false);
-        form.Equation($"유효녹색 {Value(result.EffectiveGreen, "0.0")} 초 · 폭 보정계수 {widthFactorText}" +
-            $" · 용량 {capacity} 대/h · 제어지체 {delay} 초/대", FieldSheetStyle.Note);
+        form.Equation($"· 유효녹색 g={Value(result.EffectiveGreen, "0.0")}초, fw={widthFactorText}" +
+            $", 용량={capacity}대/h, 제어지체={delay}초", FieldSheetStyle.Note);
         return form.Finish(summary, [12.710625, .. Enumerable.Repeat(7.710625, 5)]);
     }
 

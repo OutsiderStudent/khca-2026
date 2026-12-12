@@ -42,8 +42,8 @@ internal static class BicycleUrbanSheet
         if (signals.FirstOrDefault() is { } first)
         {
             var timing = first.AdjustedInput ?? input.Signals[0];
-            form.Equation($"식 14-25 · 교차로 1 : cbike = 3,000 × fw × g/C ≈ 3,000 × {Value(first.SaturationFactor, "0.00")}" +
-                $" × {Value(GreenRatio(first, timing), "0.00")} → {Measure(first.Capacity, 0, ResultMeasure.Supply)} 대/h");
+            form.Equation($"교차로 1 : cbike = 3000 × fw × g/C = 3000 × {Value(first.SaturationFactor, "0.00")}" +
+                $" × {Value(GreenRatio(first, timing), "0.00")} = {Measure(first.Capacity, 0, ResultMeasure.Supply)} (대/h)");
         }
         else form.Equation("신호교차로가 없는 구간은 교차로 용량 산정이 해당되지 않습니다.", FieldSheetStyle.Note);
 
@@ -54,19 +54,19 @@ internal static class BicycleUrbanSheet
                 new SheetCell(signal.Delay, ColumnSpan: 2, Format: "0.00").AsResult(ResultMeasure.LowerExclusive)]);
         form.Table([Span("신호교차로"), "용량 (대/h)", "Q/cbike", Span("제어지체 d (초)")],
             [.. delays, [Span("합계"), "", "", Number(delay, "0.00", 2)]]);
-        form.Equation("식 14-26 · d = 0.5 × C × (1 − g/C)² ÷ (1 − (g/C) × min(Q/cbike, 1))", FieldSheetStyle.Note);
+        form.Equation("· d = 0.5 × C × (1 − g/C)2 ÷ (1 − [g/C × Min(Q/cbike, 1)])", FieldSheetStyle.Note);
 
         form.Heading("평균 통행속도 산정");
-        form.Equation("식 14-27 · Ū = 3,600 × ΣLi ÷ (구간 주행시간 합 + 신호 지체 합)");
-        form.Equation($"3,600 × {Value(distance, "0.###")} ÷ ({Value(running, "0.0")} + {Value(delay, "0.0")}) ≈ {speed} km/h");
+        form.Equation("Ū = ΣLi ÷ ( Σ(Li / Si) + Σ(dj / 3600) )");
+        form.Equation($"  = {Value(distance, "0.###")} ÷ ( {Value(running, "0.0")}/3600 + {Value(delay, "0.0")}/3600 ) = {speed} (km/h)");
         form.Fields("총 연장  ΣL", $"{Value(distance, "0.###")} km", "구간 주행시간 합", $"{Value(running, "0.0")} 초");
         form.Fields("교차로 지체 합", $"{Value(delay, "0.0")} 초", "총 통행시간", $"{Value(result.TravelTime, "0.0")} 초");
 
         form.Heading("서비스수준 판정");
         form.GradeNote(BicycleMode.Urban, $"{speed} km/h", result.Los);
         form.Heading("안내", numbered: false);
-        form.Equation($"총 연장 {Value(distance, "0.000")} km · 신호교차로 {signals.Count}개 · 평균 통행속도 {speed} km/h", FieldSheetStyle.Note);
-        return form.Finish($"평균 통행속도 {speed} km/h · 서비스수준 (LOS) {result.Los}",
+        form.Equation($"· 총 연장 {Value(distance, "0.000")} km, 교차로 {signals.Count}개소, 평균 통행속도 {speed} km/h", FieldSheetStyle.Note);
+        return form.Finish($"평균 통행속도 {speed} km/h   ·   서비스수준 (LOS) {result.Los}",
             [12.710625, 15.710625, 13.710625, 22.710625, 7.710625, 12.710625]);
 
         static string LengthFormat(double value) => Math.Abs(value * 10 - Math.Round(value * 10)) <= 1e-9

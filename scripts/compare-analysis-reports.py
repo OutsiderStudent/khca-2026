@@ -484,8 +484,6 @@ def main():
                         help="check fixed-format numeric cells of KHCA workbooks in matching native PDFs")
 
     args = parser.parse_args()
-    if args.strict_khcs and not args.audit_log:
-        parser.error("--strict-khcs requires --audit-log")
     if args.check_output_content:
         if args.audit_log or args.native_number_display:
             parser.error("--check-output-content works on output pairs only")
@@ -553,7 +551,7 @@ def main():
         parser.error("expected .xlsx or .pdf")
     differences = []
     for row in rows:
-        row["classification"], reason = classify(row, rules)
+        row["classification"], reason = classify(row, rules, strict=args.strict_khcs)
         if reason:
             row["reason"] = reason
         if row["property"] == "value" and not args.include_cell_values:
@@ -562,10 +560,10 @@ def main():
         differences.append(row)
     with args.output.open("x", encoding="utf-8") as output:
         json.dump(differences, output, ensure_ascii=False, indent=2)
-    count = sum(row["classification"] == "review" for row in differences)
-    intentional = sum(row["classification"] == "intentional" for row in differences)
-    print(f"equivalent={len(differences) - count - intentional} intentional={intentional} review={count}")
-    return 1 if count else 0
+    counts = Counter(row["classification"] for row in differences)
+    print(" ".join(f"{kind}={counts[kind]}" for kind in (
+        "equivalent", "intentional", "los_display", "manual_value", "program_blank", "candidate_only", "review")))
+    return int(bool(counts["review"] or counts["candidate_only"]))
 
 
 if __name__ == "__main__":
