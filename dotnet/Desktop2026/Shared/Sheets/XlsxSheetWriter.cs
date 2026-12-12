@@ -343,11 +343,10 @@ internal static class XlsxSheetWriter
     internal static bool WorksheetGroupsInteger(SheetCell cell) => cell.IsNumber && (cell.Format == "#,##0" ||
         cell.Format == "0" && Math.Abs(Convert.ToDouble(cell.Value, CultureInfo.InvariantCulture)) >= 999.5);
 
-    internal static string SignalPrintNumber(SheetPlacedCell placed, int headerRows)
+    internal static FieldSheetStyle SignalWorksheetStyle(SheetPlacedCell placed, int headerRows)
     {
         var header = placed.Row < headerRows || placed.Cell.Header;
-        var style = SignalTableStyle(placed, header, header ? Header : StyleFor(placed.Cell));
-        return FacilityFieldSheetStyles.PrintText(placed.Cell, style);
+        return SignalTableStyle(placed, header, header ? Header : StyleFor(placed.Cell));
     }
 
     private static FieldSheetStyle SignalTableStyle(SheetPlacedCell placed, bool header, int style)

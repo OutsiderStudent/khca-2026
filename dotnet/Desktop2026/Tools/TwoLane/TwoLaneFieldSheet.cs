@@ -138,7 +138,7 @@ internal static class TwoLaneFieldSheet
         {
             Heading("6. 서비스수준 판정");
             Fields("현장조사 교통량", $"{Value(input.Volume, "0")} 대/시/차로", $"첨두 환산 교통류율 V_{{P}}{suffix}", peak ?? "—");
-            Fields("용량", capacity, "평균 오르막속도 (그림 7-4)", $"{GeneralRoadReports.TwoLaneUphillSpeed(result)} km/h");
+            Fields("용량", capacity, "평균 오르막속도 〈그림 7-4 보간〉", $"{GeneralRoadReports.TwoLaneUphillSpeed(result)} km/시");
             Single("서비스수준 판정", result.Los!);
         }
 

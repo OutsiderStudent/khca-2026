@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 
+from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
@@ -10,6 +11,8 @@ from fontTools.ttLib import TTFont
 GLYPHS = {
     0x011D: "gcircumflex",
     0x016A: "Umacron",
+    0x2085: "fiveinferior",
+    0x2092: "oinferior",
     0x2266: "lessoverequal",
     0x2267: "greateroverequal",
     0x2308: "ceilingleft",
@@ -47,6 +50,13 @@ def glyph_outline(font, code, bold):
         polygon(pen, [(centre - 118, 758), (centre - 118, top),
                       (centre + 118, top), (centre + 118, 758)])
         return pen.glyph(), advance, left, top
+    if code in (0x2085, 0x2092):
+        base = cmap[ord("5" if code == 0x2085 else "o")]
+        scale_x, scale_y, baseline = 0.65, 0.635, -95
+        glyf[base].draw(TransformPen(pen, (scale_x, 0, 0, scale_y, 0, baseline)), glyf)
+        advance, left = font["hmtx"][base]
+        top = round(glyf[base].yMax * scale_y + baseline)
+        return pen.glyph(), round(advance * scale_x), round(left * scale_x), top
     if code == 0x25AA:
         polygon(pen, [(135, 175), (135, 405), (365, 405), (365, 175)])
         return pen.glyph(), 500, 135, 405

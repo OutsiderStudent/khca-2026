@@ -93,7 +93,7 @@ internal static class PedestrianFieldSheet
                 design ? "입력" : $"입력(첨두 {input.PeakMinutes}분 관측 최대)", span: 2);
             Step("", design ? "대기공간 면적 A" : "점유공간 M", design ? $"{area} ㎡" : $"{space} ㎡/인",
                 design ? "식13-11 (N × M)" : "식13-8");
-            if (!design) Step("보조", "보행밀도 D_{P}", $"{Value(result.Density)} 인/㎡", "점유공간의 역수 · 표 13-3");
+            if (!design) Step("보조", "보행밀도 D_{P}", $"{Value(result.Density)} 인/㎡", "M 의 역수 (표13-3 기준 ≤4.2)");
             Step("③", design ? "설계 결론" : "서비스수준", design ? $"면적 {area} ㎡ 이상" : los,
                 design ? $"목표 {los} 유지" : "표13-3 (점유공간 기준)");
         }
@@ -150,7 +150,7 @@ internal static class PedestrianFieldSheet
             else if (input.Direct)
                 Line($"유효{width} {Value(result.EffectiveWidth, "0.0")} m를 직접 적용했습니다. {widthRule}의 점유폭 차감은 생략합니다.");
             else if (result.StandardSpace is not null)
-                Line($"※ 보행속도 S 가 입력되지 않아 보행밀도·점유공간은 {criteria.Replace(" ", "")} 의 LOS {los} 기준값으로 표시했습니다(실측값 아님).");
+                Line($"※ 보행속도 S 가 입력되지 않아 보행밀도·점유공간은 {criteria.Replace(" ", "")} 의 {los} 기준값으로 표시했습니다(실측값 아님).");
             else
                 Line("유효폭은 실제 시설 폭에서 통행에 쓰이지 않는 폭을 제외합니다.");
         }

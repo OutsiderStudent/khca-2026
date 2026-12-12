@@ -243,7 +243,7 @@ internal sealed class SheetFonts : IDisposable
     internal int ResultSpacing => CompactSections ? 3 : 6;
     internal float ResultHeight => SignalReport ? 22 * Scale : CompactSections ? 24 : 28;
     internal int TableVerticalPadding => SignalReport ? 2 : CompactSections ? 3 : 5;
-    internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : CompactTables && GroupNumbers ? 12 : 15;
+    internal float TableRowHeight => SignalReport ? (ReferencePrint || CompactTables ? 15 : 18) * Scale : CompactTables && GroupNumbers ? 12 : 15;
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
     internal float Scale { get; }
     private bool FieldReferencePrint => FieldWorksheet && ReferencePrint;
@@ -500,7 +500,7 @@ internal static class SheetPages
         if (cell.BlankInExcel) return "";
         if (fonts.FieldWorksheet) return FacilityFieldSheetStyles.PrintText(cell);
         if (fonts.SignalReport && fonts.ReferencePrint && cell.IsNumber)
-            return XlsxSheetWriter.SignalPrintNumber(placed, table.HeaderRows);
+            return FacilityFieldSheetStyles.PrintText(cell, XlsxSheetWriter.SignalWorksheetStyle(placed, table.HeaderRows));
         return cell.DisplayText(fonts.GroupNumbers || fonts.HasWorksheet && !cell.Header && XlsxSheetWriter.WorksheetGroupsInteger(cell));
     }
 
@@ -512,7 +512,7 @@ internal static class SheetPages
             var text = CellText(cell, table, fonts);
             if (text.Length == 0) continue;
             var cellWidth = CellWidth(cell, columnX) - 4;
-            var font = CellFont(cell, table, fonts);
+            var font = CellFont(cell, table, fonts, CellStyle(cell, table, fonts));
             var measured = (KeepTogether(cell.Cell, fonts) ? g.MeasureString(text, font).Height
                 : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + fonts.TableVerticalPadding;
             if (fonts.SignalReport)
@@ -530,10 +530,17 @@ internal static class SheetPages
         return columnX[last] - columnX[Math.Min(cell.Column, columnX.Length - 1)];
     }
 
-    private static Font CellFont(SheetPlacedCell cell, SheetTable table, SheetFonts fonts)
+    private static FacilityFieldPdfStyle? CellStyle(SheetPlacedCell cell, SheetTable table, SheetFonts fonts)
     {
-        var bold = fonts.FieldWorksheet ? FacilityFieldPdfStyle.For(cell.Cell.FieldStyle).Bold
-            : cell.Row < table.HeaderRows || cell.Cell.Header;
+        if (fonts.FieldWorksheet) return FacilityFieldPdfStyle.For(cell.Cell.FieldStyle);
+        if (fonts.SignalReport && fonts.ReferencePrint)
+            return FacilityFieldPdfStyle.For(XlsxSheetWriter.SignalWorksheetStyle(cell, table.HeaderRows));
+        return null;
+    }
+
+    private static Font CellFont(SheetPlacedCell cell, SheetTable table, SheetFonts fonts, FacilityFieldPdfStyle? style)
+    {
+        var bold = style?.Bold ?? (cell.Row < table.HeaderRows || cell.Cell.Header);
         return bold ? fonts.Bold : fonts.Body;
     }
 
@@ -616,13 +623,13 @@ internal static class SheetPages
                 var x = ColumnX[Math.Min(cell.Column, ColumnX.Length - 1)];
                 var box = new RectangleF(x, top, CellWidth(cell, ColumnX), height);
                 var isHeader = cell.Row < Table.HeaderRows || cell.Cell.Header;
-                var style = fonts.FieldWorksheet ? FacilityFieldPdfStyle.For(cell.Cell.FieldStyle) : null;
+                var style = CellStyle(cell, Table, fonts);
                 if (style is not null) style.Draw(canvas, box);
                 else
                     canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport && !fonts.ReferencePrint ? LabelFill : null, Line);
                 var text = CellText(cell, Table, fonts);
                 if (text.Length > 0)
-                    canvas.FormattedText(text, cell.Cell.Value as SheetFormula, CellFont(cell, Table, fonts),
+                    canvas.FormattedText(text, cell.Cell.Value as SheetFormula, CellFont(cell, Table, fonts, style),
                         style?.Text ?? Ink, RectangleF.Inflate(box, -2, -1),
                         style?.Align(cell.Cell) ?? StringAlignment.Center, style?.Vertical ?? StringAlignment.Center,
                         fit: KeepTogether(cell.Cell, fonts));
