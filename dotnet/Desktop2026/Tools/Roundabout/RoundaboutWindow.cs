@@ -418,7 +418,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(RoundaboutFiles.Read(file), file);
-        RecentFiles.Add(file);
+        RecentFiles.AddOpened(file);
     });
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -445,13 +445,11 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private void Save(bool forcePrompt)
     {
         var destination = forcePrompt ? null : path;
-        if (destination is null || !HighwayFiles.IsProjectPath(destination))
+        var chooseFolder = destination is null || !HighwayFiles.IsProjectPath(destination);
+        if (chooseFolder)
         {
-            using var dialog = new SaveFileDialog
-            {
-                Filter = Program.SaveProjectFilter, DefaultExt = "khca26",
-                FileName = string.Concat(name.Text.Trim().Split(Path.GetInvalidFileNameChars())),
-            };
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26",
+                string.Concat(name.Text.Trim().Split(Path.GetInvalidFileNameChars())));
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
@@ -460,6 +458,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         destination = target;
         RoundaboutFiles.Write(destination, ReadInput());
         path = destination;
+        if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
         edits.Reset();
         UpdateTitle(migration + "회전교차로 프로젝트 저장 완료");
@@ -498,10 +497,11 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private void ExportCsv()
     {
         if (!resultPlanCurrent) return;
-        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
+        using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         using var output = AnalysisCsv.Open(dialog.FileName);
         WriteResultCsv(output);
+        SaveLocation.RememberFile(dialog.FileName);
         UpdateTitle("결과 CSV 저장 완료");
     }
 

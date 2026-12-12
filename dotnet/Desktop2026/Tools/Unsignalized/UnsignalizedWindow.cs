@@ -701,7 +701,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             if (!ConfirmLeave()) return;
             var imported = string.Equals(Path.GetExtension(file), ".khcs", StringComparison.OrdinalIgnoreCase);
             LoadInput(UnsignalizedFiles.Read(file), imported ? null : file, imported);
-            RecentFiles.Add(file);
+            RecentFiles.AddOpened(file);
             if (imported) status.Text = $"{Path.GetFileName(file)} 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다.";
         });
     }
@@ -709,9 +709,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private bool Save(bool saveAs = false)
     {
         var destination = path;
-        if (saveAs || destination is null)
+        var chooseFolder = saveAs || destination is null;
+        if (chooseFolder)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
@@ -722,6 +723,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         {
             UnsignalizedFiles.Write(destination, ReadInput());
             path = destination;
+            if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
             dirty = false;
             UpdateTitle(migration + "저장 완료");
@@ -736,7 +738,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     };
 
     private Task RunBatch(ToolStripItem command) => AnalysisBatchCommand.Run<UnsignalizedInput, UnsignalizedResult>(
-        this, command, "비신호교차로", path, UnsignalizedBatch.Files,
+        this, command, "비신호교차로", UnsignalizedBatch.Files,
         (folder, files, progress, cancellation) => UnsignalizedBatch.Run(folder,
             files: files, progress: progress, cancellation: cancellation),
         text => status.Text = text,
@@ -771,6 +773,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             dialog.Filter = "2026 KHCS 분석 프로젝트|*.khcs";
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             UnsignalizedFiles.WriteOfficial(dialog.FileName, input);
+            SaveLocation.RememberFile(dialog.FileName);
             var message = omitted.Count > 0 ? $"KHCS 파일 변환 완료 · {string.Join("· ", omitted)} 제외" : "KHCS 파일 변환 완료";
             if (UnsignalizedFiles.KhcsGeometryNotice(input) is { } geometryNotice) message += " · " + geometryNotice;
             UpdateTitle(message);
@@ -787,7 +790,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private void Export()
     {
         if (result is null) return;
-        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
+        using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
@@ -815,6 +818,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             output.WriteLine();
 
             void WriteRow(IEnumerable<string> values) => AnalysisCsv.WriteRow(output, values);
+            SaveLocation.RememberFile(dialog.FileName);
             UpdateTitle("결과 CSV 저장 완료");
         });
     }

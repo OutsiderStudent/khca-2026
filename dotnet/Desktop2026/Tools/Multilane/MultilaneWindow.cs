@@ -402,23 +402,32 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(MultilaneFiles.Read(file), imported ? null : file);
-            RecentFiles.Add(file);
+            RecentFiles.AddOpened(file);
             if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         });
     }
     private bool Save(bool saveAs = false)
     {
         var destination = path;
-        if (destination is null || saveAs)
+        var chooseFolder = destination is null || saveAs;
+        if (chooseFolder)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
         destination = target;
-        return Guard(() => { MultilaneFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus(migration + "저장 완료"); });
+        return Guard(() =>
+        {
+            MultilaneFiles.Write(destination, ReadInput());
+            path = destination;
+            if (chooseFolder) SaveLocation.RememberFile(destination);
+            RecentFiles.Add(destination);
+            dirty = false;
+            SetStatus(migration + "저장 완료");
+        });
     }
 
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
@@ -431,7 +440,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private void Export()
     {
         if (result is not { } value) return;
-        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
+        using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
@@ -443,6 +452,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             Write(Headers(value));
             foreach (var row in RowsFor(value)) Write(row);
             foreach (var warning in value.Warnings) Write("검토 사항", warning);
+            SaveLocation.RememberFile(dialog.FileName);
             SetStatus("결과 CSV 저장 완료");
         });
     }

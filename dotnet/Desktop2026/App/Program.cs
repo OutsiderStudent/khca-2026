@@ -109,11 +109,8 @@ internal static partial class Program
             (owner as IAnalysisDocument)?.DocumentName;
         var stem = string.Concat((name ?? "").Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
         if (string.IsNullOrWhiteSpace(stem)) stem = "새 분석";
-        return new SaveFileDialog
-        {
-            Filter = "2026 KHCS 파일|*.khcs", DefaultExt = "khcs",
-            FileName = stem.EndsWith(".khcs", StringComparison.OrdinalIgnoreCase) ? stem : stem + ".khcs",
-        };
+        return SaveLocation.CreateDialog("2026 KHCS 파일|*.khcs", "khcs",
+            stem.EndsWith(".khcs", StringComparison.OrdinalIgnoreCase) ? stem : stem + ".khcs");
     }
 
     internal static bool ExportKhcs(IWin32Window owner, string? source, Action<string> write)
@@ -121,6 +118,7 @@ internal static partial class Program
         using var dialog = CreateKhcsExportDialog(owner, source);
         if (dialog.ShowDialog(owner) != DialogResult.OK) return false;
         write(dialog.FileName);
+        SaveLocation.RememberFile(dialog.FileName);
         return true;
     }
 
@@ -222,6 +220,7 @@ internal static partial class Program
         }
         using var instance = new ProjectOpenInstance();
         if (!instance.Primary && instance.Forward(files.ToArray())) return;
+        SaveLocation.Initialize();
         ProjectFileAssociations.Register();
         using (var intro = new StartupSplash()) intro.ShowDialog();
         using var windows = new AnalysisWindows();
@@ -338,7 +337,11 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         return workspace;
     }
 
-    internal void RememberImportedSource(Form form, string path) => EnsureWorkspace().RememberSource(form, Path.GetFullPath(path));
+    internal void RememberImportedSource(Form form, string path)
+    {
+        SaveLocation.RememberFile(path);
+        EnsureWorkspace().RememberSource(form, Path.GetFullPath(path));
+    }
 
     internal void OpenProjects(IReadOnlyList<string> paths, bool foreground = false)
     {
@@ -359,6 +362,7 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         var workspace = EnsureWorkspace();
         if (path is not null && workspace.FindDocument(path) is { } already)
         {
+            SaveLocation.RememberFile(path);
             if (!workspace.OpenInBackground) workspace.ShowAnalysis(already);
             return;
         }

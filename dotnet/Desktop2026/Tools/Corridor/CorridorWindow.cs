@@ -425,23 +425,32 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         Guard(() =>
         {
             if (!CorridorFiles.IsCorridor(selected)) { windows.Start(selected); return; }
-            if (ConfirmLeave()) { LoadInput(CorridorFiles.Read(selected), selected); RecentFiles.Add(selected); }
+            if (ConfirmLeave()) { LoadInput(CorridorFiles.Read(selected), selected); RecentFiles.AddOpened(selected); }
         });
     }
 
     private bool Save(bool saveAs = false)
     {
         var destination = path;
-        if (destination is null || saveAs)
+        var chooseFolder = destination is null || saveAs;
+        if (chooseFolder)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
         destination = target;
-        return Guard(() => { CorridorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus(migration + "저장 완료"); });
+        return Guard(() =>
+        {
+            CorridorFiles.Write(destination, ReadInput());
+            path = destination;
+            if (chooseFolder) SaveLocation.RememberFile(destination);
+            RecentFiles.Add(destination);
+            dirty = false;
+            SetStatus(migration + "저장 완료");
+        });
     }
 
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
@@ -454,7 +463,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private void Export()
     {
         if (result is not { } value) return;
-        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
+        using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
@@ -501,6 +510,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
                 }
             }
             foreach (var warning in value.Warnings) Write("검토 사항", warning);
+            SaveLocation.RememberFile(dialog.FileName);
             SetStatus("결과 CSV 저장 완료");
         });
     }

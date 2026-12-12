@@ -449,7 +449,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(HighwayFiles.Read(file), imported ? null : file);
-            RecentFiles.Add(file);
+            RecentFiles.AddOpened(file);
             if (imported) UpdateTitle($"{Path.GetFileName(file)} 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다.");
         });
     }
@@ -457,9 +457,10 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private bool Save(bool saveAs = false)
     {
         var destination = path;
-        if (destination is null || saveAs)
+        var chooseFolder = destination is null || saveAs;
+        if (chooseFolder)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
@@ -469,7 +470,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return Guard(() =>
         {
             HighwayFiles.Write(destination, ReadInput());
-            path = destination; RecentFiles.Add(destination); dirty = false;
+            path = destination; if (chooseFolder) SaveLocation.RememberFile(destination);
+            RecentFiles.Add(destination); dirty = false;
             UpdateTitle(migration + "저장 완료");
         });
     }
@@ -484,7 +486,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void Export()
     {
         if (result is not { } calculated) return;
-        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
+        using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
@@ -502,6 +504,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 output.WriteLine();
             }
             foreach (var (label, value, unit) in ResultRows(calculated)) Row(label, value, unit);
+            SaveLocation.RememberFile(dialog.FileName);
             UpdateTitle("결과 CSV 저장 완료");
         });
     }

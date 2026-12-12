@@ -3,7 +3,7 @@ namespace Khcm.Desktop;
 internal static class AnalysisBatchCommand
 {
     internal static async Task Run<TInput, TResult>(
-        Form owner, ToolStripItem command, string tool, string? currentFile, Func<string, IReadOnlyList<string>> find,
+        Form owner, ToolStripItem command, string tool, Func<string, IReadOnlyList<string>> find,
         Func<string, IReadOnlyList<string>, Action<int, int, string>, CancellationToken,
             (IReadOnlyList<AnalysisBatch.Item<TInput, TResult>> Items, string Output)> run,
         Action<string> status, Action<IReadOnlyList<AnalysisBatch.Item<TInput, TResult>>> publish)
@@ -11,18 +11,13 @@ internal static class AnalysisBatchCommand
     {
         if (BatchJob.Cancel(command, status)) return;
 
-        using var dialog = new FolderBrowserDialog
-        {
-            Description = $"분석할 {tool} 파일이 있는 폴더",
-            UseDescriptionForTitle = true,
-        };
-        if (currentFile is not null && Path.GetDirectoryName(currentFile) is { } directory)
-            dialog.InitialDirectory = directory;
+        using var dialog = SaveLocation.CreateBatchDialog(tool);
         if (dialog.ShowDialog(owner) != DialogResult.OK) return;
 
         if (await BatchJob.Run(owner, command, dialog.SelectedPath, $"이 폴더에 {tool} 파일이 없습니다.",
             find, run, status) is not { } completed) return;
         var (items, output, total) = completed;
+        if (Directory.Exists(output)) SaveLocation.RememberFolder(dialog.SelectedPath);
 
         try
         {

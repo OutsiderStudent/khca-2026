@@ -339,7 +339,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(TransitFiles.Read(file), file);
-        RecentFiles.Add(file);
+        RecentFiles.AddOpened(file);
     });
 
     private void Save() => Save(saveAs: false);
@@ -347,9 +347,10 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void Save(bool saveAs)
     {
         var file = saveAs ? null : path;
-        if (file is null || !HighwayFiles.IsProjectPath(file))
+        var chooseFolder = file is null || !HighwayFiles.IsProjectPath(file);
+        if (chooseFolder)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             file = dialog.FileName;
         }
@@ -358,6 +359,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         file = target;
         TransitFiles.Write(file, ReadInput());
         path = file;
+        if (chooseFolder) SaveLocation.RememberFile(file);
         RecentFiles.Add(file);
         status.Text = migration + "대중교통 프로젝트 저장 완료";
         edits.Reset();

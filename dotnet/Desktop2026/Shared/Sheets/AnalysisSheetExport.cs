@@ -32,11 +32,8 @@ internal static class AnalysisSheetExport
 
     internal static async Task<string?> SaveAsync(IWin32Window owner, AnalysisSheet sheet, string suggestedName, ToolStripItem command)
     {
-        using var dialog = new SaveFileDialog
-        {
-            Filter = Filter, DefaultExt = "xlsx", AddExtension = true,
-            FileName = string.Concat(suggestedName.Split(Path.GetInvalidFileNameChars())) + " 분석지",
-        };
+        using var dialog = SaveLocation.CreateDialog(Filter, "xlsx",
+            string.Concat(suggestedName.Split(Path.GetInvalidFileNameChars())) + " 분석지");
         if (dialog.ShowDialog(owner) != DialogResult.OK) return null;
         var path = dialog.FileName;
         if (Path.GetExtension(path).ToLowerInvariant() is not (".xlsx" or ".pdf"))
@@ -58,6 +55,7 @@ internal static class AnalysisSheetExport
         try
         {
             var notice = await Task.Run(() => WriteCompletedSheet(sheet, path, token), token);
+            SaveLocation.RememberFile(path);
             if (owner is Form form && !command.IsDisposed) AnalysisToast.ShowSavedReport(form, path, notice);
             return path;
         }

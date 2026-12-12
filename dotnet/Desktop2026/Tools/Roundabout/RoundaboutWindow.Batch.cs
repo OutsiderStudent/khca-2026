@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 internal sealed partial class RoundaboutWindow
 {
     private Task RunBatch(ToolStripItem command) => AnalysisBatchCommand.Run<RoundaboutInput, RoundaboutResult>(
-        this, command, "회전교차로", path, RoundaboutBatch.Files,
+        this, command, "회전교차로", RoundaboutBatch.Files,
         (folder, files, progress, cancellation) => RoundaboutBatch.Run(folder, files, progress, cancellation),
         text => status.Text = text,
         items => (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this,
