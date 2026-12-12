@@ -18,6 +18,7 @@ GLYPHS = {
     0x2308: "ceilingleft",
     0x2309: "ceilingright",
     0x25AA: "smallfilledbox",
+    0x2612: "ballotboxwithx",
 }
 
 
@@ -60,6 +61,21 @@ def glyph_outline(font, code, bold):
     if code == 0x25AA:
         polygon(pen, [(135, 175), (135, 405), (365, 405), (365, 175)])
         return pen.glyph(), 500, 135, 405
+
+    if code == 0x2612:
+        base = cmap[ord("□")]
+        square = glyf[base]
+        square.draw(pen, glyf)
+        inset = weight * 3
+        left, right = square.xMin + inset, square.xMax - inset
+        bottom, top = square.yMin + inset, square.yMax - inset
+        half = weight // 2
+        polygon(pen, [(left - half, bottom + half), (left + half, bottom - half),
+                      (right + half, top - half), (right - half, top + half)])
+        polygon(pen, [(left + half, top + half), (left - half, top - half),
+                      (right - half, bottom - half), (right + half, bottom + half)])
+        advance, bearing = font["hmtx"][base]
+        return pen.glyph(), advance, bearing, square.yMax
 
     if code in (0x2266, 0x2267):
         outline = [(475, 672), (110, 550), (110, 550 - weight), (475, 428 - weight),

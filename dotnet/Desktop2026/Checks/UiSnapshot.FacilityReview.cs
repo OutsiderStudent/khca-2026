@@ -23,8 +23,8 @@ internal static partial class UiSnapshot
         ["pedestrian"] = new(nameof(PedestrianWindow), ["walkway-operation", "stairs-operation", "waiting-operation", "walkway-design", "stairs-design", "waiting-design"]),
         ["bicycle"] = new(nameof(BicycleWindow), ["basic-1", "basic-2", "basic-3", "signal-4", "signal-5", "urban-6"]),
         ["transit"] = new(nameof(TransitWindow), ["route-examples-1-6"]),
-        ["signal"] = new(nameof(SignalWindow), ["example-1", "example-2"]),
-        ["unsignalized"] = new(nameof(UnsignalizedWindow), ["example-1", "example-2"]),
+        ["signal"] = new(nameof(SignalWindow), ["example-1", "example-2", "example-3-existing", "example-3-auxiliary"]),
+        ["unsignalized"] = new(nameof(UnsignalizedWindow), ["example-1", "example-2", "example-3-uncontrolled"]),
         ["roundabout"] = new(nameof(RoundaboutWindow), ["example-1", "example-2"]),
     };
 
