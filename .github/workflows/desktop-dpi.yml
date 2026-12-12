@@ -46,13 +46,32 @@ jobs:
           $mode = if ($env:DPI_PROBE -eq 'true') { 'dpi-probe' } else { 'dpi-layout' }
           $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), $mode)
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
-          if (-not $process.WaitForExit(420000)) {
-            Get-Content (Join-Path $folder 'log.txt') -Tail 30 -ErrorAction SilentlyContinue
+          $resultPath = Join-Path $folder 'dpi-result.txt'
+          $wait = [Diagnostics.Stopwatch]::StartNew()
+          while (-not $process.HasExited -and -not (Test-Path $resultPath) -and $wait.Elapsed.TotalSeconds -lt 420) {
+            Start-Sleep -Milliseconds 500
+          }
+          $finished = Test-Path $resultPath
+          $stopped = -not $process.WaitForExit(10000)
+          if ($stopped) {
             $process.Kill()
-            throw 'Windows 배율 검사 시간 초과'
+            $process.WaitForExit()
+            if ($finished) { Write-Warning '배율 검사 완료 후 격리된 캡처 프로세스의 종료가 지연됐습니다.' }
           }
           Get-Content (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
-          exit $process.ExitCode
+          if (-not $finished -or (-not $stopped -and $process.ExitCode -ne 0) -or (Get-Content $resultPath -Raw) -ne 'PASS' -or
+              (Test-Path (Join-Path $folder 'unhandled-exception.txt'))) {
+            throw 'Windows 배율 검사가 성공 결과를 기록하지 못했습니다.'
+          }
+          if (-not $env:DPI_PROBE -or $env:DPI_PROBE -ne 'true') {
+            foreach ($capture in @(
+              @{ Prefix = 'dpi-96-before-'; Count = 56 }, @{ Prefix = 'dpi-144-runtime-'; Count = 56 },
+              @{ Prefix = 'dpi-96-restored-'; Count = 8 }, @{ Prefix = 'dpi-168-large-'; Count = 56 }
+            )) {
+              $actual = @(Get-ChildItem $folder -Filter "$($capture.Prefix)*.png").Count
+              if ($actual -ne $capture.Count) { throw "필수 캡처 누락: $($capture.Prefix) $actual/$($capture.Count)" }
+            }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

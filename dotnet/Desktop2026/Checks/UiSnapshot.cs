@@ -89,7 +89,15 @@ internal static partial class UiSnapshot
             File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
             closer.Stop();
             if (tool is "dpi-layout" or "dpi-probe")
-                Environment.Exit(Environment.ExitCode); // DPI has been restored and all test captures are on disk.
+            {
+                // The display has been restored and the captures and log have been closed.
+                // Signal the runner before WinForms releases all the native child windows.
+                var result = Path.Combine(folder, "dpi-result.txt");
+                File.WriteAllText(result + ".pending", Environment.ExitCode == 0 ? "PASS" : "FAIL");
+                File.Move(result + ".pending", result, overwrite: true);
+                windows.ExitThread();
+                return;
+            }
             // These documents are synthetic. Close the normal WinForms message loop after the checks.
             AppMessage.Automatic = (_, buttons) => buttons switch
             {

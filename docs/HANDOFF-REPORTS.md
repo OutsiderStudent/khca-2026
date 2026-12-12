@@ -1,27 +1,21 @@
 # beta.62 통합 작업 인계
 
-[PR #140](https://github.com/OutsiderStudent/khca-2026/pull/140), 작업 브랜치 `codex/b62`, 비교 기준 `f76075989df7fd20bcf53b1cc466b1f8bf23dc8b`. 앱 후보는 `a029f33e`입니다. 공개 배포는 beta.61입니다.
+[PR #140](https://github.com/OutsiderStudent/khca-2026/pull/140), 작업 브랜치 `codex/b62`, 비교 기준 `f76075989df7fd20bcf53b1cc466b1f8bf23dc8b`. 공개 배포는 beta.61입니다.
 
-| 항목 | 검증 결과 |
+| 항목 | 실행 결과 또는 재현 |
 | --- | --- |
-| Linux Release 빌드 | Desktop2026 경고 0, 오류 0. |
-| Verification2026 | beta.61 기준과 1,726줄 바이트 동일. |
-| 엄격 Excel 대조 | 시설 43건과 교차로 11건, 13개 도구에서 미분류 차이 0. 자체 및 KHCS 왕복 입력·결과 108건 통과. |
-| Windows x64 패키지 | 후보 `eb80c5a9`의 ZIP과 설치 파일 검사 통과. [배포 리허설](https://github.com/OutsiderStudent/khca-2026/actions/runs/49006464642) |
-| Windows 96·144 DPI와 실행 중 변경 | 14개 도구의 두 폭에서 초기 96 DPI, 144 DPI, 복귀한 96 DPI를 각각 56장씩 저장했습니다. 시스템 이벤트 96→144→96을 확인했습니다. [캡처와 로그](https://github.com/OutsiderStudent/khca-2026/actions/runs/49005120409/artifacts/16630088079) |
-| Windows 192 DPI | 미실행. 1920×1080 러너에서 200%의 실제 192 DPI를 재현하지 못했습니다. x64와 Windows 11 ARM 러너 모두 192 요청 뒤 168 DPI를 반환했습니다. [x64 요청 로그](https://github.com/OutsiderStudent/khca-2026/actions/runs/49006548611) · [ARM 요청 로그](https://github.com/OutsiderStudent/khca-2026/actions/runs/49006451698) |
-| ARM64 배포 | 네이티브 게시와 수치 검증은 통과했습니다. 회전교차로 UI는 합성 .khcs를 연 직후 캡처에서 360초 제한에 걸렸습니다. 설치 검증을 통과한 ARM64 자산은 없습니다. [ARM64 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/49005120421) |
-| 실기기 | Surface 배율과 Microsoft Excel PDF 인쇄 미실행. |
+| Linux Release 빌드 | `68d854b0`에서 경고·오류 0. |
+| Verification2026 | `68d854b0`에서 beta.61 기준 1,726줄 바이트 동일. |
+| 엄격 Excel 대조 | 시설 43건과 교차로 11건의 워크북을 다시 생성했습니다. 13개 도구 미분류 차이 0건, 자체 및 KHCS 입력·결과 왕복 108건 통과. |
+| Windows 실배율 | `KHCA-2026.exe --ui-snapshot <새 폴더> dpi-layout`. 96·144·168 DPI와 96→144→96 실제 이벤트를 확인합니다. x64·ARM 러너는 192 요청 시 168까지 적용됩니다. 192 DPI는 선택 탐침 `dpi-probe`에 유지합니다. [필수 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49008890569) |
+| 전환 프레임·연결로 모션 | `--ui-snapshot <새 폴더> tool-switch`, `--ui-snapshot <새 폴더> motion-review`. `a029f33e` 전환에서 1/12 불완전 프레임, 연결로 기본 모션 단언 실패. 합성 렌더와 도면 최소 높이·검사 위치를 바꾸고 재실행했습니다. [이전 실패](https://github.com/OutsiderStudent/khca-2026/actions/runs/49007590584) · [재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49008890564) |
+| ARM64 | 네이티브 실행으로 `KHCA-2026.exe --check-roundabout <새 폴더>`. 합성 KHCS 열기 직후나 1200px 결과 실행 전에 CI 제한 시간 초과가 발생했습니다. 설치까지 통과하면 ARM64를 추가합니다. [재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49008890576) |
+| x64 리허설 | `release.yml` 수동 실행에 `version=0.1.0-beta.62` 사용. [리허설](https://github.com/OutsiderStudent/khca-2026/actions/runs/49008936278) |
+| 실기기 | 배포 후 Surface 200%(Claude) 및 Microsoft Excel 인쇄 PDF(사용자) 미실행. |
 
-다음 작업은 실제 배율을 제공하는 Windows에서 `desktop-dpi`를 실행하는 것입니다. `scripts/set-check-desktop.ps1 -LargestAvailable`로 지원 모드를 확인한 뒤 `KHCA-2026.exe --ui-snapshot <출력 폴더> dpi-layout`을 실행합니다. 96·144·192 DPI와 96→144→96의 실제 `WM_DPICHANGED` 이벤트를 확인합니다. 해상도가 작을 때에는 화면을 구역별로 촬영합니다. 192 DPI를 제공하는 Windows 세션을 사용합니다.
+최종 헤드의 [필수 검사](https://github.com/OutsiderStudent/khca-2026/actions?query=branch%3Acodex%2Fb62), x64 설치·ZIP 리허설, [성능](PERFORMANCE.md#beta62-작업-창-비교)을 확인합니다. 전환 프레임과 168 DPI 이상 입력·결과 본문에서 다섯 도구가 잘리지 않는지 캡처를 확인합니다. [배포 절차](RELEASING.md)에 따라 병합 직전 `delete_branch_on_merge=false`와 태그 미존재를 확인합니다. 게시 후 자산 해시, 업데이트, 브랜치 보존과 배율 캡처를 기록합니다.
 
-`eb80c5a9`에서 144 DPI 회전교차로 선택 버튼의 검은 잔상이 사라진 것을 확인했습니다. 같은 캡처에서 연결로·엇갈림·종합분석·다차로·2차로의 입력·결과 본문 잘림이 남았습니다. `a029f33e`에서 다섯 도구의 탭을 공용 창 레이아웃으로 옮기고 본문 최소 높이 검사를 추가했습니다. [수정 후 고배율 재촬영](https://github.com/OutsiderStudent/khca-2026/actions/runs/49007590577) · [모션 재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49007652863)
-
-`eb80c5a9`의 Windows 빌드, 신호 현시·도면, 시설 검사와 x64 배포 리허설이 통과했습니다. 화면 검사는 연결로 차로 수 모션에서 실패했고, 도구 전환 중 부분 프레임 검사는 통과했습니다. [화면 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49006442848) · [성능 기록](PERFORMANCE.md#beta62-작업-창-비교)
-
-같은 헤드의 전체 [Windows 검사](https://github.com/OutsiderStudent/khca-2026/actions?query=branch%3Acodex%2Fb62), ARM64 네이티브 설치, 전환·시작 성능, 패키지 검사를 확인합니다. 배율과 다른 필수 검사를 모두 통과하면 [배포 절차](RELEASING.md)에 따릅니다. 병합 직전 `delete_branch_on_merge=false`와 태그 미존재를 확인하고, 게시 후 자산 해시·업데이트·브랜치 보존을 확인합니다.
-
-아래 beta.60 인계의 저장소 기준 명령은 참조 자료와 엄격 Excel 비교를 재현할 때 사용합니다.
+아래 beta.60 인계의 명령으로 엄격 Excel과 왕복을 재현할 수 있습니다.
 
 # beta.60 분석지 동일화 인계
 
