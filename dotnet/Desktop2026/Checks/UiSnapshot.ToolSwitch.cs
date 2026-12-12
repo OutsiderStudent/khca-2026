@@ -11,6 +11,14 @@ internal static partial class UiSnapshot
         workspace.Size = new Size(1280, 800);
         workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
         workspace.Activate();
+        foreach (var item in workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>())
+        {
+            item.AccessibilityObject.DoDefaultAction();
+            if (!item.DropDown.Visible)
+                throw new InvalidOperationException($"접근성 호출로 {item.Text} 메뉴를 열지 못했습니다.");
+            item.HideDropDown();
+        }
+        log.AppendLine("주 메뉴 접근성 기본 동작으로 열기 확인");
         var tools = workspace.SnapshotTargets().ToDictionary(target => target.Name);
         var first = tools[nameof(ConnectorWindow)];
         var second = tools[nameof(WeavingWindow)];

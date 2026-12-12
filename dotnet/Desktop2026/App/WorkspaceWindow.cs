@@ -236,6 +236,12 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
         resultMenu.DropDownOpening += (_, _) => FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
+        // WinForms exposes Invoke and ExpandCollapse before a menu opens only if it
+        // has a child. The commands themselves are rebuilt for the active analysis on opening.
+        foreach (var contextualMenu in new[] { fileMenu, analysisMenu, resultMenu })
+            contextualMenu.DropDownClosed += (_, _) => EnsureMenuChild(contextualMenu);
+        foreach (var contextualMenu in new[] { fileMenu, analysisMenu, resultMenu })
+            EnsureMenuChild(contextualMenu);
         MainMenuStrip = menu;
 
         AddGroup("교차로",
@@ -732,13 +738,20 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width - 4, item.Bounds.Bottom), 2400);
     }
 
+    private static void EnsureMenuChild(ToolStripMenuItem menu)
+    {
+        if (!menu.HasDropDownItems)
+            menu.DropDownItems.Add(new ToolStripMenuItem("이 화면에서 사용할 명령이 없습니다.") { Enabled = false });
+    }
+
     private void FillMenu(ToolStripMenuItem menu, Predicate<ToolStripItem> include)
     {
         foreach (var old in menu.DropDownItems.Cast<ToolStripItem>().ToArray()) old.Dispose();
         var source = ActiveAnalysis is { } active ? chrome[active].Toolbar : idleTools;
-        if (source is null) return;
-        foreach (ToolStripItem item in source.Items)
-            if (item.Available && include(item)) menu.DropDownItems.Add(MenuItem(item));
+        if (source is not null)
+            foreach (ToolStripItem item in source.Items)
+                if (item.Available && include(item)) menu.DropDownItems.Add(MenuItem(item));
+        if (menu != fileMenu) EnsureMenuChild(menu);
     }
 
     private static ToolStripMenuItem MenuItem(ToolStripItem source)
