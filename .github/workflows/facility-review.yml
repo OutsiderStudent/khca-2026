@@ -164,6 +164,16 @@ jobs:
       - name: Render each page at 150 DPI
         if: success() || failure()
         run: python3 .github/scripts/render-tool-review.py sheets rendered
+      - name: Verify native PDF and printed workbook page counts
+        if: success() || failure()
+        run: |
+          shopt -s nullglob
+          counts=(rendered/*/report-page-counts.tsv)
+          if (( ${#counts[@]} != 2 )); then
+            echo "Missing page count data for one or both window widths"
+            exit 1
+          fi
+          awk -F '\t' 'FNR > 1 {count++; if ($2 == "" || $3 == "" || $2 != $3) {print FILENAME, $0; failure=1}} END {exit !count || failure}' "${counts[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -171,5 +181,6 @@ jobs:
           path: |
             rendered/**/*.png
             rendered/**/documents.tsv
+            rendered/**/report-page-counts.tsv
             number-display.json
             report-content.json

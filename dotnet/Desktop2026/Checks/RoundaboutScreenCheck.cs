@@ -494,11 +494,11 @@ internal static partial class RoundaboutScreenCheck
         var exportedText = XDocument.Load(disabledSheet).Root!.Value;
         var sharedNotes = RoundaboutAnalysisSheet.Build(disabled, disabledResult, DateTime.Now).Blocks.OfType<SheetNote>()
             .Select(note => note.Text).ToArray();
-        require(exportedText.Contains(calculationNotice, StringComparison.Ordinal) &&
-            exportedText.Contains(betaNotice!, StringComparison.Ordinal) &&
-            sharedNotes.Contains(calculationNotice) && sharedNotes.Contains(betaNotice!) &&
+        require(!exportedText.Contains(calculationNotice, StringComparison.Ordinal) &&
+            !exportedText.Contains(betaNotice!, StringComparison.Ordinal) &&
+            !sharedNotes.Contains(calculationNotice) && !sharedNotes.Contains(betaNotice!) &&
             new FileInfo(disabledReport + ".pdf").Length > 0,
-            "Excel·PDF 공통 분석지에 합산 안내와 베타 비교 불가 사유 기록");
+            "합산 안내와 베타 비교 불가 사유는 일괄 분석 요약에 남기고 개별 분석지에서 제외");
     }
 
 }

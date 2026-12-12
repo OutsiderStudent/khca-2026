@@ -158,8 +158,13 @@ internal static class SignalAnalysisSheet
         Movement[] redRight = [new(SignalTurn.Right, "RTOR1"), new(SignalTurn.Right, "RTOR2")];
         var greenRight = new Movement(SignalTurn.Right, "RTOG");
         bool ReportsRed(Approach approach) => redRight.Any(approach.HasMovement);
-        // In the permissive shared-lane worksheet the green and red shares occupy two rows.
-        var splitRight = approaches.Any(a => a.Result.ReportDelayGroups is not null && ReportsRed(a));
+        bool UsesSharedLeftRightRow(Approach approach) => ReportsRed(approach) && approach.Lanes.Any(l =>
+            l.Turns.HasFlag(SignalTurn.Left | SignalTurn.Right));
+        bool SplitsRight(Approach approach, Lane lane) => lane.Turns.HasFlag(SignalTurn.Right) && ReportsRed(approach) &&
+            (approach.Result.ReportDelayGroups is not null || lane.Turns.HasFlag(SignalTurn.Left | SignalTurn.Right));
+        var sharedLeftRightWorksheet = approaches.Any(UsesSharedLeftRightRow);
+        var splitRight = sharedLeftRightWorksheet ||
+            approaches.Any(a => a.Result.ReportDelayGroups is not null && ReportsRed(a));
         SheetCell SplitRightDemandTotal(Approach approach)
         {
             var cell = N(approach.DemandTotal(SignalTurn.Right), blankZero: true);
@@ -184,12 +189,16 @@ internal static class SignalAnalysisSheet
                     SplitRightDemandTotal(a),
                     .. a.Lanes.Select(l =>
                     {
-                        var includesRed = ReportsRed(a) && l.Turns.HasFlag(turn);
-                        var flow = !includesRed ? a.AllocatedDemand(l, turn) :
-                            a.HasBypass ? l.Allocation?.SharedGreenRight : a.LaneMovement(l, greenRight)?.Demand;
-                        return Metric(flow, l.Turns.HasFlag(turn), blankZero: true) with { RowSpan = ReportsRed(a) ? 1 : 2 };
+                        var demand = a.AllocatedDemand(l, turn);
+                        var includesRed = SplitsRight(a, l);
+                        var flow = includesRed
+                            ? (a.HasBypass ? l.Allocation?.SharedGreenRight : a.LaneMovement(l, greenRight)?.Demand) ?? demand
+                            : demand;
+                        var merged = l.Turns.HasFlag(turn) && !includesRed;
+                        return Metric(flow, l.Turns.HasFlag(turn), blankZero: true) with { RowSpan = merged ? 2 : 1 };
                     })])];
-                yield return ["우 (RTOR)", .. approaches.Where(ReportsRed).SelectMany(a => a.Lanes
+                yield return ["우 (RTOR)", .. approaches.SelectMany(a => a.Lanes
+                    .Where(l => !l.Turns.HasFlag(turn) || SplitsRight(a, l))
                     .Select(l =>
                     {
                         if (!l.Turns.HasFlag(turn)) return Status(NotApplicable);
@@ -211,6 +220,11 @@ internal static class SignalAnalysisSheet
 
         Heading("[4단계] 차로 용량, 균일지체 산정", 0);
         Heading("4.1 이동류 잠재용량, 교통량 산정");
+        if (sharedLeftRightWorksheet)
+        {
+            // Retain the styled position of the reference's program-marked caption.
+            blocks.Add(new SheetHeading("", 2) { PlainCaption = true });
+        }
         Heading("○ 승용차환산 포화교통류율", 2);
         var width = 2 + approaches.Sum(a => a.Lanes.Length);
         var gradeFormat = approaches.All(a => FitsDecimals(a.Input.Grade, 1)) ? "0.0" : "0.00";
