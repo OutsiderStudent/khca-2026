@@ -15,6 +15,7 @@ internal static class MultilaneFieldSheet
         var title = $"다차로도로 유형 {(typeOne ? "I" : "II")}의 {(planning ? "계획 및 설계 분석" : "운영 상태 분석")}";
         const string subtitle = "2026 도로용량편람 제6장";
         const string densityUnit = "승용차/km/차로";
+        var analysisTime = (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm");
         var site = input.Name;
         var width = $"{Value((double)input.LaneWidth, "0.##")} m · {Value((double)input.Shoulder, "0.##")} m";
         var heavy = $"{Value((double)input.Heavy, "0.##")} %";
@@ -25,7 +26,7 @@ internal static class MultilaneFieldSheet
         string summary;
 
         Heading("1. 일반사항");
-        Fields("대상구간", site, "분석일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"));
+        Fields("대상구간", site, "분석일시", analysisTime);
         Heading(planning ? "2·3. 도로 · 교통 조건" : "2. 도로 조건 · 3. 교통 조건");
         if (result.Design is { } design)
         {
@@ -192,6 +193,7 @@ internal static class MultilaneFieldSheet
                 : [12.710625, 7.710625, 7.710625, 7.710625],
             KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
             CompactPdfSections = typeOne && !planning && result.Rows.Count == 1,
+            FieldPdfHandbookFooter = true, Timestamp = analysisTime,
         };
         if (planning && result.Design?.Ratio is null) return report;
         return report with

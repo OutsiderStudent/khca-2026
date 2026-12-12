@@ -59,6 +59,18 @@ internal static class PdfSheetWriter
         var width = fonts.PageWidth - 2 * fonts.SideMargin;
         var pagination = sheet.Timestamp is { Length: > 0 } timestamp
             ? $"분석 일시 {timestamp}     {number} / {count}" : $"{number} / {count}";
+        if (sheet.FieldPdfHandbookFooter)
+        {
+            const float footerMargin = 42.52f;
+            var footer = new RectangleF(footerMargin, fonts.PageHeight - 37.3f,
+                fonts.PageWidth - 2 * footerMargin, 12);
+            using var face = new Font(fonts.Small.FontFamily, 7, FontStyle.Regular, GraphicsUnit.Point);
+            var ink = Color.FromArgb(0x7C, 0x8A, 0x9C);
+            canvas.Text($"{sheet.Title}   ·   한국도로용량편람 2026", face, ink, footer,
+                vertical: StringAlignment.Near, scriptSize: true);
+            canvas.Text(pagination, face, ink, footer, StringAlignment.Far, StringAlignment.Near, scriptSize: true);
+            return;
+        }
         var pageLabelWidth = width / 3;
         var box = new RectangleF(fonts.SideMargin, y, width - pageLabelWidth - 10, 22);
         canvas.Text(pagination, fonts.Small, SheetPages.Muted, new(box.Right + 10, y, pageLabelWidth, 22),

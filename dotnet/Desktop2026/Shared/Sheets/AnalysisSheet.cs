@@ -24,6 +24,7 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     internal IReadOnlyList<float>? FieldPdfColumnFractions { get; init; }
     internal IReadOnlyList<float>? FieldPdfInfoColumnFractions { get; init; }
     internal float? FieldPdfBodySize { get; init; }
+    internal bool FieldPdfHandbookFooter { get; init; }
     internal SheetTable? Worksheet { get; init; }
     internal bool FieldWorksheet { get; init; }
     internal string? Timestamp { get; init; }
