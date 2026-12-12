@@ -59,8 +59,8 @@ internal static class DiamondFieldSheet
             row.Group.Turns.HasFlag(SignalTurn.Through) && row.Group.Turns != SignalTurn.Through).ToArray();
         if (shared.Length > 0)
         {
-            Subheading("전용차로가 없는 접근로의 실질전용 판정",
-                "비교 기준 VSTR < VRF (우회전) · VSTL < VLF (좌회전)");
+            Subheading("전용차로가 없는 접근로의 실질전용 판별",
+                "V_{STR} < V_{RF} → 실질적 전용 우회전 · V_{STL} < V_{LF} → 실질적 전용 좌회전");
             Line("차로군             VLF      VSTL       VRF      VSTR     판정");
             foreach (var row in shared)
             {
@@ -148,7 +148,7 @@ internal static class DiamondFieldSheet
                 return $"{ShortLabel(row.Group),-10} {Value(row.Group.Demand, "0"),7} {Value(row.EffectiveGreen, "0.00"),8}" +
                     $" {Value(ratio, "0.000"),9} {Measure(row.Capacity, 0, ResultMeasure.Supply),9} {Measure(row.Saturation, 2, ResultMeasure.LowerInclusive),8}" +
                     (row.Saturation > 1 ? "   ← 용량 초과" : "");
-            });
+            }, formulaHeader: false);
 
         Heading("7. 차로군별 차량당 평균제어지체");
         ByJunction("차로군         Qb      유형       d1        d2        d3          di", row =>
@@ -210,19 +210,20 @@ internal static class DiamondFieldSheet
             blocks.Add(new SheetHeading(text, 2));
         }
 
-        void Line(string text)
+        void Line(string text, bool formatFormula = true)
         {
-            var cell = WithStyle(text, FieldSheetStyle.Equation) with { FitText = true };
+            var cell = (formatFormula ? WithStyle(text, FieldSheetStyle.Equation)
+                : new SheetCell(text) { FieldStyle = FieldSheetStyle.Equation }) with { FitText = true };
             rows.Add([cell]);
             blocks.Add(new SheetNote(cell.Text));
         }
 
-        void ByJunction(string header, Func<DiamondGroupResult, string> describe)
+        void ByJunction(string header, Func<DiamondGroupResult, string> describe, bool formulaHeader = true)
         {
             foreach (var junction in groups.GroupBy(row => Side(row.Group.Leg)))
             {
                 Subheading($"교차로 {junction.Key}");
-                Line(header);
+                Line(header, formatFormula: formulaHeader);
                 foreach (var row in junction) Line(describe(row));
             }
         }
@@ -244,7 +245,7 @@ internal static class DiamondFieldSheet
                 var index = match.Value == "CGDS" ? 2 : 1;
                 return $"{match.Value[..index]}_{{{match.Value[index..]}}}";
             }))
-            : text;
+            : SheetFormula.WithScripts(text);
         return new(value, ColumnSpan: span) { FieldStyle = style };
     }
 

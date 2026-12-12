@@ -31,6 +31,7 @@ internal static partial class SignalWorkflowCheck
             }).ToArray(),
         };
 
+        CheckSharedLeftRightReport(baseInput, require);
         var result = SignalAnalysis.Calculate(input);
         var report = SignalAnalysisSheet.Build(input, result);
         var uniformByMovement = report.Blocks
@@ -245,4 +246,39 @@ internal static partial class SignalWorkflowCheck
             await Task.Delay(150);
         }
     }
+
+    private static void CheckSharedLeftRightReport(SignalInput seed, Action<bool, string> require)
+    {
+        const SignalDirection south = SignalDirection.Southbound;
+        const SignalTurn shared = SignalTurn.Left | SignalTurn.Right;
+        var input = seed with
+        {
+            Approaches = seed.Approaches.Select(a => a.Direction == south
+                ? a with { Lanes = [new(shared)], Left = new(40), Through = new(0), Right = new(75),
+                    RightTiming = new(0, 0) { NoPedestrianConflict = true } }
+                : a with { Lanes = [new(SignalTurn.Through)], Through = new(90) }).ToArray(),
+            Stages = seed.Approaches.Select(a => new SignalStage
+            {
+                Green = 22, Yellow = 3,
+                Permissions = [new(a.Direction, a.Direction == south ? SignalTurn.Left : SignalTurn.Through)],
+            }).ToArray(),
+        };
+        var result = SignalAnalysis.Calculate(input);
+        var sheet = SignalAnalysisSheet.Build(input, result);
+        var tables = sheet.Blocks.OfType<SheetTable>().ToArray();
+        var markings = tables.SelectMany(table => table.Rows).Single(row => row[0].Text == "차로 / 진행방향");
+        var column = Array.FindIndex(markings.ToArray(), cell => cell.Text == "1차로\n좌·우");
+        require(column >= 2 && markings.All(cell => !cell.Text.Contains("좌·직·우", StringComparison.Ordinal)),
+            "좌·우 합성 분석지 · 계산 내부의 직진 차로 표기를 노면표시에 쓰지 않음");
+        if (column < 2) return;
+        var potential = sheet.Blocks
+            .SkipWhile(block => block is not SheetHeading { Text: "○ 이동류 승용차환산 잠재 용량 cpce (승용차/시)" })
+            .OfType<SheetTable>().First().Rows;
+        var left = potential.Single(row => row[1].Text == "LTOG")[column];
+        var through = potential.Single(row => row[1].Text == "THOG")[column];
+        require(through.BlankInExcel && left.IsNumber && !left.BlankInExcel &&
+            Convert.ToDouble(left.Value) > 0,
+            "좌·우 합성 분석지 · 직진은 공란이고 녹색 좌회전 잠재 용량은 표시");
+    }
+
 }

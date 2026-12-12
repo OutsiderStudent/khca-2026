@@ -472,7 +472,9 @@ internal static class SignalAnalysisSheet
 
     private sealed record Lane(int Number, SignalLane? Input, SignalLaneDemand? Allocation, SignalLaneGroup? Group)
     {
-        internal SignalTurn Turns => Allocation?.Turns ?? Input?.Turns ?? SignalTurn.None;
+        // The one-lane left/right calculation uses a through movement with zero demand internally.
+        internal SignalTurn Turns => Input?.Turns == (SignalTurn.Left | SignalTurn.Right)
+            ? Input.Turns : Allocation?.Turns ?? Input?.Turns ?? SignalTurn.None;
         internal string Label => Allocation?.Auxiliary == true ? "부가차로" : $"{Number}차로";
         internal SignalLaneGroup? Supply => Group?.SupplyRows is { } components
             ? components.Where(g => g.Lanes.Contains(Number)).Take(2).ToArray() is [var only] ? only : null
@@ -657,8 +659,10 @@ internal static class SignalAnalysisSheet
             if (measured is { Green: > 0, Potential: { } potential } && (movement.Turn == SignalTurn.Through || movement.Code == "LTOG"))
             {
                 // The reported movement capacity of a shared lane is only a share of the lane's supply.
-                if (movement.Code == "LTOG" && lane.Supply?.Turns == (SignalTurn.Left | SignalTurn.Through) &&
-                    lane.Input is { } shared && Equivalent(lane, movement) is > 0 and var equivalent)
+                if (movement.Code == "LTOG" && lane.Input is { } shared &&
+                    (lane.Supply?.Turns == (SignalTurn.Left | SignalTurn.Through) ||
+                     shared.Turns == (SignalTurn.Left | SignalTurn.Right)) &&
+                    Equivalent(lane, movement) is > 0 and var equivalent)
                     return SignalAnalysis.ThroughLaneBaseSaturation(shared.Width, Input.Grade) / equivalent;
                 if (lane.Supply?.Turns == movement.Turn) return potential * cycle / measured.Green.Value;
             }
@@ -835,8 +839,10 @@ internal static class SignalAnalysisSheet
                 // When red turns are prohibited, an exclusive right-turn lane uses its full green supply.
                 var exclusiveGreenOnly = movement.Code == "RTOG" && group.Turns == SignalTurn.Right &&
                     group.RightTurn!.GreenOnly && rightRows.Length == 1;
+                var allocatedSharedLeftOnly = movement.Code == "LTOG" && rightRows.Length == 1 &&
+                    Input.Lanes is [{ Turns: SignalTurn.Left | SignalTurn.Right }];
                 return Combine(rightRows.Select(m => new Measures(m.EffectiveGreen, AnalysisCycle(m), m.Demand,
-                    m.PotentialCapacity ?? (exclusiveGreenOnly ? m.Capacity : null), m.Capacity, m.UniformDelay, m.AccessDelay,
+                    m.PotentialCapacity ?? (exclusiveGreenOnly || allocatedSharedLeftOnly ? m.Capacity : null), m.Capacity, m.UniformDelay, m.AccessDelay,
                     Flow: m.NominalSaturationFlow ?? (exclusiveGreenOnly ? group.SaturationFlow : null))),
                     countSingleSupply: true);
             }
