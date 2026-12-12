@@ -69,7 +69,13 @@ internal static partial class UiSnapshot
                         throw new InvalidOperationException($"{target.Title}의 컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다.");
                     var mainTabs = DesktopTheme.Descendants(active).OfType<TabControl>()
                         .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages[0].Text == "입력");
-                    if (mainTabs is not null) mainTabs.SelectedIndex = 0;
+                    if (mainTabs is not null)
+                    {
+                        mainTabs.SelectedIndex = 0;
+                        if (active is ConnectorWindow or WeavingWindow or CorridorWindow or MultilaneWindow or TwoLaneWindow &&
+                            mainTabs.Height + active.LogicalToDeviceUnits(125) < active.ClientSize.Height)
+                            throw new InvalidOperationException($"{target.Title} · 탭 본문이 {mainTabs.Height}px로 잘렸습니다.");
+                    }
                     CheckInputLayout(active, target.Title);
                     foreach (var diagram in DesktopTheme.Descendants(active).Where(control => control.Visible &&
                         control is FacilityPreview or ConnectorSketch or WeavingSketch or TwoLaneSketch))

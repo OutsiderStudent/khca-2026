@@ -93,18 +93,11 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         inputPage.Controls.Add(BuildInput());
         outputPage.Controls.Add(BuildOutput());
         tabs.TabPages.AddRange([inputPage, outputPage]);
-        var bar = new StatusStrip { Dock = DockStyle.Fill };
+        var bar = new StatusStrip();
         bar.Items.Add(status);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(FacilityInputLayout.Heading("다차로도로", 6));
-        layout.Controls.Add(toolbar);
-        layout.Controls.Add(resultView.WithTabCommand(tabs));
-        layout.Controls.Add(bar);
-        Controls.Add(layout);
+        Controls.Add(FacilityInputLayout.View("다차로도로", 6, resultView.WithTabCommand(tabs)));
+        Controls.Add(toolbar);
+        Controls.Add(bar);
 
         foreach (var item in new ComboBox[] { mode, speed, limit, width, shoulder, demand, target, lanes, khcsLanes })
             item.SelectedIndexChanged += (_, _) => Changed();

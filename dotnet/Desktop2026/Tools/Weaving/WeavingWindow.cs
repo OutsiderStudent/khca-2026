@@ -99,20 +99,11 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.TabPages.Add(new TabPage("입력") { Controls = { Scrolling(BuildInput()) } });
         resultView = new FacilityResultView(Scrolling(BuildOutput()));
         tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
-        var bar = new StatusStrip { Dock = DockStyle.Fill };
+        var bar = new StatusStrip();
         bar.Items.Add(status);
-        var layout = Stack();
-        layout.Dock = DockStyle.Fill;
-        layout.RowCount = 4;
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(FacilityInputLayout.Heading("고속도로 엇갈림구간", 4));
-        layout.Controls.Add(toolbar);
-        layout.Controls.Add(resultView.WithTabCommand(tabs));
-        layout.Controls.Add(bar);
-        Controls.Add(layout);
+        Controls.Add(FacilityInputLayout.View("고속도로 엇갈림구간", 4, resultView.WithTabCommand(tabs)));
+        Controls.Add(toolbar);
+        Controls.Add(bar);
 
         foreach (var value in new[] { length, minimum, maximum, step, grade, gradeLength, phf, width, shoulder, passenger, light, middle, heavy,
             through, entry, exit, rampThrough, rampOne, rampTwo, weavingSpeed, nonweavingSpeed })

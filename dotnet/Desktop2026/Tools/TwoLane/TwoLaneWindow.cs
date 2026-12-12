@@ -141,20 +141,11 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultView = new FacilityResultView(resultScroll);
         outputPage.Controls.Add(resultView);
         pages.TabPages.AddRange([inputPage, outputPage]);
-        var bar = new StatusStrip { Dock = DockStyle.Fill };
+        var bar = new StatusStrip();
         bar.Items.Add(status);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var heading = FacilityInputLayout.Heading("2차로도로", 7);
-        heading.Font = new Font(Font, FontStyle.Bold);
-        layout.Controls.Add(heading);
-        layout.Controls.Add(tools);
-        layout.Controls.Add(resultView.WithTabCommand(pages));
-        layout.Controls.Add(bar);
-        Controls.Add(layout);
+        Controls.Add(FacilityInputLayout.View("2차로도로", 7, resultView.WithTabCommand(pages)));
+        Controls.Add(tools);
+        Controls.Add(bar);
 
         foreach (var item in new[] { mode, terrain, width, clearance, passing, target, expansion })
             item.SelectedIndexChanged += (_, _) => Changed();
