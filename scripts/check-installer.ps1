@@ -145,12 +145,14 @@ foreach ($extension in '.khca26', '.khcm26') {
     Check-Launch $app -OpenFile $document -Title ([IO.Path]::GetFileName($document)) -Shell
 }
 # Verify that setup can also make KHCA the default for an unassigned exchange type.
-$khcsExtension = Get-Item -LiteralPath "$classes\.khcs"
-$khcsExtension.DeleteValue('')
-$khcsExtension.Dispose()
+$khcsExtension = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\.khcs', $true)
+try { $khcsExtension.DeleteValue('') }
+finally { $khcsExtension.Dispose() }
 Run-Installer $setup '/TASKS=desktopicon,startmenuicon'
 Check-Launch $app -Shell
-New-Item -Path "$classes\.khcs" -Value $otherKhcs -Force | Out-Null
+$khcsExtension = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\.khcs', $true)
+try { $khcsExtension.SetValue('', $otherKhcs) }
+finally { $khcsExtension.Dispose() }
 Check-Shortcut $desktopLink $true
 Check-Shortcut $menuLink $true
 $beforeUninstall = @(Get-FileHash -LiteralPath $settings, $recent, $fixture | ForEach-Object Hash)
