@@ -16,7 +16,7 @@ on:
       probe:
         type: boolean
         default: false
-        description: 192 DPI 지원 여부만 확인
+        description: 선택 검사 · 192 DPI 지원 여부만 확인
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
           dotnet-version: 8.0.x
       - name: 데스크톱 빌드
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
-      - name: Windows 실배율 96·144·192 DPI와 실행 중 변경
+      - name: Windows 실배율 96·144·168 DPI와 실행 중 변경
         shell: pwsh
         env:
           DPI_PROBE: ${{ inputs.probe }}

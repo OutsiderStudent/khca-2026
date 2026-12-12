@@ -25,7 +25,7 @@ internal static partial class UiSnapshot
             await CaptureAt(96, "before");
             await CaptureAt(144, "runtime");
             await CaptureAt(96, "restored", transitionOnly: true);
-            await CaptureAt(192, "large");
+            await CaptureAt(168, "large");
             if (!changes.Contains("96→144") || !changes.Contains("144→96"))
                 throw new InvalidOperationException("실행 중 WM_DPICHANGED 두 방향을 확인하지 못했습니다.");
         }
