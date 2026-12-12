@@ -34,7 +34,7 @@ internal static class AnalysisSheetExport
     {
         using var dialog = SaveLocation.CreateDialog(Filter, "xlsx",
             string.Concat(suggestedName.Split(Path.GetInvalidFileNameChars())) + " 분석지");
-        if (dialog.ShowDialog(owner) != DialogResult.OK) return null;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(owner)) != DialogResult.OK) return null;
         var path = dialog.FileName;
         if (Path.GetExtension(path).ToLowerInvariant() is not (".xlsx" or ".pdf"))
             path = Path.ChangeExtension(path, dialog.FilterIndex == 2 ? ".pdf" : ".xlsx");

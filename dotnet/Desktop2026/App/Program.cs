@@ -116,7 +116,7 @@ internal static partial class Program
     internal static bool ExportKhcs(IWin32Window owner, string? source, Action<string> write)
     {
         using var dialog = CreateKhcsExportDialog(owner, source);
-        if (dialog.ShowDialog(owner) != DialogResult.OK) return false;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(owner)) != DialogResult.OK) return false;
         write(dialog.FileName);
         SaveLocation.RememberFile(dialog.FileName);
         return true;

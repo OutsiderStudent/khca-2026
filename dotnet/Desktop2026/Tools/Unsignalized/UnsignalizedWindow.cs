@@ -224,6 +224,12 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         };
         hours.Leave += (_, _) => FormatHours(exactHoursText ?? hours.Text);
         surveyDate.TextChanged += (_, _) => Changed();
+        Shown += (_, _) => BeginInvoke(() =>
+        {
+            if (surveyTime.IsDisposed) return;
+            surveyTime.SelectionStart = 0;
+            surveyTime.SelectionLength = 0;
+        });
         surveyTime.TextChanged += (_, _) => Changed();
         majorRight.CheckedChanged += (_, _) =>
         {
@@ -714,7 +720,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         if (saveAs || destination is null)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return false;
             destination = dialog.FileName;
             chooseFolder = true;
         }
@@ -793,7 +799,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         if (result is null) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         Guard(() =>
         {
             using var output = AnalysisCsv.Open(dialog.FileName);

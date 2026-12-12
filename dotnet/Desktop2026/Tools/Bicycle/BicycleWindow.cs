@@ -442,7 +442,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
             destination = dialog.FileName;
             chooseFolder = true;
         }

@@ -489,10 +489,11 @@ internal static class AppMessage
                     }
                 }
                 bodyWidth = Math.Min(maximum, Math.Max(bodyWidth, Buttons.PreferredSize.Width + footerInset));
-                var textWidth = bodyWidth - Body.Padding.Horizontal - Padding.Horizontal - DesktopTheme.Px(this, 48);
-                message.Text = WrapWords(message.Text, textWidth);
-                message.MaximumSize = Size.Empty;
             }
+            var markWidth = icon == MessageBoxIcon.None ? 0 : DesktopTheme.Px(this, 48);
+            var textWidth = bodyWidth - Body.Padding.Horizontal - Padding.Horizontal - markWidth;
+            message.Text = WrapWords(message.Text, Math.Max(1, textWidth));
+            message.MaximumSize = Size.Empty;
             FitHeight(bodyWidth);
         }
 

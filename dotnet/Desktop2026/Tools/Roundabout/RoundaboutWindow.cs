@@ -462,7 +462,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26",
                 string.Concat(name.Text.Trim().Split(Path.GetInvalidFileNameChars())));
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
             destination = dialog.FileName;
             chooseFolder = true;
         }
@@ -511,7 +511,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     {
         if (!resultPlanCurrent) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         using var output = AnalysisCsv.Open(dialog.FileName);
         WriteResultCsv(output);
         SaveLocation.RememberFile(dialog.FileName);

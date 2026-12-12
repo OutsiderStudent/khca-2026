@@ -565,7 +565,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         if (destination is null || saveAs)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return false;
             destination = dialog.FileName;
             chooseFolder = true;
         }
@@ -594,7 +594,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     {
         if (result is not { } value) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         Guard(() =>
         {
             using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));

@@ -148,6 +148,7 @@ internal static class UnsignalizedScreenCheck
                 Require(strip.AccessibleDescription!.Contains(tabName + " (선택됨)", StringComparison.Ordinal) &&
                     Equals(typeof(WorkspaceWindow).GetMethod("TabTitle", reflect)!.Invoke(workspace, [junction]), tabName),
                     $"예제 {i + 1}의 문서 탭과 분석지 제안 이름");
+                Require(RunWithF5(junction), $"예제 {i + 1} 분석지 내보내기 전 분석 실행");
                 var report = junction.BuildAnalysisSheet();
                 var bands = report.Blocks.OfType<SheetHeading>().Select(heading => heading.Text).ToArray();
                 var tables = report.Blocks.OfType<SheetTable>().ToArray();
