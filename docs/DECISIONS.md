@@ -299,3 +299,5 @@ GitHub Windows 러너의 필수 실배율 검사는 96·144·168 DPI(100%·150%�
 ### beta.62 ARM64 배포 판정
 
 최종 후보 `71cda46a`는 Windows 11 ARM의 자체 포함 게시와 Verification2026 1,726줄 바이트 일치를 통과했습니다. `KHCA-2026.exe --check-roundabout <새 출력 폴더>`를 네이티브 Windows에서 실행하면 최근 파일로 회전교차로를 연 확인까지 기록한 뒤 화면 캡처에서 360초 제한에 걸렸습니다. 이전 실행은 합성 KHCS 열기 또는 1200px 결과 화면까지 도달했으므로 정지 위치는 실행마다 달랐습니다. 정지 원인은 미확정이고 ARM64 설치 검사는 미실행입니다. 태그에서도 네이티브 설치까지 통과한 자산만 추가합니다. ARM64 자산이 없는 공개 버전에서 업데이터는 x64 ZIP을 선택합니다. [최종 후보 ARM64 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49010609103)
+
+공개 태그의 최종 배포 구성은 Windows x64입니다. ARM64는 태그에서 왕복·화면과 배포 ZIP의 회전교차로 검사를 통과했으나, 압축을 푼 네이티브 앱에서 `KHCA-2026.exe --check-beta53-pedestrian <새 출력 폴더>`로 자동 보행녹색을 확인하는 단계가 120초 제한에 걸렸습니다. 설치 검사에 도달하지 않아 ARM64 자산은 제외했습니다. ARM64에서 업데이트할 때는 x64 ZIP을 선택합니다. [태그 설치 검증](https://github.com/OutsiderStudent/khca-2026/actions/runs/49011934426)

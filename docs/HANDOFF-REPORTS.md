@@ -13,7 +13,11 @@
 | x64 리허설 | `release.yml` 수동 실행 `version=0.1.0-beta.62`. ZIP과 설치 검사 통과. [리허설](https://github.com/OutsiderStudent/khca-2026/actions/runs/49010602895) |
 | 실기기 | Surface 200%(Claude), Microsoft Excel 인쇄 PDF(사용자) 미실행. |
 
-[필수 CI 전체](https://github.com/OutsiderStudent/khca-2026/actions?query=branch%3Acodex%2Fb62)와 [성능 기록](PERFORMANCE.md#최종-후보-71cda46a). [태그 릴리스](https://github.com/OutsiderStudent/khca-2026/actions/runs/49011934426)가 게시되면 공개 설치 파일·ZIP·SHA-256, beta.61의 업데이트 인식, 배율 캡처 푸시와 현재 상태를 확인합니다. 업데이트 확인은 `release.yml` 수동 실행에 `version=0.1.0-beta.62`, `previous_version=0.1.0-beta.61`을 전달합니다.
+공개 릴리스의 Windows x64 설치 파일과 ZIP을 내려받아 SHA-256을 확인했습니다. beta.61의 시작·도움말 업데이트 검사도 통과했습니다. [공개 릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.62) · [태그 패키지](https://github.com/OutsiderStudent/khca-2026/actions/runs/49011934426) · [업데이트](https://github.com/OutsiderStudent/khca-2026/actions/runs/49013742455)
+
+[배율 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.62) 커밋 `2d21136a230a500fe69d2dd0055f7958f107d164`. [필수 CI 전체](https://github.com/OutsiderStudent/khca-2026/actions?query=branch%3Acodex%2Fb62) · [성능 기록](PERFORMANCE.md#최종-후보-71cda46a).
+
+다음 확인은 Surface 200%와 Microsoft Excel 인쇄 PDF입니다. ARM64는 태그에서 왕복·화면과 배포 ZIP의 회전교차로 검사를 통과했으나, 압축을 푼 네이티브 앱에서 `KHCA-2026.exe --check-beta53-pedestrian <새 출력 폴더>`로 자동 보행녹색을 확인하는 단계가 120초 제한에 걸렸습니다. 설치 검사에 도달하지 않아 ARM64 자산은 제외했습니다. ARM64에서 업데이트할 때는 x64 ZIP을 선택합니다.
 
 아래 beta.60 인계의 명령으로 엄격 Excel과 왕복을 재현할 수 있습니다.
 
