@@ -54,10 +54,13 @@ internal static class FacilityInputLayout
         diagram.Dock = DockStyle.Fill;
         diagram.Margin = Padding.Empty;
         var card = new RoundedGroupBox { Text = "시설 개요", Dock = DockStyle.Top, Height = 176,
-            Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
+            MinimumSize = new Size(0, 176), Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
         void Fit()
         {
             var target = Math.Clamp(card.Width / 5, DesktopTheme.Px(card, 176), DesktopTheme.Px(card, 230));
+            // Auto-sized table rows budget the minimum, even when the docked diagram has no preferred height.
+            if (card.MinimumSize.Height == target) return;
+            card.MinimumSize = new Size(0, target);
             if (card.Height != target) card.Height = target;
         }
         card.SizeChanged += (_, _) => Fit();

@@ -28,19 +28,16 @@ internal static class JunctionInputLayout
     {
         internal ChoiceRadio()
         {
-            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
-                ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.Opaque, DesktopTheme.CustomColors);
         }
 
-        protected override void OnPaintBackground(PaintEventArgs e)
+        protected override void OnSystemColorsChanged(EventArgs e)
         {
-            if (!DesktopTheme.CustomColors)
-            {
-                base.OnPaintBackground(e);
-                return;
-            }
-            using var background = new SolidBrush(Parent?.BackColor ?? BackColor);
-            e.Graphics.FillRectangle(background, ClientRectangle);
+            base.OnSystemColorsChanged(e);
+            SetStyle(ControlStyles.Opaque, DesktopTheme.CustomColors);
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -50,6 +47,14 @@ internal static class JunctionInputLayout
                 base.OnPaint(e);
                 return;
             }
+            var background = DesktopTheme.Background;
+            for (var owner = Parent; owner is not null; owner = owner.Parent)
+            {
+                if (owner.BackColor.A != 255) continue;
+                background = owner.BackColor;
+                break;
+            }
+            e.Graphics.Clear(background);
             var bounds = Rectangle.Inflate(ClientRectangle, -1, -1);
             if (bounds.Width <= 0 || bounds.Height <= 0) return;
             var hover = Enabled && ClientRectangle.Contains(PointToClient(MousePosition));
