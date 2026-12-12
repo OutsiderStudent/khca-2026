@@ -16,6 +16,7 @@ $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'KHC
 $menuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'KHCA 2026.lnk'
 $profile = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'KHCA 2026'
 $settings = Join-Path $profile 'settings.ini'
+$session = 'HKCU:\Software\KHCA\2026\Session'
 $recent = Join-Path $profile 'recent.txt'
 $fixtureFolder = Join-Path $env:RUNNER_TEMP '설치 검사 입력'
 $fixture = Join-Path $fixtureFolder '시설 분석.khcs'
@@ -107,7 +108,7 @@ function Check-Launch([string] $Executable, [string] $OpenFile = $fixture, [stri
 # Open with the ZIP first, so setup and upgrade both encounter an existing real profile.
 Check-Launch (Join-Path $zipRoot 'KHCA-2026.exe')
 $before = @(Get-FileHash -LiteralPath $settings, $recent | ForEach-Object Hash)
-if (-not (Select-String -LiteralPath $settings -Pattern '^files\.saveLocation=\d+\|' -Quiet)) {
+if ((Get-ItemPropertyValue -LiteralPath $session -Name SaveFolder) -ne $fixtureFolder) {
     throw 'ZIP에서 열었을 때 최근 저장 경로를 기록하지 않았습니다.'
 }
 
@@ -132,8 +133,9 @@ Run-Installer $setup '/TASKS='
 Check-Shortcut $desktopLink $false
 Check-Shortcut $menuLink $false
 Check-Associations
-if (($before -join ',') -ne (@(Get-FileHash -LiteralPath $settings, $recent | ForEach-Object Hash) -join ',')) {
-    throw '덮어 설치 후 설정 또는 최근 파일이 변경됐습니다.'
+if (($before -join ',') -ne (@(Get-FileHash -LiteralPath $settings, $recent | ForEach-Object Hash) -join ',') -or
+    (Get-ItemPropertyValue -LiteralPath $session -Name SaveFolder) -ne $fixtureFolder) {
+    throw '덮어 설치 후 설정, 최근 파일 또는 최근 경로가 변경됐습니다.'
 }
 Check-Launch $app
 foreach ($extension in '.khca26', '.khcm26') {
@@ -169,8 +171,9 @@ foreach ($extension in '.khca26', '.khcm26', '.khcs') {
     if ($choices -and ($choices.GetValueNames() -like 'KHCA.2026.*')) { throw "제거 뒤 연결 프로그램이 남았습니다: $extension" }
 }
 if ((Get-Item -LiteralPath "$classes\.khcs").GetValue('') -ne $otherKhcs -or
+    (Get-ItemPropertyValue -LiteralPath $session -Name SaveFolder) -ne $fixtureFolder -or
     ($beforeUninstall -join ',') -ne (@(Get-FileHash -LiteralPath $settings, $recent, $fixture | ForEach-Object Hash) -join ',')) {
-    throw '제거 뒤 기존 연결, 설정, 최근 파일 또는 분석 파일이 변경됐습니다.'
+    throw '제거 뒤 기존 연결, 설정, 최근 파일, 최근 경로 또는 분석 파일이 변경됐습니다.'
 }
 if (Test-Path -LiteralPath $app) { throw '제거 뒤 실행 파일이 남았습니다.' }
 'PASS · 사용자 전용 설치, 바로가기 각각·해제, 덮어 설치, 파일 연결, 실행, 제거와 사용자 파일 보존'
