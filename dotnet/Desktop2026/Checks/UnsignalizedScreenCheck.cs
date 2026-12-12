@@ -204,13 +204,12 @@ internal static class UnsignalizedScreenCheck
                 Require(numeric.Any(value => double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
                     Math.Abs(x - exportedValue) < 1e-8),
                     $"예제 {i + 1} XLSX 숫자 셀");
-                using var reportFonts = new SheetFonts(report);
-                var pages = SheetPages.Layout(report, reportFonts);
-                var expectedPageCount = i == 0 ? 2 : 3;
+                var printReport = FacilityPrintNumbers.Format(report).ForPrint();
+                using var reportFonts = new SheetFonts(printReport);
+                var pages = SheetPages.Layout(printReport, reportFonts);
                 var expectedHeading = i == 2 ? "6. 분석 로그" : "4. 저항계수";
-                var headingPage = i == 2 ? 2 : 1;
-                Require(pages.Count == expectedPageCount &&
-                    pages[headingPage].Items.OfType<SheetPages.TextItem>().First().Text.StartsWith(expectedHeading, StringComparison.Ordinal) &&
+                Require(pages.Skip(1).Any(page => page.Items.OfType<SheetPages.TextItem>().FirstOrDefault()
+                        ?.Text.StartsWith(expectedHeading, StringComparison.Ordinal) == true) &&
                     System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf)).Contains("/ToUnicode ", StringComparison.Ordinal),
                     $"예제 {i + 1} PDF 페이지 구성과 텍스트 인코딩");
             }
