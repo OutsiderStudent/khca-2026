@@ -333,7 +333,7 @@ _KHCA_ONLY_MARKERS = (
 )
 
 
-def output_content_issues(workbook_path, pdf_path):
+def output_content_issues(workbook_path, pdf_path=None):
     issues = Counter()
     drawings = drawing_profile(workbook_path)
     if drawings["drawing_program_marks"]:
@@ -365,6 +365,8 @@ def output_content_issues(workbook_path, pdf_path):
                         issues["xlsx_comment"] += 1
     finally:
         workbook.close()
+    if pdf_path is None:
+        return issues
     text = subprocess.check_output(
         ["pdftotext", "-layout", str(pdf_path), "-"], text=True, encoding="utf-8", timeout=30)
     for page in text.split("\f"):
@@ -607,6 +609,8 @@ def main():
     parser.add_argument("--include-cell-values", action="store_true", help="include raw values in the local diff")
     parser.add_argument("--check-output-content", action="store_true",
                         help="check exported workbooks and PDFs for program labels and KHCA-only elements")
+    parser.add_argument("--xlsx-only", action="store_true",
+                        help="check workbook content without requiring a native PDF")
     parser.add_argument("--strict-khcs", action="store_true",
                         help="only allow explicit LOS/handbook value exceptions and blank program cells")
     parser.add_argument("--dpi", type=int, default=144)
@@ -616,6 +620,8 @@ def main():
                         help="check fixed-format numeric cells of KHCA workbooks in matching native PDFs")
 
     args = parser.parse_args()
+    if args.xlsx_only and not args.check_output_content:
+        parser.error("--xlsx-only requires --check-output-content")
     if args.check_output_content:
         if args.audit_log or args.native_number_display:
             parser.error("--check-output-content works on output pairs only")
@@ -625,7 +631,9 @@ def main():
         ]
         counts = Counter()
         for workbook, pdf in pairs:
-            if pdf.is_file():
+            if args.xlsx_only:
+                counts.update(output_content_issues(workbook))
+            elif pdf.is_file():
                 counts.update(output_content_issues(workbook, pdf))
             else:
                 counts["missing_pdf"] += 1
