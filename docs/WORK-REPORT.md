@@ -17,7 +17,13 @@
 
 Linux Verification2026은 1,726줄이 기준과 바이트 단위로 같습니다. 시설 86/86, 교차로 22/22가 왕복했습니다. 시설의 종전 승인 문구 10건을 적용하면 대상 12/13 도구가 동일하며, 이번 세 가지 예외만 전체에 적용하면 9/13 도구가 동일합니다.
 
-초기 Windows 실행에서 이전 인쇄 설정과 숫자 0을 기대한 회귀 검사 및 새 부가차로 기호의 글리프 누락을 발견했습니다. 참조의 인쇄·공란 규칙에 검사를 맞추고, 기존 □에 대각선을 그려 ☒를 추가했습니다. 96 DPI의 1280×800·1024×720에서 LibreOffice로 렌더한 Excel 캡처는 신호 34쪽, 비신호 14쪽, 회전 16쪽입니다. 설치된 Microsoft Excel 인쇄는 미실행입니다. [캡처](https://github.com/OutsiderStudent/khca-2026/actions/runs/48935539636)
+최신 준비본의 교차로 Excel 캡처는 96 DPI의 1280×800과 1024×720에서 비신호 14쪽, 회전 12쪽, 신호 34쪽입니다. 기존 도로명이 있는 파일에서도 편집한 접근로 도로명이 우선하도록 보완하고, 5지 참조의 명시적 공란은 유지했습니다. 합성 5·6지 Excel에서 부록의 접근로 열 수와 회귀식 값을 확인했습니다. [최신 캡처와 재현 명령](HANDOFF-REPORTS.md)
+
+최종 CI 7종이 통과했습니다. 정리·도면·시설·통합 화면·성능·빌드는 `85553c15`에서 확인했습니다. 도로명 우선순위를 고친 `da30b4b1`의 현시 재검사도 통과했습니다. [정리](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942054387) · [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942054385) · [시설](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942054406) · [통합 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942054403) · [성능](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942054405) · [빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942054427) · [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942676229)
+
+최신 패키지 검사와 ZIP 무결성을 `da30b4b1`에서 확인했습니다. [패키지 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942678384) · [검토용 ZIP과 SHA-256](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942678384/artifacts/16603268355)
+
+이전 작업의 Windows 실행에서 이전 인쇄 설정과 숫자 0을 기대한 회귀 검사 및 새 부가차로 기호의 글리프 누락을 발견했습니다. 참조의 인쇄·공란 규칙에 검사를 맞추고, 기존 □에 대각선을 그려 ☒를 추가했습니다. 96 DPI의 1280×800·1024×720에서 LibreOffice로 렌더한 Excel 캡처는 신호 34쪽, 비신호 14쪽, 회전 16쪽입니다. 설치된 Microsoft Excel 인쇄는 미실행입니다. [캡처](https://github.com/OutsiderStudent/khca-2026/actions/runs/48935539636)
 
 패키지는 `4d46a385`에서 통과했습니다. 회전 예제 1·2의 Excel 지체 59.03초/대 F 및 17.46초/대 C, 자동 보행녹색과 ZIP 무결성을 확인했습니다. [패키지 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48936030530) · [검토용 ZIP과 SHA-256](https://github.com/OutsiderStudent/khca-2026/actions/runs/48936030530/artifacts/16599992020)
 
