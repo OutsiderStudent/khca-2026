@@ -4,12 +4,18 @@
 
 ## beta.60 배포 준비
 
-- 포함 범위는 P1~P6의 화면·기능, 시설 Excel 동일화, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정입니다. 교차로 3종의 분석지 동일화는 beta.61로 이관합니다. [이관 기준](HANDOFF-REPORTS.md)
+- 포함 범위는 P1~P6의 화면·기능, 시설 Excel 동일화, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정입니다. 교차로 3종의 Excel을 beta.60 검토 범위에 추가했습니다. 엄격 동일화 차이가 남아 있습니다. [남은 차이와 재현 명령](HANDOFF-REPORTS.md)
 - 시설 참조 Excel 43건으로 대상 10개 도구를 대조했습니다. 미해결 수정 대상은 0개이며, 고속도로 종합분석은 KHCA 전용입니다. [의도된 차이](KHCS-COMPARISON.md#beta60-엄격-동일화-점검)
 - 신호 예제 2·3-1·3-2는 두 파일 형식 왕복에 성공했고 모든 지체가 KHCS 인쇄값과 0.05초/대 미만 차이입니다. LOS는 모두 일치했습니다. Linux Verification2026 1,726줄은 기존 기준과 순서까지 같습니다. [수치와 이전 버전 호환성](SIGNAL-VERIFICATION.md)
 - 실제 PC의 Microsoft Excel 인쇄와 125%·150% 배율은 미실행입니다. Excel 없는 Windows 환경에서 자체 PDF 저장·안내와 취소를 확인했습니다. [PDF 대체 경로](https://github.com/OutsiderStudent/khca-2026/actions/runs/48929685420)
 - 배포 ZIP 검사에서 Windows 기본 해상도가 회전교차로 레이아웃 검사의 전제에 맞지 않아, 검사 도구가 화면 해상도를 설정하는 순서를 바로잡았습니다. 재실행에서 회전교차로 Excel과 자동 보행녹색을 통과했습니다. [배포 ZIP 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932734575) · [검토용 ZIP과 SHA-256](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932734575/artifacts/16598736800)
 - 최종 앱 후보 `cc9fc61f`의 CI 7종이 통과했습니다. ZIP 검사는 해상도 설정 순서만 바꾼 `da5fba01`에서 통과했습니다. [정리 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412040) · [빌드·Verification](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411954) · [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411959) · [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411983) · [시설](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412028) · [통합 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412012) · [성능](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411958)
+
+### 교차로 Excel 재검사
+
+시설 43건과 교차로 11건을 다시 대조했습니다. 시설 10/10은 이전 승인 규칙을 적용한 판정입니다. 비신호 6건, 회전 762건, 신호 186건이 엄격 비교에 남았습니다. 프로그램 표시·주석 검사에서 교차로 Excel 11/11이 통과했습니다. 신호의 날짜·도로명 7건은 참조가 빈칸이므로 동일 판정에서 제외했습니다. [차이 분류와 예제별 다음 작업](KHCS-COMPARISON.md#beta60-교차로-excel-대조)
+
+Linux Verification2026은 다시 실행해 1,726줄이 기준과 바이트 단위로 같음을 확인했습니다. 아래의 `cc9fc61f` CI와 `da5fba01` 패키지는 교차로 Excel 변경 전 이력입니다. 최신 후보의 전체 CI·패키지 검증은 PR에 기록합니다.
 
 ## 변경
 
