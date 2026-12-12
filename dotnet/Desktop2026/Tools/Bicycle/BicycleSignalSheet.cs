@@ -70,8 +70,9 @@ internal static class BicycleSignalSheet
         form.Heading("서비스수준 판정");
         form.GradeNote(BicycleMode.Signal, result.Los);
         form.Heading("안내", numbered: false);
+        var capacityInEquation = ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply, grouped: false);
         form.Equation($"· 유효녹색 g={Value(result.EffectiveGreen, "0.0")}초, fw={widthFactorText}" +
-            $", 용량={capacity}대/h, 제어지체={delay}초", FieldSheetStyle.Note);
+            $", 용량={capacityInEquation}대/h, 제어지체={delay}초", FieldSheetStyle.Note);
         return form.Finish(summary, [12.710625, .. Enumerable.Repeat(7.710625, 5)]);
     }
 
