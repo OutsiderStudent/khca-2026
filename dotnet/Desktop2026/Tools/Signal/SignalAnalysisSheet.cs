@@ -167,10 +167,9 @@ internal static class SignalAnalysisSheet
         bool UsesSharedLeftRightRow(Approach approach) => ReportsRed(approach) && approach.Lanes.Any(l =>
             l.Turns.HasFlag(SignalTurn.Left | SignalTurn.Right));
         bool SplitsRight(Approach approach, Lane lane) => lane.Turns.HasFlag(SignalTurn.Right) && ReportsRed(approach) &&
-            (approach.Result.ReportDelayGroups is not null || lane.Turns.HasFlag(SignalTurn.Left | SignalTurn.Right));
+            (approach.Result.ReportDelayGroups is not null || lane.Turns != SignalTurn.Right);
         var sharedLeftRightWorksheet = approaches.Any(UsesSharedLeftRightRow);
-        var splitRight = sharedLeftRightWorksheet ||
-            approaches.Any(a => a.Result.ReportDelayGroups is not null && ReportsRed(a));
+        var splitRight = approaches.Any(a => a.Lanes.Any(lane => SplitsRight(a, lane)));
         SheetCell MergeRightDemand(SheetCell cell) => cell with
         {
             RowSpan = 2,
