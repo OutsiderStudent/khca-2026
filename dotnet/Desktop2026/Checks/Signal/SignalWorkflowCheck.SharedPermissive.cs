@@ -256,7 +256,7 @@ internal static partial class SignalWorkflowCheck
             Approaches = seed.Approaches.Select(a => a.Direction == south
                 ? a with { Lanes = [new(shared)], Left = new(40), Through = new(0), Right = new(75),
                     RightTiming = new(0, 0) { NoPedestrianConflict = true } }
-                : a with { Lanes = [new(SignalTurn.Through)], Through = new(90) }).ToArray(),
+                : a with { Lanes = [new(SignalTurn.Through)], Left = new(0), Through = new(90), Right = new(0) }).ToArray(),
             Stages = seed.Approaches.Select(a => new SignalStage
             {
                 Green = 22, Yellow = 3,
