@@ -4,7 +4,7 @@ internal static class AnalysisBatch
 {
     private static readonly object OutputSelection = new();
 
-    internal sealed record Item<TInput, TResult>(string File, TInput? Input, TResult? Result, string? Error)
+    internal sealed record Item<TInput, TResult>(string File, TInput? Input, TResult? Result, string? Error, bool PdfFallback = false)
         where TInput : class where TResult : class;
 
     internal static IReadOnlyList<string> Files(string folder, Func<string, bool> matches) => Directory.EnumerateFiles(folder)
@@ -39,9 +39,24 @@ internal static class AnalysisBatch
                 var sheet = report(input, result);
                 var name = Path.GetFileNameWithoutExtension(file);
                 if (stems[name].Count() > 1) name = Path.GetFileName(file);
-                XlsxSheetWriter.Write(sheet, Path.Combine(output, name + " 분석지.xlsx"));
-                if (pdf) PdfSheetWriter.Write(sheet, Path.Combine(output, name + " 분석지.pdf"));
-                items.Add(new(file, input, result, null));
+                var workbook = Path.Combine(output, name + " 분석지.xlsx");
+                XlsxSheetWriter.Write(sheet, workbook);
+                var fallback = false;
+                if (pdf)
+                {
+                    var destination = Path.ChangeExtension(workbook, ".pdf");
+                    try
+                    {
+                        fallback = AnalysisSheetExport.WriteCompletedSheet(sheet, destination, cancellation, workbook) is not null;
+                    }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                    {
+                        // Preserve the current file when stopping a batch, without waiting for Excel.
+                        PdfSheetWriter.Write(sheet, destination);
+                        fallback = true;
+                    }
+                }
+                items.Add(new(file, input, result, null, fallback));
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
                 ArgumentException or InvalidOperationException or System.Text.Json.JsonException or NotSupportedException)

@@ -127,6 +127,11 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.FirstOrDefault() == ExcelReportPdf.WorkerArgument)
+        {
+            Environment.ExitCode = ExcelReportPdf.RunWorker(args);
+            return;
+        }
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("ko-KR");
         ApplicationConfiguration.Initialize();
         var checkFolder = args.Length >= 2 && args[0] is
@@ -136,6 +141,11 @@ internal static partial class Program
             ? args[1] : null;
         UnhandledErrors.Install(checkFolder);
         SheetPdfDocument.ValidateGlyphsForChecks = checkFolder is not null;
+        if (args.Length == 2 && args[0] == "--check-report-pdf-fallback")
+        {
+            Environment.ExitCode = ReportPdfFallbackCheck.Run(args[1]);
+            return;
+        }
         using var wheelScroll = new PanelWheelScroll();
         Application.AddMessageFilter(wheelScroll);
         ConfigureDefaultFont();

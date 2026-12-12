@@ -61,8 +61,8 @@ internal sealed class AnalysisToast : Panel
     internal static void ShowUndo(Form owner, string text, Action undo) =>
         Show(owner, text, 8000, ("취소", undo));
 
-    internal static void ShowSavedReport(Form owner, string path) =>
-        Show(owner, "분석지를 저장했습니다.", 4000,
+    internal static void ShowSavedReport(Form owner, string path, string? notice = null) =>
+        Show(owner, notice is null ? "분석지를 저장했습니다." : $"분석지를 저장했습니다.\n{notice}", notice is null ? 4000 : 8000,
             ("열기", () => OpenSavedReport(owner, path)),
             ("폴더 열기", () => OpenSavedReport(owner, Path.GetDirectoryName(path)!)));
 

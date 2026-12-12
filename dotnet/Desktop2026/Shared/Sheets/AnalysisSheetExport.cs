@@ -4,6 +4,7 @@ namespace Khcm.Desktop;
 internal static class AnalysisSheetExport
 {
     internal const string Filter = "Excel 통합문서 (*.xlsx)|*.xlsx|PDF 문서 (*.pdf)|*.pdf";
+    internal const string PdfFallbackNotice = "Excel이 없어 프로그램 PDF로 저장했습니다. 양식이 Excel 분석지와 다를 수 있습니다.";
     private static readonly Dictionary<ToolStripItem, CancellationTokenSource> Exports = new();
 
     internal static void Write(AnalysisSheet sheet, string path)
@@ -43,8 +44,8 @@ internal static class AnalysisSheetExport
         using var activity = new ToolbarActivity(command);
         try
         {
-            await Task.Run(() => WriteCompletedSheet(sheet, path, token), token);
-            if (owner is Form form && !command.IsDisposed) AnalysisToast.ShowSavedReport(form, path);
+            var notice = await Task.Run(() => WriteCompletedSheet(sheet, path, token), token);
+            if (owner is Form form && !command.IsDisposed) AnalysisToast.ShowSavedReport(form, path, notice);
             return path;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
@@ -60,16 +61,28 @@ internal static class AnalysisSheetExport
         }
     }
 
-    private static void WriteCompletedSheet(AnalysisSheet sheet, string destination, CancellationToken token)
+    internal static string? WriteCompletedSheet(AnalysisSheet sheet, string destination, CancellationToken token,
+        string? savedWorkbook = null)
     {
         var folder = Path.GetDirectoryName(destination)!;
         var staged = Path.Combine(folder, $".khca-{Guid.NewGuid():N}{Path.GetExtension(destination)}");
         try
         {
             token.ThrowIfCancellationRequested();
-            Write(sheet, staged);
+            string? notice = null;
+            if (Path.GetExtension(staged).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!ExcelReportPdf.TryPrint(sheet, staged, token, savedWorkbook))
+                {
+                    token.ThrowIfCancellationRequested();
+                    PdfSheetWriter.Write(sheet, staged);
+                    notice = PdfFallbackNotice;
+                }
+            }
+            else XlsxSheetWriter.Write(sheet, staged);
             token.ThrowIfCancellationRequested();
             File.Move(staged, destination, overwrite: true);
+            return notice;
         }
         finally
         {

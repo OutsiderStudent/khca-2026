@@ -34,6 +34,8 @@ internal static class AnalysisBatchCommand
                 ? $"{items.Count}개 파일 중 {items.Count - failed.Length}개를 분석했습니다."
                 : BatchJob.ProgressSummary(items.Count, total);
             message += $"\n결과: {output}";
+            if (items.Any(item => item.PdfFallback))
+                message += $"\n{AnalysisSheetExport.PdfFallbackNotice}";
             if (failed.Length > 0)
                 message += $"\n\n분석하지 못한 파일 {failed.Length}개:\n" +
                     string.Join("\n", failed.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}"));

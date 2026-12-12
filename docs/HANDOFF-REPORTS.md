@@ -1,56 +1,50 @@
 # beta.60 분석지 동일화 인계
 
-통합 초안 [#133](https://github.com/OutsiderStudent/khca-2026/pull/133)의 `codex/overnight-integration`에서 이어갑니다. 시설 Excel 43건의 수정 대상은 **61 → 51개**입니다. 참조와 같은 분석일시로 대조해 수정 대상 0인 도구는 5개이며, Excel과 자체 PDF 모두에서 동일 판정을 받은 도구는 **0개**입니다. 집계는 셀 수가 아니라 셀별 비교 속성 수입니다.
+통합 초안 [#133](https://github.com/OutsiderStudent/khca-2026/pull/133)의 `codex/overnight-integration`에서 이어갑니다. Excel만 동일화 판정에 사용합니다. 시설 43건에서 검토 속성이 **51 → 21개**로 줄었습니다. 참조와 같은 생성 시각으로 내보냈을 때 Excel의 세 기준을 충족한 시설 도구는 **7개**입니다.
 
-| 도구 | Excel 남은 수 | PDF 남은 수·검증 범위 | 동일 판정 |
-| --- | ---: | --- | --- |
-| 신호교차로 | 검토 103 + 후보에만 있는 속성 7 | 첨부 참조 PDF 미제공. 내장 예제 자체 PDF 7·6쪽, LibreOffice에서 같은 KHCA Excel을 인쇄하면 5·4쪽 | 미달 |
-| 비신호교차로 | 2 | 첨부 참조 PDF 미제공. Excel의 조사일시 값·자료형이 남음 | 미달 |
-| 회전교차로 | 미실행 | KHCS 참조 XLSX·PDF 미제공 | 보류 |
-| 고속도로 기본구간 | 6 | 최종 배치 차이 미산정. 정밀도 설명 한 곳이 여섯 예제에 반복됨 | 미달 |
-| 엇갈림구간 | 15 | 양식 차이 미산정. 이전 A1·B1 자체 PDF 각 3쪽, Excel 인쇄 각 2쪽 | 미달 |
-| 연결로 접속부 | 10 | 최종 배치 차이 미산정. Excel 조사일시의 값·자료형 5쌍 | 미달 |
-| 연결로–일반도로 결합부 | 0 | 참조 PDF 12쪽 중 12쪽에 배치 차이, 잉크 차이율 60.56~96.55% (150 DPI). 바닥글 잉크 경계 12/12 일치. 자체 PDF는 참조처럼 각 6쪽, Excel 인쇄 각 5쪽 | 미달 |
-| 고속도로 종합분석 | 해당 없음 | KHCA 전용. 이전 Windows 검사에서 Excel 인쇄와 자체 PDF 쪽 수 일치 | 해당 없음 |
-| 다차로도로 | 0 | 참조 PDF 6쪽 중 6쪽에 배치 차이, 잉크 차이율 58.08~91.05% (150 DPI). 바닥글의 잉크 경계는 6쪽 모두 일치. 유형 II 자체 PDF 2쪽, Excel 인쇄 1쪽 | 미달 |
-| 2차로도로 | 14 | 최종 배치 차이 미산정. Excel 조사일시의 값·자료형 7쌍 | 미달 |
-| 도시부 간선도로 | 0 | 참조 PDF 6쪽 중 6쪽에 배치 차이, 잉크 차이율 79.46~95.86% (150 DPI). 바닥글 잉크 경계 6/6 일치. 예제 3 자체 PDF 2쪽, Excel 인쇄 1쪽 | 미달 |
-| 보행자시설 | 0 | 최종 배치 차이 미산정. 보행자도로 운영·설계와 계단 설계는 자체 PDF 2쪽, Excel 인쇄 1쪽 | 미달 |
-| 자전거도로 | 0 | 최종 배치 차이 미산정. 기본구간 1~3은 자체 PDF 각 4쪽, Excel 인쇄 각 3쪽 | 미달 |
-| 대중교통 | 6 | 최종 배치 차이 미산정. 별도 출력 안내 3자리의 값·자료형이 남음 | 미달 |
+| 도구 | Excel 남은 속성과 범위 | 판정 |
+| --- | --- | --- |
+| 신호교차로 | 출력 가능한 3건 검토 4,758 + 후보에만 있는 속성 350. 예제 2·3-1·3-2는 세부 구간의 허용 이동이 달라 가져오기 불가. 5지 사례는 KHCS 재열기 계산 동일, 입력 일부 차이 | 미달 |
+| 비신호교차로 | 새 3건 검토 704. 예제 1·2는 18·34, 무통제 예제 3은 652 | 미달 |
+| 회전교차로 | 새 2건 검토 4,725. 1차로형 2,210, 2차로형 2,515. 5·6지 직접 대조 해당 없음 | 미달 |
+| 고속도로 기본구간 | 6. A24에는 참조도 정밀도 설명을 둠. 참조 반올림 문구와 KHCA 올림·버림 안내의 차이 | 미달 |
+| 엇갈림구간 | 9. 예제 1의 200m/300m 채택과 연관된 수식 대입·표기 | 미달 |
+| 연결로 접속부 | 0. 편람 식 3-10의 값 차이 6개는 유지 | 동일 |
+| 연결로–일반도로 결합부 | 0 | 동일 |
+| 고속도로 종합분석 | KHCA 전용 | 해당 없음 |
+| 다차로도로 | 0 | 동일 |
+| 2차로도로 | 0 | 동일 |
+| 도시부 간선도로 | 0 | 동일 |
+| 보행자시설 | 0 | 동일 |
+| 자전거도로 | 0 | 동일 |
+| 대중교통 | 6. 별도 출력 안내 3자리의 값·자료형 | 미달 |
 
-### 다음 작업
+### 다음 첫 작업
 
-1. Excel 잔여 중 고속도로 기본구간과 대중교통을 먼저 봅니다. 비교 색인에서 고속도로 6건의 `A24`는 참조의 반올림 설명과 KHCA 올림·버림 설명 차이입니다. 지시의 표시 원칙을 지킨 채 문구 처리 범위를 확인합니다. 대중교통 6개 속성은 예제 026의 `A12`·`A24`·`A42`에 있는 별도 출력 안내입니다. 연결되는 실제 정류장 내보내기와 파일을 확인한 뒤 안내를 맞춥니다. 조사일시가 없는 파일에는 날짜를 만들어 넣지 않습니다.
-2. PDF 비교가 가능한 Excel 완료 도구 중 다차로 유형 II의 첫 쪽을 이어 봅니다. [Windows 렌더](https://github.com/OutsiderStudent/khca-2026/actions/runs/48923864135)의 참조와 같은 쪽에서 본문 표 시작 위치·줄 간격을 비교합니다. 원본 Excel도 LibreOffice 인쇄와 KHCS 제공 PDF의 쪽 수가 다른 사례가 43건 중 9건 있습니다. 예제별 참조 Excel·참조 PDF·KHCA Excel·KHCA PDF를 각각 확인합니다. Microsoft Excel 직접 인쇄는 미실행입니다.
-3. [분석지만 묶은 후속 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48924234282)은 자전거·간선도로·결합부의 Windows 내보내기와 숫자·프로그램 표시 검사 3/3을 통과했습니다. LibreOffice 인쇄 쪽 수 검사는 세 도구에서 실패했습니다. [작업 창 좁은 폭 재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48924434820)는 탭 13개가 열린 신호교차로로 돌아가 `+` 버튼을 두 폭에서 확인합니다. 전 단계 오류는 좁은 창에서 다른 도구를 선택한 상태로 넘침을 검사한 것이었습니다. 전체 7종은 동일화 마무리 때 실행합니다.
+1. 신호 예제 1의 새 참조와 후보 Excel을 먼저 비교합니다. 예제 1의 표 레이아웃과 접근로별 숫자 서식에는 수정 여지가 있습니다. 예제 2·3-1·3-2는 공식 파일의 세부 구간에 다른 이동 허용이 들어 있어 현재 현시 모델로 가져올 수 없습니다. 분석 조건을 바꿔 세 사례를 통과 처리하지 않습니다. 5지 재열기의 입력 차이도 비교 소스와 `khcs-roundtrip.tsv`에서 별도로 확인합니다.
+2. 비신호 무통제와 회전은 시트 구조부터 봅니다. 새 교차로 세트의 번호는 파일명 바이트 순으로 고정합니다. 기존 첨부 4건의 예외 규칙은 새 11건에 사용하지 않습니다. 편람 근거나 원값을 확인한 예외만 등록합니다.
+3. 대중교통은 참조에 나오는 정류장별 별도 출력의 실제 결과를 확인한 뒤 안내 3곳을 맞춥니다. 현재 앱에는 동일한 내보내기 경로가 없습니다. 고속도로는 A24가 있는 위치를 유지하며 LOS 표시 규칙을 보존합니다.
 
-### 비교 명령
+### 저장소 기준 실행 명령
 
-작업 디렉터리는 이 저장소입니다. 로컬 참조는 `/tmp/khca-khcs11-examples/source`에 있습니다. 압축과 참조 원본·대조 이미지는 로컬에 둡니다.
+시설 43세트는 `/tmp/khca-khcs11-examples/source`, 교차로 11세트는 `/tmp/khca-khcs11-intersections/khcs예제분석지`에 있습니다. 별도 `KHCS예제_41세트_xlsx_pdf.zip`은 작업 환경에서 확인하지 못했습니다. 43세트에는 .khcs·.xlsx·.pdf가 모두 있습니다. ZIP, 참조 원본과 비교본은 로컬에 둡니다.
 
 ```bash
-sdk=/tmp/khca-regression-sdk/dotnet
-ref=/tmp/khca-khcs11-examples/source
-out=$(mktemp -d /tmp/khca-report-audit.XXXXXX)
-mapfile -d '' -t sources < <(find "$ref" -maxdepth 1 -name '*.khcs' -print0 | sort -z)
-"$sdk" build dotnet/ReportAudit2026 -c Release
-"$sdk" dotnet/ReportAudit2026/bin/Release/net8.0/ReportAudit2026.dll \
-    --khcs-roundtrip "$out/export" "${sources[@]}" > "$out/roundtrip.tsv"
-mkdir "$out/paired"
-python /tmp/b60-reexport-with-same-time.py "$out/paired"
-python scripts/compare-analysis-reports.py "$ref" "$out/paired" \
-    --audit-log "$out/roundtrip.tsv" --strict-khcs \
+# 시설과 교차로를 따로 실행합니다. 해당 세트의 로컬 폴더를 지정합니다.
+export KHCS_REFERENCE_ROOT=/path/to/references
+out=$(mktemp -d)
+dotnet build dotnet/ReportAudit2026 -c Release
+python scripts/reexport-analysis-workbooks.py "$out/export" --khcs-roundtrip
+python scripts/compare-analysis-reports.py "$KHCS_REFERENCE_ROOT" "$out/export" \
+    --audit-log "$out/export/audit.tsv" --strict-khcs \
     --intentional scripts/khcs-report-comparison-rules.json \
     --output "$out/strict.json" --review-index "$out/review.tsv"
-python scripts/compare-analysis-reports.py "$reference_pdf" "$native_pdf" \
-    --dpi 150 --output "$out/pdf.json"
 ```
 
-시간 보정 스크립트는 43건을 정렬해 번호를 붙이고, 분석일시를 쓰는 시설 예제 28건을 참조의 분석일시로 한 건씩 내보냅니다. 스크립트가 없으면 같은 `ReportAudit2026`의 `--analysis-time "yyyy-MM-dd HH:mm"` 인자로 생성 시각만 맞춥니다. 최신 Excel 비교본 위치는 `/tmp/b60-bicycle-finished.latest`, 첨부 교차로 참조와 내보내기는 `/tmp/b60-intersect-terms.latest`의 `references/`와 `/tmp/b60-signal-lr-report.latest`에서 확인합니다. 교차로에는 `scripts/khcs-intersection-comparison-rules.json`을 사용합니다. 미해결 속성이 있으면 엄격 비교는 종료 코드 1과 함께 TSV를 씁니다.
+교차로 새 11건은 위 명령에서 `--intentional` 줄을 뺍니다. 재내보내기 또는 엄격 비교가 1을 반환하면 생성된 `audit.tsv`·`audit-errors.txt`·`khcs-roundtrip.tsv`와 비교 JSON·TSV를 봅니다. 비교 프로그램은 사용자 파일에 기록하지 않습니다. Windows에서 Excel이 없는 대체 경로는 `KHCA-2026.exe --check-report-pdf-fallback <새 출력 폴더>`로 실행합니다.
 
-### 검증 근거
+### 검증과 미실행
 
-- Linux에서 Verification2026 출력 1,726줄을 재실행해 기준과 바이트 단위로 일치했습니다. 시설 43건의 자체 형식과 KHCS 형식 왕복은 합계 86/86 통과했습니다. 계산 코드 변경은 없습니다.
-- [다차로·보행·자전거 묶음](https://github.com/OutsiderStudent/khca-2026/actions/runs/48923864135)에서 Windows 분석지 내보내기 3/3, Excel·PDF 숫자와 프로그램 표시 검사 3/3을 통과했습니다. LibreOffice 인쇄 쪽 수는 3개 도구에 차이가 남았습니다.
-- 마지막 일반 Windows 통과 링크는 [빌드·패키지](https://github.com/OutsiderStudent/khca-2026/actions/runs/48922635265), [신호 현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48922635243), [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48922635270)입니다. 앞선 실행 커밋은 `6aef34e2`입니다.
+- Linux 대조에서 시설 43건의 두 파일 형식 왕복 86/86을 확인했습니다. 교차로는 8건에서 Excel을 생성했고, 3건은 분석 전 가져오기에서 멈췄습니다.
+- 이전 Windows 일반 검사의 통과 근거는 [빌드·패키지](https://github.com/OutsiderStudent/khca-2026/actions/runs/48922635265), [신호 현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48922635243), [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48922635270)입니다. [이전 분석지 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48924234282)의 페이지 불일치는 새 기준에서 참고로 기록합니다.
+- 설치된 Microsoft Excel의 인쇄, 기존에 열린 통합 문서 보존과 실제 타임아웃은 실제 Windows PC에서 확인합니다. 전체 CI 7종은 Excel 동일화를 마친 때 한 번 실행합니다.
