@@ -42,29 +42,29 @@ internal static class BicycleSignalSheet
             var substitution = $"{Value(signal.Green, "0.##")} − {Value(crossingTiming.StartupLoss, "0.0")} − " +
                 $"{Value(signal.Crossing, "0.0")}/{Value(crossingTiming.WeightedSpeed)}";
             form.Equation(result.EffectiveGreen > 0
-                ? $"g = ĝ − ts − d/u = {substitution} = {effective} (초)"
+                ? $"g = ĝ − t_{{s}} − d/u = {substitution} = {effective} (초)"
                 : $"g = max(0, ĝ − ts − d/u) = max(0, {substitution}) = {effective} (초)");
-            form.Equation($"· ts = {Value(crossingTiming.StartupLoss, "0.0")} 초 (출발 지연시간)", FieldSheetStyle.Note);
+            form.Equation($"· t_{{s}} = {Value(crossingTiming.StartupLoss, "0.0")} 초 (출발 지연시간)", FieldSheetStyle.Note);
         }
 
         form.Heading("신호교차로 용량 산정");
-        form.Equation($"cbike = 3000 × fw × g/C = 3000 × {Value(result.SaturationFactor, "0.00")} × " +
+        form.Equation($"c_{{bike}} = 3000 × f_{{w}} × g/C = 3000 × {Value(result.SaturationFactor, "0.00")} × " +
             $"{Value(result.EffectiveGreen, "0.0")}/{Value(cycle, "0.##")} = {capacity} (대/h)");
-        form.Fields("폭 보정계수  fw", widthFactor, "용량  cbike", $"{capacity} 대/h");
+        form.Fields("폭 보정계수  f_{w}", widthFactor, "용량  c_{bike}", $"{capacity} 대/h");
 
         form.Heading("제어지체(균일지체) 산정");
-        form.Equation("d = 0.5 × C × (1 − g/C)2 ÷ (1 − [g/C × Min(Q/cbike, 1)])");
+        form.Equation("d = 0.5 × C × (1 − g/C)^{2} ÷ (1 − [g/C × Min(Q/c_{bike,} 1)])");
         var cycleText = Value(cycle, "0.##");
         var greenOverCycle = $"{Value(result.EffectiveGreen, "0.##")}/{cycleText}";
         form.Equation(ratio switch
         {
             null => $"용량 0 · 포화도 해당 없음 · d = C ÷ 2 = {cycleText} ÷ 2 초/대",
             _ when greenRatio >= 1 => "전 주기 유효녹색 · d = 0 초/대",
-            { } saturation => $"  = 0.5 × {cycleText} × (1 − {greenOverCycle})2 ÷ (1 − [{greenOverCycle} × Min(" +
+            { } saturation => $"  = 0.5 × {cycleText} × (1 − {greenOverCycle})^{{2}} ÷ (1 − [{greenOverCycle} × Min(" +
                 (result.Capacity >= 1 ? $"{Value(result.Demand, "0.##")}/{capacity}" : Value(saturation, "0.000")) + ", 1)])",
         });
         form.Equation($"  = {delay} (초)");
-        form.Fields("g/C", new SheetCell(greenRatio, Format: "0.000"), "포화도  Q/cbike",
+        form.Fields("g/C", new SheetCell(greenRatio, Format: "0.000"), "포화도  Q/c_{bike}",
             ratio is double q ? new SheetCell(Math.Round(q, 3, MidpointRounding.AwayFromZero), Format: "0.000") : "—");
 
         form.Heading("서비스수준 판정");

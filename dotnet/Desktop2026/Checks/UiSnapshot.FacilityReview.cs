@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Text;
+using System.IO.Compression;
+using System.Xml.Linq;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -284,6 +286,8 @@ internal static partial class UiSnapshot
                         if (key == "bicycle" && mode == "signal-5") VerifyBicycleCrossingReport(log);
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
+                        if (key == "multilane" && mode is "type-i-operation" or "capacity-review")
+                            VerifyMultilaneFormulaRuns(sheet, Path.Combine(sheets, $"{mode}.xlsx"), mode, log);
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
                         if (key is "highway" or "arterial" && variant == "wide" &&
                             Environment.GetEnvironmentVariable("KHCA_REPORT_FONT_PROBE") == "1")
@@ -533,6 +537,7 @@ internal static partial class UiSnapshot
         internal Dictionary<string, Color> TextColors { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, RectangleF> TextBounds { get; } = new(StringComparer.Ordinal);
         internal HashSet<Color> Fills { get; } = [];
+        internal HashSet<string> ScriptRuns { get; } = new(StringComparer.Ordinal);
 
         internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
         {
@@ -540,12 +545,15 @@ internal static partial class UiSnapshot
         }
 
         internal override void Text(string text, Font font, Color ink, RectangleF box, StringAlignment horizontal,
-            StringAlignment vertical, bool fit)
+            StringAlignment vertical, bool fit, bool scriptSize)
         {
             TextAlignments[text] = horizontal;
             TextColors[text] = ink;
             TextBounds[text] = box;
+            if (scriptSize) ScriptRuns.Add(text);
         }
+
+        protected override float TextWidth(string text, Font font) => text.Length * font.SizeInPoints / 2;
     }
 
     private static void CompareReportFontPreview(AnalysisSheet sheet, string tool, string mode, string output, StringBuilder log)
@@ -698,6 +706,33 @@ internal static partial class UiSnapshot
                 !fields.Any(line => line.Contains(terms, StringComparison.Ordinal)) || !printed.Any(line => line.Contains(terms, StringComparison.Ordinal)))
                 throw new FacilityReviewFailure("자전거 횡단속도에 사용한 도로 폭·교통량과 분석지 대입값이 다릅니다.");
         }
+    }
+
+    private static void VerifyMultilaneFormulaRuns(AnalysisSheet sheet, string workbookPath, string mode, StringBuilder log)
+    {
+        var (coordinate, marker, script, prefix) = mode == "type-i-operation"
+            ? ("A15", "HV", SheetScript.Subscript, "fHV = 1 /")
+            : ("A27", "3", SheetScript.Superscript, "S = Sf /");
+        using var archive = ZipFile.OpenRead(workbookPath);
+        using var worksheet = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = XDocument.Load(worksheet);
+        var ns = xml.Root!.Name.Namespace;
+        var formulaCell = xml.Descendants(ns + "c").SingleOrDefault(cell => (string?)cell.Attribute("r") == coordinate);
+        var align = script == SheetScript.Subscript ? "subscript" : "superscript";
+        var workbookHasScript = formulaCell?.Descendants(ns + "r").Any(run =>
+            (string?)run.Element(ns + "rPr")?.Element(ns + "vertAlign")?.Attribute("val") == align &&
+            (string?)run.Element(ns + "t") == marker) == true;
+        var printable = sheet.ForPrint();
+        var printHasScript = printable.Blocks.OfType<SheetNote>().Any(note =>
+            note.Formula is { } formula && note.Text.StartsWith(prefix, StringComparison.Ordinal) &&
+            formula.Runs.Any(run => run.Script == script && run.Text == marker));
+        using var fonts = new SheetFonts(printable);
+        var canvas = new FieldPdfStyleCheck();
+        foreach (var item in SheetPages.Layout(printable, fonts).SelectMany(page => page.Items))
+            item.Draw(canvas, fonts);
+        if (!workbookHasScript || !printHasScript || !canvas.ScriptRuns.Contains(marker))
+            throw new FacilityReviewFailure($"다차로도로 {mode} 산식의 첨자가 분석지에서 누락됐습니다.");
+        log.AppendLine($"PASS multilane/{mode} · Excel과 PDF 인쇄 정의의 첨자");
     }
 
     private static void VerifyGridHeaderWrapping(Font font, StringBuilder log)

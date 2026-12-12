@@ -42,35 +42,35 @@ internal static class TransitFieldSheet
         {
             Field("승차 요율 (초/인)", Number(dwell.BoardingRate, "0.00"), "입석승객", dwell.Standing ? "있음" : "없음");
             Field("승차시간 (초)", Number(dwell.BoardingTime, "0.00"), "하차시간 (초)", Number(dwell.AlightingTime, "0.00"));
-            Field("출입문 개폐시간 (초)", Number(input.DoorTime, "0.00"), "정차시간 tD (초)", Outcome(result.Dwell, 2, ResultMeasure.Supply));
+            Field("출입문 개폐시간 (초)", Number(input.DoorTime, "0.00"), "정차시간 t_{D} (초)", Outcome(result.Dwell, 2, ResultMeasure.Supply));
             Line(input.DwellMode == TransitDwell.PeakAverage ? "※ 첨두시 평균 승하차 인원을 별도로 적용했습니다(편람 예제4 방식)." : "대상 정류장의 승하차 인원을 사용했습니다.");
             Line(string.Empty);
         }
         else
         {
-            Single("정차시간 tD (초)", Outcome(result.Dwell, 1, ResultMeasure.Supply));
+            Single("정차시간 t_{D} (초)", Outcome(result.Dwell, 1, ResultMeasure.Supply));
             Line("관측 정차시간을 적용했습니다.");
         }
 
         Heading("5. 정차면 용량   〈식 15-1〉 · 〈식 15-2〉");
-        Field("소거시간 tc (초)", Outcome(result.Clearance, 1, ResultMeasure.Supply), input.TableClearance ? "감속 + 가속" : "산출 근거",
+        Field("소거시간 t_{c} (초)", Outcome(result.Clearance, 1, ResultMeasure.Supply), input.TableClearance ? "감속 + 가속" : "산출 근거",
             input.TableClearance ? $"7 + {Value(result.Clearance - 7, "0.##")}  〈표 15-8〉" : "직접 입력");
-        Field("정류장 버스대기 비율 tR (%)", Number(input.QueuePercentage, "0.##"), "정차면 용량 보정계수 R", Number(result.Adjustment, "0.000"));
+        Field("정류장 버스대기 비율 t_{R} (%)", Number(input.QueuePercentage, "0.##"), "정차면 용량 보정계수 R", Number(result.Adjustment, "0.000"));
         if (input.Interrupted) Single("유효녹색시간 비율 g/C", Number(input.GreenRatio, "0.00"));
-        Single("정차면 용량 cb (대-버스/h)", Outcome(result.BerthCapacity, 0, ResultMeasure.Supply));
+        Single("정차면 용량 c_{b} (대-버스/h)", Outcome(result.BerthCapacity, 0, ResultMeasure.Supply));
 
         Heading("6. 정류장 용량   〈식 15-3〉 ~ 〈식 15-6〉");
         Field("정차면 수 (면)", Number(result.Berths, "0"), "산출 근거",
             input.BerthsFromLength && input.StopLength > 0 && input.BerthLength > 0
                 ? $"정류장 {Value(input.StopLength, "0.##")}m ÷ {Value(input.BerthLength, "0.##")}m" : "직접 입력");
-        Field("이용효율계수 N", Number(result.Efficiency, "0.00"), "정류장 용량 cB (대-버스/h)", Outcome(result.StopCapacity, 0, ResultMeasure.Supply));
-        Field("차량당 승객수 P (명/대)", Number(input.PassengersPerBus, "0.##"), "정차면의 사람용량 cp.b (명/h)", Outcome(result.PersonCapacity, 0, ResultMeasure.Supply));
+        Field("이용효율계수 N", Number(result.Efficiency, "0.00"), "정류장 용량 c_{B} (대-버스/h)", Outcome(result.StopCapacity, 0, ResultMeasure.Supply));
+        Field("차량당 승객수 P (명/대)", Number(input.PassengersPerBus, "0.##"), "정차면의 사람용량 c_{p}.b (명/h)", Outcome(result.PersonCapacity, 0, ResultMeasure.Supply));
 
         Heading("주의");
         Line("· 입석승객 판정은 출발 재차(승하차 반영 후 차내 인원) > 좌석수 기준입니다. 편람 제15장 예제1 풀이 ①의 「정류장 7-12」를 재현하는 기준입니다.");
-        Line("입석이 있으면 표 15-7과 부록 A에 따라 요금별 가중 승차요율에 1초/인을 더합니다.");
-        Line("· 정차시간 tD 는 편람 부록 A 정의(출입문 개폐시간 + 승객 승하차시간)대로 산정합니다.");
-        Line("중간 계산에는 전체 정밀도를 사용합니다.");
+        Line("· 표 15-7 「입석승객 있음 · 거스름 있음」은 인쇄값 5.0초 대신 본문 「+1초/인」 규칙을 준용해 6.0초를 적용했습니다.");
+        Line("· 정차시간 t_{D} 는 편람 부록 A 정의(출입문 개폐시간 + 승객 승하차시간)대로 산정합니다. 편람 예제4·5·6 의 인쇄값은 개폐시간을 뺀 값으로 계산되어 있어 결과가 다를 수 있습니다.");
+        Line("· 분석 과정의 중간값은 반올림·올림하지 않습니다(표출만 편람 자리수).");
         Line(string.Empty);
 
         Heading("결과");
@@ -108,8 +108,9 @@ internal static class TransitFieldSheet
         void Line(string text)
         {
             Flush();
-            grid.Add([Cell(text, FieldSheetStyle.Note)]);
-            blocks.Add(new SheetNote(text));
+            var cell = Cell(text, FieldSheetStyle.Note);
+            grid.Add([cell]);
+            blocks.Add(new SheetNote(cell.Text));
         }
         void Summary(string text)
         {
@@ -131,7 +132,7 @@ internal static class TransitFieldSheet
     private static SheetCell Outcome(double? value, int digits, ResultMeasure rule) => value.HasValue
         ? Number(ResultNumber.Quantize(value.Value, digits, rule), digits == 0 ? "0" : "0." + new string('0', digits)) : "—";
     private static SheetCell Cell(string text, FieldSheetStyle style, int span = 1) =>
-        new(text, ColumnSpan: span) { FieldStyle = style };
+        new(SheetFormula.WithScripts(text), ColumnSpan: span) { FieldStyle = style };
     private static SheetCell Data(SheetCell value) =>
         value.FieldStyle == FieldSheetStyle.Default ? value with { FieldStyle = FieldSheetStyle.Value } : value;
     private static SheetCell Number(double? value, string format) => new(value, Format: format)

@@ -101,7 +101,8 @@ internal static class XlsxSheetWriter
                     _ => StyleFor(cell),
                 };
                 grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
-                    row == 2 && placed.Column == 0 ? null : cell.IsNumber ? cell.Value : cell.Text, placed.RowSpan);
+                    row == 2 && placed.Column == 0 ? null
+                    : cell.IsNumber || cell.Value is SheetFormula ? cell.Value : cell.Text, placed.RowSpan);
                 if (cell.Header && placed.ColumnSpan == grid.Columns)
                     grid.Height(row, row == worksheet.RowCount || cell.FieldStyle == FieldSheetStyle.Result ? 27 : 19);
             }
@@ -264,6 +265,20 @@ internal static class XlsxSheetWriter
                         break;
                     case int number:
                         xml.Append($"""<c r="{columnName}{rowName}" s="{style}"><v>{number}</v></c>""");
+                        break;
+                    case SheetFormula formula:
+                        xml.Append($"""<c r="{columnName}{rowName}" s="{style}" t="inlineStr"><is>""");
+                        foreach (var run in formula.Runs)
+                        {
+                            var align = run.Script switch
+                            {
+                                SheetScript.Subscript => "subscript",
+                                SheetScript.Superscript => "superscript",
+                                _ => "baseline",
+                            };
+                            xml.Append($"""<r><rPr><rFont val="맑은 고딕"/><family val="2"/><color rgb="FF000000"/><sz val="9"/><vertAlign val="{align}"/></rPr><t xml:space="preserve">{Escape(run.Text)}</t></r>""");
+                        }
+                        xml.Append("</is></c>");
                         break;
                     case string { Length: > 0 } text:
                         xml.Append($"""<c r="{columnName}{rowName}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{Escape(text)}</t></is></c>""");

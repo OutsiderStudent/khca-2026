@@ -35,7 +35,7 @@ internal static class MultilaneFieldSheet
             Line($"PDDHV = DDHV / PHF = {Value(design.Ddhv, "0")} / {phf} = {Volume(design.Peak)}   〈식2-6〉");
             Heading(typeOne ? "5. 서비스 교통량·차로수 결정" : "5. 서비스 교통량 · 차로수 결정 〈표 6-8〉 · 〈표 6-9〉");
             var serviceReference = typeOne ? "" : "  〈표6-8〉";
-            Line($"▪ 구간 공급 서비스 교통량 SFi = MSFi × fW × fHV = {Supply(design.LinkService, "대/시/차로")}{serviceReference}", FieldSheetStyle.Subheading);
+            Line($"▪ 구간 공급 서비스 교통량 SF_{{i}} = MSF_{{i}} × f_{{W}} × f_{{HV}} = {Supply(design.LinkService, "대/시/차로")}{serviceReference}", FieldSheetStyle.Subheading);
             Line($"→ 구간 소요 차로수 N = ⌈PDDHV / SF⌉ = {Value(design.LinkLanes, "0")} 차로/방향");
             if (design.SignalService is { } signalService)
             {
@@ -59,20 +59,20 @@ internal static class MultilaneFieldSheet
                 if (design.MaximumSpeedIntercept is double alpha)
                 {
                     var signalDensity = Value((double)input.SignalDensity, "0.###");
-                    Line("Sf = α − 0.1094·DA − 54.37·DS + 59.06·(g/C)·DS");
+                    Line("S_{f} = α − 0.1094·DA − 54.37·DS + 59.06·(g/C)·DS");
                     Line($"    = {Value(alpha, "0.##")} − 0.1094×{Value((double)input.AccessDensity, "0.###")} − 54.37×{signalDensity}" +
                         $" + 59.06×{Value((double)input.CriticalGreen, "0.00")}×{signalDensity} = {Speed(design.MaximumSpeed)}   〈식6-13〉");
                     Line(design.SignalCapacity.HasValue
-                        ? $"교차로 용량 = S × N × fHV × (g/C) = {Supply(design.SignalCapacity)}   〈식6-14〉"
+                        ? $"교차로 용량 = S × N × f_{{HV}} × (g/C) = {Supply(design.SignalCapacity)}   〈식6-14〉"
                         : "임계 신호교차로 용량 해당 없음");
-                    Line($"단로부 용량 = 2,000 × N × fHV = {Supply(design.LinkCapacity)}   〈식6-15〉");
+                    Line($"단로부 용량 = 2,000 × N × f_{{HV}} = {Supply(design.LinkCapacity)}   〈식6-15〉");
                     var analysisCapacity = design.SignalCapacity ?? design.LinkCapacity;
                     Line(design.AppliesSpeedReduction
-                        ? $"S = Sf / [1 + 0.51(VP/c)3.55] = {Value(design.MaximumSpeed, "0.0")} / [1 + 0.51×({Value(design.Peak, "0")}/{Measure(analysisCapacity, 0, ResultMeasure.Supply)})3.55] = {averageSpeed}   〈식6-16〉"
+                        ? $"S = S_{{f}} / [1 + 0.51(V_{{P}}/c)^{{3}}.55] = {Value(design.MaximumSpeed, "0.0")} / [1 + 0.51×({Value(design.Peak, "0")}/{Measure(analysisCapacity, 0, ResultMeasure.Supply)})^{{3}}.55] = {averageSpeed}   〈식6-16〉"
                         : $"저교통량 조건 · S = Sf = {averageSpeed}");
                 }
                 else Line($"기본구간 용량 = {Supply(design.LinkCapacity)}   〈식 2-1〉");
-                Fields(typeOne ? "기본구간 용량" : "최대 통행속도 Sf", typeOne ? Supply(design.LinkCapacity) : Speed(design.MaximumSpeed),
+                Fields(typeOne ? "기본구간 용량" : "최대 통행속도 S_{f}", typeOne ? Supply(design.LinkCapacity) : Speed(design.MaximumSpeed),
                     design.SignalCapacity.HasValue ? "교통량 대 용량비(임계 교차로)" : "교통량 대 용량비", FieldRatio(design.Ratio, quantize: true));
                 Fields(design.Density.HasValue ? "밀도" : "평균 통행속도 S",
                     design.Density.HasValue ? Density(design.Density) : averageSpeed, "서비스수준",
@@ -94,14 +94,14 @@ internal static class MultilaneFieldSheet
             Fields("첨두시간대 교통량(일방향)", Volume((double)row.Segment.Volume), "중형 중차량", heavy);
             Line("(가정) 포장·기후 양호, 신호교차로 없는 유형 I 로 가정", FieldSheetStyle.Note);
             Heading("4. 보정계수 산정");
-            Fields("차로폭·측방여유폭 fW", $"{Value(row.WidthFactor)}   〈표 2-1〉", "중형 중차량 승용차 환산계수 EHVM", "1.5   〈표 2-2〉");
-            Line("fHV = 1 / (1 + PHVM·(EHVM − 1))");
+            Fields("차로폭·측방여유폭 f_{W}", $"{Value(row.WidthFactor)}   〈표 2-1〉", "중형 중차량 승용차 환산계수 E_{HVM}", "1.5   〈표 2-2〉");
+            Line("f_{HV} = 1 / (1 + P_{HVM}·(E_{HVM} − 1))");
             Line($"     = 1 / (1 + {Value((double)(input.Heavy / 100), "0.###")}·(1.5 − 1)) = {Value(row.HeavyVehicleFactor, "0.000")}   〈식2-3〉");
             Heading("5. 용량 및 서비스수준 분석");
-            Line($"VP = V / PHF = {Value((double)row.Segment.Volume, "0")} / {phf} = {Volume(row.Peak)}   〈식2-5〉");
+            Line($"V_{{P}} = V / PHF = {Value((double)row.Segment.Volume, "0")} / {phf} = {Volume(row.Peak)}   〈식2-5〉");
             if (row.UnadjustedLaneCapacity is { } basic)
             {
-                Line("c = cj × N × fW × fHV");
+                Line("c = c_{j} × N × f_{W} × f_{HV}");
                 Line($"  = {Value(basic, "0")} × {row.Segment.Lanes} × {Value(row.WidthFactor, "0.###")}" +
                     $" × {Value(row.HeavyVehicleFactor, "0.000")} = {Supply(row.Capacity)}   〈표2-7·식2-1〉");
             }
@@ -110,7 +110,7 @@ internal static class MultilaneFieldSheet
                 Line("해당 소구간의 터널·공사 등 조건을 용량에 반영합니다.");
                 Line($"c = {Supply(row.Capacity)}");
             }
-            Fields("첨두환산교통류율 VP", Volume(row.Peak), "용량 c", Supply(row.Capacity));
+            Fields("첨두환산교통류율 V_{P}", Volume(row.Peak), "용량 c", Supply(row.Capacity));
             Fields("교통량 대 용량비(보조)", FieldRatio(row.Ratio, quantize: true), "밀도(주 서비스척도)",
                 row.Density.HasValue ? $"{Density(row.Density)}  (〈표 2-7〉 보간)" : Density(row.Density));
             Line(row.Density.HasValue
@@ -125,7 +125,7 @@ internal static class MultilaneFieldSheet
         {
             Fields("설계속도", $"{input.DesignSpeed} km/시", "차로폭 · 측방여유폭", width);
             var basic = input.DesignSpeed switch { 70 => 70, 100 => 97, _ => 87 };
-            Fields("기본 조건 최대 통행속도 BSP", $"{basic} km/시", "PHF · 중형 중차량", $"{phf} · {heavy}");
+            Fields("기본 조건 최대 통행속도 B_{SP}", $"{basic} km/시", "PHF · 중형 중차량", $"{phf} · {heavy}");
             grid.Add([Cell("소구간 수", FieldSheetStyle.Label), Cell($"{input.Segments.Length} 개", FieldSheetStyle.Value, 3)]);
             fields.Add(("소구간 수", $"{input.Segments.Length} 개"));
             Table([
@@ -137,7 +137,7 @@ internal static class MultilaneFieldSheet
                     TableNumber((double)row.Segment.Hilliness), TableNumber(row.Segment.Signals), TableNumber((double)row.Segment.Cycle),
                     TableNumber((double)row.Segment.GreenRatio, "0.00")]),
             ]);
-            Heading("4. 승용차 최대 통행속도 SP1 산출  〈표 6-2〉 ~ 〈표 6-5〉 · 〈식 6-4〉",
+            Heading("4. 승용차 최대 통행속도 S_{P1} 산출  〈표 6-2〉 ~ 〈표 6-5〉 · 〈식 6-4〉",
                 startsPdfPage: result.Rows.Count >= 2);
             foreach (var (row, index) in result.Rows.Select((row, index) => (row, index)))
             {
@@ -185,13 +185,17 @@ internal static class MultilaneFieldSheet
         grid.Add([Cell(summary, FieldSheetStyle.Result, columns) with { Header = true }]);
         blocks.Add(new SheetResult(summary));
         blocks.AddRange(result.Warnings.Select(warning => new SheetNote(warning)));
-        return new(title, subtitle, blocks)
+        var report = new AnalysisSheet(title, subtitle, blocks)
         {
             Worksheet = new SheetTable(grid, 0), FieldWorksheet = true,
             ColumnWidths = wide ? [12.710625, 11.710625, 24.710625, 23.710625, 13.710625, 17.710625, 17.710625, 11.710625, 17.710625, 7.710625]
                 : [12.710625, 7.710625, 7.710625, 7.710625],
             KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
             CompactPdfSections = typeOne && !planning && result.Rows.Count == 1,
+        };
+        if (planning && result.Design?.Ratio is null) return report;
+        return report with
+        {
             FieldPdfSideMargin = 48.52f, FieldPdfTopMargin = 37.4f, FieldPdfBodySize = 9,
             FieldPdfTableInsets = (7.2f, 2.8f),
             FieldPdfInfoColumnFractions = [.187f, .337f, .13f, .346f],
@@ -201,13 +205,16 @@ internal static class MultilaneFieldSheet
         {
             Flush();
             grid.Add([]);
-            grid.Add([Cell(text, FieldSheetStyle.Band, columns) with { Header = true }]);
-            blocks.Add(new SheetHeading(text, 0) { StartsPdfPage = startsPdfPage });
+            var heading = Cell(text, FieldSheetStyle.Band, columns) with { Header = true };
+            grid.Add([heading]);
+            blocks.Add(new SheetHeading(heading.Text, 0) { StartsPdfPage = startsPdfPage });
         }
         void Fields(string a, SheetCell b, string c, SheetCell d)
         {
-            grid.Add([Cell(a, FieldSheetStyle.Label), FieldData(b), Cell(c, FieldSheetStyle.Label), FieldData(d)]);
-            fields.AddRange([(a, b.DisplayText(grouped: true)), (c, d.DisplayText(grouped: true))]);
+            var left = Cell(a, FieldSheetStyle.Label);
+            var right = Cell(c, FieldSheetStyle.Label);
+            grid.Add([left, FieldData(b), right, FieldData(d)]);
+            fields.AddRange([(left.Text, b.DisplayText(grouped: true)), (right.Text, d.DisplayText(grouped: true))]);
         }
         void Flush()
         {
@@ -218,8 +225,9 @@ internal static class MultilaneFieldSheet
         void Line(string text, FieldSheetStyle style = FieldSheetStyle.Equation)
         {
             Flush();
-            grid.Add([Cell(text, style)]);
-            blocks.Add(style == FieldSheetStyle.Subheading ? new SheetHeading(text, 2) : new SheetNote(text));
+            var cell = Cell(text, style);
+            grid.Add([cell]);
+            blocks.Add(style == FieldSheetStyle.Subheading ? new SheetHeading(cell.Text, 2) : new SheetNote(cell.Text));
         }
         void Table(List<IReadOnlyList<SheetCell>> rows)
         {
@@ -243,7 +251,7 @@ internal static class MultilaneFieldSheet
         cell.FieldStyle == FieldSheetStyle.Default ? cell with { FieldStyle = FieldSheetStyle.Value } : cell;
     private static string Speed(double? value, bool los = false) => !value.HasValue ? "—" :
         $"{(los ? Measure(value, 1, ResultMeasure.HigherInclusive) : Value(value, "0.0"))} km/시";
-    private static SheetCell Cell(string text, FieldSheetStyle style, int span = 1) => new(text, ColumnSpan: span) { FieldStyle = style };
+    private static SheetCell Cell(string text, FieldSheetStyle style, int span = 1) => new(SheetFormula.WithScripts(text), ColumnSpan: span) { FieldStyle = style };
     private static SheetCell Header(string text) => Cell(text, FieldSheetStyle.TableHeader) with { Header = true };
     private static SheetCell Label(string text) => Cell(text, FieldSheetStyle.TableStatus);
     private static SheetCell Number(double? value, string format, FieldSheetStyle style) => new(value, Format: format) { FieldStyle = style };

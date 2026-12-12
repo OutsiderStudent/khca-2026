@@ -17,6 +17,7 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from openpyxl import load_workbook
+from openpyxl.cell.rich_text import CellRichText, TextBlock
 from PIL import Image, ImageChops
 
 
@@ -78,16 +79,49 @@ def sheet_settings(sheet):
 
 
 def cell_settings(cell):
+    value = cell.value
     return {
-        "value": cell.value,
-        "cell_type": cell.data_type if cell.value not in (None, "") else None,
+        "value": str(value) if isinstance(value, CellRichText) else value,
+        "cell_type": cell.data_type if value not in (None, "") else None,
         "font": xml_value(cell.font),
         "fill": xml_value(cell.fill),
         "border": xml_value(cell.border),
         "alignment": xml_value(cell.alignment),
         "number_format": cell.number_format,
         "comment_present": cell.comment is not None,
+        "inline_font_runs": inline_font_runs(cell, value),
     }
+
+
+def inline_font_runs(cell, value):
+    if not isinstance(value, CellRichText):
+        return []
+    runs = []
+    start = 0
+    settings = (
+        ("rFont", "name"), ("charset", "charset"), ("family", "family"),
+        ("b", "b"), ("i", "i"), ("strike", "strike"), ("outline", "outline"),
+        ("shadow", "shadow"), ("condense", "condense"), ("extend", "extend"),
+        ("color", "color"), ("sz", "sz"), ("u", "u"), ("vertAlign", "vertAlign"), ("scheme", "scheme"),
+    )
+    for item in value:
+        end = start + len(str(item))
+        if isinstance(item, TextBlock) and end > start:
+            extras = {}
+            for attribute, base in settings:
+                actual, inherited = getattr(item.font, attribute), getattr(cell.font, base)
+                if actual is None or actual == inherited:
+                    continue
+                if actual == "baseline" and inherited is None or actual is False and inherited is None:
+                    continue
+                extras[base] = xml_value(actual)
+            if extras:
+                if runs and runs[-1][1] == start and runs[-1][2] == extras:
+                    runs[-1][1] = end
+                else:
+                    runs.append([start, end, extras])
+        start = end
+    return runs
 
 
 def drawing_profile(workbook):
@@ -113,7 +147,7 @@ def drawing_profile(workbook):
 
 
 def xlsx_differences(reference, candidate, include_values=False):
-    left, right = load_workbook(reference), load_workbook(candidate)
+    left, right = load_workbook(reference, rich_text=True), load_workbook(candidate, rich_text=True)
     try:
         yield from different(0, "", drawing_profile(reference), drawing_profile(candidate), include_values)
         for index, (before, after) in enumerate(zip_longest(left.worksheets, right.worksheets), 1):
@@ -129,20 +163,23 @@ def xlsx_differences(reference, candidate, include_values=False):
             for row in range(1, max(before.max_row, after.max_row) + 1):
                 for column in range(1, max(before.max_column, after.max_column) + 1):
                     a, b = before.cell(row, column), after.cell(row, column)
-                    for item in different(index, a.coordinate, cell_settings(a), cell_settings(b), include_values):
+                    before_cell, after_cell = cell_settings(a), cell_settings(b)
+                    for item in different(index, a.coordinate, before_cell, after_cell, include_values):
                         if item["property"] == "value":
                             if generated_timestamp(after, b):
                                 item["candidate_generation_time"] = True
                                 if generated_timestamp(before, a):
                                     item["generated_timestamp"] = True
-                            if a.coordinate == "A2" and reference_branding(a.value, b.value, after):
+                            original, output = before_cell["value"], after_cell["value"]
+                            if a.coordinate == "A2" and reference_branding(original, output, after):
                                 item["reference_branding"] = True
-                            if a.value in (None, "") and b.value not in (None, ""):
+                            if original in (None, "") and output not in (None, ""):
                                 item["candidate_only_content"] = True
-                            if isinstance(b.value, str) and _PROGRAM_BRAND.search(b.value):
+                            if isinstance(output, str) and _PROGRAM_BRAND.search(output):
                                 item["candidate_program_brand"] = True
-                        if (item["property"] in ("value", "cell_type") and isinstance(a.value, str) and
-                                _PROGRAM_BRAND.search(a.value) and b.value in (None, "")):
+                        if (item["property"] in ("value", "cell_type", "inline_font_runs") and
+                                isinstance(a.value, (str, CellRichText)) and _PROGRAM_BRAND.search(str(a.value))
+                                and b.value in (None, "")):
                             item["blank_program_position"] = True
                         if row in unused_routes and column in (2, 3, 4) and item["property"] in ("value", "cell_type"):
                             item["unused_diamond_route"] = True

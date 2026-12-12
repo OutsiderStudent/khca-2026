@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Khcm.Edition2026;
 using static Khcm.Desktop.FacilityReport;
 
@@ -5,6 +6,8 @@ namespace Khcm.Desktop;
 
 internal static class DiamondFieldSheet
 {
+    private static readonly Regex FormulaSymbols = new(@"\b(?:lQ|hS|[μS][ud],i|S0|[PE]T|GL|LB|LQ|LDS|QL|QV|μ[BF]|τ[012]|gi|CGDS)\b");
+
     internal static AnalysisSheet Build(DiamondInput input, DiamondResult result, DateTime? analyzedAt = null)
     {
         input = DiamondAnalysis.ResolveOriginDestination(input);
@@ -186,8 +189,9 @@ internal static class DiamondFieldSheet
         void Heading(string label, bool startsPdfPage = false)
         {
             rows.Add([]);
-            rows.Add([WithStyle(label, FieldSheetStyle.Band, 4) with { Header = true }]);
-            blocks.Add(new SheetHeading(label, 1) { StartsPdfPage = startsPdfPage });
+            var heading = WithStyle(label, FieldSheetStyle.Band, 4) with { Header = true };
+            rows.Add([heading]);
+            blocks.Add(new SheetHeading(heading.Text, 1) { StartsPdfPage = startsPdfPage });
         }
 
         void Field(string label, string first, string otherLabel, SheetCell second)
@@ -208,8 +212,9 @@ internal static class DiamondFieldSheet
 
         void Line(string text)
         {
-            rows.Add([WithStyle(text, FieldSheetStyle.Equation) with { FitText = true }]);
-            blocks.Add(new SheetNote(text));
+            var cell = WithStyle(text, FieldSheetStyle.Equation) with { FitText = true };
+            rows.Add([cell]);
+            blocks.Add(new SheetNote(cell.Text));
         }
 
         void ByJunction(string header, Func<DiamondGroupResult, string> describe)
@@ -231,8 +236,17 @@ internal static class DiamondFieldSheet
         }
     }
 
-    private static SheetCell WithStyle(string text, FieldSheetStyle style, int span = 1) =>
-        new(text, ColumnSpan: span) { FieldStyle = style };
+    private static SheetCell WithStyle(string text, FieldSheetStyle style, int span = 1)
+    {
+        var value = style is FieldSheetStyle.Label or FieldSheetStyle.Band or FieldSheetStyle.Equation
+            ? SheetFormula.WithScripts(FormulaSymbols.Replace(text, match =>
+            {
+                var index = match.Value == "CGDS" ? 2 : 1;
+                return $"{match.Value[..index]}_{{{match.Value[index..]}}}";
+            }))
+            : text;
+        return new(value, ColumnSpan: span) { FieldStyle = style };
+    }
 
     private static string Occurrence(IEnumerable<DiamondGroupResult> groups)
     {

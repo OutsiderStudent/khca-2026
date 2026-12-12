@@ -105,7 +105,7 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
         }
 
         internal override void Text(string text, Font font, Color ink, RectangleF box,
-            StringAlignment horizontal, StringAlignment vertical, bool fit)
+            StringAlignment horizontal, StringAlignment vertical, bool fit, bool scriptSize)
         {
             if (text.Length == 0 || box.Width <= 0) return;
             var face = font.Bold ? bold : regular;
@@ -121,12 +121,13 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
             float Advance(Rune rune) => Select(rune).Advance(rune);
             float Measure(string line) => fallback is null && formulaFace is null
                 ? face.Measure(line) : line.EnumerateRunes().Sum(Advance);
-            var size = Math.Max(minimumSize, font.SizeInPoints);
+            var floor = scriptSize ? font.SizeInPoints : minimumSize;
+            var size = Math.Max(floor, font.SizeInPoints);
             var lines = text.Replace("\r", "").Split('\n');
             if (fit)
             {
                 var widest = lines.Max(Measure) * size;
-                if (widest > box.Width) size = Math.Max(minimumSize, size * box.Width / widest);
+                if (widest > box.Width) size = Math.Max(floor, size * box.Width / widest);
             }
             else
                 lines = lines.SelectMany(line => Wrap(line, box.Width / size, Advance, Measure)).ToArray();
@@ -135,7 +136,7 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
             if (lineHeight * lines.Length > box.Height && box.Height > 0)
             {
                 lineHeight = box.Height / lines.Length;
-                size = Math.Max(minimumSize, lineHeight / 1.18f);
+                size = Math.Max(floor, lineHeight / 1.18f);
             }
             var remainingHeight = box.Height - lineHeight * lines.Length;
             var top = box.Y + (vertical switch
@@ -188,6 +189,16 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
 
             void WriteRun(string resource, PdfFont active, string run, float x, float baseline, float widthScale) =>
                 content.AppendLine($"BT /{resource} {N(size)} Tf {Rgb(ink)} rg {N(widthScale)} 0 0 1 {N(x)} {N(baseline)} Tm {active.ShowText(run)} ET");
+        }
+
+        protected override float TextWidth(string text, Font font)
+        {
+            var face = font.Bold ? bold : regular;
+            var fallback = font.Bold ? fallbackBold : fallbackRegular;
+            var formulaFace = font.Name == ReportPdfTypeface.EquationFamilyName ? equation : null;
+            float Advance(Rune rune) => formulaFace?.CanDraw(rune) == true ? formulaFace.Advance(rune)
+                : (fallback is not null && !face.CanDraw(rune) ? fallback : face).Advance(rune);
+            return text.EnumerateRunes().Sum(Advance) * font.SizeInPoints;
         }
 
         private static IEnumerable<string> Wrap(string line, float width, Func<Rune, float> advanceOf, Func<string, float> measure)

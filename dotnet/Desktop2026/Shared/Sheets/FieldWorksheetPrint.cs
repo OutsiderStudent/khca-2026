@@ -32,12 +32,17 @@ internal static class FieldWorksheetPrint
                     FieldSheetStyle.Band => new SheetHeading(single.Text, 0)
                     {
                         StartsPdfPage = pageStarts.Contains(single.Text), KeepSectionTogether = keepSections.Contains(single.Text),
+                        Formula = single.Value as SheetFormula,
                     },
-                    FieldSheetStyle.Result => new SheetResult(single.Text),
-                    FieldSheetStyle.Subheading => new SheetHeading(single.Text, 2) { FieldStyle = single.FieldStyle },
+                    FieldSheetStyle.Result => new SheetResult(single.Text) { Formula = single.Value as SheetFormula },
+                    FieldSheetStyle.Subheading => new SheetHeading(single.Text, 2)
+                    {
+                        FieldStyle = single.FieldStyle, Formula = single.Value as SheetFormula,
+                    },
                     _ => new SheetNote(single.Text)
                     {
                         StartsPdfPage = notePageStarts.Contains(single.Text), FieldStyle = single.FieldStyle,
+                        Formula = single.Value as SheetFormula,
                     },
                 });
                 continue;

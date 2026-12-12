@@ -66,14 +66,15 @@ internal sealed class BicycleFieldForm
     internal void Single(string label, SheetCell value) => Add(Label(label), Data(value) with { ColumnSpan = 5 });
 
     internal void Equation(string text, FieldSheetStyle style = FieldSheetStyle.Equation) =>
-        Add(new SheetCell(text) { FitText = true, FieldStyle = style });
+        Add(new SheetCell(SheetFormula.WithScripts(text)) { FitText = true, FieldStyle = style });
 
     internal void Table(IReadOnlyList<SheetCell> header, IEnumerable<IReadOnlyList<SheetCell>> data)
     {
         Flush();
         var tableRows = new List<IReadOnlyList<SheetCell>>
         {
-            header.Select(cell => cell with { Header = true, FieldStyle = cell.ColumnSpan > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader }).ToArray(),
+            header.Select(cell => cell with { Value = cell.Value is string label ? SheetFormula.WithScripts(label) : cell.Value, Header = true,
+                FieldStyle = cell.ColumnSpan > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader }).ToArray(),
         };
         tableRows.AddRange(data.Select(row => (IReadOnlyList<SheetCell>)row.Select(cell =>
             cell with { FieldStyle = TableStyle(cell) }).ToArray()));
@@ -128,7 +129,7 @@ internal sealed class BicycleFieldForm
         _ => FieldSheetStyle.TableOptionalDecimals,
     };
 
-    private static SheetCell Label(string text) => new(text) { FieldStyle = FieldSheetStyle.Label };
+    private static SheetCell Label(string text) => new(SheetFormula.WithScripts(text)) { FieldStyle = FieldSheetStyle.Label };
     private static SheetCell Data(SheetCell value) => value with { FieldStyle = value.IsNumber ? FieldSheetStyle.Ratio : FieldSheetStyle.Value };
     private static string Choice(int selected, params string[] names) => selected >= 0 && selected < names.Length ? names[selected] : "-";
 }

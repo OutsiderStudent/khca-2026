@@ -22,7 +22,7 @@ internal static class TwoLaneFieldSheet
         });
         const string subtitle = "2026 도로용량편람 제7장";
         var target = result.Rows[input.Target];
-        var suffix = isGrade ? "G" : "";
+        var suffix = isGrade ? "^{G}" : "";
         var pceFormat = GeneralRoadReports.TwoLanePceFormat(isGrade);
         var rules = result.Rows.Select(row => row.Flow).ToArray();
         string? peak = result.PeakFlow is { } flow
@@ -53,37 +53,38 @@ internal static class TwoLaneFieldSheet
         {
             Fields("연평균 일교통량 AADT", $"{Value(input.Aadt, "0")} 대/일", "설계시간계수 K", FieldNumber(input.K));
             Fields("중방향비율 D", FieldNumber(input.D, "0.0"), "설계 서비스수준", target.Los);
-            Single("첨두시간계수 PHFD 〈표 7-12〉", FieldNumber(target.DesignPhf));
+            Single("첨두시간계수 PHF_{D} 〈표 7-12〉", FieldNumber(target.DesignPhf));
         }
         else
         {
             Fields("일방향 교통량", input.Volume > 0 ? $"{Value(input.Volume, "0")} 대/시/차로" : "- (서비스 교통량 산정)",
                 "첨두시간계수 PHF", result.Phf.HasValue ? FieldNumber(result.Phf) : new SheetCell("-"));
-            Single($"첨두 환산 교통류율 VP{suffix}", peak ?? "-");
+            Single($"첨두 환산 교통류율 V_{{P}}{suffix}", peak ?? "-");
         }
-        Fields($"소형 중차량 PHVS{suffix}", Percent(input.Small), $"중형 중차량 PHVM{suffix}", Percent(input.Medium));
-        Single($"대형 중차량 PHVL{suffix}", Percent(input.Large));
+        Fields($"소형 중차량 P_{{HVS}}{suffix}", Percent(input.Small), $"중형 중차량 P_{{HVM}}{suffix}", Percent(input.Medium));
+        Single($"대형 중차량 P_{{HVL}}{suffix}", Percent(input.Large));
 
         Heading("4. 보정 · 환산계수");
-        Fields("기본용량", "1,700 승용차/시/차로", $"차로폭 · 측방여유폭 fW{suffix}",
+        Fields("기본용량", "1,700 승용차/시/차로", $"차로폭 · 측방여유폭 f_{{W}}{suffix}",
             $"{Value(result.WidthFactor, "0.000")}  〈표 {(isGrade ? "7-7" : "7-3")}〉");
-        Fields($"승용차 환산계수 EHVS{suffix}", $"{Value(result.SmallPce, pceFormat)}  〈표 {(isGrade ? "7-8" : "7-4")}〉",
-            $"EHVM{suffix}", $"{Value(result.MediumPce, pceFormat)}  〈표 {(isGrade ? "7-9" : "7-4")}〉");
-        Fields($"EHVL{suffix}", $"{Value(result.LargePce, pceFormat)}  〈표 {(isGrade ? "7-10" : "7-4")}〉",
-            $"중차량 보정계수 fHV{suffix}", $"{Value(result.HeavyFactor, "0.000")}  〈식 {(isGrade ? "7-7" : "7-5")}〉");
+        Fields($"승용차 환산계수 E_{{HVS}}{suffix}", $"{Value(result.SmallPce, pceFormat)}  〈표 {(isGrade ? "7-8" : "7-4")}〉",
+            $"E_{{HVM}}{suffix}", $"{Value(result.MediumPce, pceFormat)}  〈표 {(isGrade ? "7-9" : "7-4")}〉");
+        Fields($"E_{{HVL}}{suffix}", $"{Value(result.LargePce, pceFormat)}  〈표 {(isGrade ? "7-10" : "7-4")}〉",
+            $"중차량 보정계수 f_{{HV}}{suffix}", $"{Value(result.HeavyFactor, "0.000")}  〈식 {(isGrade ? "7-7" : "7-5")}〉");
         if (isGrade)
         {
             FlushFields();
-            var note = $"표 7-8~10의 환산계수를 SG {Value(result.ReferenceSpeedForPce, "0.##")} km/h에서 식 7-8로 보간합니다. 40 km/h 미만은 적용 범위 밖이며 60 km/h 초과에는 60 km/h를 적용합니다.";
-            grid.Add([Styled(note, FieldSheetStyle.Note)]);
-            blocks.Add(new SheetNote(note));
+            var note = Styled($"※ 환산계수는 평균 오르막속도 S^{{G}} = {Value(result.ReferenceSpeedForPce, "0.##")} km/시 에서 " +
+                "〈표 7-8〉~〈표 7-10〉 열 사이를 보간한 값 (〈식 7-8〉 · 60 초과는 60, 40 미만은 40)", FieldSheetStyle.Note);
+            grid.Add([note]);
+            blocks.Add(new SheetNote(note.Text));
         }
 
         Heading(planning ? "5. 서비스수준별 소요 차로수" : "5. 서비스수준 분석");
         var table = new List<IReadOnlyList<SheetCell>>();
         if (planning)
         {
-            table.Add([Header("서비스수준"), Header("SFi (대/시/차로)", 2), Header("PHFi"), Header("PDDHV (대/시)"), Header("차로수 N")]);
+            table.Add([Header("서비스수준"), Header("SF_{i} (대/시/차로)", 2), Header("PHF_{i}"), Header("PDDHV (대/시)"), Header("차로수 N")]);
             table.AddRange(result.Rows.Select(row =>
             {
                 var selected = row == target;
@@ -98,7 +99,7 @@ internal static class TwoLaneFieldSheet
             var limit = isGrade ? "표 7-6" : "표 7-2";
             List<SheetCell> headers = [Header("서비스수준")];
             if (isGrade) headers.Add(Header("평균 오르막속도 (km/시)"));
-            headers.AddRange([Header($"(V/c)i{suffix}  〈{limit}〉"), Header($"SFi{suffix} (대/시/차로)", 2), Header("판정")]);
+            headers.AddRange([Header($"(V/c)_{{i}}{suffix}  〈{limit}〉"), Header($"SF_{{i}}{suffix} (대/시/차로)", 2), Header("판정")]);
             table.Add(headers);
             table.AddRange(result.Rows.Select(row =>
             {
@@ -106,7 +107,7 @@ internal static class TwoLaneFieldSheet
                 List<SheetCell> cells = [Status(row.Los, selected)];
                 if (isGrade) cells.Add(Status($"≥ {Value(row.Speed, "0")}", selected));
                 cells.AddRange([Number(row.Vc, "0.000", selected ? FieldSheetStyle.TableSelectedThousandths : FieldSheetStyle.TableCenteredThousandths),
-                    Supply(row.Flow, selected), Status(selected ? "◀ 판정" : hasLos && row.Los[0] > result.Los![0] ? "VP ≤ SF" : "", selected)]);
+                    Supply(row.Flow, selected), Status(selected ? "◀ 판정" : hasLos && row.Los[0] > result.Los![0] ? "V_{P} ≤ SF" : "", selected)]);
                 return (IReadOnlyList<SheetCell>)cells;
             }));
         }
@@ -136,7 +137,7 @@ internal static class TwoLaneFieldSheet
         else if (isGrade && hasLos)
         {
             Heading("6. 서비스수준 판정");
-            Fields("현장조사 교통량", $"{Value(input.Volume, "0")} 대/시/차로", $"첨두 환산 교통류율 VP{suffix}", peak ?? "—");
+            Fields("현장조사 교통량", $"{Value(input.Volume, "0")} 대/시/차로", $"첨두 환산 교통류율 V_{{P}}{suffix}", peak ?? "—");
             Fields("용량", capacity, "평균 오르막속도 (그림 7-4)", $"{GeneralRoadReports.TwoLaneUphillSpeed(result)} km/h");
             Single("서비스수준 판정", result.Los!);
         }
@@ -164,12 +165,13 @@ internal static class TwoLaneFieldSheet
         else if (!hasLos)
             Single("서비스수준 판정", "교통량 입력 시 수행");
         else if (!isGrade)
-            Single("용량 (SFE)", capacity);
+            Single("용량 (SF_{E})", capacity);
         FlushFields();
         var summary = planning ? $"필요 차로수 편도 {result.Lanes} 차로   ·   서비스수준 (LOS) {target.Los}"
-            : hasLos ? $"첨두 환산 교통류율 VP{suffix} {peak}   ·   서비스수준 (LOS) {result.Los}" : $"용량 {capacity}";
-        grid.Add([Styled(summary, FieldSheetStyle.Result, columns) with { Header = true }]);
-        blocks.Add(new SheetResult(summary));
+            : hasLos ? $"첨두 환산 교통류율 V_{{P}}{suffix} {peak}   ·   서비스수준 (LOS) {result.Los}" : $"용량 {capacity}";
+        var resultCaption = Styled(summary, FieldSheetStyle.Result, columns) with { Header = true };
+        grid.Add([resultCaption]);
+        blocks.Add(new SheetResult(resultCaption.Text));
 
         var last = hasLos && result.Los != "F" ? 10.410625 : 7.710625;
         return new(title, subtitle, blocks)
@@ -219,7 +221,7 @@ internal static class TwoLaneFieldSheet
         return $"{Value(years)} 년 ({Value(wholeYears, "0")}년 {Value(months % 12, "0")}개월)";
     }
     private static SheetCell Styled(string value, FieldSheetStyle style, int span = 1) =>
-        new(value, ColumnSpan: span) { FieldStyle = style };
+        new(SheetFormula.WithScripts(value), ColumnSpan: span) { FieldStyle = style };
     private static SheetCell Header(string value, int span = 1) =>
         Styled(value, span == 1 ? FieldSheetStyle.TableHeader : FieldSheetStyle.TableMergedHeader, span) with { Header = true };
     private static SheetCell Number(double? value, string format, FieldSheetStyle style, int span = 1) =>

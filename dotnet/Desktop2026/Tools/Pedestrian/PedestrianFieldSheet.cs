@@ -23,7 +23,7 @@ internal static class PedestrianFieldSheet
         var peopleUnit = design && input.Direct ? "인/분" : $"인/{input.PeakMinutes}분";
         var totalPeople = Value(input.People, "0.##");
         var perMinute = Value(input.Direct ? input.People : input.People / input.PeakMinutes, "0.##");
-        var peakVolume = $"첨두 {input.PeakMinutes}분 보행교통량 V{input.PeakMinutes}";
+        var peakVolume = $"첨두 {input.PeakMinutes}분 보행교통량 V_{{{input.PeakMinutes}}}";
         var widthRule = walkway ? "식 13-3" : "식 13-5";
         var flowRule = walkway ? "식 13-4" : "식 13-6";
         var designRule = walkway ? "식 13-9" : "식 13-10";
@@ -86,14 +86,14 @@ internal static class PedestrianFieldSheet
         if (waiting)
         {
             if (design)
-                Step("①", "1인당 점유공간 SMi", $"{space} ㎡/인", $"표13-{code} (목표 {los})");
+                Step("①", "1인당 점유공간 SM_{i}", $"{space} ㎡/인", $"표13-{code} (목표 {los})");
             else
                 Step("①", "대기공간 면적 A", $"{area} ㎡", input.Direct ? "관측 면적" : "식13-7 (가로 × 세로)");
             Step("②", design ? "계획 목표연도의 대기자 수 N" : "최대 대기자 수 N", $"{totalPeople} 인",
                 design ? "입력" : $"입력(첨두 {input.PeakMinutes}분 관측 최대)", span: 2);
             Step("", design ? "대기공간 면적 A" : "점유공간 M", design ? $"{area} ㎡" : $"{space} ㎡/인",
                 design ? "식13-11 (N × M)" : "식13-8");
-            if (!design) Step("보조", "보행밀도 DP", $"{Value(result.Density)} 인/㎡", "점유공간의 역수 · 표 13-3");
+            if (!design) Step("보조", "보행밀도 D_{P}", $"{Value(result.Density)} 인/㎡", "점유공간의 역수 · 표 13-3");
             Step("③", design ? "설계 결론" : "서비스수준", design ? $"면적 {area} ㎡ 이상" : los,
                 design ? $"목표 {los} 유지" : "표13-3 (점유공간 기준)");
         }
@@ -103,29 +103,29 @@ internal static class PedestrianFieldSheet
                 $"{totalPeople} {peopleUnit}", "입력", span: 2);
             Step("", "계획 목표연도의 보행교통량 V", $"{perMinute} 인/분",
                 input.Direct ? "분당 보행량 입력" : input.PeakMinutes == 15 ? "V₁₅ / 15" : $"V{input.PeakMinutes} / {input.PeakMinutes}");
-            Step("②", "서비스 보행교통류율 SVi", $"{Measure(result.ServiceFlow, 0, ResultMeasure.Supply)} 인/분/m", $"{compactCriteria} (목표 {los})");
-            Step("③", $"유효{width} WE", $"{Value(result.EffectiveWidth)} m", designRule.Replace(" ", ""), span: 2);
+            Step("②", "서비스 보행교통류율 SV_{i}", $"{Measure(result.ServiceFlow, 0, ResultMeasure.Supply)} 인/분/m", $"{compactCriteria} (목표 {los})");
+            Step("③", $"유효{width} W_{{E}}", $"{Value(result.EffectiveWidth)} m", designRule.Replace(" ", ""), span: 2);
             Step("", $"유효{width}(소수1 올림)", $"{Value(result.RoundedEffectiveWidth, "0.0")} m", $"편람 4절 예제{designExample} 적용 규칙");
-            Step("④", walkway ? "총 방해폭원 WO" : $"{obstacle} WO", $"{Value(obstruction)} m", walkway ? "표13-6·13-7" : "입력(양측 합)", span: 2);
+            Step("④", walkway ? "총 방해폭원 W_{O}" : $"{obstacle} W_{{O}}", $"{Value(obstruction)} m", walkway ? "표13-6·13-7" : "입력(양측 합)", span: 2);
             Step("", walkway ? "실제보도폭(최소)" : "실제계단폭", $"{Value(result.RequiredWidth, "0.0")} m",
-                walkway ? "WE + WO (편람 3.4.1)" : "WE + 손잡이 폭 (편람 3.4.2)");
+                walkway ? "W_{E} + W_{O} (편람 3.4.1)" : "W_{E} + 손잡이 폭 (편람 3.4.2)");
         }
         else if (input.Direct)
         {
-            Step("①", $"유효{width} WE", $"{Value(result.EffectiveWidth, "0.0")} m", $"입력 ({widthRule.Replace(" ", "")} 생략)");
+            Step("①", $"유효{width} W_{{E}}", $"{Value(result.EffectiveWidth, "0.0")} m", $"입력 ({widthRule.Replace(" ", "")} 생략)");
             Step("②", peakVolume, $"{totalPeople} {peopleUnit}", "입력");
-            Step("③", "보행교통류율 VP", $"{flow} 인/분/m", flowRule.Replace(" ", ""));
+            Step("③", "보행교통류율 V_{P}", $"{flow} 인/분/m", flowRule.Replace(" ", ""));
             Step("④", "서비스수준", los, compactCriteria);
         }
         else
         {
-            Step("①", $"총 {obstacle} WO", $"{Value(obstruction)} m", walkway ? "표13-6·13-7" : "양측 손잡이 폭의 합");
-            Step("②", $"실제{width} WT", $"{Value(input.Width, "0.0")} m", "입력", span: 2);
-            Step("", $"유효{width} WE", $"{Value(result.EffectiveWidth, "0.0")} m", widthRule.Replace(" ", ""));
+            Step("①", $"총 {obstacle} W_{{O}}", $"{Value(obstruction)} m", walkway ? "표13-6·13-7" : "양측 손잡이 폭의 합");
+            Step("②", $"실제{width} W_{{T}}", $"{Value(input.Width, "0.0")} m", "입력", span: 2);
+            Step("", $"유효{width} W_{{E}}", $"{Value(result.EffectiveWidth, "0.0")} m", widthRule.Replace(" ", ""));
             Step("③", peakVolume, $"{totalPeople} {peopleUnit}", "입력", span: 2);
-            Step("", "보행교통류율 VP", $"{flow} 인/분/m", flowRule.Replace(" ", ""));
+            Step("", "보행교통류율 V_{P}", $"{flow} 인/분/m", flowRule.Replace(" ", ""));
             if (walkway)
-                Step("보조", "점유공간 M / 보행밀도 DP",
+                Step("보조", "점유공간 M / 보행밀도 D_{P}",
                     result.StandardSpace is { } boundary
                         ? $"{boundary} ㎡/인 · {result.StandardDensity} 인/㎡"
                         : $"{Value(result.SpacePerPerson)} ㎡/인 · {Value(result.Density)} 인/㎡",
@@ -201,7 +201,7 @@ internal static class PedestrianFieldSheet
     }
 
     private static SheetCell Cell(string text, FieldSheetStyle style, int span = 1) =>
-        new(text, ColumnSpan: span) { FieldStyle = style };
+        new(SheetFormula.WithScripts(text), ColumnSpan: span) { FieldStyle = style };
     private static SheetCell Header(string text, int span = 1) =>
         Cell(text, span > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader, span) with { Header = true };
     private static SheetCell Data(SheetCell value) =>

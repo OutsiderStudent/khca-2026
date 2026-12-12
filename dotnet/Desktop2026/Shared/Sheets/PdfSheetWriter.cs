@@ -70,7 +70,45 @@ internal abstract class SheetCanvas
 {
     internal abstract void Rectangle(RectangleF box, Color? fill, Color? line = null, float stroke = .5f);
     internal abstract void Text(string text, Font font, Color ink, RectangleF box,
-        StringAlignment horizontal = StringAlignment.Near, StringAlignment vertical = StringAlignment.Center, bool fit = false);
+        StringAlignment horizontal = StringAlignment.Near, StringAlignment vertical = StringAlignment.Center,
+        bool fit = false, bool scriptSize = false);
+    protected abstract float TextWidth(string text, Font font);
+
+    internal void FormattedText(string text, SheetFormula? formula, Font font, Color ink, RectangleF box,
+        StringAlignment horizontal = StringAlignment.Near, StringAlignment vertical = StringAlignment.Center, bool fit = false)
+    {
+        if (formula is null)
+        {
+            Text(text, font, ink, box, horizontal, vertical, fit);
+            return;
+        }
+        if (box.Width <= 0) return;
+        using var smaller = new Font(font.FontFamily, font.SizeInPoints * .66f, font.Style, GraphicsUnit.Point);
+        var runs = formula.Runs.Select(run =>
+            (Run: run, Width: TextWidth(run.Text, run.Script == SheetScript.Baseline ? font : smaller))).ToArray();
+        var total = runs.Sum(run => run.Width);
+        if (total <= 0) return;
+        var scale = Math.Min(1, box.Width / total);
+        var space = box.Width - total * scale;
+        var x = box.X + (horizontal == StringAlignment.Center ? space / 2 : horizontal == StringAlignment.Far ? space : 0);
+        var lineHeight = font.SizeInPoints * 1.18f;
+        var verticalSpace = Math.Max(0, box.Height - lineHeight);
+        var top = box.Y + (vertical == StringAlignment.Center ? verticalSpace / 2 : vertical == StringAlignment.Far ? verticalSpace : 0);
+        foreach (var (run, width) in runs)
+        {
+            var shift = run.Script switch
+            {
+                SheetScript.Subscript => font.SizeInPoints * .57f,
+                SheetScript.Superscript => font.SizeInPoints * .08f,
+                _ => 0,
+            };
+            var isScript = run.Script != SheetScript.Baseline;
+            var face = isScript ? smaller : font;
+            Text(run.Text, face, ink, new(x, top + shift, width * scale, face.SizeInPoints * 1.18f),
+                vertical: StringAlignment.Near, fit: true, scriptSize: isScript);
+            x += width * scale;
+        }
+    }
 }
 
 internal sealed class GraphicsSheetCanvas(Graphics graphics, float minimumSize) : SheetCanvas
@@ -90,7 +128,7 @@ internal sealed class GraphicsSheetCanvas(Graphics graphics, float minimumSize) 
     }
 
     internal override void Text(string text, Font font, Color ink, RectangleF box,
-        StringAlignment horizontal, StringAlignment vertical, bool fit)
+        StringAlignment horizontal, StringAlignment vertical, bool fit, bool scriptSize)
     {
         using var brush = new SolidBrush(ink);
         using var format = new StringFormat { Alignment = horizontal, LineAlignment = vertical };
@@ -102,7 +140,8 @@ internal sealed class GraphicsSheetCanvas(Graphics graphics, float minimumSize) 
         format.FormatFlags |= StringFormatFlags.NoWrap;
         var measured = graphics.MeasureString(text, font, PointF.Empty, format).Width;
         if (box.Width <= 0) return;
-        var fittedSize = measured > box.Width ? Math.Max(minimumSize, font.Size * box.Width / measured) : font.Size;
+        var min = scriptSize ? font.Size : minimumSize;
+        var fittedSize = measured > box.Width ? Math.Max(min, font.Size * box.Width / measured) : font.Size;
         using var resized = fittedSize < font.Size ? new Font(font.FontFamily, fittedSize, font.Style, GraphicsUnit.Point) : null;
         var face = resized ?? font;
         var fittedWidth = resized is null ? measured : graphics.MeasureString(text, face, PointF.Empty, format).Width;
@@ -119,6 +158,15 @@ internal sealed class GraphicsSheetCanvas(Graphics graphics, float minimumSize) 
             graphics.DrawString(text, face, brush, new RectangleF(0, 0, fittedWidth, box.Height), format);
         }
         finally { graphics.Restore(state); }
+    }
+
+    protected override float TextWidth(string text, Font font)
+    {
+        using var format = new StringFormat(StringFormat.GenericTypographic)
+        {
+            FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces,
+        };
+        return graphics.MeasureString(text, font, PointF.Empty, format).Width;
     }
 }
 
@@ -333,7 +381,7 @@ internal static class SheetPages
                     if (heading.Level == 0 && y > top + 1) y += headingGap;
                     var x = !fonts.SignalReport ? margin : heading.Level == 0 ? margin + 6 * fonts.Scale : fonts.TableLeft;
                     Add(new TextItem(y, height, heading.Text, heading.Level switch { 0 => TextKind.Band, 1 => TextKind.Section, _ => TextKind.Item },
-                        x, width - 2 * (x - margin)) { FieldStyle = heading.FieldStyle });
+                        x, width - 2 * (x - margin)) { FieldStyle = heading.FieldStyle, Formula = heading.Formula });
                     tableTitle = heading.Text;
                     break;
                 case SheetNote note:
@@ -342,13 +390,14 @@ internal static class SheetPages
                     var noteWidth = width - noteIndent;
                     var noteHeight = g.MeasureString(note.Text, fonts.NoteFace(note.FieldStyle), (int)noteWidth).Height + fonts.NotePadding;
                     if (!Fits(noteHeight)) NewPage();
-                    Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin + noteIndent, noteWidth) { FieldStyle = note.FieldStyle });
+                    Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin + noteIndent, noteWidth)
+                    { FieldStyle = note.FieldStyle, Formula = note.Formula });
                     break;
                 case SheetResult result:
                     if (!Fits(fonts.ResultHeight + fonts.ResultSpacing)) NewPage();
                     if (!fonts.SignalReport) y += fonts.ResultSpacing;
                     Add(new TextItem(y, fonts.ResultHeight, result.Text, TextKind.Result,
-                        fonts.SignalReport ? titleLeft : margin, fonts.SignalReport ? fonts.TableWidth : width));
+                        fonts.SignalReport ? titleLeft : margin, fonts.SignalReport ? fonts.TableWidth : width) { Formula = result.Formula });
                     break;
                 case SheetFields fields:
                     var fieldsHeight = FirstHeight(fields, g, fonts, columnX);
@@ -477,6 +526,7 @@ internal static class SheetPages
     internal sealed record TextItem(float Y, float Height, string Text, TextKind Kind, float X, float Width) : Item(Y, Height)
     {
         internal FieldSheetStyle? FieldStyle { get; init; }
+        internal SheetFormula? Formula { get; init; }
 
         internal override void Draw(SheetCanvas canvas, SheetFonts fonts)
         {
@@ -493,17 +543,18 @@ internal static class SheetPages
                 case TextKind.Band:
                     canvas.Rectangle(new RectangleF(X, fonts.SignalReport ? Y : Y + 2, Width, fonts.SignalReport ? Height : Height - 4),
                         fonts.SignalReport || fonts.ReferencePrint ? Color.FromArgb(120, 130, 140) : BandFill);
-                    canvas.Text(Text, fonts.Band, Color.White, new RectangleF(X + 6, Y, Width - 12, Height), fit: true);
+                    canvas.FormattedText(Text, Formula, fonts.Band, Color.White, new RectangleF(X + 6, Y, Width - 12, Height), fit: true);
                     break;
-                case TextKind.Section: canvas.Text(Text, fonts.Section, Ink, box); break;
-                case TextKind.Item: canvas.Text(Text, fonts.Body, fieldInk ?? Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
-                case TextKind.Note: canvas.Text(Text, fonts.NoteFace(FieldStyle), fieldInk ?? Muted, box, vertical: StringAlignment.Near); break;
+                case TextKind.Section: canvas.FormattedText(Text, Formula, fonts.Section, Ink, box); break;
+                case TextKind.Item: canvas.FormattedText(Text, Formula, fonts.Body, fieldInk ?? Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
+                case TextKind.Note: canvas.FormattedText(Text, Formula, fonts.NoteFace(FieldStyle), fieldInk ?? Muted, box, vertical: StringAlignment.Near); break;
                 case TextKind.Result:
                     if (fonts.FieldWorksheet)
                     {
                         var style = FacilityFieldPdfStyle.For(FieldSheetStyle.Result);
                         style.Draw(canvas, box);
-                        canvas.Text(Text, fonts.Result, style.Text, RectangleF.Inflate(box, -8, -3), StringAlignment.Center, fit: true);
+                        canvas.FormattedText(Text, Formula, fonts.Result, style.Text, RectangleF.Inflate(box, -8, -3),
+                            StringAlignment.Center, fit: true);
                         break;
                     }
                     canvas.Rectangle(box, fonts.SignalReport ? Color.FromArgb(234, 242, 251) : HeaderFill, Line, .6f);
@@ -555,7 +606,8 @@ internal static class SheetPages
                     canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport && !fonts.ReferencePrint ? LabelFill : null, Line);
                 var text = CellText(cell, Table, fonts);
                 if (text.Length > 0)
-                    canvas.Text(text, CellFont(cell, Table, fonts), style?.Text ?? Ink, RectangleF.Inflate(box, -2, -1),
+                    canvas.FormattedText(text, cell.Cell.Value as SheetFormula, CellFont(cell, Table, fonts),
+                        style?.Text ?? Ink, RectangleF.Inflate(box, -2, -1),
                         style?.Align(cell.Cell) ?? StringAlignment.Center, style?.Vertical ?? StringAlignment.Center,
                         fit: KeepTogether(cell.Cell, fonts));
             }

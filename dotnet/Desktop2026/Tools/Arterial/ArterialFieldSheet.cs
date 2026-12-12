@@ -28,8 +28,8 @@ internal static class ArterialFieldSheet
 
         Heading("2. 입력자료 · 소구간 순행시간");
         Table([
-            [Header("소구간 i"), Header("길이 li (m)"), Header("제한속도 SiL (km/h)"), Header("종점 유형"),
-                Header("순행시간 TiR (초)"), Header("평균접근지체 diTH (초)")],
+            [Header("소구간 i"), Header("길이 l_{i} (m)"), Header("제한속도 S_{i}^{L} (km/h)"), Header("종점 유형"),
+                Header("순행시간 T_{i}^{R} (초)"), Header("평균접근지체 d_{i}^{TH} (초)")],
             .. input.Segments.Select((segment, index) => (IReadOnlyList<SheetCell>)[Count(index + 1), DimensionCell(segment.Length),
                 DimensionCell(segment.SpeedLimit), Label(segment.CombineWithNextCrosswalk ? "하류 횡단보도에 포함" : ArterialAnalysis.EndName(segment.EndType)),
                 Decimal(segment.RunningTime), Decimal(result.AppliedSegmentDelays?[index])]),
@@ -37,13 +37,13 @@ internal static class ArterialFieldSheet
                 Label("–"), Cell("구간순행시간", FieldSheetStyle.TableCenteredLabel), Decimal(result.RunningTime, emphasized: true),
                 Decimal(survey ? null : result.Delay, emphasized: true)],
         ]);
-        Line("TiR = 3.6 · li / SiL");
+        Line("T_{i}^{R} = 3.6 · l_{i} / S_{i}^{L}");
 
         Heading("3. 서비스수준 등급 기준표 〈식 12-1〉 · 〈표 12-4〉");
-        Single("종점 유형 개수", $"신호교차로 nSI = {intersections} 개   ·   신호횡단보도 nSC = {crosswalks} 개");
+        Single("종점 유형 개수", $"신호교차로 n_{{SI}} = {intersections} 개   ·   신호횡단보도 n_{{SC}} = {crosswalks} 개");
         Table([
-            [Header("서비스수준"), Header("신호교차로 da,Xmax,SI (초)"), Header("신호횡단보도 da,Xmax,SC (초)"),
-                Header("평균통행시간 TT (초)"), Header("평균통행속도 ST (km/h)", 2)],
+            [Header("서비스수준"), Header("신호교차로 d^{a,X}_{max,SI} (초)"), Header("신호횡단보도 d^{a,X}_{max,SC} (초)"),
+                Header("평균통행시간 T^{T} (초)"), Header("평균통행속도 S^{T} (km/h)", 2)],
             .. result.Thresholds.Take(5).Select((threshold, index) =>
             {
                 var limits = ArterialAnalysis.ApproachDelayLimits(index);
@@ -59,28 +59,29 @@ internal static class ArterialFieldSheet
                 RightText("–"), RightText("–"), RightText($"> {Value(3.6 * result.Length / result.Thresholds[4].MinimumSpeed, "0.0")}", result.Los == "F"),
                 RightText($"< {Measure(result.Thresholds[4].MinimumSpeed, result.Los == "F" ? speed.Digits : 1, ResultMeasure.HigherExclusive)}", result.Los == "F", 2)],
         ]);
-        Line("SminX = 3.6 · Σli / ( ΣTiR + nSI · da,Xmax,SI + nSC · da,Xmax,SC )");
+        Line("S_{min}^{X} = 3.6 · Σl_{i} / ( ΣT_{i}^{R} + n_{SI} · d^{a,X}_{max,SI} + n_{SC} · d^{a,X}_{max,SC} )");
         var approachLimits = Enumerable.Range(0, 5).Select(ArterialAnalysis.ApproachDelayLimits).ToArray();
-        Line($"da,Xmax,SI = 표 12-1 ({Limits(approachLimits.Select(limit => limit.Intersection))})   ·   da,Xmax,SC = 표 12-1 ({Limits(approachLimits.Select(limit => limit.Crosswalk))}) — 신호교차로의 약 1/3");
+        Line($"d^{{a,X}}_{{max,SI}} = 표 12-1 ({Limits(approachLimits.Select(limit => limit.Intersection))})   ·   d^{{a,X}}_{{max,SC}} = 표 12-1 ({Limits(approachLimits.Select(limit => limit.Crosswalk))}) — 신호교차로의 약 1/3");
 
         Heading($"4. 평균통행속도 산정 〈{equation}〉");
-        Line(survey ? $"TT = (1/n) · Σ TiT = (1/{Value(result.SurveySampleCount, "0")}) · {Value(result.TravelTime * result.SurveySampleCount, "0.#")} = {Value(result.TravelTime, "0.0")} 초" :
-            $"TT = Σ TiR + Σ diTH = {Value(result.RunningTime, "0.0")} + {Value(result.Delay, "0.0")} = {Value(result.TravelTime, "0.0")} 초");
-        Line($"ST = 3.6 · Σli / TT = 3.6 × {LinearDimension(result.Length)} / {Value(result.TravelTime, "0.0")} = {speedText} km/h");
+        Line(survey ? $"T^{{T}} = (1/n) · Σ T_{{i}}^{{T}} = (1/{Value(result.SurveySampleCount, "0")}) · {Value(result.TravelTime * result.SurveySampleCount, "0.#")} = {Value(result.TravelTime, "0.0")} 초" :
+            $"T^{{T}} = Σ T_{{i}}^{{R}} + Σ d_{{i}}^{{TH}} = {Value(result.RunningTime, "0.0")} + {Value(result.Delay, "0.0")} = {Value(result.TravelTime, "0.0")} 초");
+        Line($"S^{{T}} = 3.6 · Σl_{{i}} / T^{{T}} = 3.6 × {LinearDimension(result.Length)} / {Value(result.TravelTime, "0.0")} = {speedText} km/h");
 
         Heading("5. 서비스수준 판정");
         var band = result.Los[0] - 'A';
         var lower = band < 5;
         var thresholdText = Measure(result.Thresholds[lower ? band : 4].MinimumSpeed, speed.Digits, ResultMeasure.HigherExclusive);
-        var condition = lower ? $"≥ {thresholdText}" : $"< {thresholdText}";
+        var condition = lower ? $"{result.Los} 최소 {thresholdText} ≤ {speedText}" : $"{speedText} < E 최소 {thresholdText}";
         if (band is > 0 and < 5)
-            condition += $" · < {Measure(result.Thresholds[band - 1].MinimumSpeed, speed.Digits, ResultMeasure.HigherExclusive)}";
-        Line($"ST {speedText} km/h · 서비스수준 {result.Los} ({condition} km/h)");
+            condition += $" < {(char)('A' + band - 1)} 최소 {Measure(result.Thresholds[band - 1].MinimumSpeed, speed.Digits, ResultMeasure.HigherExclusive)}";
+        Line($"S^{{T}} {speedText} km/h : {condition} → 서비스수준 {result.Los}");
 
         Heading("결과");
-        var summary = $"구간평균통행시간 TT {Value(result.TravelTime, "0.0")} 초   ·   구간평균통행속도 ST {speedText} km/h   ·   서비스수준 (LOS) {result.Los}";
-        grid.Add([Cell(summary, FieldSheetStyle.Result, 6) with { Header = true }]);
-        blocks.Add(new SheetResult(summary));
+        var summary = $"구간평균통행시간 T^{{T}} {Value(result.TravelTime, "0.0")} 초   ·   구간평균통행속도 S^{{T}} {speedText} km/h   ·   서비스수준 (LOS) {result.Los}";
+        var resultCaption = Cell(summary, FieldSheetStyle.Result, 6) with { Header = true };
+        grid.Add([resultCaption]);
+        blocks.Add(new SheetResult(resultCaption.Text));
         blocks.AddRange(result.Notices.Select(notice => new SheetNote(notice)));
         return new(title, subtitle, blocks)
         {
@@ -111,8 +112,9 @@ internal static class ArterialFieldSheet
         }
         void Line(string text, FieldSheetStyle style = FieldSheetStyle.Equation)
         {
-            grid.Add([Cell(text, style)]);
-            blocks.Add(new SheetNote(text));
+            var cell = Cell(text, style);
+            grid.Add([cell]);
+            blocks.Add(new SheetNote(cell.Text));
         }
         void Table(List<IReadOnlyList<SheetCell>> rows)
         {
@@ -139,7 +141,7 @@ internal static class ArterialFieldSheet
     }
 
     private static string Limits(IEnumerable<double> values) => string.Join(" · ", values.Select(value => Value(value, "0")));
-    private static SheetCell Cell(string value, FieldSheetStyle style, int span = 1) => new(value, ColumnSpan: span) { FieldStyle = style };
+    private static SheetCell Cell(string value, FieldSheetStyle style, int span = 1) => new(SheetFormula.WithScripts(value), ColumnSpan: span) { FieldStyle = style };
     private static SheetCell Label(string value, int span = 1) => Cell(value, FieldSheetStyle.TableStatus, span);
     private static SheetCell Header(string value, int span = 1) =>
         Cell(value, span > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader, span) with { Header = true };

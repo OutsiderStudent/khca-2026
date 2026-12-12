@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Khcm.Edition2026;
 using static Khcm.Desktop.FacilityReport;
 
@@ -5,6 +6,8 @@ namespace Khcm.Desktop;
 
 internal static class ConnectorFieldSheet
 {
+    private static readonly Regex FormulaSymbols = new(@"\b(?:V(?:R12|12|FI|FO|F|R|d|u)|L(?:A|D|d|u)|S(?:FF|FR)|P(?:FM|FD)|D(?:DR|MR)|fHV)\b");
+
     internal static AnalysisSheet Build(ConnectorResult result)
     {
         var input = result.Input;
@@ -24,7 +27,12 @@ internal static class ConnectorFieldSheet
         Heading("1. 일반사항");
         Fields("조사지점", input.Name, "조사일시", "");
         Fields("노선명 · 접속부", string.IsNullOrWhiteSpace(input.Route) ? "-" : input.Route,
-            "분석 구분", input.Mode switch { HighwayMode.Operation => "운영(LOS)", HighwayMode.Planning => "계획", _ => "설계(LA 결정)" });
+            "분석 구분", input.Mode switch
+            {
+                HighwayMode.Operation => "운영(LOS)",
+                HighwayMode.Planning => "계획",
+                _ => new SheetCell(SheetFormula.WithScripts("설계(L_{A} 결정)")),
+            });
 
         Heading("2. 대상지 현황");
         Fields("고속도로 본선 / 형태", $"편도 {input.MainLanes}차로", "접속로 구간", type);
@@ -146,9 +154,9 @@ internal static class ConnectorFieldSheet
             grid.Add([Styled(text, FieldSheetStyle.Band, 8) with { Header = true }]);
             blocks.Add(new SheetHeading(text, 1));
         }
-        void Fields(string firstLabel, string firstValue, string secondLabel, string secondValue) =>
+        void Fields(string firstLabel, string firstValue, string secondLabel, SheetCell secondValue) =>
             AddFields(Styled(firstLabel, FieldSheetStyle.Label), Styled(firstValue, FieldSheetStyle.Value, 2),
-                Styled(secondLabel, FieldSheetStyle.Label, 2), Styled(secondValue, FieldSheetStyle.Value, 3));
+                Styled(secondLabel, FieldSheetStyle.Label, 2), secondValue with { ColumnSpan = 3, FieldStyle = FieldSheetStyle.Value });
         void Single(string label, SheetCell value) => AddFields(Styled(label, FieldSheetStyle.Label), value with
         {
             ColumnSpan = 7, FieldStyle = value.FieldStyle == FieldSheetStyle.Default ? FieldSheetStyle.Value : value.FieldStyle,
@@ -163,8 +171,9 @@ internal static class ConnectorFieldSheet
         void Line(string text, FieldSheetStyle style = FieldSheetStyle.Equation)
         {
             Flush();
-            grid.Add([Styled(text, style)]);
-            blocks.Add(style == FieldSheetStyle.Subheading ? new SheetHeading(text, 2) : new SheetNote(text));
+            var cell = Styled(text, style);
+            grid.Add([cell]);
+            blocks.Add(style == FieldSheetStyle.Subheading ? new SheetHeading(cell.Text, 2) : new SheetNote(cell.Text));
         }
         void Table(List<IReadOnlyList<SheetCell>> rows)
         {
@@ -188,7 +197,14 @@ internal static class ConnectorFieldSheet
     private static IReadOnlyList<SheetCell> Flow(string label, ConnectorFlow flow) =>
         [Styled(label, FieldSheetStyle.TableMergedLabel, 2), Count(flow.Hourly, 2),
             Number(flow.HeavyVehicleFactor, "0.000", FieldSheetStyle.TableMergedThousandths, 2), Count(flow.Peak, 2, emphasized: true)];
-    private static SheetCell Styled(string text, FieldSheetStyle style, int span = 1) => new(text, ColumnSpan: span) { FieldStyle = style };
+    private static SheetCell Styled(string text, FieldSheetStyle style, int span = 1)
+    {
+        var value = style is FieldSheetStyle.Label or FieldSheetStyle.Equation or FieldSheetStyle.TableMergedLabel
+            or FieldSheetStyle.TableMergedHeader
+            ? SheetFormula.WithScripts(FormulaSymbols.Replace(text, match => $"{match.Value[0]}_{{{match.Value[1..]}}}"))
+            : text;
+        return new(value, ColumnSpan: span) { FieldStyle = style };
+    }
     private static SheetCell Header(string text, int span = 1) =>
         Styled(text, span > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader, span) with { Header = true };
     private static SheetCell Number(double? value, string format, FieldSheetStyle style, int span = 1) =>

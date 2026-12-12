@@ -100,15 +100,18 @@ internal sealed record SheetHeading(string Text, int Level) : SheetBlock
     internal bool KeepSectionTogether { get; init; }
     internal bool PlainCaption { get; init; }
     internal FieldSheetStyle? FieldStyle { get; init; }
+    internal SheetFormula? Formula { get; init; }
 }
 internal sealed record SheetNote(string Text, bool IncludeInExcel = true) : SheetBlock
 {
     internal bool StartsPdfPage { get; init; }
     internal FieldSheetStyle? FieldStyle { get; init; }
+    internal SheetFormula? Formula { get; init; }
 }
 internal sealed record SheetResult(string Text) : SheetBlock
 {
     internal bool BlankInExcel { get; init; }
+    internal SheetFormula? Formula { get; init; }
 }
 // Label/value pairs, two per line (일반사항).
 internal sealed record SheetFields(IReadOnlyList<(string Label, string Value)> Items) : SheetBlock
@@ -189,6 +192,34 @@ internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan 
 }
 
 internal sealed record SheetPlacedCell(SheetCell Cell, int Row, int Column, int RowSpan, int ColumnSpan);
+
+internal enum SheetScript { Baseline, Subscript, Superscript }
+
+internal sealed record SheetTextRun(string Text, SheetScript Script = SheetScript.Baseline);
+
+internal sealed record SheetFormula(IReadOnlyList<SheetTextRun> Runs)
+{
+    private static readonly System.Text.RegularExpressions.Regex Scripts = new(@"([_^])\{([^{}]+)\}");
+
+    // Report captions use _{...} and ^{...} to place only the characters inside braces off the baseline.
+    internal static object WithScripts(string text)
+    {
+        var matches = Scripts.Matches(text);
+        if (matches.Count == 0) return text;
+        var runs = new List<SheetTextRun>();
+        var end = 0;
+        foreach (System.Text.RegularExpressions.Match match in matches)
+        {
+            if (match.Index > end) runs.Add(new(text[end..match.Index]));
+            runs.Add(new(match.Groups[2].Value, match.Groups[1].Value == "_" ? SheetScript.Subscript : SheetScript.Superscript));
+            end = match.Index + match.Length;
+        }
+        if (end < text.Length) runs.Add(new(text[end..]));
+        return new SheetFormula(runs);
+    }
+
+    public override string ToString() => string.Concat(Runs.Select(run => run.Text));
+}
 
 internal static class SheetLayout
 {
