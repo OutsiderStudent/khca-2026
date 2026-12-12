@@ -233,8 +233,6 @@ internal static partial class UiSnapshot
         if (tool is null)
         {
             using var splash = new StartupSplash();
-            using var preview = new Bitmap(splash.ClientSize.Width, splash.ClientSize.Height);
-            using var frame = Graphics.FromImage(preview);
             foreach (var (name, time) in new[]
             {
                 ("startup-splash-stagger", StartupSplash.SubtitleDelay / 2),
@@ -243,7 +241,7 @@ internal static partial class UiSnapshot
                 ("startup-splash", StartupSplash.Duration),
             })
             {
-                splash.DrawFrame(frame, time);
+                using var preview = splash.RenderSurface(splash.DeviceDpi, time);
                 preview.Save(Path.Combine(folder, name + ".png"));
             }
         }

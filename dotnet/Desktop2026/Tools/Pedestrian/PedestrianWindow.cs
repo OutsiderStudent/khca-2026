@@ -422,7 +422,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(PedestrianFiles.Read(file), file);
-        RecentFiles.Add(file);
+        RecentFiles.AddOpened(file);
     });
 
     private void Save() => Save(saveAs: false);
@@ -430,17 +430,20 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private void Save(bool saveAs)
     {
         var destination = saveAs ? null : path;
+        var chooseFolder = false;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
+            chooseFolder = true;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
         destination = target;
         PedestrianFiles.Write(destination, ReadInput());
         path = destination;
+        if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
         status.Text = migration + "보행자시설 프로젝트 저장 완료";
         edits.Reset();

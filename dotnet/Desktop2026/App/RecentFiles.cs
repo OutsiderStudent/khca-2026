@@ -19,6 +19,13 @@ internal static class RecentFiles
 
     internal static IReadOnlyList<string> Items => items ??= Load();
 
+    internal static void AddOpened(string path)
+    {
+        if (Normalize(path) is not { } full) return;
+        SaveLocation.RememberFile(full);
+        Add(full);
+    }
+
     // Moves the file to the top of the list. Files that are not analysis files, and null (an imported
     // or unsaved analysis has no project path), are ignored.
     internal static void Add(string? path)

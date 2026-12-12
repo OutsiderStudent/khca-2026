@@ -1,8 +1,10 @@
-# KHCA 2026 beta.60 통합 검토 보고
+# KHCA 2026 beta.61 통합 검토 보고
 
 공개 beta.59의 main 70cb3efe를 기준으로 통합 후보의 검증 결과를 기록했습니다. 모든 PR은 초안 상태입니다. [통합 #133](https://github.com/OutsiderStudent/khca-2026/pull/133)
 
-## beta.60 배포 준비
+## beta.61 배포 준비
+
+#133은 병합 커밋 `4b86547f`로 main에 반영했습니다. 해당 변경은 beta.61에 포함합니다. [통합 병합](https://github.com/OutsiderStudent/khca-2026/pull/133)
 
 - 포함 범위는 P1~P6의 화면·기능, 시설 10개와 교차로 3종의 Excel 동일화, 대중교통 정류장별 별도 출력, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정입니다. [검증 상태와 재현 명령](HANDOFF-REPORTS.md)
 - 시설 참조 Excel 43건으로 대상 10개 도구를 대조했습니다. 미해결 수정 대상은 0개이며, 고속도로 종합분석은 KHCA 전용입니다. [의도된 차이](KHCS-COMPARISON.md#beta60-엄격-동일화-점검)

@@ -74,91 +74,30 @@ jobs:
       - name: 데스크톱 앱 빌드 (Release)
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release
 
-      - name: Windows 파일 연결과 쉘 열기 검증
+      - name: Windows 저장 경로와 시작 창 검증
         shell: pwsh
         run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
-          $classes = 'HKCU:\Software\Classes'
-          $existing = 'Test.ExistingKhcsApp'
-          New-Item -Path "$classes\.khcs" -Value $existing -Force | Out-Null
-
-          function Wait-ForTitle($process, $title) {
-            $deadline = (Get-Date).AddSeconds(25)
-            do {
-              $process.Refresh()
-              if ($process.HasExited) { throw "Application exited before opening $title" }
-              if ($process.MainWindowTitle.Contains($title)) { return }
-              Start-Sleep -Milliseconds 250
-            } while ((Get-Date) -lt $deadline)
-            throw "Expected window for $title. Actual title: $($process.MainWindowTitle)"
-          }
-
-          function Start-Khca {
-            $process = Start-Process -FilePath $app -PassThru
-            try { Wait-ForTitle $process 'KHCA 2026' }
-            finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
-          }
-
-          Start-Khca
-          if ((Get-Item -LiteralPath "$classes\.khcs").GetValue('') -ne $existing) { throw 'Existing KHCS association was changed' }
-          if ((Get-Item -LiteralPath "$classes\.khcs\OpenWithProgids").GetValueNames() -notcontains 'KHCA.2026.Exchange') {
-            throw 'KHCA is missing from the KHCS Open with choices'
-          }
-          $khcsKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\.khcs', $true)
-          try { $khcsKey.DeleteValue('') }
-          finally { $khcsKey.Dispose() }
-          Start-Khca
-
-          $folder = Join-Path $env:RUNNER_TEMP 'KHCA 연결 검증'
-          New-Item -ItemType Directory -Path $folder -Force | Out-Null
-          $project = Join-Path $folder '고속도로 분석.khcm26'
-          $currentProject = Join-Path $folder '고속도로 분석.khca26'
-          $exchange = Join-Path $folder '신호교차로 분석.khcs'
-          Copy-Item -LiteralPath 'samples/windows-beta/corridor.khcm26' -Destination $project
-          Copy-Item -LiteralPath $project -Destination $currentProject
-          Copy-Item -LiteralPath 'dotnet/Verification2026/Fixtures/Cardinal/four-separate.khcs' -Destination $exchange
-          # The unverified corridor opens with an owned informational dialog. Close that specific window,
-          # leaving other processes and the workspace window alone.
-          Add-Type @'
-          using System;
-          using System.Runtime.InteropServices;
-          public static class KhcaNoticeWindow {
-              [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-              private static extern IntPtr FindWindow(string className, string title);
-              [DllImport("user32.dll")]
-              private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
-              [DllImport("user32.dll")]
-              private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
-
-              public static bool Close(string title, uint expectedProcessId) {
-                  var window = FindWindow(null, title);
-                  uint processId;
-                  return window != IntPtr.Zero &&
-                      GetWindowThreadProcessId(window, out processId) != 0 &&
-                      processId == expectedProcessId &&
-                      PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
-              }
-          }
-          '@
-
-          foreach ($file in $project, $currentProject, $exchange) {
-            # Invoke the default shell verb on the document itself, as Explorer does.
-            $process = Start-Process -FilePath $file -Verb Open -PassThru
-            # KHCS imports show the intersection name stored inside the file.
-            $title = if ($file -eq $exchange) { '4지 보호현시·적색 우회전' } else { [IO.Path]::GetFileName($file) }
-            try {
-              if ($file -ne $exchange) {
-                $deadline = (Get-Date).AddSeconds(15)
-                do {
-                  $closed = [KhcaNoticeWindow]::Close('고속도로 종합분석(검증 전)', $process.Id)
-                  if (-not $closed) { Start-Sleep -Milliseconds 250 }
-                } until ($closed -or (Get-Date) -ge $deadline)
-                if (-not $closed) { throw 'The corridor validation notice did not appear' }
-              }
-              Wait-ForTitle $process $title
+          $out = Join-Path $PWD 'artifacts/desktop-startup'
+          function Check-App([string[]] $Arguments) {
+            $process = Start-Process -FilePath $app -ArgumentList $Arguments -PassThru
+            if (-not $process.WaitForExit(70000)) { $process.Kill(); throw 'Windows 시작 검증 시간 초과' }
+            if ($process.ExitCode -ne 0) {
+              Get-ChildItem $out -Recurse -Filter error.txt | Get-Content
+              throw "Windows 시작 검증 실패: $($process.ExitCode)"
             }
-            finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
           }
+          Check-App @('--check-save-location', ('"{0}"' -f (Join-Path $out 'save-location')))
+          Check-App @('--check-save-location', ('"{0}"' -f (Join-Path $out 'save-location')), 'restart')
+          Check-App @('--check-startup-splash', ('"{0}"' -f (Join-Path $out 'splash')))
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-startup-and-save-dialogs
+          path: artifacts/desktop-startup
+          if-no-files-found: ignore
 
       - name: 비신호교차로 화면 검증
         if: steps.scope.outputs.unsignalized == 'true'

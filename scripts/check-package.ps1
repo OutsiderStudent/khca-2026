@@ -67,9 +67,22 @@ $root = Join-Path $PWD 'artifacts'
 $package = Join-Path $root "KHCA-2026-$Version-win-x64.zip"
 $inputRoot = Join-Path $root 'packaged-app'
 $output = Join-Path $root 'packaged-roundabout-check'
-$expectedHash = ((Get-Content (Join-Path $root 'SHA256SUMS.txt') -Raw).Trim() -split '\s+')[0]
-$actualHash = (Get-FileHash $package -Algorithm SHA256).Hash
-if ($actualHash -ne $expectedHash) { throw '배포 ZIP의 SHA-256이 목록과 다릅니다.' }
+$installer = Join-Path $root "KHCA-2026-Setup-$Version.exe"
+$checksums = Get-Content (Join-Path $root 'SHA256SUMS.txt') -Raw
+foreach ($file in $package, $installer) {
+    $name = [IO.Path]::GetFileName($file)
+    $pattern = '(?m)^([a-fA-F0-9]{64})\s+' + [regex]::Escape($name) + '[ \t]*\r?$'
+    if ($checksums -notmatch $pattern -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $Matches[1]) {
+        throw "SHA-256 목록 불일치: $name"
+    }
+}
+$versionInfo = (Get-Item -LiteralPath $installer).VersionInfo
+$binaryVersion = "$($versionInfo.FileMajorPart).$($versionInfo.FileMinorPart).$($versionInfo.FileBuildPart).$($versionInfo.FilePrivatePart)"
+$expectedBinary = "$($Version.Split('-')[0]).0"
+if ($binaryVersion -ne $expectedBinary) {
+    throw "설치 파일 바이너리 버전 불일치: $binaryVersion, 기대 $expectedBinary"
+}
+"설치 파일 버전 $binaryVersion · 제품 표시 $($versionInfo.ProductVersion)"
 Test-PackageInventory $package
 Expand-Archive -LiteralPath $package -DestinationPath $inputRoot
 $app = Join-Path $inputRoot 'KHCA-2026.exe'
@@ -91,3 +104,5 @@ if (-not $process.WaitForExit(120000)) {
 }
 Get-Content (Join-Path $pedestrian 'log.txt'), (Join-Path $pedestrian 'unhandled-exception.txt') -ErrorAction SilentlyContinue
 if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+& "$PSScriptRoot/check-installer.ps1" -Installer $installer -Version $Version -UnpackedZip $inputRoot

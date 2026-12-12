@@ -509,7 +509,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(TwoLaneFiles.Read(file), imported ? null : file);
-            RecentFiles.Add(file);
+            RecentFiles.AddOpened(file);
             if (imported) SetStatus($"{Path.GetFileName(file)} 입력값 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         });
     }
@@ -517,16 +517,26 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private bool Save(bool saveAs = false)
     {
         var destination = path;
+        var chooseFolder = false;
         if (destination is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
+            chooseFolder = true;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
         destination = target;
-        return Guard(() => { TwoLaneFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus(migration + "저장 완료"); });
+        return Guard(() =>
+        {
+            TwoLaneFiles.Write(destination, ReadInput());
+            path = destination;
+            if (chooseFolder) SaveLocation.RememberFile(destination);
+            RecentFiles.Add(destination);
+            dirty = false;
+            SetStatus(migration + "저장 완료");
+        });
     }
 
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
@@ -539,12 +549,13 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void Export()
     {
         if (csv is not { } rows) return;
-        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
+        using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
             File.WriteAllLines(dialog.FileName, rows.Select(row => string.Join(',', row.Select(
                 field => "\"" + field.Replace("\"", "\"\"") + "\""))), new UTF8Encoding(true));
+            SaveLocation.RememberFile(dialog.FileName);
             SetStatus("결과 CSV 저장 완료");
         });
     }

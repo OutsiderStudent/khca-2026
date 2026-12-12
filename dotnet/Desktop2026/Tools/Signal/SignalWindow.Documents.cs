@@ -228,7 +228,7 @@ internal sealed partial class SignalWindow
 
         var imported = !HighwayFiles.IsProjectPath(file);
         LoadInput(input, imported ? null : file);
-        RecentFiles.Add(file);
+        RecentFiles.AddOpened(file);
         if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
             SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
         else if (imported)
@@ -243,12 +243,13 @@ internal sealed partial class SignalWindow
         // The tab and the file are named after the intersection (user decision 2026-12-01): the first save suggests
         // 교차로명, and after 교차로명 changes the next save writes a file of the new name beside the old one, which is kept.
         var intersection = string.Concat(name.Text.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var chooseFolder = false;
         if (location is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26", FileName = intersection };
-            if (location is not null) dialog.InitialDirectory = Path.GetDirectoryName(location);
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26", intersection);
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             location = dialog.FileName;
+            chooseFolder = true;
         }
         else if (!HighwayFiles.IsLegacyProjectPath(location) && intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
         {
@@ -282,6 +283,7 @@ internal sealed partial class SignalWindow
                 queueNote.Visible = queueNote.Text.Length > 0;
             }
             path = location;
+            if (chooseFolder) SaveLocation.RememberFile(location);
             RecentFiles.Add(location);
             dirty = false;
             SetStatus(migration + "저장 완료");
@@ -297,11 +299,12 @@ internal sealed partial class SignalWindow
     private void Export()
     {
         if (csv is not { } rows) return;
-        using var dialog = new SaveFileDialog { Filter = "CSV|*.csv", DefaultExt = "csv" };
+        using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
             WriteCsv(dialog.FileName, rows);
+            SaveLocation.RememberFile(dialog.FileName);
             SetStatus("결과 CSV 저장 완료");
         });
     }
@@ -310,7 +313,7 @@ internal sealed partial class SignalWindow
         ? SignalAnalysisSheet.Build(input, result) : null;
 
     private Task RunBatch() => AnalysisBatchCommand.Run<SignalInput, SignalResult>(
-        this, batch, "신호교차로", path, SignalBatch.Files,
+        this, batch, "신호교차로", SignalBatch.Files,
         (folder, files, progress, cancellation) => SignalBatch.Run(folder,
             files: files, progress: progress, cancellation: cancellation), SetStatus,
         items => (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items

@@ -414,7 +414,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         LoadInput(BicycleFiles.Read(file), file);
-        RecentFiles.Add(file);
+        RecentFiles.AddOpened(file);
     });
 
     private void Save() => Save(saveAs: false);
@@ -422,17 +422,20 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void Save(bool saveAs)
     {
         var destination = saveAs ? null : path;
+        var chooseFolder = false;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
+            using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
+            chooseFolder = true;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
         destination = target;
         BicycleFiles.Write(destination, ReadInput(preserveInactive: true));
         path = destination;
+        if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
         status.Text = migration + "자전거도로 프로젝트 저장 완료";
         edits.Reset();
