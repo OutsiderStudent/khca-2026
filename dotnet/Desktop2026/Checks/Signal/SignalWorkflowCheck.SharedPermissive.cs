@@ -123,6 +123,16 @@ internal static partial class SignalWorkflowCheck
             source.Where(row => row.Count > 0 && row[0].Text.StartsWith("첨두시간계수", StringComparison.Ordinal))
                 .SelectMany(row => row.Skip(1)).Count(cell => cell.Format == "0.00" && cell.DisplayText(grouped: true) == "0.87");
         require(PhfCells(rows) >= 4 && PhfCells(printFields) >= 4, "PHF 0.87의 Excel·PDF 공용 표시 정밀도");
+        var printSheet = formatted.ForPrint();
+        using (var fonts = new SheetFonts(printSheet))
+        {
+            var tables = SheetPages.Layout(printSheet, fonts).SelectMany(page => page.Items)
+                .OfType<SheetPages.TableItem>().ToArray();
+            require(tables.Length > 0 && tables.All(table =>
+                table.ColumnX[0] >= fonts.SideMargin - .05f &&
+                table.ColumnX[^1] <= fonts.PageWidth - fonts.SideMargin + .05f),
+                "신호 PDF의 표가 Excel과 같은 인쇄 여백에 들어감");
+        }
         AnalysisSheetExport.Write(report, Path.Combine(output, "phf-087.xlsx"));
         AnalysisSheetExport.Write(report, Path.Combine(output, "phf-087.pdf"));
 

@@ -207,7 +207,8 @@ internal sealed class SheetFonts : IDisposable
         Typeface = familyOverride is null ? ReportPdfTypeface.Installed : null;
         using var installed = Typeface is null ? null : new FontFamily(ReportPdfTypeface.FamilyName);
         var family = familyOverride ?? installed ?? Program.UiFontFamily ?? FontFamily.GenericSansSerif;
-        Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
+        var signalPrintableWidth = ReferencePrint ? PageWidth - 2 * SideMargin : 781f;
+        Scale = SignalReport ? Math.Min(1, signalPrintableWidth / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
         if (sheet.SignalPrintLayout) Scale = 1;
         TableWidth = 733 * Scale;
