@@ -125,7 +125,8 @@ internal static class SignalAnalysisSheet
             {
                 var turn = AllTurns[i];
                 var lanes = approaches.SelectMany(a => Enumerable.Range(1, a.ConfiguredLaneCount).Select(number =>
-                    (SheetCell)(a.ConfiguredMarking(number, adjusted).HasFlag(turn) ? "■" : "□")));
+                    (SheetCell)(adjusted && number > a.Input.Lanes.Count ? "☒"
+                        : a.ConfiguredMarking(number, adjusted).HasFlag(turn) ? "■" : "□")));
                 var label = new SheetCell(SignalAnalysis.TurnName(turn), Header: true);
                 yield return i == 0 ? [new(title, RowSpan: AllTurns.Length), label, .. lanes] : [label, .. lanes];
             }
@@ -514,18 +515,42 @@ internal static class SignalAnalysisSheet
         private bool HasPhysicalAuxiliaryLane => Input.RightTiming?.Geometry is { AuxiliaryMetres: > 0 } &&
             Input.Lanes.LastOrDefault()?.Turns == (SignalTurn.Through | SignalTurn.Right);
 
-        internal SignalTurn ConfiguredMarking(int number, bool adjusted) => number <= Input.Lanes.Count
-            ? Input.Lanes[number - 1].Turns : adjusted ? SignalTurn.None : SignalTurn.Right;
+        internal SignalTurn ConfiguredMarking(int number, bool adjusted)
+        {
+            if (number > Input.Lanes.Count) return SignalTurn.Right;
+            var turns = Input.Lanes[number - 1].Turns;
+            return !adjusted && HasPhysicalAuxiliaryLane && number == Input.Lanes.Count
+                ? turns & ~SignalTurn.Right : turns;
+        }
         internal string Name => SignalAnalysis.DirectionName(Input.Direction) is "접근로" && !string.IsNullOrWhiteSpace(Result.Name)
             ? Result.Name : SignalAnalysis.DirectionName(Input.Direction);
 
-        internal string Channelization => Input.RightTiming?.Geometry is { IslandMetres: > 0 } island &&
-            Input.Lanes.Any(lane => lane.Turns == (SignalTurn.Through | SignalTurn.Right))
-                ? $"교통섬 {N(island.IslandMetres).Text}m" : "없음";
+        internal string Channelization
+        {
+            get
+            {
+                if (Input.RightTiming?.Geometry is not { } geometry) return "없음";
+                var island = geometry.IslandMetres > 0 && Input.Lanes.Any(lane =>
+                    lane.Turns == (SignalTurn.Through | SignalTurn.Right))
+                    ? $"교통섬 {N(geometry.IslandMetres).Text}m" : "";
+                if (HasPhysicalAuxiliaryLane)
+                    return $"{island}\n우회전부가차로 {N(geometry.AuxiliaryMetres, "0").Text}m";
+                return island.Length > 0 ? island : "없음";
+            }
+        }
 
-        internal SheetCell Storage => Input.RightTiming is { StorageMetres: > 0 } timing
-            ? $"{(timing.Geometry is { } g ? (g.AuxiliaryMetres >= g.IslandMetres ? "SSRTH" : "SSRT") + "=" : "")}{N(SignalAnalysis.RightTurnStorageVehicles(timing.StorageMetres)).Text} 승용차"
-            : "없음";
+        internal SheetCell Storage
+        {
+            get
+            {
+                if (Input.RightTiming is not { StorageMetres: > 0 } timing) return "없음";
+                var value = $"{N(SignalAnalysis.RightTurnStorageVehicles(timing.StorageMetres)).Text} 승용차";
+                if (timing.Geometry is not { } geometry) return value;
+                var formula = geometry.AuxiliaryMetres >= geometry.IslandMetres ? "S_{SR}^{TH}" : "S_{SR}^{T}";
+                var prefix = HasPhysicalAuxiliaryLane && geometry.IslandMetres <= 0 ? "\n" : "";
+                return new SheetCell(SheetFormula.WithScripts($"{prefix}{formula}={value}"));
+            }
+        }
 
         internal bool HasMovement(Movement movement)
         {
