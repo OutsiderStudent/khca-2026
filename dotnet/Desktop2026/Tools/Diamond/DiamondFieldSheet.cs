@@ -13,6 +13,7 @@ internal static class DiamondFieldSheet
         input = DiamondAnalysis.ResolveOriginDestination(input);
         const string title = "연결로-일반도로 결합부(다이아몬드형 인터체인지)의 운영 상태 분석";
         const string subtitle = "2026 도로용량편람 제9장";
+        var analysisTime = (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm");
         List<IReadOnlyList<SheetCell>> rows =
             [[WithStyle(title, FieldSheetStyle.Title)], [WithStyle(subtitle, FieldSheetStyle.Subtitle)]];
         var blocks = new List<SheetBlock>();
@@ -20,7 +21,7 @@ internal static class DiamondFieldSheet
         var groups = result.Groups.OrderBy(row => row.Group.Leg).ToArray();
 
         Heading("1. 일반사항");
-        Field("결합부 명칭", input.Name, "분석일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"));
+        Field("결합부 명칭", input.Name, "분석일시", analysisTime);
         Field("결합부 형식", "2점 교차형", "분석기간", $"{Value(input.Period, "0.##")} 시간");
 
         Heading("2. 기하 및 신호 조건");
@@ -184,6 +185,7 @@ internal static class DiamondFieldSheet
         {
             Worksheet = new SheetTable(rows, 0), FieldWorksheet = true, ColumnWidths = [40.710625, 16.710625, 22.710625, 12.710625],
             KhcsExcelPrint = true, FacilityLandscape = true, CompactPdfTables = true, FitNotes = true, GroupNumbers = true,
+            FieldPdfHandbookFooter = true, Timestamp = analysisTime,
             FieldPdfSideMargin = 48.52f,
             FieldPdfInfoColumnFractions = [.187f, .318f, .169f, .326f],
         };
