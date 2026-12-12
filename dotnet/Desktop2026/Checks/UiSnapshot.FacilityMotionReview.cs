@@ -25,13 +25,21 @@ internal static partial class UiSnapshot
             var window = workspace.ActiveAnalysis ?? throw new InvalidOperationException($"{target} 도구를 열 수 없습니다.");
             var plan = Member<T>(window, "sketch");
             var lanes = Member<ComboBox>(window, laneField);
+            var tab = Member<TabControl>(window, "tabs");
+            tab.SelectedIndex = 0;
+            var viewport = DesktopTheme.Descendants(tab.SelectedTab!).OfType<ScrollableControl>()
+                .First(control => control.AutoScroll && control.Contains(plan));
+            viewport.ScrollControlIntoView(plan);
+            if (!plan.Visible || plan.Height < 140)
+                throw new InvalidOperationException($"{target} 도면이 완전히 배치되지 않았습니다: {plan.Size}.");
+            log.AppendLine($"{target} 차로 수 모션 시작 · 도면 {plan.Size}.");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
                 workspace.Activate();
                 lanes.SelectedIndex = 0;
                 plan.Refresh();
-                await Task.Delay(240);
+                await Task.Yield();
                 var mode = reduced ? "reduced" : "default";
                 foreach (var (name, index) in new[] { ("expand", 2), ("collapse", 0) })
                 {
@@ -43,7 +51,8 @@ internal static partial class UiSnapshot
                         MotionClock.ElapsedMillisecondsForCheck = sample;
                         plan.Refresh();
                         if (lanes.SelectedIndex != index || moving(plan) != (!reduced && stage != "end"))
-                            throw new InvalidOperationException($"{target}의 차로 수와 모션의 캡처 시점이 일치하지 않습니다.");
+                            throw new InvalidOperationException($"{target}/{mode}/{name}/{stage} · 차로 {lanes.SelectedIndex}/{index}, " +
+                                $"모션 {moving(plan)}, 창 활성 {MotionClock.IsOwnerActive(plan)}, 도면 {plan.Size}.");
                         captureFrame($"{key}-lanes-{name}-{mode}-{stage}", elapsed, plan);
                     }
                     MotionClock.ElapsedMillisecondsForCheck = null;

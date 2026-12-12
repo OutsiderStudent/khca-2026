@@ -58,6 +58,12 @@ internal static class FacilityInputLayout
         void Fit()
         {
             var target = Math.Clamp(card.Width / 5, DesktopTheme.Px(card, 176), DesktopTheme.Px(card, 230));
+            if (diagram is ConnectorSketch or WeavingSketch)
+            {
+                // Leave room for the full diagram, in addition to the group title and padding.
+                var chromeHeight = card.ClientSize.Height - card.DisplayRectangle.Height;
+                target = Math.Max(target, DesktopTheme.Px(card, 140) + chromeHeight);
+            }
             // Auto-sized table rows budget the minimum, even when the docked diagram has no preferred height.
             if (card.MinimumSize.Height == target) return;
             card.MinimumSize = new Size(0, target);
