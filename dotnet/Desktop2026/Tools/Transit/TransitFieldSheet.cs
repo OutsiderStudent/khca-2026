@@ -30,7 +30,7 @@ internal static class TransitFieldSheet
         Field("좌석당 탑승인원 (인/좌석)", occupancy, "1인당 점유면적 (㎡/인)", space);
         Field("입석승객", input.Seats > 0 ? load.Persons > input.Seats ? "있음" : "없음" : "해당 없음",
             "서비스수준", result.Load.Los ?? "—");
-        Line(string.Empty);
+        Line(StopResultsNote());
 
         Heading("3. 운행간격 및 운행시간   〈표 15-5〉 · 〈표 15-6〉");
         Field("노선별 배차간격 (분)", Number(input.Headway, "0"), "중복 운행 노선수 (개)", Number(input.RouteCount, "0"));
@@ -44,7 +44,7 @@ internal static class TransitFieldSheet
             Field("승차시간 (초)", Number(dwell.BoardingTime, "0.00"), "하차시간 (초)", Number(dwell.AlightingTime, "0.00"));
             Field("출입문 개폐시간 (초)", Number(input.DoorTime, "0.00"), "정차시간 t_{D} (초)", Outcome(result.Dwell, 2, ResultMeasure.Supply));
             Line(input.DwellMode == TransitDwell.PeakAverage ? "※ 첨두시 평균 승하차 인원을 별도로 적용했습니다(편람 예제4 방식)." : "대상 정류장의 승하차 인원을 사용했습니다.");
-            Line(string.Empty);
+            Line(StopResultsNote());
         }
         else
         {
@@ -71,7 +71,7 @@ internal static class TransitFieldSheet
         Line("· 표 15-7 「입석승객 있음 · 거스름 있음」은 인쇄값 5.0초 대신 본문 「+1초/인」 규칙을 준용해 6.0초를 적용했습니다.");
         Line("· 정차시간 t_{D} 는 편람 부록 A 정의(출입문 개폐시간 + 승객 승하차시간)대로 산정합니다. 편람 예제4·5·6 의 인쇄값은 개폐시간을 뺀 값으로 계산되어 있어 결과가 다를 수 있습니다.");
         Line("· 분석 과정의 중간값은 반올림·올림하지 않습니다(표출만 편람 자리수).");
-        Line(string.Empty);
+        Line(StopResultsNote());
 
         Heading("결과");
         Summary($"차내용량 {space.DisplayText(grouped: true)} ㎡/인   ·   서비스수준 (LOS) {load.Los ?? "—"}");
@@ -90,6 +90,9 @@ internal static class TransitFieldSheet
             FieldPdfTableInsets = (6, 0),
             FieldPdfBodySize = 9,
         };
+
+        string StopResultsNote() => result.Stops.Count == 0
+            ? string.Empty : "※ 전 정류장 결과는 프로그램의 [정류장별 결과] 탭에서 확인하세요.";
 
         void Heading(string text)
         {
