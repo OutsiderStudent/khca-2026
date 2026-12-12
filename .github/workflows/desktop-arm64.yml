@@ -1,0 +1,90 @@
+name: desktop-arm64
+
+on:
+  pull_request:
+    paths:
+      - 'dotnet/**'
+      - '.github/workflows/desktop-arm64.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: f76075989df7fd20bcf53b1cc466b1f8bf23dc8b
+          path: baseline
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 네이티브 실행 환경
+        shell: pwsh
+        run: |
+          $architecture = [Runtime.InteropServices.RuntimeInformation]
+          if ($architecture::OSArchitecture -ne 'Arm64' -or $architecture::ProcessArchitecture -ne 'Arm64') {
+            throw 'ARM64 Windows와 네이티브 PowerShell이 필요합니다.'
+          }
+          $info = dotnet --info | Out-String
+          if ($info -notmatch '(?m)^\s*Architecture:\s*arm64\s*$') { throw '.NET 호스트가 ARM64가 아닙니다.' }
+          $info
+      - name: 계산 및 파일 왕복 기준 비교
+        shell: pwsh
+        run: |
+          foreach ($name in 'baseline', 'candidate') {
+            $project = "$name/dotnet/Verification2026/Verification2026.csproj"
+            dotnet build $project -c Release
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            cmd.exe /d /c "dotnet $name\dotnet\Verification2026\bin\Release\net8.0\Verification2026.dll > $name.txt"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if ((Get-Content candidate.txt).Count -ne 1726 -or
+            (Get-FileHash baseline.txt).Hash -ne (Get-FileHash candidate.txt).Hash) {
+            throw 'Verification2026 기준 1,726줄과 다릅니다.'
+          }
+      - name: ARM64 자체 포함 게시
+        shell: pwsh
+        run: |
+          dotnet publish candidate/dotnet/Desktop2026/Desktop2026.csproj -c Release -r win-arm64 --self-contained true -p:DebugType=none -o app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path 'app/KHCA-2026.exe'))
+          if ([BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3c) + 4) -ne 0xaa64) {
+            throw '게시 앱의 PE 헤더가 ARM64가 아닙니다.'
+          }
+      - name: 앱 파일 왕복과 UI 캡처
+        shell: pwsh
+        run: |
+          & ./candidate/scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          foreach ($name in 'roundabout', 'surface-layout') {
+            $folder = Join-Path $PWD "captures/$name"
+            $arguments = if ($name -eq 'roundabout') {
+              @('--check-roundabout', ('"{0}"' -f $folder))
+            } else {
+              @('--ui-snapshot', ('"{0}"' -f $folder), 'ConnectorWindow')
+            }
+            $process = Start-Process -FilePath app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+            if (-not $process.WaitForExit(180000)) {
+              $process.Kill()
+              throw "ARM64 검사 시간 초과: $name"
+            }
+            Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-arm64-verification
+          path: |
+            captures/
+            candidate.txt
