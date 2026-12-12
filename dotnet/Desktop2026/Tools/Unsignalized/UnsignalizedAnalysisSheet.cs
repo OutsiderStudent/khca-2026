@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Khcm.Edition2026;
 using static Khcm.Desktop.AnalysisResultDisplay;
 
@@ -6,6 +7,8 @@ namespace Khcm.Desktop;
 
 internal static class UnsignalizedAnalysisSheet
 {
+    private static readonly Regex FormulaSymbols = new(@"\b(?:Vc,x|V[ltri]|t[cf],x|c(?:[pm],[xi]|SH|R))\b");
+
     private const string DateFormat = "yyyy-MM-dd HH:mm";
 
     internal static AnalysisSheet Build(UnsignalizedInput input, UnsignalizedResult result, DateTime analyzedAt)
@@ -72,7 +75,8 @@ internal static class UnsignalizedAnalysisSheet
                 case SheetHeading heading:
                     section++;
                     rows.Add([]);
-                    rows.Add([Styled(heading.Text, FieldSheetStyle.Band, 6) with { Header = true }]);
+                    rows.Add([new SheetCell(ReportFormula(heading.Text), ColumnSpan: 6, Header: true)
+                        { FieldStyle = FieldSheetStyle.Band }]);
                     break;
                 case SheetFields fields:
                     foreach (var pair in fields.Items.Chunk(2))
@@ -92,7 +96,11 @@ internal static class UnsignalizedAnalysisSheet
                             var ordinaryInteger = !header && cell.Format == "0.0" && (section, column) is (2, <= 4) or (3, 2)
                                 && cell.Value is double value && Math.Abs(value - Math.Truncate(value)) < 1e-9;
                             var display = ordinaryInteger ? cell with { Format = "0" } : cell;
-                            return display with { Header = header, FieldStyle = CellStyle(display, section, column, header, selected) };
+                            return display with
+                            {
+                                Value = display.Value is string text ? ReportFormula(text) : display.Value,
+                                Header = header, FieldStyle = CellStyle(display, section, column, header, selected),
+                            };
                         }).ToArray());
                     }
                     break;
@@ -133,6 +141,9 @@ internal static class UnsignalizedAnalysisSheet
 
     private static SheetCell Styled(string value, FieldSheetStyle style, int span = 1) =>
         new(value, ColumnSpan: span) { FieldStyle = style };
+
+    private static object ReportFormula(string text) =>
+        SheetFormula.WithScripts(FormulaSymbols.Replace(text, match => $"{match.Value[0]}_{{{match.Value[1..]}}}"));
 
     private static void AddTwoWayStop(List<SheetBlock> blocks, UnsignalizedResult result, string hours)
     {

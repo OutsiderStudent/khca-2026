@@ -132,23 +132,23 @@ internal static class XlsxSheetWriter
                 {
                     case SheetHeading { Level: 0 } heading:
                         if (grid.Row > 4) grid.Row++;
-                        grid.Span(grid.Row, 0, last, Band, heading.Text);
+                        grid.Span(grid.Row, 0, last, Band, (object?)heading.Formula ?? heading.Text);
                         grid.Height(grid.Row++, sheet.SignalReport ? 19 : 20);
                         break;
                     case SheetHeading heading:
                         if (sheet.SignalReport)
                             grid.Set(grid.Row++, 0, heading.Level == 1 ? Section :
-                                signalFieldStyles && heading.PlainCaption ? Note : Item, heading.Text);
+                                signalFieldStyles && heading.PlainCaption ? Note : Item, (object?)heading.Formula ?? heading.Text);
                         else
-                            grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, heading.Text);
+                            grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, (object?)heading.Formula ?? heading.Text);
                         break;
                     case SheetNote { IncludeInExcel: true } note:
-                        grid.Span(grid.Row, 0, last, Note, note.Text);
+                        grid.Span(grid.Row, 0, last, Note, (object?)note.Formula ?? note.Text);
                         grid.Height(grid.Row++, 15 * (1 + note.Text.Count(c => c == '\n')));
                         break;
                     case SheetResult result:
                         if (!sheet.SignalReport) grid.Row++;
-                        grid.Span(grid.Row, 0, last, Result, result.BlankInExcel ? null : result.Text);
+                        grid.Span(grid.Row, 0, last, Result, result.BlankInExcel ? null : (object?)result.Formula ?? result.Text);
                         grid.Height(grid.Row++, sheet.SignalReport ? 27 : 26);
                         break;
                     case SheetFields { SingleColumn: true } fields:
@@ -193,7 +193,8 @@ internal static class XlsxSheetWriter
                             var end = sheet.GroupNumbers ? (placed.Column + placed.ColumnSpan) * grid.Columns / table.Columns
                                 : placed.Column + placed.ColumnSpan;
                             grid.Span(row, from, end - 1, style,
-                                blank ? null : placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
+                                blank ? null : placed.Cell.IsNumber || placed.Cell.Value is SheetFormula
+                                    ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
                             if (!sheet.SignalReport && !placed.Cell.IsNumber)
                             {
                                 var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
@@ -361,6 +362,7 @@ internal static class XlsxSheetWriter
         var resolved = SignalCellStyle(style, placed.Cell.Value);
         return !placed.Cell.EndSignalColumnGroup ? resolved : resolved switch
         {
+            FieldSheetStyle.TableCenteredInteger => FieldSheetStyle.SignalGroupInteger,
             FieldSheetStyle.TableCenteredDecimal => FieldSheetStyle.SignalGroupDecimal,
             FieldSheetStyle.SignalCellGroupedDecimal => FieldSheetStyle.SignalGroupGroupedDecimal,
             FieldSheetStyle.TableCenteredHundredths => FieldSheetStyle.SignalGroupHundredths,

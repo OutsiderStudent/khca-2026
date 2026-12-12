@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -8,6 +9,8 @@ internal static class SignalAnalysisSheet
 {
     private static readonly SignalTurn[] BasicTurns = [SignalTurn.Left, SignalTurn.Through, SignalTurn.Right];
     private static readonly SignalTurn[] AllTurns = [SignalTurn.UTurn, .. BasicTurns];
+    private static readonly Regex FormulaSubscripts = new(@"\b(?:[pE]HV|[vc]pce|fG|fw|EM|d[UIQ]|ΣD)\b");
+    private static readonly Regex FormulaSuperscripts = new(@"\b(?:[Vvc]D)\b");
 
     internal static AnalysisSheet Build(SignalInput input, SignalResult result)
     {
@@ -32,13 +35,14 @@ internal static class SignalAnalysisSheet
 
         var blocks = new List<SheetBlock>();
         var timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-        void Heading(string title, int level = 1) => blocks.Add(new SheetHeading(title, level));
+        void Heading(string title, int level = 1) =>
+            blocks.Add(new SheetHeading(title, level) { Formula = ReportLabel(title) as SheetFormula });
         void Table(IEnumerable<IReadOnlyList<SheetCell>> rows, int headerRows = 0) =>
             blocks.Add(new SheetTable(rows.ToArray(), headerRows));
         SheetCell[] LaneRow(SheetCell label, Func<Approach, Lane, SheetCell> value) =>
             [label, .. approaches.SelectMany(a => a.Lanes.Select(lane => value(a, lane)))];
         SheetCell[] DirectionRow(string label, Func<Approach, SignalTurn, SheetCell> value) =>
-            [label, .. approaches.SelectMany(a => turns.Select(turn => value(a, turn)))];
+            [new SheetCell(ReportLabel(label)), .. approaches.SelectMany(a => turns.Select(turn => value(a, turn)))];
         SheetCell DirectionValue(Approach a, SignalTurn t, Func<Measures, double?> field, string format = "0.0",
             bool blankZero = false, ResultMeasure? measure = null) =>
             Metric(a.Direction(t) is { } direction ? field(direction) : null, a.HasTurn(t), format, blankZero, measure);
@@ -50,7 +54,7 @@ internal static class SignalAnalysisSheet
                 (SheetCell)SignalAnalysis.TurnName(t)))];
         SheetCell[] LaneHead(string label, int offset = 1) => Header(label, approaches, a => a.Lanes.Length, offset);
         SheetCell[] LaneNumbers(int offset = 1) => LaneRow(new("차로", offset), (_, lane) => lane.Label);
-        SheetCell RowHeading(string label, int span = 1) => new(label, span)
+        SheetCell RowHeading(string label, int span = 1) => new(ReportLabel(label), span)
         {
             FieldStyle = span > 1 ? FieldSheetStyle.TableMergedHeader : FieldSheetStyle.TableHeader,
         };
@@ -61,7 +65,7 @@ internal static class SignalAnalysisSheet
             });
         SheetCell[] ApproachRow(string label, Func<Approach, SheetCell> value, Func<Approach, int> span, int offset = 1,
             bool highlightLabel = false, bool separateApproaches = false) =>
-            [highlightLabel ? RowHeading(label, offset) : new(label, offset), .. approaches.Select(a => value(a) with
+            [highlightLabel ? RowHeading(label, offset) : new(ReportLabel(label), offset), .. approaches.Select(a => value(a) with
             { ColumnSpan = span(a), EndSignalColumnGroup = separateApproaches })];
         IEnumerable<SheetCell[]> MovementRows(Func<Approach, Movement, IEnumerable<SheetCell>> cells)
         {
@@ -99,14 +103,14 @@ internal static class SignalAnalysisSheet
         Heading("1.1 교통량 보정");
         Table([
             DirectionHead("방향"), DirectionLabels(blankInExcel: true),
-            DirectionRow("교통량 VD\n승용차", (a, t) => N(a.Input.Volume(t).Cars, "0", blankZero: !a.HasTurn(t))),
+            DirectionRow("교통량 VD\n승용차", (a, t) => N(a.Input.Volume(t).Cars, "0", blankZero: true)),
             DirectionRow("교통량 VD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)), "0", blankZero: true)),
             DirectionRow("첨두시간계수\nPHF", (a, _) => N(a.Input.Phf, phfFormat)),
-            DirectionRow("교통류율 vD\n승용차", (a, t) => N(a.Input.Volume(t).Cars / a.Input.Phf, blankZero: !a.HasTurn(t))),
+            DirectionRow("교통류율 vD\n승용차", (a, t) => N(a.Input.Volume(t).Cars / a.Input.Phf, blankZero: true)),
             DirectionRow("교통류율 vD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)) / a.Input.Phf, blankZero: true)),
             DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000", blankZero: true)),
             DirectionRow("중차량 승용차환산계수\nEHV", (_, _) => N(1.8)),
-            DirectionRow("승용차환산\nvpce", (a, t) => N(a.Input.Volume(t).Equivalent(a.Input.Phf), blankZero: !a.HasTurn(t))),
+            DirectionRow("승용차환산\nvpce", (a, t) => N(a.Input.Volume(t).Equivalent(a.Input.Phf), blankZero: true)),
         ], 2);
         Heading("1.2 차로구성 보정 및 도류화시설 대기공간 산정");
         var geometryColumns = 2 + approaches.Sum(a => a.ConfiguredLaneCount);
@@ -209,7 +213,8 @@ internal static class SignalAnalysisSheet
         }
         Table([Header("접근로", approaches, a => 1 + a.Lanes.Length),
             (SheetCell[])["차로", .. approaches.SelectMany(a => (SheetCell[])["수요", .. a.Lanes.Select(l => (SheetCell)l.Label)])],
-            (SheetCell[])["진행방향", .. approaches.SelectMany(a => (SheetCell[])["vpce", .. a.Lanes.Select(l => (SheetCell)SignalAnalysis.TurnName(l.Turns))])],
+            (SheetCell[])["진행방향", .. approaches.SelectMany(a => (SheetCell[])[new SheetCell(ReportLabel("vpce")),
+                .. a.Lanes.Select(l => (SheetCell)SignalAnalysis.TurnName(l.Turns))])],
             .. DemandRows()], 3);
         Heading("3.2 차로이용 판단 및 차로군 분류");
         Table([LaneHead("접근로"), LaneRow("차로", (_, l) => new SheetCell(l.Number)),
@@ -237,7 +242,7 @@ internal static class SignalAnalysisSheet
             LaneRow(RowHeading("차로", 2), (_, lane) => RowHeading(lane.Label)), LaneRow(RowHeading("차로폭 (m)", 2), (a, l) => N(a.LaneWidth(l))),
             LaneRow(RowHeading("차로폭 보정계수 fw", 2), (a, l) => N(a.LaneWidth(l) is double laneWidth
                 ? SignalAnalysis.SaturationWidthFactor(laneWidth) : null, widthFactorFormat)),
-            LaneMarkings(2), new SheetCell[] { new("이동류 직진환산계수 EM", width, Header: true) },
+            LaneMarkings(2), new SheetCell[] { new(ReportLabel("이동류 직진환산계수 EM"), width, Header: true) },
             .. MovementRows((a, m) => a.Lanes.Select(l => LaneMovementValue(a, l, m, a.Equivalent(l, m), "0.00"))),
             new SheetCell[] { new("이동류 승용차환산 포화교통류율 (승용차/시/차로)", width, Header: true) },
             .. MovementRows((a, m) => a.Lanes.Select(l => LaneMovementValue(a, l, m, a.MovementSaturation(l, m))))], 1);
@@ -352,6 +357,14 @@ internal static class SignalAnalysisSheet
         return new("신호교차로 용량·서비스수준 분석",
             $"한국도로용량편람 2026 · {Program.ProductName}   ·   {input.Name}   ·   분석 일시 {timestamp}", blocks)
         { SignalReport = true, KhcsExcelPrint = columns <= 32, Timestamp = timestamp, ColumnWidths = columnWidths };
+    }
+
+    private static object ReportLabel(string text)
+    {
+        var formula = text.Replace("cDpce", "c^{D}_{pce}", StringComparison.Ordinal);
+        formula = FormulaSubscripts.Replace(formula, match => $"{match.Value[0]}_{{{match.Value[1..]}}}");
+        formula = FormulaSuperscripts.Replace(formula, match => $"{match.Value[0]}^{{D}}");
+        return SheetFormula.WithScripts(formula);
     }
 
     private static SheetCell[] Header(string label, Approach[] approaches, Func<Approach, int> width, int offset = 1) =>

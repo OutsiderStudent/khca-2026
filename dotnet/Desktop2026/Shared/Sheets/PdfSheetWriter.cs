@@ -84,29 +84,45 @@ internal abstract class SheetCanvas
         }
         if (box.Width <= 0) return;
         using var smaller = new Font(font.FontFamily, font.SizeInPoints * .66f, font.Style, GraphicsUnit.Point);
-        var runs = formula.Runs.Select(run =>
-            (Run: run, Width: TextWidth(run.Text, run.Script == SheetScript.Baseline ? font : smaller))).ToArray();
-        var total = runs.Sum(run => run.Width);
-        if (total <= 0) return;
-        var scale = Math.Min(1, box.Width / total);
-        var space = box.Width - total * scale;
-        var x = box.X + (horizontal == StringAlignment.Center ? space / 2 : horizontal == StringAlignment.Far ? space : 0);
-        var lineHeight = font.SizeInPoints * 1.18f;
-        var verticalSpace = Math.Max(0, box.Height - lineHeight);
-        var top = box.Y + (vertical == StringAlignment.Center ? verticalSpace / 2 : vertical == StringAlignment.Far ? verticalSpace : 0);
-        foreach (var (run, width) in runs)
+        List<List<SheetTextRun>> lines = [[]];
+        foreach (var run in formula.Runs)
         {
-            var shift = run.Script switch
+            var parts = run.Text.Replace("\r", "").Split('\n');
+            for (var i = 0; i < parts.Length; i++)
             {
-                SheetScript.Subscript => font.SizeInPoints * .57f,
-                SheetScript.Superscript => font.SizeInPoints * .08f,
-                _ => 0,
-            };
-            var isScript = run.Script != SheetScript.Baseline;
-            var face = isScript ? smaller : font;
-            Text(run.Text, face, ink, new(x, top + shift, width * scale, face.SizeInPoints * 1.18f),
-                vertical: StringAlignment.Near, fit: true, scriptSize: isScript);
-            x += width * scale;
+                if (i > 0) lines.Add([]);
+                if (parts[i].Length > 0) lines[^1].Add(run with { Text = parts[i] });
+            }
+        }
+        var lineHeight = font.SizeInPoints * 1.18f;
+        var verticalSpace = Math.Max(0, box.Height - lineHeight * lines.Count);
+        var top = box.Y + (vertical == StringAlignment.Center ? verticalSpace / 2 : vertical == StringAlignment.Far ? verticalSpace : 0);
+        foreach (var line in lines)
+        {
+            var runs = line.Select(run =>
+                (Run: run, Width: TextWidth(run.Text, run.Script == SheetScript.Baseline ? font : smaller))).ToArray();
+            var total = runs.Sum(run => run.Width);
+            if (total > 0)
+            {
+                var scale = Math.Min(1, box.Width / total);
+                var space = box.Width - total * scale;
+                var x = box.X + (horizontal == StringAlignment.Center ? space / 2 : horizontal == StringAlignment.Far ? space : 0);
+                foreach (var (run, width) in runs)
+                {
+                    var shift = run.Script switch
+                    {
+                        SheetScript.Subscript => font.SizeInPoints * .57f,
+                        SheetScript.Superscript => font.SizeInPoints * .08f,
+                        _ => 0,
+                    };
+                    var isScript = run.Script != SheetScript.Baseline;
+                    var face = isScript ? smaller : font;
+                    Text(run.Text, face, ink, new(x, top + shift, width * scale, face.SizeInPoints * 1.18f),
+                        vertical: StringAlignment.Near, fit: true, scriptSize: isScript);
+                    x += width * scale;
+                }
+            }
+            top += lineHeight;
         }
     }
 }

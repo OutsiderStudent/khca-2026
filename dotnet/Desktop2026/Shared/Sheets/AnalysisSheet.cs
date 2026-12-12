@@ -149,7 +149,7 @@ internal enum FieldSheetStyle
     SignalMergedText, SignalItemCaption, SignalVerticalGroupLabel,
     SignalGroupDecimal, SignalGroupGroupedDecimal, SignalGroupHundredths, SignalGroupThousandths,
     SignalGroupDemandDecimal, SignalGroupDemandGroupedDecimal,
-    TableGroupedDecimal, TableMeasureGroupedDecimal, TableRightMergedHundredths,
+    TableGroupedDecimal, TableMeasureGroupedDecimal, TableRightMergedHundredths, SignalGroupInteger,
 }
 
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.
