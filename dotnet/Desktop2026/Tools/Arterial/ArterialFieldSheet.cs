@@ -57,16 +57,16 @@ internal static class ArterialFieldSheet
             }),
             [Cell("F", result.Los == "F" ? FieldSheetStyle.TableSelectedStatus : FieldSheetStyle.TableStatus),
                 RightText("–"), RightText("–"), RightText($"> {Value(3.6 * result.Length / result.Thresholds[4].MinimumSpeed, "0.0")}", result.Los == "F"),
-                RightText("E 기준 미만", result.Los == "F", 2)],
+                RightText($"< {Measure(result.Thresholds[4].MinimumSpeed, result.Los == "F" ? speed.Digits : 1, ResultMeasure.HigherExclusive)}", result.Los == "F", 2)],
         ]);
         Line("SminX = 3.6 · Σli / ( ΣTiR + nSI · da,Xmax,SI + nSC · da,Xmax,SC )");
         var approachLimits = Enumerable.Range(0, 5).Select(ArterialAnalysis.ApproachDelayLimits).ToArray();
-        Line($"표 12-1 최대평균접근지체 A~E (초) · 신호교차로 {Limits(approachLimits.Select(limit => limit.Intersection))} · 신호횡단보도 {Limits(approachLimits.Select(limit => limit.Crosswalk))} (약 1/3)");
+        Line($"da,Xmax,SI = 표 12-1 ({Limits(approachLimits.Select(limit => limit.Intersection))})   ·   da,Xmax,SC = 표 12-1 ({Limits(approachLimits.Select(limit => limit.Crosswalk))}) — 신호교차로의 약 1/3");
 
         Heading($"4. 평균통행속도 산정 〈{equation}〉");
-        Line(survey ? $"TT = ΣTiT ÷ n ≈ {Value(result.TravelTime * result.SurveySampleCount, "0.0")} ÷ {Value(result.SurveySampleCount, "0")} → {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 {Value(result.SurveySampleCount, "0")}개" :
-            $"TT = ΣTiR + ΣdiTH = {Value(result.RunningTime, "0.0")} + {Value(result.Delay, "0.0")} = {Value(result.TravelTime, "0.0")} 초 · 사용 표본 수 해당 없음");
-        Line($"ST = 3.6 × {LinearDimension(result.Length)} ÷ {Value(result.TravelTime, "0.0")} ≈ {speedText} km/h");
+        Line(survey ? $"TT = (1/n) · Σ TiT = (1/{Value(result.SurveySampleCount, "0")}) · {Value(result.TravelTime * result.SurveySampleCount, "0.#")} = {Value(result.TravelTime, "0.0")} 초" :
+            $"TT = Σ TiR + Σ diTH = {Value(result.RunningTime, "0.0")} + {Value(result.Delay, "0.0")} = {Value(result.TravelTime, "0.0")} 초");
+        Line($"ST = 3.6 · Σli / TT = 3.6 × {LinearDimension(result.Length)} / {Value(result.TravelTime, "0.0")} = {speedText} km/h");
 
         Heading("5. 서비스수준 판정");
         var band = result.Los[0] - 'A';
@@ -78,7 +78,7 @@ internal static class ArterialFieldSheet
         Line($"ST {speedText} km/h · 서비스수준 {result.Los} ({condition} km/h)");
 
         Heading("결과");
-        var summary = $"구간 평균 통행시간 {Value(result.TravelTime, "0.0")} 초 · 평균통행속도 {speedText} km/h · 서비스수준 (LOS) {result.Los}";
+        var summary = $"구간평균통행시간 TT {Value(result.TravelTime, "0.0")} 초   ·   구간평균통행속도 ST {speedText} km/h   ·   서비스수준 (LOS) {result.Los}";
         grid.Add([Cell(summary, FieldSheetStyle.Result, 6) with { Header = true }]);
         blocks.Add(new SheetResult(summary));
         blocks.AddRange(result.Notices.Select(notice => new SheetNote(notice)));

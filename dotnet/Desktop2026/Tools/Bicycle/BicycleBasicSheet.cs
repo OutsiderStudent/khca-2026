@@ -57,7 +57,7 @@ internal static class BicycleBasicSheet
         if (input.TwoWay)
         {
             form.Heading("지연 추월의 영향 산정 (양방통행일 경우만)", startsPdfPage: true);
-            form.Equation("대향 교통으로 지연된 추월의 1회 평균 손실시간에 횟수를 곱합니다. 지연 추월이 없으면 1회 손실시간도 0으로 표시합니다.",
+            form.Equation("· 대향 교통을 기다리며 감속 → 추월 대기 → 가속 주행하는 동안의 1회 평균 손실시간에 지연 추월 횟수를 곱한다.",
                 FieldSheetStyle.Note);
             form.Table(InteractionHeader, Interactions("1회 평균 손실시간 (초)", item => item.DelayedSeconds, "0.00", total: false)
                 .Concat(Interactions("지연추월영향 (초/시간)", item => item.DelayedLoss, "0.0")));
@@ -74,7 +74,7 @@ internal static class BicycleBasicSheet
         if (input.TwoWay)
         {
             form.Section("[참고] 반대방향 산정값");
-            form.Equation("서비스수준은 분석방향으로 판정합니다. 반대방향 교통량은 대향류에 따른 지연 추월 산정에 사용합니다.", FieldSheetStyle.Note);
+            form.Equation("편람은 분석방향만으로 서비스수준을 판정한다. 반대방향 값은 지연 추월의 대향류 근거로만 쓴다.", FieldSheetStyle.Note);
             form.Table(SpeedHeader, Speeds("반대방향", reverse, reverse.Length));
         }
         form.Heading("안내", numbered: false, startsPdfPage: input.TwoWay);
@@ -85,10 +85,10 @@ internal static class BicycleBasicSheet
         form.Equation($"· 가·감속도 : 가속 일반 {Value(acceleration.Bicycle)} · 전동 {Value(acceleration.Pmd)}  /  " +
             $"감속 {Value(BicycleAnalysis.PassingDeceleration)} (m/s²)", FieldSheetStyle.Note);
         form.Equation(ordinaryPassingUnimpeded
-            ? $"실질 유효폭 {Metres(width)}가 Wf1 (2.0 m) 이상이므로 일반 추월의 영향은 0입니다."
+            ? $"· 실질 유효폭 w={Value(width, "0.00")}m 가 Wf1(2.0m) 이상이므로 감속 없이 추월합니다 → 일반 추월의 영향 = 0"
             : $"실질 유효폭 {Metres(width)}가 Wf1 (2.0 m) 미만이므로 일반 추월의 감속·가속 영향을 계산합니다.",
             FieldSheetStyle.Note);
-        return form.Finish($"서비스척도 {effect} · 서비스수준 (LOS) {result.Los}",
+        return form.Finish($"서비스척도 {effect}   ·   서비스수준 (LOS) {result.Los}",
             [24.710625, 22.710625, 12.710625, 17.710625, 17.710625, 12.710625]);
 
         IEnumerable<IReadOnlyList<SheetCell>> Interactions(string title, Func<BicyclePassingInteraction, double> value, string format, bool total = true) =>

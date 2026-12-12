@@ -396,9 +396,14 @@ internal static class SheetPages
         _ => 20,
     };
 
-    // A worksheet indentation level reserves three spaces, using roughly one quarter em each.
-    private static float NoteIndent(SheetNote note, SheetFonts fonts) => fonts.FieldWorksheet && note.FieldStyle is { } style
-        ? FacilityFieldPdfStyle.For(style).Indent * fonts.Small.SizeInPoints * .75f : 0;
+    private static float NoteIndent(SheetNote note, SheetFonts fonts)
+    {
+        if (!fonts.FieldWorksheet || note.FieldStyle is not { } style) return 0;
+        // The landscape report grid starts formula runs 18 points inside the reference 42.52-point margin.
+        if (style == FieldSheetStyle.Equation && fonts.ReferencePrint) return Math.Max(0, 60.52f - fonts.SideMargin);
+        // A worksheet indentation level reserves three spaces, using roughly one quarter em each.
+        return FacilityFieldPdfStyle.For(style).Indent * fonts.Small.SizeInPoints * .75f;
+    }
 
     // Rows before which a page may break: no merged cell runs across the boundary.
     private static HashSet<int> BreakRows(SheetTable table)

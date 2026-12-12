@@ -102,7 +102,7 @@ internal static class PedestrianFieldSheet
             Step("①", input.Direct ? "추정 분당 보행교통량" : $"추정 첨두 {input.PeakMinutes}분 보행교통량",
                 $"{totalPeople} {peopleUnit}", "입력", span: 2);
             Step("", "계획 목표연도의 보행교통량 V", $"{perMinute} 인/분",
-                input.Direct ? "분당 보행량 입력" : $"V{input.PeakMinutes} / {input.PeakMinutes}");
+                input.Direct ? "분당 보행량 입력" : input.PeakMinutes == 15 ? "V₁₅ / 15" : $"V{input.PeakMinutes} / {input.PeakMinutes}");
             Step("②", "서비스 보행교통류율 SVi", $"{Measure(result.ServiceFlow, 0, ResultMeasure.Supply)} 인/분/m", $"{compactCriteria} (목표 {los})");
             Step("③", $"유효{width} WE", $"{Value(result.EffectiveWidth)} m", designRule.Replace(" ", ""), span: 2);
             Step("", $"유효{width}(소수1 올림)", $"{Value(result.RoundedEffectiveWidth, "0.0")} m", $"편람 4절 예제{designExample} 적용 규칙");
@@ -140,7 +140,7 @@ internal static class PedestrianFieldSheet
             if (design)
             {
                 if (walkway && obstruction == 0)
-                    Line("방해폭원은 0 m입니다. 실제보도폭은 편람 3.4.1절에 따라 올림한 유효보도폭과 방해폭원을 더해 산정합니다.");
+                    Line("※ 보행지장시설이 선택되지 않아 방해폭원 ΣWₒ = 0.00 m 로 처리했습니다. 편람 3.4.1 은 유효보도폭 산정 후 방해폭원을 더해 실제보도폭을 결정하도록 규정합니다.");
                 Line(waiting
                     ? "대기자 수 (인)와 1인당 점유공간 (㎡/인)을 곱해 필요 면적을 산정합니다 (식 13-11)."
                     : "계획 보행교통량 (인/분)과 서비스 보행교통류율 (인/분/m)을 구분하며 설계 유효폭은 소수 첫째 자리로 올립니다.");
@@ -148,7 +148,7 @@ internal static class PedestrianFieldSheet
             else if (input.Direct)
                 Line($"유효{width} {Value(result.EffectiveWidth, "0.0")} m를 직접 적용했습니다. {widthRule}의 점유폭 차감은 생략합니다.");
             else if (result.StandardSpace is not null)
-                Line($"보행속도가 비어 있어 점유공간과 보행밀도에는 실측값 대신 {criteria}의 {los} 기준값을 표시합니다.");
+                Line($"※ 보행속도 S 가 입력되지 않아 보행밀도·점유공간은 {criteria.Replace(" ", "")} 의 LOS {los} 기준값으로 표시했습니다(실측값 아님).");
             else
                 Line("유효폭은 실제 시설 폭에서 통행에 쓰이지 않는 폭을 제외합니다.");
         }

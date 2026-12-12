@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static class MultilaneFieldSheet
 {
-    internal static AnalysisSheet Build(MultilaneResult result)
+    internal static AnalysisSheet Build(MultilaneResult result, DateTime? analyzedAt = null)
     {
         var input = result.Input;
         var typeOne = result.Type == MultilaneType.TypeI;
@@ -25,7 +25,7 @@ internal static class MultilaneFieldSheet
         string summary;
 
         Heading("1. 일반사항");
-        Fields("대상구간", site, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("대상구간", site, "분석일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"));
         Heading(planning ? "2·3. 도로 · 교통 조건" : "2. 도로 조건 · 3. 교통 조건");
         if (result.Design is { } design)
         {

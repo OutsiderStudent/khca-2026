@@ -94,13 +94,14 @@ internal static class SignalAnalysisSheet
             ("주기 C(초)", $"{result.Cycle:0.##}"),
         ]));
 
+        var phfFormat = approaches.All(approach => FitsDecimals(approach.Input.Phf, 1)) ? "0.0" : "0.00";
         Heading("[1단계] 입력자료 보정", 0);
         Heading("1.1 교통량 보정");
         Table([
             DirectionHead("방향"), DirectionLabels(blankInExcel: true),
             DirectionRow("교통량 VD\n승용차", (a, t) => N(a.Input.Volume(t).Cars, "0", blankZero: !a.HasTurn(t))),
             DirectionRow("교통량 VD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)), "0", blankZero: true)),
-            DirectionRow("첨두시간계수\nPHF", (a, _) => N(a.Input.Phf, "0.00")),
+            DirectionRow("첨두시간계수\nPHF", (a, _) => N(a.Input.Phf, phfFormat)),
             DirectionRow("교통류율 vD\n승용차", (a, t) => N(a.Input.Volume(t).Cars / a.Input.Phf, blankZero: !a.HasTurn(t))),
             DirectionRow("교통류율 vD\n중차량", (a, t) => N(Heavy(a.Input.Volume(t)) / a.Input.Phf, blankZero: true)),
             DirectionRow("중차량비율\npHV", (a, t) => N(HeavyRatio(a.Input.Volume(t)), "0.000", blankZero: true)),

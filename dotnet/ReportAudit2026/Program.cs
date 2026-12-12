@@ -6,9 +6,21 @@ using Khcm.Edition2026;
 
 var auditExchange = args.FirstOrDefault() == "--khcs-roundtrip";
 var inputs = auditExchange ? args[1..] : args;
+DateTime? multilaneAnalysisTime = null;
+if (inputs.FirstOrDefault() == "--multilane-analysis-time")
+{
+    if (inputs.Length < 2 || !DateTime.TryParseExact(inputs[1], "yyyy-MM-dd HH:mm",
+        CultureInfo.InvariantCulture, DateTimeStyles.None, out var analysisTime))
+    {
+        Console.Error.WriteLine("--multilane-analysis-time expects yyyy-MM-dd HH:mm");
+        return 2;
+    }
+    multilaneAnalysisTime = analysisTime;
+    inputs = inputs[2..];
+}
 if (inputs.Length < 2)
 {
-    Console.Error.WriteLine("ReportAudit2026 [--khcs-roundtrip] <output directory> <local analysis files...>");
+    Console.Error.WriteLine("ReportAudit2026 [--khcs-roundtrip] [--multilane-analysis-time \"yyyy-MM-dd HH:mm\"] <output directory> <local analysis files...>");
     return 2;
 }
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -64,7 +76,8 @@ for (var index = 1; index < inputs.Length; index++)
             Audit("diamond", DiamondFiles.Read, DiamondFiles.Write, DiamondAnalysis.Calculate, (input, result) => HighwayReports.Diamond(input, result).Sheet(),
                 (path, input) => DiamondFiles.WriteOfficial(path, input));
         else if (MultilaneFiles.IsMultilane(source))
-            Audit("multilane", MultilaneFiles.Read, MultilaneFiles.Write, MultilaneAnalysis.Calculate, (_, result) => GeneralRoadReports.Multilane(result).Sheet(),
+            Audit("multilane", MultilaneFiles.Read, MultilaneFiles.Write, MultilaneAnalysis.Calculate, (_, result) =>
+                MultilaneFieldSheet.Build(result, multilaneAnalysisTime),
                 MultilaneFiles.WriteOfficial);
         else if (TwoLaneFiles.IsTwoLane(source))
             Audit("twolane", TwoLaneFiles.Read, TwoLaneFiles.Write, TwoLaneAnalysis.Calculate, (input, result) => GeneralRoadReports.TwoLane(input, result).Sheet(),

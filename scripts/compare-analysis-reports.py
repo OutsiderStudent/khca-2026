@@ -13,6 +13,8 @@ import os
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from openpyxl import load_workbook
 from PIL import Image, ImageChops
@@ -41,12 +43,24 @@ def dimension_settings(dimension):
     return properties
 
 
+def column_settings(sheet):
+    columns = []
+    for dimension in sorted(sheet.column_dimensions.values(), key=lambda item: item.min):
+        properties = dimension_settings(dimension)
+        first, last = int(properties.pop("min")), int(properties.pop("max"))
+        if columns and columns[-1][1] + 1 == first and columns[-1][2] == properties:
+            columns[-1][1] = last
+        else:
+            columns.append([first, last, properties])
+    return columns
+
+
 def sheet_settings(sheet):
     return {
         "title": sheet.title,
         "used_range": sheet.calculate_dimension(),
         "merged_ranges": sorted(map(str, sheet.merged_cells.ranges)),
-        "columns": {key: dimension_settings(item) for key, item in sheet.column_dimensions.items()},
+        "columns": column_settings(sheet),
         "rows": {str(key): dimension_settings(item) for key, item in sheet.row_dimensions.items()},
         "sheet_format": xml_value(sheet.sheet_format),
         "print_area": str(sheet.print_area),
@@ -76,9 +90,32 @@ def cell_settings(cell):
     }
 
 
+def drawing_profile(workbook):
+    """Count raw DrawingML/VML shapes, including shapes openpyxl cannot load."""
+    drawings = Counter()
+    brands = 0
+    with ZipFile(workbook) as package:
+        for name in package.namelist():
+            if not name.startswith("xl/drawings/") or not name.endswith((".xml", ".vml")):
+                continue
+            nodes = ElementTree.fromstring(package.read(name))
+            for node in nodes.iter():
+                tag = node.tag.rsplit("}", 1)[-1]
+                if tag in ("sp", "grpSp", "pic", "graphicFrame", "cxnSp"):
+                    drawings[tag] += 1
+                elif tag == "shape":
+                    is_comment = any(child.attrib.get("ObjectType") == "Note" for child in node)
+                    if not is_comment:
+                        drawings["vml_shape"] += 1
+                elif tag in ("t", "textbox") and _PROGRAM_BRAND.search("".join(node.itertext())):
+                    brands += 1
+    return {"drawing_objects": dict(drawings), "drawing_program_marks": brands}
+
+
 def xlsx_differences(reference, candidate, include_values=False):
     left, right = load_workbook(reference), load_workbook(candidate)
     try:
+        yield from different(0, "", drawing_profile(reference), drawing_profile(candidate), include_values)
         for index, (before, after) in enumerate(zip_longest(left.worksheets, right.worksheets), 1):
             if before is None or after is None:
                 yield {"sheet": index, "at": "", "property": "sheet_presence",
@@ -237,6 +274,9 @@ _KHCA_ONLY_MARKERS = (
 
 def output_content_issues(workbook_path, pdf_path):
     issues = Counter()
+    drawings = drawing_profile(workbook_path)
+    if drawings["drawing_program_marks"]:
+        issues["xlsx_drawing_program_brand"] = drawings["drawing_program_marks"]
 
     def scan(text, source):
         text = str(text or "")

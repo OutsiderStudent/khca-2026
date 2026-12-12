@@ -64,12 +64,12 @@ internal static class TransitFieldSheet
             input.BerthsFromLength && input.StopLength > 0 && input.BerthLength > 0
                 ? $"정류장 {Value(input.StopLength, "0.##")}m ÷ {Value(input.BerthLength, "0.##")}m" : "직접 입력");
         Field("이용효율계수 N", Number(result.Efficiency, "0.00"), "정류장 용량 cB (대-버스/h)", Outcome(result.StopCapacity, 0, ResultMeasure.Supply));
-        Field("차량당 승객수 P (명/대)", Number(input.PassengersPerBus, "0.##"), PassengerCapacityLabel + " (인/시)", Outcome(result.PersonCapacity, 0, ResultMeasure.Supply));
+        Field("차량당 승객수 P (명/대)", Number(input.PassengersPerBus, "0.##"), "정차면의 사람용량 cp.b (명/h)", Outcome(result.PersonCapacity, 0, ResultMeasure.Supply));
 
         Heading("주의");
-        Line("정류장 재차인원은 승하차 후 출발 시점의 탑승 인원입니다. 좌석수가 입력됐으면 출발 인원이 좌석수보다 많을 때 입석으로 판정합니다.");
+        Line("· 입석승객 판정은 출발 재차(승하차 반영 후 차내 인원) > 좌석수 기준입니다. 편람 제15장 예제1 풀이 ①의 「정류장 7-12」를 재현하는 기준입니다.");
         Line("입석이 있으면 표 15-7과 부록 A에 따라 요금별 가중 승차요율에 1초/인을 더합니다.");
-        Line("정차시간에는 출입문 개폐시간을 포함합니다.");
+        Line("· 정차시간 tD 는 편람 부록 A 정의(출입문 개폐시간 + 승객 승하차시간)대로 산정합니다.");
         Line("중간 계산에는 전체 정밀도를 사용합니다.");
         Line(string.Empty);
 
