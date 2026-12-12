@@ -438,9 +438,7 @@ internal static class SignalAnalysisSheet
     private static string IntersectionRoads(SignalInput input)
     {
         string?[] officialRoads = [input.CrossRoadA, input.CrossRoadB, input.CrossRoadC];
-        if (officialRoads.Any(road => road is not null))
-            return string.Join(" · ", officialRoads.Where(road => !string.IsNullOrWhiteSpace(road)).Select(road => road!.Trim()).Distinct(StringComparer.Ordinal));
-
+        var blankOfficialRoads = officialRoads is ["", "", ""];
         var roads = input.Approaches.Select(approach =>
         {
             var name = approach.Name?.Trim() ?? "";
@@ -448,11 +446,20 @@ internal static class SignalAnalysisSheet
                 name == SignalDrawingMap.DirectionLabel(approach.Direction)) return "";
             var leg = input.FiveLegGeometry?.Legs.FirstOrDefault(leg => leg.Direction == approach.Direction);
             if (leg is not null && (name == $"접근로 {leg.Id}" || name == $"갈래 {leg.Id}" ||
-                name == SignalDrawingMap.LegDirectionLabel(leg.Clock) || name == $"{(leg.Clock == 0 ? 12 : leg.Clock)}시")) return "";
+                name == SignalDrawingMap.LegDirectionLabel(leg.Clock) || name == $"{(leg.Clock == 0 ? 12 : leg.Clock)}시" ||
+                blankOfficialRoads && IsDuplicateDirectionLabel(name))) return "";
             return name;
         }).Where(road => road.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
-        return string.Join(" · ", roads);
+        if (roads.Length > 0) return string.Join(" · ", roads);
+        return string.Join(" · ", officialRoads.Where(road => !string.IsNullOrWhiteSpace(road))
+            .Select(road => road!.Trim()).Distinct(StringComparer.Ordinal));
     }
+
+    // A multi-leg KHCS file uses this notation to distinguish two legs with the same bearing.
+    private static bool IsDuplicateDirectionLabel(string name) =>
+        name.Length == 5 && name[0] == '(' && name[2] == ')' && name[4] == '향' &&
+        "동서남북".Contains(name[1]) && "동서남북".Contains(name[3]);
+
     private static SheetCell Status(string value) => new((object)value)
         { FitText = true, BlankInExcel = value is NotApplicable or NotCalculated or "차로군 참조" };
     private static SheetCell Metric(double? value, bool applies, string format = "0.0", bool blankZero = false, ResultMeasure? measure = null) =>
