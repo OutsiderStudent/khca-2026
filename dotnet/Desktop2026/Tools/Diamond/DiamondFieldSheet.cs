@@ -184,6 +184,8 @@ internal static class DiamondFieldSheet
         {
             Worksheet = new SheetTable(rows, 0), FieldWorksheet = true, ColumnWidths = [40.710625, 16.710625, 22.710625, 12.710625],
             KhcsExcelPrint = true, FacilityLandscape = true, CompactPdfTables = true, FitNotes = true, GroupNumbers = true,
+            FieldPdfSideMargin = 48.52f,
+            FieldPdfInfoColumnFractions = [.187f, .318f, .169f, .326f],
         };
 
         void Heading(string label, bool startsPdfPage = false)

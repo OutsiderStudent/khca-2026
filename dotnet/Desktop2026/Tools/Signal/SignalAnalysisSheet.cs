@@ -331,7 +331,7 @@ internal static class SignalAnalysisSheet
                 : Status(NotApplicable)),
             DirectionRow("평균증분지체\ndI", (a, t) => DirectionValue(a, t, d => d.Incremental, blankZero: true)),
             DirectionRow("평균대기행렬지체\ndQ", (a, t) =>
-                DirectionValue(a, t, d => d.Queue, blankZero: a.Result.ReportDelayGroups is not null)),
+                DirectionValue(a, t, d => d.Queue, blankZero: true)),
             DirectionRow("평균접근지체\nd", (a, t) => DirectionValue(a, t, d => d.Delay, measure: ResultMeasure.LowerInclusive)),
             DirectionRow("서비스수준", (a, t) => a.Direction(t)?.Delay is double delay
                 ? SignalAnalysis.Los(delay) : Status(a.HasTurn(t) ? NotCalculated : NotApplicable)),
@@ -779,8 +779,16 @@ internal static class SignalAnalysisSheet
                 return calculated;
             }
             if (right is { Length: > 0 })
-                return Combine(right.Select(m => new Measures(m.EffectiveGreen, Demand: m.Demand, Capacity: m.Capacity,
+            {
+                var movement = Combine(right.Select(m => new Measures(m.EffectiveGreen, Demand: m.Demand, Capacity: m.Capacity,
                     Uniform: m.UniformDelay, Delay: m.AccessDelay)));
+                // One shared left/right lane applies the lane's incremental and initial-queue terms
+                // to each movement with demand. The movement split stores only its uniform delay.
+                return movement is { Demand: > 0 } && group.Lanes is [1] && Input.Lanes is [var only] &&
+                    only.Turns.HasFlag(SignalTurn.Left | SignalTurn.Right)
+                    ? movement with { Incremental = group.IncrementalDelay, Queue = group.QueueDelay }
+                    : movement;
+            }
             if (group.SharedUTurn is { } shared && turn is SignalTurn.Left or SignalTurn.UTurn)
             {
                 var value = turn == SignalTurn.Left ? shared.Left : shared.UTurn;

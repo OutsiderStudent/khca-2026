@@ -264,7 +264,7 @@ internal static partial class SignalWorkflowCheck
         var input = seed with
         {
             Approaches = seed.Approaches.Select(a => a.Direction == south
-                ? new SignalApproach { Direction = south, Lanes = [new(shared)], Left = new(40), Right = new(75),
+                ? new SignalApproach { Direction = south, Lanes = [new(shared, Queue: 3)], Left = new(40), Right = new(75),
                     RightTiming = new(0, 0) { NoPedestrianConflict = true } }
                 : new SignalApproach { Direction = a.Direction, Lanes = [new(SignalTurn.Through)], Through = new(90) }).ToArray(),
             Stages = seed.Approaches.Select(a => new SignalStage
@@ -290,6 +290,20 @@ internal static partial class SignalWorkflowCheck
         require(through.BlankInExcel && left.IsNumber && !left.BlankInExcel &&
             Convert.ToDouble(left.Value) > 0,
             "좌·우 합성 분석지 · 직진은 공란이고 녹색 좌회전 잠재 용량은 표시");
+        var detailed = tables.Single(table => table.Rows.Any(row => row[0].Text == "평균대기행렬지체\ndQ")).Rows;
+        var approach = Array.FindIndex(detailed[0].ToArray(), cell => cell.Text == SignalAnalysis.DirectionName(south));
+        require(approach > 0, "좌·우 합성 분석지 · 접근로별 지체 표에 남향 열이 있음");
+        if (approach <= 0) return;
+        var directionStart = 1 + (approach - 1) * 3;
+        var group = result.Approaches.Single(item => item.Direction == south).Groups.Single();
+        foreach (var (label, delay) in new[] { ("평균증분지체\ndI", group.IncrementalDelay), ("평균대기행렬지체\ndQ", group.QueueDelay) })
+        {
+            var row = detailed.Single(item => item[0].Text == label);
+            require(new[] { row[directionStart], row[directionStart + 2] }.All(cell =>
+                !cell.BlankInExcel && cell.Value is double value &&
+                value == Math.Round(delay, 1, MidpointRounding.AwayFromZero)),
+                $"좌·우 합성 분석지 · {label.Split('\n')[1]}에 분석된 차로군 값 표시");
+        }
     }
 
 }
