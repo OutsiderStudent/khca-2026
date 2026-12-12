@@ -1,6 +1,6 @@
 name: release
 
-# Builds the Windows x64 package for a version tag (v0.1.0, v0.1.0-beta.1, ...) and publishes it as a
+# Builds Windows packages for a version tag (v0.1.0, v0.1.0-beta.1, ...) and publishes it as a
 # release of this repository, which the program's update check reads. Steps: docs/RELEASING.md.
 on:
   push:
@@ -39,8 +39,14 @@ jobs:
     if: github.ref_type == 'tag'
     uses: ./.github/workflows/ui-snapshots.yml
 
+  arm64:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/desktop-arm64.yml
+    with:
+      version: ${{ github.ref_name }}
+
   package:
-    needs: [desktop, signal-phases, signal-drawings, ui-snapshots]
+    needs: [desktop, signal-phases, signal-drawings, ui-snapshots, arm64]
     if: >-
       !cancelled() &&
       (github.event_name == 'workflow_dispatch' && !inputs.previous_version ||
@@ -108,6 +114,36 @@ jobs:
           VERSION: ${{ steps.version.outputs.value }}
         run: ./scripts/check-package.ps1 -Version $env:VERSION
 
+      - uses: actions/download-artifact@v4
+        if: needs.arm64.result == 'success'
+        with:
+          name: arm64-release-package
+          path: artifacts/arm64
+
+      - name: ARM64 자산을 SHA-256 목록에 포함
+        if: needs.arm64.result == 'success'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          foreach ($name in "KHCA-2026-$env:VERSION-win-arm64.zip", "KHCA-2026-Setup-$env:VERSION-win-arm64.exe") {
+            $file = "artifacts/arm64/$name"
+            $pattern = '(?m)^([a-fA-F0-9]{64})\s+' + [regex]::Escape($name) + '[ \t]*\r?$'
+            $proof = Get-Content artifacts/arm64/SHA256SUMS.txt -Raw
+            if ($proof -notmatch $pattern -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $Matches[1]) {
+              throw "ARM64 자산 SHA-256 불일치: $name"
+            }
+            "$($Matches[1])  $name" | Out-File -FilePath artifacts/SHA256SUMS.txt -Encoding ascii -Append
+          }
+
+      - name: ARM64 미포함 사유
+        if: github.ref_type == 'tag' && needs.arm64.result != 'success'
+        shell: pwsh
+        env:
+          ARM_RESULT: ${{ needs.arm64.result }}
+        run: |
+          "ARM64 네이티브 검증 상태: $env:ARM_RESULT. 이번에는 x64 파일을 게시합니다." >> $env:GITHUB_STEP_SUMMARY
+
       - uses: actions/upload-artifact@v4
         with:
           name: KHCA-2026-${{ steps.version.outputs.value }}-win-x64
@@ -132,12 +168,16 @@ jobs:
             $notes = 'artifacts/release-notes.md'
             "KHCA 2026 $env:VERSION`n`n빌드 커밋: $env:GITHUB_SHA" | Out-File -FilePath $notes -Encoding utf8
           }
+          $assets = @("artifacts/$env:PACKAGE", "artifacts/$env:INSTALLER", 'artifacts/SHA256SUMS.txt')
+          $assets += @(Get-ChildItem 'artifacts/arm64' -File -ErrorAction SilentlyContinue | Where-Object {
+            $_.Name -in "KHCA-2026-$env:VERSION-win-arm64.zip", "KHCA-2026-Setup-$env:VERSION-win-arm64.exe"
+          } | ForEach-Object FullName)
           $flags = @()
           if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
           # A release made on the GitHub website creates the tag and starts this workflow; fill that release in.
           gh release view "v$env:VERSION" --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload "v$env:VERSION" "artifacts/$env:PACKAGE" "artifacts/$env:INSTALLER" artifacts/SHA256SUMS.txt --clobber --repo $env:GITHUB_REPOSITORY
+            gh release upload "v$env:VERSION" @assets --clobber --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             # Keep the notes written on the website; the update window shows them. Fill in only an empty
             # description (or replace it with docs/release-notes/<version>.md when that file exists).
@@ -148,7 +188,7 @@ jobs:
               gh release edit "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" @flags
             }
           } else {
-            gh release create "v$env:VERSION" "artifacts/$env:PACKAGE" "artifacts/$env:INSTALLER" artifacts/SHA256SUMS.txt `
+            gh release create "v$env:VERSION" @assets `
               --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
           }
 

@@ -64,7 +64,7 @@ jobs:
           VERSION: ${{ inputs.version }}
         shell: pwsh
         run: |
-          $version = if ($env:VERSION) { $env:VERSION } else { "0.0.0-arm64.$env:GITHUB_RUN_NUMBER" }
+          $version = if ($env:VERSION) { $env:VERSION.TrimStart('v') } else { "0.0.0-arm64.$env:GITHUB_RUN_NUMBER" }
           if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw 'ARM64 버전 형식 오류' }
           "version=$version" >> $env:GITHUB_OUTPUT
       - name: ARM64 자체 포함 게시
