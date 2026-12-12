@@ -1214,31 +1214,23 @@ internal static partial class UiSnapshot
                 await Task.Delay(150);
                 var timer = Stopwatch.StartNew();
                 workspace.ShowAnalysis(active);
-                if (workspace.ActiveAnalysis != active || people.Text != originalInput || !people.Visible ||
-                    (caption.ForeColor == originalInk) != reduced)
-                    throw new InvalidOperationException("작업 탭 전환 중 입력 상태를 유지하거나 모션 줄이기를 적용하지 못했습니다.");
-                SaveFrame($"document-content-{mode}-start", timer);
-                await Task.Delay(32);
-                SaveFrame($"document-content-{mode}-middle", timer);
-                await Task.Delay(135);
-                if (caption.ForeColor != originalInk) throw new InvalidOperationException("작업 탭의 글자색이 복구되지 않았습니다.");
-                SaveFrame($"document-content-{mode}-end", timer);
+                CheckInstantInput("작업 탭");
+                SaveFrame($"document-content-{mode}-instant", timer);
 
                 tabs.SelectedIndex = 1;
-                await Task.Delay(160);
                 timer.Restart();
                 tabs.SelectedIndex = 0;
-                for (var attempt = 0; !reduced && caption.ForeColor == originalInk && attempt < 3; attempt++)
-                    await Task.Delay(10);
-                if (!people.Visible || (caption.ForeColor == originalInk) != reduced)
-                    throw new InvalidOperationException($"입력 하위 탭의 내용 전환이 기대와 다릅니다. 표시 {people.Visible}, 글자색 {caption.ForeColor}, 기본 {originalInk}, 설정 {mode}.");
-                SaveFrame($"inner-tab-content-{mode}-start", timer);
-                await Task.Delay(32);
-                SaveFrame($"inner-tab-content-{mode}-middle", timer);
-                await Task.Delay(135);
-                if (caption.ForeColor != originalInk || people.Text != originalInput)
-                    throw new InvalidOperationException("입력 탭의 글자색 또는 값이 복구되지 않았습니다.");
-                SaveFrame($"inner-tab-content-{mode}-end", timer);
+                CheckInstantInput("입력 하위 탭");
+                SaveFrame($"inner-tab-content-{mode}-instant", timer);
+                await Task.Delay(MotionClock.Normal);
+                CheckInstantInput("탭 전환 완료");
+
+                void CheckInstantInput(string scene)
+                {
+                    if (workspace.ActiveAnalysis != active || people.Text != originalInput ||
+                        !people.Visible || caption.ForeColor != originalInk)
+                        throw new InvalidOperationException($"{scene}/{mode}에서 입력과 글자색이 즉시 표시되지 않았습니다.");
+                }
 
                 var documentTimes = new List<double>();
                 var innerTimes = new List<double>();
@@ -1281,7 +1273,7 @@ internal static partial class UiSnapshot
                 var end = workspace.SnapshotNavigationSelectionBounds;
                 SaveFrame($"navigation-selection-{mode}-end", timer, repaint: selectionTree);
                 if (start.IsEmpty || end.IsEmpty || previousRow.IsEmpty || previousRow == end ||
-                    (reduced ? start != end : start == end))
+                    start != end)
                     throw new InvalidOperationException($"도구 선택 배경의 {mode} 시작·종료 위치가 기대와 다릅니다. {start} → {end}");
             }
             workspace.ShowAnalysis(active);
