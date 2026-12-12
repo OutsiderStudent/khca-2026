@@ -272,8 +272,8 @@ internal static partial class UiSnapshot
                             var formats = sheet.Worksheet?.Rows ?? throw new FacilityReviewFailure("고속도로 분석지 표가 없습니다.");
                             var factors = formats.SingleOrDefault(row => row.Count == 4 && row[0].Text == "차로폭 및 측방여유폭 보정계수 fW" &&
                                 row[2].Text == "중차량 보정계수 fHV");
-                            if (factors is null || !factors[1].Text.Contains("(표 2-1)", StringComparison.Ordinal) ||
-                                !factors[3].Text.Contains("(식 2-3)", StringComparison.Ordinal))
+                            if (factors is null || !factors[1].Text.EndsWith("〈표 2-1〉", StringComparison.Ordinal) ||
+                                !factors[3].Text.EndsWith("〈식 2-3〉", StringComparison.Ordinal))
                                 throw new FacilityReviewFailure("고속도로 분석지 보정계수 근거 누락");
                         }
                         if (key == "diamond")
@@ -437,7 +437,7 @@ internal static partial class UiSnapshot
                 var mode = tool.Modes[i];
                 choices[i].PerformClick();
                 await Task.Delay(300);
-                var report = workspace.AnalyzeForExport(analysis)
+                var report = (analysis is SignalWindow signal ? signal.AnalyzeForExport() : workspace.AnalyzeForExport(analysis))
                     ?? throw new FacilityReviewFailure($"{tool.Name}/{mode}/{variant} 분석지 생성 실패");
                 AnalysisSheetExport.Write(report, Path.Combine(sheets, $"{mode}.xlsx"));
                 AnalysisSheetExport.Write(report, Path.Combine(sheets, $"{mode}.pdf"));

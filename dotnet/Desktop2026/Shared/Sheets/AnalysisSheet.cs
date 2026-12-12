@@ -17,7 +17,9 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     internal bool CompactPdfTables { get; init; }
     internal bool CompactPdfSections { get; init; }
     internal float? FieldPdfSideMargin { get; init; }
+    internal float? FieldPdfSectionGap { get; init; }
     internal (float Left, float Right) FieldPdfTableInsets { get; init; }
+    internal IReadOnlyList<float>? FieldPdfColumnFractions { get; init; }
     internal float? FieldPdfBodySize { get; init; }
     internal SheetTable? Worksheet { get; init; }
     internal bool FieldWorksheet { get; init; }

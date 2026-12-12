@@ -163,7 +163,10 @@ internal static class HighwayFieldSheet
             Worksheet = new SheetTable(grid, 0), FieldWorksheet = true, ColumnWidths = [12.710625, 7.710625, 7.710625, 7.710625],
             KhcsExcelPrint = true, GroupNumbers = true, FitNotes = true,
             FieldPdfSideMargin = 48.52f,
-            // Sloping operation needs space for the full geometry and changed-condition notes.
+            FieldPdfColumnFractions = [.22f, .315f, .14f, .325f],
+            FieldPdfTableInsets = (6, 0),
+            FieldPdfBodySize = 9,
+            FieldPdfSectionGap = normalOperation ? 11 : null,
             CompactPdfTables = normalOperation && slopingTerrain,
             CompactPdfSections = normalOperation,
         };

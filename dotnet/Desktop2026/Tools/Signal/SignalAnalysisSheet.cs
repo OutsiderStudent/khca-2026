@@ -324,8 +324,8 @@ internal static class SignalAnalysisSheet
             DirectionRow("교통류율\nvpce", (a, t) => N(a.Direction(t)?.Demand ?? a.Input.Volume(t).Equivalent(a.Input.Phf), blankZero: !a.HasTurn(t))),
             DirectionRow("평균균일지체\ndU", (a, t) => DirectionValue(a, t, d => d.Uniform)),
             DirectionRow("연동보정계수\nPF", (a, t) => a.HasTurn(t)
-                ? N(a.Input.GreenArrival.HasValue ? a.Direction(t)?.Progression
-                    : a.Result.ReportDelayGroups is not null ? null : 1, "0.000") : Status(NotApplicable)),
+                ? N(a.Input.GreenArrival.HasValue ? a.Direction(t)?.Progression : null, "0.000")
+                : Status(NotApplicable)),
             DirectionRow("평균증분지체\ndI", (a, t) => DirectionValue(a, t, d => d.Incremental, blankZero: true)),
             DirectionRow("평균대기행렬지체\ndQ", (a, t) =>
                 DirectionValue(a, t, d => d.Queue, blankZero: a.Result.ReportDelayGroups is not null)),

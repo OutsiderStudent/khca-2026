@@ -237,10 +237,12 @@ internal static class SheetPages
         var width = fonts.PageWidth - 2 * margin;
         var unit = width / (LabelUnits + DataUnits * (sheet.Columns - 1));
         var specifiedWidth = sheet.Worksheet is null ? 0 : Enumerable.Range(1, sheet.Columns).Sum(sheet.ColumnWidth);
+        var fractions = sheet.FieldPdfColumnFractions;
         var columnX = new float[sheet.Columns + 1];
         columnX[0] = margin;
         for (var c = 1; c < columnX.Length; c++)
             columnX[c] = columnX[c - 1] + (fonts.SignalReport ? (5.25f * (float)sheet.ColumnWidth(c) + 3.75f) * fonts.Scale
+                : fractions?.Count == sheet.Columns ? width * fractions[c - 1]
                 : specifiedWidth > 0 ? width * (float)(sheet.ColumnWidth(c) / specifiedWidth)
                 : (c == 1 ? LabelUnits : DataUnits) * unit);
         var pages = new List<Page> { new([]) };
@@ -270,7 +272,7 @@ internal static class SheetPages
             return Enumerable.Range(0, table.Columns + 1).Select(column => fonts.TableLeft + (column == 0 ? 0
                 : label + (fonts.TableWidth - label) * (column - 1) / Math.Max(1, table.Columns - 1))).ToArray();
         }
-        var headingGap = fonts.SignalReport ? 7 * fonts.Scale : fonts.CompactSections ? 2 : 6;
+        var headingGap = sheet.FieldPdfSectionGap ?? (fonts.SignalReport ? 7 * fonts.Scale : fonts.CompactSections ? 2 : 6);
         float HeadingHeight(SheetHeading heading) => fonts.SignalReport ? (heading.Level == 0 ? 19 : 16) * fonts.Scale
             : fonts.CompactSections ? (heading.Level == 0 ? 16 : 14) : heading.Level == 0 ? 22 : 16;
         var titleLeft = margin + fonts.TitleInset;

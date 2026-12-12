@@ -88,7 +88,7 @@ internal static class MultilaneFieldSheet
             Fields("설계속도", $"{input.DesignSpeed} km/h", "차로수(일방향)", $"{row.Segment.Lanes} 차로");
             Fields("차로폭 · 측방여유폭", width, "PHF", Number((double)input.Phf, "0.00", FieldSheetStyle.FieldHundredths));
             Fields("첨두시간대 교통량(일방향)", Volume((double)row.Segment.Volume), "중형 중차량", heavy);
-            Line("(가정) 신호교차로 없는 유형 I", FieldSheetStyle.Note);
+            Line("(가정) 포장·기후 양호, 신호교차로 없는 유형 I 로 가정", FieldSheetStyle.Note);
             Heading("4. 보정계수 산정");
             Fields("차로폭·측방여유폭 fW", $"{Value(row.WidthFactor)}   〈표 2-1〉", "중형 중차량 승용차 환산계수 EHVM", "1.5   〈표 2-2〉");
             Line("fHV = 1 ÷ (1 + PHVM × (EHVM − 1))");
