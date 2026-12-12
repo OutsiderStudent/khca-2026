@@ -356,6 +356,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             "추종시간 (초)", "잠재용량 (pcph)", "저항계수", "이동용량 (pcph)", "이동류 지체 (초/대)", "서비스수준", "우선순위 유형", "수요/잠재용량", "적용 저항계수");
         foreach (DataGridViewColumn column in movements.Columns) column.MinimumWidth = 72;
         movements.Columns[^1].MinimumWidth = 200;
+        movements.ShowCellToolTips = true;
         movements.Dock = DockStyle.Top;
         movements.ScrollBars = ScrollBars.Horizontal;
         void FitMovements() => movements.Height = movements.ColumnHeadersHeight +
@@ -609,13 +610,15 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         foreach (var movement in result.Movements)
         {
             var missing = !IsStop || UnsignalizedAnalysis.IsMajor(movement.Source, result.Major) && movement.Turn != Turn.Left
-                ? NotApplicable : NotCalculated;
-            movements.Rows.Add(IntersectionPlan.ApproachLabel(movement.Source), UnsignalizedAnalysis.TurnName(movement.Turn),
+                ? "—" : NotCalculated;
+            var row = movements.Rows.Add(IntersectionPlan.ApproachLabel(movement.Source), UnsignalizedAnalysis.TurnName(movement.Turn),
                 movement.Demand.Observed, Number(movement.Demand.Adjusted), Number(movement.Conflict, missing), Number(movement.Critical, missing),
                 Number(movement.FollowUp, missing), Number(movement.Potential, missing), movement.Impedance?.ToString("0.000") ?? missing,
                 ResultNumber.Format(movement.Capacity, 1, ResultMeasure.Supply), UnsignalizedAnalysisSheet.DelayDisplay(movement.Delay, movement.Grade, missing), movement.Grade ?? missing,
                 movement.PriorityType?.ToString() ?? missing, movement.PotentialDemandRatio?.ToString("0.000") ?? missing,
                 movement.PriorityType.HasValue ? UnsignalizedAnalysisSheet.ResistanceText(result, movement) : missing);
+            var resistance = movements.Rows[row].Cells[^1];
+            if (movement.PriorityType.HasValue) resistance.ToolTipText = (string?)resistance.Value;
         }
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summary);
         resultPrompt.Hide();

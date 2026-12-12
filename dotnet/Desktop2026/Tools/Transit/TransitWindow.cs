@@ -48,6 +48,23 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         stops.RowsAdded += (_, _) => RefreshTargetStops();
         stops.RowsRemoved += (_, _) => RefreshTargetStops();
         summary.ReadOnly = stopResults.ReadOnly = true;
+        stopResults.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex != 6 || e.Value is not string text) return;
+            var separator = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+            int Digits(string value)
+            {
+                var index = value.LastIndexOf(separator, StringComparison.Ordinal);
+                return index < 0 ? 0 : value.Length - index - separator.Length;
+            }
+            var digits = Digits(text);
+            if (digits == 0) return;
+            var longest = stopResults.Rows.Cast<DataGridViewRow>()
+                .Max(row => Digits(row.Cells[6].Value as string ?? ""));
+            if (longest <= digits) return;
+            e.Value = text.PadRight(text.Length + longest - digits, '0');
+            e.FormattingApplied = true;
+        };
         resultTabs.TabPages.AddRange([
             new("요약") { Controls = { summary } },
             new("정류장별 결과") { Controls = { stopResults } },
@@ -319,6 +336,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Row(TransitFieldSheet.PassengerCapacityLabel, ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply), "인/시");
         Row("계산 기준", "2026 도로용량편람");
         stopResults.Rows.Clear();
+        stopResults.Columns[1].Visible = result.Stops.Any(item => !string.IsNullOrWhiteSpace(item.Stop.Name));
         foreach (var item in result.Stops)
             stopResults.Rows.Add(item.Number, item.Stop.Name, item.Stop.Boarding, item.Stop.Alighting, item.Load.Persons,
                 Display(item.Dwell), Space(item.Load.AreaPerPerson), item.Load.Los ?? "—");

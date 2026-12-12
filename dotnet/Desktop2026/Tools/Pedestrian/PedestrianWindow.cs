@@ -103,7 +103,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             catalog, addObstacle]);
         obstacleTab.Controls.Add(obstacles);
         obstacleTab.Controls.Add(catalogBar);
-        resultView = new FacilityResultView(results);
+        resultView = new FacilityResultView(FacilityInputLayout.GridCard("보행자시설 산정 결과", results));
         resultTab.Controls.Add(resultView);
         geometryCard = FacilityInputLayout.FormCard("시설 조건", geometry);
         tabs.TabPages.AddRange([
@@ -137,9 +137,9 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         string[] exampleLabels =
         [
-            "보행자도로 운용",
-            "계단 운용",
-            "대기공간 운용",
+            "보행자도로 운영",
+            "계단 운영",
+            "대기공간 운영",
             "보행자도로 설계",
             "계단 설계",
             "대기공간 설계",

@@ -84,7 +84,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultGrid.ReadOnly = true;
         // Native grid tooltips can remain visible after leaving the tool.
         resultGrid.ShowCellToolTips = false;
-        resultView = new FacilityResultView(resultGrid);
+        resultView = new FacilityResultView(FacilityInputLayout.GridCard("자전거도로 산정 결과", resultGrid));
         resultPage.Controls.Add(resultView);
         var basicPage = new TabPage("기본 조건") { Controls = { options } };
         trafficPage.Controls.Add(FacilityInputLayout.GridCard("방향별 교통량", traffic));
@@ -122,7 +122,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             "기본구간 · 보행자 혼합",
             "기본구간 · 자전거·개인형 이동장치·보행자 혼합",
             "신호교차로 · 자전거 전용",
-            "신호교차로 · 개인형 이동장치와 선행 녹색",
+            "신호교차로 · 개인형 이동장치와 횡단보도 신호",
             "도시가로 · 부분 구간과 신호교차로",
         ];
         for (var i = 1; i <= 6; i++)

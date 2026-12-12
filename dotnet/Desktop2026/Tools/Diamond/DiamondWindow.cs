@@ -164,8 +164,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다." };
 
         resultTabs.TabPages.AddRange([
-            new("요약") { Controls = { output, resultSummary } },
-            new("기종점 이동류") { Controls = { routes } },
+            new("요약") { Controls = { FacilityInputLayout.GridCard("차로군별 결과", output), resultSummary } },
+            new("기종점 이동류") { Controls = { FacilityInputLayout.GridCard("기종점 이동류별 결과", routes) } },
             independentResultPage,
         ]);
         resultView = new FacilityResultView(resultTabs);
@@ -490,7 +490,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ShowResult((DiamondInput Input, DiamondResult? Combined, IReadOnlyList<DiamondIndependentIntersection>? Independent) calculation)
     {
-        static string Show(double? value) => FacilityReport.Value(value, "0.#");
+        static string Show(double? value) => FacilityReport.Value(value, "0.0");
         if (calculation.Independent is { } independent)
         {
             output.Rows.Clear();

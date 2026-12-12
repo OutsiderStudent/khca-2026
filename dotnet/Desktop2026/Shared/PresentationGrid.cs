@@ -200,8 +200,13 @@ internal sealed class PresentationGrid : DataGridView
                 e.Value = formatted;
                 e.FormattingApplied = true;
             }
-            style.Alignment = GradeCell(e.RowIndex, e.ColumnIndex) || title == "판정" ? DataGridViewContentAlignment.MiddleCenter
-                : double.TryParse(formatted, out _) ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.MiddleLeft;
+            style.Alignment = title == "값" || metric
+                ? DataGridViewContentAlignment.MiddleRight
+                : GradeCell(e.RowIndex, e.ColumnIndex) || title == "판정"
+                    ? DataGridViewContentAlignment.MiddleCenter
+                    : double.TryParse(formatted, out _) || formatted == "—"
+                        ? DataGridViewContentAlignment.MiddleRight
+                        : DataGridViewContentAlignment.MiddleLeft;
         }
         var normal = style.BackColor.IsEmpty ? DefaultCellStyle.BackColor : style.BackColor;
         if (DesktopTheme.CustomColors && e.RowIndex == linkedRow)
@@ -256,8 +261,10 @@ internal sealed class PresentationGrid : DataGridView
         var height = Math.Min(e.CellBounds.Height - 4, (int)Math.Round((size.Height + DesktopTheme.Px(this, 3)) * scale));
         if (width > 0 && height > 0)
         {
-            var chip = new Rectangle(e.CellBounds.X + (e.CellBounds.Width - width) / 2,
-                e.CellBounds.Y + (e.CellBounds.Height - height) / 2, width, height);
+            var left = e.CellStyle?.Alignment == DataGridViewContentAlignment.MiddleRight
+                ? e.CellBounds.Right - width - DesktopTheme.Px(this, 4)
+                : e.CellBounds.X + (e.CellBounds.Width - width) / 2;
+            var chip = new Rectangle(left, e.CellBounds.Y + (e.CellBounds.Height - height) / 2, width, height);
             DesktopTheme.Round(graphics, chip, DesktopTheme.Px(this, DesktopTheme.Radius), color, color);
             TextRenderer.DrawText(graphics, grade, font, chip, DesktopTheme.Text, flags);
         }
