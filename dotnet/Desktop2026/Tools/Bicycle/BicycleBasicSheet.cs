@@ -69,7 +69,7 @@ internal static class BicycleBasicSheet
         form.Table(SpeedHeader, [.. Speeds("통행속도 및 서비스척도", forward, forward.Length + 1),
             ["종합", new SheetCell(result.Speed, Format: "0.0").AsResult(ResultMeasure.HigherExclusive),
                 new(freeSpeed, Format: "0.0"), new SheetCell(result.Ratio, Format: "0.00").AsResult(ResultMeasure.HigherExclusive)]]);
-        form.GradeNote(BicycleMode.Basic, effect, result.Los);
+        form.GradeNote(BicycleMode.Basic, result.Los);
 
         if (input.TwoWay)
         {
@@ -79,8 +79,8 @@ internal static class BicycleBasicSheet
         }
         form.Heading("안내", numbered: false, startsPdfPage: input.TwoWay);
         form.Equation($"· 실질 유효폭 w={Metres(width)}, F_{{w}}={Value(widthFactor, "0.000")}", FieldSheetStyle.Note);
-        var freeSpeedText = freeSpeed is double speed ? $" · 자유속도 {Value(speed, "0.0")} km/h" : "";
-        form.Equation($"평균 통행속도 {Measure(result.Speed, 1, ResultMeasure.HigherExclusive)} km/h{freeSpeedText} · 통행속도비 {effect}", FieldSheetStyle.Note);
+        var freeSpeedText = freeSpeed is double speed ? $" / 자유속도 {Value(speed, "0.0")} km/h" : "";
+        form.Equation($"· 평균 통행속도 {Measure(result.Speed, 1, ResultMeasure.HigherExclusive)} km/h{freeSpeedText} → rV={effect}", FieldSheetStyle.Note);
         var acceleration = BicycleAnalysis.PassingAccelerations;
         form.Equation($"· 가·감속도 : 가속 일반 {Value(acceleration.Bicycle)} · 전동 {Value(acceleration.Pmd)}  /  " +
             $"감속 {Value(BicycleAnalysis.PassingDeceleration)} (m/s²)", FieldSheetStyle.Note);

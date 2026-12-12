@@ -148,7 +148,9 @@ internal static class PedestrianFieldSheet
                         "본 분석표는 <표 13-8> 입력자료의 항목 정의에 따라 바로잡아 표기했습니다.");
             }
             else if (input.Direct)
-                Line($"유효{width} {Value(result.EffectiveWidth, "0.0")} m를 직접 적용했습니다. {widthRule}의 점유폭 차감은 생략합니다.");
+                Line(walkway
+                    ? $"유효{width} {Value(result.EffectiveWidth, "0.0")} m를 직접 적용했습니다. {widthRule}의 점유폭 차감은 생략합니다."
+                    : $"※ 실제계단폭·손잡이 폭이 주어지지 않아 유효계단폭 {Value(result.EffectiveWidth, "0.0")} m 를 직접 적용했습니다(식13-5 생략). 편람 예제2 와 같은 조건 형태입니다.");
             else if (result.StandardSpace is not null)
                 Line($"※ 보행속도 S 가 입력되지 않아 보행밀도·점유공간은 {criteria.Replace(" ", "")} 의 {los} 기준값으로 표시했습니다(실측값 아님).");
             else

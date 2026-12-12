@@ -11,22 +11,28 @@ internal sealed class BicycleFieldForm
     private int number;
     private const int Columns = 6;
 
-    internal void GradeNote(BicycleMode mode, string value, string grade)
+    internal void GradeNote(BicycleMode mode, string grade)
     {
-        var (table, measure) = mode switch
+        var (measure, unit) = mode switch
         {
-            BicycleMode.Basic => ("표 14-18", "통행속도비"),
-            BicycleMode.Signal => ("표 14-23", "제어지체"),
-            _ => ("표 14-25", "평균 통행속도"),
+            BicycleMode.Basic => ("통행속도비", ""),
+            BicycleMode.Signal => ("제어지체", "초"),
+            _ => ("평균 통행속도", "km/h"),
         };
         var (previous, current) = BicycleAnalysis.ServiceBand(mode, grade);
-        var lowerIsBetter = mode == BicycleMode.Signal;
-        var limits = new List<string>(2);
-        if (previous is { } start)
-            limits.Add($"{FacilityReport.Value(start, "0.##")} {(lowerIsBetter ? "이상" : "이하")}");
-        if (current is { } end)
-            limits.Add($"{FacilityReport.Value(end, "0.##")} {(lowerIsBetter ? "미만" : "초과")}");
-        Equation($"{table} · {measure} {value} · 서비스수준 {grade} ({string.Join(" · ", limits)})", FieldSheetStyle.Note);
+        string Boundary(double value, char band) => $"{FacilityReport.Value(value, "0.##")}{unit}({band})";
+        var currentGrade = grade[0];
+        var previousGrade = (char)(currentGrade - 1);
+        var relation = (previous, current) switch
+        {
+            (null, double end) => $"{Boundary(end, currentGrade)}보다 {(mode == BicycleMode.Signal ? "작으므로" : "크므로")}",
+            (double start, null) => $"{Boundary(start, previousGrade)} {(mode == BicycleMode.Signal ? "이상이므로" : "이하이므로")}",
+            (double start, double end) when mode == BicycleMode.Basic =>
+                $"{Boundary(end, currentGrade)}와 {Boundary(start, previousGrade)} 사이이므로",
+            (double start, double end) => $"{Boundary(start, previousGrade)}와 {Boundary(end, currentGrade)} 사이이므로",
+            _ => throw new InvalidOperationException("자전거도로 서비스수준의 경계가 없습니다."),
+        };
+        Equation($"· {measure}가 {relation} 서비스수준은 {grade}", FieldSheetStyle.Note);
     }
 
     internal BicycleFieldForm(BicycleInput input, string title, string mode, DateTime? analyzedAt)
