@@ -1,10 +1,10 @@
 # KHCA 2026 beta.60 통합 검토 보고
 
-공개 beta.59의 main 70cb3efe를 기준으로 통합 후보 17f3153b를 검증했습니다. 모든 PR은 초안 상태입니다. [통합 #133](https://github.com/OutsiderStudent/khca-2026/pull/133)
+공개 beta.59의 main 70cb3efe를 기준으로 통합 후보의 검증 결과를 기록했습니다. 모든 PR은 초안 상태입니다. [통합 #133](https://github.com/OutsiderStudent/khca-2026/pull/133)
 
 ## beta.60 배포 준비
 
-- 포함 범위는 P1~P6의 화면·기능, 시설 Excel 동일화, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정입니다. 교차로 3종의 Excel을 beta.60 검토 범위에 추가했습니다. 엄격 동일화 차이가 남아 있습니다. [남은 차이와 재현 명령](HANDOFF-REPORTS.md)
+- 포함 범위는 P1~P6의 화면·기능, 시설 10개와 교차로 3종의 Excel 동일화, 대중교통 정류장별 별도 출력, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정입니다. [검증 상태와 재현 명령](HANDOFF-REPORTS.md)
 - 시설 참조 Excel 43건으로 대상 10개 도구를 대조했습니다. 미해결 수정 대상은 0개이며, 고속도로 종합분석은 KHCA 전용입니다. [의도된 차이](KHCS-COMPARISON.md#beta60-엄격-동일화-점검)
 - 신호 예제 2·3-1·3-2는 두 파일 형식 왕복에 성공했고 모든 지체가 KHCS 인쇄값과 0.05초/대 미만 차이입니다. LOS는 모두 일치했습니다. Linux Verification2026 1,726줄은 기존 기준과 순서까지 같습니다. [수치와 이전 버전 호환성](SIGNAL-VERIFICATION.md)
 - 실제 PC의 Microsoft Excel 인쇄와 125%·150% 배율은 미실행입니다. Excel 없는 Windows 환경에서 자체 PDF 저장·안내와 취소를 확인했습니다. [PDF 대체 경로](https://github.com/OutsiderStudent/khca-2026/actions/runs/48929685420)
@@ -15,11 +15,21 @@
 
 교차로 11건과 시설 43건을 모두 다시 생성했습니다. 네 가지 허용 차이를 적용해 13/13 도구가 동일 기준을 충족했습니다. 신호 3지의 숫자 공란 8개는 합성 예제로 자료형과 서식을 확인했습니다. 고속도로 표시 규칙 설명 6건, 엇갈림 채택 길이 설명 1건, 대중교통 정류장별 파일 안내 3곳을 반영했습니다. [최종 대조표](KHCS-COMPARISON.md#beta60-최종-판정)
 
+### 최종 확인
+
+통합 후보 `93a82fc2`에서 전체 CI 7종이 통과했습니다. Windows 빌드·UI와 Linux Verification을 포함합니다. [빌드·Verification](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944596917) · [저장소 정리](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944596992) · [신호 현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944596978) · [신호 도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944596923) · [시설 분석지](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944597004) · [통합 UI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944596905) · [성능](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944596949)
+
+Windows에서 대중교통 예제의 화면 값과 정류장별 XLSX를 대조하고, 본표와 정류장별 자체 PDF가 함께 생성됨을 확인했습니다. 세 모드와 두 창 크기에서 별도 PDF의 표 90행을 추출해 XLSX와 값이 일치함을 확인했습니다. 1280×800·1024×720에서 본표와 별도 출력을 렌더했습니다. 신호 3지 합성 분석지의 RTOR·RTOG 공란은 숫자 자료형과 서식을 확인했습니다. Microsoft Excel 실제 인쇄와 사용자 PC의 125%·150% 배율은 미실행입니다. [대중교통 화면과 파일 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944597004/job/150537328477) · [신호 3지 회귀 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944596978)
+
+1280×800과 1024×720에서 변경 분석지를 렌더했습니다. [고속도로](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944597004/artifacts/16603998332) · [엇갈림](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944597004/artifacts/16603854718) · [대중교통 본표·정류장별 출력](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944597004/artifacts/16604615447) · [신호](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944597004/artifacts/16604203071)
+
+최종 앱 커밋 `1d3a6bb7`의 Windows 배포 ZIP 검사가 통과했습니다. [패키지 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944797197) · [검토용 ZIP과 SHA-256](https://github.com/OutsiderStudent/khca-2026/actions/runs/48944797197/artifacts/16604636282)
+
 ### 이전 교차로 Excel 재검사
 
 확정된 참조 범위에 따라 비신호 로그와 회전 부록을 복원했습니다. 비신호 3/3, 회전 2/2가 동일합니다. 신호 6건 중 5건이 동일하며, 3지 예시에서 존재하지 않는 RTOR/RTOG 구간의 자료형·숫자 서식 16건이 남았습니다. 신호 예제 1의 공용차로 출력과 6개 신호 참조의 공란 왕복을 확인했습니다. 교차로 Excel 11건의 프로그램 표시·주석·추가 요소 검사는 0건입니다. [도구별 대조](KHCS-COMPARISON.md#로그부록-포함-기준-확정-후-최종-대조)
 
-Linux Verification2026은 1,726줄이 기준과 바이트 단위로 같습니다. 시설 86/86, 교차로 22/22가 왕복했습니다. 시설의 종전 승인 문구 10건을 적용하면 대상 12/13 도구가 동일하며, 이번 세 가지 예외만 전체에 적용하면 9/13 도구가 동일합니다.
+Linux Verification2026은 1,726줄이 기준과 바이트 단위로 같습니다. 시설 86/86, 교차로 22/22가 왕복했습니다. 당시 세 가지 예외만 적용한 엄격 비교에서는 전체 9/13 도구가 동일했습니다.
 
 최신 준비본의 교차로 Excel 캡처는 96 DPI의 1280×800과 1024×720에서 비신호 14쪽, 회전 12쪽, 신호 34쪽입니다. 기존 도로명이 있는 파일에서도 편집한 접근로 도로명이 우선하도록 보완하고, 5지 참조의 명시적 공란은 유지했습니다. 합성 5·6지 Excel에서 부록의 접근로 열 수와 회귀식 값을 확인했습니다. [최신 캡처와 재현 명령](HANDOFF-REPORTS.md)
 
