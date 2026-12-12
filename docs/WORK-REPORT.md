@@ -51,6 +51,8 @@ Windows Server 2025, 96 DPI, 1280×800·1024×720에서 캡처했습니다. PNG 
 
 좌·우 공용 분석지 회귀의 첫 Windows 실행에서 직진 전용 접근로에 이전 우회전 설정이 남아 입력 검증이 실패했습니다. 도구와 같은 계산을 호출하는 로컬 검사로 접근로 입력과 병합 표의 열 인덱스를 고쳤고, 노면표시·직진 공란·좌회전 용량 확인을 통과했습니다. [첫 Windows 실행](https://github.com/OutsiderStudent/khca-2026/actions/runs/48919915407/job/150456280140) · [수정 후 통과](https://github.com/OutsiderStudent/khca-2026/actions/runs/48920866430/job/150459468552)
 
+후속 Windows 검사에서 방향별 대기행렬지체의 0을 모두 비웠을 때 합성 3지의 기존 표시 회귀가 실패했습니다. 기존 공란 조건을 되살린 뒤 Linux에서 같은 합성 Excel을 검사해 숫자 0 23칸과 지정 공란 55칸을 확인했습니다. [후속 Windows 로그](https://github.com/OutsiderStudent/khca-2026/actions/runs/48921472469/job/150461479049)
+
 자체 분석지의 중복 빈 행을 정리해 고속도로 종합분석 내장 예제 3건의 LibreOffice 인쇄가 각각 1쪽입니다. Windows의 두 폭 Excel·자체 PDF 쪽 수 검사도 통과했습니다. Excel 문서 속성과 PDF 정보·XMP의 프로그램 표시는 별도 검사합니다. 합성 보고서에서 KHCA 문서 속성은 허용했고 KHCS 속성은 두 형식에서 각각 검출했습니다.
 
 ## 미실행

@@ -331,7 +331,7 @@ internal static class SignalAnalysisSheet
                 : Status(NotApplicable)),
             DirectionRow("평균증분지체\ndI", (a, t) => DirectionValue(a, t, d => d.Incremental, blankZero: true)),
             DirectionRow("평균대기행렬지체\ndQ", (a, t) =>
-                DirectionValue(a, t, d => d.Queue, blankZero: true)),
+                DirectionValue(a, t, d => d.Queue, blankZero: a.Result.ReportDelayGroups is not null)),
             DirectionRow("평균접근지체\nd", (a, t) => DirectionValue(a, t, d => d.Delay, measure: ResultMeasure.LowerInclusive)),
             DirectionRow("서비스수준", (a, t) => a.Direction(t)?.Delay is double delay
                 ? SignalAnalysis.Los(delay) : Status(a.HasTurn(t) ? NotCalculated : NotApplicable)),
