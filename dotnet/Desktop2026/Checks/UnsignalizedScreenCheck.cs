@@ -165,8 +165,8 @@ internal static class UnsignalizedScreenCheck
                     var absentDemandCells = new[] { rows[0][3], rows[1][2], rows[2][1] };
                     Require(absentDemandCells.All(cell => cell.IsNumber && Equals(cell.Value, 0d)) &&
                         zeroRows[0][2].IsNumber && Equals(zeroRows[0][2].Value, 0d) &&
-                        !report.Blocks.OfType<SheetNote>().Any(note => note.Text.Length > 0),
-                        "3지 입력 교통량 표는 없는 이동류와 관측 0을 숫자 0으로 표시하고 분석 로그 안내는 비웁니다");
+                        report.Blocks.OfType<SheetNote>().Single().Text.StartsWith("· 분석 시간 주기 T = 1 시", StringComparison.Ordinal),
+                        "3지 입력 교통량 표의 0과 참조 분석 시간 주기 로그를 유지합니다");
                 }
                 if (i < 2)
                 {

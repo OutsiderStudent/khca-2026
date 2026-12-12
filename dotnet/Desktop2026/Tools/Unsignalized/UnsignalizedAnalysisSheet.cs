@@ -109,8 +109,8 @@ internal static class UnsignalizedAnalysisSheet
                         }).ToArray());
                     }
                     break;
-                case SheetNote:
-                    rows.Add([Styled("", FieldSheetStyle.Note)]);
+                case SheetNote note:
+                    rows.Add([Styled(note.Text, FieldSheetStyle.Note)]);
                     break;
                 case SheetResult result:
                     rows.Add([Styled(result.Text, FieldSheetStyle.Result, 6) with { Header = true }]);
@@ -179,8 +179,8 @@ internal static class UnsignalizedAnalysisSheet
                         }).ToArray());
                     }
                     break;
-                case SheetNote:
-                    rows.Add([Styled("", FieldSheetStyle.Note)]);
+                case SheetNote note:
+                    rows.Add([Styled(note.Text, FieldSheetStyle.Note)]);
                     break;
                 case SheetResult result:
                     rows.Add([Styled(result.Text, FieldSheetStyle.Result, 6) with { Header = true }]);
@@ -252,7 +252,10 @@ internal static class UnsignalizedAnalysisSheet
             result.LaneGroups.Select(group => new SheetCell[] { GroupName(group) + (ReferenceEquals(group, worst) ? " ◀" : ""),
                 N(group.Demand), N(group.Capacity, "0").AsResult(ResultMeasure.Supply), N(group.ReserveCapacity, "0").AsResult(ResultMeasure.Supply), N(group.Delay).AsResult(ResultMeasure.LowerInclusive), group.Grade })));
         blocks.Add(new SheetFields([("분석 시간 주기 T", hours)]));
-        AddLog(blocks, 7, 1);
+        blocks.Add(Band("7. 분석 로그"));
+        blocks.Add(new SheetNote(hours == "1 시"
+            ? "· 분석 시간 주기 T = 1 시 — 편람 예제 1·2 는 T = 1.0 시(60분) 기준으로 풀이되어 있습니다."
+            : $"· 분석 시간 주기 T = {hours}"));
 
         blocks.Add(Band("결과"));
         var delay = result.WorstDelay is double value && double.IsFinite(value)
@@ -304,7 +307,9 @@ internal static class UnsignalizedAnalysisSheet
         }
         blocks.Add(new SheetFields(
             [("교통량 기준 판정 (편람 우선)", result.Grade ?? ""), ("상충횟수 기준 판정 (참고)", result.ConflictGrade ?? "")]));
-        AddLog(blocks, 6, result.Notices.Count(), startsPdfPage: result.Grade is not null);
+        blocks.Add(Band("6. 분석 로그", startsPdfPage: result.Grade is not null));
+        if (result.Grade is { } volumeGrade && result.ConflictGrade is { } conflictGrade && volumeGrade != conflictGrade)
+            blocks.Add(new SheetNote($"· 교통량 기준 {volumeGrade} · 상충횟수 기준 {conflictGrade} 로 판정이 갈립니다 — 편람 §10-2-2 에 따라 〈표 10-4〉 교통량 기준을 채택했습니다."));
         blocks.Add(Band("결과"));
         blocks.Add(new SheetFields([("교차로 총교통량", adjusted), ("시간당 상충횟수", conflicts)]));
         if (result.Grade is { } gradeResult)
@@ -329,12 +334,6 @@ internal static class UnsignalizedAnalysisSheet
     }
 
     private static string ResistanceFormat(double? value) => value is > 0 and < .005 ? "0.0000E+0" : "0.00";
-
-    private static void AddLog(List<SheetBlock> blocks, int section, int lines, bool startsPdfPage = false)
-    {
-        blocks.Add(Band($"{section}. 분석 로그", startsPdfPage));
-        for (var line = 0; line < lines; line++) blocks.Add(new SheetNote("", IncludeInExcel: false));
-    }
 
     private static SheetHeading Band(string text, bool startsPdfPage = false) => new(text, 0) { StartsPdfPage = startsPdfPage };
     private static SheetTable Table(SheetCell[] header, IEnumerable<SheetCell[]> rows) => new([header, .. rows], 1);
