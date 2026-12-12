@@ -1,9 +1,34 @@
+using System.Globalization;
+using System.Xml.Linq;
+
 namespace Khcm.Desktop;
 
 // Semantic styles for compact, form-style analyses, shared by all sections of the form.
 internal static class FacilityFieldSheetStyles
 {
     internal static readonly string Xml = Build();
+    private static readonly string?[] NumberFormats = ReadNumberFormats();
+
+    internal static string PrintText(SheetCell cell)
+    {
+        if (!cell.IsNumber || NumberFormats[(int)cell.FieldStyle] is not { } format)
+            return cell.Text;
+        return Convert.ToDouble(cell.Value, CultureInfo.InvariantCulture).ToString(format, CultureInfo.InvariantCulture);
+    }
+
+    private static string?[] ReadNumberFormats()
+    {
+        var root = XElement.Parse(Xml);
+        var ns = root.Name.Namespace;
+        var formats = new Dictionary<int, string> { [1] = "0", [2] = "0.00", [3] = "#,##0" };
+        foreach (var item in root.Element(ns + "numFmts")!.Elements(ns + "numFmt"))
+        {
+            var code = (string)item.Attribute("formatCode")!;
+            if (code.Length > 0) formats.Add((int)item.Attribute("numFmtId")!, code);
+        }
+        return root.Element(ns + "cellXfs")!.Elements(ns + "xf")
+            .Select(item => formats.GetValueOrDefault((int)item.Attribute("numFmtId")!)).ToArray();
+    }
 
     private static string Build()
     {

@@ -401,12 +401,15 @@ internal static class SheetPages
         fonts.GroupNumbers ? cell.IsNumber : cell.FitText || cell.IsNumber ||
             (cell.Text.Length > 0 && cell.Text.All(character => character is '\n' or >= '!' and <= '~'));
 
+    private static string CellText(SheetCell cell, SheetFonts fonts) => cell.BlankInExcel ? "" :
+        fonts.FieldWorksheet ? FacilityFieldSheetStyles.PrintText(cell) : cell.DisplayText(fonts.GroupNumbers);
+
     private static float[] RowHeights(SheetTable table, Graphics g, SheetFonts fonts, float[] columnX)
     {
         var heights = Enumerable.Repeat(fonts.TableRowHeight, table.RowCount).ToArray();
         foreach (var cell in table.Placed.OrderBy(cell => cell.RowSpan))
         {
-            var text = cell.Cell.BlankInExcel ? "" : cell.Cell.DisplayText(fonts.GroupNumbers);
+            var text = CellText(cell.Cell, fonts);
             if (text.Length == 0) continue;
             var cellWidth = CellWidth(cell, columnX) - 4;
             var font = CellFont(cell, table, fonts);
@@ -515,7 +518,7 @@ internal static class SheetPages
                 if (style is not null) style.Draw(canvas, box);
                 else
                     canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport && !fonts.ReferencePrint ? LabelFill : null, Line);
-                var text = cell.Cell.BlankInExcel ? "" : cell.Cell.DisplayText(fonts.GroupNumbers);
+                var text = CellText(cell.Cell, fonts);
                 if (text.Length > 0)
                     canvas.Text(text, CellFont(cell, Table, fonts), style?.Text ?? Ink, RectangleF.Inflate(box, -2, -1),
                         style?.Align(cell.Cell) ?? StringAlignment.Center, style?.Vertical ?? StringAlignment.Center,
