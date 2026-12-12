@@ -153,7 +153,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
             ("본선 차로 추가·축소", laneChange), ("연계 지점 거리 (m, 없으면 0)", pairedDistance), ("고속도로 간 접속부", major),
             ("공통 경사도 (%)", slope), ("공통 경사구간 길이 (m)", slopeLength), ("KHCS 지형 분류", betaTerrain)));
         fields.Controls.Add(Fields("속도·교통", ("본선 속도 (km/h)", mainSpeed), ("연결로 속도 (km/h)", rampSpeed), ("첨두시간계수 PHF", phf)));
-        content.Controls.Add(sketch);
+        content.Controls.Add(FacilityInputLayout.DiagramCard(sketch));
         content.Controls.Add(FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray()));
         content.Controls.Add(BuildMajorRoads());
         content.Controls.Add(BuildTraffic());

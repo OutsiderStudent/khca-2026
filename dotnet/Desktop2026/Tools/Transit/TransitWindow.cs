@@ -97,7 +97,14 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);
-        mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
+        int StopCount() => stops.Rows.Cast<DataGridViewRow>().Count(row => !row.IsNewRow);
+        var routeDiagram = new FacilityPreview(diagram => diagram.Transit(StopCount()));
+        void RefreshDiagram() => routeDiagram.UpdatePreview("노선과 정류장 순서",
+            "정류장별 승·하차 표에 입력한 순서대로 표시합니다.");
+        stops.RowsAdded += (_, _) => RefreshDiagram();
+        stops.RowsRemoved += (_, _) => RefreshDiagram();
+        RefreshDiagram();
+        mainTabs = FacilityInputLayout.Pages(tabs, resultPage, routeDiagram);
         Controls.Add(FacilityInputLayout.View("대중교통", 15, mainTabs));
         Controls.Add(toolbar);
         Controls.Add(strip);

@@ -52,8 +52,17 @@ internal static class FacilityInputLayout
     internal static RoundedGroupBox DiagramCard(Control diagram)
     {
         diagram.Dock = DockStyle.Fill;
-        return new RoundedGroupBox { Text = "시설 개요", Dock = DockStyle.Top, Height = 156,
+        diagram.Margin = Padding.Empty;
+        var card = new RoundedGroupBox { Text = "시설 개요", Dock = DockStyle.Top, Height = 176,
             Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
+        void Fit()
+        {
+            var target = Math.Clamp(card.Width / 5, DesktopTheme.Px(card, 176), DesktopTheme.Px(card, 230));
+            if (card.Height != target) card.Height = target;
+        }
+        card.SizeChanged += (_, _) => Fit();
+        card.DpiChangedAfterParent += (_, _) => Fit();
+        return card;
     }
 
     internal static TabControl Pages(TabControl sections, TabPage result, Control? diagram = null)

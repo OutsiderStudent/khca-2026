@@ -129,7 +129,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         sketch = new TwoLaneSketch(() => terrain.SelectedIndex == 1, () => passing.SelectedIndex, () => direction.Text)
             { Dock = DockStyle.Top, Height = 109, Margin = new Padding(4, 3, 4, 6) };
         var inputs = Stack();
-        inputs.Controls.Add(sketch);
+        inputs.Controls.Add(FacilityInputLayout.DiagramCard(sketch));
         inputs.Controls.Add(FacilityInputLayout.CardFlow(columns.Controls.Cast<Control>().ToArray()));
         columns.Dispose();
         inputs.Controls.Add(Note("교통량이 많은 한 방향을 입력하세요. 제7장은 직진 통행이 유지되는 연속류 구간에 적용합니다. 신호교차로 간격은 약 3 km 이상이 기본 조건입니다."));

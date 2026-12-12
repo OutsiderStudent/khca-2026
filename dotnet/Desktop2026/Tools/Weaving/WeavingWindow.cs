@@ -154,7 +154,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("비엇갈림 속도 (km/h, 0이면 미입력)", nonweavingSpeed),
             ("승용차 구성비 지정", explicitPassenger), ("승용차 (%)", passenger),
             ("KHCS 단일 속도 (km/h, 교환용)", mainKhcsSpeed), ("KHCS 속도 사용 여부", mainKhcsUse)));
-        content.Controls.Add(sketch);
+        content.Controls.Add(FacilityInputLayout.DiagramCard(sketch));
         inputCards = FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray());
         content.Controls.Add(inputCards);
         content.Controls.Add(geometry);

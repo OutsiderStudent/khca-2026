@@ -330,8 +330,15 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         facilityPreview.UpdatePreview(road ? "자전거도로 기본구간" : urban ? "도시가로 분석 구간" : "자전거도로 신호교차로", detail);
     }
 
-    private void DrawFacility(FacilityDiagram diagram) => diagram.Bicycle(mode.SelectedIndex,
-        direction.SelectedIndex == 1, PreviewSignalRow()?.Cells[0].Value as string == SignalKinds[1]);
+    private void DrawFacility(FacilityDiagram diagram)
+    {
+        double? Field(string label) => FacilityPreview.Number(fields[label].Box.Text);
+        double Reduction(string label) => Field(label) is double distance ? Math.Max(.25 - distance, 0) : 0;
+        var total = Field("폭 (m)") + (Field("좌측 여유폭 (m)") ?? 0) + (Field("우측 여유폭 (m)") ?? 0);
+        diagram.Bicycle(mode.SelectedIndex, direction.SelectedIndex == 1,
+            PreviewSignalRow()?.Cells[0].Value as string == SignalKinds[1],
+            total, Reduction("좌측 장애물 거리 (m, 선택)"), Reduction("우측 장애물 거리 (m, 선택)"));
+    }
 
     private BicycleInput ReadAnalysisInput()
     {
