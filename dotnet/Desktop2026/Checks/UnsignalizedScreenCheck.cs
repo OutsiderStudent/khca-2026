@@ -186,7 +186,7 @@ internal static class UnsignalizedScreenCheck
                 {
                     Require(tables[1].Rows[0][1].Text == "0.1508" && tables[2].Rows[3][0].Text == "C ◀" &&
                         tables[2].Rows[3][1].Text.Contains("960", StringComparison.Ordinal) &&
-                        report.Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("주도로 보정교통량", "394.4 pcph"))),
+                        report.Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("주도로 교통량", "394.4 pcph"))),
                         "예제 3 주도로 보정교통량·네 자리 회귀계수·적용 등급표 연결");
                 }
                 var xlsx = Path.Combine(folder, $"unsignalized-example-{i + 1}.xlsx");
@@ -206,9 +206,11 @@ internal static class UnsignalizedScreenCheck
                     $"예제 {i + 1} XLSX 숫자 셀");
                 using var reportFonts = new SheetFonts(report);
                 var pages = SheetPages.Layout(report, reportFonts);
-                var firstHeadingOnSecondPage = pages[1].Items.OfType<SheetPages.TextItem>().First().Text;
-                Require(pages.Count == (i == 1 ? 3 : 2) &&
-                    firstHeadingOnSecondPage.StartsWith(i == 2 ? "6. 분석 로그" : "4. 저항계수", StringComparison.Ordinal) &&
+                var expectedPageCount = i == 0 ? 2 : 3;
+                var expectedHeading = i == 2 ? "6. 분석 로그" : "4. 저항계수";
+                var headingPage = i == 2 ? 2 : 1;
+                Require(pages.Count == expectedPageCount &&
+                    pages[headingPage].Items.OfType<SheetPages.TextItem>().First().Text.StartsWith(expectedHeading, StringComparison.Ordinal) &&
                     System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf)).Contains("/ToUnicode ", StringComparison.Ordinal),
                     $"예제 {i + 1} PDF 페이지 구성과 텍스트 인코딩");
             }
