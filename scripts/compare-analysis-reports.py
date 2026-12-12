@@ -508,9 +508,9 @@ def classify(row, rules, case=None, strict=False):
         candidate_only = row.get("candidate_only_content")
         rule = rules.get((case, *(row.get(key) for key in _RULE_CELL_KEYS)))
         if (not candidate_only and isinstance(rule, dict) and row["property"] == "value"
-                and rule.get("value_exception") == "approved_note"
+                and rule.get("value_exception") == "display_policy_note"
                 and rule["fingerprint"] == property_fingerprint(row)):
-            return "approved_note", rule["reason"]
+            return "display_policy_note", rule["reason"]
         if (row["property"] == "inline_font_runs" and isinstance(rule, dict)
                 and rule.get("value_exception") == "manual_value"
                 and rule["fingerprint"] == property_fingerprint(row)

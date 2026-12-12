@@ -63,7 +63,7 @@ internal static class HighwayFieldSheet
             "중차량 보정계수 f_{HV}", $"{Value(result.HeavyVehicleFactor, "0.000")}   〈식 2-3〉");
         Line("▪ 승용차 환산계수   〈표 2-2~2-5〉", FieldSheetStyle.Subheading);
         Line($"- 소형 {Value(result.LightPce, "0.0#")}    - 중형 {Value(result.MiddlePce)}    - 대형 {Value(result.HeavyPce)}", FieldSheetStyle.IndentedNote);
-        Line("※ 보정계수는 계산 정밀도로 적용하고, 표기는 LOS 일치 및 용량 표시 규칙을 따릅니다.", FieldSheetStyle.Note);
+        Line("※ 계산은 반올림 없이(full precision) 수행하고 표기만 편람 자리수에서 LOS 기준에 맞춰 올리거나 버립니다.", FieldSheetStyle.Note);
         if (input.Weather != HighwayWeather.Clear || input.Night)
             Fields("기상 보정 (표 2-20)", Value(result.WeatherFactor, "0.000"), "야간 보정 (표 2-20)", Value(result.NightFactor, "0.000"));
 
