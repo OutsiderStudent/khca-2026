@@ -75,8 +75,11 @@ internal static class TransitFieldSheet
 
         Heading("결과");
         Summary($"차내용량 {space.DisplayText(grouped: true)} ㎡/인   ·   서비스수준 (LOS) {load.Los ?? "—"}");
-        Summary($"유효 배차간격 {headway.DisplayText(grouped: true)} 분 ({result.HeadwayLos ?? "—"}) · " +
-            $"운행시간 {hours.DisplayText(grouped: true)} 시간 ({result.HoursLos ?? "—"})");
+        var operationSummary = result.HeadwayLos is { } intervalGrade && result.HoursLos is { } durationGrade
+            ? (string.CompareOrdinal(intervalGrade, durationGrade) >= 0 ? intervalGrade : durationGrade)
+            : "—";
+        Summary($"유효 배차간격 {headway.DisplayText(grouped: true)} 분 · " +
+            $"운행시간 {hours.DisplayText(grouped: true)} 시간   ·   서비스수준 (LOS) {operationSummary}");
         blocks.AddRange(result.Notices.Select(notice => new SheetNote(notice)));
         return new(title, subtitle, blocks)
         {
