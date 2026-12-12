@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -12,7 +13,7 @@ namespace Khcm.Desktop;
 
 // Finds, downloads and installs new versions published as GitHub releases of this (public)
 // repository (docs/RELEASING.md). A release must carry the program as
-// "KHCA-2026-<version>-win-x64.zip" (the publish folder at the root of the ZIP) and a
+// A Windows package (the publish folder at the root of the ZIP) and a
 // "SHA256SUMS.txt" listing that ZIP. The checksum guards against a broken download; it does not
 // prove who built the file, because both come from the same release.
 internal static class UpdateService
@@ -75,14 +76,22 @@ internal static class UpdateService
                 if (!ReleaseVersion.TryParse(Text(release, "tag_name"), out var version) || version.CompareTo(Current) <= 0) continue;
                 if (best is not null && version.CompareTo(best.Version) <= 0) continue;
                 string? package = null, packageName = null, checksum = null;
+                var nativePackage = RuntimeInformation.OSArchitecture == Architecture.Arm64
+                    ? $"KHCA-2026-{version}-win-arm64.zip"
+                    : $"KHCA-2026-{version}-win-x64.zip";
+                var fallbackPackage = $"KHCA-2026-{version}-win-x64.zip";
                 if (release.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var asset in assets.EnumerateArray())
                     {
                         var name = Text(asset, "name");
                         var url = Text(asset, "browser_download_url");
-                        if (name == $"KHCA-2026-{version}-win-x64.zip") { package = url; packageName = name; }
-                        else if (name == ChecksumName) checksum = url;
+                        if (name == ChecksumName) checksum = url;
+                        else if (!string.IsNullOrEmpty(url) && (name == nativePackage || name == fallbackPackage && package is null))
+                        {
+                            package = url;
+                            packageName = name;
+                        }
                     }
                 }
                 // A release without both files cannot be checked, so it is never offered.
