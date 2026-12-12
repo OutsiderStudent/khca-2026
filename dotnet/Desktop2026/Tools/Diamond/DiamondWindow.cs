@@ -70,8 +70,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Command("차로군 갱신", RefreshTimings);
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(1)); calculate.RunPreset(); }));
-        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(2)); calculate.RunPreset(); }));
+        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => LoadInput(DiamondExamples.Load(1))));
+        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => LoadInput(DiamondExamples.Load(2))));
         toolbar.Items.Add(examples);
         Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());
 
@@ -164,8 +164,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다." };
 
         resultTabs.TabPages.AddRange([
-            new("요약") { Controls = { output, resultSummary } },
-            new("기종점 이동류") { Controls = { routes } },
+            new("요약") { Controls = { FacilityInputLayout.GridCard("차로군별 결과", output), resultSummary } },
+            new("기종점 이동류") { Controls = { FacilityInputLayout.GridCard("기종점 이동류별 결과", routes) } },
             independentResultPage,
         ]);
         resultView = new FacilityResultView(resultTabs);
@@ -251,7 +251,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var strip = new StatusStrip();
         strip.Items.Add(status);
         mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
-        Controls.Add(FacilityInputLayout.View("연결로–일반도로 결합부", 9, mainTabs));
+        Controls.Add(FacilityInputLayout.View("연결로–일반도로 결합부", 9, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [name, geometry, traffic, originDestination, details, timings, useOriginDestination, .. fields.Values]);
@@ -490,7 +490,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ShowResult((DiamondInput Input, DiamondResult? Combined, IReadOnlyList<DiamondIndependentIntersection>? Independent) calculation)
     {
-        static string Show(double? value) => FacilityReport.Value(value, "0.#");
+        static string Show(double? value) => FacilityReport.Value(value, "0.0");
         if (calculation.Independent is { } independent)
         {
             output.Rows.Clear();
@@ -593,7 +593,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
             destination = dialog.FileName;
             chooseFolder = true;
         }

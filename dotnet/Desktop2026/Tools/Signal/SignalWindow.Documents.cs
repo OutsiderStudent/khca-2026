@@ -247,7 +247,7 @@ internal sealed partial class SignalWindow
         if (location is null || saveAs)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26", intersection);
-            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return false;
             location = dialog.FileName;
             chooseFolder = true;
         }
@@ -300,7 +300,7 @@ internal sealed partial class SignalWindow
     {
         if (csv is not { } rows) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         Guard(() =>
         {
             WriteCsv(dialog.FileName, rows);

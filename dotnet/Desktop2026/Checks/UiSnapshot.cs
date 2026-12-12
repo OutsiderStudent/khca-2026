@@ -75,6 +75,10 @@ internal static partial class UiSnapshot
                 else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
                 else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
                 else if (tool == "full-review") await Capture(workspace, folder, log, null, fullReview: true, dialogCloser: closer);
+                else if (tool is "dpi-layout" or "dpi-probe")
+                    await CaptureDisplayScale(workspace, folder, log, probe: tool == "dpi-probe",
+                        highDpi: args.Contains("--192-dpi") ? 192 : 168);
+                else if (tool == "tool-switch") await CaptureToolSwitch(workspace, folder, log);
                 else if (tool == "workspace-open") await CaptureWorkspaceOpen(windows, workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
                 else await Capture(workspace, folder, log, tool);
@@ -86,6 +90,16 @@ internal static partial class UiSnapshot
             }
             File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
             closer.Stop();
+            if (tool is "dpi-layout" or "dpi-probe")
+            {
+                // The display has been restored and the captures and log have been closed.
+                // Signal the runner before WinForms releases all the native child windows.
+                var result = Path.Combine(folder, "dpi-result.txt");
+                File.WriteAllText(result + ".pending", Environment.ExitCode == 0 ? "PASS" : "FAIL");
+                File.Move(result + ".pending", result, overwrite: true);
+                windows.ExitThread();
+                return;
+            }
             // These documents are synthetic. Close the normal WinForms message loop after the checks.
             AppMessage.Automatic = (_, buttons) => buttons switch
             {
@@ -353,6 +367,7 @@ internal static partial class UiSnapshot
                     workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 1 } examples)
                 {
                     examples.DropDownItems[1].PerformClick();
+                    await ClickAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                     await Task.Delay(350);
                     Save(workspace, folder, $"unsignalized-result-summary-{size.Width}", log);
                     var details = DesktopTheme.Descendants(unsignalized).OfType<RoundedGroupBox>()
@@ -467,12 +482,15 @@ internal static partial class UiSnapshot
                     var figures = DesktopTheme.Descendants(view).OfType<KeyFigures>().Single();
                     if (!view.Visible || !figures.Visible || figures.Width <= 0 || figures.Height <= 0)
                         throw new InvalidOperationException($"{title}: 핵심 결과 카드가 보이지 않습니다.");
-                    var explain = DesktopTheme.Descendants(view).OfType<Button>().Single(button => button.Text == "계산 과정");
+                    var explain = DesktopTheme.Descendants(active).OfType<Button>().Single(button => button.Text == "계산 과정");
+                    var navigation = explain.Parent!;
+                    if (explain.Bounds.Bottom > navigation.Controls.OfType<TabControl>().Single().DisplayRectangle.Top)
+                        throw new InvalidOperationException($"{title}: 계산 과정 버튼이 결과 콘텐츠와 겹쳤습니다.");
                     var seen = new HashSet<Control>();
                     Control? current = null;
-                    while (view.SelectNextControl(current, true, true, true, false))
+                    while (navigation.SelectNextControl(current, true, true, true, false))
                     {
-                        var focused = DesktopTheme.Descendants(view).FirstOrDefault(control => control.Focused);
+                        var focused = DesktopTheme.Descendants(navigation).FirstOrDefault(control => control.Focused);
                         if (focused is null || !seen.Add(focused)) break;
                         current = focused;
                     }

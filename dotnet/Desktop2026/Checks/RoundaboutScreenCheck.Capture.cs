@@ -33,8 +33,8 @@ internal static partial class RoundaboutScreenCheck
         foreach (var added in expanded.Approaches.Where(road => !bearings.Contains(road.Bearing!.Value)))
         {
             var lane = added.Lanes!.Single();
-            require(added.Movements.Count == 0 && lane.UTurn && lane.Destinations.Count >= expanded.Approaches.Count - 2,
-                $"새 {added.Bearing} 접근로는 교통량 0·추가 당시 유턴과 진출로 기본값 사용");
+            require(added.Movements.Count == 0 && !lane.UTurn && lane.Destinations.Count >= expanded.Approaches.Count - 2,
+                $"새 {added.Bearing} 접근로는 교통량 0·유턴 제외·진출로 기본값 사용");
         }
     }
 
@@ -192,9 +192,6 @@ internal static partial class RoundaboutScreenCheck
                 Capture("04-lanes");
                 ScrollTo(DesktopTheme.Descendants(scroll).OfType<RoundedGroupBox>().Single(group => group.Text == "도로 조건"));
                 Capture("02-road");
-                ClickAccordion(scroll, "진출로별 상세");
-                ScrollTo(laneGrid);
-                Capture("04b-lane-destination");
 
                 if (name == "six-leg")
                 {

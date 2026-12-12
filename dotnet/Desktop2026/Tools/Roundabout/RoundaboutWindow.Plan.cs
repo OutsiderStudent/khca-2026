@@ -92,7 +92,11 @@ internal sealed partial class RoundaboutWindow
         }, destination => destination >= index ? destination + 1 : destination)).ToList();
         var added = new RoundaboutApproach($"접근로 {count + 1}", 1, input.Form == RoundaboutForm.TwoLanes ? 2 : 1,
             0, RoundaboutBypass.None, []) { Bearing = bearing };
-        approaches.Insert(index, added with { Lanes = RoundaboutFiles.DefaultLanes(index, count + 1, added) });
+        approaches.Insert(index, added with
+        {
+            Lanes = RoundaboutFiles.DefaultLanes(index, count + 1, added)
+                .Select(lane => lane with { UTurn = false }).ToArray(),
+        });
         ApplyPlan(input with { Approaches = approaches }, index);
         InputPlan.AnimateAddedApproach(bearing);
     }
@@ -174,7 +178,7 @@ internal sealed partial class RoundaboutWindow
                 rows[index].Cells[3].Value = marking.HasFlag(SignalTurn.UTurn);
                 foreach (var exit in exits) rows[index].Cells[4 + exit].Value = marking.HasFlag(Turn(exit));
             },
-            instructions: "화살표를 고르면 해당 방향의 진출로가 선택됩니다. 진출로별 상세 선택은 차로 구성의 '진출로별 상세'에서 하세요.", style: RoadMarkingStyle.Roundabout);
-        dialog.ShowDialog(this);
+            instructions: "화살표를 고르면 해당 방향의 진출로가 선택됩니다.", style: RoadMarkingStyle.General);
+        if (dialog.ShowDialog(this) == DialogResult.OK) RefreshApproachEditors();
     }
 }

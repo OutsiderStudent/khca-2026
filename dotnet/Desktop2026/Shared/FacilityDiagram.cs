@@ -12,7 +12,7 @@ internal sealed class FacilityDiagram(Graphics drawing, Size size, Font font, in
     private static Color Paving => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(57, 71, 83);
     private static Color Tone => SystemInformation.HighContrast ? SystemColors.Highlight : Color.FromArgb(17, 106, 117);
 
-    internal void Pedestrian(string kind)
+    internal void Pedestrian(string kind, double? width, double? obstruction)
     {
         var top = Px(7);
         var bottom = Math.Max(top + 3, size.Height - Px(23));
@@ -42,16 +42,16 @@ internal sealed class FacilityDiagram(Graphics drawing, Size size, Font font, in
         }
         else
         {
-            var divider = bottom - (bottom - top) / 3;
-            Box(Left, top, Right, divider, Paving);
-            Box(Left, divider, Right, bottom, Tone);
-            Arrow(X(.15f), (top + divider) / 2, X(.85f), Color.White);
-            Caption("보행자도로 폭", Left, bottom + Px(3), X(.55f));
-            Caption("방해폭", X(.55f), bottom + Px(3), Right);
+            var divider = X(UsableRatio(width, obstruction));
+            Box(Left, top, divider, bottom, Paving);
+            if (divider < Right) Box(divider, top, Right, bottom, Tone);
+            if (divider - Left >= Px(50)) Arrow(Left + Px(14), (top + bottom) / 2, divider - Px(14), Color.White);
+            Caption("유효폭", Left, bottom + Px(3), divider);
+            if (divider < Right) Caption("차감폭", divider, bottom + Px(3), Right);
         }
     }
 
-    internal void Bicycle(int mode, bool twoWay, bool crossing)
+    internal void Bicycle(int mode, bool twoWay, bool crossing, double? total, double left, double right)
     {
         var top = Px(7);
         var bottom = Math.Max(top + 3, size.Height - Px(23));
@@ -59,14 +59,20 @@ internal sealed class FacilityDiagram(Graphics drawing, Size size, Font font, in
         var middle = (top + bottom) / 2;
         if (mode == 0)
         {
+            var start = X(1 - UsableRatio(total, left));
+            var end = Math.Max(start + 1, X(UsableRatio(total, right)));
+            if (start > Left) Box(Left, top, start, bottom, Tone);
+            if (end < Right) Box(end, top, Right, bottom, Tone);
+            var span = end - start;
             if (twoWay)
             {
-                Line(Left, middle, Right, middle, Color.White, DashStyle.Dash);
-                Arrow(X(.38f), (top + middle) / 2, X(.14f), Color.White);
+                Line(start, middle, end, middle, Color.White, DashStyle.Dash);
+                Arrow(start + span * 38 / 100, (top + middle) / 2, start + span * 14 / 100, Color.White);
             }
-            Arrow(X(.62f), twoWay ? (middle + bottom) / 2 : middle, X(.86f), Color.White);
-            Caption("주행 가능 노면폭", Left, bottom + Px(3), X(.56f));
-            Caption(twoWay ? "양방 통행" : "일방 통행", X(.56f), bottom + Px(3), Right);
+            Arrow(start + span * 62 / 100, twoWay ? (middle + bottom) / 2 : middle, start + span * 86 / 100, Color.White);
+            Caption(twoWay ? "유효폭 · 양방 통행" : "유효폭 · 일방 통행", start, bottom + Px(3), end);
+            if (start > Left) Caption("차감", Left, bottom + Px(3), start);
+            if (end < Right) Caption("차감", end, bottom + Px(3), Right);
             return;
         }
 
@@ -81,6 +87,24 @@ internal sealed class FacilityDiagram(Graphics drawing, Size size, Font font, in
         }
         Arrow(X(.07f), middle, X(mode == 1 ? .37f : .19f), Color.White);
         Caption(mode == 1 ? crossing ? "횡단보도 신호" : "차량 직진신호" : "도시가로 부분 구간 · 교차로", Left, bottom + Px(3), Right);
+    }
+
+    private static float UsableRatio(double? total, double? removed) =>
+        total is > 0 && removed is >= 0 ? (float)Math.Clamp(1 - removed.Value / total.Value, 0, 1) : 1;
+
+    internal void Transit(int stopCount)
+    {
+        var y = size.Height / 2;
+        Line(Left, y, Right, y, Paving);
+        var count = Math.Min(stopCount, Math.Max(2, (Right - Left) / Px(86)));
+        for (var i = 0; i < count; i++)
+        {
+            var x = X((i + 1f) / (count + 1));
+            Box(x - Px(6), y - Px(6), x + Px(6), y + Px(6), Tone);
+            Caption(i + 1 == count && count < stopCount ? $"… {stopCount}" : $"{i + 1}", x - Px(25), y + Px(12), x + Px(25));
+        }
+        Caption(stopCount == 0 ? "정류장별 승·하차 입력 후 표시" : $"운행 순서 · 정류장 {stopCount:N0}개",
+            Left, Math.Max(0, y - Px(30)), Right);
     }
 
     internal void Diamond(string first, string second, string distance, (float Westbound, float Eastbound) bands)

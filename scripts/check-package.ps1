@@ -1,6 +1,7 @@
 [CmdletBinding(DefaultParameterSetName = 'Package')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Package')] [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')] [string] $Version,
+    [Parameter(ParameterSetName = 'Package')] [ValidateSet('x64', 'arm64')] [string] $Architecture = 'x64',
     [Parameter(Mandatory, ParameterSetName = 'Workbooks')] [string] $WorkbookDirectory
 )
 
@@ -64,10 +65,11 @@ function Test-PackageInventory([string] $Path) {
 }
 
 $root = Join-Path $PWD 'artifacts'
-$package = Join-Path $root "KHCA-2026-$Version-win-x64.zip"
+$package = Join-Path $root "KHCA-2026-$Version-win-$Architecture.zip"
 $inputRoot = Join-Path $root 'packaged-app'
 $output = Join-Path $root 'packaged-roundabout-check'
-$installer = Join-Path $root "KHCA-2026-Setup-$Version.exe"
+$installerSuffix = if ($Architecture -eq 'arm64') { '-win-arm64' } else { '' }
+$installer = Join-Path $root "KHCA-2026-Setup-$Version$installerSuffix.exe"
 $checksums = Get-Content (Join-Path $root 'SHA256SUMS.txt') -Raw
 foreach ($file in $package, $installer) {
     $name = [IO.Path]::GetFileName($file)

@@ -111,7 +111,12 @@ internal sealed partial class RoundaboutWindow
             var entries = movements[origin];
             var bypassExit = (origin + count - 1) % count;
             var bypassEnabled = !Equals(geometry.Rows[origin].Cells[4].Value, BypassTypes[0]);
-            for (var destination = 0; destination < count; destination++) Add(destination, false);
+            foreach (var destination in Enumerable.Range(0, count).Where(destination => destination != origin)
+                         .OrderBy(destination => MovementColumn(origin, destination).Order).ThenBy(destination => BearingAt(destination)))
+                Add(destination, false);
+            if (LanesFor(origin).Any(lane => lane.Cells[3].Value is true) ||
+                entries.Any(move => move.Destination == origin && !move.Bypass))
+                Add(origin, false);
             foreach (var destination in entries.Where(move => move.Bypass).Select(move => move.Destination)
                          .Concat(bypassEnabled ? [bypassExit] : Array.Empty<int>()).Distinct())
                 Add(destination, true);
@@ -125,7 +130,12 @@ internal sealed partial class RoundaboutWindow
                 var entry = entries.FirstOrDefault(move => move.Destination == destination && move.Bypass == bypass);
                 traffic[column.Index, 0].Value = entry?.Passenger;
                 traffic[column.Index, 1].Value = entry?.Heavy;
-                for (var row = 0; row < 2; row++) traffic[column.Index, row].ToolTipText = column.ToolTipText;
+                for (var row = 0; row < 2; row++)
+                {
+                    var cell = traffic[column.Index, row];
+                    cell.ToolTipText = column.ToolTipText;
+                    if (!column.ReadOnly) cell.Style.NullValue = "0";
+                }
                 if (Equals(column.Tag, selected)) traffic.CurrentCell = traffic[column.Index, vehicle];
             }
 
@@ -134,8 +144,8 @@ internal sealed partial class RoundaboutWindow
                 var excluded = MovementExcluded(origin, destination);
                 var reason = excluded ? "분석 제외" : bypass && !bypassEnabled
                     ? "우회로 꺼짐 · 같은 진출로의 회전부 교통량에 합산" : "";
-                var label = bypass ? "우회로" : destination == origin ? "유턴" : DirectionAt(destination);
-                var tooltip = $"{ApproachLabel(destination)} · {BearingMeaning(BearingAt(destination))}";
+                var label = bypass ? "우회로" : MovementColumn(origin, destination).Title;
+                var tooltip = $"{label} · {BearingMeaning(BearingAt(destination))}";
                 if (reason.Length > 0) tooltip += $" · {reason}";
                 var column = new DataGridViewTextBoxColumn
                 {
@@ -148,6 +158,31 @@ internal sealed partial class RoundaboutWindow
             }
         }
         finally { refreshingApproach = false; }
+    }
+
+    private (int Order, string Title) MovementColumn(int origin, int destination)
+    {
+        if (destination == origin) return (5, "유턴");
+        if (geometry.Rows.Count >= 5)
+        {
+            var legs = Enumerable.Range(0, geometry.Rows.Count).Select(index =>
+            {
+                var clock = (int)BearingAt(index);
+                return new SignalFileLeg(index, clock, SignalFiveLegGeometry.DirectionAt(clock));
+            }).ToArray();
+            var exits = SignalFiveLegGeometry.Exits(legs, legs[origin]);
+            if (destination == exits.Left) return (0, "좌회전");
+            if (destination == exits.Through) return (1, "직진");
+            if (destination == exits.Right) return (2, "우회전");
+            return destination == exits.ThroughLeft ? (3, "직진(좌)") : (4, "직진(우)");
+        }
+        return DrawingTurn(origin, destination) switch
+        {
+            SignalTurn.Left => (0, "좌회전"),
+            SignalTurn.Through => (1, "직진"),
+            SignalTurn.Right => (2, "우회전"),
+            _ => (5, "유턴"),
+        };
     }
 
     private static string BearingMeaning(RoundaboutBearing bearing) => bearing switch

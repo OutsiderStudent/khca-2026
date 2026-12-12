@@ -129,7 +129,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         // Pill buttons, as in the layout reference ("새 분석" and "분석 실행" filled with the accent).
         DesktopTheme.Round(graphics, bounds, bounds.Height / 2, fill, border);
         if (item.Selected && item.Enabled && (parent.Focused || parent.ContainsFocus))
-            ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(bounds, -6, -4));
+            DesktopTheme.FocusRing(graphics, parent, bounds, active ? Color.White : null);
     }
 
     internal static ToolStripDropDownButton HandbookExamples()
@@ -137,12 +137,50 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var button = new ToolStripDropDownButton("편람 예제") { AutoToolTip = false };
         if (DesktopTheme.CustomColors)
             button.DropDown = new ToolStripDropDownMenu { Renderer = new MenuRenderer() };
+        button.DropDownClosed += (_, _) =>
+        {
+            if (button.Owner?.FindForm() is not WorkspaceWindow { ActiveAnalysis: { } analysis } || analysis.IsDisposed)
+                return;
+            analysis.BeginInvoke(() =>
+            {
+                if (!analysis.IsDisposed && analysis.Visible && !analysis.ContainsFocus)
+                    analysis.SelectNextControl(null, true, true, true, false);
+            });
+        };
         return button;
+    }
+
+    private static void PrepareAnalysisTip(ToolStrip strip, ToolStripItem run)
+    {
+        run.AutoToolTip = false;
+        run.ToolTipText = "";
+        run.AccessibleDescription = "분석 실행 (F5)";
+        var tip = new MotionToolTip();
+        var timer = new System.Windows.Forms.Timer { Interval = 400 };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (!strip.Visible || !run.Enabled || !run.Available || run.GetCurrentParent() != strip ||
+                !run.Bounds.Contains(strip.PointToClient(Control.MousePosition))) return;
+            tip.Show("분석 실행 (F5)", strip, run.Bounds.Left, run.Bounds.Bottom + DesktopTheme.Px(strip, 3), 3000);
+        };
+        void Hide()
+        {
+            timer.Stop();
+            tip.Hide(strip);
+        }
+        run.MouseEnter += (_, _) => timer.Start();
+        run.MouseLeave += (_, _) => Hide();
+        run.MouseDown += (_, _) => Hide();
+        strip.VisibleChanged += (_, _) => { if (!strip.Visible) Hide(); };
+        strip.Disposed += (_, _) => { timer.Dispose(); tip.Dispose(); };
     }
 
     internal static void Prepare(ToolStrip strip)
     {
         OrderCommands(strip);
+        if (strip.Items.Cast<ToolStripItem>().FirstOrDefault(item => item is AnalysisRunButton) is { } run)
+            PrepareAnalysisTip(strip, run);
         strip.AccessibleName = "분석 명령";
         strip.CanOverflow = true;
         strip.AutoSize = false;

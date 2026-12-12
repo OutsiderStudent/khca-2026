@@ -62,6 +62,9 @@ internal static class UnsignalizedScreenCheck
                         Require(junction is IAnalysisDocument { DocumentName: { Length: > 0 } exampleName } &&
                             exampleExport.FileName == exampleName + ".khcs",
                             $"예제 {i + 1} KHCS 저장창의 교차로명 기본 파일명");
+                    Require(tabs.SelectedTab!.Text == "입력", $"예제 {i + 1}를 불러오면 입력 유지");
+                    Require(RunWithF5(junction), $"예제 {i + 1} F5 분석 실행");
+                    Application.DoEvents();
                     var expected = Examples[i];
                     var summary = AnalysisPresentation.Get(junction)!;
                     log.WriteLine(string.Join(" · ", summary.Metrics.Select(metric => $"{metric.Label}={metric.Value}")));
@@ -145,6 +148,7 @@ internal static class UnsignalizedScreenCheck
                 Require(strip.AccessibleDescription!.Contains(tabName + " (선택됨)", StringComparison.Ordinal) &&
                     Equals(typeof(WorkspaceWindow).GetMethod("TabTitle", reflect)!.Invoke(workspace, [junction]), tabName),
                     $"예제 {i + 1}의 문서 탭과 분석지 제안 이름");
+                Require(RunWithF5(junction), $"예제 {i + 1} 분석지 내보내기 전 분석 실행");
                 var report = junction.BuildAnalysisSheet();
                 var bands = report.Blocks.OfType<SheetHeading>().Select(heading => heading.Text).ToArray();
                 var tables = report.Blocks.OfType<SheetTable>().ToArray();
@@ -337,6 +341,7 @@ internal static class UnsignalizedScreenCheck
                 "툴바와 파일 메뉴 모두 실제 KHCS 변환 명령 실행");
 
             examples.DropDownItems[1].PerformClick();
+            Require(RunWithF5(junction), "예제 2 F5 분석 실행");
             var minimum = workspace.MinimumSize;
             workspace.Size = new Size(minimum.Width - 100, minimum.Height - 100);
             Require(workspace.Size == minimum && minimum.Width == 900 && minimum.Height == 680,

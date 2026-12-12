@@ -27,13 +27,22 @@ internal static class DesktopTheme
     internal static readonly Color DisabledBorder = Divider;
     internal static readonly Color DisabledText = Color.FromArgb(0x6F, 0x78, 0x85);
     internal static bool CustomColors => !SystemInformation.HighContrast;
+    internal static void FocusRing(Graphics graphics, Control owner, Rectangle bounds, Color? ink = null)
+    {
+        var inset = Px(owner, 2);
+        bounds.Inflate(-inset, -inset);
+        if (bounds.Width <= 1 || bounds.Height <= 1) return;
+        if (!CustomColors) ControlPaint.DrawFocusRectangle(graphics, bounds);
+        else Round(graphics, bounds, Px(owner, Radius), Color.Transparent, ink ?? Accent, Px(owner, 2));
+    }
+
     internal static int Px(Control control, int pixels) => control.LogicalToDeviceUnits(pixels);
 
     internal static Color? GradeColor(string? grade) => grade switch
     {
         "A" => Color.FromArgb(0xDC, 0xEF, 0xE6), "B" => Color.FromArgb(0xE8, 0xF0, 0xD4),
         "C" => Color.FromArgb(0xF6, 0xEB, 0xC2), "D" => Color.FromArgb(0xF9, 0xDD, 0xBD),
-        "E" => Color.FromArgb(0xF5, 0xC9, 0xBE), "F" => Color.FromArgb(0xE9, 0xB5, 0xBE),
+        "E" => Color.FromArgb(0xF5, 0xC9, 0xBE), "F" or "FF" or "FFF" => Color.FromArgb(0xE9, 0xB5, 0xBE),
         _ => null,
     };
 
@@ -105,6 +114,8 @@ internal static class DesktopTheme
         var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
         if (pressed) bounds.Inflate(-(int)Math.Round(button.Width * .015), -(int)Math.Round(button.Height * .015));
         Round(e.Graphics, bounds, bounds.Height / 2, fill, border);
+        if (enabled && button.Focused && button.ShowKeyboardCues())
+            FocusRing(e.Graphics, button, bounds, main ? Color.White : null);
         if (button.Image is { } image && button.Text.Length == 0)
         {
             var size = Px(button, 17);
@@ -229,8 +240,12 @@ internal static class DesktopTheme
                 grid.CellFormatting += FormatGrade;
                 // Table look (user request 2026-11-29): taller rows, centred values, headers that break before
                 // their unit, flat row numbers, drop-down cells without the boxed Windows button.
-                grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, Px(grid, 30));
-                foreach (DataGridViewRow row in grid.Rows) if (row.Height < Px(grid, 30)) row.Height = Px(grid, 30);
+                FitDataRows(grid);
+                grid.DpiChangedAfterParent += (_, _) =>
+                {
+                    FitDataRows(grid);
+                    FitHeaderHeight(grid);
+                };
                 foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
                 grid.ColumnAdded += (_, e) => StyleColumn(grid, e.Column);
                 grid.EditingControlShowing += (_, e) =>
@@ -284,7 +299,7 @@ internal static class DesktopTheme
             case Button plain when plain is not RoundedButton:
                 StylePlainButton(plain);
                 break;
-            case CheckBox check when check is not ToggleSwitch && check.Appearance == Appearance.Normal:
+            case CheckBox check when check is not (ToggleSwitch or FacilityCheckBox) && check.Appearance == Appearance.Normal:
                 StyleCheck(check, round: false);
                 break;
             case RadioButton option when option.Appearance == Appearance.Normal:
@@ -359,8 +374,8 @@ internal static class DesktopTheme
             var border = !enabled ? DisabledBorder : main ? fill : state.Hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
             var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
             Round(graphics, bounds, bounds.Height / 2, fill, border);
-            if (main && button.Focused && button.ShowKeyboardCues())
-                Round(graphics, Rectangle.Inflate(bounds, -2, -2), bounds.Height / 2 - 2, Color.Transparent, Color.White);
+            if (enabled && button.Focused && button.ShowKeyboardCues())
+                FocusRing(graphics, button, bounds, main ? Color.White : null);
             TextRenderer.DrawText(graphics, button.Text, button.Font, bounds, !enabled ? DisabledText : main ? Color.White : Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
@@ -434,6 +449,29 @@ internal static class DesktopTheme
         owner.Disposed += (_, _) => font.Dispose();
         return font;
     });
+
+    private static void FitDataRows(DataGridView grid)
+    {
+        var height = Math.Max(Px(grid, 30), grid.Font.Height + Px(grid, 8));
+        if (grid.ReadOnly)
+        {
+            var padding = new Padding(Px(grid, 4), Px(grid, 3), Px(grid, 4), Px(grid, 3));
+            grid.DefaultCellStyle.Padding = padding;
+            grid.RowTemplate.MinimumHeight = height;
+            grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, height);
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                row.MinimumHeight = height;
+                row.Height = Math.Max(row.Height, height);
+            }
+        }
+        else
+        {
+            grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, height);
+            foreach (DataGridViewRow row in grid.Rows)
+                if (row.Height < height) row.Height = height;
+        }
+    }
 
     private static void StyleColumn(DataGridView grid, DataGridViewColumn column)
     {

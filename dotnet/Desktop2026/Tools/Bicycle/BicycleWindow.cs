@@ -84,7 +84,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultGrid.ReadOnly = true;
         // Native grid tooltips can remain visible after leaving the tool.
         resultGrid.ShowCellToolTips = false;
-        resultView = new FacilityResultView(resultGrid);
+        resultView = new FacilityResultView(FacilityInputLayout.GridCard("자전거도로 산정 결과", resultGrid));
         resultPage.Controls.Add(resultView);
         var basicPage = new TabPage("기본 조건") { Controls = { options } };
         trafficPage.Controls.Add(FacilityInputLayout.GridCard("방향별 교통량", traffic));
@@ -116,10 +116,19 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         });
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
+        string[] exampleLabels =
+        [
+            "기본구간 · 자전거 전용",
+            "기본구간 · 보행자 혼합",
+            "기본구간 · 자전거·개인형 이동장치·보행자 혼합",
+            "신호교차로 · 자전거 전용",
+            "신호교차로 · 개인형 이동장치와 횡단보도 신호",
+            "도시가로 · 부분 구간과 신호교차로",
+        ];
         for (var i = 1; i <= 6; i++)
         {
             var index = i;
-            examples.DropDownItems.Add($"예제 {index}", null, (_, _) => Guard(() => LoadInput(BicycleExamples.Load(index))));
+            examples.DropDownItems.Add($"예제 {index} · {exampleLabels[index - 1]}", null, (_, _) => Guard(() => LoadInput(BicycleExamples.Load(index))));
         }
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
@@ -140,7 +149,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         tabs.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
         mainTabs = FacilityInputLayout.Pages(tabs, resultPage, facilityPreview);
-        Controls.Add(FacilityInputLayout.View("자전거도로", 14, mainTabs));
+        Controls.Add(FacilityInputLayout.View("자전거도로", 14, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [mode, direction, name, segmentName, manager, surveyDate, timePeriod, bikeType, installType, traffic, signals, segments, .. fields.Values.Select(field => field.Box)]);
@@ -162,7 +171,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private static DataGridView Grid(params string[] labels)
     {
-        var grid = new AnimatedRowGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+        var grid = new BufferedInputGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
             RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window };
         foreach (var heading in labels)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = heading, SortMode = DataGridViewColumnSortMode.NotSortable });
@@ -321,8 +330,15 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         facilityPreview.UpdatePreview(road ? "자전거도로 기본구간" : urban ? "도시가로 분석 구간" : "자전거도로 신호교차로", detail);
     }
 
-    private void DrawFacility(FacilityDiagram diagram) => diagram.Bicycle(mode.SelectedIndex,
-        direction.SelectedIndex == 1, PreviewSignalRow()?.Cells[0].Value as string == SignalKinds[1]);
+    private void DrawFacility(FacilityDiagram diagram)
+    {
+        double? Field(string label) => FacilityPreview.Number(fields[label].Box.Text);
+        double Reduction(string label) => Field(label) is double distance ? Math.Max(.25 - distance, 0) : 0;
+        var total = Field("폭 (m)") + (Field("좌측 여유폭 (m)") ?? 0) + (Field("우측 여유폭 (m)") ?? 0);
+        diagram.Bicycle(mode.SelectedIndex, direction.SelectedIndex == 1,
+            PreviewSignalRow()?.Cells[0].Value as string == SignalKinds[1],
+            total, Reduction("좌측 장애물 거리 (m, 선택)"), Reduction("우측 장애물 거리 (m, 선택)"));
+    }
 
     private BicycleInput ReadAnalysisInput()
     {
@@ -426,7 +442,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
             destination = dialog.FileName;
             chooseFolder = true;
         }

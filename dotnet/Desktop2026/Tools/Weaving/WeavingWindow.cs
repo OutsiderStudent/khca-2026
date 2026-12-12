@@ -80,7 +80,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var n in Enumerable.Range(1, 3))
         {
             var sample = WeavingExamples.Load(n);
-            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -99,20 +99,11 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.TabPages.Add(new TabPage("입력") { Controls = { Scrolling(BuildInput()) } });
         resultView = new FacilityResultView(Scrolling(BuildOutput()));
         tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
-        var bar = new StatusStrip { Dock = DockStyle.Fill };
+        var bar = new StatusStrip();
         bar.Items.Add(status);
-        var layout = Stack();
-        layout.Dock = DockStyle.Fill;
-        layout.RowCount = 4;
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(FacilityInputLayout.Heading("고속도로 엇갈림구간", 4));
-        layout.Controls.Add(toolbar);
-        layout.Controls.Add(tabs);
-        layout.Controls.Add(bar);
-        Controls.Add(layout);
+        Controls.Add(FacilityInputLayout.View("고속도로 엇갈림구간", 4, resultView.WithTabCommand(tabs)));
+        Controls.Add(toolbar);
+        Controls.Add(bar);
 
         foreach (var value in new[] { length, minimum, maximum, step, grade, gradeLength, phf, width, shoulder, passenger, light, middle, heavy,
             through, entry, exit, rampThrough, rampOne, rampTwo, weavingSpeed, nonweavingSpeed })
@@ -154,7 +145,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("비엇갈림 속도 (km/h, 0이면 미입력)", nonweavingSpeed),
             ("승용차 구성비 지정", explicitPassenger), ("승용차 (%)", passenger),
             ("KHCS 단일 속도 (km/h, 교환용)", mainKhcsSpeed), ("KHCS 속도 사용 여부", mainKhcsUse)));
-        content.Controls.Add(sketch);
+        content.Controls.Add(FacilityInputLayout.DiagramCard(sketch));
         inputCards = FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray());
         content.Controls.Add(inputCards);
         content.Controls.Add(geometry);
@@ -525,7 +516,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (destination is null || saveAs)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return false;
             destination = dialog.FileName;
             chooseFolder = true;
         }
@@ -554,7 +545,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         if (result is not { } value) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         Guard(() =>
         {
             using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));

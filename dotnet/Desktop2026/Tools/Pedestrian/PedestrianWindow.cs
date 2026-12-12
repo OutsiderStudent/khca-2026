@@ -103,7 +103,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             catalog, addObstacle]);
         obstacleTab.Controls.Add(obstacles);
         obstacleTab.Controls.Add(catalogBar);
-        resultView = new FacilityResultView(results);
+        resultView = new FacilityResultView(FacilityInputLayout.GridCard("보행자시설 산정 결과", results));
         resultTab.Controls.Add(resultView);
         geometryCard = FacilityInputLayout.FormCard("시설 조건", geometry);
         tabs.TabPages.AddRange([
@@ -135,10 +135,19 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         });
         toolbar.Items.Add(run);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
+        string[] exampleLabels =
+        [
+            "보행자도로 운영",
+            "계단 운영",
+            "대기공간 운영",
+            "보행자도로 설계",
+            "계단 설계",
+            "대기공간 설계",
+        ];
         for (var i = 1; i <= 6; i++)
         {
             var number = i;
-            examples.DropDownItems.Add($"예제 {i}", null, (_, _) => LoadInput(PedestrianExamples.Load(number)));
+            examples.DropDownItems.Add($"예제 {i} · {exampleLabels[i - 1]}", null, (_, _) => LoadInput(PedestrianExamples.Load(number)));
         }
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
@@ -154,7 +163,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         obstacles.RowsAdded += (_, _) => UpdateFacilityPreview();
         obstacles.RowsRemoved += (_, _) => UpdateFacilityPreview();
         mainTabs = FacilityInputLayout.Pages(tabs, resultTab, facilityPreview);
-        Controls.Add(FacilityInputLayout.View("보행자시설", 13, mainTabs));
+        Controls.Add(FacilityInputLayout.View("보행자시설", 13, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Changed += () => analyzed = null;
@@ -342,7 +351,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         return string.IsNullOrWhiteSpace(obstruction.Box.Text) ? 0 : FacilityPreview.Number(obstruction.Box.Text);
     }
 
-    private void DrawFacility(FacilityDiagram diagram) => diagram.Pedestrian(facility.Text);
+    private void DrawFacility(FacilityDiagram diagram) => diagram.Pedestrian(facility.Text,
+        FacilityPreview.Number(width.Box.Text), PreviewObstruction());
 
     private PedestrianInput ReadAnalysisInput()
     {
@@ -434,7 +444,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
             destination = dialog.FileName;
             chooseFolder = true;
         }

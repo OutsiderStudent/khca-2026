@@ -82,6 +82,15 @@ internal static partial class UiSnapshot
             await Task.Yield();
         }
         Mark("작업 탭·하위 탭 전환 각각 20회 완료");
+        var tools = workspace.SnapshotTargets().Where(target => target.Name is nameof(ConnectorWindow) or nameof(WeavingWindow)).ToArray();
+        var firstToolOpen = tools.Select(tool => Measure(tool.Open)).ToArray();
+        var toolSwitch = new List<double>();
+        for (var i = 0; i < 20; i++)
+        {
+            toolSwitch.Add(Measure(tools[i % tools.Length].Open));
+            await Task.Yield();
+        }
+        workspace.ShowAnalysis(tabs[0]);
         var run = workspace.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령 없음");
         for (var i = 0; i < 5; i++)
         {
@@ -230,6 +239,8 @@ internal static partial class UiSnapshot
             if (i >= 25) signalEngine.Add(Math.Round(elapsed, 4));
         }
         Mark("같은 6지 입력의 계산 엔진 예열 25회 후 200회 완료");
+        File.WriteAllText(Path.Combine(folder, "tool-switch.json"), JsonSerializer.Serialize(
+            new { firstToolOpen, toolSwitch }, new JsonSerializerOptions { WriteIndented = true }));
         File.WriteAllText(Path.Combine(folder, "workspace-performance.json"), JsonSerializer.Serialize(new
         {
             mainTabMs = mainTab, innerTabMs = innerTab, openMs = open, analysisMs = analysis,

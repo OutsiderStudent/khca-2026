@@ -70,9 +70,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             [FacilityDetails.InspectColumn(segments, 6, value => value is not true)],
             expanded =>
             {
-                var reveal = expanded && !segments.Columns[6].Visible;
                 FacilityDetails.ShowColumns(segments, expanded, 6);
-                if (reveal) ((AnimatedRowGrid)segments).RevealedColumn(6);
             }, "세부 열 보기");
         segments.CellValueChanged += (_, _) => advancedColumns.UpdateSummary();
         var basics = FacilityInputLayout.CardFlow(
@@ -138,14 +136,14 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         });
         toolbar.Items.Add(run);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 구간통행시간 조사자료", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(1)); run.RunPreset(); }));
-        examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(2)); run.RunPreset(); }));
-        examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(3)); run.RunPreset(); }));
+        examples.DropDownItems.Add("예제 1 · 구간통행시간 조사자료", null, (_, _) => Guard(() => LoadInput(ArterialExamples.Load(1))));
+        examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => LoadInput(ArterialExamples.Load(2))));
+        examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => LoadInput(ArterialExamples.Load(3))));
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);
         mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
-        Controls.Add(FacilityInputLayout.View("도시부 간선도로", 12, mainTabs));
+        Controls.Add(FacilityInputLayout.View("도시부 간선도로", 12, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), name, startPoint, endPoint, direction, lanes, method, segments, samples, unmatchedDelays);
@@ -156,7 +154,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     private static DataGridView Grid(string[] columns, bool editable = false, bool animate = false)
     {
-        DataGridView grid = animate ? new AnimatedRowGrid() : new DataGridView();
+        DataGridView grid = animate ? new BufferedInputGrid() : new DataGridView();
         grid.Dock = DockStyle.Fill;
         grid.AllowUserToAddRows = grid.AllowUserToDeleteRows = grid.RowHeadersVisible = editable;
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
@@ -300,7 +298,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
             destination = dialog.FileName;
             chooseFolder = true;
         }

@@ -42,8 +42,8 @@ internal static class FacilityInputLayout
         {
             Text = $"{title} · 2026 도로용량편람 제{chapter}장",
             Dock = DockStyle.Top,
-            Height = 42,
-            Padding = new Padding(15, 10, 0, 0),
+            AutoSize = true,
+            UseMnemonic = false,
         };
         DesktopTheme.StyleTitle(heading);
         return heading;
@@ -52,8 +52,26 @@ internal static class FacilityInputLayout
     internal static RoundedGroupBox DiagramCard(Control diagram)
     {
         diagram.Dock = DockStyle.Fill;
-        return new RoundedGroupBox { Text = "시설 개요", Dock = DockStyle.Top, Height = 156,
-            Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
+        diagram.Margin = Padding.Empty;
+        var card = new RoundedGroupBox { Text = "시설 개요", Dock = DockStyle.Top, Height = 176,
+            MinimumSize = new Size(0, 176), Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
+        void Fit()
+        {
+            var target = Math.Clamp(card.Width / 5, DesktopTheme.Px(card, 176), DesktopTheme.Px(card, 230));
+            if (diagram is ConnectorSketch or WeavingSketch)
+            {
+                // Leave room for the full diagram, in addition to the group title and padding.
+                var chromeHeight = card.ClientSize.Height - card.DisplayRectangle.Height;
+                target = Math.Max(target, DesktopTheme.Px(card, 140) + chromeHeight);
+            }
+            // Auto-sized table rows budget the minimum, even when the docked diagram has no preferred height.
+            if (card.MinimumSize.Height == target) return;
+            card.MinimumSize = new Size(0, target);
+            if (card.Height != target) card.Height = target;
+        }
+        card.SizeChanged += (_, _) => Fit();
+        card.DpiChangedAfterParent += (_, _) => Fit();
+        return card;
     }
 
     internal static TabControl Pages(TabControl sections, TabPage result, Control? diagram = null)

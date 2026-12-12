@@ -127,7 +127,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         // in Verification2026.
         foreach (var sample in new[] { SignalExamples.ManualIntersection(), SignalExamples.ManualCombinedLeft(true),
             SignalExamples.ManualExample3(false), SignalExamples.ManualExample3(true) })
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); RunImmediately(); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); } });
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
         optimizeDelay.Click += (_, _) => Optimize();

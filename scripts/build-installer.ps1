@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)] [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')] [string] $Version,
     [string] $PublishDirectory = 'artifacts/publish',
-    [string] $OutputDirectory = 'artifacts'
+    [string] $OutputDirectory = 'artifacts',
+    [ValidateSet('x64', 'arm64')] [string] $Architecture = 'x64'
 )
 $ErrorActionPreference = 'Stop'
 $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
@@ -12,5 +13,8 @@ if (-not (Test-Path -LiteralPath $compiler)) {
 }
 $source = (Resolve-Path -LiteralPath $PublishDirectory).Path
 $destination = (Resolve-Path -LiteralPath $OutputDirectory).Path
-& $compiler "/DAppVersion=$Version" "/DBinaryVersion=$($Version.Split('-')[0]).0" "/DPublishDir=$source" "/DOutputPath=$destination" (Join-Path $PSScriptRoot 'khca-setup.iss')
+$defines = @("/DAppVersion=$Version", "/DBinaryVersion=$($Version.Split('-')[0]).0",
+    "/DPublishDir=$source", "/DOutputPath=$destination")
+if ($Architecture -eq 'arm64') { $defines += '/DSetupArchitectures=arm64', '/DSetupSuffix=-win-arm64' }
+& $compiler @defines (Join-Path $PSScriptRoot 'khca-setup.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup 컴파일 오류 ($LASTEXITCODE)" }

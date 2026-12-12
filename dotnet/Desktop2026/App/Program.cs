@@ -116,7 +116,7 @@ internal static partial class Program
     internal static bool ExportKhcs(IWin32Window owner, string? source, Action<string> write)
     {
         using var dialog = CreateKhcsExportDialog(owner, source);
-        if (dialog.ShowDialog(owner) != DialogResult.OK) return false;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(owner)) != DialogResult.OK) return false;
         write(dialog.FileName);
         SaveLocation.RememberFile(dialog.FileName);
         return true;
@@ -378,13 +378,16 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         if (path is not null && workspace.FindDocument(path) is { } already)
         {
             SaveLocation.RememberFile(path);
-            if (!workspace.OpenInBackground) workspace.ShowAnalysis(already);
+            if (!workspace.OpenInBackground)
+            {
+                workspace.ShowAnalysis(already);
+                if (showValidationNotice) workspace.ShowValidationNotice(typeof(T));
+            }
             return;
         }
-        if (showValidationNotice && (path is not null || workspace.ActiveAnalysis is not T))
-            workspace.ShowValidationNotice(typeof(T));
         var analysis = workspace.GetAnalysis(create, path is null ? WorkspaceWindow.DocumentReuse.Current : WorkspaceWindow.DocumentReuse.Fresh);
         if (!workspace.OpenInBackground) workspace.ShowAnalysis(analysis);
+        if (showValidationNotice && !workspace.OpenInBackground) workspace.ShowValidationNotice(typeof(T));
         if (path is null) return;
         void Remember(string recentPath)
         {

@@ -449,7 +449,7 @@ internal static partial class UiSnapshot
                             throw new InvalidOperationException("주도로 화살표 전환이 완료되지 않았습니다.");
                         if (!reduced && frame == "middle" && timer.ElapsedMilliseconds < 175 && (opacity is <= 0 or >= 1))
                             throw new InvalidOperationException("주도로 화살표의 중간 투명도가 표시되지 않았습니다.");
-                        CheckChoiceSlide(previousChoice, nextChoice, reduced, frame, timer);
+                        CheckChoice(previousChoice, nextChoice);
                         nextChoice.Parent!.Refresh();
                         SaveFrame($"control-type-{transition}-{mode}-{frame}", timer, repaint: junctionSketch);
                     }
@@ -756,7 +756,7 @@ internal static partial class UiSnapshot
                     form.SelectedIndex = (int)RoundaboutForm.TwoLanes;
                     roundPlan.Refresh();
                     if (delay > 0) await Task.Delay(delay);
-                    CheckChoiceSlide(miniChoice, twoLaneChoice, reduced, stage, timer);
+                    CheckChoice(miniChoice, twoLaneChoice);
                     SaveFrame($"roundabout-form-{mode}-{stage}", timer);
 
                     var bypass = geometry[4, 0];
@@ -862,7 +862,7 @@ internal static partial class UiSnapshot
                 var drawingClip = resultPlan.Parent!;
                 timer.Restart();
                 fold.PerformClick();
-                if (fold.Text != "도면 펼치기" || (drawingClip.Height == 0) != reduced)
+                if (fold.Text != "도면 펼치기" || drawingClip.Height != 0)
                     throw new InvalidOperationException("도면 접기의 제목 또는 모션 줄이기 높이가 맞지 않습니다.");
                 SaveFrame($"result-plan-fold-{mode}-start", timer);
                 await Task.Delay(42);
@@ -1214,31 +1214,23 @@ internal static partial class UiSnapshot
                 await Task.Delay(150);
                 var timer = Stopwatch.StartNew();
                 workspace.ShowAnalysis(active);
-                if (workspace.ActiveAnalysis != active || people.Text != originalInput || !people.Visible ||
-                    (caption.ForeColor == originalInk) != reduced)
-                    throw new InvalidOperationException("작업 탭 전환 중 입력 상태를 유지하거나 모션 줄이기를 적용하지 못했습니다.");
-                SaveFrame($"document-content-{mode}-start", timer);
-                await Task.Delay(32);
-                SaveFrame($"document-content-{mode}-middle", timer);
-                await Task.Delay(135);
-                if (caption.ForeColor != originalInk) throw new InvalidOperationException("작업 탭의 글자색이 복구되지 않았습니다.");
-                SaveFrame($"document-content-{mode}-end", timer);
+                CheckInstantInput("작업 탭");
+                SaveFrame($"document-content-{mode}-instant", timer);
 
                 tabs.SelectedIndex = 1;
-                await Task.Delay(160);
                 timer.Restart();
                 tabs.SelectedIndex = 0;
-                for (var attempt = 0; !reduced && caption.ForeColor == originalInk && attempt < 3; attempt++)
-                    await Task.Delay(10);
-                if (!people.Visible || (caption.ForeColor == originalInk) != reduced)
-                    throw new InvalidOperationException($"입력 하위 탭의 내용 전환이 기대와 다릅니다. 표시 {people.Visible}, 글자색 {caption.ForeColor}, 기본 {originalInk}, 설정 {mode}.");
-                SaveFrame($"inner-tab-content-{mode}-start", timer);
-                await Task.Delay(32);
-                SaveFrame($"inner-tab-content-{mode}-middle", timer);
-                await Task.Delay(135);
-                if (caption.ForeColor != originalInk || people.Text != originalInput)
-                    throw new InvalidOperationException("입력 탭의 글자색 또는 값이 복구되지 않았습니다.");
-                SaveFrame($"inner-tab-content-{mode}-end", timer);
+                CheckInstantInput("입력 하위 탭");
+                SaveFrame($"inner-tab-content-{mode}-instant", timer);
+                await Task.Delay(MotionClock.Normal);
+                CheckInstantInput("탭 전환 완료");
+
+                void CheckInstantInput(string scene)
+                {
+                    if (workspace.ActiveAnalysis != active || people.Text != originalInput ||
+                        !people.Visible || caption.ForeColor != originalInk)
+                        throw new InvalidOperationException($"{scene}/{mode}에서 입력과 글자색이 즉시 표시되지 않았습니다.");
+                }
 
                 var documentTimes = new List<double>();
                 var innerTimes = new List<double>();
@@ -1281,7 +1273,7 @@ internal static partial class UiSnapshot
                 var end = workspace.SnapshotNavigationSelectionBounds;
                 SaveFrame($"navigation-selection-{mode}-end", timer, repaint: selectionTree);
                 if (start.IsEmpty || end.IsEmpty || previousRow.IsEmpty || previousRow == end ||
-                    (reduced ? start != end : start == end))
+                    start != end)
                     throw new InvalidOperationException($"도구 선택 배경의 {mode} 시작·종료 위치가 기대와 다릅니다. {start} → {end}");
             }
             workspace.ShowAnalysis(active);
@@ -1600,53 +1592,20 @@ internal static partial class UiSnapshot
 
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
-            var expandedWidth = Member<int>(workspace, "expandedNavigationWidth");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
                 var size = new Size(1280, threshold + DesktopTheme.Px(workspace, 20));
-                var widths = new List<int>();
-                // Start the transition separately for each frame. Encoding the preceding PNG can outlast the slide.
-                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 37), ("end", 240) })
-                {
-                    var needsIntermediate = stage == "middle" && !reduced;
-                    var attempts = needsIntermediate ? 3 : 1;
-                    for (var attempt = 1; attempt <= attempts; attempt++)
-                    {
-                        workspace.Height = threshold - 1;
-                        await Task.Delay(240);
-                        var compactWidth = layout.SplitterDistance;
-                        if (!workspace.SnapshotCompactNavigation) throw new InvalidOperationException("아이콘 모드에 진입하지 못했습니다.");
-                        var timer = Stopwatch.StartNew();
-                        workspace.Size = size;
-                        if (needsIntermediate)
-                        {
-                            // Sample early on a loaded runner. Painting uses the real motion clock even if WM_TIMER is delayed.
-                            workspace.SnapshotUpdateNavigationWidth();
-                            var minimumIntermediate = widths[0] + 5;
-                            while (layout.SplitterDistance < minimumIntermediate && timer.ElapsedMilliseconds < 120)
-                            {
-                                await Task.Delay(5);
-                                workspace.SnapshotUpdateNavigationWidth();
-                            }
-                            if (layout.SplitterDistance < minimumIntermediate || layout.SplitterDistance >= expandedWidth)
-                            {
-                                if (attempt == attempts)
-                                    throw new InvalidOperationException("도구 목록 전환 중간 프레임을 세 번의 시도에서 확보하지 못했습니다.");
-                                log.AppendLine($"도구 목록 중간 프레임 재촬영 · {timer.ElapsedMilliseconds}ms, {layout.SplitterDistance}px");
-                                continue;
-                            }
-                        }
-                        else if (delay > 0) await Task.Delay(delay);
-                        widths.Add(layout.SplitterDistance);
-                        log.AppendLine($"도구 목록 전환 · {mode} {stage} · 폭 {widths[^1]}px (아이콘 모드 {compactWidth}px)");
-                        SaveFrame($"navigation-{mode}-{stage}", timer, size, repaint: layout);
-                        break;
-                    }
-                }
-                if (reduced ? widths.Any(width => width != widths[^1]) : widths[0] >= widths[1] || widths[1] >= widths[2])
-                    throw new InvalidOperationException($"도구 목록의 {mode} 전환이 기대한 폭과 다릅니다 ({string.Join(", ", widths)}px).");
+                workspace.Height = threshold - 1;
+                if (!workspace.SnapshotCompactNavigation) throw new InvalidOperationException("아이콘 모드에 진입하지 못했습니다.");
+                var compactWidth = layout.SplitterDistance;
+                var timer = Stopwatch.StartNew();
+                workspace.Size = size;
+                if (workspace.SnapshotCompactNavigation || layout.SplitterDistance <= compactWidth)
+                    throw new InvalidOperationException("도구 목록이 즉시 펼쳐지지 않았습니다.");
+                log.AppendLine($"도구 목록 전환 · {mode} · 폭 {compactWidth}px → {layout.SplitterDistance}px");
+                SaveFrame($"navigation-{mode}-expanded", timer, size, repaint: layout);
                 workspace.Size = new Size(1280, 800);
                 foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 36), ("end", 150) })
                 {
@@ -1691,7 +1650,7 @@ internal static partial class UiSnapshot
                     workspace.Activate();
                     MotionClock.ElapsedMillisecondsForCheck = 0;
                     var time = Stopwatch.StartNew();
-                    runAnalysis.PerformClick();
+                    AnalysisRunButton.RunImmediately(runAnalysis);
                     workspace.Activate();
                     var summary = Member<KeyFigures>(tool, "keyFigures");
                     var motion = Member<MotionClock>(summary, "motion");
@@ -1723,7 +1682,7 @@ internal static partial class UiSnapshot
         async Task CaptureResultPlanMotion(RoundaboutWindow tool, ToolStripDropDownItem examples, ToolStripItem runAnalysis)
         {
             examples.DropDownItems[0].PerformClick();
-            runAnalysis.PerformClick();
+            AnalysisRunButton.RunImmediately(runAnalysis);
             var plan = Member<RoundaboutPlan>(tool, "resultPlan");
             var drawingClip = plan.Parent!;
             var card = drawingClip.Parent!;
@@ -1768,9 +1727,7 @@ internal static partial class UiSnapshot
                             await Task.Delay(16);
                     }
                     if (fold.Text != "도면 펼치기" ||
-                        (reduced || stage == "end") && (drawingClip.Visible || drawingClip.Height != 0) ||
-                        !reduced && stage == "middle" && clock.ElapsedMilliseconds < 175 &&
-                            (drawingClip.Height <= 0 || drawingClip.Height >= plan.Height))
+                        drawingClip.Visible || drawingClip.Height != 0)
                         throw new InvalidOperationException($"도면 접기 상태가 다릅니다. {mode}/{stage}, 높이 {drawingClip.Height}px, 표시 {drawingClip.Visible}.");
                     SaveFrame($"result-plan-fold-checkpoint-{mode}-{stage}", clock, repaint: card);
                     fold.PerformClick();
@@ -1783,14 +1740,17 @@ internal static partial class UiSnapshot
             }
         }
 
-        static void CheckChoiceSlide(RadioButton previous, RadioButton next, bool reduced, string stage, Stopwatch timer)
+        static void CheckChoice(RadioButton previous, RadioButton next)
         {
-            var selection = ((JunctionInputLayout.ChoiceRadio)next).Selection?.Bounds ?? Rectangle.Empty;
-            if (!next.Checked || ((reduced || stage == "end") && selection != next.Bounds))
-                throw new InvalidOperationException($"선택 배경이 {next.Text}에 도달하지 않았습니다.");
-            if (!reduced && stage == "middle" && timer.ElapsedMilliseconds < 175 &&
-                (selection == previous.Bounds || selection == next.Bounds))
-                throw new InvalidOperationException($"{previous.Text}에서 {next.Text}로 이동하는 중간 배경이 없습니다.");
+            if (previous.Checked || !next.Checked)
+                throw new InvalidOperationException($"선택이 {previous.Text}에서 {next.Text}로 즉시 바뀌지 않았습니다.");
+            foreach (var button in new[] { previous, next })
+            {
+                using var frame = new Bitmap(button.Width, button.Height);
+                button.DrawToBitmap(frame, button.ClientRectangle);
+                if (frame.GetPixel(0, 0).ToArgb() != button.Parent!.BackColor.ToArgb())
+                    throw new InvalidOperationException($"선택 버튼 {button.Text}의 모서리 배경이 남았습니다.");
+            }
         }
 
         void SaveFrame(string label, Stopwatch time, Size? expected = null, bool includePopups = false, Control? repaint = null,

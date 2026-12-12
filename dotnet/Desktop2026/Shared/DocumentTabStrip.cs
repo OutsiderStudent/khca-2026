@@ -8,12 +8,9 @@ internal sealed class DocumentTabStrip : Control
     internal sealed record Tab(object Key, string Title, bool Dirty, bool Active, string? Tool = null, string? Path = null, string? ToolTitle = null);
 
     private readonly SlidingTabPill pill;
-    private readonly MotionClock stripMotion;
     private readonly MotionClock scrollMotion;
     private readonly MotionClock dirtyMarkMotion;
     private HashSet<object> fadingDirtyMarks = [];
-    private Dictionary<object, Rectangle> previousBounds = [];
-    private (string Label, Rectangle Bounds)[] closedTabs = [];
     private Tab[] tabs = [];
     private Rectangle[] bounds = [], closes = [];
     private Rectangle plus, viewport, previousButton, nextButton, listButton;
@@ -31,11 +28,10 @@ internal sealed class DocumentTabStrip : Control
     {
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint |
             ControlStyles.AllPaintingInWmPaint, true);
-        pill = new SlidingTabPill(this);
-        stripMotion = new MotionClock(Invalidate, animateTabs: true, owner: this);
+        pill = new SlidingTabPill();
         scrollMotion = new MotionClock(ApplyScroll, animateTabs: true, owner: this);
         dirtyMarkMotion = new MotionClock(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
-        Disposed += (_, _) => { stripMotion.Dispose(); scrollMotion.Dispose(); dirtyMarkMotion.Dispose(); };
+        Disposed += (_, _) => { scrollMotion.Dispose(); dirtyMarkMotion.Dispose(); };
         Dock = DockStyle.Bottom;
         AccessibleName = "열린 분석 탭";
         AccessibleDescription = "이전 분석은 Ctrl+Page Up, 다음 분석은 Ctrl+Page Down";
@@ -59,25 +55,7 @@ internal sealed class DocumentTabStrip : Control
     internal void SetTabs(IReadOnlyList<Tab> items)
     {
         if (items.SequenceEqual(tabs)) return;
-        var previous = tabs.FirstOrDefault(tab => tab.Active)?.Key;
         var retained = items.Select(tab => tab.Key).ToHashSet();
-        var sameTool = tabs.Any(tab => retained.Contains(tab.Key));
-        var change = sameTool && (tabs.Any(tab => !retained.Contains(tab.Key)) ||
-            items.Any(item => !tabs.Any(tab => Equals(tab.Key, item.Key))));
-        if (change)
-        {
-            var current = StripProgress;
-            var origins = tabs.Select((tab, index) => (Tab: tab, Bounds: PaintBounds(index, current))).ToArray();
-            previousBounds = origins.Where(item => retained.Contains(item.Tab.Key)).ToDictionary(item => item.Tab.Key, item => item.Bounds);
-            closedTabs = origins.Where(item => !retained.Contains(item.Tab.Key))
-                .Select(item => (Label(item.Tab), item.Bounds)).ToArray();
-            stripMotion.Start(MotionClock.Short);
-        }
-        else if (!sameTool)
-        {
-            previousBounds = [];
-            closedTabs = [];
-        }
         var addedDirtyMarks = items.Where(item => item.Dirty && tabs.Any(tab => Equals(tab.Key, item.Key) && !tab.Dirty))
             .Select(item => item.Key).ToHashSet();
         if (addedDirtyMarks.Count > 0)
@@ -90,20 +68,8 @@ internal sealed class DocumentTabStrip : Control
         AccessibleDescription = string.Join(", ", tabs.Select(tab => tab.Title + (tab.Active ? " (선택됨)" : "")));
         tips.Hide(this);
         Arrange(revealActive: true);
-        pill.MoveTo(ActiveBounds(), animate: previous is not null && !Equals(previous, tabs.FirstOrDefault(tab => tab.Active)?.Key));
+        pill.MoveTo(ActiveBounds());
         Invalidate();
-    }
-
-    private double StripProgress => stripMotion.At(MotionClock.Short, 0, MotionClock.InOut);
-
-    private Rectangle PaintBounds(int index, double progress)
-    {
-        var target = bounds[index];
-        if (progress >= 1) return target;
-        var start = previousBounds.TryGetValue(tabs[index].Key, out var old) ? old :
-            new Rectangle(target.X, target.Y, 0, target.Height);
-        int Mix(int a, int b) => (int)Math.Round(a + (b - a) * progress);
-        return new Rectangle(Mix(start.Left, target.Left), target.Y, Math.Max(0, Mix(start.Width, target.Width)), target.Height);
     }
 
     private Rectangle CloseBounds(int index, Rectangle tab)
@@ -283,59 +249,27 @@ internal sealed class DocumentTabStrip : Control
             g.DrawLine(line, 0, 0, Width, 0);
         var clip = g.Save();
         g.SetClip(viewport, System.Drawing.Drawing2D.CombineMode.Intersect);
-        pill.MoveTo(ActiveBounds(), animate: false);
+        pill.MoveTo(ActiveBounds());
         var moving = pill.Bounds;
-        var progress = StripProgress;
         if (fadingDirtyMarks.Count > 0 && dirtyMarkMotion.At(MotionClock.Short, 0, MotionClock.Out) >= 1)
             fadingDirtyMarks.Clear();
-        if (progress >= 1 && (previousBounds.Count != 0 || closedTabs.Length != 0))
-        {
-            previousBounds.Clear();
-            closedTabs = [];
-        }
-        var drawingBounds = tabs.Select((_, index) => PaintBounds(index, progress)).ToArray();
-        if (progress < 1)
-        {
-            foreach (var (closed, original) in closedTabs)
-            {
-                var disappearing = original with { Width = (int)Math.Round(original.Width * (1 - progress)) };
-                if (disappearing.Width < 10) continue;
-                var fill = DesktopTheme.Blend(background, DesktopTheme.Hover, 1 - progress);
-                var outline = DesktopTheme.Blend(background, DesktopTheme.InputBorder, 1 - progress);
-                var ink = DesktopTheme.Blend(background, DesktopTheme.Text, 1 - progress);
-                DesktopTheme.Round(g, disappearing, disappearing.Height / 2, fill, outline);
-                TextRenderer.DrawText(g, closed, Font, Rectangle.Inflate(disappearing, -4, 0), ink,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
-                    TextFormatFlags.PreserveGraphicsClipping);
-            }
-        }
         for (var i = 0; i < tabs.Length; i++)
         {
-            var rect = Rectangle.Inflate(drawingBounds[i], -1, -2);
+            var rect = Rectangle.Inflate(bounds[i], -1, -2);
             if (rect.Width < 2 || rect.Height < 2) continue;
             var fill = i == hover
                 ? DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight
                 : background;
             var border = DesktopTheme.CustomColors ? DesktopTheme.InputBorder : SystemColors.ControlDark;
-            if (progress < 1 && !previousBounds.ContainsKey(tabs[i].Key))
-            {
-                fill = DesktopTheme.Blend(background, fill, progress);
-                border = DesktopTheme.Blend(background, border, progress);
-            }
             DesktopTheme.Round(g, rect, rect.Height / 2, fill, border);
         }
         var accent = DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight;
-        if (progress < 1)
-        {
-            var active = Array.FindIndex(tabs, tab => tab.Active);
-            if (active >= 0) moving = Rectangle.Inflate(drawingBounds[active], -1, -2);
-        }
         if (moving.Width > 1 && moving.Height > 1)
             DesktopTheme.Round(g, moving, moving.Height / 2, accent, accent);
         for (var i = 0; i < tabs.Length; i++)
         {
             var tab = tabs[i];
-            var rect = drawingBounds[i];
+            var rect = bounds[i];
             var textInset = DesktopTheme.Px(this, tab.Tool is null ? 10 : 28);
             if (rect.Width < textInset + DesktopTheme.Px(this, 28)) continue;
             var close = CloseBounds(i, rect);
@@ -389,15 +323,14 @@ internal sealed class DocumentTabStrip : Control
     private int TabAt(Point point)
     {
         if (!viewport.Contains(point)) return -1;
-        var progress = StripProgress;
         for (var index = 0; index < tabs.Length; index++)
-            if (PaintBounds(index, progress).Contains(point)) return index;
+            if (bounds[index].Contains(point)) return index;
         return -1;
     }
 
     private bool OverClose(int index, Point point)
     {
-        var tab = PaintBounds(index, StripProgress);
+        var tab = bounds[index];
         return tab.Width >= DesktopTheme.Px(this, 44) && CloseBounds(index, tab).Contains(point);
     }
 

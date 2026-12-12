@@ -31,7 +31,7 @@ internal sealed partial class RoundaboutWindow
             () => resultPlanCurrent ? approachResults?.CurrentRow?.Index : null)
         {
             AccessibleName = "회전교차로 분석 결과 도면", Dock = DockStyle.Top,
-            PlanHint = "접근로를 누르면 접근로별 결과 행으로 이동합니다.",
+            PlanHint = "",
         };
         RoundaboutApproachResult? Value(int index) =>
             resultPlanCurrent && evaluated is { } result && index < result.Approaches.Count ? result.Approaches[index] : null;
@@ -83,10 +83,12 @@ internal sealed partial class RoundaboutWindow
             if (grid is PresentationGrid resultGrid) resultGrid.HighlightLinkedRow(index);
         };
         var fold = new RoundedButton { Text = "도면 접기", AutoSize = true };
-        var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Controls = { view, fold } };
+        var commands = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Controls = { view, fold } };
+        var drawingHint = new Label { Text = "접근로를 누르면 접근로별 결과 행으로 이동합니다.",
+            AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(4, 4, 4, 5) };
         var drawingClip = new Panel { Dock = DockStyle.Top, Controls = { resultPlan }, Margin = Padding.Empty };
         resultPlanCard = new RoundedGroupBox { Text = "서비스수준 도면", Dock = DockStyle.Top, AutoSize = true,
-            Controls = { drawingClip, commands } };
+            Controls = { drawingClip, drawingHint, commands } };
         var notice = new Panel { Dock = DockStyle.Top, Height = 0, Visible = false,
             BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info };
         var icon = new PictureBox { Dock = DockStyle.Left, Width = 32, SizeMode = PictureBoxSizeMode.CenterImage,
@@ -99,19 +101,13 @@ internal sealed partial class RoundaboutWindow
         resultContent.Padding = new Padding(8);
         resultScroll.Controls.Add(resultContent);
         var page = new Panel { Dock = DockStyle.Fill, Controls = { resultScroll, notice } };
-        var unfoldFrom = 1d;
-        MotionClock foldMotion = null!;
-        double UnfoldFraction() => unfoldFrom + ((resultFolded ? 0d : 1d) - unfoldFrom) *
-            foldMotion.At(MotionClock.Normal, 0, MotionClock.InOut);
         void LayoutDrawing()
         {
             resultPlan.Height = DesktopTheme.Px(this, page.ClientSize.Width < DesktopTheme.Px(this, 850) ? 220 : 320);
-            drawingClip.Height = (int)Math.Round(resultPlan.Height * UnfoldFraction());
-            drawingClip.Visible = !resultFolded || drawingClip.Height > 0;
+            drawingClip.Height = resultFolded ? 0 : resultPlan.Height;
+            drawingClip.Visible = drawingHint.Visible = !resultFolded;
             fold.Text = resultFolded ? "도면 펼치기" : "도면 접기";
         }
-        foldMotion = new MotionClock(LayoutDrawing, animateTabs: true, owner: page);
-        drawingClip.Disposed += (_, _) => foldMotion.Dispose();
         var noticeStale = false;
         var noticeFrom = 0d;
         MotionClock noticeMotion = null!;
@@ -145,9 +141,7 @@ internal sealed partial class RoundaboutWindow
         view.SelectedIndexChanged += (_, _) => resultPlan.TransitionBadgeValues(() => displayedMetric = view.SelectedIndex);
         fold.Click += (_, _) =>
         {
-            unfoldFrom = UnfoldFraction();
             resultFolded = !resultFolded;
-            foldMotion.Start(MotionClock.Normal);
             LayoutDrawing();
         };
         page.SizeChanged += (_, _) => Update();

@@ -48,6 +48,23 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         stops.RowsAdded += (_, _) => RefreshTargetStops();
         stops.RowsRemoved += (_, _) => RefreshTargetStops();
         summary.ReadOnly = stopResults.ReadOnly = true;
+        stopResults.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex != 6 || e.Value is not string text) return;
+            var separator = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+            int Digits(string value)
+            {
+                var index = value.LastIndexOf(separator, StringComparison.Ordinal);
+                return index < 0 ? 0 : value.Length - index - separator.Length;
+            }
+            var digits = Digits(text);
+            if (digits == 0) return;
+            var longest = stopResults.Rows.Cast<DataGridViewRow>()
+                .Max(row => Digits(row.Cells[6].Value as string ?? ""));
+            if (longest <= digits) return;
+            e.Value = text.PadRight(text.Length + longest - digits, '0');
+            e.FormattingApplied = true;
+        };
         resultTabs.TabPages.AddRange([
             new("요약") { Controls = { summary } },
             new("정류장별 결과") { Controls = { stopResults } },
@@ -80,8 +97,15 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);
-        mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
-        Controls.Add(FacilityInputLayout.View("대중교통", 15, mainTabs));
+        int StopCount() => stops.Rows.Cast<DataGridViewRow>().Count(row => !row.IsNewRow);
+        var routeDiagram = new FacilityPreview(diagram => diagram.Transit(StopCount()));
+        void RefreshDiagram() => routeDiagram.UpdatePreview("노선과 정류장 순서",
+            "정류장별 승·하차 표에 입력한 순서대로 표시합니다.");
+        stops.RowsAdded += (_, _) => RefreshDiagram();
+        stops.RowsRemoved += (_, _) => RefreshDiagram();
+        RefreshDiagram();
+        mainTabs = FacilityInputLayout.Pages(tabs, resultPage, routeDiagram);
+        Controls.Add(FacilityInputLayout.View("대중교통", 15, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         LoadInput(new());
@@ -95,7 +119,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private static DataGridView Grid(params string[] labels)
     {
-        var grid = new AnimatedRowGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+        var grid = new BufferedInputGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
             RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window };
         foreach (var label in labels)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = label, SortMode = DataGridViewColumnSortMode.NotSortable });
@@ -319,6 +343,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Row(TransitFieldSheet.PassengerCapacityLabel, ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply), "인/시");
         Row("계산 기준", "2026 도로용량편람");
         stopResults.Rows.Clear();
+        stopResults.Columns[1].Visible = result.Stops.Any(item => !string.IsNullOrWhiteSpace(item.Stop.Name));
         foreach (var item in result.Stops)
             stopResults.Rows.Add(item.Number, item.Stop.Name, item.Stop.Boarding, item.Stop.Alighting, item.Load.Persons,
                 Display(item.Dwell), Space(item.Load.AreaPerPerson), item.Load.Los ?? "—");
@@ -351,7 +376,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (file is null || !HighwayFiles.IsProjectPath(file))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
             file = dialog.FileName;
             chooseFolder = true;
         }

@@ -34,7 +34,7 @@ internal sealed partial class RoundaboutWindow
         circulation.AccessibleName = "회전차로 수 (기록)";
         fields.Controls.Add(new RoundedGroupBox
         {
-            Text = "분석 계수", Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 0, 12, 0),
+            Text = "분석 계수", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(9, 5, 9, 4), Margin = new Padding(0, 0, 12, 0),
             Controls = { coefficients },
         });
 
@@ -67,8 +67,21 @@ internal sealed partial class RoundaboutWindow
         lanes.Columns[0].Visible = false;
 
         ConfigureInputGrid(geometry, "전체 접근로");
-        geometry.ReadOnly = true;
-        geometry.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        foreach (DataGridViewColumn column in geometry.Columns)
+            column.ReadOnly = column.Index is not (0 or 3 or 4 or 5);
+        geometry.SelectionMode = DataGridViewSelectionMode.CellSelect;
+        geometry.CellValidating += (_, e) =>
+        {
+            if (loadingInput || !geometry.IsCurrentCellInEditMode || e.RowIndex < 0) return;
+            var cell = geometry[e.ColumnIndex, e.RowIndex];
+            if (e.ColumnIndex == 3)
+            {
+                e.Cancel = ParseVolume(e.FormattedValue) is null;
+                cell.ErrorText = e.Cancel ? "횡단보행자는 0 이상의 숫자를 입력하세요." : "";
+            }
+            if (e.ColumnIndex == 4 && Equals(e.FormattedValue, BypassTypes[0]) && !Equals(cell.Value, BypassTypes[0]))
+                e.Cancel = !ConfirmBypassOff(e.RowIndex);
+        };
         geometry.MultiSelect = false;
         foreach (var column in new[] { 2, 6, 7, ApproachWidthColumn, SplitterIslandColumn }) geometry.Columns[column].Visible = false;
         var overview = Accordion("전체 접근로 보기", TightGrid(geometry));
@@ -80,7 +93,10 @@ internal sealed partial class RoundaboutWindow
         body.Controls.Add(approachTabs);
         body.Controls.Add(JunctionInputLayout.Columns(laneCard, trafficCard, 54));
         body.Controls.Add(BuildRoadCard());
-        body.Controls.Add(Accordion("진출로별 상세", TightGrid(lanes)));
+        // Keep the lane rows as backing data for the editor opened from the marking card.
+        lanes.Visible = false;
+        lanes.TabStop = false;
+        body.Controls.Add(lanes);
         body.Controls.Add(overview);
         // Keep the expanded table's bottom clear of the scroll viewport after the lane card reflows.
         body.Controls.Add(new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 24), Margin = Padding.Empty });
@@ -125,7 +141,6 @@ internal sealed partial class RoundaboutWindow
             options.SelectedIndexChanged += (_, _) => { if (options.SelectedIndex == index) card.Checked = true; };
             card.Checked = options.SelectedIndex == index;
         }
-        JunctionInputLayout.AnimateChoices(cards);
         cards.Disposed += (_, _) => options.Dispose();
         return cards;
     }

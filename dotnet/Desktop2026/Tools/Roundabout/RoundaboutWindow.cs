@@ -6,7 +6,7 @@ namespace Khcm.Desktop;
 internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
-    bool IAnalysisDocument.IsDirty => edits.IsDirty || traffic.IsCurrentCellDirty;
+    bool IAnalysisDocument.IsDirty => edits.IsDirty || traffic.IsCurrentCellDirty || geometry.IsCurrentCellDirty;
     string? IAnalysisDocument.DocumentName => name.Text.Trim();
     private readonly DocumentEdits edits = new();
 
@@ -143,6 +143,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         {
             plan.Invalidate();
             if (!loadingInput && e.ColumnIndex is 0 or 4 or 5) RefreshApproachEditors();
+            else if (!loadingInput && e.ColumnIndex == 3) UpdateRoadCard();
             resultPlan?.Invalidate();
         };
         geometry.RowsAdded += (_, _) => plan.Invalidate();
@@ -174,7 +175,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             examples.DropDownItems.Add(title, null, (_, _) => Guard(() =>
             {
                 LoadInput(RoundaboutExamples.Load(number) with { Name = title });
-                run.RunPreset();
             }));
         }
         toolbar.Items.Add(examples);
@@ -223,7 +223,19 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         return grid;
     }
 
-    private static RoundaboutInput NewInput() => RoundaboutExamples.Blank() with { SurveyDate = DateOnly.FromDateTime(DateTime.Today) };
+    private static RoundaboutInput NewInput()
+    {
+        var blank = RoundaboutExamples.Blank();
+        return blank with
+        {
+            SurveyDate = DateOnly.FromDateTime(DateTime.Today),
+            Approaches = blank.Approaches.Select((approach, index) => approach with
+            {
+                Lanes = RoundaboutFiles.DefaultLanes(index, blank.Approaches.Count, approach)
+                    .Select(lane => lane with { UTurn = false }).ToArray(),
+            }).ToArray(),
+        };
+    }
 
     private void LoadInput(RoundaboutInput input, string? source = null, bool preserveUndo = false)
     {
@@ -450,7 +462,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26",
                 string.Concat(name.Text.Trim().Split(Path.GetInvalidFileNameChars())));
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
             destination = dialog.FileName;
             chooseFolder = true;
         }
@@ -499,7 +511,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     {
         if (!resultPlanCurrent) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         using var output = AnalysisCsv.Open(dialog.FileName);
         WriteResultCsv(output);
         SaveLocation.RememberFile(dialog.FileName);

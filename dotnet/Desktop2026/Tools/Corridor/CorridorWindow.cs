@@ -22,7 +22,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly TextBox quarters = new() { Width = 265, PlaceholderText = "예: 5600 / 6701 / 5800 / 5500" };
     private readonly FlowLayoutPanel congestionSettings = Flow();
     private readonly FlowLayoutPanel designSettings = Flow();
-    private readonly AnimatedRowGrid inputTable = Grid();
+    private readonly BufferedInputGrid inputTable = Grid();
     private readonly DataGridView outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력"), resultPage = new("분석 결과");
@@ -67,7 +67,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         foreach (var index in new[] { 1, 3, 2 })
         {
             var sample = CorridorExamples.Load(index);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -81,18 +81,11 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         BuildInput();
         BuildResult();
         tabs.TabPages.AddRange([inputPage, resultPage]);
-        var statusBar = new StatusStrip { Dock = DockStyle.Fill };
+        var statusBar = new StatusStrip();
         statusBar.Items.Add(status);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(FacilityInputLayout.Heading("고속도로 종합분석", 5));
-        layout.Controls.Add(toolbar);
-        layout.Controls.Add(tabs);
-        layout.Controls.Add(statusBar);
-        Controls.Add(layout);
+        Controls.Add(FacilityInputLayout.View("고속도로 종합분석", 5, resultView.WithTabCommand(tabs)));
+        Controls.Add(toolbar);
+        Controls.Add(statusBar);
         name.TextChanged += (_, _) => Changed();
         mode.SelectedIndexChanged += (_, _) => { UpdateMode(); Changed(); };
         target.SelectedIndexChanged += (_, _) => Changed();
@@ -193,7 +186,6 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var index = segments.Count - 1;
         RefreshSegments(index);
         Changed();
-        inputTable.InsertedRow(index);
     }
 
     private void ImportSegment()
@@ -219,20 +211,16 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         (segments[index], segments[destination]) = (segments[destination], segments[index]);
         RefreshSegments(destination, selectedBottleneck == index ? destination : selectedBottleneck == destination ? index : selectedBottleneck);
         Changed();
-        inputTable.SwappedRows(index, destination);
     }
 
     private void RemoveSegment()
     {
         var index = Selected;
         if (index < 0) return;
-        inputTable.RemoveRow(index, () =>
-        {
-            var selectedBottleneck = bottleneck.SelectedIndex;
-            segments.RemoveAt(index);
-            RefreshSegments(Math.Min(index, segments.Count - 1), selectedBottleneck > index ? selectedBottleneck - 1 : selectedBottleneck);
-            Changed();
-        });
+        var selectedBottleneck = bottleneck.SelectedIndex;
+        segments.RemoveAt(index);
+        RefreshSegments(Math.Min(index, segments.Count - 1), selectedBottleneck > index ? selectedBottleneck - 1 : selectedBottleneck);
+        Changed();
     }
 
     private void RefreshSegments(int selected = -1, int? bottleneckIndex = null)
@@ -436,7 +424,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         if (destination is null || saveAs)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return false;
             destination = dialog.FileName;
             chooseFolder = true;
         }
@@ -465,7 +453,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     {
         if (result is not { } value) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         Guard(() =>
         {
             using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));
@@ -554,7 +542,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         button.Click += (_, _) => action();
         return button;
     }
-    private static AnimatedRowGrid Grid() => new()
+    private static BufferedInputGrid Grid() => new()
     {
         Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,

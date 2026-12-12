@@ -73,7 +73,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var n in Enumerable.Range(1, 4))
         {
             var sample = MultilaneExamples.Load(n);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -93,18 +93,11 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         inputPage.Controls.Add(BuildInput());
         outputPage.Controls.Add(BuildOutput());
         tabs.TabPages.AddRange([inputPage, outputPage]);
-        var bar = new StatusStrip { Dock = DockStyle.Fill };
+        var bar = new StatusStrip();
         bar.Items.Add(status);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(FacilityInputLayout.Heading("다차로도로", 6));
-        layout.Controls.Add(toolbar);
-        layout.Controls.Add(tabs);
-        layout.Controls.Add(bar);
-        Controls.Add(layout);
+        Controls.Add(FacilityInputLayout.View("다차로도로", 6, resultView.WithTabCommand(tabs)));
+        Controls.Add(toolbar);
+        Controls.Add(bar);
 
         foreach (var item in new ComboBox[] { mode, speed, limit, width, shoulder, demand, target, lanes, khcsLanes })
             item.SelectedIndexChanged += (_, _) => Changed();
@@ -413,7 +406,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         if (destination is null || saveAs)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return false;
             destination = dialog.FileName;
             chooseFolder = true;
         }
@@ -442,7 +435,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     {
         if (result is not { } value) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         Guard(() =>
         {
             using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));

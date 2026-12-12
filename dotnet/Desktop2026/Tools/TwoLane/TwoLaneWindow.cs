@@ -69,7 +69,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             var sample = TwoLaneExamples.Load(number);
             examples.DropDownItems.Add(sample.Name, null, (_, _) =>
             {
-                if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); }
+                if (ConfirmLeave()) { LoadInput(sample, null); }
             });
         }
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
@@ -129,7 +129,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         sketch = new TwoLaneSketch(() => terrain.SelectedIndex == 1, () => passing.SelectedIndex, () => direction.Text)
             { Dock = DockStyle.Top, Height = 109, Margin = new Padding(4, 3, 4, 6) };
         var inputs = Stack();
-        inputs.Controls.Add(sketch);
+        inputs.Controls.Add(FacilityInputLayout.DiagramCard(sketch));
         inputs.Controls.Add(FacilityInputLayout.CardFlow(columns.Controls.Cast<Control>().ToArray()));
         columns.Dispose();
         inputs.Controls.Add(Note("교통량이 많은 한 방향을 입력하세요. 제7장은 직진 통행이 유지되는 연속류 구간에 적용합니다. 신호교차로 간격은 약 3 km 이상이 기본 조건입니다."));
@@ -141,20 +141,11 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultView = new FacilityResultView(resultScroll);
         outputPage.Controls.Add(resultView);
         pages.TabPages.AddRange([inputPage, outputPage]);
-        var bar = new StatusStrip { Dock = DockStyle.Fill };
+        var bar = new StatusStrip();
         bar.Items.Add(status);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var heading = FacilityInputLayout.Heading("2차로도로", 7);
-        heading.Font = new Font(Font, FontStyle.Bold);
-        layout.Controls.Add(heading);
-        layout.Controls.Add(tools);
-        layout.Controls.Add(pages);
-        layout.Controls.Add(bar);
-        Controls.Add(layout);
+        Controls.Add(FacilityInputLayout.View("2차로도로", 7, resultView.WithTabCommand(pages)));
+        Controls.Add(tools);
+        Controls.Add(bar);
 
         foreach (var item in new[] { mode, terrain, width, clearance, passing, target, expansion })
             item.SelectedIndexChanged += (_, _) => Changed();
@@ -207,7 +198,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         operating.Visible = !plan;
         planning.Visible = plan;
-        climbingSection.SetExpanded(climb, animate: !loading);
+        climbingSection.SetExpanded(climb);
         var useCurve = appendixTruckCurves.Checked;
         truckDownstreamGrade.Enabled = useCurve;
         truckProfileButton.Text = truckSpeedProfile is { Count: > 0 } items ? $"편집 ({items.Count})" : "편집";
@@ -521,7 +512,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (destination is null || saveAs)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return false;
             destination = dialog.FileName;
             chooseFolder = true;
         }
@@ -550,7 +541,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         if (csv is not { } rows) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         Guard(() =>
         {
             File.WriteAllLines(dialog.FileName, rows.Select(row => string.Join(',', row.Select(

@@ -22,8 +22,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly ComboBox target = Select("A", "B", "C", "D");
     private readonly NumericUpDown mainSpeed = Num(90, 120), rampSpeed = Num(0, 120);
     private readonly NumericUpDown length = Num(0, 10000, compact: true), secondLength = Num(0, 10000, compact: true), distance = Num(0, 10000, compact: true);
-    private readonly CheckBox laneChange = new() { AutoSize = true };
-    private readonly CheckBox major = new() { AutoSize = true };
+    private readonly FacilityCheckBox laneChange = new();
+    private readonly FacilityCheckBox major = new();
     private readonly NumericUpDown pairedDistance = Num(0, 10000, compact: true);
     private readonly (Label Name, NumericUpDown Lanes, ComboBox Speed, NumericUpDown Capacity)[] majorRoads =
         Enumerable.Range(0, 3).Select(_ => (new Label { AutoSize = true }, Num(1, 10, 0), Select("80", "100", "120"), Num(0, 100000, compact: true))).ToArray();
@@ -34,7 +34,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         new[] { Num(0, 10000000, compact: true), Num(0, 100), Num(0, 100), Num(0, 100) }).ToArray();
     private readonly Label[] legLabels = [new(), new(), new()];
     private readonly Label[] gradeLabels = [new(), new(), new()];
-    private readonly CheckBox[] individualGrade = [new(), new(), new()];
+    private readonly FacilityCheckBox[] individualGrade = [new(), new(), new()];
     private readonly NumericUpDown[] gradePercent = [Num(0, 100), Num(0, 100), Num(0, 100)];
     private readonly NumericUpDown[] gradeLengths = [Num(0, 100000, compact: true), Num(0, 100000, compact: true), Num(0, 100000, compact: true)];
     private readonly Label trafficHeading = new() { AutoSize = true };
@@ -80,7 +80,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var n in Enumerable.Range(1, 5))
         {
             var sample = ConnectorExamples.Load(n);
-            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -106,20 +106,11 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         tabs.TabPages.Add(new TabPage("입력") { Controls = { Scrolling(BuildInput()) } });
         resultView = new FacilityResultView(Scrolling(BuildOutput()));
         tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
-        var bar = new StatusStrip { Dock = DockStyle.Fill };
+        var bar = new StatusStrip();
         bar.Items.Add(status);
-        var layout = Stack();
-        layout.Dock = DockStyle.Fill;
-        layout.RowCount = 4;
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(FacilityInputLayout.Heading("고속도로 연결로 접속부", 3));
-        layout.Controls.Add(toolbar);
-        layout.Controls.Add(tabs);
-        layout.Controls.Add(bar);
-        Controls.Add(layout);
+        Controls.Add(FacilityInputLayout.View("고속도로 연결로 접속부", 3, resultView.WithTabCommand(tabs)));
+        Controls.Add(toolbar);
+        Controls.Add(bar);
 
         foreach (var value in new[] { mainSpeed, rampSpeed, length, secondLength, distance, pairedDistance, slope, slopeLength, phf, k, d }
             .Concat(traffic.SelectMany(row => row)).Concat(gradePercent).Concat(gradeLengths)
@@ -153,7 +144,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
             ("본선 차로 추가·축소", laneChange), ("연계 지점 거리 (m, 없으면 0)", pairedDistance), ("고속도로 간 접속부", major),
             ("공통 경사도 (%)", slope), ("공통 경사구간 길이 (m)", slopeLength), ("KHCS 지형 분류", betaTerrain)));
         fields.Controls.Add(Fields("속도·교통", ("본선 속도 (km/h)", mainSpeed), ("연결로 속도 (km/h)", rampSpeed), ("첨두시간계수 PHF", phf)));
-        content.Controls.Add(sketch);
+        content.Controls.Add(FacilityInputLayout.DiagramCard(sketch));
         content.Controls.Add(FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray()));
         content.Controls.Add(BuildMajorRoads());
         content.Controls.Add(BuildTraffic());
@@ -206,6 +197,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     {
         var table = Columns(4);
         table.Padding = new Padding(5);
+        table.RowCount = gradeLabels.Length + 1;
+        for (var row = 0; row < table.RowCount; row++) table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         string[] headers = ["교통류", "개별 적용", "경사도 (%)", "경사구간 길이 (m)"];
         for (var column = 0; column < headers.Length; column++)
             table.Controls.Add(new Label { Text = headers[column], AutoSize = true }, column, 0);
@@ -563,7 +556,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         if (destination is null || saveAs)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
-            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return false;
             destination = dialog.FileName;
             chooseFolder = true;
         }
@@ -592,7 +585,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     {
         if (result is not { } value) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;
         Guard(() =>
         {
             using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));

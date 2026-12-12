@@ -1,3 +1,22 @@
+# beta.62 통합 작업 인계
+
+[PR #140](https://github.com/OutsiderStudent/khca-2026/pull/140), 작업 브랜치 `codex/b62`, 비교 기준 `f76075989df7fd20bcf53b1cc466b1f8bf23dc8b`. 공개 배포는 beta.61입니다.
+
+| 항목 | 실행 결과 또는 재현 |
+| --- | --- |
+| Linux Release 빌드 | `68d854b0`에서 경고·오류 0. |
+| Verification2026 | `68d854b0`에서 beta.61 기준 1,726줄 바이트 동일. |
+| 엄격 Excel 대조 | 시설 43건과 교차로 11건의 워크북을 다시 생성했습니다. 13개 도구 미분류 차이 0건, 자체 및 KHCS 입력·결과 왕복 108건 통과. |
+| Windows 실배율 | `KHCA-2026.exe --ui-snapshot <새 폴더> dpi-layout`. 96·144·168 DPI와 96→144→96 실제 이벤트를 확인합니다. x64·ARM 러너는 192 요청 시 168까지 적용됩니다. 192 DPI는 선택 탐침 `dpi-probe`에 유지합니다. [필수 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49008890569) |
+| 전환 프레임·연결로 모션 | `--ui-snapshot <새 폴더> tool-switch`, `--ui-snapshot <새 폴더> motion-review`. `a029f33e` 전환에서 1/12 불완전 프레임, 연결로 기본 모션 단언 실패. 합성 렌더와 도면 최소 높이·검사 위치를 바꾸고 재실행했습니다. [이전 실패](https://github.com/OutsiderStudent/khca-2026/actions/runs/49007590584) · [재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49008890564) |
+| ARM64 | 네이티브 실행으로 `KHCA-2026.exe --check-roundabout <새 폴더>`. 합성 KHCS 열기 직후나 1200px 결과 실행 전에 CI 제한 시간 초과가 발생했습니다. 설치까지 통과하면 ARM64를 추가합니다. [재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49008890576) |
+| x64 리허설 | `release.yml` 수동 실행에 `version=0.1.0-beta.62` 사용. [리허설](https://github.com/OutsiderStudent/khca-2026/actions/runs/49008936278) |
+| 실기기 | 배포 후 Surface 200%(Claude) 및 Microsoft Excel 인쇄 PDF(사용자) 미실행. |
+
+최종 헤드의 [필수 검사](https://github.com/OutsiderStudent/khca-2026/actions?query=branch%3Acodex%2Fb62), x64 설치·ZIP 리허설, [성능](PERFORMANCE.md#beta62-작업-창-비교)을 확인합니다. 전환 프레임과 168 DPI 이상 입력·결과 본문에서 다섯 도구가 잘리지 않는지 캡처를 확인합니다. [배포 절차](RELEASING.md)에 따라 병합 직전 `delete_branch_on_merge=false`와 태그 미존재를 확인합니다. 게시 후 자산 해시, 업데이트, 브랜치 보존과 배율 캡처를 기록합니다.
+
+아래 beta.60 인계의 명령으로 엄격 Excel과 왕복을 재현할 수 있습니다.
+
 # beta.60 분석지 동일화 인계
 
 교차로 11건과 시설 43건을 엄격 대조해 13개 도구 모두 동일 판정을 확인했습니다. 남은 Excel 차이는 0건입니다.

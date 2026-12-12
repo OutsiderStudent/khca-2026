@@ -80,3 +80,6 @@ KHCA Square의 분석지 기호 ĝ·Ū·⌈·⌉·▪는 기존 OFL 글꼴의 �
 Windows 분석지 글꼴 비교는 운영체제가 설치한 맑은 고딕을 GDI 미리보기에서 직접 렌더링합니다. 비교 산출물은 KHCA로 작성한 표의 PNG입니다. Windows 글꼴이나 KHCS 분석지 원본을 저장소 또는 배포 ZIP에 넣지 않습니다. [글꼴 속성 확인](https://github.com/OutsiderStudent/khca-2026/actions/runs/48762780385/job/149906697322)
 
 KHCS 참조 PDF의 산식은 9.5pt Consolas를 사용합니다. KHCA는 Windows에 설치된 Consolas의 문서 임베딩이 허용되면 산식에 사용합니다. 글꼴에 없는 글자는 맑은 고딕과 OFL KHCA Square에서 차례로 찾습니다. 참조 분석지에서 글꼴 파일을 가져오거나 저장소에 넣지 않습니다. [임베딩 고지](../THIRD-PARTY-NOTICES.txt)
+
+### beta.62 시설 도면
+보행·자전거 단면은 입력한 폭과 차감폭의 비율로 직사각형을 배치하고, 대중교통은 정류장 순서를 점과 선으로 연결해 `FacilityDiagram.cs`에서 직접 그립니다. 외부 그림을 사용하지 않았습니다.

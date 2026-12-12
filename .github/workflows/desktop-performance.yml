@@ -7,13 +7,15 @@ on:
       - 'scripts/measure-desktop-startup.ps1'
       - 'scripts/check-package-overwrite.ps1'
       - 'dotnet/Desktop2026/App/StartupSplash*.cs'
+      - 'dotnet/Desktop2026/App/WorkspaceWindow*.cs'
+      - 'dotnet/Desktop2026/Checks/UiSnapshot.ToolSwitch.cs'
 
 permissions:
   contents: read
 
 jobs:
   measure:
-    if: github.head_ref == 'codex/overnight-integration' || github.head_ref == 'codex/b61'
+    if: github.head_ref == 'codex/overnight-integration' || github.head_ref == 'codex/b61' || github.head_ref == 'codex/b62'
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
