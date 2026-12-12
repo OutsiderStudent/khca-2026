@@ -6,10 +6,15 @@ namespace Khcm.Desktop;
 internal sealed class ConnectorSketch : Control
 {
     private readonly Func<ConnectorInput> readInput;
+    private readonly DiagramCrossfade<ConnectorInput, (ConnectorType Type, ConnectorSide Side, bool Major, bool LaneChange)> shape;
+    private readonly MotionClock laneMotion;
+    private ConnectorInput? lastInput, firstLaneInput;
 
     public ConnectorSketch(Func<ConnectorInput> readInput)
     {
         this.readInput = readInput;
+        shape = new(this);
+        laneMotion = new(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
         AccessibleName = "연결로 접속부 개념도";
         TabStop = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -20,22 +25,70 @@ internal sealed class ConnectorSketch : Control
         base.OnPaint(e);
         var input = readInput();
         if (Width < 300 || Height < 140 || input.MainLanes < 2) return;
-        var g = e.Graphics;
+        var kind = Kind(input);
+        if (lastInput is { } previous && Kind(previous) != kind) firstLaneInput = null;
+        else if (lastInput is { } preceding && Lanes(preceding) != Lanes(input))
+        {
+            firstLaneInput = MotionClock.Allowed && Visible && MotionClock.IsOwnerActive(this) ? preceding : null;
+            if (firstLaneInput is not null) laneMotion.Start(MotionClock.Normal);
+        }
+        lastInput = input;
+        var fraction = firstLaneInput is null ? 1 : (float)laneMotion.At(MotionClock.Normal, 0, MotionClock.Out);
+        if (fraction >= 1) firstLaneInput = null;
+        shape.Draw(e.Graphics, input, kind, (graphics, state) =>
+        {
+            var active = ReferenceEquals(state, input);
+            DrawDiagram(graphics, state, active ? firstLaneInput ?? state : state, active ? fraction : 1);
+        });
+    }
+
+    internal bool LaneMotionActive => firstLaneInput is not null;
+
+    private static (ConnectorType, ConnectorSide, bool, bool) Kind(ConnectorInput input) =>
+        (input.Type, input.Side, input.Major is not null, input.ChangesMainlineLanes);
+
+    private static (int, int, int) Lanes(ConnectorInput input) => input.Major is { } major
+        ? (major.Main.Lanes, major.Branch.Lanes, major.Through.Lanes) : (input.MainLanes, input.RampLanes, 0);
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        if (!Visible) lastInput = firstLaneInput = null;
+        base.OnVisibleChanged(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            shape.Dispose();
+            laneMotion.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private static float Between(float first, float last, float fraction) => first + (last - first) * fraction;
+
+    private void DrawDiagram(Graphics g, ConnectorInput input, ConnectorInput first, float fraction)
+    {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var merge = input.Type == ConnectorType.Merge;
         var leftSide = input.Side == ConnectorSide.Left;
         RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Color.FromArgb(240, 246, 248), Color.FromArgb(203, 216, 226));
         if (input.Major is { } major)
         {
-            DrawMajor(g, major, merge, leftSide);
+            DrawMajor(g, major, first.Major ?? major, merge, leftSide, fraction);
             return;
         }
 
         const int left = 18;
         var top = leftSide ? 72 : 43;
         var roadWidth = Width - left * 2;
-        var laneHeight = Math.Max(9, 46 / input.MainLanes);
-        var bottom = top + input.MainLanes * laneHeight;
+        static int LaneEdge(int index, int count) => Math.Min(index, count) * Math.Max(9, 46 / count);
+        float Edge(int index) => Between(LaneEdge(index, first.MainLanes), LaneEdge(index, input.MainLanes), fraction);
+        var originalHeight = Math.Max(9, 46 / first.MainLanes);
+        var laneHeight = Edge(1);
+        var shownLanes = Math.Max(input.MainLanes, first.MainLanes);
+        var bottom = top + Edge(shownLanes);
         var split = left + roadWidth * .50f;
         var rampEnd = left + roadWidth * (merge ? .20f : .80f);
         var nominal = merge ? "가속차로" : "감속차로";
@@ -65,8 +118,15 @@ internal sealed class ConnectorSketch : Control
             g.FillRectangle(surface, split, leftSide ? top - laneHeight : bottom, right - split, laneHeight);
             g.DrawLine(divider, split, leftSide ? top : bottom, right, leftSide ? top : bottom);
         }
-        for (var i = 1; i < input.MainLanes; i++)
-            g.DrawLine(divider, left, top + i * laneHeight, dropped && i == (leftSide ? 1 : input.MainLanes - 1) ? split : right, top + i * laneHeight);
+        for (var i = 1; i < shownLanes; i++)
+        {
+            var height = Edge(i + 1) - Edge(i);
+            if (height < 1) continue;
+            var visibility = Math.Min(1, height / Between(originalHeight, Math.Max(9, 46 / input.MainLanes), fraction));
+            divider.Color = Color.FromArgb((int)Math.Round(255 * visibility), Color.White);
+            var y = top + Edge(i);
+            g.DrawLine(divider, left, y, dropped && i == (leftSide ? 1 : input.MainLanes - 1) ? split : right, y);
+        }
         for (var x = left + 20; x + 30 < Width - left; x += 105)
         {
             var y = (dropped && x + 30 >= split ? downstreamTop : top) + laneHeight / 2f;
@@ -76,7 +136,7 @@ internal sealed class ConnectorSketch : Control
         var roadEdge = leftSide ? top : bottom;
         var sideSign = leftSide ? -1 : 1;
         var rampEdge = roadEdge + sideSign * 27;
-        var rampWidth = input.RampLanes == 2 ? 17 : 10;
+        var rampWidth = Between(first.RampLanes == 2 ? 17 : 10, input.RampLanes == 2 ? 17 : 10, fraction);
         PointF[] ramp = [new(rampEnd, rampEdge), new(split, roadEdge - sideSign * 4),
             new(split + (merge ? 32 : -32), roadEdge - sideSign), new(rampEnd, rampEdge + sideSign * rampWidth)];
         g.FillPolygon(surface, ramp);
@@ -93,7 +153,8 @@ internal sealed class ConnectorSketch : Control
         g.DrawString(footer, Font, text, left, Height - 25);
     }
 
-    private void DrawMajor(Graphics graphics, ConnectorMajorJunction geometry, bool merge, bool leftSide)
+    private void DrawMajor(Graphics graphics, ConnectorMajorJunction geometry, ConnectorMajorJunction first,
+        bool merge, bool leftSide, float fraction)
     {
         var west = new PointF(27, 84);
         var east = new PointF(Width - 28, 84);
@@ -101,9 +162,9 @@ internal sealed class ConnectorSketch : Control
         var branch = new PointF(merge ? west.X : east.X, leftSide ? 48 : 120);
         var roadColor = Color.FromArgb(37, 55, 68);
         using var text = new SolidBrush(Color.FromArgb(26, 53, 75));
-        using var upstream = new Pen(roadColor, 3 * geometry.Main.Lanes + 3);
-        using var downstream = new Pen(roadColor, 3 * geometry.Through.Lanes + 3);
-        using var branchRoad = new Pen(roadColor, 3 * geometry.Branch.Lanes + 3);
+        using var upstream = new Pen(roadColor, 3 * Between(first.Main.Lanes, geometry.Main.Lanes, fraction) + 3);
+        using var downstream = new Pen(roadColor, 3 * Between(first.Through.Lanes, geometry.Through.Lanes, fraction) + 3);
+        using var branchRoad = new Pen(roadColor, 3 * Between(first.Branch.Lanes, geometry.Branch.Lanes, fraction) + 3);
         graphics.DrawLine(upstream, west, junction);
         graphics.DrawLine(downstream, junction, east);
         graphics.DrawLine(branchRoad, junction, branch);

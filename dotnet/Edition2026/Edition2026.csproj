@@ -6,5 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Verification2026" />
+    <InternalsVisibleTo Include="KHCA-2026" />
+    <InternalsVisibleTo Include="ReportAudit2026" />
   </ItemGroup>
 </Project>

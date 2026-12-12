@@ -13,8 +13,21 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     internal bool FitNotes { get; init; }
     internal bool GroupNumbers { get; init; }
     internal bool FacilityLandscape { get; init; }
+    internal bool KhcsExcelPrint { get; init; }
     internal bool CompactPdfTables { get; init; }
+    internal bool CompactPdfSections { get; init; }
+    internal bool CompactWorkbookRows { get; init; }
+    internal float? FieldPdfSideMargin { get; init; }
+    internal float? FieldPdfTopMargin { get; init; }
+    internal float? FieldPdfSectionGap { get; init; }
+    internal (float Left, float Right) FieldPdfTableInsets { get; init; }
+    internal IReadOnlyList<float>? FieldPdfColumnFractions { get; init; }
+    internal IReadOnlyList<float>? FieldPdfInfoColumnFractions { get; init; }
+    internal float? FieldPdfBodySize { get; init; }
+    internal bool FieldPdfHandbookFooter { get; init; }
     internal SheetTable? Worksheet { get; init; }
+    internal bool FieldWorksheet { get; init; }
+    internal AnalysisSheet? StopResultsSupplement { get; init; }
     internal string? Timestamp { get; init; }
     internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).
@@ -25,6 +38,8 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
 
     internal AnalysisSheet ForPrint()
     {
+        if (FieldWorksheet && Worksheet is { } fieldGrid)
+            return this with { Blocks = FieldWorksheetPrint.Blocks(fieldGrid, Blocks) };
         if (!WideSignalReport) return this;
         var blocks = new List<SheetBlock>();
         string? tableTitle = null;
@@ -85,11 +100,21 @@ internal sealed record SheetPageBreak : SheetBlock;
 internal sealed record SheetHeading(string Text, int Level) : SheetBlock
 {
     internal bool StartsPdfPage { get; init; }
+    internal bool KeepSectionTogether { get; init; }
+    internal bool PlainCaption { get; init; }
+    internal FieldSheetStyle? FieldStyle { get; init; }
+    internal SheetFormula? Formula { get; init; }
 }
-internal sealed record SheetNote(string Text, bool IncludeInExcel = true) : SheetBlock;
+internal sealed record SheetNote(string Text, bool IncludeInExcel = true) : SheetBlock
+{
+    internal bool StartsPdfPage { get; init; }
+    internal FieldSheetStyle? FieldStyle { get; init; }
+    internal SheetFormula? Formula { get; init; }
+}
 internal sealed record SheetResult(string Text) : SheetBlock
 {
     internal bool BlankInExcel { get; init; }
+    internal SheetFormula? Formula { get; init; }
 }
 // Label/value pairs, two per line (일반사항).
 internal sealed record SheetFields(IReadOnlyList<(string Label, string Value)> Items) : SheetBlock
@@ -106,11 +131,38 @@ internal sealed record SheetTable(IReadOnlyList<IReadOnlyList<SheetCell>> Rows, 
         !Placed.Any(cell => cell.Row < row && cell.Row + cell.RowSpan > row);
 }
 
+internal enum FieldSheetStyle
+{
+    Default, Title, Subtitle, Band, Label, Value, Equation, Note, Result, Ratio, ColumnDefault,
+    TableHeader, TableText, TableInteger, TableDecimal, TableHundredths, TableThousandths, TableOptionalDecimals,
+    TableGroup, TableMissing, TableGroupedInteger,
+    Subheading, FieldDecimal, FieldHundredths, TableRowTitle, TableStatus, TableCenteredInteger,
+    TableCenteredDecimal, TableCenteredGroupedInteger,
+    TableCenteredHundredths, TableCenteredThousandths, TableMergedHeader, TableMergedInteger, TableMergedGroupedInteger,
+    TableSelectedStatus, TableSelectedInteger, TableSelectedGroupedInteger, TableSelectedHundredths,
+    TableSelectedThousandths, TableSelectedMergedInteger, TableSelectedMergedGroupedInteger,
+    TableMergedLabel, TableMergedThousandths, IndentedNote, FieldInteger, FieldGroupedInteger,
+    TableMeasureLabel, TableMeasureText, TableMeasureInteger, TableMeasureGroupedInteger, TableMeasureDecimal,
+    TableMeasureHundredths, TableMergedStep, TableCenteredLabel,
+    TableMergedNumberText, TableSelectedMergedNumberText,
+    TableGroupBottomBorder, TableGroupRightBottomBorder, TableGroupRightBorder,
+    TableRightMergedInteger, TableRightMergedGroupedInteger, TableRightMergedDecimal,
+    TableMergedText, TableSelectedMergedHundredths, TableSelectedDecimal, TableMergedScientific,
+    SignalHeaderInteger, SignalCellGroupedDecimal, SignalCellFourDecimals, SignalCellFiveDecimals, SignalColumnDefault,
+    SignalMergedText, SignalItemCaption, SignalVerticalGroupLabel,
+    SignalGroupDecimal, SignalGroupGroupedDecimal, SignalGroupHundredths, SignalGroupThousandths,
+    SignalGroupDemandDecimal, SignalGroupDemandGroupedDecimal,
+    TableGroupedDecimal, TableMeasureGroupedDecimal, TableRightMergedHundredths, SignalGroupInteger,
+    FieldFourDecimals, TableMergedStatus, TableSelectedMergedStatus, RoundaboutFieldLabel,
+}
+
 // A cell: text or a number shown with Format ("0", "0.0", "0.00", "0.000"). Spans merge to the right and down.
 internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan = 1, string Format = "0.0", bool Header = false)
 {
+    internal FieldSheetStyle FieldStyle { get; init; }
     internal bool FitText { get; init; }
     internal bool BlankInExcel { get; init; }
+    internal bool EndSignalColumnGroup { get; init; }
     internal string Text => Value switch
     {
         null => "",
@@ -145,6 +197,36 @@ internal sealed record SheetCell(object? Value, int ColumnSpan = 1, int RowSpan 
 
 internal sealed record SheetPlacedCell(SheetCell Cell, int Row, int Column, int RowSpan, int ColumnSpan);
 
+internal enum SheetScript { Baseline, Subscript, Superscript }
+
+internal sealed record SheetTextRun(string Text, SheetScript Script = SheetScript.Baseline);
+
+internal sealed record SheetFormula(IReadOnlyList<SheetTextRun> Runs)
+{
+    internal bool ExplicitNormalWeight { get; init; }
+
+    private static readonly System.Text.RegularExpressions.Regex Scripts = new(@"([_^])\{([^{}]+)\}");
+
+    // Report captions use _{...} and ^{...} to place only the characters inside braces off the baseline.
+    internal static object WithScripts(string text)
+    {
+        var matches = Scripts.Matches(text);
+        if (matches.Count == 0) return text;
+        var runs = new List<SheetTextRun>();
+        var end = 0;
+        foreach (System.Text.RegularExpressions.Match match in matches)
+        {
+            if (match.Index > end) runs.Add(new(text[end..match.Index]));
+            runs.Add(new(match.Groups[2].Value, match.Groups[1].Value == "_" ? SheetScript.Subscript : SheetScript.Superscript));
+            end = match.Index + match.Length;
+        }
+        if (end < text.Length) runs.Add(new(text[end..]));
+        return new SheetFormula(runs);
+    }
+
+    public override string ToString() => string.Concat(Runs.Select(run => run.Text));
+}
+
 internal static class SheetLayout
 {
     // HTML-table placement: each cell goes to the next column not covered by a row span from above.
@@ -168,33 +250,5 @@ internal static class SheetLayout
             }
         }
         return placed;
-    }
-}
-
-// Writes a sheet, picking Excel or PDF by the file extension.
-internal static class AnalysisSheetExport
-{
-    internal const string Filter = "Excel 통합문서 (*.xlsx)|*.xlsx|PDF 문서 (*.pdf)|*.pdf";
-
-    internal static void Write(AnalysisSheet sheet, string path)
-    {
-        if (Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) PdfSheetWriter.Write(sheet, path);
-        else XlsxSheetWriter.Write(sheet, path);
-    }
-
-    // Asks for the file and writes it. Returns the path written, or null if cancelled.
-    internal static string? Save(IWin32Window owner, AnalysisSheet sheet, string suggestedName)
-    {
-        using var dialog = new SaveFileDialog
-        {
-            Filter = Filter, DefaultExt = "xlsx", AddExtension = true,
-            FileName = string.Concat(suggestedName.Split(Path.GetInvalidFileNameChars())) + " 분석지",
-        };
-        if (dialog.ShowDialog(owner) != DialogResult.OK) return null;
-        var path = dialog.FileName;
-        if (Path.GetExtension(path).ToLowerInvariant() is not (".xlsx" or ".pdf"))
-            path = Path.ChangeExtension(path, dialog.FilterIndex == 2 ? ".pdf" : ".xlsx");
-        Write(sheet, path);
-        return path;
     }
 }

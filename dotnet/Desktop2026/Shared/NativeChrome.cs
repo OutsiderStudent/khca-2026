@@ -2,12 +2,17 @@ using System.Runtime.InteropServices;
 
 namespace Khcm.Desktop;
 
+internal interface ICompactComboLabel
+{
+    string CompactText { get; }
+}
+
 // Restyles Windows common controls that WinForms cannot owner-draw completely, without replacing them
 // in each analysis window: tab strips, group boxes, numeric spin boxes, date pickers and combo boxes. Each painter
 // subclasses the control's existing window (NativeWindow) and paints over the native chrome after
 // Windows has drawn it, so input, keyboard handling and accessibility stay native. Only used when
 // custom colours are on (not in high contrast). Look: design-references/khca-2026-ui-spec.md.
-internal static class NativeChrome
+internal static partial class NativeChrome
 {
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Attached = new();
 
@@ -52,11 +57,13 @@ internal static class NativeChrome
                 if (picker.Parent?.Parent is not ReferenceField) Pill(picker);
                 _ = new DatePainter(picker);
                 _ = new FrameBorderPainter(picker);
+                BindPopupMotion(picker);
                 break;
             // Includes a grid's editing combo, so an edited cell looks like the other drop-downs.
             case ComboBox combo when combo.DropDownStyle != ComboBoxStyle.Simple:
                 StyleList(combo);
                 _ = new ComboPainter(combo);
+                BindPopupMotion(combo);
                 break;
         }
     }
@@ -89,13 +96,42 @@ internal static class NativeChrome
         var margin = input.Margin;
         input.Margin = new Padding(margin.Left + across, margin.Top + top, margin.Right + across, margin.Bottom + bottom);
         Pilled.Add(input, input);
+        MotionClock? focusMotion = null;
+        var targetFocus = input.ContainsFocus;
+        var fromFocus = targetFocus ? 1d : 0d;
+        double FocusAmount() => fromFocus + ((targetFocus ? 1d : 0d) - fromFocus) *
+            (focusMotion?.At(MotionClock.Short, 0, MotionClock.Out) ?? 1);
+        void ChangeFocus(bool value)
+        {
+            if (targetFocus == value) return;
+            fromFocus = FocusAmount();
+            targetFocus = value;
+            if (MotionClock.Allowed)
+            {
+                focusMotion ??= new MotionClock(parent.Invalidate, animateTabs: true, owner: input);
+                focusMotion.Start(MotionClock.Short);
+            }
+            parent.Invalidate();
+        }
+        input.Disposed += (_, _) => focusMotion?.Dispose();
         parent.Paint += (_, e) =>
         {
             if (!input.Visible || input.Parent != parent) return;
             // Text sits a little above the middle of its line box: more field above it than below.
             var field = Rectangle.FromLTRB(input.Left - across, input.Top - top, input.Right + across - 1, input.Bottom + bottom - 1);
             var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? SystemColors.Window : input.BackColor;
-            var line = !input.Enabled ? DesktopTheme.DisabledBorder : input.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            var focus = input.Enabled ? FocusAmount() : 0;
+            var line = !input.Enabled ? DesktopTheme.DisabledBorder : DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, focus);
+            if (focus > 0)
+            {
+                var glow = DesktopTheme.Blend(parent.BackColor, DesktopTheme.AccentTint, focus);
+                DesktopTheme.Round(e.Graphics, Rectangle.Inflate(field, 2, 2), DesktopTheme.Px(input, DesktopTheme.Radius + 2), glow, glow);
+            }
+            if (input.Enabled && FacilityInputError.HasInlineError(input))
+            {
+                line = Color.Firebrick;
+                field.Offset(FacilityInputError.OutlineOffset(input), 0);
+            }
             DesktopTheme.Round(e.Graphics, field, DesktopTheme.Px(input, DesktopTheme.Radius), fill, line);
         };
         void Repaint(object? sender, EventArgs e) => parent.Invalidate();
@@ -103,8 +139,8 @@ internal static class NativeChrome
         input.SizeChanged += Repaint;
         input.VisibleChanged += Repaint;
         input.EnabledChanged += Repaint;
-        input.Enter += Repaint;
-        input.Leave += Repaint;
+        input.Enter += (_, _) => ChangeFocus(true);
+        input.Leave += (_, _) => ChangeFocus(false);
         return true;
     }
 
@@ -178,7 +214,7 @@ internal static class NativeChrome
         combo.DropDown += (_, _) => FitListPopup(combo);
         if (combo is not DataGridViewComboBoxEditingControl)
         {
-            var tooltip = new ToolTip();
+            var tooltip = new MotionToolTip();
             combo.Disposed += (_, _) => tooltip.Dispose();
             combo.MouseEnter += (_, _) =>
             {
@@ -189,7 +225,14 @@ internal static class NativeChrome
         }
         if (combo.DrawMode != DrawMode.Normal) return;
         combo.DrawMode = DrawMode.OwnerDrawFixed;
-        void FitRowHeight() => combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, 26), combo.Font.Height + DesktopTheme.Px(combo, 4));
+        void FitRowHeight()
+        {
+            // WinForms sends a native message when setting ItemHeight in owner-drawn mode.
+            // In a phase card still being built, that would create an unparented native list.
+            if (combo.IsHandleCreated)
+                combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, 26), combo.Font.Height + DesktopTheme.Px(combo, 4));
+        }
+        combo.HandleCreated += (_, _) => FitRowHeight();
         combo.FontChanged += (_, _) => FitRowHeight();
         combo.DpiChangedAfterParent += (_, _) => FitRowHeight();
         FitRowHeight();
@@ -329,8 +372,10 @@ internal static class NativeChrome
                 // A clipped native combo's outer height and button rectangle can differ from the painted field.
                 var fieldBounds = ReferenceField.FramedComboBounds(combo) ?? new Rectangle(0, 0, combo.Width, combo.Height);
                 var text = Rectangle.FromLTRB(inset, fieldBounds.Top, Math.Max(inset + 1, textRight - 2), fieldBounds.Bottom);
-                TextRenderer.DrawText(graphics, combo.Text, combo.Font, text, ink,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                var compact = combo as ICompactComboLabel;
+                TextRenderer.DrawText(graphics, compact?.CompactText ?? combo.Text, combo.Font, text, ink,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+                    TextFormatFlags.NoPrefix | (compact is null ? 0 : TextFormatFlags.NoPadding));
                 if (button.Width <= 0) button = Rectangle.FromLTRB(textRight, 0, combo.Width, combo.Height);
                 if (framed)
                 {
@@ -393,6 +438,7 @@ internal static class NativeChrome
             var framed = control.Parent?.Parent is ReferenceField || Pilled.TryGetValue(control, out _);
             var inside = control.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
             var line = framed ? inside : !control.Enabled ? DesktopTheme.DisabledBorder : control.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            if (!framed && control.Enabled && FacilityInputError.HasInlineError(control)) line = Color.Firebrick;
             var dc = GetWindowDC(control.Handle);
             if (dc == IntPtr.Zero) return;
             try
@@ -417,6 +463,7 @@ internal static class NativeChrome
         {
             using var graphics = Graphics.FromHwnd(spin.Handle);
             var line = !spin.Enabled ? DesktopTheme.DisabledBorder : spin.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+            if (spin.Enabled && FacilityInputError.HasInlineError(spin)) line = Color.Firebrick;
             using var outer = new Pen(line);
             using var inner = new Pen(spin.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill);
             graphics.DrawRectangle(outer, 0, 0, spin.Width - 1, spin.Height - 1);
@@ -501,7 +548,8 @@ internal static class NativeChrome
 
         protected override void PaintOver()
         {
-            if (tabs.TabCount == 0 || tabs.Alignment != TabAlignment.Top || tabs.Width < 2) return;
+            if (tabs.TabCount == 0 || tabs is FacilityInputTabs { HideHeader: true } ||
+                tabs.Alignment != TabAlignment.Top || tabs.Width < 2) return;
             var strip = Math.Max(1, tabs.DisplayRectangle.Top);
             using var graphics = Graphics.FromHwnd(tabs.Handle);
             using var buffer = BufferedGraphicsManager.Current.Allocate(graphics, new Rectangle(0, 0, tabs.Width, strip));

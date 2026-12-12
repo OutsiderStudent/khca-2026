@@ -30,8 +30,14 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
     // Column of the time names before the cards.
     private readonly Control legend;
-    private readonly Label cycleSummary = new() { Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter,
+    private readonly PulseValueLabel cycleSummary = new() { Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter,
         AccessibleName = "전체 신호 주기" };
+    private const int TimingHighlightMilliseconds = 1500;
+    private readonly System.Windows.Forms.Timer timingHighlightTimer = new();
+    private int[] optimizedGreens = [];
+    private bool optimizedCycle, timingHighlightPending, fadeTimingHighlight;
+    private long timingHighlightStart;
+    private Color cycleSummaryBackground;
     private const string DragFormat = "KHCA.PhaseCard";
 
     private readonly Func<int> count;
@@ -46,18 +52,23 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private const int PedestrianRowHeight = 30;
     private const int PedestrianTopInset = 3;
     private const int PedestrianBottomInset = 8;
-    private const int PedestrianDirectionWidth = 44;
+    private const int MinimumPedestrianDirectionWidth = 44;
     private int pedestrianTextWidth;
-    private readonly ToolTip pedestrianHelp = new();
+    private int pedestrianDirectionWidth;
+    private readonly MotionToolTip pedestrianHelp = new();
     private readonly Label warning = new() { Dock = DockStyle.Top, Visible = false, UseMnemonic = false,
         ForeColor = Color.FromArgb(0x83, 0x4D, 0x00), BackColor = Color.FromArgb(0xFF, 0xF4, 0xE0),
         Padding = new Padding(8, 4, 8, 4), AccessibleName = "보행녹색 겹침 안내" };
+    private readonly Label timingError = new() { Dock = DockStyle.Bottom, Visible = false, UseMnemonic = false,
+        AutoEllipsis = true, ForeColor = Color.Firebrick, Padding = new Padding(8, 1, 8, 1), AccessibleRole = AccessibleRole.Alert };
 
     internal Func<IReadOnlyList<PedestrianGreen>>? ReadPedestrianGreens { get; set; }
     internal Func<string>? ReadPedestrianWarning { get; set; }
+    internal Func<int, int, string?>? ReadTimeError { get; set; }
     internal Func<int, RectangleF, Point, Action?>? PedestrianEdgeAt { get; set; }
     internal event Action? HeaderHeightChanged;
-    internal int PreferredHeaderHeight => LogicalToDeviceUnits(HeaderHeight) + PedestrianHeight + (warning.Text.Length > 0 ? warning.Height : 0);
+    internal int PreferredHeaderHeight => LogicalToDeviceUnits(HeaderHeight) + PedestrianHeight +
+        (warning.Text.Length > 0 ? warning.Height : 0) + (timingError.Text.Length > 0 ? timingError.Height : 0);
     private int PedestrianHeight => hasPedestrianGreens
         ? Math.Max(LogicalToDeviceUnits(PedestrianRowHeight),
             Controls.OfType<Card>().FirstOrDefault()?.PedestrianControlHeight ?? 0)
@@ -94,10 +105,73 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         cycleSummary.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText;
         cycleSummary.Disposed += (_, _) => cycleFont.Dispose();
         legend.Controls.Add(cycleSummary);
-        Disposed += (_, _) => pedestrianHelp.Dispose();
+        timingHighlightTimer.Tick += (_, _) => UpdateTimingHighlight();
+        Disposed += (_, _) =>
+        {
+            pedestrianHelp.Dispose();
+            timingHighlightTimer.Dispose();
+        };
     }
 
     internal const int HeaderHeight = 240;
+
+    internal void MarkOptimizedTiming(int[] changedGreens, bool cycleChanged)
+    {
+        ClearTimingHighlight();
+        optimizedGreens = changedGreens;
+        optimizedCycle = cycleChanged;
+        timingHighlightPending = cycleChanged || changedGreens.Length > 0;
+        StartTimingHighlight();
+    }
+
+    internal void ClearTimingHighlight()
+    {
+        if (timingHighlightTimer.Enabled)
+        {
+            timingHighlightTimer.Stop();
+            cycleSummary.BackColor = cycleSummaryBackground;
+            foreach (var card in Controls.OfType<Card>().Where(card => optimizedGreens.Contains(card.Index)))
+                card.Invalidate();
+        }
+        optimizedGreens = [];
+        optimizedCycle = timingHighlightPending = false;
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (Visible) StartTimingHighlight();
+        else if (timingHighlightTimer is { Enabled: true }) ClearTimingHighlight();
+    }
+
+    private void StartTimingHighlight()
+    {
+        if (!timingHighlightPending || !Visible || !DesktopTheme.CustomColors) return;
+        timingHighlightPending = false;
+        fadeTimingHighlight = MotionClock.Allowed;
+        timingHighlightStart = Environment.TickCount64;
+        cycleSummaryBackground = cycleSummary.BackColor;
+        timingHighlightTimer.Interval = fadeTimingHighlight ? 16 : TimingHighlightMilliseconds;
+        timingHighlightTimer.Start();
+        UpdateTimingHighlight();
+    }
+
+    private double TimingHighlightOpacity => !timingHighlightTimer.Enabled ? 0 : !fadeTimingHighlight ? 1 :
+        1 - Math.Clamp((Environment.TickCount64 - timingHighlightStart) / (double)TimingHighlightMilliseconds, 0, 1);
+
+    private void UpdateTimingHighlight()
+    {
+        if (!Visible || !MotionClock.IsOwnerActive(this) ||
+            Environment.TickCount64 - timingHighlightStart >= TimingHighlightMilliseconds)
+        {
+            ClearTimingHighlight();
+            return;
+        }
+        if (optimizedCycle)
+            cycleSummary.BackColor = DesktopTheme.Blend(cycleSummaryBackground, DesktopTheme.AccentTint, TimingHighlightOpacity);
+        foreach (var card in Controls.OfType<Card>().Where(card => optimizedGreens.Contains(card.Index)))
+            card.Invalidate();
+    }
 
     internal void FocusTime(int index, int field)
     {
@@ -132,7 +206,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         var panel = new Panel
         {
             Dock = DockStyle.Fill, Height = PreferredHeaderHeight, Margin = new Padding(0, 4, 0, 4),
-            Controls = { this, legend, warning },
+            Controls = { this, legend, warning, timingError },
         };
         HeaderHeightChanged += () => { if (panel.Dock == DockStyle.Top) panel.Height = PreferredHeaderHeight; };
         panel.ClientSizeChanged += (_, _) =>
@@ -236,6 +310,10 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         pedestrianTextWidth = greens.SelectMany(group => group)
             .Select(green => TextRenderer.MeasureText(green.Text, Font).Width)
             .DefaultIfEmpty(0).Max();
+        pedestrianDirectionWidth = Math.Max(LogicalToDeviceUnits(MinimumPedestrianDirectionWidth),
+            greens.SelectMany(group => group).Select(green => TextRenderer.MeasureText(DirectionCombo.DirectionCode(green.Direction),
+                Font, Size.Empty, TextFormatFlags.NoPadding).Width)
+                .DefaultIfEmpty(0).Max() + LogicalToDeviceUnits(24));
         SuspendLayout();
         var cards = Controls.OfType<Card>().ToList();
         while (cards.Count > wanted)
@@ -258,6 +336,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             card.Refresh();
             card.SetPedestrianGreens(greens[card.Index]);
         }
+        RefreshTimingErrors();
         var timeLabels = string.Join(", ", TimeNames.Take(minimumGreen ? 4 : 3));
         legend.AccessibleName = $"현시 시간 항목: {timeLabels} (초)" +
             (hasPedestrianGreens ? " · 보행녹색 시작과 지속시간 (초)" : "");
@@ -265,6 +344,26 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         if (PreferredHeaderHeight != previousHeight) HeaderHeightChanged?.Invoke();
         var current = selected();
         if (current >= 0 && current < cards.Count) ScrollControlIntoView(cards[current]);
+    }
+
+    private void RefreshTimingErrors()
+    {
+        if (ReadTimeError is null) return;
+        string? first = null;
+        foreach (var card in Controls.OfType<Card>())
+        {
+            var message = card.RefreshTimeErrors(ReadTimeError);
+            first ??= message;
+        }
+        timingError.Height = timingError.Font.Height + timingError.Padding.Vertical;
+        timingError.Text = first ?? "";
+        timingError.AccessibleName = first;
+        timingError.Visible = first is not null;
+    }
+
+    internal void ResetTimeEdits()
+    {
+        foreach (var card in Controls.OfType<Card>()) card.TimeEdited = false;
     }
 
     protected override void OnClientSizeChanged(EventArgs e)
@@ -287,7 +386,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         if (hasPedestrianGreens)
         {
             // The remaining width covers the inset of the timing fields, the gap and the rounded button padding.
-            minimum = Math.Max(minimum, pedestrianTextWidth + LogicalToDeviceUnits(PedestrianDirectionWidth + 42));
+            minimum = Math.Max(minimum, pedestrianTextWidth + pedestrianDirectionWidth + LogicalToDeviceUnits(42));
         }
         var maximum = Math.Max(minimum, LogicalToDeviceUnits(146));
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
@@ -404,7 +503,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             return base.ProcessDialogKey(keyData);
         }
 
-        private readonly ComboBox pedestrianDirection = new()
+        private readonly DirectionCombo pedestrianDirection = new()
         {
             DropDownStyle = ComboBoxStyle.DropDownList, Visible = false, TabIndex = 10,
         };
@@ -487,7 +586,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 };
                 times[field].TextChanged += (_, _) =>
                 {
-                    if (!refreshing) strip.writeTime(Index, column, times[column].Text);
+                    if (refreshing) return;
+                    TimeEdited = true;
+                    strip.writeTime(Index, column, times[column].Text);
                 };
                 times[field].Enter += (_, _) => { if (strip.selected() != Index) strip.PhaseSelected?.Invoke(Index); };
                 times[field].GotFocus += (_, _) => Invalidate();
@@ -516,6 +617,22 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             DesktopTheme.Apply(menu);
             ContextMenuStrip = menu;
             Disposed += (_, _) => menu.Dispose();
+        }
+
+        internal bool TimeEdited { get; set; }
+
+        internal string? RefreshTimeErrors(Func<int, int, string?> read)
+        {
+            var pending = !TimeEdited && strip.content(Index).Pending;
+            string? first = null;
+            for (var field = 0; field < (strip.minimumGreen ? 4 : 3); field++)
+            {
+                var message = pending ? null : read(Index, field);
+                times[field].AccessibleDescription = message;
+                first ??= message;
+            }
+            Invalidate();
+            return first;
         }
 
         // Times from the phase table; a box being typed in keeps its text.
@@ -551,7 +668,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 times[field].SetBounds(pad + lamp, top, fieldWidth, height);
             }
             var timeBounds = TimeFrameBounds(times[0]);
-            var directionWidth = LogicalToDeviceUnits(PedestrianDirectionWidth);
+            var directionWidth = Math.Max(LogicalToDeviceUnits(MinimumPedestrianDirectionWidth), strip.pedestrianDirectionWidth);
             var gap = LogicalToDeviceUnits(4);
             var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight) + LogicalToDeviceUnits(PedestrianTopInset);
             pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, PedestrianControlHeight);
@@ -668,7 +785,11 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 graphics.FillEllipse(fillLamp, LogicalToDeviceUnits(10), RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - size) / 2f, size, size);
                 var editor = times[field];
                 var fieldBounds = TimeFrameBounds(editor);
-                var fieldBorder = contrast ? SystemColors.WindowText : editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+                var invalid = !string.IsNullOrEmpty(editor.AccessibleDescription);
+                var fieldBorder = contrast ? SystemColors.WindowText : invalid ? Color.Firebrick
+                    : editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+                if (field == 0 && !contrast && !invalid && strip.optimizedGreens.Contains(Index))
+                    fieldBorder = DesktopTheme.Blend(fieldBorder, DesktopTheme.AccentText, strip.TimingHighlightOpacity);
                 RoundedChrome.Draw(graphics, fieldBounds, DeviceDpi, editor.BackColor, fieldBorder);
             }
             if (HasPedestrianGreens)
@@ -685,6 +806,17 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             if (diagramBounds.Height > 12) data.Diagram?.Invoke(graphics, diagramBounds);
             if (Focused && ShowFocusCues)
                 ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(ClientRectangle, -4, -4));
+        }
+    }
+
+    private sealed class DirectionCombo : ComboBox, ICompactComboLabel
+    {
+        public string CompactText => DirectionCode(SelectedItem as string ?? Text);
+
+        internal static string DirectionCode(string label)
+        {
+            var crossing = label.IndexOf(" 횡단보도", StringComparison.Ordinal);
+            return crossing < 0 ? label : label[..crossing];
         }
     }
 
@@ -710,7 +842,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.PushButton;
             AccessibleName = "현시 추가";
-            new ToolTip().SetToolTip(this, "현시 추가 · 현시 카드를 여기로 끌어 놓으면 삭제");
+            strip.pedestrianHelp.SetToolTip(this, "현시 추가 · 현시 카드를 여기로 끌어 놓으면 삭제");
         }
 
         protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }

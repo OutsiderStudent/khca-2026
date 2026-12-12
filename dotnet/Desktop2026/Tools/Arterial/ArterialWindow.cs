@@ -16,7 +16,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly ComboBox direction = new() { Width = 130, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "진행 방향" };
     private readonly NumericUpDown lanes = new() { Minimum = 1, Maximum = 20, Value = 2, Width = 50, AccessibleName = "기본차로수" };
     private readonly ComboBox method = new() { Width = 175, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "분석 방법" };
-    private readonly DataGridView segments = Grid(["시점", "종점", "길이 (m)", "제한속도 (km/h)", "종점 유형", "접근지체 (초/대)"], true);
+    private readonly DataGridView segments = Grid(["시점", "종점", "길이 (m)", "제한속도 (km/h)", "종점 유형", "접근지체 (초/대)"], true, animate: true);
     private readonly DataGridView samples = Grid(["차량 ID", "구간통행시간 (초)", "구간통행속도 (km/h)"], true);
     private readonly DataGridView unmatchedDelays = Grid(["종점", "종점 유형", "접근지체 (초/대)"], true);
     private readonly TabPage unmatchedPage = new("미연결 접근지체"), resultPage = new("분석 결과");
@@ -68,7 +68,12 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         };
         var advancedColumns = new FacilityDetails("arterial", "connections", null,
             [FacilityDetails.InspectColumn(segments, 6, value => value is not true)],
-            expanded => FacilityDetails.ShowColumns(segments, expanded, 6), "세부 열 보기");
+            expanded =>
+            {
+                var reveal = expanded && !segments.Columns[6].Visible;
+                FacilityDetails.ShowColumns(segments, expanded, 6);
+                if (reveal) ((AnimatedRowGrid)segments).RevealedColumn(6);
+            }, "세부 열 보기");
         segments.CellValueChanged += (_, _) => advancedColumns.UpdateSummary();
         var basics = FacilityInputLayout.CardFlow(
             FacilityInputLayout.Fields("기본 정보", ("도로명", name), ("분석 시점", startPoint), ("분석 종점", endPoint)),
@@ -105,12 +110,14 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         void Add(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
-        var run = new ToolStripButton("분석 실행");
-        run.Click += (_, _) => Guard(Run);
+        var run = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadInput, input => (Input: input, Result: ArterialAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
         Add("저장", Save);
+        Add("다른 이름으로 저장", () => Save(saveAs: true));
         Add(Program.ConvertKhcsCommand, () =>
         {
             Program.ExportKhcs(this, path, file =>
@@ -131,9 +138,9 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         });
         toolbar.Items.Add(run);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 구간통행시간 조사자료", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(1)); Run(); }));
-        examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(2)); Run(); }));
-        examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(3)); Run(); }));
+        examples.DropDownItems.Add("예제 1 · 구간통행시간 조사자료", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(1)); run.RunPreset(); }));
+        examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(2)); run.RunPreset(); }));
+        examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => { LoadInput(ArterialExamples.Load(3)); run.RunPreset(); }));
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);
@@ -147,12 +154,14 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         if (requested is not null) Open(requested);
     }
 
-    private static DataGridView Grid(string[] columns, bool editable = false)
+    private static DataGridView Grid(string[] columns, bool editable = false, bool animate = false)
     {
-        var grid = new DataGridView { Dock = DockStyle.Fill, AllowUserToAddRows = editable, AllowUserToDeleteRows = editable,
-            RowHeadersVisible = editable, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-            SelectionMode = editable ? DataGridViewSelectionMode.RowHeaderSelect : DataGridViewSelectionMode.FullRowSelect,
-            BackgroundColor = SystemColors.Window };
+        DataGridView grid = animate ? new AnimatedRowGrid() : new DataGridView();
+        grid.Dock = DockStyle.Fill;
+        grid.AllowUserToAddRows = grid.AllowUserToDeleteRows = grid.RowHeadersVisible = editable;
+        grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        grid.SelectionMode = editable ? DataGridViewSelectionMode.RowHeaderSelect : DataGridViewSelectionMode.FullRowSelect;
+        grid.BackgroundColor = SystemColors.Window;
         foreach (var column in columns)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = column, SortMode = DataGridViewColumnSortMode.NotSortable });
         return grid;
@@ -205,7 +214,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         tabs.SelectedIndex = 0;
         FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "소구간과 통행 조사자료를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private ArterialInput ReadInput()
@@ -236,35 +245,40 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             StartPoint = startPoint.Text, EndPoint = endPoint.Text, Segments = road, Samples = travel, UnmatchedDelays = unmatched };
     }
 
-    private void Run()
+    private void ShowResult(ArterialInput input, ArterialResult result)
     {
-        var input = ReadInput();
-        var result = ArterialAnalysis.Calculate(input);
         static string Show(double number) => number.ToString("N1");
         var displayedSpeed = ResultNumber.PreserveBand(result.Speed, 1, result.SpeedBoundaries, ResultMeasure.HigherInclusive);
         var speedText = ResultNumber.Format(displayedSpeed.Value, displayedSpeed.Digits, ResultMeasure.HigherInclusive);
         var delayLabel = input.Method == ArterialMethod.TravelTimeSurvey ? "추정 총지체" : "신호 접근지체 합계";
         const string basis = "2026 도로용량편람";
-        results.Text = $"{basis}\n구간 평균통행속도 {speedText}km/h    서비스수준 {result.Los}    평균통행시간 {Show(result.TravelTime)}초\n" +
-            $"구간 길이 {Show(result.Length)}m    순행시간 {Show(result.RunningTime)}초    {delayLabel} {Show(result.Delay)}초";
+        results.Text = $"{basis}\n구간 평균통행속도 {speedText} km/h    서비스수준 {result.Los}    평균통행시간 {Show(result.TravelTime)} 초\n" +
+            $"구간 길이 {ArterialFieldSheet.LinearDimension(result.Length)} m    순행시간 {Show(result.RunningTime)} 초    {delayLabel} {Show(result.Delay)} 초";
         AnalysisPresentation.Publish(this, basis, ("구간 평균통행속도 (km/h)", speedText), ("서비스수준", result.Los ?? "—"),
-            ("평균통행시간 (초)", Show(result.TravelTime)), ("구간 길이 (m)", Show(result.Length)), (delayLabel + " (초)", Show(result.Delay)));
+            ("평균통행시간 (초)", Show(result.TravelTime)), ("구간 길이 (m)", ArterialFieldSheet.LinearDimension(result.Length)), (delayLabel + " (초)", Show(result.Delay)));
         if (result.SurveySampleCount is int sampleCount)
             results.Text += $"\n평균에 사용한 조사 표본 {sampleCount:N0} / {input.Samples.Count:N0}개";
         criteria.Rows.Clear();
-        foreach (var threshold in result.Thresholds) criteria.Rows.Add(threshold.Los, threshold.Los == "F" ? "E 기준 미만" : ResultNumber.Format(threshold.MinimumSpeed, displayedSpeed.Digits, ResultMeasure.HigherExclusive));
+        var matchingCriterion = -1;
+        foreach (var threshold in result.Thresholds)
+        {
+            var row = criteria.Rows.Add(threshold.Los, threshold.Los == "F" ? "E 기준 미만" :
+                ResultNumber.Format(threshold.MinimumSpeed, displayedSpeed.Digits, ResultMeasure.HigherExclusive));
+            if (threshold.Los == result.Los) matchingCriterion = row;
+        }
         segmentResults.Rows.Clear();
         segmentResults.Columns[5].Visible = input.Method == ArterialMethod.SignalDelay;
         for (var i = 0; i < input.Segments.Count; i++)
         {
             var segment = input.Segments[i];
-            segmentResults.Rows.Add(i + 1, string.IsNullOrEmpty(segment.End) ? "—" : segment.End, Show(segment.Length),
-                Show(segment.SpeedLimit), Show(segment.RunningTime), result.AppliedSegmentDelays?[i] is double delay ? Show(delay) : "—");
+            segmentResults.Rows.Add(i + 1, string.IsNullOrEmpty(segment.End) ? "—" : segment.End, ArterialFieldSheet.LinearDimension(segment.Length),
+                ArterialFieldSheet.LinearDimension(segment.SpeedLimit), Show(segment.RunningTime), result.AppliedSegmentDelays?[i] is double delay ? Show(delay) : "—");
         }
         report = GeneralRoadReports.Arterial(input, result);
-        resultView.Present(report.Explain(), ("구간 길이 (m)", result.Length.ToString("N0")),
+        resultView.Present(report.Explain(), ("구간 길이 (m)", ArterialFieldSheet.LinearDimension(result.Length)),
             ("평균 통행속도 (km/h)", speedText), ("서비스수준", result.Los ?? "—"));
         mainTabs.SelectedTab = resultPage;
+        if (criteria is PresentationGrid thresholdGrid) thresholdGrid.HighlightLinkedRow(matchingCriterion);
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
     }
 
@@ -277,21 +291,26 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         RecentFiles.Add(file);
     });
 
-    private void Save()
+    private void Save() => Save(saveAs: false);
+
+    private void Save(bool saveAs)
     {
-        var destination = path;
+        var destination = saveAs ? null : path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
+        destination = target;
         ArterialFiles.Write(destination, ReadInput());
         path = destination;
         RecentFiles.Add(destination);
-        status.Text = "간선도로 프로젝트 저장 완료";
+        status.Text = migration + "간선도로 프로젝트 저장 완료";
         edits.Reset();
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

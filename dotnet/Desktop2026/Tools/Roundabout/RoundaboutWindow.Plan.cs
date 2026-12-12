@@ -94,6 +94,7 @@ internal sealed partial class RoundaboutWindow
             0, RoundaboutBypass.None, []) { Bearing = bearing };
         approaches.Insert(index, added with { Lanes = RoundaboutFiles.DefaultLanes(index, count + 1, added) });
         ApplyPlan(input with { Approaches = approaches }, index);
+        InputPlan.AnimateAddedApproach(bearing);
     }
 
     private void RemoveApproach(int index)

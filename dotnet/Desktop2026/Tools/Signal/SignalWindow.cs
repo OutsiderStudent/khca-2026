@@ -70,9 +70,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private (string? A, string? B, string? C) legacyCrossRoads;
     private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new(), period = new();
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
-    private readonly ComboBox hour = Choose(Enumerable.Range(0, 24).Select(h => $"{h:00}:00~{(h + 1) % 24:00}:00").ToArray());
+    private readonly SurveyTimeEditor hour = new(allowBlank: false);
     private readonly ComboBox walkingSpeed = Choose(WalkingSpeeds.Select(item => item.Label).ToArray());
-    private readonly CheckBox separateSurvey = new() { Text = "별도 기록", AutoSize = true };
+    private readonly ToggleSwitch separateSurvey = new() { Text = "별도 기록", AutoSize = true };
     private readonly TextBox surveyStart = new() { Width = 86, AccessibleName = "조사 시작시간", Enabled = false };
     private readonly TextBox surveyEnd = new() { Width = 86, AccessibleName = "조사 종료시간", Enabled = false };
     private readonly Label singlePointSurveyNote = new() { AutoSize = true, MaximumSize = new Size(650, 0), Padding = new Padding(6, 7, 6, 7) };
@@ -96,7 +96,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     // 분석지 (xlsx·pdf) in the order of the handbook's 분석 과정 (user request #33, 2026-12-01).
     private readonly ToolStripButton sheetExport = new("분석지 내보내기") { ToolTipText = "현재 입력을 분석하고 분석지를 저장합니다 (Excel·PDF)." };
-    private readonly ToolStripButton batch = new("일괄 분석") { ToolTipText = "폴더 안의 신호교차로 파일(.khcm26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
+    private readonly ToolStripButton batch = new("일괄 분석") { ToolTipText = "폴더 안의 신호교차로 파일(.khca26, .khcm26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
     private readonly SignalPlanSketch sketch, phaseSketch;
     private string? path;
     private bool loading, dirty;
@@ -109,16 +109,25 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         MinimumSize = new Size(930, 620);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = new AnalysisRunButton(RunImmediately, command => RunInteractive(command, SignalAnalysis.Calculate))
+        {
+            Margin = new Padding(2), Padding = new Padding(7, 3, 7, 3), ToolTipText = "F5",
+        };
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
+        Shown += (_, _) => BeginInvoke(() =>
+        {
+            // The native combo may select its text when the embedded window is first activated.
+            if (hour.IsDisposed) return;
+            hour.SelectionStart = 0;
+            hour.SelectionLength = 0;
+        });
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
-        var run = Command("분석 실행", Run);
-        run.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         // Only the examples of the handbook (제8장 4. 예제, 표 8-87; user request 2026-12-01). The other cases stay
         // in Verification2026.
         foreach (var sample in new[] { SignalExamples.ManualIntersection(), SignalExamples.ManualCombinedLeft(true),
             SignalExamples.ManualExample3(false), SignalExamples.ManualExample3(true) })
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); RunImmediately(); } });
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
         optimizeDelay.Click += (_, _) => Optimize();
@@ -147,6 +156,13 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (minimumGreens.Length > 0)
                 omitted.Add($"신호 최적화용 최소녹색 ({string.Join(", ", minimumGreens)})");
             if (input.AnalysisPeriod != SignalAnalysis.DefaultAnalysisPeriod) omitted.Add($"분석기간 {F(input.AnalysisPeriod)}시간 (KHCS 파일에는 항목이 없어 0.25시간으로 읽힙니다)");
+            var analysisTimeNotice = input.HourMinute == 0 ? null
+                : input.SurveyWindow is null
+                    ? $"분석시간대 {SurveyTimeEditor.Display(new TimeOnly(input.Hour, input.HourMinute))}는 KHCS 파일에 {SurveyTimeEditor.Display(new TimeOnly(input.Hour, 0))}으로 저장됩니다."
+                    : "KHCS 파일에는 별도로 입력한 조사시간이 저장되며, 분석시간대는 자체 프로젝트에 보존됩니다.";
+            if (analysisTimeNotice is not null && AppMessage.Show(this, $"{analysisTimeNotice}\nKHCS 사본을 내보낼까요?",
+                    Program.ConvertKhcsCommand, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
+                != DialogResult.Yes) return;
             if (omitted.Count > 0 && AppMessage.Show(this,
                 $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
                 Program.ConvertKhcsCommand, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
@@ -181,7 +197,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
                     messages.Add("미배정 초기대기는 접근로 합계로 기록했습니다.");
                 if (input.SurveyWindow is not null)
-                    messages.Add("조사 시작·종료를 기록했습니다. 분석시간대는 .khcm26에 별도로 저장할 수 있습니다.");
+                    messages.Add("조사 시작·종료를 기록했습니다. 분석시간대는 .khca26에 별도로 저장할 수 있습니다.");
                 if (input.Approaches.Any(approach => approach.BranchDemand is not null))
                     messages.Add("분기 교통량을 기종점에 저장했습니다. 베타는 기종점 반영 후 분기 교통량을 사용하며 자체판과 차로 배분이 다를 수 있습니다.");
                 else if (input.FiveLegGeometry?.HasRecordedDemand(input.Approaches) == true)
@@ -198,7 +214,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             new ToolStripSeparator(), examples, run,
             optimizeButton, exportKhcs, sheetExport, batch]);
         // 결과 CSV removed (user decision 2026-12-01): the 분석지 (xlsx·pdf) replaces it.
-        batch.Click += (_, _) => RunBatch();
+        batch.Click += async (_, _) => await RunBatch();
         export.Click += (_, _) => Export();
         sheetExport.Click += (_, _) => ExportSheet();
 
@@ -256,6 +272,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 RightProhibitionPreview = direction => IsRightOnRedProhibited(rightTraffic.Rows[(int)direction], false),
                 ConditionalRightPreview = direction => SelectedPhaseRow is { } row && ShowConditionalRight(row, direction) };
         ConfigureSketch(phaseSketch);
+        phaseSketch.GuidePhase = () => SelectedPhaseRow;
         phaseSketch.PedestrianGreenPreview = direction => IsPedestrianGreen(direction, false);
         // Traffic first: its tables hold the approach fields the lane tabs bind to.
         cardinalTrafficView = BuildTraffic();
@@ -290,7 +307,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var title = Note("신호교차로 · 2026 도로용량편람 제8장 · 운영분석");
-        title.Font = new Font(Font, FontStyle.Bold);
+        var titleFont = new Font(Font, FontStyle.Bold);
+        title.Font = titleFont;
+        title.Disposed += (_, _) => titleFont.Dispose();
         layout.Controls.Add(title);
         layout.Controls.Add(tools);
         layout.Controls.Add(tabs);
@@ -306,7 +325,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         };
         surveyDate.ValueChanged += (_, _) => Changed();
         analysisDate.ValueChanged += (_, _) => Changed();
-        hour.SelectedIndexChanged += (_, _) => Changed();
+        hour.TextChanged += (_, _) => Changed();
         foreach (var grid in new[] { lanes, traffic, phases, rightTraffic, uTurnTraffic })
         {
             grid.CellValueChanged += (_, _) => Changed();
@@ -461,6 +480,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private void Changed()
     {
         if (loading) return;
+        phaseCards?.ClearTimingHighlight();
+        fiveCards?.ClearTimingHighlight();
         permissiveNoticeDirection = null;
         permissiveNotice.Hide();
         loading = true;
@@ -491,6 +512,13 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (error is InvalidDataException)
             {
                 var message = error.Message;
+                if (message == AnalysisTimeError)
+                {
+                    AppMessage.Show(this, message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    tabs.SelectedIndex = 0;
+                    hour.Focus();
+                    return false;
+                }
                 if (RightPedestrianWarningDirection(message) is { } direction)
                 {
                     if (AppMessage.ShowWarningWithAction(this, DescribeInputError(message), "입력 및 파일 확인", "해당 현시로 이동"))
@@ -587,13 +615,18 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             throw new InvalidDataException($"'{row.DataGridView!.Columns[column].HeaderText}' 항목은 정수를 입력하세요.");
         return (int)value;
     }
-    private static double Parse(string value, string field) => double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var parsed) && double.IsFinite(parsed)
+    private static bool TrySignalNumber(string value, out double parsed) =>
+        double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out parsed) && double.IsFinite(parsed);
+
+    private static double Parse(string value, string field) => TrySignalNumber(value, out var parsed)
         ? parsed : throw new InvalidDataException($"'{field}' 항목을 숫자로 입력하세요.");
     private static string F(double n) => n.ToString("G", CultureInfo.CurrentCulture);
     private static double ResultTenths(double value) => Math.Floor(Math.Round(value * 10, 9)) / 10;
     // Volumes without decimals (user request 2026-12-01).
     private static string Volume(double? value) => value is double n && double.IsFinite(n) ? n.ToString("N0") : "—";
     private static string Display(double? value) => value == double.PositiveInfinity ? "처리 불가" : value is double n ? ResultTenths(n).ToString("N1") : "—";
+    private static string DisplayCycle(double? value) => value is double seconds && double.IsFinite(seconds)
+        ? ResultTenths(seconds).ToString("#,##0.#", CultureInfo.CurrentCulture) : Display(value);
 
     private static DateTimePicker Calendar() => new() { Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd", Value = DateTime.Today };
     private static void SetDate(DateTimePicker box, DateOnly date)

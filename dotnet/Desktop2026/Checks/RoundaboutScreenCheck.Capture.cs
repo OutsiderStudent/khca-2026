@@ -65,7 +65,7 @@ internal static partial class RoundaboutScreenCheck
             if (!canCapture) log.WriteLine($"미실행: {size.Width}×{size.Height} 실제 데스크톱 캡처 (작업 영역 부족)");
             foreach (var (name, input) in inputs)
             {
-                var file = Path.Combine(folder, $"{name}-{size.Width}-review.khcm26");
+                var file = Path.Combine(folder, $"{name}-{size.Width}-review.khca26");
                 var day = new DateOnly(2026, 12, 5);
                 var time = new TimeOnly(9, 15);
                 RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });
@@ -87,7 +87,7 @@ internal static partial class RoundaboutScreenCheck
                 var traffic = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "접근로별 첨두 교통량 입력표");
                 var laneGrid = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "차로별 허용 이동");
                 var strip = DesktopTheme.Descendants(page).OfType<LaneRoadStrip>().Single();
-                var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");
 
                 void Capture(string state, Form? expectedDialog = null) => CaptureDesktop(workspace, folder, size, name, state, canCapture, expectedDialog);
                 void ScrollTo(Control control, bool top = false)
@@ -105,7 +105,7 @@ internal static partial class RoundaboutScreenCheck
                 workspace.SnapshotCommand("저장")!.PerformClick();
                 junction.Open(file);
                 var restored = RoundaboutFiles.Read(file);
-                require(restored.SurveyDate == day && restored.SurveyTime == time && surveyTime.Text == "09:15",
+                require(restored.SurveyDate == day && restored.SurveyTime == time && surveyTime.Text == "09:15~10:15",
                     $"{name} 조사일시 저장·재열기");
                 Capture("01-intersection");
                 if (input.Approaches.Count == 4)
@@ -302,6 +302,7 @@ internal static partial class RoundaboutScreenCheck
                         "우회로를 꺼도 교통량 보존 및 회전부 합산 안내");
                     junction.Open(file);
                     workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                    UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                     require(tabs.SelectedTab == tabs.TabPages[1] && AnalysisPresentation.Get(junction)?.Grade ==
                         RoundaboutAnalysis.Calculate(disabledInput).Los, "저장한 우회로 교통량이 있는 상태에서 우회로를 끄고 분석");
                     var resultsWhileOff = DesktopTheme.Descendants(tabs.TabPages[1]).ToArray();
@@ -421,6 +422,7 @@ internal static partial class RoundaboutScreenCheck
                             "차로 설정 그대로 두기와 미지정 교통량 경고");
                         Capture("21-unassigned-lane-warning");
                         workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                        UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                         Label ResultInfo() => DesktopTheme.Descendants(tabs.TabPages[1]).OfType<Label>()
                             .Single(label => label.AccessibleName == "계산 조건 안내");
                         require(ResultInfo().Text.Contains("기본 차로 배분(NB→WB)", StringComparison.Ordinal) &&
@@ -440,6 +442,7 @@ internal static partial class RoundaboutScreenCheck
                         require(!toggle.Checked && EastOnLane(1).Value is true && EastOnLane(0).Value is false && !warning.Visible,
                             "권장 선택 후 남측 2차로 동쪽 진출 반영과 차로 경고 제거");
                         workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                        UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                         require(!ResultInfo().Text.Contains("기본 차로 배분", StringComparison.Ordinal), "다시 분석하면 기본 차로 배분 안내 제거");
 
                         tabs.SelectedTab = tabs.TabPages[0];
@@ -455,6 +458,7 @@ internal static partial class RoundaboutScreenCheck
                 RoundaboutFiles.Write(file, input with { SurveyDate = day, SurveyTime = time });
                 junction.Open(file);
                 workspace.SnapshotCommand("분석 실행")!.PerformClick();
+                UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                 require(tabs.SelectedTab == tabs.TabPages[1] && AnalysisPresentation.Get(junction)?.Grade ==
                     RoundaboutAnalysis.Calculate(input).Los, "원래 편람·합성 입력 결과 복원");
                 var results = tabs.TabPages[1];
@@ -515,7 +519,11 @@ internal static partial class RoundaboutScreenCheck
             var example = workspace.SnapshotToolbar()?.Items.OfType<ToolStripDropDownItem>()
                 .FirstOrDefault(item => item.Text == "편람 예제")?.DropDownItems.OfType<ToolStripMenuItem>().FirstOrDefault();
             example?.PerformClick();
-            workspace.SnapshotCommand("분석 실행")?.PerformClick();
+            if (workspace.SnapshotCommand("분석 실행") is { } analyze)
+            {
+                analyze.PerformClick();
+                UiSnapshot.WaitForAnalysisCommand(analyze);
+            }
             Application.DoEvents();
             CaptureDesktop(workspace, folder, size, name, "result-comparison", true);
         }

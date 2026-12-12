@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -7,8 +9,19 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
+    private static readonly JsonSerializerOptions SignalSnapshotOptions = new()
+    {
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
+    private byte[]? analyzedSignalInput;
+    private int analysisGeneration;
+    private Dictionary<string, (string[] Headers, string[][] Rows)> resultTableValues = new(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, (string[] Headers, string[][] Rows)>? previousResultTableValues;
+
     private void ClearResult()
     {
+        analysisGeneration++;
+        analyzedSignalInput = null;
         if (csv is null && resultPrompt.Visible) return;
         csv = null;
         AnalysisPresentation.Set(this, null, null);
@@ -22,9 +35,32 @@ internal sealed partial class SignalWindow
         while (resultLayout.Controls.Count > 0) resultLayout.Controls[0].Dispose();
     }
 
-    private void Run() => TryRun();
+    internal void RunImmediately() => TryRun();
 
-    private bool TryRun() => Guard(() =>
+    private bool TryRun()
+    {
+        if (!PrepareAnalysis(out var request)) return false;
+        return request is not { } input ||
+            Guard(() => PublishAnalysis(input.Input, input.Snapshot, SignalAnalysis.Calculate(input.Input)));
+    }
+
+    internal Task RunInteractive(AnalysisRunButton command, Func<SignalInput, SignalResult> calculate)
+    {
+        if (!command.Enabled || !PrepareAnalysis(out var input) || input is not { } request) return Task.CompletedTask;
+        var generation = analysisGeneration;
+        return command.Calculate(this, () => calculate(request.Input), () => generation == analysisGeneration,
+            result => PublishAnalysis(request.Input, request.Snapshot, result), Guard);
+    }
+
+    private bool PrepareAnalysis(out (SignalInput Input, byte[] Snapshot)? request)
+    {
+        (SignalInput Input, byte[] Snapshot)? captured = null;
+        var ready = ConfirmBasicTiming() && ConfirmTrafficConditions() && Guard(() => captured = CaptureAnalysisInput());
+        request = captured;
+        return ready;
+    }
+
+    private (SignalInput Input, byte[] Snapshot)? CaptureAnalysisInput()
     {
         if (!(fiveLegTemplate is null ? volumeMatrix.EndEdit() : fiveVolumeMatrix?.EndEdit() != false))
             throw new InvalidDataException("교통량·기타에서 선택한 칸의 값을 확인하세요.");
@@ -34,18 +70,49 @@ internal sealed partial class SignalWindow
                 !approach.Right.IsEmpty() && !approach.Lanes.Any(lane => lane.Turns.HasFlag(SignalTurn.Right))) is { } missingRightLane)
             throw new InvalidDataException($"{SignalDrawingMap.DirectionLabel(missingRightLane.Direction)} 접근로에 우회전 교통량을 입력했습니다. 접근로·차로에서 우회전 차로(우 또는 직·우)를 지정하세요.");
         CheckPhaseTimes(ranges: true);
-        ShowResult(input, SignalAnalysis.Calculate(input));
-    });
+        // Lists and timing records may be rebuilt by the editor without a change in their contents.
+        var snapshot = JsonSerializer.SerializeToUtf8Bytes(input, SignalSnapshotOptions);
+        if (analyzedSignalInput is { } previous && snapshot.AsSpan().SequenceEqual(previous))
+        {
+            // ClearResult invalidates both the input snapshot and the displayed tables.
+            SelectCompletedResult();
+            return null;
+        }
+        return (input, snapshot);
+    }
+
+    private void PublishAnalysis(SignalInput input, byte[] snapshot, SignalResult result)
+    {
+        ShowResult(input, result);
+        analyzedSignalInput = snapshot;
+    }
 
     private void ShowResult(SignalInput input, SignalResult result)
+    {
+        analysisGeneration++;
+        // Optimization also renders results here. Only the regular analysis command populates the cache.
+        analyzedSignalInput = null;
+        previousResultTableValues = resultTableValues;
+        resultTableValues = new(StringComparer.Ordinal);
+        resultLayout.SuspendLayout();
+        try { RenderResult(input, result); }
+        finally
+        {
+            previousResultTableValues = null;
+            resultLayout.ResumeLayout(performLayout: true);
+        }
+    }
+
+    private void RenderResult(SignalInput input, SignalResult result)
     {
         resultPrompt.Hide();
         resultView.Show();
         EmptyResults();
         csv = [[input.Name]];
+        var cycleDisplay = DisplayCycle(result.Cycle);
         (string Label, string Value)[] metrics = [
             ("교통량 (대/시)", Volume(result.Volume)), ("평균접근지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
-            ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", Display(result.Cycle))];
+            ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", cycleDisplay)];
         resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()));
         AnalysisPresentation.Set(this, result.Los, "2026 도로용량편람", metrics);
         {
@@ -80,7 +147,7 @@ internal sealed partial class SignalWindow
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, column)));
         // With the phase pictogram of each phase above its times (user request 2026-12-01).
         var phaseTable = AddResult("신호 현시와 주기", ["신호 현시", .. input.Stages.Select((_, i) => $"{i + 1}현시 (초)"), "주기 (초)"],
-            [[string.Join("\n", PhaseCardStrip.TimeNames.Take(3)), .. input.Stages.Select(s => $"{F(s.Green)}\n{F(s.Yellow)}\n{F(s.AllRed)}"), Display(result.Cycle)]],
+            [[string.Join("\n", PhaseCardStrip.TimeNames.Take(3)), .. input.Stages.Select(s => $"{F(s.Green)}\n{F(s.Yellow)}\n{F(s.AllRed)}"), cycleDisplay]],
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, "신호 주기")));
         if (phaseTable is not null) PaintResultPhaseTimes(phaseTable, input.Stages.Count);
         AddResult("접근로별 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "승용차환산 용량 (pcph)"],
@@ -298,6 +365,11 @@ internal sealed partial class SignalWindow
             }))).ToArray();
         if (directionRows.Length > 0)
             AddResult("직·우 공용차로 방향별 접근지체", ["접근로", "이동 방향", "보정교통량 (pcph)", "용량 (pcph)", "평균접근지체 (초/대)", "서비스수준"], directionRows);
+        SelectCompletedResult();
+    }
+
+    private void SelectCompletedResult()
+    {
         export.Enabled = true;
         tabs.SelectedTab = resultPage;
         SetStatus("분석 완료 · 신호교차로 운영분석");
@@ -363,10 +435,16 @@ internal sealed partial class SignalWindow
         csv.Add(headers);
         csv.AddRange(rows.Select(row => row.Select(cell => cell.Replace('\n', ' ')).ToArray()));
         var table = AnalysisResultTable.Card(title, headers, rows);
-        if (explain is not null && table.Controls.OfType<DataGridView>().FirstOrDefault() is { } grid)
-            CalculationDialog.Bind(grid, explain);
+        var grid = table.Controls.OfType<PresentationGrid>().FirstOrDefault();
+        if (explain is not null && grid is not null) CalculationDialog.Bind(grid, explain);
         resultLayout.Controls.Add(table);
-        return table.Controls.OfType<DataGridView>().FirstOrDefault();
+        if (title is "교차로 요약" or "접근로별 결과")
+        {
+            resultTableValues[title] = (headers, rows);
+            if (grid is not null && previousResultTableValues?.TryGetValue(title, out var previous) == true)
+                grid.TrackRebuiltRows(previous.Headers, previous.Rows, keyColumns: title == "교차로 요약" ? 0 : 1);
+        }
+        return grid;
     }
 
     internal static string? PedestrianShortfallText(SignalInput input)

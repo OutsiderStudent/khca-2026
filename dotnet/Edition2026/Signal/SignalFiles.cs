@@ -5,7 +5,7 @@ namespace Khcm.Edition2026;
 
 public static partial class SignalFiles
 {
-    private const string Facility = "signal-intersection";
+    internal const string Facility = "signal-intersection";
     private const string OfficialHeader = "[2026KHCS-SignalIntersection-v1]";
     private sealed record Project(int StandardEdition, int Version, string Facility, SignalInput Input);
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -16,14 +16,7 @@ public static partial class SignalFiles
 
     public static bool IsSignal(string path)
     {
-        if (HighwayFiles.IsProjectPath(path))
-        {
-            using var stream = File.OpenRead(path);
-            using var json = JsonDocument.Parse(stream);
-            return json.RootElement.ValueKind == JsonValueKind.Object &&
-                json.RootElement.TryGetProperty("facility", out var facility) &&
-                facility.ValueKind == JsonValueKind.String && facility.GetString() == Facility;
-        }
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
         using var reader = File.OpenText(path);
         return reader.ReadLine()?.Trim() == OfficialHeader;
@@ -68,8 +61,11 @@ public static partial class SignalFiles
     internal static void CheckStructure(SignalInput input)
     {
         static bool ValidDate(DateOnly value) => value.Year is >= 1753 and <= 9998;
+        bool ValidRecordedDirections(IReadOnlyList<SignalDirection>? directions) => directions is null ||
+            directions.Count == directions.Distinct().Count() && directions.All(direction =>
+                input.Approaches.Any(approach => approach.Direction == direction));
         if (input.Approaches is null || input.Approaches.Count > (input.FiveLegGeometry?.Legs.Count ?? 4) || input.Stages is null || input.Stages.Count > 12 ||
-            input.Hour is < 0 or > 23 || !ValidDate(input.SurveyDate) || !ValidDate(input.AnalysisDate) || input.Approaches.Select(a => a?.Direction).Distinct().Count() != input.Approaches.Count ||
+            input.Hour is < 0 or > 23 || input.HourMinute is < 0 or > 59 || !ValidDate(input.SurveyDate) || !ValidDate(input.AnalysisDate) || input.Approaches.Select(a => a?.Direction).Distinct().Count() != input.Approaches.Count ||
             input.Approaches.Any(a => a is null || !Enum.IsDefined(a.Direction) ||
                 (input.FiveLegGeometry is null && ((int)a.Direction >= 4 || a.BranchDemand is not null)) ||
                 a.Lanes is null || a.Lanes.Count > 8 ||
@@ -77,6 +73,7 @@ public static partial class SignalFiles
                 a.Left is null || a.Through is null || a.Right is null || a.UTurn is null) ||
             input.Stages.Any(s => s is null || s.Permissions is null ||
                 (input.FiveLegGeometry is null && s.HasBranchWindows) ||
+                !ValidRecordedDirections(s.RedDuringYellow) || !ValidRecordedDirections(s.ImplicitCombinedLeft) ||
                 s.Permissions.Any(p => p is null || !input.Approaches.Any(a => a.Direction == p.Direction)) ||
                 s.Permissions.Select(p => p.Direction).Distinct().Count() != s.Permissions.Count))
             throw new InvalidDataException("접근로·현시 데이터 구조를 확인하세요.");

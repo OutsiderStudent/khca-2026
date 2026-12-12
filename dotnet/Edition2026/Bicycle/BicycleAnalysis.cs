@@ -31,17 +31,29 @@ public sealed record BicycleInput
     public IReadOnlyList<BicycleSignal> Signals { get; init; } = [];
     public IReadOnlyList<BicycleSegment> Segments { get; init; } = [];
 }
+public sealed record BicyclePassingInteraction(int PassedMode, double Total, double Ordinary, double Delayed,
+    double OrdinarySeconds, double DelayedSeconds, double OrdinaryLoss, double DelayedLoss);
 public sealed record BicyclePassing(int Direction, int Mode, double Demand, double FreeSpeed, double Speed,
-    double OrdinaryPasses, double DelayedPasses, double OrdinaryLoss, double DelayedLoss);
+    double OrdinaryPasses, double DelayedPasses, double OrdinaryLoss, double DelayedLoss)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<BicyclePassingInteraction> Interactions { get; init; } = [];
+}
+public sealed record BicycleCrossingTiming(double WeightedSpeed, double StartupLoss, double CrossingTime);
+
 public sealed record BicycleSignalResult(double EffectiveGreen, double Demand, double Capacity, double Delay, string Los)
 {
     public BicycleSignal? AdjustedInput { get; init; }
     public double SaturationFactor { get; init; }
+    public BicycleCrossingTiming? CrossingTiming { get; init; }
 }
 public sealed record BicycleResult(string Los, double? Speed = null, double? Ratio = null, double? Width = null,
     double? TravelTime = null, IReadOnlyList<BicyclePassing>? Passing = null, IReadOnlyList<BicycleSignalResult>? Signals = null)
 {
     public bool UsesDefaultSpeedRatio { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? PassingWidthFactor { get; init; }
 }
 
 public static class BicycleAnalysis
@@ -53,11 +65,31 @@ public static class BicycleAnalysis
 
     private static readonly double[] FreeSpeeds = [18.5, 22];
     private static readonly double[] Accelerations = [.25, .5];
+    public const double PassingDeceleration = .85;
+
+    public static (double Bicycle, double Pmd) PassingAccelerations => (Accelerations[0], Accelerations[1]);
+    public static (double Bicycle, double Pmd) SignalFreeSpeeds => (FreeSpeeds[0], FreeSpeeds[1]);
+
     private static readonly double[,] PassingLengths = { { 35, 70, 25 }, { 30, 70, 20 } };
     private static readonly double[] BasicLevels = [.83, .77, .71, .67, .63];
     private static readonly double[] SignalLevels = [8, 12, 25, 40, 55];
     private static readonly double[] UrbanLevels = [12, 10, 8, 7, 6];
     private static bool InRange(double n, double lower, double upper) => double.IsFinite(n) && n >= lower && n <= upper;
+
+    public static (double? Previous, double? Current) ServiceBand(BicycleMode mode, string grade)
+    {
+        if (grade.Length != 1 || grade[0] is < 'A' or > 'F')
+            throw new ArgumentException("자전거도로 서비스수준은 A~F입니다.", nameof(grade));
+        var levels = mode switch
+        {
+            BicycleMode.Basic => BasicLevels,
+            BicycleMode.Signal => SignalLevels,
+            BicycleMode.Urban => UrbanLevels,
+            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
+        };
+        var index = grade[0] - 'A';
+        return (index > 0 ? levels[index - 1] : null, index < levels.Length ? levels[index] : null);
+    }
 
     public static BicycleResult Calculate(BicycleInput input) => Calculate(input, betaComparison: false);
 
@@ -160,7 +192,7 @@ public static class BicycleAnalysis
         var ratio = usesDefaultRatio ? 1 : speed / free;
         var averageSpeed = demand > 0 ? speed / demand : 0;
         return new(Grade(ratio, BasicLevels, betaComparison: betaComparison), averageSpeed, ratio, width, Passing: [.. forward, .. reverse])
-            { UsesDefaultSpeedRatio = usesDefaultRatio };
+            { UsesDefaultSpeedRatio = usesDefaultRatio, PassingWidthFactor = factor };
     }
 
     private static BicyclePassing[] Direction(int direction, IReadOnlyList<PassingFlow> same,
@@ -175,11 +207,12 @@ public static class BicycleAnalysis
         {
             var free = FreeSpeeds[mode];
             var accel = Accelerations[mode];
-            const double decel = .85;
+            const double decel = PassingDeceleration;
             var ordinary = 0d;
             var delayed = 0d;
             var ordinaryLoss = 0d;
             var delayedLoss = 0d;
+            var interactions = new List<BicyclePassingInteraction>(same.Count);
             for (var kind = 0; kind < same.Count; kind++)
             {
                 var flow = same[kind];
@@ -232,8 +265,14 @@ public static class BicycleAnalysis
                 double Maneuver(double difference) => difference * difference * (1 / decel + 1 / accel) / (2 * freeMps);
                 ordinary += clear;
                 delayed += blocked;
-                ordinaryLoss += clear * Maneuver(loss);
-                if (blocked == 0 || !betaComparison && (blocked < 0 || gapProbability <= 1e-10)) continue;
+                var ordinarySeconds = Maneuver(loss);
+                var ordinaryImpact = clear * ordinarySeconds;
+                ordinaryLoss += ordinaryImpact;
+                if (blocked == 0 || !betaComparison && (blocked < 0 || gapProbability <= 1e-10))
+                {
+                    interactions.Add(new(kind, totalPasses, clear, blocked, ordinarySeconds, 0, ordinaryImpact, 0));
+                    continue;
+                }
                 var waitingLoss = 0d;
                 var closingSpeed = flow.Mean + opposingSpeed;
                 if (gapProbability > 1e-10 && closingSpeed > 0)
@@ -243,10 +282,14 @@ public static class BicycleAnalysis
                     var waiting = 3600 * averageOccupied * (rejectedGaps - .5) / closingSpeed;
                     waitingLoss = waiting * speedReduction / freeMps;
                 }
-                delayedLoss += blocked * (Maneuver(speedReduction) + waitingLoss);
+                var delayedSeconds = Maneuver(speedReduction) + waitingLoss;
+                var delayedImpact = blocked * delayedSeconds;
+                delayedLoss += delayedImpact;
+                interactions.Add(new(kind, totalPasses, clear, blocked, ordinarySeconds, delayedSeconds, ordinaryImpact, delayedImpact));
             }
             var speed = free / (1 + (ordinaryLoss + delayedLoss) / 3600);
-            result[mode] = new(direction, mode, same[mode].Volume, free, speed, ordinary, delayed, ordinaryLoss, delayedLoss);
+            result[mode] = new(direction, mode, same[mode].Volume, free, speed, ordinary, delayed, ordinaryLoss, delayedLoss)
+                { Interactions = interactions };
         }
         return result;
     }
@@ -278,7 +321,7 @@ public static class BicycleAnalysis
         return Math.Exp(-.5 * z * z) / (flow.Deviation * Math.Sqrt(2 * Math.PI));
     }
 
-    internal static (double Width, double Bikes, double Pmd) SignalInputs(BicycleInput input, BicycleSignal signal)
+    public static (double Width, double Bikes, double Pmd) SignalInputs(BicycleInput input, BicycleSignal signal)
     {
         var width = signal.Width is null or 0 ? input.Width : signal.Width.Value;
         var usesLocal = (signal.Bikes ?? 0) > 0 || (signal.Pmd ?? 0) > 0;
@@ -326,16 +369,19 @@ public static class BicycleAnalysis
             throw new InvalidDataException("자전거도로의 교차로 폭, 교통량과 신호시간을 확인하세요.");
         var demand = bikes + pmd;
         var speed = demand > 0 ? (bikes * FreeSpeeds[0] + pmd * FreeSpeeds[1]) / demand / 3.6 : FreeSpeeds[0] / 3.6;
+        BicycleCrossingTiming? crossingTiming = null;
         if (signal.Pedestrian)
         {
+            const double startupLoss = 2.3;
             if (betaComparison)
             {
                 // KHCS stores the mode-specific free speeds in m/s before weighting them.
                 const double bicycleSpeed = 5.138888888888888, pmdSpeed = 6.111111111111111;
                 speed = demand > 0 ? (bikes * bicycleSpeed + pmd * pmdSpeed) / demand : bicycleSpeed;
-                green = Math.Max(0, green - 2.3 - crossing / speed);
             }
-            else green = Math.Max(0, green - (2.3 + crossing / speed));
+            var crossingTime = crossing / speed;
+            crossingTiming = new(speed, startupLoss, crossingTime);
+            green = betaComparison ? Math.Max(0, green - startupLoss - crossingTime) : Math.Max(0, green - (startupLoss + crossingTime));
         }
         else if (urbanBeta) green = Math.Max(0, green);
         var factor = width switch
@@ -359,7 +405,7 @@ public static class BicycleAnalysis
                 delay = saturation == 1 ? .5 * (cycle - green) : .5 * cycle * redRatio * redRatio / denominator;
         }
         return new(green, demand, capacity, delay, Grade(delay, SignalLevels, true, betaComparison))
-            { AdjustedInput = signal == original ? null : signal, SaturationFactor = factor };
+            { AdjustedInput = signal == original ? null : signal, SaturationFactor = factor, CrossingTiming = crossingTiming };
     }
 
     private static string Grade(double value, double[] levels, bool lowerIsBetter = false, bool betaComparison = false)

@@ -11,7 +11,7 @@ internal static class PdfSheetWriter
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
-        var document = new SheetPdfDocument(fonts.PageWidth, fonts.PageHeight, fonts.MinimumSize);
+        var document = new SheetPdfDocument(fonts.PageWidth, fonts.PageHeight, fonts.MinimumSize, fonts.Typeface);
         for (var i = 0; i < pages.Count; i++)
             Draw(sheet, pages[i], i + 1, pages.Count, fonts, document.AddPage());
         var temporary = path + ".tmp";
@@ -24,18 +24,20 @@ internal static class PdfSheetWriter
     }
 
     // One page as an image (also used by the UI check to capture the PDF).
-    internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110)
+    internal static Bitmap RenderPage(AnalysisSheet sheet, int page, float dpi = 110, FontFamily? family = null,
+        float? fieldBodySize = null, float? fieldSideMargin = null)
     {
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
-        using var fonts = new SheetFonts(sheet);
+        using var fonts = new SheetFonts(sheet, family, fieldBodySize, fieldSideMargin);
         var pages = SheetPages.Layout(sheet, fonts);
         return Draw(sheet, pages[Math.Clamp(page, 0, pages.Count - 1)], page + 1, pages.Count, fonts, dpi);
     }
 
-    internal static int PageCount(AnalysisSheet sheet)
+    internal static int PageCount(AnalysisSheet sheet, FontFamily? family = null, float? fieldBodySize = null,
+        float? fieldSideMargin = null)
     {
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
-        using var fonts = new SheetFonts(sheet);
+        using var fonts = new SheetFonts(sheet, family, fieldBodySize, fieldSideMargin);
         return SheetPages.Layout(sheet, fonts).Count;
     }
 
@@ -46,21 +48,31 @@ internal static class PdfSheetWriter
         using var g = Graphics.FromImage(bitmap);
         g.Clear(Color.White);
         SheetPages.Prepare(g);
-        Draw(sheet, page, number, count, fonts, new GraphicsSheetCanvas(g));
+        Draw(sheet, page, number, count, fonts, new GraphicsSheetCanvas(g, fonts.MinimumSize));
         return bitmap;
     }
 
     private static void Draw(AnalysisSheet sheet, SheetPages.Page page, int number, int count, SheetFonts fonts, SheetCanvas canvas)
     {
         foreach (var item in page.Items) item.Draw(canvas, fonts);
-        var y = fonts.PageHeight - SheetPages.Bottom + (sheet.SignalReport ? -2 : 14);
-        var caption = sheet.SignalReport ? $"{sheet.Title}   ·   한국도로용량편람 2026 · {Program.ProductName}"
-            : $"{sheet.Title} · {Program.ProductName}";
+        var y = fonts.FooterTop;
         var width = fonts.PageWidth - 2 * fonts.SideMargin;
-        var pagination = sheet.SignalReport ? $"분석 일시 {sheet.Timestamp}     {number} / {count}" : $"{number} / {count}";
-        var pageLabelWidth = sheet.SignalReport ? width / 3 : width / 5;
+        var pagination = sheet.Timestamp is { Length: > 0 } timestamp
+            ? $"분석 일시 {timestamp}     {number} / {count}" : $"{number} / {count}";
+        if (sheet.FieldPdfHandbookFooter)
+        {
+            const float footerMargin = 42.52f;
+            var footer = new RectangleF(footerMargin, fonts.PageHeight - 37.3f,
+                fonts.PageWidth - 2 * footerMargin, 12);
+            using var face = new Font(fonts.Small.FontFamily, 7, FontStyle.Regular, GraphicsUnit.Point);
+            var ink = Color.FromArgb(0x7C, 0x8A, 0x9C);
+            canvas.Text($"{sheet.Title}   ·   한국도로용량편람 2026", face, ink, footer,
+                vertical: StringAlignment.Near, scriptSize: true);
+            canvas.Text(pagination, face, ink, footer, StringAlignment.Far, StringAlignment.Near, scriptSize: true);
+            return;
+        }
+        var pageLabelWidth = width / 3;
         var box = new RectangleF(fonts.SideMargin, y, width - pageLabelWidth - 10, 22);
-        canvas.Text(caption, fonts.Small, SheetPages.Muted, box, vertical: StringAlignment.Near, fit: true);
         canvas.Text(pagination, fonts.Small, SheetPages.Muted, new(box.Right + 10, y, pageLabelWidth, 22),
             StringAlignment.Far, StringAlignment.Near, fit: true);
     }
@@ -70,10 +82,64 @@ internal abstract class SheetCanvas
 {
     internal abstract void Rectangle(RectangleF box, Color? fill, Color? line = null, float stroke = .5f);
     internal abstract void Text(string text, Font font, Color ink, RectangleF box,
-        StringAlignment horizontal = StringAlignment.Near, StringAlignment vertical = StringAlignment.Center, bool fit = false);
+        StringAlignment horizontal = StringAlignment.Near, StringAlignment vertical = StringAlignment.Center,
+        bool fit = false, bool scriptSize = false);
+    protected abstract float TextWidth(string text, Font font);
+
+    internal void FormattedText(string text, SheetFormula? formula, Font font, Color ink, RectangleF box,
+        StringAlignment horizontal = StringAlignment.Near, StringAlignment vertical = StringAlignment.Center, bool fit = false)
+    {
+        if (formula is null)
+        {
+            Text(text, font, ink, box, horizontal, vertical, fit);
+            return;
+        }
+        if (box.Width <= 0) return;
+        using var smaller = new Font(font.FontFamily, font.SizeInPoints * .66f, font.Style, GraphicsUnit.Point);
+        List<List<SheetTextRun>> lines = [[]];
+        foreach (var run in formula.Runs)
+        {
+            var parts = run.Text.Replace("\r", "").Split('\n');
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (i > 0) lines.Add([]);
+                if (parts[i].Length > 0) lines[^1].Add(run with { Text = parts[i] });
+            }
+        }
+        var lineHeight = font.SizeInPoints * 1.18f;
+        var verticalSpace = Math.Max(0, box.Height - lineHeight * lines.Count);
+        var top = box.Y + (vertical == StringAlignment.Center ? verticalSpace / 2 : vertical == StringAlignment.Far ? verticalSpace : 0);
+        foreach (var line in lines)
+        {
+            var runs = line.Select(run =>
+                (Run: run, Width: TextWidth(run.Text, run.Script == SheetScript.Baseline ? font : smaller))).ToArray();
+            var total = runs.Sum(run => run.Width);
+            if (total > 0)
+            {
+                var scale = Math.Min(1, box.Width / total);
+                var space = box.Width - total * scale;
+                var x = box.X + (horizontal == StringAlignment.Center ? space / 2 : horizontal == StringAlignment.Far ? space : 0);
+                foreach (var (run, width) in runs)
+                {
+                    var shift = run.Script switch
+                    {
+                        SheetScript.Subscript => font.SizeInPoints * .57f,
+                        SheetScript.Superscript => font.SizeInPoints * .08f,
+                        _ => 0,
+                    };
+                    var isScript = run.Script != SheetScript.Baseline;
+                    var face = isScript ? smaller : font;
+                    Text(run.Text, face, ink, new(x, top + shift, width * scale, face.SizeInPoints * 1.18f),
+                        vertical: StringAlignment.Near, fit: true, scriptSize: isScript);
+                    x += width * scale;
+                }
+            }
+            top += lineHeight;
+        }
+    }
 }
 
-internal sealed class GraphicsSheetCanvas(Graphics graphics) : SheetCanvas
+internal sealed class GraphicsSheetCanvas(Graphics graphics, float minimumSize) : SheetCanvas
 {
     internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
     {
@@ -90,7 +156,7 @@ internal sealed class GraphicsSheetCanvas(Graphics graphics) : SheetCanvas
     }
 
     internal override void Text(string text, Font font, Color ink, RectangleF box,
-        StringAlignment horizontal, StringAlignment vertical, bool fit)
+        StringAlignment horizontal, StringAlignment vertical, bool fit, bool scriptSize)
     {
         using var brush = new SolidBrush(ink);
         using var format = new StringFormat { Alignment = horizontal, LineAlignment = vertical };
@@ -101,49 +167,111 @@ internal sealed class GraphicsSheetCanvas(Graphics graphics) : SheetCanvas
         }
         format.FormatFlags |= StringFormatFlags.NoWrap;
         var measured = graphics.MeasureString(text, font, PointF.Empty, format).Width;
-        using var resized = measured > box.Width && box.Width > 0
-            ? new Font(font.FontFamily, font.Size * box.Width / measured, font.Style, GraphicsUnit.Point) : null;
-        graphics.DrawString(text, resized ?? font, brush, box, format);
+        if (box.Width <= 0) return;
+        var min = scriptSize ? font.Size : minimumSize;
+        var fittedSize = measured > box.Width ? Math.Max(min, font.Size * box.Width / measured) : font.Size;
+        using var resized = fittedSize < font.Size ? new Font(font.FontFamily, fittedSize, font.Style, GraphicsUnit.Point) : null;
+        var face = resized ?? font;
+        var fittedWidth = resized is null ? measured : graphics.MeasureString(text, face, PointF.Empty, format).Width;
+        if (fittedWidth <= box.Width)
+        {
+            graphics.DrawString(text, face, brush, box, format);
+            return;
+        }
+        var state = graphics.Save();
+        try
+        {
+            graphics.TranslateTransform(box.X, box.Y);
+            graphics.ScaleTransform(box.Width / fittedWidth, 1);
+            graphics.DrawString(text, face, brush, new RectangleF(0, 0, fittedWidth, box.Height), format);
+        }
+        finally { graphics.Restore(state); }
+    }
+
+    protected override float TextWidth(string text, Font font)
+    {
+        using var format = new StringFormat(StringFormat.GenericTypographic)
+        {
+            FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces,
+        };
+        return graphics.MeasureString(text, font, PointF.Empty, format).Width;
     }
 }
 
 internal sealed class SheetFonts : IDisposable
 {
-    internal SheetFonts(AnalysisSheet sheet)
+    internal SheetFonts(AnalysisSheet sheet, FontFamily? familyOverride = null, float? fieldBodySize = null,
+        float? fieldSideMargin = null)
     {
         SignalReport = sheet.SignalReport;
+        FieldWorksheet = sheet.FieldWorksheet;
+        HasWorksheet = sheet.Worksheet is not null;
         GroupNumbers = sheet.GroupNumbers;
-        var portrait = GroupNumbers && !sheet.FacilityLandscape;
+        var portrait = GroupNumbers && !sheet.FacilityLandscape && !sheet.KhcsExcelPrint;
+        ReferencePrint = sheet.KhcsExcelPrint;
+        FieldSideMargin = fieldSideMargin ?? sheet.FieldPdfSideMargin ?? 42.52f;
+        FieldTopMargin = sheet.FieldPdfTopMargin ?? 34.4f;
+        FieldTableInsets = sheet.FieldWorksheet && !sheet.SignalReport ? sheet.FieldPdfTableInsets : default;
         PageWidth = portrait ? SheetPages.PageHeight : SheetPages.PageWidth;
         PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
         CompactTables = sheet.CompactPdfTables;
-        var family = Program.UiFontFamily ?? FontFamily.GenericSansSerif;
-        Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
+        CompactSections = sheet.CompactPdfSections;
+        Typeface = familyOverride is null ? ReportPdfTypeface.Installed : null;
+        using var installed = Typeface is null ? null : new FontFamily(ReportPdfTypeface.FamilyName);
+        var family = familyOverride ?? installed ?? Program.UiFontFamily ?? FontFamily.GenericSansSerif;
+        var signalPrintableWidth = ReferencePrint ? PageWidth - 2 * SideMargin : 781f;
+        Scale = SignalReport ? Math.Min(1, signalPrintableWidth / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
         if (sheet.SignalPrintLayout) Scale = 1;
         TableWidth = 733 * Scale;
         Font Face(float ordinary, float report, FontStyle style) =>
             new Font(family, SignalReport ? report * Scale : ordinary, style, GraphicsUnit.Point);
-        Title = Face(14, 10.5f, FontStyle.Bold);
-        Band = Face(9, 9.5f, FontStyle.Bold);
+        Title = Face(FieldWorksheet ? 10.5f : 14, 10.5f, FontStyle.Bold);
+        Band = Face(FieldWorksheet ? 9.5f : 9, 9.5f, FontStyle.Bold);
         Section = Face(8, 9, FontStyle.Bold);
-        Body = Face(GroupNumbers ? 8 : 7, 9, FontStyle.Regular);
-        Bold = Face(GroupNumbers ? 8 : 7, 9, FontStyle.Bold);
-        MinimumSize = sheet.FacilityLandscape ? 8 : GroupNumbers ? 6.5f : 0;
+        var bodySize = FieldWorksheet
+            ? fieldBodySize ?? sheet.FieldPdfBodySize ?? (ReferencePrint ? 9 : 8)
+            : GroupNumbers ? 8 : 7;
+        Body = Face(bodySize, 9, FontStyle.Regular);
+        Bold = Face(bodySize, 9, FontStyle.Bold);
+        MinimumSize = sheet.FacilityLandscape || FieldWorksheet ? 8 : GroupNumbers ? 6.5f : 0;
         Small = Face(Math.Max(6.5f, MinimumSize), 7 / Scale, FontStyle.Regular);
+        if (FieldWorksheet && Typeface?.Equation is not null)
+            Equation = new Font(ReportPdfTypeface.EquationFamilyName, 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         Result = Face(10, 10.5f, FontStyle.Bold);
     }
 
+    internal ReportPdfTypeface? Typeface { get; }
     internal float MinimumSize { get; }
     internal bool SignalReport { get; }
+    internal bool FieldWorksheet { get; }
+    internal bool HasWorksheet { get; }
     internal bool GroupNumbers { get; }
+    internal bool ReferencePrint { get; }
     internal float PageWidth { get; }
     internal float PageHeight { get; }
     private bool CompactTables { get; }
-    internal float TableRowHeight => SignalReport ? (CompactTables ? 15 : 18) * Scale : 15;
+    internal bool CompactSections { get; }
+    internal int NotePadding => CompactSections ? 1 : 4;
+    internal int FieldBlockSpacing => CompactSections ? 2 : 4;
+    internal int ResultSpacing => CompactSections ? 3 : 6;
+    internal float ResultHeight => SignalReport ? 22 * Scale : CompactSections ? 24 : 28;
+    internal int TableVerticalPadding => SignalReport ? 2 : CompactSections ? 3 : 5;
+    internal float TableRowHeight => SignalReport ? (ReferencePrint || CompactTables ? 15 : 18) * Scale : CompactTables && GroupNumbers ? 12 : 15;
     internal float FieldRowHeight => SignalReport ? (CompactTables ? 16 : 18) * Scale : 14;
     internal float Scale { get; }
-    internal float SideMargin => SignalReport ? 42.52f : SheetPages.Left;
+    private bool FieldReferencePrint => FieldWorksheet && ReferencePrint;
+    private float FieldSideMargin { get; }
+    private float FieldTopMargin { get; }
+    internal (float Left, float Right) FieldTableInsets { get; }
+    internal float SideMargin => FieldReferencePrint ? FieldSideMargin
+        : SignalReport && !ReferencePrint ? 42.52f : ReferencePrint ? 54 : SheetPages.Left;
+    internal float TopMargin => FieldReferencePrint ? FieldTopMargin : ReferencePrint ? 54 : SignalReport ? 36.85f : SheetPages.Top;
+    internal float ContentBottomMargin => FieldReferencePrint ? 55.6f : ReferencePrint ? 36 : SignalReport ? 57 : SheetPages.Bottom;
+    internal float FooterTop => PageHeight - (FieldReferencePrint ? 39.125f : SheetPages.Bottom + (SignalReport ? 2 : -14));
+    internal float TitleInset => FieldReferencePrint ? 7.5f + (42.52f - FieldSideMargin) : SignalReport ? 7 * Scale : 0;
+    internal float TitleHeight => FieldReferencePrint ? 16 : SignalReport ? 16 * Scale : 22;
+    internal float SubtitleHeight => FieldReferencePrint ? 13 : SignalReport ? 20 * Scale : 18;
     internal float TableWidth { get; }
     internal float TableLeft => SideMargin + 14 * Scale;
     internal Font Title { get; }
@@ -152,10 +280,19 @@ internal sealed class SheetFonts : IDisposable
     internal Font Body { get; }
     internal Font Bold { get; }
     internal Font Small { get; }
+    private Font? Equation { get; }
     internal Font Result { get; }
+
+    internal Font NoteFace(FieldSheetStyle? style) => style switch
+    {
+        FieldSheetStyle.Equation => Equation ?? (FieldReferencePrint ? Body : Small),
+        FieldSheetStyle.Note or FieldSheetStyle.IndentedNote when FieldReferencePrint => Body,
+        _ => Small,
+    };
 
     public void Dispose()
     {
+        Equation?.Dispose();
         foreach (var font in new[] { Title, Band, Section, Body, Bold, Small, Result }) font.Dispose();
     }
 }
@@ -193,23 +330,41 @@ internal static class SheetPages
         var width = fonts.PageWidth - 2 * margin;
         var unit = width / (LabelUnits + DataUnits * (sheet.Columns - 1));
         var specifiedWidth = sheet.Worksheet is null ? 0 : Enumerable.Range(1, sheet.Columns).Sum(sheet.ColumnWidth);
+        var fractions = sheet.FieldPdfColumnFractions;
         var columnX = new float[sheet.Columns + 1];
         columnX[0] = margin;
         for (var c = 1; c < columnX.Length; c++)
             columnX[c] = columnX[c - 1] + (fonts.SignalReport ? (5.25f * (float)sheet.ColumnWidth(c) + 3.75f) * fonts.Scale
+                : fractions?.Count == sheet.Columns ? width * fractions[c - 1]
                 : specifiedWidth > 0 ? width * (float)(sheet.ColumnWidth(c) / specifiedWidth)
                 : (c == 1 ? LabelUnits : DataUnits) * unit);
         var pages = new List<Page> { new([]) };
-        var top = fonts.SignalReport ? 36.85f : Top;
+        var top = fonts.TopMargin;
         var y = top;
-        var limit = fonts.PageHeight - (fonts.SignalReport ? 57 : Bottom);
+        var limit = fonts.PageHeight - fonts.ContentBottomMargin;
 
         void NewPage() { pages.Add(new([])); y = top; }
         void Add(Item item) { pages[^1].Items.Add(item); y += item.Height; }
         bool Fits(float height) => y + height <= limit || y == top;
 
+        var (leftInset, rightInset) = fonts.FieldTableInsets;
+        var fieldTableX = leftInset == 0 && rightInset == 0 ? columnX : columnX.Select(x =>
+            margin + leftInset + (x - margin) * (width - leftInset - rightInset) / width).ToArray();
+
         float[] TablePositions(SheetTable table)
         {
+            if (sheet.FieldPdfInfoColumnFractions is { } info && table.Columns == info.Count &&
+                table.Rows.All(row => row.Count > 0 && row[0].FieldStyle == FieldSheetStyle.Label))
+            {
+                // The report's key-value blocks use their own column grid beside the wider data tables.
+                var positions = new float[info.Count + 1];
+                const float infoInset = 5.5f;
+                positions[0] = margin + infoInset;
+                for (var c = 1; c < positions.Length; c++)
+                    positions[c] = positions[c - 1] + (width - infoInset) * info[c - 1];
+                return positions;
+            }
+            if (sheet.Worksheet is not null) return fieldTableX;
             if (fonts.GroupNumbers)
             {
                 var fieldWidth = table.Columns > 1 ? Math.Min(145, width * .36f) : width;
@@ -221,13 +376,13 @@ internal static class SheetPages
             return Enumerable.Range(0, table.Columns + 1).Select(column => fonts.TableLeft + (column == 0 ? 0
                 : label + (fonts.TableWidth - label) * (column - 1) / Math.Max(1, table.Columns - 1))).ToArray();
         }
+        var headingGap = sheet.FieldPdfSectionGap ?? (fonts.SignalReport ? 7 * fonts.Scale : fonts.CompactSections ? 2 : 6);
         float HeadingHeight(SheetHeading heading) => fonts.SignalReport ? (heading.Level == 0 ? 19 : 16) * fonts.Scale
-            : heading.Level == 0 ? 22f : 16f;
-        var titleLeft = fonts.SignalReport ? margin + 7 * fonts.Scale : margin;
-        var stamp = sheet.Subtitle.LastIndexOf("   ·   분석 일시 ", StringComparison.Ordinal);
-        var subtitle = fonts.SignalReport && stamp >= 0 ? sheet.Subtitle[..stamp] : sheet.Subtitle;
-        Add(new TextItem(y, fonts.SignalReport ? 16 * fonts.Scale : 22, sheet.Title, TextKind.Title, titleLeft, width));
-        Add(new TextItem(y, fonts.SignalReport ? 20 * fonts.Scale : 18, subtitle, TextKind.Subtitle, titleLeft, width));
+            : fonts.CompactSections ? (heading.Level == 0 ? 16 : 14) : heading.Level == 0 ? 22 : 16;
+        var titleLeft = margin + fonts.TitleInset;
+        var titleWidth = width - (fonts.FieldWorksheet && fonts.ReferencePrint ? fonts.TitleInset : 0);
+        Add(new TextItem(y, fonts.TitleHeight, sheet.Title, TextKind.Title, titleLeft, titleWidth));
+        Add(new TextItem(y, fonts.SubtitleHeight, string.Empty, TextKind.Subtitle, titleLeft, titleWidth));
         var blocks = sheet.Blocks;
         string? tableTitle = null;
         for (var b = 0; b < blocks.Count; b++)
@@ -246,28 +401,41 @@ internal static class SheetPages
                         var nextBlock = blocks.Skip(b + headings.Length).FirstOrDefault();
                         var next = nextBlock is null ? 0 : FirstHeight(nextBlock, g, fonts,
                             nextBlock is SheetTable followingTable ? TablePositions(followingTable) : columnX);
-                        var gap = heading.Level == 0 ? (fonts.SignalReport ? 7 * fonts.Scale : 6) : 0;
+                        var gap = heading.Level == 0 ? headingGap : 0;
+                        if (headings.Any(item => item.KeepSectionTogether) && nextBlock is SheetTable groupedTable)
+                        {
+                            var groupHeight = RowHeights(groupedTable, g, fonts, TablePositions(groupedTable)).Sum();
+                            if (!fonts.SignalReport) groupHeight += fonts.CompactSections ? 4 : 8;
+                            if (blocks.Skip(b + headings.Length + 1).FirstOrDefault() is SheetNote footnote && !footnote.StartsPdfPage)
+                                groupHeight += FirstHeight(footnote, g, fonts, columnX);
+                            if (headings.Sum(HeadingHeight) + groupHeight + gap <= limit - top)
+                                next = groupHeight;
+                        }
                         if (!Fits(headings.Sum(HeadingHeight) + next + gap)) NewPage();
                     }
-                    if (heading.Level == 0 && y > top + 1) y += fonts.SignalReport ? 7 * fonts.Scale : 6;
+                    if (heading.Level == 0 && y > top + 1) y += headingGap;
                     var x = !fonts.SignalReport ? margin : heading.Level == 0 ? margin + 6 * fonts.Scale : fonts.TableLeft;
                     Add(new TextItem(y, height, heading.Text, heading.Level switch { 0 => TextKind.Band, 1 => TextKind.Section, _ => TextKind.Item },
-                        x, width - 2 * (x - margin)));
+                        x, width - 2 * (x - margin)) { FieldStyle = heading.FieldStyle, Formula = heading.Formula });
                     tableTitle = heading.Text;
                     break;
                 case SheetNote note:
-                    var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)width).Height + 4;
+                    if (note.StartsPdfPage && y > top) NewPage();
+                    var noteIndent = NoteIndent(note, fonts);
+                    var noteWidth = width - noteIndent;
+                    var noteHeight = g.MeasureString(note.Text, fonts.NoteFace(note.FieldStyle), (int)noteWidth).Height + fonts.NotePadding;
                     if (!Fits(noteHeight)) NewPage();
-                    Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin, width));
+                    Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin + noteIndent, noteWidth)
+                    { FieldStyle = note.FieldStyle, Formula = note.Formula });
                     break;
                 case SheetResult result:
-                    var resultHeight = fonts.SignalReport ? 22 * fonts.Scale : 28;
-                    if (!Fits(resultHeight + 6)) NewPage();
-                    if (!fonts.SignalReport) y += 6;
-                    Add(new TextItem(y, resultHeight, result.Text, TextKind.Result, titleLeft, fonts.SignalReport ? fonts.TableWidth : width));
+                    if (!Fits(fonts.ResultHeight + fonts.ResultSpacing)) NewPage();
+                    if (!fonts.SignalReport) y += fonts.ResultSpacing;
+                    Add(new TextItem(y, fonts.ResultHeight, result.Text, TextKind.Result,
+                        fonts.SignalReport ? titleLeft : margin, fonts.SignalReport ? fonts.TableWidth : width) { Formula = result.Formula });
                     break;
                 case SheetFields fields:
-                    var fieldsHeight = fonts.FieldRowHeight * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2) + 4;
+                    var fieldsHeight = FirstHeight(fields, g, fonts, columnX);
                     if (!Fits(fieldsHeight)) NewPage();
                     Add(new FieldsItem(y, fieldsHeight, fields, fonts.SignalReport ? fonts.TableLeft : margin,
                         fonts.SignalReport ? fonts.TableWidth : width));
@@ -307,7 +475,7 @@ internal static class SheetPages
                                     tablePositions[^1] - tablePositions[0]));
                         }
                     }
-                    if (!fonts.SignalReport) y += 8;
+                    if (!fonts.SignalReport) y += fonts.CompactSections ? 4 : 8;
                     break;
             }
         }
@@ -318,9 +486,21 @@ internal static class SheetPages
     {
         SheetTable table => RowHeights(table, g, fonts, columnX).Take(Enumerable.Range(table.HeaderRows + 1,
             table.RowCount - table.HeaderRows).FirstOrDefault(table.CanBreakBefore, table.RowCount)).Sum(),
-        SheetFields fields => 14f * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2),
+        SheetFields fields => fonts.FieldRowHeight * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2) + fonts.FieldBlockSpacing,
+        SheetNote note => g.MeasureString(note.Text, fonts.NoteFace(note.FieldStyle), (int)(fonts.PageWidth - 2 * fonts.SideMargin - NoteIndent(note, fonts))).Height
+            + fonts.NotePadding,
+        SheetResult => fonts.ResultHeight + fonts.ResultSpacing,
         _ => 20,
     };
+
+    private static float NoteIndent(SheetNote note, SheetFonts fonts)
+    {
+        if (!fonts.FieldWorksheet || note.FieldStyle is not { } style) return 0;
+        // The landscape report grid starts formula runs 18 points inside the reference 42.52-point margin.
+        if (style == FieldSheetStyle.Equation && fonts.ReferencePrint) return Math.Max(0, 60.52f - fonts.SideMargin);
+        // A worksheet indentation level reserves three spaces, using roughly one quarter em each.
+        return FacilityFieldPdfStyle.For(style).Indent * fonts.Small.SizeInPoints * .75f;
+    }
 
     // Rows before which a page may break: no merged cell runs across the boundary.
     private static HashSet<int> BreakRows(SheetTable table)
@@ -333,17 +513,27 @@ internal static class SheetPages
         fonts.GroupNumbers ? cell.IsNumber : cell.FitText || cell.IsNumber ||
             (cell.Text.Length > 0 && cell.Text.All(character => character is '\n' or >= '!' and <= '~'));
 
+    private static string CellText(SheetPlacedCell placed, SheetTable table, SheetFonts fonts)
+    {
+        var cell = placed.Cell;
+        if (cell.BlankInExcel) return "";
+        if (fonts.FieldWorksheet) return FacilityFieldSheetStyles.PrintText(cell);
+        if (fonts.SignalReport && fonts.ReferencePrint && cell.IsNumber)
+            return FacilityFieldSheetStyles.PrintText(cell, XlsxSheetWriter.SignalWorksheetStyle(placed, table.HeaderRows));
+        return cell.DisplayText(fonts.GroupNumbers || fonts.HasWorksheet && !cell.Header && XlsxSheetWriter.WorksheetGroupsInteger(cell));
+    }
+
     private static float[] RowHeights(SheetTable table, Graphics g, SheetFonts fonts, float[] columnX)
     {
         var heights = Enumerable.Repeat(fonts.TableRowHeight, table.RowCount).ToArray();
         foreach (var cell in table.Placed.OrderBy(cell => cell.RowSpan))
         {
-            var text = cell.Cell.DisplayText(fonts.GroupNumbers);
+            var text = CellText(cell, table, fonts);
             if (text.Length == 0) continue;
             var cellWidth = CellWidth(cell, columnX) - 4;
-            var font = cell.Row < table.HeaderRows || cell.Cell.Header ? fonts.Bold : fonts.Body;
+            var font = CellFont(cell, table, fonts, CellStyle(cell, table, fonts));
             var measured = (KeepTogether(cell.Cell, fonts) ? g.MeasureString(text, font).Height
-                : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + (fonts.SignalReport ? 2 : 5);
+                : g.MeasureString(text, font, (int)Math.Max(8, cellWidth)).Height) + fonts.TableVerticalPadding;
             if (fonts.SignalReport)
                 measured = Math.Max(measured, fonts.TableRowHeight + 13.5f * text.Count(character => character == '\n') * fonts.Scale);
             var available = 0f;
@@ -359,28 +549,60 @@ internal static class SheetPages
         return columnX[last] - columnX[Math.Min(cell.Column, columnX.Length - 1)];
     }
 
+    private static FacilityFieldPdfStyle? CellStyle(SheetPlacedCell cell, SheetTable table, SheetFonts fonts)
+    {
+        if (fonts.FieldWorksheet) return FacilityFieldPdfStyle.For(cell.Cell.FieldStyle);
+        if (fonts.SignalReport && fonts.ReferencePrint)
+            return FacilityFieldPdfStyle.For(XlsxSheetWriter.SignalWorksheetStyle(cell, table.HeaderRows));
+        return null;
+    }
+
+    private static Font CellFont(SheetPlacedCell cell, SheetTable table, SheetFonts fonts, FacilityFieldPdfStyle? style)
+    {
+        if (fonts.FieldWorksheet && cell.Cell.FieldStyle == FieldSheetStyle.Equation)
+            return fonts.NoteFace(FieldSheetStyle.Equation);
+        var bold = style?.Bold ?? (cell.Row < table.HeaderRows || cell.Cell.Header);
+        return bold ? fonts.Bold : fonts.Body;
+    }
+
     internal enum TextKind { Title, Subtitle, Band, Section, Item, Note, Result }
 
     internal sealed record TextItem(float Y, float Height, string Text, TextKind Kind, float X, float Width) : Item(Y, Height)
     {
+        internal FieldSheetStyle? FieldStyle { get; init; }
+        internal SheetFormula? Formula { get; init; }
+
         internal override void Draw(SheetCanvas canvas, SheetFonts fonts)
         {
             var box = new RectangleF(X, Y, Width, Height);
+            var fieldInk = FieldStyle is { } styleId ? FacilityFieldPdfStyle.For(styleId).Text : (Color?)null;
             switch (Kind)
             {
-                case TextKind.Title: canvas.Text(Text, fonts.Title, Ink, box, fit: true); break;
-                case TextKind.Subtitle: canvas.Text(Text, fonts.Small, Muted, box, fit: true); break;
+                case TextKind.Title:
+                    canvas.Text(Text, fonts.Title, fonts.FieldWorksheet ? FacilityFieldPdfStyle.For(FieldSheetStyle.Title).Text : Ink, box, fit: true);
+                    break;
+                case TextKind.Subtitle:
+                    canvas.Text(Text, fonts.Small, fonts.FieldWorksheet ? FacilityFieldPdfStyle.For(FieldSheetStyle.Subtitle).Text : Muted, box, fit: true);
+                    break;
                 case TextKind.Band:
                     canvas.Rectangle(new RectangleF(X, fonts.SignalReport ? Y : Y + 2, Width, fonts.SignalReport ? Height : Height - 4),
-                        fonts.SignalReport ? Color.FromArgb(120, 130, 140) : BandFill);
-                    canvas.Text(Text, fonts.Band, Color.White, new RectangleF(X + 6, Y, Width - 6, Height));
+                        fonts.SignalReport || fonts.ReferencePrint ? Color.FromArgb(120, 130, 140) : BandFill);
+                    canvas.FormattedText(Text, Formula, fonts.Band, Color.White, new RectangleF(X + 6, Y, Width - 12, Height), fit: true);
                     break;
-                case TextKind.Section: canvas.Text(Text, fonts.Section, Ink, box); break;
-                case TextKind.Item: canvas.Text(Text, fonts.Body, Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
-                case TextKind.Note: canvas.Text(Text, fonts.Small, Muted, box, vertical: StringAlignment.Near); break;
+                case TextKind.Section: canvas.FormattedText(Text, Formula, fonts.Section, Ink, box); break;
+                case TextKind.Item: canvas.FormattedText(Text, Formula, fonts.Body, fieldInk ?? Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
+                case TextKind.Note: canvas.FormattedText(Text, Formula, fonts.NoteFace(FieldStyle), fieldInk ?? Muted, box, vertical: StringAlignment.Near); break;
                 case TextKind.Result:
+                    if (fonts.FieldWorksheet)
+                    {
+                        var style = FacilityFieldPdfStyle.For(FieldSheetStyle.Result);
+                        style.Draw(canvas, box);
+                        canvas.FormattedText(Text, Formula, fonts.Result, style.Text, RectangleF.Inflate(box, -8, -3),
+                            StringAlignment.Center, fit: true);
+                        break;
+                    }
                     canvas.Rectangle(box, fonts.SignalReport ? Color.FromArgb(234, 242, 251) : HeaderFill, Line, .6f);
-                    canvas.Text(Text, fonts.Result, Accent, box, StringAlignment.Center);
+                    canvas.Text(Text, fonts.Result, Accent, RectangleF.Inflate(box, -8, -3), StringAlignment.Center, fit: true);
                     break;
             }
         }
@@ -414,7 +636,7 @@ internal static class SheetPages
             var y = Y;
             for (var r = 0; r < Table.HeaderRows; r++) { tops[r] = y; y += Heights[r]; }
             for (var r = Start; r < End; r++) { tops[r] = y; y += Heights[r]; }
-            var header = fonts.SignalReport ? Color.FromArgb(232, 241, 250) : HeaderFill;
+            var header = fonts.SignalReport || fonts.ReferencePrint ? Color.FromArgb(232, 241, 250) : HeaderFill;
             foreach (var cell in Table.Placed)
             {
                 if (!tops.TryGetValue(cell.Row, out var top)) continue;
@@ -422,11 +644,16 @@ internal static class SheetPages
                 var x = ColumnX[Math.Min(cell.Column, ColumnX.Length - 1)];
                 var box = new RectangleF(x, top, CellWidth(cell, ColumnX), height);
                 var isHeader = cell.Row < Table.HeaderRows || cell.Cell.Header;
-                canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport ? LabelFill : null, Line);
-                var text = cell.Cell.DisplayText(fonts.GroupNumbers);
+                var style = CellStyle(cell, Table, fonts);
+                if (style is not null) style.Draw(canvas, box);
+                else
+                    canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport && !fonts.ReferencePrint ? LabelFill : null, Line);
+                var text = CellText(cell, Table, fonts);
                 if (text.Length > 0)
-                    canvas.Text(text, isHeader ? fonts.Bold : fonts.Body, Ink, RectangleF.Inflate(box, -2, -1),
-                        StringAlignment.Center, fit: KeepTogether(cell.Cell, fonts));
+                    canvas.FormattedText(text, cell.Cell.Value as SheetFormula, CellFont(cell, Table, fonts, style),
+                        style?.Text ?? Ink, RectangleF.Inflate(box, -2, -1),
+                        style?.Align(cell.Cell) ?? StringAlignment.Center, style?.Vertical ?? StringAlignment.Center,
+                        fit: KeepTogether(cell.Cell, fonts));
             }
         }
     }

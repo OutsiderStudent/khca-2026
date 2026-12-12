@@ -7,7 +7,7 @@ internal sealed partial class SignalWindow
     private Action? refreshCardinalBulkPhf, refreshFiveBulkPhf;
     private (DataGridViewCell[] Cells, object?[] Before, string Applied)? bulkPhfUndo;
 
-    private Control BuildBulkPhf(Func<DataGridViewCell[]> activeCells, bool five = false)
+    private Control BuildBulkPhf(Func<DataGridViewCell[]> activeCells, ReferenceField phf, bool five = false)
     {
         var field = new TextBox { AccessibleName = "PHF 일괄 적용", PlaceholderText = "접근로별" };
         var apply = new RoundedButton { Text = "모든 접근로에 적용", AutoSize = true };
@@ -62,7 +62,10 @@ internal sealed partial class SignalWindow
                 return;
             bulkPhfUndo = (cells, cells.Select(cell => cell.Value).ToArray(), format);
             Assign(cells, Enumerable.Repeat<object?>(format, cells.Length).ToArray());
-            SetStatus($"모든 접근로에 PHF {format}을 적용했습니다.");
+            phf.PulseOutline();
+            var message = $"모든 접근로에 PHF {format}을 적용했습니다.";
+            SetStatus(message);
+            AnalysisToast.ShowUndo(this, message, undo.PerformClick);
         };
         undo.Click += (_, _) =>
         {
@@ -71,6 +74,11 @@ internal sealed partial class SignalWindow
             bulkPhfUndo = null;
             Assign(cells, edit.Before);
             SetStatus("PHF 일괄 적용을 취소했습니다.");
+            AnalysisToast.Dismiss(this);
+        };
+        undo.EnabledChanged += (_, _) =>
+        {
+            if (!undo.Enabled && flow.Visible) AnalysisToast.Dismiss(this);
         };
         field.KeyDown += (_, e) =>
         {

@@ -12,15 +12,37 @@ on:
       - 'dotnet/Desktop2026/Shared/**'
       - 'dotnet/Desktop2026/App/**'
       - 'dotnet/Desktop2026/Tools/**'
-      - 'dotnet/Desktop2026/Checks/UiSnapshot.cs'
+      - 'dotnet/Desktop2026/Checks/UiSnapshot*.cs'
   workflow_dispatch:
+    inputs:
+      numeric_inputs:
+        description: 14개 도구의 숫자 입력 복구 검사
+        type: boolean
+        default: false
+      numeric_scope:
+        description: 숫자 입력 검사 범위
+        type: choice
+        options: [전체, 소구간, 신호교차로, 경사구간, 오르막차로]
+        default: 전체
+      workspace_only:
+        description: 파일 전달·작업 탭·배지·아이콘 모드만 검사
+        type: boolean
+        default: false
+      resources_only:
+        description: 신호 문서 탭을 닫은 뒤 네이티브 목록 객체만 확인
+        type: boolean
+        default: false
+      motion_only:
+        description: 모션·모션 줄이기 프레임만 검사
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ui-snapshots-${{ github.head_ref || github.ref_name }}
+  group: ui-snapshots-${{ github.head_ref || github.ref_name }}-${{ inputs.numeric_inputs && (inputs.numeric_scope == '소구간' && 'numeric-segments' || inputs.numeric_scope == '신호교차로' && 'numeric-signal' || inputs.numeric_scope == '경사구간' && 'numeric-grade' || inputs.numeric_scope == '오르막차로' && 'numeric-climbing' || 'numeric') || (inputs.motion_only && 'motion' || inputs.resources_only && 'resources' || inputs.workspace_only && 'workspace' || 'screens') }}
   cancel-in-progress: true
 
 env:
@@ -28,7 +50,45 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  numeric-inputs:
+    if: github.event_name == 'workflow_dispatch' && inputs.numeric_inputs
+    runs-on: windows-2025
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        tool: ${{ fromJSON(inputs.numeric_scope == '신호교차로' && '["SignalWindow"]' || inputs.numeric_scope == '소구간' && '["CorridorWindow","MultilaneWindow"]' || inputs.numeric_scope == '경사구간' && '["WeavingWindow","TwoLaneWindow"]' || inputs.numeric_scope == '오르막차로' && '["TwoLaneWindow"]' || '["SignalWindow","UnsignalizedWindow","RoundaboutWindow","HighwayWindow","ConnectorWindow","WeavingWindow","CorridorWindow","MultilaneWindow","TwoLaneWindow","ArterialWindow","DiamondWindow","TransitWindow","PedestrianWindow","BicycleWindow"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 빌드 및 숫자 입력 검사
+        shell: pwsh
+        env:
+          TOOL: ${{ matrix.tool }}
+          EXAMPLE_PREFIX: ${{ inputs.numeric_scope == '오르막차로' && '예제 5 · 오르막차로 설치' || '' }}
+        run: |
+          dotnet build dotnet/Desktop2026 -c Release -o artifacts/app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $folder = Join-Path $PWD 'artifacts/numeric-inputs'
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'numeric-inputs', $env:TOOL)
+          if ($env:EXAMPLE_PREFIX) { $arguments += ('"{0}"' -f $env:EXAMPLE_PREFIX) }
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(780000)) { $process.Kill(); throw '숫자 입력 검사 시간 초과' }
+          Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: numeric-inputs-${{ matrix.tool }}
+          path: artifacts/numeric-inputs
+          if-no-files-found: ignore
+
   snapshots:
+    if: github.event_name != 'workflow_dispatch' || !inputs.numeric_inputs
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -41,9 +101,11 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: 빌드
+        id: build_app
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
 
       - name: 화면 캡처
+        if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -73,6 +135,7 @@ jobs:
           }
 
       - name: 공용 결과 화면과 분석지 확인
+        if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
         run: |
           & ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
@@ -80,6 +143,50 @@ jobs:
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$folder`"", 'facility-results' -PassThru
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw '공용 결과 화면 검사 시간 초과' }
           Get-Content (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 파일 열기·배지·아이콘 모드
+        if: ${{ !inputs.motion_only && !inputs.resources_only }}
+        shell: pwsh
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $folder = Join-Path $PWD 'artifacts/snapshots/workspace-open'
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'workspace-open')
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw '창·탭 검사 시간 초과' }
+          Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 두 창 크기의 통합 검토 화면
+        if: github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        shell: pwsh
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $folder = Join-Path $PWD 'artifacts/snapshots/full-review'
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'full-review')
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(300000)) { $process.Kill(); throw '통합 화면 캡처 시간 초과' }
+          Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 합성 KHCS 가져오기 안내 검사
+        if: github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD 'artifacts/snapshots/import-review'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', ('"{0}"' -f $out), 'local-import-review', '--synthetic' -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw '가져오기 검사 시간 초과' }
+          Get-Content (Join-Path $out 'local-import-review.tsv')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
+      - name: 14개 도구 반복 분석 흐름 측정
+        if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
+        shell: pwsh
+        run: |
+          $folder = Join-Path $PWD 'artifacts/snapshots/repeat-analysis'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$folder`"", 'repeat-analysis' -PassThru
+          if (-not $process.WaitForExit(240000)) { $process.Kill(); throw '반복 분석 흐름 검사 시간 초과' }
+          Get-Content (Join-Path $folder 'repeat-analysis.tsv'), (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 검증 실패 로그 저장
@@ -90,9 +197,86 @@ jobs:
           path: artifacts/snapshots/**/*.txt
           if-no-files-found: ignore
 
+      - name: 신호 문서 탭의 네이티브 목록 객체 추적
+        if: inputs.resources_only
+        shell: pwsh
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $folder = Join-Path $PWD 'artifacts/snapshots/workspace-resources'
+          $fixture = Join-Path $PWD 'dotnet/Verification2026/Fixtures/FiveLeg/six.khcs'
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'workspace-resources', ('"{0}"' -f $fixture))
+          $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw '네이티브 목록 추적 시간 초과' }
+          Get-Content (Join-Path $folder 'log.txt')
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          Get-Content (Join-Path $folder 'remaining-combo-lists.json')
+
+      - name: 공용 모션과 모션 줄이기 화면
+        if: always() && steps.build_app.outcome == 'success' && !inputs.resources_only && !inputs.workspace_only
+        shell: pwsh
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
+          $folder = Join-Path $PWD 'artifacts/snapshots/motion-review'
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$folder`"", 'motion-review' -PassThru
+          if (-not $process.WaitForExit(240000)) {
+            $process.Kill()
+            Get-Content (Join-Path $folder 'frames.tsv') -Tail 12 -ErrorAction SilentlyContinue
+            throw '모션 캡처 240초 시간 초과'
+          }
+          Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+
       - name: 검증 로그와 화면 저장
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ui-snapshots
           path: artifacts/snapshots
+          if-no-files-found: ignore
+
+      - name: 최종 검토 화면을 따로 저장
+        if: always() && github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta60-full-review-window
+          path: |
+            artifacts/snapshots/full-review
+            artifacts/snapshots/workspace-open
+          if-no-files-found: ignore
+
+      - name: 검토용 모션 캡처를 두 묶음으로 나누기
+        if: always() && (github.head_ref == 'codex/overnight-integration' || github.ref_name == 'codex/overnight-integration') && !inputs.resources_only && !inputs.workspace_only
+        shell: pwsh
+        run: |
+          $source = 'artifacts/snapshots/motion-review'
+          if (-not (Test-Path $source)) { return }
+          $parts = @('artifacts/motion-review-first', 'artifacts/motion-review-second')
+          foreach ($part in $parts) {
+            New-Item -ItemType Directory -Path $part -Force | Out-Null
+            foreach ($index in 'frames.tsv', 'log.txt') {
+              $path = Join-Path $source $index
+              if (Test-Path $path) { Copy-Item -LiteralPath $path -Destination $part }
+            }
+          }
+          $frames = @(Get-ChildItem -LiteralPath $source -File -Filter '*.png' | Sort-Object Name)
+          $middle = [int][Math]::Ceiling($frames.Count / 2)
+          for ($i = 0; $i -lt $frames.Count; $i++) {
+            $destination = if ($i -lt $middle) { $parts[0] } else { $parts[1] }
+            Copy-Item -LiteralPath $frames[$i].FullName -Destination $destination
+          }
+
+      - name: 모션 프레임과 검증 로그 앞부분 저장
+        if: always() && (github.head_ref == 'codex/overnight-integration' || github.ref_name == 'codex/overnight-integration') && !inputs.resources_only && !inputs.workspace_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta60-full-review-motion-first
+          path: artifacts/motion-review-first
+          if-no-files-found: ignore
+
+      - name: 모션 프레임과 검증 로그 뒷부분 저장
+        if: always() && (github.head_ref == 'codex/overnight-integration' || github.ref_name == 'codex/overnight-integration') && !inputs.resources_only && !inputs.workspace_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta60-full-review-motion-second
+          path: artifacts/motion-review-second
           if-no-files-found: ignore

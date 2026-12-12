@@ -13,11 +13,70 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
     internal static int OverflowItemWidth(ToolStrip strip, ToolStripItem item) =>
         OverflowTextInset(strip) + TextRenderer.MeasureText(item.Text, item.Font).Width + OverflowRightInset(strip, item);
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ToolStripDropDown, PopupAppearance> Popups = new();
+
+    protected override void Initialize(ToolStrip toolStrip)
+    {
+        base.Initialize(toolStrip);
+        if (toolStrip is ToolStripDropDown popup)
+            Popups.GetValue(popup, dropdown => new PopupAppearance(dropdown));
+    }
+
+    protected override void InitializeItem(ToolStripItem item)
+    {
+        base.InitializeItem(item);
+        if (item is not ToolStripDropDownItem dropdown) return;
+        dropdown.DropDownOpening -= AttachPopup;
+        dropdown.DropDownOpening += AttachPopup;
+    }
+
+    private static void AttachPopup(object? sender, EventArgs e)
+    {
+        if (sender is ToolStripDropDownItem dropdown)
+            Popups.GetValue(dropdown.DropDown, popup => new PopupAppearance(popup));
+    }
+
+    private sealed class PopupAppearance
+    {
+        private readonly ToolStripDropDown popup;
+        private readonly MotionClock motion;
+        private Point target;
+        private int slide;
+
+        internal PopupAppearance(ToolStripDropDown popup)
+        {
+            this.popup = popup;
+            motion = new MotionClock(DrawFrame, animateTabs: true, owner: popup);
+            popup.Opened += Open;
+            popup.Closed += (_, _) => popup.Opacity = 1;
+            popup.Disposed += (_, _) => motion.Dispose();
+        }
+
+        private void Open(object? sender, EventArgs e)
+        {
+            if (!MotionClock.Allowed) return;
+            target = popup.Location;
+            var work = Screen.FromControl(popup).WorkingArea;
+            slide = Math.Min(DesktopTheme.Px(popup, 4), Math.Max(0, target.Y - work.Top));
+            motion.Start(MotionClock.Short);
+            DrawFrame();
+        }
+
+        private void DrawFrame()
+        {
+            if (!popup.Visible || popup.IsDisposed) return;
+            var progress = motion.At(MotionClock.Short, 0, MotionClock.Out);
+            popup.Opacity = .60 + .40 * progress;
+            var position = new Point(target.X, target.Y - (int)Math.Round(slide * (1 - progress)));
+            if (popup.Location != position) popup.Location = position;
+        }
+    }
+
     protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
     {
-        if (!overflow) { base.OnRenderItemImage(e); return; }
+        if (!overflow || e.ToolStrip is not { } strip) { base.OnRenderItemImage(e); return; }
         var bounds = e.ImageRectangle;
-        bounds.X = DesktopTheme.Px(e.ToolStrip, 8);
+        bounds.X = DesktopTheme.Px(strip, 8);
         base.OnRenderItemImage(new ToolStripItemImageRenderEventArgs(e.Graphics, e.Item, e.Image, bounds));
     }
 
@@ -44,23 +103,23 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
-        if (!e.Item.Selected && !e.Item.Pressed) return;
+        if (e.ToolStrip is not { } strip || !e.Item.Selected && !e.Item.Pressed) return;
         var topLevel = e.Item.Owner is MenuStrip;
         var bounds = new Rectangle(Point.Empty, e.Item.Size);
-        bounds = topLevel ? Rectangle.Inflate(bounds, -1, -DesktopTheme.Px(e.ToolStrip, 3)) : Rectangle.FromLTRB(3, 1, bounds.Width - 3, bounds.Height - 1);
+        bounds = topLevel ? Rectangle.Inflate(bounds, -1, -DesktopTheme.Px(strip, 3)) : Rectangle.FromLTRB(3, 1, bounds.Width - 3, bounds.Height - 1);
         if (!e.Item.Enabled) return;
         var fill = e.Item.Pressed && topLevel ? DesktopTheme.AccentTint : DesktopTheme.Hover;
-        DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(e.ToolStrip, 6), fill, fill);
+        DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(strip, 6), fill, fill);
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        if (overflow)
+        if (overflow && e.ToolStrip is { } strip)
         {
             var bounds = e.TextRectangle;
-            var textLeft = OverflowTextInset(e.ToolStrip);
+            var textLeft = OverflowTextInset(strip);
             bounds.X = textLeft;
-            bounds.Width = Math.Max(0, e.Item.Width - textLeft - OverflowRightInset(e.ToolStrip, e.Item));
+            bounds.Width = Math.Max(0, e.Item.Width - textLeft - OverflowRightInset(strip, e.Item));
             var ink = e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
             OverflowTextPosition?.Invoke(e.Item, e.Item.Bounds.Left + bounds.Left);
             TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, ink,

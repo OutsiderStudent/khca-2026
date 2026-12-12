@@ -11,6 +11,9 @@ namespace Khcm.Desktop;
 internal sealed class RoundaboutPlan : Control
 {
     private readonly PlanMarkingHints markingHints = new();
+    private readonly DiagramCrossfade<Geometry, (int Lanes, bool Mini, int BypassMask, int LegCount)> geometryFade;
+    private readonly MotionClock approachMotion;
+    private RoundaboutBearing? enteringApproach;
     private static readonly Color Asphalt = Color.FromArgb(52, 63, 72);
     private static readonly Color SelectedRoad = Color.FromArgb(65, 82, 94);
     private static readonly Color Island = Color.FromArgb(162, 182, 158);
@@ -18,6 +21,7 @@ internal sealed class RoundaboutPlan : Control
 
     internal sealed record Leg(string Name, int EntryLanes, int ExitLanes, RoundaboutBypass Bypass, bool Splitter,
         IReadOnlyList<RoundaboutLane> Lanes, RoundaboutBearing? Bearing = null);
+    private sealed record Geometry(Leg[] Legs, int CirculatingLanes, bool Mini);
 
     private readonly Func<Leg[]> legs;
     private readonly Func<int> circulatingLanes;
@@ -37,6 +41,8 @@ internal sealed class RoundaboutPlan : Control
     internal string PlanHint { get; set; } = "접근로 선택 · 차로 클릭 시 노면표시 · 우클릭으로 편집";
     internal Func<int, string?>? BadgeValue { get; set; }
     internal Func<int, Color?>? BadgeFill { get; set; }
+    private (string Text, Color? Grade)[]? precedingBadges;
+    private MotionClock? badgeMotion;
     internal bool Stale { get; set; }
     internal Func<(int Origin, int Destination, bool Bypass, double Volume)?>? TrafficMovement { get; set; }
     internal Func<int, int, bool>? SelectedLane { get; set; }
@@ -50,6 +56,29 @@ internal sealed class RoundaboutPlan : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.Selectable, true);
         TabStop = true;
         BackColor = Color.FromArgb(233, 239, 235);
+        geometryFade = new(this, sampleInCapture: true);
+        approachMotion = new(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
+        Disposed += (_, _) => badgeMotion?.Dispose();
+    }
+
+    internal void AnimateAddedApproach(RoundaboutBearing bearing)
+    {
+        if (!MotionClock.Allowed || !Visible) return;
+        enteringApproach = bearing;
+        approachMotion.Start(MotionClock.Normal);
+    }
+
+    internal void TransitionBadgeValues(Action select)
+    {
+        precedingBadges = MotionClock.Allowed && Visible
+            ? Enumerable.Range(0, arms.Length).Select(index => (BadgeText(index), BadgeFill?.Invoke(index))).ToArray() : null;
+        select();
+        if (precedingBadges is { Length: > 0 })
+        {
+            badgeMotion ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+            badgeMotion.Start(MotionClock.Short);
+        }
+        Invalidate();
     }
 
     internal static RoundaboutBearing[] DefaultBearings(int count) => count switch
@@ -89,12 +118,13 @@ internal sealed class RoundaboutPlan : Control
     private static PointF Beside(PointF center, PointF outward, float across) =>
         new(center.X - across * outward.Y, center.Y + across * outward.X);
 
-    private (float Lane, float Ring, float Inner, float Reach, float Gap, PointF Center) Layout(Leg[] rows)
+    private (float Lane, float Ring, float Inner, float Reach, float Gap, PointF Center) PlanGeometry(Geometry shape)
     {
+        var rows = shape.Legs;
         var top = DesktopTheme.Px(this, 26);
         var side = Math.Min(ClientSize.Width, ClientSize.Height - top);
         var center = new PointF(ClientSize.Width / 2f, top + (ClientSize.Height - top) / 2f);
-        var circulating = Math.Clamp(circulatingLanes(), 1, 2);
+        var circulating = shape.CirculatingLanes;
         var widest = rows.Select(leg => leg.EntryLanes + leg.ExitLanes + (leg.Bypass != RoundaboutBypass.None ? 1 : 0)).DefaultIfEmpty(2).Max();
         var singleLaneFourLeg = rows.Length == 4 && circulating == 1 &&
             rows.All(leg => leg.EntryLanes <= 1 && leg.ExitLanes <= 1);
@@ -102,7 +132,7 @@ internal sealed class RoundaboutPlan : Control
         // Give these approaches more of the available diagram width without widening the markings within a lane.
         var laneWidthShare = upToTwoLanes ? .54f : .46f;
         var lane = singleLaneFourLeg ? side / 16f : Math.Min(side / 16f, side * laneWidthShare / (widest + 2 * circulating + 5));
-        var ring = mini() ? Math.Max(lane * (circulating + 1.6f), side * 0.12f) : Math.Max(lane * (circulating + 2.4f), side * 0.17f);
+        var ring = shape.Mini ? Math.Max(lane * (circulating + 1.6f), side * 0.12f) : Math.Max(lane * (circulating + 2.4f), side * 0.17f);
         // Legs must not overlap at the ring (many legs, wide legs): grow the ring to fit them.
         var perimeter = rows.Sum(leg => (leg.EntryLanes + leg.ExitLanes + 2.2f) * lane);
         ring = Math.Max(ring, perimeter / MathF.Tau * 1.15f);
@@ -120,13 +150,31 @@ internal sealed class RoundaboutPlan : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
+        var rows = legs();
+        var shape = new Geometry(rows, Math.Clamp(circulatingLanes(), 1, 2), mini());
+        var bypassMask = 0;
+        for (var index = 0; index < rows.Length; index++)
+            bypassMask |= (int)rows[index].Bypass << (2 * index);
+        geometryFade.Draw(e.Graphics, shape, (shape.CirculatingLanes, shape.Mini, bypassMask, rows.Length),
+            (graphics, state) => Draw(graphics, state, interactive: ReferenceEquals(state, shape)));
+        if (arms.Length == 0) return;
+        for (var i = 0; i < arms.Length; i++) DrawBadge(e.Graphics, i);
+        DrawPlanButtons(e.Graphics);
+        if (Stale && DesktopTheme.CustomColors)
+        {
+            using var fade = new SolidBrush(Color.FromArgb(155, BackColor));
+            e.Graphics.FillRectangle(fade, ClientRectangle);
+        }
+    }
+
+    private void Draw(Graphics graphics, Geometry shape, bool interactive)
+    {
         markingHints.Clear();
-        var graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         var ink = SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(35, 56, 58);
-        var rows = legs();
-        var movement = TrafficMovement?.Invoke();
+        var rows = shape.Legs;
+        var movement = interactive ? TrafficMovement?.Invoke() : null;
         var hint = movement is { } move
             ? $"{DirectionLabel(BearingAt(rows, move.Origin))}→" +
                 $"{DirectionLabel(BearingAt(rows, move.Destination))}{(move.Bypass ? " (우회로)" : "")} · {move.Volume:N1} 대/시"
@@ -138,7 +186,7 @@ internal sealed class RoundaboutPlan : Control
         arms = [];
         bypassPaths.Clear();
         if (rows.Length < 2 || ClientSize.Width < 120 || ClientSize.Height < 120) return;
-        var (w, ring, inner, reach, gap, center) = Layout(rows);
+        var (w, ring, inner, reach, gap, center) = PlanGeometry(shape);
         if (w < 1 || reach <= ring + w) return;
         var horizontal = Math.Max(reach, ClientSize.Width / 2f - DesktopTheme.Px(this, 42));
         var vertical = Math.Max(reach, (ClientSize.Height - DesktopTheme.Px(this, 26)) / 2f - Font.Height);
@@ -181,12 +229,20 @@ internal sealed class RoundaboutPlan : Control
             }
         }
 
-        foreach (var (entry, exit, leg) in arms) DrawLeg(graphics, entry, exit, leg, gap);
+        var approachProgress = interactive && enteringApproach is not null
+            ? approachMotion.At(MotionClock.Normal, 0, MotionClock.Out)
+            : 1;
+        foreach (var (entry, exit, leg) in arms)
+        {
+            var offset = leg.Bearing == enteringApproach ? (float)(1 - approachProgress) * (length - ring) : 0;
+            DrawLeg(graphics, entry, exit, leg, gap, offset);
+        }
+        if (interactive && approachProgress >= 1) enteringApproach = null;
 
         // Circulatory roadway, its lanes, the truck apron and the central island.
         using (var road = new SolidBrush(Asphalt))
             graphics.FillEllipse(road, center.X - ring, center.Y - ring, ring * 2, ring * 2);
-        var circulating = Math.Clamp(circulatingLanes(), 1, 2);
+        var circulating = shape.CirculatingLanes;
         using var dashed = new Pen(Color.WhiteSmoke, 1) { DashStyle = DashStyle.Dash, DashPattern = [5, 4] };
         for (var lane = 1; lane < circulating; lane++)
         {
@@ -195,7 +251,7 @@ internal sealed class RoundaboutPlan : Control
         }
         using (var kerb = new Pen(Color.WhiteSmoke, 1.2f))
         {
-            if (mini())
+            if (shape.Mini)
             {
                 // 소형: a traversable painted island.
                 using var paint = new SolidBrush(Color.FromArgb(205, 211, 214));
@@ -228,13 +284,6 @@ internal sealed class RoundaboutPlan : Control
             }
         }
         if (movement is { } highlighted) DrawMovement(graphics, highlighted, center, ring - circulating * w / 2);
-        for (var i = 0; i < arms.Length; i++) DrawBadge(graphics, i);
-        DrawPlanButtons(graphics);
-        if (Stale && DesktopTheme.CustomColors)
-        {
-            using var fade = new SolidBrush(Color.FromArgb(155, BackColor));
-            graphics.FillRectangle(fade, ClientRectangle);
-        }
     }
 
     private static void DrawBypassYield(Graphics graphics, ChannelizedTurn turn, float laneWidth)
@@ -294,7 +343,7 @@ internal sealed class RoundaboutPlan : Control
         graphics.DrawPath(line, path);
     }
 
-    private void DrawLeg(Graphics graphics, RoadArm entry, RoadArm exit, Leg leg, float gap)
+    private void DrawLeg(Graphics graphics, RoadArm entry, RoadArm exit, Leg leg, float gap, float offset)
     {
         var w = entry.LaneWidth;
         var half = leg.Splitter ? gap / 2 : 0;
@@ -305,7 +354,8 @@ internal sealed class RoundaboutPlan : Control
         var isSelected = selected() == entry.Index;
         var state = graphics.Save();
         using var transform = new Matrix(-entry.Outward.Y, entry.Outward.X, -entry.Outward.X, -entry.Outward.Y,
-            (entry.Center.X + exit.Center.X) / 2, (entry.Center.Y + exit.Center.Y) / 2);
+            (entry.Center.X + exit.Center.X) / 2 - entry.Outward.X * offset,
+            (entry.Center.Y + exit.Center.Y) / 2 - entry.Outward.Y * offset);
         graphics.MultiplyTransform(transform);
         using (var background = new SolidBrush(isSelected ? SelectedRoad : Asphalt))
             graphics.FillRectangle(background, left, far, right - left, near - far);
@@ -418,8 +468,12 @@ internal sealed class RoundaboutPlan : Control
     private void DrawBadge(Graphics graphics, int index)
     {
         var grade = DesktopTheme.CustomColors ? BadgeFill?.Invoke(index) : null;
+        var progress = badgeMotion?.At(MotionClock.Short, 0, MotionClock.InOut) ?? 1;
+        if (progress >= 1) precedingBadges = null;
+        (string, Color?, double)? previous = progress < 1 && precedingBadges is { } old && index < old.Length
+            ? (old[index].Text, old[index].Grade, progress) : null;
         ApproachPlanButtons.DrawBadge(this, graphics, BadgeBounds(index), BadgeText(index), selected() == index,
-            grade, TextFormatFlags.EndEllipsis);
+            grade, TextFormatFlags.EndEllipsis, previous);
     }
 
     private IEnumerable<(RoundaboutBearing Bearing, RectangleF Bounds)> AddButtons()
@@ -574,7 +628,12 @@ internal sealed class RoundaboutPlan : Control
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) markingHints.Dispose();
+        if (disposing)
+        {
+            geometryFade.Dispose();
+            approachMotion.Dispose();
+            markingHints.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

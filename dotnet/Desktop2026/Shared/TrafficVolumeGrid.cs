@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 // Topology blocks new values. A value loaded from an older file remains visible and can be corrected to zero.
 internal sealed class TrafficVolumeGrid : DataGridView
 {
-    private readonly ToolTip explanations = new();
+    private readonly MotionToolTip explanations = new();
     private (int Row, int Column) tooltipCell = (-2, -2);
     private const string EmptyMovement = "—";
 

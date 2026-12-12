@@ -80,14 +80,38 @@ public sealed record MultilaneInput
     }
 }
 
+public readonly record struct MultilaneGeometryLoss(double Width, int Bend, int CarHill, int TruckHill, int Access)
+{
+    public const int BasicTruckSpeed = 80;
+}
+
 public sealed record MultilaneRow(MultilaneSegment Segment, double Peak, double Capacity, double Ratio, string Los,
     double? Density = null, double? Speed = null, double? MaxCar = null, double? Car = null, double? Truck = null,
     double GeometryLoss = 0, double CarSignalLoss = 0, double TruckSignalLoss = 0,
-    double CarVolumeLoss = 0, double TruckVolumeLoss = 0);
+    double CarVolumeLoss = 0, double TruckVolumeLoss = 0)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double WidthFactor { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double HeavyVehicleFactor { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? UnadjustedLaneCapacity { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public MultilaneGeometryLoss GeometryTerms { get; init; }
+}
 
 public sealed record MultilaneDesign(double Ddhv, double Peak, double LinkLanes, double? SignalLanes,
     double LinkService, double? SignalService, double? LinkCapacity, double? SignalCapacity, double? Ratio,
-    double? MaximumSpeed, double? Speed, double? Density, string? Los);
+    double? MaximumSpeed, double? Speed, double? Density, string? Los)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? MaximumSpeedIntercept { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AppliesSpeedReduction { get; init; }
+}
 
 public sealed record MultilaneResult(MultilaneType Type, MultilaneInput Input, IReadOnlyList<MultilaneRow> Rows,
     string? Los, double? Speed, double? Density, MultilaneDesign? Design, IReadOnlyList<string> Warnings)
@@ -271,7 +295,13 @@ public static class MultilaneAnalysis
         var maximum = segment.TunnelLengthM > 0 || segment.WorkLengthKm > 0
             ? (double?)segment.ObservedCarMaximum ?? MaximumCar(input, segment).Speed : (double?)null;
         return new(segment, peak, capacity, state.VolumeCapacityRatio, state.Grade,
-            betaComparison ? state.Density : state.EstimatedDensity, MaxCar: maximum);
+            betaComparison ? state.Density : state.EstimatedDensity, MaxCar: maximum)
+        {
+            WidthFactor = Width(input, segment.Lanes),
+            HeavyVehicleFactor = fhv,
+            UnadjustedLaneCapacity = segment is { TunnelLengthM: 0, WorkLengthKm: 0, ObservedWorkCapacity: null, Signals: 0 }
+                ? HighwayAnalysis.BasicLaneCapacity(input.DesignSpeed) : null,
+        };
     }
 
     private static double SegmentCapacity(MultilaneInput input, MultilaneSegment segment, double fhv, bool typeOne)
@@ -294,7 +324,7 @@ public static class MultilaneAnalysis
         return capacity * fhv * tunnel;
     }
 
-    private static (double Speed, double CarLoss, double TruckLoss) MaximumCar(MultilaneInput input, MultilaneSegment segment,
+    private static (double Speed, double CarLoss, double TruckLoss, MultilaneGeometryLoss Terms) MaximumCar(MultilaneInput input, MultilaneSegment segment,
         bool betaComparison = false)
     {
         var betaAccessDensity = betaComparison ? segment.Accesses / (double)segment.LengthKm : 0;
@@ -322,7 +352,8 @@ public static class MultilaneAnalysis
         };
         var geometry = width + bend + hillCar[hillIndex] + accessLoss;
         var basic = input.DesignSpeed switch { 70 => 70, 100 => 97, _ => 87 };
-        return (basic - geometry, geometry, width + hillTruck[hillIndex] + accessLoss);
+        return (basic - geometry, geometry, width + hillTruck[hillIndex] + accessLoss,
+            new(width, bend, hillCar[hillIndex], hillTruck[hillIndex], accessLoss));
     }
 
     private static MultilaneRow TypeIIRow(MultilaneInput input, MultilaneSegment segment, double heavy, double fhv, List<string> notes,
@@ -334,7 +365,7 @@ public static class MultilaneAnalysis
         var laneDemand = betaComparison ? (double)segment.Volume / (segment.Lanes * (double)input.Phf) :
             peak / (segment.WorkOpenLanes > 0 ? segment.WorkOpenLanes : segment.Lanes);
         var density = betaComparison ? segment.Signals / (double)segment.LengthKm : (double)(segment.Signals / segment.LengthKm);
-        var (estimated, geometry, truckGeometry) = MaximumCar(input, segment, betaComparison);
+        var (estimated, geometry, truckGeometry, geometryTerms) = MaximumCar(input, segment, betaComparison);
         var max = (double?)segment.ObservedCarMaximum ?? estimated;
         var signalBand = density <= .17 ? 0 : 1;
         var signalRow = ((double)segment.GreenRatio - .60) / .05;
@@ -345,7 +376,7 @@ public static class MultilaneAnalysis
         var vt = laneDemand > 500 ? Interpolate(FlowTruck, (laneDemand - 500) / 100, flowBand) : 0;
         if (laneDemand > 1800) notes.Add($"{segment.Name} · 차로당 교통량이 표 6-7 상한을 초과해 최종 행을 준용했습니다.");
         var car = max - sc - vc;
-        var truck = 80 - truckGeometry - st - vt;
+        var truck = MultilaneGeometryLoss.BasicTruckSpeed - truckGeometry - st - vt;
         var speed = (1 - heavy) * car + heavy * truck;
         if (!betaComparison && speed <= 0) throw new InvalidDataException($"{segment.Name} · 추정 속도가 0 이하입니다. 관측 최대속도와 입력 조건을 확인하세요.");
         var laneCapacity = 2200 * (double)segment.GreenRatio;
@@ -355,7 +386,10 @@ public static class MultilaneAnalysis
             notes.Add($"{segment.Name} · 보정 용량을 초과합니다. 속도 기준 서비스수준과 별도로 수요 수용 여부를 확인하세요.");
         return new(segment, peak, capacity, ratio, SpeedLos(input.DesignSpeed, speed, betaComparison), Speed: speed,
             MaxCar: max, Car: car, Truck: truck, GeometryLoss: geometry, CarSignalLoss: sc, TruckSignalLoss: st,
-            CarVolumeLoss: vc, TruckVolumeLoss: vt);
+            CarVolumeLoss: vc, TruckVolumeLoss: vt)
+        {
+            GeometryTerms = geometryTerms,
+        };
     }
 
     private static MultilaneDesign Design(MultilaneInput input, MultilaneType type, double fhv, List<string> notes,
@@ -410,16 +444,21 @@ public static class MultilaneAnalysis
         var alpha = input.LimitSpeed switch { 70 => 70, 80 => 90.76, _ => 98.41 };
         var free = alpha - .1094 * (double)input.AccessDensity - 54.37 * density + 59.06 * green * density;
         if (free <= 0) throw new InvalidDataException("식 6-13의 최대 통행속도가 0 이하입니다. 유출입 밀도를 확인하세요.");
-        var speed = betaComparison || peak / input.PlanLanes > 500 ? free / (1 + .51 * Math.Pow(ratio, 3.55)) : free;
+        var applySpeedReduction = betaComparison || peak / input.PlanLanes > 500;
+        var speed = applySpeedReduction ? free / (1 + .51 * Math.Pow(ratio, 3.55)) : free;
         if (peak > Math.Min(linkCapacity, signalCapacity ?? linkCapacity))
             notes.Add("설계안 용량이 첨두 수요보다 낮습니다. 속도 기준 LOS와 별도로 용량을 확인하세요.");
         return summary with { LinkCapacity = linkCapacity, SignalCapacity = signalCapacity, Ratio = ratio,
-            MaximumSpeed = free, Speed = speed, Los = SpeedLos(input.LimitSpeed, speed, betaComparison) };
+            MaximumSpeed = free, Speed = speed, Los = SpeedLos(input.LimitSpeed, speed, betaComparison),
+            MaximumSpeedIntercept = alpha, AppliesSpeedReduction = applySpeedReduction };
     }
+
+    public static double[] SpeedThresholds(int speedClass) =>
+        speedClass == 70 ? [70, 68, 61, 54, 46] : [86, 84, 76, 68, 58];
 
     private static string SpeedLos(int speedClass, double speed, bool betaComparison = false, double[]? aggregateLengths = null)
     {
-        double[] bounds = speedClass == 70 ? [70, 68, 61, 54, 46] : [86, 84, 76, 68, 58];
+        var bounds = SpeedThresholds(speedClass);
         if (!betaComparison) return "ABCDEF"[ResultNumber.Band(speed, bounds, ResultMeasure.HigherInclusive)].ToString();
         var level = Array.FindIndex(bounds, threshold => speed >= (aggregateLengths is not null ?
             aggregateLengths.Sum() / aggregateLengths.Sum(length => length / threshold) :

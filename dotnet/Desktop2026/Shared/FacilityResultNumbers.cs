@@ -28,7 +28,8 @@ internal static partial class FacilityResultNumbers
         return CountUnits().IsMatch(unit) || CountUnits().IsMatch(label) ||
             name.Contains("교통량") || name.EndsWith("교통류율") || name.EndsWith("환산류율") ||
             name.EndsWith("용량") || name.EndsWith("인원") || name.EndsWith("보행량") ||
-            name.EndsWith("소요 차로") || name.EndsWith("차로 수") || name.EndsWith("차로수") || name is "승차" or "하차" or "정차면 수";
+            name.EndsWith("소요 차로") || name.EndsWith("차로 수") || name.EndsWith("차로수") ||
+            name.EndsWith("길이") || name is "제한속도" or "승차" or "하차" or "정차면 수";
     }
 
     internal static string Display(string label, string text, string unit = "")

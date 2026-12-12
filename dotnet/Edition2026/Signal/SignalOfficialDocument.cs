@@ -32,8 +32,6 @@ public static partial class SignalFiles
     private static int SurveyHour(SignalSurveyWindow? survey) =>
         TimeOnly.TryParse(survey?.Start, CultureInfo.InvariantCulture, out var start) ? start.Hour : 0;
 
-    private static string? OptionalRoadName(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
-
     private sealed class SignalOfficialDocument
     {
         private readonly List<string> lines = [OfficialHeader];
@@ -47,7 +45,7 @@ public static partial class SignalFiles
             if (input.CrossRoadC is { } roadC) Add("CrossRoadC", roadC);
             Add("ApproachLabelStyle", 0);
             Add("SurveyorName", input.Surveyor);
-            Add("SurveyDate", input.SurveyDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            Add("SurveyDate", input.SurveyDateOmitted ? "" : input.SurveyDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             Add("SurveyTimeFrom", input.SurveyWindow?.Start ?? $"{input.Hour:00}:00");
             Add("SurveyTimeTo", input.SurveyWindow?.End ?? $"{(input.Hour + 1) % 24:00}:00");
             Add("AnalystName", input.Analyst);

@@ -17,7 +17,11 @@ internal sealed partial class UnsignalizedWindow
         {
             if (selectedApproach is not { } approach || !EndTrafficEdit()) return;
             using var dialog = CreateApproachMarkingDialog(approach, lane);
-            dialog?.ShowDialog(this);
+            if (dialog is null) return;
+            dialog.ShowDialog(this);
+            RefreshApproachEditor();
+            approachVolumes.Invalidate(invalidateChildren: true);
+            plan.Invalidate();
         };
         approachLaneCount = new(approachStrip, () => Step(-1), () => Step(1));
         var laneCard = approachLaneCount.InCard();

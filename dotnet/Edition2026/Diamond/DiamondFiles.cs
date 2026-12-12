@@ -4,7 +4,7 @@ namespace Khcm.Edition2026;
 
 public static class DiamondFiles
 {
-    private const string Facility = "diamond";
+    internal const string Facility = "diamond";
     private const string OfficialHeader = "2026KHCS-DIAMOND|v3";
     public static bool IsDiamond(string path)
     {

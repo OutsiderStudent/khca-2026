@@ -12,11 +12,11 @@ internal sealed class AnalysisPresentation
 
     internal static void Clear(Form form) => Set(form, null, null);
 
-    // Key results of a tool: the grade is the value of the first "서비스수준" figure when it is A–F.
+    // Key results of a tool: the grade is the value of the first "서비스수준" figure including oversaturated grades.
     internal static void Publish(Form form, string basis, params (string Label, string Value)[] metrics)
     {
         var grade = metrics.Where(metric => metric.Label.Contains("서비스수준", StringComparison.Ordinal))
-            .Select(metric => metric.Value.Trim()).FirstOrDefault(value => value is "A" or "B" or "C" or "D" or "E" or "F");
+            .Select(metric => metric.Value.Trim()).FirstOrDefault(value => value is "A" or "B" or "C" or "D" or "E" or "F" or "FF" or "FFF");
         Set(form, grade, basis, metrics);
     }
 
@@ -33,11 +33,18 @@ internal sealed class AnalysisPresentation
     internal static void Set(Form form, string? grade, string? basis, params (string Label, string Value)[] metrics)
     {
         var state = Presentations.GetOrCreateValue(form);
+        // Clearing an already empty presentation does not require rebuilding the sidebar.
+        if (basis is null && grade is null && metrics.Length == 0 &&
+            state.Basis is null && state.Grade is null && state.Metrics.Length == 0)
+            return;
+        var wasAnalyzed = state.ResultVersion > 0;
         state.Grade = grade;
         state.Basis = basis;
         state.Metrics = form is SignalWindow or UnsignalizedWindow or RoundaboutWindow ? metrics
             : metrics.Select(metric => (metric.Label, FacilityResultNumbers.Display(metric.Label, metric.Value))).ToArray();
         if (basis is not null) state.ResultVersion++;
+        foreach (var grid in DesktopTheme.Descendants(form).OfType<PresentationGrid>().Where(grid => grid.ReadOnly))
+            grid.TrackResultChanges(basis is not null, wasAnalyzed);
         (form.Parent?.FindForm() as WorkspaceWindow)?.PresentationChanged(form);
     }
 
@@ -457,7 +464,7 @@ internal sealed class ResultSidebar : Panel
     {
         private readonly MotionClock motion;
         private readonly Font gradeFont;
-        private string? grade;
+        private string? grade, priorGrade;
 
         internal LosBadge()
         {
@@ -467,15 +474,16 @@ internal sealed class ResultSidebar : Panel
             TabStop = false;
             gradeFont = new Font(Font.FontFamily, 39, FontStyle.Bold);
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            motion = new MotionClock(Invalidate);
+            motion = new MotionClock(Invalidate, animateTabs: true, owner: this);
         }
 
         internal void UpdateGrade(string? value)
         {
             if (grade == value) return;
+            priorGrade = grade;
             grade = value;
             AccessibleName = $"서비스수준 {value}";
-            if (value is not null) motion.Start(1000);
+            if (grade is not null && priorGrade is not null) motion.Start(MotionClock.Normal);
             Invalidate();
         }
 
@@ -483,17 +491,17 @@ internal sealed class ResultSidebar : Panel
         {
             base.OnPaint(e);
             if (grade is null) return;
-            var progress = motion.At(700, 300, MotionClock.Spring);
+            var progress = motion.At(MotionClock.Normal, 0, MotionClock.Out);
             var ink = DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText;
             var fill = DesktopTheme.CustomColors ? DesktopTheme.GradeColor(grade) ?? DesktopTheme.Surface : SystemColors.Window;
-            var background = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window;
+            if (priorGrade is not null && progress < 1 && DesktopTheme.GradeColor(priorGrade) is { } previous)
+                fill = DesktopTheme.Blend(previous, fill, progress);
             var bounds = ClientRectangle;
-            bounds.Inflate(-(int)(Width * .03 * (1 - progress)), -(int)(Height * .03 * (1 - progress)));
-            bounds.Offset(0, (int)(DesktopTheme.Px(this, 16) * (1 - progress)));
-            var outline = DesktopTheme.Blend(background, ink, progress);
+            var pulse = (float)Math.Sin(Math.PI * progress);
+            using var raised = pulse > .01f ? new Font(gradeFont.FontFamily, gradeFont.Size * (1 + .08f * pulse), gradeFont.Style) : null;
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius),
-                DesktopTheme.Blend(background, fill, progress), outline, DesktopTheme.Px(this, 3));
-            TextRenderer.DrawText(e.Graphics, grade, gradeFont, bounds, outline,
+                fill, ink, DesktopTheme.Px(this, 3));
+            TextRenderer.DrawText(e.Graphics, grade, raised ?? gradeFont, bounds, ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
 

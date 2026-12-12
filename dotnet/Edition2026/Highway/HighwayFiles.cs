@@ -7,7 +7,7 @@ namespace Khcm.Edition2026;
 
 public static class HighwayFiles
 {
-    private const string Facility = "freeway-basic";
+    internal const string Facility = "freeway-basic";
     private const string OfficialHeader = "2026KHCS-HIGHWAY|v1";
     private sealed record Project(int StandardEdition, int Version, string Facility, HighwayInput Input);
 
@@ -17,19 +17,19 @@ public static class HighwayFiles
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
-    public static bool IsProjectPath(string path) => Path.GetExtension(path).Equals(
-        UnsignalizedFiles.Extension, StringComparison.OrdinalIgnoreCase);
+    public const string ProjectExtension = ".khca26";
+    public const string LegacyProjectExtension = ".khcm26";
+
+    public static bool IsProjectPath(string path) =>
+        Path.GetExtension(path).Equals(ProjectExtension, StringComparison.OrdinalIgnoreCase) ||
+        IsLegacyProjectPath(path);
+
+    public static bool IsLegacyProjectPath(string path) =>
+        Path.GetExtension(path).Equals(LegacyProjectExtension, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsHighway(string path)
     {
-        if (IsProjectPath(path))
-        {
-            using var stream = File.OpenRead(path);
-            using var document = JsonDocument.Parse(stream);
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                document.RootElement.TryGetProperty("facility", out var facility) &&
-                facility.ValueKind == JsonValueKind.String && facility.GetString() == Facility;
-        }
+        if (IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         using var reader = OpenOfficial(path);
         return string.Equals(reader.ReadLine()?.Trim(), OfficialHeader, StringComparison.OrdinalIgnoreCase);
     }

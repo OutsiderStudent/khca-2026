@@ -19,6 +19,7 @@ internal sealed partial class SignalWindow
 
     private void LoadInput(SignalInput input, string? file)
     {
+        resultTableValues.Clear();
         bulkPhfUndo = null;
         permissiveNoticeDirection = null;
         permissiveNotice.Hide();
@@ -26,8 +27,10 @@ internal sealed partial class SignalWindow
         ApplyInput(input, file, input.FiveLegGeometry is null ? inputPage : lanePage);
     }
 
-    private void LoadTopology(SignalInput input)
+    private void LoadTopology(SignalInput input, int clock, bool added)
     {
+        var precedingPlan = fiveLegTemplate is null ? sketch : fiveSketch;
+        using var departure = added ? null : precedingPlan?.CaptureDepartingApproach(clock);
         bulkPhfUndo = null;
         const int setRedraw = 0x000B;
         var selectedPage = tabs.SelectedTab ?? lanePage;
@@ -64,6 +67,8 @@ internal sealed partial class SignalWindow
                 tabs.Invalidate(invalidateChildren: true);
             }
         }
+        var currentPlan = fiveLegTemplate is null ? sketch : fiveSketch;
+        currentPlan?.DisplayApproachChange(clock, added, departure);
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
@@ -83,6 +88,8 @@ internal sealed partial class SignalWindow
 
     private void ApplyInput(SignalInput input, string? file, TabPage selectedPage)
     {
+        phaseCards?.ClearTimingHighlight();
+        fiveCards?.ClearTimingHighlight();
         loading = true;
         loadingFile = true;
         crossingBaseline = null;
@@ -117,6 +124,7 @@ internal sealed partial class SignalWindow
             emptyLegs.Clear();
             emptyLegs.UnionWith(input.Approaches.Where(a => a.Lanes.Count == 0).Select(a => a.Direction));
             lanes.Rows.Clear();
+            phaseCards?.ResetTimeEdits();
             phases.Rows.Clear();
             foreach (var direction in Directions)
             {
@@ -196,25 +204,39 @@ internal sealed partial class SignalWindow
         {
             if (DiamondFiles.ReadSinglePointSignalDraft(file) is { } draft)
             {
-                if (!ConfirmLeave()) return;
-                LoadInput(draft, null);
-                SetStatus($"{Path.GetFileName(file)} · 1점 교차형 기본정보 가져오기 완료. 접근로·교통량·현시를 입력하세요.");
+                ApplyOpenedSignal(file, draft, singlePointDraft: true);
                 return;
             }
             if (!SignalFiles.IsSignal(file)) { windows.Start(file); return; }
-            var input = SignalFiles.ReadForAnalysis(file);
-            if (!ConfirmLeave()) return;
-            var imported = !HighwayFiles.IsProjectPath(file);
-            LoadInput(input, imported ? null : file);
-            RecentFiles.Add(file);
-            if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
-                SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
-            else if (imported)
-                SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khcm26으로 저장할 수 있습니다."}");
-            if (MissingVolumeMessage() is { } missing)
-                AppMessage.Show(this, missing, "교통량 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ApplyOpenedSignal(file, SignalFiles.ReadForAnalysis(file));
         });
     }
+
+    internal void OpenPreparedSignal(string file, SignalInput input, bool singlePointDraft) =>
+        Guard(() => ApplyOpenedSignal(file, input, singlePointDraft));
+
+    private void ApplyOpenedSignal(string file, SignalInput input, bool singlePointDraft = false)
+    {
+        if (!ConfirmLeave()) return;
+        if (singlePointDraft)
+        {
+            LoadInput(input, null);
+            windows.RememberImportedSource(this, file);
+            SetStatus($"{Path.GetFileName(file)} · 1점 교차형 기본정보 가져오기 완료. 접근로·교통량·현시를 입력하세요.");
+            return;
+        }
+
+        var imported = !HighwayFiles.IsProjectPath(file);
+        LoadInput(input, imported ? null : file);
+        RecentFiles.Add(file);
+        if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
+            SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
+        else if (imported)
+            SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khca26으로 저장할 수 있습니다."}");
+        if (MissingVolumeMessage() is { } missing)
+            AppMessage.Show(this, missing, "교통량 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
     private bool Save(bool saveAs = false)
     {
         var location = path;
@@ -223,18 +245,21 @@ internal sealed partial class SignalWindow
         var intersection = string.Concat(name.Text.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         if (location is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26", FileName = intersection };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26", FileName = intersection };
             if (location is not null) dialog.InitialDirectory = Path.GetDirectoryName(location);
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             location = dialog.FileName;
         }
-        else if (intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
+        else if (!HighwayFiles.IsLegacyProjectPath(location) && intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
         {
-            var renamed = Path.Combine(Path.GetDirectoryName(location) ?? "", intersection + ".khcm26");
+            var renamed = Path.Combine(Path.GetDirectoryName(location) ?? "", intersection + HighwayFiles.ProjectExtension);
             if (File.Exists(renamed) && AppMessage.Show(this, $"같은 이름의 파일이 있습니다. 덮어쓸까요?\n{renamed}", "저장",
                     MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return false;
             location = renamed;
         }
+
+        if (ProjectSavePath.Resolve(this, location, out var migration) is not { } target) return false;
+        location = target;
         return Guard(() =>
         {
             var input = ReadInput();
@@ -259,11 +284,10 @@ internal sealed partial class SignalWindow
             path = location;
             RecentFiles.Add(location);
             dirty = false;
-            SetStatus("저장 완료");
+            SetStatus(migration + "저장 완료");
         });
     }
-    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
-        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+    private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
     {
         DialogResult.Yes => Save(),
         DialogResult.No => true,
@@ -285,55 +309,33 @@ internal sealed partial class SignalWindow
     internal AnalysisSheet? BuildAnalysisSheet() => explainedInput is { } input && explainedResult is { } result && csv is not null
         ? SignalAnalysisSheet.Build(input, result) : null;
 
-    private void RunBatch()
-    {
-        using var dialog = new FolderBrowserDialog { Description = "분석할 신호교차로 파일(.khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
-        if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var count = SignalBatch.Files(dialog.SelectedPath).Count;
-        if (count == 0)
-        {
-            AppMessage.Show(this, "이 폴더에 신호교차로 파일(.khcm26, .khcs)이 없습니다.", "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-        Guard(() =>
-        {
-            UseWaitCursor = true;
-            try
-            {
-                var (items, output) = SignalBatch.Run(dialog.SelectedPath, progress: (i, n, name) =>
-                {
-                    SetStatus($"일괄 분석 {i}/{n} · {name}");
-                    Application.DoEvents();
-                });
-                var failed = items.Where(item => item.Error is not null).ToArray();
-                // The files join the result list at the right; a click opens one as a tab (user decision 2026-12-01).
-                (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
-                    .Where(item => item.Result is not null).Select(item => (item.File,
-                        item.Input?.Name is { Length: > 0 } title ? title : Path.GetFileNameWithoutExtension(item.File), item.Result!.Los,
-                        new[] { ("교통량 (대/시)", Volume(item.Result.Volume)), ("평균접근지체 (초/대)", ResultNumber.Format(item.Result.Delay, 1, ResultMeasure.LowerInclusive)) })));
-                var message = $"{items.Count}개 파일을 분석했습니다.\n결과: {output}" +
-                    (failed.Length > 0 ? $"\n\n분석하지 못한 파일 {failed.Length}개:\n" + string.Join("\n", failed.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
-                SetStatus($"일괄 분석 완료 · {items.Count - failed.Length}/{items.Count}");
-                if (AppMessage.Show(this, message + "\n\n결과 폴더를 열까요?", "일괄 분석", MessageBoxButtons.YesNo,
-                        failed.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information) == DialogResult.Yes)
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(output) { UseShellExecute = true });
-            }
-            finally { UseWaitCursor = false; }
-        });
-    }
+    private Task RunBatch() => AnalysisBatchCommand.Run<SignalInput, SignalResult>(
+        this, batch, "신호교차로", path, SignalBatch.Files,
+        (folder, files, progress, cancellation) => SignalBatch.Run(folder,
+            files: files, progress: progress, cancellation: cancellation), SetStatus,
+        items => (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
+            .Where(item => item.Result is not null).Select(item => (item.File,
+                item.Input?.Name is { Length: > 0 } title ? title : Path.GetFileNameWithoutExtension(item.File), item.Result!.Los,
+                new[] { ("교통량 (대/시)", Volume(item.Result.Volume)),
+                    ("평균접근지체 (초/대)", ResultNumber.Format(item.Result.Delay, 1, ResultMeasure.LowerInclusive)) }))));
 
     internal AnalysisSheet? AnalyzeForExport() =>
         AppMessage.RunForAnalysisSheet(this, TryRun) ? BuildAnalysisSheet() : null;
 
-    private void ExportSheet()
+    private async void ExportSheet()
     {
-        Guard(() =>
+        if (AnalysisSheetExport.Cancel(sheetExport)) return;
+        try
         {
             if (AnalyzeForExport() is not { } sheet) return;
-            if (AnalysisSheetExport.Save(this, sheet, explainedInput!.Name.Length > 0 ? explainedInput.Name : "신호교차로") is { } written)
+            if (await AnalysisSheetExport.SaveAsync(this, sheet, explainedInput!.Name.Length > 0 ? explainedInput.Name : "신호교차로", sheetExport) is { } written &&
+                !IsDisposed)
                 SetStatus($"분석지 저장 완료 · {Path.GetFileName(written)}");
-        });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            if (!IsDisposed) AppMessage.Show(this, error.Message, "분석지 내보내기", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private static void WriteCsv(string fileName, IEnumerable<string[]> rows) =>

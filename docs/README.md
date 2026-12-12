@@ -2,6 +2,7 @@
 
 | 현재 참조 | 내용 |
 | --- | --- |
+| [성능 측정](PERFORMANCE.md) | 시작·배포 크기와 성능 검증 기록 |
 | [현재 상태](PROJECT-STATUS.md) | 최신 배포, 도구 상태, 남은 검증 |
 | [사용자 결정](DECISIONS.md) | 도구별 목차와 날짜순 사용자 결정 |
 | [결과값과 서비스수준 표시](RESULT-DISPLAY.md) | 지표별 표시 방향과 LOS 경계 검증 |
@@ -17,3 +18,9 @@
 | [기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md) | 11개 도구의 KHCS 1.1 내장 예제 대조와 실무 배포 준비 |
 | [KHCS 대조 결정 목록](DECISIONS-PENDING.md) | 편람 해석과 유지·수정 범위 검토 항목 |
 | [지난 기록](archive/) | 과거 상태, 계획, 검증 결과, 브랜치 복원 기록 |
+
+- [분석지 대조 실행 방법](OVERNIGHT-REPORT-AUDIT.md) — 로컬 Excel·PDF 대조와 자체 형식 왕복 검사
+
+- [반복 분석 작업 흐름](OVERNIGHT-WORKFLOW-REVIEW.md) — 교통량 변경 위치와 반복 분석 단축 제안
+- [beta.60 통합 작업 보고](WORK-REPORT.md) — 통합 초안의 결과와 남은 검증
+- [분석지 동일화 인계](HANDOFF-REPORTS.md) — 도구별 잔여 차이, 대조 명령과 검증 링크

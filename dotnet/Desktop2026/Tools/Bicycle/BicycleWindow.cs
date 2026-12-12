@@ -71,10 +71,12 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var options = FacilityInputLayout.Cards(FacilityInputLayout.FormCard("기본 정보", basics),
             FacilityInputLayout.FormCard("시설 조건", geometry), demandCard);
         traffic.Columns[0].ReadOnly = true;
+        FacilityInputLayout.GroupWholeQuantities(traffic, 3);
         var types = new DataGridViewComboBoxColumn { HeaderText = "신호 유형" };
         types.Items.AddRange(SignalKinds);
         signals.Columns.RemoveAt(0);
         signals.Columns.Insert(0, types);
+        FacilityInputLayout.GroupWholeQuantities(signals, 5, 6);
         signals.AllowUserToAddRows = signals.AllowUserToDeleteRows = true;
         signals.DefaultValuesNeeded += (_, e) => e.Row.Cells[0].Value = SignalKinds[0];
         segments.AllowUserToAddRows = segments.AllowUserToDeleteRows = true;
@@ -95,13 +97,15 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.TabPages.AddRange([basicPage, resultPage]);
         mode.SelectedIndexChanged += (_, _) => UpdateMode();
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var calculate = new ToolStripButton("분석 실행");
-        calculate.Click += (_, _) => Guard(() => Run());
+        var calculate = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadAnalysisInput, input => (Input: input, Result: BicycleAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         void AddCommand(string text, Action action) => toolbar.Items.Add(text, null, (_, _) => Guard(action));
         AddCommand("새 분석", () => LoadInput(new()));
         AddCommand("파일 열기", () => Open());
         AddCommand("저장", Save);
+        AddCommand("다른 이름으로 저장", () => Save(saveAs: true));
         AddCommand(Program.ConvertKhcsCommand, () =>
         {
             var input = ReadInput();
@@ -158,7 +162,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private static DataGridView Grid(params string[] labels)
     {
-        var grid = new DataGridView { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+        var grid = new AnimatedRowGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
             RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window };
         foreach (var heading in labels)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = heading, SortMode = DataGridViewColumnSortMode.NotSortable });
@@ -208,7 +212,9 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         double?[] values = [input.Width, input.LeftClearance, input.RightClearance, input.LeftObstacleDistance,
             input.RightObstacleDistance, input.Bikes, input.Pmd];
         for (var i = 0; i < values.Length; i++)
-            fields.Values.ElementAt(i).Box.Text = values[i]?.ToString(CultureInfo.CurrentCulture) ?? "";
+            fields.Values.ElementAt(i).Box.Text = values[i] is { } value
+                ? i < 5 ? value.ToString(CultureInfo.CurrentCulture) : FacilityInputLayout.WholeQuantity(value)
+                : "";
         traffic.Rows.Clear();
         string[] trafficLabels = ["분석방향 일반자전거", "분석방향 전동PMD", "분석방향 보행자",
             "반대방향 일반자전거", "반대방향 전동PMD", "반대방향 보행자"];
@@ -232,7 +238,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "분석 유형과 교통조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         FacilityDetails.AfterLoad(this, source is not null);
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private BicycleInput ReadInput(bool preserveInactive = false)
@@ -318,13 +324,17 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void DrawFacility(FacilityDiagram diagram) => diagram.Bicycle(mode.SelectedIndex,
         direction.SelectedIndex == 1, PreviewSignalRow()?.Cells[0].Value as string == SignalKinds[1]);
 
-    private void Run()
+    private BicycleInput ReadAnalysisInput()
     {
         var input = ReadInput();
         if (input.Width < 0 || input.Mode != BicycleMode.Basic && input.Width > 3.5)
             throw new FacilityInputError(input.Mode == BicycleMode.Basic ? "자전거도로 폭에 0 이상의 값을 입력하세요."
                 : "자전거도로 폭에 0~3.5 m를 입력하세요.", fields["폭 (m)"].Box);
-        var result = BicycleAnalysis.Calculate(input);
+        return input;
+    }
+
+    private void ShowResult(BicycleInput input, BicycleResult result)
+    {
         resultGrid.Rows.Clear();
         AnalysisPresentation.Clear(this);
         resultView.Clear();
@@ -407,21 +417,26 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         RecentFiles.Add(file);
     });
 
-    private void Save()
+    private void Save() => Save(saveAs: false);
+
+    private void Save(bool saveAs)
     {
-        var destination = path;
+        var destination = saveAs ? null : path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
+        destination = target;
         BicycleFiles.Write(destination, ReadInput(preserveInactive: true));
         path = destination;
         RecentFiles.Add(destination);
-        status.Text = "자전거도로 프로젝트 저장 완료";
+        status.Text = migration + "자전거도로 프로젝트 저장 완료";
         edits.Reset();
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

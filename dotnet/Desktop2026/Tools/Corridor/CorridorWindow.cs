@@ -22,7 +22,8 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly TextBox quarters = new() { Width = 265, PlaceholderText = "예: 5600 / 6701 / 5800 / 5500" };
     private readonly FlowLayoutPanel congestionSettings = Flow();
     private readonly FlowLayoutPanel designSettings = Flow();
-    private readonly DataGridView inputTable = Grid(), outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
+    private readonly AnimatedRowGrid inputTable = Grid();
+    private readonly DataGridView outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력"), resultPage = new("분석 결과");
     private readonly Label notices = new() { AutoSize = true, Padding = new Padding(6) };
@@ -30,6 +31,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly CorridorSketch sketch;
     private CorridorResult? result;
+    private int analysisGeneration;
     private string? path;
     private FacilityResultView resultView = null!;
 
@@ -44,21 +46,23 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         MinimumSize = new Size(950, 630);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = new AnalysisRunButton(Run, RunInteractive)
+        {
+            Padding = new Padding(7, 3, 7, 3), Margin = new Padding(2), ToolTipText = "F5",
+        };
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
 
-        var run = Command("분석 실행", Run);
-        run.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var index in new[] { 1, 3, 2 })
         {
@@ -73,6 +77,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         export.Click += (_, _) => Export();
 
         sketch = new CorridorSketch(() => result?.Rows) { Dock = DockStyle.Top, Height = 117 };
+        sketch.SegmentSelected += index => ((PresentationGrid)outputTable).RevealLinkedRow(index);
         BuildInput();
         BuildResult();
         tabs.TabPages.AddRange([inputPage, resultPage]);
@@ -161,7 +166,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     }
 
     private static readonly string[] Headers = ["번호", "소구간", "환산 수요", "용량", "개별 밀도", "개별 LOS",
-        "평가 밀도", "평가 LOS", "최소 본선 차로", "조정 교통량", "혼잡 비율 (%)", "도달 시간 (분)", "충격파 (km/h)", "대기행렬 (m)"];
+        "평가 밀도", "평가 LOS", "최소 본선 차로", "조정 교통량", "혼잡 비율 (%)", "도달 시간 (분)", "충격파 속도 (km/h)", "대기행렬 (m)"];
 
     private int Selected => inputTable.CurrentCell?.RowIndex ?? -1;
     private CorridorMode Mode => (CorridorMode)mode.SelectedIndex;
@@ -172,25 +177,36 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var seed = index < 0 ? new CorridorSegment { Name = $"소구간 {segments.Count + 1}" } : segments[index];
         using var dialog = new CorridorSegmentDialog(seed, Mode == CorridorMode.Congestion);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (index < 0) segments.Add(dialog.Segment);
-        else segments[index] = dialog.Segment;
-        RefreshSegments(index < 0 ? segments.Count - 1 : index);
+        if (index < 0)
+        {
+            AddSegment(dialog.Segment);
+            return;
+        }
+        segments[index] = dialog.Segment;
+        RefreshSegments(index);
         Changed();
+    }
+
+    private void AddSegment(CorridorSegment segment)
+    {
+        segments.Add(segment);
+        var index = segments.Count - 1;
+        RefreshSegments(index);
+        Changed();
+        inputTable.InsertedRow(index);
     }
 
     private void ImportSegment()
     {
         if (segments.Count >= 150) return;
-        using var dialog = new OpenFileDialog { Filter = "개별 고속도로 분석|*.khcm26;*.khcs" };
+        using var dialog = new OpenFileDialog { Filter = "개별 고속도로 분석|*.khca26;*.khcm26;*.khcs" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
             var candidate = CorridorFiles.ImportSegment(dialog.FileName);
             using var editor = new CorridorSegmentDialog(candidate, Mode == CorridorMode.Congestion);
             if (editor.ShowDialog(this) != DialogResult.OK) return;
-            segments.Add(editor.Segment);
-            RefreshSegments(segments.Count - 1);
-            Changed();
+            AddSegment(editor.Segment);
         });
     }
 
@@ -203,16 +219,20 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         (segments[index], segments[destination]) = (segments[destination], segments[index]);
         RefreshSegments(destination, selectedBottleneck == index ? destination : selectedBottleneck == destination ? index : selectedBottleneck);
         Changed();
+        inputTable.SwappedRows(index, destination);
     }
 
     private void RemoveSegment()
     {
         var index = Selected;
         if (index < 0) return;
-        var selectedBottleneck = bottleneck.SelectedIndex;
-        segments.RemoveAt(index);
-        RefreshSegments(Math.Min(index, segments.Count - 1), selectedBottleneck > index ? selectedBottleneck - 1 : selectedBottleneck);
-        Changed();
+        inputTable.RemoveRow(index, () =>
+        {
+            var selectedBottleneck = bottleneck.SelectedIndex;
+            segments.RemoveAt(index);
+            RefreshSegments(Math.Min(index, segments.Count - 1), selectedBottleneck > index ? selectedBottleneck - 1 : selectedBottleneck);
+            Changed();
+        });
     }
 
     private void RefreshSegments(int selected = -1, int? bottleneckIndex = null)
@@ -264,6 +284,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     private void LoadInput(CorridorInput value, string? destination)
     {
+        sketch.ResetGrades();
         loading = true;
         try
         {
@@ -303,6 +324,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null)
         {
             result = null;
@@ -315,11 +337,27 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         sketch.Invalidate();
     }
 
-    private void Run() => Guard(() =>
+    private void Run() => Guard(() => ShowResult(CorridorAnalysis.Calculate(ReadAnalysisInput())));
+
+    private Task RunInteractive(AnalysisRunButton command)
+    {
+        CorridorInput? input = null;
+        if (!command.Enabled || !Guard(() => input = ReadAnalysisInput()) || input is null) return Task.CompletedTask;
+        var generation = analysisGeneration;
+        return command.Calculate(this, () => CorridorAnalysis.Calculate(input), () => generation == analysisGeneration,
+            ShowResult, Guard);
+    }
+
+    private CorridorInput ReadAnalysisInput()
     {
         if (segments.Count == 0)
             throw new FacilityInputError("소구간을 한 개 이상 추가하세요.", inputTable);
-        var evaluated = CorridorAnalysis.Calculate(ReadInput());
+        return ReadInput();
+    }
+
+    private void ShowResult(CorridorResult evaluated)
+    {
+        analysisGeneration++;
         result = evaluated;
         var indicators = new List<(string Label, string Value)>();
         void Metric(string label, string value) => indicators.Add((label, value));
@@ -335,7 +373,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var roadChecks = evaluated.Rows.SelectMany(row => row.RoadChecks).ToArray();
         if (roadChecks.Length > 0)
             Metric("용량 도달·초과 도로", $"{roadChecks.Count(check => !check.Pass)} / {roadChecks.Length}");
-        if (evaluated.BottleneckDischarge.HasValue) Metric("15분 후 대기행렬 (m)", Display(evaluated.QueueLengthM));
+        if (evaluated.BottleneckDischarge.HasValue) Metric("15분 후 대기행렬 (m)", FacilityReport.Value(evaluated.QueueLengthM, "0"));
         if (Mode == CorridorMode.Design && evaluated.Los.Length > 0)
         {
             var rated = evaluated.Rows.Where(row => row.Los.Length > 0).ToArray();
@@ -354,6 +392,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             if (row.RoadChecks.Count > 0)
                 outputTable.Rows[idx].Cells[3].ToolTipText = string.Join(Environment.NewLine, row.RoadChecks.Select(check =>
                     $"{check.Name} · {ResultNumber.Format(check.Flow, 0, ResultMeasure.Supply)} / {ResultNumber.Format(check.Capacity, 0, ResultMeasure.Supply)}승용차/시 · {(check.Pass ? "용량 미만" : "용량 도달·초과")}"));
+            outputTable.Rows[idx].Cells[12].ToolTipText = "정방향은 진행 방향, 음수는 상류 방향의 충격파입니다.";
             var cell = outputTable.Rows[idx].Cells[7];
             if (row.AdjustedWeavingMovements is { } movements)
                 outputTable.Rows[idx].Cells[9].ToolTipText =
@@ -367,16 +406,16 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         }
         notices.Text = string.Join(Environment.NewLine, evaluated.Warnings);
         tabs.SelectedTab = resultPage;
-        sketch.Invalidate();
+        sketch.ShowGrades(evaluated.Rows);
         export.Enabled = true;
         SetStatus(evaluated.Warnings.Count > 0 ? "분석 완료 · 검토 사항을 확인하세요." : "분석 완료");
-    });
+    }
 
     private static string[] ResultColumns(CorridorRow row) =>
         [row.Index.ToString(), row.Segment.Name, FacilityReport.Value(row.Demand, "0"), ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply),
             ResultNumber.Format(row.IndependentDensity, 1, ResultMeasure.LowerInclusive), DisplayLos(row.IndependentLos), ResultNumber.Format(row.Density, 1, ResultMeasure.LowerInclusive), DisplayLos(row.Los),
             row.RequiredLanes?.ToString("N0") ?? "—", FacilityReport.Value(row.AdjustedFlow, "0"), Display(row.Share * 100),
-            Display(row.ArrivalMinute), Display(row.WaveSpeed), Display(row.QueueLengthM)];
+            Display(row.ArrivalMinute), FacilityReport.Value(row.WaveSpeed, "0.0"), FacilityReport.Value(row.QueueLengthM, "0")];
 
     internal void Open(string? requested = null)
     {
@@ -395,11 +434,14 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var destination = path;
         if (destination is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { CorridorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
+        return Guard(() => { CorridorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus(migration + "저장 완료"); });
     }
 
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
@@ -501,7 +543,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         button.Click += (_, _) => action();
         return button;
     }
-    private static DataGridView Grid() => new()
+    private static AnimatedRowGrid Grid() => new()
     {
         Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,

@@ -24,6 +24,7 @@ internal sealed partial class RoundaboutWindow
         view.Width = 175;
         view.AccessibleName = "도면 결과 표시";
         view.SelectedIndex = 0;
+        var displayedMetric = view.SelectedIndex;
         resultPlan = new RoundaboutPlan(PlanLegs,
             () => circulation.SelectedIndex == 0 ? (kind.SelectedIndex == 2 ? 2 : 1) : circulation.SelectedIndex,
             () => kind.SelectedIndex == 0,
@@ -38,7 +39,7 @@ internal sealed partial class RoundaboutWindow
         {
             if (Value(index) is not { } approach) return null;
             if (approach.Lanes.Count == 0) return "진출 전용";
-            return view.SelectedIndex switch
+            return displayedMetric switch
             {
                 0 => approach.Los,
                 1 => $"{Delay(approach.Delay)} 초/대",
@@ -47,46 +48,108 @@ internal sealed partial class RoundaboutWindow
                 _ => null,
             };
         };
-        resultPlan.BadgeFill = index => view.SelectedIndex == 0 ? DesktopTheme.GradeColor(Value(index)?.Los) : null;
+        resultPlan.BadgeFill = index => displayedMetric == 0 ? DesktopTheme.GradeColor(Value(index)?.Los) : null;
+        MotionClock? resultScrollMotion = null;
+        var scrollFrom = 0;
+        var scrollTo = 0;
+        var smoothScroll = false;
+        void ScrollFrame()
+        {
+            if (!smoothScroll) return;
+            var progress = resultScrollMotion!.At(MotionClock.Normal, 0, MotionClock.Out);
+            resultScroll.AutoScrollPosition = new Point(-resultScroll.AutoScrollPosition.X,
+                scrollFrom + (int)Math.Round((scrollTo - scrollFrom) * progress));
+            smoothScroll = progress < 1;
+        }
+        resultScroll.MouseWheel += (_, _) => smoothScroll = false;
+        resultScroll.Scroll += (_, e) => { if (e.Type != ScrollEventType.EndScroll) smoothScroll = false; };
+        resultScroll.Disposed += (_, _) => resultScrollMotion?.Dispose();
         resultPlan.ApproachSelected += index =>
         {
             if (approachResults is not { } grid || index >= grid.Rows.Count) return;
+            smoothScroll = false;
+            scrollFrom = -resultScroll.AutoScrollPosition.Y;
             grid.CurrentCell = grid.Rows[index].Cells[0];
             resultScroll.ScrollControlIntoView(grid);
             grid.Focus();
+            scrollTo = -resultScroll.AutoScrollPosition.Y;
+            if (MotionClock.Allowed && scrollFrom != scrollTo)
+            {
+                resultScrollMotion ??= new MotionClock(ScrollFrame, animateTabs: true, owner: resultScroll);
+                resultScrollMotion.Start(MotionClock.Normal);
+                smoothScroll = true;
+                ScrollFrame();
+            }
+            if (grid is PresentationGrid resultGrid) resultGrid.HighlightLinkedRow(index);
         };
         var fold = new RoundedButton { Text = "도면 접기", AutoSize = true };
         var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Controls = { view, fold } };
+        var drawingClip = new Panel { Dock = DockStyle.Top, Controls = { resultPlan }, Margin = Padding.Empty };
         resultPlanCard = new RoundedGroupBox { Text = "서비스수준 도면", Dock = DockStyle.Top, AutoSize = true,
-            Controls = { resultPlan, commands } };
-        var notice = new Panel { Dock = DockStyle.Top, Height = 37, Visible = false,
+            Controls = { drawingClip, commands } };
+        var notice = new Panel { Dock = DockStyle.Top, Height = 0, Visible = false,
             BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info };
         var icon = new PictureBox { Dock = DockStyle.Left, Width = 32, SizeMode = PictureBoxSizeMode.CenterImage,
             Image = SystemIcons.Warning.ToBitmap() };
         icon.Disposed += (_, _) => icon.Image?.Dispose();
         var rerun = new RoundedButton { Text = "다시 분석 (F5)", AccessibleName = "다시 분석 (F5)", Dock = DockStyle.Right, AutoSize = true };
-        rerun.Click += (_, _) => Guard(Run);
+        rerun.Click += (_, _) => runCommand.PerformClick();
         notice.Controls.AddRange([new Label { Text = "입력이 바뀌었습니다. F5로 다시 분석하세요",
             AccessibleName = "결과 갱신 안내", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, icon, rerun]);
         resultContent.Padding = new Padding(8);
         resultScroll.Controls.Add(resultContent);
         var page = new Panel { Dock = DockStyle.Fill, Controls = { resultScroll, notice } };
+        var unfoldFrom = 1d;
+        MotionClock foldMotion = null!;
+        double UnfoldFraction() => unfoldFrom + ((resultFolded ? 0d : 1d) - unfoldFrom) *
+            foldMotion.At(MotionClock.Normal, 0, MotionClock.InOut);
+        void LayoutDrawing()
+        {
+            resultPlan.Height = DesktopTheme.Px(this, page.ClientSize.Width < DesktopTheme.Px(this, 850) ? 220 : 320);
+            drawingClip.Height = (int)Math.Round(resultPlan.Height * UnfoldFraction());
+            drawingClip.Visible = !resultFolded || drawingClip.Height > 0;
+            fold.Text = resultFolded ? "도면 펼치기" : "도면 접기";
+        }
+        foldMotion = new MotionClock(LayoutDrawing, animateTabs: true, owner: page);
+        drawingClip.Disposed += (_, _) => foldMotion.Dispose();
+        var noticeStale = false;
+        var noticeFrom = 0d;
+        MotionClock noticeMotion = null!;
+        double NoticeFraction() => noticeFrom + ((noticeStale ? 1d : 0d) - noticeFrom) *
+            noticeMotion.At(MotionClock.Normal, 0, MotionClock.Out);
+        void LayoutNotice()
+        {
+            notice.Height = (int)Math.Round(DesktopTheme.Px(notice, 37) * NoticeFraction());
+            notice.Visible = noticeStale || notice.Height > 0;
+        }
+        noticeMotion = new MotionClock(LayoutNotice, animateTabs: true, owner: page);
+        notice.Disposed += (_, _) => noticeMotion.Dispose();
 
         void Update()
         {
             var stale = evaluated is not null && !resultPlanCurrent;
-            notice.Visible = stale;
+            if (noticeStale != stale)
+            {
+                noticeFrom = NoticeFraction();
+                noticeStale = stale;
+                noticeMotion.Start(MotionClock.Normal);
+                LayoutNotice();
+            }
             if (keyFigures is not null) keyFigures.PreviousResult = stale;
             resultPlan.Stale = stale;
-            resultPlan.Height = DesktopTheme.Px(this, page.ClientSize.Width < DesktopTheme.Px(this, 850) ? 220 : 320);
-            resultPlan.Visible = !resultFolded;
-            fold.Text = resultFolded ? "도면 펼치기" : "도면 접기";
+            LayoutDrawing();
             resultPlan.Invalidate();
             foreach (var (grid, _, _) in resultTables) grid.Invalidate();
         }
         refreshResultPlan = Update;
-        view.SelectedIndexChanged += (_, _) => Update();
-        fold.Click += (_, _) => { resultFolded = !resultFolded; Update(); };
+        view.SelectedIndexChanged += (_, _) => resultPlan.TransitionBadgeValues(() => displayedMetric = view.SelectedIndex);
+        fold.Click += (_, _) =>
+        {
+            unfoldFrom = UnfoldFraction();
+            resultFolded = !resultFolded;
+            foldMotion.Start(MotionClock.Normal);
+            LayoutDrawing();
+        };
         page.SizeChanged += (_, _) => Update();
         edits.Changed += () =>
         {
@@ -112,7 +175,7 @@ internal sealed partial class RoundaboutWindow
     private void PresentResults(RoundaboutInput input, RoundaboutResult result)
     {
         ClearResultCards();
-        (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume)),
+        (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume, "#,0.##")),
             ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
         keyFigures = new KeyFigures(headline)
         {
@@ -142,7 +205,7 @@ internal sealed partial class RoundaboutWindow
         var adjusted = result.Approaches.SelectMany(ResultLanes).Sum(lane => lane.Demand);
         AddResultTable("교차로 요약", ["교통량\n(대/시)", "평균제어지체\n(초/대)", "서비스수준"],
             ["교차로 교통량", "평균제어지체", "서비스수준"],
-            [new(null, null, [$"{Show(result.Volume)}\n보정 {Show(adjusted)} pcph", Delay(result.Delay), RoundaboutAnalysis.LosText(result)])]);
+            [new(null, null, [$"{Show(result.Volume, "#,0.##")}\n보정 {Show(adjusted)} pcph", Delay(result.Delay), RoundaboutAnalysis.LosText(result)])]);
         resultContent.Controls.Add(resultPlanCard);
         var approaches = new List<ResultRow>();
         var laneRows = new List<ResultRow>();
@@ -184,6 +247,7 @@ internal sealed partial class RoundaboutWindow
             var origin = match.Groups[1].Value[0] - '1';
             return match.Groups[2].Success ? $"{LabelFor(origin)} → {LabelFor(match.Groups[2].Value[0] - '1')}" : LabelFor(origin);
         })));
+        notes.AddRange(TrafficNotices(input, result));
         if (betaNotice is not null) notes.Add(betaNotice);
         var note = new Label { Text = string.Join(Environment.NewLine, notes.Distinct()), AccessibleName = "계산 조건 상세 주석",
             AutoSize = true, Padding = new Padding(6, 7, 6, 7) };
@@ -194,6 +258,26 @@ internal sealed partial class RoundaboutWindow
         note.Disposed += (_, _) => resultScroll.ClientSizeChanged -= UpdateNote;
         void UpdateNote(object? sender, EventArgs e) => note.MaximumSize = new Size(Math.Max(1, resultScroll.ClientSize.Width - 24), 0);
         AnalysisPresentation.Publish(this, "2026 도로용량편람", headline);
+    }
+
+    internal static IEnumerable<string> TrafficNotices(RoundaboutInput input, RoundaboutResult result)
+    {
+        if (result.Volume == 0)
+            yield return "분석에 적용된 교통량이 0대/시입니다. 교차로 전체 평균제어지체는 0초/대입니다.";
+
+        for (var origin = 0; origin < input.Approaches.Count; origin++)
+        {
+            var approach = input.Approaches[origin];
+            var destination = (origin + input.Approaches.Count - 1) % input.Approaches.Count;
+            if (approach.Bypass == RoundaboutBypass.None || approach.Operation == RoundaboutApproachOperation.ExitOnly ||
+                input.Approaches[destination].Operation == RoundaboutApproachOperation.EntryOnly) continue;
+            var movements = approach.AnalysisMovements().Where(movement => movement.Destination == destination).ToArray();
+            var bypass = movements.Where(movement => movement.Bypass).Sum(movement => movement.Passenger + movement.Heavy);
+            var circulating = movements.Where(movement => !movement.Bypass).Sum(movement => movement.Passenger + movement.Heavy);
+            if (bypass > 0 && circulating > 0)
+                yield return $"AP{origin + 1}에서 {KoreanParticle.Direction($"AP{destination + 1}")} 진출하는 교통량은 " +
+                    $"우회로 {bypass:#,0.##}대/시, 회전부 {circulating:#,0.##}대/시입니다. 두 경로를 각각 분석합니다.";
+        }
     }
 
     private DataGridView AddResultTable(string title, string[] headers, string[] keys, ResultRow[] rows, int? wrap = null)

@@ -23,7 +23,7 @@ internal sealed class LaneRoadStrip : Control
     internal RoadMarkingStyle MarkingStyle { get; init; }
     internal string? BypassCaption { get; private set; }
     internal IReadOnlyList<string?> Details { get; private set; } = [];
-    private readonly ToolTip detailTip = new();
+    private readonly MotionToolTip detailTip = new();
 
     internal event Action<int>? LaneClicked;
     internal event Action? SelectedLaneChanged;
@@ -105,7 +105,7 @@ internal sealed class LaneRoadStrip : Control
             }
             FitSize();
             AccessibleName = $"{approach} 접근로 · 차로 {markings.Length}개";
-            AccessibleDescription = string.Join(", ", markings.Select((turns, i) => $"{i + 1}차로 {Name(turns)}"));
+            AccessibleDescription = string.Join(", ", markings.Select((turns, i) => $"{i + 1}차로 {MovementName(turns)}"));
         }
         finally
         {
@@ -215,7 +215,7 @@ internal sealed class LaneRoadStrip : Control
         }
     }
 
-    private string Name(SignalTurn turns) => turns == SignalTurn.None ? "미지정" :
+    private string MovementName(SignalTurn turns) => turns == SignalTurn.None ? "미지정" :
         MarkingStyle == RoadMarkingStyle.Roundabout ? RoadMarkings.Directions(turns) : SignalAnalysis.TurnName(turns);
 
     private float LaneWidth => lanes.Length == 0 ? 0 : Math.Min(DesktopTheme.Px(this, 74), (Width - DesktopTheme.Px(this, BypassCaption is null ? 16 : 24)) / (float)(lanes.Length + (BypassCaption is null ? 0 : 1)));

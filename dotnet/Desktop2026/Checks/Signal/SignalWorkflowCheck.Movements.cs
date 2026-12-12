@@ -115,7 +115,7 @@ internal static partial class SignalWorkflowCheck
             Name = "없는 이동류 합성",
             Approaches = withDemand.Approaches.Where(approach => approach.Direction != SignalDirection.Northbound).ToArray(),
         };
-        var project = Path.Combine(output, "synthetic-no-exit-north.khcm26");
+        var project = Path.Combine(output, "synthetic-no-exit-north.khca26");
         SignalFiles.Write(project, old);
         string? notice = null;
         AppMessage.Automatic = (text, buttons) =>
@@ -192,7 +192,7 @@ internal static partial class SignalWorkflowCheck
         }
 
         var unsignalizedInput = UnsignalizedInput.Empty() with { Missing = Approach.South };
-        var file = Path.Combine(output, "existing-unsignalized-three.khcm26");
+        var file = Path.Combine(output, "existing-unsignalized-three.khca26");
         UnsignalizedFiles.Write(file, unsignalizedInput);
         windows.ShowUnsignalized(file);
         var unsignalized = (UnsignalizedWindow)workspace.ActiveAnalysis!;

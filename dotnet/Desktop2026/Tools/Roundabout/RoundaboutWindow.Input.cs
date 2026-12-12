@@ -17,7 +17,7 @@ internal sealed partial class RoundaboutWindow
         fields.Padding = new Padding(8, 6, 0, 4);
         fields.Controls.Add(new ReferenceField("교차로명", name, 0));
         fields.Controls.Add(JunctionInputLayout.Columns(new ReferenceField("조사일자", surveyDate, 1),
-            new ReferenceField("조사시간대", surveyTime, 2), 50));
+            new ReferenceField("분석시간대", surveyTime, 2), 50));
         fields.Controls.Add(new Label { Text = "유형", AutoSize = true });
         fields.Controls.Add(ChoiceCards("유형", kind));
         var defaults = new RoundaboutInput();
@@ -27,10 +27,15 @@ internal sealed partial class RoundaboutWindow
         period.PlaceholderText = $"{defaults.Period:0.00} (기본값)";
         phf.PlaceholderText = $"{defaults.PeakHourFactor:0.00} (기본값)";
         equivalent.PlaceholderText = $"{defaults.HeavyEquivalent:0.00} (기본값)";
+        var coefficients = BuildFields(3, ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수\n(기록)", circulation));
+        coefficients.ColumnStyles[0].Width = 23;
+        coefficients.ColumnStyles[1].Width = 33;
+        coefficients.ColumnStyles[2].Width = 44;
+        circulation.AccessibleName = "회전차로 수 (기록)";
         fields.Controls.Add(new RoundedGroupBox
         {
             Text = "분석 계수", Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 0, 12, 0),
-            Controls = { BuildFields(3, ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수 (기록)", circulation)) },
+            Controls = { coefficients },
         });
 
         plan.Dock = DockStyle.Fill;
@@ -90,7 +95,7 @@ internal sealed partial class RoundaboutWindow
         var from = new TextBox();
         var to = new TextBox();
         var width = new TextBox();
-        var island = new CheckBox { Text = "분리섬 있음", AutoSize = true };
+        var island = new ToggleSwitch { Text = "분리섬 있음", AutoSize = true };
         foreach (var (column, editor) in new (int, Control)[] { (0, roadName), (2, conflict), (3, pedestrian),
             (5, operation), (6, from), (7, to), (8, width), (9, island) })
             BindRoadEditor(column, editor);
@@ -120,6 +125,7 @@ internal sealed partial class RoundaboutWindow
             options.SelectedIndexChanged += (_, _) => { if (options.SelectedIndex == index) card.Checked = true; };
             card.Checked = options.SelectedIndex == index;
         }
+        JunctionInputLayout.AnimateChoices(cards);
         cards.Disposed += (_, _) => options.Dispose();
         return cards;
     }
@@ -224,7 +230,7 @@ internal sealed partial class RoundaboutWindow
         return stack;
     }
 
-    private static Control BuildFields(int columns, params (string Label, Control Editor)[] fields)
+    private static TableLayoutPanel BuildFields(int columns, params (string Label, Control Editor)[] fields)
     {
         var grid = new TableLayoutPanel
         {

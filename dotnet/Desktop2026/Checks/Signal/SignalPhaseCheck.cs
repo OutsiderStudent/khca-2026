@@ -36,6 +36,8 @@ internal static class SignalPhaseCheck
             CheckOptimizationMenuAndApply(windows, folder, Check);
             CheckSaveConfirmation(windows, cardinalFile, folder, Check);
             CheckPhasePedestrians(windows, folder, Check);
+            CheckRecordedClearance(windows, folder, Check);
+            CheckRtorNumericBlanks(folder, Check);
             CheckOpposingLeftArrows(folder, Check);
             using (var guideWindow = new SignalWindow(windows, null))
             {
@@ -64,7 +66,7 @@ internal static class SignalPhaseCheck
                 details.PerformClick();
                 Pump();
                 Check(message.MaximumSize.Width > originalWidth &&
-                    Descendants(update).OfType<TextBox>().Any(box => box.AccessibleName == "업데이트 내용" && box.Visible),
+                    Descendants(update).OfType<Label>().Any(label => label.AccessibleName == "업데이트 내용" && label.Visible && !label.TabStop),
                     "업데이트 내용을 펼치면 안내 폭이 창 너비에 맞게 늘어남");
                 SaveVisibleForm(update, folder, "update-offer-notes");
             }
@@ -75,11 +77,93 @@ internal static class SignalPhaseCheck
             object? Call(string name, params object[] args) => typeof(SignalWindow).GetMethod(name, Private, args.Select(a => a.GetType()).ToArray())!.Invoke(window, args);
             var tabs = Field<TabControl>("tabs");
             var phasePage = Field<TabPage>("phasePage");
+            var trafficPage = Field<TabPage>("trafficPage");
             var phases = Field<DataGridView>("phases");
             var picker = Field<ComboBox>("phasePicker");
             var cards = Field<PhaseCardStrip>("phaseCards");
             var cycle = Field<Label>("cycle");
 
+            var lossEditor = Field<TextBox>("loss");
+            var periodEditor = Field<TextBox>("period");
+            var savedLoss = lossEditor.Text;
+            var savedPeriod = periodEditor.Text;
+            var timingMessages = new List<string>();
+            var answerBeforeTiming = AppMessage.Automatic;
+            AppMessage.Automatic = (text, _) => { timingMessages.Add(text); return DialogResult.OK; };
+            try
+            {
+                tabs.SelectedIndex = 0;
+                lossEditor.Text = "-1";
+                periodEditor.Text = "4.01";
+                Pump();
+                var hints = Descendants(tabs.SelectedTab!).OfType<Label>()
+                    .Where(label => label.Visible && label.AccessibleRole == AccessibleRole.Alert).ToArray();
+                Check(timingMessages.Count == 0 && hints.Length == 2 &&
+                    hints.Any(label => label.Text == "출발손실시간 (초)은 0 이상 10 이하여야 합니다.") &&
+                    hints.Any(label => label.Text == "분석기간 (시간)은 0.05 이상 4 이하여야 합니다."),
+                    "기본 시간 입력 중에는 범위를 벗어난 각 칸의 문구만 표시");
+                tabs.SelectedTab = phasePage;
+                Check(Call("TryRun") is false && timingMessages.Count == 1 &&
+                    timingMessages[0] == "입력 오류 2개\n출발손실시간 (초)은 0 이상 10 이하여야 합니다." &&
+                    tabs.SelectedIndex == 0 && lossEditor.ContainsFocus, "분석 실행 시 오류 수 안내와 첫 시간 입력칸 포커스");
+            }
+            finally
+            {
+                lossEditor.Text = savedLoss;
+                periodEditor.Text = savedPeriod;
+                AppMessage.Automatic = answerBeforeTiming;
+            }
+            Check(!Descendants(tabs.SelectedTab!).OfType<Label>().Any(label => label.Visible && label.AccessibleRole == AccessibleRole.Alert),
+                "시간 입력을 바로잡으면 인라인 안내를 닫음");
+
+            void CheckTrafficConditionHints(string layout)
+            {
+                tabs.SelectedTab = trafficPage;
+                Pump();
+                TextBox Editor(string name) => Descendants(trafficPage).OfType<TextBox>()
+                    .Single(editor => editor.Visible && editor.AccessibleName == name);
+                var factor = Editor("첨두시간계수 (PHF)");
+                var arrival = Editor("녹색신호 도착률");
+                var factorBefore = factor.Text;
+                var arrivalBefore = arrival.Text;
+                var arrivalsEnabled = Field<Dictionary<string, CheckBox>>("specialChecks")["녹색신호 도착률"];
+                var checkedBefore = arrivalsEnabled.Checked;
+                var messages = new List<string>();
+                var previous = AppMessage.Automatic;
+                AppMessage.Automatic = (message, _) => { messages.Add(message); return DialogResult.OK; };
+                try
+                {
+                    arrivalsEnabled.Checked = true;
+                    Pump();
+                    Check(factor.Enabled && arrival.Enabled, $"{layout} 교통 조건 편집 가능");
+                    bool Shown(string text) => Descendants(trafficPage).OfType<Label>()
+                        .Any(label => label.Visible && label.AccessibleRole == AccessibleRole.Alert && label.Text == text);
+                    factor.Text = "0";
+                    arrival.Text = "1.1";
+                    Pump();
+                    Check(messages.Count == 0 && Shown("첨두시간계수 (PHF)은 0.01 이상 1 이하여야 합니다.") &&
+                        Shown("녹색신호 도착률은 0 이상 1 이하여야 합니다."), $"{layout} 교통 조건 오류를 입력 중 인라인으로 표시");
+                    tabs.SelectedTab = phasePage;
+                    Check(Call("TryRun") is false && messages.Count == 1 &&
+                        messages[0].StartsWith("입력 오류 2개\n", StringComparison.Ordinal) &&
+                        messages[0].EndsWith("첨두시간계수 (PHF)은 0.01 이상 1 이하여야 합니다.", StringComparison.Ordinal) &&
+                        tabs.SelectedTab == trafficPage && factor.ContainsFocus,
+                        $"{layout} 분석 오류 수 안내와 첫 교통 조건 입력칸 포커스");
+                    messages.Clear();
+                    factor.Text = "0.01";
+                    arrival.Text = "";
+                    Pump();
+                    Check(messages.Count == 0 && !Shown("첨두시간계수 (PHF)은 0.01 이상 1 이하여야 합니다.") &&
+                        !Shown("녹색신호 도착률은 0 이상 1 이하여야 합니다."), $"{layout} PHF 하한과 선택 항목 공란은 허용");
+                }
+                finally
+                {
+                    factor.Text = factorBefore;
+                    arrival.Text = arrivalBefore;
+                    arrivalsEnabled.Checked = checkedBefore;
+                    AppMessage.Automatic = previous;
+                }
+            }
             // Lanes added and removed on the plan (new analysis starts as a four-leg intersection).
             var lanesGrid = Field<DataGridView>("lanes");
             var sketch = Field<SignalPlanSketch>("sketch");
@@ -125,6 +209,23 @@ internal static class SignalPhaseCheck
                 ((PhaseCardStrip.Content)Call("PhaseCard", 1)!) is { Pending: true, Valid: false },
                 "새 현시의 0초는 입력 대기 상태로 표시");
             SaveVisibleForm(window, folder, "signal-blank-phase-times");
+            var phaseInputs = Descendants(cards).OfType<TextBox>().ToArray();
+            var greenTime = phaseInputs.Single(editor => editor.AccessibleName == "1현시 녹색 (초)");
+            var yellowTime = phaseInputs.Single(editor => editor.AccessibleName == "1현시 황색 (초)");
+            greenTime.Text = "20";
+            yellowTime.Text = "21";
+            Pump();
+            const string yellowError = "1현시 황색 (초)은 0 이상 20 이하여야 합니다.";
+            Check(yellowTime.AccessibleDescription == yellowError &&
+                Descendants(phasePage).OfType<Label>().Any(label => label.Visible && label.Text == yellowError),
+                "현시 카드의 황색 범위 오류를 입력 중 표시");
+            SaveVisibleForm(window, folder, "signal-phase-yellow-inline-error");
+            yellowTime.Text = "3";
+            Pump();
+            Check(string.IsNullOrEmpty(yellowTime.AccessibleDescription) &&
+                !Descendants(phasePage).OfType<Label>().Any(label => label.Visible && label.Text == yellowError),
+                "황색을 고치면 현시 카드의 인라인 안내를 닫음");
+            typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [newSignal, null]);
             tabs.SelectedTab = Field<TabPage>("resultPage");
             Pump();
             var resultPrompt = Field<Label>("resultPrompt");
@@ -399,7 +500,7 @@ internal static class SignalPhaseCheck
                 editSixCrosswalk.DynamicInvoke(SignalDirection.Southbound);
                 Pump();
                 var withoutCrosswalk = (SignalInput)Call("ReadInput")!;
-                var sixFile = Path.Combine(folder, "six-crosswalk-deleted.khcm26");
+                var sixFile = Path.Combine(folder, "six-crosswalk-deleted.khca26");
                 SignalFiles.Write(sixFile, withoutCrosswalk);
                 Check(sixPlan.Crosswalk?.Invoke(SignalDirection.Southbound) == 0 &&
                     SignalFiles.Read(sixFile).Approaches.Single(a => a.Direction == SignalDirection.Southbound)
@@ -439,7 +540,7 @@ internal static class SignalPhaseCheck
             var messages = new List<string>();
             var answer = AppMessage.Automatic;
             AppMessage.Automatic = (text, _) => { messages.Add(text); return DialogResult.OK; };
-            Call("Run");
+            window.RunImmediately();
             Pump();
             Check(messages.Any(text => text.Contains("교통량", StringComparison.Ordinal)), $"교통량 없이 분석 → \"{string.Join(" / ", messages)}\"");
             messages.Clear();
@@ -520,7 +621,7 @@ internal static class SignalPhaseCheck
             Save(window, folder, "phase-0-lanes-tab-980");
             window.Width = 1280;
             Pump();
-            Call("Run");
+            window.RunImmediately();
             Pump();
             AppMessage.Automatic = answer;
             var presented = AnalysisPresentation.Get(window);
@@ -549,7 +650,7 @@ internal static class SignalPhaseCheck
             Pump();
             var startsAfter = Enumerable.Range(0, 4).Select(row => Cell(rightGrid.Rows[row], 3)).ToArray();
             AppMessage.Automatic = (text, _) => { messages.Add(text); return DialogResult.OK; };
-            Call("Run");
+            window.RunImmediately();
             Pump();
             AppMessage.Automatic = answer;
             Check(!startsBefore.SequenceEqual(startsAfter) && messages.Count == 0 && AnalysisPresentation.Get(window)?.Grade is not null,
@@ -640,7 +741,7 @@ internal static class SignalPhaseCheck
             phases[1, 4].Value = "abc";
             Pump();
             tabs.SelectedIndex = 0;
-            Call("Run");
+            window.RunImmediately();
             Pump();
             Check(tabs.SelectedTab == phasePage && phases.CurrentCell?.RowIndex == 4 && phases.CurrentCell?.ColumnIndex == 1 &&
                 cards.Controls[4].Controls.OfType<TextBox>().Any(box => box.Focused && box.AccessibleName == "5현시 녹색 (초)"),
@@ -648,10 +749,35 @@ internal static class SignalPhaseCheck
             phases[1, 4].Value = "30";
             phases[4, 2].Value = "999";
             Pump();
-            Call("Run");
+            window.RunImmediately();
             Pump();
             Check(phases.CurrentCell?.RowIndex == 2 && phases.CurrentCell?.ColumnIndex == 4,
                 $"최소 녹색 범위 오류 → {phases.CurrentCell?.RowIndex + 1}현시 {phases.CurrentCell?.ColumnIndex}열");
+
+            var sampleLoader = typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!;
+            foreach (var sample in new[] { SignalExamples.ManualCombinedLeft(true), SignalExamples.ManualExample3(false), SignalExamples.ManualExample3(true) })
+            {
+                sampleLoader.Invoke(window, [sample, null]);
+                tabs.SelectedTab = phasePage;
+                Pump();
+                var yellow = Descendants(cards).OfType<TextBox>().Single(box => box.AccessibleName == "2현시 황색 (초)");
+                var saved = yellow.Text;
+                var diagnostics = new List<string>();
+                var previous = AppMessage.Automatic;
+                AppMessage.Automatic = (text, _) => { diagnostics.Add(text); return DialogResult.OK; };
+                try
+                {
+                    yellow.Text = "0";
+                    tabs.SelectedIndex = 0;
+                    Check(Call("TryRun") is false && diagnostics.Count == 1 &&
+                        diagnostics[0].Contains("2현시 황색·전적색 합은 진입신호 연장시간", StringComparison.Ordinal) &&
+                        tabs.SelectedTab == phasePage && yellow.ContainsFocus,
+                        $"{sample.Name} · 겸용 좌회전의 부족한 소거시간 안내와 2현시 황색 포커스");
+                    yellow.Text = saved;
+                    Check(Call("TryRun") is true, $"{sample.Name} · 황색 복원 후 분석");
+                }
+                finally { AppMessage.Automatic = previous; }
+            }
 
             // Reopening a file keeps its phase times.
             var expected = SignalFiles.Read(cardinalFile);
@@ -664,6 +790,7 @@ internal static class SignalPhaseCheck
                     pair.First.AllRed == pair.Second.AllRed && pair.First.MinimumGreen == pair.Second.MinimumGreen),
                 $"{Path.GetFileName(cardinalFile)} 재열기 현시 {read.Stages.Count}개 시간 보존 (황색 {string.Join("/", read.Stages.Select(s => s.Yellow))}, 전적색 {string.Join("/", read.Stages.Select(s => s.AllRed))})");
             Check(picker.Items.Count == expected.Stages.Count && cards.CardCount == expected.Stages.Count, $"재열기 후 드롭다운 {picker.Items.Count} · 카드 {cards.CardCount}");
+            CheckTrafficConditionHints("3·4지");
             tabs.SelectedTab = phasePage;
             Pump();
             Save(window, folder, "phase-4-reopened-1280");
@@ -679,6 +806,18 @@ internal static class SignalPhaseCheck
             var five = SignalFiles.Read(fiveLegFile);
             var fivePhases = Field<DataGridView>("fivePhases");
             var fiveCards = Field<PhaseCardStrip>("fiveCards");
+            tabs.SelectedTab = phasePage;
+            Pump();
+            var fiveYellow = Descendants(fiveCards).OfType<TextBox>().Single(editor => editor.AccessibleName == "1현시 황색 (초)");
+            var savedYellow = fiveYellow.Text;
+            fiveYellow.Text = "21";
+            Pump();
+            Check(fiveYellow.AccessibleDescription == "1현시 황색 (초)은 0 이상 20 이하여야 합니다." &&
+                Descendants(phasePage).OfType<Label>().Any(label => label.Visible && label.Text == fiveYellow.AccessibleDescription),
+                "5·6지 현시 카드에 기존 황색 범위 안내를 바로 표시");
+            fiveYellow.Text = savedYellow;
+            Pump();
+            CheckTrafficConditionHints("5·6지");
             // 5·6 legs use the same main tabs as 3·4 legs (user decision 2026-12-01).
             var importedPage = Field<TabPage>("lanePage");
             tabs.SelectedTab = importedPage;
@@ -729,7 +868,7 @@ internal static class SignalPhaseCheck
             void Sheet(string label, string file)
             {
                 AppMessage.Automatic = (text, _) => { log.WriteLine($"메시지: {text}"); return DialogResult.OK; };
-                Call("Run");
+                window.RunImmediately();
                 Pump();
                 var sheet = window.BuildAnalysisSheet();
                 Check(sheet is not null, $"분석지 {label} · " + (sheet is null ? "결과 없음"
@@ -737,9 +876,8 @@ internal static class SignalPhaseCheck
                 if (sheet is null) return;
                 var cells = sheet.Blocks.OfType<SheetTable>().SelectMany(table => table.Placed).Select(placed => placed.Cell).ToArray();
                 Check(cells.All(cell => cell.BlankInExcel || !string.IsNullOrWhiteSpace(cell.Text)) &&
-                    sheet.Blocks.OfType<SheetFields>().SelectMany(fields => fields.Items).All(field => !string.IsNullOrWhiteSpace(field.Value)) &&
                     cells.Any(cell => cell.Text == "해당 없음") &&
-                    cells.Any(cell => cell.IsNumber && cell.Text == "0.0"),
+                    cells.Any(cell => cell.IsNumber && !cell.BlankInExcel && Convert.ToDouble(cell.Value) == 0),
                     $"분석지 {label} · 값이 없는 칸의 상태 표시와 숫자 0 확인");
                 var xlsx = Path.Combine(folder, file + ".xlsx");
                 var pdf = Path.Combine(folder, file + ".pdf");
@@ -754,9 +892,15 @@ internal static class SignalPhaseCheck
                     System.Xml.Linq.XElement CellAt(string address) => worksheet.Descendants(ns + "c")
                         .Single(c => (string?)c.Attribute("r") == address);
                     string? TextAt(string address) => CellAt(address).Element(ns + "is")?.Element(ns + "t")?.Value;
+                    var overview = sheet.Blocks.OfType<SheetFields>().First();
+                    var secondValueColumn = (char)('A' + Math.Max(2, sheet.Columns / 2 - (sheet.Columns % 2 == 0 ? 1 : 0)) + 2);
+                    var missingOverviewValues = overview.Items.Take(6).Select((item, index) => (item.Value, index))
+                        .Where(item => string.IsNullOrWhiteSpace(item.Value))
+                        .Select(item => $"{(item.index % 2 == 0 ? 'B' : secondValueColumn)}{5 + item.index / 2}");
                     Check(bookReader.ReadToEnd().Contains("name=\"분석결과\"", StringComparison.Ordinal) &&
                         TextAt("A10") == "[1단계] 입력자료 보정" && TextAt("A12") == "방향" &&
                         CellAt("B8").Element(ns + "v") is not null && !CellAt("A13").HasElements &&
+                        missingOverviewValues.All(address => !CellAt(address).HasElements) &&
                         !worksheet.Descendants(ns + "t").Any(text =>
                             text.Value is "해당 없음" or "미산정" or "미입력" or "차로군 참조" ||
                             text.Value.StartsWith("해당 없음:", StringComparison.Ordinal)) &&
@@ -836,9 +980,12 @@ internal static class SignalPhaseCheck
                 AnalysisSheetExport.Write(sheet, xlsx);
                 AnalysisSheetExport.Write(sheet, pdf);
                 using var book = System.IO.Compression.ZipFile.OpenRead(xlsx);
-                Check(book.GetEntry("xl/worksheets/sheet1.xml") is not null &&
-                    new FileInfo(pdf).Length > 0 && sheet.Blocks.OfType<SheetTable>().SelectMany(table => table.Placed)
-                        .Any(cell => cell.Cell.IsNumber) && PdfSheetWriter.PageCount(sheet) > 0,
+                using var worksheet = book.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+                var workbookXml = System.Xml.Linq.XDocument.Load(worksheet);
+                var ns = workbookXml.Root!.Name.Namespace;
+                Check(workbookXml.Descendants(ns + "v").Any(value =>
+                        double.TryParse(value.Value, System.Globalization.CultureInfo.InvariantCulture, out _)) &&
+                    new FileInfo(pdf).Length > 0 && PdfSheetWriter.PageCount(sheet) > 0,
                     $"전용 분석지 {sheet.Title} · Excel/PDF 내보내기");
             }
 
@@ -855,9 +1002,9 @@ internal static class SignalPhaseCheck
             // 일괄 분석: the handbook examples saved to a folder, analysed in one go (summary and 분석지 per file).
             var batchFolder = Path.Combine(folder, "batch-input");
             Directory.CreateDirectory(batchFolder);
-            SignalFiles.Write(Path.Combine(batchFolder, "예제1.khcm26"), SignalExamples.ManualIntersection());
-            SignalFiles.Write(Path.Combine(batchFolder, "예제2.khcm26"), SignalExamples.ManualCombinedLeft(true));
-            SignalFiles.Write(Path.Combine(batchFolder, "예제3 개선.khcm26"), SignalExamples.ManualExample3(true));
+            SignalFiles.Write(Path.Combine(batchFolder, "예제1.khca26"), SignalExamples.ManualIntersection());
+            SignalFiles.Write(Path.Combine(batchFolder, "예제2.khca26"), SignalExamples.ManualCombinedLeft(true));
+            SignalFiles.Write(Path.Combine(batchFolder, "예제3 개선.khca26"), SignalExamples.ManualExample3(true));
             File.WriteAllText(Path.Combine(batchFolder, "메모.txt"), "분석 파일이 아님");
             var (batchItems, batchOutput) = SignalBatch.Run(batchFolder, Path.Combine(folder, "batch-output"));
             Check(batchItems.Count == 3 && batchItems.All(item => item.Error is null) &&
@@ -932,7 +1079,7 @@ internal static class SignalPhaseCheck
             check(edited.FiveLegGeometry!.Phases[0].ExplicitProtected &&
                 edited.Stages[0].Permissions.Count == 2 && edited.Stages[0].Permissions.All(permission => permission.Turns == SignalTurn.Through),
                 $"{count}지 현시 카드와 같은 탭에서 대향 두 접근로의 주 직진을 한 현시에 지정");
-            var scenarioPath = Path.Combine(Path.GetTempPath(), $"khca-protected-{Guid.NewGuid():N}.khcm26");
+            var scenarioPath = Path.Combine(Path.GetTempPath(), $"khca-protected-{Guid.NewGuid():N}.khca26");
             try
             {
                 SignalFiles.Write(scenarioPath, edited);
@@ -1015,7 +1162,7 @@ internal static class SignalPhaseCheck
         {
             var plan = count == 4 ? four : SignalFiveLegGeometry.NewSingleApproachPlan(count);
             var name = $"{count}지 보행 현시";
-            var file = Path.Combine(folder, name + ".khcm26");
+            var file = Path.Combine(folder, name + ".khca26");
             SignalFiles.Write(file, plan with
             {
                 Name = name, AutomaticPedestrianGreen = true,
@@ -1090,14 +1237,19 @@ internal static class SignalPhaseCheck
                     var dividerY = pedestrian.Top - DesktopTheme.Px(card, 4);
                     check(direction.Left == frame.Left && pedestrian.Right == frame.Right &&
                         direction.Right < pedestrian.Left && direction.Top == pedestrian.Top &&
-                        card.ClientSize.Height - Math.Max(direction.Bottom, pedestrian.Bottom) >= DesktopTheme.Px(card, 8) &&
-                        Enumerable.Range(dividerY - 1, 3).Any(y =>
-                            cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()) &&
-                        Equals(direction.SelectedItem, "SB 횡단보도(북측)") && pedestrian.Text == "0 · 31 자동" &&
-                        card.Width <= DesktopTheme.Px(card, 152) &&
-                        TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width <=
-                            pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2,
-                        $"{width}px 창에서 좁은 카드 안에 방향·보행시간을 한 줄로 표시하고 가로선으로 구분");
+                        card.ClientSize.Height - Math.Max(direction.Bottom, pedestrian.Bottom) >= DesktopTheme.Px(card, 8),
+                        $"{width}px 창 현시 카드의 보행 칸 정렬과 아래 여백 · 카드 {card.ClientSize}, 방향 {direction.Bounds}, 시간 {pedestrian.Bounds}");
+                    check(Enumerable.Range(dividerY - 1, 3).Any(y =>
+                            cardImage.GetPixel(frame.Left + frame.Width / 2, y).ToArgb() == divider.ToArgb()),
+                        $"{width}px 창 현시 카드에 보행 칸 구분선 표시");
+                    var compactDirection = (direction as ICompactComboLabel)?.CompactText;
+                    check(Equals(direction.SelectedItem, "SB 횡단보도(북측)") && compactDirection == "SB" &&
+                        pedestrian.Text == "0 · 31 자동",
+                        $"{width}px 창 보행녹색 방향 선택과 시간 · {direction.SelectedItem} / {compactDirection} / {pedestrian.Text}");
+                    var requiredWidth = TextRenderer.MeasureText(pedestrian.Text, pedestrian.Font).Width;
+                    var availableWidth = pedestrian.Width - pedestrian.Padding.Horizontal - pedestrian.Height / 2;
+                    check(card.Width <= DesktopTheme.Px(card, 152) && requiredWidth <= availableWidth,
+                        $"{width}px 창에 좁은 현시 카드와 보행시간 표시 · 카드 {card.Width}px, 시간 필요 {requiredWidth}px, 여유 {availableWidth}px");
                     using var planImage = new Bitmap(sketch.Width, sketch.Height);
                     sketch.DrawToBitmap(planImage, sketch.ClientRectangle);
                     var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;
@@ -1159,7 +1311,7 @@ internal static class SignalPhaseCheck
             CheckPedestrianCardEdge(window, reopenedStrip, sb, count, count == 4 ? 1 : 0, folder, check);
         }
 
-        var fullPhaseFile = Path.Combine(folder, "횡단보도 길이 없이 보행현시 입력.khcm26");
+        var fullPhaseFile = Path.Combine(folder, "횡단보도 길이 없이 보행현시 입력.khca26");
         SignalFiles.Write(fullPhaseFile, four with
         {
             Name = "횡단보도 길이 없이 보행현시 입력",
@@ -1239,7 +1391,7 @@ internal static class SignalPhaseCheck
                 button.Visible && button.AccessibleName?.StartsWith("SB 횡단보도(북측) 보행녹색 1, 3현시 · 현시 지정·녹색 전체", StringComparison.Ordinal) == true) == 2,
             "재열기 후 선택한 두 현시 카드에만 보행 현시 지정 표시");
 
-        var threePath = Path.Combine(folder, "3지 보행 현시.khcm26");
+        var threePath = Path.Combine(folder, "3지 보행 현시.khca26");
         SignalFiles.Write(threePath, four with
         {
             Name = "3지 보행 현시",
@@ -1304,7 +1456,7 @@ internal static class SignalPhaseCheck
 
     private static void CheckOptimizationMenuAndApply(AnalysisWindows windows, string folder, Action<bool, string> check)
     {
-        var file = Path.Combine(folder, "signal-optimize-menu.khcm26");
+        var file = Path.Combine(folder, "signal-optimize-menu.khca26");
         var input = SignalExamples.Protected() with { Name = Path.GetFileNameWithoutExtension(file) };
         SignalFiles.Write(file, input);
         using var window = new SignalWindow(windows, null) { Size = new Size(1100, 800) };
@@ -1370,6 +1522,82 @@ internal static class SignalPhaseCheck
             $"현시 적용·저장 후 녹색 재확인 · {selected?.Original.Delay:F2} → {selected?.Candidate.Delay:F2}초/대");
     }
 
+    private static void CheckRtorNumericBlanks(string folder, Action<bool, string> check)
+    {
+        const SignalDirection east = SignalDirection.Eastbound, west = SignalDirection.Westbound, north = SignalDirection.Northbound;
+        const SignalTurn left = SignalTurn.Left, through = SignalTurn.Through, right = SignalTurn.Right;
+        var input = new SignalInput
+        {
+            Name = "합성 3지 우회전 분석지",
+            Approaches = [
+                new() { Direction = east, Lanes = [new(through), new(through), new(right)], Through = new(700), Right = new(120),
+                    RightTiming = new(0, 0) { NoPedestrianConflict = true } },
+                new() { Direction = west, Lanes = [new(left), new(through), new(through)], Left = new(160), Through = new(900) },
+                new() { Direction = north, Lanes = [new(left), new(right)], Left = new(220), Right = new(170),
+                    RightTiming = new(0, 20) },
+            ],
+            Stages = [
+                new() { Green = 40, Permissions = [new(east, through), new(west, through)] },
+                new() { Green = 18, Permissions = [new(west, left | through)] },
+                new() { Green = 33, Permissions = [new(north, left)] },
+            ],
+        };
+        var path = Path.Combine(folder, "three-leg-rtor-numeric-blanks.xlsx");
+        AnalysisSheetExport.Write(SignalAnalysisSheet.Build(input, SignalAnalysis.Calculate(input)), path);
+        using var book = System.IO.Compression.ZipFile.OpenRead(path);
+        using var stream = book.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = System.Xml.Linq.XDocument.Load(stream);
+        var ns = xml.Root!.Name.Namespace;
+        var cells = xml.Descendants(ns + "c").ToDictionary(cell => (string)cell.Attribute("r")!);
+        var slots = new (string Address, FieldSheetStyle Style)[]
+        {
+            ("J88", FieldSheetStyle.TableCenteredHundredths), ("J90", FieldSheetStyle.TableCenteredHundredths),
+            ("J94", FieldSheetStyle.SignalCellGroupedDecimal), ("J96", FieldSheetStyle.SignalCellGroupedDecimal),
+            ("J112", FieldSheetStyle.TableCenteredDecimal), ("E131", FieldSheetStyle.TableCenteredHundredths),
+            ("E140", FieldSheetStyle.TableCenteredDecimal), ("J140", FieldSheetStyle.TableCenteredDecimal),
+        };
+        check(slots.All(slot => cells.TryGetValue(slot.Address, out var cell) && cell.Attribute("t") is null &&
+            !cell.HasElements && (int?)cell.Attribute("s") == (int)slot.Style),
+            "3지 RTOR·RTOG 미산정 칸은 숫자 서식을 유지하고 값은 공란");
+    }
+
+    private static void CheckRecordedClearance(AnalysisWindows windows, string folder, Action<bool, string> check)
+    {
+        var baseline = SignalExamples.ManualCombinedLeft(full: true);
+        const SignalDirection west = SignalDirection.Westbound;
+        var arrival = baseline.Stages.Where(stage => stage.For(west).HasFlag(SignalTurn.Through)).Sum(stage => stage.Green) / baseline.Cycle;
+        var input = baseline with
+        {
+            Name = "합성 · 원형녹색 비보호",
+            Approaches = baseline.Approaches.Select(approach => approach.Direction == west
+                ? approach with { GreenArrival = arrival } : approach).ToArray(),
+            Stages = baseline.Stages.Select((stage, index) => stage with
+            {
+                RedDuringYellow = stage.Permissions.Select(permission => permission.Direction).Order().ToArray(),
+                ImplicitCombinedLeft = index == 1 ? [west] : null,
+            }).ToArray(),
+        };
+        var temp = Directory.CreateTempSubdirectory("khca-clearance-ui-");
+        try
+        {
+            var path = Path.Combine(temp.FullName, "synthetic.khcs");
+            SignalFiles.WriteOfficial(path, input);
+            using var window = new SignalWindow(windows, path) { StartPosition = FormStartPosition.Manual, Location = Point.Empty, Size = new Size(1280, 800) };
+            window.Show();
+            Pump();
+            var type = typeof(SignalWindow);
+            var tabs = (TabControl)type.GetField("tabs", Private)!.GetValue(window)!;
+            tabs.SelectedTab = (TabPage)type.GetField("phasePage", Private)!.GetValue(window)!;
+            Pump();
+            var imported = (SignalInput)type.GetMethod("ReadInput", Private)!.Invoke(window, null)!;
+            check(imported.Stages[1].ImplicitCombinedLeft?.SequenceEqual([west]) == true &&
+                imported.Stages.Zip(input.Stages).All(pair => pair.First.RedDuringYellow?.SequenceEqual(pair.Second.RedDuringYellow!) == true),
+                "KHCS 불러오기 화면에서 원형녹색 비보호와 종료 등화가 보존됨");
+            SaveVisibleForm(window, folder, "phase-import-recorded-clearance");
+        }
+        finally { temp.Delete(recursive: true); }
+    }
+
     private static void CheckPanelWheelScroll(Action<bool, string> check)
     {
         using var form = new Form { ClientSize = new Size(440, 260) };
@@ -1432,7 +1660,7 @@ internal static class SignalPhaseCheck
     private static void CheckSaveConfirmation(AnalysisWindows windows, string source, string folder, Action<bool, string> check)
     {
         const string name = "저장 확인 검증";
-        var file = Path.Combine(folder, name + ".khcm26");
+        var file = Path.Combine(folder, name + ".khca26");
         SignalFiles.Write(file, SignalFiles.ReadForAnalysis(source) with { Name = name });
         using var window = new SignalWindow(windows, null) { StartPosition = FormStartPosition.Manual, Location = Point.Empty };
         window.Show();
@@ -1672,7 +1900,7 @@ internal static class SignalPhaseCheck
                 applied.FiveLegGeometry?.GuidePaths is [{ ToLane: 2 }] &&
                 (count == 5 || applied.FiveLegGeometry.Branches.Any(branch => branch.From == origin.Id && branch.Lane == 2 && branch.Left)),
                 $"{count}지 적용 후 신호시간·기존 차로 유지와 이동류·확정선 저장");
-            var path = Path.Combine(Path.GetTempPath(), $"khca-guides-{Guid.NewGuid():N}.khcm26");
+            var path = Path.Combine(Path.GetTempPath(), $"khca-guides-{Guid.NewGuid():N}.khca26");
             try
             {
                 SignalFiles.Write(path, applied);
@@ -1718,7 +1946,7 @@ internal static class SignalPhaseCheck
                 ReportRoads(input) == "기존대로 · 기존길", "기본 정보 도로 항목 제거 및 기존 교차로 도로명 표시");
             editor.Text = "가람대로";
             var named = (SignalInput)read.Invoke(window, null)!;
-            var file = Path.Combine(Path.GetTempPath(), $"khca-road-{Guid.NewGuid():N}.khcm26");
+            var file = Path.Combine(Path.GetTempPath(), $"khca-road-{Guid.NewGuid():N}.khca26");
             var exchange = Path.ChangeExtension(file, ".khcs");
             try
             {
@@ -1811,8 +2039,7 @@ internal static class SignalPhaseCheck
         navigation.SelectedNode = navigation.Nodes[0].Nodes[2];
         typeof(Control).GetMethod("OnKeyDown", Private)!.Invoke(navigation, [new KeyEventArgs(Keys.Enter)]);
         Pump();
-        check(workspace.ActiveAnalysis is RoundaboutWindow && !MotionClock.Enabled,
-            "분석 목록의 Enter 키로 회전교차로 열기, 목록 모션 꺼짐");
+        check(workspace.ActiveAnalysis is RoundaboutWindow, "분석 목록의 Enter 키로 회전교차로 열기");
 
         void InspectPicker(Action<AnalysisToolDialog> inspect, Action command)
         {
@@ -1837,7 +2064,7 @@ internal static class SignalPhaseCheck
         var before = RecentFiles.Items.ToArray();
         var automatic = AppMessage.Automatic;
         var signal = Path.Combine(folder, "최근 신호 예제.khcs");
-        var unsignal = Path.Combine(folder, "최근 비신호 예제.khcm26");
+        var unsignal = Path.Combine(folder, "최근 비신호 예제.khca26");
         try
         {
             File.Copy(cardinalFile, signal, overwrite: true);
@@ -1912,7 +2139,7 @@ internal static class SignalPhaseCheck
         context.ShowUnsignalized();
         var workspace = (WorkspaceWindow)context.MainForm!;
         var fresh = workspace.ActiveAnalysis!;
-        var fixture = Path.Combine(folder, "workspace-unsignalized.khcm26");
+        var fixture = Path.Combine(folder, "workspace-unsignalized.khca26");
         UnsignalizedFiles.Write(fixture, UnsignalizedInput.Empty());
         context.ShowUnsignalized(fixture);
         var opened = workspace.ActiveAnalysis!;
@@ -1923,8 +2150,13 @@ internal static class SignalPhaseCheck
         try
         {
             AppMessage.Automatic = (text, _) => { notice = text; return DialogResult.OK; };
+            var processKey = typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!;
+            var workspaceMessage = Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero);
+            processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.PageUp]);
+            check(workspace.ActiveAnalysis == fresh, "중복 파일 검사: 먼저 다른 문서로 이동");
             context.ShowUnsignalized(fixture);
-            check(workspace.ActiveAnalysis == opened && notice.Contains("이미 열려 있는 파일"), "중복 파일 안내 및 기존 탭 선택");
+            check(workspace.ActiveAnalysis == opened && notice.Length == 0 &&
+                workspace.SnapshotBadgeCounts<UnsignalizedWindow>().Open == 2, "중복 파일 열기: 대화상자 없이 기존 탭 선택");
 
             var key = typeof(UnsignalizedWindow).GetMethod("HandleShortcut", Private)!;
             key.Invoke(opened, [Keys.Control | Keys.N]);
@@ -1933,7 +2165,6 @@ internal static class SignalPhaseCheck
             var tabs = Descendants(fromShortcut).OfType<TabControl>().First(tab => tab.TabCount > 1);
             var selected = tabs.SelectedIndex;
             var message = Message.Create(tabs.Handle, 0, IntPtr.Zero, IntPtr.Zero);
-            var processKey = typeof(WorkspaceWindow).GetMethod("ProcessCmdKey", Private)!;
             processKey.Invoke(workspace, [message, Keys.Control | Keys.Tab]);
             check(workspace.ActiveAnalysis == fromShortcut && tabs.SelectedIndex == (selected + 1) % tabs.TabCount,
                 "Ctrl+Tab: 분석 창 내부 탭 이동");
@@ -1942,7 +2173,6 @@ internal static class SignalPhaseCheck
             processKey.Invoke(workspace, [message, Keys.Control | Keys.PageUp]);
             check(workspace.ActiveAnalysis == opened && tabs.SelectedIndex == selectedAfterTab,
                 "Ctrl+Page Up: 내부 탭에서 이전 문서 탭으로 이동");
-            var workspaceMessage = Message.Create(workspace.Handle, 0, IntPtr.Zero, IntPtr.Zero);
             processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.PageDown]);
             check(workspace.ActiveAnalysis == fromShortcut, "Ctrl+Page Down: 다음 문서 탭으로 이동");
             processKey.Invoke(workspace, [workspaceMessage, Keys.Control | Keys.PageDown]);
@@ -1975,14 +2205,14 @@ internal static class SignalPhaseCheck
             vehicles[3, 2].Value = "4";
             var readInput = typeof(SignalWindow).GetMethod("ReadInput", Private)!;
             var draft = (SignalInput)readInput.Invoke(signal, null)!;
-            var rightDraft = Path.Combine(folder, "workspace-right-volume-draft.khcm26");
+            var rightDraft = Path.Combine(folder, "workspace-right-volume-draft.khca26");
             try
             {
                 SignalFiles.Write(rightDraft, draft);
                 var reopened = SignalFiles.Read(rightDraft).Approaches.Single(approach => approach.Direction == SignalDirection.Southbound);
                 check(reopened.Lanes.Count == 0 && reopened.Right == new SignalVolume(27, 4, 2),
                     "차로 지정 전 우회전 교통량 저장·재열기");
-                typeof(SignalWindow).GetMethod("Run", Private)!.Invoke(signal, null);
+                signal.RunImmediately();
                 check(notice.Contains("우회전 차로") && notice.Contains("SB"), "우회전 차로 없이 분석하면 접근로와 조치 안내");
             }
             finally { File.Delete(rightDraft); }
@@ -2118,7 +2348,7 @@ internal static class SignalPhaseCheck
             Pump();
             check(drawing.OppositeExitLaneCount(SignalDirection.Southbound) == 2 &&
                 Southbound() is { OpposingLanes: 2, AutomaticOpposingLanes: true }, "자동 차로 수를 선택하면 도면 산정값으로 복귀");
-            var exitDraft = Path.Combine(folder, "workspace-exit-lanes.khcm26");
+            var exitDraft = Path.Combine(folder, "workspace-exit-lanes.khca26");
             var modifiedSignal = (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!;
             SignalFiles.Write(exitDraft, modifiedSignal);
             check(SignalFiles.Read(exitDraft).Approaches.Single() is { OpposingLanes: 2, AutomaticOpposingLanes: true },
@@ -2224,7 +2454,7 @@ internal static class SignalPhaseCheck
                 { CrosswalkMetres: 0, RightTiming: { NoPedestrianConflict: true, PedestrianGreenDuration: 0 } } &&
                 drawing.Crosswalk?.Invoke(SignalDirection.Southbound) == 0,
                 "횡단보도를 끄면 도면 표시를 지우고 보행녹색이 필요 없는 적색 우회전으로 전환");
-            var crossingFile = Path.Combine(folder, "workspace-crosswalk-deleted.khcm26");
+            var crossingFile = Path.Combine(folder, "workspace-crosswalk-deleted.khca26");
             SignalFiles.Write(crossingFile, (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!);
             check(SignalFiles.Read(crossingFile).Approaches.Single().RightTiming?.NoPedestrianConflict == true,
                 "삭제한 횡단보도의 우회전 운영을 자체 파일에 보존");
@@ -2257,7 +2487,7 @@ internal static class SignalPhaseCheck
             Pump();
             var pickedRight = (SignalInput)readInput.Invoke(signal, null)!;
             var phasePlan = (SignalPlanSketch)typeof(SignalWindow).GetField("phaseSketch", Private)!.GetValue(signal)!;
-            var previewFile = Path.Combine(folder, "workspace-conditional-right.khcm26");
+            var previewFile = Path.Combine(folder, "workspace-conditional-right.khca26");
             SignalFiles.Write(previewFile, pickedRight);
             check(RightTile().AccessibleDescription?.Contains("표시 선택", StringComparison.Ordinal) == true &&
                 phasePlan.ConditionalRightPreview?.Invoke(SignalDirection.Southbound) == true &&
@@ -2295,7 +2525,8 @@ internal static class SignalPhaseCheck
             check(speed.Parent == basicLayout && basicLayout.GetRow(speed) == basicLayout.GetRow(survey) &&
                 basicLayout.GetColumn(speed) == basicLayout.GetColumn(survey) + basicLayout.GetColumnSpan(survey),
                 "보행속도 선택기가 조사시간과 같은 줄 오른쪽에 표시");
-            var pedestrianSwitch = Descendants(signal).OfType<ToggleSwitch>().First();
+            var pedestrianSwitch = Descendants(signal).OfType<ToggleSwitch>()
+                .Single(toggle => Equals(toggle.Tag, "보행녹색 시작·지속시간 (우회전·유턴)"));
             var guide = (TableLayoutPanel)pedestrianSwitch.Parent!;
             var explanation = (Label)guide.GetControlFromPosition(1, 0)!;
             pedestrianSwitch.Checked = true;
@@ -2335,7 +2566,7 @@ internal static class SignalPhaseCheck
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
                 .Invoke(signal, [SignalExamples.ManualIntersection(), null]);
             var run = workspace.SnapshotCommand("분석 실행");
-            run?.PerformClick();
+            if (run is not null) AnalysisRunButton.RunImmediately(run);
             Pump();
             workspace.Size = new Size(800, 600);
             Pump();
@@ -2345,6 +2576,21 @@ internal static class SignalPhaseCheck
                 figures.RectangleToScreen(figures.ClientRectangle).Right <= results.RectangleToScreen(results.ClientRectangle).Right &&
                 results.RectangleToScreen(results.ClientRectangle).Right <= workspace.RectangleToScreen(workspace.ClientRectangle).Right,
                 "좁은 창: 분석 실행 버튼과 신호교차로 핵심 결과가 화면 안에 표시");
+            var phaseResults = Descendants(results).OfType<GroupBox>().Single(group => group.Text == "신호 현시와 주기");
+            var phaseGrid = phaseResults.Controls.OfType<DataGridView>().Single();
+            var cycleColumn = phaseGrid.Columns.Cast<DataGridViewColumn>().Single(column => column.HeaderText == "주기 (초)");
+            var cycleText = Convert.ToString(phaseGrid[cycleColumn.Index, 0].Value);
+            var exampleCycle = SignalExamples.ManualIntersection().Cycle;
+            check(exampleCycle == Math.Truncate(exampleCycle) &&
+                cycleText == exampleCycle.ToString("N0", System.Globalization.CultureInfo.CurrentCulture),
+                "정수인 신호 주기는 현시 결과 표에서 불필요한 소수 없이 표시");
+            signalTabs.SelectedTab = phase;
+            Pump();
+            if (run is not null) AnalysisRunButton.RunImmediately(run);
+            Pump();
+            check(signalTabs.SelectedTab == results && figures is { Visible: true, IsDisposed: false } &&
+                ReferenceEquals(figures, Descendants(results).OfType<KeyFigures>().SingleOrDefault()),
+                "같은 입력으로 재분석하면 기존 결과표를 사용해 결과 탭을 다시 엽니다");
 
             var handbookMenu = (ToolStripDropDownItem)workspace.SnapshotCommand("편람 예제")!;
             check(handbookMenu.DropDownItems.Count == 4, "신호교차로 편람 예제 메뉴 4종");
@@ -2401,7 +2647,7 @@ internal static class SignalPhaseCheck
                 }
             }
 
-            var exampleFile = Path.Combine(folder, "workspace-example3-improved.khcm26");
+            var exampleFile = Path.Combine(folder, "workspace-example3-improved.khca26");
             var example = SignalExamples.ManualExample3(true);
             SignalFiles.Write(exampleFile, example with
             {

@@ -39,6 +39,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
 
     private RoundaboutInput? evaluatedInput;
     private RoundaboutResult? evaluated;
+    private readonly AnalysisRunButton runCommand;
+    internal ToolStripItem AnalysisCommand => runCommand;
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton csv = new("결과 CSV") { Name = WorkspaceWindow.KeepResultCsv, Enabled = false,
         ToolTipText = "현재 분석 결과를 CSV로 저장합니다." };
@@ -152,8 +154,10 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         resultPage.Controls.Add(BuildResultPlan());
         tabs.TabPages.AddRange([inputPage, resultPage]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var run = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
-        run.Click += (_, _) => Guard(() => Run());
+        var run = runCommand = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadInput, input => (Input: input, Result: RoundaboutAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
+        run.ToolTipText = "F5";
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         void Button(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
         Button("새 분석", () => LoadInput(NewInput()));
@@ -170,7 +174,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             examples.DropDownItems.Add(title, null, (_, _) => Guard(() =>
             {
                 LoadInput(RoundaboutExamples.Load(number) with { Name = title });
-                Run();
+                run.RunPreset();
             }));
         }
         toolbar.Items.Add(examples);
@@ -183,7 +187,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             Name = WorkspaceWindow.GenericSheetBefore,
             ToolTipText = "폴더 안의 회전교차로 파일을 분석해 Excel 요약표와 분석지를 만듭니다.",
         };
-        batch.Click += (_, _) => Guard(RunBatch);
+        batch.Click += async (_, _) => await RunBatch(batch);
         toolbar.Items.Add(batch);
         var strip = new StatusStrip { ShowItemToolTips = true };
         strip.Items.Add(status);
@@ -231,7 +235,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         if (!preserveUndo) removedLegs.Clear();
         path = source;
         surveyDate.SetDate(input.SurveyDate);
-        surveyTime.Text = input.SurveyTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
+        surveyTime.Text = SurveyTimeEditor.Display(input.SurveyTime);
         circulation.SelectedIndex = input.CirculatingLanes ?? 0;
         name.Text = input.Name;
         kind.SelectedIndex = (int)input.Form;
@@ -272,7 +276,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             refreshResultPlan?.Invoke();
         }
         tabs.SelectedTab = inputPage;
-        edits.Reset();
+        edits.Reset(replaceInput: true);
         UpdateTitle(source is null ? "입력값을 확인하고 분석 실행(F5)을 누르세요." : $"{Path.GetFileName(source)} 열기 완료");
     }
 
@@ -304,8 +308,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         }
         if (!string.IsNullOrWhiteSpace(surveyTime.Text))
         {
-            if (!TimeOnly.TryParseExact(surveyTime.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entered))
-                throw new InvalidDataException("조사시간대를 HH:mm 형식으로 입력하세요.");
+            if (!SurveyTimeEditor.TryReadStart(surveyTime.Text, out var entered))
+                throw new InvalidDataException("분석시간대는 HH:mm~HH:mm 형식의 1시간 구간이어야 합니다.");
             time = entered;
         }
         return new()
@@ -394,10 +398,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         }
     }
 
-    private void Run()
+    private void ShowResult(RoundaboutInput input, RoundaboutResult result)
     {
-        var input = ReadInput();
-        var result = RoundaboutAnalysis.Calculate(input);
         evaluatedInput = input;
         evaluated = result;
         analyzedAt = DateTime.Now;
@@ -423,7 +425,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     {
         switch (keyData)
         {
-            case Keys.F5: Guard(Run); return true;
+            case Keys.F5: runCommand.PerformClick(); return true;
             case Keys.Control | Keys.N:
                 if (Parent?.FindForm() is WorkspaceWindow workspace) workspace.NewDocument();
                 else LoadInput(NewInput());
@@ -447,17 +449,20 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         {
             using var dialog = new SaveFileDialog
             {
-                Filter = Program.SaveProjectFilter, DefaultExt = "khcm26",
+                Filter = Program.SaveProjectFilter, DefaultExt = "khca26",
                 FileName = string.Concat(name.Text.Trim().Split(Path.GetInvalidFileNameChars())),
             };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
+        destination = target;
         RoundaboutFiles.Write(destination, ReadInput());
         path = destination;
         RecentFiles.Add(destination);
         edits.Reset();
-        UpdateTitle("회전교차로 프로젝트 저장 완료");
+        UpdateTitle(migration + "회전교차로 프로젝트 저장 완료");
     }
 
     private void ExportKhcs()
@@ -465,9 +470,11 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         var input = ReadInput();
         if (RoundaboutFiles.KhcsDisabledBypassNotice(input, "변환을") is { } blocked)
             throw new InvalidDataException(blocked);
+        if (RoundaboutFiles.KhcsPhfNotice(input) is { } phfNotice)
+            throw new InvalidDataException(phfNotice);
         var warnings = new List<string>();
         if (input.SurveyDate.HasValue || input.SurveyTime.HasValue)
-            warnings.Add("KHCS 파일에 조사일자와 조사시간대를 저장할 수 없습니다.");
+            warnings.Add("KHCS 파일에 조사일자와 분석시간대를 저장할 수 없습니다.");
         if (RoundaboutFiles.KhcsLaneWidthNotice(input) is { } widths) warnings.Add(widths);
         if (warnings.Count > 0 && AppMessage.Show(this,
                 string.Join("\n\n", warnings) + "\n\nKHCS 파일로 변환할까요?",
@@ -511,10 +518,13 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         }
     }
 
-    private void Guard(Action action)
+    private bool Guard(Action action)
     {
-        try { action(); }
+        try { action(); return true; }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        { AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        {
+            AppMessage.Show(this, error.Message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
     }
 }

@@ -759,7 +759,8 @@ internal static partial class VerificationRunner
                 var betaSaved = SignalFiles.Read(Path.Combine(betaFolder, "beta", file + ".khcs"));
                 Check(betaSaved.Stages[0].ThroughLeftWindow == saved.Stages[0].ThroughLeftWindow &&
                     betaSaved.Stages[0].ThroughRightWindow == differentWindow &&
-                    betaSaved.FiveLegGeometry!.Branches.SequenceEqual(reimported.FiveLegGeometry.Branches), file + " 베타 재저장 녹색·차로 허용");
+                    betaSaved.FiveLegGeometry is { } betaGeometry && reimported.FiveLegGeometry is { } importedGeometry &&
+                    betaGeometry.Branches.SequenceEqual(importedGeometry.Branches), file + " 베타 재저장 녹색·차로 허용");
                 CheckResult(SignalAnalysis.CalculateKhcsBetaComparison(reimported), "open", openDelay, "D");
                 CheckResult(afterExport, "recorded", recordedDelay, "E");
                 CheckResult(SignalAnalysis.CalculateKhcsBetaComparison(betaSaved), "reopen", openDelay, "D");

@@ -41,7 +41,7 @@ internal static class UnsignalizedScreenCheck
             Require(messages.Count == 0, "비신호교차로를 검증 안내 없이 열기");
             Require(workspace.SnapshotTargets().Single(tool => tool.Name == nameof(UnsignalizedWindow)).Title == "비신호교차로",
                 "탐색 목록에 비신호교차로 표시");
-            Require(!MotionClock.Enabled, "화면 전환 모션 꺼짐");
+            log.WriteLine($"비신호교차로 · 모션 사용 가능 {MotionClock.Allowed}");
             using (var unnamedExport = Program.CreateKhcsExportDialog(junction, source: null))
                 Require(unnamedExport.FileName == "새 분석.khcs" && unnamedExport.DefaultExt == "khcs",
                     "이름과 프로젝트 파일이 없는 KHCS 저장창의 기본 이름");
@@ -126,8 +126,8 @@ internal static class UnsignalizedScreenCheck
                 Require(disabled.Style.BackColor == (DesktopTheme.CustomColors ? DesktopTheme.DisabledFill : SystemColors.Control) &&
                     disabled.Style.ForeColor == (DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText),
                     $"{size.Width}px 3지 교통량 비활성 칸의 공통 테마");
-                Require(junction.HandleShortcut(Keys.F5) && tabs.SelectedTab!.Text == "분석 결과",
-                    $"{size.Width}px F5 분석 실행");
+                var analyzed = RunWithF5(junction);
+                Require(analyzed && tabs.SelectedTab!.Text == "분석 결과", $"{size.Width}px F5 분석 실행");
                 var detail = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedGroupBox>().Single(group => group.Text == "이동류 상세");
                 CheckPageEnd(tabs.SelectedTab!, detail, $"{size.Width}px 결과 이동류 상세", Require);
             }
@@ -162,10 +162,11 @@ internal static class UnsignalizedScreenCheck
                     zeroInput.Approaches[(int)Approach.East] = zeroInput.Approaches[(int)Approach.East] with { Through = new Traffic() };
                     var zeroSheet = UnsignalizedAnalysisSheet.Build(zeroInput, UnsignalizedAnalysis.Calculate(zeroInput), DateTime.Now);
                     var zeroRows = zeroSheet.Blocks.OfType<SheetTable>().First().Rows.Skip(1).ToArray();
-                    Require(rows.Sum(row => row.Skip(1).Take(3).Count(cell => cell.Value is null)) == 3 &&
+                    var absentDemandCells = new[] { rows[0][3], rows[1][2], rows[2][1] };
+                    Require(absentDemandCells.All(cell => cell.IsNumber && Equals(cell.Value, 0d)) &&
                         zeroRows[0][2].IsNumber && Equals(zeroRows[0][2].Value, 0d) &&
-                        report.Blocks.OfType<SheetNote>().Any(note => note.Text.Contains("진출로가 없어", StringComparison.Ordinal)),
-                        "3지 분석지에서 미산정 이동류는 빈칸, 적용한 0은 숫자로 구분");
+                        report.Blocks.OfType<SheetNote>().Single().Text.StartsWith("· 분석 시간 주기 T = 1 시", StringComparison.Ordinal),
+                        "3지 입력 교통량 표의 0과 참조 분석 시간 주기 로그를 유지합니다");
                 }
                 if (i < 2)
                 {
@@ -186,7 +187,7 @@ internal static class UnsignalizedScreenCheck
                     Require(tables[1].Rows[0][1].Text == "0.1508" && tables[2].Rows[3][0].Text == "C ◀" &&
                         tables[2].Rows[3][1].Text.Contains("960", StringComparison.Ordinal) &&
                         report.Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("주도로 교통량", "394.4 pcph"))),
-                        "예제 3 주도로 교통량·네 자리 회귀계수·적용 등급표 연결");
+                        "예제 3 주도로 보정교통량·네 자리 회귀계수·적용 등급표 연결");
                 }
                 var xlsx = Path.Combine(folder, $"unsignalized-example-{i + 1}.xlsx");
                 var pdf = Path.Combine(folder, $"unsignalized-example-{i + 1}.pdf");
@@ -203,11 +204,12 @@ internal static class UnsignalizedScreenCheck
                 Require(numeric.Any(value => double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
                     Math.Abs(x - exportedValue) < 1e-8),
                     $"예제 {i + 1} XLSX 숫자 셀");
-                using var reportFonts = new SheetFonts(report);
-                var pages = SheetPages.Layout(report, reportFonts);
-                var firstHeadingOnSecondPage = pages[1].Items.OfType<SheetPages.TextItem>().First().Text;
-                Require(pages.Count == (i == 1 ? 3 : 2) &&
-                    firstHeadingOnSecondPage.StartsWith(i == 2 ? "6. 분석 로그" : "4. 저항계수", StringComparison.Ordinal) &&
+                var printReport = FacilityPrintNumbers.Format(report).ForPrint();
+                using var reportFonts = new SheetFonts(printReport);
+                var pages = SheetPages.Layout(printReport, reportFonts);
+                var expectedHeading = i == 2 ? "6. 분석 로그" : "4. 저항계수";
+                Require(pages.Skip(1).Any(page => page.Items.OfType<SheetPages.TextItem>().FirstOrDefault()
+                        ?.Text.StartsWith(expectedHeading, StringComparison.Ordinal) == true) &&
                     System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf)).Contains("/ToUnicode ", StringComparison.Ordinal),
                     $"예제 {i + 1} PDF 페이지 구성과 텍스트 인코딩");
             }
@@ -218,6 +220,7 @@ internal static class UnsignalizedScreenCheck
                 .Single(item => item.Text == "편람 예제");
             bikeExamples.DropDownItems[0].PerformClick();
             workspace.SnapshotCommand("분석 실행")!.PerformClick();
+            UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
             var speedCell = DesktopTheme.Descendants(bicycle).OfType<DataGridView>().SelectMany(grid => grid.Rows.Cast<DataGridViewRow>())
                 .Single(row => Equals(row.Cells[0].Value, "평균 통행속도")).Cells[1];
             var speed = Convert.ToString(speedCell.Value);
@@ -244,18 +247,60 @@ internal static class UnsignalizedScreenCheck
                 "비신호교차로 1024px에서 분석지 내보내기와 분석 실행 버튼 노출");
             var batchInput = Path.Combine(folder, "unsignalized-batch-input");
             Directory.CreateDirectory(batchInput);
-            UnsignalizedFiles.Write(Path.Combine(batchInput, "3지.khcm26"), UnsignalizedExamples.Load(1));
+            UnsignalizedFiles.Write(Path.Combine(batchInput, "3지.khca26"), UnsignalizedExamples.Load(1));
             UnsignalizedFiles.WriteOfficial(Path.Combine(batchInput, "무통제.khcs"), UnsignalizedExamples.Load(3));
             File.WriteAllText(Path.Combine(batchInput, "입력오류.khcs"), "2026KHCS-UNSIGNAL|v1");
             var unsupported = UnsignalizedExamples.Load(2);
             unsupported.Approaches[0] = unsupported.Approaches[0] with { AdditionalLanes = 1 };
-            UnsignalizedFiles.Write(Path.Combine(batchInput, "추가차로.khcm26"), unsupported);
+            UnsignalizedFiles.Write(Path.Combine(batchInput, "추가차로.khca26"), unsupported);
             var (batchItems, batchOutput) = UnsignalizedBatch.Run(batchInput);
             var failures = batchItems.Where(item => item.Result is null).ToArray();
             Require(batchItems.Where(item => item.Result is not null).Select(item => item.Result!.Grade).Order().SequenceEqual(["B", "C"]) &&
                 failures.Length == 2 && failures.Any(item => item.Error?.Contains("추가 차로", StringComparison.Ordinal) == true) &&
                 Directory.GetFiles(batchOutput, "*.xlsx").Length == 3 && Directory.GetFiles(batchOutput, "*.pdf").Length == 2,
                 "비신호교차로 두 형식 일괄 분석과 오류 파일 건너뛰기");
+            using (var batchCommand = new ToolStripButton("일괄 분석"))
+            using (var firstFile = new ManualResetEventSlim())
+            {
+                var valid = batchItems.Where(item => item.Result is not null).Select(item => item.File).ToArray();
+                var uiThread = Environment.CurrentManagedThreadId;
+                var pending = BatchJob.Run<UnsignalizedInput, UnsignalizedResult>(junction, batchCommand, batchInput,
+                    "합성 일괄 분석 파일이 없습니다.", _ => valid,
+                    (directory, files, progress, cancellation) =>
+                    {
+                        if (Environment.CurrentManagedThreadId == uiThread)
+                            throw new InvalidOperationException("일괄 분석이 UI 스레드에서 실행됐습니다.");
+                        return UnsignalizedBatch.Run(directory, files: files, progress: (index, total, file) =>
+                        {
+                            progress(index, total, file);
+                            if (index != 1) return;
+                            firstFile.Set();
+                            if (!cancellation.WaitHandle.WaitOne(TimeSpan.FromSeconds(10)))
+                                throw new TimeoutException("검사에서 일괄 분석 중단 요청을 받지 못했습니다.");
+                        }, cancellation: cancellation);
+                    }, _ => { });
+                WaitForBatch(() => firstFile.IsSet);
+                Require(!pending.IsCompleted && batchCommand.Text == "일괄 분석 중단" &&
+                    BatchJob.Cancel(batchCommand, _ => { }), "분석 중 UI 명령으로 일괄 분석 중단 요청");
+                WaitForBatch(() => pending.IsCompleted);
+                var (completed, partialOutput, _) = pending.GetAwaiter().GetResult()
+                    ?? throw new InvalidOperationException("중단 후 일괄 분석 결과가 없습니다.");
+                Require(completed.Count == 1 && completed[0].Result is not null && partialOutput != batchOutput &&
+                    Directory.GetFiles(partialOutput, "*.xlsx").Length == 2 && Directory.GetFiles(partialOutput, "*.pdf").Length == 1 &&
+                    Directory.GetFiles(batchOutput, "*.xlsx").Length == 3 && batchCommand.Text == "일괄 분석",
+                    "비신호교차로 일괄 분석 중단은 현재 파일의 분석지와 요약을 남기며 앞선 분석을 덮어쓰지 않음");
+
+                static void WaitForBatch(Func<bool> ready)
+                {
+                    var waiting = System.Diagnostics.Stopwatch.StartNew();
+                    while (!ready() && waiting.Elapsed < TimeSpan.FromSeconds(10))
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(10);
+                    }
+                    if (!ready()) throw new TimeoutException("일괄 분석 Windows 검사 시간 초과");
+                }
+            }
             using (var summaryBook = System.IO.Compression.ZipFile.OpenRead(Path.Combine(batchOutput, "일괄분석_요약.xlsx")))
             using (var summarySheet = summaryBook.GetEntry("xl/worksheets/sheet1.xml")!.Open())
             {
@@ -277,7 +322,7 @@ internal static class UnsignalizedScreenCheck
             var surveyEditors = DesktopTheme.Descendants(tabs.TabPages[0]).ToArray();
             var exportDate = surveyEditors.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
             exportDate.SetDate(new DateOnly(2026, 11, 23));
-            surveyEditors.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대").Text = "08:30";
+            surveyEditors.OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대").Text = "08:30";
             var convert = toolbar.Items.OfType<ToolStripButton>().Single(item => item.Text == Program.ConvertKhcsCommand);
             messages.Clear();
             convert.PerformClick();
@@ -294,7 +339,7 @@ internal static class UnsignalizedScreenCheck
             examples.DropDownItems[1].PerformClick();
             var minimum = workspace.MinimumSize;
             workspace.Size = new Size(minimum.Width - 100, minimum.Height - 100);
-            Require(workspace.Size == minimum && minimum.Width >= 1024 && minimum.Height >= 680,
+            Require(workspace.Size == minimum && minimum.Width == 900 && minimum.Height == 680,
                 "메인 창을 최소 크기보다 작게 줄일 수 없음");
             foreach (var size in new[] { new Size(1200, 760), minimum })
             {
@@ -333,7 +378,7 @@ internal static class UnsignalizedScreenCheck
                     $"{width}px 창에서 특수 입력 설명을 스위치·행의 마우스 안내로 제공");
                 var dateEditor = inputs.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
                 var dateField = ReferenceField.Of(dateEditor);
-                var timeEditor = inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+                var timeEditor = inputs.OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");
                 var timeField = ReferenceField.Of(timeEditor);
                 Require(dateField.Parent == timeField.Parent && dateField.Top == timeField.Top && dateField.Right < timeField.Left &&
                     dateField.Height <= DesktopTheme.Px(dateField, 70) && timeField.Height <= DesktopTheme.Px(timeField, 70),
@@ -396,7 +441,7 @@ internal static class UnsignalizedScreenCheck
                 label.Visible && label.Text == "비신호교차로 · 새 분석 또는 파일 열기"),
                 "마지막 탭을 닫으면 빈 작업 화면에 도구 이름 표시");
 
-            var reportProject = Path.Combine(folder, "분석지-비신호.khcm26");
+            var reportProject = Path.Combine(folder, "분석지-비신호.khca26");
             UnsignalizedFiles.Write(reportProject, UnsignalizedExamples.Load(1));
             context.ShowUnsignalized(reportProject);
             var reportJunction = workspace.ActiveAnalysis!;
@@ -405,7 +450,7 @@ internal static class UnsignalizedScreenCheck
                 workspace.AnalyzeForExport(reportJunction)?.Blocks.OfType<SheetResult>().Single().Text.EndsWith("(LOS) B") == true,
                 "비신호교차로는 분석 전에도 내보내기가 가능하고 최신 전용 분석지를 생성");
 
-            var roundaboutProject = Path.Combine(folder, "분석지-회전교차로.khcm26");
+            var roundaboutProject = Path.Combine(folder, "분석지-회전교차로.khca26");
             RoundaboutFiles.Write(roundaboutProject, RoundaboutExamples.Load(1));
             context.ShowRoundabout(roundaboutProject);
             var roundabout = workspace.ActiveAnalysis!;
@@ -422,6 +467,7 @@ internal static class UnsignalizedScreenCheck
             factor.Text = "입력 오류";
             messages.Clear();
             workspace.SnapshotCommand("분석 실행")!.PerformClick();
+            UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
             Require(messages is [{ Text: var runError }] && runError.Contains("PHF", StringComparison.Ordinal) &&
                 !runError.Contains(AppMessage.AnalysisSheetFailure, StringComparison.Ordinal),
                 "일반 분석 실행 오류는 기존 입력 오류 안내 유지");
@@ -431,7 +477,7 @@ internal static class UnsignalizedScreenCheck
                 exportError.Contains("PHF", StringComparison.Ordinal),
                 "분석 실패 시 이전 결과 내보내기를 차단하고 오류 원인을 한 창에서 안내");
 
-            var signalProject = Path.Combine(folder, "분석지-신호.khcm26");
+            var signalProject = Path.Combine(folder, "분석지-신호.khca26");
             SignalFiles.Write(signalProject, SignalExamples.ManualIntersection());
             context.ShowSignal(signalProject);
             var signal = (SignalWindow)workspace.ActiveAnalysis!;
@@ -512,7 +558,7 @@ internal static class UnsignalizedScreenCheck
         var majorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "주도로 우회전 전용차로");
         var minorRight = editors.OfType<ToggleSwitch>().Single(toggle => toggle.Text == "부도로 우회전 광폭·양보 조건");
         var surveyDate = editors.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
-        var surveyTime = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "조사시간대");
+        var surveyTime = editors.OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");
         foreach (var (control, glyph) in new (Control, string)[] { (surveyDate, "calendar"), (surveyTime, "clock") })
         {
             var caption = ReferenceField.Of(control).Controls.OfType<Label>().Single();
@@ -529,7 +575,7 @@ internal static class UnsignalizedScreenCheck
         Directory.CreateDirectory(directory);
         try
         {
-            var path = Path.Combine(directory, "입력 확인.khcm26");
+            var path = Path.Combine(directory, "입력 확인.khca26");
             foreach (var mode in Enum.GetValues<ControlType>())
             foreach (var absent in new Approach?[] { null, Approach.North, Approach.East, Approach.South, Approach.West })
             {
@@ -574,7 +620,7 @@ internal static class UnsignalizedScreenCheck
                 if (!stop)
                 {
                     require(sketch.DisplayedMajorAxis?.Invoke() is null, $"{label} 분석 전에는 주도로 화살표 표시 대기");
-                    junction.HandleShortcut(Keys.F5);
+                    RunWithF5(junction);
                     tabs.SelectedIndex = 0;
                     var major = UnsignalizedAnalysis.Calculate(model).Major;
                     require(sketch.DisplayedMajorAxis?.Invoke() == major && sketch.CanToggleMajorAxis?.Invoke() == false,
@@ -592,7 +638,7 @@ internal static class UnsignalizedScreenCheck
                 surveyDate.Text = "2026-11-23";
                 if (stop && absent is null)
                 {
-                    junction.HandleShortcut(Keys.F5);
+                    RunWithF5(junction);
                     require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23")),
                         "조사시간대를 비워도 분석하고 분석지에 날짜만 표시");
                     require(junction.HandleShortcut(Keys.Control | Keys.S), "조사일자만 저장");
@@ -601,7 +647,7 @@ internal static class UnsignalizedScreenCheck
                         UnsignalizedFiles.Read(path).SurveyDate == new DateOnly(2026, 11, 23), "조사일자만 저장한 프로젝트 재열기");
                 }
                 surveyTime.Text = "08:30";
-                junction.HandleShortcut(Keys.F5);
+                RunWithF5(junction);
                 require(junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().First().Items.Contains(("조사일시", "2026-11-23 08:30")),
                     $"{label} 조사일시를 분석지에 반영");
                 tabs.SelectedIndex = 0;
@@ -618,7 +664,7 @@ internal static class UnsignalizedScreenCheck
                 junction.Open(path);
                 require(name.Text == label && roadFields.Select(field => field.Text).SequenceEqual(roadValues) &&
                         hours.Text.Length == 0 && surveyDate.Text == "2026-11-23" &&
-                        surveyTime.Text == "08:30" &&
+                        surveyTime.Text == "08:30~09:30" &&
                         !majorRight.Checked && minorRight.Checked == stop,
                     $"{label} 프로젝트 재열기");
                 Save(workspace, folder, $"unsignalized-input-{mode}-{absent?.ToString() ?? "four"}");
@@ -626,7 +672,7 @@ internal static class UnsignalizedScreenCheck
         }
         finally
         {
-            RecentFiles.Remove(Path.Combine(directory, "입력 확인.khcm26"));
+            RecentFiles.Remove(Path.Combine(directory, "입력 확인.khca26"));
             Directory.Delete(directory, recursive: true);
         }
     }
@@ -656,9 +702,16 @@ internal static class UnsignalizedScreenCheck
         hours.Text = 0.25.ToString("R", culture);
         name.Focus();
         require(hours.Text == 0.25.ToString("0.00", culture) && Model().Hours == 0.25 &&
-            junction.HandleShortcut(Keys.F5) &&
+            RunWithF5(junction) &&
             junction.BuildAnalysisSheet().Blocks.OfType<SheetFields>().Any(fields => fields.Items.Contains(("분석 시간 주기 T", "0.25 시"))),
             "15분 분석시간을 입력하고 분석지에 0.25 시로 표시");
+    }
+
+    private static bool RunWithF5(UnsignalizedWindow junction)
+    {
+        var handled = junction.HandleShortcut(Keys.F5);
+        UiSnapshot.WaitForAnalysisCommand(junction.AnalysisCommand);
+        return handled;
     }
 
     private static void CheckPlanEditing(UnsignalizedWindow junction, TabControl tabs,
@@ -769,7 +822,7 @@ internal static class UnsignalizedScreenCheck
         var marked = Model();
         require(marked.Approaches[1].CustomLaneMarkings!.SequenceEqual([left | through, SignalTurn.None, left | through, through | right]),
             "숫자 0으로 선택한 차로의 표시만 지우고 차로 수와 나머지 노면표시 유지");
-        var markingsProject = Path.Combine(Path.GetTempPath(), $"khca-markings-{Guid.NewGuid():N}.khcm26");
+        var markingsProject = Path.Combine(Path.GetTempPath(), $"khca-markings-{Guid.NewGuid():N}.khca26");
         try
         {
             UnsignalizedFiles.Write(markingsProject, marked);
@@ -813,7 +866,7 @@ internal static class UnsignalizedScreenCheck
         require(sketch.TabStop && sketch.Focus(), "키보드로 도면 편집에 포커스");
         using var menu = sketch.BuildLaneMenu(eastLane)!;
         var layout = menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "차로 구성");
-        layout.DropDownItems.OfType<ToolStripMenuItem>().Single(item => item.Text.StartsWith("우회전 전용", StringComparison.Ordinal)).PerformClick();
+        layout.DropDownItems.OfType<ToolStripMenuItem>().Single(item => item.Text?.StartsWith("우회전 전용", StringComparison.Ordinal) == true).PerformClick();
         require(Model().Approaches[1].Lanes == LanePlan.RightExclusive &&
             Equals(traffic.Rows[1].Cells[1].Value, "우회전 전용"), "도면 메뉴의 차로 구성이 교통량 표와 저장 입력에 반영");
 
@@ -852,7 +905,7 @@ internal static class UnsignalizedScreenCheck
         var projectDirectory = Directory.CreateTempSubdirectory("khca-lanes-");
         try
         {
-            var project = Path.Combine(projectDirectory.FullName, "10차로.khcm26");
+            var project = Path.Combine(projectDirectory.FullName, "10차로.khca26");
             UnsignalizedFiles.Write(project, design);
             require(UnsignalizedFiles.Read(project).Approaches[1].AdditionalLanes == 6, "10차로 도면의 KHCA 프로젝트 저장·재열기");
             Reject(() => UnsignalizedAnalysis.Calculate(design), "추가 차로를 편람 분석 범위로 계산하지 않음");

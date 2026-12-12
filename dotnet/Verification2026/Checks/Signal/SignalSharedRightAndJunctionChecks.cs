@@ -266,7 +266,8 @@ internal static partial class VerificationRunner
         var baseMixedApproach = mixedBase.Approaches.Single();
         var unblockedMixed = SignalAnalysis.Calculate(mixedBase with
             { Approaches = [baseMixedApproach with { RightTiming = new(70, 20, 105) }] }).Approaches.Single();
-        Check(unblockedMixed.LaneAllocation!.Last().Auxiliary && unblockedMixed.LaneAllocation[3].Turns == SignalTurn.Through &&
+        Check(unblockedMixed.LaneAllocation is { Count: > 3 } unblockedLanes &&
+            unblockedLanes.Last().Auxiliary && unblockedLanes[3].Turns == SignalTurn.Through &&
             unblockedMixed.Groups.Any(g => g.Turns == SignalTurn.Right), "복합차로의 긴 대기공간에서 우회전 부가차로 분리");
         var fullRightMixed = SignalAnalysis.Calculate(mixedBase with
             { Approaches = [baseMixedApproach with { Right = new(2500), RightTiming = new(70, 20, 7) }] }).Approaches.Single();

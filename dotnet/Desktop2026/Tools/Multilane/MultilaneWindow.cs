@@ -21,10 +21,10 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly NumericUpDown khcsVolume = Num(100000, 0);
     private readonly CheckBox khcsUseDensity = new() { Text = "신호등 밀도 직접 입력", AutoSize = true };
     private readonly NumericUpDown khcsSignal = Num(decimal.MaxValue, 4);
-    private readonly CheckBox separated = new() { Text = "완전 입체교차", AutoSize = true };
+    private readonly ToggleSwitch separated = new() { Text = "완전 입체교차", AutoSize = true };
     private readonly NumericUpDown phf = Num(1), heavy = Num(100), ddhv = Num(100000, 0), aadt = Num(10000000, 0);
     private readonly NumericUpDown k = Num(1, 3), d = Num(1, 3);
-    private readonly NumericUpDown signal = Num(decimal.MaxValue, 4), access = Num(1000, 3), green = Num(1), saturation = Num(4000);
+    private readonly NumericUpDown signal = Num(decimal.MaxValue, 4), access = Num(1000, 3), green = Num(1), saturation = Num(4000, compact: true);
     private readonly NumericUpDown signalLanes = Num(10, 0);
     private readonly DataGridView segmentGrid = Grid(), output = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
@@ -38,6 +38,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private GroupBox planning = null!;
     private GroupBox khcsExchange = null!;
     private MultilaneResult? result;
+    private int analysisGeneration;
     private FacilityResultView resultView = null!;
     private FacilityReport? report;
 
@@ -54,25 +55,25 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         MinimumSize = new Size(885, 645);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
+            ReadAnalysisInput, MultilaneAnalysis.Calculate, ShowResult, useF5: true);
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
-        var run = Command("분석 실행", () => Run());
-        run.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 4))
         {
             var sample = MultilaneExamples.Load(n);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -116,8 +117,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         name.TextChanged += (_, _) => Changed();
         separated.CheckedChanged += (_, _) => Changed();
         khcsUseDensity.CheckedChanged += (_, _) => Changed();
-        FacilityDetails.InCard("multilane", "geometry", width, shoulder);
-        FacilityDetails.InCard("multilane", "signal", saturation);
+        FacilityDetails.InCard("multilane", "geometry", width, shoulder).SetTitle("세부 조건 · 차로폭·측방");
+        FacilityDetails.InCard("multilane", "signal", saturation).SetTitle("세부 조건 · 포화교통류율");
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
@@ -294,12 +295,16 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         sketch.Invalidate();
     }
 
-    private void Run() => Guard(() =>
+    private MultilaneInput ReadAnalysisInput()
     {
         if (phf.Value <= 0)
             throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
-        var input = ReadInput();
-        var evaluated = MultilaneAnalysis.Calculate(input);
+        return ReadInput();
+    }
+
+    private void ShowResult(MultilaneResult evaluated)
+    {
+        analysisGeneration++;
         result = evaluated;
         var summary = Summary(evaluated).ToArray();
         report = GeneralRoadReports.Multilane(evaluated);
@@ -313,7 +318,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         tabs.SelectedTab = outputPage;
         export.Enabled = true;
         SetStatus(evaluated.Warnings.Count == 0 ? "분석 완료" : "분석 완료 · 검토 사항을 확인하세요.");
-    });
+    }
 
     private static IEnumerable<(string Label, string Value)> Summary(MultilaneResult value)
     {
@@ -378,6 +383,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null) { result = null; output.Rows.Clear(); AnalysisPresentation.Clear(this); }
         resultView.Clear();
         report = null;
@@ -397,7 +403,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(MultilaneFiles.Read(file), imported ? null : file);
             RecentFiles.Add(file);
-            if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khcm26으로 저장할 수 있습니다.");
+            if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         });
     }
     private bool Save(bool saveAs = false)
@@ -405,11 +411,14 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         var destination = path;
         if (destination is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { MultilaneFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
+        return Guard(() => { MultilaneFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus(migration + "저장 완료"); });
     }
 
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
@@ -450,7 +459,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private static string Display(double? n) => n is { } v
         ? (Math.Floor(Math.Round(v * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture) : "—";
     private static string Factor(double n) => n.ToString("0.000", CultureInfo.CurrentCulture);
-    private static NumericUpDown Num(decimal max, int digits = 2) => new() { Maximum = max, DecimalPlaces = digits,
+    private static NumericUpDown Num(decimal max, int digits = 2, bool compact = false) => new FacilityNumberInput(compact) { Maximum = max, DecimalPlaces = digits,
         Increment = max <= 1 ? .01m : 1m, ThousandsSeparator = max >= 1000 };
     private static ComboBox Choose(params string[] items)
     {

@@ -12,12 +12,18 @@ namespace Khcm.Desktop;
 // Main action of a dialog: accent fill and white text (DesktopTheme.PaintButton).
 internal class AccentButton : RoundedButton;
 
-internal class ThemedDialog : Form
+internal partial class ThemedDialog : Form
 {
     private const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
     private readonly Panel header = new() { Dock = DockStyle.Top };
     private readonly Label title = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
     private readonly CloseGlyph close = new() { Dock = DockStyle.Right };
+    private readonly MotionClock entrance;
+    private readonly MotionClock exit;
+    private DialogResult pendingResult;
+    private double exitOpacity;
+    private bool fadingOut;
+    private bool committingClose;
 
     // Body of the dialog and its button row. The row has the same side insets as the body, so the outer
     // buttons line up with the edges of the body's content (user request 2026-11-30). Buttons: right group,
@@ -47,6 +53,8 @@ internal class ThemedDialog : Form
 
     internal ThemedDialog(string caption)
     {
+        entrance = new MotionClock(DrawEntrance, animateTabs: true, owner: this, sampleInCapture: true);
+        exit = new MotionClock(UpdateExit, animateTabs: true, owner: this, sampleInCapture: true);
         Text = caption;
         if (Program.AppIcon is { } icon) Icon = icon;
         FormBorderStyle = FormBorderStyle.None;
@@ -120,6 +128,9 @@ internal class ThemedDialog : Form
 
     protected override void OnLoad(EventArgs e)
     {
+        fadingOut = false;
+        committingClose = false;
+        Opacity = 1;
         // 8px between neighbouring buttons, none at the outer edges.
         for (var i = 0; i < Buttons.Controls.Count; i++)
             Buttons.Controls[i].Margin = new Padding(i == Buttons.Controls.Count - 1 ? 0 : 8, 0, 0, 0);
@@ -128,6 +139,80 @@ internal class ThemedDialog : Form
         DesktopTheme.Apply(this);
         BackColor = DesktopTheme.Surface;
         base.OnLoad(e);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        if (StartPosition == FormStartPosition.CenterParent && Owner is { } owner)
+        {
+            var workspace = TopLevelOwner(owner) as Form ?? owner;
+            var visible = Rectangle.Intersect(workspace.Bounds, Screen.FromControl(workspace).WorkingArea);
+            if (visible.Width < Width || visible.Height < Height) visible = Screen.FromControl(workspace).WorkingArea;
+            Location = new Point(visible.Left + Math.Max(0, (visible.Width - Width) / 2),
+                visible.Top + Math.Max(0, (visible.Height - Height) / 2));
+        }
+        base.OnShown(e);
+        if (Modal && MotionClock.Allowed && MotionClock.IsOwnerActive(this)) StartEntrancePreview();
+        entrance.Start(MotionClock.Normal);
+        DrawEntrance();
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (committingClose) return;
+        if (e.CloseReason is not (CloseReason.None or CloseReason.UserClosing))
+        {
+            base.OnFormClosing(e);
+            return;
+        }
+        if (fadingOut)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        base.OnFormClosing(e);
+        if (e.Cancel) return;
+        EndEntrancePreview(restoreVisible: true);
+        if (!Modal || !Visible || !MotionClock.Allowed || !MotionClock.IsOwnerActive(this)) return;
+
+        // Keep the first accepted modal response while the window fades. WinForms clears
+        // DialogResult when this close is deferred, so restore it on the final close.
+        pendingResult = DialogResult;
+        exitOpacity = Opacity;
+        fadingOut = true;
+        e.Cancel = true;
+        exit.Start(MotionClock.Short);
+    }
+
+    private void UpdateExit()
+    {
+        if (!fadingOut || committingClose || !Visible) return;
+        var progress = exit.At(MotionClock.Short, 0, MotionClock.Out);
+        Opacity = exitOpacity * (1 - progress);
+        if (progress < 1) return;
+
+        committingClose = true;
+        DialogResult = pendingResult;
+        Close();
+    }
+
+    internal static IWin32Window TopLevelOwner(IWin32Window owner)
+    {
+        if (owner is not Control control || control.FindForm() is not { } form) return owner;
+        while (!form.TopLevel && form.Parent?.FindForm() is { } outer) form = outer;
+        return form;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            EndEntrancePreview(restoreVisible: false);
+            entrance.Dispose();
+            exit.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -265,7 +350,7 @@ internal static class AppMessage
         using var dialog = new MessageDialog(text, caption ?? Program.ProductName, buttons, icon, defaultButton);
         if (icon is MessageBoxIcon.Warning or MessageBoxIcon.Error) SystemSounds.Exclamation.Play();
         var parent = owner ?? Form.ActiveForm;
-        return parent is null ? dialog.ShowDialog() : dialog.ShowDialog(parent);
+        return parent is null ? dialog.ShowDialog() : dialog.ShowDialog(ThemedDialog.TopLevelOwner(parent));
     }
 
     internal static DialogResult ChooseYesNoCancel(IWin32Window owner, string text, string caption, string yes, string no)
@@ -273,11 +358,29 @@ internal static class AppMessage
         if (Automatic is { } answer) return answer(text, MessageBoxButtons.YesNoCancel);
         using var dialog = new MessageDialog(text, caption, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button1, yes, no);
-        return dialog.ShowDialog(owner);
+        return dialog.ShowDialog(ThemedDialog.TopLevelOwner(owner));
     }
 
-    internal static DialogResult AskToSaveChanges(IWin32Window owner) =>
-        Show(owner, "변경한 입력값을 저장할까요?", Program.ProductName, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+    [ThreadStatic]
+    private static (IWin32Window Owner, DialogResult Reply)? saveChoice;
+
+    internal static DialogResult AskToSaveChanges(IWin32Window owner)
+    {
+        if (saveChoice is { } choice && ReferenceEquals(owner, choice.Owner)) return choice.Reply;
+        var caption = owner is IAnalysisDocument document
+            ? document.DocumentPath is { } path ? Path.GetFileName(path) : document.DocumentName
+            : null;
+        return Show(owner, "변경한 입력값을 저장할까요?", string.IsNullOrWhiteSpace(caption) ? Program.ProductName : caption,
+            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+    }
+
+    internal static void CloseWithSaveChoice(Form document, bool save)
+    {
+        var previous = saveChoice;
+        saveChoice = (document, save ? DialogResult.Yes : DialogResult.No);
+        try { document.Close(); }
+        finally { saveChoice = previous; }
+    }
 
     internal static bool TryInputAction(IWin32Window owner, Action action, Action<string>? report = null)
     {
@@ -312,7 +415,7 @@ internal static class AppMessage
         using var dialog = new MessageDialog(text, caption, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button1, action, "닫기");
         SystemSounds.Exclamation.Play();
-        return dialog.ShowDialog(owner) == DialogResult.OK;
+        return dialog.ShowDialog(ThemedDialog.TopLevelOwner(owner)) == DialogResult.OK;
     }
 
     internal sealed class MessageDialog : ThemedDialog

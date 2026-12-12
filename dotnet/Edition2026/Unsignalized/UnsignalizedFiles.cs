@@ -16,7 +16,9 @@ public static class UnsignalizedFiles
             ? "베타에서 재저장하면 소수 속도 입력이 빈칸으로 바뀝니다." : null;
     }
 
-    public const string Extension = ".khcm26";
+    public const string Extension = HighwayFiles.ProjectExtension;
+
+    internal const string Facility = "unsignalized";
 
     private sealed record Project(int StandardEdition, int Version, string Facility, UnsignalizedInput Input);
 
@@ -29,11 +31,11 @@ public static class UnsignalizedFiles
     public static UnsignalizedInput Read(string path)
     {
         UnsignalizedInput input;
-        if (string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase))
+        if (HighwayFiles.IsProjectPath(path))
         {
             using var stream = File.OpenRead(path);
             var project = JsonSerializer.Deserialize<Project>(stream, Options);
-            if (project is not { StandardEdition: 2026, Version: 1, Facility: "unsignalized", Input: not null })
+            if (project is not { StandardEdition: 2026, Version: 1, Facility: Facility, Input: not null })
                 throw new InvalidDataException("2026 비신호교차로 프로젝트인지 확인하세요.");
             input = project.Input;
         }
@@ -52,7 +54,7 @@ public static class UnsignalizedFiles
 
     public static void Write(string path, UnsignalizedInput input)
     {
-        if (!string.Equals(Path.GetExtension(path), Extension, StringComparison.OrdinalIgnoreCase))
+        if (!HighwayFiles.IsProjectPath(path))
             throw new InvalidDataException("2026 프로젝트는 .khcm26 확장자로 저장하세요.");
         input.Validate();
         var destination = Path.GetFullPath(path);
@@ -60,7 +62,7 @@ public static class UnsignalizedFiles
         try
         {
             using (var stream = File.Create(temporary))
-                JsonSerializer.Serialize(stream, new Project(2026, 1, "unsignalized", input), Options);
+                JsonSerializer.Serialize(stream, new Project(2026, 1, Facility, input), Options);
             File.Move(temporary, destination, overwrite: true);
         }
         finally
@@ -116,7 +118,7 @@ public static class UnsignalizedFiles
 
     public static bool IsUnsignalized(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, "unsignalized");
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
         if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
         using var reader = File.OpenText(path);
         return IsOfficialHeader(reader.ReadLine());

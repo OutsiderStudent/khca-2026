@@ -11,18 +11,21 @@ namespace Khcm.Desktop;
 internal static class XlsxSheetWriter
 {
     private const int Title = 1, Subtitle = 2, Band = 3, Section = 4, Item = 5, Header = 6, Label = 7, Text = 8,
-        Number0 = 9, Number1 = 10, Number2 = 11, Number3 = 12, Note = 13, Result = 14, FieldLabel = 15, FieldValue = 16, Number4 = 17, Number5 = 18, NumberScientific4 = 19, NumberGrouped = 20, NumberHeader = 21;
+        Number0 = 9, Number1 = 10, Number2 = 11, Number3 = 12, Note = 13, Result = 14, FieldLabel = 15, FieldValue = 16, Number4 = 17, Number5 = 18, NumberScientific4 = 19, NumberGrouped = 20, NumberHeader = 21,
+        MergedHeader = 22, MergedText = 23;
 
     internal static void Write(AnalysisSheet sheet, string path)
     {
-        sheet = FacilityPrintNumbers.Format(sheet);
+        // Explicit worksheets already have authored formats. Only the block-based output needs normalization.
+        if (sheet.Worksheet is null || sheet.WideSignalReport)
+            sheet = FacilityPrintNumbers.Format(sheet);
         var temporary = path + ".tmp";
         using (var file = File.Create(temporary))
         using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
         {
             var contentTypes = ContentTypes;
             Entry(zip, "_rels/.rels", RootRelations);
-            var workbook = sheet.SignalReport ? Workbook.Replace("분석지", "분석결과") : Workbook;
+            var workbook = sheet.SignalReport || sheet.KhcsExcelPrint ? Workbook.Replace("분석지", "분석결과") : Workbook;
             var relations = WorkbookRelations;
             if (sheet.WideSignalReport)
             {
@@ -38,7 +41,7 @@ internal static class XlsxSheetWriter
             Entry(zip, "[Content_Types].xml", contentTypes);
             Entry(zip, "xl/workbook.xml", workbook);
             Entry(zip, "xl/_rels/workbook.xml.rels", relations);
-            Entry(zip, "xl/styles.xml", sheet.SignalReport ? SignalStyles : sheet.Worksheet is not null ? WorksheetStyles : sheet.GroupNumbers ? GroupedStyles : Styles);
+            Entry(zip, "xl/styles.xml", sheet.FieldWorksheet || SignalFieldStyles(sheet) ? FacilityFieldSheetStyles.Xml : sheet.SignalReport ? SignalStyles : sheet.Worksheet is not null ? WorksheetStyles : sheet.GroupNumbers ? (sheet.KhcsExcelPrint ? ReferencePrintStyles : GroupedStyles) : Styles);
             Entry(zip, "xl/worksheets/sheet1.xml", Worksheet(sheet));
         }
         File.Move(temporary, path, overwrite: true);
@@ -53,7 +56,7 @@ internal static class XlsxSheetWriter
     private sealed class Grid(int columns)
     {
         internal int Columns { get; } = columns;
-        internal readonly SortedDictionary<int, SortedDictionary<int, (int Style, object? Value)>> Cells = new();
+        internal readonly SortedList<int, SortedList<int, (int Style, object? Value)>> Cells = new();
         internal readonly List<string> Merges = [];
         internal readonly Dictionary<int, double> Heights = new();
         internal readonly SortedSet<int> SafeBreaks = new();
@@ -79,6 +82,7 @@ internal static class XlsxSheetWriter
 
     private static string Worksheet(AnalysisSheet sheet)
     {
+        var signalFieldStyles = SignalFieldStyles(sheet);
         var grid = new Grid(sheet.Columns);
         var last = grid.Columns - 1;
         if (sheet.Worksheet is { } worksheet)
@@ -87,20 +91,20 @@ internal static class XlsxSheetWriter
             {
                 var row = placed.Row + 1;
                 var cell = placed.Cell;
-                var style = row switch
+                var style = sheet.FieldWorksheet ? (int)cell.FieldStyle : row switch
                 {
                     1 => Title,
                     2 => Subtitle,
                     _ when cell.Header => cell.IsNumber ? NumberHeader : Header,
                     _ when cell.FitText => Subtitle,
-                    _ when cell.IsNumber && (cell.Format == "#,##0" ||
-                        cell.Format == "0" && Math.Abs(Convert.ToDouble(cell.Value, CultureInfo.InvariantCulture)) >= 999.5) => NumberGrouped,
+                    _ when WorksheetGroupsInteger(cell) => NumberGrouped,
                     _ => StyleFor(cell),
                 };
                 grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
-                    cell.IsNumber ? cell.Value : cell.Text, placed.RowSpan);
+                    row == 2 && placed.Column == 0 ? null
+                    : cell.IsNumber || cell.Value is SheetFormula ? cell.Value : cell.Text, placed.RowSpan);
                 if (cell.Header && placed.ColumnSpan == grid.Columns)
-                    grid.Height(row, row == worksheet.RowCount ? 27 : 19);
+                    grid.Height(row, row == worksheet.RowCount || cell.FieldStyle == FieldSheetStyle.Result ? 27 : 19);
             }
             grid.Row = worksheet.RowCount + 1;
         }
@@ -109,13 +113,13 @@ internal static class XlsxSheetWriter
             if (sheet.SignalReport)
             {
                 grid.Set(grid.Row++, 0, Title, sheet.Title);
-                grid.Set(grid.Row++, 0, Subtitle, sheet.Subtitle);
+                grid.Set(grid.Row++, 0, Subtitle);
             }
             else
             {
                 grid.Span(grid.Row, 0, last, Title, sheet.Title);
                 grid.Height(grid.Row++, 24);
-                grid.Span(grid.Row++, 0, last, Subtitle, sheet.Subtitle);
+                grid.Span(grid.Row++, 0, last, Subtitle, null);
             }
             grid.Row++;
             var followingHeading = false;
@@ -128,22 +132,23 @@ internal static class XlsxSheetWriter
                 {
                     case SheetHeading { Level: 0 } heading:
                         if (grid.Row > 4) grid.Row++;
-                        grid.Span(grid.Row, 0, last, Band, heading.Text);
+                        grid.Span(grid.Row, 0, last, Band, (object?)heading.Formula ?? heading.Text);
                         grid.Height(grid.Row++, sheet.SignalReport ? 19 : 20);
                         break;
                     case SheetHeading heading:
                         if (sheet.SignalReport)
-                            grid.Set(grid.Row++, 0, heading.Level == 1 ? Section : Item, heading.Text);
+                            grid.Set(grid.Row++, 0, heading.Level == 1 ? Section :
+                                signalFieldStyles && heading.PlainCaption ? Note : Item, (object?)heading.Formula ?? heading.Text);
                         else
-                            grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, heading.Text);
+                            grid.Span(grid.Row++, 0, last, heading.Level == 1 ? Section : Item, (object?)heading.Formula ?? heading.Text);
                         break;
                     case SheetNote { IncludeInExcel: true } note:
-                        grid.Span(grid.Row, 0, last, Note, note.Text);
+                        grid.Span(grid.Row, 0, last, Note, (object?)note.Formula ?? note.Text);
                         grid.Height(grid.Row++, 15 * (1 + note.Text.Count(c => c == '\n')));
                         break;
                     case SheetResult result:
-                        if (!sheet.SignalReport) grid.Row++;
-                        grid.Span(grid.Row, 0, last, Result, result.BlankInExcel ? null : result.Text);
+                        if (!sheet.SignalReport && !sheet.CompactWorkbookRows) grid.Row++;
+                        grid.Span(grid.Row, 0, last, Result, result.BlankInExcel ? null : (object?)result.Formula ?? result.Text);
                         grid.Height(grid.Row++, sheet.SignalReport ? 27 : 26);
                         break;
                     case SheetFields { SingleColumn: true } fields:
@@ -182,14 +187,19 @@ internal static class XlsxSheetWriter
                             var header = placed.Row < table.HeaderRows || placed.Cell.Header;
                             var fitText = sheet.FitNotes && placed.Cell.FitText && placed.Cell.Text.Length > 0;
                             var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
+                            if (signalFieldStyles) style = -(int)SignalTableStyle(placed, header, style);
                             var row = grid.Row + placed.Row;
                             var from = sheet.GroupNumbers ? placed.Column * grid.Columns / table.Columns : placed.Column;
                             var end = sheet.GroupNumbers ? (placed.Column + placed.ColumnSpan) * grid.Columns / table.Columns
                                 : placed.Column + placed.ColumnSpan;
                             grid.Span(row, from, end - 1, style,
-                                blank ? null : placed.Cell.IsNumber ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
-                            var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
-                            if (!sheet.SignalReport && lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
+                                blank ? null : placed.Cell.IsNumber || placed.Cell.Value is SheetFormula
+                                    ? placed.Cell.Value : placed.Cell.Text, placed.RowSpan);
+                            if (!sheet.SignalReport && !placed.Cell.IsNumber)
+                            {
+                                var lines = 1 + placed.Cell.Text.Count(c => c == '\n');
+                                if (lines > 1) grid.Height(row, 14.5 * lines / placed.RowSpan + 2);
+                            }
                             if ((sheet.SignalPrintLayout || fitText) && !placed.Cell.IsNumber)
                             {
                                 var characters = Enumerable.Range(placed.Column + 1, placed.ColumnSpan).Sum(sheet.ColumnWidth) - 1;
@@ -202,7 +212,7 @@ internal static class XlsxSheetWriter
                             .Sum(row => grid.Heights.GetValueOrDefault(row, 15)) > 460)
                             for (var row = table.HeaderRows + 1; row < table.RowCount; row++)
                                 if (table.CanBreakBefore(row)) grid.SafeBreaks.Add(grid.Row + row);
-                        grid.Row += table.RowCount + (sheet.SignalReport ? 0 : 1);
+                        grid.Row += table.RowCount + (sheet.SignalReport || sheet.CompactWorkbookRows ? 0 : 1);
                         break;
                 }
             }
@@ -216,42 +226,67 @@ internal static class XlsxSheetWriter
             : """<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""");
         xml.Append($"""<dimension ref="A1:{Reference(Math.Max(1, grid.Row - 1), last)}"/>""");
         xml.Append("""<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>""");
-        xml.Append(sheet.SignalReport || sheet.Worksheet is not null ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
+        xml.Append(!sheet.FieldWorksheet && !signalFieldStyles && (sheet.SignalReport || sheet.Worksheet is not null) ? """<sheetFormatPr defaultColWidth="9.140625" defaultRowHeight="15"/>"""
+            : sheet.KhcsExcelPrint || sheet.FieldWorksheet ? """<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>"""
             : """<sheetFormatPr defaultRowHeight="16.5"/>""");
         if (sheet.SignalReport || sheet.Worksheet is not null || sheet.FitNotes)
         {
             xml.Append("<cols>");
+            var columnStyle = sheet.FieldWorksheet ? $" style=\"{(int)FieldSheetStyle.ColumnDefault}\""
+                : signalFieldStyles ? $" style=\"{(int)FieldSheetStyle.SignalColumnDefault}\"" : "";
             for (var i = 1; i <= grid.Columns; i++)
             {
                 var width = sheet.ColumnWidth(i);
-                xml.Append(CultureInfo.InvariantCulture, $"""<col min="{i}" max="{i}" width="{width}" customWidth="1"/>""");
+                var first = i;
+                while (sheet.FieldWorksheet && i < grid.Columns && sheet.ColumnWidth(i + 1) == width) i++;
+                xml.Append(CultureInfo.InvariantCulture, $"""<col min="{first}" max="{i}" width="{width}" customWidth="1"{columnStyle}/>""");
             }
+            if (sheet.FieldWorksheet || signalFieldStyles)
+                xml.Append($"""<col min="{grid.Columns + 1}" max="16384" width="9.140625" customWidth="1"{columnStyle}/>""");
             xml.Append("</cols>");
         }
         else xml.Append($"""<cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="{grid.Columns}" width="9.5" customWidth="1"/></cols>""");
+        var columnNames = Enumerable.Range(0, grid.Columns).Select(ColumnName).ToArray();
         xml.Append("<sheetData>");
         foreach (var (row, cells) in grid.Cells)
         {
-            xml.Append($"""<row r="{row}" """);
+            var rowName = row.ToString(CultureInfo.InvariantCulture);
+            xml.Append($"""<row r="{rowName}" """);
             if (grid.Heights.TryGetValue(row, out var height))
                 xml.Append(CultureInfo.InvariantCulture, $"""ht="{height:0.##}" customHeight="1" """);
             xml.Append('>');
-            foreach (var (column, (style, value)) in cells)
+            foreach (var (column, (cellStyle, value)) in cells)
             {
-                var reference = Reference(row, column);
+                var style = signalFieldStyles ? (int)SignalCellStyle(cellStyle, value) : cellStyle;
+                var columnName = columnNames[column];
                 switch (value)
                 {
                     case double number:
-                        xml.Append(CultureInfo.InvariantCulture, $"""<c r="{reference}" s="{style}"><v>{number.ToString("R", CultureInfo.InvariantCulture)}</v></c>""");
+                        xml.Append(CultureInfo.InvariantCulture, $"""<c r="{columnName}{rowName}" s="{style}"><v>{number:R}</v></c>""");
                         break;
                     case int number:
-                        xml.Append($"""<c r="{reference}" s="{style}"><v>{number}</v></c>""");
+                        xml.Append($"""<c r="{columnName}{rowName}" s="{style}"><v>{number}</v></c>""");
+                        break;
+                    case SheetFormula formula:
+                        xml.Append($"""<c r="{columnName}{rowName}" s="{style}" t="inlineStr"><is>""");
+                        foreach (var run in formula.Runs)
+                        {
+                            var align = run.Script switch
+                            {
+                                SheetScript.Subscript => "subscript",
+                                SheetScript.Superscript => "superscript",
+                                _ => "baseline",
+                            };
+                            var weight = formula.ExplicitNormalWeight ? """<b val="0"/>""" : "";
+                            xml.Append($"""<r><rPr>{weight}<rFont val="맑은 고딕"/><family val="2"/><color rgb="FF000000"/><sz val="9"/><vertAlign val="{align}"/></rPr><t xml:space="preserve">{Escape(run.Text)}</t></r>""");
+                        }
+                        xml.Append("</is></c>");
                         break;
                     case string { Length: > 0 } text:
-                        xml.Append($"""<c r="{reference}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{Escape(text)}</t></is></c>""");
+                        xml.Append($"""<c r="{columnName}{rowName}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{Escape(text)}</t></is></c>""");
                         break;
                     default:
-                        xml.Append($"""<c r="{reference}" s="{style}"/>""");
+                        xml.Append($"""<c r="{columnName}{rowName}" s="{style}"/>""");
                         break;
                 }
             }
@@ -264,8 +299,14 @@ internal static class XlsxSheetWriter
             foreach (var merge in grid.Merges) xml.Append($"""<mergeCell ref="{merge}"/>""");
             xml.Append("</mergeCells>");
         }
-        if (!sheet.SignalReport && sheet.Worksheet is null) xml.Append("""<printOptions horizontalCentered="1"/>""");
-        if (sheet.Worksheet is not null)
+        if (sheet.KhcsExcelPrint)
+        {
+            // Print defaults observed across the 43 KHCS 1.1 reference workbooks.
+            xml.Append("""<printOptions horizontalCentered="0" verticalCentered="0" headings="0" gridLines="0"/>""");
+            xml.Append("""<pageMargins left="0.75" right="0.75" top="0.75" bottom="0.5" header="0.5" footer="0.75"/>""");
+            xml.Append("""<pageSetup paperSize="9" orientation="landscape" fitToHeight="0" pageOrder="downThenOver" blackAndWhite="0" draft="0" errors="displayed"/>""");
+        }
+        else if (sheet.Worksheet is not null)
         {
             xml.Append("""<pageMargins left="0.75" right="0.75" top="0.75" bottom="0.5" header="0.5" footer="0.75"/>""");
             xml.Append("""<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0" pageOrder="downThenOver"/>""");
@@ -283,19 +324,79 @@ internal static class XlsxSheetWriter
         }
         else
         {
+            if (!sheet.SignalReport) xml.Append("""<printOptions horizontalCentered="1"/>""");
             xml.Append(sheet.SignalReport ? """<pageMargins left="0.75" right="0.75" top="0.75" bottom="0.5" header="0.5" footer="0.75"/>"""
                 : """<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>""");
             var orientation = sheet.GroupNumbers && !sheet.FacilityLandscape ? "portrait" : "landscape";
             var order = sheet.SignalReport ? " pageOrder=\"downThenOver\"" : "";
             xml.Append($"""<pageSetup paperSize="9" orientation="{orientation}" fitToWidth="1" fitToHeight="0"{order}/>""");
         }
-        if (!sheet.SignalReport && sheet.Worksheet is null)
-            xml.Append($"""<headerFooter><oddFooter>&amp;L&amp;8{Escape(sheet.Title)} · {Escape(Program.ProductName)}&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
+        if (!sheet.SignalReport && sheet.Worksheet is null && !sheet.KhcsExcelPrint)
+            xml.Append("""<headerFooter><oddFooter>&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
         xml.Append("</worksheet>");
         return xml.ToString();
 
         string FieldText(string value) => sheet.SignalReport && value == "미입력" ? "" : value;
     }
+
+    private static bool SignalFieldStyles(AnalysisSheet sheet) => sheet.SignalReport && sheet.KhcsExcelPrint && !sheet.FieldWorksheet;
+
+    internal static bool WorksheetGroupsInteger(SheetCell cell) => cell.IsNumber && (cell.Format == "#,##0" ||
+        cell.Format == "0" && Math.Abs(Convert.ToDouble(cell.Value, CultureInfo.InvariantCulture)) >= 999.5);
+
+    internal static FieldSheetStyle SignalWorksheetStyle(SheetPlacedCell placed, int headerRows)
+    {
+        var header = placed.Row < headerRows || placed.Cell.Header;
+        return SignalTableStyle(placed, header, header ? Header : StyleFor(placed.Cell));
+    }
+
+    private static FieldSheetStyle SignalTableStyle(SheetPlacedCell placed, bool header, int style)
+    {
+        if (placed.Cell.FieldStyle != FieldSheetStyle.Default) return placed.Cell.FieldStyle;
+        var merged = placed.ColumnSpan > 1 || placed.RowSpan > 1;
+        if (merged && !placed.Cell.IsNumber) style = header ? MergedHeader : MergedText;
+        if (!header && placed.Column == 0 && placed.RowSpan > 1)
+            style = -(int)FieldSheetStyle.SignalVerticalGroupLabel;
+        if (placed.Cell.BlankInExcel && !header && placed.Cell.IsNumber)
+            style = merged ? MergedText : Text;
+        var resolved = SignalCellStyle(style, placed.Cell.Value);
+        return !placed.Cell.EndSignalColumnGroup ? resolved : resolved switch
+        {
+            FieldSheetStyle.TableCenteredInteger => FieldSheetStyle.SignalGroupInteger,
+            FieldSheetStyle.TableCenteredDecimal => FieldSheetStyle.SignalGroupDecimal,
+            FieldSheetStyle.SignalCellGroupedDecimal => FieldSheetStyle.SignalGroupGroupedDecimal,
+            FieldSheetStyle.TableCenteredHundredths => FieldSheetStyle.SignalGroupHundredths,
+            FieldSheetStyle.TableCenteredThousandths => FieldSheetStyle.SignalGroupThousandths,
+            _ => resolved,
+        };
+    }
+
+    private static FieldSheetStyle SignalCellStyle(int style, object? value) => style switch
+    {
+        < 0 => (FieldSheetStyle)(-style),
+        Title => FieldSheetStyle.Title,
+        Subtitle => FieldSheetStyle.Subtitle,
+        Band => FieldSheetStyle.Band,
+        Section => FieldSheetStyle.Subheading,
+        Item => FieldSheetStyle.SignalItemCaption,
+        Header when value is int or double => FieldSheetStyle.SignalHeaderInteger,
+        Header => FieldSheetStyle.TableHeader,
+        MergedHeader => FieldSheetStyle.TableMergedHeader,
+        MergedText => FieldSheetStyle.SignalMergedText,
+        Number0 => FieldSheetStyle.TableCenteredInteger,
+        Number1 when value is double number && Math.Abs(number) >= 1000 => FieldSheetStyle.SignalCellGroupedDecimal,
+        Number1 => FieldSheetStyle.TableCenteredDecimal,
+        Number2 => FieldSheetStyle.TableCenteredHundredths,
+        Number3 => FieldSheetStyle.TableCenteredThousandths,
+        Number4 => FieldSheetStyle.SignalCellFourDecimals,
+        Number5 => FieldSheetStyle.SignalCellFiveDecimals,
+        Note => FieldSheetStyle.Note,
+        Result => FieldSheetStyle.Result,
+        FieldLabel => FieldSheetStyle.Label,
+        FieldValue when value is double or int => FieldSheetStyle.FieldInteger,
+        FieldValue => FieldSheetStyle.Value,
+        _ => FieldSheetStyle.TableStatus,
+    };
 
     private static void AppendPrintBreaks(StringBuilder xml, Grid grid, int scale)
     {
@@ -337,11 +438,13 @@ internal static class XlsxSheetWriter
 
     private static string Escape(string text) => SecurityElement.Escape(text.Replace("\r", ""));
 
-    private static string Reference(int row, int column)
+    private static string Reference(int row, int column) => ColumnName(column) + row.ToString(CultureInfo.InvariantCulture);
+
+    private static string ColumnName(int column)
     {
         var name = "";
         for (var n = column + 1; n > 0; n = (n - 1) / 26) name = (char)('A' + (n - 1) % 26) + name;
-        return name + row.ToString(CultureInfo.InvariantCulture);
+        return name;
     }
 
     private const string ContentTypes = """
@@ -410,6 +513,26 @@ internal static class XlsxSheetWriter
             </cellXfs>
             """,
             StringComparison.Ordinal);
+
+    // Match workbook typography and bands for facility print forms. Keep cell styles and print geometry stable.
+    private static string ReferencePrintStyles => GroupedStyles
+        .Replace("FF1F2430", "FF282D37", StringComparison.Ordinal)
+        .Replace("FF4A4F63", "FF78828C", StringComparison.Ordinal)
+        .Replace("FFECEBFB", "FFE8F1FA", StringComparison.Ordinal)
+        .Replace("FFF6F7F9", "FFEAF2FB", StringComparison.Ordinal)
+        .Replace("FF3C2A8C", "FF1F3864", StringComparison.Ordinal)
+        .Replace("FFC9CDD6", "FFCED8E5", StringComparison.Ordinal)
+        .Replace("""<bgColor indexed="64"/>""", "", StringComparison.Ordinal)
+        .Replace("fillId=\"4\"", "fillId=\"0\"", StringComparison.Ordinal)
+        .Replace("<left/><right/><top/><bottom/>", PlainReferenceEdges, StringComparison.Ordinal)
+        .Replace("<diagonal/>", """<diagonal><color rgb="FF000000"/></diagonal>""", StringComparison.Ordinal)
+        .Replace("""<family val="3"/><charset val="129"/>""", """<family val="2"/><vertAlign val="baseline"/>""", StringComparison.Ordinal)
+        .Replace("""<sz val="14"/><color rgb="FF282D37"/>""", """<sz val="10.5"/><color rgb="FF1F3864"/>""", StringComparison.Ordinal)
+        .Replace("""<sz val="10"/><color rgb="FFFFFFFF"/>""", """<sz val="9.5"/><color rgb="FFFFFFFF"/>""", StringComparison.Ordinal);
+
+    private const string PlainReferenceEdges = """
+        <left><color rgb="FF000000"/></left><right><color rgb="FF000000"/></right><top><color rgb="FF000000"/></top><bottom><color rgb="FF000000"/></bottom>
+        """;
 
     private const string Styles = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>

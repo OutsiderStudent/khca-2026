@@ -93,7 +93,15 @@ public sealed record WeavingInput
 }
 
 public sealed record WeavingTrial(double Length, double? Density, string Los, double? Speed,
-    double? WeavingSpeed = null, double? NonweavingSpeed = null, double? Capacity = null);
+    double? WeavingSpeed = null, double? NonweavingSpeed = null, double? Capacity = null)
+{
+    public double? WeavingStrength { get; init; }
+    public double? NonweavingStrength { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public (WeavingStrengthFactors Weaving, WeavingStrengthFactors Nonweaving)? StrengthFactors { get; init; }
+}
+
+public readonly record struct WeavingStrengthFactors(double Alpha, double Beta1, double Beta2, double Beta3);
 
 public readonly record struct WeavingDesignRange(decimal Minimum, decimal Maximum, decimal Step)
 {
@@ -131,6 +139,8 @@ public sealed record WeavingResult(WeavingInput Input, double ObservedVolume, do
     double HeavyVehicleFactor, double? RatioLimit, WeavingTrial Selected, IReadOnlyList<WeavingTrial> Trials,
     double? DensityOnlyLength, double? RecommendedLength, IReadOnlyList<string> Warnings)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public (double Light, double Middle, double Heavy)? PassengerCarEquivalents { get; init; }
     public WeavingDesignRange? DesignRange { get; init; }
     public WeavingDemandLimits? DemandLimits { get; init; }
     public WeavingBetaDemand? BetaDemand { get; init; }
@@ -161,7 +171,7 @@ public static class WeavingAnalysis
 {
     // Keep binary floating-point error from moving exact values across inclusive manual limits.
     private const double BoundaryTolerance = 1e-9;
-    private const int WeavingVolumeLimit = 2800, PerLaneVolumeLimit = 2000;
+    public const int WeavingVolumeLimit = 2800, PerLaneVolumeLimit = 2000;
     private static readonly double[] MainDensity = [6, 12, 17, 22, 27];
     internal static string MainlineLos(double density) => Classify(density, MainDensity);
     private static readonly double[] RampDensity = [7.5, 12.5, 17.5, 25, 37.5];
@@ -227,7 +237,9 @@ public static class WeavingAnalysis
             observedNw > 0 && !input.ObservedNonweaving.HasValue))
             throw new InvalidDataException("교통량이 있는 엇갈림·비엇갈림 교통류의 관측속도를 모두 입력하세요.");
 
-        var fhv = HighwayAnalysis.HeavyVehicles(input.Grade, input.GradeLength, input.Light, input.Middle, input.Heavy).Factor;
+        var (fhv, lightPce, middlePce, heavyPce) =
+            HighwayAnalysis.HeavyVehicles(input.Grade, input.GradeLength, input.Light, input.Middle, input.Heavy);
+        var equivalents = (lightPce, middlePce, heavyPce);
         var scale = betaOnly ? 0 : 1 / ((double)input.Phf * fhv);
         var weaving = (double)observedW * scale;
         var nonweaving = (double)observedNw * scale;
@@ -253,6 +265,7 @@ public static class WeavingAnalysis
                 new((double)input.Length, density, los, speed, Capacity: RampRampCapacity), [], null, null, warnings)
             {
                 RampCapacityOk = !overCapacity,
+                PassengerCarEquivalents = equivalents,
                 RampBeta = WeavingFiles.CanCompareRamp(input) ? CompareRamp(input) : null,
             };
         }
@@ -279,6 +292,9 @@ public static class WeavingAnalysis
         if (!input.IsDesign && input.Length is < 150 or > 750) warnings.Add("엇갈림 길이가 150~750m 범위 밖입니다.");
 
         var coefficients = Strength[input.TypeIndex * 2 + (input.DesignSpeed == 80 ? 0 : 1)];
+        WeavingStrengthFactors ReportFactors(int offset) => new(coefficients[offset],
+            coefficients[offset + 1], coefficients[offset + 2], coefficients[offset + 3]);
+        var strengthFactors = (ReportFactors(0), ReportFactors(4));
         var widthFactor = HighwayAnalysis.WidthFactor(new HighwayInput
         {
             LaneWidth = input.LaneWidth, ShoulderClearance = input.Shoulder,
@@ -293,18 +309,26 @@ public static class WeavingAnalysis
             }
             var flowPerLane = flow / input.Lanes;
             var weavingRatio = beta ? weavingFlow / flow : ratio;
-            double Speed(int offset) => 30 + (input.DesignSpeed - 20) / (1 + coefficients[offset] *
+            double StrengthAt(int offset) => coefficients[offset] *
                 Math.Pow(1 + weavingRatio, coefficients[offset + 1]) * Math.Pow(flowPerLane, coefficients[offset + 2]) /
-                Math.Pow(length, coefficients[offset + 3]));
-            var sw = useMainObservation ? (double?)input.ObservedWeaving : Speed(0);
-            var snw = useMainObservation ? (double?)input.ObservedNonweaving : Speed(4);
+                Math.Pow(length, coefficients[offset + 3]);
+            double? w = useMainObservation ? null : StrengthAt(0);
+            double? nw = useMainObservation ? null : StrengthAt(4);
+            double? Speed(double? strength) => 30 + (input.DesignSpeed - 20) / (1 + strength);
+            var sw = useMainObservation ? (double?)input.ObservedWeaving : Speed(w);
+            var snw = useMainObservation ? (double?)input.ObservedNonweaving : Speed(nw);
             // Equation 4-5 has zero contribution from a traffic stream with no flow.
             var travel = (observedW > 0 ? weavingFlow / sw!.Value : 0) +
                 (observedNw > 0 ? nonweavingFlow / snw!.Value : 0);
             var speed = flow / travel;
             var density = flowPerLane / speed;
             double? capacity = input.IsDesign ? Capacity(input, weavingRatio, length) * (beta ? 1 : widthFactor) : null;
-            return new(length, density, beta ? Classify(density, MainDensity, 0) : MainlineLos(density), speed, sw, snw, capacity);
+            return new(length, density, beta ? Classify(density, MainDensity, 0) : MainlineLos(density), speed, sw, snw, capacity)
+            {
+                WeavingStrength = w,
+                NonweavingStrength = nw,
+                StrengthFactors = useMainObservation ? null : strengthFactors,
+            };
         }
 
         var betaDemand = canCompareMainline ? CompareBetaDemand(input, (double)ratioLimit) : null;
@@ -343,7 +367,7 @@ public static class WeavingAnalysis
             return new(input, (double)observed, total, weaving, fhv, (double)ratioLimit,
                 Evaluate((double)input.Length, weaving, nonweaving, total), [], null, null, warnings)
             {
-                DemandLimits = limits, BetaDemand = betaDemand,
+                DemandLimits = limits, BetaDemand = betaDemand, PassengerCarEquivalents = equivalents,
                 BetaOperation = betaDemand is null ? null : EvaluateBeta((double)input.Length, betaDemand),
             };
 
@@ -368,6 +392,7 @@ public static class WeavingAnalysis
             trials, densityOnly?.Length, recommended?.Length, warnings)
         {
             DesignRange = range, DemandLimits = limits, BetaDemand = betaDemand, BetaDesign = betaDesign,
+            PassengerCarEquivalents = equivalents,
         };
     }
 

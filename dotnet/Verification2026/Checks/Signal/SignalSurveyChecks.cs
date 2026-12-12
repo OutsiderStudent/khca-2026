@@ -43,6 +43,19 @@ internal static class SignalSurveyChecks
                 Check(before.Los == after.Los && Math.Abs(before.Delay!.Value - after.Delay!.Value) < 1e-8,
                     "조사시간 저장·재열기 이후 계산 결과");
             }
+
+            var current = Path.Combine(folder.FullName, "survey" + HighwayFiles.ProjectExtension);
+            var whole = SignalFiles.Read(cardinal) with { Hour = 9, SurveyWindow = null };
+            SignalFiles.Write(native, whole);
+            Check(!File.ReadAllText(native).Contains("hourMinute", StringComparison.OrdinalIgnoreCase) &&
+                SignalFiles.Read(native).HourMinute == 0, "정시 자체 프로젝트의 이전 저장 형식");
+            SignalFiles.Write(current, whole with { HourMinute = 15 });
+            var partial = SignalFiles.Read(current);
+            Check(partial.Hour == 9 && partial.HourMinute == 15, "비정시 자체 프로젝트 왕복");
+            SignalFiles.WriteOfficial(official, partial);
+            var exchange = SignalFiles.Read(official);
+            Check(exchange.Hour == 9 && exchange.HourMinute == 0 &&
+                exchange.SurveyWindow == new SignalSurveyWindow("09:00", "10:00"), "비정시 KHCS 내보내기");
         }
         finally { folder.Delete(true); }
         Console.WriteLine("제8장 4·5·6지 KHCS 조사 시작·종료 및 자체 분석시간대 회귀");

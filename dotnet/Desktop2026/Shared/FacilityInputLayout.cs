@@ -1,7 +1,36 @@
+using System.Globalization;
+
 namespace Khcm.Desktop;
 
 internal static class FacilityInputLayout
 {
+    internal static string WholeQuantity(double value) => value.ToString(
+        double.IsFinite(value) && Math.Truncate(value) == value ? "N0" : "G", CultureInfo.CurrentCulture);
+
+    internal static void GroupWholeQuantities(TextBox editor)
+    {
+        editor.Leave += (_, _) =>
+        {
+            var culture = CultureInfo.CurrentCulture;
+            if (!long.TryParse(editor.Text, NumberStyles.Integer, culture, out var count)) return;
+            var formatted = count.ToString("N0", culture);
+            if (editor.Text != formatted) editor.Text = formatted;
+        };
+    }
+
+    internal static void GroupWholeQuantities(DataGridView grid, params int[] columns)
+    {
+        grid.CellFormatting += (_, e) =>
+        {
+            if (!columns.Contains(e.ColumnIndex) || e.Value is not (double or int))
+                return;
+            var quantity = Convert.ToDouble(e.Value, CultureInfo.CurrentCulture);
+            if (!double.IsFinite(quantity) || quantity != Math.Truncate(quantity)) return;
+            e.Value = WholeQuantity(quantity);
+            e.FormattingApplied = true;
+        };
+    }
+
     internal static Panel View(string title, int chapter, Control body)
     {
         return new Panel { Dock = DockStyle.Fill, Controls = { body, Heading(title, chapter) } };
@@ -81,7 +110,7 @@ internal static class FacilityInputLayout
             if (clipped || shortCaption != caption)
                 FieldTips.GetValue(table, static host =>
                 {
-                    var tooltip = new ToolTip();
+                    var tooltip = new MotionToolTip();
                     host.Disposed += (_, _) => tooltip.Dispose();
                     return tooltip;
                 }).SetToolTip(label, fullCaption);
@@ -179,7 +208,7 @@ internal static class FacilityInputLayout
 
     internal static void RegisterNumericDefaults(Control root)
     {
-        var tip = new ToolTip();
+        var tip = new MotionToolTip();
         root.Disposed += (_, _) => tip.Dispose();
         foreach (var editor in DesktopTheme.Descendants(root).OfType<NumericUpDown>().ToArray())
         {
@@ -194,10 +223,66 @@ internal static class FacilityInputLayout
             };
             rows.Controls.Add(reset, 2, rows.GetRow(editor));
             tip.SetToolTip(reset, "기본값으로");
-            reset.Disposed += (_, _) => icon.Dispose();
-            void Update() => reset.Visible = editor.Visible && editor.Enabled && editor.Value != defaultValue
+            MotionClock? motion = null;
+            System.Windows.Forms.Timer? staticFlash = null;
+            Color? originalFill = null;
+            var rotating = false;
+            reset.Disposed += (_, _) =>
+            {
+                icon.Dispose();
+                motion?.Dispose();
+                staticFlash?.Dispose();
+            };
+            void Update() => reset.Visible = editor.Visible && editor.Enabled && (rotating || editor.Value != defaultValue)
                 && defaultValue >= editor.Minimum && defaultValue <= editor.Maximum;
-            reset.Click += (_, _) => { editor.Value = defaultValue; editor.Focus(); };
+            void FinishFlash()
+            {
+                staticFlash?.Stop();
+                if (originalFill is Color fill) editor.BackColor = fill;
+                originalFill = null;
+                rotating = false;
+                reset.ImageRotation = 0;
+                reset.TabStop = true;
+                Update();
+            }
+            void Frame()
+            {
+                if (!rotating) return;
+                var progress = motion!.At(MotionClock.Normal, 0, MotionClock.Out);
+                if (progress >= 1 || editor.Value != defaultValue || !editor.Visible || !editor.Enabled)
+                {
+                    FinishFlash();
+                    return;
+                }
+                reset.ImageRotation = 360f * (float)progress;
+                editor.BackColor = DesktopTheme.Blend(DesktopTheme.AccentTint, originalFill!.Value, progress);
+                reset.Invalidate();
+            }
+            reset.Click += (_, _) =>
+            {
+                if (editor.Value == defaultValue) return;
+                FinishFlash();
+                rotating = MotionClock.Allowed;
+                editor.Value = defaultValue;
+                editor.Focus();
+                if (!DesktopTheme.CustomColors) return;
+                originalFill = editor.BackColor;
+                editor.BackColor = DesktopTheme.AccentTint;
+                if (rotating)
+                {
+                    reset.TabStop = false;
+                    motion ??= new MotionClock(Frame, animateTabs: true, owner: editor);
+                    motion.Start(MotionClock.Normal);
+                    Frame();
+                    return;
+                }
+                if (staticFlash is null)
+                {
+                    staticFlash = new System.Windows.Forms.Timer { Interval = MotionClock.Normal };
+                    staticFlash.Tick += (_, _) => FinishFlash();
+                }
+                staticFlash.Start();
+            };
             editor.ValueChanged += (_, _) => Update();
             editor.VisibleChanged += (_, _) => Update();
             editor.EnabledChanged += (_, _) => Update();
@@ -232,7 +317,7 @@ internal static class FacilityInputLayout
             .Where(box => box.AccessibleName is "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명")
             .ToArray();
         if (names.Length == 0) return;
-        var tooltip = new ToolTip();
+        var tooltip = new MotionToolTip();
         tool.Disposed += (_, _) => tooltip.Dispose();
         foreach (var name in names)
         {
@@ -290,5 +375,21 @@ internal static class FacilityInputLayout
         flow.ClientSizeChanged += (_, _) => Fit();
         Fit();
         return flow;
+    }
+}
+
+// Keep the editor's range, increment and underlying decimal value while omitting padding in its display.
+internal sealed class FacilityNumberInput(bool trimDecimalPadding) : NumericUpDown
+{
+    protected override void UpdateEditText()
+    {
+        base.UpdateEditText();
+        if (!trimDecimalPadding) return;
+        var format = ThousandsSeparator ? "#,##0" : "0";
+        if (DecimalPlaces > 0) format += "." + new string('#', DecimalPlaces);
+        var display = Value.ToString(format, System.Globalization.CultureInfo.CurrentCulture);
+        if (Text == display) return;
+        ChangingText = true;
+        Text = display;
     }
 }

@@ -8,6 +8,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     private readonly Label caption = new() { Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
     private readonly FieldFrame frame;
     private readonly Control editor;
+    private Label? validationHint;
     private string? glyph;
 
     internal ReferenceField(string label, Control editor, int index)
@@ -28,15 +29,44 @@ internal sealed class ReferenceField : TableLayoutPanel
             Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.Accent);
         };
         if (DesktopTheme.CustomColors) caption.ForeColor = DesktopTheme.Muted;
-        frame = new FieldFrame(editor, index * DesktopTheme.Stagger) { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        frame = new FieldFrame(editor) { Dock = DockStyle.Fill, Margin = Padding.Empty };
         Controls.Add(caption, 0, 0);
         Controls.Add(frame, 0, 1);
         SetLabel(label);
+        // Set the list style before showing the field to avoid recreating its native handle.
+        // Row height is applied by NativeChrome after that handle exists.
+        if (DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple })
+            NativeChrome.Attach(editor);
     }
 
     // The label as given ("폭 (m)") and the editor, for the generic analysis sheet (GenericAnalysisSheet).
     internal string FullLabel { get; private set; } = "";
     internal Control EditorControl => editor;
+    internal void PulseOutline() => frame.PulseOutline();
+
+    internal void SetValidationMessage(string? message)
+    {
+        frame.Invalid = message is not null;
+        frame.Invalidate();
+        if (message is null && validationHint is null) return;
+        if (validationHint is null)
+        {
+            validationHint = new Label
+            {
+                Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 2),
+                ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
+                AccessibleRole = AccessibleRole.Alert,
+            };
+            RowCount = 3;
+            RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            Controls.Add(validationHint, 0, 2);
+            void Fit() => validationHint.MaximumSize = new Size(Math.Max(1, Width - validationHint.Margin.Horizontal), 0);
+            SizeChanged += (_, _) => Fit();
+            Fit();
+        }
+        validationHint.Text = message ?? "";
+        validationHint.Visible = message is not null;
+    }
 
     internal void SetLabel(string label)
     {
@@ -62,18 +92,17 @@ internal sealed class ReferenceField : TableLayoutPanel
     {
         private readonly Control editor;
         private readonly Label unit = new() { AutoSize = true, UseMnemonic = false };
-        private readonly MotionClock entrance, focus;
-        private readonly int delay;
-        private bool shown, focused;
+        private readonly MotionClock focus;
+        private MotionClock? pulse;
+        private bool focused;
+        private double fromFocus;
         private (Rectangle Bounds, int Radius)? comboClip;
 
-        internal FieldFrame(Control editor, int delay)
+        internal FieldFrame(Control editor)
         {
             this.editor = editor;
-            this.delay = delay;
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            entrance = new MotionClock(Invalidate);
-            focus = new MotionClock(Invalidate);
+            focus = new MotionClock(Invalidate, animateTabs: true, owner: this);
             if (DesktopTheme.CustomColors)
             {
                 if (editor is TextBox box) box.BorderStyle = BorderStyle.None;
@@ -106,8 +135,19 @@ internal sealed class ReferenceField : TableLayoutPanel
 
         private void SetFocus(bool value)
         {
+            fromFocus = FocusRing;
             focused = value;
-            focus.Start(200);
+            focus.Start(MotionClock.Short);
+            Invalidate();
+        }
+
+        private double FocusRing => fromFocus + ((focused ? 1d : 0d) - fromFocus) * focus.At(MotionClock.Short, 0, MotionClock.Out);
+
+        internal void PulseOutline()
+        {
+            if (!Visible || !MotionClock.Allowed) return;
+            pulse ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+            pulse.Start(MotionClock.Normal);
             Invalidate();
         }
 
@@ -143,6 +183,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         }
 
         internal Rectangle FrameBounds => Rectangle.Inflate(ClientRectangle, -DesktopTheme.Px(this, 3), -DesktopTheme.Px(this, 3));
+        internal bool Invalid { get; set; }
 
         private void FitComboClip()
         {
@@ -169,15 +210,6 @@ internal sealed class ReferenceField : TableLayoutPanel
         // and touched the check box (user request 2026-11-30).
         private bool Grouped => editor is Panel and not SurveyDateEditor or UserControl;
 
-        protected override void OnVisibleChanged(EventArgs e)
-        {
-            base.OnVisibleChanged(e);
-            // No entrance motion: fields appear at once when a tab opens (user report 2026-12-01: switching tabs
-            // looked delayed while the field borders faded in one after another).
-            if (!Visible || shown || FindForm()?.Visible != true) return;
-            shown = true;
-        }
-
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -187,9 +219,8 @@ internal sealed class ReferenceField : TableLayoutPanel
                 if (ContainsFocus) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -1, -1));
                 return;
             }
-            var progress = entrance.At(600, delay, MotionClock.Spring);
-            var ring = focus.At(200, 0, MotionClock.Out);
-            if (!focused) ring = 1 - ring;
+            var pulseProgress = pulse?.At(MotionClock.Normal, 0, MotionClock.InOut) ?? 1;
+            var ring = pulseProgress < 1 ? Math.Max(FocusRing, Math.Sin(Math.PI * pulseProgress)) : FocusRing;
             var bounds = FrameBounds;
             if (ring > 0)
             {
@@ -197,16 +228,25 @@ internal sealed class ReferenceField : TableLayoutPanel
                 DesktopTheme.Round(e.Graphics, ClientRectangle, DesktopTheme.Px(this, DesktopTheme.Radius + 3), halo, halo);
             }
             var border = DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, ring);
-            var enterBorder = DesktopTheme.Blend(DesktopTheme.Background, border, progress);
+            if (Invalid) border = Color.Firebrick;
+            if (FacilityInputError.HasInlineError(editor))
+            {
+                border = Color.Firebrick;
+                bounds.Offset(FacilityInputError.OutlineOffset(editor), 0);
+            }
             // A disabled field is filled grey as a whole, matching its box.
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius),
-                editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill, editor.Enabled ? enterBorder : DesktopTheme.DisabledBorder);
+                editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill, editor.Enabled ? border : DesktopTheme.DisabledBorder);
             // The unit sits in the field as muted text, without a divider line (user request 2026-11-30).
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { entrance.Dispose(); focus.Dispose(); }
+            if (disposing)
+            {
+                focus.Dispose();
+                pulse?.Dispose();
+            }
             base.Dispose(disposing);
         }
     }

@@ -12,9 +12,24 @@ internal sealed partial class UnsignalizedWindow
         int? wrapColumn = null)
     {
         var card = AnalysisResultTable.Card(title, headers, rows, wrapColumn);
-        CalculationDialog.Bind(card.Controls.OfType<DataGridView>().Single(), (row, column) =>
-            CalculationDialog.Show(this, explain(row, column)));
+        var grid = card.Controls.OfType<PresentationGrid>().Single();
+        CalculationDialog.Bind(grid, (row, column) => CalculationDialog.Show(this, explain(row, column)));
         resultOverview.Controls.Add(card);
+        if (resultTableValues.TryGetValue(title, out var previous))
+        {
+            // The result page stays hidden while the other tables are being populated.
+            // Start the highlight when the user can see the new rows.
+            grid.VisibleChanged += HighlightWhenVisible;
+            HighlightWhenVisible(grid, EventArgs.Empty);
+
+            void HighlightWhenVisible(object? sender, EventArgs args)
+            {
+                if (!grid.Visible) return;
+                grid.VisibleChanged -= HighlightWhenVisible;
+                grid.TrackRebuiltRows(previous.Headers, previous.Rows, keyColumns: title == "교차로 요약" ? 0 : 2);
+            }
+        }
+        resultTableValues[title] = (headers, rows);
     }
 
     private static Explanation IntersectionExplanation(UnsignalizedInput input, UnsignalizedResult analysis, string column)
@@ -92,7 +107,7 @@ internal sealed partial class UnsignalizedWindow
         };
         if (movement.PriorityType is not { } priority)
             return Explain(MovementLabel(movement), steps, column, input.Control == ControlType.Uncontrolled
-                ? "무통제의 서비스수준은 교차로 전체 보정교통량과 주도로 교통량 비율로 판정합니다."
+                ? "무통제의 서비스수준은 교차로 전체 보정교통량과 주도로 보정교통량 비율로 판정합니다."
                 : "이 이동류에는 임계간격을 이용한 이동용량·운영지체 산정을 적용하지 않습니다.");
 
         var flows = analysis.ConflictingFlows(movement.Source, movement.Turn);

@@ -20,7 +20,9 @@ internal sealed partial class SignalWindow
             ComboColumn(phases, SignalDrawingMap.DirectionLabel(direction), TurnChoices[..4]);
         var actions = Bar();
         // The cycle stands out (user request 2026-11-30).
-        cycle.Font = new Font(Font.FontFamily, Font.Size * 1.25f, FontStyle.Bold);
+        var cycleFont = new Font(Font.FontFamily, Font.Size * 1.25f, FontStyle.Bold);
+        cycle.Font = cycleFont;
+        cycle.Disposed += (_, _) => cycleFont.Dispose();
         cycle.ForeColor = DesktopTheme.Accent;
         cycle.Margin = new Padding(3, 6, 16, 3);
         actions.Controls.Add(cycle);

@@ -13,6 +13,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly AnalysisWindows windows;
     private readonly TabControl mainTabs;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly FacilityPreview linkDiagram;
+    private readonly DiamondLinkMotion linkLaneMotion;
     private readonly TextBox name = new() { Width = 260 };
     private readonly Dictionary<string, TextBox> fields = new();
     private readonly ToolStripStatusLabel status = new();
@@ -32,6 +34,11 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly DataGridView independentResults = AnalysisResultTable.Grid(["교차로", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준", "주기 (초)", "상태"], [], hoverOnly: true);
     private readonly TabPage resultPage = new("분석 결과");
     private readonly TabPage independentResultPage = new("독립 교차로 결과");
+    private readonly Label independentEmpty = new()
+    {
+        Text = "분석을 실행하면 독립 교차로 결과가 표시됩니다.", Dock = DockStyle.Fill,
+        TextAlign = ContentAlignment.MiddleCenter,
+    };
     private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill };
     private readonly Label resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
     private readonly Label independentSources = new() { AutoSize = true, Padding = new Padding(6) };
@@ -52,8 +59,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new(820, 500);
         StartPosition = FormStartPosition.CenterScreen;
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var calculate = new ToolStripButton("분석 실행");
-        calculate.Click += (_, _) => Guard(() => Run());
+        var calculate = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadAnalysisInput, Calculate, ShowResult);
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         void Command(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
         Command("새 분석", () => LoadInput(DiamondExamples.Blank()));
@@ -63,8 +70,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Command("차로군 갱신", RefreshTimings);
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(1)); Run(); }));
-        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(2)); Run(); }));
+        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(1)); calculate.RunPreset(); }));
+        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(2)); calculate.RunPreset(); }));
         toolbar.Items.Add(examples);
         Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());
 
@@ -77,13 +84,29 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         timings.Columns.RemoveAt(2);
         timings.Columns.Insert(2, roleColumn);
         foreach (var table in new[] { geometry, traffic, details, timings }) table.Columns[0].ReadOnly = true;
+        foreach (var column in traffic.Columns.Cast<DataGridViewColumn>())
+            column.HeaderCell.ToolTipText = column.HeaderText switch
+            {
+                "El" => "좌회전 직진환산계수 (편람 9장 558쪽)",
+                "Ep" => "좌회전곡선반경 영향 (편람 9장 558쪽)",
+                "Eu" => "유턴 영향 (편람 9장 558쪽)",
+                "ER" => "우회전차로 직진환산계수 (편람 9장 547·558쪽)",
+                var text when text.EndsWith(" FU", StringComparison.Ordinal) => $"{text[..^3]} 차로이용률계수 (편람 9장 556쪽)",
+                _ => column.HeaderCell.ToolTipText,
+            };
         originDestination.Columns[0].ReadOnly = originDestination.Columns[1].ReadOnly = true;
         originDestination.Columns[0].FillWeight = 33;
         originDestination.Columns[1].FillWeight = 175;
         convertedTraffic.ReadOnly = true;
         output.ReadOnly = routes.ReadOnly = independentResults.ReadOnly = true;
         foreach (DataGridViewColumn col in traffic.Columns) col.MinimumWidth = col.Index == 0 ? 112 : 68;
-        foreach (DataGridViewColumn col in output.Columns) col.MinimumWidth = col.Index == 0 ? 125 : 68;
+        foreach (DataGridViewColumn col in output.Columns)
+            col.MinimumWidth = DesktopTheme.Px(output, col.HeaderText switch
+            {
+                "차로군" => 125,
+                "보정교통량" or "포화교통류율" or "평균제어지체" => 96,
+                _ => 68,
+            });
         routes.Columns[^1].FillWeight = 210;
         independentResults.Columns[^1].FillWeight = 210;
 
@@ -125,13 +148,17 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         FacilityDetails.InCard("diamond", "link", fields["spacing"], fields["headway"], fields["upSpeed"], fields["downSpeed"]);
         FacilityDetails.InCard("diamond", "traffic", fields["period"], fields["upFlow"], fields["downFlow"]);
         FacilityDetails.InCard("diamond", "signal", fields["saturation"], fields["extension"], fields["startup"]);
-        var diagram = new FacilityPreview(canvas =>
-            canvas.Diamond(NameOf("westName", "교차로 1"), NameOf("eastName", "교차로 2"), Span()));
-        string NameOf(string key, string fallback) => fields[key].Text.Trim() is { Length: > 0 } text ? text : fallback;
-        string Span() => FacilityPreview.Display(FacilityPreview.Number(fields["length"].Text), " m");
-        void Preview() => diagram.UpdatePreview("두 교차로와 내부링크",
-            $"{NameOf("westName", "교차로 1")} ↔ {NameOf("eastName", "교차로 2")} · 내부링크 {Span()}");
+        linkDiagram = new FacilityPreview(DrawLinkPreview);
+        linkLaneMotion = new DiamondLinkMotion(linkDiagram);
+        linkDiagram.Disposed += (_, _) => linkLaneMotion.Dispose();
+        void Preview() => linkDiagram.UpdatePreview("두 교차로와 내부링크",
+            $"{LinkEndpointName("westName", "교차로 1")} ↔ {LinkEndpointName("eastName", "교차로 2")} · 내부링크 {LinkSpan()}");
         foreach (var key in new[] { "westName", "eastName", "length" }) fields[key].TextChanged += (_, _) => Preview();
+        geometry.CellValueChanged += (_, e) =>
+        {
+            if (e.ColumnIndex is >= 1 and <= 4 && e.RowIndex is (int)DiamondLeg.WestLink or (int)DiamondLeg.EastLink)
+                linkDiagram.Invalidate(invalidateChildren: true);
+        };
         Preview();
         var formulaNote = new Label { AutoSize = true, Padding = new Padding(6),
             Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다." };
@@ -159,6 +186,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         independentInputs.Controls.Add(independentActions);
         independentInputs.Controls.Add(independentSources);
         independentResultPage.Controls.Add(independentResults);
+        independentResultPage.Controls.Add(independentEmpty);
+        independentResults.Visible = false;
 
         var originDestinationLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
         originDestinationLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
@@ -213,7 +242,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var trafficTab = InputPage("교통량", trafficCard, formulaNote, GridSection("교통량 및 보정계수", traffic, 265), useOriginDestination,
             GridSection("기종점 교통량", originDestinationLayout, 322), survey);
         var signalTab = InputPage("신호조건", operationCard, GridSection("차로군 신호조건", timings, 300));
-        tabs.TabPages.AddRange([InputPage("기본·연결", FacilityInputLayout.DiagramCard(diagram), basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
+        tabs.TabPages.AddRange([InputPage("기본·연결", FacilityInputLayout.DiagramCard(linkDiagram), basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
         tabs.Selecting += (_, e) =>
         {
             if (e.TabPage != signalTab) return;
@@ -242,8 +271,33 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return grid;
     }
 
+    private string LinkEndpointName(string key, string fallback) =>
+        fields[key].Text.Trim() is { Length: > 0 } text ? text : fallback;
+
+    private string LinkSpan() => FacilityPreview.Display(FacilityPreview.Number(fields["length"].Text), " m");
+
+    private void DrawLinkPreview(FacilityDiagram canvas) =>
+        canvas.Diamond(LinkEndpointName("westName", "교차로 1"), LinkEndpointName("eastName", "교차로 2"), LinkSpan(),
+            linkLaneMotion.Bands(LinkLanes(DiamondLeg.WestLink), LinkLanes(DiamondLeg.EastLink)));
+
+    private long LinkLanes(DiamondLeg approach)
+    {
+        var index = (int)approach;
+        if (index >= geometry.Rows.Count || geometry.Rows[index] is not { IsNewRow: false } row || row.Cells[1].Value is not true)
+            return 0;
+        long total = 0;
+        for (var column = 2; column <= 4; column++)
+        {
+            if (int.TryParse(Convert.ToString(row.Cells[column].Value, CultureInfo.CurrentCulture),
+                NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var lanes))
+                total += Math.Max(0, lanes);
+        }
+        return total;
+    }
+
     private void LoadInput(DiamondInput input, string? source = null)
     {
+        linkLaneMotion.Reset();
         _ = DiamondAnalysis.LaneGroups(input);
         path = source;
         name.Text = input.Name;
@@ -300,7 +354,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "기본 조건과 접근로 교통량을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         FacilityDetails.AfterLoad(this, source is not null);
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private static double Parse(string? text, string label) =>
@@ -410,25 +464,44 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void RefreshTimings() => FillTimings(ReadInput());
 
-    private void Run()
+    private DiamondInput ReadAnalysisInput()
     {
         var linkLength = FieldValue("length");
         resultView.Clear();
         resultReport = null;
-        static string Show(double? value) => value?.ToString("N1") ?? "—";
         if (DiamondAnalysis.RequiresIndependentAnalysis(linkLength))
         {
-            var independent = DiamondAnalysis.CalculateIndependent(new()
+            return new()
             {
                 LinkLength = linkLength, WestName = fields["westName"].Text, EastName = fields["eastName"].Text,
                 WestSignal = westSignal, EastSignal = eastSignal,
-            });
+            };
+        }
+        var input = ReadInput();
+        if (input.PeakHourFactor is < .25 or > 1)
+            throw new FacilityInputError("첨두시간계수(PHF)는 0.25~1이어야 합니다.", fields["phf"]);
+        return input;
+    }
+
+    private static (DiamondInput Input, DiamondResult? Combined, IReadOnlyList<DiamondIndependentIntersection>? Independent)
+        Calculate(DiamondInput input) => DiamondAnalysis.RequiresIndependentAnalysis(input.LinkLength)
+            ? (input, null, DiamondAnalysis.CalculateIndependent(input))
+            : (input, DiamondAnalysis.Calculate(input), null);
+
+    private void ShowResult((DiamondInput Input, DiamondResult? Combined, IReadOnlyList<DiamondIndependentIntersection>? Independent) calculation)
+    {
+        static string Show(double? value) => FacilityReport.Value(value, "0.#");
+        if (calculation.Independent is { } independent)
+        {
             output.Rows.Clear();
             routes.Rows.Clear();
             resultSummary.Text = "";
             AnalysisPresentation.Publish(this, "독립 교차로 분석", independent.Select(row =>
                 ($"{row.Name} 서비스수준", row.Result?.Los ?? "—")).ToArray());
             independentResults.Rows.Clear();
+            independentEmpty.Visible = false;
+            independentResults.Visible = true;
+            AutoHideScroll.LayoutHost(independentResults).Visible = true;
             foreach (var row in independent)
                 independentResults.Rows.Add($"{row.Number} · {row.Name}", row.Result?.Volume.ToString("#,0.#") ?? "—",
                     ResultNumber.Format(row.Result?.Delay, 1, ResultMeasure.LowerInclusive), row.Result?.Los ?? "—", Show(row.Result?.Cycle), row.Issue ?? "분석 완료");
@@ -437,22 +510,21 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             status.Text = independent.All(row => row.Result is not null) ? "두 교차로 독립 분석 완료" : "개별 교차로의 분석 상태를 확인하세요.";
             return;
         }
-        var input = ReadInput();
-        if (input.PeakHourFactor is < .25 or > 1)
-            throw new FacilityInputError("첨두시간계수(PHF)는 0.25~1이어야 합니다.", fields["phf"]);
-        var result = DiamondAnalysis.Calculate(input);
-        independentResults.Rows.Clear();
+        var input = calculation.Input;
+        var result = calculation.Combined!;
+        ShowIndependentNotice("내부링크가 200 m 미만이어서 독립 교차로 분석에 해당하지 않습니다.");
         const string basis = "2026 도로용량편람";
         resultSummary.Text = $"최대 포화도 {ResultNumber.Format(result.MaximumSaturation, 2, ResultMeasure.LowerInclusive)}";
         resultReport = HighwayReports.Diamond(input, result);
         resultView.Present(resultReport.Explain(), ("기종점 보정교통량 (대/시)", FacilityReport.Value(result.Demand, "0")),
             ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)), ("서비스수준", result.Los ?? "—"));
         AnalysisPresentation.Publish(this, basis, ("기종점 보정교통량 (대/시)", FacilityReport.Value(result.Demand, "0")), ("평균제어지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
-            ("서비스수준", result.Los ?? "—"), ("최대 포화도", result.MaximumSaturation.ToString("N2")));
+            ("서비스수준", result.Los ?? "—"), ("최대 포화도", ResultNumber.Format(result.MaximumSaturation, 2, ResultMeasure.LowerInclusive)));
         output.Rows.Clear();
         foreach (var row in result.Groups)
             output.Rows.Add($"{DiamondAnalysis.LegName(row.Group.Leg)}-{row.Group.Code}", FacilityReport.Value(row.Group.Demand, "0"),
-                Show(row.Group.SaturationFlow), Show(row.GreenLoss), Show(row.EffectiveGreen), Show(row.Capacity),
+                ResultNumber.Format(row.Group.SaturationFlow, 0, ResultMeasure.Supply), Show(row.GreenLoss), Show(row.EffectiveGreen),
+                ResultNumber.Format(row.Capacity, 0, ResultMeasure.Supply),
                 ResultNumber.Format(row.Saturation, 2, ResultMeasure.LowerInclusive), Show(row.UniformDelay), Show(row.IncrementalDelay), Show(row.QueueDelay), ResultNumber.Format(row.Delay, 1, ResultMeasure.LowerInclusive));
         routes.Rows.Clear();
         foreach (var route in result.Routes)
@@ -467,7 +539,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ConnectSignal(int number, string? requested = null)
     {
-        using var dialog = new OpenFileDialog { Filter = "2026 신호교차로 파일|*.khcm26;*.khcs" };
+        using var dialog = new OpenFileDialog { Filter = "2026 신호교차로 파일|*.khca26;*.khcm26;*.khcs" };
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         SetSignal(number, SignalFiles.Read(file));
@@ -487,7 +559,17 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         static string Show(SignalInput? signal) => signal is null ? "연결 안 됨" :
             string.IsNullOrWhiteSpace(signal.Name) ? "파일 연결됨" : signal.Name;
         independentSources.Text = $"교차로1  {Show(westSignal)}    교차로2  {Show(eastSignal)}";
+        ShowIndependentNotice("분석을 실행하면 독립 교차로 결과가 표시됩니다.");
+    }
+
+    private void ShowIndependentNotice(string message)
+    {
         independentResults.Rows.Clear();
+        independentResults.Visible = false;
+        AutoHideScroll.LayoutHost(independentResults).Visible = false;
+        independentEmpty.Text = message;
+        independentEmpty.Visible = true;
+        independentEmpty.BringToFront();
     }
 
     internal void Open(string? requested = null) => Guard(() =>
@@ -509,14 +591,17 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var destination = path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
+        destination = target;
         DiamondFiles.Write(destination, ReadInput());
         path = destination;
         RecentFiles.Add(destination);
-        status.Text = "결합부 프로젝트 저장 완료";
+        status.Text = migration + "결합부 프로젝트 저장 완료";
         edits.Reset();
     }
 
@@ -526,7 +611,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var changes = DiamondFiles.KhcsPrecisionChanges(input);
         var useBetaPrecision = changes.Count > 0;
         if (useBetaPrecision && AppMessage.Show(this,
-                $"KHCS 베타에 맞춰 다음 항목의 소수 자릿수를 줄여 내보낼까요?\n{string.Join(", ", changes)}\n원래 입력은 .khcm26 프로젝트로 저장할 수 있습니다.",
+                $"KHCS 베타에 맞춰 다음 항목의 소수 자릿수를 줄여 내보낼까요?\n{string.Join(", ", changes)}\n원래 입력은 .khca26 프로젝트로 저장할 수 있습니다.",
                 Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
             return;
         if (Program.ExportKhcs(this, path, destination => DiamondFiles.WriteOfficial(destination, input, useBetaPrecision)))
@@ -539,5 +624,5 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

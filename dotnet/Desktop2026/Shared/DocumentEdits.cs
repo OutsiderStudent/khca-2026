@@ -6,14 +6,20 @@ internal sealed class DocumentEdits
     private bool changed;
 
     internal bool IsDirty => changed || grids.Any(grid => grid.IsCurrentCellDirty);
+    internal int Revision { get; private set; }
     internal event Action? Changed;
 
     internal void MarkChanged()
     {
         changed = true;
+        Revision++;
         Changed?.Invoke();
     }
-    internal void Reset() => changed = false;
+    internal void Reset(bool replaceInput = false)
+    {
+        changed = false;
+        if (replaceInput) Revision++;
+    }
 
     internal void Attach(Form form, Action save, params Control[] inputs)
     {
@@ -24,6 +30,7 @@ internal sealed class DocumentEdits
                 case DataGridView grid:
                     grids.Add(grid);
                     grid.CellValueChanged += (_, _) => MarkChanged();
+                    grid.CurrentCellDirtyStateChanged += (_, _) => { if (grid.IsCurrentCellDirty) Revision++; };
                     grid.UserAddedRow += (_, _) => MarkChanged();
                     grid.UserDeletedRow += (_, _) => MarkChanged();
                     break;

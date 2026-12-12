@@ -109,6 +109,9 @@ public static partial class SignalFiles
         SignalTurn OfficialTurns(SignalStage stage, int id, SignalApproach approach)
         {
             var allowed = stage.For(approach.Direction);
+            if (approach.CombinedLeft && allowed.HasFlag(SignalTurn.Through) &&
+                stage.ImplicitCombinedLeft?.Contains(approach.Direction) == true)
+                allowed &= ~SignalTurn.Left;
             var permissive = approach.PermissiveLeft || approach.CombinedLeft && allowed.HasFlag(SignalTurn.Through);
             return !permissive && !approach.DedicatedUTurnSignal && approach.UTurnTiming is not { IncludesProtectedLeft: false } &&
                 destinations[id].ContainsKey(SignalTurn.UTurn) && allowed.HasFlag(SignalTurn.Left)
@@ -260,7 +263,7 @@ public static partial class SignalFiles
                 var allowed = plan.For(approach.Direction) & (SignalTurn.Left | SignalTurn.Through | SignalTurn.UTurn);
                 if (PermissivePhase(approach, allowed)) allowed &= ~SignalTurn.Left;
                 if (segment.Kind == 2 || allowed == SignalTurn.None) return 1;
-                if (segment.Kind == 1) return 2;
+                if (segment.Kind == 1) return plan.ShowsRedDuringYellow(approach.Direction) ? 1 : 2;
                 return ((allowed & (SignalTurn.UTurn | SignalTurn.Left)) != 0 ? 8 : 0) | (allowed.HasFlag(SignalTurn.Through) ? 4 : 0);
             }
             Add(segment.Phase, segment.Index, segment.Kind, segment.Seconds,

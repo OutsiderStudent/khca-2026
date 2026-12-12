@@ -17,15 +17,15 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ComboBox mainUp = Select("2", "3", "4", "5"), mainDown = Select("2", "3", "4", "5");
     private readonly ComboBox rampUp = Select("1", "2"), rampDown = Select("1", "2");
     private readonly ComboBox rampOneLanes = Select("1", "2"), rampTwoLanes = Select("1", "2");
-    private readonly CheckBox observed = new() { Text = "관측값 사용", AutoSize = true };
+    private readonly ToggleSwitch observed = new() { Text = "관측값 사용", AutoSize = true };
     private readonly CheckBox mainKhcsUse = new() { Text = "사용으로 기록", AutoSize = true };
     private readonly TextBox mainKhcsSpeed = new() { Width = 100 };
     private readonly CheckBox explicitPassenger = new() { Text = "직접 입력", AutoSize = true };
-    private readonly NumericUpDown length = Num(0, 5000);
+    private readonly NumericUpDown length = Num(0, 5000, compact: true);
     private readonly NumericUpDown minimum = DesignLength(), maximum = DesignLength(), step = DesignLength();
-    private readonly NumericUpDown grade = PrecisionNumber(100), gradeLength = Num(0, 100000),
+    private readonly NumericUpDown grade = PrecisionNumber(100), gradeLength = Num(0, 100000, compact: true),
         phf = PrecisionNumber(decimal.MaxValue, .01m);
-    private readonly NumericUpDown width = Num(2.75m, 10), shoulder = Num(0, 100);
+    private readonly NumericUpDown width = Num(2.75m, 10, compact: true), shoulder = Num(0, 100, compact: true);
     private readonly NumericUpDown passenger = PrecisionNumber(100), light = PrecisionNumber(100),
         middle = PrecisionNumber(100), heavy = PrecisionNumber(100);
     private readonly NumericUpDown through = Num(0, 1000000, 0), entry = Num(0, 1000000, 0), exit = Num(0, 1000000, 0),
@@ -36,15 +36,22 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView trials = AnalysisResultTable.StackedGrid(hoverOnly: true), detail = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly Label notice = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(5) };
+    private readonly Label comparison = new()
+    {
+        AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(7), Visible = false,
+        AccessibleName = "KHCS 베타 비교",
+    };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly WeavingSketch sketch;
+    private FlowLayoutPanel inputCards = null!;
     private WeavingResult? result;
 
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
         FacilityAnalysisSheets.Weaving(result ?? throw new InvalidDataException("엇갈림구간 분석을 먼저 실행하세요."));
     private string? path;
     private FacilityResultView resultView = null!;
+    private int analysisGeneration;
     private bool loading, dirty;
 
     public WeavingWindow(AnalysisWindows windows, string? startupPath)
@@ -54,26 +61,26 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new Size(870, 650);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = AnalysisRunButton.For(this, () => analysisGeneration, GuardAnalysis,
+            ReadAnalysisInput, Calculate, ShowResult, useF5: true);
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
 
-        var run = Button("분석 실행", Run);
-        run.ToolTipText = "F5";
         var samples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 3))
         {
             var sample = WeavingExamples.Load(n);
-            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -148,7 +155,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("승용차 구성비 지정", explicitPassenger), ("승용차 (%)", passenger),
             ("KHCS 단일 속도 (km/h, 교환용)", mainKhcsSpeed), ("KHCS 속도 사용 여부", mainKhcsUse)));
         content.Controls.Add(sketch);
-        content.Controls.Add(FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray()));
+        inputCards = FacilityInputLayout.CardFlow(fields.Controls.Cast<Control>().ToArray());
+        content.Controls.Add(inputCards);
         content.Controls.Add(geometry);
         fields.Dispose();
         return content;
@@ -157,14 +165,20 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private Control BuildOutput()
     {
         var content = Stack();
-        foreach (var label in new[] { "검토 길이 (m)", "밀도 (승용차/km/차로)", "LOS", "용량 (승용차/시)", "V/c", "목표 판정" })
+        foreach (var label in new[] { "검토 길이 (m)", "밀도 (승용차/km/차로)", "LOS", "용량 (승용차/시)", WeavingFieldSheet.DemandCapacityRatio, "목표 판정" })
             trials.Columns.Add($"c{trials.Columns.Count}", label);
+        var verdict = trials.Columns[^1];
+        verdict.FillWeight = 165;
+        verdict.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        trials.RowHeightChanged += (_, _) => Fit(trials);
+        trials.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         foreach (var label in new[] { "산정 항목", "값", "단위·근거" })
             detail.Columns.Add($"c{detail.Columns.Count}", label);
         detail.Columns[0].FillWeight = 145;
         content.Controls.Add(notice);
         content.Controls.Add(trials);
         content.Controls.Add(detail);
+        content.Controls.Add(comparison);
         return content;
     }
 
@@ -260,23 +274,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void RefreshInputs()
     {
-        foreach (var field in new Control[] { mode, speed, mainUp, mainDown, rampUp, rampDown, through, entry, exit, rampThrough })
-            ShowField(field, !IsRamp);
-        foreach (var field in new Control[] { minimum, maximum, step, target, width, shoulder })
-            ShowField(field, IsDesign);
-        ShowField(rampOne, IsRamp);
-        ShowField(rampTwo, IsRamp);
-        ShowField(rampOneLanes, IsRamp);
-        ShowField(rampTwoLanes, IsRamp);
-        ShowField(passenger, explicitPassenger.Checked);
-        ShowField(length, !IsDesign);
-        ShowField(gradeLength, grade.Value >= 2);
-        ShowField(observed, !IsDesign);
-        ShowField(observedSpeed, IsRamp && observed.Checked);
-        ShowField(weavingSpeed, !IsRamp && !IsDesign && observed.Checked);
-        ShowField(nonweavingSpeed, !IsRamp && !IsDesign && observed.Checked);
-        ShowField(mainKhcsSpeed, !IsRamp);
-        ShowField(mainKhcsUse, !IsRamp);
+        RefreshFieldVisibility();
         var model = ReadInput();
         geometry.Text = model.IsRampRamp || model.HasStandardGeometry ? $"분석 유형 {model.TypeLabel} · 총 {model.Lanes}차로" :
             "본선 상·하류와 합류·분류 차로 수를 확인하세요.";
@@ -293,8 +291,40 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         sketch.Invalidate();
     }
 
+    private void RefreshFieldVisibility()
+    {
+        var ramp = IsRamp;
+        var design = IsDesign;
+        var useObservedSpeed = observed.Checked;
+        (Control Field, bool Show)[] visibility =
+        [
+            (mode, !ramp), (speed, !ramp), (mainUp, !ramp), (mainDown, !ramp), (rampUp, !ramp), (rampDown, !ramp),
+            (through, !ramp), (entry, !ramp), (exit, !ramp), (rampThrough, !ramp),
+            (minimum, design), (maximum, design), (step, design), (target, design), (width, design), (shoulder, design),
+            (rampOne, ramp), (rampTwo, ramp), (rampOneLanes, ramp), (rampTwoLanes, ramp),
+            (passenger, explicitPassenger.Checked), (length, !design), (gradeLength, grade.Value >= 2), (observed, !design),
+            (observedSpeed, ramp && useObservedSpeed), (weavingSpeed, !ramp && !design && useObservedSpeed),
+            (nonweavingSpeed, !ramp && !design && useObservedSpeed), (mainKhcsSpeed, !ramp), (mainKhcsUse, !ramp),
+        ];
+        inputCards.SuspendLayout();
+        try
+        {
+            foreach (var group in visibility.GroupBy(item => (TableLayoutPanel)item.Field.Parent!))
+            {
+                group.Key.SuspendLayout();
+                try
+                {
+                    foreach (var (field, show) in group) ShowField(field, show);
+                }
+                finally { group.Key.ResumeLayout(); }
+            }
+        }
+        finally { inputCards.ResumeLayout(); }
+    }
+
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null)
         {
             ClearCards();
@@ -302,7 +332,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             detail.Rows.Clear();
         }
         result = null;
-        export.Enabled = trials.Visible = detail.Visible = notice.Visible = false;
+        export.Enabled = trials.Visible = detail.Visible = notice.Visible = comparison.Visible = false;
     }
 
     private void ClearCards()
@@ -311,16 +341,32 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultView.Clear();
     }
 
-    private void Run() => Guard(() =>
+    private WeavingInput ReadAnalysisInput()
     {
         if (light.Value + middle.Value + heavy.Value > 100)
             throw new FacilityInputError("중차량 구성비의 합은 100% 이하여야 합니다.", new[] { light, middle, heavy }.FirstOrDefault(field => field.ContainsFocus) ?? light);
         if (observed.Checked && !IsRamp && !IsDesign && weavingSpeed.Value == 0 && nonweavingSpeed.Value == 0)
             throw new InvalidDataException("교통량이 있는 엇갈림·비엇갈림 교통류의 관측속도를 입력하세요.");
-        var input = ReadValidatedInput();
-        var calculated = !input.HasManualPhf ? WeavingAnalysis.CalculateOutsideManualPhf(input) :
-            input.IsRampRamp && !input.HasManualRampGeometry
-            ? WeavingAnalysis.CalculateRampBeta(input) : WeavingAnalysis.Calculate(input);
+        return ReadValidatedInput();
+    }
+
+    private static WeavingResult Calculate(WeavingInput input) =>
+        !input.HasManualPhf ? WeavingAnalysis.CalculateOutsideManualPhf(input) :
+        input.IsRampRamp && !input.HasManualRampGeometry ? WeavingAnalysis.CalculateRampBeta(input) :
+        WeavingAnalysis.Calculate(input);
+
+    private bool GuardAnalysis(Action action) => Guard(() =>
+    {
+        try { action(); }
+        catch (InvalidDataException error) when (error.Message == "경사구간 길이를 입력하세요.")
+        {
+            throw new FacilityInputError("경사구간 길이 (m)는 0보다 커야 합니다.", gradeLength);
+        }
+    });
+
+    private void ShowResult(WeavingResult calculated)
+    {
+        analysisGeneration++;
         result = calculated;
         var figures = Summary(calculated)
             .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
@@ -331,18 +377,25 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var row in TrialRows(calculated)) trials.Rows.Add(row);
         detail.Rows.Clear();
         foreach (var row in DetailRows(calculated)) detail.Rows.Add(row);
-        var notes = new List<string>(calculated.Warnings);
+        var notes = new List<string>(calculated.Warnings.Select(WeavingFieldSheet.PrintWarning));
         if (calculated.RampCapacityOk == true && calculated.Selected.Speed is null)
             notes.Add("관측속도 미입력 · 표 4-7의 환산 교통량 기준으로 판정했습니다.");
         notice.Text = string.Join(Environment.NewLine, notes);
         notice.Visible = notes.Count > 0;
+        comparison.Visible = false;
+        if (calculated.Input.IsDesign && !calculated.MainlineBetaOnly && calculated.BetaDesign is { } reference)
+        {
+            var length = LengthOrUnmet(reference.MinimumLength);
+            comparison.Text = $"비교 · KHCS 베타 선정 길이 {(reference.MinimumLength.HasValue ? $"{length} m" : length)}";
+            comparison.Visible = true;
+        }
         tabs.SelectedIndex = 1;
         if (calculated.Input.IsDesign && !calculated.MainlineBetaOnly) Fit(trials);
         else trials.Visible = false;
         Fit(detail);
         export.Enabled = true;
         SetStatus(calculated.IsBetaOnly ? "KHCS 베타 비교 완료" : calculated.Input.IsDesign ? "길이 설계 완료" : "운영분석 완료");
-    });
+    }
 
     private static IEnumerable<(string Label, string Value, string Unit)> Summary(WeavingResult value)
     {
@@ -353,21 +406,21 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (value.Input.IsDesign)
         {
             if (!value.MainlineBetaOnly) yield return ("편람 기준 권장 길이", LengthOrUnmet(value.RecommendedLength), "m");
-            if (value.BetaDesign is { } beta)
+            else if (value.BetaDesign is { } beta)
                 yield return ("KHCS 베타 선정 길이", LengthOrUnmet(beta.MinimumLength), "m");
         }
         else if (value.Selected.Speed is not null)
             yield return (prefix + "공간평균속도", Number(value.Selected.Speed), "km/h");
     }
 
-    private static string LengthOrUnmet(double? value) => value.HasValue ? Number(value) : "미충족";
+    private static string LengthOrUnmet(double? value) => value is { } length ? length.ToString("#,0.##") : "미충족";
 
     private static IEnumerable<string[]> TrialRows(WeavingResult value)
     {
         foreach (var trial in value.Trials)
         {
-            yield return [Number(trial.Length), ResultNumber.Format(trial.Density, 1, ResultMeasure.LowerInclusive), trial.Los, ResultNumber.Format(trial.Capacity, 0, ResultMeasure.Supply),
-                Factor(value.PeakVolume / trial.Capacity), value.DesignCandidateStatus(trial)];
+            yield return [trial.Length.ToString("#,0.##"), ResultNumber.Format(trial.Density, 1, ResultMeasure.LowerInclusive), trial.Los, ResultNumber.Format(trial.Capacity, 0, ResultMeasure.Supply),
+                ResultNumber.Format(value.PeakVolume / trial.Capacity, 2, ResultMeasure.LowerInclusive), value.DesignCandidateStatus(trial)];
         }
     }
 
@@ -384,8 +437,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (value.Input.IsRampRamp)
         {
             yield return ["입력 차로 수", $"{value.Input.RampOneLanes} + {value.Input.RampTwoLanes}", "연결로 1 + 연결로 2"];
-            yield return ["연결로–연결로 용량", "3,000.0", "승용차/시 · 표 4-7"];
-            yield return ["교통량 대 용량비 (V/c)", Factor(value.PeakVolume / 3000), "표 4-7"];
+            yield return ["연결로–연결로 용량", "3,000", "승용차/시 · 표 4-7"];
+            yield return [$"교통량 대 용량비 ({WeavingFieldSheet.DemandCapacityRatio})", ResultNumber.Format(value.PeakVolume / 3000, 2, ResultMeasure.LowerInclusive), "표 4-7"];
             if (!value.RampBetaOnly)
                 yield return ["편람 서비스수준", value.Selected.Los, RampLosBasis(value.Selected, value.RampCapacityOk == true)];
             if (value.RampBeta is { } beta)
@@ -433,7 +486,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 yield return ["KHCS 베타 밀도 / LOS", $"{ResultNumber.Format(candidate.Density, 1, ResultMeasure.LowerInclusive)} / {candidate.Los}", "승용차/km/차로"];
                 yield return ["KHCS 베타 첨두 수요 / 용량",
                     $"{FacilityReport.Value(beta.PeakVolume, "0")} / {ResultNumber.Format(candidate.Capacity, 0, ResultMeasure.Supply)}", "승용차/시"];
-                yield return ["KHCS 베타 교통량 대 용량비 (V/c)", Factor(beta.PeakVolume / candidate.Capacity),
+                yield return [$"KHCS 베타 교통량 대 용량비 ({WeavingFieldSheet.DemandCapacityRatio})", ResultNumber.Format(beta.PeakVolume / candidate.Capacity, 2, ResultMeasure.LowerInclusive),
                     beta.PeakVolume > candidate.Capacity ? "용량 초과" : ""];
             }
             else
@@ -462,7 +515,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(WeavingFiles.Read(file), imported ? null : file);
             RecentFiles.Add(file);
-            if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khcm26으로 저장할 수 있습니다.");
+            if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         });
     }
     private bool Save(bool saveAs = false)
@@ -470,11 +523,14 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var destination = path;
         if (destination is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { WeavingFiles.Write(destination, ReadValidatedInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
+        return Guard(() => { WeavingFiles.Write(destination, ReadValidatedInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus(migration + "저장 완료"); });
     }
 
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
@@ -505,7 +561,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             writer.WriteLine();
             Write("산정 항목", "값", "단위·근거");
             foreach (var row in DetailRows(value)) Write(row);
-            foreach (var warning in value.Warnings) Write("검토 사항", warning);
+            foreach (var warning in value.Warnings) Write("검토 사항", WeavingFieldSheet.PrintWarning(warning));
             SetStatus("결과 CSV 저장 완료");
         });
     }
@@ -535,11 +591,10 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private static GroupBox Fields(string title, params (string Label, Control Control)[] fields) =>
         FacilityInputLayout.Fields(title, fields);
 
-    private static void ShowField(Control control, bool show, string? text = null)
+    private static void ShowField(Control control, bool show)
     {
         var parent = (TableLayoutPanel)control.Parent!;
         var label = parent.Controls.OfType<Label>().Single(item => parent.GetRow(item) == parent.GetRow(control));
-        if (text is not null) label.Text = control.AccessibleName = text;
         label.Visible = control.Visible = show;
     }
 
@@ -568,8 +623,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return control;
     }
 
-    private static NumericUpDown Num(decimal min, decimal max, int digits = 2) =>
-        new() { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
+    private static NumericUpDown Num(decimal min, decimal max, int digits = 2, bool compact = false) =>
+        new FacilityNumberInput(compact) { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
             Increment = max <= 1 ? .01m : 1 };
     private static ComboBox Select(params string[] labels)
     {

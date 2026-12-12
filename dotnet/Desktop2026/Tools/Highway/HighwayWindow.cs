@@ -28,11 +28,11 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         "약한 눈 · 0.1 cm/h 미만", "눈 · 0.1~2 cm/h", "강한 눈 · 2 cm/h 이상");
     private readonly ComboBox dayNight = Choose("주간", "야간");
     private readonly NumericUpDown lanes = Number(2, 5);
-    private readonly NumericUpDown width = Number(2.75m, 10, 2, .25m);
-    private readonly NumericUpDown median = Number(0, 100, 2, .5m), shoulder = Number(0, 100, 2, .5m);
-    private readonly NumericUpDown slope = Number(0, 100, 2, .25m), slopeLength = Number(0, 100000, 2, 100);
+    private readonly NumericUpDown width = Number(2.75m, 10, 2, .25m, compact: true);
+    private readonly NumericUpDown median = Number(0, 100, 2, .5m, compact: true), shoulder = Number(0, 100, 2, .5m, compact: true);
+    private readonly NumericUpDown slope = Number(0, 100, 2, .25m), slopeLength = Number(0, 100000, 2, 100, compact: true);
     private readonly NumericUpDown openLanes = Number(1, 3);
-    private readonly NumericUpDown tunnelLength = Number(0, 100000, 2, 100), workLength = Number(0, 100, 2, .5m);
+    private readonly NumericUpDown tunnelLength = Number(0, 100000, 2, 100, compact: true), workLength = Number(0, 100, 2, .5m, compact: true);
     private readonly NumericUpDown volume = Number(0, 1000000, 0, 100), phf = Number(0, 1, 2, .01m);
     private readonly NumericUpDown light = Number(0, 100, 2), middle = Number(0, 100, 2), heavy = Number(0, 100, 2);
     private readonly ComboBox facility = Choose("일반구간", "터널", "교량");
@@ -44,6 +44,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private readonly HighwayPlan plan, designPlan;
     private HighwayResult? result;
+    private int analysisGeneration;
     private string? path;
     private FacilityResultView resultView = null!;
 
@@ -58,24 +59,24 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new Size(870, 650);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
+        var calculate = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
+            ReadAnalysisInput, HighwayAnalysis.Calculate, ShowResult, useF5: true);
         KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; }
+            if (e.KeyCode == Keys.F5) { calculate.PerformClick(); e.SuppressKeyPress = true; }
         };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
 
-        var calculate = Button("분석 실행", Run);
-        calculate.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 6))
         {
@@ -84,7 +85,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             {
                 if (!ConfirmLeave()) return;
                 LoadInput(example, null);
-                Run();
+                calculate.RunPreset();
             });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
@@ -294,6 +295,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null)
         {
             detail.Rows.Clear();
@@ -306,12 +308,16 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         export.Enabled = false;
     }
 
-    private void Run() => Guard(() =>
+    private HighwayInput ReadAnalysisInput()
     {
         if (phf.Value <= 0)
             throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
-        var input = ReadInput();
-        var calculated = HighwayAnalysis.Calculate(input);
+        return ReadInput();
+    }
+
+    private void ShowResult(HighwayResult calculated)
+    {
+        analysisGeneration++;
         result = calculated;
         var summary = Summary(calculated).Select(metric =>
             (metric.Unit.Length == 0 ? metric.Label : $"{metric.Label} ({metric.Unit})", metric.Value)).ToArray();
@@ -334,7 +340,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var basis = ModeLabels[(int)Mode];
         UpdateTitle(calculated.CapacityExceeded || calculated.Planning?.Future.CapacityExceeded == true
             ? $"{basis} 완료 · 용량을 초과한 시점의 밀도는 등급 경계인 28.0 초과로 표시합니다." : $"{basis} 완료");
-    });
+    }
 
     private static void FitTable(DataGridView grid)
     {
@@ -444,7 +450,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(HighwayFiles.Read(file), imported ? null : file);
             RecentFiles.Add(file);
-            if (imported) UpdateTitle($"{Path.GetFileName(file)} 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다.");
+            if (imported) UpdateTitle($"{Path.GetFileName(file)} 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다.");
         });
     }
 
@@ -453,15 +459,18 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var destination = path;
         if (destination is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
         return Guard(() =>
         {
             HighwayFiles.Write(destination, ReadInput());
             path = destination; RecentFiles.Add(destination); dirty = false;
-            UpdateTitle("저장 완료");
+            UpdateTitle(migration + "저장 완료");
         });
     }
 
@@ -516,8 +525,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         control.Items.AddRange(values);
         return control;
     }
-    private static NumericUpDown Number(decimal min, decimal max, int digits = 0, decimal step = 1) =>
-        new() { Minimum = min, Maximum = max, DecimalPlaces = digits, Increment = step, ThousandsSeparator = max >= 1000 };
+    private static NumericUpDown Number(decimal min, decimal max, int digits = 0, decimal step = 1, bool compact = false) =>
+        new FacilityNumberInput(compact) { Minimum = min, Maximum = max, DecimalPlaces = digits, Increment = step, ThousandsSeparator = max >= 1000 };
     private static ToolStripButton Button(string label, Action click)
     {
         var item = new ToolStripButton(label) { Padding = new Padding(7, 3, 7, 3), Margin = new Padding(2) };

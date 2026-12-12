@@ -154,11 +154,11 @@ internal sealed partial class SignalWindow
             Text = "교통량 · 버스와 화물차는 중차량으로 합산", Dock = DockStyle.Top, AutoSize = true, Controls = { volumeMatrix },
         });
         var conditions = TrafficConditionRow();
-        Bind(conditions, "첨두시간계수 (PHF)", d => traffic[6, (int)d], lanePage: false);
+        var phf = Bind(conditions, "첨두시간계수 (PHF)", d => traffic[6, (int)d], lanePage: false);
         Bind(conditions, "녹색신호 도착률", d => traffic[11, (int)d], lanePage: false);
         Bind(conditions, "상류 포화도", d => traffic[10, (int)d], lanePage: false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
-        trafficEditor.Controls.Add(BuildBulkPhf(() => Geometry().Keys.Select(direction => traffic[6, (int)direction]).ToArray()));
+        trafficEditor.Controls.Add(BuildBulkPhf(() => Geometry().Keys.Select(direction => traffic[6, (int)direction]).ToArray(), phf));
         trafficEditor.Controls.Add(WrappedNote("녹색신호 도착률(0~1)이 공란이면 균일도착, 상류 포화도(0~1, 식 8-7)가 공란이면 접근로 포화도를 적용합니다. " +
             "우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
@@ -321,7 +321,7 @@ internal sealed partial class SignalWindow
         Fit();
     }
 
-    private void Bind(Control parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
+    private ReferenceField Bind(Control parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
         Func<SignalDirection, DataGridViewCell>? mirror = null, bool always = false, bool toggle = false)
     {
         var sample = cell(SignalDirection.Northbound);
@@ -334,7 +334,13 @@ internal sealed partial class SignalWindow
             MinimumSize = parent is TableLayoutPanel ? Size.Empty : new Size(DesktopTheme.Px(parent, 196), 0),
             Margin = new Padding(0, 0, 12, 8),
         };
-        if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip) new ToolTip().SetToolTip(editor, tip);
+        if (sample.OwningColumn?.ToolTipText is { Length: > 0 } tip)
+        {
+            var tooltip = new MotionToolTip();
+            tooltip.SetToolTip(editor, tip);
+            editor.Disposed += (_, _) => tooltip.Dispose();
+        }
+        ObserveTrafficCondition(host, editor, label);
         var field = new BoundField(editor, host, cell, lanePage, label, always);
         void Store()
         {
@@ -362,6 +368,69 @@ internal sealed partial class SignalWindow
         else editor.TextChanged += (_, _) => Store();
         boundFields.Add(field);
         parent.Controls.Add(host);
+        return host;
+    }
+
+    private static void ObserveTrafficCondition(ReferenceField host, Control editor, string label)
+    {
+        if (TrafficConditionMinimum(label) is null) return;
+        editor.TextChanged += (_, _) => host.SetValidationMessage(TrafficConditionMessage(label, editor.Text));
+    }
+
+    private static double? TrafficConditionMinimum(string label) => label switch
+    {
+        "첨두시간계수 (PHF)" => .01,
+        "녹색신호 도착률" or "상류 포화도" => 0,
+        _ => null,
+    };
+
+    private static string? TrafficConditionMessage(string label, string text)
+    {
+        if (TrafficConditionMinimum(label) is not { } minimum) return null;
+        var value = text.Trim();
+        if (minimum == 0 && value.Length == 0) return null;
+        if (!TrySignalNumber(value, out var number)) return $"{label}은 숫자여야 합니다.";
+        return number < minimum || number > 1 ? $"{label}은 {F(minimum)} 이상 1 이하여야 합니다." : null;
+    }
+
+    private bool ConfirmTrafficConditions()
+    {
+        var directionTabs = fiveLegTemplate is null ? trafficDirections : fiveTrafficTabs;
+        if (directionTabs is null) return true;
+        var errors = new List<(TabPage Page, Control Editor, string Message)>();
+        var approachesWithLanes = fiveLegTemplate is null
+            ? lanes.Rows.Cast<DataGridViewRow>().Select(row => row.Tag).OfType<SignalDirection>().ToHashSet()
+            : null;
+        foreach (TabPage page in directionTabs.TabPages)
+        {
+            if (page.Tag is SignalDirection direction && approachesWithLanes?.Contains(direction) == true)
+            {
+                foreach (var field in boundFields.Where(field => !field.LanePage && TrafficConditionMinimum(field.Label).HasValue))
+                    Collect(page, field.Editor, field.Cell(direction), field.Label);
+            }
+            else if (page.Tag is int id && LegRow(fiveRoads, id) is { } road && road.Cells[19].Value is true)
+            {
+                foreach (var field in fiveFields.Where(field => !field.LanePage && TrafficConditionMinimum(field.Label).HasValue))
+                    Collect(page, field.Editor, road.Cells[field.Column], field.Label);
+            }
+        }
+        if (errors.Count == 0) return true;
+        var first = errors[0];
+        AppMessage.Show(this, $"입력 오류 {errors.Count}개\n{first.Page.Text} {first.Message}",
+            "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        tabs.SelectedTab = trafficPage;
+        directionTabs.SelectedTab = first.Page;
+        var host = ReferenceField.Of(first.Editor);
+        for (var parent = host.Parent; parent is not null; parent = parent.Parent)
+            if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(host);
+        first.Editor.Focus();
+        return false;
+
+        void Collect(TabPage page, Control editor, DataGridViewCell cell, string label)
+        {
+            if (!cell.ReadOnly && SpecialAllows(label) && TrafficConditionMessage(label, cell.Value?.ToString() ?? "") is { } message)
+                errors.Add((page, editor, message));
+        }
     }
 
     // Tabs for the approaches that have lanes, from the north leg clockwise. Called after every refresh.

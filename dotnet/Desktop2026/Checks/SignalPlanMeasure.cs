@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using Khcm.Edition2026;
 
@@ -8,9 +9,17 @@ internal static class SignalPlanMeasure
     private sealed record Mark(SignalDirection Direction, int Lane, SignalTurn Stored, bool Drawn, float Head, PlanMarking.Choice Choice);
     private sealed record Road(SignalDirection Direction, int Input, int Marked, int Drawn, int Stop, int Upstream, bool Taper, bool Slip);
     private sealed record Case(string Tool, string Name, string File);
+    private sealed record Shoulder(PointF Start, PointF End, float PenWidth, Color Strip, Color Pavement, bool Corner);
+    private static List<Shoulder>? shoulders;
     private static Dictionary<(int Approach, int Lane), Mark>? marks;
     private static Dictionary<int, Road>? roads;
     private static Dictionary<int, bool>? islands;
+
+    internal static void RecordShoulder(PointF start, PointF end, float width, Color strip, Color pavement, bool corner)
+    {
+        shoulders?.Add(new(start, end, width, strip, pavement, corner));
+    }
+    internal static bool MeasuringIslands => islands is not null;
 
     internal static void RecordIsland(int approach, PointF[] perimeter, PointF[] centreline)
     {
@@ -36,6 +45,7 @@ internal static class SignalPlanMeasure
         Directory.CreateDirectory(output);
         var figures = new StringBuilder("tool,case,viewport,approach,lane,turns,drawn,head_px,renderer,fallback_reason\n");
         var counts = new StringBuilder("tool,case,viewport,approach,input,visible,stopline,upstream,taper,channelized_roads\n");
+        var thickness = new StringBuilder("tool,case,viewport,corner_sample,approach_px,corner_px,difference_px\n");
         var errors = new List<string>();
         using var windows = new AnalysisWindows();
         AppMessage.Automatic = (_, buttons) => buttons == MessageBoxButtons.OKCancel ? DialogResult.OK : DialogResult.Yes;
@@ -81,7 +91,8 @@ internal static class SignalPlanMeasure
             catch (Exception error) { errors.Add(error.ToString()); }
             File.WriteAllText(Path.Combine(output, "plan-markings.csv"), figures.ToString());
             File.WriteAllText(Path.Combine(output, "right-turn-bay.csv"), counts.ToString());
-            File.WriteAllLines(Path.Combine(output, "log.txt"), errors.Count == 0 ? ["통과: 노면표시·도면 차로 수"] : errors);
+            File.WriteAllText(Path.Combine(output, "shoulder-thickness.csv"), thickness.ToString());
+            File.WriteAllLines(Path.Combine(output, "log.txt"), errors.Count == 0 ? ["통과: 노면표시·도면 차로 수·측대 두께"] : errors);
             Environment.Exit(errors.Count == 0 ? 0 : 1);
         };
         Application.Run(windows);
@@ -92,11 +103,13 @@ internal static class SignalPlanMeasure
             var observedMarks = new Dictionary<(int Approach, int Lane), Mark>();
             var observedRoads = new Dictionary<int, Road>();
             var observedIslands = new Dictionary<int, bool>();
+            var observedShoulders = new List<Shoulder>();
+            shoulders = observedShoulders;
             marks = observedMarks;
             roads = observedRoads;
             islands = observedIslands;
             try { plan.Refresh(); }
-            finally { marks = null; roads = null; islands = null; }
+            finally { marks = null; roads = null; islands = null; shoulders = null; }
             if (observedRoads.Count < 3) errors.Add($"{scope}: 도면 접근로 {observedRoads.Count}");
             foreach (var (index, road) in observedRoads.OrderBy(pair => pair.Key))
             {
@@ -126,14 +139,35 @@ internal static class SignalPlanMeasure
                     counts.AppendLine($"{scope},{road.Direction},{road.Input},{road.Drawn},{road.Stop},{road.Upstream},{road.Taper},{(road.Slip ? 1 : 0)}");
                 }
             }
+            using var crop = Capture(plan.RectangleToScreen(plan.ClientRectangle));
+            if (size.Width is 1024 or 1280)
+            {
+                var measured = observedShoulders.Select(shoulder => (shoulder.Corner, Width: ShoulderWidth(crop, plan.BackColor, shoulder)))
+                    .Where(result => result.Width.HasValue).ToArray();
+                var approaches = measured.Where(segment => !segment.Corner).Select(segment => segment.Width!.Value).ToArray();
+                var corners = measured.Where(segment => segment.Corner).Select(segment => segment.Width!.Value).ToArray();
+                if (approaches.Length == 0 || corners.Length == 0)
+                    errors.Add($"{scope}: 측대 실측 지점 부족 ({approaches.Length}/{corners.Length})");
+                else
+                {
+                    var approach = approaches.Average();
+                    for (var index = 0; index < corners.Length; index++)
+                    {
+                        var corner = corners[index];
+                        var difference = Math.Abs(approach - corner);
+                        thickness.AppendLine(FormattableString.Invariant($"{scope},{index + 1},{approach:F3},{corner:F3},{difference:F3}"));
+                        if (approach < 0.65 || corner < 0.65 || difference > 1)
+                            errors.Add(FormattableString.Invariant($"{scope}: 측대 접근로 {approach:F3}px, 모서리 {corner:F3}px (차이 {difference:F3}px)"));
+                    }
+                }
+            }
             if (size.Width == 1440 && !item.Name.StartsWith("synthetic-", StringComparison.Ordinal)) return;
             var target = Path.Combine(output, IsBayCase(item)
                 ? "right-turn-bay" : "plan-markings", $"{size.Width}x{size.Height}");
             Directory.CreateDirectory(target);
             using var image = Capture(frame.Bounds);
             image.Save(Path.Combine(target, item.Name + ".png"));
-            // Crop from the desktop render before enlarging, so the 400% view preserves every screen pixel.
-            using var crop = Capture(plan.RectangleToScreen(plan.ClientRectangle));
+            // Enlarge the same desktop crop used to measure the shoulders.
             using var zoom = new Bitmap(crop.Width * 4, crop.Height * 4);
             using var graphics = Graphics.FromImage(zoom);
             graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
@@ -141,6 +175,60 @@ internal static class SignalPlanMeasure
             graphics.DrawImage(crop, new Rectangle(Point.Empty, zoom.Size));
             zoom.Save(Path.Combine(target, item.Name + "-400.png"));
         }
+    }
+
+    private static double? ShoulderWidth(Bitmap bitmap, Color outside, Shoulder shoulder)
+    {
+        var delta = new Vector2(shoulder.End.X - shoulder.Start.X, shoulder.End.Y - shoulder.Start.Y);
+        var length = delta.Length();
+        if (length < 14) return null;
+        var direction = delta / length;
+        var normal = new Vector2(-direction.Y, direction.X);
+        var radius = shoulder.PenWidth / 2 + 1.5f;
+        var first = length * .25f;
+        var sampleCount = (int)(length * .5f);
+        var start = new Vector2(shoulder.Start.X, shoulder.Start.Y);
+        var visible = new bool[sampleCount];
+        for (var i = 0; i < visible.Length; i++)
+        {
+            var point = start + direction * (first + i + .5f);
+            var offset = normal * (radius + 1);
+            var a = Sample(point + offset);
+            var b = Sample(point - offset);
+            // A hull edge at a diagonal road mouth can be covered by the approach pavement.
+            // Identify exposed shoulders by sampling both sides beyond the stroke.
+            visible[i] = a == outside.ToArgb() && b == shoulder.Pavement.ToArgb() ||
+                b == outside.ToArgb() && a == shoulder.Pavement.ToArgb();
+        }
+        var measuredLength = visible.Count(exposed => exposed);
+        if (measuredLength < 6) return null;
+
+        var left = Math.Max(0, (int)Math.Floor(Math.Min(shoulder.Start.X, shoulder.End.X) - radius));
+        var right = Math.Min(bitmap.Width, (int)Math.Ceiling(Math.Max(shoulder.Start.X, shoulder.End.X) + radius));
+        var top = Math.Max(0, (int)Math.Floor(Math.Min(shoulder.Start.Y, shoulder.End.Y) - radius));
+        var bottom = Math.Min(bitmap.Height, (int)Math.Ceiling(Math.Max(shoulder.Start.Y, shoulder.End.Y) + radius));
+        // Solve for the stroke's coverage separately from the pavement and background at antialiased edges.
+        var field = Rgb(outside);
+        var paint = Rgb(shoulder.Strip) - field;
+        var road = Rgb(shoulder.Pavement) - field;
+        var paintOnly = paint - road * (Vector3.Dot(paint, road) / road.LengthSquared());
+        var weight = Vector3.Dot(paint, paintOnly);
+        var area = 0d;
+        for (var y = top; y < bottom; y++)
+            for (var x = left; x < right; x++)
+            {
+                var offset = new Vector2(x + .5f, y + .5f) - start;
+                var along = Vector2.Dot(offset, direction) - first;
+                if (along < 0 || along >= visible.Length || !visible[(int)along] ||
+                    Math.Abs(Vector2.Dot(offset, normal)) > radius) continue;
+                var color = Rgb(bitmap.GetPixel(x, y)) - field;
+                area += Math.Clamp(Vector3.Dot(color, paintOnly) / weight, 0, 1);
+            }
+        return area / measuredLength;
+
+        int? Sample(Vector2 point) => point.X >= 0 && point.X < bitmap.Width && point.Y >= 0 && point.Y < bitmap.Height
+            ? bitmap.GetPixel((int)point.X, (int)point.Y).ToArgb() : null;
+        static Vector3 Rgb(Color color) => new(color.R, color.G, color.B);
     }
 
     private static bool IsBayCase(Case item) => item.Name.Contains("-exclusive-") || item.Name.Contains("-shared-");
@@ -160,19 +248,29 @@ internal static class SignalPlanMeasure
             ("signal-handbook-2", SignalExamples.ManualCombinedLeft(true)), ("signal-handbook-3-existing", SignalExamples.ManualExample3(false)),
             ("signal-handbook-3-improved", SignalExamples.ManualExample3(true)) })
         {
-            var file = Path.Combine(output, name + ".khcm26");
+            var file = Path.Combine(output, name + ".khca26");
             SignalFiles.Write(file, input);
             yield return new("signal", name, file);
         }
         yield return new("signal", "signal-three", Path.Combine(fixtures, "Cardinal", "arrival-three-default.khcs"));
         yield return new("signal", "signal-five", Path.Combine(fixtures, "FiveLeg", "beta-timed-five.khcs"));
         yield return new("signal", "signal-six", Path.Combine(fixtures, "FiveLeg", "six.khcs"));
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(fixtures, "SignalRightBay"), "*.khcm26").Order())
+        var bayFolder = Path.Combine(fixtures, "SignalRightBay");
+        var widened = SignalFiles.Read(Path.Combine(bayFolder, "4-exclusive-85-off.khcm26"));
+        var widenedFile = Path.Combine(output, "signal-shoulder-widened" + HighwayFiles.ProjectExtension);
+        SignalFiles.Write(widenedFile, widened with
+        {
+            Name = "합성 4지 감속·가속차로",
+            Approaches = widened.Approaches.Select(approach => approach.Direction == SignalDirection.Westbound
+                ? approach with { Drawing = new SignalApproachDrawing(false, 60, 85) } : approach).ToArray(),
+        });
+        yield return new("signal", "signal-shoulder-widened", widenedFile);
+        foreach (var file in Directory.EnumerateFiles(bayFolder, "*.khcm26").Order())
             yield return new("signal", Path.GetFileNameWithoutExtension(file), file);
         foreach (var number in Enumerable.Range(1, 3))
         {
             var name = $"unsignalized-handbook-{number}";
-            var file = Path.Combine(output, name + ".khcm26");
+            var file = Path.Combine(output, name + ".khca26");
             UnsignalizedFiles.Write(file, UnsignalizedExamples.Load(number));
             yield return new("unsignalized", name, file);
         }

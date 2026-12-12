@@ -40,6 +40,29 @@ if ($PSCmdlet.ParameterSetName -eq 'Workbooks') {
     return
 }
 
+function Test-PackageInventory([string] $Path) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $files = @($archive.Entries | Where-Object { $_.Name.Length -gt 0 })
+        foreach ($file in $files) {
+            $name = $file.FullName.Replace('\', '/')
+            if (-not $seen.Add($name)) { throw "배포 ZIP에 파일 이름이 중복됐습니다. $name" }
+            if ($name -notmatch '^(?:[A-Za-z0-9_.-]+\.dll|KHCA-2026(?:\.exe|\.runtimeconfig\.json|\.deps\.json)|createdump\.exe|THIRD-PARTY-NOTICES\.txt|licenses/OFL-KHCA-Square\.txt|ko/[A-Za-z0-9_.-]+\.resources\.dll)$') {
+                throw "배포 ZIP 허용 목록에 없는 파일입니다. $name"
+            }
+        }
+        foreach ($required in 'KHCA-2026.exe', 'THIRD-PARTY-NOTICES.txt', 'licenses/OFL-KHCA-Square.txt') {
+            if (-not $seen.Contains($required)) { throw "배포 ZIP에 $required 파일이 없습니다." }
+        }
+        "배포 ZIP 파일 $($files.Count)개 · 압축 전 $(($files | Measure-Object Length -Sum).Sum)바이트"
+        $files | Sort-Object Length -Descending | Select-Object -First 20 FullName, Length, CompressedLength | Format-Table
+    } finally {
+        $archive.Dispose()
+    }
+}
+
 $root = Join-Path $PWD 'artifacts'
 $package = Join-Path $root "KHCA-2026-$Version-win-x64.zip"
 $inputRoot = Join-Path $root 'packaged-app'
@@ -47,8 +70,10 @@ $output = Join-Path $root 'packaged-roundabout-check'
 $expectedHash = ((Get-Content (Join-Path $root 'SHA256SUMS.txt') -Raw).Trim() -split '\s+')[0]
 $actualHash = (Get-FileHash $package -Algorithm SHA256).Hash
 if ($actualHash -ne $expectedHash) { throw '배포 ZIP의 SHA-256이 목록과 다릅니다.' }
+Test-PackageInventory $package
 Expand-Archive -LiteralPath $package -DestinationPath $inputRoot
 $app = Join-Path $inputRoot 'KHCA-2026.exe'
+& "$PSScriptRoot/set-check-desktop.ps1" -MinWidth 1280 -MinHeight 850
 $process = Start-Process -FilePath $app -ArgumentList '--check-roundabout', "`"$output`"" -PassThru
 if (-not $process.WaitForExit(150000)) {
     $process.Kill()
@@ -58,7 +83,6 @@ Get-Content (Join-Path $output 'log.txt') -Tail 20
 if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 Test-RoundaboutWorkbooks $output
 
-& "$PSScriptRoot/set-check-desktop.ps1" -MinWidth 1280 -MinHeight 850
 $pedestrian = Join-Path $root 'packaged-auto-pedestrian'
 $process = Start-Process -FilePath $app -ArgumentList '--check-beta53-pedestrian', "`"$pedestrian`"" -PassThru
 if (-not $process.WaitForExit(120000)) {

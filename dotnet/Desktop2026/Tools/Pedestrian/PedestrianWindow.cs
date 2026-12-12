@@ -24,9 +24,9 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private readonly ComboBox peak = Choice("5분", "10분", "15분");
     private static readonly int[] PeakDurations = [5, 10, 15];
     private readonly ComboBox target = Choice("A", "B", "C", "D", "E");
-    private readonly CheckBox direct = new() { AutoSize = true };
+    private readonly ToggleSwitch direct = new() { AutoSize = true };
     private readonly TabControl mainTabs;
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly FacilityInputTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage obstacleTab = new("보행지장시설");
     private readonly TabPage resultTab = new("분석 결과");
     private readonly DataGridView obstacles = new() { Dock = DockStyle.Fill,
@@ -70,6 +70,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         obstruction = NumberField(geometry, "방해폭원");
         peakLabel = FacilityInputLayout.AddField(demand, "첨두 조사 시간", peak);
         people = NumberField(demand, "보행량");
+        FacilityInputLayout.GroupWholeQuantities(people.Box);
         speed = NumberField(demand, "보행속도");
         targetLabel = FacilityInputLayout.AddField(demand, "목표 서비스수준", target);
         facility.SelectedIndexChanged += (_, _) => UpdateFields();
@@ -112,13 +113,15 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             resultTab,
         ]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var run = new ToolStripButton("분석 실행");
-        run.Click += (_, _) => Guard(() => Run());
+        var run = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadAnalysisInput, input => (Input: input, Result: PedestrianAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         void Command(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
         Command("새 분석", () => LoadInput(new()));
         Command("파일 열기", () => Open());
         Command("저장", Save);
+        Command("다른 이름으로 저장", () => Save(saveAs: true));
         Command(Program.ConvertKhcsCommand, () =>
         {
             var input = ReadInput();
@@ -235,7 +238,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         obstruction.Box.Text = (input.Obstacles is { Count: > 0 } ? 0 : input.Obstruction).ToString(CultureInfo.CurrentCulture);
         obstacles.Rows.Clear();
         foreach (var obstacle in input.Obstacles ?? []) AddObstacle(obstacle);
-        people.Box.Text = input.People.ToString(CultureInfo.CurrentCulture);
+        people.Box.Text = FacilityInputLayout.WholeQuantity(input.People);
         speed.Box.Text = input.WalkingSpeed == 0 ? "" : input.WalkingSpeed.ToString(CultureInfo.CurrentCulture);
         length.Box.Text = input.AreaLength.ToString(CultureInfo.CurrentCulture);
         target.SelectedItem = input.TargetLos;
@@ -248,7 +251,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         resultView.Clear();
         FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "분석 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private int AddObstacle(PedestrianObstacle obstacle)
@@ -341,7 +344,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
 
     private void DrawFacility(FacilityDiagram diagram) => diagram.Pedestrian(facility.Text);
 
-    private void Run()
+    private PedestrianInput ReadAnalysisInput()
     {
         analyzed = null;
         results.Rows.Clear();
@@ -358,14 +361,22 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             if (input.Mode == PedestrianMode.Operation && !input.Direct && input.AreaLength == 0)
                 throw new FacilityInputError($"{length.Box.AccessibleName}에 0보다 큰 값을 입력하세요.", length.Box);
         }
-        var result = PedestrianAnalysis.Calculate(input);
+        return input;
+    }
+
+    private void ShowResult(PedestrianInput input, PedestrianResult result)
+    {
         analyzed = (input, result);
         results.Rows.Add(input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준", result.Los, "");
         void Row(string label, double? value, string unit, ResultMeasure? measure = null, int digits = 1)
         {
             if (value is not double number) return;
-            var displayed = measure is { } rule ? ResultNumber.Format(number, digits, rule, grouped: false) : input.Mode == PedestrianMode.Design && label == "필요 유효폭"
-                ? number.ToString("0.00") : (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("0.0");
+            var displayed = measure is { } rule ? ResultNumber.Format(number, digits, rule, grouped: false) : label switch
+            {
+                "필요 유효폭" => FacilityReport.Value(number, "0.00"),
+                "유효폭" => FacilityReport.Value(number, "0.0"),
+                _ => (Math.Floor(Math.Round(number * 10, 9)) / 10).ToString("0.0"),
+            };
             var index = results.Rows.Add(label, displayed, unit);
             results[1, index].ToolTipText = number.ToString("G", CultureInfo.CurrentCulture);
         }
@@ -373,9 +384,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         Row(input.Mode == PedestrianMode.Design ? "필요 유효폭" : "유효폭", result.EffectiveWidth, "m");
         Row("보행교통류율", result.Flow, "인/분/m", ResultMeasure.LowerInclusive);
         Row("설계 서비스 보행교통류율", result.ServiceFlow, "인/분/m", ResultMeasure.Supply);
-        if (input.Facility == PedestrianFacility.WaitingArea && input.Mode == PedestrianMode.Operation && result.SpacePerPerson is double spacePerPerson)
-            results.Rows.Add("점유공간", ResultNumber.FormatBand(spacePerPerson, 1, PedestrianAnalysis.WaitingSpaceLimits,
-                ResultMeasure.HigherInclusive, grouped: false), "㎡/인");
+        if (input.Facility == PedestrianFacility.WaitingArea && result.SpacePerPerson is double spacePerPerson)
+            results.Rows.Add("점유공간", OtherFacilityReports.WaitingSpace(spacePerPerson, grouped: false), "㎡/인");
         else
             Row("점유공간", result.SpacePerPerson, "㎡/인");
         Row("보행밀도", result.Density, "인/㎡");
@@ -394,7 +404,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             (double width, _, _) => ("최소 실제폭 (m)", FacilityReport.Value(width, "0.0")),
             (_, double area, _) => ("필요 면적 (㎡)", FacilityReport.Value(area, "0.0")),
             (_, _, double flow) => ("보행교통류율 (인/분/m)", ResultNumber.Format(flow, 1, ResultMeasure.LowerInclusive)),
-            _ => ("점유공간 (㎡/인)", ResultNumber.Format(result.SpacePerPerson, 2, ResultMeasure.HigherInclusive)),
+            _ => ("점유공간 (㎡/인)", OtherFacilityReports.WaitingSpace(result.SpacePerPerson)),
         };
         resultView.Present(OtherFacilityReports.Pedestrian(input, result).Explain(),
             ("보행 인원 (인)", FacilityReport.Value(input.People, "0.##")), measure,
@@ -415,21 +425,26 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         RecentFiles.Add(file);
     });
 
-    private void Save()
+    private void Save() => Save(saveAs: false);
+
+    private void Save(bool saveAs)
     {
-        var destination = path;
+        var destination = saveAs ? null : path;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
+        destination = target;
         PedestrianFiles.Write(destination, ReadInput());
         path = destination;
         RecentFiles.Add(destination);
-        status.Text = "보행자시설 프로젝트 저장 완료";
+        status.Text = migration + "보행자시설 프로젝트 저장 완료";
         edits.Reset();
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

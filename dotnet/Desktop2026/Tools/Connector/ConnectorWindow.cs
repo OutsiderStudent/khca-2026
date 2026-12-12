@@ -21,22 +21,22 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly ComboBox demand = Select("시간 교통량 직접 입력", "AADT에서 환산");
     private readonly ComboBox target = Select("A", "B", "C", "D");
     private readonly NumericUpDown mainSpeed = Num(90, 120), rampSpeed = Num(0, 120);
-    private readonly NumericUpDown length = Num(0, 10000), secondLength = Num(0, 10000), distance = Num(0, 10000);
+    private readonly NumericUpDown length = Num(0, 10000, compact: true), secondLength = Num(0, 10000, compact: true), distance = Num(0, 10000, compact: true);
     private readonly CheckBox laneChange = new() { AutoSize = true };
     private readonly CheckBox major = new() { AutoSize = true };
-    private readonly NumericUpDown pairedDistance = Num(0, 10000);
+    private readonly NumericUpDown pairedDistance = Num(0, 10000, compact: true);
     private readonly (Label Name, NumericUpDown Lanes, ComboBox Speed, NumericUpDown Capacity)[] majorRoads =
-        Enumerable.Range(0, 3).Select(_ => (new Label { AutoSize = true }, Num(1, 10, 0), Select("80", "100", "120"), Num(0, 100000))).ToArray();
+        Enumerable.Range(0, 3).Select(_ => (new Label { AutoSize = true }, Num(1, 10, 0), Select("80", "100", "120"), Num(0, 100000, compact: true))).ToArray();
     private readonly GroupBox majorFields = new() { Text = "접속 전후 도로별 용량", Dock = DockStyle.Top, AutoSize = true };
-    private readonly NumericUpDown slope = Num(0, 100), slopeLength = Num(0, 100000), phf = Num(0, 1);
+    private readonly NumericUpDown slope = Num(0, 100), slopeLength = Num(0, 100000, compact: true), phf = Num(0, 1);
     private readonly NumericUpDown k = Num(0, 1, 3), d = Num(0, 1, 3);
     private readonly NumericUpDown[][] traffic = Enumerable.Range(0, 3).Select(_ =>
-        new[] { Num(0, 10000000), Num(0, 100), Num(0, 100), Num(0, 100) }).ToArray();
+        new[] { Num(0, 10000000, compact: true), Num(0, 100), Num(0, 100), Num(0, 100) }).ToArray();
     private readonly Label[] legLabels = [new(), new(), new()];
     private readonly Label[] gradeLabels = [new(), new(), new()];
     private readonly CheckBox[] individualGrade = [new(), new(), new()];
     private readonly NumericUpDown[] gradePercent = [Num(0, 100), Num(0, 100), Num(0, 100)];
-    private readonly NumericUpDown[] gradeLengths = [Num(0, 100000), Num(0, 100000), Num(0, 100000)];
+    private readonly NumericUpDown[] gradeLengths = [Num(0, 100000, compact: true), Num(0, 100000, compact: true), Num(0, 100000, compact: true)];
     private readonly Label trafficHeading = new() { AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView capacities = AnalysisResultTable.StackedGrid(hoverOnly: true), calculations = AnalysisResultTable.StackedGrid(hoverOnly: true);
@@ -45,6 +45,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly Button openProcedure = new() { AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
     private readonly ConnectorSketch sketch;
     private ConnectorResult? result;
+    private int analysisGeneration;
 
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>
         FacilityAnalysisSheets.Connector(result ?? throw new InvalidDataException("연결로 접속부 분석을 먼저 실행하세요."));
@@ -59,26 +60,27 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         MinimumSize = new Size(870, 650);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
+            ReadAnalysisInput, input => (Input: input, Result: ConnectorAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result), useF5: true);
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) Open(files[0]);
         };
 
-        var run = Button("분석 실행", Run);
-        run.ToolTipText = "F5";
         var samples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var n in Enumerable.Range(1, 5))
         {
             var sample = ConnectorExamples.Load(n);
-            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); Run(); } });
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -229,6 +231,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var label in new[] { "산정 항목", "값", "단위·근거" })
             calculations.Columns.Add($"c{calculations.Columns.Count}", label);
         capacities.Columns[0].FillWeight = 125;
+        capacities.Columns[3].MinimumWidth = DesktopTheme.Px(capacities, 72);
         calculations.Columns[0].FillWeight = 140;
         content.Controls.Add(openProcedure);
         content.Controls.Add(capacities);
@@ -388,6 +391,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (result is not null)
         {
             ClearCards();
@@ -404,12 +408,16 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         resultView.Clear();
     }
 
-    private void Run() => Guard(() =>
+    private ConnectorInput ReadAnalysisInput()
     {
         if (phf.Value <= 0)
             throw new FacilityInputError("첨두시간계수(PHF)는 0 초과 1 이하여야 합니다.", phf);
-        var input = ReadInput();
-        var calculated = ConnectorAnalysis.Calculate(input);
+        return ReadInput();
+    }
+
+    private void ShowResult(ConnectorInput input, ConnectorResult calculated)
+    {
+        analysisGeneration++;
         result = calculated;
         var figures = Summary(calculated)
             .Select(item => (item.Unit.Length == 0 ? item.Label : $"{item.Label} ({item.Unit})", item.Value)).ToArray();
@@ -438,7 +446,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         if (input.HasAdjacentRamp && !calculated.Input.HasAdjacentRamp)
             message += " · 연결로 간격이 500m를 초과해 독립 모형을 적용했습니다.";
         SetStatus(message);
-    });
+    }
 
     private static string ProcedureLabel(ConnectorProcedure procedure) => procedure switch
     {
@@ -544,7 +552,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
             LoadInput(ConnectorFiles.Read(file), imported ? null : file);
             RecentFiles.Add(file);
             if (imported) SetStatus(secondLengthMissing ? "KHCS 파일 가져오기 완료 · 분석에 필요한 추가 길이 L2를 입력하세요."
-                : $"{Path.GetFileName(file)} 가져오기 완료 · .khcm26으로 저장할 수 있습니다.");
+                : $"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         });
     }
 
@@ -553,11 +561,14 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         var destination = path;
         if (destination is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { ConnectorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
+        return Guard(() => { ConnectorFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus(migration + "저장 완료"); });
     }
 
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
@@ -631,8 +642,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
 
     private static string Number(double value) => (Math.Floor(Math.Round(value * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture);
-    private static NumericUpDown Num(decimal min, decimal max, int digits = 2) =>
-        new() { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
+    private static NumericUpDown Num(decimal min, decimal max, int digits = 2, bool compact = false) =>
+        new FacilityNumberInput(compact) { Minimum = min, Maximum = max, DecimalPlaces = digits, ThousandsSeparator = max >= 1000,
             Increment = max <= 1 ? .01m : 1 };
     private static ComboBox Select(params string[] labels)
     {

@@ -6,8 +6,8 @@ internal sealed class FacilityDetails : TableLayoutPanel
 {
     internal sealed record Field(string Label, Func<string> Value, Control? Editor = null);
     private readonly DisclosureHeader header;
-    private readonly Label summary;
-    private readonly ToolTip summaryTip = new();
+    private readonly SummaryLabel summary;
+    private readonly MotionToolTip summaryTip = new();
     private readonly Control? contents;
     private readonly Action<bool>? apply;
     private readonly Field[] fields;
@@ -15,6 +15,9 @@ internal sealed class FacilityDetails : TableLayoutPanel
     private readonly string key;
     private bool showAsMain;
     private readonly bool reportMetadata;
+    private MotionClock? heightMotion;
+    private int initialHeight, targetHeight;
+    private Size naturalMaximum;
 
     internal FacilityDetails(string tool, string section, Control? contents, Field[] fields, Action<bool>? apply = null,
         string title = "세부 조건")
@@ -30,7 +33,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
         ColumnCount = 1;
         ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header = new DisclosureHeader { Text = title, AccessibleName = title, Dock = DockStyle.Top, Height = 31 };
-        summary = new Label { AutoSize = false, Height = header.Font.Height + 2, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
+        summary = new SummaryLabel { AutoSize = false, Height = header.Font.Height + 2, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
         header.Summary = summary;
         header.Controls.Add(summary);
         Disposed += (_, _) => summaryTip.Dispose();
@@ -38,7 +41,13 @@ internal sealed class FacilityDetails : TableLayoutPanel
         if (contents is not null)
         {
             contents.Dock = DockStyle.Top;
-            Controls.Add(contents);
+            RowCount = 2;
+            RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            Controls.Add(contents, 0, 1);
+            naturalMaximum = contents.MaximumSize;
+            contents.Enter += (_, _) => FinishHeight();
+            Disposed += (_, _) => heightMotion?.Dispose();
         }
         header.Click += (_, _) => Toggle();
         summary.MouseLeave += (_, _) => summaryTip.Hide(summary);
@@ -52,6 +61,12 @@ internal sealed class FacilityDetails : TableLayoutPanel
     internal string SectionName => header.Text;
     internal bool CanToggle => header.Visible;
     internal void Expand() => SetExpanded(true);
+
+    internal void SetTitle(string title)
+    {
+        header.Text = header.AccessibleName = title;
+        header.PerformLayout();
+    }
 
     internal void ShowAsMain(bool show)
     {
@@ -69,9 +84,51 @@ internal sealed class FacilityDetails : TableLayoutPanel
 
     internal void SetExpanded(bool expanded)
     {
+        var changed = Expanded != expanded;
         header.Expanded = expanded;
-        if (contents is not null) contents.Visible = expanded || showAsMain;
+        if (contents is not null)
+        {
+            if (changed && !showAsMain && header.ContainsFocus && MotionClock.Allowed && IsHandleCreated)
+            {
+                initialHeight = contents.Visible ? contents.Height : 0;
+                contents.MaximumSize = naturalMaximum;
+                contents.Visible = true;
+                targetHeight = expanded ? contents.GetPreferredSize(new Size(ClientSize.Width, 0)).Height : 0;
+                heightMotion ??= new MotionClock(ApplyHeight, animateTabs: true, owner: this);
+                heightMotion.Start(MotionClock.Normal);
+                ApplyHeight();
+            }
+            else FinishHeight();
+        }
         apply?.Invoke(expanded);
+    }
+
+    private void ApplyHeight()
+    {
+        if (contents is null || heightMotion is null) return;
+        var progress = heightMotion.At(MotionClock.Normal, 0, MotionClock.InOut);
+        if (progress >= 1 || !Visible)
+        {
+            FinishHeight();
+            return;
+        }
+        var height = Math.Max(1, (int)Math.Round(initialHeight + (targetHeight - initialHeight) * progress));
+        if (contents.MaximumSize.Height == height && RowStyles[1].SizeType == SizeType.Absolute) return;
+        SuspendLayout();
+        contents.MaximumSize = new Size(naturalMaximum.Width, height);
+        RowStyles[1].SizeType = SizeType.Absolute;
+        RowStyles[1].Height = height + contents.Margin.Vertical;
+        ResumeLayout();
+    }
+
+    private void FinishHeight()
+    {
+        if (contents is null) return;
+        heightMotion?.Dispose();
+        heightMotion = null;
+        contents.Visible = Expanded || showAsMain;
+        contents.MaximumSize = naturalMaximum;
+        RowStyles[1].SizeType = SizeType.AutoSize;
     }
 
     internal static Field Inspect(Control editor) => new(editor.AccessibleName ?? editor.Name, () => editor switch
@@ -142,6 +199,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
         {
             var description = items.Count == 0 ? "입력 없음" : string.Join(" · ", items);
             summary.Text = changed.Length == 0 ? description : $"변경 {changed.Length} · {description}";
+            summary.SetChangeCount(changed.Length);
         }
         summary.ForeColor = DesktopTheme.CustomColors && changed.Length > 0 && !reportMetadata
             ? DesktopTheme.AccentText : SystemColors.WindowText;
@@ -177,6 +235,57 @@ internal sealed class FacilityDetails : TableLayoutPanel
     private IEnumerable<int> ChangedIndices(string[] values) => defaults is null ? [] :
         Enumerable.Range(0, values.Length).Where(index => values[index] != defaults[index]);
 
+    private sealed class SummaryLabel : Label
+    {
+        private MotionClock? pulse;
+        private int changes;
+
+        internal void SetChangeCount(int count)
+        {
+            if (changes == count) return;
+            changes = count;
+            if (count == 0 || !Visible || !MotionClock.Allowed) return;
+            pulse ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+            pulse.Start(MotionClock.Short);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var progress = pulse?.At(MotionClock.Short, 0, MotionClock.InOut) ?? 1;
+            if (changes == 0 || progress is <= 0 or >= 1)
+            {
+                base.OnPaint(e);
+                return;
+            }
+
+            const string prefix = "변경 ";
+            const TextFormatFlags common = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
+                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+            var count = changes.ToString(CultureInfo.CurrentCulture);
+            var prefixWidth = TextRenderer.MeasureText(e.Graphics, prefix, Font, Size.Empty, common).Width;
+            var countWidth = TextRenderer.MeasureText(e.Graphics, count, Font, Size.Empty, common).Width + 2;
+            if (Width <= prefixWidth + countWidth || !Text.StartsWith(prefix + count, StringComparison.Ordinal))
+            {
+                base.OnPaint(e);
+                return;
+            }
+
+            using var enlarged = new Font(Font.FontFamily, Font.SizeInPoints * (1 + .15f * (float)Math.Sin(Math.PI * progress)),
+                Font.Style, GraphicsUnit.Point);
+            TextRenderer.DrawText(e.Graphics, prefix, Font, new Rectangle(0, 0, prefixWidth, Height), ForeColor, common);
+            TextRenderer.DrawText(e.Graphics, count, enlarged, new Rectangle(prefixWidth, 0, countWidth, Height),
+                ForeColor, common | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(e.Graphics, Text[(prefix.Length + count.Length)..], Font,
+                Rectangle.FromLTRB(prefixWidth + countWidth, 0, Width, Height), ForeColor, common | TextFormatFlags.EndEllipsis);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) pulse?.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     internal static void RevealForError(Control form, string message)
     {
         var matches = DesktopTheme.Descendants(form).OfType<FacilityDetails>()
@@ -192,22 +301,6 @@ internal sealed class FacilityDetails : TableLayoutPanel
             if (page.Parent is TabControl tabs && page.Enabled) tabs.SelectedTab = page;
         section.Expand();
         editor.Focus();
-    }
-
-    internal static AnalysisSheet ReportChanges(Control form, AnalysisSheet sheet)
-    {
-        var changes = new List<IReadOnlyList<SheetCell>>();
-        foreach (var section in DesktopTheme.Descendants(form).OfType<FacilityDetails>())
-        {
-            var values = section.fields.Select(field => field.Value()).ToArray();
-            changes.AddRange(section.ChangedIndices(values).Select(index =>
-                (IReadOnlyList<SheetCell>)[$"{section.fields[index].Label} *", Shown(values[index]), Shown(section.defaults![index])]));
-        }
-        if (changes.Count == 0) return sheet;
-        return sheet with { Blocks = [.. sheet.Blocks, new SheetHeading("세부 조건 변경", 1),
-            new SheetTable([["항목", "값", "기본값"], .. changes], 1), new SheetNote("* 기본값에서 변경")] };
-
-        static string Shown(string value) => value.Length == 0 ? "—" : value;
     }
 
     internal static FacilityDetails Fields(string tool, string section, TableLayoutPanel source, params Control[] editors)

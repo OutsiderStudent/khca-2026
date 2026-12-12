@@ -50,11 +50,28 @@ public sealed record DiamondInput
     public IReadOnlyList<DiamondSignal> Signals { get; init; } = [];
 }
 public sealed record DiamondGroup(DiamondLeg Leg, string Code, int Lanes, double Demand, double SaturationFlow,
-    SignalTurn Turns, bool EffectiveExclusive);
+    SignalTurn Turns, bool EffectiveExclusive)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DiamondSaturationFactors? SaturationFactors { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DiamondSharedLaneFactors? SharedLaneFactors { get; init; }
+}
+public readonly record struct DiamondSaturationFactors(double Turn, double Width, double Grade, double HeavyVehicles);
+public readonly record struct DiamondSharedLaneFactors(double LeftFiltered, double LeftRemaining,
+    double RightFiltered, double RightRemaining);
+public sealed record DiamondLinkQueue(double Length, double BackWaveSpeed, double FrontWaveSpeed,
+    double FreeTravelTime, double BackWaveTravelTime, double QueueAtArrival);
+
 public sealed record DiamondGroupResult(DiamondGroup Group, double GreenLoss, double EffectiveGreen,
     double Capacity, double Saturation, double UniformDelay, double IncrementalDelay, double QueueDelay)
 {
     public double Delay => UniformDelay + IncrementalDelay + QueueDelay;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DiamondLinkQueue? LinkQueue { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool? InitialQueueClears { get; init; }
 }
 public sealed record DiamondRoute(string Code, double Demand, double? Delay, string? Los, IReadOnlyList<DiamondGroup> Path);
 public sealed record DiamondResult(double Demand, double Delay, string Los, double MaximumSaturation,
@@ -64,6 +81,8 @@ public sealed record DiamondIndependentIntersection(int Number, string Name, Sig
 public static class DiamondAnalysis
 {
     public const string OriginDestinationCodes = "ABCDEFGHIJKLMN";
+    private const double HeavyVehicleEquivalentIncrease = .8;
+    public const double HeavyVehicleEquivalent = 1 + HeavyVehicleEquivalentIncrease;
 
     public static DiamondInput ResolveOriginDestination(DiamondInput input)
     {
@@ -139,7 +158,7 @@ public static class DiamondAnalysis
         }
     }
 
-    private static (double L, double T, double R, double U) Demand(DiamondApproach a, double phf) => a.Enabled
+    public static (double L, double T, double R, double U) AdjustedDemand(DiamondApproach a, double phf) => a.Enabled
         ? (a.Left * a.LeftUse / phf, a.Through * a.ThroughUse / phf, a.Right * a.RightUse * a.RedRightFactor / phf, a.UTurn * a.UTurnUse / phf)
         : (0, 0, 0, 0);
 
@@ -156,30 +175,39 @@ public static class DiamondAnalysis
         var groups = new List<DiamondGroup>();
         foreach (var approach in input.Approaches)
         {
-            var (left, through, right, uTurn) = Demand(approach, input.PeakHourFactor);
+            var (left, through, right, uTurn) = AdjustedDemand(approach, input.PeakHourFactor);
             left += uTurn;
             var leftEquivalent = approach.LeftGeometry * approach.LeftPedestrians * approach.LeftUTurns;
             var rightEquivalent = approach.RightEquivalent;
-            var adjustedBase = input.BasicSaturationFlow * LaneWidthFactor(approach.Width) *
-                Math.Min(1, 1 - .013 * approach.Grade) / (1 + .8 * input.HeavyShare);
+            var widthFactor = LaneWidthFactor(approach.Width);
+            var gradeFactor = Math.Min(1, 1 - .013 * approach.Grade);
+            var heavyVehicleDivisor = 1 + HeavyVehicleEquivalentIncrease * input.HeavyShare;
+            var adjustedBase = input.BasicSaturationFlow * widthFactor * gradeFactor / heavyVehicleDivisor;
             var count = approach.ThroughLanes;
             var sharedLeft = left > 0 && approach.LeftLanes == 0;
             var sharedRight = right > 0 && approach.RightLanes == 0;
 
-            (bool Exclusive, double Filtered) Classify(double turn, double equivalent)
+            (bool Exclusive, double Filtered, double Remaining) Classify(double turn, double equivalent)
             {
-                if (count < 2 || turn <= 0) return (false, 0);
+                if (count < 2 || turn <= 0) return (false, 0, 0);
                 var filtered = 3600 * through / (Cycle(input, approach.Leg) * count * turn);
+                var remaining = through / (count - 1) - equivalent * turn;
                 // The filtered stream must leave enough through demand to form a separate group.
-                return (betaComparison || filtered < through) && through / (count - 1) - equivalent * turn < filtered
-                    ? (true, filtered) : (false, 0);
+                return ((betaComparison || filtered < through) && remaining < filtered, filtered, remaining);
             }
 
+            var (exclusiveLeft, leftFiltered, leftRemaining) = sharedLeft ? Classify(left, leftEquivalent) : (false, 0d, 0d);
+            var (exclusiveRight, rightFiltered, rightRemaining) = sharedRight ? Classify(right, rightEquivalent) : (false, 0d, 0d);
+            var leftFilter = exclusiveLeft ? leftFiltered : 0;
+            var rightFilter = exclusiveRight ? rightFiltered : 0;
+            var sharedFactors = sharedLeft || sharedRight
+                ? new DiamondSharedLaneFactors(leftFiltered, leftRemaining, rightFiltered, rightRemaining) : (DiamondSharedLaneFactors?)null;
             void Add(string code, int lanes, double volume, double turnFactor, SignalTurn turns, bool exclusive = false) =>
-                groups.Add(new(approach.Leg, code, lanes, volume, adjustedBase * lanes * turnFactor, turns, exclusive));
-
-            var (exclusiveLeft, leftFilter) = sharedLeft ? Classify(left, leftEquivalent) : (false, 0d);
-            var (exclusiveRight, rightFilter) = sharedRight ? Classify(right, rightEquivalent) : (false, 0d);
+                groups.Add(new(approach.Leg, code, lanes, volume, adjustedBase * lanes * turnFactor, turns, exclusive)
+                {
+                    SaturationFactors = new(turnFactor, widthFactor, gradeFactor, 1 / heavyVehicleDivisor),
+                    SharedLaneFactors = sharedFactors,
+                });
             if (!betaComparison && exclusiveLeft && exclusiveRight && (count == 2 || leftFilter + rightFilter >= through))
             {
                 (exclusiveLeft, leftFilter) = (false, 0);
@@ -306,7 +334,7 @@ public static class DiamondAnalysis
             throw new InvalidDataException("차로군의 신호 입력이 중복됩니다.");
         var timings = input.Signals.ToDictionary(signal => (signal.Leg, signal.Group));
         var results = groups.Select(group => AnalyzeGroup(input, group, timings.GetValueOrDefault((group.Leg, group.Code)))).ToArray();
-        var demand = input.Approaches.ToDictionary(a => a.Leg, a => Demand(a, input.PeakHourFactor));
+        var demand = input.Approaches.ToDictionary(a => a.Leg, a => AdjustedDemand(a, input.PeakHourFactor));
         var w = demand[DiamondLeg.WestRoad];
         var wl = demand[DiamondLeg.WestLink];
         var n = demand[DiamondLeg.NorthRamp];
@@ -388,9 +416,10 @@ public static class DiamondAnalysis
             !Between(signal.OverlapGreen, 0, 300) || !Between(signal.InitialQueue, 0, 500) || !Enum.IsDefined(signal.Role))
             throw new InvalidDataException($"{label} 차로군의 신호조건을 확인하세요.");
 
+        DiamondLinkQueue? linkQueue = null;
         var loss = RequiresIndependentAnalysis(input.LinkLength) ? 0 : signal.Role switch
         {
-            DiamondLinkRole.Upstream => QueueGreenLoss(input, signal.LinkQueue),
+            DiamondLinkRole.Upstream => QueueGreenLoss(input, signal.LinkQueue, out linkQueue),
             DiamondLinkRole.Downstream => Math.Max(0, signal.OverlapGreen - signal.LinkQueue * input.SaturationHeadway),
             _ => 0,
         };
@@ -407,9 +436,12 @@ public static class DiamondAnalysis
         var oversaturation = saturation - 1;
         var incremental = 900 * period * (oversaturation + Math.Sqrt(oversaturation * oversaturation + 4 * saturation / (capacity * period)));
         var added = 0d;
+        bool? initialQueueClears = null;
         if (queue > 0)
         {
-            if (spare > 0 && queue <= spare * period)
+            var clears = spare > 0 && queue <= spare * period;
+            initialQueueClears = clears;
+            if (clears)
             {
                 var reserve = 1 - group.Demand / group.SaturationFlow;
                 uniform = red * red / (2 * cycle * reserve) + queue * red / (2 * period * group.SaturationFlow * reserve);
@@ -421,10 +453,11 @@ public static class DiamondAnalysis
                 added = 3600 * queue / capacity - 1800 * period * Math.Max(0, 1 - saturation);
             }
         }
-        return new(group, loss, green, capacity, saturation, uniform, incremental, Math.Max(0, added));
+        return new(group, loss, green, capacity, saturation, uniform, incremental, Math.Max(0, added))
+            { LinkQueue = linkQueue, InitialQueueClears = initialQueueClears };
     }
 
-    private static double QueueGreenLoss(DiamondInput input, double queued)
+    private static double QueueGreenLoss(DiamondInput input, double queued, out DiamondLinkQueue details)
     {
         var length = queued * input.QueueSpacing;
         var free = input.LinkLength - length;
@@ -434,6 +467,7 @@ public static class DiamondAnalysis
         if (!double.IsFinite(back) || !double.IsFinite(front) || back <= 0 || front <= 0)
             throw new InvalidDataException("내부링크 포화교통류율, 차간거리 및 순행속도의 조합을 확인하세요.");
         var remaining = length - front * free / input.UpstreamSpeed;
+        details = new(length, -back, -front, free / input.UpstreamSpeed, free / back, remaining);
         return remaining < 0 ? 0 : Math.Max(0, (remaining + (back - front) * free / back) / front);
     }
 

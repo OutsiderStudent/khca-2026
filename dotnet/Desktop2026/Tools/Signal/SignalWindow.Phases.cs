@@ -91,6 +91,7 @@ internal sealed partial class SignalWindow
                 var cell = phases[field + 1, index];
                 if (Convert.ToString(cell.Value) != text) cell.Value = text;
             }) { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
+        phaseCards.ReadTimeError = (index, field) => PhaseTimeProblem(phases.Rows[index], field, ranges: true);
         phaseCards.ReadPedestrianGreens = () => PhasePedestrianGreens(false);
         phaseCards.ReadPedestrianWarning = () => PhasePedestrianWarning(false);
         phaseCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, false);
@@ -198,8 +199,7 @@ internal sealed partial class SignalWindow
     private PhaseCardStrip.Content PhaseCard(int index)
     {
         var row = phases.Rows[index];
-        var valid = TryTime(row, 1, out var green) && green is >= .1 and <= 600 && TryTime(row, 2, out var yellow) && yellow is >= 0 and <= 20 &&
-            TryTime(row, 3, out var red) && red is >= 0 and <= 30 && TryTime(row, 4, out var minimum) && minimum >= 0 && minimum <= green;
+        var valid = Enumerable.Range(0, PhaseCardStrip.TimeNames.Length).All(field => PhaseTimeProblem(row, field, ranges: true) is null);
         var pending = IsUnenteredPhase(row, 1, 4);
         return new($"{index + 1}현시", (graphics, box) =>
             DrawPhaseCardDiagram(graphics, box, row.Index, five: false,
@@ -319,6 +319,8 @@ internal sealed partial class SignalWindow
         SignalDirection.Northbound => "NB", SignalDirection.Southbound => "SB", SignalDirection.Eastbound => "EB", _ => "WB",
     };
 
+    private DataGridViewRow? displayedMovementPhase;
+
     // Both axes name physical legs clockwise from the north. U-turns keep their editor in a separate row.
     private void RefreshMovementTable()
     {
@@ -326,6 +328,12 @@ internal sealed partial class SignalWindow
         var sources = Directions.Where(geometry.ContainsKey).OrderBy(SignalDrawingMap.CardinalClock).ToArray();
         var index = SelectedPhase;
         var hasUTurn = index >= 0 && sources.Any(source => geometry[source].Any(lane => lane.HasFlag(SignalTurn.UTurn)));
+        var selectedRow = index >= 0 ? phases.Rows[index] : null;
+        var previousTiles = selectedRow is not null && ReferenceEquals(selectedRow, displayedMovementPhase) &&
+            movementTable.Visible && MotionClock.Allowed
+            ? movementTable.Controls.OfType<MovementTile>().ToDictionary(tile => tile.Identity, tile => tile.Visual)
+            : null;
+        displayedMovementPhase = selectedRow;
         movementTable.SuspendLayout();
         while (movementTable.Controls.Count > 0) movementTable.Controls[0].Dispose();
         movementTable.ColumnStyles.Clear();
@@ -370,6 +378,9 @@ internal sealed partial class SignalWindow
             }
         }
         movementTable.ResumeLayout();
+        if (previousTiles is not null)
+            foreach (var tile in movementTable.Controls.OfType<MovementTile>())
+                if (previousTiles.TryGetValue(tile.Identity, out var visual)) tile.AnimateFrom(visual);
         UpdatePhaseScrollHeight();
     }
 
@@ -421,7 +432,7 @@ internal sealed partial class SignalWindow
                 MovementTile.State.OnRed => "적색 우회전 (조건부)", _ => "정지",
             },
         };
-        var tips = new ToolTip();
+        var tips = new MotionToolTip();
         tile.Disposed += (_, _) => tips.Dispose();
         var help = !exists ? "이 이동의 차로가 없습니다." :
             withThrough ? "직진 녹색에 우회전합니다. 누르면 현시 카드에서 이 우회전을 표시 대상으로 선택하거나 해제합니다. 오른쪽 클릭으로 우회전 녹색을 지정합니다." :
@@ -532,23 +543,29 @@ internal sealed partial class SignalWindow
     {
         if (fiveLegTemplate is not null) return;
         foreach (DataGridViewRow row in phases.Rows)
-        {
-            (int Column, string Rule, Func<double, bool> Ok)[] checks =
-            [
-                (1, "0.1~600초", value => value is >= .1 and <= 600),
-                (2, "0~20초", value => value is >= 0 and <= 20),
-                (3, "0~30초", value => value is >= 0 and <= 30),
-                (4, "0 이상, 녹색 이하", value => value >= 0 && (!TryTime(row, 1, out var green) || value <= green)),
-            ];
-            foreach (var (column, rule, ok) in checks)
+            for (var field = 0; field < PhaseCardStrip.TimeNames.Length; field++)
             {
-                if (TryTime(row, column, out var value) && (!ranges || ok(value))) continue;
-                FocusPhaseCell(row.Index, column);
-                throw new InvalidDataException(ranges
-                    ? $"{row.Index + 1}현시의 {phases.Columns[column].HeaderText.Replace(" (초)", "")} 시간을 확인하세요 ({rule})."
-                    : $"{row.Index + 1}현시의 {phases.Columns[column].HeaderText.Replace(" (초)", "")} 시간을 숫자로 입력하세요.");
+                if (PhaseTimeProblem(row, field, ranges) is not { } message) continue;
+                FocusPhaseCell(row.Index, field + 1);
+                throw new InvalidDataException(message);
             }
-        }
+    }
+
+    private static string? PhaseTimeProblem(DataGridViewRow row, int field, bool ranges, int firstColumn = 1)
+    {
+        if (!TryTime(row, field + firstColumn, out var value)) return Message("숫자");
+        if (!ranges) return null;
+        var problem = field switch
+        {
+            0 when value is < .1 or > 600 => "0.1 이상 600 이하",
+            1 when value is < 0 or > 20 => "0 이상 20 이하",
+            2 when value is < 0 or > 30 => "0 이상 30 이하",
+            3 when value < 0 || TryTime(row, firstColumn, out var green) && value > green => "0 이상이고 해당 현시 녹색 이하",
+            _ => null,
+        };
+        return problem is null ? null : Message(problem);
+
+        string Message(string rule) => $"{row.Index + 1}현시 {PhaseCardStrip.TimeNames[field]} (초)은 {rule}여야 합니다.";
     }
 
     private void FocusPhaseCell(int index, int column)
@@ -592,6 +609,11 @@ internal sealed partial class SignalWindow
     {
         if (Regex.Match(message, @"(\d+)현시") is { Success: true } numbered && int.TryParse(numbered.Groups[1].Value, out var number))
         {
+            if (fiveLegTemplate is null && message.Contains("현시 황색·전적색 합은", StringComparison.Ordinal))
+            {
+                FocusPhaseCell(number - 1, 2);
+                return;
+            }
             // CheckPhaseTimes already put the cursor on the wrong cell of that phase.
             var grid = fiveLegTemplate is null ? phases : fivePhases;
             if (grid.CurrentCell?.RowIndex == number - 1) return;
@@ -625,6 +647,41 @@ internal sealed partial class SignalWindow
         private readonly bool highlightedRight;
         private readonly bool prohibited;
         private bool hovered;
+        private MotionClock? transition;
+        private Appearance previous;
+        internal (SignalDirection Source, SignalTurn Turn) Identity => (source, turn);
+        internal Appearance Visual => new(state, highlightedRight, prohibited);
+
+        internal readonly record struct Appearance(State State, bool HighlightedRight, bool Prohibited)
+        {
+            internal bool Ticked => !Prohibited && (HighlightedRight || State is State.Allowed or State.Permissive or State.Combined);
+
+            internal (Color Fill, Color Ink) Palette => (State, HighlightedRight, Prohibited) switch
+            {
+                (State.Allowed, _, _) => (Color.FromArgb(0x13, 0x72, 0x56), Color.White),
+                (State.Permissive, _, _) => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
+                (State.Combined, _, _) => (Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A)),
+                (State.WithThrough or State.OnRed, true, _) => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
+                (State.WithThrough or State.OnRed, false, _) => (Color.White, Color.FromArgb(0x9A, 0x5B, 0x00)),
+                (State.Stopped, _, true) => (RightProhibitionFill, RightProhibitionInk),
+                _ => (Color.White, Color.FromArgb(0x5B, 0x66, 0x75)),
+            };
+        }
+
+        internal void AnimateFrom(Appearance appearance)
+        {
+            if (appearance.State == State.None || state == State.None || appearance == Visual) return;
+            previous = appearance;
+            transition = new MotionClock(Invalidate, animateTabs: true, owner: this);
+            transition.Start(MotionClock.Short);
+            Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) transition?.Dispose();
+            base.Dispose(disposing);
+        }
 
         internal MovementTile(SignalDirection source, SignalTurn turn, State state, string name, bool enabled, bool highlightedRight, bool prohibited)
         {
@@ -671,17 +728,14 @@ internal sealed partial class SignalWindow
                 graphics.DrawPath(dashed, path);
                 return;
             }
-            var (fill, ink) = state switch
+            var (fill, ink) = Visual.Palette;
+            var progress = transition?.At(MotionClock.Short, 0, MotionClock.Out) ?? 1;
+            if (progress < 1)
             {
-                State.Allowed => (Color.FromArgb(0x13, 0x72, 0x56), Color.White),
-                State.Permissive => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
-                State.Combined => (Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A)),
-                // A right turn without its own signal is permissive: the permissive colour, outlined, not ticked.
-                State.WithThrough or State.OnRed => (highlightedRight ? Color.FromArgb(0xFF, 0xF1, 0xD6) : Color.White,
-                    Color.FromArgb(0x9A, 0x5B, 0x00)),
-                _ => (Color.White, Color.FromArgb(0x5B, 0x66, 0x75)),
-            };
-            if (prohibited && state == State.Stopped) (fill, ink) = (RightProhibitionFill, RightProhibitionInk);
+                var (beforeFill, beforeInk) = previous.Palette;
+                fill = DesktopTheme.Blend(beforeFill, fill, progress);
+                ink = DesktopTheme.Blend(beforeInk, ink, progress);
+            }
             if (contrast) (fill, ink) = (state == State.Allowed ? SystemColors.Highlight : SystemColors.Window,
                 state == State.Allowed ? SystemColors.HighlightText : SystemColors.WindowText);
             var border = Focused || hovered && Enabled ? Color.FromArgb(0x6C, 0x47, 0xE8) : state == State.Stopped ? Color.FromArgb(0xD5, 0xD9, 0xE0)
@@ -705,6 +759,7 @@ internal sealed partial class SignalWindow
             {
                 // Tick in the top-right corner.
                 var size = Math.Max(8, Font.Height * 0.6f);
+                if (progress < 1 && !previous.Ticked) size *= .65f + .35f * (float)progress;
                 var x = Width - size - 4;
                 using var tick = new Pen(ink, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                 graphics.DrawLines(tick, [new PointF(x, 4 + size * .55f), new PointF(x + size * .38f, 4 + size * .9f), new PointF(x + size, 4 + size * .15f)]);

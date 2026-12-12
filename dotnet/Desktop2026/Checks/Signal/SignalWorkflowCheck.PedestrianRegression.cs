@@ -54,7 +54,7 @@ internal static partial class SignalWorkflowCheck
 
                 foreach (var (input, stem, key) in Cases(baseline))
                 {
-                    var project = Path.Combine(output, $"{input.Name}.khcm26");
+                    var project = Path.Combine(output, $"{input.Name}.khca26");
                     SignalFiles.Write(project, input);
                     signal.Open(project);
                     tabs.SelectedTab = phase;

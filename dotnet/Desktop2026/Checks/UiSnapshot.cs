@@ -9,6 +9,26 @@ namespace Khcm.Desktop;
 // answered with Cancel/No/OK and their text is written to log.txt. Not used in normal runs.
 internal static partial class UiSnapshot
 {
+    internal static async Task ClickAnalysisCommand(ToolStripItem command)
+    {
+        command.PerformClick();
+        if (command is not AnalysisRunButton) return;
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (!command.Enabled && wait.ElapsedMilliseconds < 5_000) await Task.Delay(15);
+        if (!command.Enabled) throw new InvalidOperationException("분석 실행 명령이 완료되지 않았습니다.");
+    }
+
+    internal static void WaitForAnalysisCommand(ToolStripItem command)
+    {
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (!command.Enabled && wait.ElapsedMilliseconds < 5_000)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        if (!command.Enabled) throw new InvalidOperationException("분석 실행 명령이 완료되지 않았습니다.");
+    }
+
     internal static bool TryRun(string[] args)
     {
         if (args.Length < 2 || args[0] != "--ui-snapshot") return false;
@@ -30,30 +50,56 @@ internal static partial class UiSnapshot
                 _ => DialogResult.OK,
             };
         };
-        var closer = new System.Windows.Forms.Timer { Interval = 250 };
+        using var closer = new System.Windows.Forms.Timer { Interval = 250 };
         closer.Tick += (_, _) => CloseDialogs(log);
         var review = tool == "facility-review";
-        if (!review) closer.Start();
+        if (!review && tool != "repeat-analysis") closer.Start();
         var workspace = (WorkspaceWindow)windows.MainForm!;
         workspace.Shown += async (_, _) =>
         {
             try
             {
-                if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3));
+                if (tool == "workspace-performance")
+                    await MeasureWorkspace(windows, workspace, folder, args.ElementAtOrDefault(3));
+                else if (tool == "workspace-resources")
+                    await TraceWorkspaceResources(windows, folder, args.ElementAtOrDefault(3));
+                else if (tool == "repeat-analysis")
+                    await RepeatAnalysis(workspace, folder, args.ElementAtOrDefault(3));
+                else if (tool == "numeric-inputs")
+                    await AuditNumericInputs(workspace, folder, args.ElementAtOrDefault(3), args.ElementAtOrDefault(4));
+                else if (tool == "local-import-review")
+                    await AuditLocalImports(windows, workspace, folder, args.ElementAtOrDefault(3));
+                else if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3),
+                    args.Contains("--full-review"), args.Contains("--reports-only"));
+                else if (tool == "motion-review") await CaptureMotionReview(workspace, folder, log);
                 else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
                 else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
+                else if (tool == "full-review") await Capture(workspace, folder, log, null, fullReview: true, dialogCloser: closer);
+                else if (tool == "workspace-open") await CaptureWorkspaceOpen(windows, workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
                 else await Capture(workspace, folder, log, tool);
             }
             catch (Exception error)
             {
                 log.AppendLine("오류: " + error);
-                File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
-                Environment.Exit(1);
+                Environment.ExitCode = 1;
             }
-            File.WriteAllText(Path.Combine(folder, "log.txt"), log.ToString(), new UTF8Encoding(false));
-            // Unsaved-input prompts would keep the window open, so leave without closing it.
-            Environment.Exit(0);
+            File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
+            closer.Stop();
+            // These documents are synthetic. Close the normal WinForms message loop after the checks.
+            AppMessage.Automatic = (_, buttons) => buttons switch
+            {
+                MessageBoxButtons.YesNoCancel or MessageBoxButtons.YesNo => DialogResult.No,
+                _ => DialogResult.OK,
+            };
+            workspace.Close();
+            if (!workspace.IsDisposed)
+            {
+                Environment.ExitCode = 1;
+                File.AppendAllText(logPath, "오류: 검사 뒤 작업 창이 닫히지 않았습니다." + Environment.NewLine);
+                workspace.Dispose();
+                windows.ExitThread();
+            }
         };
         Application.Run(windows);
         return true;
@@ -107,7 +153,7 @@ internal static partial class UiSnapshot
                 text => remaining.Any(item => item.Text == text)), "필수 명령 3개 표시");
             Check(commands.All(item => item.Placement != ToolStripItemPlacement.None), "모든 명령을 툴바 또는 넘침 메뉴에 배치");
             var moved = commands.Where(item => item.Placement == ToolStripItemPlacement.Overflow).ToArray();
-            var order = new[] { "다른 이름으로 저장", "일괄 분석", Program.ConvertKhcsCommand, "편람 예제", "저장", "파일 열기" }
+            var order = new[] { "일괄 분석", "결과 CSV", Program.ConvertKhcsCommand, "편람 예제", "다른 이름으로 저장", "저장", "파일 열기" }
                 .Where(text => commands.Any(item => item.Text == text)).ToArray();
             Check(order.TakeWhile(text => moved.Any(item => item.Text == text)).Count() ==
                 order.Count(text => moved.Any(item => item.Text == text)), "지정한 우선순위대로 넘김");
@@ -181,7 +227,8 @@ internal static partial class UiSnapshot
         }
     }
 
-    private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool)
+    private static async Task Capture(WorkspaceWindow workspace, string folder, StringBuilder log, string? tool, bool fullReview = false,
+        System.Windows.Forms.Timer? dialogCloser = null)
     {
         if (tool is null)
         {
@@ -205,14 +252,33 @@ internal static partial class UiSnapshot
         log.AppendLine($"DPI {workspace.DeviceDpi}, 화면 {Screen.PrimaryScreen?.Bounds.Size}, 글꼴 {workspace.Font.Name} {workspace.Font.SizeInPoints}pt");
         var index = 0;
         // Capture a full CI screen and the smallest workspace the user can resize to.
-        Size[] sizes = [new(1024, 740), workspace.MinimumSize];
+        Size[] sizes = fullReview ? [new(1280, 800), new(1024, 720)] : [new(1024, 740), workspace.MinimumSize];
         foreach (var size in sizes)
         {
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = Point.Empty;
             workspace.Size = size;
             await Task.Delay(1200);
+            if (fullReview && (workspace.DeviceDpi != 96 || workspace.Size != size ||
+                !Screen.FromControl(workspace).WorkingArea.Contains(workspace.Bounds)))
+            {
+                log.AppendLine($"미실행 · {size.Width}×{size.Height}의 Windows 실제 창을 확보하지 못했습니다.");
+                continue;
+            }
+            Cursor.Position = new Point(workspace.Right + 6, workspace.Bottom + 6);
             Save(workspace, folder, $"{index++:00}-start-{size.Width}", log);
+            if (fullReview && workspace.MainMenuStrip is { } rootMenu)
+            {
+                foreach (var (text, key) in new[] { ("파일", "file"), ("보기", "view"), ("도움말", "help") })
+                {
+                    var command = rootMenu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == text);
+                    command.ShowDropDown();
+                    await Task.Delay(160);
+                    Save(workspace, folder, $"workspace-{key}-menu-{size.Width}x{size.Height}", log, includePopups: true);
+                    command.HideDropDown();
+                }
+                CaptureHelpDialogs(rootMenu, folder, log, size);
+            }
             foreach (var (title, name, open) in targets)
             {
                 open();
@@ -260,7 +326,7 @@ internal static partial class UiSnapshot
                 if (workspace.SnapshotCommand("분석 실행") is { Enabled: true } run)
                 {
                     log.AppendLine($"{title}: 분석 실행");
-                    run.PerformClick();
+                    await ClickAnalysisCommand(run);
                     await Task.Delay(1500);
                     Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-result", log);
                     // The right result panel shows only on wide screens (not this 1024px runner): log what it
@@ -283,6 +349,8 @@ internal static partial class UiSnapshot
                     else log.AppendLine($"{title}: 오른쪽 결과 없음");
                 }
                 else log.AppendLine($"{title}: 분석 실행 버튼 없음 또는 비활성");
+                if (fullReview && workspace.ActiveAnalysis is SignalWindow)
+                    CaptureNativeFileDialogs(workspace, folder, log, size, dialogCloser);
                 if (workspace.ActiveAnalysis is UnsignalizedWindow unsignalized &&
                     workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 1 } examples)
                 {
@@ -306,10 +374,18 @@ internal static partial class UiSnapshot
                     scroll.AutoScrollPosition = Point.Empty;
                     await Task.Delay(350);
                     Save(workspace, folder, $"unsignalized-approaches-{size.Width}", log);
-                    var surveyTime = inputs.OfType<ComboBox>().Single(control => control.AccessibleName == "조사시간대");
+                    var surveyTime = inputs.OfType<ComboBox>().Single(control => control.AccessibleName == "분석시간대");
                     surveyTime.Focus();
                     await Task.Delay(200);
                     Save(workspace, folder, $"unsignalized-survey-focus-{size.Width}", log);
+                    if (fullReview)
+                    {
+                        surveyTime.Text = "09:15~10:15";
+                        if (!SurveyTimeEditor.TryReadStart(surveyTime.Text, out var direct) || direct != new TimeOnly(9, 15))
+                            throw new InvalidOperationException("분석시간대의 직접 입력이 반영되지 않았습니다.");
+                        await Task.Delay(150);
+                        Save(workspace, folder, $"unsignalized-survey-custom-time-{size.Width}x{size.Height}", log);
+                    }
                     var specialInputs = inputs.OfType<RoundedGroupBox>().Single(card => card.Text == "특수 입력");
                     scroll.ScrollControlIntoView(specialInputs);
                     await Task.Delay(150);
@@ -340,6 +416,20 @@ internal static partial class UiSnapshot
                     }
                 }
 
+                if (fullReview && workspace.ActiveAnalysis is { } finished)
+                {
+                    var automatic = AppMessage.Automatic;
+                    try
+                    {
+                        AppMessage.Automatic = (text, buttons) =>
+                            buttons == MessageBoxButtons.YesNoCancel && text.Contains("변경한 입력값을 저장할까요?", StringComparison.Ordinal)
+                                ? DialogResult.No : automatic?.Invoke(text, buttons) ?? DialogResult.Cancel;
+                        finished.Close();
+                    }
+                    finally { AppMessage.Automatic = automatic; }
+                    if (workspace.ActiveAnalysis is not null)
+                        throw new InvalidOperationException($"{title}: 다음 캡처 전 검사용 분석 탭을 닫지 못했습니다.");
+                }
             }
         }
     }
@@ -353,8 +443,7 @@ internal static partial class UiSnapshot
         var sizes = desktop.Width >= 1280 && desktop.Height >= 800
             ? new[] { new Size(1280, 800), workspace.MinimumSize } : [workspace.MinimumSize];
         if (sizes.Length == 1) log.AppendLine($"넓은 창 미실행 · 작업 영역 {desktop}");
-        if (MotionClock.Enabled) throw new InvalidOperationException("결과 카드의 전환 효과가 켜져 있습니다.");
-        log.AppendLine("공용 결과 카드 전환 효과 끔");
+        log.AppendLine($"공용 결과 카드 · 모션 사용 가능 {MotionClock.Allowed}");
         var temp = Directory.CreateTempSubdirectory("khca-report-check-");
         try
         {
@@ -369,11 +458,11 @@ internal static partial class UiSnapshot
                     await Task.Delay(200);
                     var toolbar = workspace.SnapshotToolbar() ?? throw new InvalidOperationException(title);
                     if (toolbar.Items.OfType<ToolStripDropDownItem>()
-                        .FirstOrDefault(item => item.Text.Contains("예제") && item.HasDropDownItems)
+                        .FirstOrDefault(item => item.Text?.Contains("예제", StringComparison.Ordinal) == true && item.HasDropDownItems)
                         is not { } examples || examples.DropDownItems.Count == 0)
                         throw new InvalidOperationException($"{title}: 예제 명령이 없습니다.");
                     examples.DropDownItems[0].PerformClick();
-                    workspace.SnapshotCommand("분석 실행")?.PerformClick();
+                    if (workspace.SnapshotCommand("분석 실행") is { } run) await ClickAnalysisCommand(run);
                     await Task.Delay(300);
                     var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(title);
                     var view = DesktopTheme.Descendants(active).OfType<FacilityResultView>().Single();
@@ -411,13 +500,18 @@ internal static partial class UiSnapshot
         finally { temp.Delete(true); }
     }
 
-    private static void Save(Form form, string folder, string name, StringBuilder log, bool includePopups = false)
+    private static void Save(Form form, string folder, string name, StringBuilder log, bool includePopups = false,
+        Control? repaint = null, Form? expectedDialog = null)
     {
         if (!includePopups) form.Activate();
-        form.Refresh();
-        Application.DoEvents();
+        if (repaint is null)
+        {
+            form.Refresh();
+            Application.DoEvents();
+        }
+        else repaint.Refresh();
         var bounds = form.Bounds;
-        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, form);
+        ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, expectedDialog ?? form);
         using var bitmap = new Bitmap(bounds.Width, bounds.Height);
         var screen = Screen.FromControl(form).Bounds;
         if (screen.Contains(bounds))

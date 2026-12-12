@@ -108,7 +108,16 @@ internal static class DesktopTheme
         if (button.Image is { } image && button.Text.Length == 0)
         {
             var size = Px(button, 17);
-            e.Graphics.DrawImage(image, new Rectangle((bounds.Width - size) / 2, (bounds.Height - size) / 2, size, size));
+            var imageBounds = new Rectangle((bounds.Width - size) / 2, (bounds.Height - size) / 2, size, size);
+            if (button.ImageRotation == 0) e.Graphics.DrawImage(image, imageBounds);
+            else
+            {
+                var state = e.Graphics.Save();
+                e.Graphics.TranslateTransform(imageBounds.X + size / 2f, imageBounds.Y + size / 2f);
+                e.Graphics.RotateTransform(button.ImageRotation);
+                e.Graphics.DrawImage(image, -size / 2f, -size / 2f, size, size);
+                e.Graphics.Restore(state);
+            }
         }
         if (button.Text.Length == 0) return;
         var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,
@@ -199,6 +208,7 @@ internal static class DesktopTheme
                 page.BackColor = Background;
                 page.ForeColor = Text;
                 page.UseVisualStyleBackColor = false;
+                ContentAppearance.BindTabPage(page);
                 break;
             case DataGridView grid:
                 grid.EnableHeadersVisualStyles = false;
@@ -258,6 +268,7 @@ internal static class DesktopTheme
             case StatusStrip status:
                 status.BackColor = Surface;
                 status.ForeColor = Muted;
+                if (status.Renderer is not StatusMotionRenderer) status.Renderer = new StatusMotionRenderer(status);
                 break;
             case Form form:
                 form.BackColor = Background;
@@ -429,6 +440,15 @@ internal static class DesktopTheme
         // Every cell, names in the first column included, is centred unless a column asks otherwise.
         if (column.DefaultCellStyle.Alignment == DataGridViewContentAlignment.NotSet)
             column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        if (grid.ScrollBars is ScrollBars.Both or ScrollBars.Horizontal && column.HeaderText.Length > 0)
+        {
+            var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
+            var widest = SplitHeader(column.HeaderText).Split('\n')
+                .SelectMany(line => line.StartsWith('(') && line.EndsWith(')') ? [line] : line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .Select(word => TextRenderer.MeasureText(word, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width)
+                .DefaultIfEmpty(0).Max();
+            column.MinimumWidth = Math.Max(column.MinimumWidth, widest + Px(grid, 10));
+        }
         if (column is DataGridViewComboBoxColumn combo)
         {
             combo.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
@@ -447,9 +467,13 @@ internal static class DesktopTheme
         // Tall enough for the longest wrapped header, so narrow columns are not cut off at the bottom.
         var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
         var text = grid.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).Select(column =>
-            TextRenderer.MeasureText(SplitHeader(grid, column.HeaderText, column.Width), font,
-                new Size(Math.Max(1, column.Width - Px(grid, 8)), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height)
-            .DefaultIfEmpty(font.Height).Max();
+        {
+            var width = Math.Max(1, column.Width - Px(grid, 8));
+            var lines = GridHeaderLines(column.HeaderText, font, width);
+            if (column.ToolTipText.Length == 0 && lines.Any(line => GridHeaderWidth(line, font) > width))
+                column.ToolTipText = column.HeaderText;
+            return lines.Length * font.Height;
+        }).DefaultIfEmpty(font.Height).Max();
         var height = Math.Max(font.Height, text) + Px(grid, 14);
         if (grid.ColumnHeadersHeight >= height) return;
         try
@@ -463,12 +487,42 @@ internal static class DesktopTheme
     }
 
     // "횡단보행자 (인/시)" breaks before the unit when it does not fit, instead of inside the brackets.
-    private static string SplitHeader(DataGridView grid, string text, int width)
+    private static string SplitHeader(string text)
     {
         // The unit always goes on its own line: "교통량⏎(대/시)" (user request 2026-11-30, every analysis tool).
         if (text.Contains('\n') || !text.EndsWith(')')) return text;
         var open = text.LastIndexOf(" (", StringComparison.Ordinal);
         return open <= 0 ? text : text[..open] + "\n" + text[(open + 1)..];
+    }
+
+    private const TextFormatFlags HeaderLineFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+
+    private static int GridHeaderWidth(string line, Font font) => TextRenderer.MeasureText(line, font, Size.Empty, HeaderLineFlags).Width;
+
+    internal static string[] GridHeaderLines(string header, Font font, int width)
+    {
+        var lines = new List<string>();
+        foreach (var segment in SplitHeader(header).Split('\n'))
+        {
+            if (segment.StartsWith('(') && segment.EndsWith(')'))
+            {
+                lines.Add(segment);
+                continue;
+            }
+            var line = "";
+            foreach (var word in segment.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var joined = line.Length == 0 ? word : line + " " + word;
+                if (line.Length > 0 && GridHeaderWidth(joined, font) > width)
+                {
+                    lines.Add(line);
+                    joined = word;
+                }
+                line = joined;
+            }
+            lines.Add(line);
+        }
+        return lines.ToArray();
     }
 
     private static void PaintGridCell(object? sender, DataGridViewCellPaintingEventArgs e)
@@ -495,13 +549,25 @@ internal static class DesktopTheme
                 using var bar = new SolidBrush(Accent);
                 e.Graphics.FillRectangle(bar, bounds.Left, bounds.Top, Px(grid, 3), bounds.Height);
             }
-            var text = header
-                ? e.ColumnIndex >= 0 ? SplitHeader(grid, grid.Columns[e.ColumnIndex].HeaderText, bounds.Width) : ""
-                : e.FormattedValue?.ToString() ?? grid.Rows[e.RowIndex].HeaderCell.Value?.ToString() ?? "";
             var box = Rectangle.Inflate(bounds, -Px(grid, 4), 0);
-            TextRenderer.DrawText(e.Graphics, text, grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font, box,
-                current ? AccentText : Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
+            const TextFormatFlags alignment = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+            if (header && e.ColumnIndex >= 0)
+            {
+                var lines = GridHeaderLines(grid.Columns[e.ColumnIndex].HeaderText, font, Math.Max(1, box.Width));
+                var y = box.Top + Math.Max(0, (box.Height - lines.Length * font.Height) / 2);
+                foreach (var line in lines)
+                {
+                    if (y + font.Height > box.Bottom) break;
+                    TextRenderer.DrawText(e.Graphics, line, font, new Rectangle(box.Left, y, box.Width, font.Height), Muted, HeaderLineFlags | alignment);
+                    y += font.Height;
+                }
+            }
+            else if (!header)
+            {
+                var text = e.FormattedValue?.ToString() ?? grid.Rows[e.RowIndex].HeaderCell.Value?.ToString() ?? "";
+                TextRenderer.DrawText(e.Graphics, text, font, box, current ? AccentText : Muted, HeaderLineFlags | alignment);
+            }
             e.Handled = true;
             return;
         }
@@ -553,69 +619,5 @@ internal static class DesktopTheme
             GradeColor(value) is not { } color) return;
         e.CellStyle.BackColor = color;
         e.CellStyle.ForeColor = Text;
-    }
-}
-
-internal sealed class MotionClock : IDisposable
-{
-    internal static readonly Curve Spring = new(.34, 1.56, .64, 1);
-    internal static readonly Curve Sheet = new(.32, .72, 0, 1);
-    internal static readonly Curve Out = new(.22, 1, .36, 1);
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
-    private readonly Stopwatch time = new();
-
-    private readonly bool animateTabs;
-
-    internal MotionClock(Action repaint, bool animateTabs = false)
-    {
-        this.animateTabs = animateTabs;
-        timer.Tick += (_, _) =>
-        {
-            if (time.ElapsedMilliseconds >= Duration) timer.Stop();
-            repaint();
-        };
-    }
-
-    // Effects remain off except for the requested sliding tabs.
-    internal static bool Enabled => false;
-    private int Duration { get; set; }
-    internal void Start(int duration)
-    {
-        Duration = duration;
-        time.Restart();
-        const uint getClientAreaAnimation = 0x1042;
-        if (Enabled || animateTabs && DesktopTheme.CustomColors &&
-            SystemParametersInfo(getClientAreaAnimation, 0, out var animation, 0) && animation)
-            timer.Start();
-        else
-            timer.Stop();
-    }
-
-    internal double At(int duration, int delay, Curve curve) => timer.Enabled
-        ? curve.At((time.Elapsed.TotalMilliseconds - delay) / duration) : 1;
-
-    public void Dispose() => timer.Dispose();
-
-    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SystemParametersInfo(uint action, uint parameter, [MarshalAs(UnmanagedType.Bool)] out bool value, uint flags);
-
-    internal readonly record struct Curve(double X1, double Y1, double X2, double Y2)
-    {
-        internal double At(double progress)
-        {
-            if (progress <= 0 || progress >= 1) return Math.Clamp(progress, 0, 1);
-            double low = 0, high = 1;
-            for (var i = 0; i < 13; i++)
-            {
-                var t = (low + high) / 2;
-                if (Bezier(t, X1, X2) < progress) low = t;
-                else high = t;
-            }
-            return Bezier((low + high) / 2, Y1, Y2);
-        }
-
-        private static double Bezier(double t, double p1, double p2) =>
-            3 * (1 - t) * (1 - t) * t * p1 + 3 * (1 - t) * t * t * p2 + t * t * t;
     }
 }

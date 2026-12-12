@@ -29,7 +29,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly SurveyDateEditor surveyDate = new();
     private readonly SurveyTimeEditor surveyTime = new();
     private readonly TextBox hours = new() { PlaceholderText = "1.00 (기본값)" };
-    private readonly ToolTip inputTips = new();
+    private readonly MotionToolTip inputTips = new();
     private readonly ToggleSwitch majorRight = new() { Text = "주도로 우회전 전용차로" };
     private readonly ToggleSwitch minorRight = new() { Text = "부도로 우회전 광폭·양보 조건" };
     private readonly RoundedGroupBox specialInputs;
@@ -42,6 +42,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly DataGridView traffic = Grid(readOnly: false);
     private readonly Label trafficCaption = Caption("접근로별 첨두 교통량 (대/시)");
     private readonly DataGridView movements = Grid();
+    private readonly Dictionary<string, (string[] Headers, string[][] Rows)> resultTableValues = new(StringComparer.Ordinal);
     private readonly Label resultPrompt = new()
     {
         Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(12),
@@ -57,6 +58,9 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly RoundedGroupBox resultDetails = new() { Text = "이동류 상세", Dock = DockStyle.Top, AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage resultPage = new("분석 결과");
+    private readonly AnalysisRunButton runCommand;
+    internal ToolStripItem AnalysisCommand => runCommand;
+    private int analysisGeneration;
     private readonly ToolStripStatusLabel status = new();
     private readonly IntersectionPlan plan;
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
@@ -80,7 +84,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
@@ -111,17 +115,22 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         plan.MajorAxisChanged += major =>
         {
             if (!IsStop || currentAxis == major || !EndTrafficEdit()) return;
+            var previous = currentAxis;
             currentAxis = major;
+            plan.TransitionMajorAxis(previous, major);
             UpdateInputs();
             Changed();
             UpdateTitle($"주도로 · {AxisLabels[(int)major]}");
         };
         plan.MissingApproachChanged += arm =>
         {
-            if (missingArm == arm || (missingArm is not null && arm is not null) || !EndTrafficEdit()) return;
+            if (missingArm == arm || (missingArm is not null && arm is not null) ||
+                (arm ?? missingArm) is not { } changed || !EndTrafficEdit()) return;
+            using var departure = arm is null ? null : plan.CaptureDepartingApproach(changed);
             missingArm = arm;
             UpdateInputs();
             Changed();
+            plan.DisplayApproachChange(changed, restored: arm is null, departure);
         };
         plan.MajorLaneCountChanged += twoLanes =>
         {
@@ -151,8 +160,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             RefreshApproachEditor();
             Changed();
         };
-        var calculate = new ToolStripButton("분석 실행") { ToolTipText = "F5" };
-        calculate.Click += (_, _) => Run();
+        var calculate = runCommand = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
+            ReadInput, input => (Input: input, Result: UnsignalizedAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
+        calculate.ToolTipText = "F5";
         var sample = AnalysisToolbarRenderer.HandbookExamples();
         for (var number = 1; number <= 3; number++)
         {
@@ -161,13 +172,14 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             {
                 if (!ConfirmLeave()) return;
                 LoadInput(UnsignalizedExamples.Load(selected), null, false);
-                Run();
+                calculate.RunPreset();
             });
         }
         export.Click += (_, _) => Export();
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
-        var batch = Command("일괄 분석", RunBatch);
+        var batch = new ToolStripButton("일괄 분석");
+        batch.Click += async (_, _) => await RunBatch(batch);
         batch.ToolTipText = "폴더 안의 비신호교차로 파일을 모두 분석합니다.";
         toolbar.Items.AddRange([Command("새 분석", () => NewProject()), Command("파일 열기", () => Open()),
             Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
@@ -220,7 +232,13 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             Changed();
         };
         minorRight.CheckedChanged += (_, _) => Changed();
-        twoWayStop.CheckedChanged += (_, _) => { UpdateInputs(); Changed(); };
+        twoWayStop.CheckedChanged += (_, _) =>
+        {
+            var previousAxis = IsStop ? plan.AnalyzedMajorAxis?.Invoke() : currentAxis;
+            UpdateInputs();
+            Changed();
+            if (!loading) plan.TransitionMajorAxisVisibility(previousAxis, IsStop ? currentAxis : null);
+        };
         traffic.CellValueChanged += (_, _) =>
         {
             if (!loading && !syncingApproach) RefreshApproachEditor();
@@ -266,7 +284,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         survey.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         survey.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         survey.Controls.Add(new ReferenceField("조사일자", surveyDate, 1), 0, 0);
-        survey.Controls.Add(new ReferenceField("조사시간대", surveyTime, 2), 1, 0);
+        survey.Controls.Add(new ReferenceField("분석시간대", surveyTime, 2), 1, 0);
         fields.Controls.Add(survey);
         fields.Controls.Add(Caption("운영 유형"));
 
@@ -279,6 +297,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         modes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         modes.Controls.Add(twoWayStop, 0, 0);
         modes.Controls.Add(uncontrolled, 1, 0);
+        JunctionInputLayout.AnimateChoices(modes);
         fields.Controls.Add(modes);
         fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 3));
 
@@ -408,10 +427,11 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         loading = true;
         try
         {
+            resultTableValues.Clear();
             path = savedPath;
             name.Text = input.Name;
             surveyDate.SetDate(input.SurveyedAt is { } surveyed ? DateOnly.FromDateTime(surveyed) : input.SurveyDate);
-            surveyTime.Text = input.SurveyedAt?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
+            surveyTime.Text = SurveyTimeEditor.Display(input.SurveyedAt is { } surveyedAt ? TimeOnly.FromDateTime(surveyedAt) : null);
             (input.Control == ControlType.TwoWayStop ? twoWayStop : uncontrolled).Checked = true;
             missingArm = input.Missing;
             currentAxis = input.Major;
@@ -446,7 +466,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             UpdateInputs();
             dirty = imported;
             tabs.SelectedIndex = 0;
-            UpdateTitle(imported ? "공식 파일 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다." : "입력값을 확인하고 분석을 실행하세요.");
+            UpdateTitle(imported ? "공식 파일 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다." : "입력값을 확인하고 분석을 실행하세요.");
         }
         finally { loading = false; }
     }
@@ -513,10 +533,9 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         DateTime? survey = null;
         if (!string.IsNullOrWhiteSpace(surveyTime.Text))
         {
-            if (day is not { } surveyDay) throw new InvalidDataException("조사시간대를 사용하려면 조사일자도 입력하세요.");
-            if (!TimeOnly.TryParseExact(surveyTime.Text.Trim(), "HH:mm", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var time))
-                throw new InvalidDataException("조사시간대를 HH:mm 형식으로 입력하세요.");
+            if (day is not { } surveyDay) throw new InvalidDataException("분석시간대를 입력하려면 조사일자도 입력하세요.");
+            if (!SurveyTimeEditor.TryReadStart(surveyTime.Text, out var time))
+                throw new InvalidDataException("분석시간대는 HH:mm~HH:mm 형식의 1시간 구간이어야 합니다.");
             survey = surveyDay.ToDateTime(time);
         }
         return new UnsignalizedInput(name.Text, IsStop ? ControlType.TwoWayStop : ControlType.Uncontrolled, missingArm, currentAxis, twoLaneMajor,
@@ -536,10 +555,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         }
     }
 
-    private void Run() => Guard(() =>
+    private void ShowResult(UnsignalizedInput input, UnsignalizedResult calculation)
     {
-        var input = ReadInput();
-        var calculation = UnsignalizedAnalysis.Calculate(input);
         ClearResult();
         result = calculation;
         analyzedInput = input;
@@ -567,7 +584,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             notes.Add("서비스수준은 평균운영지체 d가 가장 큰 차로를 기준으로 판정합니다.");
         }
         if (result.MajorShare is { } share)
-            notes.Add($"주도로 교통량 {Number(result.MajorVolume)} pcph · 주도로 비율 {Number(share * 100)}% · 상충계수 {result.ConflictCoefficient:0.0000} · 상충횟수 기준 등급 {result.ConflictGrade}.");
+            notes.Add($"주도로 보정교통량 {Number(result.MajorVolume)} pcph · 주도로 비율 {Number(share * 100)} % · 상충계수 {result.ConflictCoefficient:0.0000} · 상충횟수 기준 등급 {result.ConflictGrade}.");
         if (UnsignalizedExamples.Comparison(input) is { } comparison) notes.Add(comparison);
         notes.AddRange(result.Notices);
         var volume = $"{result.Observed:N0}\n보정 {Number(result.Adjusted)} pcph";
@@ -584,6 +601,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         }
         else
         {
+            resultTableValues.Remove("접근로·배분된 차로별 결과");
             AddExplainedResult("교차로 요약",
                 ["교통량 (대/시)", "주도로 비율 (%)", "상충횟수 (회/시)", "교통량 기준 서비스수준"],
                 [[volume, Number(result.MajorShare * 100), ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive), result.Grade ?? NotCalculated]],
@@ -608,10 +626,11 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         resultScroll.AutoScrollPosition = Point.Empty;
         export.Enabled = true;
         UpdateTitle("분석 완료");
-    });
+    }
 
     private void ClearResult()
     {
+        analysisGeneration++;
         result = null;
         analyzedInput = null;
         plan.Invalidate();
@@ -628,6 +647,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         if (loading) return;
         if (result is not null) ClearResult();
+        else analysisGeneration++;
         dirty = true;
         UpdateTitle("입력 변경 · 분석 실행으로 결과를 갱신할 수 있습니다.");
     }
@@ -641,6 +661,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
     private static UnsignalizedInput NewInput() => UnsignalizedInput.Empty() with
     {
+        SurveyedAt = DateTime.Today,
         SurveyDate = DateOnly.FromDateTime(DateTime.Today),
     };
 
@@ -681,7 +702,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             var imported = string.Equals(Path.GetExtension(file), ".khcs", StringComparison.OrdinalIgnoreCase);
             LoadInput(UnsignalizedFiles.Read(file), imported ? null : file, imported);
             RecentFiles.Add(file);
-            if (imported) status.Text = $"{Path.GetFileName(file)} 가져오기 완료 · 새 .khcm26 파일로 저장할 수 있습니다.";
+            if (imported) status.Text = $"{Path.GetFileName(file)} 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다.";
         });
     }
 
@@ -690,74 +711,48 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var destination = path;
         if (saveAs || destination is null)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
         return Guard(() =>
         {
             UnsignalizedFiles.Write(destination, ReadInput());
             path = destination;
             RecentFiles.Add(destination);
             dirty = false;
-            UpdateTitle("저장 완료");
+            UpdateTitle(migration + "저장 완료");
         });
     }
 
-    private bool ConfirmLeave() => !dirty || AppMessage.Show(this, "변경한 입력값을 저장할까요?", Program.ProductName,
-        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+    private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
     {
         DialogResult.Yes => Save(),
         DialogResult.No => true,
         _ => false,
     };
 
-    private void RunBatch()
-    {
-        using var dialog = new FolderBrowserDialog { Description = "분석할 비신호교차로 파일(.khcm26, .khcs)이 있는 폴더", UseDescriptionForTitle = true };
-        if (path is { } current && Path.GetDirectoryName(current) is { } folder) dialog.InitialDirectory = folder;
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        Guard(() =>
-        {
-            if (UnsignalizedBatch.Files(dialog.SelectedPath).Count == 0)
+    private Task RunBatch(ToolStripItem command) => AnalysisBatchCommand.Run<UnsignalizedInput, UnsignalizedResult>(
+        this, command, "비신호교차로", path, UnsignalizedBatch.Files,
+        (folder, files, progress, cancellation) => UnsignalizedBatch.Run(folder,
+            files: files, progress: progress, cancellation: cancellation),
+        text => status.Text = text,
+        items => (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this,
+            items.Where(item => item.Result is not null && item.Input is not null).Select(item =>
             {
-                AppMessage.Show(this, "이 폴더에 비신호교차로 파일(.khcm26, .khcs)이 없습니다.", "일괄 분석",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            UseWaitCursor = true;
-            try
-            {
-                var (items, output) = UnsignalizedBatch.Run(dialog.SelectedPath, progress: (i, total, file) =>
+                var result = item.Result!;
+                var title = string.IsNullOrWhiteSpace(item.Input!.Name) ? Path.GetFileNameWithoutExtension(item.File) : item.Input.Name;
+                return (item.File, title, result.Grade, new[]
                 {
-                    status.Text = $"일괄 분석 {i}/{total} · {file}";
-                    status.Owner?.Refresh();
+                    ("보정교통량 (pcph)", Number(result.Adjusted)),
+                    item.Input.Control == ControlType.TwoWayStop
+                        ? ("평균운영지체 d (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))
+                        : ("상충횟수 (회/시)", ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive)),
                 });
-                var failures = items.Where(item => item.Error is not null).ToArray();
-                (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this,
-                    items.Where(item => item.Result is not null && item.Input is not null).Select(item =>
-                    {
-                        var result = item.Result!;
-                        var title = string.IsNullOrWhiteSpace(item.Input!.Name) ? Path.GetFileNameWithoutExtension(item.File) : item.Input.Name;
-                        return (item.File, title, result.Grade, new[]
-                        {
-                            ("보정교통량 (pcph)", Number(result.Adjusted)),
-                            item.Input.Control == ControlType.TwoWayStop
-                                ? ("평균운영지체 d (초/대)", UnsignalizedAnalysisSheet.DelayDisplay(result.WorstDelay, result.Grade))
-                                : ("상충횟수 (회/시)", ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive)),
-                        });
-                    }));
-                UpdateTitle($"일괄 분석 완료 · {items.Count - failures.Length}/{items.Count}");
-                var message = $"{items.Count}개 파일을 분석했습니다.\n결과: {output}" +
-                    (failures.Length > 0 ? $"\n\n분석하지 못한 파일 {failures.Length}개:\n" +
-                        string.Join("\n", failures.Take(8).Select(item => $"· {Path.GetFileName(item.File)}: {item.Error}")) : "");
-                if (AppMessage.Show(this, message + "\n\n결과 폴더를 열까요?", "일괄 분석", MessageBoxButtons.YesNo,
-                        failures.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information) == DialogResult.Yes)
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(output) { UseShellExecute = true });
-            }
-            finally { UseWaitCursor = false; }
-        });
-    }
+            })));
 
     private void ExportKhcs()
     {
@@ -769,7 +764,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             var omitted = new List<string>();
             if (input.SurveyedAt.HasValue || input.SurveyDate.HasValue) omitted.Add("조사일시");
             if (omitted.Count > 0 && AppMessage.Show(this,
-                    $"KHCS 파일 형식에 저장할 수 없는 항목은 .khcm26 프로젝트에 보관할 수 있습니다. 다음 항목을 제외하고 내보낼까요?\n\n{string.Join("· ", omitted)}",
+                    $"KHCS 파일 형식에 저장할 수 없는 항목은 .khca26 프로젝트에 보관할 수 있습니다. 다음 항목을 제외하고 내보낼까요?\n\n{string.Join("· ", omitted)}",
                     Program.ConvertKhcsCommand, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
                 return;
             using var dialog = Program.CreateKhcsExportDialog(this, path);
@@ -841,7 +836,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         switch (keyData)
         {
-            case Keys.F5: Run(); return true;
+            case Keys.F5: runCommand.PerformClick(); return true;
             case Keys.Control | Keys.N:
                 if (Parent?.FindForm() is WorkspaceWindow workspace) workspace.NewDocument();
                 else NewProject();

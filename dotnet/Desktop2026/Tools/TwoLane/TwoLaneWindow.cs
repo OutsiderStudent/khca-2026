@@ -22,12 +22,12 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ComboBox clearance = Choice("1.50 이상", "1.00 이상", "0.50 이상", "0.00 이상");
     private readonly ComboBox passing = Choice("0 (전 구간 금지)", "20 이하", "40 이하", "60 이하", "80 이하", "100 이하");
     private readonly ComboBox target = Choice("A", "B", "C", "D", "E"), expansion = Choice("A", "B", "C", "D", "E");
-    private readonly NumericUpDown start = Number(100000, 3), end = Number(100000, 3), design = Number(150, 1);
-    private readonly NumericUpDown slope = Number(100), length = Number(100000, 1), reference = Number(150, 1);
-    private readonly NumericUpDown volume = Number(100000, 0), phf = Number(1), small = Number(100), medium = Number(100), large = Number(100);
-    private readonly NumericUpDown aadt = Number(10000000, 0), k = Number(1, 3), d = Number(1, 3);
+    private readonly NumericUpDown start = Number(100000, 3, compact: true), end = Number(100000, 3, compact: true), design = Number(150, 1, compact: true);
+    private readonly NumericUpDown slope = Number(100), length = Number(100000, 1, compact: true), reference = Number(150, 1, compact: true);
+    private readonly NumericUpDown volume = Number(100000, 0, compact: true), phf = Number(1), small = Number(100), medium = Number(100), large = Number(100);
+    private readonly NumericUpDown aadt = Number(10000000, 0, compact: true), k = Number(1, 3), d = Number(1, 3);
     private readonly NumericUpDown current = Number(100000, 0), growth = Number(100), construction = Number(100);
-    private readonly NumericUpDown turnoutSpeed = Number(150), turnoutLength = Number(100000), fourLaneLength = Number(100, 3);
+    private readonly NumericUpDown turnoutSpeed = Number(150, compact: true), turnoutLength = Number(100000, compact: true), fourLaneLength = Number(100, 3, compact: true);
     private readonly TextBox truckSpeed = new(), climbStart = new(), climbEnd = new();
     private readonly RoundedButton gradeSegmentsButton = new() { Text = "편집", AutoSize = true };
     private IReadOnlyList<TwoLaneGradeSegment>? gradeSegments;
@@ -37,6 +37,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly NumericUpDown truckDownstreamGrade = new() { Minimum = -100, Maximum = 100, DecimalPlaces = 2, Increment = .1m };
     private readonly ToolStripButton khcsExport;
     private readonly GroupBox operating, planning, climbing, grade;
+    private readonly CollapsibleCard climbingSection;
     private readonly TableLayoutPanel results = Stack();
     private readonly TwoLaneSketch sketch;
     private FacilityResultView resultView = null!;
@@ -46,6 +47,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         throw new InvalidDataException("2차로도로 분석을 먼저 실행하세요.");
 
     private string? path;
+    private int analysisGeneration;
     private bool loading, dirty;
     private List<string[]>? csv;
 
@@ -56,18 +58,18 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new Size(930, 610);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { Run(); e.SuppressKeyPress = true; } };
+        var run = AnalysisRunButton.For(this, () => analysisGeneration, GuardAnalysis,
+            ReadAnalysisInput, input => (Input: input, Result: TwoLaneAnalysis.Calculate(input)), calculation => ShowResult(calculation.Input, calculation.Result), useF5: true);
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
 
-        var run = Command("분석 실행", () => Run());
-        run.ToolTipText = "F5";
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         foreach (var number in Enumerable.Range(1, 7))
         {
             var sample = TwoLaneExamples.Load(number);
             examples.DropDownItems.Add(sample.Name, null, (_, _) =>
             {
-                if (ConfirmLeave()) { LoadInput(sample, null); Run(); }
+                if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); }
             });
         }
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
@@ -109,7 +111,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         for (var i = 0; i < 3; i++) columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
         var identity = Stack();
         identity.Controls.Add(setup);
-        identity.Controls.Add(climbing);
+        climbingSection = new CollapsibleCard(climbing);
+        identity.Controls.Add(climbingSection);
         var geometry = Stack();
         geometry.Controls.Add(road);
         geometry.Controls.Add(grade);
@@ -182,7 +185,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if (climb) terrain.SelectedIndex = 1;
         var equivalent = terrain.SelectedIndex == 1 ? TwoLaneGradeSegment.Equivalent(gradeSegments) : null;
         var composite = equivalent is not null;
-        khcsExport.Text = composite ? "KHCS 환산 조건 내보내기" : climb ? "KHCS 운영 입력 내보내기" : Program.ConvertKhcsCommand;
+        khcsExport.Text = Program.ConvertKhcsCommand;
+        khcsExport.ToolTipText = composite ? "KHCS 환산 조건 내보내기" : climb ? "KHCS 운영 입력 내보내기" : Program.ConvertKhcsCommand;
         khcsExport.ToolTipText = composite ? "합계 길이와 길이 가중평균 경사를 KHCS 파일로 저장합니다. 구간별 입력은 자체 프로젝트에 저장합니다."
             : climb ? "경사지 운영에 쓰는 입력을 KHCS 파일로 저장합니다. 표준트럭 판독값은 자체 프로젝트에 저장합니다." : "";
         terrain.Enabled = !climb;
@@ -203,7 +207,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         operating.Visible = !plan;
         planning.Visible = plan;
-        climbing.Visible = climb;
+        climbingSection.SetExpanded(climb, animate: !loading);
         var useCurve = appendixTruckCurves.Checked;
         truckDownstreamGrade.Enabled = useCurve;
         truckProfileButton.Text = truckSpeedProfile is { Count: > 0 } items ? $"편집 ({items.Count})" : "편집";
@@ -225,7 +229,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         if (string.IsNullOrWhiteSpace(box.Text)) return null;
         if (double.TryParse(box.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var value)) return value;
-        throw new InvalidDataException($"{box.AccessibleName} 값을 숫자로 입력하세요.");
+        throw new FacilityInputError($"{box.AccessibleName} 값은 숫자여야 합니다.", box);
     }
 
     private TwoLaneInput ReadInput()
@@ -300,6 +304,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ClearResults()
     {
+        analysisGeneration++;
         if (csv is null && results.Controls.Count > 0) return;
         csv = null;
         export.Enabled = false;
@@ -310,46 +315,84 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         results.Controls.Add(Note("입력값을 확인하고 분석 실행(F5)을 누르세요."));
     }
 
-    private void Run() => Guard(() =>
+    private TwoLaneInput ReadAnalysisInput()
     {
         if (small.Value + medium.Value + large.Value > 100)
             throw new FacilityInputError("중차량 구성비의 합은 100% 이하여야 합니다.", new[] { small, medium, large }.FirstOrDefault(field => field.ContainsFocus) ?? small);
-        var input = ReadInput();
-        var result = TwoLaneAnalysis.Calculate(input);
+        return ReadInput();
+    }
+
+    private bool GuardAnalysis(Action action) => Guard(() =>
+    {
+        try { action(); }
+        catch (InvalidDataException error) when (error.Data[nameof(TwoLaneInput)] is string field &&
+            error.Data["Minimum"] is double minimum && error.Data["Maximum"] is double maximum)
+        {
+            if (length.ContainsFocus && (terrain.SelectedIndex != 1 || gradeSegments is not { Count: > 0 }) &&
+                field is nameof(TwoLaneInput.StartOffset) or nameof(TwoLaneInput.EndOffset))
+                throw new FacilityInputError("경사 길이 (m)는 차로 시점 이상이고 차로 종점 이하여야 합니다.", length);
+
+            var editor = field switch
+            {
+                nameof(TwoLaneInput.TruckEndSpeed) => truckSpeed,
+                nameof(TwoLaneInput.StartOffset) => climbStart,
+                nameof(TwoLaneInput.EndOffset) => climbEnd,
+                _ => null,
+            };
+            if (editor is null) throw;
+            throw new FacilityInputError(
+                $"{editor.AccessibleName}은 {Display(minimum)} 이상 {Display(maximum)} 이하여야 합니다.", editor);
+        }
+    });
+
+    private void ShowResult(TwoLaneInput input, TwoLaneResult result)
+    {
+        analysisGeneration++;
         while (results.Controls.Count > 0) results.Controls[0].Dispose();
         var plan = input.Mode == TwoLaneMode.Planning;
+        var serviceFlowOnly = !plan && result.PeakFlow is null;
+        var target = result.Rows[input.Target];
         string Effect(double? value, string unit) => value is null ? "—" : $"{Display(value)} {unit}";
         var effectLabel = input.Grade ? "추정 평균 오르막속도"
             : "추정 지체차량비율";
         var effectValue = input.Grade
-            ? result.Los == "F" ? "< 40 km/h" : result.Los == "A" ? "≥ 60 km/h" : Effect(result.UphillSpeed, "km/h")
+            ? result.Los is null ? "—" : $"{GeneralRoadReports.TwoLaneUphillSpeed(result)} km/h"
             : Effect(result.DelayedPercent, "%");
         string[] summaryHeaders = plan
             ? ["계획 교통량 (대/일)", "첨두 설계시간 교통량 (대/시)", "목표 서비스수준", "검토 차로 수 (편도)"]
+            : serviceFlowOnly ? ["목표 서비스 교통량 (대/시/차로)", "용량 (대/시/차로)", "목표 서비스수준"]
             : ["일방향 교통량 (대/시)", effectLabel, "서비스수준", "용량 (대/시/차로)"];
         string[] summary = plan
-            ? [FacilityReport.Value(input.Aadt, "0"), FacilityReport.Value(result.Rows[input.Target].DesignFlow, "0"), result.Rows[input.Target].Los, result.Lanes!.Value.ToString()]
+            ? [FacilityReport.Value(input.Aadt, "0"), FacilityReport.Value(target.DesignFlow, "0"), target.Los, result.Lanes!.Value.ToString()]
+            : serviceFlowOnly ? [ResultNumber.Format(target.Flow, 0, ResultMeasure.Supply), ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply), target.Los]
             : [input.Volume > 0 ? FacilityReport.Value(input.Volume, "0") : "—", effectValue, result.Los ?? "—", ResultNumber.Format(result.Capacity, 0, ResultMeasure.Supply)];
         csv = [[input.Name, input.Route, input.Direction], summaryHeaders, summary];
         string[][] summaryRows = plan
             ? [[ "계획 교통량", summary[0], "대/일"], ["첨두 설계시간 교통량", summary[1], "대/시"],
                 ["목표 서비스수준", summary[2], ""], ["검토 차로 수", summary[3], "차로/방향"]]
+            : serviceFlowOnly ? [["목표 서비스 교통량", summary[0], "대/시/차로"], ["용량", summary[1], "대/시/차로"],
+                ["목표 서비스수준", summary[2], ""], ["서비스수준 판정", "교통량 입력 시 수행", ""]]
             : [["일방향 교통량", summary[0], "대/시"], [effectLabel, effectValue.Replace(" km/h", "").Replace(" %", ""), input.Grade ? "km/h" : "%"],
                 ["서비스수준", summary[2], ""], ["용량", summary[3], "대/시/차로"]];
         results.Controls.Add(ResultTable("산정 항목", ["산정 항목", "값", "단위·근거"], summaryRows));
         report = GeneralRoadReports.TwoLane(input, result);
         resultView.Present(report.Explain(), plan
             ? [("첨두 설계교통량 (대/시)", summary[1]), ("소요 차로 (편도)", summary[3]), ("목표 서비스수준", summary[2])]
-            : [(summaryHeaders[0], summary[0]), (effectLabel + (input.Grade ? " (km/h)" : " (%)"), effectValue.Replace(" km/h", "").Replace(" %", "")),
+            : serviceFlowOnly ? summaryHeaders.Zip(summary).ToArray()
+                : [(summaryHeaders[0], summary[0]), (effectLabel + (input.Grade ? " (km/h)" : " (%)"), effectValue.Replace(" km/h", "").Replace(" %", "")),
                 ("서비스수준", summary[2]), ("용량 (대/시/차로)", summary[3])]);
         AnalysisPresentation.Publish(this, "2026 도로용량편람", summaryHeaders.Zip(summary).ToArray());
         var phfLabel = $"PHF {(result.Phf > 0 ? result.Phf.Value.ToString("F2") : "—")}";
         string[] metrics = plan
             ? [$"편도 {result.Lanes}차로 검토", result.NeedsFourLaneReview ? "4차로 확장 검토 · 상세 차로 수는 제6장 절차로 검토하세요." : "편도 1차로로 목표 수준 충족"]
+            : serviceFlowOnly ? []
             : [$"첨두 환산 교통류율 {(result.PeakFlow is double flow ? ResultNumber.FormatBand(flow, 0, result.Rows.Select(row => row.Flow).ToArray(), ResultMeasure.LowerInclusive) + " 대/시" : "—")}", phfLabel,
-                $"환산 기준 {result.Rows[input.Target].Los}의 양방향 최대 시간교통량 {Effect(result.BothDirectionsHourly, "대/시")}"];
-        results.Controls.Add(Note(string.Join("  ·  ", metrics)));
-        csv.Add(metrics);
+                $"환산 기준 {target.Los}의 양방향 최대 시간교통량 {Effect(result.BothDirectionsHourly, "대/시")}"];
+        if (metrics.Length > 0)
+        {
+            results.Controls.Add(Note(string.Join("  ·  ", metrics)));
+            csv.Add(metrics);
+        }
         string[] tableHeaders = plan
             ? ["서비스수준", "서비스 교통량 (대/시/차로)", "PHF", "설계 교통량 (대/시)", "필요 차로 수 (편도)", "참고 AADT 한계 (대/일)"]
             : ["서비스수준", "서비스 교통량 (대/시/차로)", "최대 시간교통량 (대/시)", "기준 V/c", "기준 속도 (km/h)"];
@@ -367,7 +410,9 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         if (result.EquivalentGrade is { } equivalent)
             Detail("복합 상향 경사", $"{input.GradeSegments!.Count}구간 · 합계 {equivalent.LengthM:0.###}m · 길이 가중평균 {equivalent.SlopePercent:0.###}%");
-        Detail("보정계수", $"차로폭·측방여유폭 {result.WidthFactor:F3}  ·  중차량 {result.HeavyFactor:F3}  ·  소형 / 중형 / 대형 환산계수 {result.SmallPce:F3} / {result.MediumPce:F3} / {result.LargePce:F3}");
+        var pceFormat = GeneralRoadReports.TwoLanePceFormat(input.Grade);
+        Detail("보정계수", $"차로폭·측방여유폭 {result.WidthFactor:F3}  ·  중차량 {result.HeavyFactor:F3}  ·  소형 / 중형 / 대형 환산계수 " +
+            $"{FacilityReport.Value(result.SmallPce, pceFormat)} / {FacilityReport.Value(result.MediumPce, pceFormat)} / {FacilityReport.Value(result.LargePce, pceFormat)}");
         if (result.BeyondGradeCapacityTable)
             Detail("경사 길이", "표 7-6에 제시된 길이 범위를 넘어 해당 경사의 마지막 V/c 구간을 적용했습니다.");
         if (!input.Grade && !plan && result.DelayedPercent.HasValue)
@@ -451,7 +496,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         export.Enabled = true;
         pages.SelectedTab = outputPage;
         SetStatus("분석 완료");
-    });
+    }
 
     internal void Open(string? requested = null)
     {
@@ -465,7 +510,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             var imported = !HighwayFiles.IsProjectPath(file);
             LoadInput(TwoLaneFiles.Read(file), imported ? null : file);
             RecentFiles.Add(file);
-            if (imported) SetStatus($"{Path.GetFileName(file)} 입력값 가져오기 완료 · .khcm26으로 저장할 수 있습니다.");
+            if (imported) SetStatus($"{Path.GetFileName(file)} 입력값 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         });
     }
 
@@ -474,11 +519,14 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var destination = path;
         if (destination is null || saveAs)
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
         }
-        return Guard(() => { TwoLaneFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus("저장 완료"); });
+
+        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
+        destination = target;
+        return Guard(() => { TwoLaneFiles.Write(destination, ReadInput()); path = destination; RecentFiles.Add(destination); dirty = false; SetStatus(migration + "저장 완료"); });
     }
 
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
@@ -511,7 +559,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     }
 
     private static string Display(double? value) => value is double n ? (Math.Floor(Math.Round(n * 10, 9)) / 10).ToString("N1") : "—";
-    private static NumericUpDown Number(decimal max, int decimals = 2) => new()
+    private static NumericUpDown Number(decimal max, int decimals = 2, bool compact = false) => new FacilityNumberInput(compact)
     {
         Maximum = max, DecimalPlaces = decimals, Increment = max <= 1 ? .01m : 1, ThousandsSeparator = max >= 1000,
     };

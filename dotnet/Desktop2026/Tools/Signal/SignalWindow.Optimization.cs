@@ -32,8 +32,21 @@ internal sealed partial class SignalWindow
         using var dialog = BuildTimingComparison(input, SignalAnalysis.Optimize(input), selectedPhase);
         DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Tag is not SignalTimingResult timing) return;
-        ApplySignalTiming(timing.Input, timing.Candidate);
+        CommitOptimizedTiming(input, timing.Input, timing.Candidate);
     });
+
+    private void CommitOptimizedTiming(SignalInput original, SignalInput applied, SignalResult result)
+    {
+        ApplySignalTiming(applied, result);
+        var changedGreens = original.Stages.Zip(applied.Stages)
+            .Select((stages, index) => F(stages.First.Green) == F(stages.Second.Green) ? -1 : index)
+            .Where(index => index >= 0).ToArray();
+        var cycleChanged = original.Cycle.ToString("0.#") != applied.Cycle.ToString("0.#");
+        var cards = applied.FiveLegGeometry is null ? phaseCards : fiveCards;
+        cards?.MarkOptimizedTiming(changedGreens, cycleChanged);
+        if (cycleChanged || changedGreens.Length > 0)
+            SetStatus("신호 현시 적용 완료 · 현시 탭에서 변경 시간을 확인할 수 있습니다.");
+    }
 
     private void ApplySignalTiming(SignalInput input, SignalResult result)
     {
@@ -332,8 +345,8 @@ internal sealed partial class SignalWindow
             var available = timing.RequestedCycleFound;
             var candidateDelay = available ? timing.Candidate.Delay : null;
             var candidateCycle = available ? timing.Candidate.Cycle : comparedCycle;
-            var cycleText = Math.Abs(candidateCycle.GetValueOrDefault() - timing.Original.Cycle) < 1e-8 ? Display(timing.Original.Cycle) :
-                $"{Display(timing.Original.Cycle)} → {Display(candidateCycle)}";
+            var cycleText = Math.Abs(candidateCycle.GetValueOrDefault() - timing.Original.Cycle) < 1e-8 ? DisplayCycle(timing.Original.Cycle) :
+                $"{DisplayCycle(timing.Original.Cycle)} → {DisplayCycle(candidateCycle)}";
             summaryValues.SetValues($"{ResultNumber.Format(timing.Original.Delay, 1, ResultMeasure.LowerInclusive)} → {ResultNumber.Format(candidateDelay, 1, ResultMeasure.LowerInclusive)}",
                 DisplayDifference(timing.Original.Delay, candidateDelay),
                 CompareLos(timing.Original.Los, available ? timing.Candidate.Los : null), cycleText);
@@ -428,6 +441,31 @@ internal sealed partial class SignalWindow
         CancellationTokenSource? running = null;
         var stop = Button(settings, "중지", () => running?.Cancel());
         stop.Enabled = false;
+        var indicator = new ProgressBar
+        {
+            Width = 85, Height = 8, Visible = false, Margin = new Padding(6, 10, 0, 0),
+            Style = ProgressBarStyle.Marquee, AccessibleName = "주기 범위 검색 진행 중",
+        };
+        var stillIndicator = Note("● 검색 중");
+        stillIndicator.Visible = false;
+        settings.Controls.AddRange([indicator, stillIndicator]);
+        var indicatorDelay = new System.Windows.Forms.Timer { Interval = 300 };
+        void UpdateIndicator(bool active)
+        {
+            var animated = active && MotionClock.Allowed;
+            indicator.MarqueeAnimationSpeed = animated ? 30 : 0;
+            indicator.Visible = animated;
+            stillIndicator.Visible = !animated;
+        }
+        indicatorDelay.Tick += (_, _) =>
+        {
+            indicatorDelay.Stop();
+            if (running is null) return;
+            UpdateIndicator(Form.ActiveForm == dialog);
+        };
+        dialog.Activated += (_, _) => { if (indicator.Visible || stillIndicator.Visible) UpdateIndicator(active: true); };
+        dialog.Deactivate += (_, _) => { if (indicator.Visible || stillIndicator.Visible) UpdateIndicator(active: false); };
+        dialog.Disposed += (_, _) => indicatorDelay.Dispose();
 
         var limitText = limit is double cap ? $"공통 한도 {F(cap)}초/대 · 개별 한도 {individuals.Count}곳" : "지체 증가 한도 미설정";
         var boundText = $"{minimum:0.######}~{maximum:0.######}초";
@@ -567,7 +605,7 @@ internal sealed partial class SignalWindow
             phaseGrid.Columns[2].HeaderText = reference is null ? "고정 후보" : $"고정 {reference.Cycle:0.#}초";
             phaseGrid.Columns[3].HeaderText = $"선택 {trial.Cycle:0.#}초";
             phaseGrid.Columns[4].HeaderText = reference is null ? "현재안 대비" : "고정안 대비";
-            phaseGrid.Rows[0].SetValues("전체 주기", Display(input.Cycle), Display(pinnedPlan?.Cycle), Display(selectedPlan?.Cycle),
+            phaseGrid.Rows[0].SetValues("전체 주기", DisplayCycle(input.Cycle), DisplayCycle(pinnedPlan?.Cycle), DisplayCycle(selectedPlan?.Cycle),
                 DisplayDifference(pinnedPlan?.Cycle ?? input.Cycle, selectedPlan?.Cycle), "", "", "");
             for (var i = 0; i < input.Stages.Count; i++)
             {
@@ -643,6 +681,7 @@ internal sealed partial class SignalWindow
 
             using var cancellation = new CancellationTokenSource();
             running = cancellation;
+            indicatorDelay.Start();
             try
             {
                 var trials = await Task.Run(() => SignalAnalysis.OptimizeRange(input, start, end, step, limit, individuals, cancellation.Token));
@@ -670,6 +709,9 @@ internal sealed partial class SignalWindow
                 running = null;
                 if (!dialog.IsDisposed && dialog.DialogResult == DialogResult.None)
                 {
+                    indicatorDelay.Stop();
+                    indicator.Hide();
+                    stillIndicator.Hide();
                     foreach (var field in fields) field.Enabled = true;
                     search.Enabled = true;
                     stop.Enabled = false;

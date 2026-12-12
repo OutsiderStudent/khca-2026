@@ -19,10 +19,40 @@ on:
       - 'dotnet/Desktop2026/Tools/Pedestrian/**'
       - 'dotnet/Desktop2026/Tools/Bicycle/**'
       - 'dotnet/Desktop2026/Tools/Transit/**'
+      - 'dotnet/Desktop2026/Tools/Signal/**'
+      - 'dotnet/Desktop2026/Tools/Unsignalized/**'
+      - 'dotnet/Desktop2026/Tools/Roundabout/**'
   workflow_dispatch:
+    inputs:
+      full_review:
+        description: 최종 검토 크기로 캡처하고 누락을 검사
+        type: boolean
+        default: false
+      pagination_only:
+        description: PDF 쪽 수를 바꾼 도구의 분석지 확인
+        type: boolean
+        default: false
+      review_tool:
+        description: 한 도구만 검토할 때 선택
+        type: choice
+        options: [전체, highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit, signal, unsignalized, roundabout]
+        default: 전체
+      report_tools:
+        description: 화면 캡처 없이 분석지만 검사할 도구 키의 JSON 배열
+        type: string
+        default: ''
+      font_probe:
+        description: 고속도로·간선도로 분석지의 글꼴과 여백 Windows 미리보기 비교
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+# Keep the latest automatic capture for each PR. Explicit review runs have independent inputs and artifacts.
+concurrency:
+  group: facility-review-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   capture:
@@ -32,7 +62,9 @@ jobs:
       fail-fast: false
       max-parallel: 11
       matrix:
-        tool: [highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
+        tool: ${{ fromJSON(inputs.report_tools || inputs.font_probe && '["highway","arterial"]' || inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
+          inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
+          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit","signal","unsignalized","roundabout"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -40,24 +72,64 @@ jobs:
           dotnet-version: 8.0.x
       - name: Build capture executable
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
+      - name: Excel이 없는 Windows의 PDF 저장과 완료 안내
+        if: matrix.tool == 'unsignalized'
+        shell: pwsh
+        run: |
+          $output = Join-Path $PWD 'artifacts/report-pdf-fallback'
+          $check = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList @('--check-report-pdf-fallback', ('"{0}"' -f $output)) -PassThru
+          if (-not $check.WaitForExit(60000)) { $check.Kill(); throw 'PDF 저장 검사 시간 초과' }
+          Get-Content (Join-Path $output 'log.txt')
+          if ($check.ExitCode -ne 0) { exit $check.ExitCode }
+      - name: Windows 글꼴의 문서 삽입 조건 확인
+        if: matrix.tool == 'highway'
+        shell: pwsh
+        run: |
+          $fontDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::Fonts)
+          foreach ($fontName in @('malgun.ttf', 'malgunbd.ttf')) {
+            $path = Join-Path $fontDirectory $fontName
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              Write-Output "$fontName 미설치"
+              continue
+            }
+            $font = [IO.File]::ReadAllBytes($path)
+            $tables = ([int]$font[4] -shl 8) -bor $font[5]
+            for ($i = 0; $i -lt $tables; $i++) {
+              $record = 12 + 16 * $i
+              if ([Text.Encoding]::ASCII.GetString($font, $record, 4) -ne 'OS/2') { continue }
+              $offset = 0
+              for ($j = 8; $j -lt 12; $j++) { $offset = ($offset -shl 8) -bor $font[$record + $j] }
+              $flags = ([int]$font[$offset + 8] -shl 8) -bor $font[$offset + 9]
+              Write-Output ('{0} | fsType 0x{1:X4} | {2} bytes' -f $fontName, $flags, $font.Length)
+              break
+            }
+          }
       - name: Capture both window sizes at 96 DPI
         shell: pwsh
         env:
           REVIEW_TOOL: ${{ matrix.tool }}
+          FULL_REVIEW: ${{ inputs.full_review }}
+          REPORTS_ONLY: ${{ inputs.report_tools != '' }}
+          KHCA_REPORT_FONT_PROBE: ${{ inputs.font_probe && '1' || '0' }}
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1600 -MinHeight 950
           $output = Join-Path $PWD 'artifacts/review'
-          $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$output`"", 'facility-review', $env:REVIEW_TOOL -PassThru
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $output), 'facility-review', $env:REVIEW_TOOL)
+          if ($env:FULL_REVIEW -eq 'true' -or $env:GITHUB_HEAD_REF -eq 'codex/overnight-integration' -or $env:GITHUB_REF_NAME -eq 'codex/overnight-integration') {
+            $arguments += '--full-review'
+          }
+          if ($env:REPORTS_ONLY -eq 'true') { $arguments += '--reports-only' }
+          $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(720000)) { $process.Kill(); throw 'Capture timed out' }
           Get-Content (Join-Path $output 'log.txt'), (Join-Path $output 'unhandled-exception.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !inputs.report_tools
         with:
           name: review-${{ matrix.tool }}-wide
           path: artifacts/review/wide
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !inputs.report_tools
         with:
           name: review-${{ matrix.tool }}-narrow
           path: artifacts/review/narrow
@@ -67,10 +139,20 @@ jobs:
           name: review-sheets-${{ matrix.tool }}
           path: artifacts/review/sheets
       - uses: actions/upload-artifact@v4
+        if: inputs.report_tools || inputs.review_tool && inputs.review_tool != '전체'
+        with:
+          name: review-native-pdf-${{ matrix.tool }}
+          path: artifacts/review/sheets/wide/*.pdf
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: review-log-${{ matrix.tool }}
           path: artifacts/review/*.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.font_probe
+        with:
+          name: review-report-font-preview-${{ matrix.tool }}
+          path: artifacts/review/font-probe
 
   render:
     needs: capture
@@ -80,19 +162,41 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
+        tool: ${{ fromJSON(inputs.report_tools || inputs.font_probe && '["highway","arterial"]' || inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
+          inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
+          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit","signal","unsignalized","roundabout"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: review-sheets-${{ matrix.tool }}
           path: sheets
+      - name: Refresh Ubuntu package indexes
+        run: |
+          timeout --kill-after=15s 180s sudo apt-get -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o APT::Update::Error-Mode=any update -q
       - name: Install workbook and page renderers
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk
+          timeout --kill-after=15s 300s sudo apt-get -o Acquire::Retries=3 \
+            -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+            install -y -q --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk python3-openpyxl python3-pil
+      - name: Verify numbers appear in the native PDFs
+        run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --native-number-display --output number-display.json
+      - name: Check for program branding and KHCA-only report elements
+        run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --check-output-content --output report-content.json
       - name: Render each page at 150 DPI
+        if: success() || failure()
         run: python3 .github/scripts/render-tool-review.py sheets rendered
+      - name: Record native PDF and LibreOffice workbook page counts
+        if: success() || failure()
+        run: |
+          shopt -s nullglob
+          counts=(rendered/*/report-page-counts.tsv)
+          if (( ${#counts[@]} != 2 )); then
+            echo "Missing page count data for one or both window widths"
+            exit 1
+          fi
+          awk -F '\t' 'FNR > 1 {count++; if ($2 == "" || $3 == "") {print FILENAME, $0; missing=1} else if ($2 != $3) print "Reference only:", FILENAME, $0} END {exit !count || missing}' "${counts[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -100,3 +204,6 @@ jobs:
           path: |
             rendered/**/*.png
             rendered/**/documents.tsv
+            rendered/**/report-page-counts.tsv
+            number-display.json
+            report-content.json

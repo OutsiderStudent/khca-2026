@@ -31,6 +31,7 @@ internal static partial class SignalWorkflowCheck
                 workspace.Bounds = bounds;
                 Require(workspace.Bounds == bounds && workspace.DeviceDpi == 96, "1280×800 · Windows 96 DPI");
                 await CheckYellow(windows, workspace, output);
+                await CaptureInvalidPhaseTimes(windows, workspace, output);
                 await CheckPedestrians(windows, workspace, output);
                 await CheckSidebar(windows, workspace, output);
                 await CheckMissingMovements(windows, workspace, output, Require);
@@ -92,7 +93,7 @@ internal static partial class SignalWorkflowCheck
             phases = Field<DataGridView>(signal, "phases");
             Require(phases.Rows.Cast<DataGridViewRow>().Select(row => Convert.ToString(row.Cells[2].Value)).SequenceEqual(["0", "1", "2", "3"]),
                 "5→4지 기존 황색 복원");
-            var native = Path.Combine(folder, "synthetic-yellow-zero.khcm26");
+            var native = Path.Combine(folder, "synthetic-yellow-zero.khca26");
             var official = Path.Combine(folder, "synthetic-yellow-zero.khcs");
             var yellowBox = DesktopTheme.Descendants(Field<PhaseCardStrip>(signal, "phaseCards")).OfType<TextBox>()
                 .Single(box => box.AccessibleName == "2현시 황색 (초)");
@@ -123,6 +124,56 @@ internal static partial class SignalWorkflowCheck
                 Capture(frame.Bounds, Path.Combine(gallery, $"0{legs - 2}-add-{legs}.png"));
             }
             signal.Close();
+        }
+
+        async Task CaptureInvalidPhaseTimes(AnalysisWindows owner, WorkspaceWindow frame, string folder)
+        {
+            var gallery = Subfolder(folder, "phase-time-validation");
+            owner.ShowSignal();
+            var signal = (SignalWindow)frame.ActiveAnalysis!;
+            var originalBounds = frame.Bounds;
+            try
+            {
+                var tabs = Field<TabControl>(signal, "tabs");
+                var phasePage = Field<TabPage>(signal, "phasePage");
+                var plans = new (int Legs, SignalInput Input)[]
+                {
+                    (3, PedestrianEstimateExample()),
+                    (4, SignalExamples.FourLegBlank()),
+                    (5, SignalFiveLegGeometry.NewSingleApproachPlan(5)),
+                    (6, SignalFiveLegGeometry.NewSingleApproachPlan(6)),
+                };
+                foreach (var (legs, input) in plans)
+                {
+                    Call(signal, "LoadInput", input with { Name = $"{legs}지 현시 시간 합성 예제" }, null);
+                    tabs.SelectedTab = phasePage;
+                    await Task.Yield();
+                    var cards = Field<PhaseCardStrip>(signal, legs <= 4 ? "phaseCards" : "fiveCards");
+                    var yellow = DesktopTheme.Descendants(cards).OfType<TextBox>()
+                        .Single(box => box.AccessibleName == "1현시 황색 (초)");
+                    var saved = yellow.Text;
+                    yellow.Text = "21";
+                    const string warning = "1현시 황색 (초)은 0 이상 20 이하여야 합니다.";
+                    foreach (var size in new[] { new Size(1280, 800), new Size(1024, 720) })
+                    {
+                        frame.Bounds = new Rectangle(originalBounds.Location, size);
+                        // Allow the 320 ms topology transition and a following paint before taking a still.
+                        await Task.Delay(400);
+                        frame.Refresh();
+                        signal.Refresh();
+                        Require(frame.Size == size && frame.DeviceDpi == 96 && yellow.AccessibleDescription == warning &&
+                            DesktopTheme.Descendants(phasePage).OfType<Label>().Any(label => label.Visible && label.Text == warning),
+                            $"{legs}지 작업 창 {size.Width}×{size.Height}의 황색 범위 안내");
+                        Capture(frame.Bounds, Path.Combine(gallery, $"{legs}-leg-invalid-yellow-{size.Width}x{size.Height}.png"));
+                    }
+                    yellow.Text = saved;
+                }
+            }
+            finally
+            {
+                frame.Bounds = originalBounds;
+                signal.Close();
+            }
         }
 
         async Task CheckPedestrians(AnalysisWindows owner, WorkspaceWindow frame, string folder)
@@ -164,7 +215,7 @@ internal static partial class SignalWorkflowCheck
             Require(warning.Contains("4현시 황색이 0초", StringComparison.Ordinal) && warning.Contains("2초 겹칩니다", StringComparison.Ordinal) &&
                 DesktopTheme.Descendants(stagePage).OfType<Label>().Any(label => label.Visible && label.AccessibleName == "보행녹색 겹침 안내"),
                 "합성 A 보행 지정 후 현시 카드에서 주기 경계 2초 겹침 안내");
-            SignalFiles.Write(Path.Combine(folder, "synthetic-pedestrian-A.khcm26"), (SignalInput)Call(signal, "ReadInput")!);
+            SignalFiles.Write(Path.Combine(folder, "synthetic-pedestrian-A.khca26"), (SignalInput)Call(signal, "ReadInput")!);
             Capture(frame.Bounds, Path.Combine(gallery, "01-inline-warning.png"));
 
             string? dialogText = null;
@@ -202,7 +253,7 @@ internal static partial class SignalWorkflowCheck
             Call(signal, "LoadInput", b, null);
             Require((string)Call(signal, "PhasePedestrianWarning", false)! == "" && Call(signal, "TryRun") is true,
                 "합성 B 황색 3초·주기 148초 기본 분석 정상");
-            SignalFiles.Write(Path.Combine(folder, "synthetic-pedestrian-B.khcm26"), (SignalInput)Call(signal, "ReadInput")!);
+            SignalFiles.Write(Path.Combine(folder, "synthetic-pedestrian-B.khca26"), (SignalInput)Call(signal, "ReadInput")!);
             signal.Close();
         }
 
@@ -210,9 +261,9 @@ internal static partial class SignalWorkflowCheck
         {
             var gallery = Subfolder(folder, "result-panel-flicker");
             var csv = new List<string> { "tool,frame,elapsed_ms,visible_cards,changed_sidebar_pixels" };
-            var fileSignal = Path.Combine(folder, "sidebar-signal.khcm26");
-            var fileUnsignalized = Path.Combine(folder, "sidebar-unsignalized.khcm26");
-            var fileRoundabout = Path.Combine(folder, "sidebar-roundabout.khcm26");
+            var fileSignal = Path.Combine(folder, "sidebar-signal.khca26");
+            var fileUnsignalized = Path.Combine(folder, "sidebar-unsignalized.khca26");
+            var fileRoundabout = Path.Combine(folder, "sidebar-roundabout.khca26");
             SignalFiles.Write(fileSignal, SignalExamples.ManualIntersection());
             UnsignalizedFiles.Write(fileUnsignalized, UnsignalizedExamples.Load(1));
             RoundaboutFiles.Write(fileRoundabout, RoundaboutExamples.Load(1));
@@ -264,10 +315,11 @@ internal static partial class SignalWorkflowCheck
                 active.Close();
                 await Task.Delay(160);
                 Require(Cards().Length == 1 && ReferenceEquals(document, frame.ActiveAnalysis), $"{key} · 문서 닫기 후 카드 1개");
-                Call(document, "Run");
+                var analyze = frame.SnapshotCommand("분석 실행") ?? throw new InvalidOperationException("분석 실행 명령이 없습니다.");
+                await UiSnapshot.ClickAnalysisCommand(analyze);
                 sidebar.RefreshList();
                 Require(Cards()[0].AccessibleName?.Contains("서비스수준 없음", StringComparison.Ordinal) == false, $"{key} · 분석 후 등급 표시");
-                frame.SetBatchResults(document, [(Path.Combine(folder, $"{key}-batch.khcm26"), "합성 일괄", "A", [])]);
+                frame.SetBatchResults(document, [(Path.Combine(folder, $"{key}-batch.khca26"), "합성 일괄", "A", [])]);
                 Require(Cards().Length == 2 && Cards()[1].AccessibleName!.StartsWith("합성 일괄", StringComparison.Ordinal),
                     $"{key} · 일괄 분석 묶음 표시");
             }

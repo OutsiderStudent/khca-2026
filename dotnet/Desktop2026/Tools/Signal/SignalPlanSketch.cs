@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 // Directions and markings are mapped explicitly in SignalDrawingMap. Clicking a lane selects that lane;
 // clicking a leg name or an empty part of a leg selects the approach. With a preview function it shows
 // the selected phase: green lanes may move, orange is a permissive left turn.
-internal sealed class SignalPlanSketch : Control
+internal sealed partial class SignalPlanSketch : Control
 {
     private static readonly Color Asphalt = Color.FromArgb(52, 63, 72);
     private static readonly Color SelectedRoad = Color.FromArgb(65, 82, 94);
@@ -25,6 +25,9 @@ internal sealed class SignalPlanSketch : Control
     private Leg[] legs = [];
     private EntryBay?[] entryBays = [];
     private readonly Dictionary<int, ChannelizedTurn> reusedSlipLanes = new();
+    private readonly Dictionary<int, SlipGeometry> slipGeometry = new();
+    private readonly record struct SlipKey(RoadArm From, RoadArm To, decimal Deceleration, decimal Acceleration, bool Reuse, bool ExitBay);
+    private sealed record SlipGeometry(SlipKey Key, ChannelizedTurn Turn, PointF[] Island);
 
     internal event Action<SignalDirection, int>? LaneSelected;
     internal event Action<SignalDirection>? ApproachSelected;
@@ -71,10 +74,24 @@ internal sealed class SignalPlanSketch : Control
     internal Func<MajorAxis?>? DisplayedMajorAxis { get; set; }
     internal Func<bool>? CanToggleMajorAxis { get; set; }
     internal event Action? MajorAxisToggleRequested;
+    private MotionClock? majorAxisMotion, majorAxisVisibility;
+    private double majorAxisFrom;
+    private MajorAxis majorAxisTarget;
+    private MajorAxis? fadingMajorAxis;
+    private bool showingMajorAxis;
+    private double previousMajorAxisOpacity;
     internal readonly record struct TrafficMovement(SignalDirection Origin, SignalTurn Turn, SignalDirection? Exit = null, int? EntryLane = null);
     internal Func<TrafficMovement?>? SelectedTrafficMovement { get; set; }
     // Phase plan: dashed guide paths of the movements the phase lets go (user request 2026-11-30).
     internal bool ShowGuidePaths { get; set; }
+    internal Func<object?>? GuidePhase { get; set; }
+    private object? displayedPhase;
+    private Size guideViewport;
+    private IReadOnlyList<PhaseGuide> displayedGuides = [], fadingGuides = [];
+    private MotionClock? phaseTransition, trafficTransition;
+    private TrafficMovement? displayedTraffic;
+    private bool trafficGuideReady;
+    private readonly record struct PhaseGuide(int Source, PointF[] Curve, PathKind Kind, SignalTurn Turn);
     internal Func<SignalDirection, int, SignalTurn, SignalTurn>? MainPhaseTurns { get; set; }
     internal Func<SignalDirection, bool>? ConditionalRightPreview { get; set; }
     internal Func<SignalDirection, bool>? RightProhibitionPreview { get; set; }
@@ -158,7 +175,7 @@ internal sealed class SignalPlanSketch : Control
     }
 
     // 2013 RoadPlanGeometry.Layout with the 2026 legs: lane width and junction size follow the widest leg.
-    private Leg[] Layout()
+    private Leg[] PlaceLegs()
     {
         var roads = Roads();
         var top = DesktopTheme.Px(this, 26);
@@ -217,11 +234,16 @@ internal sealed class SignalPlanSketch : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        var graphics = e.Graphics;
+        PaintPlan(e.Graphics);
+        PaintApproachTransition(e.Graphics);
+    }
+
+    private void PaintPlan(Graphics graphics)
+    {
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         markingHints.Clear();
-        legs = Layout();
+        legs = PlaceLegs();
         entryBays = new EntryBay?[legs.Length];
         reusedSlipLanes.Clear();
         var caption = Caption ?? (LaneSelected is not null ? LaneAddRequested is not null
@@ -244,9 +266,17 @@ internal sealed class SignalPlanSketch : Control
         for (var i = 0; i < legs.Length; i++)
         {
             if (!IsChannelized(legs[i].Direction) || ChannelizedDestination(outward, i) is not int destination) continue;
-            var plan = RoadPlanGeometry.RightTurn(legs[i].Arm, legs[destination].Arm, (decimal)Decel(legs[i].Direction),
-                (decimal)Accel(legs[destination].Direction), reserveEntryLane: ReusesRightLane(legs[i]));
-            if (ReusesRightLane(legs[i])) reusedSlipLanes.Add(i, plan);
+            var acceleration = Accel(legs[destination].Direction);
+            var key = new SlipKey(legs[i].Arm, legs[destination].Arm, (decimal)Decel(legs[i].Direction),
+                (decimal)acceleration, ReusesRightLane(legs[i]), acceleration > 0);
+            if (!slipGeometry.TryGetValue(i, out var geometry) || geometry.Key != key)
+            {
+                var turn = RoadPlanGeometry.RightTurn(key.From, key.To, key.Deceleration, key.Acceleration, key.Reuse);
+                geometry = new SlipGeometry(key, turn, RoadPlanGeometry.SignalIsland(key.From, key.To, turn, key.ExitBay));
+                slipGeometry[i] = geometry;
+            }
+            var plan = geometry.Turn;
+            if (key.Reuse) reusedSlipLanes.Add(i, plan);
             sourceSlips[i] = plan;
             entryJoins[i] = plan.EntryJoin;
             exitJoins[destination] = Math.Max(exitJoins[destination] ?? 0, plan.ExitJoin);
@@ -266,7 +296,12 @@ internal sealed class SignalPlanSketch : Control
                 else graphics.DrawLines(strip, [arm.Map(-arm.InboundWidth, arm.End), bay.Outline[3], bay.Outline[2], bay.Outline[1]]);
             }
             else graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, true, 0, entryJoins[i]));
-            graphics.DrawLines(strip, RoadPlanGeometry.OutermostLaneEdge(arm, false, (decimal)Accel(legs[i].Direction), exitJoins[i]));
+            var exitLength = (decimal)Accel(legs[i].Direction);
+            var exitEdge = RoadPlanGeometry.OutermostLaneEdge(arm, false, exitLength, exitJoins[i]);
+            graphics.DrawLines(strip, exitEdge);
+            if (exitLength == 0 && !exitJoins[i].HasValue && arm.OutboundLaneCount > 0)
+                SignalPlanMeasure.RecordShoulder(exitEdge[0], exitEdge[1], strip.Width, EdgeStrip,
+                    IsSelected(legs[i]) ? SelectedRoad : Asphalt, corner: false);
         }
         foreach (var plan in slipLanes.Values) graphics.DrawLines(strip, plan.OuterKerb);
 
@@ -281,8 +316,6 @@ internal sealed class SignalPlanSketch : Control
         var junction = RoadPlanGeometry.JunctionOutline(legs.Select(leg => leg.Arm), widened);
         if (junction.Length >= 3)
         {
-            using var paving = new SolidBrush(Asphalt);
-            graphics.FillPolygon(paving, junction);
             for (var i = 0; i < junction.Length; i++)
             {
                 var from = junction[i];
@@ -296,8 +329,13 @@ internal sealed class SignalPlanSketch : Control
                     var b = exit.Map(exit.OutboundWidth, exit.Junction);
                     return from == a && to == b || from == b && to == a;
                 });
-                if (!slipCorner) graphics.DrawLine(strip, from, to);
+                if (slipCorner) continue;
+                graphics.DrawLine(strip, from, to);
+                SignalPlanMeasure.RecordShoulder(from, to, strip.Width, EdgeStrip, Asphalt, corner: true);
             }
+            // As with the approach pavement, cover the inner half of the shoulder stroke.
+            using var paving = new SolidBrush(Asphalt);
+            graphics.FillPolygon(paving, junction);
         }
 
         static bool IsMouth(RoadArm arm, PointF point) => Math.Abs(
@@ -308,13 +346,30 @@ internal sealed class SignalPlanSketch : Control
             if (entryBays[i] is { } bay) DrawEntryBay(graphics, legs[i], bay);
             DrawExitAuxiliaryLane(graphics, legs[i], Accel(legs[i].Direction), exitJoins[i]);
         }
-        foreach (var (route, plan) in slipLanes) DrawChannelizedTurn(graphics, legs[route.Source], legs[route.Destination], plan);
+        foreach (var route in slipLanes.Keys)
+            DrawChannelizedTurn(graphics, legs[route.Source], legs[route.Destination], slipGeometry[route.Source]);
         for (var i = 0; i < legs.Length; i++) DrawRoad(graphics, legs[i], entryBays[i], sourceSlips[i], exitJoins[i]);
         foreach (var leg in legs) DrawCrosswalkLabel(graphics, leg);
         DrawAtGradeTurns(graphics, outward, entryJoins, exitJoins);
         if (ShowGuidePaths && preview is not null) DrawGuidePaths(graphics, outward, slipLanes);
-        if (DisplayedMajorAxis?.Invoke() is { } axis) DrawMajorAxis(graphics, axis);
-        if (SelectedTrafficMovement?.Invoke() is { } movement) DrawTrafficGuide(graphics, outward, slipLanes, movement);
+        var publishedAxis = DisplayedMajorAxis?.Invoke();
+        var axisOpacity = MajorAxisOpacity();
+        if ((publishedAxis ?? fadingMajorAxis) is { } axis && axisOpacity > 0)
+            DrawMajorAxis(graphics, axis, axisOpacity);
+        var movement = SelectedTrafficMovement?.Invoke();
+        if (movement != displayedTraffic)
+        {
+            displayedTraffic = movement;
+            if (movement is not null && trafficGuideReady && MotionClock.Allowed && FindForm()?.Visible == true)
+            {
+                trafficTransition ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+                trafficTransition.Start(MotionClock.Long);
+            }
+        }
+        trafficGuideReady = true;
+        if (movement is { } selected)
+            DrawTrafficGuide(graphics, outward, slipLanes, selected,
+                trafficTransition?.At(MotionClock.Long, 0, MotionClock.Out) ?? 1);
         foreach (var leg in legs) DrawBadge(graphics, leg);
         if (LaneAddRequested is not null && ShowLaneCountControls?.Invoke() != false)
             foreach (var leg in legs)
@@ -345,17 +400,65 @@ internal sealed class SignalPlanSketch : Control
     private bool HitMajorAxis(Point location) => planReach > 0 && CanToggleMajorAxis?.Invoke() == true &&
         DisplayedMajorAxis?.Invoke() is not null && MajorAxisBounds().Contains(location);
 
-    private void DrawMajorAxis(Graphics graphics, MajorAxis axis)
+    internal void TransitionMajorAxis(MajorAxis previous, MajorAxis current)
     {
-        using var pen = new Pen(SystemInformation.HighContrast ? Color.White : Color.FromArgb(255, 164, 82),
+        if (previous == current || !Visible || !MotionClock.Allowed) return;
+        majorAxisFrom = MajorAxisAngle(previous);
+        majorAxisTarget = current;
+        void PaintArrow() => Invalidate(Rectangle.Ceiling(MajorAxisBounds()));
+        majorAxisMotion ??= new MotionClock(PaintArrow, animateTabs: true, owner: this);
+        majorAxisMotion.Start(MotionClock.Normal);
+        PaintArrow();
+    }
+
+    internal void TransitionMajorAxisVisibility(MajorAxis? previous, MajorAxis? current)
+    {
+        if (previous.HasValue == current.HasValue || !Visible || !MotionClock.Allowed) return;
+        var progress = majorAxisVisibility?.At(MotionClock.Normal, 0, MotionClock.Out) ?? 1;
+        previousMajorAxisOpacity = progress < 1 ? MajorAxisOpacity() : previous.HasValue ? 1 : 0;
+        fadingMajorAxis = current is null ? previous : null;
+        showingMajorAxis = current.HasValue;
+        void PaintArrow() => Invalidate(Rectangle.Ceiling(MajorAxisBounds()));
+        majorAxisVisibility ??= new MotionClock(PaintArrow, animateTabs: true, owner: this);
+        majorAxisVisibility.Start(MotionClock.Normal);
+        PaintArrow();
+    }
+
+    private double MajorAxisOpacity()
+    {
+        var progress = majorAxisVisibility?.At(MotionClock.Normal, 0, MotionClock.Out) ?? 1;
+        if (progress >= 1)
+        {
+            fadingMajorAxis = null;
+            return DisplayedMajorAxis?.Invoke() is null ? 0 : 1;
+        }
+        var target = showingMajorAxis ? 1 : 0;
+        return previousMajorAxisOpacity + (target - previousMajorAxisOpacity) * progress;
+    }
+
+    private double MajorAxisAngle(MajorAxis axis)
+    {
+        var target = axis == MajorAxis.EastWest ? 0d : 90d;
+        if (axis != majorAxisTarget) return target;
+        var progress = majorAxisMotion?.At(MotionClock.Normal, 0, MotionClock.InOut) ?? 1;
+        return progress >= 1 ? target : majorAxisFrom + (target - majorAxisFrom) * progress;
+    }
+
+    private void DrawMajorAxis(Graphics graphics, MajorAxis axis, double opacity)
+    {
+        var ink = SystemInformation.HighContrast ? Color.White : Color.FromArgb(255, 164, 82);
+        using var pen = new Pen(Color.FromArgb((int)Math.Round(255 * opacity), ink),
             DesktopTheme.Px(this, 2)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
         var length = DesktopTheme.Px(this, 17);
         var gap = DesktopTheme.Px(this, 6);
         var head = DesktopTheme.Px(this, 6);
         var height = DesktopTheme.Px(this, 4);
-        PointF Map(float along, float across) => axis == MajorAxis.EastWest
-            ? new(planCenter.X + along, planCenter.Y + across)
-            : new(planCenter.X - across, planCenter.Y + along);
+        var angle = MajorAxisAngle(axis);
+        var radians = angle * Math.PI / 180;
+        var cosine = angle == 90 ? 0f : (float)Math.Cos(radians);
+        var sine = angle == 90 ? 1f : (float)Math.Sin(radians);
+        PointF Map(float along, float across) =>
+            new(planCenter.X + along * cosine - across * sine, planCenter.Y + along * sine + across * cosine);
         foreach (var sign in new[] { -1, 1 })
         {
             var tip = Map(sign * length, sign * gap);
@@ -465,7 +568,7 @@ internal sealed class SignalPlanSketch : Control
     private void DrawGuidePaths(Graphics graphics, PointF[] outward,
         IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes)
     {
-        var paths = new List<(int Source, PointF[] Curve, PathKind Kind, SignalTurn Turn)>();
+        var paths = new List<PhaseGuide>();
         for (var i = 0; i < legs.Length; i++)
         {
             var leg = legs[i];
@@ -482,12 +585,12 @@ internal sealed class SignalPlanSketch : Control
                 var permissive = turn == SignalTurn.Left && permissiveLeft?.Invoke(leg.Direction) == true ||
                     turn == SignalTurn.Right && !dedicated;
                 if (GuideCurve(i, turn, outward, slipLanes) is { } curve)
-                    paths.Add((i, curve, permissive ? PathKind.Permissive : PathKind.Protected, turn));
+                    paths.Add(new(i, curve, permissive ? PathKind.Permissive : PathKind.Protected, turn));
             }
             if (BranchGuidePaths is { } branches)
                 foreach (var (lane, exit) in branches(leg.Direction))
                     if (GuideCurve(i, SignalTurn.Through, outward, slipLanes, lane, exit) is { } curve)
-                        paths.Add((i, curve, PathKind.Protected, SignalTurn.Through));
+                        paths.Add(new(i, curve, PathKind.Protected, SignalTurn.Through));
         }
         var flattened = paths.Select(path => Flatten(path.Curve)).ToArray();
         for (var a = 0; a < paths.Count; a++)
@@ -501,19 +604,45 @@ internal sealed class SignalPlanSketch : Control
                 break;
             }
         }
-        var width = Math.Max(1.6f, legs[0].Arm.LaneWidth * 0.16f);
-        foreach (var (_, curve, kind, turn) in paths.OrderBy(path => path.Kind == PathKind.Conflict))
+        var selectedPhase = GuidePhase?.Invoke();
+        if (guideViewport != ClientSize)
         {
-            var color = kind switch
+            guideViewport = ClientSize;
+            displayedGuides = fadingGuides = [];
+        }
+        if (selectedPhase is not null && displayedPhase is not null && !ReferenceEquals(displayedPhase, selectedPhase)
+            && MotionClock.Allowed && FindForm()?.Visible == true && displayedGuides.Count > 0)
+        {
+            fadingGuides = displayedGuides;
+            phaseTransition ??= new MotionClock(Invalidate, animateTabs: true, owner: this);
+            phaseTransition.Start(MotionClock.Normal);
+        }
+        displayedPhase = selectedPhase;
+        if (GuidePhase is not null) displayedGuides = paths;
+
+        var width = Math.Max(1.6f, legs[0].Arm.LaneWidth * 0.16f);
+        var progress = fadingGuides.Count == 0 ? 1 : phaseTransition?.At(MotionClock.Normal, 0, MotionClock.InOut) ?? 1;
+        if (progress < 1) PaintGuides(fadingGuides, 1 - progress);
+        else fadingGuides = [];
+        PaintGuides(paths, progress);
+
+        void PaintGuides(IReadOnlyList<PhaseGuide> guides, double opacity)
+        {
+            var alpha = (int)Math.Round(255 * opacity);
+            if (alpha == 0) return;
+            foreach (var (_, curve, kind, turn) in guides.OrderBy(path => path.Kind == PathKind.Conflict))
             {
-                PathKind.Conflict => Color.FromArgb(0xD6, 0x2C, 0x3A),
-                PathKind.Permissive => Color.FromArgb(0xF0, 0x9A, 0x1A),
-                _ when turn == SignalTurn.Through => ThroughGuideInk,
-                _ => Color.FromArgb(0x2F, 0x7B, 0xE0),
-            };
-            using var cap = new AdjustableArrowCap(3.2f, 3.6f);
-            using var pen = new Pen(color, width) { DashStyle = DashStyle.Dash, CustomEndCap = cap };
-            graphics.DrawBezier(pen, curve[0], curve[1], curve[2], curve[3]);
+                var color = kind switch
+                {
+                    PathKind.Conflict => Color.FromArgb(0xD6, 0x2C, 0x3A),
+                    PathKind.Permissive => Color.FromArgb(0xF0, 0x9A, 0x1A),
+                    _ when turn == SignalTurn.Through => ThroughGuideInk,
+                    _ => Color.FromArgb(0x2F, 0x7B, 0xE0),
+                };
+                using var cap = new AdjustableArrowCap(3.2f, 3.6f);
+                using var pen = new Pen(Color.FromArgb(alpha, color), width) { DashStyle = DashStyle.Dash, CustomEndCap = cap };
+                graphics.DrawBezier(pen, curve[0], curve[1], curve[2], curve[3]);
+            }
         }
         if (RightProhibitionPreview is null) return;
         for (var i = 0; i < legs.Length; i++)
@@ -532,13 +661,15 @@ internal sealed class SignalPlanSketch : Control
     }
 
     private void DrawTrafficGuide(Graphics graphics, PointF[] outward,
-        IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes, TrafficMovement movement)
+        IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes, TrafficMovement movement, double progress)
     {
+        if (progress <= 0) return;
         var source = Array.FindIndex(legs, leg => leg.Direction == movement.Origin);
         if (source < 0 || GuideCurve(source, movement.Turn, outward, slipLanes, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
             return;
         var laneWidth = legs[source].Arm.LaneWidth;
         var inSlipLane = slipLanes.Values.Any(lane => lane.Curve == curve);
+        if (progress < 1) curve = RevealedCurve(curve, (float)progress);
         var width = Math.Max(inSlipLane ? 1.2f : DesktopTheme.Px(this, 3), laneWidth * .23f);
         var border = inSlipLane ? Math.Max(1, laneWidth * .12f) : DesktopTheme.Px(this, 2);
         var edge = DesktopTheme.CustomColors ? Color.FromArgb(47, 38, 18) : SystemColors.Window;
@@ -548,6 +679,7 @@ internal sealed class SignalPlanSketch : Control
         graphics.DrawBeziers(outline, curve);
         graphics.DrawBeziers(arrow, curve);
 
+        if (progress < .13) return;
         var tip = curve[^1];
         var dx = tip.X - curve[^2].X;
         var dy = tip.Y - curve[^2].Y;
@@ -566,6 +698,27 @@ internal sealed class SignalPlanSketch : Control
         using var rim = new Pen(edge, border) { LineJoin = LineJoin.Round };
         graphics.DrawPolygon(rim, head);
         graphics.FillPolygon(fill, head);
+    }
+
+    private static PointF[] RevealedCurve(PointF[] curve, float progress)
+    {
+        var segments = (curve.Length - 1) / 3;
+        var position = progress * segments;
+        var before = Math.Min(segments - 1, (int)position);
+        var index = before * 3;
+        var part = position - before;
+        var visible = new PointF[index + 4];
+        Array.Copy(curve, visible, index + 1);
+
+        PointF Between(PointF a, PointF b) => new(a.X + (b.X - a.X) * part, a.Y + (b.Y - a.Y) * part);
+        var p01 = Between(curve[index], curve[index + 1]);
+        var p12 = Between(curve[index + 1], curve[index + 2]);
+        var p23 = Between(curve[index + 2], curve[index + 3]);
+        var p012 = Between(p01, p12);
+        visible[index + 1] = p01;
+        visible[index + 2] = p012;
+        visible[index + 3] = Between(p012, Between(p12, p23));
+        return visible;
     }
 
     // A movement's path from the stop line of the lanes that serve it to the leg it leaves by.
@@ -721,8 +874,9 @@ internal sealed class SignalPlanSketch : Control
         graphics.DrawLine(arrow, start, end);
     }
 
-    private void DrawChannelizedTurn(Graphics graphics, Leg source, Leg destination, ChannelizedTurn plan)
+    private void DrawChannelizedTurn(Graphics graphics, Leg source, Leg destination, SlipGeometry geometry)
     {
+        var plan = geometry.Turn;
         // Pave the corner between both carriageways before drawing the slip and its raised island.
         // Otherwise the small wedges between the chamfer and the island appear as gaps in the pavement.
         using (var connectingPavement = new SolidBrush(Asphalt))
@@ -737,8 +891,9 @@ internal sealed class SignalPlanSketch : Control
         graphics.FillPolygon(pavement, [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()]);
         using var edge = new Pen(IsSelected(source) ? Color.LightSkyBlue : Color.WhiteSmoke, 1.2f) { LineJoin = LineJoin.Round };
         graphics.DrawLines(edge, plan.OuterKerb);
-        var island = RoadPlanGeometry.SignalIsland(source.Arm, destination.Arm, plan, Accel(destination.Direction) > 0);
-        SignalPlanMeasure.RecordIsland(source.Arm.Index, island, Flatten(plan.Curve));
+        var island = geometry.Island;
+        if (SignalPlanMeasure.MeasuringIslands)
+            SignalPlanMeasure.RecordIsland(source.Arm.Index, island, Flatten(plan.Curve));
         if (island.Length < 3) return;
         using var islandFill = new SolidBrush(Island);
         using var kerb = new Pen(Color.WhiteSmoke, 1.05f) { LineJoin = LineJoin.Round };
@@ -1094,7 +1249,16 @@ internal sealed class SignalPlanSketch : Control
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) markingHints.Dispose();
+        if (disposing)
+        {
+            approachMotion?.Dispose();
+            ClearApproachFrame();
+            markingHints.Dispose();
+            phaseTransition?.Dispose();
+            trafficTransition?.Dispose();
+            majorAxisMotion?.Dispose();
+            majorAxisVisibility?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

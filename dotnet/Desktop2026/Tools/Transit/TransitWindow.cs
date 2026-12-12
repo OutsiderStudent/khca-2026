@@ -23,7 +23,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         payment = FacilityInputLayout.FormRows(), dwell = FacilityInputLayout.FormRows(), capacity = FacilityInputLayout.FormRows();
     private readonly DataGridView stops = Grid("정류장명", "승차 인원", "하차 인원");
     private readonly DataGridView summary = AnalysisResultTable.Grid(["산정 항목", "값", "단위·근거"], [], hoverOnly: true);
-    private readonly DataGridView stopResults = AnalysisResultTable.Grid(["번호", "정류장명", "승차", "하차", "탑승 인원", "정차 (초)", "점유면적 (㎡/인)", "서비스수준"], [], hoverOnly: true);
+    private readonly DataGridView stopResults = AnalysisResultTable.Grid(TransitFieldSheet.StopHeaders, [], hoverOnly: true);
     private readonly Dictionary<string, Control> values = new();
     private readonly FacilityResultView resultView;
     private FacilityReport? report;
@@ -44,6 +44,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         stops.AllowUserToAddRows = stops.AllowUserToDeleteRows = true;
         stops.RowHeadersVisible = true;
         stops.RowHeadersWidth = 58;
+        FacilityInputLayout.GroupWholeQuantities(stops, 1, 2);
         stops.RowsAdded += (_, _) => RefreshTargetStops();
         stops.RowsRemoved += (_, _) => RefreshTargetStops();
         summary.ReadOnly = stopResults.ReadOnly = true;
@@ -63,13 +64,15 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             resultPage,
         ]);
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        var calculate = new ToolStripButton("분석 실행");
-        calculate.Click += (_, _) => Guard(() => Run());
+        var calculate = AnalysisRunButton.For(this, () => edits.Revision, Guard,
+            ReadInput, input => (Input: input, Result: TransitAnalysis.Calculate(input)),
+            calculation => ShowResult(calculation.Input, calculation.Result));
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         void Add(string text, Action action) => toolbar.Items.Add(text, null, (_, _) => Guard(action));
         Add("새 분석", () => LoadInput(new()));
         Add("파일 열기", () => Open());
         Add("저장", Save);
+        Add("다른 이름으로 저장", () => Save(saveAs: true));
         Add(Program.ConvertKhcsCommand, ExportKhcs);
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
@@ -82,8 +85,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Controls.Add(toolbar);
         Controls.Add(strip);
         LoadInput(new());
-        FacilityDetails.InCard("transit", "door", values["door"]);
-        FacilityDetails.InCard("transit", "queue", values["queue"]);
+        FacilityDetails.InCard("transit", "door", values["door"]).SetTitle("세부 조건 · 개폐시간");
+        FacilityDetails.InCard("transit", "queue", values["queue"]).SetTitle("세부 조건 · 대기 비율");
         FacilityDetails.AfterLoad(this, false);
         ((ComboBox)values["bus"]).SelectedIndexChanged += (_, _) => { if (!loading) ApplyVehicleDefaults(); };
         edits.Attach(this, () => Guard(Save), [stops, .. values.Values]);
@@ -92,7 +95,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private static DataGridView Grid(params string[] labels)
     {
-        var grid = new DataGridView { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+        var grid = new AnimatedRowGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
             RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window };
         foreach (var label in labels)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = label, SortMode = DataGridViewColumnSortMode.NotSortable });
@@ -117,7 +120,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.SelectedIndex = 0;
         FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "노선 및 정류장 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
-        edits.Reset();
+        edits.Reset(replaceInput: true);
     }
 
     private void FillFields(TransitInput input)
@@ -134,9 +137,16 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                     editor = combo;
                 }
                 FacilityInputLayout.AddField(table, label, editor);
+                if (editor is TextBox countEditor && (value is int || key is "peakBoard" or "peakAlight" or "persons"))
+                    FacilityInputLayout.GroupWholeQuantities(countEditor);
                 values.Add(key, editor);
             }
-            var text = value is int count ? count.ToString("N0", CultureInfo.CurrentCulture) : Convert.ToString(value, CultureInfo.CurrentCulture);
+            var text = value switch
+            {
+                int count => FacilityInputLayout.WholeQuantity(count),
+                double count when key is "peakBoard" or "peakAlight" or "persons" => FacilityInputLayout.WholeQuantity(count),
+                _ => Convert.ToString(value, CultureInfo.CurrentCulture),
+            };
             if (editor is ComboBox list) list.SelectedItem = text;
             else editor.Text = text;
         }
@@ -279,10 +289,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         };
     }
 
-    private void Run()
+    private void ShowResult(TransitInput input, TransitResult result)
     {
-        var input = ReadInput();
-        var result = TransitAnalysis.Calculate(input);
         static string Display(double? value) => ResultNumber.Format(value, 1, ResultMeasure.Supply);
         string Space(double? area) => area is double measure
             ? ResultNumber.FormatBand(measure, 1, TransitAnalysis.SpaceLimits(input.Bus), ResultMeasure.HigherExclusive)
@@ -293,7 +301,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("유효 배차간격 (분)", ResultNumber.Format(result.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)), ("배차간격 서비스수준", result.HeadwayLos ?? "—"),
             ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply)));
         void Row(string caption, object value, string unit = "") => summary.Rows.Add(caption, value, unit);
-        Row("대상 정류장", result.TargetStop?.ToString() ?? "직접 입력");
+        Row(TransitFieldSheet.TargetStopLabel(input, result), result.TargetStop?.ToString() ?? "직접 입력");
         Row("탑승인원", result.Load.Persons.ToString("N0", CultureInfo.CurrentCulture), "인");
         Row("탑승 서비스수준", result.Load.Los ?? "—", "표 15-3·15-4");
         Row("좌석당 탑승인원", result.Load.PersonsPerSeat is double occupancy ? ResultNumber.FormatBand(occupancy, 1,
@@ -308,7 +316,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Row("정차면 수", result.Berths, "면");
         Row("정차면 용량", ResultNumber.Format(result.BerthCapacity, 0, ResultMeasure.Supply), "대/시");
         Row("정류장 용량", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply), "대/시");
-        Row("사람 용량", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply), "인/시");
+        Row(TransitFieldSheet.PassengerCapacityLabel, ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply), "인/시");
         Row("계산 기준", "2026 도로용량편람");
         stopResults.Rows.Clear();
         foreach (var item in result.Stops)
@@ -319,7 +327,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             ("정류장 용량 (대/시)", ResultNumber.Format(result.StopCapacity, 0, ResultMeasure.Supply)),
             ("차내 서비스수준", result.Load.Los ?? "—"),
             ("유효 배차간격 (분)", ResultNumber.Format(result.EffectiveHeadway, 1, ResultMeasure.LowerInclusive)),
-            ("승객 용량 (인/시)", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply)));
+            (TransitFieldSheet.PassengerCapacityLabel + " (인/시)", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply)));
         mainTabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;
         status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
@@ -334,19 +342,24 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         RecentFiles.Add(file);
     });
 
-    private void Save()
+    private void Save() => Save(saveAs: false);
+
+    private void Save(bool saveAs)
     {
-        var file = path;
+        var file = saveAs ? null : path;
         if (file is null || !HighwayFiles.IsProjectPath(file))
         {
-            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khcm26" };
+            using var dialog = new SaveFileDialog { Filter = Program.SaveProjectFilter, DefaultExt = "khca26" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             file = dialog.FileName;
         }
+
+        if (ProjectSavePath.Resolve(this, file, out var migration) is not { } target) return;
+        file = target;
         TransitFiles.Write(file, ReadInput());
         path = file;
         RecentFiles.Add(file);
-        status.Text = "대중교통 프로젝트 저장 완료";
+        status.Text = migration + "대중교통 프로젝트 저장 완료";
         edits.Reset();
     }
 
@@ -356,5 +369,5 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             status.Text = "KHCS 파일 변환 완료";
     }
 
-    private void Guard(Action action) => AppMessage.TryInputAction(this, action);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }

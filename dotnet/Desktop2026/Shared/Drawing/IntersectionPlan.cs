@@ -54,6 +54,17 @@ internal sealed class IntersectionPlan : Control
         Controls.Add(sketch);
     }
 
+    internal void TransitionMajorAxis(MajorAxis previous, MajorAxis current) => sketch.TransitionMajorAxis(previous, current);
+
+    internal void TransitionMajorAxisVisibility(MajorAxis? previous, MajorAxis? current) =>
+        sketch.TransitionMajorAxisVisibility(previous, current);
+
+    internal SignalPlanSketch.ApproachFrame? CaptureDepartingApproach(Approach approach) =>
+        sketch.CaptureDepartingApproach(SignalDrawingMap.CardinalClock(Legs[approach]));
+
+    internal void DisplayApproachChange(Approach approach, bool restored, SignalPlanSketch.ApproachFrame? departure) =>
+        sketch.DisplayApproachChange(SignalDrawingMap.CardinalClock(Legs[approach]), restored, departure);
+
     internal void EnableEditing(IReadOnlyList<string> laneLabels)
     {
         sketch.Caption = "중앙 화살표 · 주도로 / 우클릭 · 접근로 삭제";

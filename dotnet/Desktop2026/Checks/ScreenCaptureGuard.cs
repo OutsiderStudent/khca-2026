@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static class ScreenCaptureGuard
 {
-    internal static void RequireNoUnexpectedDialog(Rectangle bounds, Form? expected = null)
+    internal static void RequireNoUnexpectedDialog(Rectangle bounds, Form? expected = null, IntPtr expectedNative = default)
     {
         string? dialog = null;
         EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
@@ -17,7 +17,7 @@ internal static class ScreenCaptureGuard
             var type = new StringBuilder(128);
             GetClassName(window, type, type.Capacity);
             var form = Control.FromHandle(window) as Form;
-            if (form is ThreadExceptionDialog || type.ToString() == "#32770" ||
+            if (form is ThreadExceptionDialog || type.ToString() == "#32770" && window != expectedNative ||
                 form is AppMessage.MessageDialog && !ReferenceEquals(form, expected))
             {
                 var title = new StringBuilder(256);
@@ -30,6 +30,25 @@ internal static class ScreenCaptureGuard
 
         if (dialog is not null)
             throw new InvalidOperationException($"캡처에 예기치 않은 대화상자가 표시됩니다: {dialog}");
+    }
+
+    internal static IntPtr FindVisibleFilePicker()
+    {
+        var match = IntPtr.Zero;
+        EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
+        {
+            if (!IsWindowVisible(window)) return true;
+            var type = new StringBuilder(32);
+            GetClassName(window, type, type.Capacity);
+            if (type.ToString() != "#32770") return true;
+            var title = new StringBuilder(128);
+            GetWindowText(window, title, title.Capacity);
+            if (title.ToString() is not ("Open" or "Save As" or "Save" or "열기" or "파일 열기" or "다른 이름으로 저장" or "저장"))
+                return true;
+            match = window;
+            return false;
+        }, IntPtr.Zero);
+        return match;
     }
 
     [StructLayout(LayoutKind.Sequential)]
