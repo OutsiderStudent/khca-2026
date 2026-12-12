@@ -28,13 +28,14 @@ internal static partial class UiSnapshot
         ["roundabout"] = new(nameof(RoundaboutWindow), ["example-1", "example-2"]),
     };
 
-    private static async Task CaptureFacilityReview(WorkspaceWindow workspace, string folder, StringBuilder log, string? key, bool fullReview)
+    private static async Task CaptureFacilityReview(WorkspaceWindow workspace, string folder, StringBuilder log,
+        string? key, bool fullReview, bool reportsOnly)
     {
         if (key is null || !ReviewTools.TryGetValue(key, out var tool))
             throw new ArgumentException("캡처 도구 키를 지정하세요.");
-        if (key is "signal" or "unsignalized" or "roundabout")
+        if (reportsOnly || key is "signal" or "unsignalized" or "roundabout")
         {
-            await CaptureIntersectionReports(workspace, folder, log, tool);
+            await CaptureReportExports(workspace, folder, log, tool, reportsOnly);
             return;
         }
         using (var numeric = new FacilityNumberInput(true) { Maximum = 5000, ThousandsSeparator = true, DecimalPlaces = 2 })
@@ -407,7 +408,8 @@ internal static partial class UiSnapshot
             throw new FacilityReviewFailure($"{key} · 필수 캡처 누락 {incomplete.Count}건\n{string.Join("\n", incomplete)}");
     }
 
-    private static async Task CaptureIntersectionReports(WorkspaceWindow workspace, string folder, StringBuilder log, ReviewTool tool)
+    private static async Task CaptureReportExports(WorkspaceWindow workspace, string folder, StringBuilder log,
+        ReviewTool tool, bool reportsOnly)
     {
         var target = workspace.SnapshotTargets().Single(target => target.Name == tool.Name);
         foreach (var (size, variant) in new[] { (new Size(1280, 800), "wide"), (new Size(1024, 720), "narrow") })
@@ -417,13 +419,13 @@ internal static partial class UiSnapshot
             workspace.Size = size;
             if (workspace.DeviceDpi != 96 || workspace.Size != size || !Screen.FromControl(workspace).WorkingArea.Contains(workspace.Bounds))
                 throw new FacilityReviewFailure($"{tool.Name}/{variant} · 캡처에 필요한 창 크기와 96 DPI를 맞출 수 없습니다.");
-            var images = Directory.CreateDirectory(Path.Combine(folder, variant)).FullName;
+            var images = reportsOnly ? null : Directory.CreateDirectory(Path.Combine(folder, variant)).FullName;
             var sheets = Directory.CreateDirectory(Path.Combine(folder, "sheets", variant)).FullName;
             using var index = File.CreateText(Path.Combine(sheets, "examples.tsv"));
             target.Open();
             await Task.Delay(300);
             var analysis = workspace.ActiveAnalysis ?? throw new FacilityReviewFailure($"{tool.Name} 분석 탭을 열 수 없습니다.");
-            if (analysis is SignalWindow)
+            if (images is not null && analysis is SignalWindow)
             {
                 var time = DesktopTheme.Descendants(analysis).OfType<SurveyTimeEditor>().Single(editor => editor.Visible);
                 if (time.SelectionLength != 0)
@@ -446,7 +448,7 @@ internal static partial class UiSnapshot
                 AnalysisSheetExport.Write(report, Path.Combine(sheets, $"{mode}.xlsx"));
                 AnalysisSheetExport.Write(report, Path.Combine(sheets, $"{mode}.pdf"));
                 index.WriteLine($"{mode}\t{choices[i].Text}");
-                Save(workspace, images, $"{mode}-result-{variant}", log);
+                if (images is not null) Save(workspace, images, $"{mode}-result-{variant}", log);
                 log.AppendLine($"{tool.Name}/{mode}/{variant} · {PdfSheetWriter.PageCount(report)}쪽");
             }
             var automatic = AppMessage.Automatic;

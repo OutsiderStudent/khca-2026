@@ -69,7 +69,8 @@ internal static partial class UiSnapshot
                     await AuditNumericInputs(workspace, folder, args.ElementAtOrDefault(3), args.ElementAtOrDefault(4));
                 else if (tool == "local-import-review")
                     await AuditLocalImports(windows, workspace, folder, args.ElementAtOrDefault(3));
-                else if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3), args.Contains("--full-review"));
+                else if (review) await CaptureFacilityReview(workspace, folder, log, args.ElementAtOrDefault(3),
+                    args.Contains("--full-review"), args.Contains("--reports-only"));
                 else if (tool == "motion-review") await CaptureMotionReview(workspace, folder, log);
                 else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
                 else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
