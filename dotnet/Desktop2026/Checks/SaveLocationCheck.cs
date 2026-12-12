@@ -12,26 +12,36 @@ internal static class SaveLocationCheck
         var opened = Path.Combine(folder, "최근 열기");
         if (verifyRestart)
         {
-            Require(SaveLocation.Folder == opened, "같은 부팅에서 최근 경로가 유지되지 않았습니다.");
-            Console.WriteLine("PASS · 같은 부팅에서 앱 재실행");
+            Require(SaveLocation.Folder == opened, "같은 로그온 세션에서 최근 경로가 유지되지 않았습니다.");
+            Console.WriteLine("PASS · 같은 로그온 세션에서 앱 재실행");
             return;
         }
         Directory.CreateDirectory(saved);
         Directory.CreateDirectory(opened);
-        AppSettings.Set(SaveLocation.Setting, "");
-        Require(SaveLocation.Folder == Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "바탕화면 기본값");
+        SaveLocation.Clear();
+        AppSettings.Set(SaveLocation.Setting, "123|" + saved);
+        SaveLocation.Initialize();
+        Require(AppSettings.Get(SaveLocation.Setting) == "", "이전 설정 값 정리");
+        Require(SaveLocation.Folder == SaveLocation.Desktop, "바탕화면 기본값");
         var saveFile = Path.Combine(saved, "분석.khca26");
         File.WriteAllText(saveFile, "합성 저장 경로 검사");
         SaveLocation.RememberFile(saveFile);
         Require(SaveLocation.Folder == saved, "저장 성공 후 최근 경로");
-        var current = AppSettings.Get(SaveLocation.Setting)!;
-        var boot = long.Parse(current.Split('|')[0], System.Globalization.CultureInfo.InvariantCulture);
-        Require(SaveLocation.Read(current, boot + 3 * TimeSpan.TicksPerSecond, Directory.Exists) == saved, "부팅 시각 오차");
-        AppSettings.Set(SaveLocation.Setting, SaveLocation.Encode(boot - TimeSpan.TicksPerMinute, saved));
-        SaveLocation.Initialize();
-        Require(AppSettings.Get(SaveLocation.Setting) == "" && SaveLocation.Folder == SaveLocation.Desktop, "재부팅 초기화");
-        AppSettings.Set(SaveLocation.Setting, SaveLocation.Encode(boot, Path.Combine(folder, "없는 폴더")));
-        Require(SaveLocation.Folder == SaveLocation.Desktop && AppSettings.Get(SaveLocation.Setting) == "", "폴더가 없을 때 초기화");
+        using (var session = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SaveLocation.SessionKey, writable: true))
+        {
+            Require(session is not null, "세션 키 생성");
+            var volatileKey = false;
+            try { session!.CreateSubKey("probe", writable: true, Microsoft.Win32.RegistryOptions.None)?.Dispose(); session.DeleteSubKey("probe", false); }
+            catch (IOException) { volatileKey = true; } // 휘발성 키 아래에는 비휘발성 하위 키를 만들 수 없습니다.
+            Require(volatileKey, "최근 경로 키가 휘발성(로그오프·종료 시 삭제)이 아닙니다.");
+        }
+        SaveLocation.Clear();
+        Require(SaveLocation.Folder == SaveLocation.Desktop, "종료·로그오프 후 초기화");
+        SaveLocation.RememberFolder(Path.Combine(folder, "없는 폴더"));
+        Require(SaveLocation.Folder == SaveLocation.Desktop, "없는 폴더는 기억하지 않음");
+        SaveLocation.RememberFolder(saved);
+        Directory.Delete(saved, recursive: true);
+        Require(SaveLocation.Folder == SaveLocation.Desktop, "폴더가 사라지면 바탕화면");
         RecentFiles.AddOpened(Path.Combine(opened, "분석.khcs"));
         Require(SaveLocation.Folder == opened, "파일 열기 후 최근 경로");
 
@@ -59,7 +69,7 @@ internal static class SaveLocationCheck
         Require(batch.InitialDirectory == opened, "일괄 분석 시작 폴더");
         Capture(owner, batch, batch.Description, Path.Combine(folder, "batch.png"));
         Require(SaveLocation.Folder == opened, "취소 후 최근 경로 보존");
-        Console.WriteLine("PASS · 기본 폴더, 저장·열기, 부팅, 접근할 수 없는 폴더, 저장 대화상자 7개");
+        Console.WriteLine("PASS · 기본 폴더, 저장·열기, 휘발성 세션 키, 접근할 수 없는 폴더, 저장 대화상자 7개");
     }
 
     private static void Capture(Form owner, CommonDialog dialog, string title, string target)
