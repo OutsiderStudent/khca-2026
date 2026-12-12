@@ -22,20 +22,21 @@ internal static class BicycleBasicSheet
         form.Fields("측방 장애물 거리 (왼쪽)  swL", Offset(input.LeftObstacleDistance), "측방 장애물 거리 (오른쪽)  swR", Offset(input.RightObstacleDistance));
         form.Table(["교통조건", "항목", "일반자전거", "전동PMD", "보행자", "합계"],
             Traffic("분석방향", input.Forward).Concat(input.TwoWay ? Traffic("반대방향", input.Reverse) : []));
-        form.Equation("전체 보행량 중 자전거 통행로 안으로 들어와 통행하는 보행자만 포함합니다.", FieldSheetStyle.Note);
+        form.Equation("※ 보행자는 전체 보행자가 아니라 자전거 통행로를 침범하여 통행하는 보행자만을 대상으로 한다.", FieldSheetStyle.Note);
 
         form.Heading("실질 유효폭(w) 산정");
         var pavement = input.Width + input.LeftClearance + input.RightClearance;
-        form.Equation("표 14-7 · w = (w0 + LWL + LWR) − max(0.25 − swL, 0) − max(0.25 − swR, 0)");
+        var widthTerms = input.LeftClearance == 0 && input.RightClearance == 0 ? "w0" : "(w0 + LWL + LWR)";
+        form.Equation($"w = {widthTerms} − max(0.25 − swL, 0) − max(0.25 − swR, 0)");
         form.Equation($"  = ({Value(input.Width)} + {Value(input.LeftClearance)} + {Value(input.RightClearance)})" +
             $" − {ObstacleDeduction(input.LeftObstacleDistance)} − {ObstacleDeduction(input.RightObstacleDistance)}");
         form.Equation($"  = {Value(pavement)} − {Value(ObstacleWidth(input.LeftObstacleDistance))} − {Value(ObstacleWidth(input.RightObstacleDistance))}");
-        form.Equation($"실질 유효폭 = {Metres(width)}");
+        form.Equation($"  = {Value(width)}");
         form.Fields("실질 유효폭  w", Metres(width), "도로폭 영향 보정값  Fw", new SheetCell(widthFactor, Format: "0.000"));
 
         form.Heading("분석 대상 시설 여부 판단", startsPdfPage: input.TwoWay);
-        var applicableWidth = input.TwoWay ? "양방통행 1.2~3.5 m" : "일방통행 0.7~2.0 m";
-        form.Equation($"실질 유효폭 {Metres(width)} · {applicableWidth} 기준 충족", FieldSheetStyle.Note);
+        var applicableWidth = input.TwoWay ? "양방통행 분석 범위 1.2 m ≤ w ≤ 3.5 m" : "일방통행 분석 범위 0.7 m ≤ w ≤ 2.0 m";
+        form.Equation($"· {applicableWidth} 안이므로 분석 대상 시설이다.", FieldSheetStyle.Note);
 
         form.Heading("전체 추월 횟수(PN) 산정");
         form.Table(InteractionHeader, Interactions("전체추월횟수 (회/시간)", item => item.Total, "0.0"));
@@ -49,7 +50,7 @@ internal static class BicycleBasicSheet
         form.Table(InteractionHeader, Interactions("일반추월횟수 (회/시간)", item => item.Ordinary, "0.0"));
         form.Heading("일반 추월의 영향 산정");
         form.Equation(ordinaryPassingUnimpeded
-            ? $"실질 유효폭 {Metres(width)}는 2.0 m 이상이므로 일반 추월의 감속 손실은 0입니다."
+            ? $"· 실질 유효폭(w) {(width > 2 ? "〉" : "≥")} Wf1 = 2.0 m 이므로 감속 없이 추월하며, 일반추월의 영향은 0이 된다."
             : $"실질 유효폭 {Metres(width)}에 따른 감속 및 가속 손실을 적용합니다.", FieldSheetStyle.Note);
         form.Table(InteractionHeader, Interactions("1회 평균 손실시간 (초)", item => item.OrdinarySeconds, "0.00", total: false)
             .Concat(Interactions("일반추월영향 (초/시간)", item => item.OrdinaryLoss, "0.0")));

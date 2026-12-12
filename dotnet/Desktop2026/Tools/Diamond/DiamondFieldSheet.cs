@@ -127,8 +127,12 @@ internal static class DiamondFieldSheet
         {
             var timing = timings[(row.Group.Leg, row.Group.Code)];
             Subheading(Label(row.Group));
-            Line($"LDS = max(0, CGDS − QV × hS) = max(0, {Value(timing.OverlapGreen)} − {Value(timing.LinkQueue)} × " +
-                $"{Value(input.SaturationHeadway, "0.0")}) = {Value(row.GreenLoss, "0.00")} 초 · 식 9-6");
+            var unboundedLoss = timing.OverlapGreen - timing.LinkQueue * input.SaturationHeadway;
+            var resultText = $"{Value(row.GreenLoss, "0.00")} 초";
+            if (unboundedLoss < 0)
+                resultText = $"{Value(unboundedLoss)} → {resultText} (미사용 녹색시간 없음)";
+            Line($"LDS = CGDS − QV × hS = {Value(timing.OverlapGreen, "0.0")} − {Value(timing.LinkQueue)} × " +
+                $"{Value(input.SaturationHeadway, "0.##")} = {resultText}      〈식 9-6〉");
             Green(row, timing);
         }
 
@@ -138,17 +142,17 @@ internal static class DiamondFieldSheet
             {
                 var cycle = Side(row.Group.Leg) == 1 ? input.WestCycle : input.EastCycle;
                 var ratio = row.EffectiveGreen / cycle;
-                return $"{ShortLabel(row.Group),-12} {Value(row.Group.Demand, "0"),12} {Value(row.EffectiveGreen, "0.00"),14}" +
-                    $" {Value(ratio, "0.000"),11} {Measure(row.Capacity, 0, ResultMeasure.Supply),10} {Measure(row.Saturation, 2, ResultMeasure.LowerInclusive),10}" +
-                    (row.Saturation > 1 ? "   용량 초과" : "");
+                return $"{ShortLabel(row.Group),-10} {Value(row.Group.Demand, "0"),7} {Value(row.EffectiveGreen, "0.00"),8}" +
+                    $" {Value(ratio, "0.000"),9} {Measure(row.Capacity, 0, ResultMeasure.Supply),9} {Measure(row.Saturation, 2, ResultMeasure.LowerInclusive),8}" +
+                    (row.Saturation > 1 ? "   ← 용량 초과" : "");
             });
 
         Heading("7. 차로군별 차량당 평균제어지체");
         ByJunction("차로군         Qb      유형       d1        d2        d3          di", row =>
         {
             var queueType = row.InitialQueueClears switch { true => "해소", false => "잔류", null => "-" };
-            return $"{ShortLabel(row.Group),-10} {Value(timings[(row.Group.Leg, row.Group.Code)].InitialQueue, "0"),8}" +
-                $" {queueType,7} {Value(row.UniformDelay, "0.0"),9} {Value(row.IncrementalDelay, "0.0"),9}" +
+            return $"{ShortLabel(row.Group),-10} {Value(timings[(row.Group.Leg, row.Group.Code)].InitialQueue, "0"),6}" +
+                $" {queueType,7} {Value(row.UniformDelay, "0.0"),8} {Value(row.IncrementalDelay, "0.0"),9}" +
                 $" {Value(row.QueueDelay, "0.0"),9} {Measure(row.Delay, 1, ResultMeasure.LowerInclusive),11}";
         });
 

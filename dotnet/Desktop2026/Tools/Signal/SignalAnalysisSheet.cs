@@ -165,16 +165,12 @@ internal static class SignalAnalysisSheet
         var sharedLeftRightWorksheet = approaches.Any(UsesSharedLeftRightRow);
         var splitRight = sharedLeftRightWorksheet ||
             approaches.Any(a => a.Result.ReportDelayGroups is not null && ReportsRed(a));
-        SheetCell SplitRightDemandTotal(Approach approach)
+        SheetCell MergeRightDemand(SheetCell cell) => cell with
         {
-            var cell = N(approach.DemandTotal(SignalTurn.Right), blankZero: true);
-            return cell with
-            {
-                RowSpan = 2,
-                FieldStyle = cell.BlankInExcel || cell.Value is not double demand ? FieldSheetStyle.SignalVerticalGroupLabel
-                    : demand >= 1000 ? FieldSheetStyle.SignalGroupDemandGroupedDecimal : FieldSheetStyle.SignalGroupDemandDecimal,
-            };
-        }
+            RowSpan = 2,
+            FieldStyle = cell.BlankInExcel || cell.Value is not double demand ? FieldSheetStyle.SignalVerticalGroupLabel
+                : demand >= 1000 ? FieldSheetStyle.SignalGroupDemandGroupedDecimal : FieldSheetStyle.SignalGroupDemandDecimal,
+        };
         IEnumerable<SheetCell[]> DemandRows()
         {
             foreach (var turn in turns)
@@ -186,7 +182,7 @@ internal static class SignalAnalysisSheet
                     continue;
                 }
                 yield return ["우 (RTOG)", .. approaches.SelectMany(a => (SheetCell[])[
-                    SplitRightDemandTotal(a),
+                    MergeRightDemand(N(a.DemandTotal(turn), blankZero: true)),
                     .. a.Lanes.Select(l =>
                     {
                         var demand = a.AllocatedDemand(l, turn);
@@ -195,7 +191,8 @@ internal static class SignalAnalysisSheet
                             ? (a.HasBypass ? l.Allocation?.SharedGreenRight : a.LaneMovement(l, greenRight)?.Demand) ?? demand
                             : demand;
                         var merged = l.Turns.HasFlag(turn) && !includesRed;
-                        return Metric(flow, l.Turns.HasFlag(turn), blankZero: true) with { RowSpan = merged ? 2 : 1 };
+                        var metric = Metric(flow, l.Turns.HasFlag(turn), blankZero: true);
+                        return merged ? MergeRightDemand(metric) : metric;
                     })])];
                 yield return ["우 (RTOR)", .. approaches.SelectMany(a => a.Lanes
                     .Where(l => !l.Turns.HasFlag(turn) || SplitsRight(a, l))

@@ -97,8 +97,7 @@ internal static class XlsxSheetWriter
                     2 => Subtitle,
                     _ when cell.Header => cell.IsNumber ? NumberHeader : Header,
                     _ when cell.FitText => Subtitle,
-                    _ when cell.IsNumber && (cell.Format == "#,##0" ||
-                        cell.Format == "0" && Math.Abs(Convert.ToDouble(cell.Value, CultureInfo.InvariantCulture)) >= 999.5) => NumberGrouped,
+                    _ when WorksheetGroupsInteger(cell) => NumberGrouped,
                     _ => StyleFor(cell),
                 };
                 grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
@@ -187,23 +186,7 @@ internal static class XlsxSheetWriter
                             var header = placed.Row < table.HeaderRows || placed.Cell.Header;
                             var fitText = sheet.FitNotes && placed.Cell.FitText && placed.Cell.Text.Length > 0;
                             var style = header ? Header : fitText ? Note : !sheet.SignalReport && placed.Column == 0 ? Label : StyleFor(placed.Cell);
-                            if (signalFieldStyles && (placed.ColumnSpan > 1 || placed.RowSpan > 1) && !placed.Cell.IsNumber)
-                                style = header ? MergedHeader : MergedText;
-                            if (signalFieldStyles && !header && placed.Column == 0 && placed.RowSpan > 1)
-                                style = -(int)FieldSheetStyle.SignalVerticalGroupLabel;
-                            if (signalFieldStyles && blank && !header && placed.Cell.IsNumber)
-                                style = placed.ColumnSpan > 1 || placed.RowSpan > 1 ? MergedText : Text;
-                            if (signalFieldStyles && placed.Cell.EndSignalColumnGroup)
-                                style = -((int)(SignalCellStyle(style, placed.Cell.Value) switch
-                                {
-                                    FieldSheetStyle.TableCenteredDecimal => FieldSheetStyle.SignalGroupDecimal,
-                                    FieldSheetStyle.SignalCellGroupedDecimal => FieldSheetStyle.SignalGroupGroupedDecimal,
-                                    FieldSheetStyle.TableCenteredHundredths => FieldSheetStyle.SignalGroupHundredths,
-                                    FieldSheetStyle.TableCenteredThousandths => FieldSheetStyle.SignalGroupThousandths,
-                                    var normal => normal,
-                                }));
-                            if (signalFieldStyles && placed.Cell.FieldStyle != FieldSheetStyle.Default)
-                                style = -(int)placed.Cell.FieldStyle;
+                            if (signalFieldStyles) style = -(int)SignalTableStyle(placed, header, style);
                             var row = grid.Row + placed.Row;
                             var from = sheet.GroupNumbers ? placed.Column * grid.Columns / table.Columns : placed.Column;
                             var end = sheet.GroupNumbers ? (placed.Column + placed.ColumnSpan) * grid.Columns / table.Columns
@@ -340,6 +323,36 @@ internal static class XlsxSheetWriter
     }
 
     private static bool SignalFieldStyles(AnalysisSheet sheet) => sheet.SignalReport && sheet.KhcsExcelPrint && !sheet.FieldWorksheet;
+
+    internal static bool WorksheetGroupsInteger(SheetCell cell) => cell.IsNumber && (cell.Format == "#,##0" ||
+        cell.Format == "0" && Math.Abs(Convert.ToDouble(cell.Value, CultureInfo.InvariantCulture)) >= 999.5);
+
+    internal static string SignalPrintNumber(SheetPlacedCell placed, int headerRows)
+    {
+        var header = placed.Row < headerRows || placed.Cell.Header;
+        var style = SignalTableStyle(placed, header, header ? Header : StyleFor(placed.Cell));
+        return FacilityFieldSheetStyles.PrintText(placed.Cell, style);
+    }
+
+    private static FieldSheetStyle SignalTableStyle(SheetPlacedCell placed, bool header, int style)
+    {
+        if (placed.Cell.FieldStyle != FieldSheetStyle.Default) return placed.Cell.FieldStyle;
+        var merged = placed.ColumnSpan > 1 || placed.RowSpan > 1;
+        if (merged && !placed.Cell.IsNumber) style = header ? MergedHeader : MergedText;
+        if (!header && placed.Column == 0 && placed.RowSpan > 1)
+            style = -(int)FieldSheetStyle.SignalVerticalGroupLabel;
+        if (placed.Cell.BlankInExcel && !header && placed.Cell.IsNumber)
+            style = merged ? MergedText : Text;
+        var resolved = SignalCellStyle(style, placed.Cell.Value);
+        return !placed.Cell.EndSignalColumnGroup ? resolved : resolved switch
+        {
+            FieldSheetStyle.TableCenteredDecimal => FieldSheetStyle.SignalGroupDecimal,
+            FieldSheetStyle.SignalCellGroupedDecimal => FieldSheetStyle.SignalGroupGroupedDecimal,
+            FieldSheetStyle.TableCenteredHundredths => FieldSheetStyle.SignalGroupHundredths,
+            FieldSheetStyle.TableCenteredThousandths => FieldSheetStyle.SignalGroupThousandths,
+            _ => resolved,
+        };
+    }
 
     private static FieldSheetStyle SignalCellStyle(int style, object? value) => style switch
     {

@@ -129,6 +129,7 @@ internal sealed class SheetFonts : IDisposable
     {
         SignalReport = sheet.SignalReport;
         FieldWorksheet = sheet.FieldWorksheet;
+        HasWorksheet = sheet.Worksheet is not null;
         GroupNumbers = sheet.GroupNumbers;
         var portrait = GroupNumbers && !sheet.FacilityLandscape && !sheet.KhcsExcelPrint;
         ReferencePrint = sheet.KhcsExcelPrint;
@@ -163,6 +164,7 @@ internal sealed class SheetFonts : IDisposable
     internal float MinimumSize { get; }
     internal bool SignalReport { get; }
     internal bool FieldWorksheet { get; }
+    internal bool HasWorksheet { get; }
     internal bool GroupNumbers { get; }
     internal bool ReferencePrint { get; }
     internal float PageWidth { get; }
@@ -403,15 +405,22 @@ internal static class SheetPages
         fonts.GroupNumbers ? cell.IsNumber : cell.FitText || cell.IsNumber ||
             (cell.Text.Length > 0 && cell.Text.All(character => character is '\n' or >= '!' and <= '~'));
 
-    private static string CellText(SheetCell cell, SheetFonts fonts) => cell.BlankInExcel ? "" :
-        fonts.FieldWorksheet ? FacilityFieldSheetStyles.PrintText(cell) : cell.DisplayText(fonts.GroupNumbers);
+    private static string CellText(SheetPlacedCell placed, SheetTable table, SheetFonts fonts)
+    {
+        var cell = placed.Cell;
+        if (cell.BlankInExcel) return "";
+        if (fonts.FieldWorksheet) return FacilityFieldSheetStyles.PrintText(cell);
+        if (fonts.SignalReport && fonts.ReferencePrint && cell.IsNumber)
+            return XlsxSheetWriter.SignalPrintNumber(placed, table.HeaderRows);
+        return cell.DisplayText(fonts.GroupNumbers || fonts.HasWorksheet && !cell.Header && XlsxSheetWriter.WorksheetGroupsInteger(cell));
+    }
 
     private static float[] RowHeights(SheetTable table, Graphics g, SheetFonts fonts, float[] columnX)
     {
         var heights = Enumerable.Repeat(fonts.TableRowHeight, table.RowCount).ToArray();
         foreach (var cell in table.Placed.OrderBy(cell => cell.RowSpan))
         {
-            var text = CellText(cell.Cell, fonts);
+            var text = CellText(cell, table, fonts);
             if (text.Length == 0) continue;
             var cellWidth = CellWidth(cell, columnX) - 4;
             var font = CellFont(cell, table, fonts);
@@ -520,7 +529,7 @@ internal static class SheetPages
                 if (style is not null) style.Draw(canvas, box);
                 else
                     canvas.Rectangle(box, isHeader ? header : cell.Column == 0 && !fonts.SignalReport && !fonts.ReferencePrint ? LabelFill : null, Line);
-                var text = CellText(cell.Cell, fonts);
+                var text = CellText(cell, Table, fonts);
                 if (text.Length > 0)
                     canvas.Text(text, CellFont(cell, Table, fonts), style?.Text ?? Ink, RectangleF.Inflate(box, -2, -1),
                         style?.Align(cell.Cell) ?? StringAlignment.Center, style?.Vertical ?? StringAlignment.Center,

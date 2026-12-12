@@ -40,7 +40,7 @@ internal static class UnsignalizedAnalysisSheet
                     N(group.Sum(movement => movement.Demand.Adjusted)), LayoutLabel(stop ? input.Approaches[(int)group.Key].Lanes : LanePlan.Shared) };
             });
         blocks.Add(Band("2. 자료입력 과정"));
-        blocks.Add(new SheetFields([("승용차 환산계수", "중차량(대형차량) 1.8 일괄 적용 〈편람 §10-2〉")]));
+        blocks.Add(new SheetFields([("승용차 환산계수", "중차량(대형차량) 1.8 일괄 적용  〈편람 §10-2〉")]));
         blocks.Add(Table(["접근로", "좌회전 Vl", "직진 Vt", "우회전 Vr", "합계 (pcph)", "차로 구성"], approachRows));
         var adjusted = Quantity(result.Adjusted, "pcph");
         blocks.Add(new SheetFields([("교차로 총교통량", adjusted)]));
@@ -139,10 +139,10 @@ internal static class UnsignalizedAnalysisSheet
         var movements = result.Movements.Where(movement => movement.Potential.HasValue && movement.Demand.Observed > 0).ToArray();
         blocks.Add(Band("3. 상충교통류 Vc,x · 시간간격 · 잠재용량 cp,x  〈그림 10-5〉 · 〈표 10-1〉 · 〈식 10-1〉"));
         blocks.Add(Table(["이동류", "V (pcph)", "Vc,x (pcph)", "tc,x (초)", "tf,x (초)", "cp,x (pcph)"],
-            movements.Select(m => new SheetCell[] { $"{MovementName(m.Source, m.Turn)} (유형{m.PriorityType})",
+            movements.Select(m => new SheetCell[] { $"{MovementName(m.Source, m.Turn)}  (유형{m.PriorityType})",
                 N(m.Demand.Adjusted), N(m.Conflict), N(m.Critical), N(m.FollowUp), N(m.Potential, "0") })));
 
-        blocks.Add(Band("4. 저항계수 p  〈식 10-2〉 · 〈식 10-3〉 · 〈그림 10-9〉", startsPdfPage: movements.Length > 0));
+        blocks.Add(Band("4. 저항계수 p  〈식 10-2〉 · 〈식 10-3〉", startsPdfPage: movements.Length > 0));
         blocks.Add(Table(["이동류", "V (pcph)", "cp,x (pcph)", "x = Vi/cp,i", new("p", 2)],
             movements.Select(m => new SheetCell[] { MovementName(m.Source, m.Turn), N(m.Demand.Adjusted),
                 N(m.Potential, "0"), N(m.PotentialDemandRatio, "0.000"), new(m.Impedance, 2, Format: ResistanceFormat(m.Impedance)) })));
@@ -154,13 +154,15 @@ internal static class UnsignalizedAnalysisSheet
 
         var worst = result.LaneGroups.MaxBy(group => group.Delay);
         // Allow one page for the resistance and capacity schedules on a full four-leg report.
-        blocks.Add(Band("6. 배분된 차로의 용량 cSH · 평균운영지체 d · 서비스수준  〈식 10-4〉 · 〈식 10-5〉 · 〈표 10-2〉",
+        blocks.Add(Band("6. 차로배분 용량 cSH · 평균운영지체 d · 서비스수준  〈식 10-4〉 · 〈식 10-5〉 · 〈표 10-2〉",
             startsPdfPage: movements.Length >= 8));
-        blocks.Add(Table(["배분된 차로", "V (pcph)", "cSH (pcph)", "cR = cSH − V", "평균운영지체 d (초/대)", "LOS"],
+        blocks.Add(Table(["배분된 차로", "V (pcph)", "cSH (pcph)", "cR = cSH − V", "d (초/대)", "LOS"],
             result.LaneGroups.Select(group => new SheetCell[] { GroupName(group) + (ReferenceEquals(group, worst) ? " ◀" : ""),
                 N(group.Demand), N(group.Capacity, "0").AsResult(ResultMeasure.Supply), N(group.ReserveCapacity, "0").AsResult(ResultMeasure.Supply), N(group.Delay).AsResult(ResultMeasure.LowerInclusive), group.Grade })));
         blocks.Add(new SheetFields([("분석 시간 주기 T", hours)]));
-        AddLog(blocks, 7, [$"분석 시간 주기 T = {hours}", .. result.Notices]);
+        AddLog(blocks, 7, [hours == "1 시"
+            ? "분석 시간 주기 T = 1 시 — 편람 예제 1·2 는 T = 1.0 시(60분) 기준으로 풀이되어 있습니다."
+            : $"분석 시간 주기 T = {hours}"]);
 
         blocks.Add(Band("결과"));
         var delay = result.WorstDelay is double value && double.IsFinite(value)

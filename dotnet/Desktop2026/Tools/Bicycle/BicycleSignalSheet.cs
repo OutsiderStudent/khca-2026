@@ -31,20 +31,25 @@ internal static class BicycleSignalSheet
         if (result.CrossingTiming is { } crossingTiming)
         {
             form.Heading("유효녹색시간 계산");
-            var crossingSpeed = $"{Value(crossingTiming.WeightedSpeed)} m/s";
+            var crossingSpeed = $"{Value(crossingTiming.WeightedSpeed)} (m/s)";
             var (bicycleSpeed, pmdSpeed) = BicycleAnalysis.SignalFreeSpeeds;
-            form.Equation("식 14-24 · u = (V1 × q1 + V2 × q2) ÷ (3.6 × (q1 + q2))");
+            form.Equation("u = (V1/3.6 × q1 + V2/3.6 × q2) ÷ (q1 + q2)");
             form.Equation(result.Demand > 0
-                ? $"u ≈ ({Value(bicycleSpeed, "0.##")} × {Value(bikes, "0.##")} + {Value(pmdSpeed, "0.##")} × {Value(pmd, "0.##")})" +
-                    $" ÷ (3.6 × {Value(result.Demand, "0.##")}) = {crossingSpeed}"
+                ? $"  = ({Value(bicycleSpeed, "0.##")}/3.6 × {Value(bikes, "0.##")} + {Value(pmdSpeed, "0.##")}/3.6 × {Value(pmd, "0.##")})" +
+                    $" ÷ ({Value(bikes, "0.##")} + {Value(pmd, "0.##")}) = {crossingSpeed}"
                 : $"교통량이 0일 때 일반 자전거 자유속도 적용 → {crossingSpeed}");
-            form.Equation($"g = max(0, 관측 녹색 − 출발 지연 − d/u) ≈ {GreenSubstitution(signal, crossingTiming)} → {Value(result.EffectiveGreen, "0.0")} 초");
-            form.Equation($"ts = {Value(crossingTiming.StartupLoss, "0.0")} 초 · 횡단시간 d/u ≈ " +
-                $"{Value(signal.Crossing, "0.0")} ÷ {Value(crossingTiming.WeightedSpeed)} → {Value(crossingTiming.CrossingTime)} 초", FieldSheetStyle.Note);
+            var effective = Value(result.EffectiveGreen, "0.0");
+            var substitution = $"{Value(signal.Green, "0.##")} − {Value(crossingTiming.StartupLoss, "0.0")} − " +
+                $"{Value(signal.Crossing, "0.0")}/{Value(crossingTiming.WeightedSpeed)}";
+            form.Equation(result.EffectiveGreen > 0
+                ? $"g = ĝ − ts − d/u = {substitution} = {effective} (초)"
+                : $"g = max(0, ĝ − ts − d/u) = max(0, {substitution}) = {effective} (초)");
+            form.Equation($"· ts = {Value(crossingTiming.StartupLoss, "0.0")} 초 (출발 지연시간)", FieldSheetStyle.Note);
         }
 
         form.Heading("신호교차로 용량 산정");
-        form.Equation($"식 14-25 · 3,000 × {widthFactorText} × {Value(greenRatio, "0.000")} = {capacity} 대/h");
+        form.Equation($"cbike = 3000 × fw × g/C = 3000 × {Value(result.SaturationFactor, "0.00")} × " +
+            $"{Value(result.EffectiveGreen, "0.0")}/{Value(cycle, "0.##")} = {capacity} (대/h)");
         form.Fields("폭 보정계수  fw", widthFactor, "용량  cbike", $"{capacity} 대/h");
 
         form.Heading("제어지체(균일지체) 산정");

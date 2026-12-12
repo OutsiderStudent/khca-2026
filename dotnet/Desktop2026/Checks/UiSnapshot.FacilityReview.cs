@@ -661,7 +661,7 @@ internal static partial class UiSnapshot
                 !lines.Any(line => line.Contains("추가녹색손실시간 없음", StringComparison.Ordinal)) ||
                 !lines.Any(line => line.StartsWith("LDS =", StringComparison.Ordinal) && line.Contains("식 9-6", StringComparison.Ordinal)) ||
                 (mode == "example-1" && !lines.Any(line => line.Contains("2.60 초      〈식 9-1〉", StringComparison.Ordinal))) ||
-                (mode == "example-2" && !lines.Any(line => line.Contains("23.96 초 · 식 9-6", StringComparison.Ordinal))))
+                (mode == "example-2" && !lines.Any(line => line.EndsWith("23.96 초      〈식 9-6〉", StringComparison.Ordinal))))
                 throw new FacilityReviewFailure($"결합부 {mode} · 분석지 추가녹색손실의 대입·결과 누락");
             if (mode == "example-2" && (!ShowsSharedRight("EB-TR", "122.4", "446.8") ||
                 !ShowsSharedRight("WB-TR", "73.8", "355.2")))
@@ -680,11 +680,11 @@ internal static partial class UiSnapshot
         var input = new BicycleInput { Mode = BicycleMode.Signal, Width = 2.4, Bikes = 120, Pmd = 50, Signals = [signal] };
         var local = BicycleAnalysis.Calculate(input).Signals!.Single();
         var localSheet = BicycleSignalSheet.Build(input, local);
-        RequireReport(localSheet, "150 대/h", "0 대/h", "150 대/h", "18.5 × 150 + 22 × 0");
+        RequireReport(localSheet, "150 대/h", "0 대/h", "150 대/h", "18.5/3.6 × 150 + 22/3.6 × 0");
 
         var defaultInput = input with { Signals = [signal with { Bikes = 0, Pmd = 0 }] };
         var defaults = BicycleAnalysis.Calculate(defaultInput).Signals!.Single();
-        RequireReport(BicycleSignalSheet.Build(defaultInput, defaults), "120 대/h", "50 대/h", "170 대/h", "18.5 × 120 + 22 × 50");
+        RequireReport(BicycleSignalSheet.Build(defaultInput, defaults), "120 대/h", "50 대/h", "170 대/h", "18.5/3.6 × 120 + 22/3.6 × 50");
         log.AppendLine("PASS bicycle/signal-5 · 횡단속도 대입과 입력 폭·교통량의 실제 적용값");
 
         static void RequireReport(AnalysisSheet sheet, string bicycles, string pmds, string total, string terms)

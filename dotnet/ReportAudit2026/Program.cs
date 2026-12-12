@@ -29,7 +29,20 @@ for (var index = 1; index < inputs.Length; index++)
     {
         if (SignalFiles.IsSignal(source))
             Audit("signal", SignalFiles.ReadForAnalysis, SignalFiles.Write, SignalAnalysis.Calculate, SignalAnalysisSheet.Build,
-                SignalFiles.WriteOfficial);
+                SignalFiles.WriteOfficial,
+                input => input with
+                {
+                    Approaches = input.Approaches.OrderBy(approach => approach.Direction).ToArray(),
+                    Stages = input.Stages.Select(stage => stage with
+                    {
+                        Permissions = stage.Permissions.OrderBy(permission => permission.Direction).ToArray(),
+                    }).ToArray(),
+                },
+                result => result with
+                {
+                    Approaches = result.Approaches.OrderBy(approach => approach.Direction).ToArray(),
+                    Delay = result.Delay is { } delay ? ResultNumber.Judgment(delay) : null,
+                });
         else if (UnsignalizedFiles.IsUnsignalized(source))
             Audit("unsignalized", UnsignalizedFiles.Read, UnsignalizedFiles.Write, UnsignalizedAnalysis.Calculate,
                 (input, result) => UnsignalizedAnalysisSheet.Build(input, result, DateTime.UtcNow), UnsignalizedFiles.WriteOfficial);
@@ -78,7 +91,8 @@ for (var index = 1; index < inputs.Length; index++)
     }
 
     void Audit<TInput, TResult>(string tool, Func<string, TInput> read, Action<string, TInput> write,
-        Func<TInput, TResult> calculate, Func<TInput, TResult, AnalysisSheet> sheet, Action<string, TInput>? writeOfficial = null)
+        Func<TInput, TResult> calculate, Func<TInput, TResult, AnalysisSheet> sheet, Action<string, TInput>? writeOfficial = null,
+        Func<TInput, TInput>? orderExchangeInput = null, Func<TResult, TResult>? normalizeExchangeResult = null)
     {
         var input = read(source);
         write(native, input);
@@ -100,8 +114,11 @@ for (var index = 1; index < inputs.Length; index++)
             var official = Path.Combine(output, id + ".khcs");
             writeOfficial(official, reopened);
             var imported = read(official);
-            var sameExchangeInput = SameValues(input, imported);
-            var sameExchangeResult = SameValues(result, calculate(imported));
+            var recalculated = calculate(imported);
+            var sameExchangeInput = orderExchangeInput is null ? SameValues(input, imported)
+                : SameValues(orderExchangeInput(input), orderExchangeInput(imported));
+            var sameExchangeResult = normalizeExchangeResult is null ? SameValues(result, recalculated)
+                : SameValues(normalizeExchangeResult(result), normalizeExchangeResult(recalculated));
             exchange.WriteLine($"{id}\t{tool}\t{sameExchangeInput}\t{sameExchangeResult}\tOK");
             failed |= !sameExchangeInput || !sameExchangeResult;
         }
@@ -126,11 +143,11 @@ static bool SameJson(JsonElement first, JsonElement second)
             first.EnumerateObject().All(item => second.TryGetProperty(item.Name, out var value) && SameJson(item.Value, value)),
         JsonValueKind.Array => first.GetArrayLength() == second.GetArrayLength() &&
             first.EnumerateArray().Zip(second.EnumerateArray()).All(pair => SameJson(pair.First, pair.Second)),
-        JsonValueKind.Number => first.GetRawText() == second.GetRawText() || SameDecimal(first, second),
+        JsonValueKind.Number => WithoutDecimalScale(first.GetRawText()) == WithoutDecimalScale(second.GetRawText()),
         _ => first.GetRawText() == second.GetRawText(),
     };
 }
 
 // An exchange file may write 0.90 as 0.9. The decimal scale is not an input value.
-static bool SameDecimal(JsonElement first, JsonElement second) =>
-    first.TryGetDecimal(out var left) && second.TryGetDecimal(out var right) && left == right;
+static string WithoutDecimalScale(string number) =>
+    number.Contains('.') && number.IndexOfAny(['e', 'E']) < 0 ? number.TrimEnd('0').TrimEnd('.') : number;

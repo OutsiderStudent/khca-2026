@@ -9,9 +9,9 @@ internal static class FacilityFieldSheetStyles
     internal static readonly string Xml = Build();
     private static readonly string?[] NumberFormats = ReadNumberFormats();
 
-    internal static string PrintText(SheetCell cell)
+    internal static string PrintText(SheetCell cell, FieldSheetStyle? style = null)
     {
-        if (!cell.IsNumber || NumberFormats[(int)cell.FieldStyle] is not { } format)
+        if (!cell.IsNumber || NumberFormats[(int)(style ?? cell.FieldStyle)] is not { } format)
             return cell.Text;
         return Convert.ToDouble(cell.Value, CultureInfo.InvariantCulture).ToString(format, CultureInfo.InvariantCulture);
     }
