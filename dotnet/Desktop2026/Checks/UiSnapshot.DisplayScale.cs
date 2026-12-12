@@ -58,7 +58,7 @@ internal static partial class UiSnapshot
                 if (workspace.Size != size)
                     throw new InvalidOperationException($"{dpi} DPI {width}px 논리 창 크기 설정이 {workspace.Size}로 바뀌었습니다.");
                 if (size.Width > area.Width || size.Height > area.Height)
-                    log.AppendLine($"데스크톱 {area.Size}에서 {size} 창의 컨트롤을 직접 렌더링합니다. 배율은 {dpi} DPI입니다.");
+                    log.AppendLine($"데스크톱 {area.Size}에서 {size} 창을 구역별로 캡처합니다. 배율은 {dpi} DPI입니다.");
                 foreach (var target in workspace.SnapshotTargets())
                 {
                     target.Open();
@@ -76,7 +76,7 @@ internal static partial class UiSnapshot
                     foreach (var check in DesktopTheme.Descendants(active).OfType<FacilityCheckBox>().Where(control => control.Visible))
                         if (Math.Min(check.Height, check.Width) < check.LogicalToDeviceUnits(18))
                             throw new InvalidOperationException($"{target.Title}의 체크박스 {check.Size}.");
-                    Save(workspace, folder, $"dpi-{dpi}-{stage}-{width}-{target.Name}-input", log);
+                    await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-input", area);
 
                     if (workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
                         handbook.DropDownItems[0].PerformClick();
@@ -86,14 +86,49 @@ internal static partial class UiSnapshot
                                  .Where(control => control.Visible && control.ReadOnly))
                         if (grid.Rows.Cast<DataGridViewRow>().Any(row => row.Visible && row.Height < grid.Font.Height))
                             throw new InvalidOperationException($"{target.Title} 결과 행이 글자보다 낮습니다.");
-                    Save(workspace, folder, $"dpi-{dpi}-{stage}-{width}-{target.Name}-result", log);
+                    await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-result", area);
                 }
             }
+        }
+
+        async Task CaptureWindow(string name, Rectangle area)
+        {
+            var source = workspace.Bounds;
+            if (area.Contains(source))
+            {
+                Save(workspace, folder, name, log);
+                return;
+            }
+
+            // Capture on-screen tiles to include native tab captions and scrolling child controls.
+            using var capture = new Bitmap(source.Width, source.Height);
+            using var pixels = Graphics.FromImage(capture);
+            try
+            {
+                for (var y = 0; y < source.Height; y += area.Height)
+                    for (var x = 0; x < source.Width; x += area.Width)
+                    {
+                        var position = new Point(area.Left - x, area.Top - y);
+                        bounds.Move(position);
+                        if (workspace.Location != position)
+                            throw new InvalidOperationException($"창 캡처 위치가 {position}에서 {workspace.Location}으로 변했습니다.");
+                        workspace.Refresh();
+                        await Task.Delay(45);
+                        var size = new Size(Math.Min(area.Width, source.Width - x), Math.Min(area.Height, source.Height - y));
+                        ScreenCaptureGuard.RequireNoUnexpectedDialog(new Rectangle(area.Location, size), workspace);
+                        pixels.CopyFromScreen(area.Location, new Point(x, y), size);
+                    }
+            }
+            finally { bounds.Move(source.Location); }
+
+            capture.Save(Path.Combine(folder, name + "-tiled.png"), System.Drawing.Imaging.ImageFormat.Png);
+            log.AppendLine("구역별 화면 픽셀 저장 " + name);
+            File.WriteAllText(Path.Combine(folder, "log.txt"), log.ToString(), new UTF8Encoding(false));
         }
     }
 
     // Hosted CI monitors can be narrower than the target layout. Keep the real HWND and DPI
-    // notifications while allowing a larger layout to be rendered by the existing bitmap fallback.
+    // notifications while allowing a larger layout to be captured across multiple screen tiles.
     private sealed class CaptureBounds : NativeWindow, IDisposable
     {
         private readonly Form form;
@@ -110,6 +145,13 @@ internal static partial class UiSnapshot
             if (form.Size == size) return;
             const uint noMove = 0x0002, noZOrder = 0x0004, noActivate = 0x0010;
             if (!SetWindowPos(Handle, IntPtr.Zero, 0, 0, size.Width, size.Height, noMove | noZOrder | noActivate))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+
+        internal void Move(Point location)
+        {
+            const uint noSize = 0x0001, noZOrder = 0x0004, noActivate = 0x0010;
+            if (!SetWindowPos(Handle, IntPtr.Zero, location.X, location.Y, 0, 0, noSize | noZOrder | noActivate))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         }
 
