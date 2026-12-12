@@ -1,6 +1,15 @@
 # KHCA 2026 beta.61 통합 검토 보고
 
-공개 beta.59의 main 70cb3efe를 기준으로 통합 후보의 검증 결과를 기록했습니다. 모든 PR은 초안 상태입니다. [통합 #133](https://github.com/OutsiderStudent/khca-2026/pull/133)
+공개 beta.59의 main 70cb3efe를 기준으로 통합 후보의 검증 결과를 기록했습니다. [통합 #133](https://github.com/OutsiderStudent/khca-2026/pull/133)
+
+## beta.61 게시 확인
+
+- #139를 병합 커밋 `b5d50acc`로 main에 반영했습니다. 작업 브랜치 `codex/b61`을 보존했고 beta.60 변경을 beta.61에 합쳤습니다. [병합 PR](https://github.com/OutsiderStudent/khca-2026/pull/139) · [릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.61)
+- Linux Verification2026 1,726줄이 기준과 순서까지 같습니다. 참조 54건을 다시 내보내 13개 도구의 Excel 차이 0건을 확인했습니다. [엄격 대조표](KHCS-COMPARISON.md#beta60-최종-판정)
+- Windows에서 사용자 전용 설치, 바로가기 선택, 세 파일 형식 연결, 덮어 설치·제거와 사용자 데이터 보존을 확인했습니다. 최근 저장 폴더는 별도의 휘발성 HKCU 키를 사용합니다. [비게시 전체 패키지 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48975061195) · [태그 빌드와 패키지 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48976463996)
+- 공개 설치 파일·ZIP의 SHA-256이 목록과 일치했습니다. beta.59의 시작과 도움말 메뉴가 beta.61을 인식했습니다. [공개 다운로드와 업데이트 확인](https://github.com/OutsiderStudent/khca-2026/actions/runs/48977855213) · [Windows 캡처](https://github.com/OutsiderStudent/khca-2026/tree/bdbbf07fa00068346137b0c37faa0b8aeed44fe4/v0.1.0-beta.61)
+- Windows CI에서 각각 5회 실행해 시작부터 작업 창까지의 중앙값이 3,029.3ms에서 3,064.0ms로 34.7ms 증가했습니다. [성능 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48975067654)
+- 실제 PC의 Microsoft Excel PDF 인쇄, 125%·150% 배율과 SmartScreen은 미실행입니다.
 
 ## beta.61 배포 준비
 
