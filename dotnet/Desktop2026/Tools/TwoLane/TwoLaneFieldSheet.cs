@@ -8,7 +8,7 @@ internal static class TwoLaneFieldSheet
     private static readonly double[] LaneWidths = [3.5, 3.25, 3, 2.75];
     private static readonly double[] Clearances = [1.5, 1, .5, 0];
 
-    internal static AnalysisSheet Build(TwoLaneInput input, TwoLaneResult result)
+    internal static AnalysisSheet Build(TwoLaneInput input, TwoLaneResult result, DateTime? analyzedAt = null)
     {
         var planning = input.Mode == TwoLaneMode.Planning;
         var isGrade = input.Grade;
@@ -33,7 +33,7 @@ internal static class TwoLaneFieldSheet
         var fields = new List<IReadOnlyList<SheetCell>>();
 
         Heading("1. 일반사항");
-        Fields("조사지점", input.Name, "조사일시", "");
+        Fields("조사지점", input.Name, "조사일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         Fields("방향", input.Direction.Length > 0 ? input.Direction : "-", "분석 구분",
             planning ? "계획 · 설계" : input.Mode == TwoLaneMode.ClimbingLane ? "오르막차로 검토" : "운영 상태");
 

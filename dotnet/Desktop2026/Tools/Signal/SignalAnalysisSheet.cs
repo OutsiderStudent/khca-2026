@@ -12,7 +12,7 @@ internal static class SignalAnalysisSheet
     private static readonly Regex FormulaSubscripts = new(@"\b(?:[pE]HV|[vc]pce|fG|fw|EM|d[UIQ]|ΣD)\b");
     private static readonly Regex FormulaSuperscripts = new(@"\b(?:[Vvc]D)\b");
 
-    internal static AnalysisSheet Build(SignalInput input, SignalResult result)
+    internal static AnalysisSheet Build(SignalInput input, SignalResult result, DateTime? analyzedAt = null)
     {
         var approaches = result.Approaches.OrderBy(a => ReportOrder(a.Direction))
             .Select(a => new Approach(input.Approaches.Single(i => i.Direction == a.Direction), a, result.Cycle, input.FiveLegGeometry is not null)).ToArray();
@@ -34,7 +34,7 @@ internal static class SignalAnalysisSheet
         codes.Add(new(SignalTurn.Right, "RTOG"));
 
         var blocks = new List<SheetBlock>();
-        var timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+        var timestamp = (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         void Heading(string title, int level = 1) =>
             blocks.Add(new SheetHeading(title, level) { Formula = ReportLabel(title) as SheetFormula });
         void Table(IEnumerable<IReadOnlyList<SheetCell>> rows, int headerRows = 0) =>

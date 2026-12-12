@@ -8,7 +8,7 @@ internal static class ConnectorFieldSheet
 {
     private static readonly Regex FormulaSymbols = new(@"\b(?:V(?:R12|12|FI|FO|F|R|d|u)|L(?:A|D|d|u)|S(?:FF|FR)|P(?:FM|FD)|D(?:DR|MR)|fHV)\b");
 
-    internal static AnalysisSheet Build(ConnectorResult result)
+    internal static AnalysisSheet Build(ConnectorResult result, DateTime? analyzedAt = null)
     {
         var input = result.Input;
         var merge = input.Type == ConnectorType.Merge;
@@ -25,7 +25,7 @@ internal static class ConnectorFieldSheet
         var fields = new List<IReadOnlyList<SheetCell>>();
 
         Heading("1. 일반사항");
-        Fields("조사지점", input.Name, "조사일시", "");
+        Fields("조사지점", input.Name, "조사일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         Fields("노선명 · 접속부", string.IsNullOrWhiteSpace(input.Route) ? "-" : input.Route,
             "분석 구분", input.Mode switch
             {

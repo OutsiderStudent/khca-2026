@@ -40,7 +40,8 @@ for (var index = 1; index < inputs.Length; index++)
     try
     {
         if (SignalFiles.IsSignal(source))
-            Audit("signal", SignalFiles.ReadForAnalysis, SignalFiles.Write, SignalAnalysis.Calculate, SignalAnalysisSheet.Build,
+            Audit("signal", SignalFiles.ReadForAnalysis, SignalFiles.Write, SignalAnalysis.Calculate,
+                (input, result) => SignalAnalysisSheet.Build(input, result, reportAnalysisTime),
                 SignalFiles.WriteOfficial,
                 input => input with
                 {
@@ -57,7 +58,7 @@ for (var index = 1; index < inputs.Length; index++)
                 });
         else if (UnsignalizedFiles.IsUnsignalized(source))
             Audit("unsignalized", UnsignalizedFiles.Read, UnsignalizedFiles.Write, UnsignalizedAnalysis.Calculate,
-                (input, result) => UnsignalizedAnalysisSheet.Build(input, result, DateTime.UtcNow), UnsignalizedFiles.WriteOfficial);
+                (input, result) => UnsignalizedAnalysisSheet.Build(input, result, reportAnalysisTime ?? DateTime.Now), UnsignalizedFiles.WriteOfficial);
         else if (RoundaboutFiles.IsRoundabout(source))
             Audit("roundabout", RoundaboutFiles.Read, RoundaboutFiles.Write, RoundaboutAnalysis.Calculate,
                 (input, result) => RoundaboutAnalysisSheet.Build(input, result, DateTime.UtcNow), RoundaboutFiles.WriteOfficial);
@@ -67,10 +68,10 @@ for (var index = 1; index < inputs.Length; index++)
         else if (CorridorFiles.IsCorridor(source))
             Audit("corridor", CorridorFiles.Read, CorridorFiles.Write, CorridorAnalysis.Calculate, (_, result) => HighwayReports.Corridor(result).Sheet());
         else if (WeavingFiles.IsWeaving(source))
-            Audit("weaving", WeavingFiles.Read, WeavingFiles.Write, WeavingAnalysis.Calculate, (_, result) => FacilityAnalysisSheets.Weaving(result),
+            Audit("weaving", WeavingFiles.Read, WeavingFiles.Write, WeavingAnalysis.Calculate, (_, result) => FacilityAnalysisSheets.Weaving(result, reportAnalysisTime),
                 WeavingFiles.WriteOfficial);
         else if (ConnectorFiles.IsConnector(source))
-            Audit("connector", ConnectorFiles.Read, ConnectorFiles.Write, ConnectorAnalysis.Calculate, (_, result) => FacilityAnalysisSheets.Connector(result),
+            Audit("connector", ConnectorFiles.Read, ConnectorFiles.Write, ConnectorAnalysis.Calculate, (_, result) => FacilityAnalysisSheets.Connector(result, reportAnalysisTime),
                 ConnectorFiles.WriteOfficial);
         else if (DiamondFiles.IsDiamond(source))
             Audit("diamond", DiamondFiles.Read, DiamondFiles.Write, DiamondAnalysis.Calculate, (input, result) => HighwayReports.Diamond(input, result, reportAnalysisTime).Sheet(),
@@ -80,7 +81,7 @@ for (var index = 1; index < inputs.Length; index++)
                 GeneralRoadReports.Multilane(result, reportAnalysisTime).Sheet(),
                 MultilaneFiles.WriteOfficial);
         else if (TwoLaneFiles.IsTwoLane(source))
-            Audit("twolane", TwoLaneFiles.Read, TwoLaneFiles.Write, TwoLaneAnalysis.Calculate, (input, result) => GeneralRoadReports.TwoLane(input, result).Sheet(),
+            Audit("twolane", TwoLaneFiles.Read, TwoLaneFiles.Write, TwoLaneAnalysis.Calculate, (input, result) => GeneralRoadReports.TwoLane(input, result, reportAnalysisTime).Sheet(),
                 TwoLaneFiles.WriteOfficial);
         else if (ArterialFiles.IsArterial(source))
             Audit("arterial", ArterialFiles.Read, ArterialFiles.Write, ArterialAnalysis.Calculate, (input, result) => GeneralRoadReports.Arterial(input, result, reportAnalysisTime).Sheet(),

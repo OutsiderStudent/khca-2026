@@ -9,9 +9,9 @@ internal interface IAnalysisSheetSource
 
 internal static class FacilityAnalysisSheets
 {
-    internal static AnalysisSheet Connector(ConnectorResult value)
+    internal static AnalysisSheet Connector(ConnectorResult value, DateTime? analyzedAt = null)
     {
-        if (value.Procedure == ConnectorProcedure.InfluenceArea) return ConnectorFieldSheet.Build(value);
+        if (value.Procedure == ConnectorProcedure.InfluenceArea) return ConnectorFieldSheet.Build(value, analyzedAt);
         var input = value.Input;
         var demand = new List<IReadOnlyList<SheetCell>>
         {
@@ -80,7 +80,7 @@ internal static class FacilityAnalysisSheets
             [label, new(flow.Hourly, Format: "0"), new(flow.Peak, Format: "0"), new(flow.HeavyVehicleFactor, Format: "0.000")];
     }
 
-    internal static AnalysisSheet Weaving(WeavingResult value) => WeavingFieldSheet.Build(value);
+    internal static AnalysisSheet Weaving(WeavingResult value, DateTime? analyzedAt = null) => WeavingFieldSheet.Build(value, analyzedAt);
 
     internal static AnalysisSheet Pedestrian(PedestrianInput input, PedestrianResult value) =>
         OtherFacilityReports.Pedestrian(input, value).Sheet();

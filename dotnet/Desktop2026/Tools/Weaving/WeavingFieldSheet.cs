@@ -10,7 +10,7 @@ internal static class WeavingFieldSheet
     internal static string PrintWarning(string warning) =>
         warning.Replace("Vp/c", DemandCapacityRatio, StringComparison.Ordinal);
 
-    internal static AnalysisSheet Build(WeavingResult result)
+    internal static AnalysisSheet Build(WeavingResult result, DateTime? analyzedAt = null)
     {
         var input = result.Input;
         var trial = result.Selected;
@@ -24,7 +24,7 @@ internal static class WeavingFieldSheet
         var fields = new List<IReadOnlyList<SheetCell>>();
 
         Heading("1. 일반사항");
-        Fields("조사지점", input.Name, "조사일시", "");
+        Fields("조사지점", input.Name, "조사일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
 
         Heading("2. 도로조건");
         if (ramp)

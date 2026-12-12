@@ -24,7 +24,7 @@ internal static class UnsignalizedAnalysisSheet
             new SheetFields(
             [
                 ("교차로명", input.Name), ("조사일시", input.SurveyedAt?.ToString(DateFormat, CultureInfo.InvariantCulture) ??
-                    input.SurveyDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""),
+                    input.SurveyDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? timestamp),
                 ("운영 유형", heading), ("가지 수", input.Missing is null ? "4지" : "3지"),
             ]),
         };
@@ -93,7 +93,7 @@ internal static class UnsignalizedAnalysisSheet
                         var selected = section == 6 && current[0].Text.EndsWith("◀", StringComparison.Ordinal);
                         rows.Add(current.Select((cell, column) =>
                         {
-                            var ordinaryInteger = !header && cell.Format == "0.0" && (section, column) is (2, <= 4) or (3, 2)
+                            var ordinaryInteger = !header && cell.Format == "0.0" && (section, column) is (2, <= 4) or (3, 1 or 2)
                                 && cell.Value is double value && Math.Abs(value - Math.Truncate(value)) < 1e-9;
                             var display = ordinaryInteger ? cell with { Format = "0" } : cell;
                             return display with
