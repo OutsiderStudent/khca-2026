@@ -350,7 +350,7 @@ internal static class SignalAnalysisSheet
         {
             1 => 24.710625,
             2 when approaches.Length > 3 => 8.710625,
-            _ when i > geometryColumns && (i - geometryColumns) % 2 != 0 => 7.710625,
+            _ when i > geometryColumns && (sharedLeftRightWorksheet || (i - geometryColumns) % 2 != 0) => 7.710625,
             _ when i >= 4 && i <= 2 + 2 * approaches.Length && i % 2 == 0 => 10.710625,
             _ => 9.710625,
         }).ToArray();
