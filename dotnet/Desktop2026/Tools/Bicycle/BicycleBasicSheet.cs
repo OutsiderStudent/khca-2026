@@ -26,8 +26,7 @@ internal static class BicycleBasicSheet
 
         form.Heading("실질 유효폭(w) 산정");
         var pavement = input.Width + input.LeftClearance + input.RightClearance;
-        var widthTerms = input.LeftClearance == 0 && input.RightClearance == 0 ? "w0" : "(w0 + LWL + LWR)";
-        form.Equation($"w = {widthTerms} − max(0.25 − sw_{{L,}} 0) − max(0.25 − sw_{{R,}} 0)");
+        form.Equation("w = w0 − max(0.25 − sw_{L,} 0) − max(0.25 − sw_{R,} 0)");
         form.Equation($"  = ({Value(input.Width)} + {Value(input.LeftClearance)} + {Value(input.RightClearance)})" +
             $" − {ObstacleDeduction(input.LeftObstacleDistance)} − {ObstacleDeduction(input.RightObstacleDistance)}");
         form.Equation($"  = {Value(pavement)} − {Value(ObstacleWidth(input.LeftObstacleDistance))} − {Value(ObstacleWidth(input.RightObstacleDistance))}");
