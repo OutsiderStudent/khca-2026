@@ -86,11 +86,19 @@ internal static partial class SignalWorkflowCheck
                 value.StartsWith("해당 없음:", StringComparison.Ordinal));
             var cells = xml.Descendants(ns + "c").ToDictionary(cell => (string)cell.Attribute("r")!);
             var zeroCells = cells.Where(pair => (string?)pair.Value.Element(ns + "v") == "0").Select(pair => pair.Key).ToArray();
-            string[] expectedBlankZero = ["D14", "E14", "I14", "B15", "C15", "D15", "E15", "F15", "G15", "H15", "I15", "J15", "D17", "E17", "I17", "B18", "C18", "D18", "E18", "F18", "G18", "H18", "I18", "J18", "B19", "C19", "D19", "E19", "F19", "G19", "H19", "I19", "J19", "D21", "E21", "I21", "G66", "L67", "B68", "I180", "M180", "B188", "C188", "D188", "E188", "F188", "G188", "H188", "I188", "J188", "D194", "E194", "I194", "G197", "J197"];
-            string[] expectedNumericZero = ["E48", "F48", "C79", "G79", "K79", "J103", "J112", "J121", "B181", "D181", "F181", "I181", "M181", "B182", "D182", "F182", "I182", "M182", "B198", "C198", "F198", "G198", "J198"];
+            string[] expectedBlankZero = [
+                "D14", "E14", "I14", "B15", "C15", "D15", "E15", "F15", "G15", "H15", "I15", "J15",
+                "D17", "E17", "I17", "B18", "C18", "D18", "E18", "F18", "G18", "H18", "I18", "J18",
+                "B19", "C19", "D19", "E19", "F19", "G19", "H19", "I19", "J19", "D21", "E21", "I21",
+                "G66", "L67", "B68", "I180", "M180",
+                "B181", "D181", "F181", "I181", "M181", "B182", "D182", "F182", "I182", "M182",
+                "B188", "C188", "D188", "E188", "F188", "G188", "H188", "I188", "J188",
+                "D194", "E194", "I194", "G197", "J197", "B198", "C198", "F198", "G198", "J198",
+            ];
+            string[] expectedNumericZero = ["E48", "F48", "C79", "G79", "K79", "J103", "J112", "J121"];
             require(zeroCells.ToHashSet().SetEquals(expectedNumericZero) &&
                 expectedBlankZero.All(address => cells.TryGetValue(address, out var cell) && !cell.HasElements),
-                "합성 3지 Excel · 지정된 0 셀 55개만 빈칸, 79행 접근경사 포함 숫자 0 셀 23개 보존");
+                "합성 3지 Excel · 초기대기 및 대기행렬지체 0은 빈칸, 접근경사와 유효신호 등 실제 0은 숫자로 보존");
             File.WriteAllLines(Path.Combine(excel, "zero-cells.csv"),
                 new[] { "cell,previous_value,expected,actual" }
                     .Concat(expectedBlankZero.Select(address => $"{address},0,blank,blank"))

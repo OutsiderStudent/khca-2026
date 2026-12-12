@@ -162,10 +162,11 @@ internal static class UnsignalizedScreenCheck
                     zeroInput.Approaches[(int)Approach.East] = zeroInput.Approaches[(int)Approach.East] with { Through = new Traffic() };
                     var zeroSheet = UnsignalizedAnalysisSheet.Build(zeroInput, UnsignalizedAnalysis.Calculate(zeroInput), DateTime.Now);
                     var zeroRows = zeroSheet.Blocks.OfType<SheetTable>().First().Rows.Skip(1).ToArray();
-                    Require(rows.Sum(row => row.Skip(1).Take(3).Count(cell => cell.Value is null)) == 3 &&
+                    var absentDemandCells = new[] { rows[0][3], rows[1][2], rows[2][1] };
+                    Require(absentDemandCells.All(cell => cell.IsNumber && Equals(cell.Value, 0d)) &&
                         zeroRows[0][2].IsNumber && Equals(zeroRows[0][2].Value, 0d) &&
-                        !report.Blocks.OfType<SheetNote>().Any(note => note.Text.Contains("진출로가 없어", StringComparison.Ordinal)),
-                        "3지 분석지에서 미산정 이동류는 빈칸, 적용한 0은 숫자로 구분");
+                        !report.Blocks.OfType<SheetNote>().Any(note => note.Text.Length > 0),
+                        "3지 입력 교통량 표는 없는 이동류와 관측 0을 숫자 0으로 표시하고 분석 로그 안내는 비웁니다");
                 }
                 if (i < 2)
                 {
