@@ -27,6 +27,7 @@ internal sealed record AnalysisSheet(string Title, string Subtitle, IReadOnlyLis
     internal bool FieldPdfHandbookFooter { get; init; }
     internal SheetTable? Worksheet { get; init; }
     internal bool FieldWorksheet { get; init; }
+    internal AnalysisSheet? StopResultsSupplement { get; init; }
     internal string? Timestamp { get; init; }
     internal IReadOnlyList<double>? ColumnWidths { get; init; }
     // Grid columns used by the widest table (column 0 is the row label column).

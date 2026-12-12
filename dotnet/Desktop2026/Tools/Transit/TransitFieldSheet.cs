@@ -30,7 +30,7 @@ internal static class TransitFieldSheet
         Field("좌석당 탑승인원 (인/좌석)", occupancy, "1인당 점유면적 (㎡/인)", space);
         Field("입석승객", input.Seats > 0 ? load.Persons > input.Seats ? "있음" : "없음" : "해당 없음",
             "서비스수준", result.Load.Los ?? "—");
-        Line(StopResultsNote());
+        Line(result.Stops.Count == 0 ? "" : StopResultsReference);
 
         Heading("3. 운행간격 및 운행시간   〈표 15-5〉 · 〈표 15-6〉");
         Field("노선별 배차간격 (분)", Number(input.Headway, "0"), "중복 운행 노선수 (개)", Number(input.RouteCount, "0"));
@@ -44,7 +44,7 @@ internal static class TransitFieldSheet
             Field("승차시간 (초)", Number(dwell.BoardingTime, "0.00"), "하차시간 (초)", Number(dwell.AlightingTime, "0.00"));
             Field("출입문 개폐시간 (초)", Number(input.DoorTime, "0.00"), "정차시간 t_{D} (초)", Outcome(result.Dwell, 2, ResultMeasure.Supply));
             Line(input.DwellMode == TransitDwell.PeakAverage ? "※ 첨두시 평균 승하차 인원을 별도로 적용했습니다(편람 예제4 방식)." : "대상 정류장의 승하차 인원을 사용했습니다.");
-            Line(StopResultsNote());
+            Line(result.Stops.Count == 0 ? "" : StopResultsReference);
         }
         else
         {
@@ -71,7 +71,7 @@ internal static class TransitFieldSheet
         Line("· 표 15-7 「입석승객 있음 · 거스름 있음」은 인쇄값 5.0초 대신 본문 「+1초/인」 규칙을 준용해 6.0초를 적용했습니다.");
         Line("· 정차시간 t_{D} 는 편람 부록 A 정의(출입문 개폐시간 + 승객 승하차시간)대로 산정합니다. 편람 예제4·5·6 의 인쇄값은 개폐시간을 뺀 값으로 계산되어 있어 결과가 다를 수 있습니다.");
         Line("· 분석 과정의 중간값은 반올림·올림하지 않습니다(표출만 편람 자리수).");
-        Line(StopResultsNote());
+        Line(result.Stops.Count == 0 ? "" : "· 전 정류장 표(편람 예제1·2 대응)는 [분석결과 내보내기] 파일에 담겨 있습니다.");
 
         Heading("결과");
         Summary($"차내용량 {space.DisplayText(grouped: true)} ㎡/인   ·   서비스수준 (LOS) {load.Los ?? "—"}");
@@ -89,10 +89,8 @@ internal static class TransitFieldSheet
             FieldPdfColumnFractions = [.185f, .307f, .192f, .316f],
             FieldPdfTableInsets = (6, 0),
             FieldPdfBodySize = 9,
+            StopResultsSupplement = result.Stops.Count == 0 ? null : BuildStops(input, result),
         };
-
-        string StopResultsNote() => result.Stops.Count == 0
-            ? string.Empty : "※ 전 정류장 결과는 프로그램의 [정류장별 결과] 탭에서 확인하세요.";
 
         void Heading(string text)
         {
@@ -123,6 +121,54 @@ internal static class TransitFieldSheet
             grid.Add([Cell(text, FieldSheetStyle.Result, 4) with { Header = true }]);
             blocks.Add(new SheetResult(text));
         }
+    }
+
+    private const string StopResultsReference = "※ 전 정류장 표는 [분석결과 내보내기] 파일을 참조하세요.";
+    internal static readonly string[] StopHeaders =
+        ["번호", "정류장명", "승차", "하차", "탑승 인원", "정차 (초)", "점유면적 (㎡/인)", "서비스수준"];
+
+    private static AnalysisSheet BuildStops(TransitInput input, TransitResult result)
+    {
+        const string title = "대중교통 정류장별 결과";
+        var headers = StopHeaders.Select(text => Cell(text, FieldSheetStyle.TableHeader)).ToArray();
+        var rows = result.Stops.Select(stop => (IReadOnlyList<SheetCell>)[
+            StopNumber(stop.Number), Cell(stop.Stop.Name, FieldSheetStyle.TableMergedText),
+            StopNumber(stop.Stop.Boarding), StopNumber(stop.Stop.Alighting), StopNumber(stop.Load.Persons),
+            new SheetCell(ResultNumber.Quantize(stop.Dwell, 1, ResultMeasure.Supply)) { FieldStyle = FieldSheetStyle.TableCenteredDecimal },
+            stop.Load.AreaPerPerson is double area
+                ? StopArea(area, input.Bus)
+                : Cell("—", FieldSheetStyle.TableStatus),
+            Cell(stop.Load.Los ?? "—", FieldSheetStyle.TableStatus),
+        ]).ToArray();
+        var table = new SheetTable([headers, .. rows], 1);
+        return new(title, "", [table])
+        {
+            Worksheet = new SheetTable([[Cell(title, FieldSheetStyle.Title)], [Cell("", FieldSheetStyle.Subtitle)],
+                [Cell("노선명", FieldSheetStyle.Label), Cell(input.Name, FieldSheetStyle.Value, 7)],
+                [Cell("정류장별 결과", FieldSheetStyle.Band, 8) with { Header = true }],
+                headers.Select(cell => cell with { Header = true }).ToArray(), .. rows], 0),
+            FieldWorksheet = true, KhcsExcelPrint = true, CompactPdfTables = true,
+            ColumnWidths = [8, 21, 9, 9, 12, 11, 16, 12],
+        };
+    }
+
+    private static SheetCell StopNumber(int value) => new(value)
+    {
+        FieldStyle = value >= 1000 ? FieldSheetStyle.TableCenteredGroupedInteger : FieldSheetStyle.TableCenteredInteger,
+    };
+
+    private static SheetCell StopArea(double area, TransitBus bus)
+    {
+        var display = ResultNumber.PreserveBand(area, 1, TransitAnalysis.SpaceLimits(bus), ResultMeasure.HigherExclusive);
+        return new(display.Value, Format: "0." + new string('0', display.Digits))
+        {
+            FieldStyle = display.Digits switch
+            {
+                1 => FieldSheetStyle.TableCenteredDecimal,
+                2 => FieldSheetStyle.TableCenteredHundredths,
+                _ => FieldSheetStyle.TableCenteredThousandths,
+            },
+        };
     }
 
     internal static string TargetStopLabel(TransitInput input, TransitResult result) =>

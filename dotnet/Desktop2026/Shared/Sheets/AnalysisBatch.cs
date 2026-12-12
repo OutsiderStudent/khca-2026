@@ -40,7 +40,7 @@ internal static class AnalysisBatch
                 var name = Path.GetFileNameWithoutExtension(file);
                 if (stems[name].Count() > 1) name = Path.GetFileName(file);
                 var workbook = Path.Combine(output, name + " 분석지.xlsx");
-                XlsxSheetWriter.Write(sheet, workbook);
+                AnalysisSheetExport.WriteCompletedSheet(sheet, workbook, CancellationToken.None);
                 var fallback = false;
                 if (pdf)
                 {
@@ -52,7 +52,7 @@ internal static class AnalysisBatch
                     catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
                     {
                         // Preserve the current file when stopping a batch, without waiting for Excel.
-                        PdfSheetWriter.Write(sheet, destination);
+                        AnalysisSheetExport.Write(sheet, destination);
                         fallback = true;
                     }
                 }

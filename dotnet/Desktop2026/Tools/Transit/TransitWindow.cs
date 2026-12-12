@@ -23,7 +23,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         payment = FacilityInputLayout.FormRows(), dwell = FacilityInputLayout.FormRows(), capacity = FacilityInputLayout.FormRows();
     private readonly DataGridView stops = Grid("정류장명", "승차 인원", "하차 인원");
     private readonly DataGridView summary = AnalysisResultTable.Grid(["산정 항목", "값", "단위·근거"], [], hoverOnly: true);
-    private readonly DataGridView stopResults = AnalysisResultTable.Grid(["번호", "정류장명", "승차", "하차", "탑승 인원", "정차 (초)", "점유면적 (㎡/인)", "서비스수준"], [], hoverOnly: true);
+    private readonly DataGridView stopResults = AnalysisResultTable.Grid(TransitFieldSheet.StopHeaders, [], hoverOnly: true);
     private readonly Dictionary<string, Control> values = new();
     private readonly FacilityResultView resultView;
     private FacilityReport? report;

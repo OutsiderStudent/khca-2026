@@ -9,6 +9,15 @@ internal static class AnalysisSheetExport
 
     internal static void Write(AnalysisSheet sheet, string path)
     {
+        WriteSingle(sheet, path);
+        if (sheet.StopResultsSupplement is { } supplement) WriteSingle(supplement, SupplementPath(path));
+    }
+
+    internal static string SupplementPath(string path) =>
+        Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileNameWithoutExtension(path) + " 정류장별 결과" + Path.GetExtension(path));
+
+    private static void WriteSingle(AnalysisSheet sheet, string path)
+    {
         if (Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) PdfSheetWriter.Write(sheet, path);
         else XlsxSheetWriter.Write(sheet, path);
     }
@@ -32,6 +41,10 @@ internal static class AnalysisSheetExport
         var path = dialog.FileName;
         if (Path.GetExtension(path).ToLowerInvariant() is not (".xlsx" or ".pdf"))
             path = Path.ChangeExtension(path, dialog.FilterIndex == 2 ? ".pdf" : ".xlsx");
+        if (sheet.StopResultsSupplement is not null && File.Exists(SupplementPath(path)) &&
+            AppMessage.Show(owner, $"{Path.GetFileName(SupplementPath(path))} 파일도 바꿀까요?", "정류장별 결과",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return null;
         var label = command.Text;
         var hint = command.ToolTipText;
         using var cancellation = new CancellationTokenSource();
@@ -65,29 +78,64 @@ internal static class AnalysisSheetExport
         string? savedWorkbook = null)
     {
         var folder = Path.GetDirectoryName(destination)!;
-        var staged = Path.Combine(folder, $".khca-{Guid.NewGuid():N}{Path.GetExtension(destination)}");
+        var extension = Path.GetExtension(destination);
+        var staged = Path.Combine(folder, $".khca-{Guid.NewGuid():N}{extension}");
+        var supplementStaged = SupplementPath(staged);
         try
         {
-            token.ThrowIfCancellationRequested();
-            string? notice = null;
-            if (Path.GetExtension(staged).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            var notice = Stage(sheet, staged, token, savedWorkbook);
+            if (sheet.StopResultsSupplement is { } supplement)
             {
-                if (!ExcelReportPdf.TryPrint(sheet, staged, token, savedWorkbook))
-                {
-                    token.ThrowIfCancellationRequested();
-                    PdfSheetWriter.Write(sheet, staged);
-                    notice = PdfFallbackNotice;
-                }
+                notice = Stage(supplement, supplementStaged, token, null) ?? notice;
+                token.ThrowIfCancellationRequested();
+                PublishPair(staged, destination, supplementStaged, SupplementPath(destination));
             }
-            else XlsxSheetWriter.Write(sheet, staged);
-            token.ThrowIfCancellationRequested();
-            File.Move(staged, destination, overwrite: true);
+            else
+            {
+                token.ThrowIfCancellationRequested();
+                File.Move(staged, destination, overwrite: true);
+            }
             return notice;
         }
         finally
         {
             File.Delete(staged);
             File.Delete(staged + ".tmp");
+            File.Delete(supplementStaged);
+            File.Delete(supplementStaged + ".tmp");
         }
+    }
+
+    private static string? Stage(AnalysisSheet sheet, string path, CancellationToken token, string? savedWorkbook)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            XlsxSheetWriter.Write(sheet, path);
+            return null;
+        }
+        if (ExcelReportPdf.TryPrint(sheet, path, token, savedWorkbook)) return null;
+        token.ThrowIfCancellationRequested();
+        PdfSheetWriter.Write(sheet, path);
+        return PdfFallbackNotice;
+    }
+
+    private static void PublishPair(string staged, string destination, string supplementStaged, string supplement)
+    {
+        var backup = supplementStaged + ".backup";
+        var existed = File.Exists(supplement);
+        if (existed) File.Replace(supplementStaged, supplement, backup);
+        else File.Move(supplementStaged, supplement);
+        try
+        {
+            File.Move(staged, destination, overwrite: true);
+        }
+        catch
+        {
+            if (existed) File.Move(backup, supplement, overwrite: true);
+            else File.Delete(supplement);
+            throw;
+        }
+        File.Delete(backup);
     }
 }
