@@ -62,9 +62,9 @@ Root: HKCU; Subkey: "Software\Classes\KHCA.2026.Exchange\shell\open\command"; Va
 Root: HKCU; Subkey: "Software\Classes\.khca26"; ValueType: string; ValueData: "KHCA.2026.Project"; Check: MaySetDefault('.khca26')
 Root: HKCU; Subkey: "Software\Classes\.khcm26"; ValueType: string; ValueData: "KHCA.2026.Project"; Check: MaySetDefault('.khcm26')
 Root: HKCU; Subkey: "Software\Classes\.khcs"; ValueType: string; ValueData: "KHCA.2026.Exchange"; Check: MaySetDefault('.khcs')
-Root: HKCU; Subkey: "Software\Classes\.khca26\OpenWithProgids"; ValueType: none; ValueName: "KHCA.2026.Project"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\.khcm26\OpenWithProgids"; ValueType: none; ValueName: "KHCA.2026.Project"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\.khcs\OpenWithProgids"; ValueType: none; ValueName: "KHCA.2026.Exchange"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.khca26\OpenWithProgids"; ValueType: string; ValueName: "KHCA.2026.Project"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.khcm26\OpenWithProgids"; ValueType: string; ValueName: "KHCA.2026.Project"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.khcs\OpenWithProgids"; ValueType: string; ValueName: "KHCA.2026.Exchange"; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\KHCA\2026\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "KHCA 2026"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\KHCA\2026\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "2026 도로용량편람 분석 프로젝트 열기"
 Root: HKCU; Subkey: "Software\KHCA\2026\Capabilities\FileAssociations"; ValueType: string; ValueName: ".khca26"; ValueData: "KHCA.2026.Project"
