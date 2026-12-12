@@ -291,14 +291,8 @@ internal static partial class UiSnapshot
                             VerifyMultilaneFormulaRuns(sheet, Path.Combine(sheets, $"{mode}.xlsx"), mode, log);
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
                         if (key == "transit")
-                        {
-                            var workbook = Path.Combine(sheets, $"{mode}.xlsx");
-                            var pdf = Path.ChangeExtension(workbook, ".pdf");
-                            var fallback = AnalysisSheetExport.WriteCompletedSheet(sheet, pdf, CancellationToken.None);
-                            VerifyTransitStopSupplement(active, sheet, workbook, pdf);
-                            File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode} 정류장별 결과\t정류장별 결과\n");
-                            log.AppendLine($"PASS transit/{variant} · 정류장별 Excel·PDF와 화면 값 일치 · {(fallback is null ? "Excel PDF" : "대체 PDF")}");
-                        }
+                            File.AppendAllText(Path.Combine(sheets, "examples.tsv"),
+                                CaptureTransitSupplement(active, sheet, sheets, mode, variant, log));
                         if (key is "highway" or "arterial" && variant == "wide" &&
                             Environment.GetEnvironmentVariable("KHCA_REPORT_FONT_PROBE") == "1")
                             CompareReportFontPreview(baseSheet, key, mode, Path.Combine(folder, "font-probe"), log);
@@ -457,6 +451,8 @@ internal static partial class UiSnapshot
                 AnalysisSheetExport.Write(report, Path.Combine(sheets, $"{mode}.xlsx"));
                 AnalysisSheetExport.Write(report, Path.Combine(sheets, $"{mode}.pdf"));
                 index.WriteLine($"{mode}\t{choices[i].Text}");
+                if (analysis is TransitWindow)
+                    index.Write(CaptureTransitSupplement(analysis, report, sheets, mode, variant, log));
                 if (images is not null) Save(workspace, images, $"{mode}-result-{variant}", log);
                 log.AppendLine($"{tool.Name}/{mode}/{variant} · {PdfSheetWriter.PageCount(report)}쪽");
             }
@@ -464,6 +460,17 @@ internal static partial class UiSnapshot
             try { AppMessage.Automatic = (_, _) => DialogResult.No; analysis.Close(); }
             finally { AppMessage.Automatic = automatic; }
         }
+    }
+
+    private static string CaptureTransitSupplement(Control active, AnalysisSheet sheet, string folder,
+        string mode, string variant, StringBuilder log)
+    {
+        var workbook = Path.Combine(folder, $"{mode}.xlsx");
+        var pdf = Path.ChangeExtension(workbook, ".pdf");
+        var fallback = AnalysisSheetExport.WriteCompletedSheet(sheet, pdf, CancellationToken.None);
+        VerifyTransitStopSupplement(active, sheet, workbook, pdf);
+        log.AppendLine($"PASS transit/{variant} · 정류장별 Excel·PDF와 화면 값 일치 · {(fallback is null ? "Excel PDF" : "대체 PDF")}");
+        return $"{mode} 정류장별 결과\t정류장별 결과\n";
     }
 
     private static void VerifyTransitStopSupplement(Control active, AnalysisSheet sheet, string workbook, string pdf)

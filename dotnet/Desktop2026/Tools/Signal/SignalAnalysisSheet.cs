@@ -225,6 +225,19 @@ internal static class SignalAnalysisSheet
             LaneRow("실질적 차로이용", (a, l) => SignalAnalysis.TurnName(a.AnalyzedLaneTurns(l))),
             GroupRow("차로군", approaches, (_, g) => SignalAnalysis.TurnName(g.Turns))], 2);
 
+        // A reported zero-length window has no operating value. Keep its numeric
+        // slot and format in the three-leg exclusive-right schedule.
+        bool HasTrailingRedOnly(Approach approach, Lane lane) => approaches.Length == 3 &&
+            lane.Turns == SignalTurn.Right && !approach.HasMovement(new(SignalTurn.Right, "RTOG")) &&
+            approach.HasMovement(new(SignalTurn.Right, "RTOR2"));
+        bool HasEmptyLeadingRed(Approach approach, Lane lane, Movement movement) =>
+            approaches.Length == 3 && lane.Turns == SignalTurn.Right && movement.Code == "RTOR1" &&
+            (HasTrailingRedOnly(approach, lane) ||
+                approach.LaneMovement(lane, movement) is { Green: 0, Demand: 0 });
+        SheetCell NumericBlank(FieldSheetStyle fieldStyle) => new((object?)null) { FieldStyle = fieldStyle };
+        bool HasInactiveTurnSlot(Approach approach, Lane lane, Movement movement) =>
+            HasTrailingRedOnly(approach, lane) && movement.Code is "RTOR1" or "RTOG";
+
         Heading("[4단계] 차로 용량, 균일지체 산정", 0);
         Heading("4.1 이동류 잠재용량, 교통량 산정");
         if (sharedLeftRightWorksheet)
@@ -247,11 +260,18 @@ internal static class SignalAnalysisSheet
             LaneRow(RowHeading("차로폭 보정계수 fw", 2), (a, l) => N(a.LaneWidth(l) is double laneWidth
                 ? SignalAnalysis.SaturationWidthFactor(laneWidth) : null, widthFactorFormat)),
             LaneMarkings(2), new SheetCell[] { new(ReportLabel("이동류 직진환산계수 EM"), width, Header: true) },
-            .. MovementRows((a, m) => a.Lanes.Select(l => LaneMovementValue(a, l, m, a.Equivalent(l, m), "0.00"))),
+            .. MovementRows((a, m) => a.Lanes.Select(l => HasInactiveTurnSlot(a, l, m)
+                ? NumericBlank(FieldSheetStyle.TableCenteredHundredths)
+                : LaneMovementValue(a, l, m, a.Equivalent(l, m), "0.00"))),
             new SheetCell[] { new("이동류 승용차환산 포화교통류율 (승용차/시/차로)", width, Header: true) },
-            .. MovementRows((a, m) => a.Lanes.Select(l => LaneMovementValue(a, l, m, a.MovementSaturation(l, m))))], 1);
+            .. MovementRows((a, m) => a.Lanes.Select(l => HasInactiveTurnSlot(a, l, m)
+                ? NumericBlank(FieldSheetStyle.SignalCellGroupedDecimal)
+                : LaneMovementValue(a, l, m, a.MovementSaturation(l, m))))], 1);
         MovementTable("○ 이동류 승용차환산 잠재 용량 cpce (승용차/시)", (a, l, m) => LaneMovementValue(a, l, m, a.LaneMovement(l, m)?.Potential));
-        MovementTable("○ 이동류 승용차환산 교통량 vpce (승용차/시)", (a, l, m) => LaneMovementValue(a, l, m, a.LaneMovement(l, m)?.Demand));
+        MovementTable("○ 이동류 승용차환산 교통량 vpce (승용차/시)", (a, l, m) =>
+            HasTrailingRedOnly(a, l) && m.Code == "RTOR1"
+                ? NumericBlank(FieldSheetStyle.TableCenteredDecimal)
+                : LaneMovementValue(a, l, m, a.LaneMovement(l, m)?.Demand));
         SheetCell ActiveMovementValue(Approach approach, Lane lane, Movement movement, Func<Measures, double?> read)
         {
             var measures = approach.LaneMovement(lane, movement);
@@ -263,11 +283,15 @@ internal static class SignalAnalysisSheet
         MovementTable("○ 이동류 포화도 X", (a, l, m) =>
         {
             var v = a.LaneMovement(l, m);
+            if (v is { Capacity: 0, Demand: 0 } && HasEmptyLeadingRed(a, l, m))
+                return NumericBlank(FieldSheetStyle.TableCenteredHundredths);
             if (v is { Capacity: 0, Demand: 0 } or { NominalOnly: true }) return Status(NotApplicable);
             return LaneMovementValue(a, l, m,
                 v?.Capacity is > 0 && v.Demand is { } demand ? demand / v.Capacity.Value : null, "0.00");
         });
-        MovementTable("○ 이동류 평균균일지체 dU (초/대)", (a, l, m) => ActiveMovementValue(a, l, m, v =>
+        MovementTable("○ 이동류 평균균일지체 dU (초/대)", (a, l, m) => HasEmptyLeadingRed(a, l, m)
+            ? NumericBlank(FieldSheetStyle.TableCenteredDecimal)
+            : ActiveMovementValue(a, l, m, v =>
             // The analysis retains a nominal delay for some red turns with zero-length windows.
             m.Code is "RTOR1" or "RTOR2" && v is { Green: 0, Demand: 0 } ? null : v.Uniform));
         void DirectionByLane(string section, string item, Func<Approach, Lane, SignalTurn, SheetCell> value)

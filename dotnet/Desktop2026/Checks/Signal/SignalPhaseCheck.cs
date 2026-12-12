@@ -37,6 +37,7 @@ internal static class SignalPhaseCheck
             CheckSaveConfirmation(windows, cardinalFile, folder, Check);
             CheckPhasePedestrians(windows, folder, Check);
             CheckRecordedClearance(windows, folder, Check);
+            CheckRtorNumericBlanks(folder, Check);
             CheckOpposingLeftArrows(folder, Check);
             using (var guideWindow = new SignalWindow(windows, null))
             {
@@ -1519,6 +1520,45 @@ internal static class SignalPhaseCheck
             applied.Stages.Select(stage => stage.Green).SequenceEqual(selected.Input.Stages.Select(stage => stage.Green)) &&
             SignalFiles.Read(file).Stages.Select(stage => stage.Green).SequenceEqual(applied.Stages.Select(stage => stage.Green)),
             $"현시 적용·저장 후 녹색 재확인 · {selected?.Original.Delay:F2} → {selected?.Candidate.Delay:F2}초/대");
+    }
+
+    private static void CheckRtorNumericBlanks(string folder, Action<bool, string> check)
+    {
+        const SignalDirection east = SignalDirection.Eastbound, west = SignalDirection.Westbound, north = SignalDirection.Northbound;
+        const SignalTurn left = SignalTurn.Left, through = SignalTurn.Through, right = SignalTurn.Right;
+        var input = new SignalInput
+        {
+            Name = "합성 3지 우회전 분석지",
+            Approaches = [
+                new() { Direction = east, Lanes = [new(through), new(through), new(right)], Through = new(700), Right = new(120),
+                    RightTiming = new(0, 0) { NoPedestrianConflict = true } },
+                new() { Direction = west, Lanes = [new(left), new(through), new(through)], Left = new(160), Through = new(900) },
+                new() { Direction = north, Lanes = [new(left), new(right)], Left = new(220), Right = new(170),
+                    RightTiming = new(0, 20) },
+            ],
+            Stages = [
+                new() { Green = 40, Permissions = [new(east, through), new(west, through)] },
+                new() { Green = 18, Permissions = [new(west, left | through)] },
+                new() { Green = 33, Permissions = [new(north, left)] },
+            ],
+        };
+        var path = Path.Combine(folder, "three-leg-rtor-numeric-blanks.xlsx");
+        AnalysisSheetExport.Write(SignalAnalysisSheet.Build(input, SignalAnalysis.Calculate(input)), path);
+        using var book = System.IO.Compression.ZipFile.OpenRead(path);
+        using var stream = book.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = System.Xml.Linq.XDocument.Load(stream);
+        var ns = xml.Root!.Name.Namespace;
+        var cells = xml.Descendants(ns + "c").ToDictionary(cell => (string)cell.Attribute("r")!);
+        var slots = new (string Address, FieldSheetStyle Style)[]
+        {
+            ("J88", FieldSheetStyle.TableCenteredHundredths), ("J90", FieldSheetStyle.TableCenteredHundredths),
+            ("J94", FieldSheetStyle.SignalCellGroupedDecimal), ("J96", FieldSheetStyle.SignalCellGroupedDecimal),
+            ("J112", FieldSheetStyle.TableCenteredDecimal), ("E131", FieldSheetStyle.TableCenteredHundredths),
+            ("E140", FieldSheetStyle.TableCenteredDecimal), ("J140", FieldSheetStyle.TableCenteredDecimal),
+        };
+        check(slots.All(slot => cells.TryGetValue(slot.Address, out var cell) && cell.Attribute("t") is null &&
+            !cell.HasElements && (int?)cell.Attribute("s") == (int)slot.Style),
+            "3지 RTOR·RTOG 미산정 칸은 숫자 서식을 유지하고 값은 공란");
     }
 
     private static void CheckRecordedClearance(AnalysisWindows windows, string folder, Action<bool, string> check)

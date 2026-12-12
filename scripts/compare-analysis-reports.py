@@ -178,6 +178,10 @@ def xlsx_differences(reference, candidate, include_values=False):
                 for column in range(1, max(before.max_column, after.max_column) + 1):
                     a, b = before.cell(row, column), after.cell(row, column)
                     before_cell, after_cell = cell_settings(a), cell_settings(b)
+                    # A formatted numeric slot may be empty when no movement is
+                    # modeled. Excel still stores it as a numeric cell.
+                    if before_cell["cell_type"] == "n" and b.value is None and b.data_type == "n" and b.number_format not in ("", "General"):
+                        after_cell["cell_type"] = "n"
                     for item in different(index, a.coordinate, before_cell, after_cell, include_values):
                         if item["property"] == "inline_font_runs" and include_values:
                             original, output = before_cell["value"], after_cell["value"]
