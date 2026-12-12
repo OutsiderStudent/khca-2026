@@ -32,10 +32,10 @@ internal static class HighwayFieldSheet
         Fields("노선", string.Join(" · ", new[] { input.RouteName, input.RouteNumber }.Where(text => text.Length > 0)), "방향", input.Direction);
 
         Heading("도로 조건");
-        Fields("설계속도", $"{input.DesignSpeed} km/h", "차로수(일방향)", $"{input.Lanes} 차로");
+        Fields("설계속도", $"{input.DesignSpeed} km/시", "차로수(일방향)", $"{input.Lanes} 차로");
         var slopingTerrain = input.KhcsSlopingTerrain ?? input.GradePercent >= 2;
         var terrain = slopingTerrain
-            ? $"경사지 {Percent(input.GradePercent)} ({Value((double)input.GradeLengthM, "0.##")} m)"
+            ? $"경사지 {Value((double)input.GradePercent, "0.##")}% ({Value((double)input.GradeLengthM, "0.##")}m)"
             : input.GradePercent < 2 ? "평지 (2% 미만)" : "평지로 분류";
         Fields("차로폭", Limit(input.LaneWidth, 3.5m), "경사도", terrain);
         Fields("중앙분리대측 여유", Limit(input.MedianClearance, 1.5m), "길어깨측 여유", Limit(input.ShoulderClearance, 1.5m));
@@ -48,21 +48,21 @@ internal static class HighwayFieldSheet
 
         Heading("교통 조건");
         FieldNumber("첨두시간계수 PHF", Number((double)input.Phf, "0.00"), result.Design is null ? "첨두시간대 교통량" : "중방향 설계시간 교통량 DDHV",
-            Quantity(result.Design?.Ddhv ?? (double)input.Volume, "대/시"));
+            Quantity(result.Design?.Ddhv ?? (double)input.Volume, result.Design is null ? "대/시(일방향)" : "대/시"));
         if (result.Design is not null && input.DesignDemand == HighwayDesignDemand.Aadt)
             Fields("연평균 일교통량 AADT", Quantity((double)input.Aadt, "대/일"), "설계시간계수 K · 중방향계수 D",
                 $"{Value((double)input.K)} · {Value((double)input.D)}");
         Line("▪ 차량 구성 비율(%)", FieldSheetStyle.Subheading);
-        Line($"소형 중차량 {Percent(input.LightPercent)} · 중형 중차량 {Percent(input.MiddlePercent)} · 대형 중차량 {Percent(input.HeavyPercent)}", FieldSheetStyle.IndentedNote);
+        Line($"- 소형 중차량 {Percent(input.LightPercent)}    - 중형 중차량 {Percent(input.MiddlePercent)}    - 대형 중차량 {Percent(input.HeavyPercent)}", FieldSheetStyle.IndentedNote);
         Line(input.Weather == HighwayWeather.Clear && !input.Night
             ? "(가정) 포장 상태와 기후 조건은 양호한 상태로 가정"
             : $"기상 조건 {(input.Weather == HighwayWeather.Clear ? "맑음" : "기상 보정 적용")} · {(input.Night ? "야간" : "주간")}", FieldSheetStyle.Note);
 
         Heading("보정계수");
-        Fields("차로폭 및 측방여유폭 보정계수 fW", $"{Value(result.WidthFactor, "0.000")} (표 2-1)",
-            "중차량 보정계수 fHV", $"{Value(result.HeavyVehicleFactor, "0.000")} (식 2-3)");
+        Fields("차로폭 및 측방여유폭 보정계수 fW", $"{Value(result.WidthFactor, "0.000")}   〈표 2-1〉",
+            "중차량 보정계수 fHV", $"{Value(result.HeavyVehicleFactor, "0.000")}   〈식 2-3〉");
         Line("▪ 승용차 환산계수   〈표 2-2~2-5〉", FieldSheetStyle.Subheading);
-        Line($"소형 {Value(result.LightPce)} · 중형 {Value(result.MiddlePce)} · 대형 {Value(result.HeavyPce)}", FieldSheetStyle.IndentedNote);
+        Line($"- 소형 {Value(result.LightPce, "0.0#")}    - 중형 {Value(result.MiddlePce)}    - 대형 {Value(result.HeavyPce)}", FieldSheetStyle.IndentedNote);
         Line("보정계수는 계산 정밀도로 적용하며, 표시된 수치에는 결과 표시 규칙을 적용합니다.", FieldSheetStyle.Note);
         if (input.Weather != HighwayWeather.Clear || input.Night)
             Fields("기상 보정 (표 2-20)", Value(result.WeatherFactor, "0.000"), "야간 보정 (표 2-20)", Value(result.NightFactor, "0.000"));
@@ -207,7 +207,7 @@ internal static class HighwayFieldSheet
 
     private static string Percent(decimal value) => $"{Value((double)value, "0.##")} %";
     private static string Limit(decimal value, decimal upper) =>
-        $"{Value((double)value, "0.##")} m{(value == upper ? " 이상" : "")}";
+        $"{Value((double)value, "0.0#")} m{(value == upper ? " 이상" : "")}";
     private static string Quantity(double? value, string unit, ResultMeasure? measure = null, int digits = 0) =>
         !value.HasValue ? "—" : string.Join(" ", new[]
         {

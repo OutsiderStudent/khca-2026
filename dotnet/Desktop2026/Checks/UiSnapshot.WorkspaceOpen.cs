@@ -112,6 +112,16 @@ internal static partial class UiSnapshot
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 11), "Badge supports two-digit tab counts");
         Require(Enumerable.Range(0, 10).All(number => strip.SnapshotLabels().Any(label => label.EndsWith($"대안 {number}", StringComparison.Ordinal))),
             "All alternatives preserve their distinguishing numbers");
+        void CaptureOverflowPlus(string size)
+        {
+            var viewport = Member<Rectangle>(strip, "viewport");
+            var add = Member<Rectangle>(strip, "plus");
+            Require(add.Left >= viewport.Right && add.Right <= strip.ClientSize.Width &&
+                Member<Rectangle>(strip, "listButton").Right <= add.Left,
+                "The add-tab button fits beyond the tab text and overflow controls");
+            Save(workspace, folder, $"workspace-tab-overflow-plus-{size}", log);
+        }
+        CaptureOverflowPlus("1280x800");
         Save(workspace, folder, "workspace-badge-unread-1280x800", log);
         workspace.SetSnapshotBadgeMotion(true);
         Save(workspace, folder, "workspace-badge-bounce-start-1280x800", log);
@@ -182,6 +192,7 @@ internal static partial class UiSnapshot
         workspace.SetSnapshotBadgeMotion(true);
         Require(workspace.SnapshotBadgeAnimation, "An unread icon-mode badge animates when motion is enabled");
         Save(workspace, folder, "workspace-icons-four-groups-1024x720", log);
+        CaptureOverflowPlus("1024x720");
 
         workspace.SetSnapshotBadgeMotion(false);
         Require(!workspace.SnapshotBadgeAnimation, "Reduced motion stops bounce timer");

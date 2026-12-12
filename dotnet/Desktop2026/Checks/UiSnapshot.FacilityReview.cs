@@ -133,6 +133,13 @@ internal static partial class UiSnapshot
                         .Single(item => item.Text?.Contains("예제", StringComparison.Ordinal) == true && item.HasDropDownItems);
                     selectedExample = examples.DropDownItems[exampleIndex].Text!;
                     examples.DropDownItems[exampleIndex].PerformClick();
+                    if (active is TwoLaneWindow)
+                    {
+                        var designSpeed = Member<NumericUpDown>(active, "design");
+                        if (designSpeed.Value == decimal.Truncate(designSpeed.Value) &&
+                            designSpeed.Text != designSpeed.Value.ToString("0", System.Globalization.CultureInfo.CurrentCulture))
+                            throw new FacilityReviewFailure($"2차로도로/{variant} · 설계속도 정수 입력에 소수 자리가 보입니다.");
+                    }
                     if (active is PedestrianWindow)
                     {
                         var inputSections = Member<FacilityInputTabs>(active, "tabs");
@@ -218,6 +225,16 @@ internal static partial class UiSnapshot
                         if (indicator.ClientSize.Height < indicator.Font.Height)
                             throw new FacilityReviewFailure($"보조 지표 값이 잘렸습니다 · {indicator.Text}");
                     VerifyFacilityResultNumbers(active, resultPage);
+                    if (key == "weaving" && mode == "a1-design")
+                    {
+                        var grid = Member<DataGridView>(active, "trials");
+                        var verdict = grid.Columns[^1];
+                        if (!grid.Visible || verdict.HeaderText != "목표 판정" ||
+                            verdict.DefaultCellStyle.WrapMode != DataGridViewTriState.True ||
+                            !grid.Rows.Cast<DataGridViewRow>().Any(row =>
+                                row.Cells[verdict.Index].FormattedValue is string value && value.Contains("채택 제외")))
+                            throw new FacilityReviewFailure($"엇갈림/{variant} · 용량 초과 후보의 채택 제외 표시와 줄바꿈 설정을 확인할 수 없습니다.");
+                    }
                     if (key == "diamond")
                     {
                         var grid = Member<DataGridView>(active, "output");

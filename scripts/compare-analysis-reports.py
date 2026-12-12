@@ -59,6 +59,7 @@ def sheet_settings(sheet):
         "row_breaks": xml_value(sheet.row_breaks),
         "column_breaks": xml_value(sheet.col_breaks),
         "header_footer": xml_value(sheet.HeaderFooter),
+        "drawing_anchors": [xml_value(item.anchor) for item in (*sheet._images, *sheet._charts)],
     }
 
 

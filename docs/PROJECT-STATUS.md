@@ -15,7 +15,7 @@
 
 [기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md)에서 기타·일반도로·고속도로 11개 도구를 검토하고 KHCS 1.1 저장본 43세트 왕복을 확인했습니다. 대중교통·엇갈림 결정을 반영했고 [정오표 원본](DECISIONS-PENDING.md)을 확인 중입니다.
 
-beta.60 통합 초안의 Linux Verification2026 1,726줄과 Windows 화면·현시·도면 검사가 통과했습니다. KHCS 43세트는 입력·계산 결과가 저장·재열기 후 유지됐습니다. Excel 대조 11건과 PDF 시각 차이는 [통합 작업 보고](WORK-REPORT.md)에 기록했습니다.
+beta.60 통합 초안에서 Linux Verification2026 1,726줄이 일치했고, KHCS 43세트와 첨부 교차로 4건의 저장·재열기를 확인했습니다. 12월 12일 기준으로 Excel·PDF 양식 차이 0을 검증 중입니다. 최신 Windows 검사와 도구별 차이는 [통합 작업 보고](WORK-REPORT.md)와 [대조 기록](KHCS-COMPARISON.md#beta60-엄격-동일화-점검)에 있습니다.
 
 ## 남은 확인
 
