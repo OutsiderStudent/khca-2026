@@ -2,9 +2,10 @@ using System.Buffers.Binary;
 
 namespace Khcm.Desktop;
 
-internal sealed record ReportPdfTypeface(byte[] Regular, byte[] Bold)
+internal sealed record ReportPdfTypeface(byte[] Regular, byte[] Bold, byte[]? Equation)
 {
     internal const string FamilyName = "Malgun Gothic";
+    internal const string EquationFamilyName = "Consolas";
 
     internal static ReportPdfTypeface? Installed => InstalledFaces.Value;
     private static readonly Lazy<ReportPdfTypeface?> InstalledFaces = new(LoadInstalled);
@@ -21,7 +22,22 @@ internal sealed record ReportPdfTypeface(byte[] Regular, byte[] Bold)
             if (!AllowsEditableEmbedding(regular) || !AllowsEditableEmbedding(bold)) return null;
             using var family = new FontFamily(FamilyName);
             return family.IsStyleAvailable(FontStyle.Regular) && family.IsStyleAvailable(FontStyle.Bold)
-                ? new(regular, bold) : null;
+                ? new(regular, bold, LoadEquation(fonts)) : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static byte[]? LoadEquation(string fonts)
+    {
+        try
+        {
+            var data = File.ReadAllBytes(Path.Combine(fonts, "consola.ttf"));
+            if (!AllowsEditableEmbedding(data)) return null;
+            using var family = new FontFamily(EquationFamilyName);
+            return family.IsStyleAvailable(FontStyle.Regular) ? data : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {

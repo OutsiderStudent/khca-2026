@@ -157,6 +157,8 @@ internal sealed class SheetFonts : IDisposable
         Bold = Face(bodySize, 9, FontStyle.Bold);
         MinimumSize = sheet.FacilityLandscape || FieldWorksheet ? 8 : GroupNumbers ? 6.5f : 0;
         Small = Face(Math.Max(6.5f, MinimumSize), 7 / Scale, FontStyle.Regular);
+        if (FieldWorksheet && Typeface?.Equation is not null)
+            Equation = new Font(ReportPdfTypeface.EquationFamilyName, 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         Result = Face(10, 10.5f, FontStyle.Bold);
     }
 
@@ -198,10 +200,14 @@ internal sealed class SheetFonts : IDisposable
     internal Font Body { get; }
     internal Font Bold { get; }
     internal Font Small { get; }
+    private Font? Equation { get; }
     internal Font Result { get; }
+
+    internal Font NoteFace(FieldSheetStyle? style) => style == FieldSheetStyle.Equation ? Equation ?? Small : Small;
 
     public void Dispose()
     {
+        Equation?.Dispose();
         foreach (var font in new[] { Title, Band, Section, Body, Bold, Small, Result }) font.Dispose();
     }
 }
@@ -321,7 +327,7 @@ internal static class SheetPages
                     if (note.StartsPdfPage && y > top) NewPage();
                     var noteIndent = NoteIndent(note, fonts);
                     var noteWidth = width - noteIndent;
-                    var noteHeight = g.MeasureString(note.Text, fonts.Small, (int)noteWidth).Height + fonts.NotePadding;
+                    var noteHeight = g.MeasureString(note.Text, fonts.NoteFace(note.FieldStyle), (int)noteWidth).Height + fonts.NotePadding;
                     if (!Fits(noteHeight)) NewPage();
                     Add(new TextItem(y, noteHeight, note.Text, TextKind.Note, margin + noteIndent, noteWidth) { FieldStyle = note.FieldStyle });
                     break;
@@ -384,7 +390,7 @@ internal static class SheetPages
         SheetTable table => RowHeights(table, g, fonts, columnX).Take(Enumerable.Range(table.HeaderRows + 1,
             table.RowCount - table.HeaderRows).FirstOrDefault(table.CanBreakBefore, table.RowCount)).Sum(),
         SheetFields fields => fonts.FieldRowHeight * (fields.SingleColumn ? fields.Items.Count : (fields.Items.Count + 1) / 2) + fonts.FieldBlockSpacing,
-        SheetNote note => g.MeasureString(note.Text, fonts.Small, (int)(fonts.PageWidth - 2 * fonts.SideMargin - NoteIndent(note, fonts))).Height
+        SheetNote note => g.MeasureString(note.Text, fonts.NoteFace(note.FieldStyle), (int)(fonts.PageWidth - 2 * fonts.SideMargin - NoteIndent(note, fonts))).Height
             + fonts.NotePadding,
         SheetResult => fonts.ResultHeight + fonts.ResultSpacing,
         _ => 20,
@@ -473,7 +479,7 @@ internal static class SheetPages
                     break;
                 case TextKind.Section: canvas.Text(Text, fonts.Section, Ink, box); break;
                 case TextKind.Item: canvas.Text(Text, fonts.Body, fieldInk ?? Ink, new RectangleF(X + 4, Y, Width - 4, Height)); break;
-                case TextKind.Note: canvas.Text(Text, fonts.Small, fieldInk ?? Muted, box, vertical: StringAlignment.Near); break;
+                case TextKind.Note: canvas.Text(Text, fonts.NoteFace(FieldStyle), fieldInk ?? Muted, box, vertical: StringAlignment.Near); break;
                 case TextKind.Result:
                     if (fonts.FieldWorksheet)
                     {

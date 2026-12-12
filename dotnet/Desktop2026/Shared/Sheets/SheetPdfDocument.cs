@@ -14,13 +14,14 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
     private readonly PdfFont bold = typeface is null ? new("KHCASquare-Bold") : new("MalgunGothic-Bold", typeface.Bold);
     private readonly PdfFont? fallbackRegular = typeface is null ? null : new("KHCASquare-Regular");
     private readonly PdfFont? fallbackBold = typeface is null ? null : new("KHCASquare-Bold");
+    private readonly PdfFont? equation = typeface?.Equation is { } data ? new("Consolas", data) : null;
     private readonly List<StringBuilder> pages = [];
 
     internal SheetCanvas AddPage()
     {
         var content = new StringBuilder();
         pages.Add(content);
-        return new PageCanvas(content, regular, bold, fallbackRegular, fallbackBold, pageHeight, minimumSize);
+        return new PageCanvas(content, regular, bold, fallbackRegular, fallbackBold, equation, pageHeight, minimumSize);
     }
 
     internal void Write(string path, string title)
@@ -55,6 +56,7 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
         var faces = new List<(string Key, PdfFont Font)> { ("R", regular), ("B", bold) };
         if (fallbackRegular is { Used: true }) faces.Add(("RF", fallbackRegular));
         if (fallbackBold is { Used: true }) faces.Add(("BF", fallbackBold));
+        if (equation is { Used: true }) faces.Add(("E", equation));
         const int firstFont = 4, fontObjects = 6;
         var firstPage = firstFont + fontObjects * faces.Count;
         Object($"<< /Type /Pages /Count {pages.Count} /Kids [{string.Join(' ', Enumerable.Range(0, pages.Count).Select(i => $"{firstPage + 2 * i} 0 R"))}] >>");
@@ -93,7 +95,7 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
     private static string Rgb(Color color) => $"{N(color.R / 255f)} {N(color.G / 255f)} {N(color.B / 255f)}";
 
     private sealed class PageCanvas(StringBuilder content, PdfFont regular, PdfFont bold, PdfFont? fallbackRegular,
-        PdfFont? fallbackBold, float pageHeight, float minimumSize) : SheetCanvas
+        PdfFont? fallbackBold, PdfFont? equation, float pageHeight, float minimumSize) : SheetCanvas
     {
         internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
         {
@@ -109,9 +111,16 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
             var face = font.Bold ? bold : regular;
             var fallback = font.Bold ? fallbackBold : fallbackRegular;
             var key = font.Bold ? "B" : "R";
-            PdfFont Select(Rune rune) => fallback is not null && !face.CanDraw(rune) ? fallback : face;
+            var formulaFace = font.Name == ReportPdfTypeface.EquationFamilyName ? equation : null;
+            var startingFace = formulaFace ?? face;
+            PdfFont Select(Rune rune)
+            {
+                if (formulaFace?.CanDraw(rune) == true) return formulaFace;
+                return fallback is not null && !face.CanDraw(rune) ? fallback : face;
+            }
             float Advance(Rune rune) => Select(rune).Advance(rune);
-            float Measure(string line) => fallback is null ? face.Measure(line) : line.EnumerateRunes().Sum(Advance);
+            float Measure(string line) => fallback is null && formulaFace is null
+                ? face.Measure(line) : line.EnumerateRunes().Sum(Advance);
             var size = Math.Max(minimumSize, font.SizeInPoints);
             var lines = text.Replace("\r", "").Split('\n');
             if (fit)
@@ -144,14 +153,14 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
                 var remaining = box.Width - naturalWidth * widthScale;
                 var x = box.X + (horizontal == StringAlignment.Center ? remaining / 2 : horizontal == StringAlignment.Far ? remaining : 0);
                 var baseline = pageHeight - top - size * .91f;
-                if (fallback is null)
+                if (fallback is null && formulaFace is null)
                 {
                     WriteRun(key, face, line, x, baseline, widthScale);
                 }
                 else
                 {
                     var run = new StringBuilder();
-                    var active = face;
+                    var active = startingFace;
                     foreach (var rune in line.EnumerateRunes())
                     {
                         var next = Select(rune);
@@ -168,7 +177,8 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
                     {
                         if (run.Length == 0) return;
                         var text = run.ToString();
-                        WriteRun(active == face ? key : key + "F", active, text, x, baseline, widthScale);
+                        var resource = active == face ? key : active == formulaFace ? "E" : key + "F";
+                        WriteRun(resource, active, text, x, baseline, widthScale);
                         x += active.Measure(text) * size * widthScale;
                         run.Clear();
                     }

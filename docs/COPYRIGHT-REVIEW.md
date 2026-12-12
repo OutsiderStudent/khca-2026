@@ -78,3 +78,5 @@ KHCS 분석지의 Excel 인쇄 설정은 openpyxl로 비교해 확인한 속성�
 KHCA Square의 분석지 기호 ĝ·Ū·⌈·⌉·▪는 기존 OFL 글꼴의 기본 글자에 기호 획을 더하거나 직선과 사각형으로 직접 그렸습니다. 원래 글자의 윤곽과 폭, 임베딩 설정은 보존했습니다. [만든 방법](../dotnet/Desktop2026/Fonts/README.md)
 
 Windows 분석지 글꼴 비교는 운영체제가 설치한 맑은 고딕을 GDI 미리보기에서 직접 렌더링합니다. 비교 산출물은 KHCA로 작성한 표의 PNG입니다. Windows 글꼴이나 KHCS 분석지 원본을 저장소 또는 배포 ZIP에 넣지 않습니다. [글꼴 속성 확인](https://github.com/OutsiderStudent/khca-2026/actions/runs/48762780385/job/149906697322)
+
+KHCS 참조 PDF의 산식은 9.5pt Consolas를 사용합니다. KHCA는 Windows에 설치된 Consolas의 문서 임베딩이 허용되면 산식에 사용합니다. 글꼴에 없는 글자는 맑은 고딕과 OFL KHCA Square에서 차례로 찾습니다. 참조 분석지에서 글꼴 파일을 가져오거나 저장소에 넣지 않습니다. [임베딩 고지](../THIRD-PARTY-NOTICES.txt)
