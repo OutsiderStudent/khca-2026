@@ -22,8 +22,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly ComboBox target = Select("A", "B", "C", "D");
     private readonly NumericUpDown mainSpeed = Num(90, 120), rampSpeed = Num(0, 120);
     private readonly NumericUpDown length = Num(0, 10000, compact: true), secondLength = Num(0, 10000, compact: true), distance = Num(0, 10000, compact: true);
-    private readonly CheckBox laneChange = new() { AutoSize = true };
-    private readonly CheckBox major = new() { AutoSize = true };
+    private readonly FacilityCheckBox laneChange = new();
+    private readonly FacilityCheckBox major = new();
     private readonly NumericUpDown pairedDistance = Num(0, 10000, compact: true);
     private readonly (Label Name, NumericUpDown Lanes, ComboBox Speed, NumericUpDown Capacity)[] majorRoads =
         Enumerable.Range(0, 3).Select(_ => (new Label { AutoSize = true }, Num(1, 10, 0), Select("80", "100", "120"), Num(0, 100000, compact: true))).ToArray();
@@ -34,7 +34,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         new[] { Num(0, 10000000, compact: true), Num(0, 100), Num(0, 100), Num(0, 100) }).ToArray();
     private readonly Label[] legLabels = [new(), new(), new()];
     private readonly Label[] gradeLabels = [new(), new(), new()];
-    private readonly CheckBox[] individualGrade = [new(), new(), new()];
+    private readonly FacilityCheckBox[] individualGrade = [new(), new(), new()];
     private readonly NumericUpDown[] gradePercent = [Num(0, 100), Num(0, 100), Num(0, 100)];
     private readonly NumericUpDown[] gradeLengths = [Num(0, 100000, compact: true), Num(0, 100000, compact: true), Num(0, 100000, compact: true)];
     private readonly Label trafficHeading = new() { AutoSize = true };
@@ -206,6 +206,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     {
         var table = Columns(4);
         table.Padding = new Padding(5);
+        table.RowCount = gradeLabels.Length + 1;
+        for (var row = 0; row < table.RowCount; row++) table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         string[] headers = ["교통류", "개별 적용", "경사도 (%)", "경사구간 길이 (m)"];
         for (var column = 0; column < headers.Length; column++)
             table.Controls.Add(new Label { Text = headers[column], AutoSize = true }, column, 0);

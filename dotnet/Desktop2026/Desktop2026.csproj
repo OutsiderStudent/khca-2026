@@ -10,6 +10,7 @@
     <Version>0.1.0-dev</Version>
     <ApplicationIcon>khca-2026.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

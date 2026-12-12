@@ -229,8 +229,12 @@ internal static class DesktopTheme
                 grid.CellFormatting += FormatGrade;
                 // Table look (user request 2026-11-29): taller rows, centred values, headers that break before
                 // their unit, flat row numbers, drop-down cells without the boxed Windows button.
-                grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, Px(grid, 30));
-                foreach (DataGridViewRow row in grid.Rows) if (row.Height < Px(grid, 30)) row.Height = Px(grid, 30);
+                FitDataRows(grid);
+                grid.DpiChangedAfterParent += (_, _) =>
+                {
+                    FitDataRows(grid);
+                    FitHeaderHeight(grid);
+                };
                 foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
                 grid.ColumnAdded += (_, e) => StyleColumn(grid, e.Column);
                 grid.EditingControlShowing += (_, e) =>
@@ -284,7 +288,7 @@ internal static class DesktopTheme
             case Button plain when plain is not RoundedButton:
                 StylePlainButton(plain);
                 break;
-            case CheckBox check when check is not ToggleSwitch && check.Appearance == Appearance.Normal:
+            case CheckBox check when check is not (ToggleSwitch or FacilityCheckBox) && check.Appearance == Appearance.Normal:
                 StyleCheck(check, round: false);
                 break;
             case RadioButton option when option.Appearance == Appearance.Normal:
@@ -434,6 +438,29 @@ internal static class DesktopTheme
         owner.Disposed += (_, _) => font.Dispose();
         return font;
     });
+
+    private static void FitDataRows(DataGridView grid)
+    {
+        var height = Math.Max(Px(grid, 30), grid.Font.Height + Px(grid, 8));
+        if (grid.ReadOnly)
+        {
+            var padding = new Padding(Px(grid, 4), Px(grid, 3), Px(grid, 4), Px(grid, 3));
+            grid.DefaultCellStyle.Padding = padding;
+            grid.RowTemplate.MinimumHeight = height;
+            grid.RowTemplate.Height = height;
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                row.MinimumHeight = height;
+                row.Height = height;
+            }
+        }
+        else
+        {
+            grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, height);
+            foreach (DataGridViewRow row in grid.Rows)
+                if (row.Height < height) row.Height = height;
+        }
+    }
 
     private static void StyleColumn(DataGridView grid, DataGridViewColumn column)
     {
