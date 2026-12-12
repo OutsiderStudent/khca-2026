@@ -82,6 +82,10 @@ internal static class TransitFieldSheet
         {
             Worksheet = new SheetTable(grid, 0), FieldWorksheet = true, ColumnWidths = [12.710625, 7.710625, 7.710625, 7.710625],
             KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
+            FieldPdfSideMargin = 48.52f,
+            FieldPdfColumnFractions = [.185f, .307f, .192f, .316f],
+            FieldPdfTableInsets = (6, 0),
+            FieldPdfBodySize = 9,
         };
 
         void Heading(string text)

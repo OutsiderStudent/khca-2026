@@ -22,7 +22,7 @@ internal static class ConnectorFieldSheet
         var fields = new List<IReadOnlyList<SheetCell>>();
 
         Heading("1. 일반사항");
-        Fields("조사지점", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("조사지점", input.Name, "조사일시", "");
         Fields("노선명 · 접속부", string.IsNullOrWhiteSpace(input.Route) ? "-" : input.Route,
             "분석 구분", input.Mode switch { HighwayMode.Operation => "운영(LOS)", HighwayMode.Planning => "계획", _ => "설계(LA 결정)" });
 
@@ -36,8 +36,8 @@ internal static class ConnectorFieldSheet
         if (result.Design?.RecommendedLength is { } recommendation)
             length = $"입력(하한) {length}  →  채택 {Value(recommendation, "0")} m";
         Fields(lengthType, length, "지형", (input.KhcsSlopingTerrain ?? (input.Main.Grade?.Percent ?? input.Slope) >= 2) ? "경사지" : "평지");
-        Fields("본선 자유속도 SFF", $"{Value((double)input.MainSpeed, "0.##")} km/h",
-            $"연결로 {speedType} SFR", $"{Value((double)input.RampSpeed, "0.##")} km/h");
+        Fields("본선 자유속도 SFF", $"{Value((double)input.MainSpeed, "0.##")} km/시",
+            $"연결로 {speedType} SFR", $"{Value((double)input.RampSpeed, "0.##")} km/시");
         Single("첨두시간계수 PHF", Number((double)input.Phf, "0.00", FieldSheetStyle.FieldHundredths));
         if (input.UsesAadt)
         {
@@ -78,20 +78,20 @@ internal static class ConnectorFieldSheet
         var side = input.Side == ConnectorSide.Left ? "좌측" : "외측";
         Line($"② 본선 {side} 2개 차로 교통량  〈식 {(merge ? "3-11" : "3-12 · 3-17")}〉", FieldSheetStyle.Subheading);
         Line(merge
-            ? $"V12 = VF × PFM ≈ {main} × {ratio} → {outer} 승용차/시"
+            ? $"V12 = VF × PFM = {main} × {ratio} = {outer} 승용차/시"
             : $"V12 = VR + (VF − VR) × PFD = {ramp} + ({main} − {ramp}) × {ratio} = {outer} 승용차/시");
         if (merge)
         {
             Line("③ 합류부 영향권 교통량  〈식 3-16〉", FieldSheetStyle.Subheading);
-            Line($"VR12 = V12 + VR ≈ {outer} + {ramp} → {Value(result.OuterLaneFlow + result.Ramp.Peak, "0")} 승용차/시");
+            Line($"VR12 = V12 + VR = {outer} + {ramp} = {Value(result.OuterLaneFlow + result.Ramp.Peak, "0")} 승용차/시");
         }
 
         Heading("5. 용량 초과 검증  〈표 3-1〉 · 〈표 3-2〉 · 〈식 3-19〉 ~ 〈식 3-24〉");
         Table([
-            [Header("검증 항목", 3), Header("실제값", 2), Header("용량", 2), Header("판정")],
+            [Header("검증 항목", 3), Header("실제값", 2), Header("용량", 2), Header("LOS F ?")],
             .. result.Checks.Select(check => (IReadOnlyList<SheetCell>)[Styled(ReportCapacityName(check.Name), FieldSheetStyle.TableMergedLabel, 3),
                 Count(check.Flow, 2), Count(check.Capacity, 2).AsResult(ResultMeasure.Supply),
-                Styled(check.Pass ? "충족" : "용량 초과", FieldSheetStyle.TableSelectedStatus)]),
+                Styled(check.Pass ? "No" : "Yes", FieldSheetStyle.TableSelectedStatus)]),
         ]);
         Line(result.Checks.All(check => check.Pass) ? "→ 용량 초과 없음. 밀도 예측 단계로 진행" :
             "용량을 초과하여 서비스수준은 F입니다.", FieldSheetStyle.Subheading);
@@ -122,7 +122,7 @@ internal static class ConnectorFieldSheet
             Line($"LA(min) = {Value(design.MinimumLength, "0")} m");
             Line("② 채택 길이 (편람 예제5 절차와 같이 50m 단위)", FieldSheetStyle.Subheading);
             Line(design.RecommendedLength is { } adopted
-                ? $"LA = {Value(adopted, "0")} m · 밀도 {density} {densityUnit} · 서비스수준 {result.Los}"
+                ? $"LA = {Value(adopted, "0")} m  →  밀도 {density} {densityUnit}  →  LOS {result.Los}"
                 : "탐색 범위에서 채택 길이를 찾지 못했습니다.");
         }
 

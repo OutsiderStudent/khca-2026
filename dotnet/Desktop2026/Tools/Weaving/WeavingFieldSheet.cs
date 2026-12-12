@@ -24,7 +24,7 @@ internal static class WeavingFieldSheet
         var fields = new List<IReadOnlyList<SheetCell>>();
 
         Heading("1. 일반사항");
-        Fields("조사지점", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("조사지점", input.Name, "조사일시", "");
 
         Heading("2. 도로조건");
         if (ramp)
@@ -35,7 +35,7 @@ internal static class WeavingFieldSheet
         }
         else
         {
-            Fields("본선 상류부 차로수", $"{input.MainUp} 차로", "설계속도", $"{input.DesignSpeed} km/h");
+            Fields("본선 상류부 차로수", $"{input.MainUp} 차로", "설계속도", $"{input.DesignSpeed} km/시");
             Fields("본선 하류부 차로수", $"{input.MainDown} 차로", "경사도", Percent(input.Grade));
             Fields("합류 연결로 차로수", $"{input.RampUp} 차로", "경사구간 길이", Km(input.GradeLength));
             Fields("분류 연결로 차로수", $"{input.RampDown} 차로", design is null ? "엇갈림 구간 길이" : "엇갈림 길이 검토 범위",
@@ -53,7 +53,7 @@ internal static class WeavingFieldSheet
         var phf = Numeric((double)input.Phf, "0.00", FieldSheetStyle.FieldHundredths);
         if (ramp)
         {
-            Fields("관측 공간평균속도", input.ObservedSpeed.HasValue ? $"{Value((double)input.ObservedSpeed.Value, "0.##")} km/h" : "—",
+            Fields("관측 공간평균속도", input.ObservedSpeed.HasValue ? $"{Value((double)input.ObservedSpeed.Value, "0.##")} km/시" : "—",
                 "중형 중차량 (%)", Count((double)input.Middle));
             Fields("첨두시간계수 PHF", phf, "대형 중차량 (%)", Count((double)input.Heavy));
         }
@@ -92,34 +92,37 @@ internal static class WeavingFieldSheet
         if (!ramp)
         {
             Line("③ 엇갈림 교통량비", FieldSheetStyle.Subheading);
-            Line($"VR = Vp,pW ÷ Vp,p ≈ {Value(result.WeavingVolume, "0")} ÷ {Value(result.PeakVolume, "0")} → {displayedWeavingRatio}");
+            Line($"VR = Vp,pW / Vp,p = {Value(result.WeavingVolume, "0")} / {Value(result.PeakVolume, "0")} = {displayedWeavingRatio}");
             Line("④ 차로당 교통량", FieldSheetStyle.Subheading);
             Line($"Vp,p/N = {Value(result.PeakVolume, "0")} / {input.Lanes} = {Value(result.PerLane, "0")} 승용차/시/차로");
         }
         var limits = result.DemandLimits;
         var demandChecked = limits is { VolumeOk: true, RatioOk: true, PerLaneOk: true };
-        Line(ramp ? "③ 변수 한계 점검" : demandChecked ? "⑤ 변수 한계 점검 : 이상 없음" : "⑤ 변수 한계 점검",
+        var limitTitle = $"{(ramp ? "③" : "⑤")} 변수 한계 점검";
+        Line((ramp ? result.RampCapacityOk == true : demandChecked) ? limitTitle + " : 이상 없음" : limitTitle,
             FieldSheetStyle.Subheading);
         if (ramp)
         {
-            Line($"엇갈림 교통량 {Volume(result.WeavingVolume)} · 용량 {Supply(trial.Capacity)}");
-            Line($"{DemandCapacityRatio} = {Ratio(trial)}");
+            Line($"Vp,pW  = {Value(result.WeavingVolume, "0")}  {Relation(result.RampCapacityOk)}  {Supply(trial.Capacity)}");
+            Line($"{DemandCapacityRatio} = {Value(result.PeakVolume, "0")} / {Measure(trial.Capacity, 0, ResultMeasure.Supply)} = {Ratio(trial)}");
         }
         else
         {
-            Line($"Vp,pW = {Value(result.WeavingVolume, "0")} (한계 {Value(WeavingAnalysis.WeavingVolumeLimit, "0")} 승용차/시) · {Status(limits?.VolumeOk)}");
-            Line($"VR = {displayedWeavingRatio} (한계 {Value(result.RatioLimit, "0.00")}) · {Status(limits?.RatioOk)}");
-            Line($"Vp,p/N = {Value(result.PerLane, "0")} (한계 {Value(WeavingAnalysis.PerLaneVolumeLimit, "0")} 승용차/시/차로) · {Status(limits?.PerLaneOk)}");
-            if (design.HasValue) Line($"용량 c = {Supply(trial.Capacity)} (표 4-1~4)");
+            Line($"Vp,pW  = {Value(result.WeavingVolume, "0")}  {Relation(limits?.VolumeOk)}  {Value(WeavingAnalysis.WeavingVolumeLimit, "0")} 승용차/시");
+            Line($"VR      = {displayedWeavingRatio}  {Relation(limits?.RatioOk)}  {Value(result.RatioLimit, "0.00")}");
+            Line($"Vp,p/N = {Value(result.PerLane, "0")}  {Relation(limits?.PerLaneOk)}  {Value(WeavingAnalysis.PerLaneVolumeLimit, "0")} 승용차/시/차로");
+            if (design.HasValue)
+                Line($"c       = {Supply(trial.Capacity)} (표4-1~4-4)   ·   {DemandCapacityRatio} = {Ratio(trial)}" +
+                    (result.IsOverDesignCapacity(trial) ? "   ← 용량 초과" : ""));
         }
 
         Heading("5. 서비스수준 분석");
         if (ramp)
         {
-            Line($"① 관측속도를 적용한 밀도 · D = Vp,p ÷ (S × N), N = {input.Lanes} · 식 4-8", FieldSheetStyle.Subheading);
-            Line($"D = {Value(result.PeakVolume, "0")} ÷ {Value(trial.Speed)} ÷ {input.Lanes} = {Density(trial)}");
-            Line($"{DemandCapacityRatio} = {Ratio(trial)}");
-            Line($"② 표 4-6의 밀도 기준 → 서비스수준 {trial.Los}", FieldSheetStyle.Subheading);
+            Line($"① 밀도 계산 (현장 관측속도 적용)   〈식 4-8〉  D = Vp,p / (S × N),  N = {input.Lanes}", FieldSheetStyle.Subheading);
+            Line($"D = {Value(result.PeakVolume, "0")} / {Value(trial.Speed)} / {input.Lanes} = {Density(trial)}");
+            Line($"{DemandCapacityRatio} = {Value(result.PeakVolume, "0")} / {Measure(trial.Capacity, 0, ResultMeasure.Supply)} = {Ratio(trial)}");
+            Line("② 서비스수준 판정 : 표4-6(연결로-연결로) 밀도 기준", FieldSheetStyle.Subheading);
         }
         else
         {
@@ -148,21 +151,24 @@ internal static class WeavingFieldSheet
             Line($"밀도 D = (Vp,p / N) ÷ S ≈ {Density(trial)}", startsPdfPage: !design.HasValue);
             if (design is { } range)
             {
-                Line($"채택 길이 {Metres(result.RecommendedLength)} · 목표 서비스수준 {input.Target}", FieldSheetStyle.Note);
-                Line($"④ 길이별 속도·밀도·수요/용량 (검토 {Value((double)range.Minimum, "0")}~{Metres((double)range.Maximum)} · 간격 {Metres((double)range.Step)})",
+                Line(result.RecommendedLength is { } adopted
+                    ? $"(위 대입값은 채택 길이 L = {Metres(adopted)} 기준)" : "채택 길이 없음", FieldSheetStyle.Note);
+                Line($"④ 엇갈림 길이별 서비스수준 (S km/시 · D {densityUnit} · 검토 범위 {Value((double)range.Minimum, "0")}~{Value((double)range.Maximum, "0")}m · 간격 {Value((double)range.Step, "0")}m)",
                     FieldSheetStyle.Subheading);
                 foreach (var candidate in result.Trials.OrderByDescending(row => row.Length))
-                    Line($"{Metres(candidate.Length)} · 속도 {Value(candidate.Speed, "0.0")} km/h · 밀도 {Density(candidate)} · {candidate.Los} · {DemandCapacityRatio} {Ratio(candidate)} · {result.DesignCandidateStatus(candidate)}");
+                    Line($"L = {Metres(candidate.Length)}    S  {Value(candidate.Speed)}    D  {Measure(candidate.Density, 1, ResultMeasure.LowerInclusive)}    LOS {candidate.Los}" +
+                        (candidate.Length == result.RecommendedLength ? "  ◀ 채택" : ""));
                 if (result.DensityOnlyLength.HasValue)
                     Line(string.Empty, FieldSheetStyle.Note);
                 Fields("적정 엇갈림 구간 길이", Metres(result.RecommendedLength), "목표 서비스수준", input.Target.ToString());
                 Line("⑤ 수요에 따른 한계값 점검 (편람 2.1.2 · 표4-1~4-4)", FieldSheetStyle.Subheading);
-                Line($"{DemandCapacityRatio} = {Ratio(trial)}");
+                Line($"{DemandCapacityRatio} = {Value(result.PeakVolume, "0")} / {Measure(trial.Capacity, 0, ResultMeasure.Supply)} = {Ratio(trial)}" +
+                    (result.IsOverDesignCapacity(trial) ? "   ← 용량 초과" : ""));
             }
         }
 
         Heading("결과");
-        var summary = $"밀도 {Density(trial)} · 서비스수준 (LOS) {trial.Los}";
+        var summary = $"밀도 {Density(trial)}   ·   서비스수준 (LOS) {trial.Los}";
         grid.Add([Cell(summary, FieldSheetStyle.Result, 4) with { Header = true }]);
         blocks.Add(new SheetResult(summary));
         blocks.AddRange(result.Warnings.Select(warning => new SheetNote(PrintWarning(warning))));
@@ -214,7 +220,7 @@ internal static class WeavingFieldSheet
     private static string Metres(double? value) => value.HasValue ? $"{Value(value, "0.##")} m" : "—";
     private static string Volume(double? value) => value.HasValue ? $"{Value(value, "0")} 승용차/시" : "—";
     private static string Supply(double? value) => value.HasValue ? $"{Measure(value, 0, ResultMeasure.Supply)} 승용차/시" : "—";
-    private static string Status(bool? pass) => pass switch { true => "충족", false => "미충족", _ => "해당 없음" };
+    private static string Relation(bool? pass) => pass switch { true => "≤", false => ">", _ => "—" };
     private static SheetCell Count(double value) => Numeric(value, "0", value >= 1000 ? FieldSheetStyle.FieldGroupedInteger : FieldSheetStyle.FieldInteger);
     private static SheetCell Numeric(double? value, string format, FieldSheetStyle style) => new(value, Format: format) { FieldStyle = style };
     private static SheetCell StyleField(SheetCell cell, int span) =>
