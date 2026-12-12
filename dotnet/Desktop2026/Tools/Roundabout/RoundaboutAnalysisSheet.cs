@@ -27,10 +27,10 @@ internal static class RoundaboutAnalysisSheet
         var twoLanes = approaches.Any(road => road.Lanes.Count == 2);
         var name = input.Name;
         var timestamp = analyzedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-        var subtitle = $"한국도로용량편람 2026 · {Program.ProductName}   ·   {name}   ·   분석 일시 {timestamp}";
+        const string subtitle = "";
         var summary = $"회전교차로 평균제어지체 {ResultNumber.Format(result.Delay, 2, ResultMeasure.LowerInclusive, grouped: false)} 초/대   ·   서비스수준 (LOS) {RoundaboutAnalysis.LosText(result)}";
 
-        List<IReadOnlyList<SheetCell>> rows = [[new(title)], [new(subtitle)], []];
+        List<IReadOnlyList<SheetCell>> rows = [[Styled(title, FieldSheetStyle.Title)], [Styled(subtitle, FieldSheetStyle.Subtitle)], []];
         var pageStarts = new List<int>();
         var indices = Enumerable.Range(0, count).ToArray();
         var movements = roads.Select(road => road.Movements.ToDictionary(move => (move.Destination, move.Bypass))).ToArray();
@@ -43,17 +43,29 @@ internal static class RoundaboutAnalysisSheet
         double PassengerCars(RoundaboutMovement m) => (m.Passenger + m.Heavy * input.HeavyEquivalent) / phf;
 
         void NextPage() => pageStarts.Add(rows.Count + 1);
-        void Section(string label) => rows.Add([new(label, columns, Header: true)]);
+        void Section(string label) => rows.Add([Styled(label, FieldSheetStyle.Band, columns) with { Header = true }]);
         void Gap() => rows.Add([]);
-        SheetCell Cell(object? value, string format, ResultMeasure? measure) =>
-            measure is { } rule ? new SheetCell(value, Format: format).AsResult(rule) : new SheetCell(value, Format: format);
+        SheetCell Cell(object? value, string format, ResultMeasure? measure)
+        {
+            var cell = new SheetCell(value, Format: format);
+            if (measure is { } rule) cell = cell.AsResult(rule);
+            return cell with { FieldStyle = ValueStyle(cell) };
+        }
         SheetCell[] Across(Func<int, object?> value, string format = "0", ResultMeasure? measure = null) =>
             indices.Select(i => Cell(value(i), format, measure)).ToArray();
         void Row(string label, Func<int, object?> value, string format = "0", ResultMeasure? measure = null) =>
-            rows.Add([new(label, 2), .. Across(value, format, measure)]);
-        void Field(string label, object? value, string format = "0", ResultMeasure? measure = null) =>
-            rows.Add([new(label, 2), Cell(value, format, measure) with { ColumnSpan = count }]);
-        void Numbers() => rows.Add([new("접근로 번호", 2, Header: true), .. indices.Select(i => new SheetCell(i + 1, Header: true))]);
+            rows.Add([Styled(label, FieldSheetStyle.TableGroupRightBorder, 2), .. Across(value, format, measure)]);
+        void Field(string label, object? value, string format = "0", ResultMeasure? measure = null)
+        {
+            var cell = Cell(value, format, measure);
+            var style = measure == ResultMeasure.LowerInclusive ? FieldSheetStyle.TableSelectedMergedHundredths
+                : cell.IsNumber ? FieldSheetStyle.SignalGroupHundredths
+                : label == "교차로 서비스수준" ? FieldSheetStyle.TableSelectedMergedStatus : FieldSheetStyle.TableMergedStatus;
+            rows.Add([Styled(label, FieldSheetStyle.RoundaboutFieldLabel, 2),
+                cell with { ColumnSpan = count, FieldStyle = style }]);
+        }
+        void Numbers() => rows.Add([Styled("접근로 번호", FieldSheetStyle.TableMergedHeader, 2),
+            .. indices.Select(i => Styled(i + 1, FieldSheetStyle.SignalHeaderInteger))]);
         void Group(string label, params (string Sub, Func<int, object?> Value, string Format)[] group) => GroupResults(label, null, group);
         void GroupResults(string label, ResultMeasure? measure, (string Sub, Func<int, object?> Value, string Format)[] group)
         {
@@ -61,18 +73,19 @@ internal static class RoundaboutAnalysisSheet
             {
                 var (sub, value, format) = group[row];
                 var values = Across(value, format, measure);
-                if (row == 0) rows.Add([new(label, RowSpan: group.Length), new(sub), .. values]);
-                else rows.Add([new(sub), .. values]);
+                var subheading = Styled(sub, FieldSheetStyle.TableText);
+                if (row == 0) rows.Add([GroupLabel(label, group.Length), subheading, .. values]);
+                else rows.Add([subheading, .. values]);
             }
         }
         void Matrix(string label, Func<RoundaboutMovement, double> value, bool applied, string format = "0")
         {
-            rows.Add([new(label, RowSpan: count + 1), new("진입\n＼진출", Header: true),
-                .. indices.Select(i => new SheetCell($"진출{i + 1}", Header: true))]);
+            rows.Add([GroupLabel(label, count + 1), Styled("진입\n＼진출", FieldSheetStyle.TableHeader),
+                .. indices.Select(i => Styled($"진출{i + 1}", FieldSheetStyle.TableHeader))]);
             for (var origin = 0; origin < count; origin++)
             {
                 var i = origin;
-                rows.Add([new($"진입{i + 1}"), .. Across(destination =>
+                rows.Add([Styled($"진입{i + 1}", FieldSheetStyle.TableHeader), .. Across(destination =>
                     applied && !HasMovement(i, destination) ? null :
                         value((applied ? appliedMovements : movements)[i].GetValueOrDefault((destination, false), zero)), format)]);
             }
@@ -199,7 +212,7 @@ internal static class RoundaboutAnalysisSheet
         Field("교차로 서비스수준", RoundaboutAnalysis.LosText(result));
         Gap();
         Section("결과");
-        rows.Add([new(summary, columns, Header: true)]);
+        rows.Add([Styled(summary, FieldSheetStyle.Result, columns) with { Header = true }]);
 
         var blocks = new List<SheetBlock>();
         var tableRows = new List<IReadOnlyList<SheetCell>>();
@@ -230,10 +243,35 @@ internal static class RoundaboutAnalysisSheet
         return new(title, subtitle, blocks)
         {
             Worksheet = new SheetTable(rows, 0),
+            FieldWorksheet = true,
             KhcsExcelPrint = true,
             ColumnWidths = [twoLanes ? 40.710625 : 26.710625, twoLanes ? 16.710625 : 14.710625, .. indices.Select(_ => 9.710625)],
             Timestamp = timestamp,
             CompactPdfTables = true,
         };
     }
+    private static SheetCell Styled(object? value, FieldSheetStyle style, int span = 1) =>
+        new(value, ColumnSpan: span) { FieldStyle = style };
+
+    private static SheetCell GroupLabel(string label, int count) =>
+        new(SheetFormula.WithScripts(label.Replace("EHV", "E_{HV}", StringComparison.Ordinal)), RowSpan: count)
+        {
+            FieldStyle = FieldSheetStyle.TableGroupBottomBorder,
+        };
+
+    private static FieldSheetStyle ValueStyle(SheetCell cell)
+    {
+        if (!cell.IsNumber) return FieldSheetStyle.TableStatus;
+        return cell.Format switch
+        {
+            "0" when Convert.ToDouble(cell.Value, CultureInfo.InvariantCulture) >= 1000 =>
+                FieldSheetStyle.TableCenteredGroupedInteger,
+            "0" => FieldSheetStyle.TableCenteredInteger,
+            "0.0" => FieldSheetStyle.TableCenteredDecimal,
+            "0.00" => FieldSheetStyle.TableCenteredHundredths,
+            "0.000" => FieldSheetStyle.TableCenteredThousandths,
+            _ => FieldSheetStyle.TableStatus,
+        };
+    }
+
 }

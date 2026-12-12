@@ -14,7 +14,7 @@ ANALYSIS_CLOCK_CELLS = {
     "highway": ("D5",), "multilane": ("D5",), "transit": ("D5",),
     "arterial": ("E5",), "pedestrian": ("B6", "D6"), "diamond": ("D5",),
     "bicycle": ("E5",), "weaving": ("D5",), "connector": ("F5",),
-    "twolane": ("D5", "E5"), "unsignalized": ("E5",),
+    "twolane": ("D5", "E5"), "unsignalized": ("E5",), "roundabout": ("C7",),
 }
 AUDIT_HEADER = "case\ttool\tnative-roundtrip-input\tnative-roundtrip-result\treport"
 
