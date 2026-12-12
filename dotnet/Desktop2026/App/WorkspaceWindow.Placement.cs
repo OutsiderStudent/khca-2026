@@ -11,7 +11,6 @@ internal sealed partial class WorkspaceWindow
         base.OnLoad(e);
         var area = Screen.FromControl(this).WorkingArea;
         var preferred = new Size((int)Math.Round(area.Width * .9), (int)Math.Round(area.Height * .9));
-        MinimumSize = new Size(Math.Min(MinimumSize.Width, preferred.Width), Math.Min(MinimumSize.Height, preferred.Height));
 
         var stored = AppSettings.Get(PlacementKey)?.Split(',');
         int[] values = [];
