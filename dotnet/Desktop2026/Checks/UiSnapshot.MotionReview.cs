@@ -1658,7 +1658,7 @@ internal static partial class UiSnapshot
                     workspace.Activate();
                     MotionClock.ElapsedMillisecondsForCheck = 0;
                     var time = Stopwatch.StartNew();
-                    runAnalysis.PerformClick();
+                    AnalysisRunButton.RunImmediately(runAnalysis);
                     workspace.Activate();
                     var summary = Member<KeyFigures>(tool, "keyFigures");
                     var motion = Member<MotionClock>(summary, "motion");
@@ -1690,7 +1690,7 @@ internal static partial class UiSnapshot
         async Task CaptureResultPlanMotion(RoundaboutWindow tool, ToolStripDropDownItem examples, ToolStripItem runAnalysis)
         {
             examples.DropDownItems[0].PerformClick();
-            runAnalysis.PerformClick();
+            AnalysisRunButton.RunImmediately(runAnalysis);
             var plan = Member<RoundaboutPlan>(tool, "resultPlan");
             var drawingClip = plan.Parent!;
             var card = drawingClip.Parent!;
