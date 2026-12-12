@@ -4,10 +4,10 @@
 
 | 도구 | 시작 → 남은 수 | 다음 첫 작업 |
 | --- | ---: | --- |
-| 비신호교차로 | 670 → 6 | 예제 1 A44, 예제 2 A62, 예제 3 A35의 참조 로그 문구와 자료형 차이입니다. 분석지 안내문 금지 기준과 참조의 로그 원문 일치 기준 중 어느 쪽을 적용할지 확인합니다. |
-| 회전교차로 | 4,725 → 762 | 1차로형 309, 2차로형 453입니다. 참조의 회귀식·계수 부록과 로그를 빼면 참조와 표 끝 위치도 달라집니다. 기본 표는 4지 비교로 맞췄고 같은 작성기를 5·6지에도 사용합니다. 먼저 참고 부록의 범위를 확인합니다. |
-| 신호교차로 | 기존 3건 5,108 · 새 6건 11,419 → 186 | 3지 50, 5지 4, 예제 1 120, 예제 2 5, 예제 3-1 5, 예제 3-2 2입니다. 먼저 예제 1의 2.2 북향 좌·직 유효시간과 4·5절 방향별 용량·지체 값을 추적합니다. 3지는 RTOR 분할을 편람 근거와 대조합니다. 원본 조사일시가 공란이지만 프로젝트에 날짜가 들어 있는 여섯 건은 모델에서 원본 공란의 출처가 구분될 때까지 남깁니다. |
-| 시설 10개 | 기존 승인 규칙으로 0 | 기존 문구 예외 10건은 고속도로 기본구간·대중교통·엇갈림의 이전 결정으로 별도 기록합니다. |
+| 비신호교차로 | 6 → 0 | 예제 1 A44, 예제 2 A62, 예제 3 A35의 참조 로그를 복원했습니다. |
+| 회전교차로 | 762 → 0 | 1차로형과 2차로형의 회귀식·계수 부록과 산출 원칙을 복원했습니다. |
+| 신호교차로 | 186 → 16 | 예제 1·2·3-1·3-2·5지는 0입니다. 3지 예시에서 RTOR/RTOG 구간 차이가 수치 셀 8개의 자료형·숫자 서식에 영향을 줍니다. 다음 작업은 표 8-46과 전용 우회전 처리의 분기에서 각 구간의 존재 여부를 대조하는 것입니다. |
+| 시설 10개 | 기존 승인 규칙으로 0 | 고속도로 기본구간 6, 대중교통 3, 엇갈림 1의 문구 차이는 이전 승인 내역에 남아 있습니다. 세 값 예외만 적용하면 시설 7/10이 동일합니다. |
 
 Excel만 동일화 판정에 사용합니다. 참조 원본과 비교 파일은 로컬에 둡니다. [도구별 대조](KHCS-COMPARISON.md#beta60-교차로-excel-대조)
 
@@ -35,3 +35,4 @@ python scripts/compare-analysis-reports.py "$KHCS_REFERENCE_ROOT" "$out/export" 
 - 교차로 Excel 11건에서 프로그램 표시, 설명용 추가 요소 표식, 셀 주석은 0건입니다. 재검사 명령은 `python scripts/compare-analysis-reports.py "$out/export" "$out/export" --check-output-content --xlsx-only --output "$out/content.json"`입니다. 엄격 비교 아래에서 참조의 빈칸에 값이 있는 7건은 날짜·도로명이며 별도 검토로 남습니다.
 - [비신호 분석지 Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48934325942)와 [회전 분석지 Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48934677968), [신호 분석지 Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48935136778)가 통과했습니다. [세 도구 분석지 재촬영](https://github.com/OutsiderStudent/khca-2026/actions/runs/48935539636)은 두 폭에서 통과했습니다. Microsoft Excel 실제 인쇄와 사용자 PC의 125%·150% 배율은 미실행입니다.
 - [최신 빌드·Verification CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48936153237), [신호 현시 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/48936010462), [검토용 ZIP 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48936030530)가 통과했습니다. 엄격 동일화는 위의 남은 항목을 해소해야 완료됩니다.
+- 최종 교차로 Excel 11건의 프로그램 표시·주석·추가 요소 검사 0건, 조사일시·도로명 공란 왕복 6/6입니다. 참조 로그·부록 포함 여부는 비신호·회전 Windows 검사와 5·6지 합성 부록 검사로 검증합니다.
