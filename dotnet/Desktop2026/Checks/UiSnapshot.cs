@@ -88,6 +88,8 @@ internal static partial class UiSnapshot
             }
             File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
             closer.Stop();
+            if (tool == "dpi-layout")
+                Environment.Exit(Environment.ExitCode); // DPI has been restored and all test captures are on disk.
             // These documents are synthetic. Close the normal WinForms message loop after the checks.
             AppMessage.Automatic = (_, buttons) => buttons switch
             {

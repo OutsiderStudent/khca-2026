@@ -7,6 +7,12 @@ on:
       - 'scripts/set-check-desktop.ps1'
       - '.github/workflows/desktop-dpi.yml'
   workflow_dispatch:
+    inputs:
+      runner:
+        type: choice
+        options: [windows-2025, windows-11-arm]
+        default: windows-2025
+        description: 실제 배율 변경을 지원하는 Windows 러너
 
 permissions:
   contents: read
@@ -17,7 +23,7 @@ concurrency:
 
 jobs:
   capture:
-    runs-on: windows-2025
+    runs-on: ${{ inputs.runner || 'windows-2025' }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +40,7 @@ jobs:
           $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'dpi-layout')
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(420000)) {
+            Get-Content (Join-Path $folder 'log.txt') -Tail 30 -ErrorAction SilentlyContinue
             $process.Kill()
             throw 'Windows 배율 검사 시간 초과'
           }
