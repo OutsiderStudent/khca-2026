@@ -105,7 +105,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         stops.RowsRemoved += (_, _) => RefreshDiagram();
         RefreshDiagram();
         mainTabs = FacilityInputLayout.Pages(tabs, resultPage, routeDiagram);
-        Controls.Add(FacilityInputLayout.View("대중교통", 15, mainTabs));
+        Controls.Add(FacilityInputLayout.View("대중교통", 15, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         LoadInput(new());

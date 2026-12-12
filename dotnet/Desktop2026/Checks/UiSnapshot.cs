@@ -469,12 +469,15 @@ internal static partial class UiSnapshot
                     var figures = DesktopTheme.Descendants(view).OfType<KeyFigures>().Single();
                     if (!view.Visible || !figures.Visible || figures.Width <= 0 || figures.Height <= 0)
                         throw new InvalidOperationException($"{title}: 핵심 결과 카드가 보이지 않습니다.");
-                    var explain = DesktopTheme.Descendants(view).OfType<Button>().Single(button => button.Text == "계산 과정");
+                    var explain = DesktopTheme.Descendants(active).OfType<Button>().Single(button => button.Text == "계산 과정");
+                    var navigation = explain.Parent!;
+                    if (explain.Bounds.Bottom > navigation.Controls.OfType<TabControl>().Single().DisplayRectangle.Top)
+                        throw new InvalidOperationException($"{title}: 계산 과정 버튼이 결과 콘텐츠와 겹쳤습니다.");
                     var seen = new HashSet<Control>();
                     Control? current = null;
-                    while (view.SelectNextControl(current, true, true, true, false))
+                    while (navigation.SelectNextControl(current, true, true, true, false))
                     {
-                        var focused = DesktopTheme.Descendants(view).FirstOrDefault(control => control.Focused);
+                        var focused = DesktopTheme.Descendants(navigation).FirstOrDefault(control => control.Focused);
                         if (focused is null || !seen.Add(focused)) break;
                         current = focused;
                     }

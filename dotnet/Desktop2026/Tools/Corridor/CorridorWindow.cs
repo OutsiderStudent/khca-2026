@@ -90,7 +90,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(FacilityInputLayout.Heading("고속도로 종합분석", 5));
         layout.Controls.Add(toolbar);
-        layout.Controls.Add(tabs);
+        layout.Controls.Add(resultView.WithTabCommand(tabs));
         layout.Controls.Add(statusBar);
         Controls.Add(layout);
         name.TextChanged += (_, _) => Changed();

@@ -4,7 +4,7 @@ internal sealed class FacilityResultView : Panel
 {
     private readonly Button explanationButton = new()
     {
-        Text = "계산 과정", AutoSize = true, Dock = DockStyle.Right, Enabled = false, TabIndex = 0,
+        Text = "계산 과정", AutoSize = false, Enabled = false, TabIndex = 0,
     };
     private readonly Panel heading = new() { Dock = DockStyle.Top, AutoSize = true, TabIndex = 0 };
     private KeyFigures? summary;
@@ -22,13 +22,30 @@ internal sealed class FacilityResultView : Panel
         body.TabIndex = 1;
         foreach (var grid in DesktopTheme.Descendants(body).Prepend(body).OfType<PresentationGrid>())
             grid.FacilityResults = true;
-        var commands = new Panel { Dock = DockStyle.Top, Height = 36, TabIndex = 0 };
-        commands.Controls.Add(explanationButton);
         heading.Controls.Add(waiting);
-        heading.Controls.Add(commands);
         Controls.Add(body);
         Controls.Add(heading);
         explanationButton.Click += (_, _) => Open();
+    }
+
+    internal Control WithTabCommand(TabControl tabs)
+    {
+        tabs.Dock = DockStyle.Fill;
+        tabs.TabIndex = 1;
+        var host = new Panel { Dock = DockStyle.Fill, Controls = { tabs, explanationButton } };
+        explanationButton.BringToFront();
+        void Fit()
+        {
+            var width = DesktopTheme.Px(host, 104);
+            var height = Math.Max(DesktopTheme.Px(host, 22), tabs.DisplayRectangle.Top - DesktopTheme.Px(host, 4));
+            explanationButton.SetBounds(Math.Max(0, host.ClientSize.Width - width - DesktopTheme.Px(host, 5)),
+                DesktopTheme.Px(host, 2), width, height);
+            explanationButton.Visible = tabs.SelectedTab?.Contains(this) == true;
+        }
+        host.Layout += (_, _) => Fit();
+        tabs.SelectedIndexChanged += (_, _) => Fit();
+        tabs.DpiChangedAfterParent += (_, _) => Fit();
+        return host;
     }
 
     internal void Present(CalculationDialog.Explanation details, params (string Label, string Value)[] figures)

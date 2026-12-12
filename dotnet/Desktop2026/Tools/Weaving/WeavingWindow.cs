@@ -110,7 +110,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(FacilityInputLayout.Heading("고속도로 엇갈림구간", 4));
         layout.Controls.Add(toolbar);
-        layout.Controls.Add(tabs);
+        layout.Controls.Add(resultView.WithTabCommand(tabs));
         layout.Controls.Add(bar);
         Controls.Add(layout);
 

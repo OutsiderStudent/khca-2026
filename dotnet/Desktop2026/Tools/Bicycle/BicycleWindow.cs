@@ -149,7 +149,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         tabs.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
         mainTabs = FacilityInputLayout.Pages(tabs, resultPage, facilityPreview);
-        Controls.Add(FacilityInputLayout.View("자전거도로", 14, mainTabs));
+        Controls.Add(FacilityInputLayout.View("자전거도로", 14, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [mode, direction, name, segmentName, manager, surveyDate, timePeriod, bikeType, installType, traffic, signals, segments, .. fields.Values.Select(field => field.Box)]);

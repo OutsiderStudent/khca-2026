@@ -143,7 +143,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var strip = new StatusStrip();
         strip.Items.Add(status);
         mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
-        Controls.Add(FacilityInputLayout.View("도시부 간선도로", 12, mainTabs));
+        Controls.Add(FacilityInputLayout.View("도시부 간선도로", 12, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), name, startPoint, endPoint, direction, lanes, method, segments, samples, unmatchedDelays);

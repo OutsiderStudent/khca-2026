@@ -102,7 +102,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(FacilityInputLayout.Heading("다차로도로", 6));
         layout.Controls.Add(toolbar);
-        layout.Controls.Add(tabs);
+        layout.Controls.Add(resultView.WithTabCommand(tabs));
         layout.Controls.Add(bar);
         Controls.Add(layout);
 

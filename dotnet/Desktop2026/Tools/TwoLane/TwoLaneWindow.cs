@@ -152,7 +152,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         heading.Font = new Font(Font, FontStyle.Bold);
         layout.Controls.Add(heading);
         layout.Controls.Add(tools);
-        layout.Controls.Add(pages);
+        layout.Controls.Add(resultView.WithTabCommand(pages));
         layout.Controls.Add(bar);
         Controls.Add(layout);
 

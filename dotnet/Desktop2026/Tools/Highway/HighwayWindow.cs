@@ -135,7 +135,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(FacilityInputLayout.Heading("고속도로 기본구간", 2), 0, 0);
         layout.Controls.Add(toolbar, 0, 1);
-        layout.Controls.Add(tabs, 0, 2);
+        layout.Controls.Add(resultView.WithTabCommand(tabs), 0, 2);
         layout.Controls.Add(statusBar, 0, 3);
         Controls.Add(layout);
 

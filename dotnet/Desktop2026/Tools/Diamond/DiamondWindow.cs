@@ -251,7 +251,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var strip = new StatusStrip();
         strip.Items.Add(status);
         mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
-        Controls.Add(FacilityInputLayout.View("연결로–일반도로 결합부", 9, mainTabs));
+        Controls.Add(FacilityInputLayout.View("연결로–일반도로 결합부", 9, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [name, geometry, traffic, originDestination, details, timings, useOriginDestination, .. fields.Values]);

@@ -163,7 +163,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         obstacles.RowsAdded += (_, _) => UpdateFacilityPreview();
         obstacles.RowsRemoved += (_, _) => UpdateFacilityPreview();
         mainTabs = FacilityInputLayout.Pages(tabs, resultTab, facilityPreview);
-        Controls.Add(FacilityInputLayout.View("보행자시설", 13, mainTabs));
+        Controls.Add(FacilityInputLayout.View("보행자시설", 13, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Changed += () => analyzed = null;

@@ -117,7 +117,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(FacilityInputLayout.Heading("고속도로 연결로 접속부", 3));
         layout.Controls.Add(toolbar);
-        layout.Controls.Add(tabs);
+        layout.Controls.Add(resultView.WithTabCommand(tabs));
         layout.Controls.Add(bar);
         Controls.Add(layout);
 
