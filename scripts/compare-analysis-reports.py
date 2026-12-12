@@ -215,7 +215,8 @@ def unused_diamond_route_rows(before, after):
 _SMALL_CELL_DELTA = Decimal(".001")
 _TENTH_CELL_DELTA = Decimal(".1")
 _RULE_CELL_KEYS = ("sheet", "page", "at", "property")
-_PROGRAM_BRAND = re.compile(r"(?:2026\s*)?KHCS(?:\s*v[\d.]+)?|KHCA\s*2026", re.IGNORECASE)
+_REFERENCE_PROGRAM_BRAND = re.compile(r"(?:2026\s*)?KHCS(?:\s*v[\d.]+)?", re.IGNORECASE)
+_PROGRAM_BRAND = re.compile(_REFERENCE_PROGRAM_BRAND.pattern + r"|KHCA\s*2026", re.IGNORECASE)
 _KHCS_SUBTITLE = re.compile(
     r"한국도로용량편람 2026 · 2026KHCS v1\.1\s+·\s+(?P<name>.+?)\s+·\s+"
     r"분석 일시 (?P<stamp>\d{4}-\d\d-\d\d \d\d:\d\d)"
@@ -322,6 +323,12 @@ def output_content_issues(workbook_path, pdf_path):
         if any(marker in text for marker in _KHCA_ONLY_MARKERS):
             issues[f"{source}_khca_only_content"] += 1
 
+    with ZipFile(workbook_path) as archive:
+        for name in archive.namelist():
+            if name.startswith("docProps/") and name.endswith(".xml"):
+                metadata = ElementTree.fromstring(archive.read(name))
+                if _REFERENCE_PROGRAM_BRAND.search(" ".join(metadata.itertext())):
+                    issues["xlsx_reference_brand_metadata"] += 1
     workbook = load_workbook(workbook_path)
     try:
         for sheet in workbook.worksheets:
@@ -340,6 +347,11 @@ def output_content_issues(workbook_path, pdf_path):
     for page in text.split("\f"):
         for line in page.splitlines():
             scan(line, "pdf")
+    for flag in ([], ["-meta"]):
+        metadata = subprocess.check_output(
+            ["pdfinfo", *flag, str(pdf_path)], text=True, encoding="utf-8", timeout=30)
+        if _REFERENCE_PROGRAM_BRAND.search(metadata):
+            issues["pdf_reference_brand_metadata"] += 1
     return issues
 
 

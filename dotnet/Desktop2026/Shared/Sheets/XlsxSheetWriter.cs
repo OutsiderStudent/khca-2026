@@ -147,7 +147,7 @@ internal static class XlsxSheetWriter
                         grid.Height(grid.Row++, 15 * (1 + note.Text.Count(c => c == '\n')));
                         break;
                     case SheetResult result:
-                        if (!sheet.SignalReport) grid.Row++;
+                        if (!sheet.SignalReport && !sheet.CompactWorkbookRows) grid.Row++;
                         grid.Span(grid.Row, 0, last, Result, result.BlankInExcel ? null : (object?)result.Formula ?? result.Text);
                         grid.Height(grid.Row++, sheet.SignalReport ? 27 : 26);
                         break;
@@ -212,7 +212,7 @@ internal static class XlsxSheetWriter
                             .Sum(row => grid.Heights.GetValueOrDefault(row, 15)) > 460)
                             for (var row = table.HeaderRows + 1; row < table.RowCount; row++)
                                 if (table.CanBreakBefore(row)) grid.SafeBreaks.Add(grid.Row + row);
-                        grid.Row += table.RowCount + (sheet.SignalReport ? 0 : 1);
+                        grid.Row += table.RowCount + (sheet.SignalReport || sheet.CompactWorkbookRows ? 0 : 1);
                         break;
                 }
             }

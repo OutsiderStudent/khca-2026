@@ -48,7 +48,11 @@ internal sealed class FacilityReport(string title, string name)
             content.Add(new SheetHeading("결과", 0));
             content.Add(new SheetResult(result));
         }
-        return new AnalysisSheet(title, name, content) { FitNotes = true, GroupNumbers = true, FacilityLandscape = landscape, KhcsExcelPrint = true };
+        return new AnalysisSheet(title, name, content)
+        {
+            FitNotes = true, GroupNumbers = true, FacilityLandscape = landscape, KhcsExcelPrint = true,
+            CompactWorkbookRows = true,
+        };
     }
 
     internal void Measures(string title, params (string Label, double? Value, string Unit, string Format, ResultMeasure? Measure)[] rows)
