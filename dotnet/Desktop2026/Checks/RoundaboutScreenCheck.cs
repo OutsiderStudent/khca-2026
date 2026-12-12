@@ -245,10 +245,12 @@ internal static partial class RoundaboutScreenCheck
                 var print = xml.Root.Element(ns + "pageSetup");
                 Require((string?)print?.Attribute("orientation") == "landscape" &&
                     (string?)print.Attribute("paperSize") == "9" &&
-                    (string?)print.Attribute("fitToWidth") == "1" &&
+                    print.Attribute("fitToWidth") is null &&
+                    (string?)print.Attribute("fitToHeight") == "0" &&
+                    (string?)xml.Root.Element(ns + "sheetPr")?.Element(ns + "pageSetUpPr")?.Attribute("fitToPage") == "1" &&
                     xml.Root.Element(ns + "rowBreaks") is null &&
                     xml.Root.Element(ns + "headerFooter") is null,
-                    $"예제 {number} Excel 가로 한 쪽 맞춤 인쇄 설정");
+                    $"예제 {number} Excel 참조와 같은 A4 가로 인쇄 설정");
                 using var styles = workbook.GetEntry("xl/styles.xml")!.Open();
                 var styleRoot = XDocument.Load(styles).Root!;
                 var normalFontIndex = (int)styleRoot.Element(ns + "cellStyleXfs")!.Element(ns + "xf")!.Attribute("fontId")!;
