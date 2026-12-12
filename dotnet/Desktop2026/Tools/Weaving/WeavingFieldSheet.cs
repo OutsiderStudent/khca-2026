@@ -178,7 +178,7 @@ internal static class WeavingFieldSheet
                         (candidate.Length is < 200 or > 600 ? "  (참고 : 200~600m 밖)" : ""));
                 if (result.DensityOnlyLength.HasValue)
                     Line(result.DensityOnlyLength < 200
-                        ? "※ 200m 미만 후보도 목표 밀도를 만족할 수 있습니다. 채택은 목표 밀도와 용량을 함께 확인합니다."
+                        ? $"※ 200m 미만 길이도 목표 밀도를 만족하나, 밀도와 용량을 만족하는 {Metres(result.RecommendedLength)}를 적용함"
                         : string.Empty, FieldSheetStyle.Note);
                 Fields("적정 엇갈림 구간 길이", Metres(result.RecommendedLength), "목표 서비스수준", input.Target.ToString());
                 Line("⑤ 수요에 따른 한계값 점검 (편람 2.1.2 · 표4-1~4-4)", FieldSheetStyle.Subheading);
