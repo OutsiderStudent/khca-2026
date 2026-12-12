@@ -70,9 +70,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             [FacilityDetails.InspectColumn(segments, 6, value => value is not true)],
             expanded =>
             {
-                var reveal = expanded && !segments.Columns[6].Visible;
                 FacilityDetails.ShowColumns(segments, expanded, 6);
-                if (reveal) ((AnimatedRowGrid)segments).RevealedColumn(6);
             }, "세부 열 보기");
         segments.CellValueChanged += (_, _) => advancedColumns.UpdateSummary();
         var basics = FacilityInputLayout.CardFlow(
@@ -156,7 +154,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     private static DataGridView Grid(string[] columns, bool editable = false, bool animate = false)
     {
-        DataGridView grid = animate ? new AnimatedRowGrid() : new DataGridView();
+        DataGridView grid = animate ? new BufferedInputGrid() : new DataGridView();
         grid.Dock = DockStyle.Fill;
         grid.AllowUserToAddRows = grid.AllowUserToDeleteRows = grid.RowHeadersVisible = editable;
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;

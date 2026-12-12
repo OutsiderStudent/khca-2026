@@ -517,10 +517,10 @@ internal static partial class NativeChrome
         internal TabStripPainter(TabControl tabs) : base(tabs)
         {
             this.tabs = tabs;
-            pill = new SlidingTabPill(tabs);
+            pill = new SlidingTabPill();
             tabs.SelectedIndexChanged += (_, _) =>
             {
-                pill.MoveTo(SelectedBounds(), animate: tabs.Visible);
+                pill.MoveTo(SelectedBounds());
                 tabs.Invalidate();
             };
         }
@@ -564,7 +564,7 @@ internal static partial class NativeChrome
                 var button = PillBounds(tab);
                 DesktopTheme.Round(canvas, button, button.Height / 2, background, DesktopTheme.InputBorder);
             }
-            pill.MoveTo(SelectedBounds(), animate: false);
+            pill.MoveTo(SelectedBounds());
             var moving = pill.Bounds;
             DesktopTheme.Round(canvas, moving, moving.Height / 2, DesktopTheme.Accent, DesktopTheme.Accent);
             for (var i = 0; i < all.Length; i++)

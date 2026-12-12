@@ -449,7 +449,7 @@ internal static partial class UiSnapshot
                             throw new InvalidOperationException("주도로 화살표 전환이 완료되지 않았습니다.");
                         if (!reduced && frame == "middle" && timer.ElapsedMilliseconds < 175 && (opacity is <= 0 or >= 1))
                             throw new InvalidOperationException("주도로 화살표의 중간 투명도가 표시되지 않았습니다.");
-                        CheckChoiceSlide(previousChoice, nextChoice, reduced, frame, timer);
+                        CheckChoice(previousChoice, nextChoice);
                         nextChoice.Parent!.Refresh();
                         SaveFrame($"control-type-{transition}-{mode}-{frame}", timer, repaint: junctionSketch);
                     }
@@ -756,7 +756,7 @@ internal static partial class UiSnapshot
                     form.SelectedIndex = (int)RoundaboutForm.TwoLanes;
                     roundPlan.Refresh();
                     if (delay > 0) await Task.Delay(delay);
-                    CheckChoiceSlide(miniChoice, twoLaneChoice, reduced, stage, timer);
+                    CheckChoice(miniChoice, twoLaneChoice);
                     SaveFrame($"roundabout-form-{mode}-{stage}", timer);
 
                     var bypass = geometry[4, 0];
@@ -862,7 +862,7 @@ internal static partial class UiSnapshot
                 var drawingClip = resultPlan.Parent!;
                 timer.Restart();
                 fold.PerformClick();
-                if (fold.Text != "도면 펼치기" || (drawingClip.Height == 0) != reduced)
+                if (fold.Text != "도면 펼치기" || drawingClip.Height != 0)
                     throw new InvalidOperationException("도면 접기의 제목 또는 모션 줄이기 높이가 맞지 않습니다.");
                 SaveFrame($"result-plan-fold-{mode}-start", timer);
                 await Task.Delay(42);
@@ -1768,9 +1768,7 @@ internal static partial class UiSnapshot
                             await Task.Delay(16);
                     }
                     if (fold.Text != "도면 펼치기" ||
-                        (reduced || stage == "end") && (drawingClip.Visible || drawingClip.Height != 0) ||
-                        !reduced && stage == "middle" && clock.ElapsedMilliseconds < 175 &&
-                            (drawingClip.Height <= 0 || drawingClip.Height >= plan.Height))
+                        drawingClip.Visible || drawingClip.Height != 0)
                         throw new InvalidOperationException($"도면 접기 상태가 다릅니다. {mode}/{stage}, 높이 {drawingClip.Height}px, 표시 {drawingClip.Visible}.");
                     SaveFrame($"result-plan-fold-checkpoint-{mode}-{stage}", clock, repaint: card);
                     fold.PerformClick();
@@ -1783,14 +1781,17 @@ internal static partial class UiSnapshot
             }
         }
 
-        static void CheckChoiceSlide(RadioButton previous, RadioButton next, bool reduced, string stage, Stopwatch timer)
+        static void CheckChoice(RadioButton previous, RadioButton next)
         {
-            var selection = ((JunctionInputLayout.ChoiceRadio)next).Selection?.Bounds ?? Rectangle.Empty;
-            if (!next.Checked || ((reduced || stage == "end") && selection != next.Bounds))
-                throw new InvalidOperationException($"선택 배경이 {next.Text}에 도달하지 않았습니다.");
-            if (!reduced && stage == "middle" && timer.ElapsedMilliseconds < 175 &&
-                (selection == previous.Bounds || selection == next.Bounds))
-                throw new InvalidOperationException($"{previous.Text}에서 {next.Text}로 이동하는 중간 배경이 없습니다.");
+            if (previous.Checked || !next.Checked)
+                throw new InvalidOperationException($"선택이 {previous.Text}에서 {next.Text}로 즉시 바뀌지 않았습니다.");
+            foreach (var button in new[] { previous, next })
+            {
+                using var frame = new Bitmap(button.Width, button.Height);
+                button.DrawToBitmap(frame, button.ClientRectangle);
+                if (frame.GetPixel(0, 0).ToArgb() != button.Parent!.BackColor.ToArgb())
+                    throw new InvalidOperationException($"선택 버튼 {button.Text}의 모서리 배경이 남았습니다.");
+            }
         }
 
         void SaveFrame(string label, Stopwatch time, Size? expected = null, bool includePopups = false, Control? repaint = null,

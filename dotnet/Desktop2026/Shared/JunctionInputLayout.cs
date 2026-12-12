@@ -24,41 +24,28 @@ internal static class JunctionInputLayout
         return button;
     }
 
-    internal static void AnimateChoices(TableLayoutPanel group)
-    {
-        if (!DesktopTheme.CustomColors) return;
-        var choices = group.Controls.OfType<ChoiceRadio>().ToArray();
-        void Redraw()
-        {
-            foreach (var choice in choices) choice.Invalidate();
-        }
-        var selection = new SlidingTabPill(group, MotionClock.Normal, Redraw);
-        foreach (var choice in choices)
-        {
-            choice.Selection = selection;
-            choice.CheckedChanged += (_, _) =>
-            {
-                if (!choice.Checked) return;
-                selection.MoveTo(choice.Bounds, group.Visible && group.IsHandleCreated);
-                Redraw();
-            };
-        }
-        void Resize()
-        {
-            selection.MoveTo(choices.FirstOrDefault(choice => choice.Checked)?.Bounds ?? Rectangle.Empty, animate: false);
-            Redraw();
-        }
-        group.Layout += (_, _) => Resize();
-        Resize();
-    }
-
     internal sealed class ChoiceRadio : RadioButton
     {
-        internal SlidingTabPill? Selection { get; set; }
+        internal ChoiceRadio()
+        {
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (!DesktopTheme.CustomColors)
+            {
+                base.OnPaintBackground(e);
+                return;
+            }
+            using var background = new SolidBrush(Parent?.BackColor ?? BackColor);
+            e.Graphics.FillRectangle(background, ClientRectangle);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (Selection is null || !DesktopTheme.CustomColors)
+            if (!DesktopTheme.CustomColors)
             {
                 base.OnPaint(e);
                 return;
@@ -66,23 +53,10 @@ internal static class JunctionInputLayout
             var bounds = Rectangle.Inflate(ClientRectangle, -1, -1);
             if (bounds.Width <= 0 || bounds.Height <= 0) return;
             var hover = Enabled && ClientRectangle.Contains(PointToClient(MousePosition));
-            var fill = Enabled ? (hover ? DesktopTheme.Hover : DesktopTheme.Surface) : DesktopTheme.DisabledFill;
+            var fill = !Enabled ? DesktopTheme.DisabledFill :
+                Checked ? DesktopTheme.AccentTint : hover ? DesktopTheme.Hover : DesktopTheme.Surface;
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, 4), fill,
                 Checked && Enabled ? DesktopTheme.Accent : DesktopTheme.InputBorder);
-            var highlight = Selection.Bounds;
-            highlight.Offset(-Left, -Top);
-            if (Enabled && highlight.IntersectsWith(bounds))
-            {
-                var state = e.Graphics.Save();
-                try
-                {
-                    e.Graphics.SetClip(Rectangle.Inflate(bounds, -1, -1), System.Drawing.Drawing2D.CombineMode.Intersect);
-                    using var path = DesktopTheme.RoundedPath(highlight, DesktopTheme.Px(this, 4));
-                    using var brush = new SolidBrush(DesktopTheme.AccentTint);
-                    e.Graphics.FillPath(brush, path);
-                }
-                finally { e.Graphics.Restore(state); }
-            }
             TextRenderer.DrawText(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);

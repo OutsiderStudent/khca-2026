@@ -99,19 +99,13 @@ internal sealed partial class RoundaboutWindow
         resultContent.Padding = new Padding(8);
         resultScroll.Controls.Add(resultContent);
         var page = new Panel { Dock = DockStyle.Fill, Controls = { resultScroll, notice } };
-        var unfoldFrom = 1d;
-        MotionClock foldMotion = null!;
-        double UnfoldFraction() => unfoldFrom + ((resultFolded ? 0d : 1d) - unfoldFrom) *
-            foldMotion.At(MotionClock.Normal, 0, MotionClock.InOut);
         void LayoutDrawing()
         {
             resultPlan.Height = DesktopTheme.Px(this, page.ClientSize.Width < DesktopTheme.Px(this, 850) ? 220 : 320);
-            drawingClip.Height = (int)Math.Round(resultPlan.Height * UnfoldFraction());
-            drawingClip.Visible = !resultFolded || drawingClip.Height > 0;
+            drawingClip.Height = resultFolded ? 0 : resultPlan.Height;
+            drawingClip.Visible = !resultFolded;
             fold.Text = resultFolded ? "도면 펼치기" : "도면 접기";
         }
-        foldMotion = new MotionClock(LayoutDrawing, animateTabs: true, owner: page);
-        drawingClip.Disposed += (_, _) => foldMotion.Dispose();
         var noticeStale = false;
         var noticeFrom = 0d;
         MotionClock noticeMotion = null!;
@@ -145,9 +139,7 @@ internal sealed partial class RoundaboutWindow
         view.SelectedIndexChanged += (_, _) => resultPlan.TransitionBadgeValues(() => displayedMetric = view.SelectedIndex);
         fold.Click += (_, _) =>
         {
-            unfoldFrom = UnfoldFraction();
             resultFolded = !resultFolded;
-            foldMotion.Start(MotionClock.Normal);
             LayoutDrawing();
         };
         page.SizeChanged += (_, _) => Update();

@@ -95,7 +95,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private static DataGridView Grid(params string[] labels)
     {
-        var grid = new AnimatedRowGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+        var grid = new BufferedInputGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
             RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window };
         foreach (var label in labels)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = label, SortMode = DataGridViewColumnSortMode.NotSortable });

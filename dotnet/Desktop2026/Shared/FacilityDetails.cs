@@ -15,9 +15,6 @@ internal sealed class FacilityDetails : TableLayoutPanel
     private readonly string key;
     private bool showAsMain;
     private readonly bool reportMetadata;
-    private MotionClock? heightMotion;
-    private int initialHeight, targetHeight;
-    private Size naturalMaximum;
 
     internal FacilityDetails(string tool, string section, Control? contents, Field[] fields, Action<bool>? apply = null,
         string title = "세부 조건")
@@ -45,9 +42,6 @@ internal sealed class FacilityDetails : TableLayoutPanel
             RowStyles.Add(new RowStyle(SizeType.AutoSize));
             RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(contents, 0, 1);
-            naturalMaximum = contents.MaximumSize;
-            contents.Enter += (_, _) => FinishHeight();
-            Disposed += (_, _) => heightMotion?.Dispose();
         }
         header.Click += (_, _) => Toggle();
         summary.MouseLeave += (_, _) => summaryTip.Hide(summary);
@@ -84,51 +78,9 @@ internal sealed class FacilityDetails : TableLayoutPanel
 
     internal void SetExpanded(bool expanded)
     {
-        var changed = Expanded != expanded;
         header.Expanded = expanded;
-        if (contents is not null)
-        {
-            if (changed && !showAsMain && header.ContainsFocus && MotionClock.Allowed && IsHandleCreated)
-            {
-                initialHeight = contents.Visible ? contents.Height : 0;
-                contents.MaximumSize = naturalMaximum;
-                contents.Visible = true;
-                targetHeight = expanded ? contents.GetPreferredSize(new Size(ClientSize.Width, 0)).Height : 0;
-                heightMotion ??= new MotionClock(ApplyHeight, animateTabs: true, owner: this);
-                heightMotion.Start(MotionClock.Normal);
-                ApplyHeight();
-            }
-            else FinishHeight();
-        }
+        if (contents is not null) contents.Visible = expanded || showAsMain;
         apply?.Invoke(expanded);
-    }
-
-    private void ApplyHeight()
-    {
-        if (contents is null || heightMotion is null) return;
-        var progress = heightMotion.At(MotionClock.Normal, 0, MotionClock.InOut);
-        if (progress >= 1 || !Visible)
-        {
-            FinishHeight();
-            return;
-        }
-        var height = Math.Max(1, (int)Math.Round(initialHeight + (targetHeight - initialHeight) * progress));
-        if (contents.MaximumSize.Height == height && RowStyles[1].SizeType == SizeType.Absolute) return;
-        SuspendLayout();
-        contents.MaximumSize = new Size(naturalMaximum.Width, height);
-        RowStyles[1].SizeType = SizeType.Absolute;
-        RowStyles[1].Height = height + contents.Margin.Vertical;
-        ResumeLayout();
-    }
-
-    private void FinishHeight()
-    {
-        if (contents is null) return;
-        heightMotion?.Dispose();
-        heightMotion = null;
-        contents.Visible = Expanded || showAsMain;
-        contents.MaximumSize = naturalMaximum;
-        RowStyles[1].SizeType = SizeType.AutoSize;
     }
 
     internal static Field Inspect(Control editor) => new(editor.AccessibleName ?? editor.Name, () => editor switch

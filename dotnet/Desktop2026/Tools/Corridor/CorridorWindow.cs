@@ -22,7 +22,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly TextBox quarters = new() { Width = 265, PlaceholderText = "예: 5600 / 6701 / 5800 / 5500" };
     private readonly FlowLayoutPanel congestionSettings = Flow();
     private readonly FlowLayoutPanel designSettings = Flow();
-    private readonly AnimatedRowGrid inputTable = Grid();
+    private readonly BufferedInputGrid inputTable = Grid();
     private readonly DataGridView outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("입력"), resultPage = new("분석 결과");
@@ -193,7 +193,6 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var index = segments.Count - 1;
         RefreshSegments(index);
         Changed();
-        inputTable.InsertedRow(index);
     }
 
     private void ImportSegment()
@@ -219,20 +218,16 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         (segments[index], segments[destination]) = (segments[destination], segments[index]);
         RefreshSegments(destination, selectedBottleneck == index ? destination : selectedBottleneck == destination ? index : selectedBottleneck);
         Changed();
-        inputTable.SwappedRows(index, destination);
     }
 
     private void RemoveSegment()
     {
         var index = Selected;
         if (index < 0) return;
-        inputTable.RemoveRow(index, () =>
-        {
-            var selectedBottleneck = bottleneck.SelectedIndex;
-            segments.RemoveAt(index);
-            RefreshSegments(Math.Min(index, segments.Count - 1), selectedBottleneck > index ? selectedBottleneck - 1 : selectedBottleneck);
-            Changed();
-        });
+        var selectedBottleneck = bottleneck.SelectedIndex;
+        segments.RemoveAt(index);
+        RefreshSegments(Math.Min(index, segments.Count - 1), selectedBottleneck > index ? selectedBottleneck - 1 : selectedBottleneck);
+        Changed();
     }
 
     private void RefreshSegments(int selected = -1, int? bottleneckIndex = null)
@@ -554,7 +549,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         button.Click += (_, _) => action();
         return button;
     }
-    private static AnimatedRowGrid Grid() => new()
+    private static BufferedInputGrid Grid() => new()
     {
         Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,

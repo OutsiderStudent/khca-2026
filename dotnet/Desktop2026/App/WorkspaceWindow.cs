@@ -152,7 +152,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             Panel2MinSize = DesktopTheme.Px(this, 550),
             SplitterWidth = 5,
         };
-        navigationSelection = new SlidingTabPill(navigation, MotionClock.Normal);
+        navigationSelection = new SlidingTabPill();
         navigationWidthMotion = new MotionClock(ApplyNavigationWidth, animateTabs: true, owner: this);
         expandedNavigationWidth = layout.SplitterDistance;
         layout.SplitterMoving += (_, e) =>
@@ -360,7 +360,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         layout.Panel2.SizeChanged += (_, _) => UpdateSidebar();
         Shown += (_, _) =>
         {
-            BeginInvoke(() => ContentAppearance.FadeText(startLayout));
             UpdateFlow.CheckOnStartup(this);
         };
         UpdateSidebar();
@@ -708,7 +707,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var minimum = DesktopTheme.Px(this, !compactNavigation && progress >= 1 ? 150 : 76);
         SetNavigationWidth(minimum, width);
         navigationHeader.Visible = !DrawCompactNavigation;
-        if (currentTool is { } tool) UpdateNavigationSelection(tool, previousSelection: null);
+        if (currentTool is { } tool) UpdateNavigationSelection(tool);
         navigation.Invalidate();
     }
 
@@ -1015,11 +1014,10 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private Rectangle NavigationRow(Rectangle row) =>
         new(1, row.Y + 1, Math.Max(1, navigation.ClientSize.Width - 4), Math.Max(1, row.Height - 2));
 
-    private void UpdateNavigationSelection(Type tool, Rectangle? previousSelection)
+    private void UpdateNavigationSelection(Type tool)
     {
         var node = navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault();
-        navigationSelection.MoveTo(node is { IsVisible: true } ? NavigationRow(node.Bounds) : Rectangle.Empty,
-            animate: previousSelection.HasValue, start: previousSelection);
+        navigationSelection.MoveTo(node is { IsVisible: true } ? NavigationRow(node.Bounds) : Rectangle.Empty);
     }
 
     private void DrawNavigationItem(object? sender, DrawTreeNodeEventArgs e)
@@ -1028,7 +1026,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var group = node.Parent is null;
         var selected = !group && node.Name == currentTool?.Name;
         var bounds = NavigationRow(e.Bounds);
-        if (selected) navigationSelection.MoveTo(bounds, animate: false);
+        if (selected) navigationSelection.MoveTo(bounds);
         var hover = group || selected ? 0 : NavigationHoverAmount(node);
         if (hover > 0)
         {
@@ -1270,7 +1268,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private void ShowToolEmpty(Type tool)
     {
-        Rectangle? previousSelection = currentTool != tool ? navigationSelection.Bounds : null;
         currentTool = tool;
         emptyPage.Hide();
         toolEmptyTitle.Text = $"{ToolTitle(tool)} · 새 분석 또는 파일 열기";
@@ -1279,7 +1276,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         Text = Program.ProductName;
         RefreshTabs();
         UpdateSidebar();
-        UpdateNavigationSelection(tool, previousSelection);
+        UpdateNavigationSelection(tool);
         navigation.Invalidate();
     }
 
@@ -1395,7 +1392,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         MotionToolTip.HideShown();
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
-        var previousAnalysisShown = ActiveAnalysis is not null;
         switching = true;
         if (ActiveAnalysis is { } previous)
         {
@@ -1408,19 +1404,16 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         toolEmpty.Hide();
         ActiveAnalysis = analysis;
         var tool = analysis.GetType();
-        Rectangle? previousSelection = currentTool != tool ? navigationSelection.Bounds : null;
         currentTool = tool;
         lastActive[tool] = analysis;
         RefreshTabs();
         Mount(analysis);
         analysis.Show();
-        if (previousAnalysisShown) ContentAppearance.FadeText(analysis, MotionClock.Short);
         switching = false;
         UpdateSidebar();
         Text = WindowCaption(analysis);
         navigation.SelectedNode = navigation.Nodes.Find(tool.Name, searchAllChildren: true)[0];
-        // Mounting the document can take longer than the selection transition.
-        UpdateNavigationSelection(tool, previousSelection);
+        UpdateNavigationSelection(tool);
         navigation.Invalidate();
     }
 

@@ -96,7 +96,7 @@ internal static partial class UiSnapshot
         {
             workspace.SnapshotTargets().Single(target => target.Name == nameof(ArterialWindow)).Open();
             var tool = (ArterialWindow)workspace.ActiveAnalysis!;
-            var grid = Member<AnimatedRowGrid>(tool, "segments");
+            var grid = Member<BufferedInputGrid>(tool, "segments");
             var section = DesktopTheme.Descendants(tool).OfType<FacilityDetails>()
                 .Single(details => details.SectionName == "세부 열 보기");
             workspace.Activate();
@@ -114,13 +114,13 @@ internal static partial class UiSnapshot
                 {
                     MotionClock.ElapsedMillisecondsForCheck = sample;
                     grid.Refresh();
-                    if (!grid.Columns[6].Visible || grid.GridMotionActive != (!reduced && stage != "end"))
+                    if (!grid.Columns[6].Visible)
                         throw new InvalidOperationException("간선도로 세부 열과 캡처 시점이 일치하지 않습니다.");
                     captureFrame($"arterial-detail-column-{mode}-{stage}", elapsed, grid);
                 }
                 MotionClock.ElapsedMillisecondsForCheck = null;
             }
-            log.AppendLine("통과 · 간선도로 세부 열 가로 펼침과 모션 줄이기");
+            log.AppendLine("통과 · 간선도로 세부 열 즉시 표시");
         }
 
         async Task CaptureHighwayLaneBands()
@@ -167,7 +167,7 @@ internal static partial class UiSnapshot
             var transit = (TransitWindow)workspace.ActiveAnalysis!;
             var loadTransit = typeof(TransitWindow).GetMethod("LoadInput", flags)!;
             var transitTabs = Member<TabControl>(transit, "tabs");
-            await CheckRows("transit-stops", Member<AnimatedRowGrid>(transit, "stops"), "합성 정류장", () =>
+            await CheckRows("transit-stops", Member<BufferedInputGrid>(transit, "stops"), "합성 정류장", () =>
             {
                 loadTransit.Invoke(transit, [TransitExamples.Load(), null]);
                 transitTabs.SelectedIndex = 1;
@@ -177,14 +177,14 @@ internal static partial class UiSnapshot
             var bicycle = (BicycleWindow)workspace.ActiveAnalysis!;
             var loadBicycle = typeof(BicycleWindow).GetMethod("LoadInput", flags)!;
             var bicycleTabs = Member<TabControl>(bicycle, "tabs");
-            await CheckRows("bicycle-segments", Member<AnimatedRowGrid>(bicycle, "segments"), "0.2", () =>
+            await CheckRows("bicycle-segments", Member<BufferedInputGrid>(bicycle, "segments"), "0.2", () =>
             {
                 loadBicycle.Invoke(bicycle, [BicycleExamples.Load(6), null]);
                 bicycleTabs.SelectedTab = Member<TabPage>(bicycle, "urbanPage");
             });
-            log.AppendLine("통과 · 기본 표 편집으로 정류장·자전거 부분 구간 추가·삭제 시 데이터와 모션 확인");
+            log.AppendLine("통과 · 기본 표 편집으로 정류장·자전거 부분 구간 추가·삭제 시 데이터와 즉시 표시 확인");
 
-            async Task CheckRows(string name, AnimatedRowGrid grid, string input, Action load)
+            async Task CheckRows(string name, BufferedInputGrid grid, string input, Action load)
             {
                 var delete = typeof(DataGridView).GetMethod("ProcessDataGridViewKey", flags)!;
                 foreach (var reduced in new[] { false, true })
@@ -202,14 +202,9 @@ internal static partial class UiSnapshot
                     field.Text = input;
                     if (!grid.EndEdit() || grid.Rows.Count != initialCount + 1 || row.IsNewRow)
                         throw new InvalidOperationException($"{name}에 입력한 행이 즉시 반영되지 않았습니다.");
-                    if (!reduced)
-                    {
-                        for (var attempt = 0; attempt < 12 && !grid.GridMotionActive; attempt++)
-                            await Task.Delay(16);
-                    }
-                    else await Task.Yield();
+                    await Task.Yield();
                     var mode = reduced ? "reduced" : "default";
-                    CaptureRows("insert", mode, grid, reduced);
+                    CaptureRows("insert", mode, grid);
                     grid.CurrentCell = grid[0, row.Index];
                     grid.ClearSelection();
                     row.Selected = true;
@@ -217,23 +212,17 @@ internal static partial class UiSnapshot
                     delete.Invoke(grid, [new KeyEventArgs(Keys.Delete)]);
                     if (grid.Rows.Count != initialCount)
                         throw new InvalidOperationException($"{name}에서 Delete로 지운 행이 남았습니다.");
-                    CaptureRows("remove", mode, grid, reduced);
+                    CaptureRows("remove", mode, grid);
                 }
                 load();
 
-                void CaptureRows(string action, string mode, AnimatedRowGrid target, bool reduced)
+                void CaptureRows(string action, string mode, BufferedInputGrid target)
                 {
-                    if (target.GridMotionActive == reduced)
-                        throw new InvalidOperationException($"{name} {action}의 모션 줄이기 표시가 다릅니다. " +
-                            $"모션 줄이기 {reduced}, 표 표시 {target.Visible}, 포커스 {target.ContainsFocus}, " +
-                            $"선택 행 {target.CurrentCell?.RowIndex}, 첫 표시 행 {target.FirstDisplayedScrollingRowIndex}.");
                     var timer = Stopwatch.StartNew();
                     foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 34), ("end", 145) })
                     {
                         MotionClock.ElapsedMillisecondsForCheck = sample;
                         target.Refresh();
-                        if (target.GridMotionActive != (!reduced && stage != "end"))
-                            throw new InvalidOperationException($"{name} {action} 표시 전환과 캡처 시점이 일치하지 않습니다.");
                         captureFrame($"{name}-{action}-{mode}-{stage}", timer, target);
                     }
                     MotionClock.ElapsedMillisecondsForCheck = null;
@@ -246,7 +235,7 @@ internal static partial class UiSnapshot
             workspace.SnapshotTargets().Single(target => target.Name == nameof(CorridorWindow)).Open();
             var tool = workspace.ActiveAnalysis as CorridorWindow
                 ?? throw new InvalidOperationException("고속도로 종합분석을 열 수 없습니다.");
-            var grid = Member<AnimatedRowGrid>(tool, "inputTable");
+            var grid = Member<BufferedInputGrid>(tool, "inputTable");
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
                 System.Reflection.BindingFlags.NonPublic;
             var load = typeof(CorridorWindow).GetMethod("LoadInput", flags)!;
@@ -274,22 +263,19 @@ internal static partial class UiSnapshot
                     var timer = Stopwatch.StartNew();
                     edit();
                     var input = (CorridorInput)read.Invoke(tool, null)!;
-                    if (!Names().SequenceEqual(expected) || !input.Segments.Select(segment => segment.Name).SequenceEqual(expected) ||
-                        grid.GridMotionActive == reduced)
+                    if (!Names().SequenceEqual(expected) || !input.Segments.Select(segment => segment.Name).SequenceEqual(expected))
                         throw new InvalidOperationException($"소구간 {name}에서 분석 순서나 모션 상태가 잘못됐습니다.");
                     foreach (var (stage, sample) in new[] { ("start", 8), ("middle", 34), ("end", 145) })
                     {
                         MotionClock.ElapsedMillisecondsForCheck = sample;
                         grid.Refresh();
-                        if (grid.GridMotionActive != (!reduced && stage != "end"))
-                            throw new InvalidOperationException("소구간 모션과 캡처 시점이 일치하지 않습니다.");
                         captureFrame($"corridor-row-{name}-{mode}-{stage}", timer, grid);
                     }
                     MotionClock.ElapsedMillisecondsForCheck = null;
                 }
             }
             load.Invoke(tool, [original, null]);
-            log.AppendLine("통과 · 소구간 추가·이동·삭제의 즉시 반영 및 기본 모션·모션 줄이기");
+            log.AppendLine("통과 · 소구간 추가·이동·삭제의 모션 설정과 무관하게 즉시 반영");
         }
 
         async Task CaptureClimbingSection()
@@ -313,8 +299,7 @@ internal static partial class UiSnapshot
                     var clock = Stopwatch.StartNew();
                     mode.SelectedIndex = 2;
                     if (delay > 0) await Task.Delay(delay);
-                    if (!section.Visible || (reduced || stage == "end") && !section.AutoSize ||
-                        !reduced && stage == "middle" && clock.ElapsedMilliseconds < 175 && section.AutoSize)
+                    if (!section.Visible || !section.AutoSize)
                         throw new InvalidOperationException($"오르막차로 카드의 펼침 상태가 다릅니다. {style}/{stage}");
                     captureFrame($"twolane-climbing-{style}-{stage}", clock, null);
                 }

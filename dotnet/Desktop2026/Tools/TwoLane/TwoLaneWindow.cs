@@ -207,7 +207,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         operating.Visible = !plan;
         planning.Visible = plan;
-        climbingSection.SetExpanded(climb, animate: !loading);
+        climbingSection.SetExpanded(climb);
         var useCurve = appendixTruckCurves.Checked;
         truckDownstreamGrade.Enabled = useCurve;
         truckProfileButton.Text = truckSpeedProfile is { Count: > 0 } items ? $"편집 ({items.Count})" : "편집";
