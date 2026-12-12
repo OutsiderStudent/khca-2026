@@ -75,6 +75,7 @@ internal static partial class UiSnapshot
                 else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
                 else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
                 else if (tool == "full-review") await Capture(workspace, folder, log, null, fullReview: true, dialogCloser: closer);
+                else if (tool == "dpi-layout") await CaptureDisplayScale(workspace, folder, log);
                 else if (tool == "tool-switch") await CaptureToolSwitch(workspace, folder, log);
                 else if (tool == "workspace-open") await CaptureWorkspaceOpen(windows, workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);

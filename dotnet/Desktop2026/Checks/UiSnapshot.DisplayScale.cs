@@ -1,0 +1,164 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Khcm.Desktop;
+
+internal static partial class UiSnapshot
+{
+    private static async Task CaptureDisplayScale(WorkspaceWindow workspace, string folder, StringBuilder log)
+    {
+        if (Screen.AllScreens.Length != 1)
+            throw new InvalidOperationException("배율 검사는 CI의 단일 모니터에서 실행하세요.");
+        var display = DisplayScale.Primary();
+        var original = workspace.DeviceDpi;
+        var changes = new List<string>();
+        workspace.DpiChanged += (_, e) => changes.Add($"{e.DeviceDpiOld}→{e.DeviceDpiNew}");
+        try
+        {
+            await CaptureAt(96, "before");
+            await CaptureAt(144, "runtime");
+            await CaptureAt(96, "restored");
+            await CaptureAt(192, "large");
+            if (!changes.Contains("96→144") || !changes.Contains("144→96"))
+                throw new InvalidOperationException("실행 중 WM_DPICHANGED 두 방향을 확인하지 못했습니다.");
+        }
+        finally
+        {
+            display.Restore();
+            log.AppendLine($"실제 배율 변경 · 시작 {original} DPI · {string.Join(", ", changes)}");
+        }
+
+        async Task CaptureAt(int dpi, string stage)
+        {
+            display.Set(dpi);
+            for (var attempts = 0; attempts < 50 && workspace.DeviceDpi != dpi; attempts++)
+                await Task.Delay(100);
+            if (workspace.DeviceDpi != dpi)
+                throw new InvalidOperationException($"Windows 배율 {dpi} DPI 요청 후 작업 창은 {workspace.DeviceDpi} DPI입니다.");
+
+            var area = Screen.FromControl(workspace).WorkingArea;
+            workspace.WindowState = FormWindowState.Normal;
+            workspace.Location = area.Location;
+            foreach (var width in new[] { 1280, 1024 })
+            {
+                var size = new Size(workspace.LogicalToDeviceUnits(width), workspace.LogicalToDeviceUnits(780));
+                if (size.Width > area.Width || size.Height > area.Height)
+                    throw new InvalidOperationException($"{dpi} DPI {width}px 논리 창을 위한 데스크톱 공간이 부족합니다: {area.Size}.");
+                workspace.Size = size;
+                foreach (var target in workspace.SnapshotTargets())
+                {
+                    target.Open();
+                    workspace.Activate();
+                    await Task.Delay(70);
+                    var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
+                    if (active.DeviceDpi != dpi)
+                        throw new InvalidOperationException($"{target.Title}의 컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다.");
+                    foreach (var diagram in DesktopTheme.Descendants(active).OfType<FacilityPreview>().Where(control => control.Visible))
+                        if (diagram.Height < diagram.LogicalToDeviceUnits(110))
+                            throw new InvalidOperationException($"{target.Title}의 도면 높이 {diagram.Height}px.");
+                    foreach (var check in DesktopTheme.Descendants(active).OfType<FacilityCheckBox>().Where(control => control.Visible))
+                        if (Math.Min(check.Height, check.Width) < check.LogicalToDeviceUnits(18))
+                            throw new InvalidOperationException($"{target.Title}의 체크박스 {check.Size}.");
+                    Save(workspace, folder, $"dpi-{dpi}-{stage}-{width}-{target.Name}-input", log);
+
+                    if (workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
+                        handbook.DropDownItems[0].PerformClick();
+                    if (workspace.SnapshotCommand("분석 실행") is not { Enabled: true } run) continue;
+                    await ClickAnalysisCommand(run);
+                    foreach (var grid in DesktopTheme.Descendants(active).OfType<DataGridView>()
+                                 .Where(control => control.Visible && control.ReadOnly))
+                        if (grid.Rows.Cast<DataGridViewRow>().Any(row => row.Visible && row.Height < grid.Font.Height))
+                            throw new InvalidOperationException($"{target.Title} 결과 행이 글자보다 낮습니다.");
+                    Save(workspace, folder, $"dpi-{dpi}-{stage}-{width}-{target.Name}-result", log);
+                }
+            }
+        }
+    }
+
+    // Display configuration queries use the primary CI display's source adapter. The relative scale
+    // request is available on recent Windows but is omitted by some virtual display drivers.
+    private sealed class DisplayScale(long adapter, uint id, int minimum, int current, int maximum)
+    {
+        private static readonly int[] DpiChoices = [96, 120, 144, 168, 192, 216, 240, 288, 336, 384, 432, 480];
+
+        internal static DisplayScale Primary()
+        {
+            const uint active = 2;
+            var error = GetDisplayConfigBufferSizes(active, out var pathCount, out var modeCount);
+            if (error != 0) throw new InvalidOperationException($"디스플레이 구성 조회 오류 {error}.");
+            var paths = new PathInfo[pathCount];
+            var modes = new ModeInfo[modeCount];
+            error = QueryDisplayConfig(active, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero);
+            if (error != 0 || pathCount != 1)
+                throw new InvalidOperationException($"활성 디스플레이 {pathCount}개, 조회 결과 {error}.");
+            var source = paths[0];
+            var state = new GetScale { Header = new(-3, Marshal.SizeOf<GetScale>(), source.Adapter, source.Id) };
+            error = DisplayConfigGetDeviceInfo(ref state);
+            if (error != 0) throw new InvalidOperationException($"이 Windows CI 디스플레이의 실배율 조회 오류 {error}.");
+            return new(source.Adapter, source.Id, state.Minimum, state.Current, state.Maximum);
+        }
+
+        internal void Set(int dpi)
+        {
+            var index = Array.IndexOf(DpiChoices, dpi);
+            if (index < 0 || index + minimum > maximum)
+                throw new InvalidOperationException($"CI 디스플레이가 {dpi} DPI를 지원하지 않습니다.");
+            SetRelative(index + minimum);
+        }
+
+        internal void Restore() => SetRelative(current);
+
+        private void SetRelative(int value)
+        {
+            var scale = new SetScale { Header = new(-4, Marshal.SizeOf<SetScale>(), adapter, id), Relative = value };
+            var error = DisplayConfigSetDeviceInfo(ref scale);
+            if (error != 0) throw new InvalidOperationException($"이 Windows CI 디스플레이의 실배율 변경 오류 {error}.");
+        }
+
+        [StructLayout(LayoutKind.Explicit, Size = 72)]
+        private struct PathInfo
+        {
+            [FieldOffset(0)] public long Adapter;
+            [FieldOffset(8)] public uint Id;
+        }
+
+        [StructLayout(LayoutKind.Explicit, Size = 64)]
+        private struct ModeInfo;
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct DeviceHeader(int kind, int bytes, long adapter, uint id)
+        {
+            public int Kind = kind;
+            public int Bytes = bytes;
+            public long Adapter = adapter;
+            public uint Id = id;
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct GetScale
+        {
+            public DeviceHeader Header;
+            public int Minimum, Current, Maximum;
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct SetScale
+        {
+            public DeviceHeader Header;
+            public int Relative;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+
+        [DllImport("user32.dll")]
+        private static extern int QueryDisplayConfig(uint flags, ref uint paths, [Out] PathInfo[] pathInfo,
+            ref uint modes, [Out] ModeInfo[] modeInfo, IntPtr topology);
+
+        [DllImport("user32.dll")]
+        private static extern int DisplayConfigGetDeviceInfo(ref GetScale request);
+
+        [DllImport("user32.dll")]
+        private static extern int DisplayConfigSetDeviceInfo(ref SetScale request);
+    }
+}

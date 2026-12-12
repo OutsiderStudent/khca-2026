@@ -1,0 +1,46 @@
+name: desktop-dpi
+
+on:
+  pull_request:
+    paths:
+      - 'dotnet/Desktop2026/**'
+      - 'scripts/set-check-desktop.ps1'
+      - '.github/workflows/desktop-dpi.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-dpi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 데스크톱 빌드
+        run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
+      - name: Windows 실배율 96·144·192 DPI와 실행 중 변경
+        shell: pwsh
+        run: |
+          & ./scripts/set-check-desktop.ps1 -MinWidth 2560 -MinHeight 1660
+          $folder = Join-Path $PWD 'artifacts/dpi'
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'dpi-layout')
+          $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(420000)) {
+            $process.Kill()
+            throw 'Windows 배율 검사 시간 초과'
+          }
+          Get-Content (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+          exit $process.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-dpi
+          path: artifacts/dpi/
