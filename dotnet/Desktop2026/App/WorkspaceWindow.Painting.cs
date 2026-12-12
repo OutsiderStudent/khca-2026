@@ -12,6 +12,18 @@ internal sealed partial class WorkspaceWindow
                 ControlStyles.ResizeRedraw, true);
         }
 
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                // Buffer the embedded form and its native descendants as one frame.
+                const int composited = 0x02000000;
+                var parameters = base.CreateParams;
+                parameters.ExStyle |= composited;
+                return parameters;
+            }
+        }
+
         internal void Present(Action change)
         {
             var handle = IsHandleCreated && Visible ? Handle : IntPtr.Zero;
@@ -26,11 +38,16 @@ internal sealed partial class WorkspaceWindow
                     if (handle != IntPtr.Zero && IsHandleCreated)
                     {
                         SendMessage(handle, 0x000B, new IntPtr(1), IntPtr.Zero);
-                        Invalidate(invalidateChildren: true);
+                        const uint redrawDescendantsNow = 0x0001 | 0x0004 | 0x0080 | 0x0100;
+                        RedrawWindow(handle, IntPtr.Zero, IntPtr.Zero, redrawDescendantsNow);
                     }
                 }
             }
         }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RedrawWindow(IntPtr window, IntPtr rect, IntPtr region, uint flags);
 
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wparam, IntPtr lparam);

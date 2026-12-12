@@ -37,6 +37,7 @@ internal static partial class UiSnapshot
         using var after = CaptureRegion();
         first.Open();
         workspace.Refresh();
+        await Task.Delay(150);
 
         // Only use points where the completed pages differ visibly. This excludes the unchanging
         // background and lets the test reject blank or mixed frames even if switching is very fast.
@@ -51,11 +52,14 @@ internal static partial class UiSnapshot
         if (comparison.Count < 40) throw new InvalidOperationException("완성된 화면 간 비교점이 부족합니다.");
 
         using var captureStarted = new ManualResetEventSlim();
+        using var switchFinished = new ManualResetEventSlim();
         var frames = Task.Run(() =>
         {
-            var partial = 0;
+            var distances = new (int First, int Second)[12];
             for (var frame = 0; frame < 12; frame++)
             {
+                if (frame == distances.Length - 1 && !switchFinished.Wait(TimeSpan.FromSeconds(5)))
+                    throw new InvalidOperationException("도구 전환이 끝나지 않았습니다.");
                 using var sample = CaptureRegion();
                 if (frame == 0) captureStarted.Set();
                 var (distanceFirst, distanceSecond) = (0, 0);
@@ -66,12 +70,11 @@ internal static partial class UiSnapshot
                     if (Difference(b, value) > 115) distanceSecond++;
                 }
 
-                if (Math.Min(distanceFirst, distanceSecond) > comparison.Count / 5)
-                    partial++;
+                distances[frame] = (distanceFirst, distanceSecond);
                 sample.Save(Path.Combine(folder, $"tool-switch-{frame:D2}.png"));
                 Thread.Sleep(7);
             }
-            return partial;
+            return distances;
         });
         if (!captureStarted.Wait(TimeSpan.FromSeconds(3)))
             throw new InvalidOperationException("전환 시작 전 프레임을 캡처하지 못했습니다.");
@@ -79,7 +82,14 @@ internal static partial class UiSnapshot
         second.Open();
         workspace.Refresh();
         clock.Stop();
-        var invalid = await frames;
+        switchFinished.Set();
+        var distances = await frames;
+        var threshold = comparison.Count / 5;
+        var invalid = distances.Count(distance => Math.Min(distance.First, distance.Second) > threshold);
+        log.AppendLine("프레임별 비교 오차 (이전/이후) · " +
+            string.Join(", ", distances.Select(distance => $"{distance.First}/{distance.Second}")));
+        if (distances[0].First > threshold || distances[^1].Second > threshold)
+            throw new InvalidOperationException("전환 전후의 완성된 화면을 모두 프레임에 담지 못했습니다.");
         log.AppendLine(FormattableString.Invariant(
             $"{first.Title} → {second.Title} · {clock.Elapsed.TotalMilliseconds:F1}ms · 비교점 {comparison.Count} · 불완전 프레임 {invalid}/12"));
         if (invalid != 0) throw new InvalidOperationException("도구 전환 중 완성된 두 화면과 다른 프레임이 표시됐습니다.");
