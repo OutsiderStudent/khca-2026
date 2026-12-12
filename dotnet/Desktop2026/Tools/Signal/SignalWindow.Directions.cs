@@ -516,7 +516,10 @@ internal sealed partial class SignalWindow
 
     private void ShowTrafficDirection()
     {
-        if (rebuildingDirectionTabs || fiveLegTemplate is not null) return;
+        // A native show-window notification may arrive while the grid releases its columns.
+        if (Disposing || IsDisposed || volumeMatrix.Disposing || volumeMatrix.IsDisposed ||
+            volumeMatrix.Columns.Count != MovementColumns.Length ||
+            rebuildingDirectionTabs || fiveLegTemplate is not null) return;
         if (trafficDirections.SelectedTab is null && trafficDirections.TabCount > 0) trafficDirections.SelectedIndex = 0;
         if (TrafficTabDirection is not { } direction) return;
         var hasUTurnLane = HasUTurnLane(direction);

@@ -13,6 +13,7 @@ internal static partial class UiSnapshot
         var original = workspace.DeviceDpi;
         using var bounds = new CaptureBounds(workspace);
         var changes = new List<string>();
+        var completed = false;
         workspace.DpiChanged += (_, e) => changes.Add($"{e.DeviceDpiOld}→{e.DeviceDpiNew}");
         try
         {
@@ -20,6 +21,7 @@ internal static partial class UiSnapshot
             {
                 await SetDpi(192);
                 log.AppendLine("실제 192 DPI 적용을 확인했습니다.");
+                completed = true;
                 return;
             }
             await CaptureAt(96, "before");
@@ -28,16 +30,23 @@ internal static partial class UiSnapshot
             await CaptureAt(168, "large");
             if (!changes.Contains("96→144") || !changes.Contains("144→96"))
                 throw new InvalidOperationException("실행 중 WM_DPICHANGED 두 방향을 확인하지 못했습니다.");
+            completed = true;
         }
         finally
         {
             display.Restore();
+            if (completed) await WaitForDpi(original);
             log.AppendLine($"실제 배율 변경 · 시작 {original} DPI · {string.Join(", ", changes)}");
         }
 
         async Task SetDpi(int dpi)
         {
             display.Set(dpi);
+            await WaitForDpi(dpi);
+        }
+
+        async Task WaitForDpi(int dpi)
+        {
             for (var attempts = 0; attempts < 50 && workspace.DeviceDpi != dpi; attempts++)
                 await Task.Delay(100);
             if (workspace.DeviceDpi != dpi)
