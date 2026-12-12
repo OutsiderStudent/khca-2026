@@ -339,11 +339,11 @@ def output_content_issues(workbook_path, pdf_path=None):
     if drawings["drawing_program_marks"]:
         issues["xlsx_drawing_program_brand"] = drawings["drawing_program_marks"]
 
-    def scan(text, source):
+    def scan(text, source, roundabout=False):
         text = str(text or "")
         if _PROGRAM_BRAND.search(text):
             issues[f"{source}_program_brand"] += 1
-        if any(marker in text for marker in _KHCA_ONLY_MARKERS):
+        if any(marker in text and not (roundabout and marker == "[산출 원칙]") for marker in _KHCA_ONLY_MARKERS):
             issues[f"{source}_khca_only_content"] += 1
 
     with ZipFile(workbook_path) as archive:
@@ -353,6 +353,7 @@ def output_content_issues(workbook_path, pdf_path=None):
                 if _REFERENCE_PROGRAM_BRAND.search(" ".join(metadata.itertext())):
                     issues["xlsx_reference_brand_metadata"] += 1
     workbook = load_workbook(workbook_path)
+    roundabout = workbook.active["A1"].value == "회전교차로 서비스수준 계산을 위한 분석지"
     try:
         for sheet in workbook.worksheets:
             if sheet["A2"].value not in (None, ""):
@@ -360,7 +361,7 @@ def output_content_issues(workbook_path, pdf_path=None):
             scan(xml_value(sheet.HeaderFooter), "xlsx")
             for row in sheet.iter_rows():
                 for cell in row:
-                    scan(cell.value, "xlsx")
+                    scan(cell.value, "xlsx", roundabout)
                     if cell.comment is not None:
                         issues["xlsx_comment"] += 1
     finally:
@@ -371,7 +372,7 @@ def output_content_issues(workbook_path, pdf_path=None):
         ["pdftotext", "-layout", str(pdf_path), "-"], text=True, encoding="utf-8", timeout=30)
     for page in text.split("\f"):
         for line in page.splitlines():
-            scan(line, "pdf")
+            scan(line, "pdf", roundabout)
     for flag in ([], ["-meta"]):
         metadata = subprocess.check_output(
             ["pdfinfo", *flag, str(pdf_path)], text=True, encoding="utf-8", timeout=30)

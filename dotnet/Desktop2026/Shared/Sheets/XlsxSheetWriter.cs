@@ -277,7 +277,8 @@ internal static class XlsxSheetWriter
                                 SheetScript.Superscript => "superscript",
                                 _ => "baseline",
                             };
-                            xml.Append($"""<r><rPr><rFont val="맑은 고딕"/><family val="2"/><color rgb="FF000000"/><sz val="9"/><vertAlign val="{align}"/></rPr><t xml:space="preserve">{Escape(run.Text)}</t></r>""");
+                            var weight = formula.ExplicitNormalWeight ? """<b val="0"/>""" : "";
+                            xml.Append($"""<r><rPr>{weight}<rFont val="맑은 고딕"/><family val="2"/><color rgb="FF000000"/><sz val="9"/><vertAlign val="{align}"/></rPr><t xml:space="preserve">{Escape(run.Text)}</t></r>""");
                         }
                         xml.Append("</is></c>");
                         break;

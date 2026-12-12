@@ -66,7 +66,7 @@ for (var index = 1; index < inputs.Length; index++)
                 (input, result) => UnsignalizedAnalysisSheet.Build(input, result, reportAnalysisTime ?? DateTime.Now), UnsignalizedFiles.WriteOfficial);
         else if (RoundaboutFiles.IsRoundabout(source))
             Audit("roundabout", RoundaboutFiles.Read, RoundaboutFiles.Write, RoundaboutAnalysis.Calculate,
-                (input, result) => RoundaboutAnalysisSheet.Build(input, result, DateTime.UtcNow), RoundaboutFiles.WriteOfficial);
+                (input, result) => RoundaboutAnalysisSheet.Build(input, result, reportAnalysisTime ?? DateTime.UtcNow), RoundaboutFiles.WriteOfficial);
         else if (HighwayFiles.IsHighway(source))
             Audit("highway", HighwayFiles.Read, HighwayFiles.Write, HighwayAnalysis.Calculate, (_, result) => HighwayReports.Basic(result, reportAnalysisTime).Sheet(),
                 HighwayFiles.WriteOfficial);

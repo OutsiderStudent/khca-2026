@@ -202,6 +202,8 @@ internal sealed record SheetTextRun(string Text, SheetScript Script = SheetScrip
 
 internal sealed record SheetFormula(IReadOnlyList<SheetTextRun> Runs)
 {
+    internal bool ExplicitNormalWeight { get; init; }
+
     private static readonly System.Text.RegularExpressions.Regex Scripts = new(@"([_^])\{([^{}]+)\}");
 
     // Report captions use _{...} and ^{...} to place only the characters inside braces off the baseline.

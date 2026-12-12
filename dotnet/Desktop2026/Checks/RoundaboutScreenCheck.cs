@@ -222,8 +222,10 @@ internal static partial class RoundaboutScreenCheck
                     $"예제 {number} 편람 충족과 잔차 종료 계산 과정 안내");
                 var report = workspace.AnalyzeForExport(junction);
                 Require(report?.Blocks.OfType<SheetResult>().Any() == true, $"예제 {number} 분석지 자동 계산");
-                Require(!report!.Blocks.OfType<SheetNote>().Any(),
-                    $"예제 {number} 안내는 계산 과정에 표시하고 분석지에는 포함하지 않습니다");
+                Require(report!.Blocks.OfType<SheetNote>().Count() == 4 &&
+                    report.Worksheet!.Placed.Any(cell => cell.Cell.Text.StartsWith("[참고] 적용 회귀식", StringComparison.Ordinal)) &&
+                    report.Worksheet.Placed.All(cell => !cell.Cell.Text.Contains("최대 진입량 잔차", StringComparison.Ordinal)),
+                    $"예제 {number} 참조 부록과 산출 원칙을 유지하고 추가 분석 안내는 제외");
                 var xlsx = Path.Combine(folder, $"roundabout-example-{number}.xlsx");
                 var pdf = Path.Combine(folder, $"roundabout-example-{number}.pdf");
                 AnalysisSheetExport.Write(report!, xlsx);
@@ -237,8 +239,8 @@ internal static partial class RoundaboutScreenCheck
                 var example1 = number == 1;
                 var delayCell = example1 ? "C95" : "C102";
                 var delay = double.Parse(Value(delayCell)!, CultureInfo.InvariantCulture);
-                Require((string?)xml.Root.Element(ns + "dimension")?.Attribute("ref") == (example1 ? "A1:F105" : "A1:F113") &&
-                    xml.Descendants(ns + "mergeCell").Count() == 65 &&
+                Require((string?)xml.Root.Element(ns + "dimension")?.Attribute("ref") == (example1 ? "A1:F122" : "A1:F134") &&
+                    xml.Descendants(ns + "mergeCell").Count() == 76 &&
                     delay == (example1 ? 59.03 : 17.46) &&
                     Value("C17") == "0" && Value("C23") is null,
                     $"예제 {number} Excel 범위·병합, 표시 규칙을 적용한 최종 지체 숫자, 실제 0과 미산정 빈칸");
@@ -273,6 +275,24 @@ internal static partial class RoundaboutScreenCheck
                 KoreanParticle.Direction("서울") == "서울로" && KoreanParticle.Direction("북") == "북으로",
                 "진출 방향 조사 · 숫자·받침·ㄹ 예외");
             CheckSheetWarnings(Require);
+            foreach (var count in new[] { 5, 6 })
+            {
+                var input = RoundaboutExamples.Blank();
+                input = input with
+                {
+                    Approaches = Enumerable.Range(0, count).Select(index => input.Approaches[index % 4] with
+                    {
+                        Name = $"접근로 {index + 1}",
+                        Movements = [new RoundaboutMovement((index + count - 1) % count, 55, 5)],
+                    }).ToArray(),
+                };
+                var sheet = RoundaboutAnalysisSheet.Build(input, RoundaboutAnalysis.Calculate(input), DateTime.Now);
+                var appendix = sheet.Worksheet!.Rows.SkipWhile(row => row.Count == 0 ||
+                    !row[0].Text.StartsWith("[참고] 적용 회귀식", StringComparison.Ordinal)).Take(5).ToArray();
+                Require(sheet.Worksheet.Columns == count + 2 && appendix.Length == 5 &&
+                    appendix[1].Count == count + 1 && appendix[2].Skip(1).All(cell => cell.Text.Length > 0),
+                    $"{count}지 Excel의 회귀식 부록에 모든 접근로의 열과 계산 결과를 유지");
+            }
             CheckExchangeNotice(context, folder, Require);
             CheckCaptureScreens(context, folder, log, Require);
             return 0;
@@ -305,7 +325,7 @@ internal static partial class RoundaboutScreenCheck
             firstTable.Single(cell => cell.Row == 8 && cell.Column == 2).Cell.Text == "AP1" &&
             firstTable.Single(cell => cell.Row == 8 && cell.Column == 3).Cell.Text == "시청 → 역" &&
             !firstTable.Any(cell => cell.Cell.Text.StartsWith("　└ 우회로", StringComparison.Ordinal)) &&
-            !zeroSheet.Blocks.OfType<SheetNote>().Any() &&
+            zeroSheet.Blocks.OfType<SheetNote>().Count() == 4 &&
             RoundaboutWindow.TrafficNotices(empty, zero).Any(note => note.Contains("교통량이 0대/시", StringComparison.Ordinal)),
             "우회로 없는 분석지의 접근지명과 결과 화면의 교통량 0 안내");
 
@@ -320,7 +340,7 @@ internal static partial class RoundaboutScreenCheck
         var split = RoundaboutAnalysis.Calculate(example);
         var splitSheet = RoundaboutAnalysisSheet.Build(example, split, DateTime.Now);
         require(RoundaboutWindow.TrafficNotices(example, split).Any(note => note.Contains("회전부 42대/시", StringComparison.Ordinal)) &&
-            !splitSheet.Blocks.OfType<SheetNote>().Any() &&
+            splitSheet.Blocks.OfType<SheetNote>().Count() == 4 &&
             !splitSheet.Worksheet!.Placed.Any(cell => cell.Cell.Text.Contains("두 경로를 각각 분석", StringComparison.Ordinal)),
             "우회로·회전부 동일 진출 안내는 결과 화면에 표시");
     }

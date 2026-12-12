@@ -54,7 +54,7 @@ internal static class RoundaboutAnalysisSheet
         SheetCell[] Across(Func<int, object?> value, string format = "0", ResultMeasure? measure = null) =>
             indices.Select(i => Cell(value(i), format, measure)).ToArray();
         void Row(string label, Func<int, object?> value, string format = "0", ResultMeasure? measure = null) =>
-            rows.Add([Styled(label, FieldSheetStyle.TableGroupRightBorder, 2), .. Across(value, format, measure)]);
+            rows.Add([Styled(FormulaCaption(label), FieldSheetStyle.TableGroupRightBorder, 2), .. Across(value, format, measure)]);
         void Field(string label, object? value, string format = "0", ResultMeasure? measure = null)
         {
             var cell = Cell(value, format, measure);
@@ -211,6 +211,24 @@ internal static class RoundaboutAnalysisSheet
             ("우회로", i => Bypass(i, lane => lane.Los), "0"), ("접근로", i => Approach(i, road => road.Los), "0")]);
         Field("교차로 서비스수준", RoundaboutAnalysis.LosText(result));
         Gap();
+        Section("[참고] 적용 회귀식 · 계수 · 차로별 중차량환산계수");
+        Numbers();
+        double LaneFactor(RoundaboutLaneResult lane) => lane.Demand > 0 ? lane.Vehicles / lane.Demand : 1;
+        Entries("적용 회귀식 (〈식 11-xx〉)", lane => lane.CapacityEquation);
+        Entries("회귀계수 A", lane => lane.CapacityCoefficientA);
+        Entries("회귀계수 B", lane => lane.CapacityCoefficientB, "0.0000");
+        Entries(twoLanes ? "차로 중차량환산계수\nfHV" : "중차량환산계수 fHV", lane => LaneFactor(lane), "0.000");
+        Row("우회 적용 회귀식 (〈식 11-xx〉)", i => Bypass(i, lane => lane.CapacityEquation));
+        Row("우회 회귀계수 A", i => Bypass(i, lane => lane.CapacityCoefficientA));
+        Row("우회 회귀계수 B", i => Bypass(i, lane => roads[i].Bypass == RoundaboutBypass.Free ? "(없음)" : lane.CapacityCoefficientB), "0.0000");
+        Row("우회 중차량환산계수 fHV", i => Bypass(i, lane => LaneFactor(lane)), "0.000");
+        Gap();
+        Section("[산출 원칙]");
+        rows.Add([Styled("1. 분석 과정 중에 계산된 변수나 계수의 값은 반올림이나 올림 처리를 하지 않음", FieldSheetStyle.Note)]);
+        rows.Add([Styled("2. 승용차/시 → 대/시 환산은 편람 제11장 3.4.7〈진입교통류율 대 진입용량비 및 우회교통류율 대 우회용량비 산정〉의 「방향별 중차량환산계수를 적용하여 단위를 시간당 차량대수로 환산한다」 규정에 따라 진입차로별로 따로 적용 (〈식 11-38〉·〈식 11-39〉·〈식 11-40〉)", FieldSheetStyle.Note)]);
+        rows.Add([Styled("3. 접근로·교차로 평균제어지체의 가중치는 대/시 교통류율 (〈식 11-44〉·〈식 11-49〉·〈식 11-50〉)", FieldSheetStyle.Note)]);
+        rows.Add([Styled("4. 편람 원고의 예제 분석 결과와 상이할 수 있음", FieldSheetStyle.Note)]);
+        Gap();
         Section("결과");
         rows.Add([Styled(summary, FieldSheetStyle.Result, columns) with { Header = true }]);
 
@@ -235,6 +253,11 @@ internal static class RoundaboutAnalysisSheet
                 Flush();
                 blocks.Add(new SheetHeading(heading.Text, 1));
             }
+            else if (rows[i] is [{ FieldStyle: FieldSheetStyle.Note } note])
+            {
+                Flush();
+                blocks.Add(new SheetNote(note.Text));
+            }
             else
                 tableRows.Add(rows[i]);
         }
@@ -254,10 +277,17 @@ internal static class RoundaboutAnalysisSheet
         new(value, ColumnSpan: span) { FieldStyle = style };
 
     private static SheetCell GroupLabel(string label, int count) =>
-        new(SheetFormula.WithScripts(label.Replace("EHV", "E_{HV}", StringComparison.Ordinal)), RowSpan: count)
+        new(FormulaCaption(label), RowSpan: count)
         {
             FieldStyle = FieldSheetStyle.TableGroupBottomBorder,
         };
+
+    private static object FormulaCaption(string label)
+    {
+        if (!label.EndsWith("fHV", StringComparison.Ordinal))
+            return SheetFormula.WithScripts(label.Replace("EHV", "E_{HV}", StringComparison.Ordinal));
+        return new SheetFormula([new(label[..^2]), new("HV", SheetScript.Subscript)]) { ExplicitNormalWeight = true };
+    }
 
     private static FieldSheetStyle ValueStyle(SheetCell cell)
     {
@@ -270,6 +300,7 @@ internal static class RoundaboutAnalysisSheet
             "0.0" => FieldSheetStyle.TableCenteredDecimal,
             "0.00" => FieldSheetStyle.TableCenteredHundredths,
             "0.000" => FieldSheetStyle.TableCenteredThousandths,
+            "0.0000" => FieldSheetStyle.SignalCellFourDecimals,
             _ => FieldSheetStyle.TableStatus,
         };
     }
