@@ -13,7 +13,8 @@ if (-not (Test-Path -LiteralPath $compiler)) {
 }
 $source = (Resolve-Path -LiteralPath $PublishDirectory).Path
 $destination = (Resolve-Path -LiteralPath $OutputDirectory).Path
-$allowed = if ($Architecture -eq 'arm64') { 'arm64' } else { 'x64compatible' }
-$suffix = if ($Architecture -eq 'arm64') { '-win-arm64' } else { '' }
-& $compiler "/DSetupArchitectures=$allowed" "/DSetupSuffix=$suffix" "/DAppVersion=$Version" "/DBinaryVersion=$($Version.Split('-')[0]).0" "/DPublishDir=$source" "/DOutputPath=$destination" (Join-Path $PSScriptRoot 'khca-setup.iss')
+$defines = @("/DAppVersion=$Version", "/DBinaryVersion=$($Version.Split('-')[0]).0",
+    "/DPublishDir=$source", "/DOutputPath=$destination")
+if ($Architecture -eq 'arm64') { $defines += '/DSetupArchitectures=arm64', '/DSetupSuffix=-win-arm64' }
+& $compiler @defines (Join-Path $PSScriptRoot 'khca-setup.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup 컴파일 오류 ($LASTEXITCODE)" }
