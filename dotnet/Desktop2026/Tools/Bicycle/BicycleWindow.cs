@@ -116,10 +116,19 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         });
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
+        string[] exampleLabels =
+        [
+            "기본구간 · 자전거 전용",
+            "기본구간 · 보행자 혼합",
+            "기본구간 · 자전거·개인형 이동장치·보행자 혼합",
+            "신호교차로 · 자전거 전용",
+            "신호교차로 · 개인형 이동장치와 선행 녹색",
+            "도시가로 · 부분 구간과 신호교차로",
+        ];
         for (var i = 1; i <= 6; i++)
         {
             var index = i;
-            examples.DropDownItems.Add($"예제 {index}", null, (_, _) => Guard(() => LoadInput(BicycleExamples.Load(index))));
+            examples.DropDownItems.Add($"예제 {index} · {exampleLabels[index - 1]}", null, (_, _) => Guard(() => LoadInput(BicycleExamples.Load(index))));
         }
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();

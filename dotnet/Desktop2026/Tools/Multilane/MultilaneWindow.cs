@@ -73,7 +73,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var n in Enumerable.Range(1, 4))
         {
             var sample = MultilaneExamples.Load(n);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); } });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);

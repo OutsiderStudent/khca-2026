@@ -70,8 +70,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Command("차로군 갱신", RefreshTimings);
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(1)); calculate.RunPreset(); }));
-        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => { LoadInput(DiamondExamples.Load(2)); calculate.RunPreset(); }));
+        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => LoadInput(DiamondExamples.Load(1))));
+        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => LoadInput(DiamondExamples.Load(2))));
         toolbar.Items.Add(examples);
         Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());
 

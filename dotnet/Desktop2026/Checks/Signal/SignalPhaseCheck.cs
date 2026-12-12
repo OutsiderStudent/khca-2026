@@ -2604,6 +2604,9 @@ internal static class SignalPhaseCheck
                 notice = "";
                 entry.PerformClick();
                 Pump();
+                check(signalTabs.SelectedTab != results, $"{entry.Text} · 불러온 입력 확인");
+                if (run is not null) AnalysisRunButton.RunImmediately(run);
+                Pump();
                 var loadedName = (TextBox)typeof(SignalWindow).GetField("name", Private)!.GetValue(signal)!;
                 check(loadedName.Text == entry.Text && Descendants(results).OfType<KeyFigures>().Any() && notice.Length == 0,
                     $"{entry.Text} · 메뉴에서 열고 분석");

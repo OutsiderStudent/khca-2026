@@ -354,6 +354,7 @@ internal static partial class UiSnapshot
                     workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 1 } examples)
                 {
                     examples.DropDownItems[1].PerformClick();
+                    await ClickAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                     await Task.Delay(350);
                     Save(workspace, folder, $"unsignalized-result-summary-{size.Width}", log);
                     var details = DesktopTheme.Descendants(unsignalized).OfType<RoundedGroupBox>()

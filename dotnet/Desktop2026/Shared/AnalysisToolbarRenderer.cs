@@ -137,6 +137,16 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var button = new ToolStripDropDownButton("편람 예제") { AutoToolTip = false };
         if (DesktopTheme.CustomColors)
             button.DropDown = new ToolStripDropDownMenu { Renderer = new MenuRenderer() };
+        button.DropDownClosed += (_, _) =>
+        {
+            if (button.Owner?.FindForm() is not WorkspaceWindow { ActiveAnalysis: { } analysis } || analysis.IsDisposed)
+                return;
+            analysis.BeginInvoke(() =>
+            {
+                if (!analysis.IsDisposed && analysis.Visible && !analysis.ContainsFocus)
+                    analysis.SelectNextControl(null, true, true, true, false);
+            });
+        };
         return button;
     }
 

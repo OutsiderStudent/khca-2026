@@ -835,9 +835,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 return true;
             }
         }
-        if (keyData == Keys.F5 && ActiveAnalysis is { ContainsFocus: false } analysis &&
-            chrome[analysis].Toolbar?.Items.Cast<ToolStripItem>().FirstOrDefault(item =>
-                item.Text == "분석 실행" && item.Enabled && item.ToolTipText == "F5") is { } command)
+        if (keyData == Keys.F5 && FindCommand("분석 실행") is { Enabled: true } command)
         {
             command.PerformClick();
             return true;

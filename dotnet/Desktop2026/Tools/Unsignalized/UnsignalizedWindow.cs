@@ -172,7 +172,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             {
                 if (!ConfirmLeave()) return;
                 LoadInput(UnsignalizedExamples.Load(selected), null, false);
-                calculate.RunPreset();
             });
         }
         export.Click += (_, _) => Export();

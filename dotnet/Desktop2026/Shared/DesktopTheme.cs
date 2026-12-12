@@ -447,11 +447,11 @@ internal static class DesktopTheme
             var padding = new Padding(Px(grid, 4), Px(grid, 3), Px(grid, 4), Px(grid, 3));
             grid.DefaultCellStyle.Padding = padding;
             grid.RowTemplate.MinimumHeight = height;
-            grid.RowTemplate.Height = height;
+            grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, height);
             foreach (DataGridViewRow row in grid.Rows)
             {
                 row.MinimumHeight = height;
-                row.Height = height;
+                row.Height = Math.Max(row.Height, height);
             }
         }
         else

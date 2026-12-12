@@ -31,8 +31,6 @@ internal sealed class AnalysisRunButton : ToolStripButton
         return command;
     }
 
-    internal void RunPreset() => runImmediately();
-
     // Exports and check code may need the finished result before proceeding.
     internal static void RunImmediately(ToolStripItem command)
     {

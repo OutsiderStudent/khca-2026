@@ -69,7 +69,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             var sample = TwoLaneExamples.Load(number);
             examples.DropDownItems.Add(sample.Name, null, (_, _) =>
             {
-                if (ConfirmLeave()) { LoadInput(sample, null); run.RunPreset(); }
+                if (ConfirmLeave()) { LoadInput(sample, null); }
             });
         }
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };

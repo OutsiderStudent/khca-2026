@@ -135,10 +135,19 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         });
         toolbar.Items.Add(run);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
+        string[] exampleLabels =
+        [
+            "보행자도로 운용",
+            "계단 운용",
+            "대기공간 운용",
+            "보행자도로 설계",
+            "계단 설계",
+            "대기공간 설계",
+        ];
         for (var i = 1; i <= 6; i++)
         {
             var number = i;
-            examples.DropDownItems.Add($"예제 {i}", null, (_, _) => LoadInput(PedestrianExamples.Load(number)));
+            examples.DropDownItems.Add($"예제 {i} · {exampleLabels[i - 1]}", null, (_, _) => LoadInput(PedestrianExamples.Load(number)));
         }
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();

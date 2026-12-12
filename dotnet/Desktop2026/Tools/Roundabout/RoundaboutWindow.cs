@@ -174,7 +174,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             examples.DropDownItems.Add(title, null, (_, _) => Guard(() =>
             {
                 LoadInput(RoundaboutExamples.Load(number) with { Name = title });
-                run.RunPreset();
             }));
         }
         toolbar.Items.Add(examples);

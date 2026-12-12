@@ -85,7 +85,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             {
                 if (!ConfirmLeave()) return;
                 LoadInput(example, null);
-                calculate.RunPreset();
             });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
