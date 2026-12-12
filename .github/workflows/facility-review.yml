@@ -19,6 +19,9 @@ on:
       - 'dotnet/Desktop2026/Tools/Pedestrian/**'
       - 'dotnet/Desktop2026/Tools/Bicycle/**'
       - 'dotnet/Desktop2026/Tools/Transit/**'
+      - 'dotnet/Desktop2026/Tools/Signal/**'
+      - 'dotnet/Desktop2026/Tools/Unsignalized/**'
+      - 'dotnet/Desktop2026/Tools/Roundabout/**'
   workflow_dispatch:
     inputs:
       full_review:
@@ -32,7 +35,7 @@ on:
       review_tool:
         description: 한 도구만 검토할 때 선택
         type: choice
-        options: [전체, highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit]
+        options: [전체, highway, weaving, connector, diamond, corridor, multilane, twolane, arterial, pedestrian, bicycle, transit, signal, unsignalized, roundabout]
         default: 전체
       font_probe:
         description: 고속도로·간선도로 분석지의 글꼴과 여백 Windows 미리보기 비교
@@ -57,7 +60,7 @@ jobs:
       matrix:
         tool: ${{ fromJSON(inputs.font_probe && '["highway","arterial"]' || inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
           inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
-          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
+          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit","signal","unsignalized","roundabout"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -141,7 +144,7 @@ jobs:
       matrix:
         tool: ${{ fromJSON(inputs.font_probe && '["highway","arterial"]' || inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
           inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
-          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit"]') }}
+          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit","signal","unsignalized","roundabout"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

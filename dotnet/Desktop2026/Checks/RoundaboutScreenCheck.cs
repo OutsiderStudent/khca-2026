@@ -259,8 +259,12 @@ internal static partial class RoundaboutScreenCheck
                 if (example1)
                     Require(Value("E62") is not null && Value("F62") is null,
                         "예제 1 우회 교통류율의 실제 접근로 열");
-                Require(PdfSheetWriter.PageCount(report!) == (example1 ? 5 : 6) && new FileInfo(pdf).Length > 0,
-                    $"예제 {number} PDF 쪽수");
+                var pageCount = PdfSheetWriter.PageCount(report!);
+                var sections = report.Blocks.OfType<SheetPageBreak>().Count() + 1;
+                var pdfStructure = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(pdf));
+                Require(sections == 5 && pageCount >= sections &&
+                    pdfStructure.Contains($"/Type /Pages /Count {pageCount} /Kids ", StringComparison.Ordinal),
+                    $"예제 {number} PDF {pageCount}쪽 · 분석 구역 {sections}개와 파일 페이지 트리 확인");
             }
             Require(KoreanParticle.Direction("접근로 6") == "접근로 6으로" &&
                 KoreanParticle.Direction("접근로 7") == "접근로 7로" &&

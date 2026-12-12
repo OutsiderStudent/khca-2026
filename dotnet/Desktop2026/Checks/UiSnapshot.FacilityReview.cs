@@ -21,12 +21,20 @@ internal static partial class UiSnapshot
         ["pedestrian"] = new(nameof(PedestrianWindow), ["walkway-operation", "stairs-operation", "waiting-operation", "walkway-design", "stairs-design", "waiting-design"]),
         ["bicycle"] = new(nameof(BicycleWindow), ["basic-1", "basic-2", "basic-3", "signal-4", "signal-5", "urban-6"]),
         ["transit"] = new(nameof(TransitWindow), ["route-examples-1-6"]),
+        ["signal"] = new(nameof(SignalWindow), ["example-1", "example-2"]),
+        ["unsignalized"] = new(nameof(UnsignalizedWindow), ["example-1", "example-2"]),
+        ["roundabout"] = new(nameof(RoundaboutWindow), ["example-1", "example-2"]),
     };
 
     private static async Task CaptureFacilityReview(WorkspaceWindow workspace, string folder, StringBuilder log, string? key, bool fullReview)
     {
         if (key is null || !ReviewTools.TryGetValue(key, out var tool))
             throw new ArgumentException("캡처 도구 키를 지정하세요.");
+        if (key is "signal" or "unsignalized" or "roundabout")
+        {
+            await CaptureIntersectionReports(workspace, folder, log, tool);
+            return;
+        }
         using (var numeric = new FacilityNumberInput(true) { Maximum = 5000, ThousandsSeparator = true, DecimalPlaces = 2 })
         {
             var culture = System.Globalization.CultureInfo.CurrentCulture;
@@ -376,6 +384,54 @@ internal static partial class UiSnapshot
         }
         if (fullReview && incomplete.Count > 0)
             throw new FacilityReviewFailure($"{key} · 필수 캡처 누락 {incomplete.Count}건\n{string.Join("\n", incomplete)}");
+    }
+
+    private static async Task CaptureIntersectionReports(WorkspaceWindow workspace, string folder, StringBuilder log, ReviewTool tool)
+    {
+        var target = workspace.SnapshotTargets().Single(target => target.Name == tool.Name);
+        foreach (var (size, variant) in new[] { (new Size(1280, 800), "wide"), (new Size(1024, 720), "narrow") })
+        {
+            workspace.WindowState = FormWindowState.Normal;
+            workspace.Location = Screen.PrimaryScreen!.WorkingArea.Location;
+            workspace.Size = size;
+            if (workspace.DeviceDpi != 96 || workspace.Size != size || !Screen.FromControl(workspace).WorkingArea.Contains(workspace.Bounds))
+                throw new FacilityReviewFailure($"{tool.Name}/{variant} · 캡처에 필요한 창 크기와 96 DPI를 맞출 수 없습니다.");
+            var images = Directory.CreateDirectory(Path.Combine(folder, variant)).FullName;
+            var sheets = Directory.CreateDirectory(Path.Combine(folder, "sheets", variant)).FullName;
+            using var index = File.CreateText(Path.Combine(sheets, "examples.tsv"));
+            target.Open();
+            await Task.Delay(300);
+            var analysis = workspace.ActiveAnalysis ?? throw new FacilityReviewFailure($"{tool.Name} 분석 탭을 열 수 없습니다.");
+            if (analysis is SignalWindow)
+            {
+                var time = DesktopTheme.Descendants(analysis).OfType<SurveyTimeEditor>().Single(editor => editor.Visible);
+                if (time.SelectionLength != 0)
+                    throw new FacilityReviewFailure("새 신호 분석의 분석시간대 글자가 선택되어 있습니다.");
+                Save(workspace, images, $"signal-survey-time-initial-{variant}", log);
+            }
+            var examples = workspace.SnapshotCommand("편람 예제") as ToolStripDropDownItem
+                ?? throw new FacilityReviewFailure($"{tool.Name}의 편람 예제 메뉴를 찾을 수 없습니다.");
+            var choices = examples.DropDownItems.Cast<ToolStripItem>()
+                .Where(item => item is not ToolStripSeparator && item.Enabled).Take(tool.Modes.Length).ToArray();
+            if (choices.Length != tool.Modes.Length)
+                throw new FacilityReviewFailure($"{tool.Name} 편람 예제 수가 검사 조건과 다릅니다.");
+            for (var i = 0; i < tool.Modes.Length; i++)
+            {
+                var mode = tool.Modes[i];
+                choices[i].PerformClick();
+                await Task.Delay(300);
+                var report = workspace.AnalyzeForExport(analysis)
+                    ?? throw new FacilityReviewFailure($"{tool.Name}/{mode}/{variant} 분석지 생성 실패");
+                AnalysisSheetExport.Write(report, Path.Combine(sheets, $"{mode}.xlsx"));
+                AnalysisSheetExport.Write(report, Path.Combine(sheets, $"{mode}.pdf"));
+                index.WriteLine($"{mode}\t{choices[i].Text}");
+                Save(workspace, images, $"{mode}-result-{variant}", log);
+                log.AppendLine($"{tool.Name}/{mode}/{variant} · {PdfSheetWriter.PageCount(report)}쪽");
+            }
+            var automatic = AppMessage.Automatic;
+            try { AppMessage.Automatic = (_, _) => DialogResult.No; analysis.Close(); }
+            finally { AppMessage.Automatic = automatic; }
+        }
     }
 
     private static void VerifyPedestrianResultDisplay(PedestrianWindow window, string mode, string variant, StringBuilder log)
