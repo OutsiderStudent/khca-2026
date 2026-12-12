@@ -13,12 +13,16 @@ on:
         options: [windows-2025, windows-11-arm]
         default: windows-2025
         description: 실제 배율 변경을 지원하는 Windows 러너
+      probe:
+        type: boolean
+        default: false
+        description: 192 DPI 지원 여부만 확인
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-dpi-${{ github.ref }}
+  group: desktop-dpi-${{ github.ref }}-${{ inputs.runner || 'windows-2025' }}-${{ inputs.probe || false }}
   cancel-in-progress: true
 
 jobs:
@@ -34,10 +38,13 @@ jobs:
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
       - name: Windows 실배율 96·144·192 DPI와 실행 중 변경
         shell: pwsh
+        env:
+          DPI_PROBE: ${{ inputs.probe }}
         run: |
           & ./scripts/set-check-desktop.ps1 -LargestAvailable
           $folder = Join-Path $PWD 'artifacts/dpi'
-          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'dpi-layout')
+          $mode = if ($env:DPI_PROBE -eq 'true') { 'dpi-probe' } else { 'dpi-layout' }
+          $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), $mode)
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(420000)) {
             Get-Content (Join-Path $folder 'log.txt') -Tail 30 -ErrorAction SilentlyContinue

@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
-    private static async Task CaptureDisplayScale(WorkspaceWindow workspace, string folder, StringBuilder log)
+    private static async Task CaptureDisplayScale(WorkspaceWindow workspace, string folder, StringBuilder log, bool probe = false)
     {
         if (Screen.AllScreens.Length != 1)
             throw new InvalidOperationException("배율 검사는 CI의 단일 모니터에서 실행하세요.");
@@ -16,6 +16,12 @@ internal static partial class UiSnapshot
         workspace.DpiChanged += (_, e) => changes.Add($"{e.DeviceDpiOld}→{e.DeviceDpiNew}");
         try
         {
+            if (probe)
+            {
+                await SetDpi(192);
+                log.AppendLine("실제 192 DPI 적용을 확인했습니다.");
+                return;
+            }
             await CaptureAt(96, "before");
             await CaptureAt(144, "runtime");
             await CaptureAt(96, "restored", transitionOnly: true);
@@ -29,14 +35,18 @@ internal static partial class UiSnapshot
             log.AppendLine($"실제 배율 변경 · 시작 {original} DPI · {string.Join(", ", changes)}");
         }
 
-        async Task CaptureAt(int dpi, string stage, bool transitionOnly = false)
+        async Task SetDpi(int dpi)
         {
             display.Set(dpi);
             for (var attempts = 0; attempts < 50 && workspace.DeviceDpi != dpi; attempts++)
                 await Task.Delay(100);
             if (workspace.DeviceDpi != dpi)
                 throw new InvalidOperationException($"Windows 배율 {dpi} DPI 요청 후 작업 창은 {workspace.DeviceDpi} DPI입니다.");
+        }
 
+        async Task CaptureAt(int dpi, string stage, bool transitionOnly = false)
+        {
+            await SetDpi(dpi);
             var area = Screen.FromControl(workspace).WorkingArea;
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = area.Location;
@@ -61,7 +71,8 @@ internal static partial class UiSnapshot
                         .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages[0].Text == "입력");
                     if (mainTabs is not null) mainTabs.SelectedIndex = 0;
                     CheckInputLayout(active, target.Title);
-                    foreach (var diagram in DesktopTheme.Descendants(active).OfType<FacilityPreview>().Where(control => control.Visible))
+                    foreach (var diagram in DesktopTheme.Descendants(active).Where(control => control.Visible &&
+                        control is FacilityPreview or ConnectorSketch or WeavingSketch or TwoLaneSketch))
                         if (diagram.Height < diagram.LogicalToDeviceUnits(110))
                             throw new InvalidOperationException($"{target.Title}의 도면 높이 {diagram.Height}px.");
                     foreach (var check in DesktopTheme.Descendants(active).OfType<FacilityCheckBox>().Where(control => control.Visible))

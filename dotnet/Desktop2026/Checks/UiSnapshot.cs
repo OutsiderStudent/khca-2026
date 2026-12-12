@@ -75,7 +75,7 @@ internal static partial class UiSnapshot
                 else if (tool == "toolbar-overflow") await CaptureToolbarOverflow(workspace, folder, log);
                 else if (tool == "facility-results") await CaptureFacilityResults(workspace, folder, log);
                 else if (tool == "full-review") await Capture(workspace, folder, log, null, fullReview: true, dialogCloser: closer);
-                else if (tool == "dpi-layout") await CaptureDisplayScale(workspace, folder, log);
+                else if (tool is "dpi-layout" or "dpi-probe") await CaptureDisplayScale(workspace, folder, log, probe: tool == "dpi-probe");
                 else if (tool == "tool-switch") await CaptureToolSwitch(workspace, folder, log);
                 else if (tool == "workspace-open") await CaptureWorkspaceOpen(windows, workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
@@ -88,7 +88,7 @@ internal static partial class UiSnapshot
             }
             File.WriteAllText(logPath, log.ToString(), new UTF8Encoding(false));
             closer.Stop();
-            if (tool == "dpi-layout")
+            if (tool is "dpi-layout" or "dpi-probe")
                 Environment.Exit(Environment.ExitCode); // DPI has been restored and all test captures are on disk.
             // These documents are synthetic. Close the normal WinForms message loop after the checks.
             AppMessage.Automatic = (_, buttons) => buttons switch
