@@ -177,9 +177,14 @@ internal static class WeavingFieldSheet
                         (candidate.Length == result.RecommendedLength ? "  ◀ 채택" : "") +
                         (candidate.Length is < 200 or > 600 ? "  (참고 : 200~600m 밖)" : ""));
                 if (result.DensityOnlyLength.HasValue)
-                    Line(result.DensityOnlyLength < 200
-                        ? $"※ 200m 미만 길이도 목표 밀도를 만족하나, 밀도와 용량을 만족하는 {Metres(result.RecommendedLength)}를 적용함"
-                        : string.Empty, FieldSheetStyle.Note);
+                {
+                    var note = result.DensityOnlyLength < 200
+                        ? result.RecommendedLength is { } length
+                            ? $"※ 200m 미만 길이도 목표 밀도를 만족하나, 밀도와 용량을 만족하는 {Metres(length)}를 적용함"
+                            : "※ 200m 미만 길이도 목표 밀도를 만족하나, 밀도와 용량을 함께 만족한 길이가 없음"
+                        : string.Empty;
+                    Line(note, FieldSheetStyle.Note);
+                }
                 Fields("적정 엇갈림 구간 길이", Metres(result.RecommendedLength), "목표 서비스수준", input.Target.ToString());
                 Line("⑤ 수요에 따른 한계값 점검 (편람 2.1.2 · 표4-1~4-4)", FieldSheetStyle.Subheading);
                 Line($"{DemandCapacityRatio} = {Value(result.PeakVolume, "0")} / {Measure(trial.Capacity, 0, ResultMeasure.Supply)} = {Ratio(trial)}" +
