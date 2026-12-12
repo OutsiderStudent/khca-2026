@@ -42,9 +42,11 @@ internal static partial class UiSnapshot
             foreach (var width in new[] { 1280, 1024 })
             {
                 var size = new Size(workspace.LogicalToDeviceUnits(width), workspace.LogicalToDeviceUnits(780));
-                if (size.Width > area.Width || size.Height > area.Height)
-                    throw new InvalidOperationException($"{dpi} DPI {width}px 논리 창을 위한 데스크톱 공간이 부족합니다: {area.Size}.");
                 workspace.Size = size;
+                if (workspace.Size != size)
+                    throw new InvalidOperationException($"{dpi} DPI {width}px 논리 창 크기 설정이 {workspace.Size}로 바뀌었습니다.");
+                if (size.Width > area.Width || size.Height > area.Height)
+                    log.AppendLine($"데스크톱 {area.Size}에서 {size} 창의 컨트롤을 직접 렌더링합니다. 배율은 {dpi} DPI입니다.");
                 foreach (var target in workspace.SnapshotTargets())
                 {
                     target.Open();

@@ -8,8 +8,9 @@ internal static partial class UiSnapshot
     private static async Task CaptureToolSwitch(WorkspaceWindow workspace, string folder, StringBuilder log)
     {
         workspace.WindowState = FormWindowState.Normal;
-        workspace.Size = new Size(1280, 800);
-        workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
+        var desktop = Screen.FromControl(workspace).WorkingArea;
+        workspace.Size = new Size(Math.Min(1280, desktop.Width), Math.Min(800, desktop.Height));
+        workspace.Location = desktop.Location;
         workspace.Activate();
         foreach (var item in workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>())
         {
