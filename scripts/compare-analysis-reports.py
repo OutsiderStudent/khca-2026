@@ -124,6 +124,20 @@ def inline_font_runs(cell, value):
     return runs
 
 
+def number_token_font_runs(value, runs):
+    """Compare the style of a confirmed display-only substitution as one token."""
+    pattern = r"(?<![\w.])\d+(?:[.,]\d+)*(?![\w.])"
+    numbers = list(re.finditer(pattern, value))
+    normalized = []
+    for start, end, style in runs:
+        if any(match.start() < start < match.end() or match.start() < end < match.end() for match in numbers):
+            return None
+        start_offset = sum(len(match[0]) - 1 for match in numbers if match.end() <= start)
+        end_offset = sum(len(match[0]) - 1 for match in numbers if match.end() <= end)
+        normalized.append([start - start_offset, end - end_offset, style])
+    return re.sub(pattern, "\ufffc", value), normalized
+
+
 def drawing_profile(workbook):
     """Count raw DrawingML/VML shapes, including shapes openpyxl cannot load."""
     drawings = Counter()
@@ -165,6 +179,14 @@ def xlsx_differences(reference, candidate, include_values=False):
                     a, b = before.cell(row, column), after.cell(row, column)
                     before_cell, after_cell = cell_settings(a), cell_settings(b)
                     for item in different(index, a.coordinate, before_cell, after_cell, include_values):
+                        if item["property"] == "inline_font_runs" and include_values:
+                            original, output = before_cell["value"], after_cell["value"]
+                            if isinstance(original, str) and isinstance(output, str) and original != output:
+                                original_fonts = number_token_font_runs(original, before_cell["inline_font_runs"])
+                                output_fonts = number_token_font_runs(output, after_cell["inline_font_runs"])
+                                if original_fonts is not None and original_fonts == output_fonts:
+                                    item["same_number_token_fonts"] = property_fingerprint(
+                                        {"reference": original, "candidate": output})
                         if item["property"] == "value":
                             if generated_timestamp(after, b):
                                 item["candidate_generation_time"] = True
@@ -482,6 +504,11 @@ def classify(row, rules, case=None, strict=False):
             return "candidate_only", None
         candidate_only = row.get("candidate_only_content")
         rule = rules.get((case, *(row.get(key) for key in _RULE_CELL_KEYS)))
+        if (proof := row.get("same_number_token_fonts")) is not None:
+            value_rule = rules.get((case, row.get("sheet"), row.get("page"), row.get("at"), "value"))
+            if (isinstance(value_rule, dict) and value_rule.get("value_exception") in ("los_display", "manual_value")
+                    and value_rule["fingerprint"] == proof):
+                return "equivalent", "The approved numeric display changes text length but keeps the same inline formatting."
         if row["property"] == "value" and isinstance(rule, dict):
             exception = rule.get("value_exception")
             # A documented RTOR allocation can put a numeric value into the other
