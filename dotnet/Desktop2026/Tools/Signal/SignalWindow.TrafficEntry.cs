@@ -165,6 +165,13 @@ internal sealed partial class SignalWindow
         var stages = phases.Rows.Cast<DataGridViewRow>().Select(row => new SignalStage
         {
             Green = Value(row, 1), Yellow = Value(row, 2), AllRed = Value(row, 3), MinimumGreen = Value(row, 4),
+            RedDuringYellow = row.Tag is SignalStage { RedDuringYellow: { } red } && Value(row, 2) > 0
+                ? red.Where(direction => approaches.Any(approach => approach.Direction == direction) &&
+                    (PhaseTurn(row, 5 + (int)direction) & (SignalTurn.Left | SignalTurn.Through)) != SignalTurn.None).ToArray() : null,
+            ImplicitCombinedLeft = row.Tag is SignalStage { ImplicitCombinedLeft: { } implicitLeft }
+                ? implicitLeft.Where(direction => approaches.Any(approach => approach.Direction == direction && approach.CombinedLeft) &&
+                    (PhaseTurn(row, 5 + (int)direction) & (SignalTurn.Left | SignalTurn.Through)) ==
+                    (SignalTurn.Left | SignalTurn.Through)).ToArray() : null,
             HighlightedConditionalRights = ReadConditionalRights(row, approaches),
             PedestrianCrossings = ReadPhaseCrossings(row, false)?.Where(direction =>
                 approaches.Any(approach => approach.Direction == direction &&

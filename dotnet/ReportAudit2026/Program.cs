@@ -46,6 +46,11 @@ for (var index = 1; index < inputs.Length; index++)
                 input => input with
                 {
                     Approaches = input.Approaches.OrderBy(approach => approach.Direction).ToArray(),
+                    FiveLegGeometry = input.FiveLegGeometry is { } geometry ? geometry with
+                    {
+                        Movements = geometry.Movements.OrderBy(movement => movement.From).ThenBy(movement => movement.To)
+                            .ThenBy(movement => movement.Kind, StringComparer.Ordinal).ToArray(),
+                    } : null,
                     Stages = input.Stages.Select(stage => stage with
                     {
                         Permissions = stage.Permissions.OrderBy(permission => permission.Direction).ToArray(),

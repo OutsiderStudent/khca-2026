@@ -145,11 +145,12 @@ public static partial class SignalAnalysis
         return (permissiveEnd, leads && (!lags || protectedStages[0] < permissiveStages[0]));
     }
 
-    private static double ProtectedLeftDisplay(SignalInput input, IEnumerable<int> protectedStages)
+    private static double ProtectedLeftDisplay(SignalInput input, SignalDirection direction, IEnumerable<int> protectedStages)
     {
         var stages = protectedStages.ToHashSet();
         return stages.Sum(i => input.Stages[i].Green +
-            (input.Stages[i].AllRed == 0 && stages.Contains((i + 1) % input.Stages.Count) ? input.Stages[i].Yellow : 0));
+            (input.Stages[i].AllRed == 0 && !input.Stages[i].ShowsRedDuringYellow(direction) &&
+                stages.Contains((i + 1) % input.Stages.Count) ? input.Stages[i].Yellow : 0));
     }
 
     // Appendix D, table 8D-1. The beta groups repeated greens and uses the first permissive yellow.
@@ -157,7 +158,7 @@ public static partial class SignalAnalysis
         CombinedTiming(SignalInput input, SignalApproach approach, bool compareKhcsBeta)
     {
         var (protectedStages, permissiveStages) = CombinedStages(input, approach);
-        var protectedDisplay = ProtectedLeftDisplay(input, protectedStages);
+        var protectedDisplay = ProtectedLeftDisplay(input, approach.Direction, protectedStages);
         var permissiveDisplay = DisplayedGreen(input, approach.Direction, SignalTurn.Through);
         if (!compareKhcsBeta)
         {

@@ -110,6 +110,12 @@ public sealed record SignalStage
     public IReadOnlyList<SignalBranchWindow>? ConcurrentLeftWindows { get; init; }
     public IReadOnlyList<SignalBranchWindow>? ConcurrentRightWindows { get; init; }
     public IReadOnlyList<SignalPermission> Permissions { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SignalDirection>? RedDuringYellow { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SignalDirection>? ImplicitCombinedLeft { get; init; }
+    public bool ShowsRedDuringYellow(SignalDirection direction) =>
+        Yellow > 0 && RedDuringYellow?.Contains(direction) == true;
     // Conditional turns highlighted in the plan. Protected signal permissions are stored separately.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SignalDirection>? HighlightedConditionalRights { get; init; }
@@ -237,7 +243,7 @@ public static partial class SignalAnalysis
 
     public static SignalResult Calculate(SignalInput input)
     {
-        input = ResolveRightCrosswalks(SignalCrosswalk.ResolveAssignedGreens(input));
+        input = ForUniformCombinedArrival(ResolveRightCrosswalks(SignalCrosswalk.ResolveAssignedGreens(input)));
         var leftRight = LeftRightApproaches(input);
         var leftRightArrowOnly = leftRight.Where(direction => !input.Stages.Any(stage =>
             stage.For(direction).HasFlag(SignalTurn.Through))).ToArray();
@@ -292,8 +298,22 @@ public static partial class SignalAnalysis
 
     internal static SignalInput ForCardinalExchangeValidation(SignalInput input)
     {
+        input = ForUniformCombinedArrival(input);
         var leftRight = LeftRightApproaches(input);
         return leftRight.Count == 0 ? input : AsThreeMovementLane(input, leftRight);
+    }
+
+    // Example 2 specifies random arrivals (pG = G/C). A stored value equal to
+    // that fraction needs no coordination correction in Appendix D.
+    private static SignalInput ForUniformCombinedArrival(SignalInput input)
+    {
+        bool IsUniform(SignalApproach approach) => approach.CombinedLeft && approach.GreenArrival is double arrival &&
+            input.Cycle > 0 && Math.Abs(arrival - DisplayedGreen(input, approach.Direction, SignalTurn.Through) / input.Cycle) <= 1e-9;
+        if (!input.Approaches.Any(IsUniform)) return input;
+        return input with
+        {
+            Approaches = input.Approaches.Select(approach => IsUniform(approach) ? approach with { GreenArrival = null } : approach).ToArray(),
+        };
     }
 
     private static SignalInput AsThreeMovementLane(SignalInput input, IReadOnlyList<SignalDirection> directions)
@@ -807,6 +827,7 @@ public static partial class SignalAnalysis
                 {
                     var previous = (i + served.Length - 1) % served.Length;
                     return served[i] != 0 && (served[previous] == 0 ||
+                        input.Stages[previous].ShowsRedDuringYellow(approach.Direction) ||
                         (multiLegDedicatedRight && HasRightClearance(input.Stages[previous])));
                 });
                 var combinedWindows = allowExchangeOnlyPlans &&
@@ -886,7 +907,7 @@ public static partial class SignalAnalysis
     private static bool GreenContinues(IReadOnlyList<SignalStage> stages, SignalDirection direction, SignalTurn turns, int phase)
     {
         var stage = stages[phase];
-        return stages.Count > 1 && stage.AllRed == 0 && (stage.For(direction) & turns) == turns &&
+        return stages.Count > 1 && stage.AllRed == 0 && !stage.ShowsRedDuringYellow(direction) && (stage.For(direction) & turns) == turns &&
             (stages[(phase + 1) % stages.Count].For(direction) & turns) == turns;
     }
 
@@ -974,7 +995,8 @@ public static partial class SignalAnalysis
         bool Serves(int i) => (stages[i].For(direction) & turns) == turns;
         // The dedicated right indication goes dark in clearance, including at the cycle boundary.
         var splitAtRightClearance = input.FiveLegGeometry is not null && turns == SignalTurn.Right;
-        bool ContinuesAfter(int i) => Serves(i) && (!splitAtRightClearance || !HasRightClearance(stages[i]));
+        bool ContinuesAfter(int i) => Serves(i) && !stages[i].ShowsRedDuringYellow(direction) &&
+            (!splitAtRightClearance || !HasRightClearance(stages[i]));
         var windowCount = 0;
         for (var i = 0; i < stages.Count; i++)
             if (Serves(i) && !ContinuesAfter((i + stages.Count - 1) % stages.Count))
@@ -2152,7 +2174,7 @@ public static partial class SignalAnalysis
                         includeContinuingProtected: !compareKhcsBeta && input.FiveLegGeometry is null);
                 if (compareKhcsBeta && group.Key == SignalTurn.Left && input.Approaches.Any(other => other.CombinedLeft &&
                         other.Direction == Opposite(approach.Direction)))
-                    green = ProtectedLeftDisplay(input, Enumerable.Range(0, input.Stages.Count)
+                    green = ProtectedLeftDisplay(input, approach.Direction, Enumerable.Range(0, input.Stages.Count)
                         .Where(i => input.Stages[i].For(approach.Direction).HasFlag(SignalTurn.Left))) - input.StartupLoss + input.Extension;
                 else if (compareKhcsBeta && group.Key == SignalTurn.Left)
                     green = BetaLeftGreen(input, approach.Direction);

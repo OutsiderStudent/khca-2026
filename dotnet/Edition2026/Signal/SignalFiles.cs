@@ -61,6 +61,9 @@ public static partial class SignalFiles
     internal static void CheckStructure(SignalInput input)
     {
         static bool ValidDate(DateOnly value) => value.Year is >= 1753 and <= 9998;
+        bool ValidRecordedDirections(IReadOnlyList<SignalDirection>? directions) => directions is null ||
+            directions.Count == directions.Distinct().Count() && directions.All(direction =>
+                input.Approaches.Any(approach => approach.Direction == direction));
         if (input.Approaches is null || input.Approaches.Count > (input.FiveLegGeometry?.Legs.Count ?? 4) || input.Stages is null || input.Stages.Count > 12 ||
             input.Hour is < 0 or > 23 || input.HourMinute is < 0 or > 59 || !ValidDate(input.SurveyDate) || !ValidDate(input.AnalysisDate) || input.Approaches.Select(a => a?.Direction).Distinct().Count() != input.Approaches.Count ||
             input.Approaches.Any(a => a is null || !Enum.IsDefined(a.Direction) ||
@@ -70,6 +73,7 @@ public static partial class SignalFiles
                 a.Left is null || a.Through is null || a.Right is null || a.UTurn is null) ||
             input.Stages.Any(s => s is null || s.Permissions is null ||
                 (input.FiveLegGeometry is null && s.HasBranchWindows) ||
+                !ValidRecordedDirections(s.RedDuringYellow) || !ValidRecordedDirections(s.ImplicitCombinedLeft) ||
                 s.Permissions.Any(p => p is null || !input.Approaches.Any(a => a.Direction == p.Direction)) ||
                 s.Permissions.Select(p => p.Direction).Distinct().Count() != s.Permissions.Count))
             throw new InvalidDataException("접근로·현시 데이터 구조를 확인하세요.");

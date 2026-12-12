@@ -278,17 +278,28 @@ public static partial class SignalFiles
             kv => (kv.Value.PedestrianGreenStart, kv.Value.PedestrianGreenDuration));
         foreach (var (id, timing) in pedestrianUTurns)
             pedestrianWindows[id] = (timing.PedestrianGreenStart, timing.PedestrianGreenDuration);
-        CheckOfficialSegments(sections["PhaseSegments"], sections["SegmentMovements"], phaseRows, permissions, approaches,
+        var redDuringYellow = CheckOfficialSegments(sections["PhaseSegments"], sections["SegmentMovements"], phaseRows, permissions, approaches,
             throughGreenRight, dedicatedRight, permissiveLeft, combinedLeft, leftGreenUTurns, dedicatedUTurns, pedestrianWindows);
         // KHCS 1.1 may record only circular green in the phase and segment tables.
         // The approach's permissive mode supplies the corresponding left-turn permission.
+        const SignalTurn both = SignalTurn.Left | SignalTurn.Through;
+        var implicitCombined = combinedLeft.Where(id =>
+            !permissions.Values.Any(map => (map.GetValueOrDefault(id) & both) == both)).ToArray();
+        var implicitByPhase = permissions.ToDictionary(phase => phase.Key, phase =>
+            implicitCombined.Where(id => phase.Value.GetValueOrDefault(id).HasFlag(SignalTurn.Through)).ToArray());
         foreach (var map in permissions.Values)
             foreach (var id in permissiveLeft.Where(id => map.GetValueOrDefault(id).HasFlag(SignalTurn.Through)))
                 map[id] |= SignalTurn.Left;
-        var stages = phaseRows.Select(row => new SignalStage
+        foreach (var (phase, ids) in implicitByPhase)
+            foreach (var id in ids)
+                permissions[phase][id] |= SignalTurn.Left;
+        var stages = phaseRows.Select((row, index) => new SignalStage
         {
             Green = Number(row[1]), Yellow = Number(row[2]), AllRed = Number(row[3]),
             Permissions = permissions[Integer(row[0])].Select(p => new SignalPermission(directions[p.Key], p.Value)).ToArray(),
+            RedDuringYellow = redDuringYellow.TryGetValue(index, out var red) ? red.Select(id => directions[id]).Order().ToArray() : null,
+            ImplicitCombinedLeft = implicitByPhase[Integer(row[0])] is { Length: > 0 } implicitLeft
+                ? implicitLeft.Select(id => directions[id]).Order().ToArray() : null,
         }).ToArray();
         var survey = OfficialSurvey(information);
         var merged = new SignalInput
@@ -433,13 +444,14 @@ public static partial class SignalFiles
     private static bool IsKhcsRoundedAllRed(string[] segment, string[] phase, int kind, double duration) =>
         duration == 0 && kind is 0 or 2 && Flag(segment[6]) && segment[5].Length == 0 && Number(phase[3]) == 0;
 
-    private static void CheckOfficialSegments(List<string[]> segmentRows, List<string[]> movementRows, List<string[]> phaseRows,
+    private static Dictionary<int, int[]> CheckOfficialSegments(List<string[]> segmentRows, List<string[]> movementRows, List<string[]> phaseRows,
         Dictionary<int, Dictionary<int, SignalTurn>> permissions, Dictionary<int, string[]> approaches,
         HashSet<int> rightApproaches, HashSet<int> dedicatedRight, HashSet<int> permissiveLeft,
         HashSet<int> combinedLeft, HashSet<int> leftGreenUTurns, HashSet<int> dedicatedUTurns,
         Dictionary<int, (double PedestrianGreenStart, double PedestrianGreenDuration)> pedestrianWindows)
     {
         var segments = new Dictionary<(int Phase, int Index), (int Kind, double Time, string Crosswalks)>();
+        var redSeconds = new Dictionary<(int Phase, int Id), double>();
         var elapsedByPhase = new double[phaseRows.Count];
         foreach (var row in segmentRows) Require(row, 7, "현시 세부 구간");
         foreach (var row in segmentRows.OrderBy(row => Integer(row[0])).ThenBy(row => Integer(row[1])))
@@ -485,6 +497,12 @@ public static partial class SignalFiles
                     continue;
                 var green = expected switch { SignalTurn.Left => 8, SignalTurn.Through => 4, (SignalTurn)3 => 12, _ => 1 };
                 var indication = kind == 0 ? green : kind == 1 && expected != 0 ? 2 : 1;
+                if (kind == 1 && indication == 2 && storedIndication == 1)
+                {
+                    var key = (phase, id);
+                    redSeconds[key] = redSeconds.GetValueOrDefault(key) + time;
+                    continue;
+                }
                 if (storedIndication != indication)
                     throw Bad("세부 구간마다 허용 이동이 달라 현시 단위로 가져올 수 없습니다.");
             }
@@ -581,7 +599,12 @@ public static partial class SignalFiles
             var key = (phase, index, id);
             mapped[key] = mapped.GetValueOrDefault(key) | movement;
         }
-        if (!marker && mapped.Count == 0) return;
+        foreach (var (key, seconds) in redSeconds)
+            if (Math.Abs(seconds - Number(phaseRows[key.Phase][2])) > 1e-8)
+                throw Bad("한 황색 구간 안에서 적색 등화가 일부만 기록되어 있습니다.");
+        var redByPhase = redSeconds.Keys.GroupBy(key => key.Phase)
+            .ToDictionary(group => group.Key, group => group.Select(key => key.Id).ToArray());
+        if (!marker && mapped.Count == 0) return redByPhase;
         foreach (var (key, segment) in segments)
         {
             if (segment.Kind != 0) continue;
@@ -590,6 +613,7 @@ public static partial class SignalFiles
                 if (mapped.GetValueOrDefault((key.Phase, key.Index, id)) != expected.GetValueOrDefault(id))
                     throw Bad("세부 구간의 이동과 현시에 저장된 이동이 일치하지 않습니다.");
         }
+        return redByPhase;
     }
 
     private static Dictionary<int, string[]> IndexRows(List<string[]> rows, int minimum, string name)

@@ -84,7 +84,7 @@ internal sealed class SignalTimeline : Control
                         var permissive = turn is SignalTurn.Left or SignalTurn.UTurn && !approach.DedicatedUTurn &&
                             (approach.PermissiveLeft || approach.CombinedLeft && mask.HasFlag(SignalTurn.Through));
                         spans.Add(new(start, end, permissive ? Indication.Permissive : Indication.Green));
-                        if (stage.Yellow > 0 && !permissive)
+                        if (stage.Yellow > 0 && !permissive && !stage.ShowsRedDuringYellow(approach.Direction))
                         {
                             var continued = (turn == SignalTurn.Through || turn == SignalTurn.Right && !approach.DedicatedRight) &&
                                 SignalAnalysis.ThroughGreenContinues(stages, approach.Direction, i);

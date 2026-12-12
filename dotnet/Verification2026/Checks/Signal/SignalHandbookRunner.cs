@@ -5,6 +5,7 @@ internal static partial class VerificationRunner
 {
     private static void RunSignalManual(string[] args)
     {
+        CheckRecordedClearance();
         // Manual chapter 8, example 1, supported protected through/left excerpts.
         var eastSignal = SignalExamples.ManualApproach(false);
         var eastResponse = SignalAnalysis.Calculate(eastSignal);
