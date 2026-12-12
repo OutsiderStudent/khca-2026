@@ -38,7 +38,7 @@ internal static class UnsignalizedAnalysisSheet
         var approachRows = result.Movements.GroupBy(movement => movement.Source)
             .Select(group =>
             {
-                double? Flow(Turn turn) => group.SingleOrDefault(movement => movement.Turn == turn)?.Demand.Adjusted;
+                double? Flow(Turn turn) => group.SingleOrDefault(movement => movement.Turn == turn)?.Demand.Adjusted ?? 0;
                 return new SheetCell[] { Arm(group.Key), N(Flow(Turn.Left)), N(Flow(Turn.Through)), N(Flow(Turn.Right)),
                     N(group.Sum(movement => movement.Demand.Adjusted)), LayoutLabel(stop ? input.Approaches[(int)group.Key].Lanes : LanePlan.Shared) };
             });
@@ -58,9 +58,14 @@ internal static class UnsignalizedAnalysisSheet
             CompactPdfTables = true,
             Timestamp = timestamp,
             ColumnWidths = stop ? [16.710625, 12.810625, 12.810625, 14.810625, 13.710625, 24.710625] :
-                [12.7, 11.4, 9.4, 11.4, 13.7, 23.7],
+                [12.710625, 11.410625, 9.410625, 11.410625, 13.710625, 23.710625],
         };
-        return stop ? report with { Worksheet = TwoWayStopWorksheet(report), FieldWorksheet = true, KhcsExcelPrint = true } : report;
+        return report with
+        {
+            Worksheet = stop ? TwoWayStopWorksheet(report) : UncontrolledWorksheet(report, result.Grade),
+            FieldWorksheet = true,
+            KhcsExcelPrint = true,
+        };
     }
 
     private static SheetTable TwoWayStopWorksheet(AnalysisSheet report)
@@ -93,7 +98,7 @@ internal static class UnsignalizedAnalysisSheet
                         var selected = section == 6 && current[0].Text.EndsWith("◀", StringComparison.Ordinal);
                         rows.Add(current.Select((cell, column) =>
                         {
-                            var ordinaryInteger = !header && cell.Format == "0.0" && (section, column) is (2, <= 4) or (3, 1 or 2)
+                            var ordinaryInteger = !header && cell.Format == "0.0" && (section, column) is (2, <= 4) or (3, 1 or 2) or (4, 1)
                                 && cell.Value is double value && Math.Abs(value - Math.Truncate(value)) < 1e-9;
                             var display = ordinaryInteger ? cell with { Format = "0" } : cell;
                             return display with
@@ -104,11 +109,8 @@ internal static class UnsignalizedAnalysisSheet
                         }).ToArray());
                     }
                     break;
-                case SheetNote note:
-                    if (section == 7 && rows[^1] is [var previous] && previous.FieldStyle == FieldSheetStyle.Note)
-                        rows[^1] = [Styled(previous.Text + "  " + note.Text, FieldSheetStyle.Note)];
-                    else
-                        rows.Add([Styled(note.Text, FieldSheetStyle.Note)]);
+                case SheetNote:
+                    rows.Add([Styled("", FieldSheetStyle.Note)]);
                     break;
                 case SheetResult result:
                     rows.Add([Styled(result.Text, FieldSheetStyle.Result, 6) with { Header = true }]);
@@ -116,6 +118,85 @@ internal static class UnsignalizedAnalysisSheet
             }
         }
         return new SheetTable(rows, 0);
+    }
+
+    private static SheetTable UncontrolledWorksheet(AnalysisSheet report, string? grade)
+    {
+        List<IReadOnlyList<SheetCell>> rows =
+            [[Styled(report.Title, FieldSheetStyle.Title)], [Styled("", FieldSheetStyle.Subtitle)]];
+        var section = 0;
+        foreach (var block in report.Blocks)
+        {
+            switch (block)
+            {
+                case SheetHeading heading:
+                    section++;
+                    rows.Add([]);
+                    rows.Add([Styled(heading.Text, FieldSheetStyle.Band, 6) with { Header = true }]);
+                    break;
+                case SheetFields fields:
+                    foreach (var pair in fields.Items.Chunk(2))
+                        rows.Add(pair.Length == 1
+                            ? [Styled(pair[0].Label, FieldSheetStyle.Label), Styled(pair[0].Value, FieldSheetStyle.Value, 5)]
+                            : [Styled(pair[0].Label, FieldSheetStyle.Label), Styled(pair[0].Value, FieldSheetStyle.Value),
+                                Styled(pair[1].Label, FieldSheetStyle.Label, 2), Styled(pair[1].Value, FieldSheetStyle.Value, 2)]);
+                    break;
+                case SheetTable table when section == 2:
+                    rows.Add(table.Rows[0].Select(cell => cell with
+                    {
+                        Value = ReportFormula(cell.Text),
+                        FieldStyle = FieldSheetStyle.TableHeader,
+                    }).ToArray());
+                    foreach (var cells in table.Rows.Skip(1))
+                    {
+                        var row = cells.Select((cell, column) => cell with
+                        {
+                            FieldStyle = UncontrolledApproachStyle(cell, column),
+                        }).ToArray();
+                        rows.Add(row);
+                    }
+                    break;
+                case SheetTable coefficient when section == 4:
+                    rows.Add(coefficient.Rows[0].Select((cell, column) => cell with
+                    {
+                        FieldStyle = column == 1 ? FieldSheetStyle.FieldFourDecimals
+                            : column == 3 ? FieldSheetStyle.Value : FieldSheetStyle.Label,
+                    }).ToArray());
+                    break;
+                case SheetTable criteria:
+                    rows.Add(criteria.Rows[0].Select((cell, column) => cell with
+                    {
+                        FieldStyle = column == 0 ? FieldSheetStyle.TableHeader : FieldSheetStyle.TableMergedHeader,
+                    }).ToArray());
+                    foreach (var cells in criteria.Rows.Skip(1))
+                    {
+                        var selected = cells[0].Text == grade + " ◀";
+                        rows.Add(cells.Select((cell, column) => cell with
+                        {
+                            FieldStyle = selected
+                                ? column == 0 ? FieldSheetStyle.TableSelectedStatus : FieldSheetStyle.TableSelectedMergedStatus
+                                : column == 0 ? FieldSheetStyle.TableStatus : FieldSheetStyle.TableMergedStatus,
+                        }).ToArray());
+                    }
+                    break;
+                case SheetNote:
+                    rows.Add([Styled("", FieldSheetStyle.Note)]);
+                    break;
+                case SheetResult result:
+                    rows.Add([Styled(result.Text, FieldSheetStyle.Result, 6) with { Header = true }]);
+                    break;
+            }
+        }
+        return new SheetTable(rows, 0);
+    }
+
+    private static FieldSheetStyle UncontrolledApproachStyle(SheetCell cell, int column)
+    {
+        if (column == 0) return FieldSheetStyle.TableText;
+        if (column == 5) return FieldSheetStyle.TableStatus;
+        if (cell.Value is double value && value == Math.Truncate(value))
+            cell = cell with { Format = "0" };
+        return CellStyle(cell, 2, column, false, false);
     }
 
     private static FieldSheetStyle CellStyle(SheetCell cell, int section, int column, bool header, bool selected)
@@ -171,9 +252,7 @@ internal static class UnsignalizedAnalysisSheet
             result.LaneGroups.Select(group => new SheetCell[] { GroupName(group) + (ReferenceEquals(group, worst) ? " ◀" : ""),
                 N(group.Demand), N(group.Capacity, "0").AsResult(ResultMeasure.Supply), N(group.ReserveCapacity, "0").AsResult(ResultMeasure.Supply), N(group.Delay).AsResult(ResultMeasure.LowerInclusive), group.Grade })));
         blocks.Add(new SheetFields([("분석 시간 주기 T", hours)]));
-        AddLog(blocks, 7, [hours == "1 시"
-            ? "분석 시간 주기 T = 1 시 — 편람 예제 1·2 는 T = 1.0 시(60분) 기준으로 풀이되어 있습니다."
-            : $"분석 시간 주기 T = {hours}"]);
+        AddLog(blocks, 7, 1);
 
         blocks.Add(Band("결과"));
         var delay = result.WorstDelay is double value && double.IsFinite(value)
@@ -195,8 +274,8 @@ internal static class UnsignalizedAnalysisSheet
         blocks.Add(Band("3. 주도로의 교통량 비 산정  〈그림 10-11〉"));
         blocks.Add(new SheetFields(
         [
-            ("주도로", result.MajorShare.HasValue ? axis : ""), ("주도로 보정교통량", Quantity(result.MajorVolume, "pcph")),
-            ("교차로 전체 보정교통량", adjusted), ("주도로 교통량비", Quantity(result.MajorShare * 100, "%")),
+            ("주도로", result.MajorShare.HasValue ? axis : ""), ("주도로 교통량", Quantity(result.MajorVolume, "pcph")),
+            ("교차로 총교통량", adjusted), ("주도로 교통량비", Quantity(result.MajorShare * 100, "%")),
         ]));
         blocks.Add(Band("4. 시간당 상충횟수  〈식 10-6〉 · 〈표 10-3〉"));
         blocks.Add(TableWithoutHeader(
@@ -206,11 +285,14 @@ internal static class UnsignalizedAnalysisSheet
         blocks.Add(Band("5. 서비스수준 판정  〈표 10-4〉"));
         if (result.VolumeBand is int band)
         {
-            var bandLabel = VolumeBandLabel(band);
+            var bandLabel = band switch
+            {
+                0 => "＜ 60%", 1 => "60% 이상 70% 미만", _ => "70% 이상",
+            };
             var volumes = UnsignalizedAnalysis.UncontrolledVolumeLimits(band);
             var conflictLimits = UnsignalizedAnalysis.UncontrolledConflictLimits;
             blocks.Add(Table(
-                ["서비스수준", new($"교차로 전체 보정교통량 (pcph) · 주도로비 {bandLabel}", 3), new("시간당 상충횟수 (회/h)", 2)],
+                ["서비스수준", new($"교차로 총교통량 (pcph) · 주도로비 {bandLabel}", 3), new("시간당 상충횟수 (회/h)", 2)],
                 Enumerable.Range(0, volumes.Count + 1).Select(index =>
                 {
                     var grade = ((char)('A' + index)).ToString();
@@ -222,11 +304,11 @@ internal static class UnsignalizedAnalysisSheet
         }
         blocks.Add(new SheetFields(
             [("교통량 기준 판정 (편람 우선)", result.Grade ?? ""), ("상충횟수 기준 판정 (참고)", result.ConflictGrade ?? "")]));
-        AddLog(blocks, 6, result.Notices, startsPdfPage: result.Grade is not null);
+        AddLog(blocks, 6, result.Notices.Count(), startsPdfPage: result.Grade is not null);
         blocks.Add(Band("결과"));
-        blocks.Add(new SheetFields([("교차로 전체 보정교통량", adjusted), ("시간당 상충횟수", conflicts)]));
+        blocks.Add(new SheetFields([("교차로 총교통량", adjusted), ("시간당 상충횟수", conflicts)]));
         if (result.Grade is { } gradeResult)
-            blocks.Add(new SheetResult($"교차로 전체 보정교통량 {adjusted}   ·   서비스수준 (LOS) {gradeResult}"));
+            blocks.Add(new SheetResult($"시간당 상충횟수 {conflicts}   ·   서비스수준 (LOS) {gradeResult}"));
     }
 
     internal static string VolumeBandLabel(int band) => band switch
@@ -248,10 +330,10 @@ internal static class UnsignalizedAnalysisSheet
 
     private static string ResistanceFormat(double? value) => value is > 0 and < .005 ? "0.0000E+0" : "0.00";
 
-    private static void AddLog(List<SheetBlock> blocks, int section, IEnumerable<string> notices, bool startsPdfPage = false)
+    private static void AddLog(List<SheetBlock> blocks, int section, int lines, bool startsPdfPage = false)
     {
         blocks.Add(Band($"{section}. 분석 로그", startsPdfPage));
-        foreach (var notice in notices) blocks.Add(new SheetNote($"· {notice}"));
+        for (var line = 0; line < lines; line++) blocks.Add(new SheetNote("", IncludeInExcel: false));
     }
 
     private static SheetHeading Band(string text, bool startsPdfPage = false) => new(text, 0) { StartsPdfPage = startsPdfPage };
