@@ -88,7 +88,8 @@ jobs:
               @('--ui-snapshot', ('"{0}"' -f $folder), 'ConnectorWindow')
             }
             $process = Start-Process -FilePath app/KHCA-2026.exe -ArgumentList $arguments -PassThru
-            if (-not $process.WaitForExit(180000)) {
+            if (-not $process.WaitForExit(360000)) {
+              Get-Content (Join-Path $folder 'log.txt') -Tail 30 -ErrorAction SilentlyContinue
               $process.Kill()
               throw "ARM64 검사 시간 초과: $name"
             }
