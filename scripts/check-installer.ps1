@@ -16,7 +16,7 @@ $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'KHC
 $menuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'KHCA 2026.lnk'
 $profile = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'KHCA 2026'
 $settings = Join-Path $profile 'settings.ini'
-$session = 'HKCU:\Software\KHCA\2026\Session'
+$session = 'HKCU:\Software\KHCA 2026 Session'
 $recent = Join-Path $profile 'recent.txt'
 $fixtureFolder = Join-Path $env:RUNNER_TEMP '설치 검사 입력'
 $fixture = Join-Path $fixtureFolder '시설 분석.khcs'
@@ -31,10 +31,14 @@ New-Item -Path "$classes\.khcs" -Value $otherKhcs -Force | Out-Null
 $fixture | Set-Content -LiteralPath $recent -Encoding utf8
 
 function Run-Installer([string] $File, [string[]] $Extra = @()) {
-    $process = Start-Process -FilePath $File -ArgumentList ($common + $Extra) -PassThru
+    $log = Join-Path $env:RUNNER_TEMP "khca-setup-$([guid]::NewGuid()).log"
+    $process = Start-Process -FilePath $File -ArgumentList ($common + $Extra + ('/LOG="{0}"' -f $log)) -PassThru
     try {
         if (-not $process.WaitForExit(120000)) { $process.Kill(); throw '설치 또는 제거가 제한 시간을 초과했습니다.' }
-        if ($process.ExitCode -ne 0) { throw "설치 또는 제거 종료 코드: $($process.ExitCode)" }
+        if ($process.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 45 | Write-Host }
+            throw "설치 또는 제거 종료 코드: $($process.ExitCode)"
+        }
     }
     finally { $process.Dispose() }
 }

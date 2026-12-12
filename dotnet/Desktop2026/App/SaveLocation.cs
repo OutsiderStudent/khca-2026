@@ -8,7 +8,8 @@ internal static class SaveLocation
     // 이전 beta가 남긴 부팅 시각 방식의 설정 값입니다. 시작할 때 비웁니다.
     internal const string Setting = "files.saveLocation";
     // 휘발성 키는 로그오프·종료(빠른 시작 포함) 때 Windows가 지우고, 앱을 다시 실행해도 유지됩니다.
-    internal const string SessionKey = @"Software\KHCA\2026\Session";
+    // Software 바로 아래에 두어 설치 프로그램의 영구 키에 휘발성 부모가 생기지 않게 합니다.
+    internal const string SessionKey = @"Software\KHCA 2026 Session";
     private const string FolderValue = "SaveFolder";
     internal static string Desktop => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 
