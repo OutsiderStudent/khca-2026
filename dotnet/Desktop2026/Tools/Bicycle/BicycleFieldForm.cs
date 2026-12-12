@@ -29,7 +29,7 @@ internal sealed class BicycleFieldForm
         Equation($"{table} · {measure} {value} · 서비스수준 {grade} ({string.Join(" · ", limits)})", FieldSheetStyle.Note);
     }
 
-    internal BicycleFieldForm(BicycleInput input, string title, string mode)
+    internal BicycleFieldForm(BicycleInput input, string title, string mode, DateTime? analyzedAt)
     {
         this.title = title;
         var name = string.IsNullOrWhiteSpace(input.Name) ? input.SegmentName : input.Name;
@@ -37,7 +37,7 @@ internal sealed class BicycleFieldForm
         rows = [[new SheetCell(title) { FieldStyle = FieldSheetStyle.Title }],
             [new SheetCell(subtitle) { FieldStyle = FieldSheetStyle.Subtitle }]];
         Heading("일반사항");
-        Fields("분석 구간", name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("분석 구간", name, "분석일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"));
         Fields("분석 유형", mode, "분석 시간대", Choice(input.TimePeriod, "오전 첨두", "오후 첨두", "비첨두", "주말"));
         Fields("자전거도로 형태", Choice(input.BikeType, "자전거 전용도로", "자전거 전용차로", "자전거·보행자 겸용도로 (분리형)"),
             "설치 유형", Choice(input.InstallType, "독립 설치형", "차도 설치형", "보도 설치형"));

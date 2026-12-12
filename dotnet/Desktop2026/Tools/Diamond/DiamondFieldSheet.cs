@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static class DiamondFieldSheet
 {
-    internal static AnalysisSheet Build(DiamondInput input, DiamondResult result)
+    internal static AnalysisSheet Build(DiamondInput input, DiamondResult result, DateTime? analyzedAt = null)
     {
         input = DiamondAnalysis.ResolveOriginDestination(input);
         const string title = "연결로-일반도로 결합부(다이아몬드형 인터체인지)의 운영 상태 분석";
@@ -17,7 +17,7 @@ internal static class DiamondFieldSheet
         var groups = result.Groups.OrderBy(row => row.Group.Leg).ToArray();
 
         Heading("1. 일반사항");
-        Field("결합부 명칭", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Field("결합부 명칭", input.Name, "분석일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"));
         Field("결합부 형식", "2점 교차형", "분석기간", $"{Value(input.Period, "0.##")} 시간");
 
         Heading("2. 기하 및 신호 조건");

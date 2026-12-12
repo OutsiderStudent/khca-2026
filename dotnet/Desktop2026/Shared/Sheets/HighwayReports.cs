@@ -5,11 +5,11 @@ namespace Khcm.Desktop;
 
 internal static class HighwayReports
 {
-    internal static FacilityReport Basic(HighwayResult value)
+    internal static FacilityReport Basic(HighwayResult value, DateTime? analyzedAt = null)
     {
         var input = value.Input;
         var report = new FacilityReport("고속도로 기본구간 용량 및 서비스수준", input.Name);
-        report.SheetLayout = () => HighwayFieldSheet.Build(value);
+        report.SheetLayout = () => HighwayFieldSheet.Build(value, analyzedAt);
         report.Section("도로 및 교통 조건", ("설계속도", input.DesignSpeed, "km/h", "0"),
             ("편도 차로수", input.Lanes, "차로", "0"), ("교통량", (double)input.Volume, "대/시", "0"),
             ("PHF", (double)input.Phf, "", "0.00"));
@@ -82,11 +82,11 @@ internal static class HighwayReports
         return report;
     }
 
-    internal static FacilityReport Diamond(DiamondInput input, DiamondResult value)
+    internal static FacilityReport Diamond(DiamondInput input, DiamondResult value, DateTime? analyzedAt = null)
     {
         var report = new FacilityReport("연결로–일반도로 결합부 서비스수준", input.Name);
         report.UseLandscape();
-        report.SheetLayout = () => DiamondFieldSheet.Build(input, value);
+        report.SheetLayout = () => DiamondFieldSheet.Build(input, value, analyzedAt);
         report.Table("차로군 용량 및 제어지체", [
             new SheetCell[] { "차로군", "교통량 (대/시)", "유효녹색 (초)", "용량 (대/시)", "포화도", "균일지체", "증분지체", "초기대기지체", "지체 (초/대)" },
             ..value.Groups.Select(group => (IReadOnlyList<SheetCell>)[$"{DiamondAnalysis.LegName(group.Group.Leg)}-{group.Group.Code}",

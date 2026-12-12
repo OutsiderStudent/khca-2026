@@ -5,10 +5,10 @@ namespace Khcm.Desktop;
 
 internal static class OtherFacilityReports
 {
-    internal static FacilityReport Transit(TransitInput input, TransitResult value)
+    internal static FacilityReport Transit(TransitInput input, TransitResult value, DateTime? analyzedAt = null)
     {
         var report = new FacilityReport("대중교통 용량 및 서비스수준", input.Name);
-        report.SheetLayout = () => TransitFieldSheet.Build(input, value);
+        report.SheetLayout = () => TransitFieldSheet.Build(input, value, analyzedAt);
         report.Measures("차내 용량",
             ("대상 정류장", value.TargetStop, "번", "0", null), ("탑승 인원", value.Load.Persons, "인", "0", null),
             ("좌석당 탑승인원", value.Load.PersonsPerSeat, "인/좌석", "0.0", ResultMeasure.LowerInclusive), ("점유면적", value.Load.AreaPerPerson, "㎡/인", "0.0", ResultMeasure.HigherExclusive));
@@ -65,7 +65,7 @@ internal static class OtherFacilityReports
         ? ResultNumber.FormatBand(area, 2, PedestrianAnalysis.WaitingSpaceLimits, ResultMeasure.HigherInclusive, grouped)
         : "—";
 
-    internal static FacilityReport Pedestrian(PedestrianInput input, PedestrianResult value)
+    internal static FacilityReport Pedestrian(PedestrianInput input, PedestrianResult value, DateTime? analyzedAt = null)
     {
         var walkway = input.Facility == PedestrianFacility.Walkway;
         var waiting = input.Facility == PedestrianFacility.WaitingArea;
@@ -74,7 +74,7 @@ internal static class OtherFacilityReports
         var obstruction = walkway && input.Obstacles is { } obstacles ? obstacles.Sum(item => item.Width) : input.Obstruction;
         var last = walkway ? 1 : waiting ? 3 : 2;
         var report = new FacilityReport($"{facility} 서비스수준", input.Name);
-        report.SheetLayout = () => PedestrianFieldSheet.Build(input, value);
+        report.SheetLayout = () => PedestrianFieldSheet.Build(input, value, analyzedAt);
         if (waiting)
         {
             report.ApplicableMeasures(design ? "대기공간 설계" : "대기공간 운영",
@@ -123,13 +123,13 @@ internal static class OtherFacilityReports
         return report;
     }
 
-    internal static FacilityReport Bicycle(BicycleInput input, BicycleResult value)
+    internal static FacilityReport Bicycle(BicycleInput input, BicycleResult value, DateTime? analyzedAt = null)
     {
         var report = new FacilityReport("자전거도로 서비스수준", input.Name);
         if (input.Mode == BicycleMode.Signal && value.Signals?.FirstOrDefault() is { } intersection)
-            report.SheetLayout = () => BicycleSignalSheet.Build(input, intersection);
-        if (input.Mode == BicycleMode.Basic) report.SheetLayout = () => BicycleBasicSheet.Build(input, value);
-        if (input.Mode == BicycleMode.Urban) report.SheetLayout = () => BicycleUrbanSheet.Build(input, value);
+            report.SheetLayout = () => BicycleSignalSheet.Build(input, intersection, analyzedAt);
+        if (input.Mode == BicycleMode.Basic) report.SheetLayout = () => BicycleBasicSheet.Build(input, value, analyzedAt);
+        if (input.Mode == BicycleMode.Urban) report.SheetLayout = () => BicycleUrbanSheet.Build(input, value, analyzedAt);
         if (input.Mode == BicycleMode.Basic)
         {
             report.Section("분석 조건과 실질 유효폭", ("통행로 폭", input.Width, "m", "0.00"),

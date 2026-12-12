@@ -6,21 +6,21 @@ using Khcm.Edition2026;
 
 var auditExchange = args.FirstOrDefault() == "--khcs-roundtrip";
 var inputs = auditExchange ? args[1..] : args;
-DateTime? multilaneAnalysisTime = null;
-if (inputs.FirstOrDefault() == "--multilane-analysis-time")
+DateTime? reportAnalysisTime = null;
+if (inputs.FirstOrDefault() == "--analysis-time")
 {
     if (inputs.Length < 2 || !DateTime.TryParseExact(inputs[1], "yyyy-MM-dd HH:mm",
         CultureInfo.InvariantCulture, DateTimeStyles.None, out var analysisTime))
     {
-        Console.Error.WriteLine("--multilane-analysis-time expects yyyy-MM-dd HH:mm");
+        Console.Error.WriteLine("--analysis-time expects yyyy-MM-dd HH:mm");
         return 2;
     }
-    multilaneAnalysisTime = analysisTime;
+    reportAnalysisTime = analysisTime;
     inputs = inputs[2..];
 }
 if (inputs.Length < 2)
 {
-    Console.Error.WriteLine("ReportAudit2026 [--khcs-roundtrip] [--multilane-analysis-time \"yyyy-MM-dd HH:mm\"] <output directory> <local analysis files...>");
+    Console.Error.WriteLine("ReportAudit2026 [--khcs-roundtrip] [--analysis-time \"yyyy-MM-dd HH:mm\"] <output directory> <local analysis files...>");
     return 2;
 }
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -62,7 +62,7 @@ for (var index = 1; index < inputs.Length; index++)
             Audit("roundabout", RoundaboutFiles.Read, RoundaboutFiles.Write, RoundaboutAnalysis.Calculate,
                 (input, result) => RoundaboutAnalysisSheet.Build(input, result, DateTime.UtcNow), RoundaboutFiles.WriteOfficial);
         else if (HighwayFiles.IsHighway(source))
-            Audit("highway", HighwayFiles.Read, HighwayFiles.Write, HighwayAnalysis.Calculate, (_, result) => HighwayReports.Basic(result).Sheet(),
+            Audit("highway", HighwayFiles.Read, HighwayFiles.Write, HighwayAnalysis.Calculate, (_, result) => HighwayReports.Basic(result, reportAnalysisTime).Sheet(),
                 HighwayFiles.WriteOfficial);
         else if (CorridorFiles.IsCorridor(source))
             Audit("corridor", CorridorFiles.Read, CorridorFiles.Write, CorridorAnalysis.Calculate, (_, result) => HighwayReports.Corridor(result).Sheet());
@@ -73,26 +73,27 @@ for (var index = 1; index < inputs.Length; index++)
             Audit("connector", ConnectorFiles.Read, ConnectorFiles.Write, ConnectorAnalysis.Calculate, (_, result) => FacilityAnalysisSheets.Connector(result),
                 ConnectorFiles.WriteOfficial);
         else if (DiamondFiles.IsDiamond(source))
-            Audit("diamond", DiamondFiles.Read, DiamondFiles.Write, DiamondAnalysis.Calculate, (input, result) => HighwayReports.Diamond(input, result).Sheet(),
+            Audit("diamond", DiamondFiles.Read, DiamondFiles.Write, DiamondAnalysis.Calculate, (input, result) => HighwayReports.Diamond(input, result, reportAnalysisTime).Sheet(),
                 (path, input) => DiamondFiles.WriteOfficial(path, input));
         else if (MultilaneFiles.IsMultilane(source))
             Audit("multilane", MultilaneFiles.Read, MultilaneFiles.Write, MultilaneAnalysis.Calculate, (_, result) =>
-                MultilaneFieldSheet.Build(result, multilaneAnalysisTime),
+                GeneralRoadReports.Multilane(result, reportAnalysisTime).Sheet(),
                 MultilaneFiles.WriteOfficial);
         else if (TwoLaneFiles.IsTwoLane(source))
             Audit("twolane", TwoLaneFiles.Read, TwoLaneFiles.Write, TwoLaneAnalysis.Calculate, (input, result) => GeneralRoadReports.TwoLane(input, result).Sheet(),
                 TwoLaneFiles.WriteOfficial);
         else if (ArterialFiles.IsArterial(source))
-            Audit("arterial", ArterialFiles.Read, ArterialFiles.Write, ArterialAnalysis.Calculate, (input, result) => GeneralRoadReports.Arterial(input, result).Sheet(),
+            Audit("arterial", ArterialFiles.Read, ArterialFiles.Write, ArterialAnalysis.Calculate, (input, result) => GeneralRoadReports.Arterial(input, result, reportAnalysisTime).Sheet(),
                 ArterialFiles.WriteOfficial);
         else if (TransitFiles.IsTransit(source))
-            Audit("transit", TransitFiles.Read, TransitFiles.Write, TransitAnalysis.Calculate, (input, result) => OtherFacilityReports.Transit(input, result).Sheet(),
+            Audit("transit", TransitFiles.Read, TransitFiles.Write, TransitAnalysis.Calculate, (input, result) => OtherFacilityReports.Transit(input, result, reportAnalysisTime).Sheet(),
                 TransitFiles.WriteOfficial);
         else if (PedestrianFiles.IsPedestrian(source))
-            Audit("pedestrian", PedestrianFiles.Read, PedestrianFiles.Write, PedestrianAnalysis.Calculate, FacilityAnalysisSheets.Pedestrian,
+            Audit("pedestrian", PedestrianFiles.Read, PedestrianFiles.Write, PedestrianAnalysis.Calculate,
+                (input, result) => OtherFacilityReports.Pedestrian(input, result, reportAnalysisTime).Sheet(),
                 PedestrianFiles.WriteOfficial);
         else if (BicycleFiles.IsBicycle(source))
-            Audit("bicycle", BicycleFiles.Read, BicycleFiles.Write, BicycleAnalysis.Calculate, (input, result) => OtherFacilityReports.Bicycle(input, result).Sheet(),
+            Audit("bicycle", BicycleFiles.Read, BicycleFiles.Write, BicycleAnalysis.Calculate, (input, result) => OtherFacilityReports.Bicycle(input, result, reportAnalysisTime).Sheet(),
                 BicycleFiles.WriteOfficial);
         else throw new InvalidDataException("지원하는 프로젝트 형식이 아닙니다.");
     }

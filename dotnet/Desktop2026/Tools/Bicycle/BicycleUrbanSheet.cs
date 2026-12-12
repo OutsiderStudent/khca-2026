@@ -5,9 +5,9 @@ namespace Khcm.Desktop;
 
 internal static class BicycleUrbanSheet
 {
-    internal static AnalysisSheet Build(BicycleInput input, BicycleResult result)
+    internal static AnalysisSheet Build(BicycleInput input, BicycleResult result, DateTime? analyzedAt = null)
     {
-        var form = new BicycleFieldForm(input, "도시가로상의 자전거도로 구간 서비스수준 분석", "도시가로상의 자전거도로");
+        var form = new BicycleFieldForm(input, "도시가로상의 자전거도로 구간 서비스수준 분석", "도시가로상의 자전거도로", analyzedAt);
         var signals = result.Signals ?? [];
         var traversed = input.Segments.Select(segment => (segment.Length.GetValueOrDefault(),
             Speed: segment.Speed.GetValueOrDefault(), Time: segment.Speed > 0 ? 3600 * segment.Length / segment.Speed : null)).ToArray();

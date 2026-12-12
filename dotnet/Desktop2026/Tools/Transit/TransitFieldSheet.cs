@@ -7,7 +7,7 @@ internal static class TransitFieldSheet
 {
     internal const string PassengerCapacityLabel = "정류장 승객 용량";
 
-    internal static AnalysisSheet Build(TransitInput input, TransitResult result)
+    internal static AnalysisSheet Build(TransitInput input, TransitResult result, DateTime? analyzedAt = null)
     {
         const string title = "대중교통시설 용량 및 서비스수준 분석";
         const string subtitle = "2026 도로용량편람 제15장";
@@ -21,7 +21,7 @@ internal static class TransitFieldSheet
         var fields = new List<IReadOnlyList<SheetCell>>();
 
         Heading("1. 일반사항");
-        Field("노선명", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Field("노선명", input.Name, "분석일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"));
         Field("버스 형태", input.Bus switch { TransitBus.Seated => "좌석형", TransitBus.Circular => "순환형", _ => "입석형 도시형버스" },
             "통행로", input.Interrupted ? "단속류" : "연속류");
         Field("정류장 수", $"{input.Stops.Count} 개", TargetStopLabel(input, result), result.TargetStop is { } target ? $"{target} 번" : "직접 입력");

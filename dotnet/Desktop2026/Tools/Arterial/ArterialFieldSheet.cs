@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static class ArterialFieldSheet
 {
-    internal static AnalysisSheet Build(ArterialInput input, ArterialResult result)
+    internal static AnalysisSheet Build(ArterialInput input, ArterialResult result, DateTime? analyzedAt = null)
     {
         var survey = input.Method == ArterialMethod.TravelTimeSurvey;
         var method = survey ? "구간통행시간 조사자료" : "교통신호 접근지체";
@@ -21,7 +21,7 @@ internal static class ArterialFieldSheet
         var blocks = new List<SheetBlock>();
 
         Heading("1. 일반사항");
-        Field("도로명", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Field("도로명", input.Name, "분석일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"));
         Field("분석구간 시점", input.StartPoint, "종점", input.EndPoint);
         Field("진행방향", input.Direction, "산정방법", $"{method} 〈{equation}〉");
         Single("적용범위 (편람 1.1 · 3.1)", "한 방향 기본차로수 2차로 이상 · 신호기 평균간격 3 km 이하 · 분석구간 1.5 km 이상 · 신호 3개 이상");

@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static class HighwayFieldSheet
 {
-    internal static AnalysisSheet Build(HighwayResult result)
+    internal static AnalysisSheet Build(HighwayResult result, DateTime? analyzedAt = null)
     {
         var input = result.Input;
         var title = "고속도로 기본 구간" + (input.Mode switch
@@ -28,7 +28,7 @@ internal static class HighwayFieldSheet
         var section = 0;
 
         Heading("일반사항");
-        Fields("대상구간", input.Name, "분석일시", DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        Fields("대상구간", input.Name, "분석일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"));
         Fields("노선", string.Join(" · ", new[] { input.RouteName, input.RouteNumber }.Where(text => text.Length > 0)), "방향", input.Direction);
 
         Heading("도로 조건");
@@ -87,8 +87,12 @@ internal static class HighwayFieldSheet
             {
                 var lanes = result.Design?.RequiredLanes ?? input.Lanes;
                 var beforeTunnel = result.BaseCapacity * result.WidthFactor * result.HeavyVehicleFactor * lanes;
-                Line($"터널 보정 전 용량 c = c0 × N × fW × fHV ≈ {BaseProduct(lanes)} ≈ {Quantity(beforeTunnel, "대/시", digits: 2)}");
-                Line($"터널 보정 후 용량 cT = c × fLT{EnvironmentSymbols()} ≈ {Value(beforeTunnel, "0.00")} × {Value(result.TunnelFactor, "0.000")}{EnvironmentValues()} → {capacity}");
+                var beforeTunnelDisplay = Measure(beforeTunnel, 0, ResultMeasure.Supply);
+                var tunnelEnvironment = EnvironmentSymbols();
+                Line($"c   = cj × N × fW × fHV = {BaseProduct(lanes)} = {beforeTunnelDisplay} 대/시");
+                Line(tunnelEnvironment.Length > 0
+                    ? $"cT = c × fLT{tunnelEnvironment} = {beforeTunnelDisplay} × {Value(result.TunnelFactor, "0.000")}{EnvironmentValues()} = {capacity}"
+                    : $"cT = {beforeTunnelDisplay} × {Value(result.TunnelFactor, "0.000")} = {capacity}");
             }
         }
         if (input.UsesWorkZone)
@@ -100,9 +104,10 @@ internal static class HighwayFieldSheet
             var adjustedBasic = basicCapacity * result.WidthFactor * result.HeavyVehicleFactor;
             var adjustedPerLane = result.BaseCapacity * result.WidthFactor * result.HeavyVehicleFactor;
             Line($"c = cj × fW × fHV = {Value(basicCapacity, "0")} × {Value(result.WidthFactor)} × {Value(result.HeavyVehicleFactor)} = {Quantity(adjustedBasic, "대/시", ResultMeasure.Supply)}");
-            Line($"차로당 보정 용량 cWZ0 = c0 × fW × fHV ≈ {Value(result.BaseCapacity, "0")} × {Value(result.WidthFactor, "0.000")} × {Value(result.HeavyVehicleFactor, "0.000")} ≈ {Quantity(adjustedPerLane, "대/시/차로", digits: 2)}");
+            var adjustedPerLaneDisplay = Measure(adjustedPerLane, 0, ResultMeasure.Supply);
+            Line($"cWZ0 = {Value(result.BaseCapacity, "0")} × {Value(result.WidthFactor, "0.00")} × {Value(result.HeavyVehicleFactor, "0.00")} = {adjustedPerLaneDisplay} 대/시/차로");
             Line($"fLC = {Value(result.ClosureFactor, "0.000")}     fLW = {Value(result.WorkLengthFactor, "0.000")}");
-            Line($"공사구간 용량 cWZ ≈ {Value(adjustedPerLane, "0.00")} × {input.OpenLanes} × {Value(result.ClosureFactor, "0.000")} × {Value(result.WorkLengthFactor, "0.000")}{(input.Tunnel ? $" × {Value(result.TunnelFactor, "0.000")}" : "")}{EnvironmentValues()} → {capacity}");
+            Line($"cWZ = {adjustedPerLaneDisplay} × {input.OpenLanes} × {Value(result.ClosureFactor, "0.000")} × {Value(result.WorkLengthFactor, "0.000")}{(input.Tunnel ? $" × {Value(result.TunnelFactor, "0.000")}" : "")}{EnvironmentValues()} = {capacity}");
         }
 
         string summary;
@@ -127,7 +132,8 @@ internal static class HighwayFieldSheet
                 Fields("첨두환산교통류율 Vp (현재)", $"{peak}   〈식 2-5〉", $"Vp ({horizon})", Quantity(future.PeakFlow, "대/시"));
                 Fields("용량 c", $"{capacity}   〈표 2-7〉 · 〈식 2-1〉", "교통량 대 용량비 Vp/c",
                     $"{ratio} (현재) / {Quantity(future.VolumeCapacityRatio, "", ResultMeasure.LowerInclusive, 2)} ({horizon})");
-                Fields("밀도", $"{density} (현재) / {Quantity(future.EstimatedDensity, densityUnit, ResultMeasure.LowerInclusive, 1)} ({horizon})",
+                Fields("밀도", $"{Measure(result.EstimatedDensity, 1, ResultMeasure.LowerInclusive)} (현재) / " +
+                    $"{Measure(future.EstimatedDensity, 1, ResultMeasure.LowerInclusive)} ({horizon}) {densityUnit}",
                     "서비스수준", $"{grade} (현재) / {future.Grade} ({horizon})");
                 Heading("차로수 확장 시기 결정");
                 Fields("연평균 교통량 증가율", Percent(input.AnnualGrowthPercent), "확장 기준 서비스수준", input.ExpansionLevel.ToString());
@@ -203,7 +209,7 @@ internal static class HighwayFieldSheet
             blocks.Add(new SheetNote(text));
         }
 
-        string BaseProduct(double lanes) => $"{Value(result.BaseCapacity, "0")} × {Value(lanes, "0")} × {Value(result.WidthFactor, "0.000")} × {Value(result.HeavyVehicleFactor, "0.000")}";
+        string BaseProduct(double lanes) => $"{Value(result.BaseCapacity, "0")} × {Value(lanes, "0")} × {Value(result.WidthFactor, "0.00")} × {Value(result.HeavyVehicleFactor, "0.00")}";
 
         string EnvironmentSymbols() => (input.Weather == HighwayWeather.Clear ? "" : " × 기상 보정") + (input.Night ? " × 야간 보정" : "");
 

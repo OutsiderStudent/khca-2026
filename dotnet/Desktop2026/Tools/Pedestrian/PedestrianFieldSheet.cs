@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static class PedestrianFieldSheet
 {
-    internal static AnalysisSheet Build(PedestrianInput input, PedestrianResult result)
+    internal static AnalysisSheet Build(PedestrianInput input, PedestrianResult result, DateTime? analyzedAt = null)
     {
         var waiting = input.Facility == PedestrianFacility.WaitingArea;
         var walkway = input.Facility == PedestrianFacility.Walkway;
@@ -36,7 +36,7 @@ internal static class PedestrianFieldSheet
         var steps = new List<IReadOnlyList<SheetCell>> { new[] { Header("단계"), Header("항목"), Header("값"), Header("근거") } };
 
         Heading("1. 일반사항");
-        var date = DateTime.Now;
+        var date = analyzedAt ?? DateTime.Now;
         var metadata = new (string, string)[] { ("분 석 자", ""), ("분석지점", input.Name),
             ("분석일자", date.ToString("yyyy-MM-dd")), ("분석시간", date.ToString("HH:mm")) };
         for (var row = 0; row < metadata.Length; row += 2)
@@ -143,7 +143,9 @@ internal static class PedestrianFieldSheet
                     Line("※ 보행지장시설이 선택되지 않아 방해폭원 ΣWₒ = 0.00 m 로 처리했습니다. 편람 3.4.1 은 유효보도폭 산정 후 방해폭원을 더해 실제보도폭을 결정하도록 규정합니다.");
                 Line(waiting
                     ? "대기자 수 (인)와 1인당 점유공간 (㎡/인)을 곱해 필요 면적을 산정합니다 (식 13-11)."
-                    : "계획 보행교통량 (인/분)과 서비스 보행교통류율 (인/분/m)을 구분하며 설계 유효폭은 소수 첫째 자리로 올립니다.");
+                    : "※ 편람 예제4·5 의 분석표는 「계획 목표연도의 보행교통량」 칸에 첨두 15분 보행교통량(인/15분)을, " +
+                        "「서비스 보행교통류율」 칸에 계획 목표연도의 보행교통량(인/분)을 기입해 한 행씩 밀려 있습니다. " +
+                        "본 분석표는 <표 13-8> 입력자료의 항목 정의에 따라 바로잡아 표기했습니다.");
             }
             else if (input.Direct)
                 Line($"유효{width} {Value(result.EffectiveWidth, "0.0")} m를 직접 적용했습니다. {widthRule}의 점유폭 차감은 생략합니다.");

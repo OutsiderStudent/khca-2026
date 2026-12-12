@@ -5,9 +5,9 @@ namespace Khcm.Desktop;
 
 internal static class BicycleBasicSheet
 {
-    internal static AnalysisSheet Build(BicycleInput input, BicycleResult result)
+    internal static AnalysisSheet Build(BicycleInput input, BicycleResult result, DateTime? analyzedAt = null)
     {
-        var form = new BicycleFieldForm(input, "자전거도로 기본구간 운영 분석", "기본구간");
+        var form = new BicycleFieldForm(input, "자전거도로 기본구간 운영 분석", "기본구간", analyzedAt);
         var passing = result.Passing ?? [];
         var forward = passing.Where(row => row.Direction == 1).ToArray();
         var reverse = passing.Where(row => row.Direction == 2).ToArray();
