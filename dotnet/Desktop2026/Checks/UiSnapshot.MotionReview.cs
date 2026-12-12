@@ -1600,53 +1600,20 @@ internal static partial class UiSnapshot
 
             var threshold = workspace.SnapshotNavigationHeight;
             var layout = Member<SplitContainer>(workspace, "layout");
-            var expandedWidth = Member<int>(workspace, "expandedNavigationWidth");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
                 var size = new Size(1280, threshold + DesktopTheme.Px(workspace, 20));
-                var widths = new List<int>();
-                // Start the transition separately for each frame. Encoding the preceding PNG can outlast the slide.
-                foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 37), ("end", 240) })
-                {
-                    var needsIntermediate = stage == "middle" && !reduced;
-                    var attempts = needsIntermediate ? 3 : 1;
-                    for (var attempt = 1; attempt <= attempts; attempt++)
-                    {
-                        workspace.Height = threshold - 1;
-                        await Task.Delay(240);
-                        var compactWidth = layout.SplitterDistance;
-                        if (!workspace.SnapshotCompactNavigation) throw new InvalidOperationException("아이콘 모드에 진입하지 못했습니다.");
-                        var timer = Stopwatch.StartNew();
-                        workspace.Size = size;
-                        if (needsIntermediate)
-                        {
-                            // Sample early on a loaded runner. Painting uses the real motion clock even if WM_TIMER is delayed.
-                            workspace.SnapshotUpdateNavigationWidth();
-                            var minimumIntermediate = widths[0] + 5;
-                            while (layout.SplitterDistance < minimumIntermediate && timer.ElapsedMilliseconds < 120)
-                            {
-                                await Task.Delay(5);
-                                workspace.SnapshotUpdateNavigationWidth();
-                            }
-                            if (layout.SplitterDistance < minimumIntermediate || layout.SplitterDistance >= expandedWidth)
-                            {
-                                if (attempt == attempts)
-                                    throw new InvalidOperationException("도구 목록 전환 중간 프레임을 세 번의 시도에서 확보하지 못했습니다.");
-                                log.AppendLine($"도구 목록 중간 프레임 재촬영 · {timer.ElapsedMilliseconds}ms, {layout.SplitterDistance}px");
-                                continue;
-                            }
-                        }
-                        else if (delay > 0) await Task.Delay(delay);
-                        widths.Add(layout.SplitterDistance);
-                        log.AppendLine($"도구 목록 전환 · {mode} {stage} · 폭 {widths[^1]}px (아이콘 모드 {compactWidth}px)");
-                        SaveFrame($"navigation-{mode}-{stage}", timer, size, repaint: layout);
-                        break;
-                    }
-                }
-                if (reduced ? widths.Any(width => width != widths[^1]) : widths[0] >= widths[1] || widths[1] >= widths[2])
-                    throw new InvalidOperationException($"도구 목록의 {mode} 전환이 기대한 폭과 다릅니다 ({string.Join(", ", widths)}px).");
+                workspace.Height = threshold - 1;
+                if (!workspace.SnapshotCompactNavigation) throw new InvalidOperationException("아이콘 모드에 진입하지 못했습니다.");
+                var compactWidth = layout.SplitterDistance;
+                var timer = Stopwatch.StartNew();
+                workspace.Size = size;
+                if (workspace.SnapshotCompactNavigation || layout.SplitterDistance <= compactWidth)
+                    throw new InvalidOperationException("도구 목록이 즉시 펼쳐지지 않았습니다.");
+                log.AppendLine($"도구 목록 전환 · {mode} · 폭 {compactWidth}px → {layout.SplitterDistance}px");
+                SaveFrame($"navigation-{mode}-expanded", timer, size, repaint: layout);
                 workspace.Size = new Size(1280, 800);
                 foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 36), ("end", 150) })
                 {

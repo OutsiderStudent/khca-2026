@@ -42,8 +42,8 @@ internal static class FacilityInputLayout
         {
             Text = $"{title} · 2026 도로용량편람 제{chapter}장",
             Dock = DockStyle.Top,
-            Height = 42,
-            Padding = new Padding(15, 10, 0, 0),
+            AutoSize = true,
+            UseMnemonic = false,
         };
         DesktopTheme.StyleTitle(heading);
         return heading;
