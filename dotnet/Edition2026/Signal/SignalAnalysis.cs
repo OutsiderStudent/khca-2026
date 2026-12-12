@@ -151,6 +151,8 @@ public sealed record SignalInput
     public string Surveyor { get; init; } = "";
     public string Analyst { get; init; } = "";
     public DateOnly SurveyDate { get; init; } = DateOnly.FromDateTime(DateTime.Today);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SurveyDateOmitted { get; init; }
     public DateOnly AnalysisDate { get; init; } = DateOnly.FromDateTime(DateTime.Today);
     public int Hour { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

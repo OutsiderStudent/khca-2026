@@ -10,6 +10,8 @@ internal static partial class VerificationRunner
         var input = baseline with
         {
             Name = "합성 적색 종료 및 원형녹색 비보호",
+            CrossRoadA = "", CrossRoadB = "", CrossRoadC = "",
+            SurveyDateOmitted = true, SurveyWindow = new("", ""),
             Approaches = baseline.Approaches.Select(approach => approach.Direction == west
                 ? approach with { GreenArrival = arrival } : approach).ToArray(),
             Stages = baseline.Stages.Select((stage, i) => stage with
@@ -34,6 +36,11 @@ internal static partial class VerificationRunner
             var exported = Path.Combine(output.FullName, "reopened.khcs");
             SignalFiles.WriteOfficial(exported, reopened);
             var roundtrip = SignalFiles.Read(exported);
+            Check(reopened.SurveyDateOmitted && roundtrip.SurveyDateOmitted &&
+                roundtrip.SurveyWindow is { Start: "", End: "" } &&
+                roundtrip.CrossRoadA == "" && roundtrip.CrossRoadB == "" && roundtrip.CrossRoadC == "" &&
+                File.ReadLines(exported).Contains("SurveyDate|"),
+                "원본 조사일시와 도로명 공란을 자체 파일과 KHCS에 보존");
             Check(roundtrip.Cycle == input.Cycle && roundtrip.Stages.Zip(input.Stages).All(pair =>
                 pair.First.RedDuringYellow?.SequenceEqual(pair.Second.RedDuringYellow!) == true),
                 "황색 구간의 원본 적색 표시 저장 및 KHCS 왕복");

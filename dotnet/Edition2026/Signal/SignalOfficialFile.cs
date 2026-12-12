@@ -304,13 +304,14 @@ public static partial class SignalFiles
         var survey = OfficialSurvey(information);
         var merged = new SignalInput
         {
-            CrossRoadA = OptionalRoadName(information.GetValueOrDefault("CrossRoadA")),
-            CrossRoadB = OptionalRoadName(information.GetValueOrDefault("CrossRoadB")),
-            CrossRoadC = OptionalRoadName(information.GetValueOrDefault("CrossRoadC")),
+            CrossRoadA = information.GetValueOrDefault("CrossRoadA"),
+            CrossRoadB = information.GetValueOrDefault("CrossRoadB"),
+            CrossRoadC = information.GetValueOrDefault("CrossRoadC"),
             Name = information.GetValueOrDefault("IntersectionName", ""),
             Surveyor = information.GetValueOrDefault("SurveyorName", ""),
             Analyst = information.GetValueOrDefault("AnalystName", ""),
             SurveyDate = OfficialDate(information.GetValueOrDefault("SurveyDate", "")),
+            SurveyDateOmitted = information.TryGetValue("SurveyDate", out var surveyDate) && string.IsNullOrWhiteSpace(surveyDate),
             AnalysisDate = OfficialDate(information.GetValueOrDefault("AnalyzedAt", "")),
             SurveyWindow = survey,
             Hour = SurveyHour(survey),

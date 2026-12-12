@@ -103,7 +103,9 @@ internal sealed partial class SignalWindow
             Name = name.Text, Surveyor = surveyor.Text, Analyst = analyst.Text, Hour = time.Hour, HourMinute = time.Minute,
             SurveyWindow = separateSurvey.Checked ? new(surveyStart.Text, surveyEnd.Text) : null,
             SinglePointSurveyTime = singlePointSurveyTime,
-            SurveyDate = DateOnly.FromDateTime(surveyDate.Value), AnalysisDate = DateOnly.FromDateTime(analysisDate.Value),
+            SurveyDate = DateOnly.FromDateTime(surveyDate.Value),
+            SurveyDateOmitted = surveyDate.ShowCheckBox && !surveyDate.Checked,
+            AnalysisDate = DateOnly.FromDateTime(analysisDate.Value),
             StartupLoss = Parse(loss.Text, loss.AccessibleName!), Extension = Parse(extension.Text, extension.AccessibleName!),
             AnalysisPeriod = Parse(period.Text, period.AccessibleName!),
             PedestrianWalkingSpeed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : null,
@@ -134,7 +136,9 @@ internal sealed partial class SignalWindow
         singlePointSurveyNote.Text = singlePointSurveyNote.Visible
             ? $"결합부 원본 조사시간 · {singlePointSurveyTime}"
             : "";
+        surveyDate.ShowCheckBox = input.SurveyDateOmitted;
         SetDate(surveyDate, input.SurveyDate);
+        surveyDate.Checked = !input.SurveyDateOmitted;
         SetDate(analysisDate, input.AnalysisDate);
     }
 }
