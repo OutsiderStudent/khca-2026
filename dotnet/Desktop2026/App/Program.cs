@@ -139,6 +139,21 @@ internal static partial class Program
             ? args[1] : null;
         UnhandledErrors.Install(checkFolder);
         SheetPdfDocument.ValidateGlyphsForChecks = checkFolder is not null;
+        if (args.Length >= 2 && args[0] is "--check-save-location" or "--check-startup-splash")
+        {
+            try
+            {
+                if (args[0] == "--check-save-location")
+                    SaveLocationCheck.Run(args[1], args.ElementAtOrDefault(2) == "restart");
+                else StartupSplashCheck.Run(args[1]);
+            }
+            catch (Exception error)
+            {
+                File.WriteAllText(Path.Combine(args[1], "error.txt"), error.ToString());
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
         if (args.Length == 2 && args[0] == "--check-report-pdf-fallback")
         {
             Environment.ExitCode = ReportPdfFallbackCheck.Run(args[1]);
@@ -221,7 +236,7 @@ internal static partial class Program
         using var instance = new ProjectOpenInstance();
         if (!instance.Primary && instance.Forward(files.ToArray())) return;
         SaveLocation.Initialize();
-        ProjectFileAssociations.Register();
+        using var setupMutex = new Mutex(false, @"Local\KHCA.2026.Setup");
         using (var intro = new StartupSplash()) intro.ShowDialog();
         using var windows = new AnalysisWindows();
         windows.Start(null);

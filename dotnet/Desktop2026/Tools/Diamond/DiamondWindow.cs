@@ -589,12 +589,13 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void Save()
     {
         var destination = path;
-        var chooseFolder = destination is null || !HighwayFiles.IsProjectPath(destination);
-        if (chooseFolder)
+        var chooseFolder = false;
+        if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
+            chooseFolder = true;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;

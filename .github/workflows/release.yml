@@ -70,6 +70,7 @@ jobs:
           if ($v -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "버전 형식이 올바르지 않습니다: $v" }
           "value=$v" >> $env:GITHUB_OUTPUT
           "package=KHCA-2026-$v-win-x64.zip" >> $env:GITHUB_OUTPUT
+          "installer=KHCA-2026-Setup-$v.exe" >> $env:GITHUB_OUTPUT
 
       - name: 수치·파일 왕복 검증
         run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
@@ -79,19 +80,29 @@ jobs:
           dotnet publish dotnet/Desktop2026/Desktop2026.csproj -c Release -r win-x64 --self-contained true
           -p:Version=${{ steps.version.outputs.value }} -p:DebugType=none -o artifacts/publish
 
+      - name: Windows 사용자 전용 설치 파일 생성
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: ./scripts/build-installer.ps1 -Version $env:VERSION
+
       - name: ZIP과 SHA-256
         shell: pwsh
         env:
           PACKAGE: ${{ steps.version.outputs.package }}
+          INSTALLER: ${{ steps.version.outputs.installer }}
         run: |
-          foreach ($name in 'KHCA-2026.exe', 'THIRD-PARTY-NOTICES.txt', 'licenses/OFL-KHCA-Square.txt') { if (-not (Test-Path (Join-Path artifacts/publish $name))) { throw "$name 이(가) 빌드 결과에 없습니다." } }
+          foreach ($name in 'KHCA-2026.exe', 'THIRD-PARTY-NOTICES.txt', 'licenses/OFL-KHCA-Square.txt') {
+            if (-not (Test-Path (Join-Path artifacts/publish $name))) { throw "$name 이(가) 빌드 결과에 없습니다." }
+          }
           Compress-Archive -Path artifacts/publish/* -DestinationPath "artifacts/$env:PACKAGE"
-          $hash = (Get-FileHash "artifacts/$env:PACKAGE" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $env:PACKAGE" | Out-File -FilePath artifacts/SHA256SUMS.txt -Encoding ascii
+          foreach ($file in $env:PACKAGE, $env:INSTALLER) {
+            $hash = (Get-FileHash "artifacts/$file" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $file" | Out-File -FilePath artifacts/SHA256SUMS.txt -Encoding ascii -Append
+          }
           Get-Content artifacts/SHA256SUMS.txt
-          "SHA-256: $hash" >> $env:GITHUB_STEP_SUMMARY
 
-      - name: 배포 ZIP으로 회전교차로 예제 확인
+      - name: ZIP과 설치 파일 검증
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.value }}
@@ -102,6 +113,7 @@ jobs:
           name: KHCA-2026-${{ steps.version.outputs.value }}-win-x64
           path: |
             artifacts/${{ steps.version.outputs.package }}
+            artifacts/${{ steps.version.outputs.installer }}
             artifacts/SHA256SUMS.txt
           retention-days: 30
           compression-level: 0
@@ -113,6 +125,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.value }}
           PACKAGE: ${{ steps.version.outputs.package }}
+          INSTALLER: ${{ steps.version.outputs.installer }}
         run: |
           $notes = "docs/release-notes/$env:VERSION.md"
           if (-not (Test-Path $notes)) {
@@ -124,7 +137,7 @@ jobs:
           # A release made on the GitHub website creates the tag and starts this workflow; fill that release in.
           gh release view "v$env:VERSION" --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload "v$env:VERSION" "artifacts/$env:PACKAGE" artifacts/SHA256SUMS.txt --clobber --repo $env:GITHUB_REPOSITORY
+            gh release upload "v$env:VERSION" "artifacts/$env:PACKAGE" "artifacts/$env:INSTALLER" artifacts/SHA256SUMS.txt --clobber --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             # Keep the notes written on the website; the update window shows them. Fill in only an empty
             # description (or replace it with docs/release-notes/<version>.md when that file exists).
@@ -135,7 +148,7 @@ jobs:
               gh release edit "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" @flags
             }
           } else {
-            gh release create "v$env:VERSION" "artifacts/$env:PACKAGE" artifacts/SHA256SUMS.txt `
+            gh release create "v$env:VERSION" "artifacts/$env:PACKAGE" "artifacts/$env:INSTALLER" artifacts/SHA256SUMS.txt `
               --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
           }
 
@@ -150,6 +163,12 @@ jobs:
         shell: [powershell, pwsh]
     steps:
       - uses: actions/checkout@v4
+      - name: 공개 ZIP과 설치 파일의 SHA-256 확인
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: ./scripts/check-release-assets.ps1 -Version $env:VERSION
+
       - name: 시작 및 도움말 업데이트 확인
         shell: pwsh
         env:

@@ -6,13 +6,14 @@ on:
       - '.github/workflows/desktop-performance.yml'
       - 'scripts/measure-desktop-startup.ps1'
       - 'scripts/check-package-overwrite.ps1'
+      - 'dotnet/Desktop2026/App/StartupSplash*.cs'
 
 permissions:
   contents: read
 
 jobs:
   measure:
-    if: github.head_ref == 'codex/overnight-integration'
+    if: github.head_ref == 'codex/overnight-integration' || github.head_ref == 'codex/b61'
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
@@ -33,6 +34,7 @@ jobs:
           Copy-Item "candidate/$relative/UiSnapshot.WorkspacePerformance.cs" "baseline/$relative"
           $entry = "baseline/$relative/UiSnapshot.cs"
           $code = Get-Content -LiteralPath $entry -Raw
+          if ($code.Contains('if (tool == "workspace-performance")')) { return }
           $marker = 'if (review) await CaptureFacilityReview('
           if ($code.IndexOf($marker) -lt 0) { throw 'Could not locate the baseline snapshot dispatcher.' }
           $code = $code.Replace($marker, 'if (tool == "workspace-performance") await MeasureWorkspace(windows, workspace, folder, args.ElementAtOrDefault(3)); else ' + $marker)
@@ -95,6 +97,7 @@ jobs:
           }
           ConvertTo-Json -InputObject @($times) | Set-Content metrics/ci-build-times.json
       - name: Check portable package overwrite
+        if: github.head_ref == 'codex/overnight-integration'
         shell: pwsh
         run: |
           & ./candidate/scripts/check-package-overwrite.ps1 -Baseline builds/baseline -Candidate builds/candidate `

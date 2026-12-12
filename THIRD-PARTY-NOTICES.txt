@@ -40,3 +40,8 @@ KHCA 2026 실행 폴더에는 아래 제3자 구성요소가 함께 들어 있�
 - 노면표시 그림은 도로교통법 시행규칙 별표 6의 모양을 따라 이 프로젝트가 직접 그렸습니다.
 - KHCS, KHCM 등 다른 분석 프로그램의 이름은 파일 호환과 결과 비교를 설명하기 위해서만 씁니다. KHCA 2026은
   해당 프로그램의 개발사와 관계가 없으며, 그 프로그램의 코드·화면 그림·데이터베이스를 포함하지 않습니다.
+
+3. Inno Setup (Windows 설치 파일)
+   Copyright (C) 1997–2026 Jordan Russell. Portions Copyright (C) 2000–2026 Martijn Laan.
+   설치 파일은 Inno Setup으로 생성합니다. 라이선스와 구성요소 고지는 아래에서 확인할 수 있습니다.
+   https://jrsoftware.org/files/is/license.txt

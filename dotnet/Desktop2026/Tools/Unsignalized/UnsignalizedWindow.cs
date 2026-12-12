@@ -709,12 +709,13 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private bool Save(bool saveAs = false)
     {
         var destination = path;
-        var chooseFolder = saveAs || destination is null;
-        if (chooseFolder)
+        var chooseFolder = false;
+        if (saveAs || destination is null)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
+            chooseFolder = true;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;

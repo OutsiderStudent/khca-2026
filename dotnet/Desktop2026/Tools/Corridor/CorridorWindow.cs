@@ -432,12 +432,13 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private bool Save(bool saveAs = false)
     {
         var destination = path;
-        var chooseFolder = destination is null || saveAs;
-        if (chooseFolder)
+        var chooseFolder = false;
+        if (destination is null || saveAs)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             destination = dialog.FileName;
+            chooseFolder = true;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;

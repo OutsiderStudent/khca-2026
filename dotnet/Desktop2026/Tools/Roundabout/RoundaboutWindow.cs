@@ -445,13 +445,14 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private void Save(bool forcePrompt)
     {
         var destination = forcePrompt ? null : path;
-        var chooseFolder = destination is null || !HighwayFiles.IsProjectPath(destination);
-        if (chooseFolder)
+        var chooseFolder = false;
+        if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26",
                 string.Concat(name.Text.Trim().Split(Path.GetInvalidFileNameChars())));
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
+            chooseFolder = true;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;

@@ -243,12 +243,13 @@ internal sealed partial class SignalWindow
         // The tab and the file are named after the intersection (user decision 2026-12-01): the first save suggests
         // 교차로명, and after 교차로명 changes the next save writes a file of the new name beside the old one, which is kept.
         var intersection = string.Concat(name.Text.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        var chooseFolder = location is null || saveAs;
-        if (chooseFolder)
+        var chooseFolder = false;
+        if (location is null || saveAs)
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26", intersection);
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             location = dialog.FileName;
+            chooseFolder = true;
         }
         else if (!HighwayFiles.IsLegacyProjectPath(location) && intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
         {

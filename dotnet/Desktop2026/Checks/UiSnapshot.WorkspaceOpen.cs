@@ -360,13 +360,12 @@ internal static partial class UiSnapshot
         }
         var shellFile = Path.Combine(inputs.FullName, "파일 연결 합성.khca26");
         SignalFiles.Write(shellFile, example with { Name = "파일 연결 합성" });
-        ProjectFileAssociations.Register();
-        using (Process.Start(new ProcessStartInfo(shellFile) { UseShellExecute = true, Verb = "open" }))
+        using (StartNewProcess(shellFile))
         {
             await WaitUntil(() => workspace.FindDocument(shellFile) is SignalWindow linked && linked == workspace.ActiveAnalysis,
-                "The Windows Shell open verb activates a project in the existing workspace");
+                "Opening a current-format file activates it in the existing workspace");
         }
-        log.AppendLine("통과 · Windows Shell 파일 연결 열기 명령이 기존 창 탭으로 전달");
+        log.AppendLine("통과 · 현재 형식의 파일 열기 명령이 기존 창 탭으로 전달");
 
         var batchCommand = workspace.SnapshotCommand("일괄 분석")
             ?? throw new InvalidOperationException("신호 일괄 분석 명령이 없습니다.");

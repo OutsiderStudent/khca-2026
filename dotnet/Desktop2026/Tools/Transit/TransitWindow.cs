@@ -347,12 +347,13 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void Save(bool saveAs)
     {
         var file = saveAs ? null : path;
-        var chooseFolder = file is null || !HighwayFiles.IsProjectPath(file);
-        if (chooseFolder)
+        var chooseFolder = false;
+        if (file is null || !HighwayFiles.IsProjectPath(file))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             file = dialog.FileName;
+            chooseFolder = true;
         }
 
         if (ProjectSavePath.Resolve(this, file, out var migration) is not { } target) return;

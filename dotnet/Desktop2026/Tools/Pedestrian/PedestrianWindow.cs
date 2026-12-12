@@ -430,12 +430,13 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private void Save(bool saveAs)
     {
         var destination = saveAs ? null : path;
-        var chooseFolder = destination is null || !HighwayFiles.IsProjectPath(destination);
-        if (chooseFolder)
+        var chooseFolder = false;
+        if (destination is null || !HighwayFiles.IsProjectPath(destination))
         {
             using var dialog = SaveLocation.CreateDialog(Program.SaveProjectFilter, "khca26");
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             destination = dialog.FileName;
+            chooseFolder = true;
         }
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;

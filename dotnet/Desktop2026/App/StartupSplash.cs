@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 
 namespace Khcm.Desktop;
 
-internal sealed class StartupSplash : Form
+internal sealed partial class StartupSplash : Form
 {
     private const int LetterDelay = 90;
     private const int RevealDuration = 280;
@@ -19,40 +19,63 @@ internal sealed class StartupSplash : Form
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
     private readonly Font titleFont = new(FontFamily.GenericSansSerif, 39, FontStyle.Bold);
     private readonly Font versionFont = new(FontFamily.GenericSansSerif, 8.25f);
+    private SplashLayer? layer;
+    private bool animate;
     private readonly string version = $"v{UpdateService.Current}";
 
     internal StartupSplash()
     {
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(470, 260);
+        ClientSize = new Size(506, 296);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.None;
         BackColor = Color.White;
         ShowInTaskbar = false;
-        DoubleBuffered = true;
+
         timer.Tick += (_, _) =>
         {
             if (elapsed.ElapsedMilliseconds >= Duration) Close();
-            else Invalidate();
+            else if (animate) Present(elapsed.Elapsed.TotalMilliseconds);
         };
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            parameters.ExStyle |= 0x00080000; // WS_EX_LAYERED
+            return parameters;
+        }
     }
 
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        animate = MotionClock.Allowed;
+        Present(animate ? 0 : Duration);
         elapsed.Start();
         timer.Start();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
-        base.OnPaint(e);
-        DrawFrame(e.Graphics, elapsed.Elapsed.TotalMilliseconds);
+        base.OnDpiChanged(e);
+        if (layer is null) return;
+        layer.Dispose();
+        layer = null;
+        Present(animate ? elapsed.Elapsed.TotalMilliseconds : Duration);
     }
 
-    internal void DrawFrame(Graphics graphics, double milliseconds)
+    private void Present(double milliseconds)
     {
-        graphics.Clear(BackColor);
+        layer ??= new SplashLayer(DeviceDpi);
+        layer.Draw(this, milliseconds);
+        layer.Present(Handle, Location);
+    }
+
+    internal void DrawFrame(Graphics graphics, double milliseconds, Size content, int dpi)
+    {
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var format = new StringFormat(StringFormat.GenericTypographic);
         var letters = Title.Select(c => c.ToString()).ToArray();
@@ -71,9 +94,9 @@ internal sealed class StartupSplash : Form
         var titleBottom = Math.Max(firstLetter.GetBounds().Bottom, lastLetter.GetBounds().Bottom);
         using var subtitle = CreateOutline(Subtitle, FontStyle.Regular, emSize * .31f, PointF.Empty, format);
         var subtitleBounds = subtitle.GetBounds();
-        var lineGap = DesktopTheme.Px(this, 12);
-        var left = (ClientSize.Width - lineWidth) / 2;
-        var top = (ClientSize.Height - (titleBottom - titleTop + lineGap + subtitleBounds.Height)) / 2;
+        var lineGap = Scale(12, dpi);
+        var left = (content.Width - lineWidth) / 2;
+        var top = (content.Height - (titleBottom - titleTop + lineGap + subtitleBounds.Height)) / 2;
         var x = left - leftEdge;
         var y = top - titleTop;
 
@@ -86,7 +109,7 @@ internal sealed class StartupSplash : Form
             if (reveal > 0)
             {
                 var color = i >= 4 ? DesktopTheme.Accent : Color.Black;
-                var offset = (float)((1 - reveal) * DesktopTheme.Px(this, 6));
+                var offset = (float)((1 - reveal) * Scale(6, dpi));
                 using var letter = CreateOutline(letters[i], FontStyle.Bold, emSize, new PointF(x, y + offset), format);
                 using var ink = new SolidBrush(DesktopTheme.Blend(BackColor, color, reveal));
                 graphics.FillPath(ink, letter);
@@ -103,19 +126,19 @@ internal sealed class StartupSplash : Form
             using var position = new Matrix(scale, 0, 0, 1,
                 left - subtitleBounds.Left * scale, y + titleBottom + lineGap - subtitleBounds.Top);
             subtitle.Transform(position);
-            DrawSubtitle(graphics, subtitle, subtitleProgress, subtitleReveal);
+            DrawSubtitle(graphics, subtitle, subtitleProgress, subtitleReveal, dpi);
             titleAndSubtitle?.AddPath(subtitle, connect: false);
         }
 
         if (titleAndSubtitle is not null)
-            DrawShine(graphics, titleAndSubtitle, (float)((milliseconds - ShineDelay) / ShineDuration));
-        DrawVersion(graphics);
+            DrawShine(graphics, titleAndSubtitle, (float)((milliseconds - ShineDelay) / ShineDuration), dpi);
+        DrawVersion(graphics, content, dpi);
     }
 
-    private void DrawSubtitle(Graphics graphics, GraphicsPath subtitle, double progress, double reveal)
+    private void DrawSubtitle(Graphics graphics, GraphicsPath subtitle, double progress, double reveal, int dpi)
     {
         // Feather the edges with increasingly faint strokes, then bring the solid outline into focus.
-        var blur = (float)(1 - progress) * DesktopTheme.Px(this, 6);
+        var blur = (float)(1 - progress) * Scale(6, dpi);
         var opacity = (int)Math.Round(20 * Math.Sin(Math.PI * progress));
         if (opacity > 0)
         {
@@ -130,10 +153,10 @@ internal sealed class StartupSplash : Form
         graphics.FillPath(ink, subtitle);
     }
 
-    private void DrawShine(Graphics graphics, GraphicsPath text, float progress)
+    private void DrawShine(Graphics graphics, GraphicsPath text, float progress, int dpi)
     {
         var bounds = text.GetBounds();
-        var width = Math.Max(1, DesktopTheme.Px(this, 52));
+        var width = Math.Max(1, Scale(52, dpi));
         var center = bounds.Left - width + (bounds.Width + width * 2) * progress;
         var band = new RectangleF(center - width, bounds.Top, width * 2, bounds.Height);
         using var shine = new LinearGradientBrush(band, Color.Transparent, Color.Transparent, LinearGradientMode.Horizontal)
@@ -150,10 +173,10 @@ internal sealed class StartupSplash : Form
         graphics.Restore(saved);
     }
 
-    private void DrawVersion(Graphics graphics)
+    private void DrawVersion(Graphics graphics, Size content, int dpi)
     {
-        var inset = DesktopTheme.Px(this, 14);
-        var bounds = Rectangle.Inflate(ClientRectangle, -inset, -inset);
+        var inset = Scale(14, dpi);
+        var bounds = Rectangle.Inflate(new Rectangle(Point.Empty, content), -inset, -inset);
         using var format = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Far };
         using var ink = new SolidBrush(Color.FromArgb(111, 118, 128));
         graphics.DrawString(version, versionFont, ink, bounds, format);
@@ -177,6 +200,7 @@ internal sealed class StartupSplash : Form
         if (disposing)
         {
             timer.Dispose();
+            layer?.Dispose();
             titleFont.Dispose();
             versionFont.Dispose();
         }
