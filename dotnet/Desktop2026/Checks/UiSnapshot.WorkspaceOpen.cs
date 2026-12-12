@@ -197,6 +197,8 @@ internal static partial class UiSnapshot
         workspace.SetSnapshotBadgeMotion(true);
         Require(workspace.SnapshotBadgeAnimation, "An unread icon-mode badge animates when motion is enabled");
         Save(workspace, folder, "workspace-icons-four-groups-1024x720", log);
+        windows.OpenProjects([third]);
+        Require(workspace.ActiveAnalysis == workspace.FindDocument(third), "The crowded signal tab strip is active");
         CaptureOverflowPlus("1024x720");
 
         workspace.SetSnapshotBadgeMotion(false);
