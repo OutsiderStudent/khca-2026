@@ -17,12 +17,16 @@ on:
         type: boolean
         default: false
         description: 선택 검사 · 192 DPI 지원 여부만 확인
+      layout_192:
+        type: boolean
+        default: false
+        description: 선택 검사 · 168 DPI 대신 192 DPI에서 전체 화면 검사
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-dpi-${{ github.ref }}-${{ inputs.runner || 'windows-2025' }}-${{ inputs.probe || false }}
+  group: desktop-dpi-${{ github.ref }}-${{ inputs.runner || 'windows-2025' }}-${{ inputs.probe || false }}-${{ inputs.layout_192 || false }}
   cancel-in-progress: true
 
 jobs:
@@ -40,11 +44,14 @@ jobs:
         shell: pwsh
         env:
           DPI_PROBE: ${{ inputs.probe }}
+          DPI_LAYOUT_192: ${{ inputs.layout_192 }}
         run: |
           & ./scripts/set-check-desktop.ps1 -LargestAvailable
           $folder = Join-Path $PWD 'artifacts/dpi'
           $mode = if ($env:DPI_PROBE -eq 'true') { 'dpi-probe' } else { 'dpi-layout' }
+          $highDpi = if ($env:DPI_LAYOUT_192 -eq 'true') { 192 } else { 168 }
           $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), $mode)
+          if ($highDpi -eq 192) { $arguments += '--192-dpi' }
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           $resultPath = Join-Path $folder 'dpi-result.txt'
           $wait = [Diagnostics.Stopwatch]::StartNew()
@@ -63,10 +70,10 @@ jobs:
               (Test-Path (Join-Path $folder 'unhandled-exception.txt'))) {
             throw 'Windows 배율 검사가 성공 결과를 기록하지 못했습니다.'
           }
-          if (-not $env:DPI_PROBE -or $env:DPI_PROBE -ne 'true') {
+          if ($mode -eq 'dpi-layout') {
             foreach ($capture in @(
               @{ Prefix = 'dpi-96-before-'; Count = 56 }, @{ Prefix = 'dpi-144-runtime-'; Count = 56 },
-              @{ Prefix = 'dpi-96-restored-'; Count = 8 }, @{ Prefix = 'dpi-168-large-'; Count = 56 }
+              @{ Prefix = 'dpi-96-restored-'; Count = 8 }, @{ Prefix = "dpi-$highDpi-large-"; Count = 56 }
             )) {
               $actual = @(Get-ChildItem $folder -Filter "$($capture.Prefix)*.png").Count
               if ($actual -ne $capture.Count) { throw "필수 캡처 누락: $($capture.Prefix) $actual/$($capture.Count)" }

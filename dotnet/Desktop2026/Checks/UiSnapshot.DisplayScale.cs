@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
-    private static async Task CaptureDisplayScale(WorkspaceWindow workspace, string folder, StringBuilder log, bool probe = false)
+    private static async Task CaptureDisplayScale(WorkspaceWindow workspace, string folder, StringBuilder log, bool probe, int highDpi)
     {
         if (Screen.AllScreens.Length != 1)
             throw new InvalidOperationException("배율 검사는 CI의 단일 모니터에서 실행하세요.");
@@ -27,7 +27,7 @@ internal static partial class UiSnapshot
             await CaptureAt(96, "before");
             await CaptureAt(144, "runtime");
             await CaptureAt(96, "restored", transitionOnly: true);
-            await CaptureAt(168, "large");
+            await CaptureAt(highDpi, "large");
             if (!changes.Contains("96→144") || !changes.Contains("144→96"))
                 throw new InvalidOperationException("실행 중 WM_DPICHANGED 두 방향을 확인하지 못했습니다.");
             completed = true;
