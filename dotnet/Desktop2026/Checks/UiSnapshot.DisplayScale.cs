@@ -11,6 +11,7 @@ internal static partial class UiSnapshot
             throw new InvalidOperationException("배율 검사는 CI의 단일 모니터에서 실행하세요.");
         var display = DisplayScale.Primary();
         var original = workspace.DeviceDpi;
+        using var bounds = new CaptureBounds(workspace);
         var changes = new List<string>();
         workspace.DpiChanged += (_, e) => changes.Add($"{e.DeviceDpiOld}→{e.DeviceDpiNew}");
         try
@@ -42,15 +43,7 @@ internal static partial class UiSnapshot
             foreach (var width in new[] { 1280, 1024 })
             {
                 var size = new Size(workspace.LogicalToDeviceUnits(width), workspace.LogicalToDeviceUnits(780));
-                var minimum = workspace.MinimumSize;
-                try
-                {
-                    // WinForms caps normal windows at MaxWindowTrackSize. In the test alone,
-                    // the requested minimum keeps the full layout available for DrawToBitmap.
-                    if (size.Width > area.Width || size.Height > area.Height) workspace.MinimumSize = size;
-                    workspace.Size = size;
-                }
-                finally { workspace.MinimumSize = minimum; }
+                bounds.Resize(size);
                 if (workspace.Size != size)
                     throw new InvalidOperationException($"{dpi} DPI {width}px 논리 창 크기 설정이 {workspace.Size}로 바뀌었습니다.");
                 if (size.Width > area.Width || size.Height > area.Height)
@@ -83,6 +76,44 @@ internal static partial class UiSnapshot
                 }
             }
         }
+    }
+
+    // Hosted CI monitors can be narrower than the target layout. Keep the real HWND and DPI
+    // notifications while allowing a larger layout to be rendered by the existing bitmap fallback.
+    private sealed class CaptureBounds : NativeWindow, IDisposable
+    {
+        private readonly Form form;
+
+        internal CaptureBounds(Form form)
+        {
+            this.form = form;
+            AssignHandle(form.Handle);
+        }
+
+        internal void Resize(Size size)
+        {
+            form.Size = size;
+            if (form.Size == size) return;
+            const uint noMove = 0x0002, noZOrder = 0x0004, noActivate = 0x0010;
+            if (!SetWindowPos(Handle, IntPtr.Zero, 0, 0, size.Width, size.Height, noMove | noZOrder | noActivate))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+
+        protected override void WndProc(ref Message message)
+        {
+            base.WndProc(ref message);
+            const int getMinMaxInfo = 0x0024;
+            if (message.Msg != getMinMaxInfo || message.LParam == IntPtr.Zero) return;
+            Marshal.WriteInt32(message.LParam, 32, 8192); // MINMAXINFO.ptMaxTrackSize.x
+            Marshal.WriteInt32(message.LParam, 36, 8192); // MINMAXINFO.ptMaxTrackSize.y
+        }
+
+        public void Dispose() => ReleaseHandle();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter,
+            int x, int y, int width, int height, uint flags);
     }
 
     // Display configuration queries use the primary CI display's source adapter. The relative scale
