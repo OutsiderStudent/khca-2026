@@ -216,8 +216,9 @@ internal sealed class SheetFonts : IDisposable
         Title = Face(FieldWorksheet ? 10.5f : 14, 10.5f, FontStyle.Bold);
         Band = Face(FieldWorksheet ? 9.5f : 9, 9.5f, FontStyle.Bold);
         Section = Face(8, 9, FontStyle.Bold);
-        var bodySize = FieldWorksheet && (fieldBodySize ?? sheet.FieldPdfBodySize) is { } fieldSize
-            ? fieldSize : GroupNumbers ? 8 : 7;
+        var bodySize = FieldWorksheet
+            ? fieldBodySize ?? sheet.FieldPdfBodySize ?? (ReferencePrint ? 9 : 8)
+            : GroupNumbers ? 8 : 7;
         Body = Face(bodySize, 9, FontStyle.Regular);
         Bold = Face(bodySize, 9, FontStyle.Bold);
         MinimumSize = sheet.FacilityLandscape || FieldWorksheet ? 8 : GroupNumbers ? 6.5f : 0;
@@ -269,7 +270,12 @@ internal sealed class SheetFonts : IDisposable
     private Font? Equation { get; }
     internal Font Result { get; }
 
-    internal Font NoteFace(FieldSheetStyle? style) => style == FieldSheetStyle.Equation ? Equation ?? Small : Small;
+    internal Font NoteFace(FieldSheetStyle? style) => style switch
+    {
+        FieldSheetStyle.Equation => Equation ?? (FieldReferencePrint ? Body : Small),
+        FieldSheetStyle.Note or FieldSheetStyle.IndentedNote when FieldReferencePrint => Body,
+        _ => Small,
+    };
 
     public void Dispose()
     {
@@ -540,6 +546,8 @@ internal static class SheetPages
 
     private static Font CellFont(SheetPlacedCell cell, SheetTable table, SheetFonts fonts, FacilityFieldPdfStyle? style)
     {
+        if (fonts.FieldWorksheet && cell.Cell.FieldStyle == FieldSheetStyle.Equation)
+            return fonts.NoteFace(FieldSheetStyle.Equation);
         var bold = style?.Bold ?? (cell.Row < table.HeaderRows || cell.Cell.Header);
         return bold ? fonts.Bold : fonts.Body;
     }
