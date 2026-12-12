@@ -42,7 +42,15 @@ internal static partial class UiSnapshot
             foreach (var width in new[] { 1280, 1024 })
             {
                 var size = new Size(workspace.LogicalToDeviceUnits(width), workspace.LogicalToDeviceUnits(780));
-                workspace.Size = size;
+                var minimum = workspace.MinimumSize;
+                try
+                {
+                    // WinForms caps normal windows at MaxWindowTrackSize. In the test alone,
+                    // the requested minimum keeps the full layout available for DrawToBitmap.
+                    if (size.Width > area.Width || size.Height > area.Height) workspace.MinimumSize = size;
+                    workspace.Size = size;
+                }
+                finally { workspace.MinimumSize = minimum; }
                 if (workspace.Size != size)
                     throw new InvalidOperationException($"{dpi} DPI {width}px 논리 창 크기 설정이 {workspace.Size}로 바뀌었습니다.");
                 if (size.Width > area.Width || size.Height > area.Height)
