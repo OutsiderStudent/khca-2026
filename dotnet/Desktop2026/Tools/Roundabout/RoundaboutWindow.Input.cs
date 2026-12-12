@@ -70,10 +70,17 @@ internal sealed partial class RoundaboutWindow
         foreach (DataGridViewColumn column in geometry.Columns)
             column.ReadOnly = column.Index is not (0 or 3 or 4 or 5);
         geometry.SelectionMode = DataGridViewSelectionMode.CellSelect;
-        geometry.CurrentCellDirtyStateChanged += (_, _) =>
+        geometry.CellValidating += (_, e) =>
         {
-            if (geometry.IsCurrentCellDirty && geometry.CurrentCell is DataGridViewComboBoxCell)
-                geometry.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            if (loadingInput || !geometry.IsCurrentCellInEditMode || e.RowIndex < 0) return;
+            var cell = geometry[e.ColumnIndex, e.RowIndex];
+            if (e.ColumnIndex == 3)
+            {
+                e.Cancel = ParseVolume(e.FormattedValue) is null;
+                cell.ErrorText = e.Cancel ? "횡단보행자는 0 이상의 숫자를 입력하세요." : "";
+            }
+            if (e.ColumnIndex == 4 && Equals(e.FormattedValue, BypassTypes[0]) && !Equals(cell.Value, BypassTypes[0]))
+                e.Cancel = !ConfirmBypassOff(e.RowIndex);
         };
         geometry.MultiSelect = false;
         foreach (var column in new[] { 2, 6, 7, ApproachWidthColumn, SplitterIslandColumn }) geometry.Columns[column].Visible = false;

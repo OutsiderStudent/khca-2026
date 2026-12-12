@@ -92,7 +92,11 @@ internal sealed partial class RoundaboutWindow
         }, destination => destination >= index ? destination + 1 : destination)).ToList();
         var added = new RoundaboutApproach($"접근로 {count + 1}", 1, input.Form == RoundaboutForm.TwoLanes ? 2 : 1,
             0, RoundaboutBypass.None, []) { Bearing = bearing };
-        approaches.Insert(index, added with { Lanes = RoundaboutFiles.DefaultLanes(index, count + 1, added) });
+        approaches.Insert(index, added with
+        {
+            Lanes = RoundaboutFiles.DefaultLanes(index, count + 1, added)
+                .Select(lane => lane with { UTurn = false }).ToArray(),
+        });
         ApplyPlan(input with { Approaches = approaches }, index);
         InputPlan.AnimateAddedApproach(bearing);
     }
